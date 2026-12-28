@@ -85,6 +85,16 @@
       (live ? (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + press('no', esc(s.no || 'Not now'), 'cd-card-no') + (s.clean ? press('yes', esc(s.yes), 'cd-card-no') + press('clean', esc(s.clean), 'cd-card-yes') : press('yes', esc(s.yes || 'Allow'), 'cd-card-yes')) + '</div>' : '') + '</div>';
   }
   window.mateSureCard = sureCard;
+  /**
+   * A CARD WITH THE APP'S OWN WORDS FOR ONE STEP (2026-12-28, container/mate-cards.mjs: `card`): what it asks, where, what it does. Everything in it is
+   * drawn as plain text and cut short. `btns`: the buttons' HTML while it waits; `small`: the line over the title.
+   */
+  window.mateAskCard = function (c, { esc, live, foot = '', err = '', warn = '', small = 'Needs your OK', btns = '', cls = '', html = '' }) {
+    const cut = (t, n) => { const s = String(t == null ? '' : t); return s.length > n ? s.slice(0, n - 1) + '…' : s; }, lines = (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string' && l).slice(0, 6);
+    return '<div class="cd-secret cd-approve gls-ok gls-ask' + (c.kind === 'post' ? ' is-post' : '') + (cls ? ' ' + cls : '') + '" role="group" aria-label="' + esc(small) + '"><small>' + esc(small) + '</small><b class="cd-secret-t">' + esc(cut(c.title, 160)) + '</b>' +
+      (c.at ? '<p class="gls-at">' + esc(cut(c.at, 200)) + '</p>' : '') + lines.map((t) => '<p class="gls-ln">' + esc(cut(t, 300)) + '</p>').join('') + (c.body ? '<p class="gls-said" tabindex="0">' + esc(cut(c.body, 620)) + '</p>' : '') + html + warn + foot +
+      (live && err ? '<p class="cd-secret-err" role="alert">' + esc(err) + '</p>' : '') + (btns ? '<div class="cd-secret-btns">' + btns + '</div>' : '') + '</div>';
+  };
   window.gloopyHereAsk = askHTML;
   // (Its browser shows only when the person presses for it: signing in, a code, a card, something only they can do.)
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-here-browser]'), H = window.gfLocalGloopys, p = b && H && window.GloopyView && window.GloopyView._state.project; if (p) H.browser(p.id, p.name || 'Mate'); });
@@ -93,6 +103,8 @@
   /** `X`: what this needs of coder.js's Coder view (coder.js, where it is made). */
   window.makeGloopyHere = function (X) {
     const { S, LT, ENDING, GH, call } = X;
+    // (NO NEW WORK while the app's switch for Mates here is off, 2026-12-28: what was made before is read and deleted.)
+    const ENDED = 'Mates run in the cloud now, so this one can’t take new work on this computer.', OFFLINE = 'Stopped: Mates run in the cloud now. Make it again for a Mate in the cloud.';
     const uri = encodeURIComponent, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
     const files = new Map(), shown = new Map();
     const ok = (data) => ({ status: 200, data: { ok: true, ...data } }), bad = (status, error) => ({ status, data: { error } });
@@ -100,7 +112,7 @@
     const rows = () => (S.projects || []).filter((p) => p && p.gloopy && !p.archived);
     const entry = (p) => ({ id: p.id, name: p.gloopy.name, title: p.gloopy.name, job: p.gloopy.job || '', look: p.gloopy.look, sound: p.gloopy.sound, last: p.last || '', at: Number(p.at) || 0, made: Number(p.gloopy.made) || 0, status: running(p.id) ? 'running' : 'idle', asking: running(p.id) && X.asking(LT.get(p.id).evs), where: 'local' });
     // (Not `where: "local"` in the open chat: Gloopy's page treats it as it does a cloud one, and only its line under the box differs.)
-    const project = (p) => { const { where: _w, ...rest } = entry(p); return { ...rest, here: true, turn: Number(p.turn) || 0, saved: Number(p.turn) || 0 }; };
+    const project = (p) => { const { where: _w, ...rest } = entry(p); return { ...rest, here: true, ...(GH.may ? {} : { ended: true }), turn: Number(p.turn) || 0, saved: Number(p.turn) || 0 }; };
     const keyOf = (q) => q.qid || q.qidNow || q.lid, readIn = (id, k) => { const run = LT.get(id); return !!run && run.evs.some((e) => e && e.type === 'user' && e.qid === k); };
     const queueOf = (id) => (S.localQ || []).filter((q) => q.id === id && !readIn(id, keyOf(q))).map((q) => ({ qid: keyOf(q), text: (worded([{ type: 'user', text: q.text }], id)[0] || q).text }));
 
@@ -117,6 +129,7 @@
     // ── MADE, CHANGED, REMOVED ──
     /** `quiet`: with none of its first words, so it starts on the empty screen (picked there: gloopys.js). */
     async function create({ name = '', job = '', look = null, person = '', quiet = false } = {}) {
+      await X.load(); if (!GH.may) return { error: 'Mates run in the cloud now. Make this one there.' };
       await X.load(true); // (its folder is made with the first one)
       if (!GH.on || !GH.folder) return { error: GH.on ? 'Mate’s folder could not be made on this computer.' : 'Mate is turned off on this computer.' };
       const info = await X.info(), si = info ? await X.signin() : null;
@@ -173,7 +186,7 @@
       let events = r.data.events || [];
       if (p.turnOpen && !busy(id) && !X.saving(id)) events = await X.cutOff(id, events, r.data.messages || []);
       shown.set(id, LT.get(id) || null);
-      if (queueOf(id).length && !busy(id) && !X.goingOut(id)) X.goOn(id);
+      if (GH.may && queueOf(id).length && !busy(id) && !X.goingOut(id)) X.goOn(id);
       return ok({ project: project(p), events: worded(events, id), queue: queueOf(id) });
     }
     /** What is new since `since`. A turn that ended, or another one begun meanwhile, has the page read the chat again. */
@@ -189,7 +202,7 @@
       return p ? ok({ project: project(p), running: false, reload: true }) : bad(404, 'That Mate was deleted.');
     }
     async function message(id, b) {
-      const p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Mate was deleted.');
+      const p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Mate was deleted.'); if (!GH.may) return bad(409, ENDED);
       const pics = (Array.isArray(b.images) ? b.images : []).slice(0, 4), att = (Array.isArray(b.files) ? b.files : []).map((k) => files.get(k)).filter(Boolean);
       const text0 = String(b.text || '').trim() || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture' + (pics.length > 1 ? 's' : '') + ')' : '');
       if (!text0) return bad(400, 'Write a message first.');
@@ -224,6 +237,7 @@
     /** The files its last answer changed, put back as they were before the person's message. */
     async function undo(id, since) {
       const p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Mate was deleted.');
+      if (!GH.may) return bad(409, ENDED);
       if (busy(id) || X.goingOut(id)) return bad(409, 'Mate is still working. Undo once it is done.');
       const r = await Promise.resolve().then(() => X.undo(p, Number(since) || 0)).catch(() => null);
       return r ? ok(r) : bad(503, 'The files could not be put back. Try again.');
@@ -272,6 +286,7 @@
     async function spoken(id, b, post) {
       const run = LT.get(id), p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Mate was deleted.');
       if (!post) return ok({ project: project(p), running: !!run || busy(id) || X.goingOut(id), events: run ? run.evs.slice() : [], queue: queueOf(id) });
+      if (!GH.may) return bad(409, ENDED);
       const have = heard.get(id) || { seen: new Set(), wait: [] }; heard.set(id, have);
       const l = (Array.isArray(b.lines) ? b.lines : []).slice(0, 40).filter((x) => x && typeof x.text === 'string' && x.text.trim() && /^[a-z0-9]{6,40}$/.test(String(x.lid)) && !have.seen.has(x.lid)).map((x) => ({ lid: x.lid, mate: x.who === 'mate', text: x.text.trim().slice(0, 4000), at: Number(x.at) || Date.now() }));
       for (let i = 0; i < l.length; i += 20) {
@@ -322,12 +337,13 @@
       if (r && r.error) { failsSet(t.name, { at: Number(kept.at) || 0, its: its(t), n: n.fails - 1 }); return ''; }
       return line;
     }
-    const jobs = async () => { const f = first(); return (await tasks()).filter((t) => !t.completed).map((t) => ({ id: HERE + t.name, here: true, name: named(t), chat: t.gloopy || (f && f.id) || '', task: t.prompt, next: t.nextRunAt || 0, paused: !t.enabled, ...(!t.enabled && (failsOf(t) || {}).line ? { failed: failsOf(t).line } : {}), ...wordsOf(t.schedule) })); };
+    const jobs = async () => { const f = first(); return (await tasks()).filter((t) => !t.completed).map((t) => ({ id: HERE + t.name, here: true, name: named(t), chat: t.gloopy || (f && f.id) || '', task: t.prompt, next: t.nextRunAt || (!GH.may && t.schedule && t.schedule.kind === 'once' ? t.schedule.at : 0), paused: !t.enabled || !GH.may, ...(!GH.may ? { failed: OFFLINE } : !t.enabled && (failsOf(t) || {}).line ? { failed: failsOf(t).line } : {}), ...wordsOf(t.schedule) })); };
     // (What they did, as the cloud's history says it: for Recents, and the days gone by.)
     const did = async () => (await tasks()).flatMap((t) => (t.history || []).slice(0, 20).map((h) => ({ at: h.at, id: HERE + t.name, name: named(t), kind: 'schedule', result: h.status === 'skipped' ? 'skipped' : 'ran', ...(h.status === 'failed' ? { outcome: 'failed' } : h.status === 'needs' ? { outcome: 'waiting' } : h.open ? {} : { outcome: 'succeeded' }), ...(h.why ? { why: h.why } : {}), ...(t.completed ? { once: true, chat: t.gloopy || '' } : {}) })));
     async function change(b) {
       const S2 = X.SCHED, name = (x) => String(x).slice(HERE.length), run = (f) => Promise.resolve().then(f).then((r) => (r && r.error ? { error: r.error } : { ok: true }), () => ({ error: 'The desktop app did not answer.' }));
       if (!S2) return { error: 'The desktop app did not answer.' };
+      if (!GH.may && !b.remove) return { error: OFFLINE };
       if (b.pause) return run(() => S2.setEnabled({ name: name(b.pause), on: false }));
       if (b.resume) { const r = await run(() => S2.setEnabled({ name: name(b.resume), on: true })); if (!r.error) afresh(name(b.resume)); return r; }
       if (b.remove) { const r = await run(() => S2.remove(name(b.remove))); if (!r.error) failsSet(name(b.remove), null); return r; }
@@ -396,19 +412,19 @@
       };
       const paint = () => {
         const at = box.contains(document.activeElement) ? document.activeElement.dataset.bg || '' : '';
-        box.innerHTML = '<section><h3 class="cd-gset-sl">Its folders</h3><div class="cd-gset-card">' + (GH.folder ? row(GH.label || GH.folder, 'Its own folder. It works and saves here freely.', '<button type="button" class="cd-gset-pill" id="glsOwn">Open</button>') : '<p class="cd-gset-none">It gets a folder of its own, called Mate, when you make your first Mate on this computer.</p>') +
-          GH.allowed.map((f) => row(f.label || f.path, f.missing ? 'This folder is not there now.' : 'Always allowed. It reads and changes files here without asking.', '<button type="button" class="cd-gset-pill" data-off="' + esc(f.path) + '" aria-label="Remove ' + esc(f.label || f.path) + '">Remove</button>')).join('') +
-          (GH.allowed.length ? '' : '<p class="cd-gset-none">No other folder yet. Choose “Always allow” when it asks for one.</p>') + '</div><p class="cd-gset-foot">What it does with files anywhere else is on the <button type="button" class="gls-link" id="glsToPerm">Permissions page</button>, under “Files outside its folder”: on Never it keeps to its own folder, whatever is on this list. Saved passwords and keys, and erasing a disk or your home folder, are always off limits.</p></section>' +
-          (L ? '<section><h3 class="cd-gset-sl">Its browser</h3><div class="cd-gset-card"><div class="cd-gset-row"><span class="cd-gset-what"><b>Where it is signed in</b><small>Mate’s own browser on this computer, apart from yours. Signing out of a site removes its cookies there.</small></span></div>' +
+        const none = !rows().length && !GH.may;
+        box.innerHTML = (GH.may || none ? '' : '<p class="cd-gset-foot">Mates run in the cloud now. The ones made on this computer before can be read and deleted, but take no new work.</p>') + (none ? '' : '<section><h3 class="cd-gset-sl">Its folders</h3><div class="cd-gset-card">' + (GH.folder ? row(GH.label || GH.folder, GH.may ? 'Its own folder. It works and saves here freely.' : 'What they made on this computer is here.', '<button type="button" class="cd-gset-pill" id="glsOwn">Open</button>') : '<p class="cd-gset-none">It gets a folder of its own, called Mate, when you make your first Mate on this computer.</p>') +
+          (!GH.may ? '</div></section>' : GH.allowed.map((f) => row(f.label || f.path, f.missing ? 'This folder is not there now.' : 'Always allowed. It reads and changes files here without asking.', '<button type="button" class="cd-gset-pill" data-off="' + esc(f.path) + '" aria-label="Remove ' + esc(f.label || f.path) + '">Remove</button>')).join('') +
+          (GH.allowed.length ? '' : '<p class="cd-gset-none">No other folder yet. Choose “Always allow” when it asks for one.</p>') + '</div><p class="cd-gset-foot">It asks each time it needs a file anywhere else. Saved passwords and keys, and erasing a disk or your home folder, are always off limits.</p></section>')) +
+          (L && (GH.may || L.length) ? '<section><h3 class="cd-gset-sl">Its browser</h3><div class="cd-gset-card"><div class="cd-gset-row"><span class="cd-gset-what"><b>Where it is signed in</b><small>Mate’s own browser on this computer, apart from yours. Signing out of a site removes its cookies there.</small></span></div>' +
             (L.length ? '<ul class="cd-gset-list">' + L.map((x) => '<li class="cd-gset-item"><span class="cd-gset-text"><b class="cd-gset-host">' + esc(x.site) + '</b><small>' + esc(HOW[x.how] || 'Signed in') + (x.at ? ' · ' + esc(when(x.at)) : '') + '</small></span><span class="cd-gset-btns"><button type="button" data-here-out="' + esc(x.site) + '" aria-label="Sign out of ' + esc(x.site) + '"' + (out ? ' disabled' : '') + '>Sign out</button></span></li>').join('') + '</ul>' : '<p class="cd-gset-none">It hasn’t signed in anywhere on this computer yet.</p>') +
             '<form class="cd-gset-add cd-gset-siteadd" id="glsOutForm"><input class="cd-gset-in" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Another site, like shop.example" value="' + esc(site) + '" aria-label="Sign out of another site"><button type="submit" class="cd-gset-pill"' + (out ? ' disabled' : '') + '>Sign out</button></form></div><p class="cd-gset-foot" role="status">' + esc(said) + '</p></section>' : '') +
-          (B ? '<section><h3 class="cd-gset-sl">In the background</h3><div class="cd-gset-card">' + (B.canKeep ? row('Keep running when I close the window', 'Your Mates finish their jobs and run their schedules. To quit, use the Go Farther icon by the clock.', sw('keep', B.keep, 'Keep running when I close the window')) : '') +
-            row('Start when I log in', B.canKeep ? 'It starts quietly by the clock, with no window, so schedules run without you opening it.' : 'It starts quietly in the menu bar, with no window, so schedules run without you opening it.', sw('login', B.login, 'Start when I log in')) + '</div>' + (B.canKeep ? '' : '<p class="cd-gset-foot">With the window closed your Mates go on working. To quit, use the Go Farther icon in the menu bar.</p>') + '</section>' : '') +
+          (B ? '<section><h3 class="cd-gset-sl">In the background</h3><div class="cd-gset-card">' + (B.canKeep ? row('Keep running when I close the window', (GH.may ? 'Your Mates finish their jobs and run their schedules.' : 'Scheduled tasks on this computer go on running.') + ' To quit, use the Go Farther icon by the clock.', sw('keep', B.keep, 'Keep running when I close the window')) : '') +
+            row('Start when I log in', B.canKeep ? 'It starts quietly by the clock, with no window, so schedules run without you opening it.' : 'It starts quietly in the menu bar, with no window, so schedules run without you opening it.', sw('login', B.login, 'Start when I log in')) + '</div>' + (B.canKeep ? '' : '<p class="cd-gset-foot">With the window closed ' + (GH.may ? 'your Mates go on working' : 'scheduled tasks on this computer go on running') + '. To quit, use the Go Farther icon in the menu bar.</p>') + '</section>' : '') +
           '<p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>';
         const f = box.querySelector('#glsOutForm'); if (f) { f.oninput = () => { site = f.querySelector('input').value; }; f.onsubmit = (e) => { e.preventDefault(); e.stopPropagation(); void signOut(site.trim()); }; }
         box.querySelectorAll('[data-here-out]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); void signOut(b.dataset.hereOut); }; });
         const own = box.querySelector('#glsOwn'); if (own) own.onclick = async () => { const r = await Promise.resolve(X.LOCAL.gloopyOpen()).catch(() => null); bad = r && r.ok ? '' : 'Its folder could not be opened.'; if (box.isConnected) { paint(); const b = box.querySelector('#glsOwn'); if (b) b.focus(); } };
-        const to = box.querySelector('#glsToPerm'); if (to) to.onclick = () => { const V = window.GloopyView; if (V && V.permissions) V.permissions(); };
         box.querySelectorAll('[data-off]').forEach((b) => { b.onclick = async () => { b.disabled = true; await Promise.resolve(X.LOCAL.gloopyRemove(b.dataset.off)).catch(() => null); await X.load(); if (box.isConnected) paint(); }; });
         box.querySelectorAll('[data-bg]').forEach((b) => { b.onchange = async () => { const r = await Promise.resolve(X.LOCAL.setBackground({ [b.dataset.bg]: b.checked })).catch(() => null); if (r) B = r; bad = r ? '' : 'That could not be saved. Try again.'; if (box.isConnected) { paint(); const n = box.querySelector('[data-bg="' + b.dataset.bg + '"]'); if (n) n.focus(); } }; });
         if (at) { const n = box.querySelector('[data-bg="' + at + '"]'); if (n) n.focus(); }
@@ -454,6 +470,6 @@
     async function numbersIn(text, was) { const M = await import('/mate-core.js'); return M.keptNotes(text, was).out ? M.NOT_IN_NOTES : ''; }
     const notes = async () => { const r = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null); return r && r.ok ? String((r.files || {})['MEMORY.md'] || '') : null; };
     const notesSave = async (text) => { if (new TextEncoder().encode(text).length > 25000) return { error: 'That is more than your Mates can remember. Take some lines off.' }; const no = await numbersIn(text, ''); if (no) return { error: no }; const r = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: 'MEMORY.md', text })).catch(() => null); return r && r.ok ? { ok: true } : { error: (r && r.why) || 'It could not be saved. Try again.' }; };
-    return { notes, notesSave, list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, began, unanswered, over, runs: (chat) => going.has(chat), settings, files: filesOf, memory: memoryOf, browser, shut, told, info: X.info, short: (d) => X.short(d) };
+    return { notes, notesSave, list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, began, unanswered, over, runs: (chat) => going.has(chat), settings, files: filesOf, memory: memoryOf, browser, shut, told, may: () => GH.may, info: X.info, short: (d) => X.short(d) };
   };
 })();

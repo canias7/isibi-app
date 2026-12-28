@@ -30,7 +30,7 @@ import { readJson, keysUnder, some, openTo, bodyUpTo, reply as json } from "./ho
 import { meKey } from "./coder-profile.mjs";
 import { cleanPermissions } from "../container/gloopy-permissions.mjs";
 import { checkNumber, cleanCountries, nightThere, niceNumber } from "../container/gloopy-numbers.mjs";
-import { lineAsk, lineOpen, line, LINE_ID, LINE_CHAIN_MAX } from "../container/gloopy-lines.mjs";
+import { linesOffered, lineAsk, lineOpen, line, LINE_ID, LINE_CHAIN_MAX } from "../container/gloopy-lines.mjs";
 import { sameText, twilioSignature, placeCall, hangUp, putThrough, openVoice, carryCall } from "./gloopy-phone.mjs";
 import { REGIONS, sendGuest, guestLeaves, guestState, recallSigned, wordsOf } from "./gloopy-meeting.mjs";
 
@@ -113,7 +113,7 @@ export async function askedOfLines(L, { who, mate, here = false, turn = 0, from 
     return a.id && !out.length ? { error: "you have no " + kind + " with that id" } : { ok: true, lines: out };
   }
   if (a.op === "end") return endLine(L, { uid, mate, id: a.id }, now);
-  if (!p || !p.allowed(who)) return { error: NOT_SET[kind].replace(/\.$/, "") + " here. Tell the owner, and offer another way" };
+  if (!linesOffered(env) || !p || !p.allowed(who)) return { error: NOT_SET[kind].replace(/\.$/, "") + " here. Tell the owner, and offer another way" };
   if (await neverHere(bucket, uid, kind)) return { error: "the owner's Permissions page never allows this" };
   const name = line((await getJson(bucket, meKey(uid), {}) || {}).name, 40), id = newId(kind), x = { uid, mate, id, key: newKey() };
   if (!here && from) { const done = ((await getJson(bucket, listKey(uid), null)) || {}).chain || {}; if (done[mate] && done[mate].from === from && done[mate].n >= LINE_CHAIN_MAX) return { error: "you have made " + LINE_CHAIN_MAX + " calls or meetings since the owner last wrote: say where things stand and wait for them" }; }

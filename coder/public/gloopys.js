@@ -20,6 +20,9 @@
   const TINTS = (window.gloopyTints || ['black']).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), tintOf = (g) => (window.gloopyTint ? window.gloopyTint(g && g.look) : 'black');
   const MAIN = 'gloopy-main';
   const LOCAL = () => (window.gfLocalGloopys && typeof window.gfLocalGloopys.create === 'function' ? window.gfLocalGloopys : null);
+  // (MATES ARE IN THE CLOUD, 2026-12-28: one can be made and work on this computer only while the desktop app's switch for it is on. Without it LOCAL() only
+  // reads and deletes the ones made before, and nothing offers a place to choose.)
+  const MAY = () => { const L = LOCAL(); return L && L.may && L.may() ? L : null; };
 
   const OFF = 'Mate isn’t switched on yet';
 
@@ -71,7 +74,7 @@
     // Local there opens one like it on this computer, made once and quiet (no first words). Nothing is moved or deleted: until the other of
     // the two has something said in it, only the picked one is listed. Kept for each account: { id: the one here, at: 'local' | 'cloud' }.
     const PAIR = () => 'gf_mate_starts_' + ((window.Auth && window.Auth.userId && window.Auth.userId()) || '');
-    const pair = () => { try { const v = JSON.parse(localStorage.getItem(PAIR()) || 'null'); return v && LOCAL() && list().some((g) => g.id === v.id && isLocal(g)) ? v : null; } catch (e) { return null; } };
+    const pair = () => (MAY() ? pairKept() : null), pairKept = () => { try { const v = JSON.parse(localStorage.getItem(PAIR()) || 'null'); return v && LOCAL() && list().some((g) => g.id === v.id && isLocal(g)) ? v : null; } catch (e) { return null; } };
     const pairPut = (v) => { try { localStorage.setItem(PAIR(), JSON.stringify(v)); } catch (e) { /* for this visit */ } };
     const unpicked = (g) => { const v = pair(); return !!v && g.id === (v.at === 'local' ? MAIN : v.id) && !g.last && g.status !== 'running' && !g.asking; };
     const front = (id) => { const v = pair(), g = v && id === MAIN && list().find((x) => x.id === MAIN); return g && unpicked(g) ? v.id : id; };
@@ -79,7 +82,7 @@
     // once something was said in it or it was given a name or a job; until then a person has no Mates, and the screen says how to make one.
     // (A first message that still waits for a computer has no turn yet: seen in the open chat, or asked for as the page opens.)
     const said = (g) => S.glSaid === g.id || !!(S.project && S.project.id === g.id && ((S.queue || []).length || (S.events || []).length) && (S.glSaid = g.id));
-    const untouched = (g) => (g.id === MAIN || g.id === (pair() || {}).id) && !g.last && !(g.turn > 0) && !g.waiting && !g.pending && !g.asking && g.status !== 'running' && nameOf(g) === 'Mate' && !(g.job || '').trim() && !said(g);
+    const untouched = (g) => (g.id === MAIN || g.id === (pairKept() || {}).id) && !g.last && !(g.turn > 0) && !g.waiting && !g.pending && !g.asking && g.status !== 'running' && nameOf(g) === 'Mate' && !(g.job || '').trim() && !said(g);
     /** The person's own Mates: what the list, a group and a schedule offer. */
     const mine = () => list().filter((g) => !unpicked(g) && !untouched(g));
     const listed = () => list().filter((g) => (!unpicked(g) && !untouched(g)) || (S.project && S.project.id === g.id && !(MG && MG.cur())));
@@ -349,15 +352,16 @@
     /** While it works: three dots in a bubble, and beside them the step that runs now, if one does. (`h`: coder.js's own line.) */
     const dots = (h, step) => (/>Waiting for you</.test(h) ? '' : h.replace('cd-status"', 'cd-status gls-dots' + (step ? '' : ' is-bare') + '"').replace('<span class="cd-spin" aria-hidden="true"></span>', '<span class="mg-dotsb" aria-hidden="true"><i></i><i></i><i></i></span>'));
     // ── WHERE IT RUNS ── on the empty screen a button with a menu, on a computer; once something is said, the plain label. A phone has none.
-    const RUN = () => window.gfRunsOn || {}, noLocal = () => (LOCAL() ? '' : !RUN().desktop ? 'Only in the desktop apps' : window.gfMateOldApp === false ? 'Not on yet' : 'Update the app to use this');
+    // (The button is there only while Mates can run on this computer too: MAY.)
+    const RUN = () => window.gfRunsOn || {};
     let moving = false, whErr = '';
-    const picks = () => { const p = S.project, v = pair(); return home() && !S.glOff && !PHU() && !RUN().phone && (!LOCAL() || p.id === MAIN || (!!v && p.id === v.id)); };
+    const picks = () => { const p = S.project, v = pair(); return !!MAY() && home() && !S.glOff && !PHU() && !RUN().phone && (p.id === MAIN || (!!v && p.id === v.id)); };
     const placeOf = (g) => (isLocal(g) ? 'local' : 'cloud'), PNAME = { local: 'Local', cloud: 'Cloud' };
     const pickBtn = () => document.querySelector('#gfGloopyApp .gls-pick');
     const pickHTML = () => { const at = placeOf(cur()); return '<div class="gls-wh is-pick"><button type="button" class="gls-pick" data-gl-where aria-haspopup="menu" aria-expanded="' + !!(shutMenu && shutMenu.id === 'where') + '" aria-label="Runs on: ' + PNAME[at] + '"' + (moving ? ' aria-busy="true"' : '') + '>' + ic(at, 17) + PNAME[at] + '<i aria-hidden="true">▾</i></button>' + (whErr ? '<span role="alert">' + esc(whErr) + '</span>' : '') + '</div>'; };
     function whereMenu(b) {
       const again = shutMenu && shutMenu.id === 'where'; if (shutMenu) shutMenu(); if (again || moving) return;
-      const now = placeOf(cur()), no = { local: noLocal(), cloud: S.glCloud === false ? 'Not on yet' : '' }, note = { cloud: 'Keeps working with your computer off', local: 'Works on this computer and its files' };
+      const now = placeOf(cur()), no = { local: '', cloud: S.glCloud === false ? 'Not on yet' : '' }, note = { cloud: 'Keeps working with your computer off', local: 'Works on this computer and its files' };
       const m = document.createElement('div'); m.className = 'gls-menu gls-places'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Runs on');
       m.innerHTML = ['cloud', 'local'].map((k) => '<button type="button" role="menuitemradio" data-to="' + k + '" aria-checked="' + (k === now) + '"' + (no[k] ? ' aria-disabled="true"' : '') + '>' + ic(k, 21) + '<span><b>' + PNAME[k] + '</b><small>' + (no[k] || note[k]) + '</small></span>' + (k === now ? svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>', 18, 2) : '') + '</button>').join('');
       document.body.append(m); b.setAttribute('aria-expanded', 'true');
@@ -368,7 +372,7 @@
     /** The other place, for a Mate nothing was said to yet: the one there like it opens, with what is typed. */
     async function pickPlace(to) {
       const p = S.project; if (moving || !picks()) return;
-      const L = LOCAL(), v = pair(), g = { ...p, ...(list().find((x) => x.id === p.id) || {}) }, o = { name: nameOf(g), job: g.job || '', look: { ...(g.look || {}), shape: shapeOf(g), color: 'pick-' + tintOf(g) } }; if (!L) return;
+      const L = MAY(), v = pair(), g = { ...p, ...(list().find((x) => x.id === p.id) || {}) }, o = { name: nameOf(g), job: g.job || '', look: { ...(g.look || {}), shape: shapeOf(g), color: 'pick-' + tintOf(g) } }; if (!L) return;
       const same = (x) => !!x && nameOf(x) === o.name && (x.job || '') === o.job && shapeOf(x) === o.look.shape && tintOf(x) === tintOf(o), other = to === 'cloud' ? MAIN : v && v.id, had = list().find((x) => x.id === other);
       moving = true; whErr = ''; X.draw(); let r = null;
       try {
@@ -386,9 +390,9 @@
       await openOne(id); const b = pickBtn(); if (b) b.focus({ preventScroll: true });
     }
     document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-gl-where]'); if (b) whereMenu(b); });
-    // (The plain label: in every chat on a computer, the website too; on the empty screen only where there are two. A phone has none.)
     const where = () => { if (picks()) return pickHTML(); whErr = ''; if (shutMenu && shutMenu.id === 'where') shutMenu(); return label(); };
-    const label = () => (home() && !LOCAL()) || PHU() || RUN().phone ? (S.glOff ? '<div class="gls-wh"><span class="gls-off">' + OFF + '</span></div>' : '') : '<div class="gls-wh">' + (isLocal(cur()) ? ic('local', 15) + 'Local' : ic('cloud', 15) + 'Cloud') + (S.glOff ? '<span class="gls-off">' + OFF + '</span>' : '') + '</div>';
+    // (The plain label: on a computer, the website too, in every chat and on the empty screen; only the line saying so while Mate isn't switched on. A phone has none.)
+    const label = () => (S.glOff && home() && !LOCAL()) || PHU() || RUN().phone ? (S.glOff ? '<div class="gls-wh"><span class="gls-off">' + OFF + '</span></div>' : '') : '<div class="gls-wh">' + (isLocal(cur()) ? ic('local', 15) + 'Local' : ic('cloud', 15) + 'Cloud') + (S.glOff ? '<span class="gls-off">' + OFF + '</span>' : '') + '</div>';
 
     // ── ITS FIRST MESSAGES ──
     // THE EMPTY HOME (2026-12-25): a chat with nothing said in it yet, on every width: its figure, one short line, and the box right under
@@ -412,7 +416,7 @@
     const empty = () => loading() ? '<div class="cd-loading-chat" role="status" aria-live="polite"><span class="cd-spin" aria-hidden="true"></span> Loading…</div>' : first() ? '<div class="cd-thread gls-first gls-start"><div class="gls-hi"><div class="gls-trio">' + ['bunny', 'drip', 'robot'].map((k) => fig(PHU() ? 66 : 74, k)).join('') + '</div><h1>Create your first Mate</h1><p>Give it a name and a job.<br>Then just talk to it.</p><button type="button" class="gls-pill is-main" data-gl-new>' + ic('plus', 20) + 'New Mate</button></div></div>' : '<div class="cd-thread gls-first gls-bare"><div class="gls-hi">' + fig(PHU() ? 74 : 82, faceOf(S.project)) + '<h1 class="gls-line">' + esc(LINE.text()) + '</h1></div></div>';
     /** The setup bubble and the question with its answers (src/gloopy-hello.mjs); no buttons once the person has written. */
     function hello(e, i) {
-      const live = !S.running && !S.sending && !S.events.slice(i + 1).some((x) => x.type === 'user');
+      const live = !(S.project && S.project.ended) && !S.running && !S.sending && !S.events.slice(i + 1).some((x) => x.type === 'user');
       if (e.kind === 'connect') return '<div class="cd-secret gls-ok"><b class="cd-secret-t">' + esc(e.title) + '</b><p>' + esc(e.text) + '</p>' + (live ? '<div class="cd-secret-btns"><button type="button" class="cd-card-yes" data-gl-connect>' + esc(e.yes) + '</button><button type="button" class="cd-card-no cd-start" data-answer="' + esc(e.say) + '">' + esc(e.other) + '</button></div>' : '') + '</div>';
       return '<div class="cd-ai"><p>' + esc(e.text) + '</p></div>' + (live ? '<div class="gls-picks">' + (e.picks || []).map((t) => '<button type="button" class="cd-start gls-pill" data-answer="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '');
     }
@@ -438,8 +442,8 @@
     const { dialog, ask } = window.gfDialog; // (a window over the page, and a yes or no: above)
 
     // GROUP CHATS (mate-groups.js), and replies, reactions and the lines Mates leave (mate-touch.js), 2026-12-25.
-    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, mine, nameOf, shapeOf: faceOf, fig, dialog, ask, say, isLocal, short, long, shutSide, openOne, newMate: () => form(), held, menu: () => shutMenu, land, prose: (t) => X.prose(t), drawSide: () => X.drawSide(), back: () => (PHU() ? back() : '') }) : null;
-    const SH = window.makeMateShare ? window.makeMateShare({ S, call, esc, dialog, ask, say, fig, shapeOf: faceOf, nameOf, isLocal, openOne, refresh: () => refresh(true), LOCAL }) : null;
+    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, mine, nameOf, shapeOf: faceOf, fig, dialog, ask, say, isLocal, MAY, short, long, shutSide, openOne, newMate: () => form(), held, menu: () => shutMenu, land, prose: (t) => X.prose(t), drawSide: () => X.drawSide(), back: () => (PHU() ? back() : '') }) : null;
+    const SH = window.makeMateShare ? window.makeMateShare({ S, call, esc, dialog, ask, say, fig, shapeOf: faceOf, nameOf, isLocal, openOne, refresh: () => refresh(true), LOCAL, MAY }) : null;
     const TM = window.makeMateMarks ? window.makeMateMarks({ S, call, esc, draw: () => X.draw(), name: nowName, open: openOne, tell: (t) => X.tell(t) }) : null;
 
     // ── NEW GLOOPY, and the same window to change or delete one ──
@@ -449,8 +453,8 @@
     const LONG = 2000, tooLong = (t) => 'That is too long: it can be 2,000 characters, and it has ' + t.length.toLocaleString('en-US') + '.';
     async function form(g) {
       const used = list().map(shapeOf), tint = tintOf(g), shape = g ? shapeOf(g) : (SHAPES.find((c) => c[0] !== 'drip' && !used.includes(c[0])) || SHAPES[1])[0];
-      const L = g ? null : LOCAL(), main = !!g && g.id === MAIN, R = window.gfRunsOn, here = !!(L && (S.glCloud === false || (R && R.now('gloopy') === 'local'))), none = !g && !L && !!R && !R.phone && !PHU() ? noLocal() : '';
-      const seg = (v, n, i, on) => '<label><input type="radio" name="glsWhere" value="' + v + '"' + (on ? ' checked' : '') + ((v === 'cloud' ? S.glCloud === false : !L) ? ' disabled aria-describedby="glsNoLocal"' : '') + '><span>' + ic(i, 18) + n + '</span></label>';
+      const L = g ? null : MAY(), main = !!g && g.id === MAIN, R = window.gfRunsOn, here = !!(L && (S.glCloud === false || (R && R.now('gloopy') === 'local')));
+      const seg = (v, n, i, on) => '<label><input type="radio" name="glsWhere" value="' + v + '"' + (on ? ' checked' : '') + (v === 'cloud' && S.glCloud === false ? ' disabled' : '') + '><span>' + ic(i, 18) + n + '</span></label>';
       const d = dialog(g ? 'Change ' + nameOf(g) : 'New Mate', '<div class="gls-big">' + fig(PHU() ? 92 : 88, shape + ' ' + tint) + '</div>' +
         (g ? '<div class="gls-acts">' + (SH && !S.glOff ? '<button type="button" class="gls-act" data-share aria-label="Share ' + esc(nameOf(g)) + '" data-tip="Share">' + svg(I.share, 21, 1.8) + '</button>' : '') + '<button type="button" class="gls-act is-look" aria-expanded="false" aria-controls="glsLook">Change its look</button>' +
           '<button type="button" class="gls-act is-trash" data-del aria-label="' + (main ? 'Clear this chat' : 'Delete ' + esc(nameOf(g))) + '" data-tip="' + (main ? 'Clear this chat' : 'Delete') + '">' + svg(I.trash, 21, 1.8) + '</button></div>' : '') + '<div id="glsLook"' + (g ? ' hidden' : '') + '>' +
@@ -458,8 +462,8 @@
         '<fieldset class="gls-tints"><legend class="gls-sr-only">Color</legend>' + TINTS.map((c) => '<label data-tint="' + c[0] + '" data-tip="' + c[1] + '"><input type="radio" name="glsTint" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === tint ? ' checked' : '') + '><span></span></label>').join('') + '</fieldset></div>' +
         '<label class="gls-l" for="glsName">Name</label><input id="glsName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Inbox" value="' + esc(g ? nameOf(g) : '') + '">' +
         '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="1" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
-        // (The choice is the one kept by runs-on.js. Local where it can't be: greyed, with why.)
-        (L || none ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'pc', here) + '</div>' + (none ? '<p class="gls-sub" id="glsNoLocal">' + (/^Only/.test(none) ? 'Local is only in the desktop apps' : 'Local: ' + none[0].toLowerCase() + none.slice(1)) + '</p>' : '') + '</fieldset>' : '') +
+        // (The choice is the one kept by runs-on.js; none while Mates are only in the cloud.)
+        (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'pc', here) + '</div></fieldset>' : '') +
         '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>', 'is-mate');
       const $ = (s) => d.box.querySelector(s), name = $('#glsName'), go = $('[type="submit"]');
       const look = $('.is-look'); if (look) look.onclick = () => { const l = $('#glsLook'), on = l.hidden; l.hidden = !on; look.setAttribute('aria-expanded', String(on)); if (on) $('[name="glsShape"]:checked').focus({ preventScroll: true }); };
@@ -505,17 +509,17 @@
     }
 
     // ── SCHEDULE (mate-schedule.js): every Mate's tasks on the days they run, and their alerts ──
-    const SCH = window.makeMateSchedule ? window.makeMateSchedule({ S, X, MAIN, OFF, call, esc, ic, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, hm, say, ask, dialog, openOne, refresh, shutSide, PHU }) : null;
+    const SCH = window.makeMateSchedule ? window.makeMateSchedule({ S, X, MAIN, OFF, call, esc, ic, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, MAY, hm, say, ask, dialog, openOne, refresh, shutSide, PHU }) : null;
     const schedule = () => SCH && SCH.open();
     // ── PERMISSIONS (2026-12-24): what it does for the person first, then its tools, then each plugin's, each Always allow, Ask or Never ──
     const STEP = { allow: 0, ask: 1, deny: 2 }; // (in a team a choice can be stricter than its owner's, never looser: 2026-12-25)
     // (Each one's sign, the second word, isn't drawn on this page now: 2026-12-27.)
     const PERM_CARDS = [
-      ['money', 'card', 'Money and bookings', ['buy', 'transfer', 'book', 'delete', 't_finder', 't_options']],
-      ['messages', 'chat', 'Messages and posts', ['send', 't_call', 'post', 't_meet']],
-      ['accounts', 'user', 'Your accounts', ['login', 't_codes', 'security', 'close', 'signup', 'account', 'share', 't_keys']],
-      ['web', 'globe', 'Web and browser', ['t_browser', 't_search', 't_upload', 't_fetch', 't_download', 't_hand']],
-      ['files', 'file', 'Files', ['t_read', 't_write', 't_edit', 't_find', 't_files', 't_getfiles', 't_outside']],
+      ['money', 'card', 'Money and bookings', ['buy', 'transfer', 'book', 'delete']],
+      ['messages', 'chat', 'Messages and posts', ['post']],
+      ['accounts', 'user', 'Your accounts', ['login', 't_codes', 'security', 'close', 'signup', 'account', 'share']],
+      ['web', 'globe', 'Web and browser', ['t_upload', 't_download']],
+      ['files', 'file', 'Files', ['t_read', 't_write', 't_edit', 't_find']],
       ['schedules', 'clock', 'Schedules', ['schedule', 't_watch', 'wake', 'events', 't_resched', 't_offer']],
       ['computer', 'screen', 'Computer', ['t_bash', 't_screen', 't_bg', 't_stop']],
       ['create', 'image', 'Pictures, videos and pages', ['t_image', 't_video', 't_page', 't_live']],
@@ -530,17 +534,18 @@
       const outside = (e) => { if (menu && !(e.target.closest && e.target.closest('.mcx-sel'))) shut(); };
       window.CoderPage.mount(wrap, 'mate-permissions', () => { document.removeEventListener('pointerdown', outside, true); wrap.remove(); }); document.addEventListener('pointerdown', outside, true);
       let d = null, bad = '', menu = null; // (`menu`: the group whose one choice is open)
-      const on = (k) => ({ local: 'Local', cloud: 'Cloud' })[(d.on || {})[k]] || ''; // (which rows only one kind of Mate has)
       // (`x.at`: a plugin's tool, { plugin, tool }; `x.always`: its service asks every time, so it is never on Always allow.)
       const greys = (x) => ['allow', 'ask', 'deny'].filter((m) => (x.always && m === 'allow') || (!x.at && STEP[(d.team || {})[x.key]] > STEP[m]) || (d.team && x.off && /team/.test(x.off)));
       // (What always shows on a row: not set up yet, what a team's admin set, and a tool that asks every time. The rest is its description.)
       const notes = (x) => [!x.at && d.team && d.team[x.key] ? 'Your team’s admin set ' + (d.team[x.key] === 'deny' ? 'Never.' : 'Ask at least.') : '', x.always ? 'It asks every time.' : ''].filter(Boolean).join(' ');
-      const row = (x) => '<li>' + P.row({ key: x.key, name: x.label, tag: on(x.key) ? '<i class="gls-on" data-tip="' + (on(x.key) === 'Local' ? 'Only for a Mate on your computer' : 'Only for a Mate in the cloud') + '">' + on(x.key) + '</i>' : '', hint: x.hint, warn: x.off, note: notes(x) }) +
-        P.pick({ label: x.label, name: x.key, now: x.at ? x.mode : d.permissions[x.key], grey: greys(x), cls: 'gls-perm', attrs: x.at ? 'data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '' }) + '</li>';
+      const row = (x) => '<li>' + P.row({ key: x.key, name: x.label, hint: x.hint, warn: x.off, note: notes(x) }) +
+        (!x.at && (d.locked || []).includes(x.key) ? P.locked(x.label, 'allow', 'Always on') : P.pick({ label: x.label, name: x.key, now: x.at ? x.mode : d.permissions[x.key], grey: greys(x), cls: 'gls-perm', attrs: x.at ? 'data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '' })) + '</li>';
+      // (WHAT THE PERSON SET EARLIER on a row that is not here any more, or is locked now: it still holds, and one press puts it back. Nobody else has this group. 2026-12-28.)
+      const EM = { ask: 'Ask', deny: 'Never', allow: 'Allow' }, before = () => { const l = d.earlier || []; return l.length ? '<section class="gfp-card" data-card-was>' + P.top('Set by you earlier', l.length) + '<ul class="gls-list">' + l.map((x) => '<li><div class="gfp-t"><b>' + esc(x.label) + '</b><small>On ' + EM[x.mode] + ' since you set it</small></div><button type="button" class="gls-pill" data-was="' + esc(x.key) + '" data-to="' + esc(x.back) + '" aria-label="' + esc(x.label + ': set to ' + EM[x.back]) + '">Set to ' + EM[x.back] + '</button></li>').join('') + '</ul></section>' : ''; };
       const group = (k, t, l) => '<section class="gfp-card" data-card="' + esc(k) + '">' + P.top(t, l.length, '<span class="mcx-sel"></span>') + '<ul class="gls-list">' + l.map(row).join('') + '</ul></section>';
       // (Every row by its subject; one no card names goes in Other, so none is lost.)
-      // (Not the Vault's: it saves and changes only what the person asks for or gives. One set to Ask or Never before 2026-12-28 stays so; on Never, the Vault's page says it, with the way to allow it.)
-      const byCard = () => { const all = [...(d.list || []), ...(d.tools || [])].filter((x) => x.key !== 't_vault'), left = new Set(all);
+      // (Which rows there are is the server's word, container/gloopy-permissions.mjs. The Vault's is not here: on Never from before, the Vault's page says so, with the way to allow it.)
+      const byCard = () => { const was = new Set((d.earlier || []).map((x) => x.key)), all = [...(d.list || []), ...(d.tools || [])].filter((x) => !was.has(x.key)), left = new Set(all);
         const l = PERM_CARDS.map(([k, , t, keys]) => { const r = (keys ? keys.map((q) => all.find((x) => x.key === q)).filter(Boolean) : all.filter((x) => x.key.startsWith('t_ph') && left.has(x))); r.forEach((x) => left.delete(x)); return r.length ? group(k, t, r) + (k === 'money' ? '<section class="gfp-card" data-limits></section>' : '') : ''; });
         return l.join('') + (left.size ? group('other', 'Other', [...left]) : ''); };
       const plug = (c) => group('plugin:' + c.id, c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
@@ -572,6 +577,7 @@
         const c = f.querySelector('input:checked'); if (c && wrap.isConnected && (!document.activeElement || document.activeElement === document.body)) c.focus();
       });
       wrap.addEventListener('click', (e) => {
+        const w = e.target.closest('[data-was]'); if (w) { w.disabled = true; line = line.then(async () => { const r = await call(at, { method: 'POST', body: JSON.stringify({ set: { [w.dataset.was]: w.dataset.to } }) }); bad = r.status === 200 && r.data && r.data.permissions ? '' : say(r, 'That did not work. Try again.'); if (!bad) d = r.data; if (wrap.isConnected) { paint(); const h = wrap.querySelector('h1'); h.tabIndex = -1; h.focus({ preventScroll: true }); } }); return; }
         const b = e.target.closest('.mcx-sel button'), c = b && b.closest('.gfp-card'), was = menu; if (!b) return; shut(); if (was) c.querySelector('.mcx-sb').focus({ preventScroll: true });
         if (b.dataset.cx === 'group') { if (was !== c) { menu = c; all(c); P.menuUp(c.querySelector('.mcx-menu')); } return; }
         const v = b.dataset.v, l = v ? rows(c).filter((f) => picked(f) !== v && takes(f, v)) : [], g = l.length && l[0].dataset; if (!l.length) return;
@@ -581,7 +587,7 @@
       wrap.addEventListener('keydown', (e) => { const m = e.target.closest('.mcx-menu'); if (m) P.menuKey(e, m, shut); });
       function paint() {
         wrap.innerHTML = '<div class="gls-ph"><h1>Permissions</h1></div><p class="gls-sub">What your Mates may do on their own.</p><p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>' +
-          (d ? '<div class="gfp-grid">' + byCard() + plugs() + '</div><div data-rules></div>' : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
+          (d ? '<div class="gfp-grid">' + byCard() + plugs() + before() + '</div><div data-rules></div>' : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
         wrap.querySelectorAll('.gfp-card[data-card]').forEach(all);
         { const b = wrap.querySelector('[data-plugins]'); if (b) b.onclick = () => X.plugins(); }
         { const l = wrap.querySelector('[data-limits]'); if (l && window.MateShop) window.MateShop.limits(l, { call, at: '/projects/' + MAIN + '/purchases' }); }

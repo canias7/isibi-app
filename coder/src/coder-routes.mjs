@@ -373,7 +373,7 @@ import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, co
 // (Gloopy's own modes for what it may do, Ask, Always allow or Deny, named apart from Coder's permission modes: merged 2026-11-13.)
 import { codesMode, blankCodes, hiddenNote, isMail } from "../container/gloopy-codes.mjs";
 import { withoutCodes } from "./gloopy-watches.mjs";
-import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, keptPermissions, toolPermission, modeOf, permissionOn, permissionLabel } from "../container/gloopy-permissions.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, keptPermissions, toolPermission, modeOf, permissionOn, permissionLabel, onPage, canSet, earlierRows, LOCKED_ROWS } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { mateStorage } from "./mate-storage.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
@@ -1072,7 +1072,7 @@ export const readPermissions = async (bucket, uid) => permsHere(bucket, uid, awa
 /** Some of them changed, on the page as it is now (2026-12-25: two rows changed one right after the other both hold). Answers { was, next }. */
 async function changePermissions(bucket, uid, set) {
   let was = null;
-  const { value } = await updateJson(bucket, gloopyPermsKey(uid), (cur) => { was = cleanPermissions(cur); return keptPermissions({ ...was, ...(cur && cur.transfer ? {} : { transfer: undefined }), ...set }); }, { fallback: {}, tries: 10 });
+  const { value } = await updateJson(bucket, gloopyPermsKey(uid), (cur) => { was = cleanPermissions(cur); return keptPermissions({ ...(cur && typeof cur === "object" ? cur : {}), ...set }); }, { fallback: {}, tries: 10 });
   return { was, next: cleanPermissions(value) };
 }
 /** THE OWNER'S CUSTOM RULES FOR GLOOPY (2026-11-09: Always allow, Ask first or Never, in their own words), kept here. */
@@ -3310,6 +3310,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "route" && request.method === "POST") return gloopyRoute(g);
     if (action === "pages") return gloopyPages(g);
     if (action === "logins") return gloopyLogins(g);
+    if (action === "password" && request.method === "POST") return cardPassword(g);
     if (action === "cards") return gloopyCards(g);
     if (action === "contacts") return gloopyContacts(g);
     if (action === "purchases") return purchasesRoute({ request, bucket, uid, fetchFn, json });
@@ -5761,7 +5762,7 @@ async function gloopyState(g) {
     const caArgs = ca && ca.args && typeof ca.args === "object" && !Array.isArray(ca.args) && JSON.stringify(ca.args).length <= 100_000 ? ca.args : null;
     const connAsk = ca && typeof ca.tool === "string" && /^mcp__[a-z0-9_-]{1,59}$/.test(ca.tool) && caArgs ? { tool: ca.tool, args: caArgs, ...(ca.clean && typeof ca.clean === "object" && !Array.isArray(ca.clean) && JSON.stringify(ca.clean).length <= 110_000 ? { clean: ca.clean } : {}), ...(ca.every === true ? { every: true } : {}) } : null;
     // (A tool set to Ask on the Permissions page: which one, and what its OK is kept as for the next run.)
-    const ta = s.result.approvalRequest && s.result.approvalRequest.kind === "tool" && s.result.approvalRequest.tool, toolAsk = ta && TOOL_PERMISSIONS.some((x) => x.key === ta.key) && /^tool:t_[a-z]{2,12}(:[0-9a-f]{32})?$/.test(String(ta.grant || "")) && ta.grant.split(":")[1] === ta.key ? { key: ta.key, grant: ta.grant, ...(/^tool:t_page:[0-9a-f]{32}$/.test(String(ta.clean || "")) ? { clean: ta.clean } : {}) } : null;
+    const ta = s.result.approvalRequest && s.result.approvalRequest.kind === "tool" && s.result.approvalRequest.tool, toolAsk = ta && (ta.key === "security" || TOOL_PERMISSIONS.some((x) => x.key === ta.key)) && /^tool:(?:t_[a-z]{2,12}(?::[0-9a-f]{32})?|security:[0-9a-f]{32})$/.test(String(ta.grant || "")) && ta.grant.split(":")[1] === ta.key ? { key: ta.key, grant: ta.grant, ...(/^tool:t_page:[0-9a-f]{32}$/.test(String(ta.clean || "")) ? { clean: ta.clean } : {}) } : null;
     const want0 = s.result.approvalRequest ? { kind: "approval", id: String(s.result.approvalRequest.id || ""), step: String(s.result.approvalRequest.step || "").slice(0, 300), site: String(s.result.approvalRequest.site || "").slice(0, 200), ...(asks ? { schedule: asks } : {}), ...(editAsk ? { edit: editAsk } : {}), ...(hookAsk ? { webhook: hookAsk } : {}), ...(connAsk ? { connector: connAsk } : {}), ...(toolAsk ? { tool: toolAsk } : {}), ...(SURE_KINDS.includes(s.result.approvalRequest.sure) ? { sure: s.result.approvalRequest.sure, ...(s.result.approvalRequest.clean === true ? { clean: true } : {}) } : {}), ...(s.result.approvalRequest.kind === "write" ? { write: true } : {}), ...(s.result.approvalRequest.kind2 === "screen" ? { screen: true } : {}), ...(typeof s.result.approvalRequest.order === "string" && s.result.approvalRequest.order ? { order: s.result.approvalRequest.order.slice(0, 40), ...(s.result.approvalRequest.book === true ? { book: true } : {}) } : {}), ...(s.result.approvalRequest.kind === "price" ? { price: true } : {}), ...(s.result.approvalRequest.kind === "order" ? { first: true } : {}), ...(/^b[a-z0-9]{8}$/.test(String(s.result.approvalRequest.purchase || "")) ? { purchase: s.result.approvalRequest.purchase } : {}) } : s.result.signinRequest ? { kind: "signin", id: String(s.result.signinRequest.id || ""), site: String(s.result.signinRequest.site || "").slice(0, 200), ...(s.result.signinRequest.code === true ? { code: true } : {}) } : s.result.cardRequest ? { kind: "card", id: String(s.result.cardRequest.id || ""), site: String(s.result.cardRequest.site || "").slice(0, 200), total: String(s.result.cardRequest.total || "").slice(0, 40), ...(/^b[a-z0-9]{8}$/.test(String(s.result.cardRequest.purchase || "")) ? { purchase: s.result.cardRequest.purchase } : {}), fields: (Array.isArray(s.result.cardRequest.fields) ? s.result.cardRequest.fields : []).filter((f) => ["number", "exp", "month", "year", "cvc", "name", "postal"].includes(f)) } : s.result.handoffRequest ? { kind: "handoff", id: String(s.result.handoffRequest.id || ""), task: String(s.result.handoffRequest.task || "").slice(0, 200), site: String(s.result.handoffRequest.site || "").slice(0, 200), ...(s.result.handoffRequest.signsIn === true ? { signsIn: true } : {}) } : s.result.keyRequest ? { kind: "key", id: String(s.result.keyRequest.id || ""), site: String(s.result.keyRequest.site || "").slice(0, 200) } : null;
     // When the card was raised; in a run the owner did not start, until when it waits for them (the audit, 2026-11-10).
     const want = want0 ? { ...want0, at: Date.now(), ...(meta.bg ? { expires: Date.now() + CARD_TTL_MS } : {}) } : null;
@@ -6041,12 +6042,14 @@ async function answerCard(g, action, body, meta, p) {
   } else if (action === "approve" && p.tool) {
     // A TOOL SET TO ASK ON THE PERMISSIONS PAGE (2026-12-24): nothing ran yet. Allowed, the next run may make that call (or use
     // that tool for the job); "always" also sets the tool to Always allow there.
-    const t = TOOL_PERMISSIONS.find((x) => x.key === p.tool.key), decision = ["once", "always"].includes(body.decision) ? body.decision : "deny";
-    if (decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". It was not done. Don't do it another way: say what you would have done, and stop or go on without it.)"; said = "Denied: " + p.step;
+    const t = TOOL_PERMISSIONS.find((x) => x.key === p.tool.key) || { key: p.tool.key }, decision = ["once", "always"].includes(body.decision) ? body.decision : "deny";
+    // (A password they would rather type: they do it in Mate's browser. 2026-12-28.)
+    if (t.key === "security" && decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". They type the new password themselves: use handoff now for that one step on " + site + " (fill in both passwords and send the form), and don't make one for them.)"; said = "I’ll type it: my password on " + site; }
+    else if (decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". It was not done. Don't do it another way: say what you would have done, and stop or go on without it.)"; said = "Denied: " + p.step;
       // (A code from their email: they type it themselves then, on the private card.)
       if (t.key === "t_codes") note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". They type the code themselves: use sign_in with code_ref again now, and the app shows them a private card for it. Don't look for the code in their email.)"; }
     else {
-      if (decision === "always") await changePermissions(bucket, uid, { [t.key]: "allow" });
+      if (decision === "always" && t.key !== "security" && canSet(t.key, "allow")) await changePermissions(bucket, uid, { [t.key]: "allow" });
       grant = clean ? p.tool.clean : p.tool.grant;
       note = "(Note from Mate's app, not the owner: the owner allowed" + (decision === "always" ? " this tool from now on" : t.job ? " this tool for this job" : ", this once") + ": " + p.step + ". It has not run yet: make " + (t.job || decision === "always" ? "the call you were about to make" : "that same call again, exactly as it was") + " now, and go on with the job.)";
       said = (decision === "always" ? "Always allow: " : "Allowed: ") + p.step;
@@ -6351,7 +6354,7 @@ async function gloopyPermissions(g) {
   const plugins = async () => (await readConnectors(bucket, uid, "mates")).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = mateMode(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
   const off = { ...linesOff(g.env, g.user), ...(team && team.off.computer === true ? { t_screen: TEAM_OFF } : {}) }, row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
-  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: teamPerms(team.perms) } : {}) });
+  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.filter((x) => onPage(x.key)).map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first && onPage(t.key)).map(row), locked: LOCKED_ROWS, earlier: earlierRows(await getJson(bucket, gloopyPermsKey(uid), {})).map((x) => ({ ...x, label: permissionLabel(x.key) })), plugins: await plugins(), on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: teamPerms(team.perms) } : {}) });
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Mate has no permissions " + request.method }, 400);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
@@ -6363,7 +6366,9 @@ async function gloopyPermissions(g) {
     return out(now);
   }
   const set = body.set && typeof body.set === "object" ? body.set : {};
-  const bad = Object.entries(set).find(([k, v]) => !ALL_KEYS.includes(k) || !GLOOPY_MODES.includes(v));
+  const bad = Object.entries(set).find(([k, v]) => !ALL_KEYS.includes(k) || !GLOOPY_MODES.includes(v)), shut = !bad && Object.entries(set).find(([k, v]) => !canSet(k, v));
+  // (A row that is the same for everybody now, or not offered: the page has no choice for it, and none is taken from anywhere else.)
+  if (shut) return json({ error: "“" + permissionLabel(shut[0]) + "” can't be changed." }, 400);
   if (bad || !Object.keys(set).length) return json({ error: "Give set: one or more of " + ALL_KEYS.join(", ") + ", each ask, allow or deny." }, 400);
   await changePermissions(bucket, uid, set);
   const next = await readPermissions(bucket, uid);
@@ -6718,7 +6723,7 @@ async function gloopyVaultAsk(request, env, bucket, fetchFn = fetch) {
   const uid = await gloopyJob(request, env, bucket);
   if (!uid) return no();
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-  const r = await vaultAnswer(env, bucket, uid, body, { perms: await readPermissions(bucket, uid), fetchFn });
+  const r = await vaultAnswer(env, bucket, uid, body, { perms: await readPermissions(bucket, uid), asked: body.save === true && body.change === true && body.asked === true, fetchFn });
   return json(r.body, r.status);
 }
 
@@ -6759,6 +6764,17 @@ async function gloopyLogins(g) {
   }
   if (typeof body.remove !== "string" || !(await removeLogin(env, bucket, uid, body.remove))) return json({ error: "No saved login has that id." }, 404);
   return list();
+}
+/**
+ * THE NEW PASSWORD ON ITS CARD (2026-12-28): Show password and Copy on "Password changed". Only for the person whose chat it is, only one
+ * that Mate made and whose card is in this chat; it is never kept with the chat, and the AI never gets it.
+ */
+async function cardPassword({ request, env, bucket, uid, id }) {
+  const b = await request.json().catch(() => null), evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
+  const e = b && typeof b.id === "string" && Array.isArray(evs) ? evs.find((x) => x && x.type === "password" && x.id === b.id) : null;
+  const it = e && e.login ? (await readLogins(env, bucket, uid)).find((x) => x.id === e.login) : null;
+  if (!it || !it.made) return json({ error: "This password isn’t in your Vault any more." }, 404);
+  return new Response(JSON.stringify({ ok: true, password: it.password }), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 }
 const loginSiteOk = (raw) => !!loginSite(raw);
 

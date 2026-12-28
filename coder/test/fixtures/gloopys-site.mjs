@@ -1,7 +1,7 @@
 // SEVERAL GLOOPYS, made up, for the page's tests and pictures: what the server answers for one-site.mjs's `gloopy`, kept in memory
 // and changed by the page's own requests. No network, no model, no computer.
 import { hello } from "../../src/gloopy-hello.mjs";
-import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_KEYS, permissionOn, cleanPermissions } from "../../container/gloopy-permissions.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_KEYS, permissionOn, permissionLabel, cleanPermissions, onPage, earlierRows, LOCKED_ROWS } from "../../container/gloopy-permissions.mjs";
 import * as M from "../../container/mate-core.mjs";
 import { checkWatch } from "../../container/gloopy-watch.mjs";
 import { shownWatch } from "../../src/gloopy-watches.mjs";
@@ -81,8 +81,8 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
       return say({ ok: true, ...(b.action ? {} : { watches: g.watches.map((w) => ({ ...(w.instructions ? w : shownWatch(w)), chat: w.chat, at: w.at, alerts: w.alerts || [] })), connectors, apps: { mail: ready("Gmail"), calendar: ready("Google Calendar"), github: ready("ana"), linear: { ok: false, why: "Connect Linear in Plugins first." }, sentry: ready("Sentry"), pagerduty: ready("PagerDuty"), ...apps } }) });
     }
     if (action === "permissions") {
-      if (b.set) g.perms = cleanPermissions({ ...g.perms, ...b.set });
-      return say({ ok: true, permissions: cleanPermissions(g.perms), list: FIRST_ROWS, tools: TOOL_PERMISSIONS.filter((t) => !t.first), plugins: g.plugins || [], on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter((x) => x[1])), modes: ["ask", "allow", "deny"] });
+      if (b.set) g.perms = { ...g.perms, ...b.set };
+      return say({ ok: true, permissions: cleanPermissions(g.perms), list: FIRST_ROWS.filter((t) => onPage(t.key)), tools: TOOL_PERMISSIONS.filter((t) => !t.first && onPage(t.key)), locked: LOCKED_ROWS, earlier: earlierRows(g.perms).map((x) => ({ ...x, label: permissionLabel(x.key) })), plugins: g.plugins || [], on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter((x) => x[1])), modes: ["ask", "allow", "deny"] });
     }
     if (action === "files") { if (b.remove) g.files = g.files.filter((x) => x.id !== b.remove); return path.split("/")[4] ? r.fulfill({ status: 200, contentType: "text/plain", body: "hello" }).catch(() => {}) : say({ ok: true, files: g.files }); }
     if (action === "screen") return say({ ok: true, view: "screen", hash: "a1", ...(u.searchParams.get("since") ? { same: true } : { shot: pic }), w: 1280, h: 800, control: false, working: false });

@@ -24,7 +24,7 @@ const AGAIN_AT = SCRIPT.length - 1;
 /** Whether these commands still run, looked at for 15 seconds after the app has gone. */
 const after = ({ n, pids }) => { const t = Date.now(); let left = pids; for (;;) { const now = sleeper.sleeps(n); left = pids.filter((p) => now.includes(p)); if (!left.length || Date.now() - t > 15000) return { ran: pids.length, left, ms: Date.now() - t }; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); } };
 /** Runs the app once, or (`again`) once more over the same home and data, as when it is closed and opened. → what each run saw. */
-export function start({ on = "", refs = ["e2", "e3"], env = {}, again = false, script = SCRIPT, then = null, label = "gloopy" } = {}) {
+export function start({ on = "1", refs = ["e2", "e3"], env = {}, again = false, script = SCRIPT, then = null, label = "gloopy" } = {}) {
   const m = madeUp("gloopy-app"), { home, ud } = m;
   for (const d of [join(home, "Documents", "Taxes"), join(home, ".ssh"), join(home, ".config")]) mkdirSync(d, { recursive: true });
   writeFileSync(join(home, ".config", "user-dirs.dirs"), 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n');

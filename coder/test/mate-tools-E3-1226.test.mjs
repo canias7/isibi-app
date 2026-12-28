@@ -30,11 +30,12 @@ test("MW1 what a command does that another row is for: read, made, changed, look
 test("MW2 round a row: the command, the other tool, a helper and a run with nobody there all go by it; a restart while the card waits loses nothing", async () => {
   const r = await mate(), sh = (command) => tool(["bash", { command }]), NEVER = /never allows/;
   try {
+    await r.set({ t_write: "allow" });
     await r.do(sh("echo hello > a.txt; echo '# x' > p.html"));
     // A command does another row's work: not on Never, on Ask only with a Yes, for that very command.
     await r.set({ t_read: "deny", t_write: "deny", t_bg: "deny", t_fetch: "deny" });
     let x = await r.do(sh("cat a.txt"), sh("echo x > b.txt"), sh("sleep 60 & echo on"), sh("curl -s https://a.example/x"), tool(["edit", { path: "c.txt", old_string: "", new_string: "made" }]), sh("ls"));
-    for (const [i, row] of ["Read files", "Create files", "Commands in the background", "Read web pages", "Create files"].entries()) { assert.match(x.told[i], NEVER, x.told[i]); assert.ok(x.told[i].includes(row), row); }
+    for (const [i, row] of ["(Read)", "(Write)", "Commands in the background", "Read web pages", "(Write)"].entries()) { assert.match(x.told[i], NEVER, x.told[i]); assert.ok(x.told[i].includes(row), row); }
     assert.equal(x.card, null); assert.match(x.told[5], /a\.txt/); assert.doesNotMatch(x.told[5], /b\.txt|c\.txt/);
     await r.set({ t_read: "allow", t_write: "ask", t_bg: "allow", t_fetch: "allow" });
     x = await r.do(sh("echo x > b.txt")); assert.match(x.card.step, /^Create a file: echo x > b\.txt$/);

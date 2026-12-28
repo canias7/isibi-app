@@ -18,7 +18,7 @@ const asked = (q) => (q.tools || []).length > 0;
 /** The answers, one for each of Mate's calls to the model: words, or tool calls. */
 const steps = (r, list) => { let i = 0; r.answer = async (q) => { if (!asked(q)) return say('{"decision":"allow","kind":"none","why":""}'); const s = list[Math.min(i++, list.length - 1)], v = typeof s === "function" ? await s(q) : s; return typeof v === "string" ? say(v) : say("", v); }; };
 const told = (r) => r.seen.filter(asked).at(-1).messages.filter((m) => m.role === "tool").map((m) => String(m.content));
-const withRig = async (f) => { const r = await rig(); try { await r.go("gloopy"); await f(r); } finally { r.stop(); } };
+const withRig = async (f) => { const r = await rig(); try { await r.go("gloopy"); await r.json("projects/" + G + "/permissions", { method: "POST", body: { set: { t_write: "allow" } } }); await f(r); } finally { r.stop(); } };
 const turn = async (r, list, text = "go", id = G) => { steps(r, list); const q = await r.send(id, text); assert.equal(q.status, 200, q.error); return r.until(id); };
 const notesAt = (q) => /kept between conversations, in (\S+MEMORY\.md)/.exec(JSON.stringify(q.messages))[1], ownAt = (q) => /which only you have, in (\S+MINE\.md)/.exec(JSON.stringify(q.messages))[1];
 

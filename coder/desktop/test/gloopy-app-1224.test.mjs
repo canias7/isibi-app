@@ -32,7 +32,7 @@ test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a fol
 });
 test("GA2 with the switch off nothing of it is there: no folder made, no chat, and the page is offered none", { skip, timeout: 200000 * SLOW }, () => {
   const o = start({ on: "0", label: "GA2" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false, turnedOff: true }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Mate's page either"); assert.match(o.assistant, /Mate isn’t switched on yet/); assert.deepEqual(o.tab, [true]);
+  assert.equal(o.offered, false); assert.deepEqual([o.view.on, o.view.turnedOff, o.view.folder], [false, true, ""]); assert.match(o.tried.error, /^Mates run in the cloud now/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Mate's page either"); assert.match(o.assistant, /Mate isn’t switched on yet/); assert.deepEqual(o.tab, [true]);
 });
 test("GA3 beside Mates in the cloud: all in one list, and Local is chosen in New Mate", { skip, timeout: 400000 * SLOW }, () => {
   const o = start({ env: { GLOOPY_CLOUD: "1" }, label: "GA3" }); assert.equal(o.error, undefined, o.error);

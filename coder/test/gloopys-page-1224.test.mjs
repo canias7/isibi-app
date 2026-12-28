@@ -79,7 +79,7 @@ test("GS2c the eyes look at the pointer, each from where it is, go back by thems
 });
 test("GS3 New Mate: an icon, a name, a job; made, opened, and it greets first from its job, asks for the email and the time; a time pressed is the answer. Empty name, a refusal, Escape", { skip }, async () => {
   const { p, g, names, end } = await open();
-  await p.click("#glsNew"); await p.click('[data-new="mate"]'); const d = ".gls-dlg"; assert.equal(await p.locator(d + ' [name="glsShape"]').count(), 30); assert.deepEqual(await p.$$eval(d + ' [name="glsWhere"]', (l) => l.map((e) => [e.value, e.checked, e.disabled])), [["cloud", true, false], ["local", false, true]], "only the cloud here: Local is greyed out"); assert.equal(await p.evaluate(() => document.activeElement.id), "glsName");
+  await p.click("#glsNew"); await p.click('[data-new="mate"]'); const d = ".gls-dlg"; assert.equal(await p.locator(d + ' [name="glsShape"]').count(), 30); assert.equal(await p.locator(d + ' [name="glsWhere"]').count(), 0, "Mates are in the cloud: nothing to choose (2026-12-28)"); assert.doesNotMatch(await p.innerText(d), /Runs on|Local|Cloud/); assert.equal(await p.evaluate(() => document.activeElement.id), "glsName");
   // (Of the thirty icons only the chosen one moves by itself, beside the eyes turning to the pointer: all of them made the window slow. 2026-12-25.)
   assert.deepEqual(await p.evaluate(() => [...new Set(document.getAnimations().filter((a) => a instanceof CSSAnimation).map((a) => a.effect.target.closest(".gls-cols label")).filter(Boolean))].map((l) => l.querySelector("input").checked)), [true]);
   await p.click(d + ' [type="submit"]'); assert.equal(await p.innerText(".gls-err"), "Give it a name."); assert.equal(g.posts.length, 0);
@@ -117,17 +117,17 @@ test("GS5 Schedule: every Mate's on its days with its figure, by time; a sliding
   await end();
 });
 test("GS6 a Local one: Local under its box, no computer icon; the choice in New Mate only when the desktop app can; Schedule says when a Local one runs", { skip }, async () => {
-  const { p, g, pick, end } = await open({ g: { local: true }, init: "window.gfLocalGloopys = { list: () => [], create: async (o) => { window.__made = o; return { error: 'Mate is off on this computer.' }; } }" });
+  const { p, g, pick, end } = await open({ g: { local: true }, init: "window.gfLocalGloopys = { may: () => true, list: () => [], create: async (o) => { window.__made = o; return { error: 'Mate is off on this computer.' }; } }" });
   assert.equal(await p.locator("#cdPc").count(), 0, "nothing over the empty screen"); await pick(TR); assert.equal(await p.locator("#cdPc").count(), 1);
   await p.click("#glsNew"); await p.click('[data-new="mate"]'); assert.deepEqual(await p.$$eval(".gls-seg label", (l) => l.map((e) => e.textContent)), ["Cloud", "Local"]); await p.fill("#glsName", "Files"); await p.click('.gls-seg label:has([value="local"])'); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction(() => /off on this computer/.test(document.querySelector(".gls-err").textContent)); assert.equal((await p.evaluate(() => window.__made)).name, "Files"); assert.equal(g.posts.length, 0); await p.keyboard.press("Escape");
   await p.click("#glsSched"); await p.click("#mtsNew"); await p.click(".mts-cb"); await p.click('[role="option"][data-id="' + MO + '"]'); assert.equal(await p.innerText(".mts-here"), "It runs while this computer is on and Go Farther is running. You can close the window."); await p.click(".mts-cb"); await p.click('[role="option"][data-id="' + TR + '"]'); assert.equal(await p.isVisible(".mts-here"), false, "a Cloud one: nothing to say"); await p.keyboard.press("Escape"); await p.click("#gfGloopyApp .cd-page-back");
   await p.evaluate(() => { delete window.gfLocalGloopys; }); await pick(MO); await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Money"); assert.equal(await p.innerText(".gls-wh"), "Local"); assert.equal(await p.locator("#cdPc").count(), 0); assert.equal(await p.innerText(".gls-head small"), "Ready");
   await end();
 });
-test("GS6b an older desktop app, which can't have a Mate on this computer: New Mate shows Local greyed out, and says to update the app", { skip }, async () => {
+test("GS6b an older desktop app: New Mate has no place to choose (2026-12-28)", { skip }, async () => {
   const { p, end } = await open({});
   await p.evaluate(() => { window.gfRunsOn = { ...(window.gfRunsOn || {}), desktop: true, phone: false, now: () => "cloud", set() {}, html: () => "" }; window.gfMateOldApp = true; });
-  await p.click("#glsNew"); await p.click('[data-new="mate"]'); assert.match(await p.innerText(".gls-dlg"), /Runs on\s+Cloud\s+Local\s+Local: update the app to use this/); assert.equal(await p.isDisabled('[name="glsWhere"][value="local"]'), true); assert.equal(await p.isChecked('[name="glsWhere"][value="cloud"]'), true);
+  await p.click("#glsNew"); await p.click('[data-new="mate"]'); assert.equal(await p.locator('[name="glsWhere"]').count(), 0); assert.doesNotMatch(await p.innerText(".gls-dlg"), /Runs on|Local|update the app/);
   await end();
 });
 test("GS7 no other Mates: the first one in the list, its figure, a line and the box in the middle; a narrow window and a phone: nothing past the edge, the list and a chat over it", { skip }, async () => {

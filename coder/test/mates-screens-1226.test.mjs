@@ -60,7 +60,7 @@ test("MS3 New Mate on a computer: thirty black critters in three rows, eight col
   assert.equal(await p.$eval('[name="glsTint"]:checked', (e) => e.getAttribute("aria-label")), "Pink"); assert.deepEqual(await tints(p, ".gls-big"), ["pink"]);
   await p.click('.gls-cols label:has([value="bunny"])'); assert.deepEqual(await tints(p, ".gls-cols"), ["black"]);
   assert.equal(await p.$eval(".gls-big svg", (e) => e.dataset.shape + " " + e.dataset.tint), "bunny pink");
-  assert.equal(await p.locator('[name="glsWhere"][value="local"]').isDisabled(), true); assert.equal(await p.innerText("#glsNoLocal"), "Local is only in the desktop apps");
+  assert.equal(await p.locator('[name="glsWhere"]').count(), 0, "Mates are in the cloud: nothing to choose");
   await p.fill("#glsName", "Rosa"); await p.click(".gls-dlg [type=submit]"); await p.waitForFunction(() => !document.querySelector(".gls-veil"));
   assert.deepEqual(sent.look, { shape: "bunny", color: "pick-pink" });
   assert.deepEqual(await tints(p, '[data-gl="gloopy-rosa"]'), ["teal"], "the list shows what is kept"); assert.deepEqual(await tints(p, '[data-gl="gloopy-inbox"]'), ["black"]);

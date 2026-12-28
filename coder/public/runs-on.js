@@ -10,7 +10,8 @@
 //   gfRunsOn.has(product)               the same, read
 //
 // In the desktop app both are there and the last choice is remembered for each product: Coder starts on Local, Gloopy on Cloud.
-// The website and the phone app have cloud chats only, so there is nothing to choose: "Cloud" is a plain label there, with no menu.
+// The website and the phone app have cloud chats only, so there is nothing to choose: "Cloud" is a plain label there, with no menu. So it is
+// for Mates in the desktop app, unless its switch for Mates on this computer is on.
 (function () {
   'use strict';
   const D = window.gofartherDesktop, DESKTOP = !!(D && D.local);
@@ -22,8 +23,10 @@
   const has = { coder: { local: DESKTOP }, gloopy: {} };
   let open = '';
   const read = () => { try { const k = JSON.parse(localStorage.getItem(KEY) || '{}'); return k && typeof k === 'object' ? k : {}; } catch (e) { return {}; } };
+  /** Whether there is a choice: in the desktop app, for Coder; for Mates only while they can run on this computer too (off since 2026-12-28). */
+  const choice = (product) => DESKTOP && (product !== 'gloopy' || (has.gloopy || {}).local === true);
   function now(product) {
-    if (!DESKTOP) return 'cloud';
+    if (!choice(product)) return 'cloud';
     const h = has[product] || {}, kept = read()[product], want = NAME[kept] ? kept : FIRST[product] || 'cloud', other = want === 'cloud' ? 'local' : 'cloud';
     // (A place that is not there falls back to the other one, and the choice stays kept for when it is.)
     return h[want] === false && h[other] ? other : want;
@@ -53,7 +56,7 @@
   }
   /** The button and, while it is open, its menu; where there is only the cloud, a label. */
   function html(product) {
-    if (!DESKTOP) return '<div class="gf-ro" data-ro="' + product + '"><span class="gf-ro-at">' + IC.cloud() + '<span>' + NAME.cloud + '</span></span></div>';
+    if (!choice(product)) return '<div class="gf-ro" data-ro="' + product + '"><span class="gf-ro-at">' + IC.cloud() + '<span>' + NAME.cloud + '</span></span></div>';
     const cur = now(product), isOpen = open === product;
     return '<div class="gf-ro" data-ro="' + product + '"><button type="button" class="gf-ro-btn' + (isOpen ? ' is-open' : '') + '" data-ro-btn="' + product + '" aria-haspopup="menu" aria-expanded="' + isOpen + '" aria-label="Runs on: ' + NAME[cur] + '" data-tip="Where this chat runs">' + IC[cur]() + '<span>' + NAME[cur] + '</span><i class="gf-ro-caret" aria-hidden="true">▾</i></button>' +
       (isOpen ? '<div class="gf-ro-menu" role="menu" aria-label="Runs on"><div class="gf-ro-h" role="none">Runs on</div>' + row(product, 'local', cur) + row(product, 'cloud', cur) + '</div>' : '') + '</div>';

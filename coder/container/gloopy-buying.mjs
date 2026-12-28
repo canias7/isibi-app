@@ -117,6 +117,8 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       return { order: o };
     },
     asked: (id, step) => said({ op: "asked", id, step }),
+    /** Whether they said yes to an order on this site, whose card showed what goes with it. */
+    async agreed(site) { const r = await said({ op: "open", site }).catch(() => ({})); return !!(r.order && (r.order.yes === true || (yeses.get(r.order.id) || {}).sum === sumOf(r.order))); },
     /** Whether an OK the owner gave was for an order's last button. */
     async wasAsked(site, step) { const r = await said({ op: "open", site }); return !!(r.order && r.order.asked && r.order.asked === String(step).replace(/\s+/g, " ").trim().slice(0, 500)); },
     async place(id, kind) { yeses.delete(id); const r = await said({ op: "place", id, kind }); seen.clear(); if (r.ok) mine.add(id); return r.ok ? {} : { no: "not done: " + r.error + (r.limit ? "" : ".") }; },

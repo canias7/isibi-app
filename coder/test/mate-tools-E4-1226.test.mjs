@@ -42,7 +42,7 @@ test("ML1 here, every row: Always allow does it with no card; Ask is one card, Y
   try {
     for (const [key, [name, args]] of Object.entries(ONE)) {
       const s = () => (rmSync(join(c.dir, "w.txt"), { force: true }), [...(key === "t_edit" ? [call("read", { path: "e.txt" })] : []), call(name, args), call(name, args)]), at = key === "t_edit" ? 1 : 0, no = (m, x) => bad.push(key + " " + m + J(x).slice(0, 400));
-      let x = await run(c, s(), {}); if (x.cards.length || x.told.slice(at).some((t) => NEVER.test(t))) no("allow", x);
+      let x = await run(c, s(), { [key]: "allow" }); if (x.cards.length || x.told.slice(at).some((t) => NEVER.test(t))) no("allow", x);
       x = await run(c, s(), { [key]: "deny" }); if (x.cards.length || x.told.slice(at).some((t) => !NEVER.test(t))) no("never", x);
       x = await run(c, s(), { [key]: "ask" }); if (x.cards.length !== (JOB.includes(key) ? 1 : 2) || x.cards.some((k) => k.perm !== key || /\[object|undefined/.test(J(k))) || x.told.slice(at).some((t) => NEVER.test(t) || /said no/.test(t))) no("ask, yes", x);
       x = await run(c, s().slice(0, at + 1), { [key]: "ask" }, "no"); if (x.cards.length !== 1 || !/said no/.test(x.told[at])) no("ask, no", x);

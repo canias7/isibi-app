@@ -8,8 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { samePlace, stillThere } from "../container/gloopy-local.mjs";
 import * as RUN from "../container/coder-local.mjs";
-import { mate, computer, worker, call, say, sleep } from "./fixtures/mate-skill-rig.mjs";
+import { mate as mate0, computer, worker, call, say, sleep } from "./fixtures/mate-skill-rig.mjs";
 
+/** (With writing files on Allow: this is about where they are, not about asking.) */
+const mate = async (...a) => { const m = await mate0(...a); return { ...m, turn: (l, o = {}) => m.turn(l, { gloopy: { permissions: { t_write: "allow", t_edit: "allow" } }, ...o }) }; };
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "mf-"))); process.env.TMPDIR = TMP; after(() => rmSync(TMP, { recursive: true, force: true }));
 const no = () => ({ choice: "no" }), notes = (x) => x.events.filter((e) => e.type === "note" && /is a link to another place now/.test(e.text)).map((e) => e.text);
 /** Taxes is chosen; Photos is the person's own. `swap`: Taxes becomes a link to Photos; `back`: as it was. */

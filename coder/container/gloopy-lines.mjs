@@ -35,6 +35,8 @@ export const MEETING_TOOL = fn("meeting", "Join an online meeting for the owner 
   language: { type: "string", description: "join: the language spoken there, as a code, e.g. es. Leave out for English" },
   id: { type: "string", description: "state, leave: the meeting's id" },
 }, ["op"]);
+/** NOT OFFERED FOR NOW (2026-12-28): no Mate has the two tools, and none can start a call or a meeting, unless MATE_LINES is "on" (here and on the Worker). */
+export const linesOffered = (env) => !!env && env.MATE_LINES === "on";
 export const LINE_TOOLS = Object.freeze([PHONE_TOOL, MEETING_TOOL]);
 export const LINE_TOOL_NAMES = Object.freeze(LINE_TOOLS.map((t) => t.function.name));
 export const LINE_LINES = `

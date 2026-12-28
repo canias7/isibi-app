@@ -153,7 +153,7 @@ test("MT7 what is given to a tool: words must be words; typing at, under and ove
   for (const n of [TYPE_MAX - 1, TYPE_MAX]) assert.equal(checkAsk({ action: "type", ref: "e1", text: "x".repeat(n) }).text.length, n);
   assert.throws(() => checkAsk({ action: "type", ref: "e1", text: "x".repeat(TYPE_MAX + 1) }), /over 50,000 characters: nothing was typed/);
   const downloads = Array.from({ length: 12 }, (_, i) => ({ name: "f" + i + ".csv", data: "aGk=", size: 2 }));
-  const d = await turn([say("", [call("browser", { action: "look" }, "d1")]), say("ok")], {}, { browser: { act: async () => ({ text: "Did: Looked\nPage: P\nAddress: https://a.example/\n", shot: "", thumb: "", downloads }), describe: async () => ({}) } });
+  const d = await turn([say("", [call("browser", { action: "look" }, "d1")]), say("ok")], { permissions: { t_download: "allow" } }, { browser: { act: async () => ({ text: "Did: Looked\nPage: P\nAddress: https://a.example/\n", shot: "", thumb: "", downloads }), describe: async () => ({}) } });
   assert.match(d.reply("d1"), /Not kept, as at most 10 files are taken from one step: “f10\.csv”, “f11\.csv”/);
 });
 

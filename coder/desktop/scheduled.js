@@ -282,7 +282,7 @@ function readSkill(text) {
  * THE SCHEDULER. `dataFile`: the task list; `home`: where ~/.coder/scheduled-tasks/ is; `deliver(run)`: hands a run to the page
  * (true when the page took it); `notify(title, body)`: a catch-up run's notification; `isTrusted(folder)`.
  */
-function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {}, isTrusted = () => true, now = () => Date.now(), isGit = isGitFolder, changed = () => {} }) {
+function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {}, isTrusted = () => true, now = () => Date.now(), isGit = isGitFolder, changed = () => {}, held = () => "" }) {
   const tasksDir = path.join(home, ".coder", "scheduled-tasks");
   let tasks = [];
   // "ALWAYS ALLOW" BY FOLDER (the owner, 2026-12-15, as the reference app keeps it): a run's saved approvals belong to its
@@ -358,7 +358,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     return true;
   };
   const next = (t, from = now()) => {
-    if (!t.enabled) return null;
+    if (!t.enabled || held(t)) return null;
     if (t.schedule.kind === "once") return t.fired ? null : t.schedule.at + jitterMs(t.name);
     const cron = cronOf(t.schedule);
     if (!cron) return null;
@@ -366,7 +366,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     return n === null ? null : n + jitterMs(t.name);
   };
   // (`completed`: a one-time task that already ran, hidden from the page's list until "Include completed" is ticked. 2026-12-15.)
-  const view = (t) => ({ name: t.name, title: titleOf(t), description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), onAsk: onAskOf(t), connectors: connectorsOf(t.connectors), ...notifyOf(t), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: allowedOf(t).slice(), allowedFolder: t.folder, completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}), ...(t.gloopy ? { gloopy: t.gloopy } : {}) });
+  const view = (t) => ({ name: t.name, title: titleOf(t), description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), onAsk: onAskOf(t), connectors: connectorsOf(t.connectors), ...notifyOf(t), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: allowedOf(t).slice(), allowedFolder: t.folder, completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}), ...(t.gloopy ? { gloopy: t.gloopy } : {}), ...(held(t) ? { held: held(t) } : {}) });
+  // (`held`: why a task starts nothing for now, though it is on; it stays as it was. 2026-12-28.)
   // (A GLOOPY'S JOB, 2026-12-24: `gloopy`, the chat of the Gloopy whose it is. Its runs are messages in that conversation, not new chats.)
   const gloopyOf = (o) => (o && typeof o.gloopy === "string" && /^local-[\w-]{1,80}$/.test(o.gloopy) ? o.gloopy : "");
 
@@ -539,6 +540,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   };
 
   function start(t, { via, scheduledFor = now(), catchUp = false }) {
+    if (held(t)) return { error: held(t) };
     if (isRunning(t.name)) { log(t, { status: "skipped", why: SKIP_WHY.busy, scheduledFor, via }); save(); return { skipped: SKIP_WHY.busy }; }
     // (One of a Mate's at a time: they are messages in its one conversation, so the next waits for the one before.)
     const going = [...running.keys()].filter(isRunning), taken = !!t.gloopy && going.some((n) => (find(n) || {}).gloopy === t.gloopy);
@@ -570,7 +572,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     if (unread) load();
     const n = now();
     for (const t of tasks) {
-      if (!t.enabled) continue;
+      if (!t.enabled || held(t)) continue;
       // (THE CLOCK WAS WRONG AND IS RIGHT AGAIN, 2026-12-22: a last run dated years ahead kept the task silent until then.)
       if (t.lastFor > n + CLOCK_BACK_MS) t.lastFor = n;
       const j = jitterMs(t.name);

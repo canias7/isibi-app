@@ -13,7 +13,7 @@
   if (waiting()) { let n = 0; const t = setInterval(() => { const shell = document.getElementById('gfShell'); if (++n > 1200) return clearInterval(t); if (!shell || shell.hidden || !window.gfPick) return; clearInterval(t); const b = document.querySelector('.gf-place[data-place="assistant"]'); if (b && b.getClientRects().length) b.click(); else window.gfPick('gloopy'); }, 500); }
 
   window.makeMateShare = function (G) {
-    const { S, call, esc, dialog, ask, say, fig, shapeOf, nameOf, isLocal, openOne, refresh, LOCAL } = G;
+    const { S, call, esc, dialog, ask, say, fig, shapeOf, nameOf, isLocal, openOne, refresh, LOCAL, MAY } = G;
     const post = (b) => ({ method: 'POST', body: JSON.stringify(b) }), zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
     const cap = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase());
     const NEVER = '<p class="gls-sub msh-never">Never shared: your chats, its memory, your files and passwords.</p>';
@@ -59,7 +59,7 @@
     async function arrived() {
       const id = waiting(); if (!id) return; const drop = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* none */ } };
       const d = dialog('Add this Mate?', '<div class="msh-body"><p class="gls-sub" role="status">Loading…</p></div>', 'is-mate msh-dlg'), body = d.box.querySelector('.msh-body'); let mate = null, busy = false; drop();
-      const off = S.glOff || S.glCloud === false && !LOCAL(), bad = (t) => { body.innerHTML = '<p class="gls-p" role="alert">' + esc(t) + '</p><div class="gls-row"><button type="submit" class="gls-pill is-main">OK</button></div>'; }; d.box.onsubmit = (e) => { e.preventDefault(); if (!mate) d.close(); };
+      const off = S.glOff || S.glCloud === false && !MAY(), bad = (t) => { body.innerHTML = '<p class="gls-p" role="alert">' + esc(t) + '</p><div class="gls-row"><button type="submit" class="gls-pill is-main">OK</button></div>'; }; d.box.onsubmit = (e) => { e.preventDefault(); if (!mate) d.close(); };
       if (off) return bad('Mate isn’t switched on for your account yet. Open the link again once it is.');
       const r = await call('/gloopy/share/' + id); if (!d.box.isConnected) return;
       if (r.status !== 200 || !r.data) return bad(say(r, 'The link could not be read. Check your connection and open it again.'));
@@ -71,10 +71,10 @@
       body.querySelector('[data-no]').onclick = d.close; const go = body.querySelector('[type="submit"]'); (matchMedia('(hover: hover)').matches ? go : Object.assign(d.box, { tabIndex: -1 })).focus({ preventScroll: true });
       d.box.onsubmit = async (e) => {
         e.preventDefault(); if (busy) return; busy = true; go.disabled = true; d.err('');
-        const P = window.gfProfile, who = P && P.get ? String(P.get().name || '').split(' ')[0] : '', person = who ? who[0].toUpperCase() + who.slice(1) : '', R = window.gfRunsOn, here = !!LOCAL() && (S.glCloud === false || (R && R.now('gloopy') === 'local'));
+        const P = window.gfProfile, who = P && P.get ? String(P.get().name || '').split(' ')[0] : '', person = who ? who[0].toUpperCase() + who.slice(1) : '', R = window.gfRunsOn, here = !!MAY() && (S.glCloud === false || (R && R.now('gloopy') === 'local'));
         let nid = '', x = null, late = 0;
         if (here) {
-          const m = await Promise.resolve().then(() => LOCAL().create({ name: mate.name, job: mate.job, look: mate.look, person })).catch(() => null); nid = (m && m.id) || '';
+          const m = await Promise.resolve().then(() => MAY().create({ name: mate.name, job: mate.job, look: mate.look, person })).catch(() => null); nid = (m && m.id) || '';
           if (nid) { x = await call('/gloopy/share/' + id + '/add', post({ extras: true })); for (const s of mate.schedules) { const q = await call('/projects/gloopy-main/schedules?here=1', post({ add: { chat: nid, name: s.name, task: s.task, every: s.every, time: s.time, days: s.days, day: s.day, hours: s.hours, time_zone: zone() } })), it = q.status === 200 && q.data ? (q.data.schedules || []).find((y) => y.chat === nid && !y.paused) : null; if (it) await call('/projects/gloopy-main/schedules?here=1', post({ pause: it.id })); else late++; } } else x = m;
         } else { x = await call('/gloopy/share/' + id + '/add', post({ tz: zone(), person })); nid = x.status === 200 && x.data && x.data.project ? x.data.project.id : ''; late = nid ? x.data.late : 0; }
         busy = false; go.disabled = false; if (!nid) return d.err(say(x, 'It could not be added. Check your connection and try again.'));

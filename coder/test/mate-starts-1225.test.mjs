@@ -13,11 +13,11 @@ const skip = { ...noPw, timeout: 120000 }, SHOTS = process.env.STARTS_SHOTS || "
 let B = null; const browser = async () => (B = B || await chromium.launch({ args: ["--no-sandbox"] }));
 test.after(async () => { if (B) await B.close(); });
 /** The desktop app's part of the page. `mates`: its Mates on this computer, as gloopy-here.js gives them; kept over a reload. */
-const app = ({ mates = true, off = false, platform = "darwin" } = {}) => `(() => {
+const app = ({ mates = true, may = true, off = false, platform = "darwin" } = {}) => `(() => {
   window.__did = []; const ok = async () => ({}), K = 't_here', all = () => JSON.parse(localStorage.getItem(K) || '[]'), put = (l) => localStorage.setItem(K, JSON.stringify(l));
   window.gofartherDesktop = { platform: '${platform}', local: { info: async () => ({ computer: 'Studio', computerId: '${"0123456789abcdef".repeat(2)}', platform: '${platform}', signedIn: true }), recent: async () => []${off ? ", gloopy: async () => ({ on: false, turnedOff: true })" : ""} },
     one: { voice: async () => ({ on: false }), onVoice() {}, place: async () => ({ place: 'assistant' }), go: async (to) => ({ place: to }), onPlace() {}, onQuiet() {}, squares: ok, setLook: ok, twoFactor: async () => ({ on: false }) } };
-  if (${mates}) window.gfLocalGloopys = { list: async () => all(), browser() {},
+  if (${mates}) window.gfLocalGloopys = { may: () => ${may}, list: async () => all(), browser() {},
     create: async (o) => { window.__did.push(['create', o]); if (window.__refuse) return { error: window.__refuse }; if (window.__wait) await window.__wait; const id = 'local-n' + (all().length + 1); put([...all(), { id, name: o.name, title: o.name, job: o.job, look: o.look, last: o.quiet ? '' : 'Hi, I am ' + o.name, at: Date.now(), status: 'idle', where: 'local' }]); return { id }; },
     edit: async (id, o) => { window.__did.push(['edit', id, o]); put(all().map((g) => (g.id === id ? { ...g, ...o } : g))); return { ok: true }; }, remove: async (id) => { window.__did.push(['remove', id]); put(all().filter((g) => g.id !== id)); return { ok: true }; } };
 })();`;
@@ -76,16 +76,14 @@ test("MS4 after the first message: the plain label, as before", skip, async () =
     if (!phone) { const l = await w.p.locator("#gfGloopyApp .gls-wh").boundingBox(), f = await w.p.locator("#gfGloopyApp .cd-compose").boundingBox(); assert.equal((await w.p.innerText("#gfGloopyApp .gls-wh")).trim(), "Cloud"); assert.ok(l.y >= f.y + f.height - 1 && l.y + l.height <= 800, "under the box"); await w.shot("chat-web"); } await w.end();
   }
 });
-test("MS5 the website: Local is greyed with why, reached by the keys and never picked; New Mate says the same; light, dark and a short window", skip, async () => {
+test("MS5 the website: Mates are in the cloud, so the empty screen has the plain word and New Mate no place to choose; light, dark and a short window (2026-12-28)", skip, async () => {
   for (const o0 of [{}, { dark: true }, { height: 420 }]) {
-    const o = await open(null, o0), { p } = o; await at(p, "Cloud"); await p.click(".gls-pick"); assert.deepEqual(await o.items(), [["cloud", CLOUD, "true", null], ["local", "Local: Only in the desktop apps", "false", "true"]]);
-    const r = await p.locator(".gls-places").boundingBox(); assert.ok(r.y >= 0 && r.y + r.height <= (o0.height || 800), JSON.stringify(r)); await o.shot("menu-web" + (o0.dark ? "-dark" : o0.height ? "-short" : ""));
-    await p.keyboard.press("ArrowDown"); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), "local"); await p.keyboard.press("Enter"); await p.click('.gls-places [data-to="local"]', { force: true }); await p.waitForTimeout(150); assert.equal(await o.now(), "gloopy-main"); assert.match(await p.innerText(".gls-pick"), /Cloud/); await p.keyboard.press("Escape");
-    await p.click("#glsNew"); await p.waitForTimeout(100); await p.evaluate(() => { const b = document.querySelector('[data-new="mate"]'); if (b) b.click(); }); await p.waitForSelector("#glsName"); assert.deepEqual(await p.$$eval('[name="glsWhere"]', (l) => l.map((x) => [x.value, x.checked, x.disabled])), [["cloud", true, false], ["local", false, true]]); assert.match(await p.innerText(".gls-seg"), /only in the desktop apps/); await o.end();
+    const o = await open(null, o0), { p } = o; await p.waitForSelector("#gfGloopyApp .gls-wh"); assert.equal((await p.innerText("#gfGloopyApp .gls-wh")).trim(), "Cloud"); assert.equal(await p.locator(".gls-pick, .gls-places").count(), 0); await o.shot("start-web" + (o0.dark ? "-dark" : o0.height ? "-short" : ""));
+    await p.click("#glsNew"); await p.waitForTimeout(100); await p.evaluate(() => { const b = document.querySelector('[data-new="mate"]'); if (b) b.click(); }); await p.waitForSelector("#glsName"); assert.equal(await p.locator('[name="glsWhere"], .gls-seg').count(), 0); assert.doesNotMatch(await p.innerText(".gls-dlg"), /Runs on|Local/); await o.end();
   }
 });
-test("MS6 a desktop app without Mates on the computer: greyed, to update it; one where that is turned off: not on yet", skip, async () => {
-  for (const [d, why] of [[{ mates: false }, "Update the app to use this"], [{ mates: false, off: true }, "Not on yet"]]) { const o = await open(d), { p } = o; await at(p, "Cloud"); await p.waitForTimeout(500); await p.click(".gls-pick"); assert.deepEqual((await o.items())[1], ["local", "Local: " + why, "false", "true"]); await o.end(); }
+test("MS6 a desktop app whose switch for Mates here is off, an older one, and one where it is turned off: the same, nothing to choose", skip, async () => {
+  for (const d of [{ may: false }, { mates: false }, { mates: false, off: true }]) { const o = await open(d), { p } = o; await p.waitForSelector("#gfGloopyApp .gls-wh"); await p.waitForTimeout(500); assert.equal((await p.innerText("#gfGloopyApp .gls-wh")).trim(), "Cloud", JSON.stringify(d)); assert.equal(await p.locator(".gls-pick").count(), 0); await o.end(); }
 });
 test("MS7 phones, the apps and the website at a phone's width: no button and no label", skip, async () => {
   for (const ua of [undefined, "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 GoFartherApp/1.1.0"]) { const o = await open(null, { width: 393, height: 852, touch: true, ua }), { p } = o; await p.waitForSelector("#gfGloopyApp .gls-line"); assert.equal(await p.locator(".gls-pick, .gls-wh").count(), 0); await o.end(); }

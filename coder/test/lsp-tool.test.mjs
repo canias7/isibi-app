@@ -594,7 +594,7 @@ test("LS10 what the servers report after a write or an edit is taken once per st
     assert.deepEqual(t.notes, [], "nothing new");
     // An agent with no shell (a Gloopy helper): the text goes to the server, no note and no take.
     const helper = A.CODER_TOOLS.filter((x) => ["read", "write", "edit"].includes(x.function.name));
-    t = await run([say("", [call("write", { path: "s.py", content: "BAD helper\n" }, "w1")]), say("done")], {}, { tools: helper });
+    t = await run([say("", [call("write", { path: "s.py", content: "BAD helper\n" }, "w1")]), say("done")], {}, { tools: helper, permissions: { t_write: "allow" } });
     await sleep(1200);
     assert.deepEqual(t.notes, []);
     assert.ok(p.log().filter((m) => m.method === "textDocument/didChange").some((m) => m.params.contentChanges[0].text === "BAD helper\n"), "its server has the new text");

@@ -113,10 +113,10 @@ test("a Vault that could not be loaded says so and tries again; an empty one say
   try { await p.waitForSelector("text=Try again in a minute."); down = false; await p.click('.mks-none button'); await p.waitForFunction(() => { const e = document.querySelector(".mks-none p"); return e && /^[^.]+\.$/.test(e.textContent.trim()) && !/minute|Loading/.test(e.textContent); }); } finally { await x.end(); }
 });
 test("Mates kept from saving in the Vault (Never) stay so, and the page says it with the way to allow it; its row is not on Permissions", async () => {
-  let mode = "deny"; const perms = () => ({ ok: true, permissions: { buy: "ask", t_vault: mode, t_keys: "allow" }, list: [{ key: "buy", label: "Buy or pay", hint: "" }], tools: [{ key: "t_vault", label: "Vault", hint: "" }, { key: "t_keys", label: "API keys", hint: "" }], plugins: [], on: {}, limits: {} });
+  let mode = "deny"; const perms = () => ({ ok: true, permissions: { buy: "ask", t_vault: mode, t_write: "ask" }, list: [{ key: "buy", label: "Buy or pay", hint: "" }], tools: [{ key: "t_write", label: "Write", hint: "" }], plugins: [], on: {}, limits: {} });
   const sent = [], x = await open({ at: V, on: (k, body) => { if (!k.includes("/permissions")) return undefined; if (k.startsWith("POST")) { sent.push(body); mode = body.set.t_vault; } return perms(); } }), { p } = x;
   try {
-    await p.waitForSelector(".mm-never"); assert.deepEqual(sent, []); await p.click("#glsPerm"); await p.waitForSelector('.gls-perm:has-text("API keys")'); assert.equal(await p.locator('.gls-perm:has-text("Vault")').count(), 0); assert.equal(await p.locator('.gfp-page h2:text-is("Other")').count(), 0);
+    await p.waitForSelector(".mm-never"); assert.deepEqual(sent, []); await p.click("#glsPerm"); await p.waitForSelector('.gls-perm:has-text("Write")'); assert.equal(await p.locator('.gls-perm:has-text("Vault")').count(), 0); assert.equal(await p.locator('.gfp-page h2:text-is("Other")').count(), 0);
     await p.goBack(); await p.waitForSelector(".mm-never button"); await p.click(".mm-never button"); await p.waitForFunction(() => !document.querySelector(".mm-never")); assert.deepEqual(sent, [{ set: { t_vault: "allow" } }]); assert.deepEqual(x.errors, []);
   } finally { await x.end(); }
 });

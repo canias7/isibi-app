@@ -395,8 +395,8 @@ test("EL10 Stop on the card is cancel and stops the turn; the job's time running
   const G = await import("../container/gloopy-agent.mjs");
   const calls = [];
   let gn = 0;
-  await A.runCoder({ send: async () => [say("", [tcall("mcp__linear__make_issue", {}, "g1")]), say("ok")][Math.min(gn++, 1)], exec: async () => ({ code: 0, output: "" }), mcp: async (...a) => { calls.push(a); return { text: "", isError: false }; }, ask: async () => null },
-    { text: "x", connectors: LINEAR, system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow" } }); // (with those on Ask, a tool that may change something is checked first)
+  await A.runCoder({ send: async (q) => (!(q.tools || []).length ? say('{"decision":"allow","kind":"none","why":""}') : 0) || [say("", [tcall("mcp__linear__make_issue", {}, "g1")]), say("ok")][Math.min(gn++, 1)], exec: async () => ({ code: 0, output: "" }), mcp: async (...a) => { calls.push(a); return { text: "", isError: false }; }, ask: async () => null },
+    { text: "x", connectors: LINEAR, system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow" } }); // (a tool that may change something is checked first)
   assert.deepEqual(calls, [["mcp__linear__make_issue", {}]]);
 });
 

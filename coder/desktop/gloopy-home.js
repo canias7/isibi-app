@@ -2,10 +2,11 @@
 // Gloopy's because its folder is Gloopy's folder, and that is decided here, in the app, never by the page: local.js tells the
 // chat's runner so, and a runner that does not know what that means is not used.
 //
-// THE SWITCH, ON SINCE 2026-12-25, read here and nowhere else, once, at the start:
+// THE SWITCH, OFF SINCE 2026-12-28 (Mates run in the cloud), read here and nowhere else, once, at the start:
 //   - the environment variable GOFARTHER_GLOOPY_LOCAL: "0" off, "1" on (it wins), or
-//   - the file gloopy-local.json in the app's data folder (userData): {"on": false} turns it off.
-// Off, the page is offered nothing, and no folder is made.
+//   - the file gloopy-local.json in the app's data folder (userData): {"on": true} turns it on.
+// Off, no Mate can be made here or work here, and no folder is made. One made before is still found in its folder, so its chat can be
+// read and deleted.
 // No Electron in this file, so the tests run it.
 "use strict";
 
@@ -17,7 +18,7 @@ function isOn({ env = {}, file = "" } = {}, fsx = fsReal) {
   const v = String(env.GOFARTHER_GLOOPY_LOCAL || "").trim();
   if (v === "1") return true;
   if (v === "0") return false;
-  try { return JSON.parse(fsx.readFileSync(file, "utf8")).on !== false; } catch { return true; }
+  try { return JSON.parse(fsx.readFileSync(file, "utf8")).on === true; } catch { return false; }
 }
 
 /** The folder's name, and the small file in it that says it is Gloopy's own, so a folder of yours with that name is left alone. */
@@ -114,20 +115,23 @@ function makeGloopyHome({ file, on = true, documents = () => "", home: homeSaid 
           if (e.isDirectory()) { if (deep < 8) walk(full, rel, deep + 1); } else if (e.isFile()) { try { const st = fs.statSync(full); out.push({ file: rel, size: st.size, at: Math.round(st.mtimeMs), opens: !RUNS.test(e.name) }); } catch { /* gone meanwhile */ } }
         }
       };
-      if (on && top) walk(top, "", 0);
+      if (top) walk(top, "", 0);
       out.sort((a, b) => b.at - a.at);
       return { files: out.slice(0, 300), more: Math.max(0, out.length - 300) };
     },
     /** One of those files by its full path, or "": a real file inside the folder, by its real name. */
     fileAt(rel) {
-      const top = folder(); if (!on || !top || typeof rel !== "string" || !rel || rel.includes("\0")) return "";
+      const top = folder(); if (!top || typeof rel !== "string" || !rel || rel.includes("\0")) return "";
       const full = paths.resolve(top, rel), at = real(full), inTop = same(at).startsWith(same(real(top)) + paths.sep);
       try { return inTop && fs.lstatSync(full).isFile() ? at : ""; } catch { return ""; }
     },
     /** For the page: the folder, and every folder on the list (one that isn't there now too, so it can be removed). `make` false: the
      *  folder there has been, or "" (none is made before the first Mate here is). */
-    view(make = true) { const f = make ? ensure() : folder(); return { on, folder: f, label: f ? show(f) : "", was: read().was, allowed: read().allowed.map((p) => ({ path: p, label: show(p), missing: !isDir(p) })) }; },
+    view(make = true) { const f = make && on ? ensure() : folder(); return { on, folder: f, label: f ? show(f) : "", was: read().was, allowed: read().allowed.map((p) => ({ path: p, label: show(p), missing: !isDir(p) })) }; },
   };
 }
 
-module.exports = { isOn, makeGloopyHome, NAME, MARK, RUNS };
+/** Why one made before does no more work here: said in its chat, on its schedules and by the app. */
+const ENDED = "Mates run in the cloud now, so this one can’t take new work on this computer.";
+
+module.exports = { ENDED, isOn, makeGloopyHome, NAME, MARK, RUNS };

@@ -224,7 +224,9 @@ export function siteToolBlock(t, input) {
 export function stricterFor(v, t, input, perms) {
   if (v.decision === "block" || v.decision === "handoff" || v.rule === "deny" || v.rule === "handoff") return v;
   const set = cleanPermissions(perms), rank = (k) => (!PERMISSION_KEYS.includes(k) ? 0 : { allow: 1, ask: 2, deny: 3 }[set[k]] || 1), title = toolTitle(t.name);
-  const kinds = [...new Set([lastButton(title), ...plainLook({ tool: { label: title, args: input } })].filter(Boolean))].sort((a, b) => rank(b) - rank(a));
+  const said = [...new Set([lastButton(title), ...plainLook({ tool: { label: title, args: input } })].filter(Boolean))];
+  // ("Send money" is money, not a message as well.)
+  const kinds = said.filter((k) => k !== "send" || !said.includes("transfer")).sort((a, b) => rank(b) - rank(a));
   const top = kinds[0];
   // (The owner's own Always allow rule still holds, as for a click: over a row on Ask, never over one on Never.)
   if (top && (rank(top) > rank(v.kind) || (top === "transfer" && v.kind !== "transfer" && rank(v.kind) < 2))) return { ...v, kind: top, ...(rank(top) > 1 && v.rule !== "allow" ? { decision: "ask", why: "By its name, this tool may do what “" + (PERMISSIONS.find((p) => p.key === top) || {}).label + "” covers." } : {}) };

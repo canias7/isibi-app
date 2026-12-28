@@ -112,7 +112,7 @@ test("ME9 no safe space for its commands: said after the person's message, of Ma
   const { createApp } = await import("../container/server.mjs?me9"), srv = http.createServer(createApp({ root: dir("r"), gitRoot: dir("g"), memRoot: dir("m"), bgRoot: dir("b"), home: dir("h"), data: dir("d"), sandbox: true, send: async (q) => { seen.push(q); return (q.tools || []).length ? steps[Math.min(i++, 1)] : say('{"decision":"allow","kind":"none","why":""}'); } }));
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok)); const base = "http://127.0.0.1:" + srv.address().port;
   try {
-    assert.equal((await fetch(base + "/turn", { method: "POST", body: JSON.stringify({ agent: "gloopy", project: "gloopy-chat-me9me9me9me9", text: "make it", shown: "make it", messages: [], start: "t123456789", permissions: {} }) })).status, 200);
+    assert.equal((await fetch(base + "/turn", { method: "POST", body: JSON.stringify({ agent: "gloopy", project: "gloopy-chat-me9me9me9me9", text: "make it", shown: "make it", messages: [], start: "t123456789", permissions: { t_write: "allow" } }) })).status, 200);
     let s; for (let k = 0; k < 400; k++) { s = await (await fetch(base + "/state?project=gloopy-chat-me9me9me9me9&since=0")).json(); if (s.result) break; await new Promise((ok) => setTimeout(ok, 25)); }
     assert.deepEqual(s.events.slice(0, 2).map((e) => e.type), ["user", "error"], JSON.stringify(s.events)); assert.equal(s.events[1].once, true); assert.match(s.events[1].text, /^Mate's computer can't run commands right now/);
     assert.doesNotMatch(JSON.stringify(s.events), /Coder|admin sandbox|new chat/); assert.match(JSON.stringify(seen.at(-1).messages), /could not start on your computer/);

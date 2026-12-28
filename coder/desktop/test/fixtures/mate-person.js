@@ -39,14 +39,14 @@ exports.asks = async (c) => {
   // A row on Ask: its card, and Always allow on it changes the page's row.
   await c.setPerms({ t_bash: "ask" }); await send("cmd-ask"); out.c5 = await card(); await shot("card-command"); await choose("always"); await idle("After cmd."); out.row = await js("fetch('/api/coder/projects/gloopy-main/permissions').then((r) => r.json()).then((d) => d.permissions.t_bash)");
   await send("cmd-free"); await idle("After free."); out.c6 = await nocard();
-  // Files outside its folder on Never: also the folder allowed before; on Always allow: no question anywhere, but the never list.
+  // Files outside its folder on Never: also the folder allowed before; Always allow kept from before: it asks still (2026-12-28), and the never list never.
   await c.setPerms({ t_outside: "deny" }); await send("out-never"); await idle("After never."); out.c7 = await nocard();
-  await c.setPerms({ t_outside: "allow" }); await send("out-allow"); await idle("After allow."); out.c8 = await nocard();
+  await c.setPerms({ t_outside: "allow" }); await send("out-allow"); out.c8 = await card(); await choose("yes"); await idle("After allow.");
   await send("key-tries"); await idle("After keys."); out.c9 = await nocard();
   out.chat = await look();
   // The page itself, with the row and its sign.
   await js("document.querySelector('#glsPerm').click(), true"); await until(() => js("document.querySelectorAll('.gls-perm').length > 5"), "the Permissions page"); out.perms = await js("[...document.querySelectorAll('.gls-perm')].map((r) => [r.closest('li').innerText.replace(/\\s+/g, ' ').trim(), (r.querySelector('input:checked') || {}).value])"); await shot("permissions");
-  await js("(() => { const r = document.querySelector('[name=\"t_outside\"]'); r.closest('.gls-perm').scrollIntoView({ block: 'center' }); return true; })()"); await wait(300); await shot("permissions-outside");
+  
 };
 
 /** Its folder deleted, moved and full of things; odd names; big files. */

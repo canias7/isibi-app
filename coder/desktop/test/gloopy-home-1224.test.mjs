@@ -13,10 +13,10 @@ const { isOn, makeGloopyHome, MARK } = require("../gloopy-home.js"), { makeBackg
 const room = () => { const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "gl-home-"))), docs = path.join(home, "Documents"); fs.mkdirSync(docs); return { home, docs, file: path.join(home, "gloopy-folders.json"), done: () => fs.rmSync(home, { recursive: true, force: true }) }; };
 const make = (r, more = {}) => makeGloopyHome({ file: r.file, home: r.home, documents: () => r.docs, ...more });
 
-test("GF1 on unless turned off: the variable wins over the file, and a broken file changes nothing", () => {
+test("GF1 off unless turned on (2026-12-28): the variable wins over the file, and a broken file changes nothing", () => {
   const r = room(), f = path.join(r.home, "sw.json");
   try {
-    assert.equal(isOn({ file: f }), true); fs.writeFileSync(f, "{"); assert.equal(isOn({ file: f }), true); fs.writeFileSync(f, '{"on":false}'); assert.equal(isOn({ file: f }), false);
+    assert.equal(isOn({ file: f }), false); fs.writeFileSync(f, "{"); assert.equal(isOn({ file: f }), false); fs.writeFileSync(f, '{"on":true}'); assert.equal(isOn({ file: f }), true);
     assert.equal(isOn({ file: f, env: { GOFARTHER_GLOOPY_LOCAL: "1" } }), true); assert.equal(isOn({ env: { GOFARTHER_GLOOPY_LOCAL: "0" } }), false);
     assert.equal(make(r, { on: false }).ensure(), ""); assert.deepEqual(fs.readdirSync(r.docs), []);
   } finally { r.done(); }
@@ -139,7 +139,7 @@ test("GF11 its files: the newest first, none hidden, no links, programs only sho
     assert.equal(g.fileAt("Año nuevo/menú de fin.txt"), path.join(f, "Año nuevo", "menú de fin.txt"));
     for (const x of ["", "..", "../../mine.txt", "out/mine.txt", path.join(r.home, "mine.txt"), "Año nuevo", "gone.txt", "old.txt\0", null, 7]) assert.equal(g.fileAt(x), "", String(x));
     for (let i = 0; i < 320; i++) fs.writeFileSync(path.join(f, "n" + i), "x"); const all = g.files(); assert.equal(all.files.length, 300); assert.equal(all.more, 24);
-    assert.deepEqual(make(r, { on: false }).files(), { files: [], more: 0 });
+    assert.equal(make(r, { on: false }).files().files.length, 300, "off, its files are still there to see and open");
   } finally { r.done(); }
 });
 test("GF12 with the window closed: Windows keeps running for a Mate here or a scheduled task, a Mac stays by itself; turned off, or quitting, it does not; said once", () => {

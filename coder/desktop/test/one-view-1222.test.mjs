@@ -68,7 +68,7 @@ const runnable = electron && process.platform !== "win32" && (!xvfb || spawnSync
 const SCALE = Number(process.env.ONE_VIEW_SCALE) || 1; // (2, with ONE_VIEW_SHOTS=<folder>, for the pictures)
 function run(on, { w = 1440, h = 900, voice = false, moves = false } = {}) {
   const args = ["--no-sandbox", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required", "--force-device-scale-factor=" + SCALE, "--user-data-dir=" + mkdtempSync(join(tmpdir(), "one-ud-")), join(here, "fixtures", "one-view-electron.js")];
-  const env = { ...process.env, GOFARTHER_ONE_VIEW: on ? "1" : "0", ...(voice ? { ONE_VIEW_VOICE: "1" } : {}), ...(moves ? { ONE_VIEW_MOVES: "1", ONE_VIEW_TWO: "1" } : {}) };
+  const env = { ...process.env, GOFARTHER_ONE_VIEW: on ? "1" : "0", GOFARTHER_GLOOPY_LOCAL: "1", /* (this account has no Mates in the cloud: those here are what opens the app on Mates) */ ...(voice ? { ONE_VIEW_VOICE: "1" } : {}), ...(moves ? { ONE_VIEW_MOVES: "1", ONE_VIEW_TWO: "1" } : {}) };
   const r = xvfb ? spawnSync("xvfb-run", ["-a", "-s", `-screen 0 ${w * SCALE}x${h * SCALE}x24`, ...(moves ? ["sh", "-c", 'openbox & sleep 1; "$@"; r=$?; kill $!; exit $r', "sh"] : []), electron, ...args], { encoding: "utf8", timeout: 120000, env }) : spawnSync(electron, args, { encoding: "utf8", timeout: 100000, env });
   const line = String(r.stdout || "").split("\n").find((l) => l.startsWith("ONE-RESULT "));
   assert.ok(line, "the run said what it saw: " + String(r.stderr || "").slice(-1500));

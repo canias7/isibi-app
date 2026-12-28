@@ -11,7 +11,7 @@
   const FILES_MAX = 4;
 
   window.makeMateGroups = function (G) {
-    const { S, call, esc, list, nameOf, shapeOf, fig, dialog, ask, say, isLocal, short, long } = G, Q = window.mateMarks;
+    const { S, call, esc, list, nameOf, shapeOf, fig, dialog, ask, say, isLocal, MAY, short, long } = G, Q = window.mateMarks;
     const HERE = () => window.gfLocalGroups || null;
     const api = (path, init, local) => (local && HERE() ? HERE().call(path, init) : call(path, init));
     const post = (b) => ({ method: 'POST', body: JSON.stringify(b || {}) });
@@ -52,7 +52,7 @@
     }
     /** A new group, or `g` to change: who is in it, big on top in their own colours, its name, and the Mates to pick from (2026-12-26). */
     function form(g, newMate) {
-      const ph = !!(window.gfPhoneUI && window.gfPhoneUI.on()), mates = g ? list().filter((m) => G.mine().includes(m) || g.members.some((x) => x.id === m.id)) : G.mine(), both = !g && mates.some(isLocal) && mates.some((m) => !isLocal(m)), pool = g ? mates.filter((m) => isLocal(m) === (g.where === 'local')) : mates;
+      const ph = !!(window.gfPhoneUI && window.gfPhoneUI.on()), mates = g ? list().filter((m) => G.mine().includes(m) || g.members.some((x) => x.id === m.id)) : G.mine().filter((m) => MAY() || !isLocal(m)), both = !g && mates.some(isLocal) && mates.some((m) => !isLocal(m)), pool = g ? mates.filter((m) => isLocal(m) === (g.where === 'local')) : mates;
       const picked = new Set(g ? g.members.map((m) => m.id) : []);
       if (!g && pool.length < 2) {
         const d = dialog('New group', '<div class="mg-few"><div class="gls-trio">' + ['bunny', 'robot'].map((k) => fig(ph ? 66 : 74, k)).join('') + '</div><p>A group needs at least 2 Mates</p></div><button type="submit" class="gls-pill is-main is-wide">' + svg(I.plus, 20) + 'New Mate</button>', 'is-mate');

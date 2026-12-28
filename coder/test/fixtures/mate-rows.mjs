@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { rig, say, sleep } from "./mate-rig.mjs";
 import { fakeLines, SocketPair, PHONE_ENV, MEET_ENV } from "./fake-lines.mjs";
-import { TOOL_PERMISSIONS, DEFAULTS } from "../../container/gloopy-permissions.mjs";
+import { TOOL_PERMISSIONS, DEFAULTS, canSet } from "../../container/gloopy-permissions.mjs";
 import { PHONE_THINGS, PHONE_NEWER } from "../../container/gloopy-phonetools.mjs";
 
 export const G = "gloopy-main", J = JSON.stringify;
@@ -23,7 +23,12 @@ export async function mate() {
     if (/You are one of Mate's helpers/.test(J(q.messages[0] || ""))) { r.helped = q.messages.filter((m) => m.role === "tool").map((m) => String(m.content)); return r.helper.shift() || say("looked"); }
     r.g.push(q); const a = r.next.shift(); return typeof a === "function" ? a(q) : a || say("All right.");
   };
-  r.set = async (set) => assert.equal((await r.json("projects/" + G + "/permissions", { method: "POST", body: { set } })).status, 200);
+  // (A row that is no longer on the page is as somebody left it before: written in the record itself.)
+  r.set = async (all) => {
+    const set = Object.fromEntries(Object.entries(all).filter(([k, m]) => canSet(k, m))), was = Object.entries(all).filter(([k]) => !(k in set)), at = "coder/u1/gloopy/permissions.json";
+    if (Object.keys(set).length) assert.equal((await r.json("projects/" + G + "/permissions", { method: "POST", body: { set } })).status, 200);
+    if (was.length) await r.bucket.put(at, J({ ...(r.bucket.read(at) || {}), ...Object.fromEntries(was) }));
+  };
   /** One message, answered so: what each of its calls got back, and the card it ended on. `o`: the message's text and more. */
   r.do = async (...steps) => r.go2({}, ...steps);
   r.go2 = async ({ text = "go on", ...body }, ...steps) => {

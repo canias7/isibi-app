@@ -20,7 +20,7 @@ export const PERMISSIONS = Object.freeze([
   { key: "transfer", label: "Send money", hint: "To a person or between accounts: Zelle, bank transfers, crypto", start: "ask", never: "buy" },
   { key: "book", label: "Book or reserve", hint: "Tables, tickets, travel, appointments" },
   { key: "send", label: "Send messages or emails", hint: "To anyone but you" },
-  { key: "post", label: "Post or publish", hint: "Social media, reviews, comments, public forms" },
+  { key: "post", label: "Write reviews and comments", hint: "Also posts on social media. Other people can see them" },
   { key: "signup", label: "Sign up or subscribe", hint: "New accounts, newsletters, accepting terms" },
   { key: "delete", label: "Delete or cancel", hint: "Deleting things, cancelling orders or plans, unsubscribing. What can't come back is asked about every time" },
   { key: "account", label: "Change account settings", hint: "Profile, privacy and other settings of your accounts" },
@@ -53,7 +53,7 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_meet", label: "Join meetings", hint: "Joins an online meeting as a guest and takes notes", tools: ["meeting"], when: (a) => a.op !== "state" && a.op !== "leave", does: "join a meeting", first: "send" },
   { key: "t_browser", label: "Browser", hint: "Opens sites, clicks, types and fills in forms", tools: ["browser"], does: "use its browser for this job", job: true },
   { key: "t_upload", label: "Upload files to sites", hint: "Gives a file to a site in its browser", tools: ["browser"], when: (a) => a.action === "upload", does: "upload a file to a site", under: "t_browser", from: "t_browser" },
-  { key: "t_download", label: "Download files", hint: "Keeps a file a site gives its browser", tools: [], does: "keep the files its browser downloads in this job", job: true, from: "t_browser" },
+  { key: "t_download", label: "Download files", hint: "Keeps a file a site gives its browser", tools: [], does: "keep a file its browser downloaded", from: "t_browser" },
   { key: "t_options", label: "Show results to choose from", hint: "Products, hotels, flights and tables as rows with Choose", tools: ["options"], does: "show you results in this job", job: true },
   { key: "t_finder", label: "Search shops and travel services", hint: "Asks a shop or travel service directly for prices", tools: ["find_offers"], does: "search shops and travel services for this job", job: true, from: "t_search" },
   { key: "t_search", label: "Web search", hint: "Looks things up on the web", tools: ["web_search"], does: "search the web for this job", job: true },
@@ -63,10 +63,10 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_bg", label: "Commands in the background", hint: "Leaves a program running while it goes on", tools: ["monitor", "bash", "powershell"], when: (a, name) => name === "monitor" || String(a.run_in_background) === "true", does: "run a command in the background", under: "t_bash", from: "t_bash" },
   { key: "t_stop", label: "Stop a running command", hint: "Ends a command it left running", tools: ["stop_job"], does: "stop a command that is running" },
   { key: "t_screen", label: "Mouse and keyboard", hint: "Controls the whole screen of its computer", tools: ["screen"], does: "use its computer’s mouse and keyboard for this job", job: true },
-  { key: "t_read", label: "Read files", hint: "Opens the files on its computer", tools: ["read"], does: "read files on its computer for this job", job: true },
+  { key: "t_read", label: "Read", hint: "Opens the files on its computer", tools: ["read"], does: "read files on its computer for this job", job: true },
   { key: "t_find", label: "Search files", hint: "Looks for files, and for words inside them", tools: ["grep", "glob"], does: "search the files on its computer for this job", job: true, from: "t_read" },
-  { key: "t_write", label: "Create files", hint: "Writes a new file, or a whole file again", tools: ["write"], does: "create a file" },
-  { key: "t_edit", label: "Change files", hint: "Changes part of a file", tools: ["edit"], does: "change a file", from: "t_write" },
+  { key: "t_write", label: "Write", hint: "Writes a new file, or a whole file again", tools: ["write"], does: "create a file" },
+  { key: "t_edit", label: "Edit", hint: "Changes part of a file", tools: ["edit"], does: "change a file", from: "t_write" },
   { key: "t_files", label: "Send you files", hint: "Puts a file it made in the chat", tools: ["files"], does: "send you a file" },
   { key: "t_image", label: "Create pictures", hint: "Makes and changes pictures (each one uses Grok)", tools: ["create_image"], does: "create a picture" },
   { key: "t_video", label: "Create videos", hint: "Makes short videos (each one uses Grok)", tools: ["create_video"], does: "create a video" },
@@ -112,7 +112,32 @@ const ONLY = Object.freeze({ t_live: "cloud", t_outside: "local", events: "cloud
   t_phcal: "cloud", t_phcaladd: "cloud", t_phcaldel: "cloud", t_phcontact: "cloud", t_phcontactadd: "cloud", t_phcontactdel: "cloud", t_phremind: "cloud", t_phremadd: "cloud", t_phremdel: "cloud", t_phalarm: "cloud", t_phplace: "cloud", t_phphoto: "cloud", t_phopen: "cloud" });
 export const permissionOn = (k) => (Object.hasOwn(ONLY, k) ? ONLY[k] : "");
 /** What starts at Ask even while everything else starts at Always allow: the rest of the person's own computer is theirs, and so are the codes in their email. */
-const ASK_FIRST = Object.freeze(["t_outside", "t_codes", "buy", "book", "delete"]); // (buy, book, delete: owner, 2026-12-27, the first of the permissions gone through one by one)
+const ASK_FIRST = Object.freeze(["t_outside", "t_codes", "buy", "book", "delete", "send", "post", "login", "signup", "account", "share", "t_upload", "t_download", "t_write", "t_edit"]); // (gone through one by one, 2026-12-27 and 28)
+/**
+ * ROWS THAT ARE NO LONGER ON THE PAGE (2026-12-28). Three kinds:
+ *   AUTO:   always on, by themselves. A Never or an Ask somebody saved before still holds (`earlier`), until they press Allow.
+ *   ASKS:   always asked about. Only a Never saved before is stricter; an Always allow saved before is an Ask now. (t_keys' own card asks for
+ *           the key, so it needs no other card first: it reads "allow" here, and that card is the question.)
+ *   UNMADE: not offered for now (phone calls, meetings: gloopy-lines.mjs linesOffered). Their code stays.
+ * And LOCKED: on the page, on Allow, with a lock.
+ */
+export const AUTO_ROWS = Object.freeze(["t_finder", "t_options", "t_browser", "t_search", "t_fetch", "t_hand", "t_files", "t_getfiles", "t_vault"]);
+export const ASKS_ROWS = Object.freeze(["send", "t_keys", "t_outside"]);
+export const UNMADE_ROWS = Object.freeze(["t_call", "t_meet"]);
+export const LOCKED_ROWS = Object.freeze(["t_read"]);
+const OFF_PAGE = new Set([...AUTO_ROWS, ...ASKS_ROWS, ...UNMADE_ROWS]);
+/** Whether the page has a row for it. */
+export const onPage = (k) => !OFF_PAGE.has(k);
+/** What a row that nobody can set any more is on for everybody: "allow", "ask", or "" for a row that is still set on the page. */
+export const setFor = (k) => (AUTO_ROWS.includes(k) || LOCKED_ROWS.includes(k) || k === "t_keys" ? "allow" : ASKS_ROWS.includes(k) ? "ask" : "");
+/** Whether a choice can be saved: any for a row on the page; for the others only the one that puts it back to what it is for everybody. */
+export const canSet = (k, mode) => MODES.includes(mode) && ALL_KEYS.includes(k) && !UNMADE_ROWS.includes(k) && (setFor(k) ? mode === setFor(k) : true);
+/** The rows nobody can set any more that a person (`raw`: their own record) keeps stricter than everybody's: [{ key, mode, back }]. The Vault's page has its own. */
+export function earlierRows(raw) {
+  const p = cleanPermissions(raw);
+  return ALL_KEYS.filter((k) => setFor(k) && k !== "t_outside" && k !== "t_vault" && STRICT[p[k]] > STRICT[setFor(k)] && MODES.includes((raw || {})[k]) && !(k === "t_finder" && p.t_search === "deny")).map((k) => ({ key: k, mode: p[k], back: setFor(k) }));
+}
+const STRICT = Object.freeze({ allow: 0, ask: 1, deny: 2 }), stricter = (a, b) => (STRICT[b] > STRICT[a] ? b : a);
 /** The tools whose row is one of the kinds in the first group (looked at where the tool runs, for what each call would do). */
 export const KIND_OF_TOOL = Object.freeze({ pay: "buy", sign_in: "login", schedule: "schedule", webhook: "events", create_scheduled_task: "schedule", update_scheduled_task: "schedule", list_scheduled_tasks: "schedule" });
 /** The first group as the page shows it: the kinds, and the rows that go with them. */
@@ -127,7 +152,7 @@ const HERE_TOOLS = Object.freeze({ run_skill_script: "t_bash" });
  * writes one of Mate's own notes files.
  */
 export function toolPermission(name, args = null, { memory = false } = {}) {
-  // (A change with no words to replace makes the file: Create files, 2026-12-26.)
+  // (A change with no words to replace makes the file: Write, 2026-12-26.)
   if (name === "edit" && !memory && args && typeof args === "object" && args.old_string === "") name = "write";
   const mine = TOOL_PERMISSIONS.filter((p) => p.tools.includes(name) || (Object.hasOwn(HERE_TOOLS, name) && HERE_TOOLS[name] === p.key));
   if (args && typeof args === "object" && mine.some((p) => p.free && p.free(args, name))) return null;
@@ -184,20 +209,20 @@ export function cleanPermissions(raw) {
   const x = raw && typeof raw === "object" ? raw : {};
   const out = {};
   // (A row split from another keeps the choice made there: `from`.)
-  for (const k of ALL_KEYS) { const t = TOOL_PERMISSIONS.find((p) => p.key === k); out[k] = MODES.includes(x[k]) ? x[k] : t && t.from && MODES.includes(x[t.from]) ? x[t.from] : defaultFor(k); }
+  // (Only a stricter one: an Always allow there never loosens a row that starts at Ask. 2026-12-28.)
+  for (const k of ALL_KEYS) { const t = TOOL_PERMISSIONS.find((p) => p.key === k); out[k] = MODES.includes(x[k]) ? x[k] : t && t.from && MODES.includes(x[t.from]) ? stricter(defaultFor(k), x[t.from]) : defaultFor(k); }
+  for (const k of ASKS_ROWS) out[k] = out[k] === "deny" ? "deny" : k === "t_keys" ? "allow" : "ask";
+  // (The shops and travel services are looked up on the web too: they stop with it.)
+  if (out.t_search === "deny") out.t_finder = "deny";
   for (const p of PERMISSIONS) if (p.never && !MODES.includes(x[p.key]) && out[p.never] === "deny") out[p.key] = "deny";
   return out;
 }
 
-/** What is kept of the owner's choices: a row that goes by another one until they choose (`never`) is left out until they do. */
-export function keptPermissions(raw) {
-  const out = cleanPermissions(raw);
-  for (const p of PERMISSIONS) if (p.never && !MODES.includes((raw || {})[p.key])) delete out[p.key];
-  return out;
-}
+/** What is kept of the owner's choices: only the rows they chose. (Until 2026-12-28 every row was kept as it stood, chosen or not, as soon as one was changed; those records stay as they are.) */
+export const keptPermissions = (raw) => Object.fromEntries(ALL_KEYS.filter((k) => MODES.includes((raw || {})[k])).map((k) => [k, raw[k]]));
 
 /** Whether everything is allowed (of what a Mate in the cloud can do). */
-export const allAllowed = (perms) => ALL_KEYS.filter((k) => permissionOn(k) !== "local").every((k) => cleanPermissions(perms)[k] === "allow");
+export const allAllowed = (perms) => ALL_KEYS.filter((k) => permissionOn(k) !== "local" && !UNMADE_ROWS.includes(k)).every((k) => cleanPermissions(perms)[k] === "allow");
 
 /** The label of a kind, for the cards and Gloopy ("Buy or pay"), or "" for none. */
 export const permissionLabel = (k) => (ALL_PERMISSIONS.find((p) => p.key === k) || {}).label || "";
@@ -209,7 +234,7 @@ export function permissionLines(perms, { here = false } = {}) {
   // NEVER, SAID BEFORE STARTING (live test, 2026-11-13: with Buy or pay on Never, Gloopy opened the shop and typed the
   // owner's address in, and only learned it couldn't pay at the card): the owner hears it first, and decides.
   const word = { allow: "always allowed: go ahead, then say what you did", ask: "ask first", deny: "never: don't do it, not even another way. If a task needs it, say so before you start, and do the rest only if the owner still wants it" };
-  const tools = TOOL_PERMISSIONS.filter((x) => mine(x) && x.key !== "t_outside" && x.key !== "t_codes" && p[x.key] !== "allow").map((x) => "- " + (x.tools.length ? "The tool " + [...x.tools, ...(here ? Object.keys(HERE_TOOLS).filter((n) => HERE_TOOLS[n] === x.key) : [])].join(", ") : "Its browser") + " (" + x.label + (x.when ? ": " + x.hint.toLowerCase() : "") + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
+  const tools = TOOL_PERMISSIONS.filter((x) => mine(x) && !UNMADE_ROWS.includes(x.key) && x.key !== "t_outside" && x.key !== "t_codes" && p[x.key] !== "allow").map((x) => "- " + (x.tools.length ? "The tool " + [...x.tools, ...(here ? Object.keys(HERE_TOOLS).filter((n) => HERE_TOOLS[n] === x.key) : [])].join(", ") : "Its browser") + " (" + x.label + (x.when ? ": " + x.hint.toLowerCase() : "") + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
   const outside = here ? ["- Files outside your folder, anywhere else on this computer: " + { allow: "always allowed: just use what the task needs", ask: "just use what the task needs: the owner is asked on a card by the app, and can allow that folder for good", deny: "never: work only in your own folder. If a task needs another place, say so" }[p.t_outside]] : [];
   // (Never for saved logins is never for these too.)
   const codes = ["- Get sign-in codes from email (using a code a site emailed the owner, to finish signing in): " + { allow: "always allowed: use sign_in with code_ref, and the app finds the code and types it in", ask: "use sign_in with code_ref: the owner is asked on a card by the app", deny: "never: use sign_in with code_ref, and the owner types the code on a private card. Don't look for the code in their email" }[p.login === "deny" ? "deny" : p.t_codes]];

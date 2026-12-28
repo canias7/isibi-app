@@ -120,10 +120,11 @@ import { keptNotes } from "./mate-core.mjs";
 import { changesSomething, readTexts } from "./mate-origin.mjs";
 import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { moneyCard, commandMoney } from "./gloopy-money.mjs";
+import { siteCard, uploadCard, downloadCard, writeCard, editCard, codeCard, passwordCard, detailsIn } from "./mate-cards.mjs";
 import { needsCheck, stepWords, saysMoney, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, mayForever, foreverLook, writing, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanLive } from "./mate-live.mjs";
 import { accountsNote, cleanToolAccounts, noAccount, sentArgs, toolOfCall } from "./connector-accounts.mjs";
-import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
+import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, PERMISSIONS, DEFAULTS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { commandRows } from "./mate-commands.mjs";
 import { codesMode, codeFor, mailTools, theirs, sentElsewhere, blankCodes, hiddenNote, isMail, isWebmail, CODE_WAIT_MS } from "./gloopy-codes.mjs";
 import { makeBuying, orderBits, orderRows, lastButton } from "./gloopy-buying.mjs";
@@ -3502,14 +3503,19 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // always): a step only the owner may do stays theirs.
   // (A CHANGE ON THE PERMISSIONS PAGE WHILE IT WORKS holds from its next step, its helpers' too: the app hands the newest choices
   // to the turn, deps.permissionsNow, read again each time one is looked at. 2026-12-24.)
-  const permsAt = { raw: permsIn, now: cleanPermissions(permsIn) };
-  const permsNow = () => { const raw = typeof deps.permissionsNow === "function" ? deps.permissionsNow() || permsIn : permsIn; if (raw !== permsAt.raw) Object.assign(permsAt, { raw, now: cleanPermissions(raw) }); return permsAt.now; };
+  // (A helper of Coder's has tools of its own but goes by Coder's rules: none of Mate's rows that start on Ask are for it. 2026-12-28.)
+  const permsOf = (raw) => cleanPermissions(raw || (subagent ? Object.fromEntries(PERMISSION_ALL.map((k) => [k, DEFAULTS[k] === "ask" && (["t_upload", "t_download", "t_write", "t_edit", "post", "login", "signup", "account", "share"].includes(k)) ? "allow" : DEFAULTS[k]])) : raw));
+  const permsAt = { raw: permsIn, now: permsOf(permsIn) };
+  const permsNow = () => { const raw = typeof deps.permissionsNow === "function" ? deps.permissionsNow() || permsIn : permsIn; if (raw !== permsAt.raw) Object.assign(permsAt, { raw, now: permsOf(raw) }); return permsAt.now; };
   const perms = Object.defineProperties({}, Object.fromEntries(PERMISSION_ALL.map((k) => [k, { enumerable: true, get: () => permsNow()[k] }])));
   // ITS TOOLS' OWN CHOICES (2026-12-24, the Permissions page): what each call waits for, "allow", "ask" or "deny". Only for an
   // agent with its own tools; Coder's go by its own rules.
   // (One that writes a notes file of Mate's is remembering something: its own row, not the files' one.)
   const inNotes = (c) => {
-    const at = c.args && ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : "", notes = (Array.isArray(memoryFiles) ? memoryFiles : []).filter(Boolean);
+    return !!c.args && ["write", "edit"].includes(c.name) && isNotes(c.args.path || c.args.file_path);
+  };
+  const isNotes = (path) => {
+    const at = String(path || ""), notes = (Array.isArray(memoryFiles) ? memoryFiles : []).filter(Boolean);
     if (!at || !notes.length) return false;
     const P = /^[A-Za-z]:[\\/]/.test(notes[0]) ? pathWin : pathPosix, full = P.resolve(String((typeof deps.here === "function" && deps.here()) || deps.root || "/"), at.replace(/^~(?=[\\/])/, String(deps.home || "~")));
     return notes.some((n) => P.resolve(n) === full);
@@ -3570,6 +3576,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const mode = codesMode(perms), b = blankCodes(text, mode); return b.n ? b.text + hiddenNote(mode) : text;
   };
   const codesUsed = new Set(), codeTries = new Map();
+  /** The logins used in this job (site → username), and the password of theirs being changed: { site, username, ref, login } until the page took it. */
+  const signedAs = new Map(); let pwNew = null;
   /** The OK a call needs: the tool's until the job ends, or this very call's (its whole input, so a changed one asks again). */
   const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32));
   /**
@@ -3579,7 +3587,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
    */
   const sideRow = (c, mode, use = false) => {
     if (!offered || !["bash", "powershell", "monitor"].includes(c.name) || !TOOL_PERMISSIONS.some((t) => perms[t.key] !== "allow" && t.key !== "t_outside" && t.key !== "t_codes")) return null;
-    const own = rowOf(c), rows = commandRows(c.name, c.args && c.args.command).filter((k) => !own || k !== own.key).map((k) => TOOL_PERMISSIONS.find((t) => t.key === k)).filter(Boolean).map((t) => modeOf(t, perms));
+    const own = rowOf(c), light = commandRows(c.name, c.args && c.args.command, { docs: true, notes: isNotes }), all = commandRows(c.name, c.args && c.args.command), rows = [...all, ...light.filter((k) => !all.includes(k))].filter((k) => !["t_write", "t_edit"].includes(k) || perms[k] !== "ask" || light.includes(k)).filter((k) => !own || k !== own.key).map((k) => TOOL_PERMISSIONS.find((t) => t.key === k)).filter(Boolean).map((t) => modeOf(t, perms));
     const never = rows.find((r) => r.mode === "deny"); if (never) return never;
     const asks = mode === "allow" ? rows.filter((r) => r.mode === "ask" && !(r.by.job && granted.includes(toolGrant(r.by, c)))) : [];
     if (!asks.length) return null;
@@ -8320,6 +8328,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
      * A CARD OF GLOOPY'S ON THE PERSON'S OWN COMPUTER (2026-12-24): it waits in the turn, and the step goes on with the answer. → { yes },
      * { no: what Gloopy is told }, or { end } (the turn ends with it).
      */
+    /** The card for a file it writes or changes: the file and what it does. A new one is called new only when there surely is none. */
+    const fileCard = async (c) => {
+      const a = c.args || {}, path = scrub(String(a.path || a.file_path || ""));
+      if (c.name === "edit") return editCard({ path, from: scrub(String(a.old_string ?? "")), to: scrub(String(a.new_string ?? "")), all: a.replace_all === true });
+      const f = await readOwnFile(deps, String(a.path || a.file_path || ""));
+      return writeCard({ path, folder: true, isNew: !f.error ? false : /^there is no file at /.test(f.error) ? true : null });
+    };
     const hereCard = async (c, i, reply, { soFar = null, ...card }) => {
       if (!canAsk()) return { no: "not done: there is no one here to answer the card for this. Say what is needed, and stop." };
       const a = await askOwner({ tool: "gloopy", id: c.id, strict: true, ...card }, { hooks: false });
@@ -8798,6 +8813,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (sure && sure.money && perms.transfer === "deny") { its = PERMISSIONS.find((p) => p.key === "transfer"); byRow = { mode: "deny", by: its }; }
       else if (sure && !its) { its = TOOL_PERMISSIONS.find((p) => p.key === "t_resched"); byRow = { mode: "allow", by: its }; }
       if (sure && byRow.mode !== "deny") { const g = granted.findIndex((x) => x.endsWith(":" + callHash(c))); if (g >= 0) { granted.splice(g, 1); c.okd = true; sure = null; its = null; } }
+      // (A FILE FOR A SITE ON ASK, 2026-12-28: asked about once the page is looked at, by the card with the file and the site, so never twice.)
+      if (its && its.key === "t_upload" && byRow.mode === "ask" && !sure && !localGloopy && !subagent && !asHelper) { its = null; byRow = null; }
       const side = its && byRow.mode !== "deny" ? sideRow(c, byRow.mode, !sure) : null; if (sure && !(side && side.mode === "deny") && byRow.mode !== "deny") byRow = { mode: "ask", by: its }; else if (side) { its = side.by; byRow = side; }
       // (A changed schedule on Ask has its own card, which shows the change and keeps it when they say yes: below.)
       if (its && byRow.mode !== "allow" && !(byRow.mode === "ask" && c.name === "schedule" && c.args && c.args.action === "edit")) {
@@ -8829,7 +8846,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
           reply("waiting for the owner's OK to: " + step + " (" + (sure ? sure.does : "their Permissions page says to ask first") + "). Your turn ends here; their answer comes as the next message.");
           for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-          emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: sure ? "" : "Your Permissions page says to ask first.", ...(what.length > 200 ? { detail: what.slice(0, 1500) } : {}), ...(sure ? { sure: sure.card } : {}) });
+          emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: sure ? "" : "Your Permissions page says to ask first.", ...(what.length > 200 ? { detail: what.slice(0, 1500) } : {}), ...(sure ? { sure: sure.card } : {}), ...(!sure && ["write", "edit"].includes(c.name) && ["t_write", "t_edit"].includes(t.key) ? { card: await fileCard(c) } : {}) });
           approvalRequest = { id, kind: "tool", step, site: "", url: "", tool: { key: t.key, grant: want }, ...(sure ? { sure: sure.card.kind } : {}) };
           return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
         }
@@ -10187,7 +10204,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // AN UPLOAD (owner, 2026-11-10: "yes go ahead", fix 3): the file read from the work folder as `dev` (readOwnFile),
         // made ready in the browser's own folder (what is checked is what goes), then checked like sharing the owner's
         // things (gloopy-check.mjs), and given to the page's file field.
-        let act = args, secret = [];
+        let act = args, secret = [], upSize = 0;
         if (args.action === "upload") {
           if (typeof hub.stage !== "function") { no("error: your browser can't upload files on this computer"); continue; }
           if (typeof args.path !== "string" || !args.path.trim()) { no("error: give path: the file in your work folder to upload, and ref: the page's file field or upload button"); continue; }
@@ -10197,6 +10214,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (file.error) { no("error: " + inWorkFolder(file.error) + (localGloopy ? " (put a copy in your folder first)" : "")); continue; }
           let st;
           try { st = await hub.stage({ name: fileNameOf(file.name, "file"), data: file.data }); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
+          upSize = file.size;
           act = { action: "upload", ref: String(args.ref).trim(), staged: String(st.staged || ""), name: String(st.name || file.name) };
           // (PASSWORDS AND KEYS IN IT, 2026-12-27, mate-leaving.mjs: the person is asked, and a copy without them waits beside it.)
           secret = await secretsOf([file]);
@@ -10273,8 +10291,15 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             else if (siteOn.mode === "handoff" && changes) v = { ...v, rule: "handoff", why: "Your setting for " + siteOn.host + " is to hand steps that change something there to you." };
             else if (siteOn.mode === "allow" && !v.rule) v = { ...v, rule: "allow" };
           }
-          let d = judged(v);
+          let d = judged(v), card = null;
           if (d === "deny") { no(notDone(v, step)); continue; }
+          // (A FILE GIVEN TO A SITE GOES BY ITS OWN ROW, 2026-12-28: Upload files on Ask asks once, here; on Always allow it goes, unless a rule or the site's own setting asks.)
+          if (act.action === "upload" && !localGloopy && !asHelper && g < 0 && d !== "handoff" && !v.rule && ["none", "share"].includes(v.kind) && !isGone(v)) d = perms.t_upload === "ask" || v.failed === true || (perms.share === "ask" && (v.kind === "share" || d === "ask")) ? "ask" : "allow"; // (someone who asked to be asked before their details are shared still is)
+          else if (act.action === "upload" && !localGloopy && g < 0 && d === "allow" && perms.t_upload === "ask") d = "ask";
+          // (The form of a password change they said yes to a moment ago: its button is the same step.)
+          if (d === "ask" && pwNew && v.kind === "security" && !v.rule && v.decision !== "block" && pwNew.site === (about.frameHost || about.host) && about.element && Array.isArray(about.element.passwords)) d = "allow";
+          // (Their name and address for an order they said yes to: that card showed them already.)
+          if (d === "ask" && v.kind === "share" && !v.rule && !bySite && buying && typeof buying.agreed === "function" && act.action !== "upload") { const l = detailsIn(about.fields), o = deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null; if (l.length && l.every((x) => x === "name" || x === "address") && o && o.shipTo && (await buying.agreed(where.site))) d = "allow"; }
           if (secret.length && d !== "handoff") { d = "ask"; v = { ...v, why: LEAVE_WHY, leave: leavingCard({ files: secret, to: where.site, clean: !!act.cleaned }) }; }
           // (Money sent to somebody: written down by the app from what the check read, never by Mate.)
           if (isMoney(v) && !asHelper) { const s = await moneyStep(v, d, { site: where.site, step }); if (s.no) { no(s.no); continue; } d = s.d; v = s.v; placing = s.order; orderKind = placing ? "send" : ""; }
@@ -10324,7 +10349,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             const ord = (v.kind === "buy" || (placing && placing.money)) && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null;
             const order = isMoney(v) ? null : placing && (placing.money || placing.kind === "book") ? { ...orderBits(placing), ...(ord && ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord && ord.payWith && !placing.payWith ? { payWith: ord.payWith } : {}) } : ord ? { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } : null;
             if (placing && !isMoney(v)) await buying.asked(placing.id, step);
-            emit({ type: "approval", id, step, site: where.site, url: where.url, why: forPerson(v.why), ...cardBits(v, step, where.site), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(order ? { order } : {}) });
+            if (!order && !isMoney(v) && !v.leave && (!isGone(v) || v.kind === "close")) card = act.action === "upload" ? uploadCard({ site: where.site, file: { name: act.name, size: upSize }, button: act.submitName || "" }) : about.siteTool ? null : siteCard(v.kind, { about: about.sends || v.kind === "account" ? about : { ...about, fields: [] }, site: where.site, who: signedAs.get(where.site) || "", forever: v.forever === "yes" });
+            const bits = cardBits(v, step, where.site);
+            if (card && bits.sure) bits.sure = { ...bits.sure, title: card.title, lines: card.lines || [], yes: "Allow", no: card.no };
+            emit({ type: "approval", id, step, site: where.site, url: where.url, why: forPerson(v.why), ...bits, ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(order ? { order } : {}), ...(card ? { card } : {}) });
             approvalRequest = { id, args: { ...act }, step, site: where.site, url: where.url, ...sureOf(cardBits(v)), ...(order ? { order: order.total || "Free", ...(order.kind === "book" ? { book: true } : {}) } : {}), ...(placing ? { purchase: placing.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
           }
@@ -10339,6 +10367,15 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (IT LANDED ON A SITE SET TO NEVER (2026-12-25), by Back, a link that moved on or a page's own doing: nothing of it is shown to Mate.)
         const landed = sites.length ? siteFor(sites, hostOf(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "")) : null;
         if (landed && landed.mode === "deny") { no("this led to " + landed.host + ", which the owner's settings say never to use (Sites: Never), so what it shows is kept from you. Go on from there only with back, or open another site; don't look for a copy of the page."); continue; }
+        // THE PASSWORD IS CHANGED, WHEN THE PAGE SHOWS IT (2026-12-28): its boxes are gone, or the page says so. Then the person's card with it.
+        if (pwNew && ["click", "press", "type"].includes(act.action)) {
+          const says = String(r.text || ""), bad = /\b(?:incorrect|wrong|invalid|does(?:n['’]t| not) match|must (?:be|have|contain)|too (?:short|long|weak)|could(?:n['’]t| not))\b[^\n]{0,80}/i.test(says);
+          let gone = false; try { const f = await hub.describe(pwNew.ref); gone = !(f && f.element && f.element.password); } catch { gone = true; }
+          if (!bad && (gone || /\bpassword (?:has been |was |is )?(?:successfully )?(?:changed|updated|reset|saved)\b/i.test(says))) {
+            emit({ type: "password", id: "pw" + Math.random().toString(36).slice(2, 10), site: pwNew.site, username: pwNew.username, login: pwNew.login });
+            r = { ...r, text: says + "\n\n(The page took the new password. The owner has a card with it in the chat; you never see it. Say in a few words that it is changed.)" }; pwNew = null;
+          }
+        }
         if (buying && !asHelper) buying.looked(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "");
         if (placing) r = { ...r, text: String(r.text || "") + (placing.kind === "send" ? buying.SENT : buying.PLACED) };
         // (A sign-in code on a page of webmail is hidden, and so is the picture of that page.)
@@ -10349,7 +10386,18 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (!asHelper || deps.pagePics) picsOf(hub, r.text);
         // WHAT A SITE GAVE IT TO DOWNLOAD, by its own row (2026-12-25): Never lets it go; Ask lets it go too, and asks: with the
         // owner's OK the next one in this job is kept.
-        const gave = Array.isArray(r.downloads) ? r.downloads : Array.isArray(r.given) ? r.given : [], dl = TOOL_PERMISSIONS.find((p) => p.key === "t_download"), dlMode = !gave.length || !dl || granted.includes("tool:t_download") ? "allow" : perms.t_download;
+        const gave = Array.isArray(r.downloads) ? r.downloads : Array.isArray(r.given) ? r.given : [], dl = TOOL_PERMISSIONS.find((p) => p.key === "t_download"), dlMode = !gave.length || !dl || (localGloopy && granted.includes("tool:t_download")) ? "allow" : perms.t_download;
+        // (ONE CARD FOR ONE FILE, 2026-12-28: a yes is for that file from that site, once; the browser's own " (1)" makes it no other file.)
+        const dlFrom = hostOf((/^Address: (https?:\/\/\S{1,500})$/m.exec(String(r.text || "")) || [])[1] || "") || "", dlName = (f) => plain(String((f && f.name) || "file")).slice(0, 100);
+        const dlGrant = (f) => "tool:t_download:" + createHash("sha256").update("download\n" + dlFrom + "\n" + dlName(f).replace(/ \(\d+\)(?=\.[^.]*$|$)/, "").toLowerCase()).digest("hex").slice(0, 32);
+        let dlAsk = null;
+        if (dlMode === "ask" && !localGloopy && !subagent && !asHelper) {
+          const okd = [], held = [];
+          for (const f of gave) { const at = granted.indexOf(dlGrant(f)); if (at >= 0) { granted.splice(at, 1); okd.push(f); } else held.push(f); }
+          dlAsk = held[0] || null;
+          if (okd.length) { const dropped = held.map((f) => "“" + dlName(f) + "”").join(", "); r = { ...r, downloads: okd, ...(dropped && !dlAsk ? { text: String(r.text || "") + "\n\nNot kept: " + dropped } : {}) }; }
+          else r = { ...r, downloads: [] };
+        }
         let dlYes = false;
         if (dlMode === "ask" && localGloopy && !subagent) {
           const names = gave.slice(0, 5).map((f) => "“" + plain(String((f && f.name) || "file")).slice(0, 100) + "”").join(", ");
@@ -10358,16 +10406,17 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (ans.end !== undefined) return ans.end;
           if (ans.yes) { dlYes = true; granted.push("tool:t_download"); }
         }
-        if (dlMode !== "allow" && !dlYes) {
-          const files = gave.slice(0, 5).map((f) => "“" + plain(String((f && f.name) || "file")).slice(0, 100) + "”").join(", "), step = ("Download " + files).slice(0, 300);
-          r = { ...r, downloads: [], text: String(r.text || "") + "\n\nNot kept: " + files + ". " + (dlMode === "deny" ? "The owner's Permissions page never allows downloads (Download files). Don't get the file another way; tell them it is set to Never there." : asHelper || subagent ? "Downloads need the owner's OK, and a helper can't ask: say in your answer which file is needed." : localGloopy ? "The owner did not allow it. Go on without that file." : denied.has(step) ? noAgain(step) : "The owner is asked first.") };
+        if (dlMode !== "allow" && !dlYes && (dlAsk || dlMode === "deny" || localGloopy || subagent || asHelper)) {
+          const files = (dlAsk ? [dlAsk] : gave.slice(0, 5)).map((f) => "“" + dlName(f) + "”").join(", "), step = ("Download " + files + (dlAsk && dlFrom ? " from " + dlFrom : "")).slice(0, 300);
+          const keptNow = dlAsk && Array.isArray(r.downloads) && r.downloads.length ? await keepFromBrowser(deps, { downloads: r.downloads }, now(), zone) : [];
+          r = { ...r, downloads: [], text: String(r.text || "") + (keptNow.length ? "\n\n" + keptNow.join("\n") : "") + "\n\nNot kept: " + files + ". " + (dlMode === "deny" ? "The owner's Permissions page never allows downloads (Download files). Don't get the file another way; tell them it is set to Never there." : asHelper || subagent ? "Downloads need the owner's OK, and a helper can't ask: say in your answer which file is needed." : localGloopy ? "The owner did not allow it. Go on without that file." : denied.has(step) ? noAgain(step) : "The owner is asked first.") };
           if (dlMode === "ask" && !asHelper && !subagent && !localGloopy && !denied.has(step)) {
             const id = "ap" + Math.random().toString(36).slice(2, 10);
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step, ...(r.thumb ? { thumbs: [r.thumb] } : {}) });
             reply(capOutput(String(r.text), BROWSER_SAID_MAX) + "\n\nWaiting for the owner's OK to: " + step + ". Your turn ends here; their answer comes as the next message. If they allow it, download it again.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-            emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: "Your Permissions page says to ask first." });
-            approvalRequest = { id, kind: "tool", step, site: "", url: "", tool: { key: dl.key, grant: "tool:t_download" } };
+            emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: "Your Permissions page says to ask first.", card: downloadCard({ site: dlFrom, file: { name: dlName(dlAsk), size: Number(dlAsk.size) || 0 } }) });
+            approvalRequest = { id, kind: "tool", step, site: "", url: "", tool: { key: dl.key, grant: dlGrant(dlAsk) } };
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
           }
         }
@@ -10491,7 +10540,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
                 emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
                 reply("waiting for the owner's OK to: " + step + ". Your turn ends here; their answer comes as the next message.");
                 for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-                emit({ type: "approval", id, kind: "tool", cat: "login", step, site, url: field.url || "", why });
+                emit({ type: "approval", id, kind: "tool", cat: "login", step, site, url: field.url || "", why, card: codeCard({ site }) });
                 approvalRequest = { id, kind: "tool", step, site, url: field.url || "", tool: { key: "t_codes", grant: want } };
                 return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
               }
@@ -10546,7 +10595,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // (With current_password_ref: the password of an account they have is changed, by the row for that. 2026-12-25.)
           const currentRef = String(args.current_password_ref || "").trim();
           if (currentRef && perms.security === "deny") { no("not done: the owner's settings say never to change passwords or security settings (Change passwords and security: Never). Tell them; don't do it another way."); continue; }
-          if (currentRef && perms.login !== "allow") { no("not done: the owner's settings don't let you use a saved login on your own (Sign in with saved logins), so their password can't be filled in here. Use handoff for them to type it."); continue; }
+          if (currentRef && (perms.login === "deny" || (localGloopy && perms.login !== "allow"))) { no("not done: the owner's settings don't let you use a saved login on your own (Sign in with saved logins), so their password can't be filled in here. Use handoff for them to type it."); continue; }
           if (!currentRef && perms.signup === "deny") { no("not done: the owner's settings say never to sign up for things (Sign up or subscribe: Never). Tell them; don't do it another way."); continue; }
           if (!hub || typeof hub.makeLogin !== "function") { no("error: a password can't be made on this computer: ask the owner to type one on the sign-in card instead"); continue; }
           const confirmRef = String(args.confirm_ref || "").trim();
@@ -10564,12 +10613,29 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (most < 12) { no("not done: that field takes at most " + most + " characters, and a password made here has at least 12. Use handoff for the owner to choose one there."); continue; }
           const username = plain(scrub(String(args.username || ""))).slice(0, 500);
           if (!username) { no("error: give username: the email or username the new account uses (what you typed in the form), so the owner's Vault keeps the login under it"); continue; }
-          let r = null;
-          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, ...(currentRef ? { currentRef } : {}), length: Math.min(asked0, most), symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
+          let r = null, okd = false;
+          // CHANGING A PASSWORD THEY HAVE (2026-12-28): one card for all of it, before anything is made: the one they have is filled in, the new one made, and the form sent.
+          if (currentRef && !localGloopy && (perms.security === "ask" || perms.login === "ask")) {
+            const step = ("Change your password on " + site + " for " + username).slice(0, 300), want = "tool:security:" + createHash("sha256").update("password\n" + site + "\n" + username).digest("hex").slice(0, 32), at = granted.indexOf(want);
+            if (at >= 0) { granted.splice(at, 1); okd = true; }
+            else if (asHelper || subagent) { no("not done: a helper can't ask the owner, and this needs their OK. Say in your answer what is needed, so Mate can do it."); continue; }
+            else if (denied.has(step)) { no(noAgain(step)); continue; }
+            else {
+              const id = "ap" + Math.random().toString(36).slice(2, 10);
+              emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
+              reply("waiting for the owner's OK to: " + step + ". Your turn ends here; their answer comes as the next message.");
+              for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
+              emit({ type: "approval", id, kind: "tool", cat: "security", step, site, url: field.url || "", why: PAGE_ASKS, card: passwordCard({ site, username }) });
+              approvalRequest = { id, kind: "tool", step, site, url: field.url || "", tool: { key: "security", grant: want } };
+              return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
+            }
+          }
+          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, ...(currentRef ? { currentRef, ...(okd ? { asked: true } : {}) } : {}), length: Math.min(asked0, most), symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
           if (!r || !r.ok) { no((r && r.kept ? "error: the password was made and kept in the owner's Vault, but it could not be typed in (" : "not done: no password was made (") + String((r && r.why) || "Mate's computer could not do it") + "). Look at the page again."); continue; }
           if (currentRef) {
+            if (!localGloopy) pwNew = { site, username, ref: newRef, login: String(r.id || "") };
             emit({ type: "result", id: c.id, code: 0, output: "Made a new password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a new password for " + site + " and saved it to your Vault" });
-            reply("typed the password they have now from the owner's Vault, made a strong new one, kept it there, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see either. Nothing is changed yet: press the form's button yourself (that click follows Change passwords and security). If it is not changed after all, the old one is still kept and is used at the next sign-in. Tell the owner what you did.");
+            reply("typed the password they have now from the owner's Vault, made a strong new one, kept it there, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see either. Nothing is changed yet: press the form's button yourself " + (okd ? "(the owner already said yes to it)" : "(that click follows Change passwords and security)") + ". If it is not changed after all, the old one is still kept and is used at the next sign-in. Tell the owner what you did.");
             continue;
           }
           emit({ type: "result", id: c.id, code: 0, output: "Made a password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a password for " + site + " and saved it to your Vault" });
@@ -10603,6 +10669,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           try { s = await hub.signInSaved({ site, userRef, passRef, submitRef, ...(chosen.id ? { id: chosen.id } : {}) }); } catch { s = null; }
           if (s && s.ok && !s.still) {
             if (!signedIn.includes(site)) signedIn.push(site);
+            if (chosen.username) signedAs.set(site, plain(chosen.username).slice(0, 120));
           if (localGloopy && hub.signed) await hub.signed(site, "saved");
             emit({ type: "result", id: c.id, code: 0, output: "Signed in to " + site + " with your saved login", label: "Signed in to " + site + " with your saved login", saved: true });
             reply("signed in to " + site + " with the owner's saved login (you never see it). Your browser's page is now “" + plain(s.title) + "” at " + String(s.url || "") + ". Look at it before you go on.");
@@ -10650,10 +10717,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // login" on the card, for each one kept for this very site (the chosen one first; 2026-11-12: several accounts,
         // also when their setting allows it but Gloopy couldn't tell which), but never the one that was just tried.
         const offer = insecure || perms.login === "deny" || (perms.login === "allow" && chosen && !savedFailed) ? [] : (chosen ? [chosen, ...mine.filter((x) => x !== chosen)] : mine).filter((x) => !(savedFailed && x === chosen)).slice(0, 10);
+        // (ONE LOGIN KEPT, AND THE ROW ON ASK, 2026-12-28: a yes or a no, no form. A page that may not be the real one, or a login that failed, has the form.)
+        const yesNo = perms.login === "ask" && !savedFailed && !insecure && !warn && offer.length > 0 && (!!chosen || offer.length === 1);
         emit({ type: "result", id: c.id, code: 0, output: "Asked you to sign in to " + site, label: "Asked you to sign in to " + site });
         reply("asked the owner to sign in to " + site + " through the private form" + (offer.length === 1 ? " (or to use the login they saved for it)" : offer.length ? " (or to use one of the " + offer.length + " logins they saved for it)" : "") + ". Your turn ends here; the next message says how it went. You never see what they type." + (insecure && mine.length ? " Their saved login for " + site + " wasn't used: a saved login is typed only on a secure (https) page, and this one isn't." : "") + said);
         for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner to sign in first" });
-        emit({ type: "signin", id, site, url: pass.url || "", reason: ((savedFailed ? "Your saved login for " + site + " didn't work. " : "") + reason0).slice(0, 300), user: user && user.element && plain(user.element.name) ? plain(user.element.name).slice(0, 40) : userRef ? "Username" : "", ...(offer.length ? { saved: offer.map((x) => ({ id: x.id || "", username: x.username || "", ...(x.nickname ? { nickname: String(x.nickname).slice(0, 60) } : {}), ...(x.hint ? { hint: String(x.hint).slice(0, 200) } : {}) })) } : {}), ...(warn ? { warn } : {}) });
+        emit({ type: "signin", id, site, url: pass.url || "", reason: ((savedFailed ? "Your saved login for " + site + " didn't work. " : "") + reason0).slice(0, 300), user: user && user.element && plain(user.element.name) ? plain(user.element.name).slice(0, 40) : userRef ? "Username" : "", ...(yesNo ? { one: true } : {}), ...(offer.length ? { saved: (yesNo ? offer.slice(0, 1) : offer).map((x) => ({ id: x.id || "", username: x.username || "", ...(x.nickname ? { nickname: String(x.nickname).slice(0, 60) } : {}), ...(x.hint ? { hint: String(x.hint).slice(0, 200) } : {}) })) } : {}), ...(warn ? { warn } : {}) });
         signinRequest = { id, site, url: pass.url || "", userRef, passRef, submitRef };
         return end("done", { summary: lastSaid || "asked the owner to sign in to " + site });
       } else if (c.name === "vault" && (c.args || {}).what === "card") {

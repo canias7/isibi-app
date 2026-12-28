@@ -161,10 +161,13 @@ only protection"), a local chat's history is only on the computer it runs on. Co
   (`desktop/test/fixtures/real-app.mjs` starts the app; scripted model, no AI call, made-up home; pictures and `runs.log` in the
   artifact `own-dry-mac` or `own-dry-windows`).
 
-## Mate on the person's own computer (desktop app, 2026-12-24; on since 2026-12-25)
+## Mate on the person's own computer (desktop app, 2026-12-24; off since 2026-12-28)
 
-A chat with Mate (`gloopy-*` in the code) that runs on the same local runner as Coder's chats. On; `GOFARTHER_GLOOPY_LOCAL=0` or
-`gloopy-local.json` `{"on": false}` in the app's data folder turns it off (`desktop/gloopy-home.js isOn`). The Vault's address for the
+A chat with Mate (`gloopy-*` in the code) that runs on the same local runner as Coder's chats. **Off since 2026-12-28: every Mate is in the
+cloud, and no page offers a choice.** The code stays: `GOFARTHER_GLOOPY_LOCAL=1` or `gloopy-local.json` `{"on": true}` in the app's data folder turns it on
+(`desktop/gloopy-home.js isOn`), and the page needs `offered: true` in the app's answer, so an app from before with the switch still on makes none either.
+While it is off, a Mate somebody already has opens and can be read and deleted; it takes no message, its files can still be opened, and its tasks in
+`~/.coder/scheduled-tasks` are held with the reason (`desktop/scheduled.js held`), not deleted. The Vault's address for the
 app (`/api/coder/desktop/gloopy-vault`) is on too, unless the Worker's `GLOOPY_LOCAL` is `off`; it still needs the person's sign-in and
 the desktop app's credential. An app from before this (0.1.97) answers that it has no local Mate, and the page asks to update it.
 
@@ -173,11 +176,11 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
   so an older copy of the agent never runs one without these checks.
 - **The folder:** `Documents/Mate`, or `~/Mate`, made with the first local Mate. A small file `.gloopy-folder` marks it; a folder of that name without the mark, or
   a link, is left alone and the next name is used. It is never on Coder's lists of folders.
-- **The Permissions page decides** (`container/gloopy-permissions.mjs`), the same rows and saved choices as in the cloud: Always allow, Ask
-  (a card in the turn, `hereCard`) or Never, with no safety checker over it and no Manual or Auto. `ONLY` says which rows are for one place (a
-  Local or Cloud sign, `permissionOn`). A choice changed while it works reaches the turn at once (`POST /permissions`). Always allow on a card
+- **The Permissions page decides** (`container/gloopy-permissions.mjs`), the same rows and saved choices as in the cloud (see "What a Mate asks about" below): Always allow, Ask
+  (a card in the turn, `hereCard`) or Never, with no safety checker over it and no Manual or Auto. `ONLY` says which rows are for one place
+  (`permissionOn`; the page shows no sign for it). A choice changed while it works reaches the turn at once (`POST /permissions`). Always allow on a card
   sets the row it asked for. A helper can ask nobody, so on Ask it doesn't do it.
-- **Files outside its folder** (`t_outside`, Local) starts on Ask. The card also has `allowFolder`, the folder that may
+- **Files outside its folder** (`t_outside`, Local) has no row and always asks (a Never saved before stays Never). The card also has `allowFolder`, the folder that may
   be allowed for good: never a disk, the home folder, or one that holds a place below. The list is `gloopy-folders.json`. On Never not even
   those. A file sent to a plugin goes by the same row, a download by Download files, and its notes by Remember things about you, written
   with a tool or a command.
@@ -1416,12 +1419,27 @@ Schedule page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail
 app raises it after two failed or repeated steps and for a step that buys, books, signs up, deletes, or changes or closes an account. It lasts over the
 job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off: one fixed level, no tool. The chat's record keeps
 `usage.each`, every call's `[effort, in, cached, out, reasoning, costTicks]`. Tests: `test/mate-effort-1225.test.mjs`.
-- **"Runs on" in New Gloopy** keeps the last choice (`runs-on.js`); on the website it is that button, with "Open desktop app"
-  beside Local; the phone shows none.
+- **"Runs on" in New Gloopy** is gone while Mates on the person's own computer are off (2026-12-28); `runs-on.js` has it for when they return.
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
   `gloopy-screen-1224.test.mjs` (its real tests run inside the computer's image: `host/README.md`); `host/trial.mjs` by hand.
 
-**Mate's phone calls and meetings** (2026-12-25; tools `phone_call` and `meeting` in `container/gloopy-lines.mjs`). All on the Worker, for cloud
+**What a Mate asks about** (2026-12-28, `container/gloopy-permissions.mjs`). A row is one of these:
+- **On the page**, starting at Ask (`ASK_FIRST`) or Allow. Only what the person chose is kept (`keptPermissions`); a record from before holds every row, and stays.
+- **`LOCKED_ROWS`** (Read): on the page, on Allow with a lock; the server refuses another choice.
+- **`AUTO_ROWS`**: no row, always on. **`ASKS_ROWS`**: no row, always asks (sending; a key, whose own card is the question; files outside a Local
+  Mate's folder). **`UNMADE_ROWS`**: phone calls and meetings, not offered.
+- An Ask or a Never saved earlier on a row that is gone still holds. That person, and only they, see it under "Set by you earlier" (`earlierRows`), and can
+  only put it back (`canSet`). The team's shared permissions page does the same.
+- **The cards** (`container/mate-cards.mjs`, drawn by `mateAskCard` in `public/gloopy-here.js`) are made by code from what the browser and the call hold,
+  never from what the AI says about them, and leave out what is not known. No card: the older one with the step's words. A file for a site is asked about
+  once, at the page; the button of a password change they said yes to is not asked about again; their name and address are not asked about again for an
+  order they said yes to. "Password changed" comes when the site's page took it; the page reads the password from the Vault (`projects/:id/password`)
+  after `personCheck` in the desktop app (Touch ID on a Mac that has it).
+- A Word, Excel or PDF file made with a command goes by Commands, not by Write's Ask (`commandRows` with `docs`); by Write's Never still.
+- Tests: `mate-perms-1224`, `mate-cards-1228`, `mate-perms-page-1228`, and `desktop/test/mate-held-1228`.
+
+**Mate's phone calls and meetings** (2026-12-25; tools `phone_call` and `meeting` in `container/gloopy-lines.mjs`). **Not offered for now** (2026-12-28):
+no Mate has the tools unless `MATE_LINES` is `on`, on the Worker and on the machine. All on the Worker, for cloud
 and local Mates alike: no computer holds a call. Each has its own switch, off. The variables (type Secret on `gofarther-coder`) are listed
 at the top of `src/gloopy-lines.mjs`, the set-up steps in `host/README.md`.
 - **A call** (`src/gloopy-phone.mjs`): Twilio dials and opens a WebSocket to the Worker (`phone-line/…`); the Worker joins it to Grok's

@@ -2,7 +2,7 @@
 // (coder/teams/<team>.json), read by every place of the team. A person can be stricter for themselves, never looser: the choice
 // that counts is the stricter of the two, worked out each time it is read, so a change here counts from the next step on.
 import { getJson, updateJson } from "./coder-store.mjs";
-import { cleanPermissions, PERMISSION_KEYS, TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
+import { cleanPermissions, canSet, setFor, PERMISSION_KEYS, TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
 import { isPlace, teamOf } from "./team-place.mjs";
 
 export const sharedKeyOf = (teamId) => "coder/teams/" + teamId + ".json";
@@ -61,11 +61,12 @@ export async function permsHere(bucket, uid, own) {
   const { perms, off } = await readShared(bucket, teamOf(uid));
   if (off.computer === true) p.t_screen = "deny";
   for (const [k, v] of Object.entries(teamPerms(perms))) if (KEYS.has(k)) p[k] = stricter(p[k], v);
-  return p;
+  return cleanPermissions(p);
 }
 export const changeShared = async (bucket, teamId, fn) => (await updateJson(bucket, sharedKeyOf(teamId), (d) => fn({ perms: {}, connectors: [], skills: [], ...(d || {}) }), { fallback: {}, tries: 10 })).value;
 /** One row of the team's Permissions: "allow" (everybody decides for themselves), "ask" or "deny" at least. */
 export async function setSharedPerm(bucket, teamId, key, mode) {
-  if (!KEYS.has(key) || !Object.hasOwn(STRICT, mode)) return null;
+  // (A row that is the same for everybody now can only be put back: "allow" here is "everybody's".)
+  if (!KEYS.has(key) || !Object.hasOwn(STRICT, mode) || (mode !== "allow" && (setFor(key) || !canSet(key, mode)))) return null;
   return changeShared(bucket, teamId, (d) => { const perms = { ...d.perms }; if (mode === "allow") delete perms[key]; else perms[key] = mode; return { ...d, perms }; });
 }

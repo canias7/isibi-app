@@ -1323,7 +1323,7 @@
     // GLOOPY PAUSED (2026-12-03): it ran on a cloud computer, and cloud chats are paused; the tab says so.
     // (Not on for this account in the cloud: on this computer it may be, and then its new-chat page shows, with Local picked. 2026-12-24.)
     const off = !!(g.data && g.data.paused), mine = window.gfRunsOn && window.gfRunsOn.desktop && window.CoderView && window.CoderView.gloopyHere ? await window.CoderView.gloopyHere().catch(() => false) : false;
-    if (window.gfRunsOn && (off || g.status === 200)) window.gfRunsOn.can('gloopy', { cloud: !off, local: mine });
+    if (window.gfRunsOn && (off || g.status === 200)) window.gfRunsOn.can('gloopy', { cloud: !off, local: mine && window.CoderView.gloopyMay() });
     S.glCloud = !off;
     // (Among several Gloopys, its Files and what it remembers are in Settings, not in the sidebar. 2026-12-24.)
     if (GL && (mine === true || (g.data && g.data.screen === true)) && !GSET_PAGES.some(([k]) => k === 'files')) GSET_PAGES.push(['files', 'Files', GSET_ICON('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')], ['memory', 'Memory', GSET_ICON('<path d="M6 3h12v18l-6-4-6 4z"/>')]);
@@ -4034,12 +4034,12 @@
     const H = typeof GLS === 'function' && GLS() ? window.gfLocalGloopys : null, here = !!(S.project && S.project.here);
     // (With no Mate made yet the account's own settings are still there: asked for as the first one's. 2026-12-26.)
     if (!S.project && !H && !into && !(typeof GLS === 'function' && GLS())) return;
-    const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
+    const HS = typeof GLS === 'function' && GLS() ? window.gfHereSettings : null, base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
     const [pr, rr, sr, or, gr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins')]);
     // (THIS COMPUTER, 2026-12-24: the folders of the Gloopys here, and going on with the window closed. With one of them open, the pages about the cloud's
     // computer, its files and its memory are not shown; with the account's settings away, that page is there by itself.)
     const acct = pr.status === 200 && rr.status === 200 && sr.status === 200 && or.status === 200;
-    const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || k !== 'computer') : here ? GSET_PAGES.filter(([k]) => ['files', 'memory'].includes(k)) : []), ...(acct && !here && window.gfPhoneTools ? [['phone', window.gfPhoneTools.title, GSET_ICON('<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/>')]] : []), ...(H && H.settings ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
+    const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || k !== 'computer') : here ? GSET_PAGES.filter(([k]) => ['files', 'memory'].includes(k)) : []), ...(acct && !here && window.gfPhoneTools ? [['phone', window.gfPhoneTools.title, GSET_ICON('<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/>')]] : []), ...(HS ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
     if (into && !(acct && into.isConnected)) return;
     if (!into && window.CoderPage && window.CoderPage.hash() !== 'mate-settings') return;
     // (Its Permissions are the sidebar's, once there are several Mates.)
@@ -6462,6 +6462,7 @@
     // looked open again): in Gloopy's chat, only the one Gloopy is waiting on is open.
     const waitedOn = (e) => !GLOOPY || !e.id || !S.project || (S.project.pending && S.project.pending.id === e.id);
     // (Words said in a voice talk do not answer a card.)
+    const ruleWhy = (e) => (e.bySite ? '<p class="cd-card-rule">Your setting for ' + esc(e.bySite) + ' says to ask first.</p>' : e.byRule ? '<p class="cd-card-rule">One of your rules says to ask first.</p>' : '');
     const cardOpen = (i, e) => !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user' && !x.voice) && !expiredOf(i, e) && waitedOn(e);
     // ONE ORDER'S EVENTS (live test, 2026-11-13: a later order's "Not paid" showed on an earlier, cancelled order's card, and
     // that card hid the later order's own line): an order runs from the card filled in for it (its pay event) to the next.
@@ -6826,6 +6827,8 @@
         // webhook, a change to one): "Allow" only. A warning by what the step does (the docs, 2026-11-10).
         // (A connector tool's card, 2026-11-13: Always allow sets that tool to Always allow on the Connectors page; none for a
         // tool its server asks about every time.)
+        // (THE APP'S OWN WORDS FOR THIS STEP, 2026-12-28, container/mate-cards.mjs: a yes or a no.)
+        if (GLS() && e.card && typeof e.card === 'object' && window.mateAskCard) { const c = e.card, b = (d, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + d + '" data-card="' + esc(e.id) + '">' + esc(label) + '</button>'; out.push(window.mateAskCard(c, { esc, live, foot: ruleWhy(e) + until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '', btns: live ? b('deny', String(c.no || 'Not now').slice(0, 40), 'cd-card-no') + b('once', String(c.yes || 'Allow').slice(0, 40), 'cd-card-yes') : '' })); return; }
         const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
         // WHAT ASKS EVEN ON ALWAYS ALLOW (2026-12-27, container/mate-sure.mjs): its own words, and a yes or a no for that one step.
         if (e.sure && typeof e.sure === 'object') { out.push(window.mateSureCard(e, { esc, see: seeAll, live, foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + (c === 'yes' ? 'once' : c === 'clean' ? 'clean' : 'deny') + '" data-card="' + esc(e.id) + '">' + label + '</button>' })); return; }
@@ -6870,6 +6873,11 @@
         const choices = Array.isArray(e.saved) ? e.saved.filter((l) => l && typeof l === 'object').slice(0, 10)
           : e.saved ? (S.logins || []).filter((l) => l.site === e.site).slice(-1) : [];
         const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '';
+        // (ONE LOGIN KEPT FOR IT, AND THE ROW ON ASK, 2026-12-28: a yes or a no; the form is for the others.)
+        if (e.one && GLS() && choices.length === 1 && window.mateAskCard) {
+          const l = choices[0]; out.push(window.mateAskCard({ kind: 'login', title: 'Sign in to ' + String(e.site || 'the site') + '?', at: l.username ? 'As ' + l.username : '', lines: ['With the login you saved. I never see the password.'] }, { esc, live, foot: until(i, e) + gone(i, e) + filledLine(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '',
+            btns: live ? '<button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Don’t sign in</button><button type="button" class="cd-card-yes" data-signin-saved="' + esc(e.id) + '" data-login="' + esc(l.id || '') + '">Allow</button>' : '' })); return;
+        }
         const take = '<button type="button" class="cd-card-no" data-signin-take="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + ' data-tip="Open Mate’s browser and do it yourself there">Take over</button>';
         if (e.code) out.push('<div class="cd-secret cd-signin"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Enter the code for ' + site + '</b>' + warn +
           (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
@@ -7037,12 +7045,20 @@
         // I'm done and Take over): Gloopy's browser, live, right here (a QR code can be scanned from it); "I'm done" when the
         // step is done without taking over; "Take over" to use the browser yourself.
         const live = cardOpen(i, e);
+        if (GLS() && window.mateAskCard) { out.push(window.mateAskCard({ kind: 'handoff', title: 'Do this step for me?', at: e.site ? 'On ' + e.site : '', lines: [String(e.task || '').trim().replace(/([^.!?…])$/, '$1.') + ' Then I’ll go on.', String(e.reason || '')] }, { esc, live, small: 'Needs you', foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '',
+          btns: live ? '<button type="button" class="cd-card-no" data-handoff-skip="' + esc(e.id) + '">Not now</button><button type="button" class="cd-card-yes" data-handoff-open="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + '>Open the browser</button>' : '' })); return; }
         out.push('<div class="cd-secret cd-handoff"><div class="cd-secret-icon">' + ICON.web.replace('width="16" height="16"', 'width="26" height="26"') + '</div><b class="cd-secret-t">Mate needs you in its browser</b>' +
           '<p class="cd-secret-how">' + esc(e.task || '') + (e.site ? ' · <code>' + esc(e.site) + '</code>' : '') + '</p>' +
           (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
           (live ? hoScreen() : '') +
           '<p class="cd-secret-p">Do only this step, then choose “I’m done”. To use Mate’s browser yourself, take over. Mate sees the page again after.</p>' + until(i, e) + gone(i, e) +
           (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-handoff-skip="' + esc(e.id) + '">Skip</button><button type="button" class="cd-card-no" data-handoff-done="' + esc(e.id) + '">I’m done</button><button type="button" class="cd-card-yes" data-handoff-open="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + '>Take over</button></div>' : '') + '</div>');
+      }
+      // (THE NEW PASSWORD, 2026-12-28: hidden until the person asks for it; it comes from their Vault then, and is on this page only.)
+      else if (e.type === 'password') {
+        const shown = S.pwShown && S.pwShown.id === e.id ? S.pwShown.password : '';
+        if (window.mateAskCard) out.push(window.mateAskCard({ kind: 'password', title: String(e.site || ''), at: String(e.username || '') }, { html: '<p class="gls-pw' + (shown ? '' : ' is-hid') + '" aria-label="' + (shown ? 'Password' : 'Password, hidden') + '">' + (shown ? esc(shown) : '••••••••••••••••') + '</p>', esc, live: true, small: 'Password changed', err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '',
+          btns: '<button type="button" class="cd-card-yes" data-pw-show="' + esc(e.id) + '">' + (shown ? 'Hide password' : 'Show password') + '</button><button type="button" class="cd-card-no" data-pw-copy="' + esc(e.id) + '">Copy</button>' }));
       }
       else if (e.type === 'secret') out.push(keyCardHTML(e, i));
       // (A connector's question for you, MCP elicitation: elicitHTML.)
@@ -11613,6 +11629,12 @@
     const text = (k, v, max) => '<input id="' + KEY_ID + k + '" class="cd-secret-in" type="text" value="' + esc(v || '') + '"' + (max ? ' maxlength="' + max + '"' : '') + ' autocomplete="off" spellcheck="false">';
     const typed = (k) => '<input id="' + KEY_ID + k + '" class="cd-secret-in" type="password" autocomplete="off" spellcheck="false">';
     const at = asks ? ' data-secret-pid="' + esc(e.pid) + '"' : '';
+    // (MATE'S, 2026-12-28: only the box for the key, or a name and a password; how it is sent is Mate's to say, and goes with it unseen.)
+    if (typeof GLS === 'function' && GLS() && window.mateAskCard) {
+      const hid = (k, v) => '<input type="hidden" id="' + KEY_ID + k + '" value="' + esc(v) + '">', box = (k, ph, type) => '<input id="' + KEY_ID + k + '" class="cd-secret-in" type="' + type + '" placeholder="' + ph + '" aria-label="' + ph + '" autocomplete="off" autocapitalize="off" spellcheck="false">';
+      return window.mateAskCard({ kind: 'keys', title: 'Paste your ' + (e.name ? String(e.name).replace(/\s+(?:api\s+)?key$/i, '') : e.host) + ' key', at: e.reason || '' }, { html: !live ? '' : hid('Name', e.name || '') + hid('Type', basic ? 'basic' : 'token') + hid('Header', header) + hid('Prefix', basic ? 'Bearer' : prefix) + (basic ? box('User', 'Username', 'text') + box('Pass', 'Password', 'password') : box('In', 'Paste the key here', 'password')) + '<p class="gls-ln">It’s kept in your Vault. I never see it.</p><p class="cd-secret-err" role="alert" hidden></p>',
+        esc, live, small: 'Needs you', cls: 'gls-key cd-secret-key' + (live ? ' is-live' : ''), btns: live ? '<button type="button" class="cd-secret-no" data-secret-no="' + esc(e.host) + '">Not now</button><button type="button" class="cd-secret-save" data-secret-save="' + esc(e.host) + '" disabled>Save</button>' : '' });
+    }
     return '<div class="cd-secret cd-secret-key' + (live ? ' is-live' : '') + '"' + (live ? at : '') + '><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">' + (GLOOPY ? 'Mate needs a key for ' : 'Coder needs a secret for ') + esc(e.host) + '</b>' +
       (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
       '<p class="cd-secret-how">Sent as <code>' + esc(keySentAs(basic, header, prefix)) + '</code></p>' +
@@ -13295,6 +13317,8 @@
     // A LOCAL CHAT OPENED ELSEWHERE (another device, a plain browser): read-only, saying where it lives (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) { const rk = rcpKeyOf(S.project.id); return '<div class="cd-composewrap">' + permInlineHTML() + '<p class="cd-local-away" id="cdLocalAway">' + esc(livesOnText(S.project)) + '</p>' + (rk ? '<button type="button" class="cd-btn" id="cdRcvOpenHere" data-rc-open="' + esc(rk.key) + '">Open in remote view</button>' : '') + '</div>'; }
     if (isCloudChat(S.project) && S.project.archived) return archivedBoxHTML(S.project);
+    // (A MATE MADE ON THIS COMPUTER BEFORE MATES RAN ONLY IN THE CLOUD, 2026-12-28: read and deleted, and it says so.)
+    if (GLS() && S.project && S.project.ended) return '<div class="cd-composewrap"><p class="cd-local-away gls-ended" role="note">Mates run in the cloud now. You can read this chat and delete this Mate, but it can’t take new work.</p></div>';
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
@@ -14193,12 +14217,14 @@
   // GLOOPY ON THIS COMPUTER (2026-12-24; desktop/gloopy-home.js holds the switch, on since 2026-12-25): a local chat in Gloopy's own
   // folder is Gloopy's, and the desktop app, not this page, makes it so. Here: its name in place of Coder's, what its turn is given of
   // the account's (its permissions, sites and the Vault's names), its cards, and its folders in Settings.
-  const GH = { on: false, old: false, folder: '', label: '', allowed: [], was: [] };
+  // (`may`: the app's switch for Mates here is on, so one can be made and work. Off, or an app from before the switch was off, the ones made before are only read and
+  // deleted: `on` says there may be some. 2026-12-28.)
+  const GH = { on: false, may: false, old: false, folder: '', label: '', allowed: [], was: [] };
   const ghCan = () => !GLOOPY && !!DESKTOP_LOCAL && typeof DESKTOP_LOCAL.gloopy === 'function';
   async function ghLoad(make = false) {
     if (!ghCan()) return GH;
     const v = await Promise.resolve().then(() => DESKTOP_LOCAL.gloopy({ make })).catch(() => null);
-    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, old: v.on !== true && v.turnedOff !== true, was: Array.isArray(v.was) ? v.was : [], folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); window.gfMateOldApp = GH.old; const H = GH.on ? ghHere() : null; if (H) { window.gfLocalGloopys = H; const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t) t.hidden = false; const C = ghCoder(); if (C) { window.gfHanded = C; C.wake(); } const L = ghCalls(); if (L) { window.gfMateLines = L; L.wake(); } if (!ghWatch && window.gfWatch) ghWatch = window.gfWatch.here({ call, ids: () => (GH.on && S.projects ? S.projects.filter((x) => x.gloopy && !x.archived && isGloopyHere(x)).map((x) => x.id) : []), run: ghEvent }); } else { delete window.gfLocalGloopys; delete window.gfHanded; delete window.gfMateLines; } }
+    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { may: v.on === true && v.offered === true, on: v.on === true || !!v.folder, old: v.on !== true && v.turnedOff !== true, was: Array.isArray(v.was) ? v.was : [], folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); window.gfMateOldApp = GH.old; const H = GH.on ? ghHere() : null; window.gfHereSettings = ghHere() ? ghHere().settings : null; if (H && !GH.may) { window.gfLocalGloopys = H; delete window.gfHanded; delete window.gfMateLines; } else if (H) { window.gfLocalGloopys = H; const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t) t.hidden = false; const C = ghCoder(); if (C) { window.gfHanded = C; C.wake(); } const L = ghCalls(); if (L) { window.gfMateLines = L; L.wake(); } if (!ghWatch && window.gfWatch) ghWatch = window.gfWatch.here({ call, ids: () => (GH.may && S.projects ? S.projects.filter((x) => x.gloopy && !x.archived && isGloopyHere(x)).map((x) => x.id) : []), run: ghEvent }); } else { delete window.gfLocalGloopys; delete window.gfHanded; delete window.gfMateLines; } }
     return GH;
   }
   /** Whether this local chat is one with Gloopy. */
@@ -14311,7 +14337,7 @@
     const id = run.gloopy;
     try {
       await planHeld(run);
-      await ghLoad(); if (!GH.on || !ghHere()) throw new Error('Mate is turned off on this computer.');
+      await ghLoad(); if (!GH.may || !ghHere()) throw new Error('Mates run in the cloud now, so this one can’t take new work on this computer.');
       await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id); if (window.gfLocalGroups) window.gfLocalGroups.person(id); if (window.gfMateLines) window.gfMateLines.person(id);
       const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in. Sign in again and retry.');
       if ((await storeAsk({ op: 'state', id })).state !== 'kept') throw new Error('That Mate was deleted.');
@@ -14328,7 +14354,7 @@
   // SOMETHING A MATE HERE WATCHES HAPPENED (2026-12-25; gloopy-watch.js asks each minute while the app is open): its job, as a due one's.
   async function ghEvent(e) {
     const id = e.chat;
-    if (!GH.on || !ghHere() || (await storeAsk({ op: 'state', id })).state !== 'kept' || LT.has(id) || LT_ENDING.has(id) || LQ_OUT.has(id) || (S.ltBusy && S.ltBusy.has(id))) return false; // (busy: given again in two minutes)
+    if (!GH.may || !ghHere() || (await storeAsk({ op: 'state', id })).state !== 'kept' || LT.has(id) || LT_ENDING.has(id) || LQ_OUT.has(id) || (S.ltBusy && S.ltBusy.has(id))) return false; // (busy: given again in two minutes)
     await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id); if (window.gfLocalGroups) window.gfLocalGroups.person(id);
     const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) return false;
     if (!(await ltBgTurn(id, { text: e.text, nobody: true, sched: String(e.name || '').slice(0, 80) || 'something it watches' }))) return false;
@@ -19844,6 +19870,27 @@
       root.querySelectorAll('[data-approve]').forEach((b) => { b.disabled = true; });
       cardAnswer(d.card, 'approve', { decision: d.approve }, 'Your answer could not be sent.');
     });
+    // THE NEW PASSWORD ON ITS CARD (2026-12-28): after the computer's own check, where it has one (Touch ID, in the app for Mac); gone again after a minute.
+    const pwGet = async (id) => {
+      const D = window.gofartherDesktop, K = D && typeof D.personCheck === 'function' ? await D.personCheck({ why: 'show a password' }).catch(() => null) : null;
+      if (K && K.has && !K.ok) { S.cardMsg = { id, text: 'Not shown: this computer could not tell that it is you.' }; return ''; }
+      const r = S.project ? await call('/projects/' + encodeURIComponent(S.project.id) + '/password', { method: 'POST', body: JSON.stringify({ id }) }) : null;
+      if (!r || r.status !== 200 || !r.data || !r.data.password) { S.cardMsg = { id, text: (r && r.data && r.data.error) || 'The password could not be shown. Try again.' }; return ''; }
+      S.cardMsg = null; return String(r.data.password);
+    };
+    on('[data-pw-show]', 'click', async (e) => {
+      const id = e.currentTarget.dataset.pwShow;
+      if (S.pwShown && S.pwShown.id === id) { S.pwShown = null; return draw(); }
+      e.currentTarget.disabled = true; const password = await pwGet(id), it = password ? { id, password } : null;
+      S.pwShown = it; draw();
+      if (it) setTimeout(() => { if (S.pwShown === it) { S.pwShown = null; draw(); } }, 60_000);
+    });
+    on('[data-pw-copy]', 'click', async (e) => {
+      const b = e.currentTarget, id = b.dataset.pwCopy, t = S.pwShown && S.pwShown.id === id ? S.pwShown.password : await pwGet(id);
+      if (!t) return draw();
+      try { await navigator.clipboard.writeText(t); S.cardMsg = null; } catch (x) { S.cardMsg = { id, text: 'It could not be copied. Show it, then copy it from there.' }; return draw(); }
+      if (b.isConnected) { b.textContent = 'Copied'; setTimeout(() => { if (b.isConnected) b.textContent = 'Copy'; }, 1500); }
+    });
     on('#cdSignPass', 'input', (e) => { const b = root.querySelector('[data-signin]'); if (b) b.disabled = !e.currentTarget.value; });
     // ALWAYS ALLOW NEXT TIME, on a card that expired (the docs, 2026-11-10): an allow rule for steps like it.
     on('[data-allow-next]', 'click', async (e) => {
@@ -21129,7 +21176,7 @@
       const L = permLine(e), txt = (x) => (typeof x === 'string' ? x : ''), lines = Array.isArray(e.lines) ? e.lines.filter((x) => typeof x === 'string') : [], ch = e.change && Array.isArray(e.change.lines) ? e.change.lines.filter((x) => typeof x === 'string') : [];
       return { ...c, title: (txt(L.verb) + ' ' + txt(L.obj)).trim(), ask: txt(L.ask), why: [...(Array.isArray(L.detail) ? L.detail : []), L.count].filter((x) => typeof x === 'string' && x && x !== L.ask && !/^\d+ lines$/.test(x)).join(' · '), body: lines.length ? lines.join('\n') : ch.length ? (e.path || '') + '\n' + ch.join('\n') : c.what && c.what !== L.obj ? c.what : txt(e.path), cut: Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) };
     },
-    newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!ghHere(); }, permissions: () => { if (GLS()) GL.permissions(); },
+    newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!ghHere() && (GH.may || (await ghHere().list().catch(() => [])).length > 0); }, gloopyMay: () => GH.may, permissions: () => { if (GLS()) GL.permissions(); },
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)

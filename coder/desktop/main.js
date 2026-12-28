@@ -698,7 +698,7 @@ onQuitting((e) => {
 
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
-// GLOOPY ON THIS COMPUTER (2026-12-24; gloopy-home.js): the switch (on; it can be turned off), its folder, the folders always allowed.
+// GLOOPY ON THIS COMPUTER (2026-12-24; gloopy-home.js): the switch (off since 2026-12-28), its folder, the folders always allowed.
 const GH = require("./gloopy-home.js");
 const GLOOPY_LOCAL = GH.isOn({ env: process.env, file: path.join(app.getPath("userData"), "gloopy-local.json") });
 let gloopyCtl = null;
@@ -712,15 +712,21 @@ const gloopyProfile = () => { const s = account().pageSession(), uid = s && s.us
 /** Where that browser is signed in, for Settings, and signing it out of one: gloopy-signins.js. */
 let gloopySignCtl = null;
 const gloopySigns = () => gloopySignCtl || (gloopySignCtl = require("./gloopy-signins.js").makeSignins({ file: path.join(app.getPath("userData"), "gloopy-signins.json"), session: (p) => session.fromPartition(p) }));
-ipcMain.handle("local:gloopySignins", allowed(() => ({ ok: true, sites: GLOOPY_LOCAL ? gloopySigns().list(gloopyProfile()) : [] })));
-ipcMain.handle("local:gloopySignOut", allowed(async (site) => { if (!GLOOPY_LOCAL) return { ok: false, error: "Mate is turned off on this computer." }; const p = gloopyProfile(); try { return { ...(await gloopySigns().signOut(p, site)), sites: gloopySigns().list(p) }; } catch { return { ok: false, error: "It could not be signed out. Try again." }; } }));
+ipcMain.handle("local:gloopySignins", allowed(() => ({ ok: true, sites: gloopySigns().list(gloopyProfile()) })));
+ipcMain.handle("local:gloopySignOut", allowed(async (site) => { const p = gloopyProfile(); try { return { ...(await gloopySigns().signOut(p, site)), sites: gloopySigns().list(p) }; } catch { return { ok: false, error: "It could not be signed out. Try again." }; } }));
 const gloopyView = (make = true) => { const h = gloopyHome(), v = h.view(make); if (v.folder) fold().gloopy(v.folder); return v; };
-ipcMain.handle("local:gloopy", allowed((o) => (GLOOPY_LOCAL ? gloopyView(!(o && o.make === false)) : { on: false, turnedOff: true })));
-ipcMain.handle("local:gloopyRemove", allowed((d) => { if (!GLOOPY_LOCAL) return { on: false, turnedOff: true }; gloopyHome().remove(String(d || "")); return gloopyView(false); }));
-ipcMain.handle("local:gloopyOpen", allowed(async () => { const f = GLOOPY_LOCAL ? gloopyHome().ensure() : ""; return f ? { ok: !(await shell.openPath(f)) } : { ok: false }; }));
-ipcMain.handle("local:gloopyFiles", allowed(() => (GLOOPY_LOCAL ? gloopyHome().files() : { files: [], more: 0 })));
+ipcMain.handle("local:gloopy", allowed((o) => (GLOOPY_LOCAL ? { ...gloopyView(!(o && o.make === false)), offered: true } : { ...gloopyHome().view(false), on: false, turnedOff: true })));
+ipcMain.handle("local:gloopyRemove", allowed((d) => { if (!GLOOPY_LOCAL) return { ...gloopyHome().view(false), on: false, turnedOff: true }; gloopyHome().remove(String(d || "")); return gloopyView(false); }));
+ipcMain.handle("local:gloopyOpen", allowed(async () => { const f = GLOOPY_LOCAL ? gloopyHome().ensure() : gloopyHome().folder(); return f ? { ok: !(await shell.openPath(f)) } : { ok: false }; }));
+ipcMain.handle("local:gloopyFiles", allowed(() => gloopyHome().files()));
+// THE COMPUTER'S OWN CHECK (2026-12-28), before the page shows a password: Touch ID where the Mac has it. Elsewhere there is none to ask for (has: false).
+ipcMain.handle("person:check", allowed(async () => {
+  let has = false; try { has = process.platform === "darwin" && systemPreferences.canPromptTouchID() === true; } catch { has = false; }
+  if (!has) return { has: false, ok: false };
+  try { await systemPreferences.promptTouchID("show a password"); return { has: true, ok: true }; } catch { return { has: true, ok: false }; }
+}));
 ipcMain.handle("local:gloopyFile", allowed(async (o) => {
-  const f = GLOOPY_LOCAL ? gloopyHome().fileAt(String((o && o.file) || "")) : ""; if (!f) return { ok: false, error: "That file is not there now." };
+  const f = gloopyHome().fileAt(String((o && o.file) || "")); if (!f) return { ok: false, error: "That file is not there now." };
   if ((o && o.show) || GH.RUNS.test(f)) { shell.showItemInFolder(f); return { ok: true }; }
   return (await shell.openPath(f)) ? { ok: false, error: "No app on this computer opens that file. Use Show in folder." } : { ok: true };
 }));
@@ -950,6 +956,8 @@ const sc = () => sched || (sched = makeScheduled({
   dataFile: path.join(app.getPath("userData"), "scheduled-tasks.json"), home: os.homedir(),
   // (A Mate's job runs in its folder where that is now, made again when it was deleted.)
   isTrusted: (f) => (GLOOPY_LOCAL && gloopyHome().is(f) ? !!gloopyForLocal.ready() : fold().isTrusted(f)),
+  // (One of a Mate's on this computer starts nothing while Mates don't work here: it is kept as it is, and says why.)
+  held: (t) => (!GLOOPY_LOCAL && (t.gloopy || gloopyHome().is(t.folder)) ? GH.ENDED : ""),
   deliver: (run) => { if (!schedPage()) return false; win.webContents.send("sched:due", run); return true; },
   notify: (title, body) => { if (Notification.isSupported()) new Notification({ title, body }).show(); },
   // (A task made, changed or removed, from the page or a chat: the open Schedule page reads them again. 2026-12-15.)

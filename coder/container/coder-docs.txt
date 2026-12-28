@@ -1185,19 +1185,25 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 - Click the Read only label, then Trust this folder. Coder can then run commands, change files and go online from your next message, as the chat's mode allows. The folder's hooks run from then on too.
 
-## Mate on your computer
+## What a Mate may do
 
-Mate is an assistant that does jobs for you: files, the web, research, forms, reminders. In the desktop app for Mac and Windows it can work on your own computer. Its chats, its files and what it remembers stay there.
+Mates work in the cloud, on a computer of their own, also with yours off. You choose what they do by themselves and what they ask you about first.
 
-- To make one: press the Mates icon, then + at the top, New Mate, and choose Local. You can have several, each with its own icon, color, name, job and chat. To change one later, press its name at the top of its chat: its look, name and job, Share and the trash are there. A Mate you haven't written to yet has a small Cloud or Local button under the message box. On the website and the phone, Mates in the cloud are the only choice.
+- Permissions. Press Permissions in Mate’s sidebar. The rows are in groups, one for each subject: ✓ Allow does it, ? Ask asks you first, ✕ Never doesn’t do it. Press a row’s name, or its small arrow, to read what it covers. The menu at the top of a group sets all its rows at once, and says Custom while they differ; a row that can’t take that choice stays as it was.
 
-- Its folder. The first one makes a folder called Mate in your Documents. It works and saves there freely.
+- How they start. What matters starts on Ask: buying, booking, sending money, deleting, writing reviews and comments, signing in with saved logins, passwords, making or closing an account, changing its settings, sharing your details, giving a file to a site, keeping a file from one, and writing or changing files. Read is always on Allow, with a lock. What you chose yourself stays as you left it.
 
-- The rest of your computer. It asks first. Allow is for that one time; Always allow opens that folder to it for good. To take a folder back: Mate’s Settings, This computer.
+- Always on, with no row. Searching the web, reading pages, using its browser, looking in shops and travel services, showing you results, sending you files and opening the ones you send, and asking you to take over its browser. If you had set one of these to Ask or Never, it stays that way: Set by you earlier, at the end of the page, shows it, with a button to put it back.
 
-- Permissions. Press Permissions in Mate’s sidebar. Everything it can do has a row, in a group for its subject: ✓ Allow does it, ? Ask asks you first, ✕ Never doesn’t do it. Press a row’s name, or its small arrow, to read what it covers. The menu at the top of a group sets all its rows at once, and says Custom while they differ; a row that can’t take that choice stays as it was. The choices are the same for Mates here and in the cloud; a row marked Local or Cloud is only for that one. Files outside its folder starts on Ask.
+- Always asked about, with no row. Sending messages and emails, and using a site’s key it doesn’t have yet.
 
-- What Mate always asks about. Deleting something you can’t get back asks every time, also on Allow: emptying a trash, “delete forever”, a contact or event on your phone, a schedule, a file on your own computer. The card says what goes and how many, with Delete and Don't delete, and your yes is for that one time. What goes to a trash follows Delete or cancel. On Never it isn’t done at all. Installing a program from a site Mate doesn’t know asks every time too, and the card names the program and the site; ordinary packages don’t ask. In a scheduled run it isn’t installed, and Mate tells you.
+- The card. When Mate asks, the card says what it is about to do in plain words: the review it wrote, the file and the site, the setting before and after, the words it changes in a file. Allow is for that one time. A detail Mate’s app doesn’t know for certain is left out. One step has one card.
+
+- A new password. When you let Mate change a password, a strong one is made and kept in your Vault, and the AI never sees it. When the site has taken it, a card says Password changed, with Show password and Copy. On a Mac with Touch ID the desktop app asks for your finger first.
+
+- A key. When a job needs a site’s key, the card has a box to paste it in. It goes to your Vault, and the AI never sees it.
+
+- What Mate always asks about. Deleting something you can’t get back asks every time, also on Allow: emptying a trash, “delete forever”, a contact or event on your phone, a schedule. The card says what goes and how many, with Delete and Don't delete, and your yes is for that one time. What goes to a trash follows Delete or cancel. On Never it isn’t done at all. Installing a program from a site Mate doesn’t know asks every time too, and the card names the program and the site; ordinary packages don’t ask. In a scheduled run it isn’t installed, and Mate tells you.
 
 - Send money, under Buy or pay, is for money to a person or between accounts: Zelle, Venmo, a bank transfer, a wire, crypto, topping up a wallet. Paying a shop or a bill stays Buy or pay. It starts on Ask: the card says who gets it, how much and from where, and that it often can’t be taken back, with Send and Don’t send. On Allow it goes without a card only when you said yourself who and how much; a name or an amount from a page, an email or a file still asks. On Never Mate gives you the link instead. Spending limits count it. Your bank’s own checks, codes and passkeys are always yours to do.
 
@@ -1207,25 +1213,17 @@ Mate is an assistant that does jobs for you: files, the web, research, forms, re
 
 - Sign-in codes. Get sign-in codes from email is for when a site Mate signs in to for you emails a one-time code. It needs a connected email plugin. ✓ Allow: Mate’s app finds that site’s newest email, types the code in and says so. ? Ask, how it starts: it asks you first, each time. ✕ Never: you type the code on a private card. The AI isn’t given the code it types in, and on Ask and Never the sign-in codes Mate can recognize in your email are hidden from it. You always type the code yourself for banks and money, for your email account, and for changing a password. Never for Sign in with saved logins is never for this too.
 
-- Never, whatever you choose: saved passwords and keys, and erasing a disk or your home folder.
+- A site’s own tools. Some sites offer tools made for AI assistants, such as one that finds free tables. When a page has them, a Mate can use them instead of clicking. Your permissions count the same as for a click, whatever the site says a tool does.
 
-- Its browser is its own, apart from yours. You see it when you press Open its browser, for example to sign in. Settings, This computer, lists where it is signed in, with Sign out.
-
-- A site’s own tools. Some sites offer tools made for AI assistants, such as one that finds free tables. When a page has them, a Mate, here or in the cloud, can use them instead of clicking. Your permissions count the same as for a click, whatever the site says a tool does.
-
-- Schedules. Ask for one (“every morning at 9…”). They run while the app runs. With the window closed the app keeps going, by the clock on Windows or in the menu bar on a Mac; choose Quit there to stop it. Start when I log in is in Settings, This computer, and is off until you turn it on. When the computer is off or asleep, nothing runs.
-
-- Files and Memory are in its Settings: open what it made, or show it in its folder; read and change what it remembers.
-
-- It doesn’t use your mouse, your keyboard, your screen or your own browser.
+- A Mate on your own computer. New ones aren’t made any more. If you have one, you can open it, read its chat and its files, and delete it, but it takes no new work, and its schedules have stopped: its page and Schedule say so. Nothing of yours was deleted. To go on, make a Mate with +.
 
 ## Mates together, sharing and live pages
 
-What you can do with one Mate or several, in the cloud or on your computer.
+What you can do with one Mate or several.
 
 ### Group chats
 
-- Press +, then New group: give it a name and pick 2 to 6 Mates. All of them are in the cloud, or all on this computer.
+- Press +, then New group: give it a name and pick 2 to 6 Mates.
 
 - Write @ and a name to choose who answers. Without one, the Mate whose job fits answers. They can hand work to each other.
 
@@ -1323,8 +1321,6 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - Files in chats are kept up to 300 MB or 100 files. After that the oldest are deleted, and Storage tells you when you are close.
 
-- A Mate on your own computer keeps its files in its folder there. They do not count in Storage.
-
 ### What Mate can make and watch
 
 - Pictures: ask for one, or send a picture and say what to change. Five shapes: square, 4:3, 3:4, 16:9 and 9:16. Videos: 1 to 15 seconds (6 unless you say), from words, a first picture or pictures to go by. They show in the chat with Download. A job makes at most 10 pictures and 3 videos, a day at most 50 and 10.
@@ -1336,8 +1332,6 @@ The icons in the bar at the top left of the desktop app switch between its place
 - In a chat you can also ask a Mate to start on new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry or PagerDuty. Connect the app in Plugins first. GitHub starts it at once.
 
 - Check every is how often it looks. More options has when it stops, what else the Mate should do, and whether it goes on after the first time. An alert stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.
-
-- A Mate on your computer looks only while the desktop app is open.
 
 - Create pictures, Create videos and Watch for changes each have a row on the Permissions page: Always allow, Ask or Never.
 
@@ -1355,13 +1349,11 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - Screen control is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the ✕ at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.
 
-- Mate is your own assistant: it does tasks for you on the web, in your connected apps and on its own computer in the cloud, or on yours: see Mate on your computer.
-
-- Mate's phone calls and meetings, once they are set up for your account: ask “Call the restaurant and move my table to 8”, or paste a Google Meet, Zoom or Teams link (“join my 10 o'clock” works with your calendar connected). A call shows live in the chat, with Hang up and Take over; a meeting's notes come when it ends. Somebody in the meeting has to let Mate in, and some meetings refuse guests like it. Both have their own row in Permissions.
+- Mate is your own assistant: it does tasks for you on the web, in your connected apps and on its own computer in the cloud. What it asks about first is up to you: see What a Mate may do.
 
 - Your name and picture at the bottom left open your profile, and the gear opens Settings.
 
-- Closing the window quits the app on Windows, unless a Mate on your computer or a scheduled task needs it: then it keeps running by the clock. On a Mac the app stays in the Dock.
+- Closing the window quits the app on Windows, unless a scheduled task needs it: then it keeps running by the clock. On a Mac the app stays in the Dock.
 
 - Quitting while Coder works: however you quit (the menu, Ctrl+Q or Cmd+Q, the window’s own close button on Windows, the tray, the Dock, or restarting to update), the app asks “Coder is still working. Quit anyway?”, and says how many chats are working when there is more than one. Keep working (Enter or Escape) leaves everything as it is; Quit stops the work. A chat's turn, its background commands, helpers and workflows, and a scheduled task that is running count; a chat that only waits for your answer doesn't. If the work ends while the question is open, the app quits by itself. Shutting down the computer is never held up.
 

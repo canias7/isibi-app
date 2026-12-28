@@ -1,0 +1,94 @@
+// THE WORDS OF MATE'S CARDS (2026-12-28): one question for one step, in the person's own terms ("Upload this file?", "Make an account for
+// you?"), with what the app knows for certain: the site, the file, what the form on the page holds. A line that would be a guess is left out.
+// Nothing of it is the AI's: what a page says is cut short here, and drawn as plain text by the page (public/gloopy-here.js, mateAskCard).
+//
+// A CARD is { kind, title, at, lines, body, yes, no }: `at` the grey line (where), `body` what is written or sent.
+const one = (t, n) => { const s = String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
+const text = (t, n) => { const s = String(t == null ? "" : t).replace(/[^\P{Cc}\n]|\p{Cf}/gu, " ").trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
+const card = (kind, c) => Object.fromEntries(Object.entries({ kind, ...c, at: one(c.at, 160), lines: (c.lines || []).map((l) => one(l, 300)).filter(Boolean).slice(0, 6), yes: c.yes || "Allow" }).filter(([, v]) => v && v.length !== 0));
+const label = (f) => one(f && f.label, 60).replace(/\s*[:：*]+$/, "");
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** A file's size in a few words: "240 KB", "1.4 MB". */
+export function sizeWords(n) {
+  const b = Number(n) || 0;
+  return b <= 0 ? "" : b < 1000 ? b + " bytes" : b < 999_500 ? Math.max(1, Math.round(b / 1000)) + " KB" : (b / 1e6).toFixed(b < 9.95e6 ? 1 : 0).replace(/\.0$/, "") + " MB";
+}
+const fileWords = (f) => one(f.name, 120) + (sizeWords(f.size) ? ", " + sizeWords(f.size) : "");
+export const uploadCard = ({ site, file, button = "" }) => card("upload", { title: "Upload this file?", at: "To " + (site || "this site"), lines: [fileWords(file), button ? "Then I press “" + one(button, 60) + "”." : ""], no: "Don’t send it" });
+export const downloadCard = ({ site, file }) => card("download", { title: "Download this file?", at: site ? "From " + site : "", lines: [fileWords(file)], no: "Don’t download it" });
+/** `isNew`: true only when the file is surely not there yet. */
+export const writeCard = ({ path, isNew = null, folder = false }) => card("write", { title: "Write this file?", at: cut(path), lines: [isNew === true && folder ? "A new file in your Mate’s folder." : isNew === false ? "It replaces the file that is there now." : ""], no: "Don’t write it" });
+export const editCard = ({ path, from, to, all = false }) => card("edit", { title: "Edit this file?", at: cut(path), lines: [editWords(from, to, all)], no: "Don’t edit it" });
+const cut = (p) => { const s = one(p, 400); return s.length > 90 ? "…" + s.slice(-89) : s; };
+
+/** What a change does, by its own two texts: 'Adds “Sunscreen”.', 'Takes out “x”.', 'Changes “a” to “b”.' */
+export function editWords(from, to, all = false) {
+  const a = String(from ?? ""), b = String(to ?? ""), q = (t) => "“" + one(t, 80) + "”", end = all ? " everywhere in it." : ".";
+  if (!a.trim() && !b.trim()) return "";
+  // (Whole words: what is the same at both ends is left out.)
+  const wa = a.match(/\s+|[^\s]+/g) || [], wb = b.match(/\s+|[^\s]+/g) || [];
+  let i = 0, j = 0;
+  while (i < wa.length && i < wb.length && wa[i] === wb[i]) i++;
+  while (j < wa.length - i && j < wb.length - i && wa[wa.length - 1 - j] === wb[wb.length - 1 - j]) j++;
+  const x = wa.slice(i, wa.length - j).join("").trim(), y = wb.slice(i, wb.length - j).join("").trim();
+  if (!x && !y) return "Changes only its spaces or empty lines.";
+  if (!x) return "Adds " + q(y) + end;
+  if (!y) return "Takes out " + q(x) + end;
+  return "Changes " + q(x) + " to " + q(y) + end;
+}
+
+export const codeCard = ({ site }) => card("codes", { title: "Get the code from your email?", at: "For " + site, lines: ["I’ll look only for the code this site just sent you."], yes: "Use the code", no: "I’ll type it" });
+export const passwordCard = ({ site, username }) => card("password", { title: "Change your password?", at: "On " + site + (username ? ", for " + one(username, 80) : ""), lines: ["I’ll make a strong new one and save it for you. The old one stops working."], no: "I’ll type it" });
+
+/** What a form gives, by its fields' names: "Your name, phone number and home address." */
+const DETAILS = [
+  ["name", /\b(?:first|last|full|given|family|your|middle)?\s*name\b|\bsurname\b/i, /\b(?:user|company|business|file|card|pet|event|project|domain|nick)\s*-?name\b/i], ["email", /\be-?mail\b/i], ["phone number", /\b(?:phone|mobile|telephone|cell)\b/i],
+  ["address", /\b(?:address|street|postcode|post code|postal|zip|city|town)\b/i, /\b(?:e-?mail|ip|web)\s*address\b/i], ["date of birth", /\b(?:date of birth|birth ?date|birthday|dob)\b/i], ["ID number", /\b(?:passport|licen[cs]e|social security|ssn|national id|tax (?:id|number)|id number)\b/i], ["company", /\b(?:company|employer|organi[sz]ation)\b/i],
+];
+const and = (l) => (l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " and " + l[l.length - 1]);
+export function detailsIn(fields) {
+  const got = new Set();
+  for (const f of Array.isArray(fields) ? fields : []) { if (!f || !String(f.value || "").trim()) continue; const l = label(f); for (const [w, re, not] of DETAILS) if (re.test(l) && !(not && not.test(l))) got.add(w); }
+  return DETAILS.map((d) => d[0]).filter((w) => got.has(w));
+}
+
+const TERMS = /\b(?:terms|conditions|privacy policy|user agreement|terms of (?:use|service))\b/i, NEWS = /\b(?:newsletter|marketing|offers|updates|promotion\w*|news)\b/i;
+const chosen = (f) => f && (f.kind === "checkbox" || f.kind === "radio" || f.value === "chosen") && f.value === "chosen";
+
+/**
+ * The card for a step on a site, by the row it falls under, or null (the plain card then). `about`: the page as the browser describes it;
+ * `who`: the login used there in this job, when known; `forever`: the check says it can't come back.
+ */
+export function siteCard(kind, { about = {}, site = "", who = "", forever = false } = {}) {
+  if (!site) return null;
+  const el = (about && about.element) || {}, fields = (Array.isArray(about && about.fields) ? about.fields : []).filter((f) => f && typeof f === "object"), full = fields.filter((f) => String(f.value || "").trim());
+  const words = [el.name, el.heading, about.heading].map((x) => one(x, 120)).join(" · "), at = "On " + site, whose = who ? site + ", " + one(who, 80) : site;
+  const passwords = (Array.isArray(el.passwords) && el.passwords.length > 0) || fields.some((f) => f.kind === "password");
+  if (kind === "post") {
+    const long = full.filter((f) => f.kind === "textarea" || f.kind === "editable").sort((a, b) => String(b.value).length - String(a.value).length)[0] || full.filter((f) => /\b(?:review|comment|reply|post|message|caption)\b/i.test(label(f)) && !/\btitle\b/i.test(label(f)) && f.value !== "chosen")[0];
+    // (Stars only from a field that says so: "5 stars" chosen, or "Rating: 4".)
+    let stars = 0;
+    for (const f of full) { const l = label(f), m = chosen(f) ? /\b([1-5])\s*(?:out of 5\s*)?stars?\b/i.exec(l) : /\b(?:rating|stars?)\b/i.test(l) ? /^([1-5])(?:\s*(?:\/\s*5|stars?|out of 5))?$/i.exec(String(f.value).trim()) : null; if (m) stars = Number(m[1]); }
+    const noun = /\breview/i.test(words) || (long && /\breview/i.test(label(long))) ? "review" : /\breply/i.test(words) ? "reply" : /\bcomment/i.test(words) || (long && /\bcomment/i.test(label(long))) ? "comment" : "";
+    if (!long && !noun) return null;
+    return card(kind, { title: "Post this" + (noun ? " " + noun : "") + "?", at: at + (who ? ", as " + one(who, 80) : "") + ". " + (noun === "review" ? "Anyone" : "Other people") + " can see it.", body: ((stars ? "★".repeat(stars) + "☆".repeat(5 - stars) + "\n" : "") + (long ? text(long.value, 600) : "")).trim(), no: "Don’t post" });
+  }
+  if (kind === "close") return card(kind, { title: "Close this account?", at: whose, lines: ["The whole account goes." + (forever ? " This can’t be undone." : "")], no: "Don’t close it" });
+  if (kind === "signup") {
+    const mail = full.find((f) => (f.kind === "email" || /\be-?mail\b/i.test(label(f))) && EMAIL.test(String(f.value).trim()));
+    const terms = full.some((f) => chosen(f) && TERMS.test(label(f))), news = full.some((f) => chosen(f) && NEWS.test(label(f)) && !TERMS.test(label(f)));
+    return card(kind, { title: passwords ? "Make an account for you?" : "Sign up for this?", at: site + (mail ? ", with " + one(mail.value, 80) : ""), lines: [terms && news ? "You accept their terms, and they’ll send you emails." : terms ? "You accept their terms." : news ? "They’ll send you emails." : ""], no: "Don’t sign up" });
+  }
+  if (kind === "account") {
+    const box = ["checkbox", "switch"].includes(el.role) || el.type === "checkbox", changed = fields.filter((f) => typeof f.was === "string").slice(0, 4).map((f) => label(f) + ": from " + (one(f.was, 60) || "empty") + " to " + (f.kind === "checkbox" ? (f.value ? "On" : "Off") : one(f.value, 60) || "empty") + ".");
+    const lines = box && typeof el.on === "boolean" && el.name ? [one(el.name, 80) + ": from " + (el.on ? "On to Off." : "Off to On.")] : changed;
+    return lines.length ? card(kind, { title: lines.length > 1 ? "Change these settings?" : "Change this setting?", at: whose, lines, no: "Don’t change it" }) : null;
+  }
+  if (kind === "share") {
+    const d = detailsIn(full);
+    return d.length ? card(kind, { title: "Share your details?", at: "With " + site, lines: [cap("your " + and(d)) + "."], no: "Don’t share" }) : null;
+  }
+  return null;
+}

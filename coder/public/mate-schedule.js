@@ -180,7 +180,7 @@
   window.gfSched = { offer, esc, hm, svg, two, zone, mid, plus, weekOf, text, up, join, range, sw, press, choice, pickOne, pickMany, grow, notify, notifyHTML, notifyWords, tooLong, asked, shell, wait, errHTML, arrows, weekHTML, daysHTML, round, fades, tall, ICONS: { LEFT, RIGHT, DOWN, GLOBE, TICK } };
 
   window.makeMateSchedule = function (U) {
-    const { S, X, MAIN, OFF, call, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, say, ask, dialog, openOne, refresh, shutSide, PHU } = U;
+    const { S, X, MAIN, OFF, call, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, MAY, say, ask, dialog, openOne, refresh, shutSide, PHU } = U;
     const base = () => '/projects/' + MAIN + '/schedules' + (LOCAL() ? '?here=1' : '');
     const g = (x) => list().find((y) => y.id === x.chat) || list().find((y) => y.id === MAIN) || { id: x.chat || MAIN, name: 'Mate' };
     const hoursWords = (x) => (Number(x.hours) > 1 ? 'Every ' + x.hours + ' hours' : 'Every hour');
@@ -195,7 +195,7 @@
 
     /** Which Mate: the person's own ones, and the one it is for. */
     function whose(box, x, on) {
-      const who = x ? x.chat || MAIN : S.project ? S.project.id : MAIN, those = list().filter((y) => y.id === who || mine().includes(y));
+      const who = x ? x.chat || MAIN : S.project ? S.project.id : MAIN, those = list().filter((y) => (y.id === who && (x || MAY() || !isLocal(y))) || (mine().includes(y) && (MAY() || !isLocal(y))));
       return choice(box, 'Which Mate', [{ items: (those.length ? those : [{ id: MAIN, name: 'Mate' }]).map((y) => ({ id: y.id, name: nameOf(y), pic: '<span class="mts-f">' + fig(24, faceOf(y)) + '</span>' })) }], those.some((y) => y.id === who) ? who : those[0] ? those[0].id : MAIN, on || (() => {}));
     }
     // (One on this computer does its work only while the app is there: said where it is chosen, and where it is opened.)

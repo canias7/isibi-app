@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: Mates' permissions, first part, and Mates only in the cloud (not live yet)
+
+- **Mates run in the cloud only.** There is no Local or Cloud to choose for a Mate any more. Coder keeps Local. A Mate made on a computer before can still be opened, read and deleted; it says it can't take new work, and its schedules there start nothing and say why. Nothing is deleted.
+- **Gone from the Permissions page, always on:** search and open the web, its browser, comparing shops, showing options, handing you the browser, sending you files and getting yours.
+- **Gone from the page, always asks:** messages and emails, and keys (the card asks for the key itself).
+- **Not offered for now:** phone calls and joining meetings.
+- **On the page, starting on Ask:** buy, send money, book, delete, write reviews and comments, sign in, codes from email, passwords, closing an account, signing up, account settings, sharing your details, uploads, downloads, Write and Edit. Read is always on Allow, with a lock.
+- **What someone chose before still holds.** If they had set a row that is off the page now to Never or Ask, only they see it, under "Set by you earlier", with a button to put it back.
+- **Each ask has its own card** in plain words: the site, the file, what is posted, the setting from On to Off. A line shows only when the app knows it for certain.
+- **A changed password** gets a card with Show password and Copy. The Mate never sees it. On a Mac with Touch ID the app asks for your finger first; that, and the stopped schedules, need the next desktop app version.
+- Schedules, Computer, Pictures, In the chat, Helpers and Phone are as they were.
+- Word, Excel and PDF files made with commands don't ask under Write for now. Other files made with a command do.
+
 ## 2026-12-28: booking with a Mate, tried on practice pages (not live yet)
 
 - Your OK to a booking is for its day and time. If either changes after it, you are asked again; before, a deposit you had said yes to could go through for another time.

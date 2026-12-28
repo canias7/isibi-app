@@ -16,12 +16,15 @@ const STAYS = new Set(["nohup", "setsid", "disown", "daemonize"]), ENDS = new Se
 const NO_FILE = /^(?:\/dev\/(?:null|stdout|stderr|stdin|tty|fd\/\d+)|&?\d+|-)$/;
 const HERE = /^(?:https?:\/\/)?(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)(?=[:/]|$)/i;
 
-function bashRows(command) {
-  const out = new Set(), r = parseShell(command);
+/** Word, Excel, PowerPoint and PDF files are made with commands: one stays under Commands alone while Write is on Ask (2026-12-28). */
+const DOC = /\.(?:docx?|xlsx?|pptx?|pdf)["']?$/i;
+function bashRows(command, docs = false, notes = null) {
+  const out = new Set(), r = parseShell(command), own = (f) => (notes && f && notes(f) ? !!out.add("t_memory") : false);
   if (r.background) out.add("t_bg");
   for (const c of [...r.commands, ...r.hidden]) {
     for (const x of c.redirects || []) {
       if (x.heredoc || !x.target || x.op === "<<<" || NO_FILE.test(x.target.text)) continue;
+      if (docs && !/^</.test(x.op) && (DOC.test(x.target.text) || own(x.target.text))) continue;
       out.add(/^</.test(x.op) ? "t_read" : "t_write");
     }
     // (nohup and the like are looked for in front, where they are taken off to read the command itself.)
@@ -29,7 +32,7 @@ function bashRows(command) {
     const w = unwrapped(c.words || []), prog = w[0] ? progName(w[0].text) : "", args = w.slice(1).map((x) => x.text), takes = VALUE[prog];
     const named = args.filter((a, i) => a && a !== "-" && !a.startsWith("-") && !(takes && i > 0 && takes.test(args[i - 1])) && !(prog === "jq" && [1, 2].some((n) => /^--(?:arg|argjson)$/.test(args[i - n]))));
     const last = named[named.length - 1] || "", scripted = args.some((a) => /^(?:-[ef]|--expression|--regexp|--file)/.test(a));
-    if ((prog === "sed" && args.some((a) => /^-[a-zA-Z]*i/.test(a) || /^--in-place(=|$)/.test(a))) || (prog === "perl" && args.some((a) => /^-[a-zA-Z0-9]*i/.test(a))) || ["patch", "truncate", "ed"].includes(prog)) { out.add("t_edit"); continue; }
+    if ((prog === "sed" && args.some((a) => /^-[a-zA-Z]*i/.test(a) || /^--in-place(=|$)/.test(a))) || (prog === "perl" && args.some((a) => /^-[a-zA-Z0-9]*i/.test(a))) || ["patch", "truncate", "ed"].includes(prog)) { if (!(prog === "sed" && named.length === (scripted ? 1 : 2) && own(last))) out.add("t_edit"); continue; }
     const files = named.slice(WORDS_FIRST.has(prog) && !scripted ? 1 : 0).filter((a) => !NO_FILE.test(a));
     if (GREPS.has(prog) ? files.length || args.some((a) => /^-[a-zA-Z]*[rR]/.test(a) || /^--(?:dereference-)?recursive$/.test(a)) : FINDS.has(prog)) out.add("t_find");
     else if (READS.has(prog) && files.length) out.add("t_read");
@@ -39,6 +42,8 @@ function bashRows(command) {
       if (prog === "wget" ? !args.includes("--spider") && !args.some((a) => /^-[a-zA-Z]*O-$/.test(a)) && !(args.some((a) => /^-[a-zA-Z]*O$/.test(a)) && NO_FILE.test(into)) : prog === "curl" && (args.some((a) => /^-[a-zA-Z]*O$/.test(a) || a === "--remote-name") || (args.some((a) => /^(?:-[a-zA-Z]*o|--output)$/.test(a)) && !NO_FILE.test(into)))) out.add("t_write");
     }
     if (ENDS.has(prog) && !args.includes("-0") && !args.includes("-l")) out.add("t_stop");
+    if (docs && DOC.test(["markitdown", "pandoc"].includes(prog) ? (args[args.findIndex((a) => /^(?:-o|--output)$/.test(a)) + 1] || "") : last) && (["markitdown", "pandoc"].includes(prog) || MAKES.has(prog))) continue;
+    if (prog === "tee" && named.length === 1 && own(last)) continue;
     if (["markitdown", "pandoc"].includes(prog) && args.some((a, i) => (/^(?:-o|--output)$/.test(a) && !NO_FILE.test(args[i + 1] || "-")) || /^(?:-o|--output=)[^-=\s]/.test(a))) out.add("t_write");
     if (prog === "docx2txt" && files.length > 1) out.add("t_write");
     // (unzip that only lists, tries or prints what is inside makes nothing: it reads.)
@@ -58,10 +63,11 @@ const PS = [
   ["t_bg", /(?:^|[\s;|&({])(?:start-job|sajb|start-process|saps|start-threadjob)\b|&\s*$/i], ["t_stop", /(?:^|[\s;|&({])(?:stop-process|spps|kill|taskkill|stop-job)\b/i],
 ];
 
-/** The keys of the other rows a command falls under (never its own, Commands). `name`: bash, powershell or monitor. */
-export function commandRows(name, command) {
+/** The keys of the other rows a command falls under (never its own, Commands). `name`: bash, powershell or monitor. `docs`: without the office files and PDFs it makes; `notes`: whether a path is
+ *  one of Mate's own notes files (remembering, not writing a file). */
+export function commandRows(name, command, { docs = false, notes = null } = {}) {
   const cmd = String(command || "");
   if (!cmd.trim()) return [];
   if (name === "powershell") return PS.filter(([, re]) => re.test(cmd)).map(([k]) => k);
-  try { return [...bashRows(cmd)]; } catch { return []; }
+  try { return [...bashRows(cmd, docs, notes)]; } catch { return []; }
 }

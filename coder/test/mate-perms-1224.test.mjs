@@ -7,7 +7,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCoder } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
-import { TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS, PERMISSION_KEYS, KIND_OF_TOOL, FIRST_ROWS, goneTools, cleanPermissions, permissionLines, toolPermission, DEFAULTS } from "../container/gloopy-permissions.mjs";
+import { TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS, PERMISSION_KEYS, KIND_OF_TOOL, FIRST_ROWS, goneTools, cleanPermissions, permissionLines, toolPermission, onPage, DEFAULTS } from "../container/gloopy-permissions.mjs";
 import { socialTools } from "../container/mate-social.mjs";
 import { LINE_TOOLS } from "../container/gloopy-lines.mjs";
 import { MEDIA_TOOLS } from "../container/gloopy-media.mjs";
@@ -23,9 +23,11 @@ import { gloopys } from "./fixtures/gloopys-site.mjs";
 
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
+/** The app's own look at the file a Write card is about (new, or in place of one there): not the tool running. */
+const looks = (c) => Buffer.from(String(c).split(" ").pop(), "base64").toString().includes('"send_file"');
 async function turn(steps, extra = {}) {
   const events = [], cmds = []; let i = 0;
-  const out = await runCoder({ send: async () => steps[Math.min(i++, steps.length - 1)], exec: async (x) => { cmds.push(x.command); return { code: 0, output: "ran" }; }, emit: (e) => events.push(e) },
+  const out = await runCoder({ send: async () => steps[Math.min(i++, steps.length - 1)], exec: async (x) => { if (!looks(x.command)) cmds.push(x.command); return { code: 0, output: "ran" }; }, emit: (e) => events.push(e) },
     { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...extra });
   return { out, events, cmds, reply: (id) => (out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content };
 }
@@ -46,12 +48,12 @@ test("MP1 every tool that does something is on the list, once: by its own choice
   // A choice made on a row before it was split holds on both; one made since holds by itself.
   const was = cleanPermissions({ t_read: "deny", t_write: "ask", t_bash: "ask", t_browser: "deny", t_files: "ask", schedule: "ask" });
   assert.deepEqual(["t_find", "t_edit", "t_bg", "t_upload", "t_download", "t_getfiles", "t_resched", "t_ask"].map((k) => was[k]), ["deny", "ask", "ask", "deny", "deny", "ask", "ask", "allow"]); assert.equal(cleanPermissions({ t_read: "deny", t_find: "allow" }).t_find, "allow");
-  assert.deepEqual(ALL_KEYS.filter((k) => cleanPermissions({})[k] !== "allow"), ["buy", "transfer", "book", "delete", "security", "close", "t_codes", "t_phcontactdel", "t_outside"], "every other row starts on Always allow, but buying, booking, deleting, codes in email, deleting a contact and the rest of the person's own computer");
+  assert.deepEqual(ALL_KEYS.filter((k) => cleanPermissions({})[k] !== "allow"), ["buy", "transfer", "book", "send", "post", "signup", "delete", "account", "security", "close", "share", "login", "t_codes", "t_upload", "t_download", "t_write", "t_edit", "t_phcontactdel", "t_outside"], "every other row starts on Always allow");
   // The order the page shows them in: what is used most first.
   assert.deepEqual(TOOL_PERMISSIONS.filter((t) => !t.first).slice(0, 8).map((t) => t.label), ["Browser", "Upload files to sites", "Download files", "Show results to choose from", "Search shops and travel services", "Web search", "Read web pages", "Watch for changes"]);
   assert.deepEqual(ALL_KEYS, [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.key)); assert.equal(PERMISSION_KEYS.some((k) => k.startsWith("t_")), false, "the check's own kinds stay as they were");
   assert.equal(cleanPermissions({ t_bash: "deny", t_read: "x" }).t_bash, "deny"); assert.equal(cleanPermissions({ t_read: "x" }).t_read, "allow");
-  assert.match(permissionLines({ t_bash: "deny" }), /The tool bash, powershell \(Commands\): never/); assert.deepEqual(permissionLines({}).match(/^- The tool.*$/gm), ["- The tool phone_contacts (Delete contacts: phone only. one person at a time): just use it: the owner is asked on a card by the app"]);
+  assert.match(permissionLines({ t_bash: "deny" }), /The tool bash, powershell \(Commands\): never/); assert.deepEqual(permissionLines({}).match(/^- The tool.*$/gm).slice(-1), ["- The tool phone_contacts (Delete contacts: phone only. one person at a time): just use it: the owner is asked on a card by the app"]);
 });
 test("MP2 Always allow runs it; Never refuses it and nothing runs", async () => {
   assert.equal((await turn([LS, say("ok")])).cmds.length, 2);
@@ -80,7 +82,8 @@ test("MP7 every tool on the page, each of its three choices: Never refuses it an
   const PH = { add: { op: "add", title: "x", start: "2026-12-26T09:00" }, del: { op: "delete", id: "x" } };
   const OF = { t_live: { page: { ...ARGS.page, live: { buttons: [{ id: "go", label: "Run it", schedule: "Report" }] } } }, t_phcaladd: { phone_calendar: PH.add }, t_phcaldel: { phone_calendar: PH.del }, t_phcontactadd: { phone_contacts: { op: "add", name: "x" } }, t_phcontactdel: { phone_contacts: { op: "delete", id: "0123456789ab~7", who: "x" } }, t_phremadd: { phone_reminders: PH.add }, t_phremdel: { phone_reminders: PH.del }, t_upload: { browser: { action: "upload", ref: "e1", path: "a" } }, t_bg: { bash: { command: "ls", run_in_background: true }, powershell: { command: "ls", run_in_background: true } }, t_files: { files: { action: "send", path: "a" } }, t_memory: { write: { path: "/m/MEMORY.md", content: "x" }, edit: { path: "/m/MEMORY.md", old_string: "a", new_string: "b" } } };
   const CARDS = ["ask_user", "handoff"]; // (their own work is a card, so an allowed one ends on it)
-  for (const t of TOOL_PERMISSIONS) for (const name of t.tools.filter((n) => n !== "update_scheduled_task")) {
+  // (An API key's own card is its question, and a file for a site is asked about at the page: mate-cards-1228.)
+  for (const t of TOOL_PERMISSIONS.filter((x) => !["t_keys", "t_upload"].includes(x.key))) for (const name of t.tools.filter((n) => n !== "update_scheduled_task")) {
     const tools = name === "powershell" ? [...ALL_TOOLS, { type: "function", function: { name, description: "", parameters: { type: "object", properties: {} } } }] : ALL_TOOLS;
     let ran = 0; const one = say("", [call(name, (OF[t.key] || {})[name] || ARGS[name], "x1")]), more = { tools, social: SOCIAL(), memoryFiles: ["/m/MEMORY.md"], ownSkills: () => { ran++; return { name: "report", text: "RECIPE" }; }, coderChats: async () => { ran++; return { error: "no" }; }, phone: async () => { ran++; return { act: "", error: "away" }; }, lines: async () => { ran++; return { error: "no" }; }, mateKits: [{ names: ["watch", "create_image", "create_video"], plan: (n) => ({ verb: n }), run: async () => { ran++; return { code: 0, output: "ok", reply: "ok" }; } }] };
     const no = await turn([one, say("ok")], { ...more, permissions: { [t.key]: "deny" } }); assert.match(no.reply("x1"), t.gone ? /no such tool|not available|isn.t (?:available|offered)|error/i : /never allows this tool/, name); assert.equal(no.cmds.length + ran, 0, name); assert.equal(no.out.approvalRequest, undefined);
@@ -92,12 +95,13 @@ test("MP7 every tool on the page, each of its three choices: Never refuses it an
 });
 test("MP8 every step that matters, each of its three choices, in the browser and on the screen: Never leaves it undone and says so, Ask shows a card and leaves it undone, Always allow does it, whatever the check thinks and whoever started the run", async () => {
   const about = { element: { role: "button", name: "Go on" }, url: "https://shop.example/", host: "shop.example", frameHost: "shop.example", title: "Shop", crop: "", text: "" };
-  for (const key of ["buy", "book", "send", "post", "signup", "delete", "account", "security", "close", "share"]) for (const [mode, did] of [["deny", 0], ["ask", 0], ["allow", 1]]) for (const [where, decision, background] of [["browser", "allow", false], ["screen", "ask", false], ["browser", "ask", true]]) {
+  for (const key of ["buy", "book", "send", "post", "signup", "delete", "account", "security", "close", "share"]) for (const [mode, did] of [["deny", 0], ["ask", 0], ...(key === "send" ? [] : [["allow", 1]])]) for (const [where, decision, background] of [["browser", "allow", false], ["screen", "ask", false], ["browser", "ask", true]]) {
     const acted = [], hub = { act: async (a) => { acted.push(a); return { text: "Did it", shot: "", thumb: "", windows: [] }; }, describe: async () => about };
     const args = where === "browser" ? { action: "click", ref: "e1" } : { action: "click", x: 5, y: 5, what: "the Go on button" }, events = []; let i = 0;
     const steps = [say("", [call(where, args, "s1")]), say("ok")];
     const out = await runCoder({ send: async (q) => ((q.tools || []).length ? steps[Math.min(i++, 1)] : say(JSON.stringify({ decision, kind: key, why: "It does that." }))), exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), browser: hub, screen: hub },
       { text: "go", background, system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { [key]: mode } });
+    // (Sending always asks: an Always allow saved before is an Ask.)
     const at = key + " " + mode + " " + where + " " + decision + (background ? " a scheduled run" : ""), reply = String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === "s1") || {}).content);
     assert.equal(acted.length, did, at + ": " + reply); assert.equal(!!out.approvalRequest, mode === "ask", at); if (mode === "deny") assert.match(reply, /the owner's settings never allow this/, at);
   }
@@ -111,19 +115,22 @@ test("MP10 changing a password and closing an account: on Ask until the owner ch
   };
   const click = call("browser", { action: "click", ref: "e9" }, "x1");
   for (const kind of ["security", "close"]) for (const background of [false, true]) { const t = await go(click, { background }, { decision: "allow", kind, why: "It does that." }); assert.equal(t.acted.length, 0, kind); assert.ok(t.out.approvalRequest); assert.ok(t.events.find((e) => e.type === "approval").warn, kind); }
-  assert.equal((await go(click, { permissions: { buy: "allow", book: "allow", delete: "allow" } })).acted.length, 1, "no question for a step of no kind"); assert.ok((await go(click)).out.approvalRequest, "while Buy, Book or Delete is on Ask, it may be that one");
+  assert.equal((await go(click, {}, { decision: "allow", kind: "none", why: "x" })).acted.length, 1, "no question for a step of no kind"); assert.ok((await go(click)).out.approvalRequest, "one the check could not place may be a kind that asks");
   const change = call("sign_in", { new_password_ref: "e2", confirm_ref: "e3", current_password_ref: "e1", username: "ana@x.y", reason: "change it" }, "x1");
-  let t = await go(change); assert.deepEqual([t.made.length, t.made[0].currentRef, t.made[0].passRef, t.made[0].confirmRef], [1, "e1", "e2", "e3"]); assert.match(t.reply, /Nothing is changed yet: press the form's button yourself/); assert.equal(t.out.approvalRequest, undefined, "the card is for the button");
+  let t = await go(change); assert.equal(t.made.length, 0, "nothing is made before the yes"); assert.equal(t.out.approvalRequest.tool.key, "security"); const yes = [t.out.approvalRequest.tool.grant];
+  t = await go(change, { granted: yes }); assert.equal(t.made[0].asked, true); assert.match(t.reply, /the owner already said yes to it/);
+  t = await go(change, { permissions: { security: "allow", login: "allow" } }); assert.equal(t.made[0].asked, undefined); assert.deepEqual([t.made.length, t.made[0].currentRef, t.made[0].passRef, t.made[0].confirmRef], [1, "e1", "e2", "e3"]); assert.match(t.reply, /Nothing is changed yet: press the form's button yourself/); assert.equal(t.out.approvalRequest, undefined);
   t = await go(change, { permissions: { security: "deny" } }); assert.equal(t.made.length, 0); assert.match(t.reply, /Change passwords and security: Never/);
-  t = await go(change, { permissions: { login: "ask" } }); assert.equal(t.made.length, 0); assert.match(t.reply, /Use handoff/);
+  t = await go(change, { permissions: { login: "deny", security: "allow" } }); assert.equal(t.made.length, 0); assert.match(t.reply, /Use handoff/);
   t = await go(call("sign_in", { new_password_ref: "e2", current_password_ref: "e2", username: "a", reason: "x" }, "x1")); assert.equal(t.made.length, 0); assert.match(t.reply, /^error: current_password_ref/);
 });
 test("MP11 a changed password in the Vault: only for a login that is there and as the page says; the one before is kept and can be put back, and is never listed", async () => {
   const { vaultAnswer } = await import("../src/gloopy-desktop.mjs"), V = await import("../src/gloopy-vault.mjs"), m = new Map();
   const bucket = { get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null), put: async (k, v) => { m.set(k, String(v)); } }, env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64") }, at = { site: "shop.example", username: "ana" };
-  const ask = (body, perms = {}) => vaultAnswer(env, bucket, "u1", body, { perms: cleanPermissions(perms) }), new1 = { save: true, change: true, ...at, password: "new-password-123" };
+  const ask = (body, perms = {}) => vaultAnswer(env, bucket, "u1", body, { perms: cleanPermissions({ login: "allow", ...perms }), asked: body.asked === true }), new1 = { save: true, change: true, ...at, password: "new-password-123" };
   assert.equal((await ask(new1)).status, 404, "no login there"); await V.saveLogin(env, bucket, "u1", { ...at, password: "old-one" });
   for (const no of [{ security: "deny" }, { login: "deny" }, { login: "ask" }]) assert.equal((await ask(new1, no)).status, 403);
+  assert.equal((await ask({ ...new1, asked: true }, { login: "deny", security: "deny" })).status, 403, "a Never holds"); assert.equal((await ask({ ...new1, asked: true }, { login: "ask" })).body.current, "old-one", "the yes on its card is enough"); await V.saveLogin(env, bucket, "u1", { ...at, password: "old-one" });
   assert.equal((await ask(new1)).body.current, "old-one"); let got = (await ask(at)).body; assert.deepEqual([got.password, got.before], ["new-password-123", "old-one"]);
   assert.doesNotMatch(JSON.stringify(V.loginList(await V.readLogins(env, bucket, "u1"))), /old-one|new-password/);
   assert.equal((await ask({ restore: got.id, password: "guess" })).status, 403); assert.equal((await ask({ restore: got.id, password: "old-one" })).status, 200);
@@ -144,7 +151,7 @@ test("MP5 the server: the list with its tools, a choice kept, an unknown one ref
   const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: "u1", email: "me@x.y" }), container: () => ({ fetch: async (r) => { asked.push(new URL(r.url).pathname); return Response.json({ ok: true }); } }) };
   const go = async (path, body) => { const r = await handleCoder(new Request("https://coder.gofarther.dev/api/coder/" + path, { method: body ? "POST" : "GET", ...(body ? { body: JSON.stringify(body) } : {}), headers: { Authorization: "Bearer ok", "content-type": "application/json" } }), env, {}, deps); return { status: r.status, d: await r.json() }; };
   await go("gloopy"); const P = "projects/gloopy-main/";
-  let r = await go(P + "permissions"); assert.deepEqual(r.d.tools.map((t) => t.key), TOOL_PERMISSIONS.filter((t) => !t.first).map((t) => t.key)); assert.deepEqual(r.d.list.map((t) => t.key), FIRST_ROWS.map((t) => t.key)); assert.deepEqual(r.d.plugins, []); assert.deepEqual(Object.keys(r.d.tools[0]), ["key", "label", "hint"]);
+  let r = await go(P + "permissions"); assert.deepEqual(r.d.tools.map((t) => t.key), TOOL_PERMISSIONS.filter((t) => !t.first && onPage(t.key)).map((t) => t.key)); assert.deepEqual(r.d.list.map((t) => t.key), FIRST_ROWS.map((t) => t.key).filter(onPage)); assert.deepEqual([r.d.locked, r.d.earlier], [["t_read"], []]); assert.deepEqual(r.d.plugins, []); assert.deepEqual(Object.keys(r.d.tools[0]), ["key", "label", "hint"]);
   r = await go(P + "permissions", { set: { t_bash: "ask" } }); assert.equal(r.d.permissions.t_bash, "ask"); assert.equal((await go(P + "permissions", { set: { t_nope: "ask" } })).status, 400);
   const key = "coder/u1/gloopy-main/meta.json", wait = () => m.set(key, JSON.stringify({ ...JSON.parse(m.get(key)), status: "idle", waiting: "approval", pending: { kind: "approval", id: "ap1", step: "Run a command: ls", site: "", tool: { key: "t_bash", grant: "tool:t_bash:" + "a".repeat(32) } } }));
   const n = asked.length; wait(); r = await go(P + "approve", { id: "ap1", decision: "deny" }); assert.equal(r.d.project.grant, ""); assert.deepEqual(r.d.project.denied, ["Run a command: ls"]);
@@ -162,21 +169,21 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     const { p, errors } = await oneSite(browser, { dark: false, gloopy: {} }), g = gloopys(); p.setDefaultTimeout(10_000);
     await g.route(p); await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]'); await p.waitForSelector("#gfGloopyApp.gls #cdForm");
     assert.deepEqual(await p.$$eval(".gls-nv button", (l) => l.map((b) => b.textContent)), ["Schedule", "Plugins", "Permissions", "More"]);
-    await p.click("#glsPerm"); await p.waitForSelector(".gls-perm"); assert.equal(await p.locator(".gls-perm").count(), ALL_KEYS.length - 1, "all but the Vault's, which has no row (2026-12-28)"); assert.match(p.url(), /\/permissions$/); assert.equal(await p.locator(".cd-set-nav").count(), 0, "not inside Coder's Settings"); assert.equal(await p.isVisible("#glsPerm"), true, "the sidebar stays"); assert.deepEqual(await p.$$eval("#gfGloopyApp h1", (l) => l.filter((h) => h.getClientRects().length && getComputedStyle(h).visibility === "visible").map((h) => h.textContent)), ["Permissions"]);
-    assert.equal(await p.locator('.gls-perm input[value="allow"]:checked').count(), ALL_KEYS.length - 10); assert.equal(await p.isChecked('[name="t_outside"][value="ask"]'), true); assert.deepEqual(await p.$$eval('.gls-perm input[value="ask"]:checked', (l) => l.map((i) => i.name)), ["buy", "transfer", "book", "delete", "t_codes", "security", "close", "t_outside", "t_phcontactdel"]); assert.doesNotMatch(await p.innerText(".gls-page"), /Manual|Plan\b|Auto\b/);
+    await p.click("#glsPerm"); await p.waitForSelector(".gls-perm"); assert.equal(await p.locator(".gls-perm").count(), ALL_KEYS.filter((k) => onPage(k) && k !== "t_read").length, "every row on the page but the locked one"); assert.match(p.url(), /\/permissions$/); assert.equal(await p.locator(".cd-set-nav").count(), 0, "not inside Coder's Settings"); assert.equal(await p.isVisible("#glsPerm"), true, "the sidebar stays"); assert.deepEqual(await p.$$eval("#gfGloopyApp h1", (l) => l.filter((h) => h.getClientRects().length && getComputedStyle(h).visibility === "visible").map((h) => h.textContent)), ["Permissions"]);
+    assert.equal(await p.locator('.gls-perm input[value="allow"]:checked').count(), ALL_KEYS.filter((k) => onPage(k) && k !== "t_read" && DEFAULTS[k] === "allow").length); assert.equal(await p.locator(':is([name="t_outside"], [name="send"], [name="t_keys"], [name="t_vault"], [name="t_search"], [name="t_call"])').count(), 0); assert.deepEqual(await p.$$eval('.gls-perm input[value="ask"]:checked', (l) => l.map((i) => i.name)), ["buy", "transfer", "book", "delete", "post", "login", "t_codes", "security", "close", "signup", "account", "share", "t_upload", "t_download", "t_write", "t_edit", "t_phcontactdel"]); assert.doesNotMatch(await p.innerText(".gls-page"), /Manual|Plan\b|Auto\b/);
     await p.click('.gls-perm label:has([name="t_bash"][value="ask"])'); await p.waitForFunction(() => { const i = document.querySelector('[name="t_bash"][value="ask"]'); return i.checked && !i.closest("fieldset").disabled; });
     assert.deepEqual(g.posts.at(-1)[2], { set: { t_bash: "ask" } }); assert.equal(g.perms.t_bash, "ask");
     g.answer = (m, path) => (m === "POST" && path.endsWith("/permissions") ? { status: 500, body: { error: "Not now." } } : null);
     await p.click('.gls-perm label:has([name="buy"][value="deny"])'); await p.waitForFunction(() => document.querySelector('[name="buy"][value="ask"]').checked && !document.querySelector(".gls-page .gls-err").hidden); assert.equal(await p.innerText(".gls-page .gls-err"), "Not now.");
     // What it does for the person first, then its tools, then each plugin; none connected: one line that opens Plugins.
     const heads = () => p.$$eval(".gls-page .gls-h2", (l) => l.map((h) => [h.textContent, h.closest(".gfp-card").querySelectorAll(".gls-perm").length]));
-    const H = await heads(); assert.deepEqual(H.map((h) => h[0]), ["Money and bookings", "Spending limits", "Messages and posts", "Your accounts", "Web and browser", "Files", "Schedules", "Computer", "Pictures, videos and pages", "In the chat", "Helpers and other Mates", "Your phone", "Plugins"], "a card for each subject, no Other"); assert.equal(H.reduce((n, h) => n + h[1], 0), ALL_KEYS.length - 1);
+    const H = await heads(); assert.deepEqual(H.map((h) => h[0]), ["Money and bookings", "Spending limits", "Messages and posts", "Your accounts", "Web and browser", "Files", "Schedules", "Computer", "Pictures, videos and pages", "In the chat", "Helpers and other Mates", "Your phone", "Plugins"], "a card for each subject, no Other"); assert.equal(H.reduce((n, h) => n + h[1], 0), ALL_KEYS.filter((k) => onPage(k) && k !== "t_read").length);
     // One group under the other, on a computer as on a phone, opened or not: the switches are all on one side.
     assert.equal(await p.$$eval(".gls-page .gfp-card", (l) => new Set(l.map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.left) + ":" + Math.round(r.right); })).size), 1, "one column");
     // Every row shows, with no Show all and no sign beside a title; the switch's chosen one shows its word, the others their sign.
-    const seen = () => p.$$eval('[data-card="accounts"] li', (l) => l.filter((r) => r.getClientRects().length).length); assert.equal(await seen(), 8); assert.equal(await p.locator(".gls-page :is(.gfp-more, .gfp-ic)").count(), 0);
-    assert.deepEqual((await p.$$eval('.gls-perm:has([name="send"]) label', (l) => l.map((x) => x.innerText.trim()))).filter((x) => /[A-Z]/.test(x)), ["Allow"]);
-    assert.match(await p.textContent('li:has([name="events"])'), /Start on events\s*Cloud/, "only in the cloud: said on its row");
+    const seen = () => p.$$eval('[data-card="accounts"] li', (l) => l.filter((r) => r.getClientRects().length).length); assert.equal(await seen(), 7); assert.equal(await p.locator(".gls-page :is(.gfp-more, .gfp-ic)").count(), 0);
+    assert.deepEqual((await p.$$eval('.gls-perm:has([name="post"]) label', (l) => l.map((x) => x.innerText.trim()))).filter((x) => /[A-Z]/.test(x)), ["Ask"]);
+    assert.doesNotMatch(await p.innerText(".gls-page"), /\bCloud\b|\bLocal\b/, "no place on any row"); assert.equal(await p.locator('.gls-page [data-card="files"] .gfp-sw.is-locked').innerText(), "Allow"); assert.equal(await p.locator('[name="t_read"]').count(), 0);
     assert.match(await p.innerText(".gls-page"), /No plugins connected yet\. Open Plugins/);
     const plugins = [{ id: "c1", name: "Gmail", tools: [{ name: "send", label: "Send an email", hint: "Sends it", mode: "allow" }, { name: "pay", label: "Pay", hint: "", mode: "ask", always: true }] }, { id: "c2", name: "Calendar", tools: [{ name: "add", label: "Add an event", hint: "", mode: "deny" }] }];
     g.plugins = plugins; g.answer = (m, path, b) => { if (m === "POST" && path.endsWith("/permissions") && b && b.plugin) plugins.find((x) => x.id === b.plugin).tools.find((x) => x.name === b.tool).mode = b.mode; return null; };
@@ -195,17 +202,17 @@ test("MP12 the check gives no answer: asked once more; then the button's, page's
     const steps = [say("", [call("browser", { action: "click", ref: "e1" }, "k1")]), say("ok")];
     const hub = { act: async (a) => { acted.push(a); return { text: "Did it" }; }, describe: async () => ({ element: { role: "button", tag: "button", form: true, ...el }, url: "https://shop.example/x", host: "shop.example", frameHost: "shop.example", title: "Shop", ...page }) };
     const out = await runCoder({ send: async (q) => { if ((q.tools || []).length) return steps[Math.min(i++, 1)]; const a = answers[asked++]; if (!a) throw new Error("HTTP 503"); return say(a); }, exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), browser: hub },
-      { text: "go", system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow", ...permissions }, ...extra });
+      { text: "go", system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow", post: "allow", signup: "allow", account: "allow", share: "allow", ...permissions }, ...extra });
     return { did: acted.length, asked, card: events.find((e) => e.type === "approval"), reply: String((out.messages.find((m) => m.tool_call_id === "k1") || {}).content) };
   };
-  let t = await run({ name: "Next" }); assert.deepEqual([t.did, t.asked, t.card], [1, 2, undefined], "tried twice, then done with no question");
-  t = await run({ name: "Next" }, { answers: ["hm"] }); assert.deepEqual([t.did, t.asked], [1, 2], "an answer that can't be read is none");
+  let t = await run({ name: "Next" }); assert.deepEqual([t.did, t.asked, !!t.card], [0, 2, true], "tried twice, then asked: it may be a message, and those always ask");
+  t = await run({ name: "Next" }, { answers: ["hm"] }); assert.deepEqual([t.did, t.asked], [0, 2], "an answer that can't be read is none");
   t = await run({ name: "Go on" }, { answers: [null, '{"decision":"allow","kind":"close","why":"It closes the account."}'] }); assert.deepEqual([t.did, t.asked, t.card.why], [0, 2, "It closes the account."], "the second answer counts");
   for (const [el, page, label] of [[{ name: "Eliminar mi cuenta" }, {}, "Close an account"], [{ name: "Save" }, { title: "Change your password" }, "Change passwords and security"], [{ name: "Yes" , heading: "Delete your account?" }, {}, "Close an account"], [{ name: "Speichern", passwords: ["Aktuelles Passwort", "Neues Passwort"] }, {}, "Change passwords and security"]]) {
     t = await run(el, { page }); assert.equal(t.did, 0, el.name); assert.equal(t.card.why, "Mate's check did not answer, and this looks like “" + label + "”."); assert.ok(t.card.warn);
     const key = label === "Close an account" ? "close" : "security";
     t = await run(el, { page, permissions: { [key]: "deny" } }); assert.deepEqual([t.did, t.card], [0, undefined], el.name); assert.match(t.reply, /the owner's settings never allow this/);
-    assert.equal((await run(el, { page, permissions: { [key]: "allow" } })).did, key === "close" ? 0 : 1, "on Always allow it is done, but closing an account can't be undone (mate-sure-1227)");
+    assert.equal((await run(el, { page, permissions: { [key]: "allow" } })).did, 0, "with no answer from the check it may be another kind, one that asks");
   }
   // Any other row: Never is never skipped, and Ask asks.
   t = await run({ name: "Place order" }, { permissions: { buy: "deny" } }); assert.deepEqual([t.did, t.card], [0, undefined]);

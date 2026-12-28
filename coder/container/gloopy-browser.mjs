@@ -783,21 +783,23 @@ export async function serve(dir) {
       if (f.matches(cardSel) || f.closest("[data-gloopy-card]")) continue;
       const r = f.getBoundingClientRect();
       if (!r.width && !r.height && !(f instanceof HTMLInputElement && f.type === "file") && !(f instanceof HTMLSelectElement)) continue;
-      let value = "";
-      if (f instanceof HTMLInputElement && (f.type === "checkbox" || f.type === "radio")) { if (!f.checked) continue; value = "chosen"; }
+      // (`was`: what the page came with, where the person's page now holds something else: a card says "from … to …" by it. 2026-12-28.)
+      let value = "", was;
+      if (f instanceof HTMLInputElement && (f.type === "checkbox" || f.type === "radio")) { if (!f.checked && !(f.type === "checkbox" && f.defaultChecked)) continue; if (f.type === "checkbox" && f.checked !== f.defaultChecked) was = f.defaultChecked ? "On" : "Off"; value = f.checked ? "chosen" : ""; }
       else if (f instanceof HTMLInputElement && f.type === "file") value = [...(f.files || [])].map((x) => x.name).join(", ");
-      else if (f instanceof HTMLSelectElement) value = [...f.selectedOptions].map((o) => o.text).join(", ");
+      else if (f instanceof HTMLSelectElement) { value = [...f.selectedOptions].map((o) => o.text).join(", "); const d = [...f.options].filter((o) => o.defaultSelected); if (d.length && !d.every((o) => o.selected)) was = d.map((o) => o.text).join(", "); }
       else if (!(f instanceof HTMLInputElement) && !(f instanceof HTMLTextAreaElement)) value = f.innerText;
-      else value = f.value;
+      else { value = f.value; if (f.defaultValue && f.defaultValue !== f.value) was = f.defaultValue; }
       value = String(value || "").replace(/\s+/g, " ").trim();
-      if (!value) continue;
+      if (!value && was === undefined) continue;
       // A LABEL AROUND ITS FIELD (live test, 2026-11-13: a country list's label read "Country Australia Austria Belgium …",
       // all of its choices): the label's own words, never its field's.
       const own = (l) => { const k = l.cloneNode(true); k.querySelectorAll("select, input, textarea, button, datalist, [contenteditable]").forEach((n) => n.remove()); return k.textContent; };
       const labels = f.labels ? [...f.labels].map(own).join(" ").replace(/\s+/g, " ").trim() : "";
       const label = String(f.getAttribute("aria-label") || labels || f.getAttribute("placeholder") || f.getAttribute("name") || f.id || f.getAttribute("type") || "field").replace(/\s+/g, " ").trim().slice(0, 60);
       const v = value.slice(0, 300) + (value.length > 300 ? "…" : "");
-      out.push({ label, value: v });
+      const kind = f instanceof HTMLTextAreaElement ? "textarea" : f instanceof HTMLSelectElement ? "select" : f instanceof HTMLInputElement ? f.type : "editable";
+      out.push({ label, value: v, kind, ...(was === undefined ? {} : { was: String(was).replace(/\s+/g, " ").trim().slice(0, 120) }) });
       total += label.length + v.length;
     }
     return out;
@@ -807,7 +809,7 @@ export async function serve(dir) {
     try { raw = await (ref ? target(ref, L) : L.page.locator(":focus").first()).evaluate(FORM_JS, CARD_FIELDS, { timeout: ref ? 5000 : 1000 }); } catch { raw = []; }
     if (!Array.isArray(raw) || !raw.length) return [];
     const hide = await secrets(L);
-    return raw.map((f) => ({ label: redactCards(redactPasswords(String(f.label || ""), hide.passwords), hide.cards), value: redactCards(redactPasswords(String(f.value || ""), hide.passwords), hide.cards) }));
+    return raw.map((f) => ({ label: redactCards(redactPasswords(String(f.label || ""), hide.passwords), hide.cards), value: redactCards(redactPasswords(String(f.value || ""), hide.passwords), hide.cards), ...(f.kind ? { kind: String(f.kind).slice(0, 20) } : {}), ...(typeof f.was === "string" ? { was: redactCards(redactPasswords(f.was, hide.passwords), hide.cards) } : {}) }));
   };
   // GLOOPY'S LAST STEP, FOR THE OWNER'S LIVE VIEW (the second docs check: Grok Bot's preview shows "clicks, typing,
   // navigation"): what it did, and where on the page (the element's box, in the screenshot's pixels), for a while.
@@ -965,6 +967,7 @@ export async function serve(dir) {
     return {
       name: String(name).replace(/\s+/g, " ").trim().slice(0, 120),
       tag: c.tagName.toLowerCase(), type: String(c.getAttribute("type") || "").toLowerCase(), role: String(c.getAttribute("role") || ""),
+      ...(c instanceof HTMLInputElement && c.type === "checkbox" ? { on: c.checked } : /^(?:switch|checkbox)$/.test(c.getAttribute("role") || "") && /^(?:true|false)$/.test(c.getAttribute("aria-checked") || "") ? { on: c.getAttribute("aria-checked") === "true" } : {}),
       password: c instanceof HTMLInputElement && c.type === "password", card, ...(c instanceof HTMLInputElement && c.maxLength > 0 ? { most: c.maxLength } : {}),
       form: !!(c.form || (c.closest && c.closest("form"))), formAction: String((c.form && c.form.action) || ""), href: String(n.href || ""),
     };

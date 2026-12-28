@@ -10,6 +10,7 @@ import { runCoder, connectorTools, searchTool } from "../container/coder-agent.m
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText } from "../container/gloopy-agent.mjs";
 import { mateWords } from "../container/mate-core.mjs";
 import { CHECK_SYSTEM } from "../container/gloopy-check.mjs";
+import { cleanPermissions } from "../container/gloopy-permissions.mjs";
 import { FIND_TOOL } from "../container/gloopy-buying.mjs";
 import { cleanOption } from "../container/gloopy-shop.mjs";
 import { purchaseAnswer, readPurchases } from "../src/gloopy-purchases.mjs";
@@ -116,6 +117,15 @@ test("TC7 find_offers keeps to what was asked, or says what is wrong; never a se
   const s = shop({ shop: async (b) => (b.search.query ? { ok: true, from: "Shop", options: [{ id: "oabcdefgh", name: "Lamp", site: "a.example", price: { amount: 4200, currency: "USD" } }] } : { error: "give query: what to look for", fix: true }) }), tools = [...GLOOPY_TOOLS, FIND_TOOL];
   let t = await job([use("find_offers", { kind: "products" }), say("ok")], s.deps, { tools }); assert.equal(t.reply(), "error: give query: what to look for");
   t = await job([use("find_offers", { kind: "products", query: "lamp" }), say("ok")], s.deps, { tools }); assert.match(t.reply(), /\[oabcdefgh\] Lamp/); assert.equal(t.step().output, "Lamp · $42.00 · a.example");
+});
+
+test("TC7b Web search on Never stops the search in shops and travel services too, whatever is kept for it: nothing is asked of a shop", async () => {
+  for (const kept of [{ t_search: "deny" }, { t_search: "deny", t_finder: "allow" }, { t_search: "deny", t_finder: "ask" }]) {
+    assert.equal(cleanPermissions(kept).t_finder, "deny"); let asked = 0; const s = shop({ shop: async () => { asked++; return { ok: true, from: "Shop", options: [] }; } });
+    const t = await job([use("find_offers", { kind: "products", query: "lamp" }), say("ok")], s.deps, { tools: [...GLOOPY_TOOLS, FIND_TOOL], permissions: cleanPermissions(kept) });
+    assert.match(t.reply(), /never allow|no such tool|not there/i); assert.equal(asked, 0, JSON.stringify(kept));
+  }
+  assert.equal(cleanPermissions({}).t_finder, "allow"); assert.equal(cleanPermissions({ t_search: "allow" }).t_finder, "allow");
 });
 
 // ── connected apps, skills and pages ──

@@ -7,7 +7,7 @@ import { gloopys } from "./fixtures/gloopys-site.mjs";
 const pw = [process.env.PLAYWRIGHT_DIR, "/opt/node22/lib/node_modules"].filter(Boolean).map((d) => { try { return createRequire(d + "/")("playwright"); } catch { return null; } }).find(Boolean), skip = pw ? false : "no browser here";
 let browser = null; test.after(async () => { if (browser) await browser.close(); });
 const mate = { name: "Rosa", look: { shape: "cat" }, job: "Find flights", skills: ["minutes", "recipes"].map((name) => ({ name, description: "", body: "x" })), schedules: [] };
-const HERE = "window.gfLocalGloopys = { list: () => window.__l || [], create: async (o) => { window.__l = [{ id: 'local-a1', name: o.name, title: o.name, look: o.look, job: o.job, where: 'local', at: Date.now(), last: 'Hi', status: 'idle' }]; return { id: 'local-a1' }; } }; ";
+const HERE = "window.gfLocalGloopys = { may: () => true, list: () => window.__l || [], create: async (o) => { window.__l = [{ id: 'local-a1', name: o.name, title: o.name, look: o.look, job: o.job, where: 'local', at: Date.now(), last: 'Hi', status: 'idle' }]; return { id: 'local-a1' }; } }; ";
 async function added(answer, init) {
   browser = browser || await pw.chromium.launch(); const g = gloopys(), x = await oneSite(browser, { dark: false, gloopy: {}, ...(init ? { init } : {}) }), { p } = x; p.setDefaultTimeout(10_000); g.link = { mate };
   g.answer = (m, path) => (/\/share\/[^/]+\/add$/.test(path) ? answer(g) : null);

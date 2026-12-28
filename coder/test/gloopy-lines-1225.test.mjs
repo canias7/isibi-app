@@ -67,10 +67,10 @@ test("GL2 off until set up, for each account, and in plain words; nothing is dia
     await r.hand("call them", tool("phone_call", ASK), say("I can't.")); assert.match(r.told()[0], /^error: Phone calls aren't set up yet here/);
     await r.hand("join it", tool("meeting", JOIN), say("I can't.")); assert.match(r.told().at(-1), /^error: Joining meetings isn't set up yet here/);
     assert.equal(r.f.posts.length, 0); assert.equal(r.recs().length, 0);
-    const row = async (user) => { const d = await r.json("projects/" + G + "/permissions", { user }); return d.list.filter((x) => x.off).map((x) => x.key); };
-    assert.deepEqual(await row(), ["t_call", "t_meet"]); Object.assign(r.env, PHONE_ENV, MEET_ENV); assert.deepEqual(await row(), []);
+    const row = async (user) => { const d = await r.json("projects/" + G + "/permissions", { user }); return [...d.list, ...d.tools].filter((x) => x.off || ["t_call", "t_meet"].includes(x.key)).map((x) => x.key); };
+    assert.deepEqual(await row(), [], "no row for either: they are not offered for now (2026-12-28)"); Object.assign(r.env, PHONE_ENV, MEET_ENV); assert.deepEqual(await row(), []);
     // (On for one account is not on for another.)
-    await r.json("gloopy", { user: "u2" }); assert.deepEqual(await row("u2"), ["t_call", "t_meet"]);
+    await r.json("gloopy", { user: "u2" }); assert.deepEqual(await row("u2"), []);
     assert.match((await r.json("gloopy/lines", { method: "POST", user: "u2", body: { chat: "local-1", ask: { ...lineAsk("phone_call", ASK) } } })).error, /aren't set up/);
     for (const k of ["CALLS_ON", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_NUMBER", "XAI_API_KEY", "CODER_PUBLIC_URL"]) assert.equal(phoneOf({ ...PHONE_ENV, [k]: "" }), null, k);
     for (const k of ["MEETINGS_ON", "RECALL_API_KEY", "RECALL_WEBHOOK_SECRET", "RECALL_REGION"]) assert.equal(meetOf({ ...MEET_ENV, [k]: "" }), null, k);
@@ -125,7 +125,7 @@ test("GL5 strangers: another account's call, a wrong key, a wrong signature, a s
     const p = await r.f.answer(r); assert.ok(p.got); assert.equal((await r.f.answer(r, c)).status, 409); assert.equal(r.f.voices.length, 1);
     // (A Mate set to Never by the owner is refused here too, whatever its machine says.)
     p.close(); await r.f.over(r); await Promise.all(r.waits); await r.until(G);
-    await r.json("projects/" + G + "/permissions", { method: "POST", body: { set: { t_call: "deny", t_meet: "deny" } } });
+    assert.equal((await r.json("projects/" + G + "/permissions", { method: "POST", body: { set: { t_call: "allow" } } })).status, 400); await r.bucket.put("coder/u1/gloopy/permissions.json", JSON.stringify({ t_call: "deny", t_meet: "deny" }));
     assert.match((await r.json("gloopy/lines", { method: "POST", body: { chat: "local-1", ask: lineAsk("phone_call", ASK) } })).error, /Permissions page never allows/); assert.match((await r.json("gloopy/lines", { method: "POST", body: { chat: "local-1", ask: lineAsk("meeting", JOIN) } })).error, /Permissions page never allows/);
   } finally { r.stop(); }
 });

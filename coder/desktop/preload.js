@@ -32,6 +32,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   securityKey: {
     get: (o) => ipcRenderer.invoke("key:get", { origin: String((o && o.origin) || ""), request: o && typeof o.request === "object" ? o.request : {} }),
   },
+  // THE COMPUTER'S OWN CHECK THAT IT IS THE PERSON (2026-12-28), before a password is shown: Touch ID on a Mac that has it. → { has, ok }
+  personCheck: () => ipcRenderer.invoke("person:check"),
   // A CONNECTOR'S SIGN-IN, back from the computer's browser (2026-12-26; main.js signinBack): what the app's link said, for the page to finish.
   connectorBack: (fn) => { if (typeof fn === "function") ipcRenderer.on("connector:back", (_e, q) => fn(q && typeof q === "object" ? JSON.parse(JSON.stringify(q)) : {})); },
   // ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19; account.js): the app signs in from the voice view and hands this page

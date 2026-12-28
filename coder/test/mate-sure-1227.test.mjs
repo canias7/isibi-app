@@ -66,19 +66,19 @@ test("MS3 the browser, every row on Always allow: for good asks on its own card 
   t = await one(click, { verdict: GONE, asHelper: true }); assert.equal(t.acted.length, 0, "a helper can't ask");
   t = await one(call("screen", { action: "click", x: 5, y: 5, what: "the Empty Trash button" }), { verdict: GONE }); assert.equal(t.acted.length, 0); assert.ok(t.card.sure);
 });
-test("MS4 keys that delete and addresses that say so are looked at too; typing is not, nor any other key: no check is paid for", async () => {
+test("MS4 keys that delete and addresses that say so are looked at too; typing and any other key are never asked about for it", async () => {
   let t = await one(call("browser", { action: "press", key: "Delete" }), { verdict: { decision: "allow", kind: "delete", forever: "yes", gone: "3 files" }, about: page("", { element: { role: "row", name: "beach.jpg" } }) }); assert.equal(t.acted.length, 0); assert.match(t.card.sure.title, /3 files/);
-  t = await one(call("browser", { action: "press", key: "Delete" }), { about: page("", { element: { tag: "textarea", name: "Letter" } }) }); assert.deepEqual([t.acted.length, t.checks.length], [1, 0]);
-  t = await one(call("browser", { action: "press", key: "ArrowDown" })); assert.deepEqual([t.acted.length, t.checks.length], [1, 0]);
+  t = await one(call("browser", { action: "press", key: "Delete" }), { about: page("", { element: { tag: "textarea", name: "Letter" } }) }); assert.deepEqual([t.acted.length, t.card], [1, undefined]);
+  t = await one(call("browser", { action: "press", key: "ArrowDown" })); assert.deepEqual([t.acted.length, t.card], [1, undefined]);
   t = await one(call("browser", { action: "open", url: "https://shop.example/items/4/delete" }), { verdict: { decision: "allow", kind: "delete", forever: "yes", gone: "item 4" } }); assert.equal(t.acted.length, 0); assert.ok(t.card.sure);
-  t = await one(call("browser", { action: "open", url: "https://shop.example/items/4" })); assert.deepEqual([t.acted.length, t.checks.length], [1, 0]);
+  t = await one(call("browser", { action: "open", url: "https://shop.example/items/4" })); assert.deepEqual([t.acted.length, t.card], [1, undefined]);
 });
 test("MS5 a connected service: a tool that deletes for good asks each time, with no Always allow; one that uses a trash goes", async () => {
   const connectors = (label, description = "", o = {}) => connectorTools([{ name: "mcp__c1__x", label, description, perm: "allow", parameters: { type: "object", properties: {} }, ...o }]), c = call("mcp__c1__x", { id: "7" }), forever = { decision: "allow", kind: "delete", forever: "yes", gone: "the product Pen" };
   let t = await one(c, { connectors: connectors("Store: delete_product"), verdict: forever }); assert.equal(t.acted.length, 0, t.reply); assert.match(t.card.sure.title, /the product Pen/); assert.equal(t.card.every, true); assert.equal(t.out.approvalRequest.sure, "delete");
   t = await one(c, { connectors: connectors("Store: delete_product", "", { readOnly: true }), verdict: forever }); assert.equal(t.acted.length, 0, "its server calls it a tool that only reads");
   t = await one(c, { connectors: connectors("Drive: delete_file", "Moves the file to the trash"), verdict: { decision: "allow", kind: "delete", forever: "no" } }); assert.equal(t.acted.length, 1, t.reply);
-  t = await one(c, { connectors: connectors("Store: list_products") }); assert.deepEqual([t.acted.length, t.checks.length], [1, 0]);
+  t = await one(c, { connectors: connectors("Store: list_products", "", { readOnly: true }) }); assert.deepEqual([t.acted.length, t.checks.length], [1, 0]);
   t = await one(c, { connectors: connectors("Store: delete_product"), verdict: null }); assert.ok(t.card.sure, "no answer: it asks");
 });
 test("MS6 the phone and its own things: each names what goes; the OK is for that very call; its row's Never and Ask as before", async () => {

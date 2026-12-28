@@ -69,7 +69,7 @@ import { mediaTools, MEDIA_LINE } from "./gloopy-media.mjs";
 import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
 import { phoneTools, phoneLine, askPhone } from "./gloopy-phonetools.mjs";
-import { LINE_TOOLS, LINE_TOOL_NAMES, LINE_LINES, lineReport } from "./gloopy-lines.mjs";
+import { linesOffered, LINE_TOOLS, LINE_TOOL_NAMES, LINE_LINES, lineReport } from "./gloopy-lines.mjs";
 import { cleanPermissions } from "./gloopy-permissions.mjs";
 import { FIND_TOOL } from "./gloopy-buying.mjs";
 import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
@@ -8551,11 +8551,11 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // A PASSWORD MADE FOR A NEW ACCOUNT (owner, 2026-11-12: "do all 5"; Grok Bot's "Vault generates the password and
     // saves the login, and the Bot never sees it"): made here, kept in the owner's Vault first (so it is never lost),
     // then typed into the page's new-password field (and its confirm field). Nothing of it reaches the AI.
-    const makeLogin = async ({ site, username = "", passRef, confirmRef = "", currentRef = "", length, symbols }) => {
+    const makeLogin = async ({ site, username = "", passRef, confirmRef = "", currentRef = "", asked = false, length, symbols }) => {
       if (!eg || typeof eg.url !== "string" || !/^https?:\/\//.test(eg.url)) return { ok: false, why: "the owner's Vault can't be reached from this computer" };
       const password = makePassword({ length, symbols });
       let r;
-      try { r = await vaultAsk({ save: true, ...(currentRef ? { change: true } : {}), site, username: String(username || ""), password }); } catch { r = null; }
+      try { r = await vaultAsk({ save: true, ...(currentRef ? { change: true, ...(asked ? { asked: true } : {}) } : {}), site, username: String(username || ""), password }); } catch { r = null; }
       const kept = r && r.ok ? await r.json().catch(() => null) : null;
       if (!kept || !kept.ok) return { ok: false, why: r && r.status === 403 ? (currentRef ? "the owner's settings don't allow it" : "the owner's settings say never to sign up") : currentRef && r && r.status === 404 ? "the owner's Vault has no login for that site and username: use handoff for them to type the password they have now" : r && r.status === 409 ? "the owner's Vault is full, so nothing was typed: tell them to remove a login in Settings, Vault, first" : "the owner's Vault could not keep it, so nothing was typed" };
       try {
@@ -9604,11 +9604,11 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // (PHONE CALLS AND MEETINGS, gloopy-lines.mjs: always the Worker's work. In the cloud asked with this job's pass; on this computer
       // asked of the page, which is signed in. Held back until needed; the Worker says it when they aren't set up.)
       const withLines = (o, lines) => Object.assign(o, { system: o.system + LINE_LINES, tools: [...o.tools, ...LINE_TOOLS], holdBack: [...o.holdBack, ...LINE_TOOL_NAMES], lines });
-      if (gloopy && jobHeaders && eg && /^https?:\/\//.test(String(eg.url))) withLines(gloopyOpts, async (a) => {
+      if (linesOffered(process.env) && gloopy && jobHeaders && eg && /^https?:\/\//.test(String(eg.url))) withLines(gloopyOpts, async (a) => {
         const r = await (filesFetch || fetch)(filesAt("gloopy-line"), { method: "POST", headers: { "content-type": "application/json", ...jobHeaders }, body: JSON.stringify(a) }).catch(() => null);
         return (r && (await r.json().catch(() => null))) || null;
       });
-      if (gHere) withLines(hereOpts, async (a) => { const v = await chatAsker(t)("line", { ask: a }, 60_000); return (v && v.line) || null; });
+      if (gHere && linesOffered(process.env)) withLines(hereOpts, async (a) => { const v = await chatAsker(t)("line", { ask: a }, 60_000); return (v && v.line) || null; });
       // (WHAT CODER'S WORKER DOES FOR MATE, 2026-12-25: pictures and videos (gloopy-media.mjs), and what it watches (gloopy-watch.mjs). In the cloud asked with this job's pass; on
       // this computer with the person's sign-in, as every call of a local chat's to Coder's server.)
       const kits = (ask, here) => [mediaTools({ ask: (b) => ask("media", b), here }), watchTools({ ask: (b) => ask("watch", b) })];

@@ -156,7 +156,7 @@ test("D13 on this computer: a file given to a group is there for each of its Mat
   const w = {}, read = (f) => readFileSync(new URL("../public/" + f, import.meta.url), "utf8"), took = []; vm.runInNewContext(read("gloopy-here.js"), { window: w, document: { addEventListener() {} }, setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams, encodeURIComponent, decodeURIComponent, console });
   let groups = null; w.gfLocalGroups = { ready: Promise.resolve(), words: (_id, _b, t) => t, on: (h) => { groups = h; }, gone() {} };
   const G2 = (id) => ({ id, where: "local", folder: "/g", gloopy: { name: id, job: "", look: {}, made: 1 } }), S2 = { projects: [G2("local-a"), G2("local-b")], localQ: [] };
-  const H = w.makeGloopyHere({ S: S2, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED: null, isHere: (f) => f === "/g", asking: () => false, goingOut: () => false, saving: () => false, readB64: async () => "QQ==", turn: async (id, o) => { took.push([id, (o.items[0].att || []).length]); return true; } });
+  const H = w.makeGloopyHere({ S: S2, LT: new Map(), ENDING: new Map(), GH: { on: true, may: true, folder: "/g", allowed: [] }, SCHED: null, isHere: (f) => f === "/g", asking: () => false, goingOut: () => false, saving: () => false, readB64: async () => "QQ==", turn: async (id, o) => { took.push([id, (o.items[0].att || []).length]); return true; } });
   const f = (await H.api("/projects/local-a/files", { method: "PUT", raw: { name: "plan.pdf", size: 1 } })).data.file; assert.ok(f.id);
   for (const id of ["local-a", "local-b"]) assert.equal((await groups.message(id, { text: "Read it", files: [f.id], passed: true })).status, 200); assert.deepEqual(took, [["local-a", 1], ["local-b", 1]]);
 });

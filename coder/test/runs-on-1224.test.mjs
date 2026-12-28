@@ -25,7 +25,7 @@ const bridge = ({ one, gloopy }) => `(() => { const F = [{ path: '/Users/ana/pro
   window.gofartherDesktop = { ${one ? "one: { voice: async () => ({ on: false }), onVoice: () => {}, place: async () => ({ place: 'coder' }), go: async (to) => ({ place: to }), onPlace: () => {}, onQuiet: () => {}, squares: async () => {}, setLook: async () => {} }," : ""}
     remote: { settings: async () => ({ never: false }), list: async () => [{ chat: 'local-shop1', remoteId: 'r1', name: '' }], sync: async (o) => { window.__calls.push(['sync', o]); return { ok: true, poll: 1000, commands: [] }; }, save: async () => ({}), connect: async () => ({ ok: true }), disconnect: async () => ({ ok: true }) },
     local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin', signedIn: true }), recent: async () => F.map((x) => ({ ...x })),
-      ${gloopy ? "gloopy: async () => ({ on: true, folder: '/Users/ana/Documents/Mate', label: '~/Documents/Mate', allowed: [] })," + (gloopy.id ? "chats: async (o) => (o.op === 'list' ? { ok: true, chats: [" + JSON.stringify(gloopy) + "] } : { ok: false, code: 'none' }),"  : "") : ""}
+      ${gloopy ? "gloopy: async () => ({ on: true, offered: true, folder: '/Users/ana/Documents/Mate', label: '~/Documents/Mate', allowed: [] })," + (gloopy.id ? "chats: async (o) => (o.op === 'list' ? { ok: true, chats: [" + JSON.stringify(gloopy) + "] } : { ok: false, code: 'none' }),"  : "") : ""}
       choose: async () => null, trust: async () => true, forget: async () => true, scratch: async () => ({ path: '/Users/ana/.coder/chats/x1', trusted: true }),
       inspect: async () => ({ problem: '', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }), signin: async () => ({ ok: true, computerId: '${CID}' }),
       start: async (o) => { window.__calls.push(['start', o.chat, o.folder]); return { ok: true }; }, stop: async () => ({ ok: true }), onWake: () => {},
@@ -274,7 +274,7 @@ test("RO8 Remote Control is parked: no switch, no command, no Settings part, no 
   await f.ctx.close();
 });
 
-test("RO9 several Mates: New Mate asks where it runs. The app remembers it and lists the ones on this computer; the website shows Local greyed out; the phone asks nothing", { ...skip, timeout: 90000 }, async () => {
+test("RO9 several Mates: New Mate asks where it runs. The app remembers it and lists the ones on this computer; while the app’s switch for Mates here is off, and on the website and the phone, nothing is asked", { ...skip, timeout: 90000 }, async () => {
   const to = async (p) => { await p.waitForFunction(() => window.GloopyView); await p.evaluate(() => (document.documentElement.classList.contains("gf-one") ? document.querySelector('.gf-place[data-place="assistant"]').click() : window.gfPick("gloopy"))); await p.waitForSelector("#glsNew", { state: "attached" }); await p.waitForFunction(() => document.querySelector("#gfGloopyApp .cd")); };
   const here = { id: "local-gl1", name: "Files", repo: "", title: "Files", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: "/Users/ana/Documents/Mate", gloopy: { name: "Files", job: "Keep my files tidy.", look: { shape: "round", color: "green" } } };
   for (const dark of [false, true]) {
@@ -291,9 +291,9 @@ test("RO9 several Mates: New Mate asks where it runs. The app remembers it and l
     const o = await open(await browser(), { where, gloopyOn: true, many: true, dark, chats: [here] }), { p } = o;
     await to(p); assert.equal(await p.locator('[data-gl="local-gl1"]').count(), 0, "a chat of a computer is not listed");
     await p.evaluate(() => document.querySelector("#glsNew").click()); await newMate(p); await p.waitForSelector(".gls-dlg");
-    assert.equal(await p.locator(".gls-seg").count(), where === "phone" ? 0 : 1);
+    assert.equal(await p.locator(".gls-seg").count(), 0);
     if (where === "phone") { assert.equal(await p.locator('.gls-dlg [data-ro="gloopy"]').count(), 0); await shot(p, "phone-gloopy-new-" + (dark ? "dark" : "light")); } else {
-      assert.equal(await p.isDisabled('[name="glsWhere"][value="local"]'), true); assert.equal(await p.isChecked('[name="glsWhere"][value="cloud"]'), true); assert.match(await p.innerText(".gls-seg"), /Local is only in the desktop apps/); await shot(p, "website-gloopy-new-" + (dark ? "dark" : "light"));
+      assert.equal(await p.locator('[name="glsWhere"]').count(), 0, "Mates are in the cloud: nothing to choose"); await shot(p, "website-gloopy-new-" + (dark ? "dark" : "light"));
     }
     assert.deepEqual(o.errors, []); await o.ctx.close();
   }

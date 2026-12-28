@@ -14,9 +14,10 @@ class End {
   close(code) { if (!this.open) return; this.open = false; const o = this.other; o.open = false; queueMicrotask(() => { for (const f of [...o.on.close, ...this.on.close]) f({ code }); }); }
 }
 export const TOKEN = "practice-token", SID = "AC" + "a".repeat(32), FROM = "+14155550100", WH = "whsec_" + Buffer.from("practice-secret").toString("base64");
-export const PHONE_ENV = { CALLS_ON: "on", CALLS_USERS: "me@x.y", TWILIO_ACCOUNT_SID: SID, TWILIO_AUTH_TOKEN: TOKEN, TWILIO_NUMBER: FROM, XAI_API_KEY: "practice", CODER_PUBLIC_URL: "https://coder.test" };
-export const MEET_ENV = { MEETINGS_ON: "on", MEETINGS_USERS: "me@x.y", RECALL_API_KEY: "practice", RECALL_WEBHOOK_SECRET: WH, RECALL_REGION: "us-west-2", CODER_PUBLIC_URL: "https://coder.test" };
+export const PHONE_ENV = { MATE_LINES: "on", CALLS_ON: "on", CALLS_USERS: "me@x.y", TWILIO_ACCOUNT_SID: SID, TWILIO_AUTH_TOKEN: TOKEN, TWILIO_NUMBER: FROM, XAI_API_KEY: "practice", CODER_PUBLIC_URL: "https://coder.test" };
+export const MEET_ENV = { MATE_LINES: "on", MEETINGS_ON: "on", MEETINGS_USERS: "me@x.y", RECALL_API_KEY: "practice", RECALL_WEBHOOK_SECRET: WH, RECALL_REGION: "us-west-2", CODER_PUBLIC_URL: "https://coder.test" };
 
+process.env.MATE_LINES = "on"; // (the machine's side: phone calls and meetings are not offered without it, 2026-12-28)
 /**
  * The services, in front of `real` (a fetch): `f.fetch`. f.calls: each call placed, { to, stream, state, twiml, sid }; f.posts: every request
  * to them; f.voices: each voice line opened, its own end with `.got` (what was sent to it) and `.say(event)`. f.refuse: the phone service's

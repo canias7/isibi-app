@@ -58,6 +58,7 @@ walk("MP3: three Mates busy, the person in Coder in the middle and back: each ha
 });
 
 walk("MP4: Stop while Mate thinks ends it at once and its late answer never comes; an answer with no words says so; a file it makes arrives", DESK, async (x) => {
+  await x.r.json("projects/gloopy-main/permissions", { method: "POST", body: { set: { t_write: "allow" } } });
   const { p, r } = x; await x.make("Rosa", "Reports"); const box = () => p.innerText("#gfGloopyApp");
   r.hold = (q) => (q.tools || []).length > 0; x.steps([say("A late answer.")]); await x.send("Do a long thing"); await r.gate(); await p.click("#gfGloopyApp #cdStop");
   await x.see("Ready"); r.open(); await r.settle(); await p.waitForTimeout(1500); assert.doesNotMatch(await box(), /A late answer/);
