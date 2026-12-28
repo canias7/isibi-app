@@ -11,6 +11,7 @@ import { runCoder } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
 import { forPerson, kindWords, photosOf, photoFor, priceOnPage, orderStep, sameAddress, aboutCard, PHOTOS_JS, whenKey, otherWhen } from "../container/gloopy-shop.mjs";
 import { purchaseAnswer, readPurchases, yesPurchase, donePurchase, placePurchase } from "../src/gloopy-purchases.mjs";
+import { makeBuying } from "../container/gloopy-buying.mjs";
 import { gloopyTurn } from "../container/coder-local.mjs";
 import { bucketOf } from "./fixtures/mate-rig.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";
@@ -169,6 +170,16 @@ test("BF21 “booked” is never written down without a look at the site", async
 
 test("BF22 a Mate on the person's computer is told of the search services and payment accounts that are on, as one in the cloud is", () => {
   const g = gloopyTurn({ gloopy: { finders: ["products"], accounts: [{ id: "link", name: "Link", connected: true }] } }).gloopyHere; assert.deepEqual(g.finders, ["products"]); assert.equal(g.accounts[0].id, "link"); assert.deepEqual(gloopyTurn({}).gloopyHere.finders, []);
+});
+
+test("BF23 the shops' catalogue: Mate is told that what came back may not match; not so for flights", async () => {
+  const find = (from) => makeBuying({ look: async () => "", ask: async () => ({ ok: true, from, options: [{ id: "oabcdefgh", name: "Shoe", site: "a.example", price: { amount: 100, currency: "USD" } }] }) }).find({ kind: "products", query: "zzqx" });
+  assert.match((await find("Shop")).text, /things that don't match.*if none fits, say so/); assert.doesNotMatch((await find("Shop")).shown, /match/); assert.doesNotMatch((await find("Duffel")).text, /don't match/);
+});
+
+test("BF24 the box for a card says what comes after it: a booking is made, an order is placed", async () => {
+  const x = await job([say("", [call("pay", { number_ref: "e1", expiry_ref: "e2", cvc_ref: "e3", kind: "book", total: "$49.00", reason: "Table for 6", delivery: "Saturday, March 6, 2027 at 6:00 PM", cancellation: "Free until 24 hours before" })]), press, end], { filled: [{}], kind: "book", said: "book a table for 6" });
+  assert.ok(x.cards.some((c) => c.kind === "card"), JSON.stringify([x.cards, x.tools]).slice(0, 900)); assert.equal(x.cards.find((c) => c.kind === "card").why, "Mate can't see your card, and makes the booking after you press Done.");
 });
 
 // ── IN A REAL BROWSER ──

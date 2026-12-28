@@ -128,7 +128,7 @@ import { commandRows } from "./mate-commands.mjs";
 import { codesMode, codeFor, mailTools, theirs, sentElsewhere, blankCodes, hiddenNote, isMail, isWebmail, CODE_WAIT_MS } from "./gloopy-codes.mjs";
 import { makeBuying, orderBits, orderRows, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems, itemsShown, forPerson, kindWords, photosOf, orderStep, sameAddress, aboutCard, siteOf } from "./gloopy-shop.mjs";
-import { commandNever, movedNote, movedSaid, neverPlaceOf, samePlace as onePlace, stillThere, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, CARD_NEXT, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
+import { commandNever, movedNote, movedSaid, neverPlaceOf, samePlace as onePlace, stillThere, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, CARD_NEXT, CARD_NEXT_BOOK, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber, checklistFrom, mentionedPaths } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
@@ -10927,7 +10927,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           reply("the page's card fields are still filled in, so the owner isn't asked for their card again; you never see it. Nothing is paid until the order is placed." + NEXT); continue;
         }
         if (localGloopy) {
-          const why = (t) => [t, CARD_NEXT].filter(Boolean).join(" ");
+          const why = (t) => [t, String(args.kind || "").trim().toLowerCase() === "book" ? CARD_NEXT_BOOK : CARD_NEXT].filter(Boolean).join(" ");
           const { ans, is: now_ } = await doneAsk(c, i, reply, cardRefs, { kind: "card", what: CARD_HERE(site, total), site, url: String(els.number.url || ""), why: why(tried ? "Your saved card couldn't be used: " + forPerson(tried).replace(/\.$/, "") + "." : ""), ...(saidYes ? { brief: true } : {}), order: { total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}) } },
             (left) => why("The " + left.map((x) => WHAT[x]).join(" and the ").replace(/ and the (?=.* and the )/g, ", the ") + (left.length > 1 ? " are" : " is") + " still empty on the page."));
           const empty = Object.keys(cardRefs).filter((x) => now_[x] === "no");

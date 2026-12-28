@@ -946,8 +946,10 @@ export async function serve(dir) {
     // A checkbox or a choice with no label of its own: the words beside it ("<input type=checkbox> checkbox 1": the live
     // test, 2026-11-10, said "Clicked f10e11").
     const beside = () => { const w = (s) => (!s ? "" : s.nodeType === 3 ? s.textContent : s.nodeType === 1 && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(s.tagName) ? s.textContent : ""); return String(w(c.nextSibling) || w(c.previousSibling) || "").replace(/\s+/g, " ").trim().slice(0, 80); };
+    // (A calendar's arrow or a cross with no words: its class says what it is, so no card asks about "e8". 2026-12-28.)
+    const classWords = (el) => (String(el.getAttribute("class") || "").split(/\s+/).filter((x) => /^(?!css-|sc-)[a-z]{2,}(?:[-_]+[a-z]+)+$|^(?:close|next|prev|previous|menu|search)$/i.test(x)).pop() || "").replace(/[-_]+/g, " ").slice(0, 60);
     const name = n !== c ? own(n) : field ? c.getAttribute("aria-label") || c.getAttribute("title") || labels || c.getAttribute("placeholder") || (/^(checkbox|radio)$/i.test(c.type) ? beside() : "") || c.getAttribute("name") || ""
-      : n.getAttribute("aria-label") || n.getAttribute("title") || n.innerText || n.value || n.getAttribute("placeholder") || n.getAttribute("name") || n.getAttribute("alt") || "";
+      : n.getAttribute("aria-label") || n.getAttribute("title") || n.innerText || n.value || n.getAttribute("placeholder") || n.getAttribute("name") || n.getAttribute("alt") || classWords(n);
     const ac = String(c.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
     const attrs = [c.getAttribute("name"), c.id, c.getAttribute("data-fieldtype"), c.getAttribute("data-elements-stable-field-name")].join(" ").toLowerCase();
     const words = [c.getAttribute("aria-label"), c.getAttribute("placeholder"), labels].join(" ").toLowerCase();

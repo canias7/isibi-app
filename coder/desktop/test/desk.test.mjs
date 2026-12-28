@@ -266,6 +266,12 @@ test("DK12 the outline the pane reads: roles, names and refs, never a password's
     assert.doesNotMatch(t, /hunter2/);
     assert.match(t, /- button "Pay" \[ref=e\d+\]/);
     assert.match(t, /- combobox ".*" \[ref=e\d+\]/);
+    // A calendar whose days and arrows are plain words with a hand for a pointer (a real booking site's, 2026-12-28): each has its number.
+    await p.setContent('<style>.h{cursor:pointer}</style><span class="h cal-next"><svg width="9" height="9"></svg></span><div><span class="h" aria-label="January 5, 2027">5</span><span style="cursor:not-allowed">6</span></div><div class="h"><b>Deluxe room</b><a href="/r">See it</a></div><button class="h"><i>Go</i></button><label class="h">Name <input></label><label class="h"><input type="radio" style="display:none"> Two people</label>');
+    const c = await p.evaluate(OUTLINE_JS), { ABOUT_JS } = require("../gloopy-pane.js");
+    assert.equal((await p.evaluate((js) => new Function("el", js)(document.querySelector(".cal-next")), ABOUT_JS)).name, "cal next");
+    assert.match(c, /- generic "cal next" \[ref=e\d+\] \[cursor=pointer\]\n- generic "January 5, 2027" \[ref=e\d+\] \[cursor=pointer\]\n- text: 6\n- generic \[ref=e\d+\] \[cursor=pointer\]\n- text: Deluxe room\n- link "See it"/, c);
+    assert.match(c, /- button "Go" \[ref=e\d+\]\n- text: Name\n- textbox "Name" \[ref=e\d+\]\n- generic "Two people" \[ref=e\d+\]/, c); assert.equal((c.match(/generic/g) || []).length, 4);
   } finally { await b.close(); }
 });
 

@@ -301,6 +301,7 @@ export const SIGN_IN_HERE = (site) => "Sign in to " + site + " in the Browser pa
 export const CODE_HERE = (site) => "Type the code from " + site + " into the page, in the Browser pane beside this chat. Mate doesn't see it.";
 export const CARD_HERE = (site, total) => "Type your card on " + site + " to finish paying " + total + ".";
 export const CARD_NEXT = "Mate can't see your card, and places the order after you press Done.";
+export const CARD_NEXT_BOOK = "Mate can't see your card, and makes the booking after you press Done.";
 export const NO_WEBHOOK = "not done: a webhook needs a cloud chat with Mate, because this computer can't be reached from outside. Tell the owner: they can ask for it in a cloud chat. Don't try another way.";
 export const NO_CLOUD_FILES = "error: in a chat on this computer there is nothing to send: what you make is already here. Keep it in your folder and tell the owner its name and where it is.";
 

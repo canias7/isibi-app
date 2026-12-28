@@ -219,6 +219,12 @@ const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX, near = fals
     return '';
   };
   const ref = (el) => { if (!el.dataset.cdref) el.dataset.cdref = '${prefix}e' + (++window.__cdRefN || (window.__cdRefN = 1)); return el.dataset.cdref; };
+  // WHAT IS PRESSED THOUGH IT IS NO BUTTON (2026-12-28): a calendar's days and arrows are often plain words with a hand for a pointer, and
+  // had no number to press. As the cloud browser's: "generic", the outermost one only. With no words, its class says what it is.
+  // (Not inside a button or a link, nor a field's label: the field has its own. A label of a field that isn't drawn is all there is to press.)
+  const classWords = (el) => (String(el.getAttribute('class') || '').split(/\\s+/).filter((x) => /^(?!css-|sc-)[a-z]{2,}(?:[-_]+[a-z]+)+$|^(?:close|next|prev|previous|menu|search)$/i.test(x)).pop() || '').replace(/[-_]+/g, ' ').slice(0, 60);
+  const hand = (el) => !!el && getComputedStyle(el).cursor === 'pointer';
+  const press = (el) => hand(el) && !hand(el.parentElement) && !el.closest('a[href], button, summary, [role=button], [role=link]') && !(el.tagName === 'LABEL' && !(el.control && !vis(el.control)));
   const walk = (el, depth) => {
     for (const c of kidsOf(el)) {
       if (size > MAX) return;
@@ -229,7 +235,7 @@ const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX, near = fals
       if (r) {
         n++;
         const pw = c.tagName === 'INPUT' && (c.getAttribute('type') || '').toLowerCase() === 'password', sec = secret(c);
-        let line = pad + '- ' + r + ' "' + (pw ? (c.getAttribute('aria-label') || c.getAttribute('placeholder') || 'password') : sec ? secretName(c) : nm(c)).replace(/"/g, "'") + '"';
+        let line = pad + '- ' + r + ' "' + (pw ? (c.getAttribute('aria-label') || c.getAttribute('placeholder') || 'password') : sec ? secretName(c) : nm(c) || (r === 'button' ? classWords(c) : '')).replace(/"/g, "'") + '"';
         if (r === 'heading') line += ' [level=' + (/^H[1-6]$/.test(c.tagName) ? c.tagName[1] : c.getAttribute('aria-level') || '2') + ']';
         if (r === 'checkbox' || r === 'radio' || r === 'switch') line += c.checked || (c.checked === undefined && c.getAttribute('aria-checked') === 'true') ? ' [checked]' : '';
         if (c.matches(':disabled') || c.getAttribute('aria-disabled') === 'true') line += ' [disabled]';
@@ -242,6 +248,11 @@ const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX, near = fals
         put(line);
         if (r === 'heading' || r === 'button' || r === 'link' || r === 'img') continue;
       } else if (split(c)) { put(pad + '- text: ' + c.textContent.replace(/\\s+/g, ' ').trim().slice(0, 300)); continue; } else {
+        if (press(c)) {
+          const t = nm(c), whole = t.length < 120 && !allDeep(c, '*').some((x) => role(x) && role(x) !== 'img' && vis(x));
+          n++; put(pad + '- generic' + (whole ? ' "' + (t || classWords(c)).slice(0, 120).replace(/"/g, "'") + '"' : '') + ' [ref=' + ref(c) + '] [cursor=pointer]');
+          if (whole) continue;
+        }
         const own = nodesOf(c).filter((x) => x.nodeType === 3).map((x) => x.textContent).join(' ').replace(/\\s+/g, ' ').trim();
         if (own) put(pad + '- text: ' + own.slice(0, 300));
       }

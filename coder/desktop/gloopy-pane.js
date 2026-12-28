@@ -20,7 +20,9 @@ const ABOUT = `const c = el.tagName === 'LABEL' && el.control ? el.control : el,
   const beside = () => String(w(c.nextSibling) || w(c.previousSibling) || '').replace(/\\s+/g, ' ').trim().slice(0, 80);
   const at = (k) => c.getAttribute(k) || '';
   const pick = () => /^(checkbox|radio)$/i.test(c.type) ? beside() : '';
-  const name = el !== c ? own(el) : field ? at('aria-label') || at('title') || labels || at('placeholder') || pick() || at('name') : at('aria-label') || at('title') || el.innerText || el.value || at('placeholder') || at('name') || at('alt') || '';
+  // (A calendar's arrow or a cross with no words: its class says what it is, so no card asks about "e8". 2026-12-28.)
+  const classWords = (el) => (String(el.getAttribute('class') || '').split(/\\s+/).filter((x) => /^(?!css-|sc-)[a-z]{2,}(?:[-_]+[a-z]+)+$|^(?:close|next|prev|previous|menu|search)$/i.test(x)).pop() || '').replace(/[-_]+/g, ' ').slice(0, 60);
+  const name = el !== c ? own(el) : field ? at('aria-label') || at('title') || labels || at('placeholder') || pick() || at('name') : at('aria-label') || at('title') || el.innerText || el.value || at('placeholder') || at('name') || at('alt') || classWords(el);
   const ac = at('autocomplete').toLowerCase().split(/\\s+/);
   const attrs = [at('name'), c.id, at('data-fieldtype'), at('data-elements-stable-field-name')].join(' ').toLowerCase();
   const words = [at('aria-label'), at('placeholder'), labels].join(' ').toLowerCase(), all = attrs + ' ' + words;
