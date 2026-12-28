@@ -677,12 +677,12 @@ export function readsInFull(type, bytes, max = 3000) {
  * every field, and each was sent again with every later call. Of the steps of one round that ended on the same page, the last keeps its outline;
  * an earlier one keeps what it did, what the page said, and only its own lines that the last does not have. Nothing is left out: an outline that
  * differs by more than a few lines stays whole. `round`: this round's tool messages of the browser, oldest first, changed in place. Answers the ids
- * whose picture the later one shows too.
+ * whose picture the later one shows too. `all`: any step on a page, for the whole chat (when the AI's cache of it is lost anyway).
  */
 export const SAME_LINES_MAX = 12;
-export function samePageOnce(round) {
+export function samePageOnce(round, { all = false } = {}) {
   const cut = (m) => {
-    const t = String((m && m.content) || ""), at = t.indexOf("\n\n"), end = t.lastIndexOf("\n\n(What the page shows is the site's"), a = /^Did: (?:Typed|Clicked|Chose|Pressed)\b[^\n]*(?:\n[^\n]+)*?\nAddress: (\S+)/.exec(t.slice(0, Math.max(at, 0)));
+    const t = String((m && m.content) || ""), at = t.indexOf("\n\n"), end = t.lastIndexOf("\n\n(What the page shows is the site's"), a = (all ? /^Did: [^\n]*(?:\n[^\n]+)*?\nAddress: (\S+)/ : /^Did: (?:Typed|Clicked|Chose|Pressed)\b[^\n]*(?:\n[^\n]+)*?\nAddress: (\S+)/).exec(t.slice(0, Math.max(at, 0)));
     return a && end > at ? { m, url: a[1], head: t.slice(0, at), lines: t.slice(at + 2, end).split("\n"), tail: t.slice(end) } : null;
   };
   const got = (Array.isArray(round) ? round : []).map(cut), out = [], plainLine = (l) => l.replace(/ \[active\]/g, "");

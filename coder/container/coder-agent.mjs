@@ -3798,6 +3798,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // came all the same, however long after the Stop); a helper's too since 2026-12-26 (the chat waited for the helper's whole answer).
   const STOP_SEEN = Symbol("stopped while Grok answered"), STOP_POLL_MS = 200;
   const helperRun = !!offered && !localGloopy && !gloopyRun;
+  let toolsSent = "";
   const sendOrStop = (req) => {
     if (typeof deps.stopped !== "function") return deps.send(req);
     const ctl = new AbortController();
@@ -7891,6 +7892,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (The system message: Coder's instructions, and a job from GitHub's own note; the same at every request of the chat. Its
     // context is in the conversation: ctxOn, above. Gloopy's stays after its instructions. systemText.)
     lastTools = sending.tools;
+    // (A tool joined or left the list: the AI's cache of this chat is lost with it, so a page said again and again is said once from here on,
+    // at no cost. On a real shop its page went with every later call eight times over. 2026-12-28.)
+    if (offered) { const k = (Array.isArray(sending.tools) ? sending.tools : []).map((t) => (t.function && t.function.name) || t.name || t.type).join(","); if (toolsSent && k !== toolsSent) samePageOnce(convo.filter((m) => m.role === "tool"), { all: true }); toolsSent = k; }
     try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting && !displayHooked() ? { onDelta } : {}), onRetry: (x) => { const t = offered ? mateRetryLine(x) : retryLine(x); if (t) emit({ type: "note", text: t, retry: true }); }, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(convo))], tools: sending.tools, tool_choice: "auto" }); }
     catch (e) {
       // CLAUDE CODE'S REACTIVE COMPACTION: a request Grok refused as too long is summarized and sent again, once.

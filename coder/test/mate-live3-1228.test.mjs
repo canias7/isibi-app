@@ -103,3 +103,11 @@ test("several steps on one page in one round: its outline and picture go to the 
   const after = sent.at(-1), tools = after.filter((x) => x.role === "tool").map((x) => x.content), pics = after.flatMap((x) => x.images || []);
   assert.equal(tools.filter((t) => t.includes("Row 39")).length, 1); assert.equal(pics.length, 1); assert.match(pics[0], /AAA2$/);
 });
+
+test("when a held-back tool joins, a page shown in earlier rounds is said once from there on; until then nothing sent is changed", async () => {
+  const rows = Array.from({ length: 40 }, (_, i) => "  - text: Row " + i).join("\n"), sent = [], look = (id) => call("browser", { action: "look" }, id);
+  const act = async () => ({ text: "Did: Looked at the page\nPage: Shop\nAddress: https://a.example/p\n\n- main:\n" + rows, shot: "", thumb: "" });
+  await turn([say("", [look("a")]), say("", [look("b")]), say("", [look("c")]), say("", [call("tool_search", { query: "select:pay" }, "t")]), say("Done.")], { act, holdBack: ["pay"], watch: (q) => sent.push(q.messages.filter((m) => m.role === "tool").map((m) => String(m.content))) });
+  const full = (l) => l.filter((t) => t.includes("Row 39")).length; assert.deepEqual(sent.slice(0, 4).map(full), [0, 1, 2, 3]);
+  const grew = sent[4]; assert.ok(grew.some((t) => /pay/.test(t)), "the tool was found"); assert.equal(full(grew), 1); assert.equal(grew.filter((t) => t.includes("the one after your last step on it")).length, 2);
+});
