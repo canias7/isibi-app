@@ -128,7 +128,7 @@ import { commandRows } from "./mate-commands.mjs";
 import { codesMode, codeFor, mailTools, theirs, sentElsewhere, blankCodes, hiddenNote, isMail, isWebmail, CODE_WAIT_MS } from "./gloopy-codes.mjs";
 import { makeBuying, orderBits, orderRows, lastButton } from "./gloopy-buying.mjs";
 import { sameShop, orderItems, itemsShown, forPerson, kindWords, photosOf, orderStep, sameAddress, aboutCard, siteOf } from "./gloopy-shop.mjs";
-import { commandNever, movedNote, movedSaid, neverPlaceOf, samePlace as onePlace, stillThere, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, CARD_NEXT, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
+import { commandNever, movedNote, movedSaid, neverPlaceOf, samePlace as onePlace, stillThere, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, CARD_NEXT, CARD_NEXT_BOOK, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber, checklistFrom, mentionedPaths } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
@@ -10281,7 +10281,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // BUYING AND BOOKING (2026-12-25; gloopy-buying.mjs): the last button is pressed only for an order written down on Coder's
           // server, whose total the page still shows; marked as being placed right before it, so it is never pressed twice.
           if (buying && !asHelper && d !== "handoff" && act.action !== "open" && act.action !== "back" && !isMoney(v) && (["buy", "book"].includes(v.kind) || (g >= 0 && (await buying.wasAsked(where.site, step))))) {
-            const o = await buying.check(where.site, v.kind);
+            const o = await buying.check(where.site, v.kind, { asked: g >= 0 });
             if (o.no) { no(o.no, o.work); continue; }
             placing = o.order; orderKind = placing.kind === "send" ? "send" : v.kind === "none" ? "" : v.kind;
             // (By what the order is, too: a booking with a price is under Book or reserve and Buy or pay, whichever the check called it.)
@@ -10773,7 +10773,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         emit({ type: "bash", id: c.id, tool: "pay", verb: "Paying", command: "" });
         const hub = deps.browser;
         if (!hub || typeof hub.describe !== "function") { no("error: there is no browser on this computer"); continue; }
-        if (perms.buy === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel("buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
+        // (A booking with nothing to pay is under Book or reserve alone: one that costs something is refused where it is written down.)
+        if (perms.buy === "deny" && !(buying && !args.number_ref && String(args.kind || "").trim().toLowerCase() === "book")) { no("not done: the owner's settings never allow this (" + permissionLabel("buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
         const PARTS = { number: "number_ref", exp: "expiry_ref", month: "month_ref", year: "year_ref", cvc: "cvc_ref", name: "name_ref", postal: "postal_ref" };
         const WHAT = { number: "card number", exp: "expiry date", month: "expiry month", year: "expiry year", cvc: "security code", name: "name on card", postal: "billing postal code" };
         const refs = {};
@@ -10926,7 +10927,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           reply("the page's card fields are still filled in, so the owner isn't asked for their card again; you never see it. Nothing is paid until the order is placed." + NEXT); continue;
         }
         if (localGloopy) {
-          const why = (t) => [t, CARD_NEXT].filter(Boolean).join(" ");
+          const why = (t) => [t, String(args.kind || "").trim().toLowerCase() === "book" ? CARD_NEXT_BOOK : CARD_NEXT].filter(Boolean).join(" ");
           const { ans, is: now_ } = await doneAsk(c, i, reply, cardRefs, { kind: "card", what: CARD_HERE(site, total), site, url: String(els.number.url || ""), why: why(tried ? "Your saved card couldn't be used: " + forPerson(tried).replace(/\.$/, "") + "." : ""), ...(saidYes ? { brief: true } : {}), order: { total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}) } },
             (left) => why("The " + left.map((x) => WHAT[x]).join(" and the ").replace(/ and the (?=.* and the )/g, ", the ") + (left.length > 1 ? " are" : " is") + " still empty on the page."));
           const empty = Object.keys(cardRefs).filter((x) => now_[x] === "no");

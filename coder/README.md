@@ -200,6 +200,7 @@ the desktop app's credential. An app from before this (0.1.97) answers that it h
   nothing more there; the app follows such a link only to a folder with Mate's own mark (`gloopy-home.js ensure`). Tests: `test/mate-moved-folders-1226.test.mjs`. Coder's chats have none of this.
 - **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`. Where it
   was signed in is kept in `gloopy-signins.json` (`desktop/gloopy-signins.js`), with Sign out in Settings, This computer.
+  What a page lets you press without it being a button (a calendar's days) has a number too: `generic … [cursor=pointer]`, 2026-12-28.
 - **A site's own tools for AI agents** (WebMCP, 2026-12-27; cloud and local, never Coder's browser or a helper; `container/gloopy-sitetools.mjs`).
   A page that registers tools (`document.modelContext`, or a form with `toolname`) has them listed in the step's answer, bounded and marked as the
   site's words; Mate calls one with the browser's action `site_tool`. The browser is asked over the DevTools domain `WebMCP`: in the cloud
@@ -5834,6 +5835,8 @@ Tests: `test/permissions-1215.test.mjs`.
 - **Asking** (Buy or pay, or Book or reserve, on Ask): the order's card comes first (Pay, Cancel), and only after Pay the person's payment card,
   when none is saved. That yes is for this total, these things and this address, and for one press of the last button (`saidYes`; in the cloud it is
   written on the order by the person's answer alone, `yesPurchase`); anything else is asked about again. Cancel ends the order.
+  A booking's yes is for its day, time and number of people too (`whenKey`), its last button isn't pressed while the page shows only another day or
+  time (said once, `otherWhen`), and one for another day or time isn't "already booked".
 - **After Done** on this computer the app looks whether the boxes have something in them (`boxFilled`, never what): an empty one is asked for again,
   and one that can't be looked at is never said to be filled in. It needs a desktop app from 2026-12-28 on; an older one can't tell.
 - **Photos and prices from the shop's own page:** each page Mate opens is read for its pictures and prices (`PHOTOS_JS`, `photoFor`, `priceOnPage` in

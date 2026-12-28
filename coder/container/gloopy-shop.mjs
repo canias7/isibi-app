@@ -115,6 +115,23 @@ export function totalTrouble(text, total) {
   return "";
 }
 
+// ── A BOOKING'S DAY, TIME AND PEOPLE, read from words (2026-12-28): the page's, or those the order was written down with. ──
+const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" "), MONTH = "(" + MONTHS.join("|") + ")[a-z]*\\.?";
+export function whenOf(text) {
+  const t = String(text || "").toLowerCase(), times = new Set(), days = new Set(), people = new Set(), day = (m, d) => { if (m > 0 && m < 13 && d > 0 && d < 32) days.add(m + "-" + d); };
+  for (const m of t.matchAll(/(?<![\d:.,/$€£-])(\d{1,2})(?:[:.](\d{2}))?\s?([ap])\.?\s?m\b/g)) if (m[1] > 0 && m[1] < 13) times.add(((m[1] % 12) + (m[3] === "p" ? 12 : 0)) * 60 + Number(m[2] || 0));
+  for (const m of t.matchAll(/(?<![\d:.,/$€£-])([01]?\d|2[0-3])[:h]([0-5]\d)(?!\d|\s?[ap]\.?\s?m\b)/g)) times.add(m[1] * 60 + Number(m[2]));
+  for (const m of t.matchAll(new RegExp("\\b" + MONTH + "\\s(\\d{1,2})(?!\\d|:)", "g"))) day(MONTHS.indexOf(m[1]) + 1, Number(m[2]));
+  for (const m of t.matchAll(new RegExp("(?<!\\d)(\\d{1,2})(?:st|nd|rd|th|\\.)?\\s(?:of\\s)?" + MONTH + "\\b", "g"))) day(MONTHS.indexOf(m[2]) + 1, Number(m[1]));
+  for (const m of t.matchAll(/\b20\d\d-(\d\d)-(\d\d)\b/g)) day(Number(m[1]), Number(m[2]));
+  for (const m of t.matchAll(/\b(\d{1,2}) (?:people|persons?|guests?|adults?|diners?)\b/g)) people.add(Number(m[1]));
+  return { times, days, people };
+}
+/** The same day, time and people, however they are worded. */
+export const whenKey = (text) => { const w = whenOf(text); return [w.times, w.days, w.people].map((s) => [...s].sort().join(",")).join("|"); };
+/** Whether two texts are about another day or time: both say one, and none is the same. */
+export const otherWhen = (a, b) => { const x = whenOf(a), y = whenOf(b), apart = (p, q) => p.size > 0 && q.size > 0 && ![...p].some((v) => q.has(v)); return apart(x.times, y.times) || apart(x.days, y.days); };
+
 // ── WHAT WAS READ (2026-12-28): a price or a rating Mate says is only one that is in what it read (`texts`: each page or answer by itself). ──
 /** The same money, where a bare "$" or "¥" may be any currency written so (never pounds). */
 const sameCurrency = (m, cur) => m.currency === cur || (!m.sure && [DOLLARS, ["JPY", "CNY"]].some((l) => l.includes(m.currency) && l.includes(cur)));

@@ -10,7 +10,7 @@
 import { bodyUpTo } from "./host-cloud.mjs";
 import { visible } from "../container/mate-core.mjs";
 import { readJson, getJson, putJson, updateJson } from "./coder-store.mjs";
-import { cleanMoney, moneyText, minorDigits, priceMoved, sameShop, siteOf, parseMoney, newOptionId, webAddress, itemLink, OPTION_ID, CURRENCIES } from "../container/gloopy-shop.mjs";
+import { cleanMoney, moneyText, minorDigits, priceMoved, sameShop, siteOf, parseMoney, newOptionId, webAddress, itemLink, whenKey, otherWhen, OPTION_ID, CURRENCIES } from "../container/gloopy-shop.mjs";
 
 const keyOf = (uid) => "coder/" + uid + "/gloopy/purchases.json", offersKey = (uid) => "coder/" + uid + "/gloopy/offers.json";
 export const RATES_KEY = "coder-rates/ecb.json", RATES_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
@@ -86,8 +86,8 @@ const nameIn = (x) => (x.items && x.items.length ? x.items.map((i) => i.name) : 
 const basket = (x) => ((x.items || []).length ? x.items.map((i) => same(i.name) + "×" + (i.quantity || 1)) : [same(x.what)]).sort().join("|");
 // (The same names, or each said a little shorter or longer than before.)
 const sameThings = (a, b) => a.length === b.length && a.every((n) => b.some((m) => n === m || (" " + n + " ").includes(" " + m + " ") || (" " + m + " ").includes(" " + n + " ")));
-/** The same purchase at the same shop: the same things and how many of each, or the same total for things of the same names. Another basket with one of them in it is another purchase. (Money sent: the same one and the same total.) */
-const alike = (a, b) => a.kind === "send" || b.kind === "send" ? a.kind === b.kind && same(a.what) === same(b.what) && !!a.total && !!b.total && a.total.amount === b.total.amount : basket(a) === basket(b) || (!!a.total && !!b.total && a.total.amount === b.total.amount && a.total.currency === b.total.currency && (!(a.items || []).length || !(b.items || []).length || sameThings(nameIn(a), nameIn(b))));
+/** The same purchase at the same shop (a booking for another day or time is another one): the same things and how many of each, or the same total for things of the same names. Another basket with one of them in it is another purchase. (Money sent: the same one and the same total.) */
+const alike = (a, b) => a.kind === "send" || b.kind === "send" ? a.kind === b.kind && same(a.what) === same(b.what) && !!a.total && !!b.total && a.total.amount === b.total.amount : a.kind === "book" && b.kind === "book" && otherWhen(a.delivery, b.delivery) ? false : basket(a) === basket(b) || (!!a.total && !!b.total && a.total.amount === b.total.amount && a.total.currency === b.total.currency && (!(a.items || []).length || !(b.items || []).length || sameThings(nameIn(a), nameIn(b))));
 const what = (x) => (x.kind === "book" ? "booking" : x.kind === "send" ? "transfer" : "order");
 const when = (at, tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at));
 const refused = (error, more = {}) => ({ error, ...more });
@@ -112,7 +112,7 @@ const lastCancelled = (s, site, now) => { const x = s.list.filter((y) => !site |
 // THE PERSON'S YES ON THE ORDER'S CARD, given before their card is asked for (2026-12-28): written down here by their answer alone
 // (coder-routes.mjs answerCard), never for Mate's asking. It is for that total and those things, in that chat, for an hour, and for one
 // press of the last button.
-const sumOf = (x) => JSON.stringify([x.kind, x.total ? [x.total.amount, x.total.currency] : 0, (x.items || []).map((i) => [same(i.name), i.quantity || 1]), x.chat]);
+const sumOf = (x) => JSON.stringify([x.kind, x.total ? [x.total.amount, x.total.currency] : 0, (x.items || []).map((i) => [same(i.name), i.quantity || 1]), x.chat, ...(x.kind === "book" ? [whenKey(x.delivery)] : [])]);
 const yesOk = (x, now) => !!x.yes && x.yes.sum === sumOf(x) && now - x.yes.at < YES_MS;
 export async function yesPurchase(bucket, uid, id, total, now = Date.now()) {
   const r = await change(bucket, uid, id, (x) => (x.status === "ready" && x.total && moneyText(x.total) === total ? { ...x, yes: { at: now, sum: sumOf(x), total } } : refused("the order changed since the card was shown")));
@@ -202,7 +202,8 @@ export const unplacePurchase = (bucket, uid, id) => change(bucket, uid, id, (x) 
 export async function donePurchase(bucket, uid, id, { paid, note = "", payWith = "", looked = false, byPerson = false, now = Date.now() }) {
   const r = await change(bucket, uid, id, (x) => {
     if (!["ready", "placing"].includes(x.status)) return x.status === (paid ? "paid" : "failed") ? x : refused("how this order went is already written down");
-    if (x.status === "placing" && !looked && !byPerson) return refused("look first: open the shop's page (its confirmation, or its order history) in your browser, then say how it went");
+    // (Paid or booked is only said of a page that was looked at, also where no last button was seen pressed.)
+    if ((x.status === "placing" || paid) && !looked && !byPerson) return refused("look first: open the shop's page (its confirmation, or its order history) in your browser, then say how it went");
     const { asked: _a, yes: _y, ...rest } = x;
     return { ...rest, status: paid ? "paid" : x.status === "ready" ? "cancelled" : "failed", placedAt: x.placedAt || now, doneAt: now, ...(line(note, 300) ? { note: line(note, 300) } : {}), ...(line(payWith, 80) ? { payWith: line(payWith, 80) } : {}) };
   });

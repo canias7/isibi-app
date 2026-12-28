@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: booking with a Mate, tried on practice pages (not live yet)
+
+- Your OK to a booking is for its day and time. If either changes after it, you are asked again; before, a deposit you had said yes to could go through for another time.
+- A Mate doesn't press the last button when the page shows another day or time than the card did.
+- "Already booked" stops only the same day and time, not another evening at the same restaurant.
+- "Buy or pay" on Never no longer blocks a free table. A deposit is still refused.
+- "Bought" or "Booked" is written down only after the Mate looked at the site.
+- A Mate on your own computer now gets the search in shops, flights and hotels, and Link or Shop Pay, when they are switched on. Before, only cloud ones did.
+- A Mate can now press the days and arrows of a common kind of calendar in the browser on your computer. Before, it could not pick a day on some booking sites.
+- When you choose a result from shops, the Mate opens that product's own page. Before, it had to look for it at the shop.
+- When the shops' search has nothing that matches, the Mate says so.
+- The box for your card says "makes the booking" when it is a booking.
+- Tried live with Grok in the desktop app: booking, paying and choosing on practice pages to the end; a real booking demo site up to the card, then Cancel. A real shoe shop was tried only as far as its checkout, not up to the order card, because the test money ran out.
+
 ## 2026-12-28: buying with a Mate: one order card, then your card (not live yet)
 
 - Tried live with Grok in the desktop app on real shops up to Cancel, and paying on practice shops: every case passed. What it found is fixed here.

@@ -908,7 +908,7 @@ export function gloopyTurn(b, { dirs: dirs0 = [], places = [], home = "", platfo
     gloopyHere: {
       coder: g.coder === true, places, home, platform, folder, dirs: dirs.slice(),
       permissions: g.permissions && typeof g.permissions === "object" ? g.permissions : null, browserRules: list(g.browserRules, 100), sites: list(g.sites, 200),
-      savedLogins: list(g.savedLogins, 200), savedCards: list(g.savedCards, 20), contacts: list(g.contacts, 20), self: g.self && typeof g.self === "object" && typeof g.self.name === "string" && g.self.name ? { name: g.self.name.slice(0, 60), job: typeof g.self.job === "string" ? g.self.job.slice(0, 2000) : "", ...selfMore(g.self) } : null, zone: typeof b.ownerZone === "string" ? b.ownerZone.slice(0, 64) : "",
+      savedLogins: list(g.savedLogins, 200), savedCards: list(g.savedCards, 20), contacts: list(g.contacts, 20), accounts: list(g.accounts, 10), finders: list(g.finders, 10), self: g.self && typeof g.self === "object" && typeof g.self.name === "string" && g.self.name ? { name: g.self.name.slice(0, 60), job: typeof g.self.job === "string" ? g.self.job.slice(0, 2000) : "", ...selfMore(g.self) } : null, zone: typeof b.ownerZone === "string" ? b.ownerZone.slice(0, 64) : "",
       // (The other Gloopys on this computer, for the first one: it makes another when asked, container/gloopy-agent.mjs new_gloopy.)
       others: g.self && typeof g.self === "object" && Array.isArray(g.self.others) ? list(g.self.others, 100).filter((x) => typeof x === "string").map((x) => x.slice(0, 60)) : null,
     },

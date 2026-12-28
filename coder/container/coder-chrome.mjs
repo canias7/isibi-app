@@ -281,7 +281,7 @@ export function shapeOutline(text, { filter = "all", depth = 0, ref_id = "" } = 
     lines = lines.slice(k, end).map((l) => (depthOf(l) >= d ? l.slice(d * 2) : l));
   }
   if (Number(depth) > 0) lines = lines.filter((l) => depthOf(l) < 0 || depthOf(l) < Number(depth));
-  if (filter === "interactive") lines = lines.filter((l) => INTERACTIVE_ROLES.includes(roleOf(l)) && l.includes("[ref=")).map((l) => l.replace(/^\s+/, ""));
+  if (filter === "interactive") lines = lines.filter((l) => (INTERACTIVE_ROLES.includes(roleOf(l)) || l.includes("] [cursor=pointer]")) && l.includes("[ref=")).map((l) => l.replace(/^\s+/, ""));
   return [...head, ...(lines.length ? lines : [filter === "interactive" ? "(no interactive elements)" : "(nothing)"])].join("\n");
 }
 /** find: the outline's lines with a ref that match the query (words, all of them, any case; or /regex/flags) → [{ ref, line }]. */
