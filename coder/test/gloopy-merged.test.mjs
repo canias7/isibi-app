@@ -51,7 +51,7 @@ test("GM1 no option of the turn (runCoder) or of the machine (createApp) hides o
   assert.match(agent, /ownerSaid: ownerSaidList = null,/);
   assert.match(agent, /const checkConvo = Array\.isArray\(ownerSaidList\) \? ownerSaidList\.filter\(/);
   assert.match(agent, /^function ownerSaid\(convo, want\) \{/m);
-  assert.match(agent, /asHelper: true, ownerSaid: said, browserRules, /);
+  assert.match(agent, /asHelper: true, emailMark, ownContacts: ownContacts\.length \? ownContacts : contacts, ownerSaid: said, browserRules, /);
   // (Gloopy's browser rules are `browserRules` in the turn; `rules` are Coder's own permission rules.)
   assert.ok(optionNames(agent, "export async function runCoder(deps, {").includes("rulesIn"), "browserRules: rulesIn");
   assert.match(agent, /browserRules: rulesIn = \[\],/);

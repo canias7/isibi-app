@@ -1198,7 +1198,7 @@ test("CD236 the line over a group of steps names each kind, as Claude Code's doe
   // (2026-11-09: a sign-in Gloopy did with a saved login is its own kind, "signed in with a saved login"; GL48.)
   // (2026-11-13: a saved card that filled itself in, and Gloopy saying how an order went, are their own kinds too; GL142.)
   assert.match(ui, /const kindOf = \(e\) => \{ const r = results\[e\.id\]; if \(e\.tool === 'sign_in' && r && r\.saved === true\) return 'sign_in_saved';/);
-  assert.match(ui, /const words = groupWords\(group\.map\(\(\[e, i\]\) => \(\{ tool: kindOf\(e\), failed: stateOf\(e, i\) === 'bad', file: stepFile\(e\), n: sentN\(e, results\[e\.id\]\) \}\)\)\);/);
+  assert.match(ui, /const words = groupWords\(group\.map\(\(\[e, i\]\) => \(\{ tool: kindOf\(e\), failed: stateOf\(e, i\) === 'bad' && !\(GLOOPY && \/\\\(stopped by the owner while it ran\\\)\$\/\.test\(String\(\(results\[e\.id\] \|\| \{\}\)\.output \|\| ''\)\)\), file: stepFile\(e\), n: sentN\(e, results\[e\.id\]\) \}\)\)\);/);
   // (2026-12-17: a send_user_file step counts its files: "Ran 2 commands, sent 2 files".)
   assert.equal(groupWords([step(""), step(""), { tool: "send_file", n: 2 }]).line, "Ran 2 commands, sent 2 files");
   assert.match(ui, /return 'pay_result'; [^\n]*return e\.tool \|\| ''; \};/, "any other step is its tool, as before");

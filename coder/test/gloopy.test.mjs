@@ -774,7 +774,7 @@ test("GL20 (2026-11-09) the cards in the chat: Deny, Always allow and Allow once
   assert.match(css, /\.cd-secret-no,\.cd-card-no\{/);
   assert.match(css, /\.cd-secret-save,\.cd-card-yes\{/);
   // The password leaves the box as it is sent; the answer goes to the Worker, then its words start Gloopy's next turn.
-  assert.match(ui, /const password = pass \? pass\.value : '';\n      if \(!password \|\| !S\.project\) return;\n      e\.currentTarget\.disabled = true;\n[^\n]*\n      if \(pass\) pass\.value = '';\n      const keep = root\.querySelector\('#cdSignSave'\);\n      cardAnswer\(id, 'signin', \{ username: user \? user\.value : '', password, save: !!\(keep && keep\.checked\) \}/);
+  assert.match(ui, /const password = pass \? pass\.value : '';\n      if \(!password \|\| !S\.project\) return;\n[^\n]*\n      if \(user && !user\.value\.trim\(\)\) \{ user\.setAttribute\('aria-invalid', 'true'\); user\.focus\(\); return; \}\n      e\.currentTarget\.disabled = true;\n[^\n]*\n      if \(pass\) pass\.value = '';\n      const keep = root\.querySelector\('#cdSignSave'\);\n      cardAnswer\(id, 'signin', \{ username: user \? user\.value : '', password, save: !!\(keep && keep\.checked\) \}/);
   assert.match(ui, /const r = await call\(cardPath\(a\), \{ method: 'POST', body: JSON\.stringify\(\{ id, \.\.\.body \}\) \}\);\n[^\n]*\n      if \(r\.status === 409 && r\.data && r\.data\.expired\) [^\n]*\n      if \(r\.status !== 200\) \{ S\.cardMsg = \{ id, text: \(r\.data && r\.data\.error\) \|\| failed \}; draw\(\); return; \}\n      S\.cardMsg = null; if \(r\.data && r\.data\.project\) S\.project = r\.data\.project;\n      if \(r\.data && Array\.isArray\(r\.data\.cards\)\) S\.cards = r\.data\.cards;\n(?:      \/\/[^\n]*\n)*      const f = r\.data && r\.data\.filled;\n      if \(f [^\n]*\n      send\(\(r\.data && r\.data\.said\) \|\| 'Answered\.', \{ card: true \}\);/);
   assert.match(ui, /S\.cardMsg && S\.cardMsg\.id === e\.id \?/, "an error shows on its own card only");
   assert.doesNotMatch(ui, /S\.(?!pwShown|cardMsg)\w+ = [^;\n]*password/, "the password is never put in the page's state"); assert.match(ui, /S\.pwShown = null; draw\(\); \} \}, 60_000\)/, "the new one, shown when asked for, goes by itself");
@@ -5552,7 +5552,7 @@ test("GL111 (2026-11-11) the docs check: a screenshot's time is given in the own
   assert.match(server, /const gloopyOpts = gloopy \? \{ system: GLOOPY_SYSTEM, zone: typeof body\.ownerZone === "string" \? body\.ownerZone\.slice\(0, 64\) : "",/);
   const agent = await readFile(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   // (Gloopy's browser rules are `browserRules` since the merge with main, 2026-11-13: `rules` are Coder's permission rules.)
-  assert.match(agent, /asHelper: true, ownerSaid: said, browserRules, permissions: permsNow\(\), granted: granted\.filter\(.*?\), memoryFiles, sites, background, monitor, model, effort, zone, github: false/);
+  assert.match(agent, /asHelper: true, emailMark, ownContacts: ownContacts\.length \? ownContacts : contacts, ownerSaid: said, browserRules, permissions: permsNow\(\), granted: granted\.filter\(.*?\), memoryFiles, sites, background, monitor, model, effort, zone, github: false/);
 });
 
 test("GL112 (2026-11-11) the docs check: Mate's Settings has a Browser section (both apps keep the browser's sign-ins in their settings; Mate had them only by typing /signins): where its browser is signed in, how and when, Sign out for each site or any other, and the saved logins to forget, through the Worker's own routes", async () => {
