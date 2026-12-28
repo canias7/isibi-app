@@ -9,6 +9,7 @@
   const svg = (d, s, w) => '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.9) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const I = {
     pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', plus: '<path d="M12 5v14M5 12h14"/>', find: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    key: '<circle cx="8" cy="15.5" r="4"/><path d="M11 12.5L20 3.5M16.5 7l3 3"/>', disk: '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>', down: '<path d="M6 9.5l6 6 6-6"/>', 
     plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', shield: '<path d="M12 3l7 3v5c0 4.4-2.9 8.3-7 10-4.1-1.7-7-5.6-7-10V6z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z"/>', local: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.500l4 4"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>',
@@ -100,6 +101,18 @@
 
     // ── THE SIDEBAR ──
     const lineOf = (g) => (g.asking || (S.project && S.project.id === g.id && X.asks && X.asks()) ? 'Needs your OK' : S.project && S.project.id === g.id && S.running ? 'Working on it…' : g.status === 'running' ? 'Working on it…' : g.last || (g.job ? g.job.split('\n')[0] : 'Say hello'));
+    /** MORE, as Coder's sidebar has it (2026-12-28): the Vault and Storage, in a small menu under it. */
+    const MORE = [['vault', 'key', 'Vault'], ['storage', 'disk', 'Storage']];
+    function moreMenu() {
+      const b = document.getElementById('glsMore'); if (shutMenu) { const was = shutMenu.id === 'more'; shutMenu(); if (was) return; } if (!b) return;
+      const m = document.createElement('div'); m.className = 'gf-rowmenu gf-moremenu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'More');
+      m.innerHTML = MORE.map(([k, i, n]) => '<button type="button" role="menuitem" data-gls-more="' + k + '">' + ic(i, 19) + '<span>' + n + '</span></button>').join('');
+      b.parentNode.append(m); b.setAttribute('aria-expanded', 'true'); b.classList.add('is-open');
+      const close = held(m, 'more', () => { const x = document.getElementById('glsMore'); if (x && !m.isConnected) x.classList.remove('is-open'); return x; }); m.firstChild.focus();
+      m.onclick = (e) => { const x = e.target.closest('[data-gls-more]'); if (!x) return; close(); ({ vault, storage })[x.dataset.glsMore](); };
+    }
+    const vault = () => { shutSide(); window.MateMore.vault({ call, vault: X.vault, here: () => !!(S.project && S.project.here), base: () => '/projects/' + encodeURIComponent(S.project ? S.project.id : MAIN) }); };
+    const storage = () => { shutSide(); window.MateMore.storage({ call, page: (id) => X.openPage(id, MAIN), cloud: () => !S.glOff, local: () => (LOCAL() && LOCAL().files && list().some(isLocal) ? LOCAL() : null), chat: (id) => { if (window.CoderPage.cur) window.CoderPage.close(); openOne(id); }, mate: (id) => { const g = list().find((x) => x.id === id); return g ? { name: nameOf(g), html: fig(24, faceOf(g)) } : null; } }); };
     const plus = (b) => (MG && !S.glOff ? MG.plus(() => form(), b) : form());
     function side(sd) {
       if (!sd || !sd.tools || !sd.tools.isConnected) return;
@@ -108,7 +121,8 @@
       if (right && !right.querySelector('#glsNew')) { right.innerHTML = '<button type="button" class="gf-rb" id="glsNew" aria-label="New Mate or group" aria-haspopup="menu" data-tip="New Mate or group">' + ic('plus', 22) + '</button>'; right.firstChild.onclick = (e) => plus(e.currentTarget); }
       if (!sd.tools.querySelector('#glsSched')) {
         sd.tools._gfHtml = null; sd.recents._gfHtml = null; sd.recents._gls = null;
-        sd.tools.innerHTML = '<div class="gls-nv"><button type="button" id="glsSched">' + ic('clock', 20) + 'Schedule</button><button type="button" id="glsPlug">' + ic('plug', 20) + 'Plugins</button><button type="button" id="glsPerm">' + ic('shield', 20) + 'Permissions</button></div>';
+        sd.tools.innerHTML = '<div class="gls-nv"><button type="button" id="glsSched">' + ic('clock', 20) + 'Schedule</button><button type="button" id="glsPlug">' + ic('plug', 20) + 'Plugins</button><button type="button" id="glsPerm">' + ic('shield', 20) + 'Permissions</button><div class="gf-more-wrap"><button type="button" class="gf-more-nav" id="glsMore" aria-haspopup="menu" aria-expanded="false">' + ic('more', 20) + 'More<span class="gf-more-chev">' + ic('down', 16) + '</span></button></div></div>';
+        sd.tools.querySelector('#glsMore').onclick = () => moreMenu();
         sd.tools.querySelector('#glsSched').onclick = () => schedule();
         sd.tools.querySelector('#glsPlug').onclick = () => X.plugins();
         sd.tools.querySelector('#glsPerm').onclick = () => permissions();
@@ -233,7 +247,7 @@
         const i = items.indexOf(document.activeElement), to = { ArrowDown: (i + 1) % items.length, ArrowUp: (i - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[e.key];
         if (to !== undefined) { e.preventDefault(); items[to].focus(); }
       };
-      const close = (back) => { shutMenu = null; (veil || m).remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', key, true); window.removeEventListener('resize', away); const b = btn(); if (b) { b.removeAttribute('aria-expanded'); if (back) b.focus(); } };
+      const close = (back) => { shutMenu = null; (veil || m).remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', key, true); window.removeEventListener('resize', away); const b = btn(); if (b) { b.setAttribute('aria-expanded', 'false'); if (back) b.focus(); } };
       close.id = id; shutMenu = close;
       document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', key, true); window.addEventListener('resize', away);
       return close;
@@ -499,7 +513,7 @@
     const PERM_CARDS = [
       ['money', 'card', 'Money and bookings', ['buy', 'transfer', 'book', 'delete', 't_finder', 't_options']],
       ['messages', 'chat', 'Messages and posts', ['send', 't_call', 'post', 't_meet']],
-      ['accounts', 'user', 'Your accounts', ['login', 't_codes', 'security', 'close', 'signup', 'account', 'share', 't_vault', 't_keys']],
+      ['accounts', 'user', 'Your accounts', ['login', 't_codes', 'security', 'close', 'signup', 'account', 'share', 't_keys']],
       ['web', 'globe', 'Web and browser', ['t_browser', 't_search', 't_upload', 't_fetch', 't_download', 't_hand']],
       ['files', 'file', 'Files', ['t_read', 't_write', 't_edit', 't_find', 't_files', 't_getfiles', 't_outside']],
       ['schedules', 'clock', 'Schedules', ['schedule', 't_watch', 'wake', 'events', 't_resched', 't_offer']],
@@ -525,7 +539,8 @@
         P.pick({ label: x.label, name: x.key, now: x.at ? x.mode : d.permissions[x.key], grey: greys(x), cls: 'gls-perm', attrs: x.at ? 'data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '' }) + '</li>';
       const group = (k, t, l) => '<section class="gfp-card" data-card="' + esc(k) + '">' + P.top(t, l.length, '<span class="mcx-sel"></span>') + '<ul class="gls-list">' + l.map(row).join('') + '</ul></section>';
       // (Every row by its subject; one no card names goes in Other, so none is lost.)
-      const byCard = () => { const all = [...(d.list || []), ...(d.tools || [])], left = new Set(all);
+      // (Not the Vault's: it saves and changes only what the person asks for or gives. One set to Ask or Never before 2026-12-28 stays so; on Never, the Vault's page says it, with the way to allow it.)
+      const byCard = () => { const all = [...(d.list || []), ...(d.tools || [])].filter((x) => x.key !== 't_vault'), left = new Set(all);
         const l = PERM_CARDS.map(([k, , t, keys]) => { const r = (keys ? keys.map((q) => all.find((x) => x.key === q)).filter(Boolean) : all.filter((x) => x.key.startsWith('t_ph') && left.has(x))); r.forEach((x) => left.delete(x)); return r.length ? group(k, t, r) + (k === 'money' ? '<section class="gfp-card" data-limits></section>' : '') : ''; });
         return l.join('') + (left.size ? group('other', 'Other', [...left]) : ''); };
       const plug = (c) => group('plugin:' + c.id, c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
@@ -663,6 +678,6 @@
     }
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { home, first, menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, dots, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
+    return { home, first, menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, dots, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
   };
 })();

@@ -108,7 +108,7 @@ export async function sendAsk(bucket, coder, who, job) {
   const files = [], had = await getJson(bucket, dir + "events.json", []);
   for (const f of job.files) {
     const bytes = await f.bytes(); if (!bytes) continue;
-    const x = await keepFile(bucket, who.id, { name: f.name, bytes, dir: "in" });
+    const x = await keepFile(bucket, who.id, { name: f.name, bytes, dir: "in", chat: ai });
     if (x.error) return { error: "“" + f.name + "”: " + x.error };
     files.push(x.id);
   }

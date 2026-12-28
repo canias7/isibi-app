@@ -98,7 +98,7 @@ export async function walletAsk(env, bucket, uid, id, orderId, { fetchFn = fetch
   const ok = await cardAllowed(bucket, uid, orderId, "", { now, fetchFn, any: true });
   if (ok.error) return ok;
   const o = ok.order, mark = id + "|" + o.total.amount + o.total.currency, token = await tokenOf(env, bucket, uid, id, { fetchFn, now }).catch(() => "");
-  if (!token) return { error: w.name + " isn't connected: the owner connects it in Mate's settings, Vault, Cards" };
+  if (!token) return { error: w.name + " isn't connected: the owner connects it in the Vault, Cards" };
   try {
     // (The one asked for already, for this very order and total: never a second one.)
     const all = (await getJson(bucket, KEY(uid), null)) || {}, had = all.asked && all.asked[o.id];

@@ -696,8 +696,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 .cd-gset-tog { background: #404040 }
 .cd-gset-tog::before { background: #262626; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25) }
 .cd-gset-tog:checked { background: #e0e0e0 }
-.cd-gset .cd-gset-pill,.cd-gset-btns button,.cd-gset-add button,.cd-vault-btns button { background: #333333; color: #eaeaea }
-.cd-gset .cd-gset-pill:hover,.cd-gset-btns button:hover,.cd-gset-add button:hover,.cd-vault-btns button:hover { background: #383838 }
+.cd-gset .cd-gset-pill,.cd-gset-btns button,.cd-gset-add button { background: #333333; color: #eaeaea }
+.cd-gset .cd-gset-pill:hover,.cd-gset-btns button:hover,.cd-gset-add button:hover { background: #383838 }
 .cd-gset button.cd-gset-go { background: #dfdfdf; color: #212121 }
 .cd-gset button.cd-gset-go:hover { background: #ededed }
 .cd-gset-l { color: #acacac }
@@ -742,37 +742,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 .cd-term-none { color: #808080 }
 .cd-web-cmd { background: #e5e5e5; border-top: 1px solid #d6d6d6 }
 .cd-web-cmd .cd-web-in { background: #e3e3e3; color: #212121; border-color: #bfbfbf }
-.cd-gset button.cd-vault-newbtn { background: #e0e0e0; color: #212121 }
-.cd-vault-menu { background: #262626; border: 1px solid #3d3d3d; box-shadow: 0 10px 30px rgba(22, 22, 22, 0.12) }
-.cd-gset .cd-vault-menu button { color: #ebebeb }
-.cd-gset .cd-vault-menu button:hover { background: #303030 }
-.cd-vault-menu svg { color: #9f9f9f }
-.cd-vault-tab { color: #bfbfbf }
-.cd-vault-tab.is-on { background: #333333; color: #eaeaea }
-.cd-vault-tab i { color: #9d9d9d }
-.cd-vault-q { border: 1px solid #343434; color: #eaeaea; background: #303030 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238a857d' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 11px 50% }
-.cd-vault-q:focus { border-color: #e1e1e1; background-color: #262626 }
-.cd-vault-item { border-top: 1px solid #343434 }
-.cd-vault-ic { background: #303030; color: #bebebe }
-.cd-vault-made { color: #a5e8e3 }
-.cd-vault-form { border: 1px solid #373737; background: #262626 }
-.cd-vault-form .cd-gset-l small { color: #9d9d9d }
-.cd-gset .cd-vault-btns .cd-vault-rm { color: #da746c; border-color: #474747 }
-.cd-vault-impt { color: #ebebeb }
-.cd-gset .cd-vault-file { background: #e0e0e0; color: #212121 }
-.cd-vault-sum { color: #bfbfbf }
-.cd-vault-review { border: 1px solid #393939; background: #262626 }
-.cd-vault-review li { border-top: 1px solid #343434 }
-.cd-vault-review li small { color: #9d9d9d }
-.cd-vault-review li em { color: #9d9d9d }
-.cd-vault-review li.is-ok em { color: #a7e9d1 }
 .cd-vault-foot { color: #9d9d9d }
-.cd-vault-nick { color: #ebebeb }
-button.cd-vault-tab:hover:not(.is-on) { background: #2e2e2e }
-.cd-vault-tag { color: #bfbfbf; background: #323232 }
-.cd-vault-tag.is-def { color: #6491d8; background: #2c2f35 }
-.cd-vault-cardt { color: #ebebeb }
-.cd-vault-cardt small { color: #9d9d9d }
 .cd-pay-opt em { color: #6491d8; background: #2c2f35 }
 .cd-filled.is-ok { color: #cdd6d0; background: #2b342f }
 .cd-filled.is-no { color: #e8b7a3; background: #332d2a }
@@ -784,8 +754,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2e2e2e }
 .cd-receipt small { color: #9f9f9f }
 .cd-receipt.is-ok { color: #cdd6d0; background: #2b342f }
 .cd-receipt.is-no { color: #e8b7a3; background: #332d2a }
-.cd-gset .cd-vault-scan .cd-vault-file { background: #333333; color: #eaeaea }
-.cd-gset .cd-vault-scan .cd-vault-file:hover { background: #383838 }
 .cd-el-from { color: #9f9f9f }
 .cd-el-sub { color: #b5b5b5 }
 .cd-el-msg { color: #ebebeb }

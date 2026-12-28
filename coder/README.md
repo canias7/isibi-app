@@ -1286,7 +1286,7 @@ bank's check, a passkey, card details) is handed over whatever the page says. Th
 pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
-Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
+Computer; its files and pages in Storage and its keys in the Vault, both under More in the sidebar; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
 
 **What always asks** (2026-12-27; `container/mate-sure.mjs`, tests `mate-sure-1227`). Some steps ask on a card of their own even where the row says Always
 allow. The card is `sure: { kind, title, lines, yes, no }` on the step's `approval` (cloud) or `permission` (this computer) event, drawn by `mateSureCard`

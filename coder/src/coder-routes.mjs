@@ -375,6 +375,7 @@ import { codesMode, blankCodes, hiddenNote, isMail } from "../container/gloopy-c
 import { withoutCodes } from "./gloopy-watches.mjs";
 import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, keptPermissions, toolPermission, modeOf, permissionOn, permissionLabel } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
+import { mateStorage } from "./mate-storage.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
 import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl, sharedHtml } from "./coder-artifacts.mjs";
 import { inviteRoute } from "./coder-artifact-invite.mjs";
@@ -2204,7 +2205,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "gloopy-media" && parts.length === 1 && request.method === "POST") {
     const uid = await gloopyJob(request, env, bucket);
     if (!uid) return json({ error: "not allowed" }, 403);
-    return json(await makeMedia(env, bucket, { uid }, await request.json().catch(() => null), { fetchFn: metered(env, uid, { fetchFn: deps.fetchFn || fetch, who: "media", ctx }) }));
+    return json(await makeMedia(env, bucket, { uid, chat: String(request.headers.get("x-coder-chat") || "").split("/")[1] }, await request.json().catch(() => null), { fetchFn: metered(env, uid, { fetchFn: deps.fetchFn || fetch, who: "media", ctx }) }));
   }
   // ── WHAT MATE WATCHES (2026-12-25; src/gloopy-watches.mjs): set by its machine with the running job's own pass, for its own chat. ──
   if (parts[0] === "gloopy-watch" && parts.length === 1 && request.method === "POST") {
@@ -3315,6 +3316,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "wallets") return gloopyWallets(g);
     if (action === "webhooks") return gloopyWebhooks(g);
     if (action === "files") return gloopyFiles(g);
+    if (action === "storage") return mateStorage(g, { json });
     if (action === "signout" && request.method === "POST") { let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; } const r = await signGloopyOut(g, b.site); return r.ok ? json({ ok: true, said: r.said, sites: await readSignins(bucket, uid), project: await getJson(bucket, keyOf(uid, id, "meta.json"), meta) }) : json({ error: r.error }, r.status || 400); }
     if (action === "signins" && request.method === "GET") return json({ ok: true, sites: await readSignins(bucket, uid), saved: loginList(await readLogins(env, bucket, uid)) });
     if (action === "computer") return gloopyComputer(g);
@@ -5718,7 +5720,7 @@ async function gloopyState(g) {
     // Where Gloopy signed in with a saved login in this turn (the audit, 2026-11-10), for signing out.
     for (const site of (Array.isArray(s.result.signedIn) ? s.result.signedIn : []).slice(0, 10)) await noteSignin(bucket, uid, site, "saved");
     // The pages Gloopy published in this turn are kept (2026-11-09).
-    if (Array.isArray(s.result.pageRequests) && s.result.pageRequests.length) { await keepPages(bucket, uid, s.result.pageRequests); await keepLive(bucket, uid, s.result.pageRequests).catch(() => {}); }
+    if (Array.isArray(s.result.pageRequests) && s.result.pageRequests.length) { await keepPages(bucket, uid, s.result.pageRequests, Date.now(), "gloopy", id); await keepLive(bucket, uid, s.result.pageRequests).catch(() => {}); }
     // Schedules Gloopy stopped in this turn come off now, and the ones it set are kept when the owner's settings allow
     // them with no card (2026-11-09).
     const change = (await readPermissions(bucket, uid)).t_resched, may = change === "allow" || (change === "ask" && String(meta.given || "").startsWith("tool:t_resched"));
@@ -6599,7 +6601,7 @@ async function gloopyJobFile(request, env, bucket, put) {
     if (!bytes) return json({ error: "That file is over " + FILE_OUT_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(String(request.headers.get("x-file-name") || "")); } catch { name = ""; }
-    const r = await keepFile(bucket, uid, { name, bytes, dir: "out" });
+    const r = await keepFile(bucket, uid, { name, bytes, dir: "out", chat: String(request.headers.get("x-coder-chat") || "").split("/")[1] });
     return r.error ? json({ error: r.error }, 400) : json({ ok: true, id: r.id, name: r.name, size: r.size });
   }
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
@@ -6808,7 +6810,7 @@ async function gloopyFiles(g) {
     if (!bytes) return json({ error: "That file is over " + FILE_IN_MAX / 1048576 + " MB." }, 413);
     let name = "";
     try { name = decodeURIComponent(String(request.headers.get("x-file-name") || "")); } catch { name = ""; }
-    const r = await keepFile(bucket, uid, { name, bytes, dir: "in" });
+    const r = await keepFile(bucket, uid, { name, bytes, dir: "in", chat: g.id });
     return r.error ? json({ error: r.error }, r.error.includes("MB") ? 413 : 400) : json({ ok: true, file: { id: r.id, name: r.name, size: r.size, dir: r.dir } });
   }
   // A PREVIEW (the audit, 2026-11-10): the signed address that shows a PDF or a picture in the chat, for 10 minutes.

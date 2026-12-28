@@ -1311,6 +1311,20 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - A web address that starts a Mate is made, listed and stopped by asking the Mate in its chat.
 
+### The Vault and Storage
+
+- Both are under More in the Mates’ sidebar. On a phone, open the menu at the top left of the list.
+
+- The Vault keeps your logins, cards and addresses, the keys you gave a Mate, and what your Mates bought. Press New to add a login, a card or an address. Import brings your logins over from another password manager’s CSV file. Mates never see a password, a card number, a security code or a key.
+
+- Storage shows how much of your Mates’ cloud computer is used, and everything stored for them, newest first: files from chats, pictures, videos, pages, and the files on the cloud computer. Open one, download it, go to its chat, or delete it.
+
+- Looking at Storage does not start the computer. While it is off, you see what it had when it was last looked at. Downloading or deleting a file that is on the computer starts it.
+
+- Files in chats are kept up to 300 MB or 100 files. After that the oldest are deleted, and Storage tells you when you are close.
+
+- A Mate on your own computer keeps its files in its folder there. They do not count in Storage.
+
 ### What Mate can make and watch
 
 - Pictures: ask for one, or send a picture and say what to change. Five shapes: square, 4:3, 3:4, 16:9 and 9:16. Videos: 1 to 15 seconds (6 unless you say), from words, a first picture or pictures to go by. They show in the chat with Download. A job makes at most 10 pictures and 3 videos, a day at most 50 and 10.
@@ -1333,7 +1347,7 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - Spending limits on the Permissions page, for one purchase and for one month, are off until you switch them on. An order over a limit isn’t placed, and money over it isn’t sent.
 
-- What it bought is in Settings, Vault, Purchases. If the connection drops while an order is being placed, Mate buys nothing more from that shop until it is known how it ended.
+- What it bought is in the Vault, under Purchases. If the connection drops while an order is being placed, Mate buys nothing more from that shop until it is known how it ended.
 
 ### The three places
 

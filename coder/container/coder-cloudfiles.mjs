@@ -3,7 +3,7 @@
 // a file is opened only as a plain file with one name, reached through no link; and files keys are kept in are left out
 // (coder-keyfiles.mjs isKeyPath, the same rule as every file that leaves the machine).
 import { constants } from "node:fs";
-import { open, opendir, realpath, lstat } from "node:fs/promises";
+import { open, opendir, realpath, lstat, unlink, statfs } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { deflateRaw } from "node:zlib";
 import { promisify } from "node:util";
@@ -113,4 +113,50 @@ export async function madeWork(dir) {
     files.push({ path: rel, add: f.lines === 1 && f.text === "" ? 0 : f.lines, del: 0, patch: lines.length ? ("@@ -0,0 +1" + (f.lines > 1 ? "," + f.lines : "") + " @@\n" + lines.map((x) => "+" + x).join("\n")).slice(0, MADE_CHARS) : "" });
   }
   return { ok: true, files, more: l.files.length - Math.min(l.files.length, MADE_FILES), hidden: l.hidden };
+}
+
+// ── MATES' STORAGE (2026-12-28; src/mate-storage.mjs) ──
+export const STORED_MAX = 3000, STORED_LOOK = 20000;
+/** The disk a folder is on: { used, total } in bytes, or null. */
+export const diskOf = (dir) => statfs(dir).then((f) => ({ used: (f.blocks - f.bfree) * f.bsize, total: f.blocks * f.bsize }), () => null);
+/**
+ * The work folder's files for the Storage page: { stored: [[path, bytes, changed]], newest first, cut, disk: { used, total } | null }. Hidden files and
+ * folders, folders of fetched parts, links and files that hold keys are left out. `disk`: the whole disk the folder is on.
+ */
+export async function storedWork(dir, { max = STORED_MAX, look = STORED_LOOK } = {}) {
+  const out = []; let cut = false, n = 0;
+  const walk = async (at, pre) => {
+    let d; try { d = await opendir(at); } catch { return; }
+    const into = [];
+    try {
+      for await (const e of d) {
+        if (++n > look) { cut = true; break; }
+        if (e.name.startsWith(".") || e.isSymbolicLink()) continue;
+        const rel = pre ? pre + "/" + e.name : e.name;
+        if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) into.push([join(at, e.name), rel]); continue; }
+        if (!e.isFile() || isKeyPath(rel) || !okRel(rel)) continue;
+        const st = await lstat(join(at, e.name)).catch(() => null);
+        if (st && st.isFile() && st.nlink === 1) out.push([rel, st.size, Math.round(st.mtimeMs)]);
+      }
+    } catch { /* the folder went away meanwhile */ }
+    for (const [p, r] of into) { if (cut) return; await walk(p, r); }
+  };
+  await walk(dir, "");
+  out.sort((a, b) => b[2] - a[2] || (a[0] < b[0] ? -1 : 1));
+  return { stored: out.slice(0, max), cut: cut || out.length > max, disk: await diskOf(dir) };
+}
+/** One file of the work folder deleted: { ok } or { ok: false, why, gone? }. Its folder is opened first and checked, and the file is deleted through that handle, so a folder swapped for a link meanwhile leads nowhere. */
+export async function removeWork(dir, rel) {
+  if (!okRel(rel)) return { ok: false, why: ODD_WHY };
+  if (isKeyPath(rel) || rel.split("/").some((x) => x.startsWith("."))) return { ok: false, why: "This file can’t be deleted here." };
+  let fh = null;
+  try {
+    const top = await realpath(dir), parts = rel.split("/"), name = parts.pop(), full = join(top, ...parts);
+    fh = await open(full, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY);
+    const at = "/proc/self/fd/" + fh.fd;
+    if ((await realpath(at)) !== full || !(await lstat(at + "/" + name)).isFile()) return { ok: false, why: "This file can’t be deleted here." };
+    await unlink(at + "/" + name);
+    return { ok: true };
+  } catch (e) { return e && e.code === "ENOENT" ? { ok: false, gone: true, why: GONE_WHY } : { ok: false, why: "This file can’t be deleted here." }; }
+  finally { if (fh) await fh.close().catch(() => {}); }
 }

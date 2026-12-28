@@ -50,10 +50,10 @@ const b64Of = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 32768) s
 const picOk = (u) => { const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(String(u || "")); return !!m && dataKind(m[2]) === m[1]; };
 
 /** `where`: { uid, local } (local: the bytes go back instead of being kept). Answers { ok, … } or { ok: false, why }. */
-export async function makeMedia(env, bucket, { uid, local = false }, body, { fetchFn = fetch, now = Date.now() } = {}) {
+export async function makeMedia(env, bucket, { uid, local = false, chat = "" }, body, { fetchFn = fetch, now = Date.now() } = {}) {
   if (!env.XAI_API_KEY) return no("failed");
   const b = body && typeof body === "object" ? body : {};
-  if (b.do === "video-look") return lookAtVideo(env, bucket, { uid, local }, String(b.id || ""), { fetchFn, now });
+  if (b.do === "video-look") return lookAtVideo(env, bucket, { uid, local, chat }, String(b.id || ""), { fetchFn, now });
   const video = b.do === "video", prompt = String(b.prompt || "").trim();
   const pics = Array.isArray(b.pictures) ? b.pictures : [], all = [...pics, ...(b.first ? [b.first] : []), ...(b.last ? [b.last] : [])];
   if (!prompt || prompt.length > PROMPT_MAX || (b.shape && !SHAPES.includes(b.shape)) || pics.length > (video ? PICS_FOR_VIDEO : PICS_FOR_IMAGE) || !all.every(picOk) || all.reduce((n, x) => n + x.length * 0.75, 0) > PICS_IN_TOTAL + 1024) return no("bad");
@@ -69,7 +69,7 @@ export async function makeMedia(env, bucket, { uid, local = false }, body, { fet
     if (d.respect_moderation === false || !d.b64_json) return no(d.respect_moderation === false ? "rules" : "failed");
     const bytes = bytesOf(d.b64_json), type = pictureKind(bytes);
     if (!type) return no("failed");
-    return handed(bucket, { uid, local }, { name: name + (type === "image/jpeg" ? ".jpg" : type === "image/webp" ? ".webp" : ".png"), bytes, cost }, now);
+    return handed(bucket, { uid, local, chat }, { name: name + (type === "image/jpeg" ? ".jpg" : type === "image/webp" ? ".webp" : ".png"), bytes, cost }, now);
   }
   const m = videoModel({ last: b.last, pictures: pics });
   const r = await call(env, fetchFn, "/videos/generations", { model: m.model, prompt, duration: b.seconds, resolution: b.size, ...(b.first ? { image: url(b.first) } : { aspect_ratio: b.shape || "16:9" }), ...(b.last ? { last_frame: url(b.last) } : {}), ...(pics.length ? { reference_images: pics.map(url) } : {}) }, CALL_MS);
@@ -79,9 +79,9 @@ export async function makeMedia(env, bucket, { uid, local = false }, body, { fet
   await updateJson(bucket, madeKey(uid), (d) => { const x = fresh(d, now); x.waiting[id] = { rid, at: now, name, dollars: Math.round(m.price * b.seconds * 1000) / 1000 }; return x; });
   return { ok: true, waiting: true, id };
 }
-async function handed(bucket, { uid, local }, { name, bytes, cost, max }, now) {
+async function handed(bucket, { uid, local, chat }, { name, bytes, cost, max }, now) {
   if (local) return { ok: true, name, bytes: bytes.length, cost, data: b64Of(bytes) };
-  const f = await keepFile(bucket, uid, { name, bytes, dir: "out", ...(max ? { max } : { max: 30 * 1024 * 1024 }) }, now);
+  const f = await keepFile(bucket, uid, { name, bytes, dir: "out", chat, ...(max ? { max } : { max: 30 * 1024 * 1024 }) }, now);
   return f.error ? no("keep") : { ok: true, id: f.id, name: f.name, bytes: f.size, cost };
 }
 /** A video being made: { waiting }, or its file. Only one that this person's own request started. */

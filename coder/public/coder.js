@@ -135,14 +135,14 @@
     // (Setting `cur` tells the sidebar, whichever way a page opens or closes: its row is then the selected one, and no chat is. 2026-12-26.)
     let cur0 = null, told = false;
     const P = { get cur() { return cur0; }, set cur(v) { cur0 = v; if (told || typeof window === 'undefined') return; told = true; Promise.resolve().then(() => { told = false; window.dispatchEvent(new CustomEvent('gf:page')); }); } };
-    const ROWS = { pages: ['cdSidePages'], memory: ['cdSideMemory'], schedule: ['cdSideSchedule', 'glsSched'], permissions: ['cdSideMore', 'glsPerm'], 'mate-permissions': ['cdSideMore', 'glsPerm'] };
+    const ROWS = { pages: ['cdSidePages'], memory: ['cdSideMemory'], schedule: ['cdSideSchedule', 'glsSched'], permissions: ['cdSideMore', 'glsPerm'], 'mate-permissions': ['cdSideMore', 'glsPerm'], vault: ['glsMore'], storage: ['glsMore'] };
     ['plugins', 'skills', 'commands', 'helpers', 'hooks', 'pconnectors'].forEach((k) => { ROWS[k] = ['cdSidePlugins', 'glsPlug']; });
     /** The sidebar's rows of the page that is open, or null: a chat shows (or a page with no row there). */
     P.row = () => (cur0 && !cur0.set && ROWS[cur0.hash]) || null;
-    P.mark = () => { const on = P.row() || []; document.querySelectorAll('.gls-nv > button, .gf-nav').forEach((b) => { if (on.includes(b.id)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); };
+    P.mark = () => { const on = P.row() || []; document.querySelectorAll('.gls-nv > button, .gls-nv .gf-more-nav, .gf-nav').forEach((b) => { if (on.includes(b.id)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); };
     // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
-    const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
+    const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions', vault: '/vault', storage: '/storage' };
     ['', '/people', '/person', '/usage', '/shared', '/billing', '/new', '/you', '-invite'].forEach((k) => { PATHS['team' + k.replace('/', '-')] = '/team' + k; }); // (a team's pages: team-pages.js, 2026-12-25)
     PATHS.messages = '/messages'; // (the team's Messages: messages.js, 2026-12-25)
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
@@ -1271,7 +1271,7 @@
   /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id, at) => openPage(id, false, at), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV, badge: (...a) => cxBadge(...a),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -4022,7 +4022,6 @@
   const GSET_PAGES = [
     ['perms', 'Permissions', GSET_ICON('<path d="M12 3l7 3v5c0 4.4-2.9 8.3-7 10-4.1-1.7-7-5.6-7-10V6z"/>')],
     ['sites', 'Sites', GSET_ICON('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>')],
-    ['vault', 'Vault', GSET_ICON('<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><circle cx="12" cy="12" r="3.2"/><path d="M12 8.8V7M12 17v-1.8M8.8 12H7M17 12h-1.8"/>')],
     ['computer', 'Computer', GSET_ICON('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>')],
   ];
   // Your rules, kind by kind (Grok Bot's Always Ask, then Allow without Asking): what each does, and an example.
@@ -4036,7 +4035,7 @@
     // (With no Mate made yet the account's own settings are still there: asked for as the first one's. 2026-12-26.)
     if (!S.project && !H && !into && !(typeof GLS === 'function' && GLS())) return;
     const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
-    const [pr, rr, sr, or, gr, cr, kr, yr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts'), here ? { status: 0 } : call(base + '/secret')]);
+    const [pr, rr, sr, or, gr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins')]);
     // (THIS COMPUTER, 2026-12-24: the folders of the Gloopys here, and going on with the window closed. With one of them open, the pages about the cloud's
     // computer, its files and its memory are not shown; with the account's settings away, that page is there by itself.)
     const acct = pr.status === 200 && rr.status === 200 && sr.status === 200 && or.status === 200;
@@ -4051,21 +4050,9 @@
       ...(({ data: r = {} }, { data: s = {} }, { data: o = {} }) => ({ rules: r.rules || [], ruleModes: r.modes || [], ruleWords: r.words || {}, ruleMax: r.max || 20, sites: s.sites || [], siteModes: s.modes || [], siteWords: s.words || {}, siteMax: s.max || 50, options: o.options || { monitor: true } }))(...(acct ? [rr, sr, or] : [{}, {}, {}])),
       // Where its browser is signed in, and your saved logins (the /signins card's), when they could be had.
       signins: gr.status === 200 && gr.data ? { sites: gr.data.sites || [], saved: gr.data.saved || [] } : null,
-      // The Vault's cards and contact info (2026-11-13): never a card's number or security code, only whether one is kept.
-      cards: cr.status === 200 && cr.data ? cr.data.cards || [] : null,
-      contacts: kr.status === 200 && kr.data ? kr.data.contacts || [] : null,
-      // The keys given to it on its cards (its site and name, never the value), to remove one. Null: none to show here.
-      keys: yr.status === 200 && yr.data && Array.isArray(yr.data.secrets) ? yr.data.secrets : null,
       edit: '', editText: '', editMode: '', ruleText: '', ruleMode: 'ask', siteHost: '', siteMode: 'ask', outHost: '', note: '', busy: false,
       // The open page (the one you had open last, else Permissions) and the add form open on it (a rule's kind, or a site).
       page: GSET_PAGES.some(([k]) => k === S.gsetPage) ? S.gsetPage : 'perms', ruleOpen: '', siteOpen: false,
-      // The Vault (2026-11-12): its search, what is open (`new`, `import`, or a login's id to change), the New item menu,
-      // the form's words (never its password: that is read from the box when saved), a removal to confirm, and an
-      // export read on this device (its rows, passwords and all, only until they are imported or cancelled).
-      vault: { q: '', open: '', menu: false, site: '', user: '', nick: '', hint: '', sure: '', imp: null,
-        // Its tabs (2026-11-13: Grok Bot's Vault holds logins, cards and contact info), and the card and contact forms' words
-        // (never a card's number, expiry or security code: those are read from their boxes when saved).
-        tab: 'logins', card: { nick: '', hint: '', name: '', postal: '', def: false, forget: false }, ct: {} },
     };
     if (!PAGES.some(([k]) => k === st.page) || (H && S.gsetPage === 'here')) st.page = PAGES.some(([k]) => k === S.gsetPage) ? S.gsetPage : PAGES[0][0];
     if (into) st.page = 'rules';
@@ -4077,117 +4064,8 @@
     if (!into) document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap && !into) close(); };
     const opts = (modes, words, cur) => modes.map((m) => '<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' + esc(words[m] || m) + '</option>').join('');
-    // THE VAULT (owner, 2026-11-12: "do all 5 make sure you do similar frontend compare to grok bot"; Grok Bot's Settings
-    // → Vault): New item (a login, or logins brought over from a password manager's export), Search Vault, the logins
-    // with their username and hint (never a password), each to change or remove; and Grok Bot's note under it. Cards
-    // join it (its Payments) with the payment tool.
-    const vaultForm = (l) => '<form class="cd-vault-form" data-gs="vault-save"' + (l ? ' data-id="' + esc(l.id) + '"' : '') + '>' +
-      '<label class="cd-gset-l" for="gsVaultSite">Website</label><input id="gsVaultSite" class="cd-gset-in" type="text" inputmode="url" placeholder="github.com" value="' + esc(st.vault.site) + '"' + PM_OFF + '>' +
-      '<label class="cd-gset-l" for="gsVaultUser">Username or email</label><input id="gsVaultUser" class="cd-gset-in" type="text" name="gf-private-vault-user" value="' + esc(st.vault.user) + '"' + PM_OFF + '>' +
-      '<label class="cd-gset-l" for="gsVaultPass">Password' + (l ? ' <small>(leave it empty to keep the saved one)</small>' : '') + '</label>' + secretField('gsVaultPass') +
-      '<label class="cd-gset-l" for="gsVaultNick">Nickname <small>(optional)</small></label><input id="gsVaultNick" class="cd-gset-in" type="text" maxlength="60" placeholder="A short name, like “Work GitHub”" value="' + esc(st.vault.nick) + '" autocomplete="off">' +
-      '<label class="cd-gset-l" for="gsVaultHint">Hints <small>(optional)</small></label><input id="gsVaultHint" class="cd-gset-in" type="text" maxlength="200" placeholder="When Mate should use it, like “Use for work”" value="' + esc(st.vault.hint) + '" autocomplete="off">' +
-      '<div class="cd-gset-addrow cd-vault-btns">' + (l ? '<button type="button" class="cd-vault-rm" data-vault-remove="' + esc(l.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.vault.sure === l.id ? 'Remove for good?' : 'Remove') + '</button>' : '') +
-      '<span class="cd-vault-sp"></span><button type="button" data-vault="cancel">Cancel</button><button type="submit" class="cd-gset-go"' + (st.busy ? ' disabled' : '') + '>Save login</button></div></form>';
-    const vaultImport = () => {
-      const imp = st.vault.imp;
-      const intro = '<div class="cd-vault-form cd-vault-imp"><b class="cd-vault-impt">Import from CSV</b><p class="cd-gset-hint">Export your passwords as a CSV file from 1Password, Chrome or Edge, Safari or Apple Passwords, Firefox, Bitwarden or LastPass, then choose it here. It’s read on this device; the file itself is never uploaded. At most 5 MB.</p>';
-      if (!imp) return intro + '<label class="cd-gset-go cd-vault-file"><input type="file" id="gsVaultFile" accept=".csv,text/csv"> Choose CSV file</label><div class="cd-gset-addrow cd-vault-btns"><span class="cd-vault-sp"></span><button type="button" data-vault="cancel">Cancel</button></div></div>';
-      const ready = imp.rows.filter((r) => r.status === 'Ready'), have = imp.rows.filter((r) => r.status === 'Already in your Vault').length, bad = imp.rows.length - ready.length - have;
-      return intro + '<p class="cd-vault-sum"><b>' + esc(imp.name) + '</b>: ' + ready.length + ' ready' + (have ? ' · ' + have + ' already in your Vault (skipped)' : '') + (bad ? ' · ' + bad + ' can’t be imported' : '') + '</p>' +
-        '<ul class="cd-vault-review">' + imp.rows.slice(0, 300).map((r) => '<li class="' + (r.status === 'Ready' ? 'is-ok' : 'is-skip') + '"><span><b>' + esc(r.site) + '</b>' + (r.username ? '<small>' + esc(r.username) + '</small>' : '') + '</span><em>' + esc(r.status) + '</em></li>').join('') + (imp.rows.length > 300 ? '<li class="is-skip"><span>And ' + (imp.rows.length - 300) + ' more rows</span></li>' : '') + '</ul>' +
-        '<div class="cd-gset-addrow cd-vault-btns"><span class="cd-vault-sp"></span><button type="button" data-vault="cancel">Cancel</button><button type="button" class="cd-gset-go" data-vault="do-import"' + (st.busy || !ready.length ? ' disabled' : '') + '>Import ' + ready.length + (ready.length === 1 ? ' login' : ' logins') + '</button></div></div>';
-    };
-    // CARDS AND CONTACT INFO IN THE VAULT (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's Vault: "Pick
-    // Login, Card, or Contact info", "cards show only their last four digits", "Under Hints, tell your Bots when to use an
-    // entry", "Default payment method, which Grok Bot pays with first"). A card's number, expiry and security code are read
-    // from their boxes when it is saved, never kept in this page's state; a saved card's number is never shown again.
-    const cardIn = (id, label, attrs) => '<label class="cd-gset-l" for="' + id + '">' + label + '</label><input id="' + id + '" class="cd-gset-in" ' + attrs + PM_OFF + ' spellcheck="false">';
-    const cardForm = (c) => {
-      const k = st.vault.card;
-      return '<form class="cd-vault-form" data-gs="card-save"' + (c ? ' data-id="' + esc(c.id) + '"' : '') + '>' +
-        (c ? '<p class="cd-vault-cardt">' + ICON.cardsm + '<b>' + esc(c.brand) + ' ending ' + esc(c.last4) + '</b><small>To change its number, remove it and add it again.</small></p>'
-          // FROM A PHOTO (Grok Bot's "Scan with camera or Upload a photo to fill it from the card, or type it in").
-          : '<div class="cd-vault-scan"><label class="cd-gset-pill cd-vault-file"><input type="file" id="gsCardCam" accept="image/*" capture="environment"> Scan with camera</label><label class="cd-gset-pill cd-vault-file"><input type="file" id="gsCardPhoto" accept="image/*"> Upload a photo</label></div>' +
-            (st.vault.scanning ? '<p class="cd-gset-hint">Reading the card…</p>' : '<p class="cd-gset-hint">The photo is read once to fill this form, and isn’t kept. Mate never sees it. Check what it filled in.</p>') +
-            cardIn('gsCardNumber', 'Card number', 'type="text" inputmode="numeric" autocomplete="off" placeholder="1234 1234 1234 1234" maxlength="23"')) +
-        '<div class="cd-pay-two"><div>' + cardIn('gsCardExp', 'Expiry date', 'type="text" inputmode="numeric" autocomplete="off" placeholder="MM / YY" maxlength="7"' + (c ? ' value="' + esc(String(c.month).padStart(2, '0') + ' / ' + String(c.year).slice(-2)) + '"' : '')) + '</div>' +
-        '<div>' + cardIn('gsCardCvc', 'Security code' + (c ? ' <small>(' + (c.code ? 'empty keeps the saved one' : 'none saved yet') + ')</small>' : ''), 'type="password" inputmode="numeric" autocomplete="off" placeholder="CVC" maxlength="4"') + '</div></div>' +
-        '<label class="cd-gset-l" for="gsCardName">Name on card <small>(optional)</small></label><input id="gsCardName" class="cd-gset-in" type="text" maxlength="100" value="' + esc(k.name) + '" autocomplete="off">' +
-        '<label class="cd-gset-l" for="gsCardPostal">Billing postal code <small>(' + (c ? 'empty keeps the saved one' : 'optional') + ')</small></label><input id="gsCardPostal" class="cd-gset-in" type="text" maxlength="12" value="' + esc(k.postal) + '" autocomplete="off">' +
-        '<label class="cd-gset-l" for="gsCardNick">Nickname <small>(optional)</small></label><input id="gsCardNick" class="cd-gset-in" type="text" maxlength="60" placeholder="A short name, like “Work card”" value="' + esc(k.nick) + '" autocomplete="off">' +
-        '<label class="cd-gset-l" for="gsCardHint">Hints <small>(optional)</small></label><input id="gsCardHint" class="cd-gset-in" type="text" maxlength="200" placeholder="When Mate should use it, like “Use for work purchases”" value="' + esc(k.hint) + '" autocomplete="off">' +
-        '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="gsCardDefault"' + (k.def ? ' checked' : '') + '> Default payment method: Mate pays with this card first</label>' +
-        (c && c.code ? '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="gsCardForget"' + (k.forget ? ' checked' : '') + '> Forget its security code, so the card form asks for it each time</label>' : '') +
-        '<div class="cd-gset-addrow cd-vault-btns">' + (c ? '<button type="button" class="cd-vault-rm" data-card-remove="' + esc(c.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.vault.sure === c.id ? 'Remove for good?' : 'Remove') + '</button>' : '') +
-        '<span class="cd-vault-sp"></span><button type="button" data-vault="cancel">Cancel</button><button type="submit" class="cd-gset-go"' + (st.busy ? ' disabled' : '') + '>Save card</button></div></form>';
-    };
-    const CT_PARTS = [['name', 'Full name', 'autocomplete="off"'], ['line1', 'Street address', 'autocomplete="off"'], ['line2', 'Flat, suite or floor <small>(optional)</small>', 'autocomplete="off"'], ['city', 'City', 'autocomplete="off"'], ['region', 'State or region', 'autocomplete="off"'], ['postal', 'Postal code', 'autocomplete="off"'], ['country', 'Country', 'autocomplete="off"'], ['phone', 'Phone', 'type="tel" autocomplete="off"'], ['email', 'Email', 'type="email" autocomplete="off"']];
-    const contactForm = (x) => '<form class="cd-vault-form" data-gs="contact-save"' + (x ? ' data-id="' + esc(x.id) + '"' : '') + '>' +
-      CT_PARTS.map(([k, label, attrs]) => '<label class="cd-gset-l" for="gsCt_' + k + '">' + label + '</label><input id="gsCt_' + k + '" class="cd-gset-in" ' + (/type=/.test(attrs) ? '' : 'type="text" ') + attrs + ' maxlength="200" value="' + esc(st.vault.ct[k] || '') + '">').join('') +
-      '<label class="cd-gset-l" for="gsCt_nickname">Nickname <small>(optional)</small></label><input id="gsCt_nickname" class="cd-gset-in" type="text" maxlength="60" placeholder="A short name, like “Home” or “Work”" value="' + esc(st.vault.ct.nickname || '') + '" autocomplete="off">' +
-      '<label class="cd-gset-l" for="gsCt_hint">Hints <small>(optional)</small></label><input id="gsCt_hint" class="cd-gset-in" type="text" maxlength="200" placeholder="When Mate should use it, like “Ship gifts here”" value="' + esc(st.vault.ct.hint || '') + '" autocomplete="off">' +
-      '<div class="cd-gset-addrow cd-vault-btns">' + (x ? '<button type="button" class="cd-vault-rm" data-contact-remove="' + esc(x.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.vault.sure === x.id ? 'Remove for good?' : 'Remove') + '</button>' : '') +
-      '<span class="cd-vault-sp"></span><button type="button" data-vault="cancel">Cancel</button><button type="submit" class="cd-gset-go"' + (st.busy ? ' disabled' : '') + '>Save contact info</button></div></form>';
-    const placeOf = (x) => [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(' '), x.country].filter(Boolean).join(', ');
-    const vaultHTML = () => {
-      const v = st.vault, all = st.signins ? st.signins.saved : null, cards = st.cards || [], contacts = st.contacts || [];
-      const head = '<div class="cd-vault-head"><h2 class="cd-gset-pt">Vault</h2><span class="cd-vault-new"><button type="button" class="cd-vault-newbtn" data-vault="menu" aria-haspopup="menu" aria-expanded="' + (v.menu ? 'true' : 'false') + '"' + (st.busy || !all ? ' disabled' : '') + '>New item ' + ICON.chev + '</button>' +
-        (v.menu ? '<span class="cd-vault-menu" role="menu"><button type="button" role="menuitem" data-vault="new">' + ICON.key + 'Login</button><button type="button" role="menuitem" data-vault="new-card">' + ICON.cardsm + 'Card</button><button type="button" role="menuitem" data-vault="new-contact">' + ICON.person + 'Contact info</button><button type="button" role="menuitem" data-vault="import">' + ICON.doc + 'Import from CSV…</button></span>' : '') + '</span></div>';
-      if (!all) return '<section class="cd-vault">' + head + '<p class="cd-gset-none">Your Vault couldn’t be loaded. Close this and try again.</p></section>';
-      const q = v.q.trim().toLowerCase();
-      const hit = (xs) => !q || xs.some((x) => String(x || '').toLowerCase().includes(q));
-      const bar = '<div class="cd-vault-bar"><span class="cd-vault-tabs" role="tablist">' + [['logins', 'Logins', all.length], ['cards', 'Cards', cards.length], ['contacts', 'Contact info', contacts.length], ...(st.keys ? [['keys', 'Keys', st.keys.length]] : []), ...(window.MateShop ? [['purchases', 'Purchases', '']] : [])].map(([k, label, n]) => '<button type="button" role="tab" class="cd-vault-tab' + (v.tab === k ? ' is-on' : '') + '" data-vault-tab="' + k + '" aria-selected="' + (v.tab === k ? 'true' : 'false') + '">' + label + (n === '' ? '' : ' <i>' + n + '</i>') + '</button>').join('') + '</span><input id="gsVaultQ" class="cd-vault-q" type="search" placeholder="Search Vault" value="' + esc(v.q) + '" aria-label="Search Vault" autocomplete="off"></div>';
-      const list = (rows, more) => '<div class="cd-gset-card cd-vault-card"><ul class="cd-gset-list cd-vault-list">' + rows.slice(0, 200).join('') + '</ul></div>' + (more || '');
-      if (v.tab === 'purchases') return '<section class="cd-vault">' + head + bar + '<div class="msp-purchases"></div></section>';
-      if (v.tab === 'cards') {
-        if (st.cards === null) return '<section class="cd-vault">' + head + bar + '<p class="cd-gset-none">Your cards couldn’t be loaded. Close this and try again.</p></section>';
-        const shown = cards.filter((c) => hit([c.brand, c.last4, c.nickname, c.hint, c.name])).slice().reverse();
-        const row = (c) => v.open === c.id ? '<li class="cd-vault-item is-open">' + cardForm(c) + '</li>'
-          : '<li class="cd-vault-item"><span class="cd-vault-ic">' + ICON.cardsm + '</span><span class="cd-gset-text">' + (c.nickname ? '<b class="cd-vault-nick">' + esc(c.nickname) + '</b><small>' + esc(c.brand) + ' ending ' + esc(c.last4) + ' · ' : '<b>' + esc(c.brand) + ' ending ' + esc(c.last4) + '</b><small>') + 'Expires ' + esc(String(c.month).padStart(2, '0') + '/' + String(c.year).slice(-2)) + (c.name ? ' · ' + esc(c.name) : '') + '</small>' +
-            '<small class="cd-vault-tags">' + (c.default ? '<span class="cd-vault-tag is-def">Default</span>' : '') + '<span class="cd-vault-tag">' + (c.code ? 'Fills in without asking' : 'Asks for its security code') + '</span></small>' + (c.hint ? '<small class="cd-vault-hint">' + esc(c.hint) + '</small>' : '') + '</span>' +
-            '<span class="cd-gset-btns"><button type="button" data-card-edit="' + esc(c.id) + '"' + (st.busy ? ' disabled' : '') + '>Edit</button><button type="button" data-card-remove="' + esc(c.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (v.sure === c.id ? 'Remove for good?' : 'Remove') + '</button></span></li>';
-        return '<section class="cd-vault">' + head + bar + (v.open === 'new-card' ? cardForm(null) : '') +
-          (!cards.length ? '<p class="cd-gset-none cd-vault-empty">No cards yet. Add one with New item, or keep “Save to your Vault” ticked on a card form.</p>'
-            : !shown.length ? '<p class="cd-gset-none cd-vault-empty">No card matches “' + esc(v.q.trim()) + '”.</p>' : list(shown.map(row))) +
-          '<p class="cd-vault-foot">Mate never sees a saved card’s number or security code. It sees each card’s name, last 4 digits and hints, so it can pick the right one, and its computer fills the card in. A saved card fills in at checkout without asking you; with Buy or pay on Ask (in Permissions), you still see each order and choose Pay or Cancel.</p><div class="msp-accounts"></div></section>';
-      }
-      if (v.tab === 'keys' && st.keys) {
-        const shown = st.keys.filter((k) => hit([k.name, ...(k.hosts || [])]));
-        const row = (k) => '<li class="cd-vault-item"><span class="cd-vault-ic">' + ICON.key + '</span><span class="cd-gset-text"><b class="cd-vault-nick">' + esc(k.name || k.host) + '</b><small>' + esc((k.hosts || [k.host]).join(', ')) + '</small></span>' +
-          '<span class="cd-gset-btns"><button type="button" data-key-remove="' + esc(k.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (v.sure === k.id ? 'Remove for good?' : 'Remove') + '</button></span></li>';
-        return '<section class="cd-vault">' + head + bar +
-          (!st.keys.length ? '<p class="cd-gset-none cd-vault-empty">No keys yet. When a job needs one, Mate asks for it on a card.</p>'
-            : !shown.length ? '<p class="cd-gset-none cd-vault-empty">No key matches “' + esc(v.q.trim()) + '”.</p>' : list(shown.map(row))) +
-          '<p class="cd-vault-foot">Mate never sees a key. It’s added to what it sends to that site, and to no other.</p></section>';
-      }
-      if (v.tab === 'contacts') {
-        if (st.contacts === null) return '<section class="cd-vault">' + head + bar + '<p class="cd-gset-none">Your contact info couldn’t be loaded. Close this and try again.</p></section>';
-        const shown = contacts.filter((x) => hit([x.name, placeOf(x), x.phone, x.email, x.nickname, x.hint])).slice().reverse();
-        const row = (x) => v.open === x.id ? '<li class="cd-vault-item is-open">' + contactForm(x) + '</li>'
-          : '<li class="cd-vault-item"><span class="cd-vault-ic">' + ICON.person + '</span><span class="cd-gset-text">' + (x.nickname ? '<b class="cd-vault-nick">' + esc(x.nickname) + '</b><small>' + esc(x.name || '') + '</small>' : '<b>' + esc(x.name || x.email || x.phone || 'Contact info') + '</b>') +
-            (placeOf(x) ? '<small>' + esc(placeOf(x)) + '</small>' : '') + ((x.phone || x.email) ? '<small>' + esc([x.phone, x.email].filter(Boolean).join(' · ')) + '</small>' : '') + (x.hint ? '<small class="cd-vault-hint">' + esc(x.hint) + '</small>' : '') + '</span>' +
-            '<span class="cd-gset-btns"><button type="button" data-contact-edit="' + esc(x.id) + '"' + (st.busy ? ' disabled' : '') + '>Edit</button><button type="button" data-contact-remove="' + esc(x.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (v.sure === x.id ? 'Remove for good?' : 'Remove') + '</button></span></li>';
-        return '<section class="cd-vault">' + head + bar + (v.open === 'new-contact' ? contactForm(null) : '') +
-          (!contacts.length ? '<p class="cd-gset-none cd-vault-empty">No contact info yet. Add your name and address with New item, or give them to Mate in a chat.</p>'
-            : !shown.length ? '<p class="cd-gset-none cd-vault-empty">No contact info matches “' + esc(v.q.trim()) + '”.</p>' : list(shown.map(row))) +
-          '<p class="cd-vault-foot">Mate can see your contact info, to fill in shipping and billing details for you. When you give it a name, address, phone number or email in a chat, it saves them here and tells you.</p></section>';
-      }
-      const shown = all.filter((l) => hit([l.site, l.username, l.nickname, l.hint])).slice().reverse();
-      const row = (l) => v.open === l.id ? '<li class="cd-vault-item is-open">' + vaultForm(l) + '</li>'
-        : '<li class="cd-vault-item"><span class="cd-vault-ic">' + ICON.key + '</span><span class="cd-gset-text">' + (l.nickname ? '<b class="cd-vault-nick">' + esc(l.nickname) + '</b><small><span class="cd-gset-host">' + esc(l.site) + '</span> · ' : '<b class="cd-gset-host">' + esc(l.site) + '</b><small>') + esc(l.username || 'No username') + (l.made ? ' · <span class="cd-vault-made">Password made by Mate</span>' : '') + '</small>' + (l.hint ? '<small class="cd-vault-hint">' + esc(l.hint) + '</small>' : '') + '</span>' +
-          '<span class="cd-gset-btns"><button type="button" data-vault-edit="' + esc(l.id) + '"' + (st.busy ? ' disabled' : '') + '>Edit</button><button type="button" data-vault-remove="' + esc(l.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (v.sure === l.id ? 'Remove for good?' : 'Remove') + '</button></span></li>';
-      return '<section class="cd-vault">' + head + bar +
-        (v.open === 'new' ? vaultForm(null) : v.open === 'import' ? vaultImport() : '') +
-        (!all.length ? '<p class="cd-gset-none cd-vault-empty">Nothing saved yet. Add a login with New item, or tick “Save to your Vault” on a sign-in card.</p>'
-          : !shown.length ? '<p class="cd-gset-none cd-vault-empty">No login matches “' + esc(v.q.trim()) + '”.</p>'
-          : list(shown.map(row), shown.length > 200 ? '<p class="cd-gset-hint">' + (shown.length - 200) + ' more: search to find one.</p>' : '')) +
-        '<p class="cd-vault-foot">Mate never sees a saved password. It sees each login’s website, username and hints, so it can pick the right one, and its computer types the password in for it.</p></section>';
-    };
     const paint = () => {
       const same = st.drawn === st.page, was = (q, k) => (box.querySelector(q) || {})[k] || 0, top = same ? was('.cd-gset-body', 'scrollTop') : 0, along = was('.cd-gset-nav', 'scrollLeft');
-      // What is being typed in a password or card box is put back after the redraw (it is never kept in this page's state).
-      const typed = ['gsVaultPass', 'gsCardNumber', 'gsCardExp', 'gsCardCvc'].map((k) => { const n = box.querySelector('#' + k); return [k, n ? n.value : '']; }), focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '';
       // GLOOPY'S SETTINGS AS GROK BOT'S (owner, 2026-11-12: "yes make the menu like grok bot , very similar"): a menu down
       // the left, an icon and a name for each page (the open one on a grey pill), the page's title at its top, its settings
       // in white cards under small grey labels (each a name and a line about it on the left, its control on the right: a
@@ -4230,7 +4108,6 @@
             : '<div class="cd-gset-row">' + what('Send Mate’s browser’s traffic through your own computer', 'In the Go Farther app for Mac or Windows, you can send Mate’s browser’s traffic through your own computer, so sites see your own internet connection.') + '</div>') + '</div></section>',
       };
       const pageHTML = st.page === 'sites' ? '<h2 class="cd-gset-pt">Sites</h2>' + sec.sites()
-        : st.page === 'vault' ? vaultHTML()
         : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2><div class="gls-pcs"></div>' + sec.browser() + voiceSetHTML()
         : st.page === 'here' ? '<h2 class="cd-gset-pt">This computer</h2><div class="gls-set"></div>'
         : st.page === 'phone' ? '<h2 class="cd-gset-pt">' + window.gfPhoneTools.title + '</h2><div class="gls-set"></div>'
@@ -4242,14 +4119,10 @@
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
       { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own && st.page === 'phone') window.gfPhoneTools.settings(own, call); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
-      // (Purchases, and the payment accounts under Cards: gloopy-shop.js. Asked again when its tab opens, not at each redraw.)
-      { const at = st.page === 'vault' ? st.vault.tab : '', X = { call, base, q: st.vault.q, fresh: st.shopAt !== at }, a = box.querySelector('.msp-purchases'), c = box.querySelector('.msp-accounts'); st.shopAt = at; if (window.MateShop && a) window.MateShop.purchases(a, X); if (window.MateShop && c) window.MateShop.wallets(c, X); const tab = box.querySelector('.cd-vault-tab.is-on'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft + tab.offsetWidth - tab.parentNode.offsetLeft - tab.parentNode.clientWidth; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
       if (!same) { const m = box.closest('.cd-set-main'), g = box.closest('.cd-set-page'); if (m) m.scrollTop = 0; if (g) g.scrollTop = 0; } // (in Settings the page itself scrolls)
       // (On a phone the pages are tabs in a row that scrolls: it stays where it was, and a tab just chosen comes to its middle.)
       { const n = box.querySelector('.cd-gset-nav'), on = n && n.querySelector('.is-on'); if (n) n.scrollLeft = same || !on ? along : on.offsetLeft + on.offsetWidth / 2 - n.clientWidth / 2; st.drawn = st.page; }
-      for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
-      if (focused === 'gsVaultQ') { const q = box.querySelector('#gsVaultQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
     };
     // Each change: the answer is kept, and a card it closed shows in the chat behind.
     const save = async (path, body, ok) => {
@@ -4264,19 +4137,12 @@
     box.addEventListener('input', (e) => {
       const t = e.target;
       if (t.id === 'gsRuleText') st.ruleText = t.value; else if (t.id === 'gsEditText') st.editText = t.value; else if (t.id === 'gsSiteHost') st.siteHost = t.value; else if (t.id === 'gsOutHost') st.outHost = t.value;
-      else if (t.id === 'gsVaultSite') st.vault.site = t.value; else if (t.id === 'gsVaultUser') st.vault.user = t.value; else if (t.id === 'gsVaultNick') st.vault.nick = t.value; else if (t.id === 'gsVaultHint') st.vault.hint = t.value;
-      else if (t.id === 'gsVaultQ') { st.vault.q = t.value; paint(); }
-      else if (t.id === 'gsCardName') st.vault.card.name = t.value; else if (t.id === 'gsCardPostal') st.vault.card.postal = t.value; else if (t.id === 'gsCardNick') st.vault.card.nick = t.value; else if (t.id === 'gsCardHint') st.vault.card.hint = t.value;
-      else if (t.id && t.id.startsWith('gsCt_')) st.vault.ct[t.id.slice(5)] = t.value;
     });
     box.addEventListener('change', (e) => {
       const t = e.target;
       if (t.id === 'gsEditMode') st.editMode = t.value; else if (t.id === 'gsSiteMode') st.siteMode = t.value;
       else if (t.id === 'gsMonitor') save('/options', { set: { monitor: t.checked } }, (d) => { st.options = d.options; });
       else if (t.id === 'gsRoute') routeSwitch(t.checked);
-      else if (t.id === 'gsVaultFile') vaultFile(t.files && t.files[0]);
-      else if (t.id === 'gsCardDefault') st.vault.card.def = t.checked; else if (t.id === 'gsCardForget') st.vault.card.forget = t.checked;
-      else if (t.id === 'gsCardCam' || t.id === 'gsCardPhoto') cardScan(t.files && t.files[0]);
       else if (t.dataset.perm) save('/permissions', { set: { [t.dataset.perm]: t.value } }, (x) => { st.perms = x.permissions; });
       else if (t.dataset.site) save('/sites', { set: { host: t.dataset.site, mode: t.value } }, (d) => { st.sites = d.sites; });
     });
@@ -4286,31 +4152,6 @@
       if (what === 'add-rule') { const text = st.ruleText.trim(); if (!text) { st.note = 'Write the rule first.'; return paint(); } if (await save('/rules', { add: { text, mode: st.ruleMode } }, (d) => { st.rules = d.rules; })) { st.ruleText = ''; st.ruleOpen = ''; paint(); } }
       else if (what === 'save-rule') { if (await save('/rules', { change: { id: f.dataset.id, text: st.editText, mode: st.editMode } }, (d) => { st.rules = d.rules; })) { st.edit = ''; paint(); } }
       else if (what === 'add-site') { const host = st.siteHost.trim(); if (!host) { st.note = 'Write the site’s address first.'; return paint(); } if (await save('/sites', { set: { host, mode: st.siteMode } }, (d) => { st.sites = d.sites; })) { st.siteHost = ''; st.siteOpen = false; paint(); } }
-      else if (what === 'vault-save') {
-        const id = f.dataset.id || '', box2 = box.querySelector('#gsVaultPass'), password = box2 ? box2.value : '';
-        const site = st.vault.site.trim();
-        if (!site) { st.note = 'Type the website, such as github.com.'; return paint(); }
-        if (!id && !password) { st.note = 'Type the password.'; return paint(); }
-        // The password leaves the box as it is sent: it is never kept in this page's state.
-        if (box2) box2.value = '';
-        const body = id ? { edit: { id, site, username: st.vault.user.trim(), nickname: st.vault.nick, hint: st.vault.hint, ...(password ? { password } : {}) } } : { add: { site, username: st.vault.user.trim(), password, nickname: st.vault.nick, hint: st.vault.hint } };
-        if (await save('/logins', body, (d) => { if (st.signins) st.signins.saved = d.logins || st.signins.saved; })) { st.vault.open = ''; st.vault.site = st.vault.user = st.vault.nick = st.vault.hint = ''; st.note = id ? 'Saved.' : 'Saved to your Vault.'; paint(); }
-      }
-      else if (what === 'card-save') {
-        // A CARD (2026-11-13, Grok Bot's "New item → Card"): its number, expiry and security code leave their boxes as sent.
-        const id = f.dataset.id || '', val = (k) => { const n = box.querySelector('#' + k); const x = n ? n.value : ''; if (n) n.value = ''; return x; };
-        const number = id ? '' : val('gsCardNumber'), expiry = val('gsCardExp'), cvc = val('gsCardCvc'), k = st.vault.card;
-        if (!id && !number.trim()) { st.note = 'Type the card number.'; return paint(); }
-        // (A saved card's billing postal code is never sent back to this page: one typed here replaces it, an empty box keeps it.)
-        const body = id ? { edit: { id, expiry, ...(cvc ? { cvc } : {}), name: k.name, ...(k.postal.trim() ? { postal: k.postal } : {}), nickname: k.nick, hint: k.hint, default: k.def, ...(k.forget ? { forgetCode: true } : {}) } }
-          : { add: { number, expiry, cvc, name: k.name, postal: k.postal, nickname: k.nick, hint: k.hint, default: k.def } };
-        if (await save('/cards', body, (x) => { st.cards = x.cards || st.cards; S.cards = st.cards; })) { st.vault.open = ''; st.vault.card = { nick: '', hint: '', name: '', postal: '', def: false, forget: false }; st.note = id ? 'Saved.' : 'Card saved to your Vault.'; paint(); }
-      }
-      else if (what === 'contact-save') {
-        const id = f.dataset.id || '', c = { ...st.vault.ct };
-        const body = id ? { edit: { id, ...c } } : { add: c };
-        if (await save('/contacts', body, (x) => { st.contacts = x.contacts || st.contacts; })) { st.vault.open = ''; st.vault.ct = {}; st.note = id ? 'Saved.' : 'Contact info saved to your Vault.'; paint(); }
-      }
       else if (what === 'signout-site') { const site = st.outHost.trim(); if (!site) { st.note = 'Write the site’s address first.'; return paint(); } if (await signOut(site)) { st.outHost = ''; paint(); } }
     });
     box.addEventListener('click', (e) => {
@@ -4321,7 +4162,7 @@
       else if (d.gs === 'cancel-edit') { st.edit = ''; paint(); }
       else if (d.gsPage) {
         // Another page: open forms and menus close (a password being typed is not carried over), and it opens at its top.
-        Object.assign(st, { page: d.gsPage, edit: '', note: '' }); Object.assign(st.vault, { menu: false, sure: '' }); S.gsetPage = d.gsPage;
+        Object.assign(st, { page: d.gsPage, edit: '', note: '' }); S.gsetPage = d.gsPage;
         paint(); const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = 0;
         const n = box.querySelector('[data-gs-page="' + d.gsPage + '"]'); if (n) n.focus();
       }
@@ -4334,81 +4175,7 @@
       else if (d.gsUnsite) save('/sites', { remove: d.gsUnsite }, (x) => { st.sites = x.sites; });
       else if (d.gsSignout) signOut(d.gsSignout);
       else if (d.gsRouteOff) routeSwitch(false);
-      else if (d.gsForget) save('/logins', { remove: d.gsForget }, () => {}).then((ok) => (ok ? signinsAgain() : null));
-      else if (d.eye) { const f = box.querySelector('#' + d.eye); if (f) { const show = t.getAttribute('aria-pressed') !== 'true'; if (MASKS) f.classList.toggle('is-masked', !show); else f.type = show ? 'text' : 'password'; t.setAttribute('aria-pressed', show ? 'true' : 'false'); t.setAttribute('aria-label', show ? 'Hide what you typed' : 'Show what you typed'); f.focus(); } }
-      else if (d.vault === 'menu') { st.vault.menu = !st.vault.menu; paint(); }
-      else if (d.vault === 'new') { Object.assign(st.vault, { tab: 'logins', menu: false, open: 'new', site: '', user: '', nick: '', hint: '', sure: '', imp: null }); paint(); const i = box.querySelector('#gsVaultSite'); if (i) i.focus(); }
-      else if (d.vault === 'import') { Object.assign(st.vault, { tab: 'logins', menu: false, open: 'import', sure: '', imp: null }); paint(); }
-      else if (d.vault === 'new-card') { Object.assign(st.vault, { tab: 'cards', menu: false, open: 'new-card', sure: '', card: { nick: '', hint: '', name: '', postal: '', def: !(st.cards || []).length, forget: false } }); paint(); const i = box.querySelector('#gsCardNumber'); if (i) i.focus(); }
-      else if (d.vault === 'new-contact') { Object.assign(st.vault, { tab: 'contacts', menu: false, open: 'new-contact', sure: '', ct: {} }); paint(); const i = box.querySelector('#gsCt_name'); if (i) i.focus(); }
-      else if (d.vaultTab) { Object.assign(st.vault, { tab: d.vaultTab, open: '', sure: '', menu: false }); st.note = ''; paint(); }
-      else if (d.cardEdit) { const c = (st.cards || []).find((x) => x.id === d.cardEdit); if (c) { Object.assign(st.vault, { menu: false, open: c.id, sure: '', card: { nick: c.nickname || '', hint: c.hint || '', name: c.name || '', postal: '', def: !!c.default, forget: false } }); paint(); } }
-      else if (d.cardRemove) {
-        // Asked once more first (Remove for good?): Gloopy can no longer pay with a removed card.
-        if (st.vault.sure !== d.cardRemove) { st.vault.sure = d.cardRemove; return paint(); }
-        save('/cards', { remove: d.cardRemove }, (x) => { st.cards = x.cards || []; S.cards = st.cards; }).then((ok) => { if (ok) { Object.assign(st.vault, { sure: '', open: st.vault.open === d.cardRemove ? '' : st.vault.open }); st.note = 'Removed.'; paint(); } });
-      }
-      else if (d.contactEdit) { const x = (st.contacts || []).find((y) => y.id === d.contactEdit); if (x) { const { id: _i, at: _a, ...rest } = x; Object.assign(st.vault, { menu: false, open: x.id, sure: '', ct: { ...rest } }); paint(); } }
-      else if (d.contactRemove) {
-        if (st.vault.sure !== d.contactRemove) { st.vault.sure = d.contactRemove; return paint(); }
-        save('/contacts', { remove: d.contactRemove }, (x) => { st.contacts = x.contacts || []; }).then((ok) => { if (ok) { Object.assign(st.vault, { sure: '', open: st.vault.open === d.contactRemove ? '' : st.vault.open }); st.note = 'Removed.'; paint(); } });
-      }
-      else if (d.keyRemove) {
-        if (st.vault.sure !== d.keyRemove) { st.vault.sure = d.keyRemove; return paint(); }
-        st.busy = true; paint();
-        call(base + '/secret?id=' + encodeURIComponent(d.keyRemove), { method: 'DELETE' }).then((r) => { st.busy = false; st.vault.sure = ''; if (r.status === 200 && r.data && !r.data.error) { st.keys = r.data.secrets || []; st.note = 'Removed.'; } else st.note = (r.data && r.data.error) || 'That could not be saved.'; paint(); });
-      }
-      else if (d.vault === 'cancel') { Object.assign(st.vault, { open: '', sure: '', imp: null }); paint(); }
-      else if (d.vault === 'do-import') vaultImportNow();
-      else if (d.vaultEdit) { const l = (st.signins ? st.signins.saved : []).find((x) => x.id === d.vaultEdit); if (l) { Object.assign(st.vault, { menu: false, open: l.id, site: l.site, user: l.username || '', nick: l.nickname || '', hint: l.hint || '', sure: '', imp: null }); paint(); const i = box.querySelector('#gsVaultPass'); if (i) i.focus(); } }
-      else if (d.vaultRemove) {
-        // Asked once more first (Remove for good?): a removed login's password is gone.
-        if (st.vault.sure !== d.vaultRemove) { st.vault.sure = d.vaultRemove; return paint(); }
-        save('/logins', { remove: d.vaultRemove }, (x) => { if (st.signins) st.signins.saved = x.logins || []; }).then((ok) => { if (ok) { Object.assign(st.vault, { sure: '', open: st.vault.open === d.vaultRemove ? '' : st.vault.open }); st.note = 'Removed from your Vault.'; paint(); } });
-      }
     });
-    // AN EXPORT CHOSEN (2026-11-12; Grok Bot's "Import from CSV…"): read here, on this device; only the logins it holds go
-    // to your Vault, once you press Import.
-    const vaultFile = async (file) => {
-      if (!file) return;
-      if (file.size > 5 * 1024 * 1024) { st.note = 'That file is over 5 MB.'; return paint(); }
-      let text = '';
-      try { text = await file.text(); } catch { st.note = 'That file couldn’t be read.'; return paint(); }
-      const r = loginsFromCsv(text, st.signins ? st.signins.saved : []);
-      if (r.error) { st.note = r.error; return paint(); }
-      st.vault.imp = { name: file.name, rows: r.rows }; st.note = ''; paint();
-    };
-    // A CARD FROM A PHOTO (2026-11-13): made smaller here, read once by Coder's Worker, and its words put in the boxes.
-    const cardScan = async (file) => {
-      if (!file) return;
-      const pic = await shrink(file);
-      if (!pic) { st.note = 'That photo couldn’t be read. Try another, or type the card.'; return paint(); }
-      st.vault.scanning = true; st.busy = true; st.note = ''; paint();
-      const r = await call(base + '/cards', { method: 'POST', body: JSON.stringify({ scan: { type: pic.type, data: pic.data } }) });
-      st.vault.scanning = false; st.busy = false;
-      const d = r.data || {};
-      if (d.name) st.vault.card.name = d.name;
-      paint();
-      const put = (k, v) => { const n = box.querySelector('#' + k); if (n && v) n.value = v; };
-      put('gsCardNumber', d.number); put('gsCardExp', d.expiry);
-      st.note = r.status === 200 ? 'Filled in from the photo. Check it, type the security code, then Save card.' : d.error || 'The photo couldn’t be read.';
-      const n = st.note; paint(); st.note = n;
-      put('gsCardNumber', d.number); put('gsCardExp', d.expiry);
-    };
-    const vaultImportNow = async () => {
-      const imp = st.vault.imp;
-      if (!imp) return;
-      const ready = imp.rows.filter((r) => r.status === 'Ready').map((r) => ({ site: r.site, username: r.username, password: r.password }));
-      if (!ready.length) return;
-      let got = null;
-      if (await save('/logins', { import: ready }, (d) => { if (st.signins) st.signins.saved = d.logins || st.signins.saved; got = d.imported || null; })) {
-        // The export's passwords leave this page's memory.
-        st.vault.imp = null; st.vault.open = '';
-        const n = got ? got.added : ready.length;
-        st.note = 'Imported ' + n + (n === 1 ? ' login' : ' logins') + (got && got.over ? ' (' + got.over + ' didn’t fit: the Vault holds 1000)' : '') + '. Delete the exported file now: it holds your passwords unencrypted.';
-        paint();
-      }
-    };
     // The switch: on gives the app its link's ticket; off stops the link (and every ticket given before stops working).
     const routeSwitch = async (on) => {
       if (!(await save('/route', { on }, (x) => { st.options = x.options || st.options; st.offNow = x.now; if (DESKTOP_ROUTE) { if (on && x.ticket) DESKTOP_ROUTE.start({ url: x.url, ticket: x.ticket }).catch(() => {}); else if (!on) DESKTOP_ROUTE.stop().catch(() => {}); } }))) return;
@@ -7907,11 +7674,11 @@
     else fallback();
   }
   let pageLive = null;
-  async function openPage(id, own) {
+  async function openPage(id, own, mate) { // (`mate`: a Mate's page, opened from Storage with no chat open)
     // (From the Pages page, `own`: the owner's own /pages route, which answers the same with no chat open.)
     // (And from a LOCAL chat, 2026-12-04: its pages are the owner's own on Coder's server; the chat's own route is a cloud
     // chat's, which the page never asks for a local one, so Open said "Not available in a local chat yet.")
-    const r = await call(own || !S.project || S.project.where === 'local' ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages', { method: 'POST', body: JSON.stringify({ open: id }) });
+    const r = await call(mate ? '/projects/' + mate + '/pages' : own || !S.project || S.project.where === 'local' ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages', { method: 'POST', body: JSON.stringify({ open: id }) });
     if (r.status !== 200 || !r.data || !r.data.url) { S.error = (r.data && r.data.error) || 'The page could not be opened.'; return draw(); }
     closePage();
     const v = document.createElement('div');
@@ -7923,7 +7690,7 @@
     const f = v.querySelector('iframe');
     f.title = r.data.page.title;
     // (One of Mate's live pages: its values are read again, and its buttons ask first: mate-live.js.)
-    const at = own || !S.project || S.project.where === 'local' ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages';
+    const at = mate ? '/projects/' + mate + '/pages' : own || !S.project || S.project.where === 'local' ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages';
     pageLive = r.data.live && window.mateLive ? window.mateLive({ frame: f, bar: v.querySelector('.cd-pageview-v').parentNode, id, live: r.data.live, call: (b) => call(at, { method: 'POST', body: JSON.stringify(b) }) }) : null;
     f.src = r.data.url;
     v.querySelector('.cd-pageview-x').addEventListener('click', closePage);
@@ -20846,7 +20613,7 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     if (/^team/.test(h) && window.gfTeam) return window.gfTeam.show(h);
     if (PAGE.isSet(h) && PAGE.hash() !== h) { PAGE.open(h); return true; } // (a page of Settings asked for from another page: its address first)
-    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), 'mate-settings': () => showGloopySettings(), plans: () => window.gfPlan.show('plans'), connectors: () => showConnectors() } : {
+    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), vault: () => GL.vault(), storage: () => GL.storage(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), 'mate-settings': () => showGloopySettings(), plans: () => window.gfPlan.show('plans'), connectors: () => showConnectors() } : {
       tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, ...Object.fromEntries(['settings', 'notifications', 'appearance', 'voice'].map((k) => [k, () => showSettings(k)])), ...Object.fromEntries(['profile', 'two-step', 'delete-account'].map((k) => [k, () => showProfile(k)])),
       ...(window.gfAccount ? Object.fromEntries(['set', 'set-team', 'general', 'help'].map((k) => [k, () => window.gfAccount.show(k)])) : {}), report: () => feedbackForm('', null, 'report'), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), messages: () => { if (window.gfMessages) window.gfMessages.show(); }, plan: () => window.gfPlan.show('plan'),

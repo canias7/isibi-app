@@ -29,7 +29,7 @@ export async function vaultAnswer(env, bucket, uid, body, { perms, asked = false
     }
     if (perms.signup === "deny") return no();
     const item = await saveLogin(env, bucket, uid, { site: body.site, username: body.username, password: body.password, made: true, room: true });
-    return item ? json({ ok: true, id: item.id }) : (await readLogins(env, bucket, uid)).length >= LOGINS_MAX ? json({ error: "the owner's Vault is full (" + LOGINS_MAX + " logins): they remove one in Settings first" }, 409) : json({ error: "that login could not be kept" }, 400);
+    return item ? json({ ok: true, id: item.id }) : (await readLogins(env, bucket, uid)).length >= LOGINS_MAX ? json({ error: "the owner's Vault is full (" + LOGINS_MAX + " logins): they remove one there first" }, 409) : json({ error: "that login could not be kept" }, 400);
   }
   // (The password from before a change that never went through is the login's again. It must be named: only who has it can.)
   if (typeof body.restore === "string") return perms.login !== "deny" && (await restoreLogin(env, bucket, uid, body.restore, body.password)) ? json({ ok: true }) : no();
@@ -80,7 +80,7 @@ export async function vaultAnswer(env, bucket, uid, body, { perms, asked = false
       const r = await editContact(env, bucket, uid, c.id, c.change && typeof c.change === "object" ? c.change : {});
       return r.error ? json({ error: r.error }, 400) : json({ ok: true, contact: r.item });
     }
-    if ((await readContacts(env, bucket, uid)).length >= CONTACTS_MAX) return json({ error: "the owner's Vault holds " + CONTACTS_MAX + " contact entries: they remove one in Settings first" }, 400);
+    if ((await readContacts(env, bucket, uid)).length >= CONTACTS_MAX) return json({ error: "the owner's Vault holds " + CONTACTS_MAX + " contact entries: they remove one there first" }, 400);
     const r = await saveContact(env, bucket, uid, c.add && typeof c.add === "object" ? c.add : {});
     return r.error ? json({ error: r.error }, 400) : json({ ok: true, contact: r.item });
   }

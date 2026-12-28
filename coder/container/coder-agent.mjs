@@ -10608,10 +10608,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const known = (Array.isArray(savedCards) ? savedCards : []).find((x) => x && x.id === cid);
         emit({ type: "bash", id: c.id, tool: "vault", verb: "Changed", command: (what ? "the " + what + " of " : "") + "your " + (known ? known.label : "saved card") });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
-        if (!deps.vault || typeof deps.vault.card !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to change it in Settings → Vault"); continue; }
+        if (!deps.vault || typeof deps.vault.card !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to change it on the Vault page, under More"); continue; }
         { const long = overWords(args, { nickname: 60, hint: 200 }); if (long) { no(long); continue; } }
         if (!cid) { no("error: give card: the card's id, as SAVED CARDS lists it"); continue; }
-        if (!what) { no("error: give nickname, hint, or both: only those change here (card numbers and security codes change only in the owner's Settings → Vault)"); continue; }
+        if (!what) { no("error: give nickname, hint, or both: only those change here (card numbers and security codes change only on the owner's Vault page)"); continue; }
         const r = await deps.vault.card({ id: cid, ...(args.nickname !== undefined ? { nickname: plain(scrub(String(args.nickname))).slice(0, 60) } : {}), ...(args.hint !== undefined ? { hint: plain(scrub(String(args.hint))).slice(0, 200) } : {}) });
         if (!r || !r.ok) { no("not done: " + String((r && r.why) || "the owner's Vault didn't take it")); continue; }
         const k = r.card || {};
@@ -10628,7 +10628,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         for (const k of ["name", "line1", "line2", "city", "region", "postal", "country", "phone", "email", "nickname", "hint"]) if (typeof args[k] === "string") fields[k] = plain(scrub(args[k])).slice(0, 200);
         emit({ type: "bash", id: c.id, tool: "vault", verb: cid ? "Changed" : "Saved", command: "your contact info" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
-        if (!deps.vault || typeof deps.vault.contact !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to add it in Settings → Vault"); continue; }
+        if (!deps.vault || typeof deps.vault.contact !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to add it on the Vault page, under More"); continue; }
         { const long = overWords(args, { name: 100, line1: 200, line2: 200, city: 100, region: 100, postal: 20, country: 60, phone: 40, email: 200, nickname: 60, hint: 200 }); if (long) { no(long); continue; } }
         if (perms.share === "deny") { no("not done: the owner's settings never allow sharing their details (" + permissionLabel("share") + "), so their contact info isn't kept or used by you."); continue; }
         if (!Object.keys(fields).length) { no("error: give the details to keep: name, line1, city, postal, country, phone or email (and nickname or hint)"); continue; }
@@ -10638,7 +10638,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // The check knows it from now on too (the owner gave it in this chat).
         if (said && !contactLines.includes(said) && contactLines.length < 20) contactLines.push(said);
         emit({ type: "result", id: c.id, code: 0, output: (cid ? "Changed" : "Saved") + " in your Vault: " + said, label: (cid ? "Changed your contact info: " : "Saved your contact info: ") + said.slice(0, 160) });
-        reply((cid ? "changed" : "saved") + " the owner's contact info in their Vault: " + said + ". Tell them in a line what you " + (cid ? "changed" : "saved") + ", and that they can see or remove it in Settings → Vault.");
+        reply((cid ? "changed" : "saved") + " the owner's contact info in their Vault: " + said + ". Tell them in a line what you " + (cid ? "changed" : "saved") + ", and that they can see or remove it on the Vault page, under More.");
       } else if (c.name === "vault") {
         // A SAVED LOGIN'S NICKNAME OR HINTS, WHEN THE OWNER ASKS (owner, 2026-11-12: "yes do 1 and 2"; Grok Bot's "A Bot can
         // change ... an entry's nickname and hints, when you ask"): changed in their Vault by Coder's Worker; nothing else.
@@ -10647,10 +10647,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const what = [args.nickname !== undefined ? "nickname" : "", args.hint !== undefined ? "hints" : ""].filter(Boolean).join(" and ");
         emit({ type: "bash", id: c.id, tool: "vault", verb: "Changed", command: (what ? "the " + what + " of " : "") + "your " + (site || "saved") + " login" });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
-        if (!deps.vault || typeof deps.vault.edit !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to change it in Settings → Vault"); continue; }
+        if (!deps.vault || typeof deps.vault.edit !== "function") { no("error: the owner's Vault can't be changed from this computer: tell them to change it on the Vault page, under More"); continue; }
         { const long = overWords(args, { nickname: 60, hint: 200 }); if (long) { no(long); continue; } }
         if (!site) { no("error: give site: the login's website, as SAVED LOGINS lists it"); continue; }
-        if (!what) { no("error: give nickname, hint, or both: only those change here (passwords, usernames and websites change only in the owner's Settings → Vault)"); continue; }
+        if (!what) { no("error: give nickname, hint, or both: only those change here (passwords, usernames and websites change only on the owner's Vault page)"); continue; }
         let r;
         try { r = await deps.vault.edit({ site, username: plain(String(args.username || "")).slice(0, 500), ...(args.nickname !== undefined ? { nickname: plain(scrub(String(args.nickname))).slice(0, 60) } : {}), ...(args.hint !== undefined ? { hint: plain(scrub(String(args.hint))).slice(0, 200) } : {}) }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
         if (!r || !r.ok) { no("not done: " + String((r && r.why) || "the owner's Vault didn't take it")); continue; }

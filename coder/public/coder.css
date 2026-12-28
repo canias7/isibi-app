@@ -1232,8 +1232,8 @@ label.cd-gset-row{cursor:pointer}
 .cd-gset-tog:focus-visible{outline:2px solid #1680f3;outline-offset:2px}
 .cd-gset-tog:disabled{cursor:default;opacity:.6}
 /* Grok Bot's grey buttons (its "Add Rule"), and black for the one that saves. */
-.cd-gset .cd-gset-pill,.cd-gset-btns button,.cd-gset-add button,.cd-vault-btns button{flex:none;font:inherit;font-size:12.5px;font-weight:500;border:0;background:#efefef;color:#1f1f1f;border-radius:8px;padding:5px 11px;cursor:pointer;white-space:nowrap}
-.cd-gset .cd-gset-pill:hover,.cd-gset-btns button:hover,.cd-gset-add button:hover,.cd-vault-btns button:hover{background:#e6e6e6}
+.cd-gset .cd-gset-pill,.cd-gset-btns button,.cd-gset-add button{flex:none;font:inherit;font-size:12.5px;font-weight:500;border:0;background:#efefef;color:#1f1f1f;border-radius:8px;padding:5px 11px;cursor:pointer;white-space:nowrap}
+.cd-gset .cd-gset-pill:hover,.cd-gset-btns button:hover,.cd-gset-add button:hover{background:#e6e6e6}
 .cd-gset button.cd-gset-go{background:#1f1f1f;color:#fff}
 .cd-gset button.cd-gset-go:hover{background:#000}
 .cd-gset button:disabled{cursor:default;opacity:.6}
@@ -1268,12 +1268,11 @@ label.cd-gset-row{cursor:pointer}
   .cd-gset-nav::-webkit-scrollbar{display:none}
   .cd-gset-navb{flex:none;padding:6px 10px}
   .cd-gset-navb svg{display:none}
-  .cd-vault-new{margin-right:0}
   .cd-gset-body{padding:18px 16px 20px}
   .cd-gset-pt{margin:0 0 16px 4px}
   .cd-gset-x{top:10px;right:10px}
   .cd-gset-note{padding:10px 16px}
-  .cd-gset-item,.cd-vault-item{flex-wrap:wrap}
+  .cd-gset-item{flex-wrap:wrap}
 }
 /* ITS MONITOR PAUSED THE RUN (2026-11-10). */
 .cd-paused{max-width:720px;margin:10px auto;border:1px solid #f0d9a8;background:#fdf6e7;border-radius:12px;padding:12px 14px;color:#5c4400}
@@ -1319,72 +1318,13 @@ label.cd-gset-row{cursor:pointer}
 .cd-web-cmd .cd-web-in{background:#171717;color:#eeeeee;border-color:#404040;font-family:"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace}
 .cd-web-cmd .cd-web-in:focus{border-color:#34d399}
 
-/* THE VAULT (2026-11-12, owner: "do all 5 make sure you do similar frontend compare to grok bot"; Grok Bot's Settings →
-   Vault): its title with a dark "New item" button and its menu, a tab row with Search Vault, the logins, a form to add
-   or change one, an export's review, and the note under it. */
-.cd-vault-head{display:flex;align-items:center;gap:10px;margin:0 0 18px}
-.cd-vault-head .cd-gset-pt{margin:0 0 0 6px}
-.cd-vault-new{position:relative;margin:0 20px 0 auto}
-.cd-gset button.cd-vault-newbtn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;font-weight:500;border:0;background:#1e1e1e;color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
-.cd-vault-newbtn svg{transform:rotate(90deg)}
-.cd-vault-newbtn:disabled{opacity:.6;cursor:default}
-.cd-vault-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;display:flex;flex-direction:column;min-width:240px;padding:6px;background:#fff;border:1px solid #e8e8e8;border-radius:12px;box-shadow:0 10px 30px rgba(22, 22, 22,.12)}
-.cd-gset .cd-vault-menu button{display:flex;align-items:center;gap:9px;font:inherit;font-size:13.5px;font-weight:500;text-align:left;border:0;background:none;color:#1e1e1e;border-radius:8px;padding:8px 10px;cursor:pointer}
-.cd-gset .cd-vault-menu button:hover{background:#f4f4f4}
-.cd-vault-menu svg{color:#6a6a6a;flex:none}
-.cd-vault-bar{display:flex;align-items:center;gap:8px;margin:0 0 10px}
-.cd-vault-tab{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#4a4a4a;border-radius:999px;padding:5px 11px}
-.cd-vault-tab.is-on{background:#efefef;color:#1f1f1f;font-weight:500}
-.cd-vault-tab i{font-style:normal;color:#6c6c6c;font-weight:500}
-.cd-vault-q{margin-left:auto;width:min(220px,50%);box-sizing:border-box;font:inherit;font-size:13px;border:1px solid #f3f3f3;border-radius:999px;padding:7px 12px 7px 32px;color:#1f1f1f;background:#f3f3f3 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238a857d' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 11px 50%}
-.cd-vault-q:focus{outline:none;border-color:#1e1e1e;background-color:#fff}
-/* Each login one row: its key, its names, Edit and Remove (found live, 2026-11-12: without it they stacked). */
-.cd-vault-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #f4f4f4}
-.cd-vault-card{padding:0 13px;margin:0 0 14px}
-.cd-vault-card .cd-vault-list{margin:0}
-.cd-vault-item:first-child{border-top:0}
-.cd-vault-ic{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;background:#f3f3f3;color:#4b4b4b}
-.cd-vault-hint{font-style:italic}
-.cd-vault-made{color:#0f766e}
-.cd-vault-item.is-open{display:block}
-.cd-vault-form{display:flex;flex-direction:column;gap:6px;margin:0 0 14px;padding:13px;border:1px solid #f0f0f0;border-radius:11px;background:#fff}
-.cd-vault-form .cd-gset-l small{font-weight:400;color:#6c6c6c}
-.cd-vault-form .cd-secret-pw .cd-secret-in{font-size:14px;border-radius:8px;padding:8px 46px 8px 11px}
-.cd-vault-btns{margin-top:6px}
+/* (Mate's settings and its purchases: a gap, an empty list's line, the note under one. The Vault is a page of its own since 2026-12-28: mate-more.css.) */
 .cd-vault-sp{flex:1}
-.cd-gset .cd-vault-btns button.cd-gset-go{margin-left:0}
-.cd-gset .cd-vault-btns .cd-vault-rm{color:#b42318;border-color:#f1c7c2}
-.cd-vault-impt{font-size:14px;color:#1e1e1e}
-.cd-vault-imp .cd-gset-hint{margin:0 0 6px}
-.cd-gset .cd-vault-file{position:relative;align-self:flex-start;display:inline-flex;align-items:center;font-size:13px;font-weight:600;background:#1e1e1e;color:#fff;border-radius:8px;padding:7px 14px;cursor:pointer}
-.cd-vault-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.cd-vault-sum{margin:2px 0 6px;font-size:13px;color:#4a4a4a;overflow-wrap:anywhere}
-.cd-vault-review{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto;border:1px solid #ededed;border-radius:10px;background:#fff}
-.cd-vault-review li{display:flex;align-items:center;gap:10px;padding:7px 10px;border-top:1px solid #f4f4f4;font-size:13px}
-.cd-vault-review li:first-child{border-top:0}
-.cd-vault-review li span{flex:1;min-width:0;overflow-wrap:anywhere}
-.cd-vault-review li b{font-family:"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;font-weight:500;font-size:12.5px}
-.cd-vault-review li small{display:block;color:#6c6c6c}
-.cd-vault-review li em{flex:none;font-style:normal;font-size:12px;color:#6c6c6c}
-.cd-vault-review li.is-ok em{color:#0f7450;font-weight:600}
-.cd-vault-review li.is-skip{opacity:.75}
 .cd-vault-empty{text-align:center;padding:14px 0}
 .cd-vault-foot{margin:4px 6px 12px;font-size:11.5px;line-height:1.5;color:#6c6c6c}
-.cd-vault-nick{font-weight:600;font-size:14px;color:#1e1e1e}
 .cd-gset-text small .cd-gset-host{font-size:12px}
 
-/* THE VAULT'S CARDS AND CONTACT INFO, AND PAYING (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's Vault
-   tabs, its "Filled into the page" line, its order card with the pay button that shows the total, and "Paid with"). */
-.cd-vault-tabs{display:inline-flex;gap:2px;flex-wrap:wrap}
-button.cd-vault-tab{border:0;background:transparent;font:inherit;font-size:13px;cursor:pointer}
-button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
-.cd-vault-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-.cd-vault-tag{font-size:11.5px;font-style:normal;color:#4a4a4a;background:#f1f1f1;border-radius:999px;padding:2px 8px;white-space:nowrap}
-.cd-vault-tag.is-def{color:#0b57d0;background:#e8f0fe;font-weight:600}
-/* At phone size (live test, 2026-11-13): the search on its own row, so the three tabs stay on one line. */
-@media (max-width:640px){.cd-vault-bar{flex-wrap:wrap}.cd-vault-tabs{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}.cd-vault-tab{white-space:nowrap;padding:5px 9px}.cd-vault-q{margin-left:0;width:100%}}
-.cd-vault-cardt{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 6px;font-size:14px;color:#1e1e1e}
-.cd-vault-cardt small{flex-basis:100%;font-size:12px;color:#6c6c6c}
+/* PAYING (2026-11-13): what was filled in, the order with its total, and the receipt. */
 .cd-pay-opt em{font-style:normal;font-size:11.5px;font-weight:600;color:#0b57d0;background:#e8f0fe;border-radius:999px;padding:1px 7px}
 .cd-filled{display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.45;text-align:left;border-radius:10px;padding:8px 10px;margin:4px 0 0}
 .cd-filled svg{flex:none;margin-top:1px}
@@ -1403,10 +1343,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 .cd-receipt small{font-size:12.5px;color:#6a6a6a;margin-top:2px}
 .cd-receipt.is-ok{color:#14532d;background:#ecfdf3}
 .cd-receipt.is-no{color:#7a2e0e;background:#fff4ed}
-.cd-vault-scan{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
-.cd-vault-scan .cd-vault-file{cursor:pointer}
-.cd-gset .cd-vault-scan .cd-vault-file{background:#efefef;color:#1f1f1f;font-weight:500}
-.cd-gset .cd-vault-scan .cd-vault-file:hover{background:#e6e6e6}
 
 /* A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, coder.js elicitHTML): the reference app's cloud card, in the permission card's look. */
 .cd-elicit .cd-perm-head b { overflow-wrap: anywhere; }

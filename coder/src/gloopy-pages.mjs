@@ -54,6 +54,7 @@ import { placeShut } from "./team-place.mjs";
 import { pageOf, queryProblem, runQuery, batchProblem, collectionOk, isPrivatePath, dbConfigProblem, rulesOf, dbRuleGate, readableDocs } from "./coder-artifact-db.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
+import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { withLive } from "./mate-live.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
@@ -78,7 +79,7 @@ async function getJson(bucket, key, fallback) {
 export async function readPages(bucket, uid, ns = "gloopy") {
   return cleanPages(await getJson(bucket, listKey(uid, ns), []), ns);
 }
-const cleanPages = (l, ns) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(p.public === true ? { public: true } : {}), ...(p.linkN ? { linkN: p.linkN } : {}), ...(nsOf(ns) === "gloopy" && Array.isArray(p.pastLinks) ? { pastLinks: p.pastLinks } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
+const cleanPages = (l, ns) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(GLOOPY_CHAT_ID.test(String(p.chat || "")) ? { chat: p.chat } : {}), ...(p.public === true ? { public: true } : {}), ...(p.linkN ? { linkN: p.linkN } : {}), ...(nsOf(ns) === "gloopy" && Array.isArray(p.pastLinks) ? { pastLinks: p.pastLinks } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
 /** The list changed as it is at that moment (a page published, linked and deleted at once all hold. 2026-12-25). */
 const changePages = (bucket, uid, ns, fn) => updateJson(bucket, listKey(uid, ns), (l) => fn(cleanPages(l, ns)), { fallback: [], tries: 12 });
 
@@ -89,7 +90,7 @@ export const pagesForTurn = (list) => list.map((p) => ({ id: p.id, title: p.titl
  * THE PAGES A TURN PUBLISHED, kept (each checked again here): a new one gets its place in the list (at most PAGES_MAX);
  * one published again is its next version. Answers how many were kept.
  */
-export async function keepPages(bucket, uid, requests, now = Date.now(), ns = "gloopy") {
+export async function keepPages(bucket, uid, requests, now = Date.now(), ns = "gloopy", chat = "") {
   const reqs = (Array.isArray(requests) ? requests : []).filter((r) => r && PAGE_ID.test(r.id) && typeof r.html === "string" && words(r.title, 80)).slice(0, 5);
   if (!reqs.length) return 0;
   const have = await readPages(bucket, uid, ns), ids = new Set(have.map((p) => p.id)), put = [];
@@ -106,7 +107,7 @@ export async function keepPages(bucket, uid, requests, now = Date.now(), ns = "g
     const old = list.find((p) => p.id === r.id);
     if (!old && list.length >= PAGES_MAX) continue;
     if (old) Object.assign(old, { title: words(r.title, 80), version: old.version + 1, updated: now, size });
-    else list.unshift({ id: r.id, title: words(r.title, 80), version: 1, at: now, updated: now, size });
+    else list.unshift({ id: r.id, title: words(r.title, 80), version: 1, at: now, updated: now, size, ...(chat ? { chat } : {}) });
     // (A public link, Coder's artifacts only: on or off as the request says; left as it was when it says nothing.)
     const page = old || list[0];
     if (typeof r.public === "boolean") { if (r.public) page.public = true; else delete page.public; }
