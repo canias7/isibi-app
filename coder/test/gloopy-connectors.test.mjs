@@ -343,7 +343,9 @@ test("GC9 (2026-12-25) Mate's Permissions page lists each connected plugin with 
     t = await gloopyTurn([use, closes, say("ok")], { connectors: gone }); assert.equal(t.ran.length, 0); assert.equal(t.out.approvalRequest.kind, "connector");
     t = await gloopyTurn([use, say("ok")], { connectors: gone, permissions: { buy: "allow", book: "allow", delete: "allow", security: "allow", close: "allow" } }); assert.equal(t.ran.length, 0, "it can't come back: asked on Always allow too (mate-sure-1227)"); assert.equal(t.out.approvalRequest.sure, "delete"); }
   // One that only reads is never looked at, Buy or pay on Ask or not: no call to the check.
-  t = await gloopyTurn([say("", [call(one.name, { title: "x" }, "k1")]), say("ok")], { connectors: ct([{ ...one, readOnly: true, perm: "ask", unset: true }]) }); assert.equal(t.ran.length, 1); assert.equal(t.out.approvalRequest, undefined);
+  // (By its name, too: a server's word that a tool named "create" only reads isn't enough; mate-origin-1227.)
+  { const reads = { ...one, name: one.name.replace("create", "read"), tool: "read_issue", label: "Fake: Read issue", readOnly: true, perm: "ask", unset: true };
+  t = await gloopyTurn([say("", [call(reads.name, { title: "x" }, "k1")]), say("ok")], { connectors: ct([reads]) }); } assert.equal(t.ran.length, 1); assert.equal(t.out.approvalRequest, undefined);
   // The connectors' own page is told which nobody set, so Mate's shows Always allow (Coder's shows its own start).
   { const { connectorOut } = await import("../src/coder-mcp.mjs"), out = (always) => connectorOut({ id: "c", name: "X", url: "https://x.example/mcp", perms: { b: "ask" }, tools: [{ name: "a", ...(always ? { always } : {}) }, { name: "b" }] }).tools.map((x) => [x.perm, x.unset]); assert.deepEqual(out(false), [["ask", true], ["ask", undefined]]); assert.deepEqual(out(true)[0], ["ask", undefined]); }
   // Changed while a turn works: the turn's own call is refused from then on (a Coder chat's too, since 2026-12-26).
