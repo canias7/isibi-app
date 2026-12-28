@@ -12,7 +12,7 @@
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readJson, keysUnder, some } from "./host-cloud.mjs";
 import { parkedOf } from "../container/coder-park.mjs";
-import { HANDED_MAX, CHAIN_MAX, TASK_MAX, FILES_MAX, coderAsk, coderReport, isOpen, REPORT_MAX, openCard, nowOf, resultOf } from "../container/gloopy-coder.mjs";
+import { HANDED_MAX, CHAIN_MAX, TASK_MAX, FILES_MAX, coderAsk, coderReport, isOpen, REPORT_MAX, openCard, nowOf, resultOf, stoppedWords } from "../container/gloopy-coder.mjs";
 import { fileOf } from "./gloopy-files.mjs";
 import { keepAttach } from "./coder-attach.mjs";
 
@@ -60,7 +60,7 @@ export async function chatState(bucket, coder, who, id, { hold = null, words = f
   let from = list.length - 1;
   while (from > 0 && !(list[from] && ["user", "chatmsg"].includes(list[from].type))) from--;
   const turn = list.slice(from), bad = turn.filter((e) => e && (e.type === "stopped" || e.type === "error")).at(-1), done = turn.filter((e) => e && e.type === "done" && e.text).at(-1);
-  return { ...out, state: bad || !done ? "stopped" : "done", ...(words ? { text: String((done && done.text) || (bad && bad.text) || "").slice(0, REPORT_MAX) } : {}), ...(words || show ? resultOf(list) : {}) };
+  return { ...out, state: bad || !done ? "stopped" : "done", ...(words ? { text: String((done && done.text) || [bad && bad.text, stoppedWords(turn)].filter(Boolean).join("\n") || "").slice(0, REPORT_MAX) } : {}), ...(words || show ? resultOf(list) : {}) };
 }
 
 /** What is held goes to its chat: "sent", "held", or { error } when that chat will never take it. */

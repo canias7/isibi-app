@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GLOOPY_TOOLS, GLOOPY_SYSTEM, gloopyContext } from "../container/gloopy-agent.mjs";
 import { CHECK_SYSTEM, MONITOR_SYSTEM, ownerWords, monitorMessages } from "../container/gloopy-check.mjs";
+import { stoppedWords, fromGloopyNote } from "../container/gloopy-coder.mjs";
 import { answerOf } from "../container/mate-core.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
 import { makeBrowserHub, hasBrowser } from "../container/gloopy-browser.mjs";
@@ -81,4 +82,12 @@ test("in a group, a long answer said before the last small steps reaches it, not
   assert.equal(answerOf("Done.", [t("text", "I'll look that up."), { type: "bash" }, t("done", "Done.")]), "Done.", "small words before are not brought");
   assert.equal(answerOf("Short.", [t("text", plan), t("user", "and now?"), t("done", "Short.")]), "Short.", "nor an answer from before the last message");
   assert.equal(answerOf(plan.slice(0, 500), [t("done", plan)]), plan); assert.equal(answerOf("", []), "");
+});
+
+test("coding stopped by the owner's No: Mate is told which step, and the files that are there; nothing goes online when they said so", () => {
+  const t = stoppedWords([{ type: "chatmsg" }, { type: "text", text: "I'll build a timer." }, { type: "bash", id: "a", tool: "write", command: "index.html" }, { type: "permission", pid: "p1", id: "a", path: "index.html" }, { type: "permanswer", pid: "p1", choice: "yes" }, { type: "result", id: "a", code: 0, change: { kind: "create" } },
+    { type: "bash", id: "b", tool: "artifact", command: "Timer" }, { type: "permission", pid: "p2", id: "b", what: "Publish the page “Timer” as a private page" }, { type: "permanswer", pid: "p2", choice: "no" }, { type: "interrupted" }]);
+  assert.match(t, /said no to this step: Publish the page “Timer”/); assert.match(t, /still there in its chat: index\.html\./); assert.match(t, /Its last words: I'll build a timer\./);
+  assert.equal(stoppedWords([]), ""); assert.equal(stoppedWords(null), "");
+  assert.match(fromGloopyNote("Robin", "x"), /Not when the task says nothing goes online/);
 });
