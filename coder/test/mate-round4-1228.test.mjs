@@ -103,3 +103,5 @@ test("the check of an order sees the cart's own rows and prices, as the page sho
   await gloopyCheck({ send, step: "Click the button “Place order”", about: { title: "Checkout", url: "https://shop.example/checkout", sends: true, element: { tag: "button", name: "Place order", form: true } }, convo, readIn: convo });
   assert.match(got, /WHAT THE PAGE SHOWS WITH PRICES[\s\S]*2 × \$18\.00/);
 });
+
+test("a discount code at an order's checkout is no reason to ask", () => { assert.match(CHECK_SYSTEM, /it only lowers the price, so that the owner did not name the code is no reason to ask/); });
