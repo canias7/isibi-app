@@ -111,3 +111,11 @@ test("when a held-back tool joins, a page shown in earlier rounds is said once f
   const full = (l) => l.filter((t) => t.includes("Row 39")).length; assert.deepEqual(sent.slice(0, 4).map(full), [0, 1, 2, 3]);
   const grew = sent[4]; assert.ok(grew.some((t) => /pay/.test(t)), "the tool was found"); assert.equal(full(grew), 1); assert.equal(grew.filter((t) => t.includes("the one after your last step on it")).length, 2);
 });
+
+test("a yes to writing a file covers that file once, however the AI words it the second time; not another file, and not again", async () => {
+  const w = (path, content, id) => say("", [call("write", { path, content }, id)]), permissions = { t_write: "ask" }, wrote = (t) => t.ran.filter((x) => x.tool === "write").map((x) => x.args.content);
+  const first = await turn([w("list.txt", "two bikes", "a"), say("No.")], { permissions }), granted = [first.pending.tool.grant];
+  let t = await turn([w("list.txt", "Two bikes.", "b"), say("Done.")], { permissions, granted: [...granted] }); assert.deepEqual([wrote(t), t.asked.length], [["Two bikes."], 0]);
+  t = await turn([w("other.txt", "two bikes", "c"), say("No.")], { permissions, granted: [...granted] }); assert.deepEqual([wrote(t), t.asked.length], [[], 1]);
+  t = await turn([w("list.txt", "a", "d"), w("list.txt", "b", "e"), say("No.")], { permissions, granted: [...granted] }); assert.deepEqual([wrote(t), t.asked.length], [["a"], 1]);
+});

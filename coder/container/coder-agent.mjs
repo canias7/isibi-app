@@ -3580,7 +3580,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   /** The logins used in this job (site → username), and the password of theirs being changed: { site, username, ref, login } until the page took it. */
   const signedAs = new Map(); let pwNew = null;
   /** The OK a call needs: the tool's until the job ends, or this very call's (its whole input, so a changed one asks again). */
-  const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32));
+  // (A new file's card names the file and not its words, so the yes is for that file, once: an AI that worded it a little otherwise was asked
+  // about again. Live test, 2026-12-28. A change's card shows its words: that one is for exactly those.)
+  const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.name === "write" && t.key === "t_write" && c.args ? { path: c.args.path || c.args.file_path } : c.args)).digest("hex").slice(0, 32));
   /**
    * WHAT A COMMAND DOES THAT ANOTHER ROW IS FOR (2026-12-26, mate-commands.mjs): `cat a.txt` while Read files is on Never is not run, and
    * on Ask it asks. `mode`: its own row's choice; one on Ask shows the whole command already, so only a Never counts beside it. One OK
