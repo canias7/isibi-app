@@ -105,3 +105,10 @@ test("the check of an order sees the cart's own rows and prices, as the page sho
 });
 
 test("a discount code at an order's checkout is no reason to ask", () => { assert.match(CHECK_SYSTEM, /it only lowers the price, so that the owner did not name the code is no reason to ask/); });
+
+test("a shop's own tool that reads or fills in its checkout is not the payment; one that completes it is", async () => {
+  const { stricterFor } = await import("../container/gloopy-sitetools.mjs"), v = { decision: "allow", kind: "none", why: "", rule: "" }, k = (name, x = v) => stricterFor(x, { name, schema: {} }, {}, { buy: "ask" }).kind;
+  assert.deepEqual(["get_checkout", "update_checkout", "getCheckout"].map((n) => k(n)), ["none", "none", "none"]);
+  assert.deepEqual(["complete_checkout", "checkout", "checkout_now", "update_checkout_and_pay", "place_order"].map((n) => k(n)), ["buy", "buy", "buy", "buy", "buy"]);
+  assert.equal(k("update_checkout", { ...v, kind: "buy", decision: "ask" }), "buy", "what the check found stays");
+});
