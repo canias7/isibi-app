@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: a Mate's everyday tools, tried live (not live yet)
+
+- Tried with real Grok: files, commands, schedules, wake-ups, watching a page, web search, the browser, pages, sending and getting files, questions, checklist, reactions, memory, helpers, handing work over, making another Mate, Coder and skills. The desktop app ran for real; the cloud part ran on a copy on a test machine, and the browser mostly on a practice site.
+- Something a cloud Mate watches is now always looked at. Before, it said "the watch is on", but nothing was checked if GitHub had never been opened in that account.
+- When a watched thing happens, the chat says so. Before, it said "its web address was called".
+- A Mate on your computer follows only the Mates' Permissions page. Before, it asked twice for each schedule, and Coder's "Never" could stop a Mate.
+- Turning a repeating schedule back on follows "Repeating schedules", not "Wake-ups". Days read "Tuesday and Saturday".
+- In the desktop app, Vault and Storage show what is there.
+- The browser on your computer opens menus that show only under the mouse, and a screenshot no longer waits 45 seconds in a fresh tab. A picture you ask for shows in the chat.
+- A Mate with a question open says it waits for you. After you answer several questions, each shows its own answer.
+- A changed file's "+1 −2" stays on one line.
+
 ## 2026-12-28: booking with a Mate, tried on practice pages (not live yet)
 
 - Your OK to a booking is for its day and time. If either changes after it, you are asked again; before, a deposit you had said yes to could go through for another time.
