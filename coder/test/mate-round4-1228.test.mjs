@@ -1,0 +1,69 @@
+// WHAT THE FOURTH ROUND OF LIVE TESTS FOUND (2026-12-28). No network, no AI call.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { callTrouble } from "../container/gloopy-sitetools.mjs";
+import { createServer } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { GLOOPY_TOOLS, GLOOPY_SYSTEM } from "../container/gloopy-agent.mjs";
+import { CHECK_SYSTEM, MONITOR_SYSTEM, ownerWords, monitorMessages } from "../container/gloopy-check.mjs";
+import { siteCard } from "../container/mate-cards.mjs";
+import { makeBrowserHub, hasBrowser } from "../container/gloopy-browser.mjs";
+
+test("a site's tool with a big input: what is wrong is said with the part it is about, never cut before it", () => {
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ["field" + i, { type: "string", description: "One of the many things this checkout can take, said at length " + i }]));
+  const schema = { type: "object", required: ["checkout"], properties: { checkout: { type: "object", properties: { context: { type: "object", properties: many }, fulfillment: { type: "object", required: ["methods"], properties: { methods: { type: "array", items: { type: "object", properties: { id: { type: "string" }, destinations: { type: "array", items: { type: "object", properties: { street: { type: "string" } } } } } } } } } } } } };
+  assert.match(callTrouble({ schema }, { checkout: { fulfillment: {} } }), /^not done: input\.checkout\.fulfillment\.methods is missing\. input\.checkout\.fulfillment takes \{ methods\*: list of \{ id: string, destinations: list of/);
+  assert.match(callTrouble({ schema }, { checkout: { fulfillment: { methods: [{ address: 1 }] } } }), /address is not one of its inputs \(id, destinations\)\. input\.checkout\.fulfillment\.methods\[0\] takes \{ id: string, destinations: list of \{ street: string/);
+  assert.match(callTrouble({ schema: { type: "object", required: ["a"], properties: { a: { type: "string" } } } }, {}), /input\.a is missing\. It takes \{ a\*: string \}$/);
+  assert.equal(callTrouble({ schema }, { checkout: {} }), "");
+});
+
+test("an order's photo is the app's to find: the tools say not to run a command for it", () => {
+  const p = GLOOPY_TOOLS.find((t) => t.function.name === "pay").function.parameters.properties.items.items.properties.picture.description;
+  assert.match(p, /leave it out/); assert.match(p, /never run a command/);
+});
+
+test("a settings card names every setting that changes, one that was empty and how many more there are", () => {
+  const f = (i) => ({ label: "Setting " + i, value: "b", was: "a", kind: "text" }), lines = (fields) => siteCard("account", { site: "a.example", about: { element: { name: "Save" }, fields } }).lines;
+  assert.deepEqual(lines([{ label: "City", value: "Testville", kind: "text", blank: true }, { label: "Phone", value: "555 0100", kind: "text" }]), ["City: from empty to Testville."]);
+  const l = lines(Array.from({ length: 10 }, (_, i) => f(i))); assert.equal(l.length, 6); assert.equal(l[5], "And 5 more.");
+});
+
+test("in the browser: a box Mate typed in says it was empty; one the page filled in itself doesn't", { skip: !(await hasBrowser()) && "no browser here", timeout: 60_000 }, async () => {
+  const site = createServer((q, r) => r.setHeader("content-type", "text/html").end('<form><label>City <input id=c></label><label>Phone <input id=p></label><button>Save</button></form><script>document.querySelector("#p").value="555 0100"</script>'));
+  await new Promise((r) => site.listen(0, "127.0.0.1", r));
+  const dir = mkdtempSync(join(tmpdir(), "round4-")), hub = makeBrowserHub({ dir });
+  try {
+    const page = await hub.act({ action: "open", url: "http://127.0.0.1:" + site.address().port + "/" }), ref = (t, re) => (new RegExp(re + '[^\\n]*\\[ref=([^\\]]+)\\]').exec(t) || [])[1];
+    await hub.act({ action: "type", ref: ref(page.text, 'textbox "City"'), text: "Testville" });
+    const now = await hub.act({ action: "look" }), about = await hub.describe(ref(now.text, 'button "Save"'));
+    assert.deepEqual(about.fields.map((x) => [x.label, x.value, x.blank === true]), [["City", "Testville", true], ["Phone", "555 0100", false]]);
+  } finally { spawnSync("pkill", ["-f", "gloopy-browser.mjs serve " + dir]); site.close(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
+});
+
+test("the check is told that signing out to use another of the owner's logins is part of what they asked", () => {
+  assert.match(CHECK_SYSTEM, /Signing out of a site changes no setting[^\n]*kind "none"\. "allow" when the owner asked for it, or asked for something with another login/);
+});
+
+test("a new password the site refused: the one that opens the account stays the current one, however many are made, until a page or a sign-in says the change went through", async () => {
+  const { vaultAnswer } = await import("../src/gloopy-desktop.mjs"), V = await import("../src/gloopy-vault.mjs"), m = new Map();
+  const bucket = { get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null), put: async (k, v) => { m.set(k, String(v)); } }, env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64") }, at = { site: "shop.example", username: "ana" };
+  const ask = (body) => vaultAnswer(env, bucket, "u1", body, { perms: { login: "allow", security: "allow" } }), make = async (password) => (await ask({ save: true, change: true, unsure: true, ...at, password })).body, got = async () => (await ask(at)).body;
+  await V.saveLogin(env, bucket, "u1", { ...at, password: "old-one" });
+  assert.equal((await make("refused-1")).current, "old-one"); const second = await make("taken-2"); assert.equal(second.current, "old-one", "never the refused one");
+  assert.deepEqual([(await got()).password, (await got()).before, (await got()).unsure], ["taken-2", "old-one", true]);
+  assert.equal((await ask({ changed: second.id })).status, 200); assert.equal((await got()).unsure, undefined); assert.equal((await ask({ changed: second.id })).status, 403);
+  assert.equal((await make("third")).current, "taken-2", "once it went through, it is the current one"); assert.equal((await ask({ restore: second.id, password: "taken-2" })).status, 200); assert.deepEqual([(await got()).password, (await got()).unsure], ["taken-2", undefined]);
+});
+
+test("what is posted in the owner's name holds only what they said", () => { assert.match(GLOOPY_SYSTEM, /in the owner's name \(a review, a comment[^\n]*never add an experience, an opinion or a detail they did not give/); });
+
+test("the yeses to cards never push out what the owner asked for; giving them a file is no reason to pause", () => {
+  const u = (content) => ({ role: "user", content }), convo = [u("Get me the photos and the loans list"), u("In your browser"), ...Array.from({ length: 5 }, (_, i) => u("Allowed: Download “" + i + ".zip” from a.example"))];
+  assert.deepEqual(ownerWords(convo).slice(0, 2), ["Get me the photos and the loans list", "In your browser"]); assert.equal(ownerWords(convo).length, 7);
+  assert.deepEqual(ownerWords([u("one"), u("two"), u("three"), u("four")]), ["two", "three", "four"]);
+  assert.match(monitorMessages({ convo: [...convo, u("a"), u("b"), u("c")], rules: [], trail: [] })[1].content, /Get me the photos and the loans list/); assert.match(MONITOR_SYSTEM, /giving the owner a file, a picture or an answer in their own chat/);
+});

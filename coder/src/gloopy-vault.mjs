@@ -82,10 +82,24 @@ const writeLogins = (env, bucket, uid, list, ver) => keepBox(env, bucket, key(ui
 export const loginList = (list) => list.map((x) => ({ id: x.id, site: x.site, username: x.username, ...(x.nickname ? { nickname: x.nickname } : {}), ...(x.hint ? { hint: x.hint } : {}), ...(x.made ? { made: true } : {}), at: x.at }));
 
 /**
+ * THE PASSWORD THAT OPENS THE ACCOUNT, as far as is known (2026-12-28): the one kept; or, while a change to it is `unsure` (no page said it took it),
+ * the one before. A site that refused the first new password was given that one as the current password, and the real one was lost.
+ */
+export const lastGood = (x) => (x.unsure && x.before ? x.before : x.password);
+/** The change to a login's password went through (a page said so, or it signed in with it). */
+export const settleLogin = (env, bucket, uid, id) => changing(async (ver) => {
+  const all = await readLogins(env, bucket, uid, ver), it = all.find((x) => x.id === id && x.unsure);
+  if (!it) return false;
+  const { unsure, ...rest } = it;
+  await writeLogins(env, bucket, uid, all.map((x) => (x === it ? rest : x)), ver);
+  return true;
+});
+
+/**
  * A login kept for a site (one per site and username: saving again replaces it, keeping its id and, unless a new one is
  * given, its hint); the oldest goes past LOGINS_MAX, or, with `room`, a new one is not kept (null) when the Vault is full. `made`: a password Gloopy's computer made for a new account.
  */
-export const saveLogin = (env, bucket, uid, { site, username = "", password, hint, nickname, made = false, room = false }, now = Date.now()) => changing(async (ver) => {
+export const saveLogin = (env, bucket, uid, { site, username = "", password, hint, nickname, made = false, unsure = false, room = false }, now = Date.now()) => changing(async (ver) => {
   const s = loginSite(site);
   if (!s || typeof password !== "string" || !password || password.length > PASSWORD_MAX) return null;
   const u = String(username == null ? "" : username).trim().slice(0, USERNAME_MAX);
@@ -94,7 +108,7 @@ export const saveLogin = (env, bucket, uid, { site, username = "", password, hin
   if (room && !old && all.length >= LOGINS_MAX) return null;
   const h = typeof hint === "string" ? cleanHint(hint) : old && old.hint ? old.hint : "";
   const nick = typeof nickname === "string" ? cleanNickname(nickname) : old && old.nickname ? old.nickname : "";
-  const item = { id: old ? old.id : newId(), site: s, username: u, password, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), ...(made ? { made: true } : {}), ...(made && old && old.password !== password ? { before: old.password } : {}), at: now };
+  const item = { id: old ? old.id : newId(), site: s, username: u, password, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), ...(made ? { made: true } : {}), ...(made && old && old.password !== password ? { before: lastGood(old), ...(unsure ? { unsure } : {}) } : {}), at: now };
   await writeLogins(env, bucket, uid, [...all.filter((x) => x !== old), item].slice(-LOGINS_MAX), ver);
   return item;
 });
@@ -103,7 +117,7 @@ export const saveLogin = (env, bucket, uid, { site, username = "", password, hin
 export const restoreLogin = (env, bucket, uid, id, password) => changing(async (ver) => {
   const all = await readLogins(env, bucket, uid, ver), it = all.find((x) => x.id === id);
   if (!it || !it.before || it.before !== password) return false;
-  const { before, made, ...rest } = it;
+  const { before, made, unsure, ...rest } = it;
   await writeLogins(env, bucket, uid, all.map((x) => (x === it ? { ...rest, password: before } : x)), ver);
   return true;
 });
@@ -126,7 +140,7 @@ export const editLogin = (env, bucket, uid, id, change = {}, now = Date.now()) =
   if (typed && c.password.length > PASSWORD_MAX) return { error: "That password is too long (at most " + PASSWORD_MAX + " characters)." };
   const h = c.hint !== undefined ? cleanHint(c.hint) : it.hint || "";
   const nick = c.nickname !== undefined ? cleanNickname(c.nickname) : it.nickname || "";
-  const next = { id: it.id, site: s, username: u, password: typed ? c.password : it.password, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), ...(it.made && !typed ? { made: true } : {}), ...(it.before && !typed ? { before: it.before } : {}), at: now };
+  const next = { id: it.id, site: s, username: u, password: typed ? c.password : it.password, ...(nick ? { nickname: nick } : {}), ...(h ? { hint: h } : {}), ...(it.made && !typed ? { made: true } : {}), ...(it.before && !typed ? { before: it.before, ...(it.unsure ? { unsure: true } : {}) } : {}), at: now };
   await writeLogins(env, bucket, uid, [...all.filter((x) => x.id !== id && !(loginSite(x.site) === s && x.username === u)), next], ver);
   return { item: next };
 });

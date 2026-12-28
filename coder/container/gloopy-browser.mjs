@@ -833,12 +833,13 @@ export async function serve(dir) {
       const r = f.getBoundingClientRect();
       if (!r.width && !r.height && !(f instanceof HTMLInputElement && f.type === "file") && !(f instanceof HTMLSelectElement)) continue;
       // (`was`: what the page came with, where the person's page now holds something else: a card says "from … to …" by it. 2026-12-28.)
-      let value = "", was;
+      // (`blank`: it was empty until Mate typed in it: a page that fills a field in by itself says so in no other way. 2026-12-28.)
+      let value = "", was, blank = false;
       if (f instanceof HTMLInputElement && (f.type === "checkbox" || f.type === "radio")) { if (!f.checked && !(f.type === "checkbox" && f.defaultChecked)) continue; if (f.type === "checkbox" && f.checked !== f.defaultChecked) was = f.defaultChecked ? "On" : "Off"; value = f.checked ? "chosen" : ""; }
       else if (f instanceof HTMLInputElement && f.type === "file") value = [...(f.files || [])].map((x) => x.name).join(", ");
       else if (f instanceof HTMLSelectElement) { value = [...f.selectedOptions].map((o) => o.text).join(", "); const d = [...f.options].filter((o) => o.defaultSelected); if (d.length && !d.every((o) => o.selected)) was = d.map((o) => o.text).join(", "); }
       else if (!(f instanceof HTMLInputElement) && !(f instanceof HTMLTextAreaElement)) value = f.innerText;
-      else { value = f.value; if (f.defaultValue && f.defaultValue !== f.value) was = f.defaultValue; }
+      else { value = f.value; if (f.defaultValue && f.defaultValue !== f.value) was = f.defaultValue; else if (!f.defaultValue && f.value && f[Symbol.for("mate.was")] === "") blank = true; }
       const big = f instanceof HTMLTextAreaElement || !(f instanceof HTMLInputElement || f instanceof HTMLSelectElement), most = big && bigs < 10000 ? 5000 : 300;
       value = big ? String(value || "").replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim() : String(value || "").replace(/\s+/g, " ").trim();
       if (!value && was === undefined) continue;
@@ -849,7 +850,7 @@ export async function serve(dir) {
       const label = String(f.getAttribute("aria-label") || labels || f.getAttribute("placeholder") || f.getAttribute("name") || f.id || f.getAttribute("type") || "field").replace(/\s+/g, " ").trim().slice(0, 60);
       const v = value.slice(0, most) + (value.length > most ? "…" : "");
       const kind = f instanceof HTMLTextAreaElement ? "textarea" : f instanceof HTMLSelectElement ? "select" : f instanceof HTMLInputElement ? f.type : "editable";
-      out.push({ label, value: v, kind, ...(was === undefined ? {} : { was: String(was).replace(/\s+/g, " ").trim().slice(0, 120) }) });
+      out.push({ label, value: v, kind, ...(was === undefined ? {} : { was: String(was).replace(/\s+/g, " ").trim().slice(0, 120) }), ...(blank ? { blank } : {}) });
       total += label.length + Math.min(v.length, 300); if (big) bigs += v.length;
     }
     return out;
@@ -859,7 +860,7 @@ export async function serve(dir) {
     try { raw = await (ref ? target(ref, L) : L.page.locator(":focus").first()).evaluate(FORM_JS, CARD_FIELDS, { timeout: ref ? 5000 : 1000 }); } catch { raw = []; }
     if (!Array.isArray(raw) || !raw.length) return [];
     const hide = await secrets(L);
-    return raw.map((f) => ({ label: redactCards(redactPasswords(String(f.label || ""), hide.passwords), hide.cards), value: redactCards(redactPasswords(String(f.value || ""), hide.passwords), hide.cards), ...(f.kind ? { kind: String(f.kind).slice(0, 20) } : {}), ...(typeof f.was === "string" ? { was: redactCards(redactPasswords(f.was, hide.passwords), hide.cards) } : {}) }));
+    return raw.map((f) => ({ label: redactCards(redactPasswords(String(f.label || ""), hide.passwords), hide.cards), value: redactCards(redactPasswords(String(f.value || ""), hide.passwords), hide.cards), ...(f.kind ? { kind: String(f.kind).slice(0, 20) } : {}), ...(typeof f.was === "string" ? { was: redactCards(redactPasswords(f.was, hide.passwords), hide.cards) } : {}), ...(f.blank === true ? { blank: true } : {}) }));
   };
   // GLOOPY'S LAST STEP, FOR THE OWNER'S LIVE VIEW (the second docs check: Grok Bot's preview shows "clicks, typing,
   // navigation"): what it did, and where on the page (the element's box, in the screenshot's pixels), for a while.
@@ -1060,6 +1061,7 @@ export async function serve(dir) {
         const v = boxValue(el.type, ask.text, at); if (v.error) throw new Error(v.error);
         if (v.value !== ask.text) { L.notes.push("Typed as " + v.value + ": the form this box takes."); ask = { ...ask, text: v.value }; }
       }
+      await target_(ask.ref).evaluate((n) => { const c = n instanceof HTMLLabelElement && n.control ? n.control : n, k = Symbol.for("mate.was"); if ("value" in c && !(k in c)) Object.defineProperty(c, k, { value: String(c.value) }); }, null, { timeout: 2000 }).catch(() => {});
       await target_(ask.ref).fill(ask.text, { timeout: 8000 });
       const got = await target_(ask.ref).evaluate((n) => { const c = n instanceof HTMLLabelElement && n.control ? n.control : n; return "value" in c ? String(c.value) : null; }, null, { timeout: 2000 }).catch(() => null);
       if (got !== null && got.length < ask.text.length && ask.text.startsWith(got)) L.notes.push(got ? "The field took only the first " + got.length.toLocaleString("en-US") + " of the " + ask.text.length.toLocaleString("en-US") + " characters: that is the most it holds." : "The field kept nothing of what was typed.");

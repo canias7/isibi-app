@@ -8539,7 +8539,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       if (done.still === true && typeof login.before === "string" && login.before) {
         done = await type(login.before).catch(() => done);
         if (done.still !== true) await vaultAsk({ restore: String(login.id || ""), password: login.before }).catch(() => null);
-      }
+      } else if (done.still !== true && login.unsure === true) await vaultAsk({ changed: String(login.id || "") }).catch(() => null);
       if (done.still === true) savedFailed.set(site, Date.now()); else savedFailed.delete(site);
       return { ok: true, still: done.still === true, title: String(done.title || "").slice(0, 300), url: String(done.url || "").slice(0, 500) };
     };
@@ -8558,7 +8558,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       if (!eg || typeof eg.url !== "string" || !/^https?:\/\//.test(eg.url)) return { ok: false, why: "the owner's Vault can't be reached from this computer" };
       const password = makePassword({ length, symbols });
       let r;
-      try { r = await vaultAsk({ save: true, ...(currentRef ? { change: true, ...(asked ? { asked: true } : {}) } : {}), site, username: String(username || ""), password }); } catch { r = null; }
+      try { r = await vaultAsk({ save: true, ...(currentRef ? { change: true, unsure: true, ...(asked ? { asked: true } : {}) } : {}), site, username: String(username || ""), password }); } catch { r = null; }
       const kept = r && r.ok ? await r.json().catch(() => null) : null;
       if (!kept || !kept.ok) return { ok: false, why: r && r.status === 403 ? (currentRef ? "the owner's settings don't allow it" : "the owner's settings say never to sign up") : currentRef && r && r.status === 404 ? "the owner's Vault has no login for that site and username: use handoff for them to type the password they have now" : r && r.status === 409 ? "the owner's Vault is full, so nothing was typed: tell them to remove a login in Settings, Vault, first" : "the owner's Vault could not keep it, so nothing was typed" };
       try {
@@ -9540,7 +9540,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         ...(gloopy || gHere ? { order: { get: (site) => { const o = orders.get(project); return o && (!site || o.site === site) && Date.now() - o.at < ORDER_MS ? o : null; }, set: (o) => { orders.set(project, { ...o, at: Date.now() }); }, done: () => { orders.delete(project); } } } : {}),
         // A file to upload made ready (fix 3, 2026-11-10), and downloads finished since the last step (fix 2): only from a
         // browser already running (none is started to be asked).
-        ...(gloopy && hasBrowser ? { browser: { words: async () => { await handing; return String(((await browserHub().cc("words")) || {}).words || ""); }, photos: async () => ((await browserHub().cc("photos")) || {}).photos || "", act: async (a, _was, o) => { notWhileOwner(); browserBy = project; await handing; return browserHub().act(a, 0, o); }, describe: async (ref) => { notWhileOwner(); await handing; return browserHub().describe(ref); }, signInSaved: (x) => { notWhileOwner(); return signInSaved(x); }, fillCode: async (x) => { notWhileOwner(); await handing; return browserHub().fillCode(x); }, payWithSaved: (x) => { notWhileOwner(); return payWithSaved(x); }, makeLogin: (x) => { notWhileOwner(); return makeLogin(x); }, stage: (x) => { notWhileOwner(); return browserHub().stage(x); }, collect: async () => ((await browserHub().running().catch(() => false)) ? browserHub().collect() : null),
+        ...(gloopy && hasBrowser ? { browser: { words: async () => { await handing; return String(((await browserHub().cc("words")) || {}).words || ""); }, photos: async () => ((await browserHub().cc("photos")) || {}).photos || "", act: async (a, _was, o) => { notWhileOwner(); browserBy = project; await handing; return browserHub().act(a, 0, o); }, describe: async (ref) => { notWhileOwner(); await handing; return browserHub().describe(ref); }, signInSaved: (x) => { notWhileOwner(); return signInSaved(x); }, fillCode: async (x) => { notWhileOwner(); await handing; return browserHub().fillCode(x); }, payWithSaved: (x) => { notWhileOwner(); return payWithSaved(x); }, makeLogin: (x) => { notWhileOwner(); return makeLogin(x); }, loginChanged: (id) => (id ? vaultAsk({ changed: id }).catch(() => null) : null), stage: (x) => { notWhileOwner(); return browserHub().stage(x); }, collect: async () => ((await browserHub().running().catch(() => false)) ? browserHub().collect() : null),
           // GLOOPY'S HELPERS' OWN TABS (2026-11-10): each helper's steps in a tab of its own; closed when they are done.
           lane: (k) => ({ act: (a, _was, o) => { browserBy = project; return browserHub().act(a, k, o); }, describe: (ref) => browserHub().describe(ref, k), photos: async () => ((await browserHub().cc("photos", {}, k)) || {}).photos || "" }),
           closeLanes: async () => ((await browserHub().running().catch(() => false)) ? browserHub().closeLanes() : null) } } : {}),

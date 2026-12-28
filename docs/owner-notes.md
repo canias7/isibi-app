@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: Mates' own tools with the real AI, at their limits (not live yet)
+
+Tried with the real AI on practice sites and a made-up account: buying and booking, accounts, the browser and files, and part of the everyday tools (the day's limit of AI calls ended that part early). Found and fixed:
+
+- A new password that a site refuses no longer replaces the right one in the Vault. The Mate tries another, with no second question, and the Vault changes only when the site has taken it. (For Mates in the cloud; a Mate on your own computer still works the old way.)
+- After a few presses on cards, the check that watches a run forgot what you had asked for, and paused a Mate for giving you a file you did ask for. Your presses no longer push out your request. (Tested by machine, not tried again with the real AI.)
+- A card for changing settings on a site now says what goes into an empty box ("from empty to ..."), and long lists end with "And 2 more".
+- A booking for six people said "6 people × 6". It says "6 people".
+- When a Mate gets a shop tool's details wrong, it is now told which part, so it can put it right.
+- Signing out of a site to use another of your logins there is no longer stopped as if it were a risk. A post in your name may say only what you told it. (That second one was not tried again with the real AI.)
+- A site that blocked a Mate is not to be tried again as if a person's browser were asking. (Also not tried again with the real AI.)
+- A file a hair over 5 MB was refused as "5.0 MB, at most 5 MB". It says 5.1 MB now.
+
 ## 2026-12-28: What Mates do without a row on the Permissions page, checked (not live yet)
 
 Tried on the finished build in a real browser, with a made-up account and a scripted AI: schedules, wake-ups, watching, suggestions, web and browser, sending files, reactions, memory, notifications, other Mates and group chats, "Set by you earlier", the safety cards, the Vault and Storage. Eight things were wrong and are fixed:
