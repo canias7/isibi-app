@@ -29,6 +29,7 @@ import { cookieForSite, originForSite } from "./gloopy-check.mjs";
 import { fitName } from "./coder-text.mjs";
 import { trackSiteTools, siteToolsNote, toolNamed, siteCallOf, callTrouble, toolAbout, siteToolSaid, SITE_TOOL_MS, TOOL_REF } from "./gloopy-sitetools.mjs";
 import { okZone } from "./gloopy-schedule.mjs";
+import { PHOTOS_JS, kindWords } from "./gloopy-shop.mjs";
 import { addFrame, buildGif, GIF_TICK_MS } from "./coder-gif.mjs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -1065,10 +1066,10 @@ export async function serve(dir) {
     const el = ask.ref ? await about(ask.ref, L) : null;
     // An element of no name is said by its kind, never by its number ("Clicked the checkbox", not "Clicked f10e11").
     const kind = (e) => (e.tag === "a" ? "the link" : e.tag === "button" || e.role === "button" || /^(submit|button|reset|image)$/.test(e.type) ? "the button" : e.type === "checkbox" ? "the checkbox" : e.type === "radio" ? "the choice" : e.tag === "select" ? "the list" : /^(input|textarea)$/.test(e.tag) ? "the field" : e.tag === "img" ? "the picture" : "");
-    const it = el && el.name ? quote(el.name) : (el && kind(el)) || ask.ref;
+    const it = el && el.name ? quote(el.name) : (el && (kind(el) || kindWords(el))) || "a part of the page";
     const file = ask.action === "upload" ? await stagedFile(ask.staged) : null;
     let did = { open: "Opened " + ask.url, look: "Looked at the page", click: "Clicked " + it, hover: "Hovered over " + it, type: "Typed " + quote(ask.text || "") + " into " + it, press: "Pressed " + ask.key, select: "Chose " + quote(ask.option || "") + " in " + it, scroll: "Scrolled " + ask.direction, back: "Went back", screenshot: "Took a screenshot of " + (ask.full ? "the whole page" : "what is in view"), upload: "Uploaded " + quote(file ? file.name : "") + " with " + it }[ask.action];
-    if (ask.action === "upload" && ask.submit_ref) { const b = await about(ask.submit_ref, L); did += " and clicked " + (b && b.name ? quote(b.name) : ask.submit_ref); }
+    if (ask.action === "upload" && ask.submit_ref) { const b = await about(ask.submit_ref, L); did += " and clicked " + (b && b.name ? quote(b.name) : "the button"); }
     L.dialogs = []; L.notes = [];
     if (L.later && !ask.keep) { L.notes.push(L.later); L.later = ""; }
     L.fileAsked = false;
@@ -1210,7 +1211,7 @@ export async function serve(dir) {
   const cc = async (x, L = L0) => {
     const op = String(x.op || "");
     // (The page's words are for Mate's browser too: a checkout's total is read from them. It was refused there, and so was every order. 2026-12-25.)
-    if (!evalOn && op !== "words") throw new Error("that is not available in this browser");
+    if (!evalOn && !["words", "photos", "filled"].includes(op)) throw new Error("that is not available in this browser");
     const p = L.page;
     if (op.startsWith("gif")) { const r = await gif(op, x, L); if (r) return r; }
     if (op === "console") {
@@ -1226,6 +1227,14 @@ export async function serve(dir) {
     if (op === "words") {
       const parts = await Promise.all(L.page.frames().slice(0, 30).map((f) => f.evaluate(() => String((document.body && document.body.innerText) || "").slice(0, 60000)).catch(() => ""))), hide = await secrets(L);
       return { words: redactCards(redactPasswords(parts.join("\n\n").slice(0, 200_000), hide.passwords), hide.cards) };
+    }
+    // (The page's own pictures of what it shows, for the order's card and the results: gloopy-shop.mjs photoFor.)
+    if (op === "photos") return { photos: await L.page.evaluate(PHOTOS_JS).catch(() => "") };
+    // (Whether boxes have something in them, never what: gloopy-pane.js boxFilled, for a chat on the person's own computer.)
+    if (op === "filled") {
+      const out = {};
+      for (const [k, ref] of Object.entries(x.refs && typeof x.refs === "object" ? x.refs : {}).slice(0, 8)) out[k] = await target(needRef({ ref }), L).evaluate((n) => { const c = n instanceof HTMLLabelElement && n.control ? n.control : n; if (!("value" in c)) return "unknown"; const v = c.tagName === "SELECT" ? (c.selectedOptions[0] && !c.selectedOptions[0].disabled ? c.value : "") : c.value; return String(v || "").trim() ? "yes" : "no"; }, null, { timeout: 1500 }).catch(() => "unknown");
+      return { filled: out };
     }
     // (Coder's browser safety, coder-browser-safety.mjs, 2026-11-30: what an element is, for the high-risk check, and the
     // page's hidden text, for the prompt-injection check.)

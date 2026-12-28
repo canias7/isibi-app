@@ -1661,13 +1661,13 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   // page holds, or held, is taken out of its words: browser-secrets.js. 2026-12-22, BR1 and BR12.)
   const GP = makeGloopyPane({ inRef, frameOfRef, hostOf, passwordBox, passwordType, remember: (v, texts) => SEC.remember(v, { secretValues: texts }), press: (v, key) => press(v.wc, key), click: async (v, ref) => { const p = await point(v, ref); await mouse(v.wc, p.x, p.y); }, settle: async (v) => { await wait(400); await settle(v.wc); await wait(200); }, insert: (v, text) => insert(v.wc, text) }, { vault: (body) => Promise.resolve().then(() => gloopy.vault(body)), secretFields: MASK_FIELDS });
   const GS = makeGloopySteps({ inRef, run, point, note, look, noPassword, wait, passwordTold: () => { throw new Error(MATE_PASSWORD); }, press: (v, key) => press(v.wc, key), insert: (v, text) => insert(v.wc, text), mouse: (v, x, y) => { spot(v, [x, y]); return mouse(v.wc, x, y); }, hover: (v, x, y) => moveTo(v.wc, x, y), wheel: (v, n) => { const b = viewSize(v) || { width: 800, height: 600 }; return wheel(v.wc, Math.round(b.width / 2), Math.round(b.height / 2), 0, n, 6); }, upload: (v, ref, id, at) => upload(v, ref, [id], at) });
-  const GLOOPY_OPS = ["describeFull", "hideBox", "vault"];
+  const GLOOPY_OPS = ["describeFull", "hideBox", "boxFilled", "vault"];
   async function gloopyOp(s, op, a, lane) {
     const v = !(Number(lane) || 0) && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, (Number(lane) || 0) + 1);
     if (op === "vault") return GP.vault(v, a);
     if (v.dialog) throw new Error("the page is showing a message of its own that has to be answered first");
     if (op === "describeFull" && a.tool) { const k = await siteToolsOf(v), url = v.wc.getURL(); return { url, title: v.wc.getTitle(), host: hostOf(url), siteTool: (k && toldTools(v, k).find((x) => x.name === String(a.tool))) || null }; }
-    return within(op === "hideBox" ? GP.hide(v, String(a.ref || "")) : GP.describe(v, String(a.ref || "")), ALIVE_MS, new Error(FROZEN));
+    return within(op === "boxFilled" ? GP.filled(v, a.refs) : op === "hideBox" ? GP.hide(v, String(a.ref || "")) : GP.describe(v, String(a.ref || "")), ALIVE_MS, new Error(FROZEN));
   }
   async function forAgent({ chat, folder, op, args, lane, helper = "" }) {
     if (op === "endHelper" || op === "endHelpers") return endHelpers(chat, folder, op === "endHelper" ? String(helper || " ") : "");

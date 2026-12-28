@@ -119,8 +119,8 @@ import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, go
 import { commandRows } from "./mate-commands.mjs";
 import { codesMode, codeFor, mailTools, theirs, sentElsewhere, blankCodes, hiddenNote, isMail, isWebmail, CODE_WAIT_MS } from "./gloopy-codes.mjs";
 import { makeBuying, orderBits, orderRows, lastButton } from "./gloopy-buying.mjs";
-import { sameShop, orderItems, itemsShown } from "./gloopy-shop.mjs";
-import { commandNever, movedNote, movedSaid, neverPlaceOf, samePlace as onePlace, stillThere, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
+import { sameShop, orderItems, itemsShown, forPerson, kindWords, photosOf, orderStep, sameAddress, aboutCard, siteOf } from "./gloopy-shop.mjs";
+import { commandNever, movedNote, movedSaid, neverPlaceOf, samePlace as onePlace, stillThere, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, CARD_NEXT, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber, checklistFrom, mentionedPaths } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
@@ -3560,8 +3560,24 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // helper's run is given them (2026-11-10).
   // (A helper's `ownerSaid` option, the owner's own words for its checks, is `ownerSaidList` here: `ownerSaid` is the module's
   // own check of the owner's words, which Coder's turns use, and `ownerWords` is gloopy-check's. Merged 2026-11-13.)
+  // THE PICTURES OF THE PAGES IT OPENED (2026-12-28), for an order's card and the results: asked of each page once Mate has seen it, and never
+  // waited for more than a moment. A helper's pages count too.
+  const pagePics = deps && deps.pagePics instanceof Map ? deps.pagePics : new Map();
+  const picsOf = (hub, text) => {
+    const at = (/^Address: (https:\/\/\S{1,2000})$/m.exec(String(text || "")) || [])[1];
+    if (!at || !hub || typeof hub.photos !== "function") return;
+    pagePics.delete(at); pagePics.set(at, { got: null }); if (pagePics.size > 40) pagePics.delete(pagePics.keys().next().value);
+    const x = pagePics.get(at); x.wait = Promise.resolve().then(() => hub.photos()).then((v) => { x.got = photosOf(v); }, () => {});
+  };
+  const pagesSeen = async () => {
+    const l = [...pagePics.values()]; let t = null;
+    await Promise.race([Promise.all(l.map((x) => x.wait)), new Promise((ok) => { t = setTimeout(ok, 400); })]); clearTimeout(t);
+    return l.map((x) => x.got).filter(Boolean);
+  };
+  // (The card the person gave for the order at a shop, typed by them or from their Vault: the check is told, so it doesn't wonder about it.)
+  const cardGiven = new Map();
   // (Buying and booking, gloopy-buying.mjs: only where Coder's server can write the order down.)
-  const buying = deps && typeof deps.shop === "function" ? makeBuying({ ask: deps.shop, look: async () => (deps.browser && typeof deps.browser.words === "function" ? deps.browser.words() : ""), now: () => now(), zone: typeof zone === "string" ? zone : "", byOwner: !background && !asHelper, chat: deps.shopChat || "", convo: () => convo }) : null;
+  const buying = deps && typeof deps.shop === "function" ? makeBuying({ ask: deps.shop, look: async () => (deps.browser && typeof deps.browser.words === "function" ? deps.browser.words() : ""), now: () => now(), zone: typeof zone === "string" ? zone : "", byOwner: !background && !asHelper, chat: deps.shopChat || "", convo: () => convo, pages: () => pagesSeen() }) : null;
   const checkConvo = Array.isArray(ownerSaidList) ? ownerSaidList.filter((t) => typeof t === "string" && t.trim()).map((t) => ({ role: "user", content: t })) : null;
   // The owner's own contact info, for the check and the monitor (live test, 2026-11-13: without it the check guessed whose
   // address a checkout held, wrongly): one line each, as Gloopy is given it.
@@ -8215,8 +8231,23 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (o === "go") return { yes: a };
       if (card.kind === "step") denied.add(String(card.what).slice(0, 300));
       const words = a.comment ? " They added: " + a.comment : "";
-      return { no: (o === "time" ? "not done: no answer came in time." : { step: "not done: the owner said no to this (" + card.what + "). Don't do it another way; say what you would have done, and go on without it.", handoff: "the owner can't do that now." }[card.kind] || "the owner said no to this card.") + words };
+      return { refused: o !== "time", said: words, no: (o === "time" ? "not done: no answer came in time." : { step: "not done: the owner said no to this (" + card.what + "). Don't do it another way; say what you would have done, and go on without it.", handoff: "the owner can't do that now." }[card.kind] || "the owner said no to this card.") + words };
     };
+    /** A box for something the person types into the page themselves (`refs`: { what: ref }). Done is looked at, not believed (2026-12-28): only
+     *  whether each has something in it, never what. An empty one, and the box comes back saying so. → { ans, is } */
+    const doneAsk = async (c, i, reply, refs, card, still) => {
+      const hub = deps.browser; let ans = null, is = {}, left = [];
+      for (let k = 0; k < 6; k++) {
+        ans = await hereCard(c, i, reply, { ...card, ...(left.length ? { why: still(left) } : {}) });
+        if (!ans.yes) break;
+        is = (typeof hub.filled === "function" ? await hub.filled(refs).catch(() => null) : null) || {}; left = Object.keys(refs).filter((x) => is[x] === "no");
+        if (!left.length) break;
+      }
+      return { ans, is };
+    };
+    // AN ORDER THEY CANCELLED (2026-12-28): its card says "Cancelled. Nothing was charged.", so the step says nothing more in the chat.
+    const ORDER_NO = "the owner pressed Cancel on the order's card. Nothing was bought or charged, and their chat already says so. This order is over: don't use pay with result, and don't buy it another way. Say one short sentence to them (“you”, never “the owner”), and stop.";
+    const orderOff = (c, reply, m) => { emit({ type: "result", id: c.id, code: 0, output: "Cancelled", label: "Cancelled", quiet: true }); if (deps.order && typeof deps.order.done === "function") deps.order.done(); reply(m); };
     const targetFor = (name, args) => {
       // (A Windows chat's full pattern from a drive, D:\a\proj\src\*.js, names its folder too, split at "\" as well as "/";
       // before, it named none, so one outside the folders showed no card: FW1, 2026-12-21.)
@@ -10021,7 +10052,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // OK on a card (the turn ends there), or is left to the owner.
         const args = c.args || {};
         emit({ type: "bash", id: c.id, tool: "browser", verb: BROWSER_STEP.verb(args), command: scrub(visibleChars(String(BROWSER_STEP.label(args) || ""))).slice(0, 300) });
-        const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
+        // (A step that failed says what it was, by the button's own words, never by its number: "Couldn’t press “Add to cart”".)
+        let named = null;
+        const what = () => { const e = named && named.element, n = plain(scrub(String((e && e.name) || ""))).replace(/\s+/g, " ").trim(); return n ? "“" + (n.length > 60 ? n.slice(0, 60) + "…" : n) + "”" : kindWords(e) || (["click", "press"].includes(args.action) ? "a button" : "a field"); };
+        const failed = (m) => { const f = { click: () => "press " + what(), hover: () => "point at " + what(), type: () => "type into " + what(), select: () => "choose in " + what(), press: () => "press " + plain(String(args.key || "that key")).slice(0, 40), upload: () => "upload the file" }[args.action]; return f ? (/^not done: /.test(m) ? "Didn’t " : "Couldn’t ") + f() : ""; };
+        const no = (m) => { const label = failed(m); emit({ type: "result", id: c.id, code: 1, output: forPerson(m), ...(label ? { label } : {}) }); reply(m); };
         const hub = deps.browser;
         if (!hub || typeof hub.act !== "function") { no("error: there is no browser on this computer: use web_search and web_fetch instead"); continue; }
         let placing = null, orderKind = ""; // (The order whose last button this step presses: gloopy-buying.mjs.)
@@ -10066,7 +10101,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const hostOf = (u) => { try { return new URL(String(u)).hostname; } catch { return ""; } };
         let siteOn = null, pageNow = null;
         if (sites.length) {
-          if (act.action !== "open" && act.action !== "back") { try { pageNow = await hub.describe(pageRef); } catch { pageNow = null; } }
+          if (act.action !== "open" && act.action !== "back") { try { pageNow = await hub.describe(pageRef); named = pageNow; } catch { pageNow = null; } }
           const el = pageNow && pageNow.element;
           const hosts = act.action === "open" ? [hostOf(act.url)] : act.action === "back" ? [] : [pageNow && pageNow.host, pageNow && pageNow.frameHost, el && el.href ? hostOf(el.href) : ""];
           const never = hosts.filter(Boolean).map((h) => siteFor(sites, h)).find((x) => x && x.mode === "deny");
@@ -10079,6 +10114,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (needsCheck(act) || (act.action === "open" && (browserRules.length > 0 || siteOn)) || (mayAct(act) && !stepsAllowed(perms))) {
           let about = pageNow;
           if (!about) try { about = await hub.describe(pageRef); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
+          named = about;
           // Opening a page or going back is about the page, never the element that has the focus (live test, 2026-11-10: an
           // open was asked about as sending the form one of whose fields had the focus, its card listing that form), and
           // an open's site is where it goes.
@@ -10087,10 +10123,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const step = stepWords(act, about);
           // What the form holds goes to the check and the card only for a step that may send it (a ticked box sends nothing).
           about = { ...about, sends: stepSends(act, about), ...(about.siteTool ? { given: act.input } : {}) };
-          if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
+          if (denied.has(step.slice(0, 300))) { if (buying && lastButton(about.element && about.element.name)) orderOff(c, reply, "not done: " + ORDER_NO); else no(noAgain(step)); continue; }
           // (An OK is for the words it was given to: a site's tool whose input is cut short in them is asked about again.)
           const g = about.siteTool && step.includes("…") ? -1 : granted.indexOf(step);
-          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms });
+          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, card: cardGiven.get(siteOf(where.site)) || "" });
           if (v.usage) usage.push(v.usage);
           // (Nor does a site's own tool get an easier row than its name says: never by what the site says of it.)
           if (g < 0 && about.siteTool) v = stricterFor(v, about.siteTool, act.input, perms);
@@ -10117,6 +10153,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             placing = o.order; orderKind = v.kind === "none" ? "" : v.kind;
             // (By what the order is, too: a booking with a price is under Book or reserve and Buy or pay, whichever the check called it.)
             if (g < 0 && d === "allow" && v.rule !== "allow" && orderRows(placing).some((k) => perms[k] === "ask")) d = "ask";
+            // (THE ORDER THEY SAID YES TO BEFORE THEIR CARD WAS ASKED FOR, as it still is: not asked about twice. One yes is one press.)
+            if (d === "ask" && ["click", "press"].includes(act.action) && buying.saidYes(placing)) d = "allow";
+            // (Their card is in, given by them just now: a reason about whose card it is would be made up.)
+            if (d === "ask" && cardGiven.has(siteOf(where.site))) v = { ...v, why: aboutCard(v.why) };
           }
           // A HELPER (2026-11-10) only looks things up: a step that would change something, wait for the owner's OK, or be
           // theirs to do, is Gloopy's to do; the helper says so in its answer.
@@ -10125,8 +10165,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
             if (d === "ask") {
               const ord0 = (v.kind === "buy" || (placing && placing.money)) && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, ord = placing && (placing.money || placing.kind === "book") ? { ...(ord0 || {}), ...orderBits(placing) } : ord0, holds = about.siteTool ? scrub(givenWords(act.input)) : about.sends ? formWords(about.fields) : "";
-              const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: v.why, ...(!v.rule && !bySite && perms[v.kind] === "ask" ? { perm: v.kind } : {}), ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}), ...(ord.delivery ? { delivery: ord.delivery } : {}), ...(ord.cancel ? { cancel: ord.cancel } : {}), ...(ord.kind ? { kind: ord.kind } : {}), ...(ord.under ? { under: ord.under } : {}) } } : {}) });
+              const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: forPerson(v.why), ...(!v.rule && !bySite && perms[v.kind] === "ask" ? { perm: v.kind } : {}), ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}), ...(ord.delivery ? { delivery: ord.delivery } : {}), ...(ord.cancel ? { cancel: ord.cancel } : {}), ...(ord.kind ? { kind: ord.kind } : {}), ...(ord.under ? { under: ord.under } : {}) } } : {}) });
               if (ans.end !== undefined) return ans.end;
+              if (ans.no && ans.refused && placing) { denied.add(orderStep(placing, where.site)); await buying.cancel(placing.id); orderOff(c, reply, "not done: " + ORDER_NO + ans.said); continue; }
               if (ans.no) { no(ans.no); continue; }
               // (The page is still the one the person said yes to: it may have changed while the card waited.)
               let still = null;
@@ -10138,7 +10179,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (d === "handoff") { no("not done: this step is the owner's own to do (" + v.why + "). Use handoff to ask the owner to do it in your browser on " + (about.host || "the site") + " (say exactly what to do), or tell them what to do, and stop."); continue; }
           if (d === "ask" && !localGloopy) {
             const id = "ap" + Math.random().toString(36).slice(2, 10);
-            emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
+            { const s = pageRef && !(about.element && about.element.name) ? step.replace(" " + pageRef, "") : step; emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + s, label: "Asked you first: " + s }); }
             reply("waiting for the owner's OK to: " + step + " (" + v.why + "). Your turn ends here; their answer comes as the next message.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
             // What the form holds, on the card (Grok Bot's card shows the action's inputs): never a password or card field.
@@ -10149,7 +10190,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             const ord = (v.kind === "buy" || (placing && placing.money)) && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null;
             const order = placing && (placing.money || placing.kind === "book") ? { ...orderBits(placing), ...(ord && ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord && ord.payWith && !placing.payWith ? { payWith: ord.payWith } : {}) } : ord ? { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } : null;
             if (placing) await buying.asked(placing.id, step);
-            emit({ type: "approval", id, step, site: where.site, url: where.url, why: v.why, ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(order ? { order } : {}) });
+            emit({ type: "approval", id, step, site: where.site, url: where.url, why: forPerson(v.why), ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(order ? { order } : {}) });
             approvalRequest = { id, args: { ...act }, step, site: where.site, url: where.url, ...(order ? { order: order.total || "Free", ...(order.kind === "book" ? { book: true } : {}) } : {}), ...(placing ? { purchase: placing.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
           }
@@ -10168,7 +10209,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (placing) r = { ...r, text: String(r.text || "") + buying.PLACED };
         // (A sign-in code on a page of webmail is hidden, and so is the picture of that page.)
         { const at = (/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1] || "", t2 = at ? noCodes(String(r.text || ""), null, at) : r.text; if (t2 !== r.text) r = { ...r, text: t2, shot: "", thumb: "", picture: null }; }
-        const did = scrub((/^Did: (.{1,300})$/m.exec(r.text) || [])[1] || "");
+        let did = scrub((/^Did: (.{1,300})$/m.exec(r.text) || [])[1] || "");
+        // (An app from before gave an element of no name by its number.)
+        for (const ref of [act.ref, act.submit_ref]) if (did && ref) did = did.replace("“" + ref + "”", () => (ref === act.ref ? what() : "a button"));
+        if (!asHelper || deps.pagePics) picsOf(hub, r.text);
         // WHAT A SITE GAVE IT TO DOWNLOAD, by its own row (2026-12-25): Never lets it go; Ask lets it go too, and asks: with the
         // owner's OK the next one in this job is kept.
         const gave = Array.isArray(r.downloads) ? r.downloads : Array.isArray(r.given) ? r.given : [], dl = TOOL_PERMISSIONS.find((p) => p.key === "t_download"), dlMode = !gave.length || !dl || granted.includes("tool:t_download") ? "allow" : perms.t_download;
@@ -10338,9 +10382,15 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (localGloopy) {
             // (Marked first, so what the person types there never comes back in a look at the page.)
             if (!(await hub.hide(codeRef))) { no("error: that field could not be kept from you, so the owner wasn't asked for a code. Look at the page again."); continue; }
-            const ans = await hereCard(c, i, reply, { kind: "code", what: CODE_HERE(site), site, url: field.url || "", why: reason, ...(warn ? { warn } : {}) });
+            const { ans, is } = await doneAsk(c, i, reply, { code: codeRef }, { kind: "code", what: CODE_HERE(site), site, url: field.url || "", why: reason, ...(warn ? { warn } : {}) }, () => "The code box is still empty on the page.");
             if (ans.end !== undefined) return ans.end;
             if (ans.no) { no(ans.no); continue; }
+            if (is.code === "no") { no("not done: the code field is still empty. Tell the owner, and stop."); continue; }
+            // (A code sent by itself takes its box with it: the page then shows whether it worked.)
+            if (!["yes", "gone"].includes(is.code)) {
+              emit({ type: "result", id: c.id, code: 0, output: "You pressed Done for the code from " + site, label: "You pressed Done for the code from " + site });
+              reply("the owner pressed Done, but it can't be told from here whether the whole code is in. Don't say that it is: look at the page first, and if it wants the code again, tell them so and use sign_in with code_ref again."); continue;
+            }
             emit({ type: "result", id: c.id, code: 0, output: "You typed the code from " + site, label: "You typed the code from " + site });
             reply("the owner says they typed the code into the page themselves. You never see it. Look at the page before you go on; if the code was not sent yet, press its button.");
             continue;
@@ -10445,9 +10495,16 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             savedFailed = true;
           }
           if (!(await hub.hide(passRef))) { no("error: that field could not be kept from you, so the owner wasn't asked to sign in. Look at the page again."); continue; }
-          const ans = await hereCard(c, i, reply, { kind: "signin", what: SIGN_IN_HERE(site), site, url: pass.url || "", why: ((savedFailed ? "Your saved login for " + site + " didn't work. " : "") + reason0).slice(0, 300), ...(warn ? { warn } : {}) });
+          const { ans, is } = await doneAsk(c, i, reply, { password: passRef }, { kind: "signin", what: SIGN_IN_HERE(site), site, url: pass.url || "", why: ((savedFailed ? "Your saved login for " + site + " didn't work. " : "") + reason0).slice(0, 300), ...(warn ? { warn } : {}) }, () => "The page still shows an empty password box.");
           if (ans.end !== undefined) return ans.end;
           if (ans.no) { no(ans.no); continue; }
+          if (is.password === "no") { no("not done: the page still shows an empty password box, so the owner is not signed in. Tell them, and stop."); continue; }
+          // (Signed in is said only when the password's box is gone; still there with something in it, it was typed and not sent.)
+          if (is.password !== "gone") {
+            const typed = is.password === "yes", t = (typed ? "You typed your password on " : "You pressed Done for signing in to ") + site;
+            emit({ type: "result", id: c.id, code: 0, output: t, label: t });
+            reply(typed ? "the owner typed their password into the page themselves; you never see it. It is still in its box, so they are not signed in yet: press the form's button, then look whether it worked before you say so." : "the owner pressed Done, but it can't be told from here whether they are signed in. Don't say that they are until the page shows it: look at it now."); continue;
+          }
           if (!signedIn.includes(site)) signedIn.push(site);
           if (localGloopy && hub.signed) await hub.signed(site, "form");
           emit({ type: "result", id: c.id, code: 0, output: "You signed in to " + site, label: "You signed in to " + site });
@@ -10544,18 +10601,21 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // order (its items, where it ships, the card, the total) is kept for the owner's order card, and afterwards Gloopy
         // says how it went ("Once the order is placed, the card shows what you Paid with").
         const args = c.args || {};
-        const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
+        const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: forPerson(m) }); reply(m); };
         // (An AI that fills every field sends result null or empty with the card's fields: that is paying, not saying it wasn't paid.)
         const how = String(args.result ?? "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
         if (how && how !== "paid" && how !== "not paid") { emit({ type: "bash", id: c.id, tool: "pay", verb: "Paying", command: "" }); no("error: result is \"paid\" or \"not paid\", after you placed the order; leave it out to fill in the card"); continue; }
         if (how) {
           const paid = how === "paid";
-          const note = plain(scrub(String(args.note || ""))).slice(0, 300);
-          emit({ type: "bash", id: c.id, tool: "pay", verb: paid ? "Paid" : "Not paid", command: "" });
-          if (buying) {
+          const note = forPerson(plain(scrub(String(args.note || ""))).slice(0, 300)), begun = () => emit({ type: "bash", id: c.id, tool: "pay", verb: paid ? "Paid" : "Not paid", command: "" });
+          if (!buying) begun();
+          else {
             const was = deps.order && typeof deps.order.get === "function" ? deps.order.get("") : null;
             let at = ""; try { at = String((await deps.browser.describe("")).host || ""); } catch { at = ""; }
             const r = await buying.done({ site: String(args.site || "") || at, paid, note, payWith: was && was.payWith ? was.payWith : "" });
+            // (They pressed Cancel: the order's card says so. No step and no receipt say it again.)
+            if (r.quiet) { reply("nothing to note: the owner cancelled this order, and their chat already says that nothing was charged. If you haven't yet, say one short sentence to them (“you”, never “the owner”), and stop."); continue; }
+            begun();
             if (r.no) { no(r.no); continue; }
             const o = r.order, book = o.kind === "book", with_ = o.payWith || (was && sameShop(was.site, o.site) ? was.payWith : "") || "";
             const words = paid ? (book ? "Booked: " : "Bought: ") + o.what + (o.total ? ", " + o.total : "") + " on " + o.site + (with_ ? " with " + with_ : "") : (book ? "Not booked on " : "Not paid on ") + o.site + (note ? ": " + note : "");
@@ -10596,17 +10656,21 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const book = String(args.kind || "").trim().toLowerCase() === "book";
           if (perms[book ? "book" : "buy"] === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel(book ? "book" : "buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
           if (!args.delivery || !args.cancellation) { no("error: give " + [!args.delivery ? "delivery (when and how it arrives, or a booking's date and time)" : "", !args.cancellation ? "cancellation (the cancellation or return rule, or \"not shown\")" : ""].filter(Boolean).join(" and ") + ", as the page shows it"); continue; }
-          const r = await buying.start({ site, total, currency: String(args.currency || "").trim().toUpperCase(), kind: book ? "book" : "buy", what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), under: plain(scrub(String(args.booked_for || ""))).slice(0, 120), again: String(args.again).toLowerCase() === "true", priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
+          // (Where it ships is on the order's card too: another address than the one they said yes to is another order.)
+          const was = deps.order && typeof deps.order.get === "function" ? deps.order.get(site) : null, moved = !was || !sameAddress(was.shipTo, plain(scrub(String(args.ship_to || ""))).slice(0, 300));
+          if (denied.has(orderStep({ kind: book ? "book" : "buy", total, currency: String(args.currency || "").trim().toUpperCase() }, site))) { orderOff(c, reply, "not done: " + ORDER_NO); continue; }
+          const r = await buying.start({ moved, site, total, currency: String(args.currency || "").trim().toUpperCase(), kind: book ? "book" : "buy", what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), under: plain(scrub(String(args.booked_for || ""))).slice(0, 120), again: String(args.again).toLowerCase() === "true", priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
           if (r.no) { no(r.no); continue; }
           if (r.price) {
             const step = r.price.step, order = { total, reason, ...(book ? { kind: "book" } : {}), ...(items0.length ? { items: r.items || itemsShown(items0, site) } : {}), delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancel: plain(scrub(String(args.cancellation))).slice(0, 200), was: r.price.was, now: r.price.now };
-            if (denied.has(step)) { no(noAgain(step)); continue; }
+            if (denied.has(step)) { orderOff(c, reply, "not done: " + ORDER_NO); continue; }
             const why = "It is " + r.price.now + " now. It was " + r.price.was + " when you chose it.";
             if (localGloopy) {
               const ans = await hereCard(c, i, reply, { kind: "step", what: step, site, url: String((at && at.url) || ""), why, order });
               if (ans.end !== undefined) return ans.end;
+              if (ans.no && ans.refused) { orderOff(c, reply, "not done: " + ORDER_NO + ans.said); continue; }
               if (ans.no) { no(ans.no); continue; }
-              granted.push(step); no("the owner said yes to the new price. Use pay again now, exactly as you did."); continue;
+              granted.push(step); emit({ type: "result", id: c.id, code: 0, output: "You said yes to the new price", label: "You said yes to the new price" }); reply("the owner said yes to the new price. Use pay again now, exactly as you did."); continue;
             }
             const id = "ap" + Math.random().toString(36).slice(2, 10);
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
@@ -10677,7 +10741,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (pick && (pick.code === true || !refs.cvc) && typeof hub.payWithSaved === "function") {
           const r = await hub.payWithSaved({ site, refs, id: pick.id, ...(written ? { order: written.id } : {}) });
           if (r && r.ok) {
-            const label = String(r.label || pick.label);
+            const label = String(r.label || pick.label); cardGiven.set(siteOf(site), "saved");
             if (deps.order && typeof deps.order.set === "function") deps.order.set({ ...order, payWith: label });
             emit({ type: "result", id: c.id, code: 0, output: "Filled your saved " + label + " into the payment form on " + site, label: "Filled your saved " + label + " into the payment form on " + site, saved: true });
             emit({ type: "pay", id: "pc" + Math.random().toString(36).slice(2, 10), site, via: via !== site ? via : "", url: String(els.number.url || ""), total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}), fields: Object.keys(refs), filled: true, label });
@@ -10686,23 +10750,70 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           }
           tried = r && r.why ? r.why : "";
         }
+        const cardRefs = Object.fromEntries(["number", "exp", "month", "year", "cvc"].filter((k) => refs[k]).map((k) => [k, refs[k]]));
         if (localGloopy) {
           let hid = true;
-          for (const k of ["number", "exp", "month", "year", "cvc"]) if (refs[k] && !(await hub.hide(refs[k]))) hid = false;
+          for (const ref of Object.values(cardRefs)) if (!(await hub.hide(ref))) hid = false;
           if (!hid) { no("error: the card fields could not be kept from you, so the owner wasn't asked for a card. Look at the page again."); continue; }
-          const ans = await hereCard(c, i, reply, { kind: "card", what: CARD_HERE(site), site, url: String(els.number.url || ""), why: reason + (tried ? " (Your saved card couldn't be used: " + tried + ")" : ""), order: { total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}) } });
+        }
+        // THE ORDER'S CARD FIRST (2026-12-28), where the person's settings ask before buying: Pay or Cancel, and only after Pay the card itself,
+        // as the step that finishes it. Their yes is for this order as it is on the card, and the last button is then not asked about again
+        // (gloopy-buying.mjs saidYes); another total, other things or another address, and it is asked about anew.
+        const siteAt = sites.length ? siteFor(sites, site) : null, siteAsks = !!siteAt && siteAt.mode === "ask";
+        const asks = !!written && !(siteAt && siteAt.mode === "handoff") && (siteAsks || orderRows(written).some((k) => perms[k] === "ask"));
+        let saidYes = asks && buying.saidYes(written);
+        if (asks && !saidYes) {
+          const step = orderStep(written, site), before = buying.before(written), url = String(els.number.url || "");
+          const shown = { ...orderBits(written), ...(shipTo ? { shipTo } : {}), ...(before ? { was: before, now: written.total, again: true } : {}) }, more = siteAsks ? { bySite: siteAt.host } : {};
+          delete shown.payWith;
+          if (localGloopy) {
+            const ans = await hereCard(c, i, reply, { kind: "step", what: step, site, url, why: "", ...more, order: shown });
+            if (ans.end !== undefined) return ans.end;
+            if (ans.no && ans.refused) { await buying.cancel(written.id); orderOff(c, reply, "not done: " + ORDER_NO + ans.said); continue; }
+            if (ans.no) { no(ans.no + " Nothing is paid."); continue; }
+            buying.yes(written); saidYes = true;
+          } else {
+            const id = "ap" + Math.random().toString(36).slice(2, 10);
+            emit({ type: "result", id: c.id, code: 0, output: "Asked you first: " + step, label: "Asked you first: " + step });
+            reply("the owner is asked about this order on a card, before their payment card is asked for. Your turn ends here; their answer comes as the next message.");
+            for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
+            emit({ type: "approval", id, kind: "order", step, site, url, why: "", ...more, order: shown });
+            approvalRequest = { id, kind: "order", step, site, url, order: written.total, ...(written.kind === "book" ? { book: true } : {}), purchase: written.id };
+            return end("done", { summary: lastSaid || "asked the owner about the order" });
+          }
+        }
+        const NEXT = " Look at the page; if it shows what the owner asked for and the total (" + total + ") with no error, place the order" + (saidYes ? " (they said yes to it: the button is not asked about again while the total and the items stay the same)" : " (that click is checked like any purchase)") + ", then use pay with result.";
+        const filledNow = async () => (typeof hub.filled === "function" ? (await hub.filled(cardRefs).catch(() => null)) || {} : {}), allIn = (f) => Object.keys(cardRefs).every((k) => f[k] === "yes");
+        // (Asked about again after the total changed: the card they gave is still in the page.)
+        if (saidYes && !fresh && allIn(await filledNow())) {
+          emit({ type: "result", id: c.id, code: 0, output: "Your card is still filled in on " + site, label: "Your card is still filled in on " + site });
+          reply("the page's card fields are still filled in, so the owner isn't asked for their card again; you never see it. Nothing is paid until the order is placed." + NEXT); continue;
+        }
+        if (localGloopy) {
+          const why = (t) => [t, CARD_NEXT].filter(Boolean).join(" ");
+          const { ans, is: now_ } = await doneAsk(c, i, reply, cardRefs, { kind: "card", what: CARD_HERE(site, total), site, url: String(els.number.url || ""), why: why(tried ? "Your saved card couldn't be used: " + forPerson(tried).replace(/\.$/, "") + "." : ""), ...(saidYes ? { brief: true } : {}), order: { total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}) } },
+            (left) => why("The " + left.map((x) => WHAT[x]).join(" and the ").replace(/ and the (?=.* and the )/g, ", the ") + (left.length > 1 ? " are" : " is") + " still empty on the page."));
+          const empty = Object.keys(cardRefs).filter((x) => now_[x] === "no");
           if (ans.end !== undefined) return ans.end;
+          if (ans.no && ans.refused && written) { await buying.cancel(written.id); orderOff(c, reply, "not done: the owner chose not to type their card now. Nothing was paid, and this order is over; their chat already says so. Say one short sentence to them (“you”, never “the owner”), and stop: don't use pay with result, and don't pay another way." + ans.said); continue; }
           if (ans.no) { no(ans.no + " Nothing is paid."); continue; }
-          emit({ type: "result", id: c.id, code: 0, output: "You typed your card on " + site, label: "You typed your card on " + site });
-          reply("the owner says they typed their card into the page themselves; you never see it. Nothing is paid until the order is placed: look at the page; if it shows what the owner asked for and the total (" + total + ") with no error, place the order (that click is checked like any purchase), then use pay with result.");
+          if (empty.length) { no("not done: the card fields are still empty (" + empty.map((x) => WHAT[x]).join(", ") + "). Nothing is paid. Tell the owner, and stop."); continue; }
+          if (allIn(now_)) {
+            cardGiven.set(siteOf(site), "typed");
+            emit({ type: "result", id: c.id, code: 0, output: "You typed your card on " + site, label: "You typed your card on " + site });
+            reply("the owner typed their card into the page themselves, and its fields are filled in; you never see it. Nothing is paid until the order is placed." + NEXT);
+          } else {
+            emit({ type: "result", id: c.id, code: 0, output: "You pressed Done for your card on " + site, label: "You pressed Done for your card on " + site });
+            reply("the owner pressed Done, but it can't be told from here whether their card is in the page's fields. Don't say that it is. Nothing is paid until the order is placed. If the page says card details are missing or wrong, tell the owner so and use pay again." + NEXT);
+          }
           continue;
         }
         const id = "pc" + Math.random().toString(36).slice(2, 10);
         emit({ type: "result", id: c.id, code: 0, output: "Asked you for a card to pay " + total + " on " + site + (tried ? " (your saved card couldn't be used: " + tried + ")" : ""), label: "Asked you for a card to pay " + total + " on " + site });
         reply("asked the owner for a card through the private form, to pay " + total + " on " + site + ". Your turn ends here; the next message says how it went. You never see the card.");
         for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner for a card first" });
-        emit({ type: "pay", id, site, via: via !== site ? via : "", url: String(els.number.url || ""), total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}), fields: Object.keys(refs), ...(pick ? { use: pick.id } : {}), ...(fresh ? { another: true } : {}) });
-        cardRequest = { id, site, url: String(els.number.url || ""), total, fields: Object.keys(refs), refs };
+        emit({ type: "pay", id, site, via: via !== site ? via : "", url: String(els.number.url || ""), total, reason, ...(items.length ? { items } : {}), ...(shipTo ? { shipTo } : {}), fields: Object.keys(refs), ...(pick ? { use: pick.id } : {}), ...(fresh ? { another: true } : {}), ...(saidYes ? { brief: true } : {}) });
+        cardRequest = { id, site, url: String(els.number.url || ""), total, ...(written ? { purchase: written.id } : {}), fields: Object.keys(refs), refs };
         return end("done", { summary: lastSaid || "asked the owner for a card to pay " + total + " on " + site });
       } else if (c.name === "page") {
         // GLOOPY'S PAGES (owner, 2026-11-09; Grok Bot's Pages): the HTML file Gloopy wrote, read as `dev` from inside its
@@ -10774,7 +10885,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const hemit = (e) => { if (e && (e.type === "bash" || e.type === "result")) emit({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + t.name + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + t.name + "” · " + e.label } : {}) }); else if (e && e.type === "paused") emit({ ...e, why: "Its helper “" + t.name + "”: " + String(e.why || "") }); };
           const lane = lanes ? lanes.lane((k % HELPERS_MAX) + 1) : null;
           // (A helper's web searches count in its chat's budget, as Claude Code's subagents' count in their session's.)
-          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, permissionsNow: deps.permissionsNow, ...(lane ? { browser: lane } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(own ? { ownEffort: own.auto ? {} : ownEffort } : {}), ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: permsNow(), granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), memoryFiles, sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), skillsRoot: skRoot, maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
+          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, permissionsNow: deps.permissionsNow, ...(lane ? { browser: lane, pagePics } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(own ? { ownEffort: own.auto ? {} : ownEffort } : {}), ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: permsNow(), granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), memoryFiles, sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), skillsRoot: skRoot, maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
             .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }));
         }));
         for (const r of runs) for (const u of r.usage || []) usage.push(u);

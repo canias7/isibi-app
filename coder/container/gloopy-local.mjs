@@ -14,6 +14,7 @@
 // first and run after, that builds the path as it goes is not seen. On a Mac and on Linux the wall stops those too, but not a
 // password the system's own helper hands over when a program asks for it by name.
 import { siteToolsNote, siteToolSaid, siteCallOf, callTrouble, toolNamed, toolAbout, SITE_TOOL_MS, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
+import { PHOTOS_JS } from "./gloopy-shop.mjs";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
@@ -298,7 +299,8 @@ ${browser ? "- Your browser is your own, apart from theirs, with its own sign-in
 /** The cards' words for a browser that belongs to the chat, with the pane beside it. */
 export const SIGN_IN_HERE = (site) => "Sign in to " + site + " in the Browser pane beside this chat. Type your username and password into the page yourself. Mate doesn't see them.";
 export const CODE_HERE = (site) => "Type the code from " + site + " into the page, in the Browser pane beside this chat. Mate doesn't see it.";
-export const CARD_HERE = (site) => "Type your card into the page on " + site + ", in the Browser pane beside this chat. Mate doesn't see it. Don't place the order yourself: Mate checks the page first.";
+export const CARD_HERE = (site, total) => "Type your card on " + site + " to finish paying " + total + ".";
+export const CARD_NEXT = "Mate can't see your card, and places the order after you press Done.";
 export const NO_WEBHOOK = "not done: a webhook needs a cloud chat with Mate, because this computer can't be reached from outside. Tell the owner: they can ask for it in a cloud chat. Don't try another way.";
 export const NO_CLOUD_FILES = "error: in a chat on this computer there is nothing to send: what you make is already here. Keep it in your folder and tell the owner its name and where it is.";
 
@@ -365,12 +367,14 @@ export function makeGloopyBrowser(ask) {
       return { ...first, ...look, ...(given.length ? { given } : {}), text: String(first.text || "").split("\n\n")[0] + "\nIt opened a new tab, where you are now.\n" + look.text };
     };
     const describe = async (ref) => { if (String(ref || "").startsWith(TOOL_REF)) { const x = await toolNow(String(ref).slice(TOOL_REF.length), await lane()); return toolAbout({ url: String(x.d.url || ""), title: String(x.d.title || ""), host: x.host }, x.siteTool); } const d = (await say("describeFull", { ref: String(ref || "") }, await lane()).catch((e) => { throw mates(e); })) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
-    return { say, act, describe, lane };
+    /** The page's own pictures of what it shows (gloopy-shop.mjs photoFor). */
+    const photos = async () => { try { const r = await say("evaluate", { code: PHOTOS_JS }, await lane()); return (r && r.result) || ""; } catch { return ""; } };
+    return { say, act, describe, photos, lane };
   };
   const main = make(), helpers = new Map();
   const secret = async (what, x) => { try { return (await main.say("vault", { ...(x || {}), what }, await main.lane())) || { ok: false, why: "the app did not answer" }; } catch (e) { return { ok: false, why: err(e) }; } };
   return {
-    act: main.act, describe: main.describe,
+    act: main.act, describe: main.describe, photos: main.photos,
     // The page's own words, for a checkout's total; and the questions about an order, asked by the app (gloopy-buying.mjs).
     words: async () => { const r = await main.say("cc", { op: "text" }, await main.lane()); return String((r && r.text) || ""); },
     shop: (x) => secret("purchase", { purchase: x }), running: () => main.say("running").catch(() => false),
@@ -384,8 +388,10 @@ export function makeGloopyBrowser(ask) {
     vault: (x) => secret("edit", x),
     /** A box the person is about to type a code or a card into is marked, so what it holds never comes back in a look at the page. */
     hide: async (ref) => { try { const r = await main.say("hideBox", { ref: String(ref || "") }, await main.lane()); return !!(r && r.ok); } catch { return false; } },
+    /** Whether each of those boxes has something in it now, never what: "yes", "no", "part", "gone" or "unknown" (an app from before it says nothing). */
+    filled: async (refs) => { try { const r = await main.say("boxFilled", { refs }, await main.lane()); return (r && r.is) || {}; } catch { return {}; } },
     // (A helper has tabs of its own, never on screen: browser-pane.js.)
-    lane: (k) => { const h = helpers.get(k) || make("g" + k); helpers.set(k, h); return { act: h.act, describe: h.describe }; },
+    lane: (k) => { const h = helpers.get(k) || make("g" + k); helpers.set(k, h); return { act: h.act, describe: h.describe, photos: h.photos }; },
     closeLanes: async () => { for (const h of helpers.values()) await h.say("endHelper").catch(() => null); helpers.clear(); },
   };
 }

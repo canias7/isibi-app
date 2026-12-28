@@ -2,7 +2,7 @@
 // order (coder-agent.mjs). The order is written down on Coder's server before anything is paid, its total is read from the page itself,
 // and the button that places it is pressed only for an order the server has just marked as being placed (src/gloopy-purchases.mjs). None
 // of it is the AI's to skip: these are the app's own steps.
-import { parseMoney, moneyText, priceRead, ratingRead, reviewsRead, totalTrouble, freeTrouble, cleanOption, optionLine, newOptionId, chosenIn, siteOf, sameShop, listOf, OPTIONS_MAX, OPTION_KINDS, OPTION_ID } from "./gloopy-shop.mjs";
+import { parseMoney, moneyText, priceRead, ratingRead, reviewsRead, totalTrouble, freeTrouble, cleanOption, optionLine, newOptionId, chosenIn, siteOf, sameShop, photoFor, listOf, OPTIONS_MAX, OPTION_KINDS, OPTION_ID } from "./gloopy-shop.mjs";
 
 const fn = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 const str = (description) => ({ type: "string", description });
@@ -45,19 +45,29 @@ const OWN_WORDS_BACK = new Set(["options", "pay", "todo", "write", "edit", "noti
  * `ask(body)`: a question to Coder's server about buying → its answer ({ error } when it can't be reached). `look()`: the page's own
  * text now. `now`, `chat`, `byOwner` (the owner started this run), `zone`. Everything it answers with `no` is said to Mate and nothing is done.
  */
-export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = false, zone = "", convo = () => [] }) {
+export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = false, zone = "", convo = () => [], pages = async () => [] }) {
   const said = async (body) => { try { const r = await ask({ ...body, chat, zone }); return r && typeof r === "object" ? r : { error: "the owner's list of purchases can't be reached" }; } catch { return { error: "the owner's list of purchases can't be reached" }; } };
   const words = (m) => (typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map((x) => (x && typeof x.text === "string" ? x.text : "")).join("\n") : "");
   const owner = () => convo().filter((m) => m.role === "user").map(words);
   /** Everything it read in this chat, for a price it says it saw: one text for each answer. Never what only says its own words back, nor a refusal. */
   const read = () => { const l = convo(), by = new Map(l.flatMap((m) => (Array.isArray(m.tool_calls) ? m.tool_calls.map((c) => [c.id, String((c.function && c.function.name) || "")]) : []))); return l.filter((m) => m.role === "tool" && !OWN_WORDS_BACK.has(by.get(m.tool_call_id))).map(words).filter((t) => t && !/^\s*(?:error:|not (?:done|shown|noted|run|found)\b)/i.test(t)); };
   const seen = new Set(), mine = new Set(), pageText = async () => { try { return String((await look()) || ""); } catch { return ""; } };
+  // (THE PERSON'S YES TO AN ORDER, given before its card was typed in here: for that very order, and for its last button once.)
+  const yeses = new Map(), sumOf = (o) => JSON.stringify([o.kind, o.money ? [o.money.amount, o.money.currency] : 0, (o.items || []).map((x) => [plainName(x.name), x.quantity || 1])]);
   const me = {
+    yes(o) { yeses.set(o.id, { sum: sumOf(o), total: o.total }); },
+    /** Whether they said yes to it as it is now: here, or on a card in the cloud (the server's own note of it). */
+    saidYes: (o) => o.yes === true || (yeses.get(o.id) || {}).sum === sumOf(o),
+    /** The total they had said yes to, when it is another one now; else "". */
+    before: (o) => { const y = yeses.get(o.id), was = (y && y.total) || o.before || ""; return was && was !== o.total ? was : ""; },
+    forget: (id) => { yeses.delete(id); },
+    /** They said no to it: over, with nothing pressed. */
+    async cancel(id) { yeses.delete(id); await said({ op: "done", id, paid: false, looked: true }); },
     /** A look at a page of a site, since its order was placed. */
     looked(site) { if (site) seen.add(siteOf(site)); },
     lookedAt: (site) => [...seen].some((s) => sameShop(s, site)),
     /** The order at a checkout, written down → { order } | { no } | { price: { step, was, now, name }, items }. */
-    async start({ site, total, currency = "", kind = "buy", what, items, delivery, cancellation, under = "", again = false, priceOk = () => false }) {
+    async start({ moved = false, site, total, currency = "", kind = "buy", what, items, delivery, cancellation, under = "", again = false, priceOk = () => false }) {
       const book = kind === "book";
       if (book && /^free$/i.test(String(total || "").trim())) total = "";
       const t = total ? parseMoney(total, currency) : null;
@@ -65,13 +75,16 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       if (!t && !book) return { no: "error: give total: the total to pay, exactly as the page shows it" };
       if (t) { const bad = totalTrouble(await pageText(), t); if (bad) return { no: "not done: " + bad + ". Read the checkout again and give the total it shows now (with delivery and taxes)." }; }
       else { const bad = freeTrouble(await pageText(), currency); if (bad) return { no: "not done: " + bad + ". Use pay again with that total." }; }
-      const body = { op: "start", site, kind: book ? "book" : "buy", total: t, what, items, delivery, cancel: cancellation, ...(book && under ? { under } : {}), chosen: chosenIn(owner()), again: again === true, byOwner };
+      // (Its photo from the pages it had open, for an item that came with none: what is known now, never waited for.)
+      if (Array.isArray(items) && items.some((x) => !x.picture)) { const l = await pages(); items = items.map((x) => { const photo = x.picture ? "" : photoFor(x, site, l); return photo ? { ...x, photo } : x; }); }
+      const body = { op: "start", site, kind: book ? "book" : "buy", total: t, what, items, delivery, cancel: cancellation, ...(book && under ? { under } : {}), chosen: chosenIn(owner()), again: again === true, byOwner, ...(moved ? { moved: true } : {}) };
       let r = await said(body);
       if (r.price) {
         const p = r.price, step = ("Buy " + p.name + " on " + site + " for " + p.now + (p.per ? " per " + p.per : "") + " (it was " + p.was + " when you chose it)").slice(0, 300);
         if (!priceOk(step)) return { price: { ...p, step }, items: Array.isArray(r.items) ? r.items : null };
         r = await said({ ...body, priceOk: true });
       }
+      if (r.ok && moved) yeses.delete(r.order.id);
       return r.ok ? { order: r.order } : { no: "not done: " + String(r.error || "the order could not be written down") + (r.unsure || r.twice || r.limit ? "" : ".") };
     },
     /** Before the last button (or the card that asks about it): the order is written down here and its total is still the page's. */
@@ -89,7 +102,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
     asked: (id, step) => said({ op: "asked", id, step }),
     /** Whether an OK the owner gave was for an order's last button. */
     async wasAsked(site, step) { const r = await said({ op: "open", site }); return !!(r.order && r.order.asked && r.order.asked === String(step).replace(/\s+/g, " ").trim().slice(0, 500)); },
-    async place(id, kind) { const r = await said({ op: "place", id, kind }); seen.clear(); if (r.ok) mine.add(id); return r.ok ? {} : { no: "not done: " + r.error + (r.limit ? "" : ".") }; },
+    async place(id, kind) { yeses.delete(id); const r = await said({ op: "place", id, kind }); seen.clear(); if (r.ok) mine.add(id); return r.ok ? {} : { no: "not done: " + r.error + (r.limit ? "" : ".") }; },
     PLACED: "\n\n(This pressed the order's last button. Look whether the page confirms it, then use pay with result now. Never press it again: if it is not clear, look at the shop's order history first.)",
     UNSURE: " (This was the order's last button: it isn't known whether it went through. Never press it again: look at the page and the shop's order history first, then use pay with result.)",
     /** After it: paid or not, by the page → { order } | { no }. */
@@ -98,6 +111,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       // (The confirmation may be on another site, a payment service's: then the order being placed is the one it is about.)
       if (!r.error && !r.order && site) { r = await said({ op: "open", site: "" }); if (r.order && !mine.has(r.order.id)) r = { order: null }; }
       if (r.error) return { no: "error: " + r.error };
+      if (!r.order && r.cancelled && !paid) return { quiet: true };
       if (!r.order) return { no: "error: there is no order to say this about: use pay with result right after placing an order you wrote down with pay" };
       const d = await said({ op: "done", id: r.order.id, paid, note, payWith, looked: mine.has(r.order.id) || me.lookedAt(r.order.site) });
       return d.ok ? { order: { ...r.order, ...d.order } } : { no: "not noted: " + d.error + "." };
@@ -123,6 +137,8 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
         const o = r.option; if (o.rating && !ratingRead(texts, o.rating, o.of || 5)) { delete o.rating; delete o.of; delete o.reviews; unread.push(i + 1); } else if (o.reviews && !reviewsRead(texts, o.reviews)) { delete o.reviews; unread.push(i + 1); }
         out.push({ ...o, id: newOptionId() });
       }
+      // (A result with no picture gets its own page's, or the one beside its link in a list it was read in: gloopy-shop.mjs photoFor.)
+      if (out.some((o) => !o.picture && !o.pic)) { const l = await pages(); for (const o of out) if (!o.picture && !o.pic) { const u = photoFor({ name: o.name, link: o.url }, o.site, l); if (u) o.picture = u; } }
       const kept = await said({ op: "offers", options: out.map((o) => ({ id: o.id, name: o.name, url: o.url, price: o.price, per: o.per, picture: o.picture })) });
       const pics = new Map((kept.options || []).map((o) => [o.id, o.pic]));
       const title = String(args.title || "").replace(/\s+/g, " ").trim().slice(0, 100), kind = OPTION_KINDS.includes(args.kind) ? args.kind : "other";
@@ -141,6 +157,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
   };
   return me;
 }
+const plainName = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** A result's line as the person's chat shows it: without the id, which is for Mate. */
 const noId = (l) => l.replace(/^\[\w+\] /, "");
 /** The owner's payment accounts, as Mate is told them. */

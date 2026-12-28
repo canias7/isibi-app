@@ -77,6 +77,15 @@ const putJs = (kind, tries, secret) => ABOUT + ` const kind = ${JSON.stringify(k
   let ok = false; try { ok = document.execCommand('insertText', false, tries[0]); } catch { ok = false; }
   if (!ok || !c.value) { const P = t === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement; Object.getOwnPropertyDescriptor(P.prototype, 'value').set.call(c, tries[0]); c.dispatchEvent(new Event('input', { bubbles: true })); }
   c.dispatchEvent(new Event('change', { bubbles: true })); return { ok: true };`;
+// WHETHER A BOX THE PERSON WAS TO FILL IN HAS SOMETHING IN IT (2026-12-28), never what: "yes", "no", "part" (not enough for what it is),
+// or "gone" (the page moved on). Mate's app asks it after Done, so an empty box is not taken for a filled one.
+const FILLED_JS = (kind) => (kind === "code" ? CODE_BOXES : "const c = el.tagName === 'LABEL' && el.control ? el.control : el, all = [c];") + ` const kind = ${JSON.stringify(kind)};
+  const r = c.getBoundingClientRect(); if (!c.isConnected || !r.width || !r.height) return { is: 'gone' };
+  if (all.some((x) => !('value' in x))) return {};
+  if (c.tagName === 'SELECT') { const o = c.selectedOptions[0]; return { is: o && !o.disabled && (/\\d/.test(o.value + o.text) || /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(o.text.trim())) ? 'yes' : 'no' }; }
+  const v = all.map((x) => String(x.value).trim()); if (v.every((x) => !x)) return { is: 'no' }; if (v.some((x) => !x)) return { is: 'part' };
+  const n = v.join('').replace(/\\D/g, '').length, least = { number: 12, exp: 3, cvc: 3, month: 1, year: 2 }[kind] || 0;
+  return { is: kind === 'code' ? (v.join('').length >= 3 ? 'yes' : 'part') : n >= least ? 'yes' : 'part' };`;
 const SHOWS_JS = "const r = el.getBoundingClientRect(); return { password: el.tagName === 'INPUT' && el.type === 'password' && r.width > 0 && r.height > 0 };";
 
 // MATE'S OWN STEPS ON A PAGE (2026-12-26), as its cloud browser does them (container/gloopy-browser.mjs). They were Coder's, which has
@@ -90,7 +99,7 @@ const Q = (x) => "\u201c" + String(x == null ? "" : x) + "\u201d";
 const READY_JS = ABOUT + ` { const off = c.matches(':disabled') || el.getAttribute('aria-disabled') === 'true', r = el.getBoundingClientRect();
   let over = ''; const at = el.getRootNode().elementFromPoint ? el.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
   if (at && at !== el && !el.contains(at) && !at.contains(el) && !(c.labels && [...c.labels].some((l) => l.contains(at))) && !(at.shadowRoot)) over = String(at.getAttribute('aria-label') || at.innerText || at.tagName.toLowerCase()).replace(/\\s+/g, ' ').trim().slice(0, 80);
-  return { name: about.name, card: about.card, off, over }; }`;
+  return { name: about.name, tag: about.tag, type: about.type, role: about.role, card: about.card, off, over }; }`;
 /** Text into a field: { set } when the page took it whole here, { type: true } when it is to be typed, or why not. */
 const FIELD_JS = (text) => ABOUT + ` { const text = ${JSON.stringify(text)}, kind = t === 'INPUT' ? c.type : '';
   if (about.password) return { password: true }; if (['number', 'cvc', 'exp'].includes(about.card)) return { card: true };
@@ -104,10 +113,10 @@ const FIELD_JS = (text) => ABOUT + ` { const text = ${JSON.stringify(text)}, kin
     const was = c.value, set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, want = kind === 'color' ? text.trim().toLowerCase() : text.trim(); c.focus(); set.call(c, want);
     const same = kind === 'range' || kind === 'number' ? want === '' || (c.value !== '' && Number(c.value) === Number(want)) : want === '' ? true : c.value !== '' && c.value.slice(0, want.length) === want;
     if (!same) { const now = c.value; set.call(c, was); return { no: kind === 'number' ? 'that field takes only a number, in digits. Nothing was typed.' : kind === 'range' ? 'that slider takes only a number from ' + (c.min || 0) + ' to ' + (c.max || 100) + (c.step && c.step !== '1' ? ' in steps of ' + c.step : '') + '. Nothing was changed.' : 'that field takes only its own form of writing: a date as 2026-12-31, a time as 14:30, a month as 2026-12, a week as 2026-W53, a date and time as 2026-12-31T14:30, a colour as #2a2a2a. Nothing was typed.' }; }
-    c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); return { set: true, name: about.name };
+    c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); return { set: true, name: about.name, tag: about.tag };
   }
   c.focus(); if ('value' in c && t !== 'BUTTON') { c.value = ''; c.dispatchEvent(new Event('input', { bubbles: true })); } else { const g = getSelection(), k = document.createRange(); k.selectNodeContents(c); g.removeAllRanges(); g.addRange(k); }
-  return { type: true, name: about.name }; }`;
+  return { type: true, name: about.name, tag: about.tag }; }`;
 const HOLDS_JS = "const c = el.tagName === 'LABEL' && el.control ? el.control : el; return { v: 'value' in c && c.tagName !== 'BUTTON' ? String(c.value) : null };";
 /** A list's choice, by its words, however they are written, or its value; one of several is added. */
 const SELECT_JS = (want) => ABOUT + ` { const want = ${JSON.stringify(want)}; if (t !== 'SELECT') return { no: "that is not a list of the page's own kind: click it to open it, then click the choice" };
@@ -118,7 +127,7 @@ const SELECT_JS = (want) => ABOUT + ` { const want = ${JSON.stringify(want)}; if
   if (!hit || off(hit)) return { no: (hit ? 'that choice is switched off on the page now.' : 'there is no such choice in that list.') + there };
   if (c.multiple) hit.selected = true; else c.selectedIndex = hit.index;
   c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true }));
-  return { ok: true, name: about.name, chosen: c.multiple ? [...c.selectedOptions].map((x) => one(x.text).slice(0, 60)).slice(0, 25) : null }; }`;
+  return { ok: true, name: about.name, tag: about.tag, chosen: c.multiple ? [...c.selectedOptions].map((x) => one(x.text).slice(0, 60)).slice(0, 25) : null }; }`;
 /** Most of a screen up or down, in whatever scrolls at the middle of the page; else the page; else the largest thing that can. */
 const SCROLL_JS = (dy) => `(() => { const dy = ${dy}, page = document.scrollingElement || document.documentElement, H = innerHeight, W = innerWidth;
   const can = (e) => { if (e !== page && !/(auto|scroll|overlay)/.test(getComputedStyle(e).overflowY)) return false; return dy > 0 ? e.scrollTop + e.clientHeight < e.scrollHeight - 1 : e.scrollTop > 0; };
@@ -137,16 +146,22 @@ function makeGloopySteps(P) {
   const gone = () => new Error("there is no element for that number on the page now: look again and use a number from the latest outline");
   const inRef = async (v, ref, js) => { const r = await P.inRef(v, ref, js); if (!r || r.missing) throw gone(); return r; };
   const words = (t) => { const s = String(t).replace(/\s+/g, " ").trim(); return Q(s.length > 60 ? s.slice(0, 60) + "\u2026" : s); };
+  // (An element of no name is said by what it is, never by its number: gloopy-shop.mjs kindWords.)
+  const called = (r) => {
+    if (r.name) return Q(r.name);
+    const t = r.tag || "", k = typeof r.type === "string" ? r.type : "", o = r.role || "";
+    return o === "button" || t === "button" || /^(submit|button|reset|image)$/.test(k) ? "a button" : t === "a" || o === "link" ? "a link" : k === "checkbox" || /^(checkbox|switch)$/.test(o) ? "a checkbox" : k === "radio" || o === "radio" ? "a choice" : t === "select" || /^(combobox|listbox)$/.test(o) ? "a list" : /^(input|textarea)$/.test(t) || o === "textbox" ? "a field" : t === "img" || o === "img" ? "a picture" : "a part of the page";
+  };
   async function click(v, ref) {
     const p = await P.point(v, ref), r = await inRef(v, ref, READY_JS);
     if (r.off) throw new Error(OFF_TOLD);
     if (r.over) P.note(v, "Something else (" + Q(r.over) + ") lies over that spot, so the click may have gone to it: look whether it did what you meant.");
     await P.mouse(v, p.x, p.y);
-    return r.name || ref;
+    return called(r);
   }
   return {
-    click: async (v, a) => P.look(v, "Clicked " + Q(await click(v, a.ref))),
-    hover: async (v, a) => { const p = await P.point(v, a.ref), r = await inRef(v, a.ref, ABOUT_JS); await P.hover(v, p.x, p.y); return P.look(v, "Hovered over " + Q(r.name || a.ref)); },
+    click: async (v, a) => P.look(v, "Clicked " + (await click(v, a.ref))),
+    hover: async (v, a) => { const p = await P.point(v, a.ref), r = await inRef(v, a.ref, ABOUT_JS); await P.hover(v, p.x, p.y); return P.look(v, "Hovered over " + called(r)); },
     async type(v, a) {
       if (typeof a.text !== "string") throw new Error("give text: what to type");
       const at = /^f\d+e/.test(a.ref) ? await P.point(v, a.ref) : null, r = await inRef(v, a.ref, FIELD_JS(a.text));
@@ -163,14 +178,14 @@ function makeGloopySteps(P) {
         if (n >= 0 && n < a.text.length && a.text.startsWith(got.v)) P.note(v, n ? "The field took only the first " + n + " of the " + a.text.length + " characters: that is the most it holds." : "The field kept nothing of what was typed.");
       }
       if (a.submit === true) await P.press(v, "Enter");
-      return P.look(v, "Typed " + words(a.text) + " into " + Q(r.name || a.ref) + (a.submit === true ? " and pressed Enter" : ""));
+      return P.look(v, "Typed " + words(a.text) + " into " + called(r) + (a.submit === true ? " and pressed Enter" : ""));
     },
     async select(v, a) {
       const r = await inRef(v, a.ref, SELECT_JS(String(a.option == null ? "" : a.option)));
       if (r.off) throw new Error(OFF_TOLD);
       if (r.no) throw new Error(r.no);
       if (r.chosen) P.note(v, "This list takes several. Chosen now: " + r.chosen.map(Q).join(", ") + ". To have only one, click that one.");
-      return P.look(v, "Chose " + Q(a.option) + " in " + Q(r.name || a.ref));
+      return P.look(v, "Chose " + Q(a.option) + " in " + called(r));
     },
     async scroll(v, a) {
       const up = a.direction === "up", r = await P.run(v, SCROLL_JS(up ? -700 : 700)).catch(() => null);
@@ -185,7 +200,7 @@ function makeGloopySteps(P) {
       const seen = await P.upload(v, r.ref, String(a.staged || ""), String(a.at || ""));
       if (!a.submit_ref) return seen;
       const name = await click(v, String(a.submit_ref));
-      return P.look(v, "Uploaded " + String(a.name || "the file") + " and clicked " + Q(name));
+      return P.look(v, "Uploaded " + String(a.name || "the file") + " and clicked " + name);
     },
   };
 }
@@ -377,6 +392,12 @@ function makeGloopyPane(P, { vault, secretFields }) {
   return {
     describe,
     hide: async (v, ref) => { const r = await P.inRef(v, ref, HIDE_JS); return { ok: !!(r && r.ok) }; },
+    /** `refs`: { kind: ref } → { is: { kind: "yes" | "no" | "part" | "gone" | "unknown" } }: only whether something is in each, never what. */
+    filled: async (v, refs) => {
+      const is = {};
+      for (const [k, ref] of Object.entries(refs && typeof refs === "object" ? refs : {}).slice(0, 8)) { const r = await P.inRef(v, String(ref), FILLED_JS(k)).catch(() => null); is[k] = !r ? "unknown" : r.missing ? "gone" : ["yes", "no", "part", "gone"].includes(r.is) ? r.is : "unknown"; }
+      return { is };
+    },
     /** `what`: signin, make, pay or code (the page's boxes), or edit (a nickname, hints or contact info: no page). */
     vault: async (v, a) => {
       const what = String((a && a.what) || "");
@@ -389,4 +410,4 @@ function makeGloopyPane(P, { vault, secretFields }) {
   };
 }
 
-module.exports = { makeGloopyPane, makeGloopySteps, trackSiteTools, CARD_TOLD, newPassword, ABOUT_JS, formJs, putJs, HIDE_JS };
+module.exports = { FILLED_JS, makeGloopyPane, makeGloopySteps, trackSiteTools, CARD_TOLD, newPassword, ABOUT_JS, formJs, putJs, HIDE_JS };
