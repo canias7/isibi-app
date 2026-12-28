@@ -30,10 +30,11 @@ walk("WM2: another Mate at work shows it is done soon after, while this one is o
 });
 
 walk("WM2b: with a question of its own open, a Mate waits for you: its bar said Ready", DESK, async (x) => {
-  const { p } = x; await x.make("Juno", "Plan"); x.steps([say("", [call("ask_user", { questions: [{ question: "How many people?", header: "Guests", options: [{ label: "2" }, { label: "4" }] }] }, "q1")]), say("For four, then.")]);
+  const { p } = x; await x.make("Juno", "Plan"); x.steps([say("", [call("ask_user", { questions: [{ question: "How many people?", header: "Guests", options: [{ label: "2" }, { label: "4" }] }, { question: "What food?", header: "Food", options: [{ label: "Pasta" }, { label: "Curry" }] }] }, "q1")]), say("For four, then.")]);
   await x.send("Plan a dinner"); await x.see("How many people?"); await p.waitForFunction(() => document.querySelector(".gls-head small").textContent === "Waiting for you");
   assert.match(await p.innerText('.gls-bot:has-text("Juno")'), /Has a question for you/);
-  await x.send("4"); await x.see("For four, then."); await p.waitForFunction(() => document.querySelector(".gls-head small").textContent === "Ready");
+  await p.locator("#gfGloopyApp .cd-ask-row", { hasText: "4" }).first().click(); await p.locator("#gfGloopyApp .cd-ask-row", { hasText: "Curry" }).click(); await p.click("#gfGloopyApp [data-ask-go]"); await x.see("For four, then.");
+  assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-qline-a", (l) => l.map((e) => e.textContent)), ["4", "Curry"], "each question has its own answer"); await p.waitForFunction(() => document.querySelector(".gls-head small").textContent === "Ready");
 });
 
 const settings = async (x, page) => { await x.side("="); await x.p.click('[data-gs-page="' + page + '"]'); };

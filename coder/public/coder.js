@@ -6750,7 +6750,10 @@
         const later = !e.pid && !live ? S.events.slice(i + 1).find((x) => x.type === 'user') : null;
         if (!live && (ans || later)) {
           const full = out.pop();
+          // (Several answered in one message, "Guests: 5" a line, the card's own words for them: each question shows its own. 2026-12-28.)
+          const own = later && qs.length > 1 ? (() => { const L = String(later.text || '').split('\n'), at = []; for (const q of qs) { const n = L.findIndex((l, j) => j >= (at.length ? at[at.length - 1] + 1 : 0) && l.startsWith((q.header || q.text) + ': ')); if (n < 0) return null; at.push(n); } return qs.map((q, k) => L.slice(at[k], at[k + 1]).join('\n').slice((q.header || q.text).length + 2).trim()); })() : null;
           const lineAns = (q, k) => {
+            if (own) return own[k] && own[k] !== '(no answer)' ? { t: own[k], ok: true } : { t: 'No answer', ok: false };
             if (later) return { t: String(later.text || '').trim() || 'Answered in the chat', ok: true };
             if (ans.hook === true) return ans.choice === 'yes' ? { t: 'Answered by your hook', ok: true } : { t: ans.choice === 'stop' ? 'Stopped' : 'Not answered', ok: false };
             if (ans.choice === 'answers' && Array.isArray(ans.picks)) {
