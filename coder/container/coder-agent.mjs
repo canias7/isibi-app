@@ -3737,7 +3737,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (The card the person gave for the order at a shop, typed by them or from their Vault: the check is told, so it doesn't wonder about it.)
   const cardGiven = new Map(), cardOf = (site) => cardGiven.get(siteOf(site)) || ((deps.order && typeof deps.order.get === "function" && (deps.order.get(site) || {}).payWith) ? "given" : "");
   // (Buying and booking, gloopy-buying.mjs: only where Coder's server can write the order down.)
-  const buying = deps && typeof deps.shop === "function" ? makeBuying({ ask: deps.shop, look: async () => (deps.browser && typeof deps.browser.words === "function" ? deps.browser.words() : ""), now: () => now(), zone: typeof zone === "string" ? zone : "", byOwner: !background && !asHelper, chat: deps.shopChat || "", convo: () => convo, pages: () => pagesSeen() }) : null;
+  const buying = deps && typeof deps.shop === "function" ? makeBuying({ ask: deps.shop, look: async () => (deps.browser && typeof deps.browser.words === "function" ? deps.browser.words() : ""), now: () => now(), zone: typeof zone === "string" ? zone : "", byOwner: !background && !asHelper, chat: deps.shopChat || "", convo: () => convo, pages: () => pagesSeen(), ownSaid: () => ownerWords(convo, 40) }) : null;
   const checkConvo = Array.isArray(ownerSaidList) ? ownerSaidList.filter((t) => typeof t === "string" && t.trim()).map((t) => ({ role: "user", content: t })) : null;
   // The owner's own contact info, for the check and the monitor (live test, 2026-11-13: without it the check guessed whose
   // address a checkout held, wrongly): one line each, as Gloopy is given it.
