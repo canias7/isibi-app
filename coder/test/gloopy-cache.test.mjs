@@ -29,10 +29,11 @@ async function job(steps, extra = {}) {
 const userTexts = (req) => req.messages.filter((m) => m.role === "user").map((m) => String(m.content));
 
 test("GH-C1 (2026-11-15) the context's pieces: the same text as before, each part with its key", () => {
-  const opts = { memFile: "/m.md", memory: "Name: Ana", now: T0, ownerZone: "Europe/Lisbon", awayH: 2, background: true, schedulesPaused: true, browser: false, workDir: "/w", machine: "THIS MACHINE: x" };
+  const opts = { memFile: "/m.md", memory: "Name: Ana", now: T0, ownerZone: "Europe/Lisbon", awayH: 2, background: true, schedulesPaused: true, events: true, browser: false, workDir: "/w", machine: "THIS MACHINE: x" };
   const pieces = gloopyContextPieces(opts);
   assert.equal(GLOOPY_CONTEXT_KEYS.length, 19);
   assert.deepEqual(pieces.map((p) => p.key), [...GLOOPY_CONTEXT_KEYS], "every part says something here");
+  assert.deepEqual(gloopyContextPieces({ ...opts, events: false }).map((p) => p.key), GLOOPY_CONTEXT_KEYS.filter((k) => k !== "s:YOUR WEBHOOKS"), "no word about web addresses while they are not offered");
   assert.equal(pieces.map((p) => p.text).join(""), gloopyContext(opts), "the same text, piece by piece");
   assert.equal(pieces.find((p) => p.key === "i:YOUR NOTES ABOUT THE OWNER").text.trim().split("\n")[0], "YOUR NOTES ABOUT THE OWNER, kept between conversations, in /m.md:");
   assert.match(pieces.find((p) => p.key === "s:TODAY").text, /it is Sun 15 Nov, 09:00 there now/);

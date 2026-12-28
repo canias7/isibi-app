@@ -822,7 +822,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
      calling them when necessary") the environment tools and request_secret are held back too (`DEFERRED_TOOLS`), about
      8,400 of the 13,000 tokens of tools every call carried; Claude Code's cloud sends its remote tools upfront, Coder
      doesn't, for the cost. Tests: `test/tool-search.test.mjs`.
-     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, options, vault, schedule, webhook,
+     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, options, vault, schedule,
      monitor, stop_job and request_secret (`GLOOPY_HELD_BACK` in `gloopy-agent.mjs`, given by the machine with Gloopy's
      own jobs, not its helpers'; runCoder's `holdBack`), about 3,200 tokens lighter every call with tool_search's own
      ~350. The same note and tool_search; a loaded one stays for the chat (its record, kept by summaries); Gloopy's one
@@ -1219,7 +1219,8 @@ pause below. Coder's cloud chats have a switch of their own.
 - **Its whole screen** (`container/gloopy-screen.mjs`; on with `GLOOPY_SCREEN=on`, which only the host's image sets; never in a
   local chat). Xvfb at 1280×800 with a window manager and panel, and the browser as a normal window, all run as the browser's
   user. Other programs run as `dev` with an untrusted X cookie, so they can't read or type into the browser's window. The `screen` tool is
-  the last option in Gloopy's instructions. It refuses the browser's window (grey in its pictures: the browser tool sees pages,
+  **not offered for now** (2026-12-28): no Mate has it or hears of it unless `MATE_SCREEN` is `on` on its machine (`screenOffered` in
+  `container/gloopy-permissions.mjs`; on the Worker too, for the team's switch). With it on, it is the last option in Gloopy's instructions. It refuses the browser's window (grey in its pictures: the browser tool sees pages,
   with its covers), and its steps go through the same check and permissions as the browser's. A card for a screen step is good
   for that step once, never "always". What X refuses a program must not end it: `host/image/guest/x-quiet.c`.
 - **Watching and taking control.** `GET /gloopy/screen?view=screen` streams the whole screen (made only while somebody
@@ -1304,7 +1305,7 @@ bank's check, a passkey, card details) is handed over whatever the page says. Th
 pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
-Computer; its files and pages in Storage and its keys in the Vault, both under More in the sidebar; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
+Computer; its files and pages in Storage and its keys in the Vault, both under More in the sidebar; its web addresses (webhooks) are not offered for now (2026-12-28; `MATE_EVENTS`): saved ones go on, and their Mate lists and stops them when asked.
 
 **What always asks** (2026-12-27; `container/mate-sure.mjs`, tests `mate-sure-1227`). Some steps ask on a card of their own even where the row says Always
 allow. The card is `sure: { kind, title, lines, yes, no }` on the step's `approval` (cloud) or `permission` (this computer) event, drawn by `mateSureCard`
@@ -1426,8 +1427,11 @@ job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off:
 **What a Mate asks about** (2026-12-28, `container/gloopy-permissions.mjs`). A row is one of these:
 - **On the page**, starting at Ask (`ASK_FIRST`) or Allow. Only what the person chose is kept (`keptPermissions`); a record from before holds every row, and stays.
 - **`LOCKED_ROWS`** (Read): on the page, on Allow with a lock; the server refuses another choice.
-- **`AUTO_ROWS`**: no row, always on. **`ASKS_ROWS`**: no row, always asks (sending; a key, whose own card is the question; files outside a Local
-  Mate's folder). **`UNMADE_ROWS`**: phone calls and meetings, not offered.
+- **`AUTO_ROWS`**: no row, always on; the checks of a step (a risky command, a removal for good, an install, a live page's button) ask as before. **`ASKS_ROWS`**: no row, always asks (sending; a key, whose own card is the question; files outside a Local
+  Mate's folder). **`UNMADE_ROWS`**: phone calls, meetings, and its computer's
+  mouse and keyboard, not offered.
+- **Start on events** is an `AUTO_ROWS` row whose tool is not offered: a Mate can make a web address (`webhook`) only with `MATE_EVENTS` `on` on its machine.
+  A Mate that has one from before gets the tool with list and remove only (`eventsFor` in `container/gloopy-agent.mjs`).
 - An Ask or a Never saved earlier on a row that is gone still holds. That person, and only they, see it under "Set by you earlier" (`earlierRows`), and can
   only put it back (`canSet`). The team's shared permissions page does the same.
 - **The cards** (`container/mate-cards.mjs`, drawn by `mateAskCard` in `public/gloopy-here.js`) are made by code from what the browser and the call hold,
@@ -3388,7 +3392,10 @@ nothing sets `from` yet. Tests: `test/splittool-1215.test.mjs`.
 
 THE SCHEDULE PAGE'S TASKS FROM A CHAT (2026-12-15): `list_scheduled_tasks`, `create_scheduled_task` and
 `update_scheduled_task` (`container/coder-schedtasks.mjs`, held back for `tool_search`; Tools page rows under
-Scheduling: List allows, Create and Change ask). A call goes from the runner (`server.mjs` `chatTools().sched`) to the
+Scheduling: List and Change, both on Allow since 2026-12-28; Create, and ScheduleWakeup, are on by themselves with no row, `byItself` in
+`container/coder-toolchoices.mjs`, and an Ask or a Never saved before still holds and is shown under "Set by you earlier", `earlierChoices`). In Plan, Create
+and Change ask (`PLAN_TASK_ASKS`). In Auto, with no card, the safety checker looks at what the task would run. A task made with no card is never freer than its
+chat: Auto from a chat that isn't in Auto becomes Manual (`taskModeUnasked`). A call goes from the runner (`server.mjs` `chatTools().sched`) to the
 desktop app as a `sched` peer message (`desktop/local.js`), which hands it to `desktop/scheduled.js` `fromChat` with the
 chat's own folder; that checks it all again (trusted folder, 5-field cron with no once-an-hour limit, `fireAt` in the
 future) and makes the task in the `default` mode (Manual) unless the call gives `mode`: `manual`, `plan` or `auto`, never
@@ -5457,7 +5464,7 @@ are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. Seats
 "Give more once" is a paid pack for one person and one month, inside the monthly most the admin set for the team and for each person.
 
 **What the team can use.** The admin's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
-by address, plugins people install, Mates' computer use, voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
+by address, plugins people install, Mates' computer use (listed only with `MATE_SCREEN` on), voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
 a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person's own computer from their own files is out of the Worker's reach.
 
 | File | What it does |

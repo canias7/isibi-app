@@ -141,7 +141,7 @@ it("MW5 new email: through the person's own connected app, once each, its words 
 it("MW6 the Permissions page alone decides: Never looks at nothing and starts nothing, Ask asks in the chat, pausing is always fine", async () => {
   const r = await on([tool({ action: "add", kind: "page", url: SHOP, text: "In stock", task: "Tell them." }), say("Done.")]);
   try {
-    const set = (v) => r.json("projects/" + G + "/permissions", { method: "POST", body: { set: { t_watch: v } } });
+    const set = (v) => r.perms({ t_watch: v });
     await set("ask"); await r.send(G, "Watch it"); const s = await r.until(G); assert.equal(r.watches().length, 0); assert.ok(s.project.pending || r.meta(G).pending, "a card");
     await r.json("projects/" + G + "/approve", { method: "POST", body: { decision: "once" } }); r.steps = [tool({ action: "add", kind: "page", url: SHOP, text: "In stock", task: "Tell them." }), say("Done.")];
     await set("allow"); assert.ok((await r.ask({ action: "add", kind: "page", url: SHOP, text: "In stock", task: "Tell them." })).ok); await r.until(G);

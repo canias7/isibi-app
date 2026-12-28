@@ -81,7 +81,7 @@ test("TP4 not counted either way: the AI away or at its limit, the person's Stop
     await x.fail(4);
     for (const m of ["AI call failed: 503 unavailable", "AI call failed: 429 slow down", "AI call failed: 402 limit", "fetch failed"]) { await x.run(() => { throw new Error(m); }); await four(m); }
     r.hold = () => true; await x.due(); await r.tick(); await r.gate(); await r.json("projects/" + GLOOPY_ID + "/stop", { method: "POST", body: {} }); r.open(); await r.until(GLOOPY_ID); await four("stopped");
-    await r.json("projects/" + GLOOPY_ID + "/permissions", { method: "POST", body: { set: { t_bash: "ask" } } });
+    await r.perms({ t_bash: "ask" });
     await x.run(say("", [{ id: "b1", type: "function", function: { name: "bash", arguments: '{"command":"echo hi"}' } }])); assert.ok(r.meta(GLOOPY_ID).pending); await four("waits for an OK");
     await r.bucket.put("coder/u1/" + GLOOPY_ID + "/meta.json", JSON.stringify({ ...r.meta(GLOOPY_ID), pending: { ...r.meta(GLOOPY_ID).pending, expires: Date.now() - 1 } })); await r.json("projects/" + GLOOPY_ID + "/state"); assert.equal(r.meta(GLOOPY_ID).pending, null); await four("an OK nobody gave");
     r.hold = () => true; await x.due(); await r.tick(); await r.gate(); await r.state(GLOOPY_ID); await r.crash(); await r.until(GLOOPY_ID); await four("its computer stopped"); assert.match((await x.sd()).log.at(-1).why, /computer stopped/);

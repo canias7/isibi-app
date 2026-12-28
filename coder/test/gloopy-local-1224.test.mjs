@@ -261,7 +261,7 @@ test("GH14 the pane's answers in Mate's shape: frames shown, a download kept and
 test("GH15 what a chat here can't do is said plainly, and its schedules are the app's own tasks, in its own folder", async () => {
   const c = computer(), asked = [];
   try {
-    for (const [n, re] of [["webhook", /cloud chat/], ["files", /already here/], ["page", /\.html file/], ["screen", /no such tool/]]) { const x = await run(c, [call(n, { action: "create" }), say("ok")]); assert.match(x.tools[0], re, n); }
+    for (const [n, re] of [["webhook", /can.t be started from a web address on this computer/], ["files", /already here/], ["page", /\.html file/], ["screen", /no such tool/]]) { const x = await run(c, [call(n, { action: "create" }), say("ok")]); assert.match(x.tools[0], re, n); }
     const T = pane(), x = await run(c, [call("create_scheduled_task", { taskId: "morning", prompt: "look", cronExpression: "0 9 * * *" }), say("ok")], { browser: G.makeGloopyBrowser(T.ask), sched: async (op, a) => { asked.push([op, a]); return { ok: true, text: "Created" }; } });
     assert.ok(x.names.includes("tool_search")); assert.ok(asked.some((y) => y[0] === "sched"), x.tools[0]);
     assert.match(x.system, /window open or closed/);

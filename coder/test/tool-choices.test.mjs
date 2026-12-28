@@ -153,7 +153,7 @@ test("TC8 the Worker keeps the choices per owner (coder/<uid>/tools.json): GET t
   let r = await go("GET");
   let j = await r.json();
   assert.equal(r.status, 200);
-  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [46, 12, { v: 2 }]); // (12 shown groups since "Browser" got its own, 2026-12-17)
+  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [44, 12, { v: 2 }]); // (12 shown groups since "Browser" got its own, 2026-12-17)
   assert.deepEqual(j.lists, ["manual", "auto"]);
   // (No row for a tool only the paused cloud chats have, "Reply to a review comment"; a choice saved for it is kept. 2026-12-22.)
   assert.deepEqual(j.github.map((r) => r.tool), ["push_branch", "pull_request", "pr_read", "pr_comments", "auto_fix", "review", "pull"]);

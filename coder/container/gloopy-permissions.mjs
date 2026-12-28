@@ -112,19 +112,30 @@ const ONLY = Object.freeze({ t_live: "cloud", t_outside: "local", events: "cloud
   t_phcal: "cloud", t_phcaladd: "cloud", t_phcaldel: "cloud", t_phcontact: "cloud", t_phcontactadd: "cloud", t_phcontactdel: "cloud", t_phremind: "cloud", t_phremadd: "cloud", t_phremdel: "cloud", t_phalarm: "cloud", t_phplace: "cloud", t_phphoto: "cloud", t_phopen: "cloud" });
 export const permissionOn = (k) => (Object.hasOwn(ONLY, k) ? ONLY[k] : "");
 /** What starts at Ask even while everything else starts at Always allow: the rest of the person's own computer is theirs, and so are the codes in their email. */
-const ASK_FIRST = Object.freeze(["t_outside", "t_codes", "buy", "book", "delete", "send", "post", "login", "signup", "account", "share", "t_upload", "t_download", "t_write", "t_edit"]); // (gone through one by one, 2026-12-27 and 28)
+const ASK_FIRST = Object.freeze(["t_outside", "t_codes", "buy", "book", "delete", "send", "post", "login", "signup", "account", "share", "t_upload", "t_download", "t_write", "t_edit", "t_video"]); // (gone through one by one, 2026-12-27 and 28)
 /**
  * ROWS THAT ARE NO LONGER ON THE PAGE (2026-12-28). Three kinds:
  *   AUTO:   always on, by themselves. A Never or an Ask somebody saved before still holds (`earlier`), until they press Allow.
  *   ASKS:   always asked about. Only a Never saved before is stricter; an Always allow saved before is an Ask now. (t_keys' own card asks for
  *           the key, so it needs no other card first: it reads "allow" here, and that card is the question.)
- *   UNMADE: not offered for now (phone calls, meetings: gloopy-lines.mjs linesOffered). Their code stays.
+ *           (Start on events is one of them, and its tool is not offered for now either: eventsOffered.)
+ *   UNMADE: not offered for now (phone calls, meetings: gloopy-lines.mjs linesOffered; its computer's mouse and keyboard:
+ *           screenOffered). Their code stays.
  * And LOCKED: on the page, on Allow, with a lock.
  */
-export const AUTO_ROWS = Object.freeze(["t_finder", "t_options", "t_browser", "t_search", "t_fetch", "t_hand", "t_files", "t_getfiles", "t_vault"]);
+export const AUTO_ROWS = Object.freeze(["t_finder", "t_options", "t_browser", "t_search", "t_fetch", "t_hand", "t_files", "t_getfiles", "t_vault",
+  // (The second part, the same day.)
+  "schedule", "wake", "events", "t_watch", "t_offer", "t_bash", "t_bg", "t_stop", "t_page", "t_live", "t_ask", "t_todo", "t_react", "t_memory", "t_notify", "t_helpers", "t_mates", "t_new", "t_skill"]);
 export const ASKS_ROWS = Object.freeze(["send", "t_keys", "t_outside"]);
-export const UNMADE_ROWS = Object.freeze(["t_call", "t_meet"]);
+export const UNMADE_ROWS = Object.freeze(["t_call", "t_meet", "t_screen"]);
 export const LOCKED_ROWS = Object.freeze(["t_read"]);
+/** NOT OFFERED FOR NOW (2026-12-28): no Mate has the screen tool, nor hears of it, unless MATE_SCREEN is "on" (on its machine, and on the Worker for the team's switch). The owner watching its screen and taking the mouse and keyboard is another thing, and stays. */
+export const screenOffered = (env) => !!env && env.MATE_SCREEN === "on";
+/**
+ * NOT OFFERED FOR NOW (2026-12-28): a Mate sets up no web address that starts a task unless MATE_EVENTS is "on" on its machine. Those set up
+ * before go on working: a Mate that has some is given the tool to list and to stop them, and told what a call to one is (gloopy-agent.mjs eventsFor).
+ */
+export const eventsOffered = (env) => !!env && env.MATE_EVENTS === "on";
 const OFF_PAGE = new Set([...AUTO_ROWS, ...ASKS_ROWS, ...UNMADE_ROWS]);
 /** Whether the page has a row for it. */
 export const onPage = (k) => !OFF_PAGE.has(k);
@@ -198,7 +209,7 @@ export const TESTING = true;
 /** Each kind's setting once testing is over, until the owner picks their own: what could cost money, reach other people, delete or change things, or share their details asks first. */
 export const AFTER_TESTING = Object.freeze({ buy: "ask", transfer: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
 /** The setting of a kind the owner has not picked. (`start`: its own, while testing too.) */
-export const defaultFor = (k) => ASK_FIRST.includes(k) ? "ask" : (ALL_PERMISSIONS.find((p) => p.key === k) || {}).start || (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
+export const defaultFor = (k) => ASK_FIRST.includes(k) ? "ask" : AUTO_ROWS.includes(k) ? "allow" : (ALL_PERMISSIONS.find((p) => p.key === k) || {}).start || (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
 /** The default as one word, for the settings screen ("allow" while testing; "mixed" after it: see `defaults`). */
 export const DEFAULT_MODE = TESTING ? "allow" : "mixed";
 /** Every kind's default, for the settings screen. */
@@ -227,9 +238,9 @@ export const allAllowed = (perms) => ALL_KEYS.filter((k) => permissionOn(k) !== 
 /** The label of a kind, for the cards and Gloopy ("Buy or pay"), or "" for none. */
 export const permissionLabel = (k) => (ALL_PERMISSIONS.find((p) => p.key === k) || {}).label || "";
 
-/** The owner's settings in Gloopy's context, one line each. `here`: it works on the owner's own computer, so the rows for only the cloud are left out, and the one for the rest of that computer is in. */
-export function permissionLines(perms, { here = false } = {}) {
-  const mine = (x) => permissionOn(x.key) !== (here ? "cloud" : "local");
+/** The owner's settings in Gloopy's context, one line each. `here`: it works on the owner's own computer, so the rows for only the cloud are left out, and the one for the rest of that computer is in. `events`: it can set up web addresses that start a task. */
+export function permissionLines(perms, { here = false, events = false } = {}) {
+  const mine = (x) => permissionOn(x.key) !== (here ? "cloud" : "local") && (x.key !== "events" || events);
   const p = cleanPermissions(perms);
   // NEVER, SAID BEFORE STARTING (live test, 2026-11-13: with Buy or pay on Never, Gloopy opened the shop and typed the
   // owner's address in, and only learned it couldn't pay at the card): the owner hears it first, and decides.

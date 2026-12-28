@@ -182,7 +182,9 @@ test("DF5 a press on the sidebar's Plugins, and on a chat's row, with the sideba
 // machine the tests clicked in that gap ("/pages lists the pages": 30 seconds waiting for a list that had been closed).
 test("DF6 the page's source: the app's own first chat (or new-chat screen) leaves a page that is already open", () => {
   assert.match(PAGE, /S\.keepPageOnce = !!PAGE\.cur;\n(?:    if \(want && isGloopyChat\(want\)\)[^\n]*\n)?    if \(want && S\.projects\.some/);
-  assert.equal(PAGE.split("if (PAGE.cur && !S.keepPageOnce) PAGE.close();\n    S.keepPageOnce = false;").length, 3, "in openProject and in showPicker");
+  // (openProject leaves one more page open: Mates' own first chat, opened under a page pressed for while Mates' part was loading.)
+  const shut = [...PAGE.matchAll(/if \(PAGE\.cur && !S\.keepPageOnce( && !\(GLOOPY && own && PAGE\.cur\.wait\))?\) PAGE\.close\(\);\n    S\.keepPageOnce = false;/g)];
+  assert.deepEqual(shut.map((m) => !!m[1]), [false, true], "in showPicker and in openProject");
 });
 
 test("DF7 Pages clicked before the chats have loaded stays open when they arrive; Back to chat shows the first chat; a chat clicked later still closes a page", skip, async () => {

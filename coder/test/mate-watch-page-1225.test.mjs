@@ -58,9 +58,9 @@ test("WP3 offline: Alerts says so and the tasks are still there; a switch that c
   g.answer = null; await p.click("#glsSched"); await p.click('[data-mts-top="alerts"]'); await p.waitForSelector(".mts-list li"); g.answer = (m) => (m === "POST" ? down : null); await p.click(".mts-list .mts-sw"); await p.waitForSelector(".gls-page .gls-err"); assert.equal(await p.getAttribute(".mts-list .mts-sw", "aria-checked"), "true"); await end();
 });
 
-test("WP4 the Permissions page has a row for each", { skip }, async () => {
-  const { p, g, shot, end } = await open(); await p.click("#glsPerm"); await p.waitForSelector(".gls-perm"); const t = await p.innerText(".gls-page"); for (const s of ["Create pictures", "Create videos", "Watch for changes"]) assert.ok(t.includes(s), s);
-  const row = p.locator("li", { hasText: "Watch for changes" }).first(); await row.scrollIntoViewIfNeeded(); await shot("permissions-watch"); await p.locator("li", { hasText: "Create videos" }).first().scrollIntoViewIfNeeded(); await shot("permissions-pictures"); await row.locator("label", { hasText: "Never" }).click(); for (let i = 0; i < 50 && !g.posts.length; i++) await p.waitForTimeout(40); assert.deepEqual(g.posts[0][2], { set: { t_watch: "deny" } }); await end();
+test("WP4 the Permissions page has a row for pictures and one for videos; watching goes by itself and has none", { skip }, async () => {
+  const { p, g, shot, end } = await open(); await p.click("#glsPerm"); await p.waitForSelector(".gls-perm"); const t = await p.innerText(".gls-page"); for (const s of ["Create pictures", "Create videos"]) assert.ok(t.includes(s), s); assert.ok(!t.includes("Watch for changes"));
+  const row = p.locator("li", { hasText: "Create videos" }).first(); await row.scrollIntoViewIfNeeded(); await shot("permissions-pictures"); await row.locator("label", { hasText: "Never" }).click(); for (let i = 0; i < 50 && !g.posts.length; i++) await p.waitForTimeout(40); assert.deepEqual(g.posts[0][2], { set: { t_video: "deny" } }); await end();
 });
 
 const PIC = process.env.PIC ? readFileSync(process.env.PIC) : Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"), CLIP = process.env.CLIP ? readFileSync(process.env.CLIP) : Buffer.alloc(0);

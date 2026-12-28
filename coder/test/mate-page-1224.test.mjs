@@ -10,9 +10,9 @@ for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("WM1 " + wh
   assert.equal(await p.textContent(".gls-me b, .gls-head .ph-who b"), "Rosa", "the same Mate after the reload");
   r.open(); await x.see("It arrives Friday.");
   // Ask, on the Permissions page.
-  await x.side("=permissions"); await p.click('.gls-perm label:has([name="t_bash"][value="ask"])'); await p.waitForFunction(() => { const i = document.querySelector('[name="t_bash"][value="ask"]'); return i.checked && !i.closest("fieldset").disabled; }); await p.click("#gfGloopyApp .cd-page-back"); await x.chat();
-  const cmd = { command: "echo hi > made.txt" };
-  x.steps([say("", [call("bash", cmd, "b1")]), say("", [call("bash", cmd, "b2")]), say("It is made.")]);
+  await x.side("=permissions"); await p.click('.gls-perm label:has([name="t_find"][value="ask"])'); await p.waitForFunction(() => { const i = document.querySelector('[name="t_find"][value="ask"]'); return i.checked && !i.closest("fieldset").disabled; }); await p.click("#gfGloopyApp .cd-page-back"); await x.chat();
+  const cmd = { pattern: "*.txt" };
+  x.steps([say("", [call("glob", cmd, "b1")]), say("", [call("glob", cmd, "b2")]), say("It is made.")]);
   await x.send("Make it"); await p.waitForSelector('#gfGloopyApp [data-approve="once"]'); await x.reload();
   await p.click('#gfGloopyApp [data-approve="once"]'); await x.see("It is made.");
   // The model fails, then the computer is off, then this page has no connection.

@@ -59,7 +59,7 @@ import { readOnlyChat, readOnlyKeeps, readOnlyRefusal, readOnlyTools, READ_ONLY_
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
 // THE SCHEDULE PAGE'S TASKS FROM A LOCAL CHAT (2026-12-15): list_scheduled_tasks, create_scheduled_task, update_scheduled_task.
-import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, taskAskWords, schedTaskCall, schedTaskVerb, schedTaskMode } from "./coder-schedtasks.mjs";
+import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, taskAskWords, schedTaskCall, schedTaskVerb, schedTaskMode, taskModeUnasked } from "./coder-schedtasks.mjs";
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
 import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat, splitBypassAsks, SPLIT_BYPASS_WHY } from "./coder-splitview.mjs";
 import { worktreeHookPath, hookWorktreePath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
@@ -2367,6 +2367,8 @@ export const PLAN_ASKS = Object.freeze(Object.setPrototypeOf({
  * IN MANUAL MODE (Claude Code's "default"; 2026-11-24), the same tools ask first, and Workflow too (its tools table: "Permission
  * required: Yes" for Workflow), in Claude Code's words for a tool it asks about: "Coder wants to use <tool>." (manualCallWhy).
  */
+/** In Plan only (2026-12-28: outside it these start at Always allow): a chat that plans changes nothing by itself, a task on the Schedule page neither, and it doesn't start itself again. */
+export const PLAN_TASK_ASKS = Object.freeze({ create_scheduled_task: SCHED_TASK_ASK_WHAT.create_scheduled_task, update_scheduled_task: SCHED_TASK_ASK_WHAT.update_scheduled_task, schedule_wakeup: (a) => "Wake up the loop later: " + String((a && a.prompt) || "").replace(/\s+/g, " ") });
 /** A Tools page Ask card's line in plain words, for tools whose name would read as code ("Use SendMessage": live test 2026-12-11). */
 // (pr_read and review only read, so Plan asks nothing for them, GH20, 2026-12-22; with their rows on Ask, the card says this.)
 export const RULE_ASK_WHAT = Object.freeze({
@@ -4667,7 +4669,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       try {
         d = psSkill
           ? psDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
-          : bashDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, cwd: root0, workdirs: [root0], home: deps.home || "" });
+          : bashDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, cwd: root0, workdirs: [root0], home: deps.home || "", expand: (p) => expandGlob(p) });
       } catch { d = null; }
       return d && d.verdict;
     };
@@ -6740,7 +6742,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const command = pushCommandOf(kind, title);
     const m = modeNow();
     let d = null;
-    try { d = bashDecision(command, { mode: m, rules: ownRules, cwd: deps.root || "/", workdirs: [deps.root || "/"], home: deps.home || "" }); } catch { d = null; }
+    try { d = bashDecision(command, { mode: m, rules: ownRules, cwd: deps.root || "/", workdirs: [deps.root || "/"], home: deps.home || "", expand: (p) => expandGlob(p) }); } catch { d = null; }
     if (d && d.verdict === "deny" && d.rule) return { go: false, why: d.why };
     if (d && d.verdict === "ask" && d.rule) {
       const card = { tool: "bash", hookTool: ghTool, id, what: scrub(command).slice(0, 300), why: d.why, told: d.told || "" };
@@ -9159,7 +9161,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
           // (A NEW SCHEDULED TASK'S MODE, as the owner left it on the card before Create: the owner, 2026-12-15.)
           if (a.schedMode && c.name === "create_scheduled_task") c.args = { ...(c.args || {}), mode: { default: "manual", plan: "plan", auto: "auto" }[a.schedMode] };
-          askedByRule = true;
+          askedByRule = c.taskAsked = true;
           if (GITHUB_CONNECTOR_TOOLS.includes(c.name)) c.ghAsked = true;
         }
       }
@@ -9171,14 +9173,14 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // whole tool, runs with no card: the page's Always allow. 2026-11-28. Plan mode still asks.)
       const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name), mcpServerOf(c.name)) || !!plainToolRule(ownRules, "allow", ccTool(c.name)) || (c.name === "workflow" && !!workflowRuleFor(ownRules, "allow", c.args)));
       // (Not turning auto-fix off, nor, in Manual, a local pull request, whose one card is pushGate's: GH20, 2026-12-22.)
-      const noModeCard = (c.name === "auto_fix" && !!c.args && c.args.on === false) || (c.name === "pull_request" && isLocal && !github && modeNow() === "default");
-      if (!noModeCard && ((PLAN_ASKS[c.name] && modeNow() === "plan") || (MANUAL_ASKS[c.name] && modeNow() === "default" && !subagent && !manualAllowed)) && canAsk() && !askedByRule) {
+      const noModeCard = (c.name === "auto_fix" && !!c.args && c.args.on === false) || (c.name === "schedule_wakeup" && !!c.args && c.args.stop === true) || (c.name === "pull_request" && isLocal && !github && modeNow() === "default");
+      if (!noModeCard && (((PLAN_ASKS[c.name] || (Object.hasOwn(PLAN_TASK_ASKS, c.name) && !subagent && !localGloopy)) && modeNow() === "plan") || (MANUAL_ASKS[c.name] && modeNow() === "default" && !subagent && !manualAllowed)) && canAsk() && !askedByRule) {
         const inPlan = modeNow() === "plan";
         const gp = await ghCard(c);
         if (gp.error) { ghRefused(c, gp.error); reply(gp.error); continue; }
         const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
         if (fixStep) { emit({ type: "bash", id: c.id, ...fixStep }); askedByRule = true; }
-        const a = await askOwner({ tool: c.name, id: c.id, what: scrub((inPlan ? PLAN_ASKS : MANUAL_ASKS)[c.name](c.args)).slice(0, 300), ...(gp.post ? { post: gp.post } : {}), ...workflowRawScript(c), why: inPlan ? planCallWhy(ccTool(c.name)) : manualCallWhy(ccTool(c.name)) });
+        const a = await askOwner({ tool: c.name, id: c.id, what: scrub(((inPlan && !PLAN_ASKS[c.name] ? PLAN_TASK_ASKS : inPlan ? PLAN_ASKS : MANUAL_ASKS)[c.name])(c.args)).slice(0, 300), ...(gp.post ? { post: gp.post } : {}), ...(c.name === "create_scheduled_task" && schedTaskMode(c.args && c.args.mode) ? { schedMode: schedTaskMode(c.args && c.args.mode) } : {}), ...workflowRawScript(c), why: inPlan ? planCallWhy(ccTool(c.name)) : manualCallWhy(ccTool(c.name)) });
         const o = answerOutcome(a);
         if (o === "stop") { return stopNow(reply); }
         if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
@@ -9186,8 +9188,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (o === "no" && fixStep) { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Denied: auto-fix stays off." }); reply(AUTOFIX_DENIED); continue; }
         if (o === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
         if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
+        if (a.schedMode && c.name === "create_scheduled_task") c.args = { ...(c.args || {}), mode: { default: "manual", plan: "plan", auto: "auto" }[a.schedMode] };
+        c.taskAsked = true;
         if (GITHUB_CONNECTOR_TOOLS.includes(c.name)) c.ghAsked = true;
-      }
+      } else if (!noModeCard && Object.hasOwn(PLAN_TASK_ASKS, c.name) && !subagent && !localGloopy && modeNow() === "plan" && !askedByRule) { reply("not done: this chat is in Plan mode, and nobody is here to say yes to " + (c.name === "schedule_wakeup" ? "a wake-up" : "a scheduled task") + ". Put it in the plan."); continue; }
       if (c.name === "bash") {
         const command = typeof c.args.command === "string" ? c.args.command : "";
         // CLAUDE CODE'S INPUTS (its hooks reference; 2.1.295: "Fixed Bash tool calls failing when the model passes
@@ -11176,7 +11180,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const mine = (hooksNow = hooksNow || (Array.isArray(webhooks) ? webhooks : []).filter((x) => x && HOOK_ID.test(String(x.id || ""))));
         emit({ type: "bash", id: c.id, tool: "webhook", verb: act === "add" ? "Set up a webhook" : act === "remove" ? "Stopped a webhook" : "Looked at webhooks", command: act === "add" ? plain(String(args.name || "")).slice(0, 60) : act === "remove" ? plain(String((mine.find((x) => x.id === String(args.id || "")) || {}).name || "")).slice(0, 60) : "" }); // (its name: an id says nothing to the person)
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
-        if (!act) { no("error: action is add, list or remove"); continue; }
+        // (Only the ones there are, where no new one is offered: gloopy-agent.mjs eventsFor.)
+        const may = (((tools.find((t) => t && t.function && t.function.name === "webhook") || {}).function || {}).parameters || {}).properties, can = (may && may.action && may.action.enum) || ["add", "list", "remove"];
+        if (!act || !can.includes(act)) { no(act ? "not done: no new webhook can be set up for now. Tell the owner, and don't try another way." : "error: action is " + (can.length > 2 ? "add, list or remove" : "list or remove")); continue; }
         if (act === "list") { const out = mine.length ? mine.map(webhookLine).join("\n") : "no webhooks yet"; emit({ type: "result", id: c.id, code: 0, output: out }); reply(out); continue; }
         if (act === "remove") {
           const it = mine.find((x) => x.id === String(args.id || ""));
@@ -12391,20 +12397,24 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         sessionTitle = title;
         emit({ type: "renamed", text: title });
         reply("ok: this chat is now named \u201c" + title + "\u201d.");
-      } else if (CRON_TOOL_NAMES.includes(c.name)) {
+      } else if (CRON_TOOL_NAMES.includes(c.name) || SCHED_TASK_TOOL_NAMES.includes(c.name)) {
+        const task = SCHED_TASK_TOOL_NAMES.includes(c.name);
         // CLAUDE CODE'S CronCreate, CronDelete, CronList, ScheduleWakeup AND RemoteTrigger (coder-schedule.mjs): checked and
         // answered here; what changed goes back with the turn's result, and Coder's Worker keeps it (src/coder-schedules.mjs),
         // checked again within the caps, and starts each run from its every-minute check. Never from GitHub (NOT_FROM_GITHUB).
         // (In a local chat, 2026-12-07: the open desktop app keeps them instead and fires each between turns, public/coder.js
         // LOCAL CRONS; remote_trigger is not a local chat's.)
-        if (github) { reply("error: scheduling is set from the chat on gofarther.dev, not from GitHub"); continue; }
+        if (github) { reply(task ? "error: scheduled tasks are set from a local chat in the desktop app, not from GitHub" : "error: scheduling is set from the chat on gofarther.dev, not from GitHub"); continue; }
         // AUTO MODE'S CHECKER JUDGES A SCHEDULED PROMPT BEFORE IT IS SET (the owner's call O2, 2026-12-21, matching Claude Code:
         // permission-modes.md, "How auto mode evaluates actions": allow, ask and deny rules first, read-only actions and file
         // edits next, "Everything else goes to the classifier"; its changelog: "an `autoMode.allow` list ... no longer removes
         // the built-in rule on scheduled-task prompts", and "Fixed auto mode sometimes refusing Claude's call to stop a /loop").
         // cron_create and schedule_wakeup, never a stop: true (it only cancels), never past a typed allow rule on the tool.
         // A block counts with the others, as a command's does.
-        if ((c.name === "cron_create" || (c.name === "schedule_wakeup" && !(c.args && c.args.stop === true))) && helperChecks() && !wholeRule(ownRules, "allow", ccTool(c.name)) && !plainToolRule(ownRules, "allow", ccTool(c.name))) {
+        // (A task on the Schedule page too, 2026-12-28, since making or changing one no longer asks: not when the person was asked on a card, nor
+        // for a pause.)
+        const taskJudged = task && !c.taskAsked && !subagent && !!(deps.chats && typeof deps.chats.sched === "function") && (c.name === "create_scheduled_task" || (c.name === "update_scheduled_task" && Object.keys(c.args || {}).some((k) => k !== "taskId" && !(k === "enabled" && c.args.enabled === false))));
+        if ((taskJudged || c.name === "cron_create" || (c.name === "schedule_wakeup" && !(c.args && c.args.stop === true))) && helperChecks() && !wholeRule(ownRules, "allow", ccTool(c.name)) && !plainToolRule(ownRules, "allow", ccTool(c.name))) {
           const st = checkerState(...checkKey());
           const key = c.name + "\n" + JSON.stringify(c.args || {});
           if (declinedAgain(c, key, c.name, reply)) continue;
@@ -12418,7 +12428,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
               const lim = countBlock(st), why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");
               if (!lim) { emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
               refusedAtLimit(c, reply, v);
-              const card = { tool: c.name, id: c.id, what: scrub((c.name === "cron_create" ? "Schedule a prompt (" + String((c.args && c.args.cron) || "") + "): " : "Wake up the loop later: ") + String((c.args && c.args.prompt) || "").replace(/\s+/g, " ")).slice(0, 300), why: limitWhy(lim, why0, "scheduled prompt"), told: askedWhy(ccTool(c.name)) };
+              const card = { tool: c.name, id: c.id, what: scrub((task ? RULE_ASK_WHAT[c.name](c.args || {}) + (c.name === "update_scheduled_task" ? ": " : "") : c.name === "cron_create" ? "Schedule a prompt (" + String((c.args && c.args.cron) || "") + "): " : "Wake up the loop later: ") + String((c.name !== "create_scheduled_task" && c.args && c.args.prompt) || "").replace(/\s+/g, " ")).slice(0, 300), why: limitWhy(lim, why0, "scheduled prompt"), told: askedWhy(ccTool(c.name)) };
               const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
               if (!a) { reply(card.told); continue; }
               const o = answerOutcome(a);
@@ -12430,21 +12440,24 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             } else countAllowed(st);
           }
         }
+        if (task) {
+          // THE SCHEDULE PAGE'S TASKS (2026-12-15; coder-schedtasks.mjs): kept by the desktop app, reached through it. This chat
+          // only (a helper's call is refused, as read_chat's is); never from GitHub.
+          const sched = !subagent && deps.chats && typeof deps.chats.sched === "function" ? deps.chats.sched : null;
+          const as = c.name === "create_scheduled_task" && !c.taskAsked ? taskModeUnasked(c.args, modeNow()) : { args: c.args, note: "" };
+          const got = await schedTaskCall(c.name, as.args, sched);
+          if (as.note && !got.failed) got.text += as.note;
+          emit({ type: "bash", id: c.id, tool: "schedule", verb: schedTaskVerb(c.name, c.args || {}), command: plain(String((c.args && c.args.taskId) || (c.name === "list_scheduled_tasks" ? "the Schedule page" : ""))).slice(0, 200), ...(c.name !== "list_scheduled_tasks" && !got.failed ? { schedTasks: true } : {}) });
+          emit({ type: "result", id: c.id, code: got.failed ? 1 : 0, output: got.text.slice(0, 2000) });
+          reply(got.text);
+          continue;
+        }
         const said = cronTool(cronSt, c.name, c.args);
         if (c.name !== "cron_list") {
           emit({ type: "bash", id: c.id, tool: "schedule", verb: { cron_create: "Scheduled a prompt", cron_delete: "Cancelled a scheduled prompt", schedule_wakeup: "Scheduled a wake-up", remote_trigger: "Cloud scheduled task" }[c.name] || "Schedule", command: plain(said.split("\n")[0]).slice(0, 200), ...(c.name === "schedule_wakeup" && c.args && c.args.noop === true && c.args.stop !== true && !said.startsWith("Error") ? { noop: true } : {}) });
           emit({ type: "result", id: c.id, code: said.startsWith("Error") ? 1 : 0, output: said.slice(0, 2000) });
         }
         reply(said);
-      } else if (SCHED_TASK_TOOL_NAMES.includes(c.name)) {
-        // THE SCHEDULE PAGE'S TASKS (2026-12-15; coder-schedtasks.mjs): kept by the desktop app, reached through it. This chat
-        // only (a helper's call is refused, as read_chat's is); never from GitHub.
-        if (github) { reply("error: scheduled tasks are set from a local chat in the desktop app, not from GitHub"); continue; }
-        const sched = !subagent && deps.chats && typeof deps.chats.sched === "function" ? deps.chats.sched : null;
-        const got = await schedTaskCall(c.name, c.args, sched);
-        emit({ type: "bash", id: c.id, tool: "schedule", verb: schedTaskVerb(c.name, c.args || {}), command: plain(String((c.args && c.args.taskId) || (c.name === "list_scheduled_tasks" ? "the Schedule page" : ""))).slice(0, 200), ...(c.name !== "list_scheduled_tasks" && !got.failed ? { schedTasks: true } : {}) });
-        emit({ type: "result", id: c.id, code: got.failed ? 1 : 0, output: got.text.slice(0, 2000) });
-        reply(got.text);
       } else if (c.name === SPLIT_TOOL_NAME) {
         // OPEN ANOTHER CHAT IN SPLIT VIEW (2026-12-15; coder-splitview.mjs): allowed, so the page opens the chat named above.
         if (!c.split) { reply("error: open_in_split_view works only in a local chat's main conversation, in the desktop app; nothing was opened."); continue; }
