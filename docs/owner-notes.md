@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: buying with a Mate: one order card, then your card (not live yet)
+
+- Tried live with Grok in the desktop app on real shops up to Cancel, and paying on practice shops: every case passed. What it found is fixed here.
+- When a Mate buys something, you first see the order with Pay and Cancel. Only after Pay does it ask for your card, once. Then it places the order without asking again, unless the total, the items or the address changed.
+- Cancel says "Cancelled. Nothing was charged." and your card is never asked for.
+- When you press Done on your computer, the app checks that the boxes are filled in, without reading them. If one is empty, it asks again. This needs the next desktop app version.
+- Orders and results get their photo from the shop's own page when the Mate didn't send one. Compare shows the whole photo.
+- Steps use the button's words instead of codes, and steps the Mate only did in the wrong order no longer show as failures.
+- Prices like "1,299" with the currency written elsewhere on the page are accepted when the page really shows that price.
+- "Already bought" stops only the same purchase, not a different basket that shares one item.
+- The main button is readable under the mouse in dark mode.
+
 ## 2026-12-28: six safety rules for Mates (not live yet)
 
 - Deleting something that can't come back asks every time, even on Allow. What goes to a trash follows "Delete or cancel".
