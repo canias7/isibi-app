@@ -472,7 +472,6 @@
     options: ((q && q.options) || []).map((o) => (typeof o === 'string' ? { label: o, description: '' } : { label: String((o && o.label) || ''), description: String((o && o.description) || ''), ...(e.pid && o && typeof o.preview === 'string' ? { preview: o.preview, ...(o.previewWithheld === true ? { withheld: true } : {}) } : {}) })).filter((o) => e.pid || o.label),
   }));
   /** The answer a card sends: one question's choices as before; several, each on its own line after its header. */
-  const ASK_SKIPPED = ['I skipped your question. Decide for yourself and go on.', 'I skipped your questions. Decide for yourself and go on.'];
   const askReply = (a) => {
     if (!a || !Array.isArray(a.answers)) return '';
     // A choice is sent with its label as written, "(Recommended)" included, as the reference app sends it (owner, 2026-12-07).
@@ -6242,7 +6241,7 @@
     const said = turn.filter((e) => e.type === 'text' && typeof e.text === 'string' && e.text.trim()).pop();
     const first = (t) => { const one = String(t).replace(/\s+/g, ' ').trim(); const m = /^(.{8,140}?[.!?…])(\s|$)/.exec(one); return m ? m[1] : one.slice(0, 140); };
     // (A Mate's: its own file by its name, as in the row above it. 2026-12-28.)
-    const step = run ? String(run.verb || 'Working') + (run.command ? ' ' + (GLOOPY ? ownPath(run.command) : String(run.command)).split('\n')[0].slice(0, 100) : '') : '';
+    const step = run && GLOOPY && typeof run.desc === 'string' && run.desc.trim() ? run.desc.trim().slice(0, 140) : run ? String(run.verb || 'Working') + (run.command ? ' ' + (GLOOPY ? ownPath(run.command) : String(run.command)).split('\n')[0].slice(0, 100) : '') : '';
     const text = asks ? 'Waiting for you' : said ? first(said.text) : step || 'Thinking'; // (a Mate here asks in the turn)
     return '<div class="cd-status" role="status"><span class="cd-spin" aria-hidden="true"></span><span class="cd-status-t">' + esc(text) + '</span></div>';
   }
@@ -6776,7 +6775,7 @@
           const lineAns = (q, k) => {
             if (own) return own[k] && own[k] !== '(no answer)' ? { t: own[k], ok: true } : { t: 'No answer', ok: false };
             // (Skipped: the words Skip sends are no answer, and stood beside each question as one. A message to several stands under them once. 2026-12-28.)
-            if (later && ASK_SKIPPED.includes(String(later.text || '').trim())) return { t: 'Declined', ok: false };
+            if (later && /^I skipped your questions?\. Decide for yourself and go on\.$/.test(String(later.text || '').trim())) return { t: 'Declined', ok: false };
             if (later) return { t: (qs.length === 1 && String(later.text || '').trim()) || 'Answered in the chat', ok: true };
             if (ans.hook === true) return ans.choice === 'yes' ? { t: 'Answered by your hook', ok: true } : { t: ans.choice === 'stop' ? 'Stopped' : 'Not answered', ok: false };
             if (ans.choice === 'answers' && Array.isArray(ans.picks)) {
@@ -11731,7 +11730,7 @@
   const ownPath = (t) => String(t || '').replace(/\/(?:[^\s\/“”"]+\/)*\.mate-skills\/[^\/“”"\n]+\//g, '').replace(/\/(?:[^\s\/“”"]+\/)*gloopy-main\/(?=[^\s“”"])/g, '').replace(/\/(?:[^\s\/“”"]+\/)*gloopy-main\/?(?![^\s“”",)])/g, 'its folder');
   /** The message a card's button sends, as it is shown: a command that writes files by the card's own words, never the command. (What is sent and kept stays. 2026-12-28.) */
   const cardWords = (t) => {
-    const m = /^([A-Z][^:\n]{1,30}: )([\s\S]+)$/.exec(String(t || '')), c = m && S.events.findLast((x) => x && x.type === 'approval' && x.step === m[2]);
+    const m = /^([A-Z][^:\n]{1,30}: )([\s\S]+)$/.exec(String(t || '')), flat = (x) => String(x || '').replace(/\s+/g, ' ').trim(), of = m ? flat(m[2]).replace(/…$/, '') : '', c = of && S.events.findLast((x) => x && x.type === 'approval' && x.step && (flat(x.step) === of || (of.length > 60 && flat(x.step).startsWith(of)) || (flat(x.step).length > 60 && of.startsWith(flat(x.step).replace(/…$/, '')))));
     return !c ? t : m[1] + (c.card && c.card.command && c.card.title ? String(c.card.title).replace(/\?$/, '') : ownPath(m[2]));
   };
   const noRef = (t) => ownPath(t).replace(/(?:\b(?:the )?(?:button|link|field|list|checkbox|choice) )?“(?:f\d+)?e\d+”/g, 'a button');
@@ -19831,7 +19830,7 @@
     on('[data-trig-del]', 'click', (e) => scheduledCmd({ trigger: e.currentTarget.dataset.trigDel, remove: true }, schedAt(e)));
     on('[data-hook-token]', 'click', (e) => { const [trigger, hook] = e.currentTarget.dataset.hookToken.split(' '); scheduledCmd({ trigger, hook, token: true }, schedAt(e)); });
     on('[data-hook-del]', 'click', (e) => { const [trigger, hook] = e.currentTarget.dataset.hookDel.split(' '); scheduledCmd({ trigger, hook, remove: true }, schedAt(e)); });
-    on('[data-ask-skip]', 'click', () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'skip'); return; } const many = S.ask && S.ask.qs && S.ask.qs.length > 1; S.ask = null; send(ASK_SKIPPED[many ? 1 : 0]); });
+    on('[data-ask-skip]', 'click', () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'skip'); return; } const many = S.ask && S.ask.qs && S.ask.qs.length > 1; S.ask = null; send(many ? 'I skipped your questions. Decide for yourself and go on.' : 'I skipped your question. Decide for yourself and go on.'); });
     on('[data-writeask-ok]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.writeaskOk)]; if (x && x.path) { e.currentTarget.disabled = true; send('I allowed Coder to change ' + x.path + '.'); } });
     on('[data-writeask-no]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.writeaskNo)]; if (x && x.path) { e.currentTarget.disabled = true; send('Don\'t change ' + x.path + '.'); } });
     // A COMMAND'S CARD: Allow sends the words Coder's app gave it (one "I allowed Coder to change …" line a file, or the
