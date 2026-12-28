@@ -70,3 +70,27 @@ test("FN5 a changed schedule's card says its new name and that its task changes,
     await x.p.waitForSelector("#gfGloopyApp .cd-approve"); assert.equal(await x.p.locator("#gfGloopyApp .cd-approve .cd-secret-t").innerText(), step + "?");
   } finally { await x.end(); }
 });
+
+test("FN6 back from a group to a Mate's own chat, the card it asks on is there at once", { skip, timeout: 60_000 }, async () => {
+  const x = await matePage(await browser(), {}), { p, r } = x;
+  try {
+    const mk = async (name) => (await r.json("gloopy/chats", { method: "POST", body: { name, job: "" } })).project.id, a = await mk("Rosa"), b = await mk("Penny"); await r.json("gloopy/groups", { method: "POST", body: { name: "Spring rides", members: [a, b] } });
+    await p.evaluate((a) => { sessionStorage.setItem("gf_gloopy_last", a); }, a); await p.reload(); await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]').catch(() => {}); await p.waitForFunction((a) => { const s = window.GloopyView._state; return s.project && s.project.id === a; }, a);
+    await p.getByText("Spring rides").first().click(); await p.waitForSelector(".mg"); await p.waitForTimeout(400);
+    const dir = "coder/u1/" + a + "/", ev = { type: "approval", id: "se1", kind: "step", step: "Click the button “Move Harbor loop to trash”", site: "a.example", at: Date.now(), card: { kind: "delete", title: "Move “Harbor loop” to the trash?", yes: "Move it", no: "Don’t move it" } }, m = r.bucket.read(dir + "meta.json");
+    await r.bucket.put(dir + "events.json", JSON.stringify([{ type: "user", text: "Go", at: Date.now() - 9000 }, ev])); await r.bucket.put(dir + "meta.json", JSON.stringify({ ...m, status: "idle", turn: (m.turn || 0) + 1, saved: 1, waiting: "approval", pending: { id: "se1", kind: "approval" } }));
+    await p.evaluate((a) => window.GloopyView.show(a), a); await p.waitForFunction(() => /Move “Harbor loop” to the trash/.test(document.querySelector("#gfGloopyApp").innerText), null, { timeout: 4000 });
+  } finally { await x.end(); }
+});
+
+test("FN7 a job just given to Coder is looked up at once, also while older ones are looked at only now and then", { skip, timeout: 60_000 }, async () => {
+  const x = await matePage(await browser(), {}), { p, r } = x, asked = [];
+  try {
+    await p.route(/\/api\/coder\/gloopy\/coder\?/, (q) => { const l = new URL(q.request().url()).searchParams.get("chats").split(","); asked.push(l); return q.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, chats: Object.fromEntries(l.map((id) => [id, { state: "done", title: "Job " + id }])) }) }); });
+    const dir = "coder/u1/gloopy-main/"; await r.bucket.put(dir + "events.json", JSON.stringify([{ type: "user", text: "Go", at: Date.now() - 9000 }, { type: "coder", chat: "chat-aaaa0001", title: "One", at: Date.now() - 8000 }, { type: "done", text: "Given.", at: Date.now() - 7000 }]));
+    await p.evaluate(() => window.GloopyView.show("gloopy-main")); await p.reload(); await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]').catch(() => {}); await p.evaluate(() => window.GloopyView.show("gloopy-main")); await p.waitForSelector(".gls-coder .is-done"); assert.ok(asked.length);
+    const m = r.bucket.read(dir + "meta.json"); await r.bucket.put(dir + "events.json", JSON.stringify([...r.bucket.read(dir + "events.json"), { type: "coder", chat: "chat-bbbb0002", title: "Two", at: Date.now() }])); await r.bucket.put(dir + "meta.json", JSON.stringify({ ...m, turn: (m.turn || 0) + 1, saved: 2 }));
+    await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await p.waitForFunction(() => document.querySelectorAll(".gls-coder .is-done").length === 2, null, { timeout: 4000 }); assert.ok(asked.at(-1).includes("chat-bbbb0002"));
+  } finally { await x.end(); }
+});
