@@ -740,7 +740,7 @@ async function artifactCall(c, h, args0, done) {
     if (!r.ok) return done(1, answerText(r));
     if (h.seen) h.seen.delete(id);
     if (h.approved) h.approved.delete(id);
-    return done(0, answerText(r), { label: "Deleted “" + String(got.title).slice(0, 60) + "”" });
+    return done(0, answerText(r), { label: "Deleted “" + String(got.title).slice(0, 60) + "”", ...(got.pageLink ? { goneLink: String(got.pageLink).slice(0, 200) } : {}) });
   }
 
   // ── PUBLISH ──

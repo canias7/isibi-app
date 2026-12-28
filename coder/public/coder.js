@@ -1648,6 +1648,9 @@
     if (k === 's' && S.phase === 'chat') { if (DESKTOP_DESK && typeof DESKTOP_DESK.panePick === 'function' && deskOk(S.project)) { e.preventDefault(); deskPick(); } }
   });
   function firstPublishOpen(fresh) {
+    // (A page that was just deleted: its open window closes with it, 2026-12-28.)
+    const f0 = document.querySelector('#cdPageWin .cd-pwin-frame'), gone = f0 && (fresh || []).some((x) => x && x.type === 'result' && x.goneLink && x.goneLink === f0.getAttribute('src'));
+    if (gone) pageWinClose();
     const e = (fresh || []).filter((x) => x && x.type === 'page' && x.artifact && Number(x.version) === 1 && pageLinkOk(x.pageLink)).pop();
     if (!e) return;
     S.openedFirst = S.openedFirst || {};

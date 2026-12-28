@@ -85,3 +85,14 @@ test("PV3 a live page in the same window: its number, a button that asks each ti
     assert.equal((await r.json("pages")).pages.length, 0, "Coder's list stays its own"); clean(x);
   } finally { await x.end(); }
 });
+
+test("PV9 a page deleted in the chat: its open window closes", opt, async () => {
+  const x = await open({}), { p, r } = x; try {
+    let n = 0, id = "";
+    r.answer = (q) => { if (!(q.tools || []).length) return say('{"decision":"allow","kind":"none","why":""}'); n++; if (n === 1) return say("", [call("write", { path: "pages/a.html", content: HTML("Lisbon") }, "w1")]); if (n === 2) return say("", [call("page", { file_path: "pages/a.html" }, "p1")]); if (n === 3) return say("Made it."); if (n < 6) { id = id || /url (p[a-z0-9]{10})/.exec(JSON.stringify(q.messages))[1]; return say("", [call("page", { action: "delete", url: id }, "d" + n)]); } return say("It is gone now."); };
+    const words = (t) => p.waitForFunction((s) => document.querySelector("#gfGloopyApp").innerText.includes(s), t);
+    await p.fill("#gfGloopyApp #cdIn", "Make a page"); await p.press("#gfGloopyApp #cdIn", "Enter"); await p.waitForSelector("#cdPageWin .cd-pwin-frame"); await words("Made it.");
+    await p.fill("#gfGloopyApp #cdIn", "Delete it"); await p.press("#gfGloopyApp #cdIn", "Enter"); await words("Delete this page?"); assert.ok(await p.isVisible("#cdPageWin"), "open until it is deleted");
+    await p.locator("#gfGloopyApp .cd-secret button", { hasText: /^Delete$/ }).last().click(); await words("It is gone now."); await p.waitForSelector("#cdPageWin", { state: "detached" }); clean(x);
+  } finally { await x.end(); }
+});
