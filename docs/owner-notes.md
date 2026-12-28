@@ -26,6 +26,18 @@ Tried in the real app with a scripted AI, a practice shop and practice pages, wi
 
 Discount codes: one thing, several things, a code with no amount, a 60-letter code and codes in other alphabets all show right on the order card, for a Mate in the cloud and on your own computer. A code the shop turns down is not on the card.
 
+## 2026-12-28: a Mate's tools for files, commands, the web, keys and the Vault, tried at their limits (not live yet)
+
+Tried in a real browser with a made-up account, a scripted AI and a practice site: reading, writing, changing and searching files, running commands, watching something and stopping it, sending you files, reading web pages and searching, asking for a key, the Vault, and a note to your phone. Every setting was used at least once, then the limits: huge files, long pages, broken files, wrong addresses, too many at once. Eight short films. Found and fixed:
+
+- A command that writes several files could show Coder's approval card in a Mate's chat, whatever the Permissions page said. Now that page alone decides.
+- A Mate that was watching something very noisy could be woken again and again for minutes after it had ended, using up AI calls. Now it catches up in one go.
+- A command still running could show "stopped" from an older one. Not any more.
+- With changing files on "Ask first", you were asked about changes that could not be made anyway. Now only about those that can. A tiny change says the word beside it: "2 eggs" to "3 eggs".
+- A Mate that got a page that doesn't exist, or a mistyped address, was told to use tools and settings it doesn't have. It is now told what it can do. The same for a key that can't be used.
+- "Done: it says 3 eggs now." was sometimes said twice.
+- Plainer words in the chat: what is running or ended is called by its description, with no numbers or exit codes; a step that failed no longer reads as done ("Fetch", not "Fetched"); a step still going says "Writing", not "Wrote"; a file sent shows its name, not where it is kept; a card asking for a login says "Your login for ...".
+
 ## 2026-12-28: coupons show on the order card (not live yet)
 
 When a Mate finds a discount code on a shop's page it may use it without asking, as before. The order card now shows it on its own line above the total, for example "Coupon WINTER10, −$6.40", and so does the purchase in the list afterwards. A code that needs a sign-up (a newsletter, an account) is not used without asking.

@@ -377,6 +377,8 @@ export function toolFullPath(deps, p) {
   const q = home && (n === "~" || n.startsWith("~/")) ? (n === "~" ? home : home.replace(/\/$/, "") + n.slice(1)) : n || ".";
   return deps && typeof deps.where === "function" ? deps.where(q) : q;
 }
+/** Is it a file the app keeps for the chat (a long output, a background command's)? A Mate's step names it in words, not by its address. */
+const keptOutput = (deps, p) => { const f = String(toolFullPath(deps, p)).replace(/\\/g, "/"); return !!deps && Array.isArray(deps.ownDirs) && deps.ownDirs.slice(0, 2).some((d) => d && f.startsWith(String(d).replace(/\\/g, "/").replace(/\/+$/, "") + "/")); };
 export const toolProjectPath = (deps, p) => (typeof p === "string" && p ? projectPath(deps, toolFullPath(deps, p)) : p);
 /** The most a Write may hold in one call (it travels as one command argument). */
 export const WRITE_MAX = 1_000_000;
@@ -503,7 +505,7 @@ export const EDITED_MAX = 200, EDITED_PATH_MAX = 300;
 /** The file tools after which the service may add something for that file (afterFile). */
 export const FILE_HOOK_TOOLS = new Set(["read", "edit", "write", "notebook_edit"]);
 export const RUN_TOOLS = {
-  read: { verb: "Read", label: (a) => asText(a.path) + (a.pages ? " pages " + asText(a.pages) : a.offset ? " from line " + asText(a.offset) : "") },
+  read: { verb: "Read", label: (a) => asText(a.path) + (a.pages ? " pages " + asText(a.pages) : Number(a.offset) > 0 ? " from line " + asText(a.offset) : "") },
   write: { verb: "Wrote", label: (a) => asText(a.path) },
   edit: { verb: "Edited", label: (a) => asText(a.path) },
   // (Claude Code's NotebookEdit, "Edit Notebook": batch 5.)
@@ -529,9 +531,9 @@ export const PAGE_ID = /^p[a-z0-9]{10}$/;
  */
 const ACT_VERBS = "press|click|tap|open|type|fill|place|submit|send|check|look|try|go|add|pay|book|sign|scroll|search|select|choose|enter|confirm|take|start|ask|use|save|record|put|read|find|get|make|do";
 const ACT_SAID = new RegExp("\\b(?:I['’]ll|I will|I['’]m going to|I am going to)\\s+(?:now\\s+|first\\s+|then\\s+|just\\s+)?(?:" + ACT_VERBS + ")\\b|^(?:(?:ok|okay|now|next|first|then|so),?\\s+)?let me\\s+(?:now\\s+|first\\s+|just\\s+)?(?:" + ACT_VERBS + ")\\b", "i");
-// How things stand, or what happened, not a step to come: a form of be or have, a past tense, a modal, a contraction of
+// How things stand, or what happened, not a step to come: a form of be or have, a past tense, a modal, a contraction of (And what a thing says or does now: "Done: it says 3 eggs now." was said twice. 2026-12-28.)
 // them ("It's €72 now"), or the owner as the subject ("You chose not to sign in just now"). Checked by real answers, 2026-11-13.
-const ACT_NOT = /\b(?:is|are|was|were|has|have|had|be|been|being|can|could|should|would|will|may|might|did|done|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|didn['’]t|can['’]t|won['’]t|chose|brought|took|got|made|went|came|saw|said|gave|left|found|showed|sent|kept|held|told|bought|paid|lost|ran|\w{4,}ed)\b|['’](?:s|re|ve|d)\b|^(?:you|your)\b/i;
+const ACT_NOT = /\b(?:is|are|was|were|has|have|had|be|been|being|can|could|should|would|will|may|might|did|done|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|didn['’]t|can['’]t|won['’]t|chose|brought|took|got|made|went|came|saw|said|gave|left|found|showed|sent|kept|held|told|bought|paid|lost|ran|says|reads|shows|works|runs|costs|looks|goes|stays|starts|ends|opens|\w{4,}ed)\b|['’](?:s|re|ve|d)\b|^(?:you|your)\b/i;
 const ACT_GERUND = /^(?:now,? )?(?:Pressing|Clicking|Tapping|Opening|Typing|Filling|Placing|Submitting|Sending|Checking|Looking|Scrolling|Searching|Selecting|Choosing|Entering|Confirming|Adding|Paying|Booking|Signing|Trying|Heading|Going|Moving|Taking|Starting|Asking|Saving|Recording)\b/i;
 export function aboutToAct(text) {
   // What is quoted or in code is the page's or the owner's words ("choose “Let me select individual events”"), not Gloopy's.
@@ -1318,7 +1320,9 @@ export function bgEndNotice({ id = "", desc = "", command = "", log = "", code =
   // FOR THE PAGE: the step that started it shows how it ended (✓, a failure's exit code, or stopped), not "running".
   const ok = why !== "limit" && why !== "size" && why !== "memory" && why !== "owner" && why !== "lost" && (code === 0 || !!(benign && !benign.isError));
   const label = why === "limit" ? "time limit" : why === "size" ? "over 5 GB" : why === "memory" ? "low memory" : why === "owner" || why === "lost" ? "stopped" : ok ? "" : Number.isInteger(code) ? "exit " + code : "ended";
-  return { said, note: said + "." + more + where, end: { ok, label } };
+  // (`plain`, for a Mate's chat, 2026-12-28: the line the person reads, in everyday words. What the Mate reads is the same.)
+  const plain = "\u201c" + (desc || "Something running in the background") + "\u201d " + (why === "limit" ? "reached its time limit and was stopped" : why === "size" ? "was stopped: it wrote too much" : why === "memory" ? "was stopped: the computer was running out of memory" : why === "owner" || why === "lost" ? "was stopped" : ok ? "finished" : Number.isInteger(code) ? "ended, but it didn\u2019t work" : "ended");
+  return { said, plain, note: said + "." + more + where, end: { ok, label } };
 }
 /**
  * A BACKGROUND COMMAND THAT LOOKS STUCK ON A TYPED QUESTION (Bash docs pass 9; the machine's watchStall): Claude Code 2.1.322's
@@ -1331,7 +1335,7 @@ export function stallNotice({ id = "", desc = "", command = "", log = "", tail =
   const said = "Background command \"" + (desc || scrub(String(command || "").split("\n")[0]).slice(0, 80)) + "\" appears to be waiting for interactive input";
   const where = log ? " Its output is in " + log + (id ? " (ID: " + id + ")" : "") + "." : id ? " (ID: " + id + ")." : "";
   const last = scrub(String(tail || "")).slice(-1024).trimEnd();
-  return { said, note: said + "." + where + "\nLast output:\n" + (last ? last + "\n\n" : "") + STALL_HINT };
+  return { said, plain: "\u201c" + (desc || "Something running in the background") + "\u201d looks stuck, waiting for an answer to be typed", note: said + "." + where + "\nLast output:\n" + (last ? last + "\n\n" : "") + STALL_HINT };
 }
 /**
  * THE OWNER'S OWN COMMAND (tool 4, part 3: Claude Code's shell mode, "! npm test": it "adds the command and its output to the
@@ -1537,7 +1541,20 @@ export function coderAttachNote(put, missed, left = 0) {
   return parts.length ? "\n\n(Note from Coder's app: " + parts.join(" ") + ")" : "";
 }
 /** The file tools' "outside the project", as a Mate knows its place. */
-const inWorkFolder = (t) => String(t || "").replace(/^((?:error: )?that path (?:is|leads) outside )the project\b/, "$1your work folder");
+// (Nor does it have notebook_edit, which the refusal of an edit named.)
+const inWorkFolder = (t) => String(t || "").replace(/^((?:error: )?that path (?:is|leads) outside )the project\b/, "$1your work folder").replace("Use the notebook_edit to edit this file.", "edit doesn't change one: change its cell with a short Python script (json), or write the whole file again with write.");
+/**
+ * A page a Mate could not get, in words that fit it (2026-12-28): it has a browser and connected apps, not `gh`, and no
+ * network settings for the person to change, which it was told to send them to over a mistyped address. `code`: a page that
+ * answered "not found" is not one that was got.
+ */
+export function mateFetched(wf) {
+  const out = String((wf && wf.out) || "");
+  if (/^The server returned HTTP \d/.test(out)) return { ...wf, code: wf.code || 1, out: out.replace(/If this URL requires authentication, use an authenticated tool .* instead of web_fetch\.$/, "If the page needs a sign-in, or only works in a browser, open it with your browser, or use a connected app's tool.") };
+  const gone = /^error: Failed to establish tunnel to (\S+?)(?::\d+)? via \S+: HTTP\/1\.\d 50[234]\b/.exec(out);
+  if (gone) return { ...wf, out: "error: No website answers at " + gone[1] + ": the address may be mistyped, or the site is down. Check the address (web_search finds it) before you try again, and don't guess at more." };
+  return { ...wf, out: out.replace(/\. In this cloud session a host fails to resolve like this when [\s\S]*? only once the user says it is allowed\./, ". No website answers at that address: it may be mistyped, or gone. Check the address (web_search finds it) before you try again, and don't guess at more.") };
+}
 /**
  * A FILE IN GLOOPY'S WORK FOLDER, read as `dev` from inside it (coder-tools.mjs send_file: never through a link out of
  * it; at most 5 MB): { name, size, data } (base64), or { error }. For a file Gloopy sends the owner or uploads to a site.
@@ -6460,8 +6477,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // first; with no message of the owner's, Coder is told this turn is only for it.
   if ((hookList.length || typeof deps.hookNews === "function") && (await hookNewsNow()) > 0 && !told.length && !stuck.length && !(typeof text === "string" && text.trim()) && !(typeof shell === "string" && shell.trim())) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: the owner sent no message: this turn is only to tell you what the hook above said. Handle it: say what it means for the work, and go on with what was asked earlier if it needs you; otherwise answer in a line or two.)" });
   if (told.length || stuck.length) {
-    for (const n of told) emit({ type: "note", text: n.said, ...(n.id ? { job: n.id, end: n.end } : {}) });
-    for (const n of stuck) emit({ type: "note", text: n.said, ...(n.id ? { job: n.id } : {}) });
+    for (const n of told) emit({ type: "note", text: ((localGloopy || gloopyRun) && n.plain) || n.said, ...(n.id ? { job: n.id, end: n.end } : {}) });
+    for (const n of stuck) emit({ type: "note", text: ((localGloopy || gloopyRun) && n.plain) || n.said, ...(n.id ? { job: n.id } : {}) });
     // (With no message of the owner's, Claude Code's own header first: Bash docs pass 9, its background-task notice says it
     // is no input and no approval, and Coder's said only that the owner sent no message. With one, in Coder's own chats,
     // Claude Code 2.1.325's other header, BG_EVENT_WITH_OWNER: that message is real input, the notification is not. Fix round
@@ -8097,7 +8114,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             const why = typeof st.why === "string" && st.why ? st.why : "exit";
             const ec = Number.isInteger(st.code) ? st.code : why === "exit" ? await exitFromLog(deps, j.log) : null;
             const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs });
-            emit({ type: "note", text: n.said, job: id, end: n.end });
+            emit({ type: "note", text: ((localGloopy || gloopyRun) && n.plain) || n.said, job: id, end: n.end });
             notes.push(n.note);
             try { if (deps.bg && typeof deps.bg.told === "function") await deps.bg.told(j.pid); } catch { /* best effort */ }
           }
@@ -8938,13 +8955,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // (A changed schedule on Ask has its own card, which shows the change and keeps it when they say yes: below.)
       if (its && byRow.mode !== "allow" && !(byRow.mode === "ask" && c.name === "schedule" && c.args && c.args.action === "edit")) {
         const t = byRow.by, want = sure ? "tool:" + t.key + ":" + callHash(c) : toolGrant(t, c), at = granted.indexOf(want);
-        const what = scrub(["bash", "powershell", "monitor"].includes(c.name) ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : c.name === "skill" ? String(c.args.skill || "") : c.name === "coder" ? String(c.args.title || c.args.message || "") : c.name === "schedule" ? scheduleWords(c.args) : SCHED_TASK_TOOL_NAMES.includes(c.name) ? String(c.args.prompt || "") : LINE_TOOL_NAMES.includes(c.name) ? lineWords(c.name, c.args) : PHONE_TOOL_NAMES.includes(c.name) ? phoneCard(c.name, c.args) : c.name === "page" ? String(c.args.title || c.args.file_path || c.args.url || "") : askedFor(c.name, c.args));
+        const what = scrub(["bash", "powershell", "monitor"].includes(c.name) ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(projectPath(deps, String(c.args.path || c.args.file_path || "")) || "") : c.name === "skill" ? String(c.args.skill || "") : c.name === "coder" ? String(c.args.title || c.args.message || "") : c.name === "schedule" ? scheduleWords(c.args) : SCHED_TASK_TOOL_NAMES.includes(c.name) ? String(c.args.prompt || "") : LINE_TOOL_NAMES.includes(c.name) ? lineWords(c.name, c.args) : PHONE_TOOL_NAMES.includes(c.name) ? phoneCard(c.name, c.args) : c.name === "page" ? String(c.args.title || c.args.file_path || c.args.url || "") : askedFor(c.name, c.args));
         const step = sure ? scrub(sure.step) : SCHED_TASK_TOOL_NAMES.includes(c.name) ? scrub(taskAskWords(c.name, c.args)).slice(0, 300) : (t.does.charAt(0).toUpperCase() + t.does.slice(1) + (what ? ": " + what.replace(/\s+/g, " ") : "")).slice(0, 300);
         const no = (m) => { emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (byRow.mode === "deny") { no("not done: the owner's Permissions page never allows " + (side ? "what this command does" : "this tool") + " (" + t.label + "). Don't do it another way; tell the owner it is set to Never there."); continue; }
         // (A call that can't be made as it is written is not asked about: a Yes would do nothing. 2026-12-26.)
         const def = tools.find((x) => x && x.function && x.function.name === c.name), lacks = def && ((def.function.parameters || {}).required || []).find((k) => c.args[k] === undefined || c.args[k] === null);
-        const cannot = at >= 0 ? "" : LINE_TOOL_NAMES.includes(c.name) ? lineAsk(c.name, c.args).error : PHONE_TOOL_NAMES.includes(c.name) ? phoneAsk(c.name, c.args).error : c.name === "page" && ["", "publish"].includes(String(c.args.action || "")) && !c.args.file_path && !(Array.isArray(c.args.file_paths) && c.args.file_paths.length) ? "give file_path: the page's file (write it first with your file tools)" : lacks ? "give " + lacks : "";
+        const cannot = at >= 0 ? "" : LINE_TOOL_NAMES.includes(c.name) ? lineAsk(c.name, c.args).error : PHONE_TOOL_NAMES.includes(c.name) ? phoneAsk(c.name, c.args).error : c.name === "page" && ["", "publish"].includes(String(c.args.action || "")) && !c.args.file_path && !(Array.isArray(c.args.file_paths) && c.args.file_paths.length) ? "give file_path: the page's file (write it first with your file tools)" : lacks ? "give " + lacks : byRow.mode === "ask" && !sure && ["write", "edit"].includes(c.name) && !pathPosix.isAbsolute(what) && !pathWin.isAbsolute(what) && !what.startsWith("~") ? inWorkFolder(await fileCheck(c.name, c.args)).replace(/^error: /, "") : "";
         if (cannot) { reply("error: " + cannot); continue; }
         if (at >= 0) { c.okd = true; if (!t.job) granted.splice(at, 1); }
         else if (denied.has(step)) { no(noAgain(step)); continue; }
@@ -9529,7 +9546,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // THE READ BLOCK (Bash docs pass 4: the environment's CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES, Claude Code's
         // permissions.blockReadsOutsideWorkingDirectories): a command that reads outside the project, or can't be traced, is
         // asked about in every mode (Claude Code: they "prompt even in auto mode"; no rule approves one).
-        if (localGloopy) ask = null; // (its Permissions page decides: only what is outside its folder is asked about below)
+        if (localGloopy || gloopyRun) ask = null; // (its Permissions page decides: only what is outside its folder is asked about below; in the cloud too, where a loop that writes `note-$i.txt` still showed Coder's card in a Mate's chat, whatever the page said. 2026-12-28.)
         if (!ask && readBlock && !c.ps) {
           const rb = readBlockWhy(command, { cwd: where0 || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (p) => realPath(p), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile) + "/MEMORY.md", memoryDirOf(deps.memFile)] : [])], exists: (p) => pathExists(p) });
           if (rb) { const w = rb.charAt(0).toLowerCase() + rb.slice(1).replace(/\.$/, ""); ask = { kind: "readblock", paths: [], allow: [allowRunText(command)], why: rb, note: w, github: w }; }
@@ -9942,7 +9959,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       } else if (c.name === "stop_job") {
         // A BACKGROUND JOB OR A MONITOR, STOPPED (as `dev`, like any command).
         const j = jobs.get(asText(c.args.job));
-        emit({ type: "bash", id: c.id, tool: c.name, verb: "Stopped", command: asText(c.args.job) + (j ? " (" + scrub(j.command.split("\n")[0]).slice(0, 80) + ")" : "") });
+        // (A Mate's step says what was stopped by its description, not by its number and command. 2026-12-28.)
+        const named = localGloopy || gloopyRun ? (j ? scrub(String(j.desc || "")) || "something running in the background" : "something that isn\u2019t running") : "";
+        emit({ type: "bash", id: c.id, tool: c.name, verb: "Stopped", command: named || asText(c.args.job) + (j ? " (" + scrub(j.command.split("\n")[0]).slice(0, 80) + ")" : "") });
         // (Claude Code 2.1.322's words for TaskStop: "No task found with ID: …", "Task … is not running (status: …)", and when it
         // stopped one, its JSON, {"message":"Successfully stopped task: … (…)", …}; Bash docs pass 9.)
         // (A background agent or workflow, by its id or an agent's name: Claude Code's TaskStop from v2.1.198. 2026-11-23.)
@@ -10102,6 +10121,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // its inputs checked by the rules its descriptions give them (secretAsk), after the PreToolUse hooks, as its own server
         // checks them; a refusal is an error, and Coder goes on.
         const want = secretAsk(c.args);
+        // (A Mate's person has no environment settings to add one in. 2026-12-28.)
+        if (want.error && (localGloopy || gloopyRun)) want.error = want.error.replace(/: for an API that \w+ one, the owner adds the key in the environment's settings\.$/, ": this API can't be used with a saved key. Tell the owner, or use the site in your browser.");
         if (want.error) { reply(want.error); continue; }
         const host = want.host;
         // (Mate's too, 2026-12-26: a card for a site no key is ever sent to asked the owner for one in vain.)
@@ -10898,7 +10919,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // The check knows it from now on too (the owner gave it in this chat).
         if (said && !contactLines.includes(said) && contactLines.length < 20) contactLines.push(said);
         emit({ type: "result", id: c.id, code: 0, output: (cid ? "Changed" : "Saved") + " in your Vault: " + said, label: (cid ? "Changed your contact info: " : "Saved your contact info: ") + said.slice(0, 160) });
-        reply((cid ? "changed" : "saved") + " the owner's contact info in their Vault: " + said + ". Tell them in a line what you " + (cid ? "changed" : "saved") + ", and that they can see or remove it on the Vault page, under More.");
+        reply((cid ? "changed" : "saved") + " the owner's contact info in their Vault: " + said + (r.contact && typeof r.contact.id === "string" && r.contact.id ? " (its id: " + r.contact.id + ")" : "") + ". Tell them in a line what you " + (cid ? "changed" : "saved") + ", and that they can see or remove it on the Vault page, under More.");
       } else if (c.name === "vault") {
         // A SAVED LOGIN'S NICKNAME OR HINTS, WHEN THE OWNER ASKS (owner, 2026-11-12: "yes do 1 and 2"; Grok Bot's "A Bot can
         // change ... an entry's nickname and hints, when you ask"): changed in their Vault by Coder's Worker; nothing else.
@@ -11217,7 +11238,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const args = c.args || {};
         const act = ["send", "get", "list"].includes(args.action) ? args.action : "";
         const kept = keptNow().filter((x) => x && /^f[a-z0-9]{12}$/.test(String(x.id || "")));
-        emit({ type: "bash", id: c.id, tool: "files", verb: act === "send" ? "Sent you a file" : act === "get" ? "Got a file" : "Looked at files", command: act === "send" ? plain(String(args.name || args.path || "")).slice(0, 120) : act === "get" ? plain(String(args.id || "")).slice(0, 30) : "" });
+        emit({ type: "bash", id: c.id, tool: "files", verb: act === "send" ? "Sent you a file" : act === "get" ? "Got a file" : "Looked at files", command: act === "send" ? plain(String(args.name || String(args.path || "").split("/").filter(Boolean).pop() || "")).slice(0, 120) : act === "get" ? plain(String((kept.find((x) => x.id === String(args.id || "")) || {}).name || "")).slice(0, 120) : "" }); // (its name: a full path or an id says nothing to the person)
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!act) { no("error: action is send, get or list"); continue; }
         if (act === "list") { const out = kept.length ? kept.map((f) => "- " + f.id + " · " + plain(String(f.name || "")) + " · " + sizeWords(Number(f.size) || 0) + " · " + (f.dir === "out" ? "you sent it" : "from the owner")).join("\n") : "no files kept yet"; emit({ type: "result", id: c.id, code: 0, output: out }); reply(out); continue; }
@@ -11701,7 +11722,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // The chat names the file as the project does ("src/app.js"), however Grok gave it (a full path, or one from the
         // folder its commands are in).
         // (The lsp tool names its file `filePath`, as Claude Code's does.)
-        emit({ type: "bash", id: c.id, tool: c.name, verb: spec.verb, command: scrub(visibleChars(String(spec.label(c.name === "lsp" ? (typeof args.filePath === "string" && args.filePath ? { ...args, filePath: toolProjectPath(deps, args.filePath) } : args) : typeof args.path === "string" && args.path ? { ...args, path: toolProjectPath(deps, args.path) } : args) || ""))).slice(0, 300), ...(who === "Mate" ? {} : stepInput(args)) });
+        emit({ type: "bash", id: c.id, tool: c.name, verb: spec.verb, command: scrub(visibleChars(String(spec.label(c.name === "lsp" ? (typeof args.filePath === "string" && args.filePath ? { ...args, filePath: toolProjectPath(deps, args.filePath) } : args) : typeof args.path === "string" && args.path ? { ...args, path: offered && keptOutput(deps, args.path) ? "what an earlier step printed" : toolProjectPath(deps, args.path) } : args) || ""))).slice(0, 300), ...(who === "Mate" ? {} : stepInput(args)) });
         // ASKED ON A CARD, AND THIS STEP WAITS (the permission modes, 2026-11-09): a protected file in any mode; any write or
         // edit in Plan mode (Claude Code: edits "stay blocked until you approve the plan", each one asked); a web page in
         // Accept edits and Plan, unless it is one of Claude Code's pre-approved documentation sites or a rule allows it
@@ -12039,7 +12060,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const wfR = await raceNow(c.id, "web_fetch", (async () => (await early.take(c.id, "web_fetch\n" + JSON.stringify(args))) || await fetchRun(args))(), (x) => ({ text: x.out, usage: x.usage }));
           if (wfR.stopped) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply); }
           if (wfR.detached) { emit({ type: "result", id: c.id, code: 0, output: DETACHED_SHOWN }); reply(detachedText("web_fetch", c.id)); continue; }
-          const wf = wfR.value;
+          const wf = localGloopy || gloopyRun ? mateFetched(wfR.value) : wfR.value;
           if (wf.usage) usage.push(wf.usage);
           // (THE OWNER'S STOP WHILE IT RAN, in Coder's own runs: Claude Code's rejection with its correction, as for a command, and
           // the round ends as a Stop ends it; one started at its group's start whose result came first keeps it. Round 5.)
@@ -13520,7 +13541,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const why = typeof st.why === "string" && st.why ? st.why : "exit";
       const ec = Number.isInteger(st.code) ? st.code : why === "exit" ? await exitFromLog(deps, j.log) : null;
       const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs });
-      emit({ type: "note", text: n.said, job: id, end: n.end });
+      emit({ type: "note", text: ((localGloopy || gloopyRun) && n.plain) || n.said, job: id, end: n.end });
       roundNotes.push(n.note);
       // Told now: the machine starts no turn of its own for it.
       try { if (deps.bg && typeof deps.bg.told === "function") await deps.bg.told(j.pid); } catch { /* best effort */ }
@@ -13532,7 +13553,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       try { found = (await deps.bg.stalls()) || []; } catch { found = []; }
       for (const x of (Array.isArray(found) ? found : []).filter((y) => y && typeof y === "object").slice(0, 20)) {
         const n = stallNotice(x);
-        emit({ type: "note", text: n.said, ...(typeof x.id === "string" && x.id ? { job: x.id } : {}) });
+        emit({ type: "note", text: ((localGloopy || gloopyRun) && n.plain) || n.said, ...(typeof x.id === "string" && x.id ? { job: x.id } : {}) });
         roundNotes.push(n.note);
       }
     }

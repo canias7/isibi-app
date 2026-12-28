@@ -70,7 +70,7 @@ test("A5 a Mate on the person's computer is not told of pages, schedules, files 
 
 test("A6 a command that ends after the answer: Mate is told by itself, once; not while a card waits or its background work is paused", async () => {
   await withRig(async (r) => {
-    const list = () => [...r.bucket.m.keys()].filter((k) => k.startsWith("coder/background-watch/")), told2 = () => r.events(G).filter((e) => /^Background command/.test(String(e.text))).length;
+    const list = () => [...r.bucket.m.keys()].filter((k) => k.startsWith("coder/background-watch/")), told2 = () => r.events(G).filter((e) => /^“Slow” finished$/.test(String(e.text))).length;
     const start = (s) => turn(r, [[call("bash", { command: "sleep " + s + "; echo it-ended", run_in_background: true, description: "Slow" })], "I'll tell you."]);
     await start(3); assert.equal(list().length, 1); steps(r, ["It ended."]); await sleep(3000);
     await r.tick(); await r.until(G); assert.equal(told2(), 1); assert.equal(r.events(G).at(-1).text, "It ended."); assert.equal(r.events(G).filter((e) => e.type === "user").length, 1, "nothing is said in the person's name");
@@ -99,5 +99,5 @@ walk("A8 the chat's lines: what failed is never said as done, and no inner words
   const { p } = x, t = (name, args) => say("", [pageCall(name, args, "p" + ++n)]);
   x.steps([t("tool_search", { query: "select:stop_job" }), t("stop_job", { job: "job99" }), t("stop_job", { job: 4 }), t("files", { action: "send", path: "missing.pdf" }), say("Those did not work.")]);
   await x.send("Try"); await x.see("Those did not work."); const said = await p.innerText("#gfGloopyApp .cd-log");
-  assert.match(said, /Stop\s+job99/); assert.match(said, /Send you a file\s+missing\.pdf/); assert.doesNotMatch(said, /Stopped|Sent you|InputValidationError|stop_job/);
+  assert.match(said, /Stop\s+something that isn’t running/); assert.match(said, /Send you a file\s+missing\.pdf/); assert.doesNotMatch(said, /Stopped|Sent you|InputValidationError|stop_job/);
 });

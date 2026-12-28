@@ -47,7 +47,9 @@ export function editWords(from, to, all = false) {
   let i = 0, j = 0;
   while (i < wa.length && i < wb.length && wa[i] === wb[i]) i++;
   while (j < wa.length - i && j < wb.length - i && wa[wa.length - 1 - j] === wb[wb.length - 1 - j]) j++;
-  const x = wa.slice(i, wa.length - j).join("").trim(), y = wb.slice(i, wb.length - j).join("").trim();
+  let x = wa.slice(i, wa.length - j).join("").trim(), y = wb.slice(i, wb.length - j).join("").trim();
+  // (A number or a very short word says nothing alone: with the word beside it, “2 eggs” to “3 eggs”. 2026-12-28.)
+  if (x && y && Math.max(x.length, y.length) < 4) { const w = (l) => (l.join("").match(/\S+/g) || []), after = w(wa.slice(wa.length - j))[0], before = w(wa.slice(0, i)).pop(); if (after) { x += " " + after; y += " " + after; } else if (before) { x = before + " " + x; y = before + " " + y; } }
   if (!x && !y) return "Changes only its spaces or empty lines.";
   if (!x) return "Adds " + q(y) + end;
   if (!y) return "Takes out " + q(x) + end;

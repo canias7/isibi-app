@@ -25,7 +25,7 @@ import { gloopys } from "./fixtures/gloopys-site.mjs";
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 /** The app's own look at the file a Write card is about (new, or in place of one there): not the tool running. */
-const looks = (c) => Buffer.from(String(c).split(" ").pop(), "base64").toString().includes('"send_file"');
+const looks = (c) => { const q = Buffer.from(String(c).split(" ").pop(), "base64").toString(); return q.includes('"send_file"') || q.includes('"file_check"'); };
 async function turn(steps, extra = {}) {
   const events = [], cmds = []; let i = 0;
   const out = await runCoder({ send: async () => steps[Math.min(i++, steps.length - 1)], exec: async (x) => { if (!looks(x.command)) cmds.push(x.command); return { code: 0, output: "ran" }; }, emit: (e) => events.push(e) },
