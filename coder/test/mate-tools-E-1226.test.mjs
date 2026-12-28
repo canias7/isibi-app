@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TOOL_PERMISSIONS, PERMISSIONS, KIND_OF_TOOL, askedFor, toolPermission } from "../container/gloopy-permissions.mjs";
-import { GLOOPY_TOOLS, NEW_GLOOPY_TOOL, SCREEN_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
+import { GLOOPY_TOOLS, NEW_GLOOPY_TOOL, SCREEN_TOOL, WEBHOOK_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
 import { PHONE_TOOLS } from "../container/gloopy-phonetools.mjs";
 import { LINE_TOOL_NAMES } from "../container/gloopy-lines.mjs";
 import { mediaTools } from "../container/gloopy-media.mjs";
@@ -15,7 +15,7 @@ import { FIND_TOOL } from "../container/gloopy-buying.mjs";
 import { ONE, ELSEWHERE, rows } from "./fixtures/mate-rows.mjs";
 
 test("ME1 every tool a Mate can have has a row, every row's tool is one it can have, and every card says what for", () => {
-  const all = [...GLOOPY_TOOLS, ...hereTools({ browser: true }), NEW_GLOOPY_TOOL, SCREEN_TOOL, GLOOPY_SKILL_TOOL, FIND_TOOL, WATCH_TOOL, coderTool(), ...Object.values(PHONE_TOOLS), ...mediaTools({}).tools], names = new Set([...all.map((t) => t.function.name), ...LINE_TOOL_NAMES, ...SOCIAL_NAMES, "powershell"]);
+  const all = [...GLOOPY_TOOLS, ...hereTools({ browser: true }), NEW_GLOOPY_TOOL, SCREEN_TOOL, WEBHOOK_TOOL, GLOOPY_SKILL_TOOL, FIND_TOOL, WATCH_TOOL, coderTool(), ...Object.values(PHONE_TOOLS), ...mediaTools({}).tools], names = new Set([...all.map((t) => t.function.name), ...LINE_TOOL_NAMES, ...SOCIAL_NAMES, "powershell"]);
   for (const n of names) assert.ok(KIND_OF_TOOL[n] || toolPermission(pageRowName(n)), n + " has no row");
   for (const t of TOOL_PERMISSIONS) for (const n of t.tools) assert.ok(names.has(n), t.key + " is for " + n + ", which no Mate has");
   for (const n of Object.keys(KIND_OF_TOOL)) assert.ok(names.has(n), n);

@@ -125,15 +125,16 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "croncreate", "group": "Scheduling", "name": "CronCreate", "line": "Run a prompt on a timer", "tip": "Lets Coder run a prompt in this chat on a timer, like every hour, or once at a set time, while the app is open. Each run uses Grok.", "rules": ["CronCreate"], "def": "ask"},
   {"id": "cronlist", "group": "Scheduling", "name": "CronList", "line": "See its timers", "tip": "Lets Coder list the prompts it has on a timer in this chat. It never changes anything.", "rules": ["CronList"], "def": "allow"},
   {"id": "crondelete", "group": "Scheduling", "name": "CronDelete", "line": "Cancel a timer", "tip": "Lets Coder cancel a prompt it put on a timer in this chat.", "rules": ["CronDelete"], "def": "allow"},
-  {"id": "schedulewakeup", "group": "Scheduling", "name": "ScheduleWakeup", "line": "Come back later on its own", "tip": "Lets Coder come back to the chat by itself later during a /loop, for example to check on a long build, while the app is open.", "rules": ["ScheduleWakeup"], "def": "ask"},
-  // (THE SCHEDULE PAGE'S TASKS FROM A CHAT, the owner's approved list, 2026-12-15: seeing them is allowed; making or changing
-  // one asks first, as each run is a new chat that uses Grok.)
+  // (ON BY ITSELF SINCE 2026-12-28, with Create scheduled task below: `byItself`, the row is not on the page and starts at Always allow in both lists.
+  // An Ask or a Never saved before still holds, and only its own person sees it, with the button that puts it back: earlierChoices.)
+  {"id": "schedulewakeup", "hidden": true, "byItself": true, "group": "Scheduling", "name": "ScheduleWakeup", "line": "Come back later on its own", "tip": "Lets Coder come back to the chat by itself later during a /loop, for example to check on a long build, while the app is open.", "rules": ["ScheduleWakeup"], "def": "allow"},
+  // (THE SCHEDULE PAGE'S TASKS FROM A CHAT, 2026-12-15: seeing them is allowed; making one is on by itself and changing one starts at Always allow since
+  // 2026-12-28. Plan still asks about both, PLAN_TASK_ASKS in coder-agent.mjs, and no chat can delete one.)
   {"id": "listscheduledtasks", "group": "Scheduling", "name": "List scheduled tasks", "line": "See your Schedule page's tasks", "tip": "Lets Coder see the scheduled tasks on your Schedule page: when each runs, whether it is paused, and its folder. It never changes anything.", "rules": ["list_scheduled_tasks"], "def": "allow"},
-  // (CREATE AND CHANGE ASK IN AUTO TOO, the owner's call O2 of 2026-12-21, matching Claude Code: "Creating, changing, or
-  // running a task needs permission" (its tools reference, RemoteTrigger; v2.1.317). Their Auto list offers Ask and starts
-  // there; Always allow is still the owner's to pick.)
-  {"id": "createscheduledtask", "group": "Scheduling", "name": "Create scheduled task", "line": "Add a task to your Schedule page", "tip": "Lets Coder add a task to your Schedule page that starts a new chat on a schedule, or once at a set time, while the app is open. Each run uses Grok.", "rules": ["create_scheduled_task"], "def": "ask", "autoDef": "ask", "autoAsk": true},
-  {"id": "updatescheduledtask", "group": "Scheduling", "name": "Change scheduled task", "line": "Change, pause or resume a scheduled task", "tip": "Lets Coder change a task on your Schedule page (its instructions, schedule or folder), or pause and resume it. It can't delete one.", "rules": ["update_scheduled_task"], "def": "ask", "autoDef": "ask", "autoAsk": true},
+  // (Their Auto list offers Ask too, 2026-12-21, `autoAsk`: it was where they started until 2026-12-28. On Always allow in Auto, the
+  // safety checker looks at what a task would run, as at a timer's prompt.)
+  {"id": "createscheduledtask", "hidden": true, "byItself": true, "group": "Scheduling", "name": "Create scheduled task", "line": "Add a task to your Schedule page", "tip": "Lets Coder add a task to your Schedule page that starts a new chat on a schedule, or once at a set time, while the app is open. Each run uses Grok.", "rules": ["create_scheduled_task"], "def": "allow", "autoAsk": true},
+  {"id": "updatescheduledtask", "group": "Scheduling", "name": "Change scheduled task", "line": "Change, pause or resume a scheduled task", "tip": "Lets Coder change a task on your Schedule page (its instructions, schedule or folder), or pause and resume it. It can't delete one: only you can, on the Schedule page.", "rules": ["update_scheduled_task"], "def": "allow", "autoAsk": true},
   {"id": "remotetrigger", "hidden": true, "group": "Scheduling", "name": "RemoteTrigger", "line": "Scheduled tasks that start new chats", "tip": "Lets Coder set up scheduled tasks that start a new chat on their own.", "rules": ["RemoteTrigger"], "def": "ask"},
   {"id": "artifact", "group": "Sharing", "name": "Pages", "line": "Publish a page", "tip": "Lets Coder publish a page (HTML or Markdown) that you can open, and share with a link if you choose.", "rules": ["Artifact", "artifact"], "def": "ask"},
   // (Since 2026-12-22, FO1: a local chat has it. It asks on its own card every time, in Auto too, so its row is Ask or Never, and
@@ -176,7 +177,7 @@ export const TOOL_ROWS = Object.freeze([
  * and are applied exactly as before. The GitHub connector's rows were never on this page (Connectors page: GitHub).
  */
 // (CRONCREATE AND SCHEDULEWAKEUP ARE SHOWN AGAIN SINCE 2026-12-07: a local chat has them, session-scoped, as Claude Code's;
-// CronCreate and ScheduleWakeup start at Ask, as each run is a Grok call (CLAUDE.md: no paid run without the owner's word;
+// CronCreate starts at Ask, as each run is a Grok call (CLAUDE.md: no paid run without the owner's word;
 // Claude Code's need no permission, tools-reference.md); CronList and CronDelete at Always allow. RemoteTrigger stays hidden.)
 // (HIDDEN SINCE 2026-12-04, Coder is local only: the scheduling tools (CronCreate, ScheduleWakeup, RemoteTrigger) and Undo were
 // cloud chats' own; a local chat does not have them (coder-agent.mjs LOCAL_OFF_TOOLS), so the Tools page no longer offers a
@@ -374,7 +375,7 @@ export function rowDefault(row, list) {
   if (!row) return "";
   if (row.fixed) return row.fixed;
   if (row.def && typeof row.def === "object") return row.def[list] || row.def.manual;
-  // (A row whose Auto list starts elsewhere than Always allow: `autoDef`, create and update_scheduled_task's Ask, 2026-12-21.)
+  // (A row whose Auto list starts elsewhere than Always allow: `autoDef`, 2026-12-21.)
   if (list === "auto" && row.autoDef) return row.autoDef;
   // (A tool row in the Auto list: Always allow unless it starts at Never. The safety checker decides there.)
   return list === "auto" ? (row.def === "deny" ? "deny" : "allow") : row.def;
@@ -447,6 +448,11 @@ export function cleanToolChoices(x0) {
   out.v = CHOICES_V;
   return out;
 }
+/** The rows that are on by themselves now and that this person set to Ask or Never before, which still holds: [{ id, name, list, value }]. */
+export function earlierChoices(saved) {
+  const c = cleanToolChoices(saved);
+  return TOOL_ROWS.filter((r) => r.byItself).flatMap((r) => LISTS.filter((l) => ["ask", "deny"].includes(c[listKey(l, r.id)])).map((l) => ({ id: r.id, name: r.name, list: l, value: c[listKey(l, r.id)] })));
+}
 /** One change: { id, value, list } where value is allow | ask | deny, or "default" to forget the choice; list is "manual" (the default) or "auto". The GitHub rows have one value for every mode. */
 export function changeToolChoice(now, id, value, list = "manual") {
   if (id === GUARD_ALL || id === CONN_FILE) {
@@ -462,6 +468,7 @@ export function changeToolChoice(now, id, value, list = "manual") {
   if (!row || row.shellRow) return { error: "Coder has no tool “" + String(id).slice(0, 60) + "” on its Permissions page." };
   if (value !== "default" && !TOOL_CHOICE_VALUES.includes(value)) return { error: "A choice is Ask, Always allow, Never or Reset to default." };
   if (row.fixed) return { error: row.name + " is always allowed." };
+  if (row.byItself && value !== "default" && value !== "allow") return { error: "“" + row.name + "” can't be changed." };
   const isGh = !LIST_BY_ID.has(id);
   if (!isGh && value !== "default" && !rowChoices(row, list).includes(value)) {
     if (row.special || row.risky) return { error: row.name + " can only be Ask or Never." };

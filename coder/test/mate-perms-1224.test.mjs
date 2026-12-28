@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCoder } from "../container/coder-agent.mjs";
-import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
+import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, WEBHOOK_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
 import { TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS, PERMISSION_KEYS, KIND_OF_TOOL, FIRST_ROWS, goneTools, cleanPermissions, permissionLines, toolPermission, onPage, DEFAULTS } from "../container/gloopy-permissions.mjs";
 import { socialTools } from "../container/mate-social.mjs";
 import { LINE_TOOLS } from "../container/gloopy-lines.mjs";
@@ -33,7 +33,7 @@ async function turn(steps, extra = {}) {
   return { out, events, cmds, reply: (id) => (out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content };
 }
 const SOCIAL = () => socialTools({ self: { mates: [{ id: "a", name: "Rosa", job: "" }], left: 5, routine: { open: false, no: [] } }, zone: "UTC", said: "x" });
-const ALL_TOOLS = [...GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, FIND_TOOL, coderTool(), ...SOCIAL().tools, ...LINE_TOOLS, ...MEDIA_TOOLS, WATCH_TOOL, ...Object.values(PHONE_TOOLS)];
+const ALL_TOOLS = [...GLOOPY_TOOLS, WEBHOOK_TOOL, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, FIND_TOOL, coderTool(), ...SOCIAL().tools, ...LINE_TOOLS, ...MEDIA_TOOLS, WATCH_TOOL, ...Object.values(PHONE_TOOLS)];
 const LS = say("", [call("bash", { command: "ls -la" }, "b1"), call("bash", { command: "date" }, "b2")]);
 
 test("MP1 every tool that does something is on the list, once: by its own choice or by one of the kinds of step", () => {
@@ -49,7 +49,7 @@ test("MP1 every tool that does something is on the list, once: by its own choice
   // A choice made on a row before it was split holds on both; one made since holds by itself.
   const was = cleanPermissions({ t_read: "deny", t_write: "ask", t_bash: "ask", t_browser: "deny", t_files: "ask", schedule: "ask" });
   assert.deepEqual(["t_find", "t_edit", "t_bg", "t_upload", "t_download", "t_getfiles", "t_resched", "t_ask"].map((k) => was[k]), ["deny", "ask", "ask", "deny", "deny", "ask", "ask", "allow"]); assert.equal(cleanPermissions({ t_read: "deny", t_find: "allow" }).t_find, "allow");
-  assert.deepEqual(ALL_KEYS.filter((k) => cleanPermissions({})[k] !== "allow"), ["buy", "transfer", "book", "send", "post", "signup", "delete", "account", "security", "close", "share", "login", "t_codes", "t_upload", "t_download", "t_write", "t_edit", "t_phcontactdel", "t_outside"], "every other row starts on Always allow");
+  assert.deepEqual(ALL_KEYS.filter((k) => cleanPermissions({})[k] !== "allow"), ["buy", "transfer", "book", "send", "post", "signup", "delete", "account", "security", "close", "share", "login", "t_codes", "t_upload", "t_download", "t_write", "t_edit", "t_video", "t_phcontactdel", "t_outside"], "every other row starts on Always allow");
   // The order the page shows them in: what is used most first.
   assert.deepEqual(TOOL_PERMISSIONS.filter((t) => !t.first).slice(0, 8).map((t) => t.label), ["Browser", "Upload files to sites", "Download files", "Show results to choose from", "Search shops and travel services", "Web search", "Read web pages", "Watch for changes"]);
   assert.deepEqual(ALL_KEYS, [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.key)); assert.equal(PERMISSION_KEYS.some((k) => k.startsWith("t_")), false, "the check's own kinds stay as they were");
@@ -153,7 +153,9 @@ test("MP5 the server: the list with its tools, a choice kept, an unknown one ref
   const go = async (path, body) => { const r = await handleCoder(new Request("https://coder.gofarther.dev/api/coder/" + path, { method: body ? "POST" : "GET", ...(body ? { body: JSON.stringify(body) } : {}), headers: { Authorization: "Bearer ok", "content-type": "application/json" } }), env, {}, deps); return { status: r.status, d: await r.json() }; };
   await go("gloopy"); const P = "projects/gloopy-main/";
   let r = await go(P + "permissions"); assert.deepEqual(r.d.tools.map((t) => t.key), TOOL_PERMISSIONS.filter((t) => !t.first && onPage(t.key)).map((t) => t.key)); assert.deepEqual(r.d.list.map((t) => t.key), FIRST_ROWS.map((t) => t.key).filter(onPage)); assert.deepEqual([r.d.locked, r.d.earlier], [["t_read"], []]); assert.deepEqual(r.d.plugins, []); assert.deepEqual(Object.keys(r.d.tools[0]), ["key", "label", "hint"]);
-  r = await go(P + "permissions", { set: { t_bash: "ask" } }); assert.equal(r.d.permissions.t_bash, "ask"); assert.equal((await go(P + "permissions", { set: { t_nope: "ask" } })).status, 400);
+  r = await go(P + "permissions", { set: { t_image: "ask" } }); assert.equal(r.d.permissions.t_image, "ask");
+  // (Commands has no row now: nobody can set it to Ask, but one that was on Ask before goes on asking, and Always allow on its card puts it back.)
+  assert.equal((await go(P + "permissions", { set: { t_bash: "ask" } })).status, 400); m.set("coder/u1/gloopy/permissions.json", JSON.stringify({ t_bash: "ask" })); r = await go(P + "permissions"); assert.deepEqual([r.d.permissions.t_bash, r.d.earlier], ["ask", [{ key: "t_bash", mode: "ask", back: "allow", label: "Commands" }]]); assert.equal((await go(P + "permissions", { set: { t_nope: "ask" } })).status, 400);
   const key = "coder/u1/gloopy-main/meta.json", wait = () => m.set(key, JSON.stringify({ ...JSON.parse(m.get(key)), status: "idle", waiting: "approval", pending: { kind: "approval", id: "ap1", step: "Run a command: ls", site: "", tool: { key: "t_bash", grant: "tool:t_bash:" + "a".repeat(32) } } }));
   const n = asked.length; wait(); r = await go(P + "approve", { id: "ap1", decision: "deny" }); assert.equal(r.d.project.grant, ""); assert.deepEqual(r.d.project.denied, ["Run a command: ls"]);
   wait(); r = await go(P + "approve", { id: "ap1", decision: "once" }); assert.equal(r.d.project.grant, "tool:t_bash:" + "a".repeat(32)); assert.match(r.d.project.note, /this once: Run a command: ls\. It has not run yet/); assert.equal((await go(P + "permissions")).d.permissions.t_bash, "ask");
@@ -171,14 +173,14 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     await g.route(p); await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]'); await p.waitForSelector("#gfGloopyApp.gls #cdForm");
     assert.deepEqual(await p.$$eval(".gls-nv button", (l) => l.map((b) => b.textContent)), ["Schedule", "Plugins", "Permissions", "More"]);
     await p.click("#glsPerm"); await p.waitForSelector(".gls-perm"); assert.equal(await p.locator(".gls-perm").count(), ALL_KEYS.filter((k) => onPage(k) && k !== "t_read").length, "every row on the page but the locked one"); assert.match(p.url(), /\/permissions$/); assert.equal(await p.locator(".cd-set-nav").count(), 0, "not inside Coder's Settings"); assert.equal(await p.isVisible("#glsPerm"), true, "the sidebar stays"); assert.deepEqual(await p.$$eval("#gfGloopyApp h1", (l) => l.filter((h) => h.getClientRects().length && getComputedStyle(h).visibility === "visible").map((h) => h.textContent)), ["Permissions"]);
-    assert.equal(await p.locator('.gls-perm input[value="allow"]:checked').count(), ALL_KEYS.filter((k) => onPage(k) && k !== "t_read" && DEFAULTS[k] === "allow").length); assert.equal(await p.locator(':is([name="t_outside"], [name="send"], [name="t_keys"], [name="t_vault"], [name="t_search"], [name="t_call"])').count(), 0); assert.deepEqual(await p.$$eval('.gls-perm input[value="ask"]:checked', (l) => l.map((i) => i.name)), ["buy", "transfer", "book", "delete", "post", "login", "t_codes", "security", "close", "signup", "account", "share", "t_upload", "t_download", "t_write", "t_edit", "t_phcontactdel"]); assert.doesNotMatch(await p.innerText(".gls-page"), /Manual|Plan\b|Auto\b/);
-    await p.click('.gls-perm label:has([name="t_bash"][value="ask"])'); await p.waitForFunction(() => { const i = document.querySelector('[name="t_bash"][value="ask"]'); return i.checked && !i.closest("fieldset").disabled; });
-    assert.deepEqual(g.posts.at(-1)[2], { set: { t_bash: "ask" } }); assert.equal(g.perms.t_bash, "ask");
+    assert.equal(await p.locator('.gls-perm input[value="allow"]:checked').count(), ALL_KEYS.filter((k) => onPage(k) && k !== "t_read" && DEFAULTS[k] === "allow").length); assert.equal(await p.locator(':is([name="t_outside"], [name="send"], [name="t_keys"], [name="t_vault"], [name="t_search"], [name="t_call"])').count(), 0); assert.deepEqual(await p.$$eval('.gls-perm input[value="ask"]:checked', (l) => l.map((i) => i.name)), ["buy", "transfer", "book", "delete", "post", "login", "t_codes", "security", "close", "signup", "account", "share", "t_upload", "t_download", "t_write", "t_edit", "t_video", "t_phcontactdel"]); assert.doesNotMatch(await p.innerText(".gls-page"), /Manual|Plan\b|Auto\b/);
+    await p.click('.gls-perm label:has([name="t_image"][value="ask"])'); await p.waitForFunction(() => { const i = document.querySelector('[name="t_image"][value="ask"]'); return i.checked && !i.closest("fieldset").disabled; });
+    assert.deepEqual(g.posts.at(-1)[2], { set: { t_image: "ask" } }); assert.equal(g.perms.t_image, "ask");
     g.answer = (m, path) => (m === "POST" && path.endsWith("/permissions") ? { status: 500, body: { error: "Not now." } } : null);
     await p.click('.gls-perm label:has([name="buy"][value="deny"])'); await p.waitForFunction(() => document.querySelector('[name="buy"][value="ask"]').checked && !document.querySelector(".gls-page .gls-err").hidden); assert.equal(await p.innerText(".gls-page .gls-err"), "Not now.");
     // What it does for the person first, then its tools, then each plugin; none connected: one line that opens Plugins.
     const heads = () => p.$$eval(".gls-page .gls-h2", (l) => l.map((h) => [h.textContent, h.closest(".gfp-card").querySelectorAll(".gls-perm").length]));
-    const H = await heads(); assert.deepEqual(H.map((h) => h[0]), ["Money and bookings", "Spending limits", "Messages and posts", "Your accounts", "Web and browser", "Files", "Schedules", "Computer", "Pictures, videos and pages", "In the chat", "Helpers and other Mates", "Your phone", "Plugins"], "a card for each subject, no Other"); assert.equal(H.reduce((n, h) => n + h[1], 0), ALL_KEYS.filter((k) => onPage(k) && k !== "t_read").length);
+    const H = await heads(); assert.deepEqual(H.map((h) => h[0]), ["Money and bookings", "Spending limits", "Messages and posts", "Your accounts", "Web and browser", "Files", "Schedules", "Pictures and videos", "Coding", "Your phone", "Plugins"], "a card for each subject, no Other"); assert.equal(H.reduce((n, h) => n + h[1], 0), ALL_KEYS.filter((k) => onPage(k) && k !== "t_read").length);
     // One group under the other, on a computer as on a phone, opened or not: the switches are all on one side.
     assert.equal(await p.$$eval(".gls-page .gfp-card", (l) => new Set(l.map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.left) + ":" + Math.round(r.right); })).size), 1, "one column");
     // Every row shows, with no Show all and no sign beside a title; the switch's chosen one shows its word, the others their sign.

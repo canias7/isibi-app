@@ -15,12 +15,13 @@ import { mateEffort } from "../container/gloopy-effort.mjs";
 import { socialTools } from "../container/mate-social.mjs";
 import * as M from "../container/mate-core.mjs";
 
+process.env.MATE_EVENTS = "on"; // (web addresses, not offered for now, are tried as they are where they are)
 const G = "gloopy-main", MIN = 60_000;
 const call = (name, args) => ({ id: "c" + Math.random().toString(36).slice(2), type: "function", function: { name, arguments: JSON.stringify(args) } });
 const day = (o = {}) => ({ name: "News", task: "Read the news.", time_zone: "UTC", every: "day", time: "09:00", ...o });
 const kept = async (r) => (await SS.readSchedules(r.bucket, "u1")).items;
 const post = (r, body) => r.json("projects/" + G + "/schedules", { method: "POST", body });
-const allow = (r, set = { schedule: "allow", wake: "allow", events: "allow", t_resched: "allow" }) => r.json("projects/" + G + "/permissions", { method: "POST", body: { set } });
+const allow = (r, set = { schedule: "allow", wake: "allow", events: "allow", t_resched: "allow" }) => r.perms(set);
 /** One turn whose model makes these calls, one list a step (a function: made from the answers so far). → what each call was answered. */
 async function turn(r, steps, { id = G, text = "Please do it" } = {}) {
   steps = [[call("tool_search", { query: "select:schedule,webhook,watch,new_gloopy,ask_user,coder", max_results: 10 })], ...steps];

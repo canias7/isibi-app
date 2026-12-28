@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runCoder, connectorTools } from "../container/coder-agent.mjs";
-import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL } from "../container/gloopy-agent.mjs";
+import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, WEBHOOK_KEPT_TOOL } from "../container/gloopy-agent.mjs";
 import { ALL_KEYS } from "../container/gloopy-permissions.mjs";
 import { PHONE_TOOLS } from "../container/gloopy-phonetools.mjs";
 import { WATCH_TOOL } from "../container/gloopy-watch.mjs";
@@ -94,7 +94,7 @@ test("MS6 the phone and its own things: each names what goes; the OK is for that
   assert.equal(toolForever("schedule", { action: "remove", id: "s1" }, { lists: S({}) }).gone, "the schedule “Report”"); assert.equal(toolForever("schedule", { action: "remove", id: "s1" }, { lists: S({ self: true }) }), null); assert.equal(toolForever("schedule", { action: "pause", id: "s1" }, { lists: S({}) }), null);
   assert.equal(toolForever("webhook", { action: "remove", id: "h1" }, { lists: S({}) }).gone, "the web address “Orders”"); assert.equal(toolForever("watch", { action: "remove", id: "w1" }).gone, "the watch");
   t = await one(call("schedule", { action: "remove", id: "s1" }), { schedules: S({}).schedules }); assert.equal(t.card.sure.title, "Delete the schedule “Report” forever?");
-  t = await one(call("webhook", { action: "remove", id: "h1" }), { webhooks: S({}).webhooks, permissions: { ...ALLOW, delete: "deny" } }); assert.equal(t.card, undefined); assert.match(t.reply, /never allows/);
+  t = await one(call("webhook", { action: "remove", id: "h1" }), { tools: [...TOOLS, WEBHOOK_KEPT_TOOL], webhooks: S({}).webhooks, permissions: { ...ALLOW, delete: "deny" } }); assert.equal(t.card, undefined); assert.match(t.reply, /never allows/);
 });
 test("MS7 a command: on its own computer in the cloud its files go without asking, what is on somebody's server does not", async () => {
   let t = await one(call("bash", { command: "rm -f /tmp/w/old.txt && ls" })); assert.equal(t.cmds.length, 1); assert.equal(t.card, undefined);

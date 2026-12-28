@@ -13,6 +13,7 @@ import { watchesKey, startOnEvent, WATCH_DUE } from "../src/gloopy-watches.mjs";
 import { addWebhook, readWebhooks, removeWebhook, hookKey } from "../src/gloopy-webhooks.mjs";
 import { keepRoutine, answerRoutine } from "../src/mate-routines.mjs";
 
+process.env.MATE_EVENTS = "on"; // (web addresses, not offered for now, are tried as they are where they are)
 const G = "gloopy-main", ME = { id: "u1", email: "me@x.y" }, MIN = 60_000, HOUR = 60 * MIN;
 const call = (name, args) => ({ id: "c" + Math.random().toString(36).slice(2), type: "function", function: { name, arguments: JSON.stringify(args) } });
 const day = (o = {}) => ({ name: "News", task: "Read the news.", time_zone: "UTC", every: "day", time: "09:00", ...o });
@@ -74,7 +75,6 @@ test("SL4 fifty for each Mate: the 51st is refused for that Mate alone, nothing 
     assert.match(told[0], /you have 50 schedules already/); assert.ok(told[1].includes(mine[49].id), "its last one is listed"); assert.match(told[1], /another Mate's/);
     // One less, and there is room again: another Mate's 50 are not counted as its own.
     await post(r, { remove: mine[0].id }); step = 0; r.answer = () => [say("", [call("schedule", { action: "add", ...day({ name: "Room" }) })]), say("Done.")][step++] || say("ok");
-    await r.json("projects/" + G + "/permissions", { method: "POST", body: { set: { schedule: "allow" } } });
     await r.send(ids[3], "Every day at nine read me the news"); await r.until(ids[3]); assert.doesNotMatch(String(r.seen.flatMap((q) => q.messages).filter((m) => m.role === "tool").at(-1).content), /50 schedules already/);
   } finally { r.stop(); }
 });

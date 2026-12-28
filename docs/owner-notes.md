@@ -21,6 +21,16 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Fixed on the way:** a comment could not be sent for an account that had never opened Coder's side.
 - **To decide:** Coder's Pages list does not show Mates' pages, and Storage does not show Coder's. Say if you want one list.
 
+## 2026-12-28: Mates' permissions, second part, and three of Coder's rows (not live yet)
+
+- **Gone from Mates' Permissions page, always on:** repeating schedules, wake-ups, watching for changes, suggesting a schedule, commands (also in the background), publishing pages, questions, the checklist, reactions, remembering things, notifications, helpers, other Mates and skills. What asked before for safety still asks: a risky command, an install, removing a schedule for good, a button on a live page.
+- **Not offered for now:** the mouse and keyboard of a Mate's own computer, and web addresses that start a task. A Mate no longer hears of them. You can still watch its screen and take control. Web addresses made before go on working, and their Mate can still list and stop them.
+- **Left on the page:** Change or remove schedules (Allow; removing one for good still asks), Create pictures (Allow), Create videos (Ask: this is new, they were on Allow), and Coder (Allow; the Mate says in the chat when it sends Coder a job). The groups are now called "Pictures and videos" and "Coding".
+- **Coder's Permissions page:** Create scheduled task and ScheduleWakeup are off the page and always on. Change scheduled task stays and starts on Allow. In Auto, the safety checker looks at what a new or changed task would do. In Plan it still asks, for wake-ups too. A chat that isn't in Auto can't make a task that runs in Auto by itself. Only you can delete a task, on the Schedule page.
+- **What someone chose before still holds** on Coder's page too, under "Set by you earlier", in the list (Manual or Auto) where it was set.
+- **In a team,** the switch for Mates' computer use is hidden while no Mate has it.
+- **Found and fixed on the way:** a skill's own commands, and the check before a push, no longer looked at files named with a star, such as `.e*`, against your file rules; they do again. The ⋯ beside a Mate stayed in view after its menu closed.
+
 ## 2026-12-28: Mates' permissions, first part, and Mates only in the cloud (not live yet)
 
 - **Mates run in the cloud only.** There is no Local or Cloud to choose for a Mate any more. Coder keeps Local. A Mate made on a computer before can still be opened, read and deleted; it says it can't take new work, and its schedules there start nothing and say why. Nothing is deleted.

@@ -176,9 +176,9 @@ test("LE5 schedule: while cloud chats are paused a cloud chat cannot start; the 
 });
 
 // ── 4. TOOLS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-test("LE6 tools page: the cloud-only rows (RemoteTrigger, Undo) are hidden, not removed; CronCreate, ScheduleWakeup, CronList and CronDelete are shown (local-cron-1207)", () => {
+test("LE6 tools page: the cloud-only rows (RemoteTrigger, Undo) are hidden, not removed; CronCreate, CronList and CronDelete are shown (local-cron-1207); ScheduleWakeup goes by itself (2026-12-28)", () => {
   for (const id of ["remotetrigger", "undo"]) { assert.equal(SHOWN_TOOL_ROWS.some((r) => r.id === id), false, id); assert.ok(TOOL_ROWS.some((r) => r.id === id && r.hidden === true), id); }
-  for (const id of ["croncreate", "schedulewakeup"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id && r.def === "ask"), id + ": each run is a Grok call");
+  assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === "croncreate" && r.def === "ask"), "each run is a Grok call"); assert.ok(!SHOWN_TOOL_ROWS.some((r) => r.id === "schedulewakeup") && TOOL_ROWS.some((r) => r.id === "schedulewakeup" && r.hidden === true && r.def === "allow"));
   for (const id of ["cronlist", "crondelete"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id && r.def === "allow"), id);
   assert.equal(SHOWN_TOOL_GROUPS.includes("Scheduling"), true);
   // (Bash is set by its command rows under "Bash commands" since 2026-12-15, so its tool row is not listed among the tools.)

@@ -70,9 +70,9 @@ import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
 import { phoneTools, phoneLine, askPhone } from "./gloopy-phonetools.mjs";
 import { linesOffered, LINE_TOOLS, LINE_TOOL_NAMES, LINE_LINES, lineReport } from "./gloopy-lines.mjs";
-import { cleanPermissions } from "./gloopy-permissions.mjs";
+import { cleanPermissions, screenOffered, eventsOffered } from "./gloopy-permissions.mjs";
 import { FIND_TOOL } from "./gloopy-buying.mjs";
-import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
+import { GLOOPY_SYSTEM, SCREEN_RULES, WATCH_RULES, eventsFor, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
 import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
@@ -8511,7 +8511,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // (WHAT IT DOES WITH THE OTHER MATES and with the person's messages, mate-social.mjs: its tools for this turn.)
     const socialFor = (me, zone) => socialTools({ self: me, zone, said: [personWords(body.messages, body.text)] });
     const social = gloopy && self ? socialFor(self, typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "") : gHere && gHere.self ? socialFor(gHere.self, gHere.zone) : null;
-    const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ skills: skillsOf, skillsDown, ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, matesLine: social ? social.matesLine : "", memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), accounts: Array.isArray(body.accounts) ? body.accounts : [], contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
+    const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ events: eventsOffered(process.env), skills: skillsOf, skillsDown, ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, matesLine: social ? social.matesLine : "", memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), accounts: Array.isArray(body.accounts) ? body.accounts : [], contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
     const hereBrowser = !!(gHere && previewHub);
     const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ here: true, skills: skillsOf, skillsDown, ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, matesLine: social ? social.matesLine : "", memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), accounts: Array.isArray(gHere.accounts) ? gHere.accounts : [], contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
     // A SAVED LOGIN (2026-11-09; src/gloopy-vault.mjs): this service asks Coder's Worker for the one login of the site the
@@ -9545,7 +9545,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         ...(gHere && previewHub ? { browser: previewHub, vault: { edit: (x) => previewHub.vault({ edit: x }), contact: (x) => previewHub.vault({ contact: x }), card: (x) => previewHub.vault({ cardEdit: x }) } } : {}),
         ...(gHere && gloopyAllow ? { gloopyAllow } : {}),
         // ITS WHOLE SCREEN (2026-12-24), the last way it tries.
-        ...(gloopy && onScreen ? { screen: { act: async (a, expect) => { notWhileOwner(); await handing; const r = await screenHub().act(a, { cwd: projectDir(project), expect }); return { ...r, thumb: r.shot ? thumbOf(r.shot) : "" }; }, describe: async (a) => { notWhileOwner(); await handing; return screenHub().describe(a); } } } : {}),
+        ...(gloopy && onScreen && screenOffered(process.env) ? { screen: { act: async (a, expect) => { notWhileOwner(); await handing; const r = await screenHub().act(a, { cwd: projectDir(project), expect }); return { ...r, thumb: r.shot ? thumbOf(r.shot) : "" }; }, describe: async (a) => { notWhileOwner(); await handing; return screenHub().describe(a); } } } : {}),
         // CODER'S OWN BROWSER (2026-11-23; Claude in Chrome's tools, coder-chrome.mjs): a second hub, never Gloopy's.
         // (A /clear: its tabs closed first, before any browser step of the new conversation; closeChromeTabs. 2026-11-30.)
         // (A LOCAL CHAT IN THE DESKTOP APP: its browser tools drive the app's Browser pane, beside the chat. 2026-12-03.)
@@ -9573,8 +9573,10 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + join(gHere.folder, "helpers") + " (write makes the folder; give the file tools full paths)." },
         tools: hereTools({ browser: hereBrowser }), holdBack: HERE_HELD_BACK, nudges: false, who: "Mate", github: false, context: hereNow(memStart && typeof memStart.load === "string" ? memStart.load : "", ownHeld), hooks: [], schedule: null, codeMode: false, suggest: false, goal: null, language: "", outputStyle: null, planClear: null, pluginAgents: [], savedWorkflows: [], personalWorkflows: null, tasksOff: true, denied: [],
       } : {};
-      // (On a machine with a screen of its own: the screen tool, held back until needed, and when to use it.)
-      if (gloopy && onScreen) Object.assign(gloopyOpts, { system: GLOOPY_SYSTEM + SCREEN_RULES, tools: [...GLOOPY_TOOLS, SCREEN_TOOL], holdBack: [...GLOOPY_HELD_BACK, SCREEN_TOOL.function.name] });
+      // (On a machine with a screen of its own: what the owner can do with it; the screen tool only where it is offered, gloopy-permissions.mjs screenOffered.)
+      if (gloopy && onScreen) Object.assign(gloopyOpts, screenOffered(process.env) ? { system: gloopyOpts.system + SCREEN_RULES, tools: [...gloopyOpts.tools, SCREEN_TOOL], holdBack: [...gloopyOpts.holdBack, SCREEN_TOOL.function.name] } : { system: gloopyOpts.system + WATCH_RULES });
+      // (Web addresses that start its tasks: all of it where they are offered, else only for the ones there are, eventsFor.)
+      { const ev = gloopy ? eventsFor(process.env, webhooks) : null; if (ev) Object.assign(gloopyOpts, { system: gloopyOpts.system + ev.rules, tools: [...gloopyOpts.tools, ev.tool], holdBack: [...gloopyOpts.holdBack, ev.tool.function.name] }); }
       // (The official search services, only while Coder's server has one on: src/gloopy-search.mjs.)
       { const on = gloopy ? body.finders : gHere ? gHere.finders : null, o = gloopy ? gloopyOpts : hereOpts; if (Array.isArray(on) && on.length && o.tools) Object.assign(o, { tools: [...o.tools, FIND_TOOL], holdBack: [...o.holdBack, FIND_TOOL.function.name] }); }
       // (The first Gloopy can make another when the owner asks: the Worker sends the names of those there are.)
@@ -10201,6 +10203,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (body.clean === true && !(p.args && p.args.cleaned)) return send(200, { done: false, pressed: false, why: "there is no copy without the secret parts" });
         // A STEP ON THE WHOLE SCREEN: only if the place still looks as it did when the owner was asked.
         if (p.kind2 === "screen") {
+          if (!screenOffered(process.env)) return send(200, { done: false, pressed: false, why: "Mate can't use its computer's mouse and keyboard for now" });
           try { return send(200, { done: true, did: (await screenHub().act(p.args, { cwd: projectDir(project), expect: p.expect || { id: -1 } })).did, title: "", url: "" }); }
           catch (e) { return send(200, { done: false, why: String((e && e.message) || e).slice(0, 300) }); }
         }

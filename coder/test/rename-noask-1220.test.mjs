@@ -87,7 +87,7 @@ test("RN4 a PreToolUse hook's deny still stops it", async () => {
 
 test("RN5 nothing else loosened: rows that start at Ask still ask in Manual", async () => {
   const asks = TOOL_ROWS.filter((r) => !r.fixed && rowDefault(r, "manual") === "ask").map((r) => r.id);
-  for (const id of ["artifact", "createscheduledtask", "updatescheduledtask", "enterworktree", "exitworktree", "page-data"]) assert.ok(asks.includes(id), id);
+  for (const id of ["artifact", "croncreate", "enterworktree", "exitworktree", "page-data"]) assert.ok(asks.includes(id), id);
   const w = await once(call("enter_worktree", { name: "try" }), starting());
   assert.equal(w.card, true, w.told);
 });

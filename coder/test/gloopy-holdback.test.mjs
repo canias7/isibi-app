@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runCoder } from "../container/coder-agent.mjs";
-import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES } from "../container/gloopy-agent.mjs";
+import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK, WEBHOOK_KEPT_TOOL, BROWSER_TOOL_NAMES } from "../container/gloopy-agent.mjs";
 import { TOOL_SEARCH, DEFERRED_NOW, LOADED_NOW, SEARCH_HINTS, heldBackRefusal } from "../container/coder-toolsearch.mjs";
 
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
@@ -27,8 +27,8 @@ async function turn(steps, extra = {}) {
   return { out, seen: g.seen, events, cmds, reply };
 }
 
-test("GH1 (2026-11-15) Mate's first request leaves out the 11 held-back tools, adds tool_search after the rest, and a note names them; over 3,000 tokens lighter", async () => {
-  assert.deepEqual([...GLOOPY_HELD_BACK], ["pay", "options", "vault", "schedule", "webhook", "monitor", "stop_job", "request_secret", "page", "page_comments", "page_data"]);
+test("GH1 (2026-11-15) Mate's first request leaves out the 10 held-back tools, adds tool_search after the rest, and a note names them; over 3,000 tokens lighter", async () => {
+  assert.deepEqual([...GLOOPY_HELD_BACK], ["pay", "options", "vault", "schedule", "monitor", "stop_job", "request_secret", "page", "page_comments", "page_data"]); // (webhook left with its offer, 2026-12-28)
   const t = await turn([say("Hi.")]);
   assert.deepEqual(names(t.seen[0]), [...KEPT, TOOL_SEARCH], "Mate's other tools in their order, then tool_search");
   const n = notes(t.seen[0]);
@@ -66,8 +66,9 @@ test("GH4 a held-back tool called before it was loaded, with input its definitio
   assert.ok(!names(t.seen[1]).includes("schedule"), "still not loaded");
   const missing = await turn([say("", [call("request_secret", { host: "api.example.com" }, "a2")]), say("ok")]);
   assert.match(missing.reply("a2"), /The required parameter `reason` is missing/);
-  const wrong = await turn([say("", [call("webhook", { action: "explode" }, "a3")]), say("ok")]);
-  assert.match(wrong.reply("a3"), /Invalid option: expected one of \\"add\\"\|\\"list\\"\|\\"remove\\"/);
+  const wrong = await turn([say("", [call("webhook", { action: "explode" }, "a3")]), say("ok")], { tools: [...GLOOPY_TOOLS, WEBHOOK_KEPT_TOOL], holdBack: [...GLOOPY_HELD_BACK, "webhook"] }); // (one who has web addresses from before)
+  assert.match(wrong.reply("a3"), /Invalid option: expected one of \\"list\\"\|\\"remove\\"/); assert.equal(wrong.cmds.length, 0);
+  assert.match((await turn([say("", [call("webhook", { action: "add", name: "x", task: "y" }, "a4")]), say("ok")])).reply("a4"), /^error: no such tool: webhook/, "nobody else has it");
 });
 
 test("GH5 a held-back tool called before it was loaded, with input that fits: it runs, as Claude Code runs it (its own answer, no refusal)", async () => {
@@ -94,8 +95,8 @@ test("GH7 Mate's one long chat switches at its next message (a chat that ran bef
   assert.deepEqual(names(g.seen[0]), [...KEPT, TOOL_SEARCH]);
   assert.equal(notes(g.seen[0]).length, 1);
   const s = scripted([say("ok")]);
-  await runCoder({ send: s.send, exec: async () => ({ code: 0, output: "" }), emit: () => {} }, { ...GLOOPY, text: "next", messages: [{ role: "user", content: "(Summary of the chat so far: …)", toolsLoaded: ["webhook"] }] });
-  assert.deepEqual(names(s.seen[0]), [...KEPT, TOOL_SEARCH, "webhook"]);
+  await runCoder({ send: s.send, exec: async () => ({ code: 0, output: "" }), emit: () => {} }, { ...GLOOPY, text: "next", messages: [{ role: "user", content: "(Summary of the chat so far: …)", toolsLoaded: ["webhook", "vault"] }] });
+  assert.deepEqual(names(s.seen[0]), [...KEPT, TOOL_SEARCH, "vault"], "one it is not offered any more stays out");
 });
 
 test("GH8 without the list (a helper, or as before): every tool sent, no tool_search, no note; a tool_search call is no tool of Mate's", async () => {

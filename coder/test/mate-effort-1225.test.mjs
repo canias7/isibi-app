@@ -61,7 +61,7 @@ test("EF6 through the real Worker and machine: it lasts over the job's card, sta
   const r = await rig(), P = "projects/" + GLOOPY_ID + "/", lv = (n) => r.seen.filter((q) => (q.tools || []).length).slice(n).map((q) => q.effort), n = () => r.seen.filter((q) => (q.tools || []).length).length;
   const script = (steps) => { let i = 0; r.answer = (q) => (!(q.tools || []).length ? say('{"decision":"allow","kind":"none","why":""}') : { ...steps[Math.min(i++, steps.length - 1)], usage: { in: 100, out: 5, cached: 80, effort: q.effort } }); };
   try {
-    await r.go("gloopy"); await r.json(P + "permissions", { method: "POST", body: { set: { t_bash: "ask" } } }); const bash = (id) => step("bash", { command: "echo hi" }, id);
+    await r.go("gloopy"); await r.perms({ t_bash: "ask" }); const bash = (id) => step("bash", { command: "echo hi" }, id);
     script([effort("high"), bash("b1"), say("Done.")]); await r.send(GLOOPY_ID, "a contract"); await r.until(GLOOPY_ID); assert.deepEqual(lv(0), ["low", "high"]);
     const m = r.meta(GLOOPY_ID); assert.deepEqual(m.usage.efforts, ["low", "high"]); assert.deepEqual(m.usage.each.map((x) => x.slice(0, 4)), [["low", 100, 80, 5], ["high", 100, 80, 5]]);
     let at = n(); script([bash("b2"), say("Done.")]); const a = await r.json(P + "approve", { method: "POST", body: { id: m.pending.id, decision: "once" } }); await r.send(GLOOPY_ID, a.said, { body: { card: true } }); await r.until(GLOOPY_ID); assert.deepEqual(new Set(lv(at)), new Set(["high"]), "the same job goes on as it was");

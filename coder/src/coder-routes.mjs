@@ -324,7 +324,7 @@ export function rowSize(row) {
   return tools.length ? { tools } : null;
 }
 import { githubGate, githubToolNo, ALL_NEVER } from "./coder-ghgate.mjs";
-import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, SHOWN_GITHUB_ROWS, PLACED_TOOL_ROWS, CLOUD_GITHUB_ROWS, rowPlace, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, withOutsideReadsPref, LISTS, cleanToolChoices, changeToolChoice, startingChoices, rowDefault, rowChoices } from "../container/coder-toolchoices.mjs";
+import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, SHOWN_GITHUB_ROWS, PLACED_TOOL_ROWS, CLOUD_GITHUB_ROWS, rowPlace, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, withOutsideReadsPref, LISTS, cleanToolChoices, changeToolChoice, startingChoices, rowDefault, rowChoices, earlierChoices } from "../container/coder-toolchoices.mjs";
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
@@ -2607,7 +2607,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const cloud = !coderPaused, shownRows = cloud ? PLACED_TOOL_ROWS : SHOWN_TOOL_ROWS;
     const forLists = (r) => ({ ...r, ...(cloud && rowPlace(r) ? { on: rowPlace(r) } : {}), offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
     const tools = (SHOW_TOOL_SIZES ? shownRows.map((r) => ({ ...r, size: rowSize(r) })) : shownRows).map(forLists);
-    const out = (choices) => json({ ok: true, rows: tools, groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), github: SHOWN_GITHUB_ROWS, ...(cloud ? { cloud: true, cloudGithub: CLOUD_GITHUB_ROWS.map((r) => ({ ...r, on: rowPlace(r) })) } : {}), lists: LISTS, choices });
+    const out = (choices) => json({ ok: true, rows: tools, groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), github: SHOWN_GITHUB_ROWS, ...(cloud ? { cloud: true, cloudGithub: CLOUD_GITHUB_ROWS.map((r) => ({ ...r, on: rowPlace(r) })) } : {}), lists: LISTS, choices, earlier: earlierChoices(choices) });
     if (request.method === "GET") return out(await toolChoicesOf(bucket, uid));
     if (request.method !== "POST") return json({ error: "Tools take GET or POST" }, 405);
     const body = await request.json().catch(() => null);

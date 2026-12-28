@@ -3,7 +3,7 @@
 // classifier"; its changelog names the classifier's "built-in rule on scheduled-task prompts" and fixed it "refusing Claude's
 // call to stop a /loop"; its tools reference: creating, changing or running a scheduled task "needs permission".
 // So in Auto: cron_create and schedule_wakeup go to Coder's safety checker (never a stop: true, never past a typed allow
-// rule), and create_scheduled_task and update_scheduled_task ask on a card. A scripted model and a scripted checker: no paid
+// rule), and since 2026-12-28 so do create_scheduled_task and update_scheduled_task, which asked on a card until then. A scripted model and a scripted checker: no paid
 // call. The real runner's side is test/sched-ai-live.mjs's sched-auto scenario (sched-limits-1221 SL1, and the sched-dry
 // buttons on a real Mac and Windows).
 import { test } from "node:test";
@@ -63,18 +63,16 @@ test("O2: a block refuses the scheduled prompt (nothing scheduled); stop: true a
   assert.equal(m.checks.length, 0, "not in Bypass permissions");
 });
 
-test("O2: the Permissions page's Auto list asks for create and update_scheduled_task (Ask offered and the start); list doesn't", () => {
+test("O2: creating and changing a scheduled task start on Allow in both lists; an Ask or Never set for Auto still holds there", () => {
   for (const id of ["createscheduledtask", "updatescheduledtask"]) {
     const row = TOOL_ROWS.find((r) => r.id === id);
-    assert.deepEqual(rowChoices(row, "auto"), ["allow", "ask", "deny"], id);
-    assert.equal(rowDefault(row, "auto"), "ask", id);
-    assert.equal(rowDefault(row, "manual"), "ask", id);
+    assert.equal(rowDefault(row, "auto"), "allow", id);
+    assert.equal(rowDefault(row, "manual"), "allow", id); assert.equal(!!row.hidden, id === "createscheduledtask", id);
   }
   assert.equal(rowDefault(TOOL_ROWS.find((r) => r.id === "listscheduledtasks"), "auto"), "allow");
   const r = applyToolChoices({ allow: [], ask: [], deny: [] }, startingChoices(), { starting: false });
-  assert.ok(r.forAuto.toolChoices.ask.includes("create_scheduled_task") && r.forAuto.toolChoices.ask.includes("update_scheduled_task"));
-  // (The owner can still pick Always allow for Auto.)
-  const allow = applyToolChoices({ allow: [], ask: [], deny: [] }, { ...startingChoices(), "auto:createscheduledtask": "allow" }, { starting: false });
-  assert.ok(!allow.forAuto.toolChoices.ask.includes("create_scheduled_task"));
+  for (const l of [r, r.forAuto]) for (const n of ["create_scheduled_task", "update_scheduled_task"]) assert.equal(((l.toolChoices && l.toolChoices.ask) || []).includes(n), false, n);
+  const ask = applyToolChoices({ allow: [], ask: [], deny: [] }, { ...startingChoices(), "auto:createscheduledtask": "ask", "auto:updatescheduledtask": "ask" }, { starting: false });
+  for (const n of ["create_scheduled_task", "update_scheduled_task"]) { assert.ok(ask.forAuto.toolChoices.ask.includes(n), n); assert.ok(!((ask.toolChoices && ask.toolChoices.ask) || []).includes(n), n + " in Manual"); }
   assert.match(actionShown("cron_create", { cron: "0 9 * * *", prompt: "x", recurring: false }), /\(0 9 \* \* \*, once\)/);
 });

@@ -44,14 +44,14 @@ const ROW_TOOL = {
   "page-comments": "page_comments", "page-data": "page_data", listskills: "list_skills", searchskills: "search_skills",
   suggestskills: "suggest_skills", listplugins: "list_plugins", searchplugins: "search_plugins",
   // (Added 2026-12-07: a local chat's session-scoped scheduling tools, local-cron-1207.)
-  croncreate: "cron_create", cronlist: "cron_list", crondelete: "cron_delete", schedulewakeup: "schedule_wakeup",
+  croncreate: "cron_create", cronlist: "cron_list", crondelete: "cron_delete", // (ScheduleWakeup goes by itself since 2026-12-28)
   // (Added 2026-12-22: sharing ONBOARDING.md, a local chat's since FO1.)
   shareguide: "share_onboarding_guide",
   suggestconnectors: "suggest_connectors", renamechat: "rename_chat",
   // (Added 2026-12-14, the owner: read, rename and stop another chat, each with its own row.)
   readchat: "read_chat", renamepeerchat: "rename_peer_chat", stopchat: "stop_chat", opensplitview: "open_in_split_view",
   // (Added 2026-12-15: the Schedule page's tasks from a chat, sched-1215.)
-  listscheduledtasks: "list_scheduled_tasks", createscheduledtask: "create_scheduled_task", updatescheduledtask: "update_scheduled_task",
+  listscheduledtasks: "list_scheduled_tasks", updatescheduledtask: "update_scheduled_task",
   "connector-files": "list_mcp_resources",
   // (Added 2026-12-09: REPL, offered in a local chat only when Code Mode is on.)
   repl: "repl",

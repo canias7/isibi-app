@@ -10,9 +10,10 @@ import { TOOL_ROWS, SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, applyToolChoices, change
 // (2026-12-11: Agent is always allowed, so it has no row on the Tools page.)
 // (2026-12-15, the Permissions page: Grep and Glob are automatic, Bash and PowerShell are set by their command rows, and
 // ask_user and plan approval have no row; all hidden, not removed.)
-const HIDDEN = ["grep", "glob", "bash", "powershell", "agent", "remotetrigger", "senduserfile", "connector-tools", "install-plugin", "save-skill", "askuserquestion", "plan-mode", "undo"];
+const HIDDEN = ["grep", "glob", "bash", "powershell", "agent", "schedulewakeup", "createscheduledtask", "remotetrigger", "senduserfile", "connector-tools", "install-plugin", "save-skill", "askuserquestion", "plan-mode", "undo"];
+// (2026-12-28: ScheduleWakeup and Create scheduled task go by themselves: no row either.)
 // (2026-12-09, the owner: "Connector files" is shown on the Tools page, in its own Connectors group.)
-const KEPT = ["connector-files", "read", "write", "edit", "notebookedit", "lsp", "monitor", "repl", "taskstop", "webfetch", "websearch", "browser", "workflow", "sendmessage", "artifact", "shareguide", "pushnotification", "enterworktree", "exitworktree", "skill", "task-list", "reportfindings", "browser-read", "browser-plan", "browser-gif", "listagents", "readchat", "renamepeerchat", "stopchat", "opensplitview", "page-comments", "page-data", "listskills", "searchskills", "suggestskills", "listplugins", "searchplugins", "suggestconnectors", "renamechat", "croncreate", "cronlist", "crondelete", "schedulewakeup", "listscheduledtasks", "createscheduledtask", "updatescheduledtask"];
+const KEPT = ["connector-files", "read", "write", "edit", "notebookedit", "lsp", "monitor", "repl", "taskstop", "webfetch", "websearch", "browser", "workflow", "sendmessage", "artifact", "shareguide", "pushnotification", "enterworktree", "exitworktree", "skill", "task-list", "reportfindings", "browser-read", "browser-plan", "browser-gif", "listagents", "readchat", "renamepeerchat", "stopchat", "opensplitview", "page-comments", "page-data", "listskills", "searchskills", "suggestskills", "listplugins", "searchplugins", "suggestconnectors", "renamechat", "croncreate", "cronlist", "crondelete", "listscheduledtasks", "updatescheduledtask"];
 
 test("TO1 only the agent's tools are shown; the rest are hidden, not removed", () => {
   assert.deepEqual(TOOL_ROWS.filter((r) => r.hidden).map((r) => r.id), HIDDEN);

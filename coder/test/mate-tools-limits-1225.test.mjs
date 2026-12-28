@@ -92,7 +92,7 @@ describe("over the real Worker and machine", () => {
 
   test("MT4 a card: answered twice at the same moment runs it once; a No runs nothing; an OK after the machine restarted still runs it, one after its time does not; another account can't answer", async () => {
     const r = await on(), cmd = (n) => ({ command: "echo " + n + " >> did.txt" });
-    await r.json("projects/" + G + "/permissions", { method: "POST", body: { set: { t_bash: "ask" } } });
+    await r.perms({ t_bash: "ask" });
     const ask = async (n) => { steps(r, [say("", [call("bash", cmd(n), n + "1")]), say("Finished " + n + ".")]); await r.send(G, "Do " + n); await r.until(G); const m = r.meta(G); assert.equal(m.waiting, "approval", JSON.stringify([m.status, m.waiting])); steps(r, [say("", [call("bash", cmd(n), n + "2")]), say("Finished " + n + ".")]); return m.pending.id; };
     // (As the page does: the answer, then its words sent on, which starts the work again.)
     const answer = (id, decision, user) => r.json("projects/" + G + "/approve", { user, method: "POST", body: { id, decision } });

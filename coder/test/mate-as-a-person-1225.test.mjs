@@ -26,7 +26,7 @@ const DESK = {};
 
 walk("MP1: the same card open in two windows is one answer, and the other window shows the chat as it is now", DESK, async (x) => {
   const { p, r } = x, b = p.context().browser(); await x.make("Rosa", "Tidy up");
-  await r.json("projects/gloopy-main/permissions", { method: "POST", body: { set: { t_bash: "ask" } } });
+  await r.perms({ t_bash: "ask" });
   const c = { command: "echo hi > made.txt" }; x.steps([say("", [call("bash", c, "b1")]), say("", [call("bash", c, "b2")]), say("It is made.")]);
   await x.send("Make it"); await p.waitForSelector('#gfGloopyApp [data-approve="once"]'); await r.settle();
   const y = await matePage(b, { rig: r }); try {
@@ -44,8 +44,8 @@ walk("MP2: with the keyboard alone: a Mate made, a message, Stop, an OK given, i
   await to("#glsNew"); await p.keyboard.press("Enter"); await to('[data-new="mate"]'); await p.keyboard.press("Enter"); await to("#glsName"); await p.keyboard.type("Kay"); await to("#glsJob"); await p.keyboard.type("Keys"); await to('.gls-dlg [type="submit"]'); await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Kay");
   r.hold = (q) => (q.tools || []).length > 0; x.steps([say("never")]); await to("#cdIn"); await p.keyboard.type("long job"); await p.keyboard.press("Enter"); await r.gate(); await to("#cdStop"); await p.keyboard.press("Enter"); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp #cdStop:not([hidden])")); r.open(); await r.settle();
-  await to("#glsPerm"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-perm"); await to('[name="t_bash"]'); await p.keyboard.press("ArrowRight"); await p.waitForFunction(() => document.querySelector('[name="t_bash"][value="ask"]').checked && !document.querySelector('[name="t_bash"]').closest("fieldset").disabled);
-  await to(".cd-page-back"); await p.keyboard.press("Enter"); const c = { command: "echo k" }; x.steps([say("", [call("bash", c, "b1")]), say("", [call("bash", c, "b2")]), say("Pressed.")]);
+  await to("#glsPerm"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-perm"); await to('[name="t_find"]'); await p.keyboard.press("ArrowRight"); await p.waitForFunction(() => document.querySelector('[name="t_find"][value="ask"]').checked && !document.querySelector('[name="t_find"]').closest("fieldset").disabled);
+  await to(".cd-page-back"); await p.keyboard.press("Enter"); const c = { pattern: "*.md" }; x.steps([say("", [call("glob", c, "b1")]), say("", [call("glob", c, "b2")]), say("Pressed.")]);
   await to("#cdIn"); await p.keyboard.type("go"); await p.keyboard.press("Enter"); await p.waitForSelector('#gfGloopyApp [data-approve="once"]'); await to('[data-approve="once"]'); await p.keyboard.press("Enter"); await x.see("Pressed.");
 });
 
@@ -74,7 +74,7 @@ walk("MP5: on a phone a long name stays in one line with the buttons in reach, a
   assert.ok(h[0] <= 60, String(h)); assert.ok(h[2] <= 0, String(h)); assert.equal(h[3], true);
   x.steps([say("| Day | Place | Cost | Notes |\n|---|---|---|---|\n| Mon | Lisbon | €120 | Take the early train, it is cheaper |")]); await x.send("Plan"); await p.waitForSelector("#gfGloopyApp .cd-table td");
   assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-table td", (l) => l.slice(0, 3).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return new Set([...g.getClientRects()].map((q) => q.top)).size; })), [1, 1, 1]);
-  await r.settle(); const set = (m) => r.json("projects/gloopy-main/permissions", { method: "POST", body: { set: { t_bash: m } } }); await set("ask");
+  await r.settle(); const set = (m) => r.perms({ t_bash: m }); await set("ask");
   x.steps([say("", [call("bash", { command: "echo start " + "word ".repeat(40) + "END" }, "b1")]), say("Left it.")]); await x.send("Tidy"); await p.waitForSelector('#gfGloopyApp [data-approve="deny"]');
   assert.equal((await p.innerText("#gfGloopyApp .gls-ok")).split("END").length, 2, "the whole command once"); await p.click('#gfGloopyApp [data-approve="deny"]'); await x.see("Left it."); await r.settle(); assert.ok((await p.$$eval("#gfGloopyApp .cd-user .cd-bubble", (l) => l.map((e) => e.innerText))).every((t) => t.length < 200));
   await set("deny"); x.steps([say("", [call("bash", { command: "ls" }, "n1")]), say("Commands are off.")]); await x.send("List"); await x.see("Commands are off."); assert.doesNotMatch(await p.innerText("#gfGloopyApp .cd-log"), /✕ error/); await r.settle();

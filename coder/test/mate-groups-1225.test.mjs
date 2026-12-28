@@ -76,7 +76,7 @@ test("MG5: a group over the whole cloud: the fitting one answers in its own chat
 test("MG6: with the page closed the group goes on; a card is answered in that Mate's chat, then told to the group; Stop ends all", { timeout: 60_000 }, async () => {
   const r = await rig(); try {
     const { ids, at } = await made(r); let n = 0;
-    await r.json("projects/gloopy-main/permissions", { method: "POST", body: { set: { t_bash: "ask" } } });
+    await r.perms({ t_bash: "ask" });
     r.answer = (q) => { if (!(q.tools || []).length) return say('{"decision":"allow","kind":"none","why":""}'); n++; return n <= 2 ? say("", [call("bash", { command: "echo hi" }, "b" + n)]) : say("Booked."); };
     await r.json(at + "/message", { method: "POST", body: { text: "@Rosa book the flight" } });
     await r.settle(); let g = await quiet(r, at);
@@ -116,7 +116,7 @@ test("MG8: work handed over outside a group goes to the other's own chat, as no 
     const first = r.events(ids[1]).find((e) => e.type === "note"); assert.equal(first.text, "Handed over by Rosa");
     assert.ok(r.words().some((w) => /another of the owner's Mates/.test(w)));
     // Never, on the Permissions page.
-    await r.json("projects/gloopy-main/permissions", { method: "POST", body: { set: { t_mates: "deny" } } }); const had = r.events(ids[0]).filter((e) => e.type === "handed").length;
+    await r.perms({ t_mates: "deny" }); const had = r.events(ids[0]).filter((e) => e.type === "handed").length;
     await r.send(ids[0], "Again"); await r.settle(); assert.equal(r.events(ids[0]).filter((e) => e.type === "handed").length, had);
   } finally { r.stop(); }
 });

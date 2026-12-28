@@ -34,23 +34,24 @@ async function job(args, answer, { choices = {} } = {}) {
 }
 const TASK = { taskId: "daily-review", prompt: "Review yesterday's commits.", cronExpression: "0 9 * * 1-5" };
 
-test("SM1 the card shows the mode Coder set, Manual when none; the owner's pick on the card is the task's mode", async () => {
-  let j = await job({ ...TASK, mode: "auto" }, { choice: "yes" });
+const ASKS = { choices: { createscheduledtask: "ask" } };
+test("SM1 set to Ask before (the row is off the page and starts on Allow since 2026-12-28): the card shows the mode Coder set, Manual when none; the owner's pick on the card is the task's mode", async () => {
+  let j = await job({ ...TASK, mode: "auto" }, { choice: "yes"  }, ASKS);
   assert.equal(j.card.schedMode, "auto");
   assert.match(j.card.what, / · mode: Auto$/);
   assert.deepEqual(j.sent, [["create", { ...TASK, mode: "auto" }]], "a Yes with no pick keeps Coder's mode");
-  j = await job({ ...TASK, mode: "auto" }, { choice: "yes", schedMode: "plan" });
+  j = await job({ ...TASK, mode: "auto" }, { choice: "yes", schedMode: "plan"  }, ASKS);
   assert.deepEqual(j.sent, [["create", { ...TASK, mode: "plan" }]], "the owner changed it to Plan on the card");
   assert.deepEqual(j.events.filter((e) => e.type === "permanswer").map((e) => [e.choice, e.schedMode]), [["yes", "plan"]]);
-  j = await job({ ...TASK, mode: "plan" }, { choice: "yes", schedMode: "default" });
+  j = await job({ ...TASK, mode: "plan" }, { choice: "yes", schedMode: "default"  }, ASKS);
   assert.deepEqual(j.sent, [["create", { ...TASK, mode: "manual" }]], "Manual on the card");
-  j = await job(TASK, { choice: "yes" });
+  j = await job(TASK, { choice: "yes"  }, ASKS);
   assert.equal(j.card.schedMode, "default"); assert.match(j.card.what, / · mode: Manual$/);
   assert.deepEqual(j.sent, [["create", TASK]], "no mode: the desktop app keeps Manual, as before");
   // (A pick that is not one of the three is ignored; a No creates nothing.)
-  j = await job({ ...TASK, mode: "auto" }, { choice: "yes", schedMode: "bypassPermissions" });
+  j = await job({ ...TASK, mode: "auto" }, { choice: "yes", schedMode: "bypassPermissions"  }, ASKS);
   assert.deepEqual(j.sent, [["create", { ...TASK, mode: "auto" }]]);
-  j = await job({ ...TASK, mode: "auto" }, { choice: "no", schedMode: "plan" });
+  j = await job({ ...TASK, mode: "auto" }, { choice: "no", schedMode: "plan"  }, ASKS);
   assert.deepEqual(j.sent, []);
 });
 
@@ -64,10 +65,12 @@ test("SM2 never Bypass: the call is refused before any card and before the deskt
   assert.equal(ST.schedTaskMode(undefined), "default"); assert.equal(ST.schedTaskMode("MANUAL"), "default");
 });
 
-test("SM3 Always allow on the Permissions page: no card, Coder's mode goes as it set it", async () => {
-  const j = await job({ ...TASK, mode: "plan" }, null, { choices: { createscheduledtask: "allow" } });
-  assert.equal(j.card, undefined);
-  assert.deepEqual(j.sent, [["create", { ...TASK, mode: "plan" }]]);
+test("SM3 by itself, as it starts: no card, Coder's mode goes as it set it; but with nobody asked a task is never freer than its chat", async () => {
+  for (const choices of [{}, { createscheduledtask: "allow" }]) {
+    let j = await job({ ...TASK, mode: "plan" }, null, { choices }); assert.equal(j.card, undefined); assert.deepEqual(j.sent, [["create", { ...TASK, mode: "plan" }]]);
+    j = await job({ ...TASK, mode: "auto" }, null, { choices }); assert.equal(j.card, undefined); assert.deepEqual(j.sent, [["create", { ...TASK, mode: "manual" }]], "an Auto task made from a Manual chat starts in Manual");
+    assert.match(String(j.events.find((e) => e.type === "result" && e.id === "c1").output), /Manual/);
+  }
 });
 
 test("SM4 the runner's /answer keeps the card's pick only with a Yes, and only Manual, Plan or Auto", () => {

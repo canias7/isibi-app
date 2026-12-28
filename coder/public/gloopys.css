@@ -34,8 +34,8 @@ html:not(.ph) .gf-recents:has(> .gls-one, > .gls-bot) { margin: 0 8px; }
 .gls-one > .gls-more { position: absolute; top: 50%; right: 8px; margin-top: -16px; }
 @media (hover: hover) {
   .gls-one > .gls-more { opacity: 0; }
-  .gls-one:is(:hover, :focus-within, :has([aria-expanded])) > .gls-more { opacity: 1; }
-  .gls-one:is(:hover, :focus-within, :has([aria-expanded])) > .gls-bot { padding-right: 46px; }
+  .gls-one:is(:hover, :focus-within, :has([aria-expanded="true"])) > .gls-more { opacity: 1; }
+  .gls-one:is(:hover, :focus-within, :has([aria-expanded="true"])) > .gls-bot { padding-right: 46px; }
 }
 @media (hover: none) { .gls-one > .gls-more { width: 40px; height: 44px; margin-top: -22px; right: 4px; } .gls-one > .gls-bot { padding-right: 48px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
 .gls-menu { position: fixed; z-index: 190; min-width: 168px; padding: 6px; border-radius: 14px; background: var(--gl-bg); box-shadow: 0 0 0 1px var(--gl-ln), 0 12px 34px #00000026; }

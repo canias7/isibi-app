@@ -27,7 +27,7 @@ test("MS1 the person's own words are only what they said: a call's contents, Cod
 });
 
 on("MS2 a card answered twice at the same moment is answered once", async (r) => {
-  await r.json(M + "permissions", { method: "POST", body: { set: { schedule: "ask" } } });
+  await r.perms({ schedule: "ask" });
   steps(r, [say("", [call("schedule", { action: "add", name: "News", task: "Read the news.", every: "day", time: "09:00", time_zone: "UTC" }, "s1")]), say("ok")]);
   await r.send("gloopy-main", "Every day at nine, read the news"); const s = await r.until("gloopy-main"), id = s.project.pending && s.project.pending.id; assert.ok(id, JSON.stringify(s.events.slice(-3)));
   const yes = () => r.json(M + "approve", { method: "POST", body: { id, decision: "once" } }), got = await Promise.all([yes(), yes(), yes()]);
@@ -93,8 +93,8 @@ on("MS7 an address that can't be read is not there, with no error; too much is r
 
 on("MS8 two rows of the Permissions page changed at the same moment both hold", async (r) => {
   const set = (o) => r.json(M + "permissions", { method: "POST", body: { set: o } });
-  await Promise.all([set({ buy: "deny" }), set({ send: "ask" }), set({ t_bash: "deny" }), set({ delete: "ask" })]);
-  const p = (await r.json(M + "permissions")).permissions; assert.deepEqual([p.buy, p.send, p.t_bash, p.delete, p.book], ["deny", "ask", "deny", "ask", "ask"]);
+  await Promise.all([set({ buy: "deny" }), set({ send: "ask" }), set({ t_find: "deny" }), set({ delete: "ask" })]);
+  const p = (await r.json(M + "permissions")).permissions; assert.deepEqual([p.buy, p.send, p.t_find, p.delete, p.book], ["deny", "ask", "deny", "ask", "ask"]);
 });
 
 test("MS9 a single key, or an address that does something when it is opened, is looked at like a click while a row is not on Always allow", async () => {

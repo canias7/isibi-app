@@ -12,7 +12,7 @@ import { writeSchedules } from "../src/gloopy-schedules.mjs";
 import { rig, say } from "./fixtures/mate-rig.mjs";
 
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
-const P = "projects/" + GLOOPY_ID + "/", perms = (r, set) => r.json(P + "permissions", { method: "POST", body: { set } });
+const P = "projects/" + GLOOPY_ID + "/", perms = (r, set) => r.perms(set);
 /** The model's answers in order; a request without tools (a title, a check) gets a plain allow. */
 const script = (steps) => { let i = 0; return (q) => { if (!(q.tools || []).length) return say('{"decision":"allow","kind":"none","why":""}'); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s(q) : s; }; };
 const toolText = (r, id) => { for (const q of [...r.seen].reverse()) { const m = q.messages.find((x) => x.role === "tool" && x.tool_call_id === id); if (m) return String(m.content); } return ""; };
@@ -44,13 +44,13 @@ test("ME2 a tool allowed for the job stays allowed through the job's other cards
 test("ME3 a choice changed on the Permissions page while Mate works holds from its next step; an Ask card is still there after a reload, and changing any choice closes it", async () => {
   const r = await rig();
   try {
-    await r.go("gloopy"); let n = 0; r.hold = () => ++n === 2; const bash = (id, c) => say("", [call("bash", { command: c }, id)]);
-    r.answer = script([bash("b1", "echo one"), bash("b2", "echo two"), bash("b3", "echo three"), say("Done.")]);
-    await r.send(GLOOPY_ID, "go"); await r.gate(); const s = await perms(r, { t_bash: "deny" }); assert.equal(s.permissions.t_bash, "deny"); r.open(); await r.until(GLOOPY_ID);
-    assert.match(toolText(r, "b1"), /one/); assert.match(toolText(r, "b2"), /never allows this tool \(Commands\)/);
+    await r.go("gloopy"); let n = 0; r.hold = () => ++n === 2; const bash = (id, c) => say("", [call("bash", { command: c }, id)]), glob = (id) => say("", [call("glob", { pattern: "*.none" }, id)]);
+    r.answer = script([glob("b1"), glob("b2"), glob("b3"), say("Done.")]);
+    await r.send(GLOOPY_ID, "go"); await r.gate(); const s = await perms(r, { t_find: "deny" }); assert.equal(s.permissions.t_find, "deny"); r.open(); await r.until(GLOOPY_ID);
+    assert.doesNotMatch(toolText(r, "b1"), /never allows/); assert.match(toolText(r, "b2"), /never allows this tool \(Search files\)/);
     await perms(r, { t_bash: "ask" }); r.answer = script([bash("b4", "echo four"), say("Done.")]); await r.send(GLOOPY_ID, "again"); await r.until(GLOOPY_ID);
     const back = await r.json("projects/" + GLOOPY_ID); assert.equal(back.project.pending.step, "Run a command: echo four"); assert.equal(back.events.filter((e) => e.type === "approval").length, 1);
-    const c = await perms(r, { t_page: "ask" }); assert.equal(c.closed, true); assert.equal(r.meta(GLOOPY_ID).pending, null);
+    const c = await perms(r, { t_image: "ask" }); assert.equal(c.closed, true); assert.equal(r.meta(GLOOPY_ID).pending, null);
   } finally { r.stop(); }
 });
 test("ME4 an account whose Mates are all on its own computer still has its Permissions, rules, sites and Vault; nothing else, and only while it is not switched off", async () => {
