@@ -55,6 +55,19 @@ export function readBefore(convo, step, o = {}) {
   return out.trim();
 }
 
+const PRICE = /(?:[$€£¥₹]|\b(?:USD|EUR|GBP|CAD|AUD)\b)\s?\d|\d[.,]\d{2}\s?(?:[€£$]|\b(?:USD|EUR|GBP)\b)/u;
+/**
+ * What the page it last looked at shows with prices, line by line, for the check of an order: the parts above could leave the cart's own rows out, and
+ * the card then doubted a cart that was right (live, 2026-12-28). "" when it shows none.
+ */
+export function pricesShown(convo) {
+  const page = readTexts(convo).find((t) => t.from === "browser" && /^Address: /m.test(t.text)); if (!page) return "";
+  const lines = page.text.split("\n").map((l) => clean(l.replace(/\[(?:ref|cursor|level)=[^\]]*\]/g, "").replace(/^\s*- (?:generic|cell|row|paragraph|text|list|listitem|rowgroup|table)?(?: \[active\])?:?\s*/, ""))).filter((l) => /[\p{L}\p{N}]/u.test(l) && !/^\/?url:/.test(l));
+  const keep = new Set(); lines.forEach((l, i) => { if (PRICE.test(l)) for (let k = Math.max(0, i - 2); k <= i; k++) keep.add(k); });
+  let out = ""; for (const i of [...keep].sort((a, b) => a - b)) { const l = lines[i].slice(0, 160) + " / "; if (out.length + l.length > 1500) break; out += l; }
+  return out.replace(/ \/ $/, "");
+}
+
 // ── WHICH TOOLS CHANGE SOMETHING ──
 const words = (t) => String(t == null ? "" : t).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/([\p{Ll}\d])(?=\p{Lu})/gu, "$1 ").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const LOOKS = /^(?:get|list|search|read|find|fetch|retrieve|show|view|check|query|lookup|look|describe|count|browse|preview|download|export|whoami|status|estimate|compare)\b/;

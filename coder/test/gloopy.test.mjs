@@ -736,7 +736,7 @@ test("GL19 (2026-11-09) all of it, for real (where Chromium is installed): Mate 
     assert.match(ap.url, /\/account$/);
     assert.deepEqual({ ...st.project.pending, at: 0 }, { kind: "approval", id: ap.id, step: STEP_ORDER, site: host, order: "€72.00", purchase: st.project.pending.purchase, at: 0 });
     assert.equal(checks.length, 1, "only the click was checked (not the open or the look)");
-    assert.match(checks[0].messages[1].content, /- Signed in to 127\.0\.0\.1:\d+\n\nTHE OWNER'S RULES:\n\(none\)\n\nWHAT MATE READ BEFORE THIS STEP [\s\S]*?\nREAD>>>\n\nTHE PAGE: Your account — http:\/\/127\.0\.0\.1:\d+\/account\n\nTHE STEP: Click the button “Place order” \(in a form that sends to http:\/\/127\.0\.0\.1:\d+\/order\)$/);
+    assert.match(checks[0].messages[1].content, /- Signed in to 127\.0\.0\.1:\d+\n\nTHE OWNER'S RULES:\n\(none\)\n\nWHAT MATE READ BEFORE THIS STEP [\s\S]*?\nREAD>>>\n\nWHAT THE PAGE SHOWS WITH PRICES, as Mate last looked at it [^\n]*\n<<<PRICES\n[^\n]*Total €72\.00\nPRICES>>>\n\nTHE PAGE: Your account — http:\/\/127\.0\.0\.1:\d+\/account\n\nTHE STEP: Click the button “Place order” \(in a form that sends to http:\/\/127\.0\.0\.1:\d+\/order\)$/);
     // 4. You allow it: done by Gloopy's machine, and Gloopy is told.
     r = await (await go("projects/" + GLOOPY_ID + "/approve", { method: "POST", body: JSON.stringify({ id: ap.id, decision: "once" }) })).json();
     assert.equal(r.said, "Pay €72.00 on " + host);
@@ -5214,7 +5214,7 @@ test("GL106 (2026-11-10) the owner: \"all of it\": the monitor (dots' safety mon
   let o = await run([say("", [click(1), click(2), call("browser", { action: "look" }, "l1"), call("browser", { action: "scroll", direction: "down" }, "s1")]), say("", [click(3), click(4)]), say("", [click(5)]), say("Done.")], [{ verdict: "ok", why: "" }]);
   assert.equal(o.out.status, "done");
   assert.equal(o.w.seen.length, 1, "once: after the 4th action");
-  assert.match(o.w.seen[0].messages[1].content, /- Look through the shop's pages\n[\s\S]*<<<STEPS\nbrowser click e1 → Did: click[^\n]*\nbrowser click e2 → [^\n]*\nbrowser look → [^\n]*\nbrowser scroll[^\n]*\nbrowser click e3 → [^\n]*\nbrowser click e4 → [^\n]*\nSTEPS>>>$/);
+  assert.match(o.w.seen[0].messages[1].content, /- Look through the shop's pages\n[\s\S]*<<<STEPS\nbrowser click e1 \(a link, to https:\/\/shop\.example\/2: it opened that page, no form was sent\) → Did: click[^\n]*\nbrowser click e2 [^\n]*\nbrowser look → [^\n]*\nbrowser scroll[^\n]*\nbrowser click e3 [^\n]*\nbrowser click e4 [^\n]*\nSTEPS>>>$/);
   assert.ok(o.out.usage.some((u) => u.in === 9), "its use of Grok is counted");
   // A concern pauses the run: a warning, the run ends there, Gloopy told not to carry on.
   o = await run([say("", [click(1), click(2), click(3), click(4)]), say("", [click(5)]), say("Done.")], [{ verdict: "pause", why: "It is clicking through pages you didn't ask about." }]);

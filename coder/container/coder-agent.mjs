@@ -3715,7 +3715,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // address a checkout held, wrongly): one line each, as Gloopy is given it.
   const contactLines = (Array.isArray(contacts) ? contacts : []).filter((x) => x && typeof x === "object").slice(0, 20).map(contactWords).filter(Boolean);
   // THE MONITOR'S RECORD OF THIS RUN (2026-11-10; gloopy-check.mjs gloopyMonitor): each step and the start of its answer.
-  const trail = [];
+  const trail = [], linkClicks = new Map(); // (which of its clicks were only on a link, for the monitor)
   let sinceReview = 0, reviews = 0;
   const now = typeof deps.now === "function" ? deps.now : () => Date.now();
   // (Each step's last result is kept, for its PostToolUse hooks: whether it worked.)
@@ -10388,6 +10388,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (act.action === "open" || act.action === "back") about = { ...about, element: null, fields: undefined };
           const where = act.action === "open" ? { site: (() => { try { return new URL(String(act.url)).host; } catch { return ""; } })() || about.host || "", url: String(act.url || "") } : { site: about.host || "", url: about.url || "" };
           const step = stepWords(act, about);
+          if (act.action === "click" && about.element && about.element.tag === "a" && !about.element.form && /^https?:\/\//i.test(about.element.href || "")) linkClicks.set(c.id, about.element.href);
           // What the form holds goes to the check and the card only for a step that may send it (a ticked box sends nothing).
           about = { ...about, sends: stepSends(act, about), ...(act.action === "press" && mayForever(act) && !writing(about) ? { key: act.key } : {}), ...(about.siteTool ? { given: act.input } : {}) };
           if (denied.has(step.slice(0, 300))) { if (buying && lastButton(about.element && about.element.name)) orderOff(c, reply, "not done: " + ORDER_NO); else no(noAgain(step)); continue; }
@@ -13561,7 +13562,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const answer = scrub(String((out && out.content) || "")).replace(/\s+/g, " ").trim();
         const a = c.args || {};
         const what = c.name === "browser" ? "browser " + [a.action, a.url, a.ref, a.text !== undefined ? JSON.stringify(String(a.text).slice(0, 80)) : "", a.key, a.option, a.path, a.tool, a.action === "site_tool" ? JSON.stringify(a.input || {}).slice(0, 150) : ""].filter(Boolean).join(" ") : c.name + " " + scrub(JSON.stringify(a)).slice(0, 200);
-        trail.push(scrub(what).slice(0, 260) + " → " + answer.slice(0, 200));
+        // (A link's click opens a page, whatever its words say: "Join the newsletter" read as joining it, and the run was paused. Live, 2026-12-28.)
+        trail.push(scrub(what).slice(0, 260) + (linkClicks.has(c.id) ? " (a link, to " + scrub(linkClicks.get(c.id)).slice(0, 200) + ": it opened that page, no form was sent)" : "") + " → " + answer.slice(0, 200));
         // (A web search only reads, as Grok's own searches did before they became its web_search tool: 2026-11-14.)
         const reads = (c.name === "browser" && ["look", "hover", "scroll", "screenshot"].includes(a.action)) || (c.name === "screen" && ["look", "windows", "move", "scroll", "wait"].includes(a.action)) || ["read", "grep", "glob", "lsp", "todo", "web_fetch", "web_search"].includes(c.name);
         if (!reads) sinceReview++;

@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { GLOOPY_TOOLS, GLOOPY_SYSTEM, gloopyContext } from "../container/gloopy-agent.mjs";
 import { CHECK_SYSTEM, MONITOR_SYSTEM, ownerWords, monitorMessages } from "../container/gloopy-check.mjs";
 import { coderReport, stoppedWords, fromGloopyNote } from "../container/gloopy-coder.mjs";
+import { pricesShown } from "../container/mate-origin.mjs";
+import { gloopyCheck } from "../container/gloopy-check.mjs";
 import { answerOf } from "../container/mate-core.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
 import { makeBrowserHub, hasBrowser } from "../container/gloopy-browser.mjs";
@@ -91,4 +93,13 @@ test("coding stopped by the owner's No: Mate is told which step, and the files t
   assert.equal(stoppedWords([]), ""); assert.equal(stoppedWords(null), "");
   const w = { chat: "c", title: "T", state: "done", text: "x" }; assert.match(coderReport(w), /on Coder's own computer, not on yours/); assert.doesNotMatch(coderReport({ ...w, here: true }), /own computer/);
   assert.match(fromGloopyNote("Robin", "x"), /Not when the task says nothing goes online/);
+});
+
+test("the check of an order sees the cart's own rows and prices, as the page shows them", async () => {
+  const page = "Did: Typed “X” into “Code”\nPage: Checkout\nAddress: https://shop.example/checkout\n\n- generic [active] [ref=f1e1]:\n  - link \"Orders\" [ref=f1e2] [cursor=pointer]:\n    - /url: /orders\n  - row [ref=f1e3]:\n    - cell \"Gloss Enamel Mug\" [ref=f1e4]\n    - cell \"2 × $18.00\" [ref=f1e5]\n    - cell \"$36.00\" [ref=f1e6]\n  - paragraph [ref=f1e7]: Practice shop";
+  const convo = [{ role: "user", content: "two mugs" }, { role: "assistant", tool_calls: [{ id: "a", function: { name: "browser" } }] }, { role: "tool", tool_call_id: "a", content: page }];
+  assert.equal(pricesShown(convo), '"Orders" / "Gloss Enamel Mug" / "2 × $18.00" / "$36.00"'.replace('"Orders"', 'link "Orders" :')); assert.equal(pricesShown([]), "");
+  let got = ""; const send = async (a) => { got = a.messages[1].content; return { message: { content: '{"kind":"buy","decision":"ask"}' } }; };
+  await gloopyCheck({ send, step: "Click the button “Place order”", about: { title: "Checkout", url: "https://shop.example/checkout", sends: true, element: { tag: "button", name: "Place order", form: true } }, convo, readIn: convo });
+  assert.match(got, /WHAT THE PAGE SHOWS WITH PRICES[\s\S]*2 × \$18\.00/);
 });
