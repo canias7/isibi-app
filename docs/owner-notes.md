@@ -9,6 +9,34 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: every Mate tool tried with the real AI, on film (not live yet)
+
+Tried with the real AI on practice shops and practice websites; nothing real was bought, booked or posted. Found and fixed:
+
+**Signing in, keys and your details**
+- With one login saved for a site, you could not type a different one: the same card came back. Now the empty form opens when you ask for that.
+- Pressing Sign in with the email left empty now sends nothing and puts the cursor there.
+- Your email, phone and address stay out of requests a Mate sends with commands, unless you asked for that. It reads the command itself, so details fetched or scrambled while it runs are not caught.
+
+**Buying**
+- A discount code no longer asks as if it were the payment, and a card for removing something says which thing.
+- An order's card never says "nothing is paid" above its Pay button.
+- Results side by side show the prices you gave, and say they are yours.
+
+**Pages**
+- A table in a ready-made document showed as raw | bars |. It is a table now. A page made before shows it from its next version.
+- A page another chat had changed asked twice. Now it asks once.
+- A comment that can't be answered is said before the card, and a deleted page closes its window.
+
+**Everyday**
+- A cookie notice is refused or closed, not shown as a sign-up.
+- A scanned PDF is read page by page.
+- Steps you stopped are not counted as failed.
+- A full memory is made shorter without losing what you wanted kept.
+- A schedule a Mate suggests can use your time zone.
+
+**For the cloud:** one new file was missing from the machine's image, and cloud Mates would not have started after the next release. It is in now.
+
 ## 2026-12-28: a Mate's everyday tools, each one at its limits (not live yet)
 
 Tried in the real app with a scripted AI, a practice shop and practice pages, with every option each tool takes: questions, checklists, helpers, skills, schedules, pages with their comments and saved data, memory, making and messaging Mates, group chats, work for Coder, results to choose from, and paying with discount codes. Most of it held. Found and fixed:
