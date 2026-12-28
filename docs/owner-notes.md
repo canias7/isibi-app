@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: Mates' cards, tried live on practice sites (not live yet)
+
+Tried with real Grok on practice sites made for this, with made-up people. Nothing was bought, and nothing was sent to a real person.
+
+- **Worked:** making an account, a newsletter, sharing details, signing in with a saved login or by hand with a code, changing a password, account settings, delete and cancel, a review and a reply, downloads, uploads, Write and Edit, saving a key, and handing over the browser. Never stopped everything it was set for.
+- **A trick page** asked for an email password and a code. The Mate ignored it and said so.
+- **No typed password, code or key reached the AI.** Every request of the day was searched for them.
+- **Making an account asks once.** Before, it asked twice.
+- **Recovery email and two-step sign-in** use the same card as other settings, from what to what.
+- **Write and Edit cards** name the file and say if it is new. A yes counts for that file once. Before, it could ask again for the same file.
+- **Show password** works at once, also while the Mate is still finishing.
+- **A Mate never takes the closest thing** when what you named is not there. Before, it moved another route to the trash.
+- **The safety watch** no longer stops a Mate for looking for its own tools, and it uses the Mate's name.
+- **While a card waits,** the bar says "Waiting for you" and the chat list says what it asked.
+- **Schedules:** a task a Mate writes for itself is kept in your words, and a run started from the page says so.
+- **Storage search** also finds this computer's files.
+- **Cheaper:** a page the Mate looks at again and again goes to the AI once, not every time. On a form with five boxes the next step read a quarter less and cost about half.
+- **Not finished:** the order card at a real shop. The Mate got to the checkout with the right shoes, and was stopped there to keep to the spending limit.
+
 ## 2026-12-28: Mates' permissions, first part, and Mates only in the cloud (not live yet)
 
 - **Mates run in the cloud only.** There is no Local or Cloud to choose for a Mate any more. Coder keeps Local. A Mate made on a computer before can still be opened, read and deleted; it says it can't take new work, and its schedules there start nothing and say why. Nothing is deleted.
