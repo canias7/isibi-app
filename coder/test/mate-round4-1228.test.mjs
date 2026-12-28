@@ -156,3 +156,5 @@ test("a cookie notice is never shown as a sign-up", async () => {
   assert.equal(c({ name: "Join free" }).title, "Sign up for this?"); assert.equal(c({ name: "Subscribe" }).title, "Sign up for this?");
   assert.match(CHECK_SYSTEM, /closing a cookie or privacy notice or refusing what it asks/);
 });
+
+test("the owner's details stay out of requests sent with commands, and a refusal is not worked around", async () => { const { GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs"); assert.match(GLOOPY_SYSTEM, /never put the owner's name, email or other details \(a User-Agent's contact, say\)/); assert.match(GLOOPY_SYSTEM, /don't fetch the same page another way with commands/); });
