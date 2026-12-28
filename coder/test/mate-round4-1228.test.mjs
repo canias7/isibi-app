@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
+import { CHECK_SYSTEM } from "../container/gloopy-check.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
 import { makeBrowserHub, hasBrowser } from "../container/gloopy-browser.mjs";
 
@@ -41,4 +42,8 @@ test("in the browser: a box Mate typed in says it was empty; one the page filled
     const now = await hub.act({ action: "look" }), about = await hub.describe(ref(now.text, 'button "Save"'));
     assert.deepEqual(about.fields.map((x) => [x.label, x.value, x.blank === true]), [["City", "Testville", true], ["Phone", "555 0100", false]]);
   } finally { spawnSync("pkill", ["-f", "gloopy-browser.mjs serve " + dir]); site.close(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
+});
+
+test("the check is told that signing out to use another of the owner's logins is part of what they asked", () => {
+  assert.match(CHECK_SYSTEM, /Signing out of a site changes no setting[^\n]*kind "none"\. "allow" when the owner asked for it, or asked for something with another login/);
 });
