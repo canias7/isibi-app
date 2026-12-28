@@ -220,7 +220,7 @@ run("what the team can use: the owner's switches count for everybody, on the ser
   for (const [m, p] of [["POST", "/voice/session"], ["POST", "/voice/tts"], ["POST", "/voice/mate"], ["GET", "/voice/sample"], ["POST", "/plugins"]]) { const r = await mia.call(m, p, m === "GET" ? undefined : { name: "kit" }, o); assert.equal(r.status, 403, p); assert.equal(r.d.error, "Turned off by your team’s admin."); }
   assert.equal((await ana.post("/voice/session", {}, o)).status, 403, "the owner too");
   assert.deepEqual(await list(), [["Airtable", "disabled", true], ["Own", "disabled", true]]);
-  for (const b of [["/connectors/cair1234567/state", { disabled: false }], ["/connectors", { name: "Airtable", url: AIR + "/" }], ["/connectors", { name: "New", url: "https://new.example/mcp" }]]) assert.equal((await mia.post(b[0], b[1], o)).status, 403, b[0]);
+  for (const b of [["/connectors/cair1234567/state", { disabled: false }], ["/connectors/cair1234567/accounts", {}], ["/connectors", { name: "Airtable", url: AIR + "/" }], ["/connectors", { name: "New", url: "https://new.example/mcp" }]]) assert.equal((await mia.post(b[0], b[1], o)).status, 403, b[0]);
   assert.equal((await readPermissions(B, miaAt.place)).t_screen, "deny");
   assert.ok(!(await ownerSkills(B, miaAt.place)).some((s) => s.name === "kit:one")); assert.equal((await ownerPluginParts(B, miaAt.place)).files.length, 0);
   // (Personal is nobody's but theirs.)
@@ -236,6 +236,14 @@ run("what the team shares reaches everybody in it, and only there", async (w) =>
   const first = async (x) => (await mia.get("/connectors", x)).d.catalog[0]; assert.equal((await first(o)).group, "From your team"); assert.equal((await first(o)).name, "Stock"); assert.notEqual((await first({})).name, "Stock");
   await ana.post(url + "/skill", { name: "house-style", on: false }); await ana.post(url + "/connector", { name: "stock", on: false });
   assert.deepEqual(await own(miaAt.place), []); assert.notEqual((await first(o)).name, "Stock");
+});
+run("a connector shared with the team is its name and address: nobody gets, sees or can name an account of the one who shared it", async (w) => {
+  const { ana, mia, t, url } = await three(w), o = { team: t.id }, at = t.place, U = "https://mcp.notion.com/mcp";
+  await w.bucket.put("connectors/" + at + ".json", JSON.stringify([{ id: "cnotion001", name: "Notion", url: U, auth: "oauth", status: "ok", as: "ana@gmail.com", tools: [{ name: "search", readOnly: true }], accounts: [{ id: "asunnyshop1", side: "coder", n: 2, at: 2, as: "ana@sunnyshop.com", auth: "oauth", status: "ok" }] }]));
+  assert.equal((await ana.get("/connectors", o)).d.connectors[0].accounts.length, 2); await ana.post(url + "/connector", { name: "Notion", url: U }); await mia.post(url + "/agree", { ver: (await mia.get("/team")).d.teams[0].askVer });
+  const got = await mia.get("/connectors", o); assert.deepEqual(got.d.connectors, []); assert.equal(got.d.catalog[0].group, "From your team"); assert.ok(!/ana@|asunnyshop1|cnotion001/.test(JSON.stringify(got.d)));
+  for (const [m, p] of [["POST", "/connectors/cnotion001/accounts"], ["POST", "/connectors/cnotion001/accounts/asunnyshop1"], ["POST", "/connectors/cnotion001/accounts/asunnyshop1/use"], ["DELETE", "/connectors/cnotion001/accounts/asunnyshop1"]]) assert.equal((await mia.call(m, p, { on: false }, o)).status, m === "POST" && !p.endsWith("use") ? 400 : 404, m + p);
+  assert.equal((await ana.get("/connectors", o)).d.connectors[0].accounts.length, 2, "nothing of theirs was changed");
 });
 run("a cloud chat's app preview: somebody removed is out of an address and a cookie they still hold", async (w) => {
   const { ana, mia, t, url, miaAt } = await three(w), env = { ...w.env, CODER_ON: "on", CODER_PREVIEW_HOST: "previews.example" }, id = "shop-abc12", at = { "content-type": "application/json" };

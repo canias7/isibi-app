@@ -9,6 +9,30 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-27: a Mate's repeating task that keeps failing pauses by itself (not live yet)
+
+- After 5 failures in a row the task switches itself off, so it doesn't keep using AI for nothing. The Mate says so once, in its chat and with one notification, and says why. On the Schedule page the task shows Off with "Failed" in red, and opening it shows the same line.
+- Finding nothing new is not a failure. These don't count either way: the person stopped it, it was waiting for them, the computer was off or full, our service or the AI was down, or a membership limit was reached. One good run, turning it back on or changing it starts the count again. One-time tasks and alerts work as before.
+- It works for Mates in the cloud and on the person's own computer. Tried with a stand-in AI only.
+
+## 2026-12-27: Mates' Permissions page looks like a connector's page, and Buy or pay starts on Ask (not live yet)
+
+- On a computer there are no boxes: each group has its name, how many rows it has, and one menu on the right (Allow, Ask or Never) that sets the whole group at once. It says Custom when the rows differ. On a phone each group is a card. A small arrow beside a name opens only that row's description. Spending limits and connectors' tools look the same.
+- A row that can't take a choice, because of a team limit or a tool that always asks, stays as it was. Coder's own Permissions page is the same as before.
+- **Buy or pay** starts on Ask for everyone who hasn't chosen; it can be changed to Always allow or Never.
+
+## 2026-12-27: Go Farther's arrow is the app's logo, and new iPhone builds reach TestFlight
+
+- The app's icon is the white arrow from the front page's name, on black: the iPhone and Android apps, their first screen, the desktop app, the browser's tab and the store pictures. Coder keeps its own mark, `</_`, inside the app. The website and the desktop app show the arrow with their next release.
+- The iPhone build of 2026-12-25 was with Apple but never showed in TestFlight: with no tester group, a build reaches only the people added to it. The phone build button now adds the testers of the builds before it, and nobody else.
+
+## 2026-12-27: two accounts of one connector (not live yet)
+
+- Open a connector with Manage and press "+ Add another account" to sign in with a second one, such as a personal and a work Notion (five at most). Yours keeps one row that says "2 accounts".
+- In Manage each account has a tick box: ticked ones are used, the others stay connected but are left alone. With none ticked, the connector isn't used. Tool permissions are the same for all.
+- Cards and steps say which account. With several ticked, a Mate says which one it means each time, and asks before writing when it isn't clear.
+- Works for Mates and Coder, apart from each other; what was connected before is unchanged. In a team, nobody gets another person's account. Not yet tried with real accounts.
+
 ## 2026-12-27: Mates can use a website's own tools (not live yet)
 
 - Some sites now offer tools made for AI assistants, such as "find a table". When a page has them, a Mate can use them instead of clicking around, and the chat says so: Used shop.example's own tool "find times".

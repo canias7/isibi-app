@@ -787,6 +787,10 @@ export async function mcpToolsProblem(bucket, uid, caps, html = "") {
   let declared = 0, checked = 0;
   for (const s of servers) {
     const c = (conns || []).find((x) => x && sameConnector(x.name, s.server) && !x.disabled);
+    // (WHICH ACCOUNT the page uses, 2026-12-27: with several ticked it says one; with one, that is kept with the page, so that another ticked later
+    // never puts its data in front of the people the page is shared with.)
+    if (c && c.accounts ? !c.accounts.some((a) => a.id === s.account) : c && s.account !== undefined && s.account !== (c.aid || c.id)) return { error: "error: say which account of the " + c.name + " connector this page uses in its mcp entry, account: " + (c.accounts || [{ id: c.aid || c.id, name: c.only || c.name }]).map((a) => "\"" + a.id + "\" (" + a.name + ")").join(" or ") + ". If it isn't clear, ask the owner. Nothing was published." };
+    if (c && !c.accounts && c.aid) s.account = c.aid;
     declared += s.tools.length;
     if (!c || !Array.isArray(c.tools) || !c.tools.length) continue;
     checked += s.tools.length;

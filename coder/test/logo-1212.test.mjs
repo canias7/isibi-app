@@ -43,10 +43,15 @@ test("LG3 public/icons/coder-logo.svg holds the same shapes", () => {
   for (const x of SHAPES.slice(1)) assert.ok(svg.includes(x), x);
 });
 
-test("LG4 the icons at their sizes; the offline pages and Docs show the tile", () => {
+test("LG4 the icons at their sizes with the arrow, on the offline pages too; Docs shows Coder's tile", async () => {
   for (const [f, n] of [["public/icons/favicon-32.png", 32], ["public/icons/apple-touch-icon.png", 180], ["public/icons/icon-192.png", 192], ["public/icons/icon-512.png", 512], ["public/icons/icon-maskable-512.png", 512], ["desktop/build/icon.png", 1024], ["mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png", 1024], ["mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", 192], ["mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png", 432]]) assert.deepEqual(pngSize(f), [n, n], f);
-  assert.match(read("mobile/android/app/src/main/res/values/ic_launcher_background.xml"), /#1F1E1C/);
-  for (const f of ["public/docs.html", "desktop/offline.html", "mobile/www/offline.html"]) { const h = read(f); assert.ok(h.includes(SHAPES[0]), f); assert.doesNotMatch(h, />GF</, f); }
+  assert.match(read("mobile/android/app/src/main/res/values/ic_launcher_background.xml"), /#111111/);
+  assert.ok(read("public/docs.html").includes(SHAPES[0]));
+  // (Go Farther's arrow is the apps' own mark since 2026-12-27; Coder's stays Coder's. make-app-icons.mjs)
+  const { FILES, arrow } = await import("../make-app-icons.mjs");
+  for (const f of ["desktop/offline.html", "mobile/www/offline.html"]) { const h = read(f); assert.ok(h.includes(arrow()), f); assert.ok(!h.includes(SHAPES[1]), f); }
+  assert.ok(read("public/index.html").includes('<symbol id="lpAr" viewBox="0 0 24 24"><path d="M2 22 22 2M9 2h13v13"') && arrow().includes('d="M2 22 22 2M9 2h13v13"'), "the front page's arrow");
+  for (const x of FILES) { const b = readFileSync(new URL("../" + x.f, import.meta.url)); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [x.w, x.h || x.w], x.f); if (!x.clear) assert.equal(b[25], 2, x.f + ": no see-through parts"); }
 });
 
 test("LG5 Dark theme: the tile keeps its colour, with a faint light edge", () => {

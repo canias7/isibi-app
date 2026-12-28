@@ -129,6 +129,9 @@ test("CS6 the server: a side never sees, changes, checks, disconnects or calls t
     const res = await M.resourceCall(s.env, b, "u1", meta, { op: "list" }, { fetchFn: w.fetchFn }); assert.ok(!JSON.stringify(res).toLowerCase().includes(mine === "work" ? "home" : "work"));
   }
   await s.go("gloopy"); assert.deepEqual((await s.go("projects/gloopy-main/permissions")).d.plugins.map((p) => p.name), ["Home"]); assert.equal((await s.go("projects/gloopy-main/permissions", "POST", { plugin: "cc1work", tool: "find", mode: "deny" })).status >= 400, true); assert.equal((raw(b, BASE)[0].perms || {}).find, undefined);
+  // Several of a connector's tools at once (the Permissions page's group): all of them, or none when one isn't there.
+  const many = (tools, mode) => s.go("projects/gloopy-main/permissions", "POST", { plugin: "cm1home", tools, mode }), modes = (r) => r.d.plugins[0].tools.map((t) => t.mode), names = (await s.go("projects/gloopy-main/permissions")).d.plugins[0].tools.map((t) => t.name);
+  assert.ok(names.length > 1); assert.deepEqual(modes(await many(names, "deny")), names.map(() => "deny")); for (const bad of [[...names, "nope"], []]) assert.equal((await many(bad, "ask")).status, 400); assert.deepEqual(modes(await s.go("projects/gloopy-main/permissions")), names.map(() => "deny")); assert.deepEqual(modes(await many([names[1]], "ask")), names.map((n, i) => (i === 1 ? "ask" : "deny")));
 });
 
 test("CS7 a Mate's turn and its answer to a card use the Mates' own settings; one switched off meanwhile is not called", async () => {
@@ -173,7 +176,7 @@ test("CS9 the Mates' page says what went wrong in a sentence, and nothing half-a
   for (const bad of ["", "notes", "http://mcp.example.com/mcp", "ftp://x.example.com", "https://a:b@mcp.example.com/mcp"]) assert.deepEqual(await say(bad), [400, "That isn’t a web address that can be used. It starts with https://."], bad.slice(0, 40));
   assert.deepEqual(await say("https://x.example.com/" + "x".repeat(5000)), [400, "That address is too long."]);
   for (const inside of ["https://localhost/mcp", "https://10.0.0.5/mcp", "https://printer.local/mcp"]) assert.deepEqual(await say(inside), [400, "That address is on a private network. Use the tool’s public address, which starts with https://."], inside);
-  assert.deepEqual(await say("https://notes.example.com/mcp"), [400, "That one is already in your connectors."]); assert.deepEqual(await names(b, "mates"), ["Notes"]);
+  assert.deepEqual(await say("https://notes.example.com/mcp"), [400, "That one is already in your connectors. For another account of it, open it and press “Add another account”."]); assert.deepEqual(await names(b, "mates"), ["Notes"]);
   b.m.set(OWN, JSON.stringify(Array.from({ length: 19 }, (_, i) => rec("m" + i, "N" + i)))); assert.deepEqual(await say(URL1), [400, "You have 20 connectors, the most there can be. Disconnect one first."]);
 });
 

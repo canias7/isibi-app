@@ -307,3 +307,54 @@ export function notesWith(notes, facts) {
   const after = was.indexOf("\n## ", at + 5), end = after < 0 ? was.length : after;
   return { text: was.slice(0, end).trimEnd() + "\n" + lines + (after < 0 ? "\n" : "\n" + was.slice(end)), added: add.length };
 }
+
+// ── A REPEATING TASK THAT KEEPS FAILING (2026-12-27) ── after FAILS_MAX failed runs in a row it is switched off, and the person is told why once.
+export const FAILS_MAX = 5;
+/** A site's name out of what was given (an address, or its host): "" when it is none. */
+export function siteName(s) {
+  const t = oneLine(s, 300).toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/[/?#].*$/, "").replace(/^www\./, "");
+  return t.length <= 100 && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d{1,5})?$/.test(t) && !looksSecret(t) ? t : "";
+}
+/**
+ * WHAT A RUN'S END SAYS OF ITS TASK. `r`: how the job ended ({ status, why?, paused?, notDone? }); `waits`: it stopped on a card or a question.
+ * → { ok: true }; { ok: false, kind, site?, detail? }; or null, which counts neither way: the person stopped it, it waits for them, the AI or
+ * our own service didn't answer, or a limit was reached. `notDone`: what the Mate itself said with could_not_do (mate-social.mjs).
+ */
+export function runVerdict(r, { waits = false } = {}) {
+  const st = r && r.status, why = String((r && r.why) || "");
+  if (waits || !st) return null;
+  if (st === "done") {
+    if (typeof r.paused === "string" && r.paused) return { ok: false, kind: "monitor", detail: oneLine(r.paused, 60) };
+    const n = r.notDone && typeof r.notDone === "object" ? r.notDone : null;
+    return n && ["blocked", "signed_out"].includes(n.why) ? { ok: false, kind: n.why, site: siteName(n.site) } : { ok: true };
+  }
+  if (st === "time" || st === "rounds" || st === "error") return { ok: false, kind: st };
+  if (st !== "send") return null;
+  if (why === "output token maximum") return { ok: false, kind: "long" };
+  const code = Number((/^AI call failed: (4\d\d)\b/.exec(why) || [])[1]);
+  return code && ![401, 402, 403, 404, 408, 409, 425, 429].includes(code) ? { ok: false, kind: "error" } : null;
+}
+/** A card nobody answered in time: one to sign in says the site signed the Mate out, one to get past a robot check that it is blocked. Any other says nothing. */
+export function cardVerdict(card) {
+  const p = card && typeof card === "object" ? card : {}, site = siteName(p.site);
+  if (p.kind === "signin" || (p.kind === "handoff" && p.signsIn === true)) return { ok: false, kind: "signed_out", site };
+  return p.kind === "handoff" && /captcha|\brobots?\b|\bhuman\b/i.test(String(p.task || "")) ? { ok: false, kind: "blocked", site } : null;
+}
+/** The line the person gets, in the Mate's chat, as a notification and on the task: why it is off and what to do. `known`: false when the Mate never was signed in there. */
+export function pausedLine(name, v, { known = true } = {}) {
+  const site = v.site || "", detail = v.detail && !looksSecret(v.detail) ? oneLine(v.detail, 60).replace(/[.\s]+$/, "") : "", again = " Check the task and turn it back on.", less = " Make the task smaller and turn it back on.";
+  const said = {
+    signed_out: (site || "The website") + (known ? " signed me out." : " asks me to sign in.") + " Sign in there and turn it back on.",
+    blocked: (site || "The website") + " blocked me. Choose another website, or turn it back on later.",
+    time: "It ran out of time." + less, rounds: "It took too many steps." + less, long: "Its answer was too long." + less,
+    monitor: "Its safety monitor stopped it" + (detail ? ": " + detail : "") + "." + again,
+  }[v.kind] || "Something went wrong each time." + again;
+  return "I paused “" + oneLine(name, 60) + "” after it failed " + FAILS_MAX + " times in a row. " + said;
+}
+/** How a task's count stands after one more run: `t` { fails }, `v` a verdict, `test`: the person's Run now, which can only clear it. → { fails, pause } or null: nothing changes. */
+export function countFail(t, v, { test = false } = {}) {
+  const had = Math.max(0, Math.floor(Number(t && t.fails)) || 0);
+  if (!v || (test && !v.ok)) return null;
+  if (v.ok) return had ? { fails: 0, pause: false } : null;
+  return { fails: had + 1, pause: had + 1 >= FAILS_MAX };
+}

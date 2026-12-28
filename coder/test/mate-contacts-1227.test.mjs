@@ -110,7 +110,7 @@ test("CO8 on the phone's page: what the app can do is told; Android's question t
 });
 
 for (const [name, o] of [["site", { width: 1280, height: 900 }], ["phone", PHONE]]) walk("CO9 " + name + ": the rows on the Permissions page, each with its three choices, deleting on Ask; a choice is kept", o, async (x) => {
-  await x.side("=permissions"); const card = x.p.locator('.gfp-card[data-card="phone"]'); await card.waitFor(); const more = card.locator(".gfp-more"); if (await more.isVisible()) await more.click();
+  await x.side("=permissions"); const card = x.p.locator('.gfp-card[data-card="phone"]'); await card.waitFor();
   const got = await card.evaluate((c) => ["t_phcontact", "t_phcontactadd", "t_phcontactdel"].map((k) => { const i = [...c.querySelectorAll('[name="' + k + '"]')]; return [i.length, (i.find((y) => y.checked) || {}).value]; })); assert.deepEqual(got, [[3, "allow"], [3, "allow"], [3, "ask"]]);
   assert.equal(await x.p.locator('.gfp-card[data-card="other"]').count(), 0); assert.ok(await card.evaluate((c) => c.scrollWidth <= c.clientWidth), "it fits");
   if (process.env.SHOTS) { await x.p.evaluate(() => document.fonts.ready); await card.screenshot({ path: process.env.SHOTS + "/" + name + "-card.png" }); await x.p.evaluate(() => document.querySelector('[name="t_phcontactdel"]').closest("li").scrollIntoView({ block: "center" })); await x.p.waitForTimeout(400); await x.p.screenshot({ path: process.env.SHOTS + "/" + name + ".png" }); }

@@ -888,7 +888,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** What a Mate here is told of the other Mates, its group and routines (mate-social.mjs checks each part again). */
-const selfMore = (s) => ({ ...(Array.isArray(s.mates) ? { mates: s.mates.slice(0, 60) } : {}), ...(s.group && typeof s.group === "object" ? { group: { name: String(s.group.name || "").slice(0, 60) } } : {}), ...(Number.isFinite(s.left) ? { left: s.left } : {}), ...(s.routine && typeof s.routine === "object" ? { routine: s.routine } : {}) });
+const selfMore = (s) => ({ ...(Array.isArray(s.mates) ? { mates: s.mates.slice(0, 60) } : {}), ...(s.group && typeof s.group === "object" ? { group: { name: String(s.group.name || "").slice(0, 60) } } : {}), ...(Number.isFinite(s.left) ? { left: s.left } : {}), ...(s.routine && typeof s.routine === "object" ? { routine: s.routine } : {}), ...(s.run === true ? { run: true } : {}) });
 /**
  * A TURN OF GLOOPY'S ON THIS COMPUTER (2026-12-24): what is changed in what the page sent. Its plugins, hooks, instructions,
  * personal settings and allow rules are Coder's, so they stay out; a Never of the person's own stays. Its folder's settings are

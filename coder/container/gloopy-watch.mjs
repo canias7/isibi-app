@@ -218,6 +218,16 @@ export function thingsOf(answer) {
   const l = itemsOf(s, true).map((x) => ({ ...x, state: mark(x.full || x.text), text: x.text }));
   return l.length ? l.map(({ full: _, ...x }) => x) : s.trim() ? [{ id: "all", state: mark(s.trim()), made: 0, text: one(s, 6000) }] : [];
 }
+/**
+ * WHAT A LOOK IN A CONNECTOR SAW, IN EACH OF ITS ACCOUNTS (2026-12-27). `parts`: [{ id, name, text }], `id` "" for its first account, whose
+ * things keep their ids as they always were. `w`: { seen, ids, looked } of the look before. One it did not look in then (ticked since) has all
+ * its things counted as seen; what was in one that is not looked in now is not gone. → { items, seen, ids, looked }.
+ */
+export function inAccounts(w, parts, read) {
+  const looked = parts.map((p) => p.id), before = Array.isArray(w.looked) ? w.looked : [""], items = [], seen = w.seen ? { ...w.seen } : null, whose = (id) => { const at = String(id).indexOf("@@"); return at > 0 && /^a[a-z0-9]{6,20}$/.test(id.slice(0, at)) ? id.slice(0, at) : ""; };
+  for (const p of parts) for (const x of read(p.text)) { const y = { ...x, id: (p.id ? p.id + "@@" : "") + x.id, text: (p.name ? "(in " + p.name + ") " : "") + x.text }; items.push(y); if (seen && !before.includes(p.id)) seen[y.id] = y.state; }
+  return { items, seen, ids: (w.ids || []).filter((id) => looked.includes(whose(id))), looked };
+}
 /** Those of them that are new or not as they were at the last reading (`seen`: { id: state }); a list cut at its end can bring up old ones from below. */
 export function changedThings(items, seen) {
   const last = items.findLastIndex((x) => Object.hasOwn(seen, x.id));
@@ -254,7 +264,9 @@ const FIND = {
 /** The connected apps that could answer for a kind: [{ connector, tool, args }] or []. `connectors`: the account's own. */
 export function findTool(w, connectors) {
   const f = FIND[w.kind], usable = (c) => !c.disabled && Array.isArray(c.tools);
-  if (w.connector || w.tool) {
+  // (`connector` with no tool, for a kind that finds its own: only that one is looked at.)
+  if (w.connector && !w.tool && f) connectors = connectors.filter((x) => x.id === w.connector || String(x.name).toLowerCase() === String(w.connector).toLowerCase());
+  else if (w.connector || w.tool) {
     const c = connectors.find((x) => usable(x) && (x.id === w.connector || String(x.name).toLowerCase() === String(w.connector || "").toLowerCase())) || (!w.connector ? connectors.find((x) => usable(x) && x.tools.some((t) => t.name === w.tool)) : null);
     const t = c && c.tools.find((x) => x.name === w.tool || "mcp__" + String(c.name).replace(/[^a-z0-9_-]/gi, "_") + "__" + x.name === w.tool);
     return c ? { c, t: t || null, args: w.args || {} } : null;

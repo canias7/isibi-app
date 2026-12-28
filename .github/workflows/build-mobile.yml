@@ -49,9 +49,13 @@ on:
         description: "Only ask Apple how the latest iPhone builds are doing (nothing is built)"
         type: boolean
         default: false
+      share:
+        description: "With the box above: also give the newest iPhone build to the people who test the ones before it"
+        type: boolean
+        default: false
 
 concurrency:
-  group: build-mobile
+  group: build-mobile${{ inputs.status && '-status' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -247,6 +251,9 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$KID.p8" \
             -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS" | tail -n 40
+      - name: Give it to the people who test the builds before it
+        # Apple looks a new build over first, often for some minutes: this waits up to half an hour.
+        run: SHARE=1 BUILD="${{ github.run_number }}" KEY_PATH="$RUNNER_TEMP/keys/AuthKey_$KID.p8" node scripts/apple-check.mjs
       - name: Remove the key
         if: always()
         working-directory: ${{ runner.temp }}
@@ -283,6 +290,9 @@ jobs:
           chmod 600 "$RUNNER_TEMP/keys/AuthKey_$KID.p8"
       - name: Ask Apple about the latest builds
         run: STATUS=1 KEY_PATH="$RUNNER_TEMP/keys/AuthKey_$KID.p8" node scripts/apple-check.mjs
+      - name: Give the newest build to the same testers
+        if: ${{ inputs.share }}
+        run: SHARE=1 KEY_PATH="$RUNNER_TEMP/keys/AuthKey_$KID.p8" node scripts/apple-check.mjs
       - name: Remove the key
         if: always()
         working-directory: ${{ runner.temp }}

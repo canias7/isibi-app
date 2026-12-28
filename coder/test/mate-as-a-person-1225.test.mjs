@@ -40,7 +40,7 @@ walk("MP1: the same card open in two windows is one answer, and the other window
 });
 
 walk("MP2: with the keyboard alone: a Mate made, a message, Stop, an OK given, its page of permissions and back", DESK, async (x) => {
-  const { p, r } = x, to = async (sel) => { for (let i = 0; i < 80; i++) { if (await p.evaluate((s) => !!document.activeElement?.matches(s), sel)) return; await p.keyboard.press("Tab"); } assert.fail("not reached by Tab: " + sel); };
+  const { p, r } = x, to = async (sel) => { for (let i = 0; i < 200; i++) { if (await p.evaluate((s) => !!document.activeElement?.matches(s), sel)) return; await p.keyboard.press("Tab"); } assert.fail("not reached by Tab: " + sel); };
   await to("#glsNew"); await p.keyboard.press("Enter"); await to('[data-new="mate"]'); await p.keyboard.press("Enter"); await to("#glsName"); await p.keyboard.type("Kay"); await to("#glsJob"); await p.keyboard.type("Keys"); await to('.gls-dlg [type="submit"]'); await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Kay");
   r.hold = (q) => (q.tools || []).length > 0; x.steps([say("never")]); await to("#cdIn"); await p.keyboard.type("long job"); await p.keyboard.press("Enter"); await r.gate(); await to("#cdStop"); await p.keyboard.press("Enter"); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp #cdStop:not([hidden])")); r.open(); await r.settle();
