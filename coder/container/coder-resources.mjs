@@ -870,6 +870,11 @@ async function artifactCall(c, h, args0, done) {
   // (A Mate's private page asks nothing; what others can see asks as Coder's does.)
   const ownAsk = h.mate ? pub === true || (wasPublic && !publicAsked) : declares || editsNeedOk || pub === true || (wasPublic && !publicAsked) || (!again && firstEach);
   const named = (key ? "Publish a new version of the page “" : "Publish the page “") + title + "”" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : "");
+  // (A MATE'S PAGE WITH A NEWER VERSION THAN IT HAS READ: told before the owner is asked, or their yes is followed by a refusal and a second card. 2026-12-28.)
+  if (h.mate && key && args.force !== true && h.seen && got && got.ok && (h.seen.get(key) ? Number(got.version) > h.seen.get(key) : got.elsewhere === true)) {
+    const live = await ask(deps, { action: "artifact", op: "read", ...ref });
+    if (live && live.ok && typeof live.html === "string") { h.seen.set(key, Number(live.version) || Number(got.version)); return done(1, "error: the page “" + String(live.title || title).slice(0, 80) + "” has a newer version (" + (Number(live.version) || Number(got.version)) + ") that you have not read in this chat. Nothing was published, and the owner was not asked. Its live version follows (this counts as reading it): put your changes into it and publish again.\n" + live.html); }
+  }
   const leaving = h.mate ? await h.mate.leaving([{ name: h.plain(path).split(/[\\/]/).pop(), data: Buffer.from(page.html, "utf8"), set: (b) => { page.html = b.toString("utf8"); } }, ...(sent ? sentFiles(sent.files) : [])], named) : null;
   if (leaving && leaving.end) return leaving;
   if (leaving && leaving.no) return done(1, leaving.no);
@@ -901,4 +906,18 @@ async function artifactCall(c, h, args0, done) {
   // (Its PostToolUse hooks get this object, as Claude Code's tool_response, not the text: h.facts. 2026-11-24.)
   if (typeof h.facts === "function") h.facts(facts);
   return done(0, answerText(r) + savedNote + "\n" + JSON.stringify(facts), { label: (r.version > 1 ? "Updated “" : "Published “") + title.slice(0, 60) + "”" });
+}
+
+/** THE PAGES A CHAT HAS READ OR PUBLISHED, by its messages: a Map of a page's id and its link to the newest version it knows (2026-12-28). */
+export function pagesRead(convo) {
+  const calls = new Map(), out = new Map(), put = (u, v) => { const k = artifactLinkOf(u) || artifactIdOf(u); if (k && v > 0) out.set(k, Math.max(v, out.get(k) || 0)); };
+  for (const m of Array.isArray(convo) ? convo : []) {
+    if (m && m.role === "assistant") for (const t of Array.isArray(m.tool_calls) ? m.tool_calls : []) if (t && t.function && t.function.name === "page") try { calls.set(t.id, JSON.parse(t.function.arguments || "{}")); } catch { /* not readable */ }
+    if (!m || m.role !== "tool" || !calls.has(m.tool_call_id) || typeof m.content !== "string") continue;
+    const a = calls.get(m.tool_call_id) || {}, t = m.content, r = /^(?:Showed the owner the )?(?:page|artifact) “[^”\n]*” \((?:url )?([^,\s)]+), version (\d+)(?: of (\d+))?/i.exec(t), old = /^error: the (?:page|artifact) “[^”\n]*” has a newer version \((\d+)\)/.exec(t);
+    if (r && (!r[3] || r[3] === r[2])) { put(r[1], Number(r[2])); if (a.url) put(a.url, Number(r[2])); }
+    else if (old && a.url) put(a.url, Number(old[1]));
+    else if (["", "publish"].includes(String(a.action || "")) && !t.startsWith("error")) { let f = null; try { f = JSON.parse(t.slice(t.lastIndexOf("\n{") + 1)); } catch { /* no facts */ } if (f && Number(f.version) > 0) for (const u of [f.id, f.url, f.pageLink, a.url]) if (u) put(u, Number(f.version)); }
+  }
+  return out;
 }

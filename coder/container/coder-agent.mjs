@@ -156,7 +156,7 @@ import { REPL_TOOL, REPL_TOOL_NAME, CODE_MODE_SYSTEM, REPL_ID_PREFIX, startRepl,
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
 import { headersHelperFor, withHeadersHelper } from "./coder-mcphelper.mjs";
-import { RESOURCE_TOOL_NAMES, mcpInlineMax, savedNote, hasLongLine, fileNameFor, STOP_POLL_MS, INTERRUPTED, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
+import { pagesRead, RESOURCE_TOOL_NAMES, mcpInlineMax, savedNote, hasLongLine, fileNameFor, STOP_POLL_MS, INTERRUPTED, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
 import { CC_TOOL as RESOURCE_CC_TOOL } from "./coder-hooks.mjs";
 Object.assign(RESOURCE_CC_TOOL, RESOURCE_CC_NAMES);
 // (Claude Code's ArtifactComments, group B 2026-11-30: coder-artifact-comments.mjs.)
@@ -5289,7 +5289,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // servers are whatever the computer has, so "its program wasn't found" there means "not installed", not "broken". A
     // server that IS there and fails to start still warns. Live test 1204, item 2.)
     // (A plugin's server is one the person installed a plugin for, so its missing program does warn, as in the reference. 2026-12-09.)
-    for (const n of Array.isArray(j && j.notices) ? j.notices : []) { if (onLocal && n && n.code === "ENOENT" && !n.plugin) continue; const t = noticeText(n); if (t) emit({ type: "note", text: scrub(t).slice(0, 600), warn: true }); }
+    for (const n of Array.isArray(j && j.notices) ? j.notices : []) { if ((onLocal || offered) && n && n.code === "ENOENT" && !n.plugin) continue; const t = noticeText(n); if (t) emit({ type: "note", text: scrub(t).slice(0, 600), warn: true }); }
     const note = j && typeof j.note === "string" && j.note.startsWith("<new-diagnostics>") ? scrub(j.note.slice(0, 5000)) : "";
     const files = note && j.shown && Array.isArray(j.shown.files) ? j.shown.files.filter((f) => f && typeof f.path === "string" && Array.isArray(f.problems)).slice(0, 30) : [];
     if (files.length) emit({ type: "diagnostics", files: files.map((f) => ({ path: scrub(String(f.path)).slice(0, 500), problems: f.problems.filter((p) => p && typeof p === "object").slice(0, 30).map((p) => ({ severity: ["error", "warning", "info", "hint"].includes(p.severity) ? p.severity : "other", line: Number(p.line) || 0, column: Number(p.column) || 0, message: scrub(String(p.message || "")).slice(0, 2000), code: scrub(String(p.code || "")).slice(0, 100), source: scrub(String(p.source || "")).slice(0, 100) })) })) });
@@ -6915,7 +6915,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (The reads of someone else's page the owner said yes to in this job: coder-resources.mjs pageReadAsks, 2026-12-02.)
   const pageReadsOk = new Set();
   // (The version of each artifact this job published or read: a publish built on an older one is refused unless forced.)
-  const artifactsSeen = new Map();
+  // (A Mate's: those it read earlier in this chat too. A card ends its job, and after the yes the page it had read counted as never read. 2026-12-28.)
+  const artifactsSeen = offered ? pagesRead(convo) : new Map();
   let pushRequest = false, prRequest = null, undoRequest = false, lastSaid = "", reviewPost = null, prExtra = [], autofixRequest = null;
   // GLOOPY'S CARDS (2026-11-09): a browser step waiting for the owner's OK, the owner's sign-in through the private form,
   // or a step the owner does themselves in Gloopy's browser.

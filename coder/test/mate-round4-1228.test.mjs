@@ -160,3 +160,15 @@ test("a cookie notice is never shown as a sign-up", async () => {
 test("the owner's details stay out of requests sent with commands, and a refusal is not worked around", async () => { const { GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs"); assert.match(GLOOPY_SYSTEM, /never put the owner's name, email or other details \(a User-Agent's contact, say\)/); assert.match(GLOOPY_SYSTEM, /don't fetch the same page another way with commands/); });
 
 test("steps the person stopped are not counted as failed above their list", async () => { const { readFileSync } = await import("node:fs"); assert.match(readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), /failed: stateOf\(e, i\) === 'bad' && !\(GLOOPY && \/\\\(stopped by the owner while it ran\\\)\$\/\.test/); });
+
+test("a page another chat changed: told before any card, then one card, and the yes publishes it", async () => {
+  const { turn, mate, call, fakeBucket, ALLOW } = await import("./fixtures/mate-pages.mjs"), b = fakeBucket(), A = mate(b, "u1", "gloopy-chat-aaaaaaaaaaaa", "Ann"), ASK = { ...ALLOW, t_page: "ask" };
+  const B = mate(b, "u1", "gloopy-chat-bbbbbbbbbbbb", "Bo"), id = (await turn(b, "u1", B, [call("page", { file_path: "a.html" }, "x0")], { files: { "a.html": "<title>Bake sale</title><h1>One</h1>" } })).pages[0].id;
+  const files = { "a.html": "<title>Bake sale</title><h1>Two</h1>" }, pub = { action: "publish", url: id, file_path: "a.html" };
+  const one = await turn(b, "u1", A, [call("page", pub, "x1"), call("page", pub, "x2")], { files, permissions: ASK });
+  assert.match(one.told("x1"), /that you have not read in this chat\. Nothing was published, and the owner was not asked/); assert.match(one.told("x1"), /<h1>One<\/h1>/);
+  assert.equal(one.events.filter((e) => e.type === "approval").length, 1);
+  const convo = one.out.messages, grant = one.out.approvalRequest || one.out.approval; assert.ok(grant && grant.tool, Object.keys(one.out).join());
+  const two = await turn(b, "u1", A, [call("page", pub, "x3")], { files, permissions: ASK, messages: convo, text: "Allowed: Publish the page", granted: [grant.tool.grant] });
+  assert.equal(two.card, undefined, "no second card"); assert.equal(two.pages.length, 1, two.told("x3")); assert.equal(two.pages[0].version, 2);
+});

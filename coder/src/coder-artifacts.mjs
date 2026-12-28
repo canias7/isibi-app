@@ -455,7 +455,8 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (watched && (await noteWatch(bucket, me.uid, me.chat, uid, id, found.title, now)).full) watched = await watchPage(bucket, uid, id, me.uid, me.chat, false);
     // (hasPreflight, pages B 2026-12-07: the chat runs a kept preflight.js against the open copy on an update.)
     if (op !== "delete") { facts.capabilities = found.capabilities || {}; if (found.capabilities && found.capabilities.db) facts.dbRules = rulesText(rulesOfPage(found)); }
-    if (op === "get") return { ...facts, watched, ...((await readFile(bucket, uid, found, "preflight.js").catch(() => ({ error: 1 }))).error ? {} : { hasPreflight: true }) };
+    // (elsewhere: its newest version came from another chat, 2026-12-28: a publish by one that has not read it would be refused.)
+    if (op === "get") return { ...facts, watched, ...(found.chat && chat && found.chat !== chat ? { elsewhere: true } : {}), ...((await readFile(bucket, uid, found, "preflight.js").catch(() => ({ error: 1 }))).error ? {} : { hasPreflight: true }) };
     if (op === "read") {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));
       const html = o ? await o.text() : "";
