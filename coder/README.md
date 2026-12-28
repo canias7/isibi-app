@@ -1275,7 +1275,7 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
-page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
+page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too, but for what is in "What always asks" below. A row is one line of `TOOL_PERMISSIONS`; every
 tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate, and shown so on
 Mate's Plugins page. What changes while a job runs counts at its next call, for Mate and Coder (`stoppedNow` in `src/coder-mcp.mjs`, 2026-12-26): all connectors
 off, one off (by the person, the team, or in the chat), a tool off or on Never is refused; one set to Ask is asked about first; a card answered late is looked at the same way (`cx-use-1226`). Two kinds start on Ask (`start`): `security` and `close` (and two rows, `ASK_FIRST`: `t_outside` and `t_codes`); the check names them, so a step it can't place still asks
@@ -1287,6 +1287,45 @@ pushed to a turn at work (`POST /permissions` of the machine service and of the 
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
 Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) are made, listed and stopped by asking it in its chat (off the Schedule page since 2026-12-27; saved ones go on).
+
+**What always asks** (2026-12-27; `container/mate-sure.mjs`, tests `mate-sure-1227`). Some steps ask on a card of their own even where the row says Always
+allow. The card is `sure: { kind, title, lines, yes, no }` on the step's `approval` (cloud) or `permission` (this computer) event, drawn by `mateSureCard`
+(`public/gloopy-here.js`) with its two buttons. A yes is for that one call: the server takes "always" as "once" (`answerCard`), and it is never answered by voice. Never
+stays Never, a helper is refused, and a scheduled run waits on the card.
+- **Deleting for good.** In the browser, on the screen, in a connected service and in a request with a saved key the check says it (`forever`: yes, maybe or no; `gone`:
+  what and how many) and `decide` asks before any row, rule or site. `foreverLook` is the look at the words without AI: it decides whether a check is worth making while every
+  row is on Always allow, counts where the check says nothing, and never lets "Delete forever" on the button itself be talked away. What goes to a trash follows
+  the row. Commands are read by `commandForever`: outside services in the cloud; on the person's computer their files too, but not what this job made, temporary
+  files, or a move to the trash. The phone's events, reminders and contacts, and Mate's own schedules, web addresses and watches: `toolForever`.
+
+- **A program from a place that isn't known.** `container/install-source.mjs` reads a command (bash and PowerShell, no AI) for one that installs or runs something
+  from an address, somebody's repository, an added package source or hidden text, also downloaded in one step and run in another. Known: the registries, the
+  system's packages, the toolchain installers in the checker's ALLOW list, what the project's manifests list, and what the person named in their own words. A package a page, file or email said to
+  install, and the person did not, asks too (`toldToInstall`). A run nobody started just now, or a helper, installs nothing and says so. **Coder in Auto:** when the safety
+  checker stops a command for "[Code from External]" or "[Untrusted Code Integration]" (`installBlock`: as shipped, not the person's own rule of that name), the same card is shown in place of the block;
+  every other block stays, Plan and Manual are unchanged, and with nobody to answer it is not installed and a note says so. Tests: `install-source-1227`.
+
+- **Sending money** (row `transfer`, "Send money", under Buy or pay; starts on Ask, and is Never where Buy or pay is on Never until it is chosen itself). To a person or between
+  accounts: Zelle, Venmo, a bank transfer, a wire, crypto, a payout, a wallet's top-up or withdrawal; a shop or a bill stays Buy or pay. The check gives who, how much and from where
+  (`money`), and `container/gloopy-money.mjs` lets it go on Always allow only when the person's own words hold both who and how much (`gaveBoth`). Each one is written down as a purchase of
+  kind `send` before it goes (`moneyStep`), so the spending limits count it, and the same sent again asks. Tests: `mate-money-1227`.
+
+- **A password or a key in a file that leaves** (`container/mate-leaving.mjs`, tests `mate-leaving-1227`). An upload, a file in a connected service's input (its text, base64, or on the
+  person's computer its path), a published page and the body of a request with a saved key are looked at here, without AI (`lookInFile`): passwords, secret keys, private keys, card numbers,
+  IBANs and codes, in text, Office files, a PDF's text and zips. The card (`sure.kind` "secrets") names the file, the place and the lines, never the value; a third button, `clean`
+  ("Send without it"), sends a copy of a plain text file with those parts taken out. The answer `clean` is taken only where such a copy was made (`approvalRequest.clean`). A file given to the
+  person in their own chat is not looked at. Known examples, blanks and code that only names a password field don't count (`STAND_IN`, `IS_CODE`).
+
+**What something it read ordered** (2026-12-27; `container/mate-origin.mjs`, tests `mate-origin-1227`). The check runs before every connector call that changes something and every write
+request with a saved key, with every row on Always allow too (`kindLook`). Then it only stops: a "block" (a page, an email, a file or a tool's answer ordered the step and the
+person did not) is not done, and a note in the chat says what and why (`stoppedWords`); it adds no question of its own. The rules above and the person's own written
+rules hold. It is given the few parts of what Mate read that have to do with the step (`readBefore`, 2,600 characters at most, marked as data), and more of the person's own messages; a browser step
+that sends, an upload and a site's own tool get them too. A read is not looked at: `changesSomething` goes by the tool's read-only sign, but not when its name or its input (a method,
+an action, SQL, a mutation) plainly changes something. The same call in a turn is looked at once (`toolCheck`); its use is counted as the check's always was.
+
+**What is never in its memory** (2026-12-27; `payNumber`, `keptNotes` in `container/mate-core.mjs`, tests `mate-notes-numbers-1227`): a card number, an IBAN, a security code or a PIN. A write or
+edit of a notes file with one is refused in words; at the job's end a new line that got there another way (a command) is taken out and the chat says so; the Worker and the memory
+forms refuse one, and a memory brought from another assistant leaves it out. Lines from before stay.
 
 **Sign-in codes from email** (row `t_codes`, 2026-12-27; `container/gloopy-codes.mjs`). `sign_in` with `code_ref` looks for the code itself when the row
 says so and a connected email connector has a reading tool on Always allow (`mailTools`; no connector is named). It searches for the site's emails, takes the newest of the last

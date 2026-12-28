@@ -155,6 +155,7 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls .cd-secret-btns > button:hover, .gls-pill:hover { background: var(--gl-on); }
 #gfGloopyApp.gls .cd-secret-btns > :is(.cd-card-yes, .cd-secret-save) { order: -1; }
 #gfGloopyApp.gls .cd-secret-btns > :is(.cd-card-yes, .cd-secret-save), .gls-pill.is-main { background: var(--gl-you); color: var(--gl-yout); border-color: var(--gl-you); }
+#gfGloopyApp.gls .cd-secret-btns > :is(.cd-card-yes, .cd-secret-save):not(:disabled):hover { background: var(--gl-you); color: var(--gl-yout); opacity: .88; }
 .gls-pill.is-bad { background: #b3261e; color: #fff; border-color: #b3261e; }
 .gls-pill.is-main:hover, .gls-pill.is-bad:hover { opacity: .88; background: var(--gl-you); }
 .gls-pill.is-bad:hover { background: #b3261e; }

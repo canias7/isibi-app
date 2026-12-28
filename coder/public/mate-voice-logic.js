@@ -18,7 +18,7 @@
   const BY_HAND = /\b(?:pay(?:s|ing|ment|ments|out)?|paid|buy(?:s|ing)?|purchas\w*|order(?:s|ing)?|check ?out|book(?:s|ing|ings)?|reserv\w*|charg\w*|refund\w*|transfer\w*|donat\w*|invoice\w*|subscri\w*|unsubscri\w*|sign(?:s|ing)? ?(?:up|in)|log(?:s|ging)? ?in|password\w*|passcode\w*|vault|keys?|secrets?|tokens?|delet\w*|remov\w*|eras\w*|wip(?:e|es|ing)|trash\w*|cancel\w*|clear\w*|destroy\w*|drop\w*|empt(?:y|ies|ying)|uninstall\w*|commands?|mouse)\b/i;
   const ORDINARY = ['none', 'send', 'post', 'schedule', 'wake', 'tool'];
   function mayVoice(e) {
-    if (!e || e.order || e.webhook || e.screen || e.edit || e.allowFolder) return false;
+    if (!e || e.sure || e.order || e.webhook || e.screen || e.edit || e.allowFolder) return false;
     if (BY_HAND.test([e.step, e.what, e.detail, e.why, e.path, e.connector && e.connector.tool].map((t) => String(t || '').replace(/_+/g, ' ')).join(' '))) return false;
     // (On this computer: its own cards, by what they are for; and a file of its own to write or change.)
     if (e.type === 'permission') return e.tool === 'gloopy' ? e.kind === 'step' && ORDINARY.includes(e.cat) : ['write', 'edit'].includes(e.tool);
@@ -31,7 +31,7 @@
     if (p && p.here) return open ? { id: open.pid, here: true, voice: mayVoice(open), what: cardWords(open), e: open } : null;
     const w = p && p.status !== 'running' && p.pending; if (!w || !w.id) return null;
     const e = l.filter((x) => x && x.id === w.id && x.type !== 'filled').pop() || w;
-    return { id: w.id, here: false, voice: e.type === 'approval' && mayVoice({ ...e, ...(w.order ? { order: w.order } : {}), ...(w.screen ? { screen: true } : {}), ...(w.edit ? { edit: true } : {}), ...(w.webhook ? { webhook: true } : {}) }), what: cardWords(e), e };
+    return { id: w.id, here: false, voice: e.type === 'approval' && mayVoice({ ...e, ...(w.sure ? { sure: w.sure } : {}), ...(w.order ? { order: w.order } : {}), ...(w.screen ? { screen: true } : {}), ...(w.edit ? { edit: true } : {}), ...(w.webhook ? { webhook: true } : {}) }), what: cardWords(e), e };
   }
   const HANDS = { signin: 'Sign in', code: 'Type the code', card: 'Enter your card', key: 'Use your security key', handoff: 'Do a step yourself', saved: 'Sign in', question: 'Answer a question' };
   function cardWords(e) {

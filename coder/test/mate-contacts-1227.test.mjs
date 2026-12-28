@@ -91,8 +91,8 @@ test("CO7 in a chat: a delete asks first by itself, with the name on its card; a
   const r = await mate(), del = () => tool([T, { op: "delete", ...ANA }]);
   try {
     await r.phoneOn(); let x = await r.do(tool([T, { op: "add", name: "Ana", phones: ["5550100"] }])); assert.equal(x.card, null); assert.deepEqual(r.did, ["contacts.add"]);
-    x = await r.do(del()); assert.match(x.card.step, /delete “Ana” from your contacts/); assert.deepEqual(r.did, ["contacts.add"]); x = await r.press(x.card, "deny", del()); assert.equal(r.did.length, 1);
-    x = await r.do(del()); assert.ok(x.card); x = await r.press(x.card, "once", del(), tool([T, { op: "delete", id: "aaaaaaaaaaaa~9", who: "Bea" }])); assert.deepEqual(r.did, ["contacts.add", "contacts.delete"]); assert.match(x.card.step, /delete “Bea”/, "a Yes is for that person alone");
+    x = await r.do(del()); assert.match(x.card.step, /^Delete “Ana” from your contacts/); assert.deepEqual(r.did, ["contacts.add"]); x = await r.press(x.card, "deny", del()); assert.equal(r.did.length, 1);
+    x = await r.do(del()); assert.ok(x.card); x = await r.press(x.card, "once", del(), tool([T, { op: "delete", id: "aaaaaaaaaaaa~9", who: "Bea" }])); assert.deepEqual(r.did, ["contacts.add", "contacts.delete"]); assert.match(x.card.step, /^Delete “Bea”/, "a Yes is for that person alone");
   } finally { await r.stop(); }
 });
 

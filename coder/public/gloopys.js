@@ -497,7 +497,7 @@
     const STEP = { allow: 0, ask: 1, deny: 2 }; // (in a team a choice can be stricter than its owner's, never looser: 2026-12-25)
     // (Each one's sign, the second word, isn't drawn on this page now: 2026-12-27.)
     const PERM_CARDS = [
-      ['money', 'card', 'Money and bookings', ['buy', 'book', 'delete', 't_finder', 't_options']],
+      ['money', 'card', 'Money and bookings', ['buy', 'transfer', 'book', 'delete', 't_finder', 't_options']],
       ['messages', 'chat', 'Messages and posts', ['send', 't_call', 'post', 't_meet']],
       ['accounts', 'user', 'Your accounts', ['login', 't_codes', 'security', 'close', 'signup', 'account', 'share', 't_vault', 't_keys']],
       ['web', 'globe', 'Web and browser', ['t_browser', 't_search', 't_upload', 't_fetch', 't_download', 't_hand']],

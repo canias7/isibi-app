@@ -2,7 +2,7 @@
 // order (coder-agent.mjs). The order is written down on Coder's server before anything is paid, its total is read from the page itself,
 // and the button that places it is pressed only for an order the server has just marked as being placed (src/gloopy-purchases.mjs). None
 // of it is the AI's to skip: these are the app's own steps.
-import { parseMoney, moneyText, priceRead, ratingRead, reviewsRead, totalTrouble, freeTrouble, cleanOption, optionLine, newOptionId, chosenIn, siteOf, sameShop, photoFor, listOf, OPTIONS_MAX, OPTION_KINDS, OPTION_ID } from "./gloopy-shop.mjs";
+import { parseMoney, moneyText, priceRead, ratingRead, reviewsRead, totalTrouble, freeTrouble, cleanOption, optionLine, newOptionId, chosenIn, siteOf, sameShop, photoFor, priceOnPage, listOf, OPTIONS_MAX, OPTION_KINDS, OPTION_ID } from "./gloopy-shop.mjs";
 
 const fn = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 const str = (description) => ({ type: "string", description });
@@ -73,8 +73,8 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       const t = total ? parseMoney(total, currency) : null;
       if (total && !t) return { no: "error: “" + total + "” is not one total with its currency: give the amount exactly as the page shows it, and currency (USD, EUR…) when the page only shows a number" };
       if (!t && !book) return { no: "error: give total: the total to pay, exactly as the page shows it" };
-      if (t) { const bad = totalTrouble(await pageText(), t); if (bad) return { no: "not done: " + bad + ". Read the checkout again and give the total it shows now (with delivery and taxes)." }; }
-      else { const bad = freeTrouble(await pageText(), currency); if (bad) return { no: "not done: " + bad + ". Use pay again with that total." }; }
+      if (t) { const bad = totalTrouble(await pageText(), t); if (bad) return { no: "not done: " + bad + ". Read the checkout again and give the total it shows now (with delivery and taxes).", work: true }; }
+      else { const bad = freeTrouble(await pageText(), currency); if (bad) return { no: "not done: " + bad + ". Use pay again with that total.", work: true }; }
       // (Its photo from the pages it had open, for an item that came with none: what is known now, never waited for.)
       if (Array.isArray(items) && items.some((x) => !x.picture)) { const l = await pages(); items = items.map((x) => { const photo = x.picture ? "" : photoFor(x, site, l); return photo ? { ...x, photo } : x; }); }
       const body = { op: "start", site, kind: book ? "book" : "buy", total: t, what, items, delivery, cancel: cancellation, ...(book && under ? { under } : {}), chosen: chosenIn(owner()), again: again === true, byOwner, ...(moved ? { moved: true } : {}) };
@@ -85,18 +85,33 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
         r = await said({ ...body, priceOk: true });
       }
       if (r.ok && moved) yeses.delete(r.order.id);
-      return r.ok ? { order: r.order } : { no: "not done: " + String(r.error || "the order could not be written down") + (r.unsure || r.twice || r.limit ? "" : ".") };
+      return r.ok ? { order: r.order } : { no: "not done: " + String(r.error || "the order could not be written down") + (r.unsure || r.twice || r.limit ? "" : "."), ...(r.work ? { work: true } : {}) };
     },
+    /**
+     * MONEY SENT TO SOMEBODY (2026-12-27; gloopy-money.mjs), written down as an order is, so the limits count it and it is never sent twice by
+     * itself → { order, twice? } | { no }. `money`: { to, amount, from } as the check read them; `app`: the service, where there is no site.
+     */
+    async send({ site, app = "", money, step = "" }) {
+      const m = money || {}, where = site || String(app || "app").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "app";
+      const r = await said({ op: "start", site: where, shop: app, kind: "send", total: m.amount ? parseMoney(m.amount) : null, what: "To " + (m.to || "somebody") + (m.amount && !parseMoney(m.amount) ? " (" + m.amount + ")" : ""), delivery: "", cancellation: "", byOwner });
+      if (!r.ok) return { no: "not done: " + String(r.error || "the transfer could not be written down, so nothing was sent") + (r.unsure || r.limit ? "" : ".") };
+      if (step) await said({ op: "asked", id: r.order.id, step });
+      return { order: r.order, ...(r.twice ? { twice: r.twice } : {}) };
+    },
+    /** How money sent another way than on a page went, by the service's own answer. */
+    async sent(id, paid, note = "") { const d = await said({ op: "done", id, paid, note, looked: true }); return d.ok ? d.order : null; },
+    // (`work`: Mate only has to do its steps in another order. The person isn't shown it as something that failed. 2026-12-28.)
     /** Before the last button (or the card that asks about it): the order is written down here and its total is still the page's. */
     async check(site, kind) {
       const r = await said({ op: "open", site });
       if (r.error) return { no: "not done: " + r.error + ", so nothing is bought or booked now. Try again in a minute, or tell the owner." };
       const o = r.order, book = kind === "book";
-      if (!o) return { no: "not done: " + (book ? "write the booking down first: use pay with kind book, what it is (reason), delivery (its date and time) and cancellation (its rule), and the total if it costs something" : "write the order down first: use pay with the total, the items, delivery and the cancellation rule (and the card's fields, when the page has them)") + ". Then do this step again." };
+      if (!o) return { no: "not done: " + (book ? "write the booking down first: use pay with kind book, what it is (reason), delivery (its date and time) and cancellation (its rule), and the total if it costs something" : "write the order down first: use pay with the total, the items, delivery and the cancellation rule (and the card's fields, when the page has them)") + ". Then do this step again.", work: true };
       if (o.status === "placing") return { no: "not done: this order's last button was already pressed " + (o.minutes ? o.minutes + " minutes ago" : "just now") + " (" + o.what + (o.total ? ", " + o.total : "") + "). Never press it twice: look for the confirmation (this page, the shop's order history, or the owner's email), then use pay with result." };
-      if (!book && !o.money) return { no: "not done: this step pays, and the order has no total: use pay again with the total." };
-      if (o.money) { const bad = totalTrouble(await pageText(), o.money); if (bad) return { no: "not done: " + bad + ". Use pay again with the total the page shows now, then do this step again." }; }
-      else { const bad = freeTrouble(await pageText()); if (bad) return { no: "not done: " + bad + ", and the booking was written down as free. Use pay again with that total, then do this step again." }; }
+      if (o.kind === "send") return ["buy", "book"].includes(kind) ? { no: "not done: write the order down first: use pay with the total, the items, delivery and the cancellation rule.", work: true } : { order: o };
+      if (!book && !o.money) return { no: "not done: this step pays, and the order has no total: use pay again with the total.", work: true };
+      if (o.money) { const bad = totalTrouble(await pageText(), o.money); if (bad) return { no: "not done: " + bad + ". Use pay again with the total the page shows now, then do this step again.", work: true }; }
+      else { const bad = freeTrouble(await pageText()); if (bad) return { no: "not done: " + bad + ", and the booking was written down as free. Use pay again with that total, then do this step again.", work: true }; }
       return { order: o };
     },
     asked: (id, step) => said({ op: "asked", id, step }),
@@ -104,6 +119,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
     async wasAsked(site, step) { const r = await said({ op: "open", site }); return !!(r.order && r.order.asked && r.order.asked === String(step).replace(/\s+/g, " ").trim().slice(0, 500)); },
     async place(id, kind) { yeses.delete(id); const r = await said({ op: "place", id, kind }); seen.clear(); if (r.ok) mine.add(id); return r.ok ? {} : { no: "not done: " + r.error + (r.limit ? "" : ".") }; },
     PLACED: "\n\n(This pressed the order's last button. Look whether the page confirms it, then use pay with result now. Never press it again: if it is not clear, look at the shop's order history first.)",
+    SENT: "\n\n(This sent the money. Look whether the page confirms it, then use pay with result now. Never press it again: if it is not clear, look at the account's activity first.)",
     UNSURE: " (This was the order's last button: it isn't known whether it went through. Never press it again: look at the page and the shop's order history first, then use pay with result.)",
     /** After it: paid or not, by the page → { order } | { no }. */
     async done({ site, paid, note, payWith }) {
@@ -132,7 +148,7 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
         if (r.error) return { no: "error: " + r.error };
         // NEVER A PRICE IT DID NOT READ: the number has to be in what a page, a search or a reader gave it in this chat.
         const p = r.option.price;
-        if (p && !priceRead(texts, p)) return { no: "error: item " + (i + 1) + " (" + r.option.name + "): its price " + moneyText(p) + " is in nothing you read in this chat. Open its page (or search for it) and give the price it shows, or leave the price out." };
+        if (p && !priceRead(texts, p) && !priceOnPage({ name: r.option.name, link: r.option.url }, r.option.site, await pages(), p)) return { no: "error: item " + (i + 1) + " (" + r.option.name + "): its price " + moneyText(p) + " is in nothing you read in this chat. Open its page (or search for it) and give the price it shows, or leave the price out." };
         // (Nor a rating or a number of reviews: left out, and said so.)
         const o = r.option; if (o.rating && !ratingRead(texts, o.rating, o.of || 5)) { delete o.rating; delete o.of; delete o.reviews; unread.push(i + 1); } else if (o.reviews && !reviewsRead(texts, o.reviews)) { delete o.reviews; unread.push(i + 1); }
         out.push({ ...o, id: newOptionId() });
@@ -165,6 +181,6 @@ export const accountsLine = (list) => { const l = (Array.isArray(list) ? list : 
 /** WHAT A LAST BUTTON SAYS, by its own words: "buy" or "book" whatever the check made of it, or "". ("Buy now" and "Reserve" on an item's page mostly open the checkout: the check tells those apart.) */
 export const lastButton = (name) => { const t = String(name || "").replace(/\s+/g, " ").trim().toLowerCase(); return t.length > 80 ? "" : /^(?:confirm|complete|finish|submit)(?: (?:my|your|the|this))? (?:booking|reservation|appointment)\b/.test(t) ? "book" : /^(?:(?:place|submit|complete|confirm|send)(?: (?:my|your|the|this))? (?:order|purchase|payment)|(?:confirm|review|agree|book|reserve|order|subscribe) (?:and|&) pay|pay(?: (?:now|securely|with card|by card))?$|pay (?:now )?[$€£¥₹]?\s?\d|pay (?:now )?(?:[a-z]{1,3})?[$€£¥₹]\s?\d|complete (?:&|and) pay|jetzt (?:kostenpflichtig |zahlungspflichtig )?(?:bezahlen|bestellen)|zahlungspflichtig bestellen|realizar (?:el )?pedido|confirmar (?:y pagar|pedido|pago)|pagar(?: ahora| agora)?$|passer (?:la )?commande|payer(?: maintenant)?$|confirmer et payer|effettua ordine|paga ora)/.test(t) ? "buy" : ""; };
 /** Which of the person's settings an order's last button is under: a booking that costs money is a purchase too (one card asks for both). */
-export const orderRows = (o) => (o.kind === "book" ? ["book", ...(o.money && o.money.amount > 0 ? ["buy"] : [])] : ["buy"]);
+export const orderRows = (o) => (o.kind === "send" ? ["transfer"] : o.kind === "book" ? ["book", ...(o.money && o.money.amount > 0 ? ["buy"] : [])] : ["buy"]);
 /** The order as the chat's cards show it. */
 export const orderBits = (o) => ({ total: o.total || "", reason: o.what || "", ...(o.kind === "book" ? { kind: "book" } : {}), ...(o.under ? { under: o.under } : {}), ...(o.items ? { items: o.items } : {}), ...(o.shipTo ? { shipTo: o.shipTo } : {}), ...(o.payWith ? { payWith: o.payWith } : {}), ...(o.delivery ? { delivery: o.delivery } : {}), ...(o.cancel ? { cancel: o.cancel } : {}) });

@@ -132,7 +132,7 @@ test("ME10 each row by itself, through the real Worker and machine: what it may 
     const made = await r.json(P + "schedules", { method: "POST", body: { add: { chat: GLOOPY_ID, name: "News", task: "Read the news.", time_zone: "UTC", every: "day", time: "09:00" } } }), id = made.added, left = async () => (await r.json(P + "schedules")).schedules;
     const off = (k) => say("", [call("schedule", { action: "remove", id }, k)]);
     await perms(r, { t_resched: "deny" }); await go([off("s1"), say("", [call("schedule", { action: "pause", id }, "s2")]), say("ok")]); assert.match(toolText(r, "s1"), /never allows this tool \(Change or remove schedules\)/); assert.deepEqual((await left()).map((x) => x.paused), [true]);
-    await perms(r, { t_resched: "ask" }); await go([off("s3"), say("ok")]); assert.match(r.meta(GLOOPY_ID).pending.step, /remove “News”/); assert.equal((await left()).length, 1);
+    await perms(r, { t_resched: "ask" }); await go([off("s3"), say("ok")]); assert.match(r.meta(GLOOPY_ID).pending.step, /Remove the schedule “News”/); assert.equal((await left()).length, 1);
     r.answer = script([off("s4"), say("ok")]); await allow(r); assert.equal((await left()).length, 0);
     // Its questions and its checklist on Never: it doesn't have them.
     await perms(r, { t_ask: "deny", t_todo: "deny" }); await go([say("ok")]); const has = r.seen.filter((q) => (q.tools || []).length).at(-1).tools.map((t) => t.function.name); assert.ok(has.includes("bash")); assert.deepEqual(has.filter((n) => n === "ask_user" || n === "todo"), []);

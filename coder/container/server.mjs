@@ -63,7 +63,7 @@ import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
 import { socialTools, SOCIAL_LINE } from "./mate-social.mjs";
-import { cleanReply } from "./mate-core.mjs";
+import { cleanReply, keptNotes, leftOutWords } from "./mate-core.mjs";
 import { SCHEDULES_SHOWN } from "./gloopy-schedule.mjs";
 import { mediaTools, MEDIA_LINE } from "./gloopy-media.mjs";
 import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
@@ -7771,7 +7771,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // (Gloopy on this computer: which Gloopy it is, when the page says so, and its own memory, a file beside the shared notes named by the
     // chat's id. 2026-12-24.)
     const ownHere = gHere && gHere.self && memOn ? join(memDir, "mine-" + project + ".md") : "";
-    let memStart = null, ownHeld = "";
+    let memStart = null, ownHeld = "", notesWas = null;
     try {
       await mkdir(memRoot, { recursive: true, mode: 0o755 });
       await mkdir(memDir, { recursive: true });
@@ -7796,6 +7796,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // owner saves on /memory while it runs is kept, the newer one winning. mergeMemoryFiles in the Worker. 2026-12-01.)
       if (ownHere) ownHeld = (await readMemory(ownHere, RUN_UID, MEMORY_MAX)) ?? "";
       if (memOn && !gloopy) memStart = { index: await readMemory(memFile), files: await readMemoryFiles(memDir), ...(LOCAL ? { load: await readMemory(memFile, RUN_UID, MEMORY_RAW_MAX) } : {}) };
+      if (gloopy || gHere) notesWas = { [memFile]: memOn ? (await readMemory(memFile, RUN_UID, MEMORY_MAX)) ?? "" : "", [ownHere || ownFile]: ownHere ? ownHeld : typeof body.ownMemory === "string" ? body.ownMemory : "" };
       // The background logs of before go, but not those of its background commands Coder may still read.
       await tidyBg(bgDir, project, { make: true });
       // The folder is root's own new folder inside root's /srv/coder-memory: the AI cannot swap it.
@@ -9653,6 +9654,16 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // Claude Code's sub-agents docs: "When a background subagent reaches a tool call that needs permission, Claude Code
         // surfaces the prompt in your main session ... Approve to let the subagent continue". asksSettled.)
         .finally(() => { t.settling = true; return asksSettled(t).then(() => { t.over = true; }); })
+        // (A MATE'S NOTES WITH A CARD OR BANK NUMBER, A SECURITY CODE OR A PIN IN THEM, by a command or a piece at a time: those lines go, and it says so. 2026-12-27, mate-core.mjs.)
+        .then(async (r) => {
+          let out = 0;
+          for (const [file, was] of Object.entries(notesWas || {})) {
+            const now = file ? await readMemory(file, RUN_UID, MEMORY_MAX) : null, k = typeof now === "string" && now !== was ? keptNotes(now, was) : null;
+            if (k && k.out) { out += k.out; await writeMemory(file, k.text, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null).catch(() => {}); }
+          }
+          if (out) t.events.push({ at: Date.now(), type: "note", warn: true, text: leftOutWords(out) });
+          return r;
+        })
         // The last steps are sent BEFORE the end is handed out, so the Worker never saves the job while some are on their way.
         // Gloopy's copy is brought up to date first too, while this job's pass still holds (at most 30 seconds).
         .then(async (r) => { const memory = memOn && notesKept() ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => { setTimeout(ok, 30_000).unref(); })]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
@@ -10075,7 +10086,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           return send(200, { ok: true });
         }
         // (And a connector's question, MCP elicitation: Submit or "I'm done, continue" is accept, with a form's values; Decline.)
-        if (!/^p[0-9a-z]{2,24}$/.test(pid) || !(["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no", "saved", "answers", "skip", "approved", "refused"].includes(choice) || ["accept", "decline", "forever"].includes(choice))) return send(400, { ok: false, why: "bad answer" });
+        if (!/^p[0-9a-z]{2,24}$/.test(pid) || !(["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no", "clean", "saved", "answers", "skip", "approved", "refused"].includes(choice) || ["accept", "decline", "forever"].includes(choice))) return send(400, { ok: false, why: "bad answer" });
         const content = choice === "accept" && body.content !== undefined ? contentFrom(body.content) : null;
         if (choice === "accept" && body.content !== undefined && !content) return send(400, { ok: false, why: "bad answer" });
         const picks = choice === "answers" ? questionPicks(body.answers) : null;
@@ -10083,7 +10094,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if ((choice === "approved" || choice === "refused") && !(typeof body.result === "string" && body.result)) return send(400, { ok: false, why: "bad answer" });
         // (A HELPER'S CARD SHOWN AFTER THE TURN ENDED: its answer goes to the step waiting on it, in the ended turn: LATE_CARDS.)
         const lateRow = lateCardOf(project, pid);
-        if (lateRow && ["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no"].includes(choice)) { lateRow.t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "" }); return send(200, { ok: true, late: true }); }
+        if (lateRow && ["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no", "clean"].includes(choice)) { lateRow.t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "" }); return send(200, { ok: true, late: true }); }
         if (t && !t.running && t.result && t.result.parked && t.result.parked.pid === pid) return send(200, { ok: false, parked: true, why: "Coder paused while that card waited; your answer takes it up again." });
         if (!t || !t.running || t.result || (t.asking !== pid && !(t.askingAll && t.askingAll.has(pid)))) return send(200, { ok: false, why: "That card is no longer waiting for an answer." });
         // (And the plan as the owner edited it on the plan's card, with a Yes: Claude Code's "edit it directly before Claude
@@ -10187,6 +10198,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (!p || p.kind !== "approval" || p.id !== body.id) return send(409, { error: "nothing is waiting for an OK" });
         pending.delete(project);
         if (body.allow !== true) return send(200, { done: false, denied: true });
+        if (body.clean === true && !(p.args && p.args.cleaned)) return send(200, { done: false, pressed: false, why: "there is no copy without the secret parts" });
         // A STEP ON THE WHOLE SCREEN: only if the place still looks as it did when the owner was asked.
         if (p.kind2 === "screen") {
           try { return send(200, { done: true, did: (await screenHub().act(p.args, { cwd: projectDir(project), expect: p.expect || { id: -1 } })).did, title: "", url: "" }); }
@@ -10196,7 +10208,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (cardMoved(project)) return send(200, { done: false, pressed: false, why: BROWSER_MOVED });
         try {
           // `keep`: what the step downloads waits in the browser, for Gloopy's next turn (fix 2).
-          const r = await browserHub().act({ ...p.args, keep: true });
+          const r = await browserHub().act({ ...p.args, ...(body.clean === true && p.args.cleaned ? { staged: p.args.cleaned } : {}), keep: true });
           const line = (k) => ((new RegExp("^" + k + ": (.*)$", "m").exec(r.text) || [])[1] || "").slice(0, 500);
           return send(200, { done: true, did: line("Did"), title: line("Page"), url: line("Address") });
         } catch (e) { const why = String((e && e.message) || e).slice(0, 300); return send(200, { done: false, ...(/^the page changed since your last look/.test(why) ? { pressed: false } : {}), why }); }

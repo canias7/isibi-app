@@ -163,8 +163,13 @@ test("D13 on this computer: a file given to a group is there for each of its Mat
 
 test("D14 the chat names the schedule or web address that was changed, paused or stopped, never its id", () => with_(async (r) => {
   await post(r, { add: { chat: G, ...day() } }); const [{ id }] = await kept(r); await turn(r, [[call("webhook", { action: "add", name: "Orders", task: "Read it." })]]);
-  await turn(r, [[edit(id, { time: "08:00" }), call("schedule", { action: "pause", id }), call("schedule", { action: "resume", id: "snope" }), call("schedule", { action: "remove", id })], [call("webhook", { action: "remove", id: r.bucket.read("coder/u1/gloopy/webhooks.json")[0].id })]], { text: "Tidy up" });
-  assert.deepEqual(r.events(G).filter((e) => e.type === "bash" && ["schedule", "webhook"].includes(e.tool)).slice(-5).map((e) => [e.verb, e.command]), [["Changed a schedule", "News"], ["Paused a schedule", "News"], ["Resumed a schedule", ""], ["Stopped", "News"], ["Stopped a webhook", "Orders"]]);
+  await turn(r, [[edit(id, { time: "08:00" }), call("schedule", { action: "pause", id }), call("schedule", { action: "resume", id: "snope" })]], { text: "Tidy up" });
+  // (Removing one for good asks first on Always allow too, 2026-12-27: each goes with its own Yes.)
+  for (const c of [["schedule", { action: "remove", id }], ["webhook", { action: "remove", id: r.bucket.read("coder/u1/gloopy/webhooks.json")[0].id }]]) {
+    await turn(r, [[call(...c)]], { text: "Remove it" }); const p = r.meta(G).pending; assert.equal(p.sure, "delete"); const a = await r.json("projects/" + G + "/approve", { method: "POST", body: { id: p.id, decision: "once" } }); assert.equal(a.status, 200);
+    let i = 0; r.answer = (q) => (!(q.tools || []).length ? say('{"decision":"allow","kind":"none","why":""}') : i++ ? say("ok") : say("", [call(...c)])); assert.equal((await r.send(G, a.said, { body: { card: true } })).status, 200); await r.until(G);
+  }
+  assert.deepEqual(r.events(G).filter((e) => e.type === "bash" && ["schedule", "webhook"].includes(e.tool)).filter((e) => e.verb !== "Asked to").slice(-5).map((e) => [e.verb, e.command]), [["Changed a schedule", "News"], ["Paused a schedule", "News"], ["Resumed a schedule", ""], ["Stopped", "News"], ["Stopped a webhook", "Orders"]]);
 }));
 
 test("D15 files for Coder given as anything but names are refused: it never starts without them and says it has them", async () => {

@@ -227,7 +227,7 @@ export function stricterFor(v, t, input, perms) {
   const kinds = [...new Set([lastButton(title), ...plainLook({ tool: { label: title, args: input } })].filter(Boolean))].sort((a, b) => rank(b) - rank(a));
   const top = kinds[0];
   // (The owner's own Always allow rule still holds, as for a click: over a row on Ask, never over one on Never.)
-  if (top && rank(top) > rank(v.kind)) return { ...v, kind: top, ...(rank(top) > 1 && v.rule !== "allow" ? { decision: "ask", why: "By its name, this tool may do what “" + (PERMISSIONS.find((p) => p.key === top) || {}).label + "” covers." } : {}) };
+  if (top && (rank(top) > rank(v.kind) || (top === "transfer" && v.kind !== "transfer" && rank(v.kind) < 2))) return { ...v, kind: top, ...(rank(top) > 1 && v.rule !== "allow" ? { decision: "ask", why: "By its name, this tool may do what “" + (PERMISSIONS.find((p) => p.key === top) || {}).label + "” covers." } : {}) };
   if (t.consequential && v.kind === "none" && v.decision === "allow" && v.rule !== "allow") return { ...v, decision: "ask", why: "The site says that what this does matters or can't be undone." };
   return v;
 }

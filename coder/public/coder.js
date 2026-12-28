@@ -7060,6 +7060,8 @@
         // (A connector tool's card, 2026-11-13: Always allow sets that tool to Always allow on the Connectors page; none for a
         // tool its server asks about every time.)
         const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
+        // WHAT ASKS EVEN ON ALWAYS ALLOW (2026-12-27, container/mate-sure.mjs): its own words, and a yes or a no for that one step.
+        if (e.sure && typeof e.sure === 'object') { out.push(window.mateSureCard(e, { esc, see: seeAll, live, foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? S.cardMsg.text : '', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + (c === 'yes' ? 'once' : c === 'clean' ? 'clean' : 'deny') + '" data-card="' + esc(e.id) + '">' + label + '</button>' })); return; }
         const yes = e.byRule || !ruleOffered ? 'Allow' : 'Allow once', nay = e.byRule ? 'Not now' : 'Deny';
         out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Mate wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
           (e.site ? '<p class="cd-secret-how">On <code>' + esc(e.site) + '</code></p>' : '') +
@@ -11733,6 +11735,7 @@
   }
   function permOptions(e) {
     // (Gloopy's own cards in a local chat: container/coder-agent.mjs hereCard.)
+    if (e.sure && typeof e.sure === 'object') return [['yes', esc(e.sure.yes || 'Allow')], ['no', esc(e.sure.no || 'Deny')]];
     if (e.tool === 'gloopy') return [['yes', { step: 'Yes', saved: 'Yes' }[e.kind] || 'Done'], ['no', e.kind === 'handoff' ? 'I can’t' : e.kind === 'step' ? 'No, and tell Coder what to do differently' : 'No']];
     // (A plan too long to show withholds approval: only "No, keep planning", as the reference app's prompt. The owner, 2026-11-14.)
     if (e.tool === 'plan' && e.withheld) return [['no', 'No, keep planning']];
@@ -11898,6 +11901,8 @@
     // (CODER'S OWN PUSH AND PULL REQUEST, 2026-12-22: where it goes, and for a pull request its title and description, whole.)
     const ghKind = e.kind === 'push' ? (/^mcp__github__(push_branch|pull_request)$/.exec(String(e.hookTool || '')) || [])[1] : '';
     if (ghKind) return { icon: PL_ICON.gh, gh: true, verb: ghKind === 'pull_request' ? 'Open a pull request' : 'Push to GitHub', obj: ghKind === 'pull_request' ? '' : String(e.what || '').replace(/^git push origin /, ''), mono: true, detail: [why].filter(Boolean), list: ghPostHTML(e) };
+    // (A PROGRAM FROM A PLACE CODER DOESN'T KNOW, 2026-12-27, container/install-source.mjs: which one and from where, then the command.)
+    if (e.sure && typeof e.sure === 'object') return { icon: PL_ICON.term, verb: String(e.sure.title || ''), obj: '', detail: (Array.isArray(e.sure.lines) ? e.sure.lines : []).map(String), more: lines.length ? 'command' : '', openFirst: true };
     if (e.tool === 'bash' || e.tool === 'powershell') {
       const hosts = Array.isArray(e.hosts) && e.hosts.length ? 'Also opens ' + e.hosts.join(', ') : '';
       // (A COMMAND THAT WOULD RUN OUTSIDE THE SANDBOX: a retry after it failed inside, or one the settings list to run outside.)
@@ -12095,7 +12100,7 @@
     if (!live) return '<div class="cd-perm cd-pl' + fileCls + ' is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + ansHTML + '</div></div>';
     const opts = cardChoices(e);
     const pill = ([c, label]) => {
-      const words = c === 'yes' && e.schedMode ? 'Create' : c === 'allowFolder' ? label : BROWSER_CARDS.includes(e.tool) || e.tool === 'secret_scan' || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
+      const words = e.sure ? label : c === 'yes' && e.schedMode ? 'Create' : c === 'allowFolder' ? label : BROWSER_CARDS.includes(e.tool) || e.tool === 'secret_scan' || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
       // (The worktree card: Enter keeps, as removing loses work; Esc keeps too.)
       const wtCard = e.tool === 'exit_worktree' && e.keepRemove;
       const key = c === 'yes' && !wtCard ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>' + (wtCard ? '↵' : 'esc') + '</kbd>' : '';

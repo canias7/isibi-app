@@ -251,11 +251,27 @@ export const PHOTOS_JS = `(() => {
   const abs = (u) => { try { const x = new URL(String(u || ''), document.baseURI); return /^https?:$/.test(x.protocol) && x.href.length <= 2000 ? x.href : ''; } catch { return ''; } };
   const one = (x) => String(x || '').replace(/\\s+/g, ' ').trim().slice(0, 200), meta = (n) => { const m = document.querySelector('meta[property="' + n + '"], meta[name="' + n + '"]'); return m ? m.getAttribute('content') : ''; };
   const pics = (v) => (Array.isArray(v) ? v : [v]).map((x) => (x && typeof x === 'object' ? x.url || x.contentUrl : x)).filter((x) => typeof x === 'string').map(abs).filter(Boolean);
-  const out = { url: location.href, name: '', product: false, ld: [], og: abs(meta('og:image:secure_url') || meta('og:image') || meta('twitter:image')), main: '', logos: [], links: [] };
+  const out = { url: location.href, name: '', product: false, ld: [], og: abs(meta('og:image:secure_url') || meta('og:image') || meta('twitter:image')), main: '', logos: [], links: [], prices: [] };
   const things = [], walk = (v, n) => { if (!v || typeof v !== 'object' || n > 4 || things.length > 60) return; if (Array.isArray(v)) return v.slice(0, 60).forEach((x) => walk(x, n + 1)); things.push(v); walk(v['@graph'], n + 1); walk(v.mainEntity, n + 1); if (v.logo) out.logos.push(...pics(v.logo)); };
   for (const s of [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 20)) { if (s.textContent.length > 400000) continue; try { walk(JSON.parse(s.textContent), 0); } catch { /* not readable */ } }
   const is = (v, re) => [].concat(v['@type'] || []).some((t) => re.test(String(t))), p = things.filter((v) => is(v, /^(?:https?:\\/\\/schema\\.org\\/)?(?:Product|ProductGroup|Hotel|LodgingBusiness|Restaurant|Event|Book|Vehicle|Car|Apartment|VacationRental)$/) && v.name);
   if (p.length === 1 || (p.length && p.every((v) => one(v.name) === one(p[0].name)))) { out.product = true; out.name = one(p[0].name); out.ld = p.flatMap((v) => pics(v.image)).slice(0, 5); }
+  // (What it costs, as the shop's own data says it, or a number with its currency right beside it or once for the page: for a price Mate read
+  // where the currency stood somewhere else.)
+  const cost = (n, c, more) => { const t = String(n == null ? '' : n).trim(); if (/^\\d[\\d.,'’\\s]{0,14}$/.test(t) && c && out.prices.length < 80) out.prices.push([t, String(c).trim().slice(0, 8), more || '']); };
+  const offers = (o, n) => { for (const x of [].concat(o || []).slice(0, 40)) if (x && typeof x === 'object' && n < 4) { cost(x.price, x.priceCurrency, 'data'); cost(x.lowPrice, x.priceCurrency, 'data'); for (const s of [].concat(x.priceSpecification || []).slice(0, 5)) if (s && !/ListPrice|SRP|MSRP/i.test(String(s.priceType))) cost(s.price, s.priceCurrency || x.priceCurrency, 'data'); offers(x.offers, n + 1); } };
+  if (out.product) for (const v of p) { offers(v.offers, 0); for (const w of [].concat(v.hasVariant || []).slice(0, 40)) offers(w && w.offers, 0); }
+  for (const k of ['product:price', 'og:price', 'product:sale_price']) cost(meta(k + ':amount'), meta(k + ':currency'), 'data');
+  for (const m of [...document.querySelectorAll('[itemprop="price"]')].slice(0, 5)) { const c = (m.closest('[itemscope]') || document).querySelector('[itemprop="priceCurrency"]'); if (c) cost(m.getAttribute('content') || m.textContent, c.getAttribute('content') || c.textContent, 'data'); }
+  const SIGN = /^(?:[A-Z]{3}|[A-Z]{0,3}[$€£¥₹₩₺₽₴₪₱₫฿]|zł|Kč|Ft)$/, PRICE = /price|cost|fare|amount|preis|prix|precio|prezzo|pre[cç]o/i, seenOn = (n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const leaves = [...document.querySelectorAll('body *')].slice(0, 12000).filter((n) => !n.children.length && n.textContent.length < 40 && !/^(?:SCRIPT|STYLE|OPTION)$/.test(n.tagName)), signs = leaves.filter((n) => SIGN.test(n.textContent.trim()) && seenOn(n)), once = [...new Set([...signs.map((n) => n.textContent.trim()), ...leaves.map((n) => (/^(?:all )?(?:prices?|currency|preise)(?: (?:shown|are|is))?(?: in)?[ :(]+([A-Z]{3}|[$€£¥])\\)?\\.?$/i.exec(n.textContent.trim()) || [])[1]).filter(Boolean)])];
+  for (const n of leaves) {
+    const t = n.textContent.trim(); if (!/^\\d[\\d.,'’ \\u00a0\\u202f]*$/.test(t) || out.prices.length >= 80 || !seenOn(n)) continue;
+    const by = [n.previousElementSibling, n.nextElementSibling].filter(Boolean).map((x) => x.textContent.trim()).find((x) => SIGN.test(x)) || (n.parentElement && (new RegExp('^(\\\\D{1,4})\\\\s*' + t.replace(/[.]/g, '\\\\.') + '$').exec(n.parentElement.textContent.trim()) || [])[1]);
+    if (by && SIGN.test(by.trim())) { cost(t, by.trim()); continue; }
+    let price = false; for (let e = n, k = 0; e && k < 3 && !price; e = e.parentElement, k++) price = PRICE.test([e.id, e.getAttribute('class'), e.getAttribute('data-testid'), e.getAttribute('aria-label'), e.getAttribute('itemprop')].join(' '));
+    if (price && once.length === 1) cost(t, once[0]);
+  }
   if (!out.product && /product|hotel|restaurant|book/i.test(String(meta('og:type')))) out.product = true;
   if (!out.name) { const h = document.querySelector('h1'); out.name = one((h && h.innerText) || meta('og:title')); }
   const src = (i) => abs(i.currentSrc || i.getAttribute('src') || i.getAttribute('data-src')), chrome = (n) => !!n.closest('header, footer, nav, [role=banner], [role=contentinfo]');
@@ -281,10 +297,26 @@ export function photosOf(raw) {
   if (!v || typeof v !== "object" || !siteOf(v.url)) return null;
   // (A shop that still writes http in its own data has the same picture over https.)
   const pic = (u) => web(String(u || "").replace(/^http:/, "https:")), list = (l, n) => (Array.isArray(l) ? l : []).slice(0, n);
-  return { url: String(v.url).slice(0, 2000), name: String(v.name || "").slice(0, 200), product: v.product === true, ld: list(v.ld, 5).map(pic).filter(Boolean), og: pic(v.og), main: pic(v.main), logos: list(v.logos, 10).map(pic).filter(Boolean), links: list(v.links, 120).filter((x) => Array.isArray(x) && typeof x[0] === "string").map((x) => [x[0], pic(x[1])]).filter((x) => x[1]) };
+  return { url: String(v.url).slice(0, 2000), name: String(v.name || "").slice(0, 200), product: v.product === true, ld: list(v.ld, 5).map(pic).filter(Boolean), og: pic(v.og), main: pic(v.main), logos: list(v.logos, 10).map(pic).filter(Boolean), prices: list(v.prices, 80).filter((x) => Array.isArray(x) && typeof x[0] === "string" && typeof x[1] === "string").map((x) => [x[0].slice(0, 20), x[1].slice(0, 8), x[2] === "data"]), links: list(v.links, 120).filter((x) => Array.isArray(x) && typeof x[0] === "string").map((x) => [x[0], pic(x[1])]).filter((x) => x[1]) };
 }
 const words = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const place = (u) => { try { const x = new URL(u); return siteOf(x.hostname) + x.pathname.replace(/\/+$/, "") + [...x.searchParams].filter(([k]) => ID_IN_QUERY.test(k)).map((q) => q.join("=")).sort().join("&"); } catch { return ""; } };
+/** Whether a price is that item's by its own page (or a list with its link in it): that very number, as a price there, in that currency. */
+export function priceOnPage({ name = "", link = "" } = {}, site, pages, price) {
+  const at = link ? place(link) : "", n = words(name);
+  return (Array.isArray(pages) ? pages : []).some((p) => {
+    if (!p || !sameShop(p.url, site)) return false;
+    const own = (at && place(p.url) === at) || (p.product && n && words(p.name) === n);
+    if (!own && !(at && p.links.some((x) => place(x[0]) === at))) return false;
+    return (p.prices || []).some(([t, cur, data]) => {
+      if (data && !own) return false;
+      const code = CURRENCIES.includes(cur.toUpperCase()) ? cur.toUpperCase() : "", m = code ? { currency: code, sure: true } : amountsIn(cur + "1", price.currency)[0];
+      if (!m || !sameCurrency(m, price.currency)) return false;
+      // (The shop's data writes decimals with a point, always: 1299.00.)
+      return data && /^\d+(?:\.\d+)?$/.test(t) ? Math.round(Number(t) * 10 ** minorDigits(price.currency)) === price.amount : minorOf(t, price.currency) === price.amount;
+    });
+  });
+}
 /** A shop's sign, or a stand-in for a picture, by its address: never an item's photo (unless that is what the item is called). */
 const notPhoto = (u, name) => { let p = ""; try { p = decodeURIComponent(new URL(u).pathname).toLowerCase(); } catch { return true; } const file = p.split("/").pop() || ""; return /\.(?:svg|ico)$/.test(file) || /\/(?:logos?|icons?|favicons?|flags?|sprites?)\//.test(p) || (/(?:^|[^a-z])(?:logo(?:type)?s?|favicon|sprite|placeholder|no[-_]?(?:image|photo|picture)|apple-touch-icon|social[-_]?(?:share|card|image|preview)|share[-_]?image|default[-_]?(?:image|og|share)|og[-_]?(?:image|default)|blank|spacer|pixel)(?![a-z])/.test(file) && !/\blogo\b/.test(words(name))); };
 /**

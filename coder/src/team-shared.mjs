@@ -52,13 +52,15 @@ export async function setPart(bucket, teamId, { key, url, on }) {
   return changeShared(bucket, teamId, (d) => { const off = { connectors: [], ...(d.off || {}) }; if (url) { off.connectors = off.connectors.filter((x) => !sameAt(x, url)); if (!on && off.connectors.length < 500) off.connectors.push(String(url)); } else if (on) delete off[key]; else off[key] = true; return { ...d, off }; });
 }
 export const sharedFor = async (bucket, uid) => (isPlace(uid) ? readShared(bucket, teamOf(uid)) : null);
+/** The team's rows as they count: Send money goes by a Never on Buy or pay until the admin chooses for it (2026-12-27). */
+export const teamPerms = (perms) => (perms && perms.buy === "deny" && !Object.hasOwn(perms, "transfer") ? { ...perms, transfer: "deny" } : perms || {});
 /** What Mate may do here: the person's own choices, each made as strict as the team's. */
 export async function permsHere(bucket, uid, own) {
   const p = cleanPermissions(own);
   if (!isPlace(uid)) return p;
   const { perms, off } = await readShared(bucket, teamOf(uid));
   if (off.computer === true) p.t_screen = "deny";
-  for (const [k, v] of Object.entries(perms)) if (KEYS.has(k)) p[k] = stricter(p[k], v);
+  for (const [k, v] of Object.entries(teamPerms(perms))) if (KEYS.has(k)) p[k] = stricter(p[k], v);
   return p;
 }
 export const changeShared = async (bucket, teamId, fn) => (await updateJson(bucket, sharedKeyOf(teamId), (d) => fn({ perms: {}, connectors: [], skills: [], ...(d || {}) }), { fallback: {}, tries: 10 })).value;

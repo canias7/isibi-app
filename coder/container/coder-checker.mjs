@@ -144,6 +144,16 @@ export function withDefaults(list, defaults) {
   for (const x of list) { if (x === "$defaults") out.push(...defaults); else if (typeof x === "string" && x.trim()) out.push(x.trim().slice(0, 2000)); }
   return out.slice(0, 200);
 }
+/**
+ * WHETHER A BLOCK IS ONLY THAT A PROGRAM COMES FROM A PLACE THAT ISN'T KNOWN (2026-12-27): then the person is asked on a card in place of
+ * the block, where someone can answer. Coder's own two entries, as shipped; one the person wrote themselves under either name is theirs, and stays a block.
+ */
+export function installBlock(v, auto = null) {
+  const m = /^(code from external|untrusted code integration)$/i.exec(String((v && v.decision === "block" && v.rule) || "").trim()); if (!m) return false;
+  const a = auto && typeof auto === "object" ? auto : {}, mark = "[" + m[1].toLowerCase() + "]", its = (x) => String(x).toLowerCase().includes(mark);
+  const soft = withDefaults(a.soft_deny, DEFAULT_SOFT_DENY).filter(its);
+  return !withDefaults(a.hard_deny, DEFAULT_HARD_DENY).some(its) && soft.length > 0 && soft.every((x) => DEFAULT_SOFT_DENY.includes(x));
+}
 /** The lists as the checker reads them (the owner's `auto`, Claude Code's autoMode). */
 export function checkerRules(auto = null) {
   const a = auto && typeof auto === "object" ? auto : {};

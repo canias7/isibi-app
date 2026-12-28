@@ -16,11 +16,13 @@
 /** The list, in the order the settings screen shows it. */
 export const PERMISSIONS = Object.freeze([
   { key: "buy", label: "Buy or pay", hint: "Orders, checkouts, payments, donations" },
+  // (Its own row since 2026-12-27. Until the owner chooses for it: Ask, or Never where Buy or pay is on Never.)
+  { key: "transfer", label: "Send money", hint: "To a person or between accounts: Zelle, bank transfers, crypto", start: "ask", never: "buy" },
   { key: "book", label: "Book or reserve", hint: "Tables, tickets, travel, appointments" },
   { key: "send", label: "Send messages or emails", hint: "To anyone but you" },
   { key: "post", label: "Post or publish", hint: "Social media, reviews, comments, public forms" },
   { key: "signup", label: "Sign up or subscribe", hint: "New accounts, newsletters, accepting terms" },
-  { key: "delete", label: "Delete or cancel", hint: "Deleting things, cancelling orders or plans, unsubscribing" },
+  { key: "delete", label: "Delete or cancel", hint: "Deleting things, cancelling orders or plans, unsubscribing. What can't come back is asked about every time" },
   { key: "account", label: "Change account settings", hint: "Profile, privacy and other settings of your accounts" },
   { key: "security", label: "Change passwords and security", hint: "A password, two-step sign-in, a recovery email or phone", start: "ask" },
   { key: "close", label: "Close an account", hint: "Closing or deleting a whole account of yours", start: "ask" },
@@ -169,7 +171,7 @@ export const MODES = Object.freeze(["ask", "allow", "deny"]);
 /** While the owner tests Gloopy (owner, 2026-11-09): everything is allowed. Set to false when testing is over. */
 export const TESTING = true;
 /** Each kind's setting once testing is over, until the owner picks their own: what could cost money, reach other people, delete or change things, or share their details asks first. */
-export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
+export const AFTER_TESTING = Object.freeze({ buy: "ask", transfer: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
 /** The setting of a kind the owner has not picked. (`start`: its own, while testing too.) */
 export const defaultFor = (k) => ASK_FIRST.includes(k) ? "ask" : (ALL_PERMISSIONS.find((p) => p.key === k) || {}).start || (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
 /** The default as one word, for the settings screen ("allow" while testing; "mixed" after it: see `defaults`). */
@@ -183,6 +185,14 @@ export function cleanPermissions(raw) {
   const out = {};
   // (A row split from another keeps the choice made there: `from`.)
   for (const k of ALL_KEYS) { const t = TOOL_PERMISSIONS.find((p) => p.key === k); out[k] = MODES.includes(x[k]) ? x[k] : t && t.from && MODES.includes(x[t.from]) ? x[t.from] : defaultFor(k); }
+  for (const p of PERMISSIONS) if (p.never && !MODES.includes(x[p.key]) && out[p.never] === "deny") out[p.key] = "deny";
+  return out;
+}
+
+/** What is kept of the owner's choices: a row that goes by another one until they choose (`never`) is left out until they do. */
+export function keptPermissions(raw) {
+  const out = cleanPermissions(raw);
+  for (const p of PERMISSIONS) if (p.never && !MODES.includes((raw || {})[p.key])) delete out[p.key];
   return out;
 }
 
@@ -203,5 +213,5 @@ export function permissionLines(perms, { here = false } = {}) {
   const outside = here ? ["- Files outside your folder, anywhere else on this computer: " + { allow: "always allowed: just use what the task needs", ask: "just use what the task needs: the owner is asked on a card by the app, and can allow that folder for good", deny: "never: work only in your own folder. If a task needs another place, say so" }[p.t_outside]] : [];
   // (Never for saved logins is never for these too.)
   const codes = ["- Get sign-in codes from email (using a code a site emailed the owner, to finish signing in): " + { allow: "always allowed: use sign_in with code_ref, and the app finds the code and types it in", ask: "use sign_in with code_ref: the owner is asked on a card by the app", deny: "never: use sign_in with code_ref, and the owner types the code on a private card. Don't look for the code in their email" }[p.login === "deny" ? "deny" : p.t_codes]];
-  return [...PERMISSIONS.filter(mine).map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + word[p[x.key]]), ...codes, ...tools, ...outside].join("\n");
+  return [...PERMISSIONS.filter(mine).map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + (x.key === "transfer" && p.transfer === "allow" ? "allowed when the owner's own words say who gets it and how much; the app asks them otherwise" : x.key === "transfer" && p.transfer === "deny" ? word.deny + ". Give them the link to the page, so they can do it themselves" : word[p[x.key]])), ...codes, ...tools, ...outside].join("\n");
 }

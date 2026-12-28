@@ -226,6 +226,29 @@ export function sameIdea(a, b) {
 
 // ── MEMORY BROUGHT FROM ANOTHER ASSISTANT ──
 export const IMPORT_ASK = "Export what you remember about me, so I can bring it to another assistant. List every memory and every fact you know about me from our conversations: my name, where I live, work, family and pets, what I like and dislike, how I want answers written, my projects, and anything I asked you to remember. Write one fact per line, each starting with a dash, in plain words, as close to my own words as you can. Don't sum up or leave anything out. Leave out passwords, card numbers, keys and codes.";
+/** The numbers payment companies print for trying a form: no one's card. */
+const TEST_CARDS = new Set("4242424242424242 4111111111111111 4000056655665556 4012888888881881 5555555555554444 5105105105105100 5200828282828210 2223003122003222 378282246310005 371449635398431 6011111111111117 6011000990139424 3530111333300000 3566002020360505 30569309025904 38520000023237 4000000000000002".split(" "));
+const luhn = (d) => { let sum = 0; [...d].reverse().forEach((c, i) => { let n = Number(c); if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; }); return sum % 10 === 0; };
+/** Where a text has a payment card's full number: [{ at, to }]. By its first digits, its length and its check digit; not one made for trying. */
+export function cardIn(s) {
+  const t = String(s || ""), out = [];
+  for (const m of t.matchAll(/(?<![\p{L}\p{N}_/=#-]|\d\.)\d(?:[ -]?\d){12,18}(?![\p{L}\p{N}_]|\.\d)/gu)) { const d = m[0].replace(/\D/g, ""); if (/^(?:4(?:\d{12}|\d{15}|\d{18})|(?:5[1-5]\d{2}|2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720))\d{12}|3[47]\d{13}|3(?:0[0-5]|[689]\d)\d{11}|6(?:011|5\d{2}|4[4-9]\d)\d{12}|35(?:2[89]|[3-8]\d)\d{12}|62\d{14})$/.test(d) && luhn(d) && !TEST_CARDS.has(d)) out.push({ at: m.index, to: m.index + m[0].length }); }
+  return out;
+}
+const TEST_IBANS = new Set("DE89370400440532013000 GB82WEST12345698765432 GB33BUKB20201555555555 FR1420041010050500013M02606 ES9121000418450200051332 NL91ABNA0417164300 CH9300762011623852957 BE68539007547034 IT60X0542811101000000123456".split(" "));
+/** Where a text has an IBAN (its check digits right, and not one printed as an example): [{ at, to }]. */
+export function ibanIn(s) {
+  const t = String(s || ""), out = [];
+  for (const m of t.matchAll(/(?<![\p{L}\p{N}])[A-Za-z]{2}\d{2}(?:[ -]?[A-Za-z0-9]){11,30}(?![\p{L}\p{N}])/gu)) {
+    // (Words right after it read as more of it: the longest start of it that checks out.)
+    for (let end = m[0].length; end >= 15; end--) { if (/[ -]/.test(m[0][end - 1]) || /[A-Za-z0-9]/.test(m[0][end] || " ")) continue; const d = m[0].slice(0, end).replace(/[ -]/g, "").toUpperCase(); if (d.length < 15 || d.length > 34 || (d.match(/\d/g) || []).length < 8) continue; let r = 0; for (const c of d.slice(4) + d.slice(0, 4)) r = Number(String(r) + (/\d/.test(c) ? c : c.charCodeAt(0) - 55)) % 97; if (r === 1) { if (!TEST_IBANS.has(d)) out.push({ at: m.index, to: m.index + end }); break; } }
+  }
+  return out;
+}
+/** A card's security code or a PIN with its digits after it: "PIN: 4821", "cvv 123", "security code is 9917". */
+export const CODES = /(?:^|[^\p{L}\p{N}])["']?(?:cvv2?|cvc2?|security code|pin(?: ?(?:code|number|no\.?))?)["']?\s*(?:[:=：#]|\bis\b)?\s*["']?(\d{3,8})["']?(?![\p{L}\p{N}])/iu;
+/** (Six digits after "pin code" are an address in India.) */
+export const postal = (m) => /pin ?code/i.test(m[0]) && m[1].length === 6;
 const SECRET = [/\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abprs]|AKIA|AIza|ya29|eyJ)[-_A-Za-z0-9.]{12,}/, /-----BEGIN [A-Z ]*KEY/, /\b(?:password|passcode|passphrase|pin(?: code| number)?|secret key|api key|access token|cvv|cvc|social security(?: number)?|ssn)\b\s*(?:is|=|:)\s*\S+/i, /\b\d{3}-\d{2}-\d{4}\b/];
 /** A card's number with more digits after or before it (its expiry date, its code), which read as one long number passed no check. */
 export const cardAmong = (s) => (String(s || "").match(/\d+(?:[ -]\d+)+/g) || []).some((run) => {
@@ -238,8 +261,19 @@ export const cardAmong = (s) => (String(s || "").match(/\d+(?:[ -]\d+)+/g) || []
   }));
 });
 const cardLike = (s) => cardAmong(s) || (s.match(/\b(?:\d[ -]?){13,19}\b/g) || []).some((m) => { const d = m.replace(/\D/g, ""); let sum = 0; [...d].reverse().forEach((c, i) => { let n = Number(c); if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; }); return sum % 10 === 0; });
-/** Whether a text looks as if it holds a password, a key or a card number. */
-export const looksSecret = (s) => SECRET.some((r) => r.test(String(s || ""))) || cardLike(String(s || ""));
+/** Whether a text has a card number, a bank account number (IBAN), a security code or a PIN: what is never kept in a Mate's memory (2026-12-27). */
+export const payNumber = (s) => { const t = String(s || ""), c = CODES.exec(t); return !!(cardIn(t).length || cardAmong(t) || ibanIn(t).length || (c && !postal(c))); };
+/** Whether a text looks as if it holds a password, a key, a card number, a bank account number, a security code or a PIN. */
+export const looksSecret = (s) => SECRET.some((r) => r.test(String(s || ""))) || cardLike(String(s || "")) || payNumber(s);
+/** Notes without the lines that would put one of those in: { text, out: how many were left out }. A line that was there before (`was`) stays. */
+export function keptNotes(text, was = "") {
+  const had = new Set(String(was || "").split("\n").map((l) => l.trim())); let out = 0;
+  const t = String(text || "").split("\n").filter((l) => had.has(l.trim()) || !payNumber(l) || (out++, false)).join("\n");
+  return { text: t, out };
+}
+/** What the person is told, for what was left out by itself and for what they typed. */
+export const leftOutWords = (n) => (n > 1 ? n + " lines were left out of memory: they look like card or bank numbers, security codes or PINs." : "1 line was left out of memory: it looks like a card or bank number, a security code or a PIN.");
+export const NOT_IN_NOTES = "A card number, a bank account number, a security code or a PIN is never kept in memory. Take it off and save again.";
 export const FACT_MAX = 400, FACTS_MAX = 200;
 /** A pasted text as single facts: { facts: [text], secrets: how many lines were left out for looking like a secret, more: how many over the limit,
  *  cut: how many were longer than one can be, and shortened }. */

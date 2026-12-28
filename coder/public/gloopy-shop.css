@@ -11,7 +11,9 @@
 .msp li.is-gone .msp-pic, .msp li.is-gone .msp-name { opacity: .55; }
 .msp-pic { flex: none; display: grid; place-items: center; width: 68px; height: 68px; border-radius: 14px; overflow: hidden; background: var(--gl-it); color: var(--gl-dm); }
 .msp-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.msp-pic.is-big { width: 100%; height: 96px; margin: 0 0 8px; }
+.msp-pic.is-big { width: 100%; height: 112px; margin: 0 0 8px; }
+/* (Side by side the whole picture shows, a tall one too: what differs may be at its edge.) */
+.msp-pic.is-big img { object-fit: contain; }
 .msp-t { flex: 1; min-width: 0; }
 .msp-t p, .msp-t small { font-size: 13px; color: var(--gl-dm); overflow-wrap: anywhere; }
 .msp-name { font-weight: 600; color: var(--gl-tx); text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
