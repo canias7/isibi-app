@@ -170,6 +170,8 @@ function pane(over = {}) {
     if (op === "tabs") return { tabs: T.tabs.map((id) => ({ id })), sel: T.tabs[0], max: 10 };
     if (op === "running") return true;
     if (op === "describeFull") { const el = a.ref ? T.els[a.ref] : null; if (a.ref && !el) throw new Error("no element for that number: " + a.ref); return { url: T.url, title: T.title, host: "shop.example.com", frameHost: "shop.example.com", element: el ? { href: "", card: "", password: false, secure: true, form: false, ...el } : null, fields: [] }; }
+    // (Whether the box has something in it after Done: signed in, its box is gone; a code or a card is in.)
+    if (op === "boxFilled") return { is: Object.fromEntries(Object.keys(a.refs).map((k) => [k, (T.filled || {})[k] || (k === "password" ? "gone" : "yes")])) };
     if (op === "hideBox") { T.hidden.push(a.ref); return { ok: T.noHide !== true }; }
     // (An order is written down first, 2026-12-25: Coder's server's answer, by the app; and the page's own words, for its total.)
     if (op === "vault") return a.what === "purchase" ? { ok: true, order: { id: "o1", status: "ready", kind: "buy", site: "shop.example.com", what: "shoes", total: "€72.00" } } : T.vault(a);
@@ -229,7 +231,7 @@ test("GH13 pay, handoff and the Vault's names: on the page in the pane, with the
     let T = pane({ vault: () => ({ ok: true, label: "Visa 42" }) }), x = await run(c, [call("pay", args), say("ok")], { browser: G.makeGloopyBrowser(T.ask), gloopy: { savedCards: [{ id: "K1", label: "Visa 42", default: true, code: true }] } });
     assert.equal(x.cards.length, 0); assert.deepEqual(T.log.filter((y) => y[0] === "vault").map((y) => y[1].what), ["purchase", "pay"], "the order is written down, then the card"); assert.deepEqual(T.log.find((y) => y[0] === "vault" && y[1].what === "pay")[1], { site: "shop.example.com", refs: { number: "e5" }, id: "K1", order: "o1", what: "pay" }); assert.match(x.tools[0], /filled into the page/);
     T = pane(); x = await run(c, [call("pay", args), say("ok")], { browser: G.makeGloopyBrowser(T.ask) });
-    assert.deepEqual(x.cards.map((y) => [y.kind, y.order.total]), [["card", "€72.00"]]); assert.deepEqual(T.hidden, ["e5"]); assert.equal(x.st.result.status, "done");
+    assert.deepEqual(x.cards.map((y) => [y.kind, y.order.total]), [["step", "€72.00"], ["card", "€72.00"]], "the order's card first, then the box for the card"); assert.deepEqual(T.hidden, ["e5"]); assert.equal(x.st.result.status, "done");
     T = pane(); x = await run(c, [call("handoff", { task: "Solve the puzzle", reason: "a CAPTCHA" }), say("ok")], { browser: G.makeGloopyBrowser(T.ask) });
     assert.deepEqual(x.cards.map((y) => [y.kind, y.what]), [["handoff", "Solve the puzzle"]]); assert.match(x.tools[0], /it is done/);
     T = pane({ vault: () => ({ ok: true, login: { site: "shop.example.com", username: "a", nickname: "Work" } }) }); x = await run(c, [call("vault", { what: "login", site: "shop.example.com", nickname: "Work" }), say("ok")], { browser: G.makeGloopyBrowser(T.ask) });

@@ -10447,7 +10447,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const newRef = String(args.new_password_ref || "").trim();
         const asCode = !!codeRef && !String(args.password_ref || "").trim() && !newRef;
         emit({ type: "bash", id: c.id, tool: "sign_in", verb: newRef ? "Made a password" : asCode ? "Asked you for a code" : "Asked you to sign in", command: "" });
-        const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
+        const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: forPerson(m) }); reply(m); };
         const hub = deps.browser;
         if (!hub || typeof hub.describe !== "function") { no("error: there is no browser on this computer"); continue; }
         const reason0 = plain(scrub(String(args.reason || ""))).slice(0, 300);
@@ -10718,7 +10718,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       } else if (c.name === "options" || c.name === "find_offers") {
         // RESULTS TO CHOOSE FROM, and the search services that find them (2026-12-25; gloopy-buying.mjs).
         emit({ type: "bash", id: c.id, tool: c.name, verb: c.name === "options" ? "Results" : "Searched shops and travel", command: plain(scrub(String((c.args || {}).title || (c.args || {}).query || (c.args || {}).place || ""))).slice(0, 120) });
-        const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
+        const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: forPerson(m), ...(/^error: (?!that isn)/.test(m) ? { quiet: true } : {}) }); reply(m); };
         if (!buying) { no("error: that isn't available here"); continue; }
         if (await stopped()) { reply("stopped by the owner"); emit({ type: "stopped" }); return end("stopped"); }
         const r = await (c.name === "options" ? buying.show(JSON.parse(scrub(JSON.stringify(c.args || {})))) : buying.find(c.args || {}));
@@ -10921,7 +10921,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const NEXT = " Look at the page; if it shows what the owner asked for and the total (" + total + ") with no error, place the order" + (saidYes ? " (they said yes to it: the button is not asked about again while the total and the items stay the same)" : " (that click is checked like any purchase)") + ", then use pay with result.";
         const filledNow = async () => (typeof hub.filled === "function" ? (await hub.filled(cardRefs).catch(() => null)) || {} : {}), allIn = (f) => Object.keys(cardRefs).every((k) => f[k] === "yes");
         // (Asked about again after the total changed: the card they gave is still in the page.)
-        if (saidYes && !fresh && allIn(await filledNow())) {
+        if (saidYes && !fresh && cardGiven.get(siteOf(site)) === "typed" && allIn(await filledNow())) {
           emit({ type: "result", id: c.id, code: 0, output: "Your card is still filled in on " + site, label: "Your card is still filled in on " + site });
           reply("the page's card fields are still filled in, so the owner isn't asked for their card again; you never see it. Nothing is paid until the order is placed." + NEXT); continue;
         }

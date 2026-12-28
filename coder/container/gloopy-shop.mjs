@@ -248,7 +248,7 @@ export function kindWords(e) {
 const ID_IN_QUERY = /^(?:id|pid|p|sku|code|article|item|product|(?:item|product|prod|article|hotel)_?id)$/i;
 /** Runs in the page → { url, name, product, ld, og, main, logos, links: [[address, picture]] }. */
 export const PHOTOS_JS = `(() => {
-  const abs = (u) => { try { const x = new URL(String(u || ''), document.baseURI); return /^https?:$/.test(x.protocol) && x.href.length <= 2000 ? x.href : ''; } catch { return ''; } };
+  const abs = (u) => { if (!u) return ''; try { const x = new URL(String(u || ''), document.baseURI); return /^https?:$/.test(x.protocol) && x.href.length <= 2000 ? x.href : ''; } catch { return ''; } };
   const one = (x) => String(x || '').replace(/\\s+/g, ' ').trim().slice(0, 200), meta = (n) => { const m = document.querySelector('meta[property="' + n + '"], meta[name="' + n + '"]'); return m ? m.getAttribute('content') : ''; };
   const pics = (v) => (Array.isArray(v) ? v : [v]).map((x) => (x && typeof x === 'object' ? x.url || x.contentUrl : x)).filter((x) => typeof x === 'string').map(abs).filter(Boolean);
   const out = { url: location.href, name: '', product: false, ld: [], og: abs(meta('og:image:secure_url') || meta('og:image') || meta('twitter:image')), main: '', logos: [], links: [], prices: [] };
@@ -279,13 +279,17 @@ export const PHOTOS_JS = `(() => {
   for (const i of [...document.images].slice(0, 400)) { const r = i.getBoundingClientRect(), a = r.width * r.height; if (r.width >= 180 && r.height >= 180 && r.top < 1600 && a > best && !chrome(i) && src(i)) { best = a; out.main = src(i); } }
   // (A result in a list: the smallest part of the page around its link that has a picture, with no other result's link in it.)
   const key = (h) => { try { const x = new URL(h); return x.origin + x.pathname + [...x.searchParams].filter(([k]) => ${ID_IN_QUERY}.test(k)).map((q) => q.join('=')).sort().join('&'); } catch { return ''; } }, at = (a) => key(abs(a.getAttribute('href'))), here = key(location.href), seen = new Set();
+  const kin = (x, y) => { try { const a = new URL(x), b = new URL(y), p = a.pathname.split('/'), q = b.pathname.split('/'); return a.origin === b.origin && p.length === q.length && (p.length > 2 ? p[1] === q[1] : a.pathname === b.pathname); } catch { return false; } };
   for (const a of [...document.querySelectorAll('a[href]')].slice(0, 1500)) {
     if (out.links.length >= 120) break;
     const h = at(a); if (!h || seen.has(h) || h === here || chrome(a)) continue;
     for (let n = a, k = 0; n && n !== document.body && k < 9; n = n.parentElement, k++) {
-      if (k && [...n.querySelectorAll('a[href]')].some((b) => at(b) !== h && b.querySelector('img') && !b.contains(a))) break;
-      const i = [...n.querySelectorAll('img')].map((x) => [x, x.getBoundingClientRect()]).filter(([x, r]) => r.width >= 60 && r.height >= 60 && src(x)).sort((x, y) => y[1].width * y[1].height - x[1].width * x[1].height)[0];
+      // (Another result's link in it, or several pictures and several links: whose picture it is can't be told.)
+      const others = k ? [...n.querySelectorAll('a[href]')].slice(0, 80).filter((b) => at(b) !== h && !b.contains(a)) : [];
+      if (others.some((b) => b.querySelector('img') || kin(b.href, a.href))) break;
+      const all = [...n.querySelectorAll('img')].map((x) => [x, x.getBoundingClientRect()]).filter(([x, r]) => r.width >= 60 && r.height >= 60 && src(x)).sort((x, y) => y[1].width * y[1].height - x[1].width * x[1].height), i = all[0];
       if (!i) continue;
+      if (new Set(all.map((x) => src(x[0]))).size > 1 && new Set(others.map(at)).size > 1) break;
       seen.add(h); out.links.push([abs(a.getAttribute('href')).slice(0, 1000), src(i[0])]); break;
     }
   }

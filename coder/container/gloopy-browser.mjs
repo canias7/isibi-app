@@ -1211,7 +1211,7 @@ export async function serve(dir) {
   const cc = async (x, L = L0) => {
     const op = String(x.op || "");
     // (The page's words are for Mate's browser too: a checkout's total is read from them. It was refused there, and so was every order. 2026-12-25.)
-    if (!evalOn && !["words", "photos", "filled"].includes(op)) throw new Error("that is not available in this browser");
+    if (!evalOn && !["words", "photos"].includes(op)) throw new Error("that is not available in this browser");
     const p = L.page;
     if (op.startsWith("gif")) { const r = await gif(op, x, L); if (r) return r; }
     if (op === "console") {
@@ -1230,12 +1230,6 @@ export async function serve(dir) {
     }
     // (The page's own pictures of what it shows, for the order's card and the results: gloopy-shop.mjs photoFor.)
     if (op === "photos") return { photos: await L.page.evaluate(PHOTOS_JS).catch(() => "") };
-    // (Whether boxes have something in them, never what: gloopy-pane.js boxFilled, for a chat on the person's own computer.)
-    if (op === "filled") {
-      const out = {};
-      for (const [k, ref] of Object.entries(x.refs && typeof x.refs === "object" ? x.refs : {}).slice(0, 8)) out[k] = await target(needRef({ ref }), L).evaluate((n) => { const c = n instanceof HTMLLabelElement && n.control ? n.control : n; if (!("value" in c)) return "unknown"; const v = c.tagName === "SELECT" ? (c.selectedOptions[0] && !c.selectedOptions[0].disabled ? c.value : "") : c.value; return String(v || "").trim() ? "yes" : "no"; }, null, { timeout: 1500 }).catch(() => "unknown");
-      return { filled: out };
-    }
     // (Coder's browser safety, coder-browser-safety.mjs, 2026-11-30: what an element is, for the high-risk check, and the
     // page's hidden text, for the prompt-injection check.)
     if (op === "elInfo") {
