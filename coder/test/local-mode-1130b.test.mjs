@@ -171,3 +171,10 @@ test("LM5 end to end: the desktop app's runner code starts the real agent in a t
   assert.deepEqual(local2.running(), []);
   assert.ok(existsSync(join(folder, "README.md")), "the folder's own files are kept");
 });
+
+test("LM-limit: an account named in CODER_NO_DAY_LIMIT is counted and never stopped; any other one still is, the word everyone too", async () => {
+  const bucket = mkBucket(), email = "me@x.y", fetchFn = async () => new Response(JSON.stringify(say("hi")), { status: 200, headers: { "content-type": "application/json" } });
+  const times = async (list, n) => { const env = mkEnv(bucket, { CODER_LOCAL_CALLS_DAY: "2", CODER_USERS: email, CODER_NO_DAY_LIMIT: list }), cred = await registered(env), chat = await localChat(bucket), out = []; for (let i = 0; i < n; i++) out.push((await L.handleLocalModel(modelReq(cred, chat), env, deps({ id: uid, email: "Me@x.y" }), { fetchFn })).status); return out; };
+  assert.deepEqual(await times("other@x.y, me@x.y", 5), [200, 200, 200, 200, 200]);
+  assert.deepEqual(await times("everyone", 1), [429], "counted all the while"); assert.deepEqual(await times("", 1), [429]);
+});

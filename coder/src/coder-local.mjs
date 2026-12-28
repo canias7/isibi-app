@@ -24,6 +24,7 @@ import { skillsForMate, skillFile, countUses } from "./mate-skills.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
 import { getJson, putJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { metered } from "./plan-meter.mjs";
+import { emailsOf } from "./coder-open.mjs";
 
 /**
  * The chat's record with the connectors of the account plugins this computer turned off (`off`: their short names) added to
@@ -141,10 +142,11 @@ export async function handleDesktopInstalls(request, env, deps) {
   } catch (e) { return storageDown(e); }
 }
 
-/** The day's count of a person's local AI calls; false once it is used up. */
-async function takeCall(env, bucket, uid, now) {
+/** The day's count of a person's local AI calls; false once it is used up. An account in CODER_NO_DAY_LIMIT is counted and never stopped. */
+async function takeCall(env, bucket, uid, now, email = "") {
   const day = new Date(now).toISOString().slice(0, 10);
-  const cap = Number(env && env.CODER_LOCAL_CALLS_DAY) > 0 ? Number(env.CODER_LOCAL_CALLS_DAY) : LOCAL_CALLS_DAY;
+  const mail = String(email || "").trim().toLowerCase(), free = !!mail && emailsOf(env && env.CODER_NO_DAY_LIMIT).includes(mail);
+  const cap = free ? Infinity : Number(env && env.CODER_LOCAL_CALLS_DAY) > 0 ? Number(env.CODER_LOCAL_CALLS_DAY) : LOCAL_CALLS_DAY;
   // (2026-12-13: counted with a conditional write, so calls made at the same moment by helpers and other chats are each
   // counted; a count that cannot be read throws (the call is refused, never counted from zero again).)
   const key = callsKey(uid, day), count = (c) => Number(c && c.n) || 0;
@@ -204,7 +206,7 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   const no = await localWork(env, who.user, chat, now);
   if (no) return err(no.error, 403);
   let left;
-  try { left = await takeCall(env, bucket, uid, now); } catch (e) { return storageDown(e); }
+  try { left = await takeCall(env, bucket, uid, now, who.user.email); } catch (e) { return storageDown(e); }
   // (Trying again can't help before tomorrow: marked so, else the runner took it for a busy moment and the turn seemed to hang. 2026-12-24.)
   if (!left) { const no = err(DAY_USED, 429); no.headers.set("x-should-retry", "false"); return no; }
   let r;

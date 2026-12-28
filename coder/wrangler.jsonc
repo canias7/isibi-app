@@ -17,6 +17,8 @@
     "CODER_ON": "on",
     // Who may use it: these emails; `everyone` (2026-12-24): any account, new ones too. Take that word out to close it again.
     "CODER_USERS": "aniascristian@gmail.com,aniascapital@gmail.com,cristiananias7@gmail.com,jessicabalan14@gmail.com,everyone",
+    // Whose chats on their own computer have no daily limit of AI calls (2026-12-28; everyone else: 1,500 a day, src/coder-local.mjs).
+    "CODER_NO_DAY_LIMIT": "aniascristian@gmail.com",
     // Grok's grok-4.7 unless set.
     "CODER_MODEL": "default",
     // MEMBERSHIPS (2026-12-25; src/plan-config.mjs, README.md "Memberships"): "off" = free for everyone, nothing counted;
