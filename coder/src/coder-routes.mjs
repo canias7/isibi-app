@@ -5738,6 +5738,7 @@ async function gloopyState(g) {
     const asked = fresh.filter((e) => e && ["question", "approval", "signin", "handoff", "pay"].includes(e.type) && !(e.type === "pay" && e.filled)).at(-1);
     // A CARD THE TURN ENDED ON (2026-11-09): which one, so only its answer is taken (never a password: none is here).
     // Where Gloopy signed in with a saved login in this turn (the audit, 2026-11-10), for signing out.
+    if (Array.isArray(s.result.signedOff) && s.result.signedOff.length) await forgetWho(bucket, uid, s.result.signedOff.slice(0, 50).map(String));
     for (const site of (Array.isArray(s.result.signedIn) ? s.result.signedIn : []).slice(0, 10)) await noteSignin(bucket, uid, site, "saved", String((s.result.signedWith && typeof s.result.signedWith === "object" && s.result.signedWith[site]) || ""));
     // (Pages are kept as they are published. Only a computer whose program is from before 2026-12-28 hands them over here.)
     if (Array.isArray(s.result.pageRequests) && s.result.pageRequests.length) { await keepTurnPages(env, bucket, uid, meta, s.result.pageRequests, id).catch(() => 0); }
@@ -5846,8 +5847,9 @@ async function noteSignin(bucket, uid, site, how, login = "") {
   await putJson(bucket, signinsKey(uid), [{ site: s0, at: Date.now(), how, ...(id ? { login: String(id) } : {}) }, ...all.filter((x) => x.site !== s0)].slice(0, SIGNINS_MAX));
 }
 /** The person used the browser themselves: which login a site has now isn't known any more. */
-async function forgetWho(bucket, uid) {
-  const l = await readSignins(bucket, uid); if (l.some((x) => x.login)) await putJson(bucket, signinsKey(uid), l.map(({ login, ...x }) => x));
+async function forgetWho(bucket, uid, sites = null) {
+  const l = await readSignins(bucket, uid), of = (x) => x.login && (!sites || sites.includes(x.site.replace(/^www\./, "")));
+  if (l.some(of)) await putJson(bucket, signinsKey(uid), l.map((x) => { if (!of(x)) return x; const { login, ...y } = x; return y; }));
 }
 /** Which login each site is signed in with, only where it is certain: one of the Vault's, the only one kept for that site. [{ site, username }] */
 export function signedAsOf(signins, logins) {

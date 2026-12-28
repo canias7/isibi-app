@@ -117,7 +117,7 @@ test("GQ3 the code: Mate's page has no queue of its own any more; the Worker que
   const UI = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const W = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(UI, /gloopyQueueNext|qid: 'g' \+ Date\.now/);
-  assert.match(UI, /'Runs when ' \+ \(GLOOPY \? 'Mate' : 'Coder'\) \+ ' is done'/);
+  assert.match(UI, /'Runs when ' \+ \(GLOOPY \? meH\(\) : 'Coder'\) \+ ' is done'/);
   assert.match(W, /return g\.queueWhileWorking\(\{ meta, said: text, mid/);
   assert.match(W, /action !== "queue"\) return json\(\{ error: "Mate has no "/);
 });

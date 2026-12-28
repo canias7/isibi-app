@@ -85,6 +85,7 @@ test("ML8 whose account is closed is on the card also when the sign-in was in an
   const about = page("www.shop.example", { role: "button", name: "Close my account" }), o = { verdict: is("close", { forever: "yes", gone: "the account" }), about, permissions: ALLOW };
   let t = await turn([click, say("no")], { ...o, signedBefore: [{ site: "shop.example", username: "ana@example.com" }] }); assert.match(t.card.at, /shop\.example, ana@example\.com/);
   t = await turn([click, say("no")], o); assert.doesNotMatch(t.card.at, /@/);
+  const out = say("", [call("browser", { action: "click", ref: "e9" }, "x0")]); t = await turn([out, click, say("no")], { ...o, verdict: is("none"), about: page("www.shop.example", { role: "button", name: "Log out" }), signedBefore: [{ site: "shop.example", username: "ana@example.com" }] }); assert.deepEqual(t.out.signedOff, ["shop.example"], "after signing out it isn't known");
   const L = [{ id: "l1", site: "shop.example", username: "ana@example.com" }], S = [{ site: "www.shop.example", login: "l1" }];
   assert.deepEqual(signedAsOf(S, L), [{ site: "www.shop.example", username: "ana@example.com" }]);
   assert.deepEqual(signedAsOf([{ site: "shop.example" }], L), [], "a sign-in by hand"); assert.deepEqual(signedAsOf(S, []), [], "a login that is gone"); assert.deepEqual(signedAsOf(S, [...L, { id: "l2", site: "shop.example", username: "b@example.com" }]), [], "two logins for the site");
