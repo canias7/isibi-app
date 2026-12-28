@@ -22,7 +22,7 @@
   function options(e, i, S) {
     const l = (Array.isArray(e.items) ? e.items : []).slice(0, 12), got = said(S, i, e), by = side.has(e.id); if (!l.length) return '';
     const head = '<div class="msp-head">' + (e.title ? '<b>' + esc(e.title) + '</b>' : '<b>Results</b>') + (l.length > 1 ? '<button type="button" class="msp-lnk" data-ms-side="' + esc(e.id) + '" aria-pressed="' + by + '">' + (by ? 'Show as a list' : 'Compare') + '</button>' : '') + '</div>';
-    const foot = l.some((x) => x.priceText) ? '<p class="msp-foot">Prices read ' + esc(read(e.at)) + '. The shop may have changed them since.</p>' : '';
+    const foot = l.some((x) => x.priceText) ? e.told === 'all' ? '<p class="msp-foot">Prices as you gave them.</p>' : '<p class="msp-foot">' + (e.told ? 'Some prices as you gave them, the others read ' : 'Prices read ') + esc(read(e.at)) + '. The shop may have changed them since.</p>' : '';
     if (by) {
       const facts = [...new Set(l.flatMap((x) => (x.facts || []).map((f) => f.label)))].slice(0, 12), row = (t, f) => (l.some((x) => f(x)) ? '<tr><th scope="row">' + esc(t) + '</th>' + l.map((x) => '<td>' + (f(x) || '<span class="msp-dim">Not shown</span>') + '</td>').join('') + '</tr>' : '');
       return '<div class="msp msp-side" data-ms-list="' + esc(e.id) + '">' + head + '<div class="msp-scroll" tabindex="0" role="region" aria-label="Results side by side"><table><thead><tr><td></td>' + l.map((x) => '<th scope="col">' + picture(x, true) + name(x) + '</th>').join('') + '</tr></thead><tbody>' +

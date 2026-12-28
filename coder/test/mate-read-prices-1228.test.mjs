@@ -50,6 +50,6 @@ test("RP4 a day that is past or isn't in the calendar, and a most of 0, are said
 test("RP5 a list the person typed: each item's price and rating is what they wrote beside it, and no other number of theirs is a price", async () => {
   const said = ["Show these: Mill Table, about $18 each, rated 4.6 of 5, https://t.example/1; Old Oven, $21\nLamp under $80 please"], go = (items) => makeBuying({ ask: async () => ({ ok: true, options: [] }), look: async () => "", convo: () => [], ownSaid: () => said }).show({ items });
   const r = await go([{ name: "Mill Table — best value", url: "https://t.example/1", price: "$18.00", rating: 4.6 }, { name: "Old Oven", url: "https://t.example/2", price: "$21" }]);
-  assert.deepEqual(r.event.items.map((x) => [x.priceText, x.rating]), [["$18.00", 4.6], ["$21.00", undefined]]); assert.match(r.text, /price of item 1, 2 is the owner's own word, read on no page/);
+  assert.deepEqual(r.event.items.map((x) => [x.priceText, x.rating]), [["$18.00", 4.6], ["$21.00", undefined]]); assert.match(r.text, /price of item 1, 2 is the owner's own word, read on no page/); assert.equal(r.event.told, "all"); assert.equal((await show(did("browser", "Watch $101.00"), { price: "$101.00" })).event.told, undefined);
   for (const [name, price] of [["Old Oven", "$18"], ["Brass Lamp", "$80"], ["Lamp", "$80"], ["Mill", "$99"], ["Oven", "$18"]]) assert.match((await go([{ name, url: "https://t.example/9", price }])).no || "", /nothing you read/, name);
 });
