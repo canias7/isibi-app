@@ -2211,8 +2211,9 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "gloopy-watch" && parts.length === 1 && request.method === "POST") {
     const uid = await gloopyJob(request, env, bucket);
     if (!uid) return json({ error: "not allowed" }, 403);
-    const prof = await getJson(bucket, profileKey(uid), null);
-    return json(await watchAsk(env, bucket, { uid, email: String((prof && prof.email) || ""), chat: String(request.headers.get("x-coder-chat") || "").split("/")[1] || GLOOPY_ID }, await request.json().catch(() => null), { fetchFn: deps.fetchFn || fetch, ctx, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }));
+    // (Whose it is: from the running job's own record. The profile is written only once GitHub was asked for: without an email no look was ever due.)
+    const chat = String(request.headers.get("x-coder-chat") || "").split("/")[1] || GLOOPY_ID, job = await getJson(bucket, watchKey(uid, chat, request.headers.get("x-coder-turn")), null), prof = job && job.email ? job : await getJson(bucket, profileKey(uid), null);
+    return json(await watchAsk(env, bucket, { uid, email: String((prof && prof.email) || ""), chat }, await request.json().catch(() => null), { fetchFn: deps.fetchFn || fetch, ctx, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }));
   }
   // ── A CODER CHAT'S ATTACHED FILE, FOR ITS MACHINE (audit M-d-14; src/coder-attach.mjs): with that chat's running job's own
   // pass, as Gloopy's; nothing else is given out. ──

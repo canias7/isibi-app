@@ -38,7 +38,7 @@ async function on(steps = [], o = {}) {
   };
   r.steps = steps; r.asks = []; r.answer = (q) => { r.asks.push(q); return r.steps.shift() || say("All right."); };
   const kept = alertsOf(r, { db: DB ? d1() : null, key: watchesKey("u1"), due: WATCH_DUE }); r.kept = kept;
-  await r.json("gloopy"); await r.bucket.put("coder/u1/profile.json", JSON.stringify({ email: "me@x.y" }));
+  await r.json("gloopy"); // (No profile kept: one is only there once GitHub was asked for, and a look must be due all the same.)
   r.told = () => r.asks.at(-1).messages.filter((m) => m.role === "tool").map((m) => String(m.content));
   r.event = () => { const l = r.asks.flatMap((q) => q.messages).filter((m) => m.role === "user" && String(m.content).includes("(Event: ")).map((m) => String(m.content)); const t = l.at(-1) || ""; return t.slice(t.lastIndexOf("(Event: ")); };
   r.watches = () => kept.list();
