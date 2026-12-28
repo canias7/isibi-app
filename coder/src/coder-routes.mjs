@@ -2131,6 +2131,7 @@ export async function handleCoder(request, env, ctx, deps) {
   });
   // ── A PAGE'S PEOPLE, COMMENTS AND LIVE CAPABILITIES (group B, 2026-11-30; src/coder-artifact-live.mjs): by the page's own
   // link, with the sign-in when there is one; each call checked against the page and the caller's role. ──
+  let asker = null;
   if (["page-share", "page-comments", "page-cap"].includes(parts[0]) && parts.length >= 2) return pageLiveRoute(request, env, bucket, parts, url, {
     fetchFn, cloudPaused: deps.cloudPaused === true,
     who: async () => {
@@ -2138,14 +2139,14 @@ export async function handleCoder(request, env, ctx, deps) {
       const u = await deps.authUser(request);
       if (!(u && typeof u.id === "string" && coderAllowed(env, u))) return null;
       await rememberPerson(bucket, u).catch(() => {});
-      return u;
+      return (asker = u);
     },
     // (A comment sent to Coder: a message in the page's chat, as whoever's chat it is.)
     coderAs: async (owner, chatRef, msg) => {
       const m = /^(?:([\w-]{1,80}):)?([a-z0-9][a-z0-9-]{2,40})$/.exec(String(chatRef));
       if (!m) return null;
       const who = m[1] || owner;
-      const prof = await getJson(bucket, profileKey(who), null);
+      const prof = (await getJson(bucket, profileKey(who), null)) || (asker && asker.id === who && asker.email ? { email: String(asker.email) } : null);
       if (!prof || !prof.email) return null;
       // (A LOCAL CHAT, pages A 2026-12-07: the comment waits for the desktop app on its computer, src/coder-page-watch.mjs;
       // the cloud route refuses local chats.)
@@ -5376,7 +5377,11 @@ async function startGloopy(g) {
   const changed = await getJson(bucket, gloopyChangedKey(uid), null);
   // (What changed on pages this chat watches, as in Coder's chats: with the owner's own next message, which also ends a pause of the replies.)
   const pageNews = sched || body.card === true ? null : await peekNotices(bucket, uid, id).catch(() => null);
-  if (!sched && body.card !== true && text) await resumeAllOnMessage(bucket, uid).catch(() => false);
+  if (!sched && body.card !== true && text) {
+    await resumeAllOnMessage(bucket, uid).catch(() => false);
+    // (The account's email, so a comment on one of its pages can be sent to it: until now kept only when Coder asked about GitHub.)
+    if (user && user.email && !(await getJson(bucket, profileKey(uid), null))) await bucket.put(profileKey(uid), JSON.stringify({ email: String(user.email) }), { httpMetadata: { contentType: "application/json" } });
+  }
   const notes = [...(typeof meta.note === "string" && meta.note ? [meta.note] : []), ...(overtaken ? [unansweredNote(overtaken, "before this run began")] : []), ...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(pageNews ? [pageNews.text] : []), ...(reacted.length ? [reactNote(reacted)] : [])];
   if (notes.length) messages = [...(Array.isArray(messages) ? messages : []), ...notes.map((content) => ({ role: "user", appNote: true, content }))];
   // A long chat is summarized, not cut (as Coder's), by one start only (START_SETTLE_MS).

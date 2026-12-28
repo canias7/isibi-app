@@ -8789,7 +8789,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // credential (coder-local.mjs localVia; the Worker's handleLocalEnv). It was never given, as `via` is a cloud job's pass,
         // so publishing a page, a page's data and comments, a connector's resources and the plugin list all answered
         // "Coder's server could not be reached" without a request leaving the computer.)
-        ...(via || (modelVia && modelTarget(body.model)) ? { envApi: envCaller(via || modelTarget(body.model)) } : LOCAL && !gloopy && typeof localServer === "function" ? { envApi: lmResources ? withLocalResources(localServer, lmResources) : localServer } : {}),
+        ...(via || (modelVia && modelTarget(body.model)) ? { envApi: envCaller(via || modelTarget(body.model)) } : skillVia ? { envApi: envCaller(skillVia, filesFetch || undefined) } : LOCAL && !gloopy && typeof localServer === "function" ? { envApi: lmResources ? withLocalResources(localServer, lmResources) : localServer } : {}),
         // PUSH NOW (push_branch, pull_request: pushMidTurn), never for a read-only chat (its work stays here).
         ...(WIN && LOCAL && !gloopy ? { folderInUse: (p) => winFolderInUse(p) } : {}),
         // WORKTREES BY ROOT (enter_worktree, exit_worktree, an agent's isolation: worktreeNow), in the chat's own repositories.

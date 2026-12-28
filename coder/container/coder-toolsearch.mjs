@@ -132,6 +132,9 @@ export const SEARCH_HINTS = Object.freeze({
   // monitor, stop_job and request_secret have theirs.)
   pay: "pay at a checkout: fill in the owner's payment card",
   vault: "update the owner's Vault (saved logins, cards, contacts)",
+  page: "make, change or share a web page: a report, dashboard, plan, table or small app the owner opens from the chat",
+  page_comments: "read and answer comments left on a page",
+  page_data: "read or change what a page has saved",
   schedule: "do something later or on repeat: a reminder, a wake-up, a recurring job",
   new_gloopy: "make another Mate (assistant, bot, agent) with its own name and job",
   hand_over: "hand work to another Mate (assistant, bot, agent) of the owner's",

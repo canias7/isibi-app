@@ -133,7 +133,7 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
     const shown = await getJson(bucket, waitingKey(owner, page.id), {});
     if (!(Number(shown.at) >= since)) {
       await putJson(bucket, waitingKey(owner, page.id), { at: now });
-      await lineInWatchers(bucket, owner, page.id, WAITING + "“" + page.title + "”: " + who + "'s replies on it are paused. Resume them from the page's ⋯ menu" + (page.mate ? "." : " in Pages."), now);
+      await lineInWatchers(bucket, owner, page.id, WAITING + "“" + page.title + "”: " + who + "'s replies on it are paused. " + (page.mate ? "They start again with your next message." : "Resume them from the page's ⋯ menu in Pages."), now);
     }
     return { ok: true, waiting: true };
   }
