@@ -22,6 +22,8 @@ const appAddress = (loc) => {
   } catch { return false; }
 };
 if (process.isMainFrame !== false && appAddress(typeof location === "undefined" ? null : location)) contextBridge.exposeInMainWorld("gofartherDesktop", {
+  // The addresses this version answers at: the page gives a newer page of its own no address here, or nothing on it would reach the app (2026-12-28).
+  addresses: [...APP_PATHS],
   route: {
     start: (o) => ipcRenderer.invoke("route:start", { url: String((o && o.url) || ""), ticket: String((o && o.ticket) || "") }),
     stop: () => ipcRenderer.invoke("route:stop"),

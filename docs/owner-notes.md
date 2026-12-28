@@ -17,7 +17,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Coder's Permissions page:** Create scheduled task and ScheduleWakeup are off the page and always on. Change scheduled task stays and starts on Allow. In Auto, the safety checker looks at what a new or changed task would do. In Plan it still asks, for wake-ups too. A chat that isn't in Auto can't make a task that runs in Auto by itself. Only you can delete a task, on the Schedule page.
 - **What someone chose before still holds** on Coder's page too, under "Set by you earlier", in the list (Manual or Auto) where it was set.
 - **In a team,** the switch for Mates' computer use is hidden while no Mate has it.
-- **Found and fixed on the way:** the desktop app did not know the Vault and Storage pages' addresses, so on those two pages it would have worked as if it were the website (needs the next desktop app version). A skill's own commands, and the check before a push, no longer looked at files named with a star, such as `.e*`, against your file rules; they do again. The ⋯ beside a Mate stayed in view after its menu closed.
+- **Found and fixed on the way:** a skill's own commands, and the check before a push, no longer looked at files named with a star, such as `.e*`, against your file rules; they do again. The ⋯ beside a Mate stayed in view after its menu closed.
 
 ## 2026-12-28: Mates' permissions, first part, and Mates only in the cloud (not live yet)
 
@@ -31,6 +31,18 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **A changed password** gets a card with Show password and Copy. The Mate never sees it. On a Mac with Touch ID the app asks for your finger first; that, and the stopped schedules, need the next desktop app version.
 - Schedules, Computer, Pictures, In the chat, Helpers and Phone are as they were.
 - Word, Excel and PDF files made with commands don't ask under Write for now. Other files made with a command do.
+
+## 2026-12-28: a Mate's everyday tools, tried live (not live yet)
+
+- Tried with real Grok: files, commands, schedules, wake-ups, watching a page, web search, the browser, pages, sending and getting files, questions, checklist, reactions, memory, helpers, handing work over, making another Mate, Coder and skills. The desktop app ran for real; the cloud part ran on a copy on a test machine, and the browser mostly on a practice site.
+- Something a cloud Mate watches is now always looked at. Before, it said "the watch is on", but nothing was checked if GitHub had never been opened in that account.
+- When a watched thing happens, the chat says so. Before, it said "its web address was called".
+- A Mate on your computer follows only the Mates' Permissions page. Before, it asked twice for each schedule, and Coder's "Never" could stop a Mate.
+- Turning a repeating schedule back on follows "Repeating schedules", not "Wake-ups". Days read "Tuesday and Saturday".
+- In the desktop app, Vault and Storage show what is there.
+- The browser on your computer opens menus that show only under the mouse, and a screenshot no longer waits 45 seconds in a fresh tab. A picture you ask for shows in the chat.
+- A Mate with a question open says it waits for you. After you answer several questions, each shows its own answer.
+- A changed file's "+1 −2" stays on one line.
 
 ## 2026-12-28: booking with a Mate, tried on practice pages (not live yet)
 

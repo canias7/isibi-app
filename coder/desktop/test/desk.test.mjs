@@ -279,6 +279,9 @@ test("DK12 the outline the pane reads: roles, names and refs, never a password's
     assert.equal((await p.evaluate((js) => new Function("el", js)(document.querySelector(".cal-next")), ABOUT_JS)).name, "cal next");
     assert.match(c, /- generic "cal next" \[ref=e\d+\] \[cursor=pointer\]\n- generic "January 5, 2027" \[ref=e\d+\] \[cursor=pointer\]\n- text: 6\n- generic \[ref=e\d+\] \[cursor=pointer\]\n- text: Deluxe room\n- link "See it"/, c);
     assert.match(c, /- button "Go" \[ref=e\d+\]\n- text: Name\n- textbox "Name" \[ref=e\d+\]\n- generic "Two people" \[ref=e\d+\]/, c); assert.equal((c.match(/generic/g) || []).length, 4);
+    // Words that open a menu when the mouse is on them have a number too, so they can be hovered; plain words stay plain.
+    await p.setContent('<style>div{display:none}span:hover div,li:hover div{display:block}</style><span tabindex="0">Opening hours<div>Mon to Fri</div></span><ul><li>Shop<div><a href="/a">Shoes</a></div></li></ul><p>Plain words <b>here</b></p><button>Menu<div>Hidden</div></button>');
+    const m = await p.evaluate(OUTLINE_JS); assert.match(m, /^- generic "Opening hours" \[ref=e\d+\]\n- generic "Shop" \[ref=e\d+\]\n- text: Plain words\n- text: here\n- button "Menu" \[ref=e\d+\]$/, m);
   } finally { await b.close(); }
 });
 

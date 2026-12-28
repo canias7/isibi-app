@@ -901,6 +901,8 @@ export function gloopyTurn(b, { dirs: dirs0 = [], places = [], home = "", platfo
   const list = (x, n) => (Array.isArray(x) ? x : []).slice(0, n);
   return {
     pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: [], mateSkills: Array.isArray(b.mateSkills) ? b.mateSkills : [], connectorSkills: [], failedPlugins: [], skillDirs: [], personalWorkflows: null, userSettings: null,
+    // (The choices on Coder's own Permissions page too, 2026-12-28: they made a second card for each schedule, and a Never there stopped a Mate.)
+    toolsPage: null,
     personal: "", personalRules: {}, shell: "", agent: undefined, secScan: false, goal: null, allowBypass: false, kind: "",
     prefs: { ...(b.prefs && b.prefs.autoMemoryOff === true ? { autoMemoryOff: true } : {}) },
     mode: "auto",

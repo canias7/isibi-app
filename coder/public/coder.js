@@ -175,7 +175,9 @@
       '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins', '/plugins/installed': 'plugins', '/plugins/discover': 'plugins', '/plugins/marketplaces': 'plugins', '/plugins/github': 'plugins' };
     const isSet = (h) => Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
-    const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (PATHS[h] || '/' + h);
+    // (A desktop app from before a page answers nothing at that page's address, not even its chats: there it keeps the chat's own. 2026-12-28.)
+    const NEWER = ['vault', 'storage'], unknown = (h) => { const D = window.gofartherDesktop; return !!D && NEWER.includes(h) && !(Array.isArray(D.addresses) && D.addresses.includes(PATHS[h])); };
+    const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (unknown(h) ? (gl() ? '' : '/') : PATHS[h] || '/' + h);
     // (`how`: 'up', a page under the one that shows, so its arrow is one step back; 'replace', in the place of the one that shows.)
     const setHash = (h, how) => {
       const base = gl() ? '/gloopy' : '/';
@@ -1271,7 +1273,7 @@
   /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id, at) => openPage(id, false, at), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id, at) => openPage(id, false, at), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => draw(true), waits: gloopyWaits, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: () => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && e.type === 'question' && !e.pid)), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV, badge: (...a) => cxBadge(...a),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -6749,7 +6751,10 @@
         const later = !e.pid && !live ? S.events.slice(i + 1).find((x) => x.type === 'user') : null;
         if (!live && (ans || later)) {
           const full = out.pop();
+          // (Several answered in one message, "Guests: 5" a line, the card's own words for them: each question shows its own. 2026-12-28.)
+          const own = later && qs.length > 1 ? (() => { const L = String(later.text || '').split('\n'), at = []; for (const q of qs) { const n = L.findIndex((l, j) => j >= (at.length ? at[at.length - 1] + 1 : 0) && l.startsWith((q.header || q.text) + ': ')); if (n < 0) return null; at.push(n); } return qs.map((q, k) => L.slice(at[k], at[k + 1]).join('\n').slice((q.header || q.text).length + 2).trim()); })() : null;
           const lineAns = (q, k) => {
+            if (own) return own[k] && own[k] !== '(no answer)' ? { t: own[k], ok: true } : { t: 'No answer', ok: false };
             if (later) return { t: String(later.text || '').trim() || 'Answered in the chat', ok: true };
             if (ans.hook === true) return ans.choice === 'yes' ? { t: 'Answered by your hook', ok: true } : { t: ans.choice === 'stop' ? 'Stopped' : 'Not answered', ok: false };
             if (ans.choice === 'answers' && Array.isArray(ans.picks)) {
