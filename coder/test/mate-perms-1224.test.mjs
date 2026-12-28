@@ -1,5 +1,6 @@
 // EVERY TOOL'S CHOICE ON MATE'S PERMISSIONS PAGE (2026-12-24): Always allow runs it, Ask shows a card before anything runs, Never
 // refuses it; the card's answer (coder-routes.mjs) and the page itself (public/gloopys.js). No network, no model.
+import { pageRowName } from "../container/mate-page.mjs"; // (A page's comments and saved data go by the page's own row.)
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -39,7 +40,7 @@ test("MP1 every tool that does something is on the list, once: by its own choice
   // (On the person's own computer: PowerShell beside bash on Windows, and the app's scheduled tasks. A tool added with no row fails here.)
   const names = [...ALL_TOOLS, ...hereTools(), coderTool({ here: true })].map((t) => t.function.name).concat("powershell", EFFORT_TOOL_NAME), rowed = new Set(TOOL_PERMISSIONS.flatMap((t) => t.tools)), kinds = new Set(PERMISSION_KEYS);
   const internal = [EFFORT_TOOL_NAME]; // (Its own effort: nothing the owner would choose about, and never shown.)
-  assert.deepEqual([...new Set(names)].filter((n) => !rowed.has(n) && !kinds.has(KIND_OF_TOOL[n]) && !internal.includes(n)), []);
+  assert.deepEqual([...new Set(names)].filter((n) => !rowed.has(n) && !rowed.has(pageRowName(n)) && !kinds.has(KIND_OF_TOOL[n]) && !internal.includes(n)), []);
   // Each row covers one thing: a call falls under one of them, and no row's name is there twice.
   const labels = [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.label); assert.equal(new Set(labels).size, labels.length);
   const is = (name, args, o) => (toolPermission(name, args, o) || {}).key;

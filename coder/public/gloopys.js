@@ -115,7 +115,7 @@
       m.onclick = (e) => { const x = e.target.closest('[data-gls-more]'); if (!x) return; close(); ({ vault, storage })[x.dataset.glsMore](); };
     }
     const vault = () => { shutSide(); window.MateMore.vault({ call, vault: X.vault, here: () => !!(S.project && S.project.here), base: () => '/projects/' + encodeURIComponent(S.project ? S.project.id : MAIN) }); };
-    const storage = () => { shutSide(); window.MateMore.storage({ call, page: (x) => X.openPage(x.id, MAIN, x.name), versions: X.pageVersions, cloud: () => !S.glOff, local: () => (LOCAL() && LOCAL().files && list().some(isLocal) ? LOCAL() : null), chat: (id) => { if (window.CoderPage.cur) window.CoderPage.close(); openOne(id); }, mate: (id) => { const g = list().find((x) => x.id === id); return g ? { name: nameOf(g), html: fig(24, faceOf(g)) } : null; } }); };
+    const storage = () => { shutSide(); window.MateMore.storage({ call, page: (x) => X.openPage(x.id, MAIN, x.name), versions: X.pageVersions, link: X.pageLink, cloud: () => !S.glOff, local: () => (LOCAL() && LOCAL().files && list().some(isLocal) ? LOCAL() : null), chat: (id) => { if (window.CoderPage.cur) window.CoderPage.close(); openOne(id); }, mate: (id) => { const g = list().find((x) => x.id === id); return g ? { name: nameOf(g), html: fig(24, faceOf(g)) } : null; } }); };
     const plus = (b) => (MG && !S.glOff ? MG.plus(() => form(), b) : form());
     function side(sd) {
       if (!sd || !sd.tools || !sd.tools.isConnected) return;

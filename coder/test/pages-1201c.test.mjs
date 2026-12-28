@@ -210,7 +210,7 @@ test("C8 the share box shows the live-sharing switch for a page with connectors 
 
 test("C9 a view's link: the wrapper passes the link's #name on to the page; the page-design skill routes views on it", () => {
   const view = readFileSync(new URL("../public/page-view.js", import.meta.url), "utf8");
-  assert.ok(view.includes("frame.src = d.content + (/^#[\\w.-]{1,80}$/.test(location.hash) ? location.hash : '');"));
+  assert.ok(view.includes("return /^#[\\w.-]{1,80}$/.test(location.hash) ? location.hash : '';"));
   const skills = readFileSync(new URL("../container/coder-page-skills.mjs", import.meta.url), "utf8");
   assert.match(skills, /route each view on the link's #name/);
 });

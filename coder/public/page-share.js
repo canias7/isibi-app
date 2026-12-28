@@ -122,7 +122,7 @@
       paint();
     }
     function change(body) { api('page-share/' + link, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { load(r, body); }, lost); }
-    function lost() { error = 'Coder could not be reached. Check your connection.'; paint(); }
+    function lost() { error = 'Go Farther could not be reached. Check your connection.'; paint(); }
     paint();
     function reload() { if (wrap.isConnected) api('page-share/' + link).then(function (r) { load(r); }, lost); }
     reload();

@@ -12,7 +12,7 @@
 import { readFiles, removeFile, fileViewAddress, extOf, FILES_TOTAL_MAX, FILES_MAX, FILE_ID } from "./gloopy-files.mjs";
 import { PAGE_ID } from "./gloopy-pages.mjs";
 import { matePages } from "./mate-pages.mjs";
-import { deletePage } from "./coder-artifacts.mjs";
+import { deletePage, pageLinkUrl } from "./coder-artifacts.mjs";
 
 export const STORAGE_PAGE = 60, GB = 1024 ** 3;
 const PICTURES = new Set(["png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "bmp", "tif", "tiff", "avif"]), VIDEOS = new Set(["mp4", "mov", "webm", "avi", "mkv", "m4v"]);
@@ -65,7 +65,7 @@ async function everything(bucket, uid) {
   const had = new Set(files.map((f) => f.name + "|" + f.size));
   const items = [
     ...files.map((f) => ({ id: f.id, name: f.name, size: f.size, at: f.at, kind: kindOf(f.name), ...(f.chat ? { chat: f.chat } : {}) })),
-    ...pages.map((p) => ({ id: p.id, name: p.title, size: p.size, at: p.updated || p.at, kind: "pages", chat: p.mate, ...(p.pinned === true ? { pinned: true } : {}) })),
+    ...pages.map((p) => ({ id: p.id, name: p.title, size: p.size, at: p.updated || p.at, kind: "pages", chat: p.mate, ...(p.link ? { link: p.link } : {}), ...(p.pinned === true ? { pinned: true } : {}) })),
     ...pc.files.map(([p, size, at]) => ({ id: "c:" + p, name: p.split("/").pop(), size, at, kind: kindOf(p), on: "computer" })).filter((f) => !had.has(f.name + "|" + f.size)),
   ].sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
   const used = files.reduce((n, f) => n + f.size, 0);
@@ -89,7 +89,7 @@ export async function mateStorage(g, { json, now = Date.now() }) {
     const l = all.items.filter((x) => (kind === "all" || x.kind === kind) && (!find || x.name.toLowerCase().includes(find)));
     // (Pinned pages first, in the list of pages alone: "All" stays newest first.)
     if (kind === "pages") l.sort((a, b) => (b.pinned === true) - (a.pinned === true));
-    const items = await Promise.all(l.slice(after, after + STORAGE_PAGE).map(async (x) => { const view = x.on || x.kind === "pages" ? "" : await fileViewAddress(env, uid, x, now); return view ? { ...x, view } : x; }));
+    const items = await Promise.all(l.slice(after, after + STORAGE_PAGE).map(async (x) => { if (x.link) return { ...x, link: pageLinkUrl(env, x.link) }; const view = x.on || x.kind === "pages" ? "" : await fileViewAddress(env, uid, x, now); return view ? { ...x, view } : x; }));
     return json({ ok: true, items, next: l.length > after + STORAGE_PAGE ? after + STORAGE_PAGE : 0, space, chats: all.chats, computer: all.computer });
   }
   if (request.method !== "POST") return json({ error: "Storage has no " + request.method }, 400);
