@@ -1012,7 +1012,7 @@ export async function serve(dir) {
     const passwords = f ? [...f.querySelectorAll("input[type=password]")].slice(0, 5).map((p) => one(p.getAttribute("aria-label") || (p.labels && p.labels[0] && p.labels[0].textContent) || p.getAttribute("placeholder") || p.getAttribute("name") || p.id)) : [];
     const heading = box ? one(box.getAttribute("aria-label") || (box.querySelector("h1, h2, h3, legend, [role=heading]") || {}).textContent) : "";
     // (A button in a row or a box of its own, "Cancel order" beside order 4417: what that row says. 2026-12-28.)
-    const row = c.closest("li, tr, article, section, [class*=order i], [class*=booking i], [class*=reservation i]"), near = row && row !== document.body && row.textContent.length < 3000 ? one(row.innerText) : "", nearHeading = near ? one((row.querySelector("h2, h3, h4, [role=heading]") || {}).textContent) : "";
+    const row = c.closest("li, tr, article, section, [class*=order i], [class*=booking i], [class*=reservation i]"), near = row && row !== document.body && row.textContent.length < 3000 ? one(row.innerText) : "", nearHeading = near ? one((row.querySelector("h2, h3, h4, [role=heading]") || {}).textContent) || one((row.querySelector("img[alt]:not([alt=''])") || { getAttribute: () => "" }).getAttribute("alt")) || one(([...row.querySelectorAll("a[href]")].find((x) => x !== c && /[\p{L}]{3}/u.test(x.textContent)) || {}).textContent) : "";
     return { ...(passwords.length ? { passwords } : {}), ...(heading ? { heading } : {}), ...(near ? { near } : {}), ...(nearHeading ? { nearHeading } : {}) };
   };
   const aroundOf = async (ref, L = L0) => { try { return await (ref ? target(ref, L) : L.page.locator(":focus").first()).evaluate(AROUND_JS, null, { timeout: 1000 }); } catch { return {}; } };

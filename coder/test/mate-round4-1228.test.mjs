@@ -121,3 +121,16 @@ test("a closed list's many choices take one line of what Mate reads of a page, s
 });
 
 test("an extra a shop ticked that can't be unticked is said, never fought", async () => { const { GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs"); assert.match(GLOOPY_SYSTEM, /untick it once; when that doesn't work, leave it, name it with its price among the order's items/); });
+
+test("one of several Remove buttons in a cart: the card and the check are told which item it is for", async (t) => {
+  const { hasBrowser } = await import("../container/gloopy-browser.mjs"); if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
+  const { withBrowser } = await import("./fixtures/mate-browser-pages.mjs"), { siteCard } = await import("../container/mate-cards.mjs");
+  const cart = "<title>Shop</title><form><ul><li><a href=/p/1><img alt='Tree Runner' src=x></a><p>$100</p><button type=button aria-label='Remove item'>Remove</button></li><li><a href=/p/2>View</a><a href=/p/2><img alt='Returns Cover' src=x></a><p>$4.98</p><button type=button aria-label='Remove item 2'>Remove</button></li></ul></form>";
+  await withBrowser(async ({ hub, open, ref }) => {
+    await open("/cart"); const about = await hub.describe(ref("Remove item 2"));
+    assert.equal(about.element.nearHeading, "Returns Cover"); assert.match(about.element.near, /\$4\.98/);
+    assert.deepEqual(siteCard("delete", { site: "a.example", about: { ...about, element: { ...about.element, name: "Remove item" } } }).lines, ["Returns Cover."]);
+    let got = ""; await gloopyCheck({ send: async (a) => { got = a.messages[1].content; return { message: { content: '{"kind":"none","decision":"allow"}' } }; }, step: "Click the button “Remove item 2”", about: { ...about, sends: true }, convo: [] });
+    assert.match(got, /THE ROW OR BOX IT IS IN SAYS [^\n]*\$4\.98/);
+  }, { "/cart": cart });
+});
