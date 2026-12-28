@@ -103,7 +103,9 @@
     const timeLine = (e, i, from) => { if (i === from) lastAt = 0; const t = Number(e && e.at); if (!t) return ''; const show = !e.hello && e.type !== 'hello' && (e.type === 'user' || !lastAt) && t - lastAt > 36e5; lastAt = Math.max(lastAt, t); return show ? '<time class="gls-time" datetime="' + new Date(t).toISOString() + '">' + esc(long(t)) + '</time>' : ''; };
 
     // ── THE SIDEBAR ──
-    const lineOf = (g) => (g.asking || (S.project && S.project.id === g.id && X.asks && X.asks()) ? 'Needs your OK' : S.project && S.project.id === g.id && S.running ? 'Working on it…' : g.status === 'running' ? 'Working on it…' : S.project && S.project.id === g.id && X.question && X.question(['question']) ? 'Has a question for you' : g.last || (g.job ? g.job.split('\n')[0] : 'Say hello'));
+    // (Its card waits after its turn too: the row then read the step's own words, a command with this computer's paths. 2026-12-28.)
+    const cardWaits = (g) => { const at = S.project && S.project.id === g.id, w = at ? S.project : g; return X.waits(w) && w.waiting !== 'question' && !(at && X.question && X.question(['question'])); };
+    const lineOf = (g) => (g.asking || cardWaits(g) || (S.project && S.project.id === g.id && X.asks && X.asks()) ? 'Needs your OK' : S.project && S.project.id === g.id && S.running ? 'Working on it…' : g.status === 'running' ? 'Working on it…' : S.project && S.project.id === g.id && X.question && X.question(['question']) ? 'Has a question for you' : g.last || (g.job ? g.job.split('\n')[0] : 'Say hello'));
     /** MORE, as Coder's sidebar has it (2026-12-28): the Vault and Storage, in a small menu under it. */
     const MORE = [['vault', 'key', 'Vault'], ['storage', 'disk', 'Storage']];
     function moreMenu() {

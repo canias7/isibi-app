@@ -472,10 +472,13 @@
     options: ((q && q.options) || []).map((o) => (typeof o === 'string' ? { label: o, description: '' } : { label: String((o && o.label) || ''), description: String((o && o.description) || ''), ...(e.pid && o && typeof o.preview === 'string' ? { preview: o.preview, ...(o.previewWithheld === true ? { withheld: true } : {}) } : {}) })).filter((o) => e.pid || o.label),
   }));
   /** The answer a card sends: one question's choices as before; several, each on its own line after its header. */
+  const ASK_SKIPPED = ['I skipped your question. Decide for yourself and go on.', 'I skipped your questions. Decide for yourself and go on.'];
   const askReply = (a) => {
     if (!a || !Array.isArray(a.answers)) return '';
     // A choice is sent with its label as written, "(Recommended)" included, as the reference app sends it (owner, 2026-12-07).
-    const said = a.answers.map((x, k) => x.picked.map((v) => (v === '__other' ? x.other.trim() : String(((a.qs[k] || {}).options || [])[Number(v)] ? a.qs[k].options[Number(v)].label : ''))).filter(Boolean).join(', '));
+    const said = a.answers.map((x, k) => x.picked.map((v) => (v === '__other' ? x.other.trim() : String(((a.qs[k] || {}).options || [])[Number(v)] ? a.qs[k].options[Number(v)].label : ''))).filter(Boolean).join(', '))
+      // (What was typed in the notes box under the picked answer goes with it: it was dropped without a word. 2026-12-28.)
+      .map((w, k) => { const n = String(a.answers[k].notes || '').trim().replace(/\s*\n\s*/g, ' '); return w && n ? w + ' (note: ' + n + ')' : w; });
     if (!said.some(Boolean)) return '';
     if (a.answers.length === 1) return said[0];
     return a.qs.map((q, k) => (q.header || q.text) + ': ' + (said[k] || '(no answer)')).join('\n');
@@ -5844,9 +5847,9 @@
   // A STEP NOT (YET) RUN SAYS SO IN ITS VERB (the reference app's changelog: "Fixed collapsed tool lines reading "Ran" or "Called"
   // while still asking permission"): one waiting for your yes, or one that never ran, reads "Run …", "Write …", "Edit …",
   // never the past "Ran", "Wrote", "Edited". 2026-11-20.
-  const PRESENT_VERB = { 'Ran': 'Run', 'Wrote': 'Write', 'Edited': 'Edit', 'Fetched': 'Fetch', 'Searched': 'Search', 'Found': 'Find', 'Opened': 'Open', 'Changed': 'Change', 'Used': 'Use', 'Listed': 'List', 'Looked up': 'Look up', 'Looked at': 'Look at', 'Clicked': 'Click', 'Typed': 'Type', 'Typed into': 'Type into', 'Pressed': 'Press', 'Chose': 'Choose', 'Chose in': 'Choose in', 'Scrolled': 'Scroll', 'Went back': 'Go back', 'Hovered': 'Hover', 'Called': 'Call', 'Ran setup': 'Run setup', 'Stopped': 'Stop', 'Sent you a file': 'Send you a file', 'Got a file': 'Get a file' };
+  const PRESENT_VERB = { 'Ran': 'Run', 'Wrote': 'Write', 'Edited': 'Edit', 'Fetched': 'Fetch', 'Searched': 'Search', 'Found': 'Find', 'Opened': 'Open', 'Changed': 'Change', 'Used': 'Use', 'Listed': 'List', 'Looked up': 'Look up', 'Looked at': 'Look at', 'Clicked': 'Click', 'Typed': 'Type', 'Typed into': 'Type into', 'Pressed': 'Press', 'Chose': 'Choose', 'Chose in': 'Choose in', 'Scrolled': 'Scroll', 'Went back': 'Go back', 'Hovered': 'Hover', 'Called': 'Call', 'Ran setup': 'Run setup', 'Stopped': 'Stop', 'Sent you a file': 'Send you a file', 'Got a file': 'Get a file', 'Scheduled': 'Schedule', 'Will come back': 'Come back', 'Changed a schedule': 'Change a schedule', 'Paused a schedule': 'Pause a schedule', 'Resumed a schedule': 'Resume a schedule', 'Looked at schedules': 'Look at schedules', 'Started helpers': 'Start helpers' };
   // (One of these that failed did not stop, send or get anything: "Send you a file ✕ error", never "Sent". 2026-12-26.)
-  const FAILED_VERB = { 'Stopped': 1, 'Sent you a file': 1, 'Got a file': 1 };
+  const FAILED_VERB = { 'Stopped': 1, 'Sent you a file': 1, 'Got a file': 1, 'Scheduled': 1, 'Will come back': 1, 'Changed a schedule': 1, 'Paused a schedule': 1, 'Resumed a schedule': 1, 'Looked at schedules': 1, 'Started helpers': 1 };
   function presentVerb(v) {
     const s = String(v || '');
     if (PRESENT_VERB[s]) return PRESENT_VERB[s];
@@ -5902,7 +5905,7 @@
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
     // …" read as if its name was what it searched for).
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
-    const what = who ? e.command.slice(who[0].length) : e.command;
+    const what0 = who ? e.command.slice(who[0].length) : e.command, what = GLOOPY && e.tool && typeof what0 === 'string' ? ownPath(what0) : what0;
     // A STEP YOU SAID NO TO (the owner, 2026-12-14, as the reference app marks one): a command or other tool call reads "Not run ·
     // rejected", a write or an edit "Rejected", in the faint grey of secondary text, with your words beside it when you gave
     // some; and a rejected write or edit shows a short preview of what it was going to write (rejPreview), folded shut until
@@ -6537,6 +6540,8 @@
     const todoItemHTML = (x) => { const b = todoBlockers(x); return '<div class="cd-todo-i is-' + esc(x.status) + (b ? ' is-blocked' : '') + '"><span class="cd-todo-dot"></span><span class="cd-todo-t">' + esc(x.text) + (b ? '<span class="cd-todo-b"> \u203a blocked by ' + esc(b) + '</span>' : '') + '</span></div>'; };
     const todoHTML = (e) => {
       const items = e.items || [];
+      // (An emptied list is none: its title stood alone in a bubble. 2026-12-28.)
+      if (GLOOPY && !items.length) return '';
       if (GLOOPY) return '<div class="cd-todo"><b>Plan</b>' + items.map(todoItemHTML).join('') + '</div>';
       const open = todoOpen(items.length);
       const shown = todoShown(items);
@@ -6769,7 +6774,9 @@
           const own = later && qs.length > 1 ? (() => { const L = String(later.text || '').split('\n'), at = []; for (const q of qs) { const n = L.findIndex((l, j) => j >= (at.length ? at[at.length - 1] + 1 : 0) && l.startsWith((q.header || q.text) + ': ')); if (n < 0) return null; at.push(n); } return qs.map((q, k) => L.slice(at[k], at[k + 1]).join('\n').slice((q.header || q.text).length + 2).trim()); })() : null;
           const lineAns = (q, k) => {
             if (own) return own[k] && own[k] !== '(no answer)' ? { t: own[k], ok: true } : { t: 'No answer', ok: false };
-            if (later) return { t: String(later.text || '').trim() || 'Answered in the chat', ok: true };
+            // (Skipped: the words Skip sends are no answer, and stood beside each question as one. A message to several stands under them once. 2026-12-28.)
+            if (later && ASK_SKIPPED.includes(String(later.text || '').trim())) return { t: 'Declined', ok: false };
+            if (later) return { t: (qs.length === 1 && String(later.text || '').trim()) || 'Answered in the chat', ok: true };
             if (ans.hook === true) return ans.choice === 'yes' ? { t: 'Answered by your hook', ok: true } : { t: ans.choice === 'stop' ? 'Stopped' : 'Not answered', ok: false };
             if (ans.choice === 'answers' && Array.isArray(ans.picks)) {
               const p = ans.picks[k] || {};
@@ -7088,7 +7095,7 @@
       else if (e.type === 'elicit') out.push(elicitHTML(e, i));
       // (the reference app's "Suggested connectors" card, after a connector search: suggestHTML.)
       else if (e.type === 'connectors_suggest') { if (!GLOOPY) out.push(suggestHTML(e)); }
-      else if (e.type === 'todo') { if (S.events.slice(i + 1).some((x) => x.type === 'todo')) return; out.push(todoHTML(e)); }
+      else if (e.type === 'todo') { if (S.events.slice(i + 1).some((x) => x.type === 'todo')) return; const h = todoHTML(e); if (h) out.push(h); }
       // STOPPED, AND GOING ON FROM THERE (the docs, 2026-11-10; dots' Pause stops the current task, Resume continues it):
       // on Gloopy's last stop, while nothing came after it, a Resume button.
       else if (e.type === 'interrupted') { if (!GLOOPY) { closeTurn(); flush(); out.push(intrHTML(S.events, i)); } }
@@ -11719,7 +11726,9 @@
     return '<ul class="cd-sec-list" aria-label="Where the possible secrets are">' + hits.map((h) => '<li><code class="cd-sec-at">' + esc(h.file) + ':' + esc(String(Number(h.line) || 0)) + '</code><i>\u00b7</i><span>' + esc(String(h.kind || 'Secret')) + '</span><i>\u00b7</i><code class="cd-sec-val">' + esc(String(h.masked || '')) + '</code>' + (h.commit ? '<i>\u00b7</i><span class="cd-sec-c">commit ' + esc(String(h.commit).slice(0, 7)) + '</span>' : '') + '</li>').join('') + (Number(e.more) > 0 ? '<li class="cd-sec-more">and ' + Number(e.more) + ' more</li>' : '') + '</ul>';
   }
   // (A page's element by its number, from an app before 2026-12-28: "Clicked “e161”" says nothing to anybody.)
-  const noRef = (t) => String(t || '').replace(/(?:\b(?:the )?(?:button|link|field|list|checkbox|choice) )?“(?:f\d+)?e\d+”/g, 'a button');
+  // A FILE OF A MATE'S OWN is named as it is in its folder, a skill's by its name alone: the whole path is its computer's, and says nothing to a person. (2026-12-28.)
+  const ownPath = (t) => String(t || '').replace(/\/(?:[^\s\/“”"]+\/)*\.mate-skills\/[^\/“”"\n]+\//g, '').replace(/\/(?:[^\s\/“”"]+\/)*gloopy-main\/(?=[^\s“”"])/g, '').replace(/\/(?:[^\s\/“”"]+\/)*gloopy-main\/?(?![^\s“”",)])/g, 'its folder');
+  const noRef = (t) => ownPath(t).replace(/(?:\b(?:the )?(?:button|link|field|list|checkbox|choice) )?“(?:f\d+)?e\d+”/g, 'a button');
   function permLine(e) {
     const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
     const why = typeof e.why === 'string' ? e.why : '';
@@ -19759,7 +19768,9 @@
     // THE QUESTION CARD: the choices live in S.ask; Submit sends them as your answer (askReply), or, to a card Coder waits on
     // (its pid), to its waiting step (askAnswer).
     const askWaiting = () => { const x = S.ask ? S.events[S.ask.at] : null; return x && x.type === 'question' && x.pid ? x : null; };
-    const askSend = () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'answers'); return; } const t = askReply(S.ask); if (!t) return; S.ask = null; send(t); };
+    const askSend = () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'answers'); return; } const t = askReply(S.ask); if (!t) return askNothing(); S.ask = null; send(t); };
+    // (Submit with nothing chosen did nothing, and said nothing.)
+    const askNothing = () => { const b = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-btns'); if (b && !b.parentElement.querySelector('.cd-ask-none')) b.insertAdjacentHTML('beforebegin', '<p class="cd-secret-err cd-ask-none" role="alert">Choose an answer, or press Skip.</p>'); };
     const askCount = () => { const c = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-count'); if (c && S.ask) c.textContent = askCountText(S.ask); };
     // (The boxes grow with their words, as the No field's does (tellFit), with the count top-right, red at the limit.)
     const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); const max = el.classList.contains('cd-ask-note') ? ASK_NOTES_MAX : ASK_BOX_MAX; if (c) { c.textContent = askCnt(el.value, max); c.classList.toggle('is-full', el.value.length >= max); } };
@@ -19770,6 +19781,7 @@
       if (!a) return;
       const one = e.currentTarget.closest('.cd-ask-one');
       a.picked = [...one.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked')].map((x) => x.value);
+      { const none = S.root.querySelector('.cd-ask-none'); if (none) none.remove(); }
       // (The preview beside a question with previews follows the option chosen.)
       const pv = one.querySelector('.cd-ask-pv'), q = S.ask && S.ask.qs[Number(one.dataset.q)];
       if (pv && q) pv.outerHTML = askPreviewHTML(q, a.picked);
@@ -19813,7 +19825,7 @@
     on('[data-trig-del]', 'click', (e) => scheduledCmd({ trigger: e.currentTarget.dataset.trigDel, remove: true }, schedAt(e)));
     on('[data-hook-token]', 'click', (e) => { const [trigger, hook] = e.currentTarget.dataset.hookToken.split(' '); scheduledCmd({ trigger, hook, token: true }, schedAt(e)); });
     on('[data-hook-del]', 'click', (e) => { const [trigger, hook] = e.currentTarget.dataset.hookDel.split(' '); scheduledCmd({ trigger, hook, remove: true }, schedAt(e)); });
-    on('[data-ask-skip]', 'click', () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'skip'); return; } const many = S.ask && S.ask.qs && S.ask.qs.length > 1; S.ask = null; send(many ? 'I skipped your questions. Decide for yourself and go on.' : 'I skipped your question. Decide for yourself and go on.'); });
+    on('[data-ask-skip]', 'click', () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'skip'); return; } const many = S.ask && S.ask.qs && S.ask.qs.length > 1; S.ask = null; send(ASK_SKIPPED[many ? 1 : 0]); });
     on('[data-writeask-ok]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.writeaskOk)]; if (x && x.path) { e.currentTarget.disabled = true; send('I allowed Coder to change ' + x.path + '.'); } });
     on('[data-writeask-no]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.writeaskNo)]; if (x && x.path) { e.currentTarget.disabled = true; send('Don\'t change ' + x.path + '.'); } });
     // A COMMAND'S CARD: Allow sends the words Coder's app gave it (one "I allowed Coder to change …" line a file, or the

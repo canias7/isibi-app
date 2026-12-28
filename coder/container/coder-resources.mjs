@@ -644,7 +644,7 @@ async function artifactCall(c, h, args0, done) {
   const action = args.action === undefined ? "publish" : args.action;
   let link = artifactLinkOf(args.url), id = link ? "" : artifactIdOf(args.url), key = link || id, ref = link ? { link } : { id };
   const verb = { publish: args.asset === true ? "Upload to page" : "Publish", list: "List pages", read: "Read page", delete: "Delete page", open: "Open page", pin: "Pin page", unpin: "Unpin page", quickstart: "Page quickstart" }[action] || "Pages";
-  emit({ type: "bash", id: c.id, tool: "artifact", verb, command: action === "publish" ? (str(args.title, 80) || "artifact") + (typeof args.file_path === "string" ? " · " + h.plain(args.file_path).slice(0, 160) : "") : action === "list" ? (args.type || args.type_url || args.scope || "mine") : action === "quickstart" ? String(args.intent || "") : id || String(args.url || "") });
+  emit({ type: "bash", id: c.id, tool: "artifact", verb, command: action === "publish" ? (str(args.title, 80) || "page") + (typeof args.file_path === "string" ? " · " + h.plain(args.file_path).slice(0, 160) : "") : action === "list" ? (args.type || args.type_url || args.scope || "") : action === "quickstart" ? String(args.intent || "") : id || String(args.url || "") });
   const bad = artifactInputProblem(args0);
   if (bad) return done(1, bad);
   const rules = h.ownRules || {};

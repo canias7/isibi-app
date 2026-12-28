@@ -10207,7 +10207,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (gl) {
           const words = (v) => String(v == null ? "" : v).trim(), list = raw.filter((q) => q && typeof q === "object"), twice = (l) => new Set(l.map((x) => x.toLowerCase())).size < l.length;
           const names = list.map((q) => (Array.isArray(q.options) ? q.options : []).map((o) => words(o && typeof o === "object" ? o.label : o)).filter(Boolean));
-          const wrong = names.some((l) => l.length > 4) ? "a question has at most 4 options (the owner can always type another answer): give the best 4, or split it into two questions" : names.some(twice) ? "two options of one question have the same label: give each its own" : twice(list.map((q) => words(q.question)).filter(Boolean)) ? "two questions are the same: ask it once" : list.some((q) => words(q.question).length > 500) ? "a question is over 500 characters: say the long part in your message, and ask it short" : names.flat().some((n) => n.length > 120) ? "a label is over 120 characters: a few words, the rest in its description" : "";
+          const wrong = names.some((l) => l.length > 4) ? "a question has at most 4 options (the owner can always type another answer): give the best 4, or split it into two questions" : names.some(twice) ? "two options of one question have the same label: give each its own" : twice(list.map((q) => words(q.question)).filter(Boolean)) ? "two questions are the same: ask it once" : list.some((q) => words(q.question).length > 500) ? "a question is over 500 characters: say the long part in your message, and ask it short" : names.flat().some((n) => n.length > 120) ? "a label is over 120 characters: a few words, the rest in its description" : list.some((q) => (Array.isArray(q.options) ? q.options : []).some((o) => words(o && o.description).length > 300)) ? "a description is over 300 characters: one line, and say the long part in your message" : "";
           if (wrong) { reply("error: " + wrong); continue; }
         }
         const one = (q) => {
@@ -11196,8 +11196,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         for (const r of runs) for (const u of r.usage || []) usage.push(u);
         if (lanes && typeof lanes.closeLanes === "function") await lanes.closeLanes().catch(() => {});
         const answerOf = (r) => { const last = (r.messages || []).filter((m) => m && m.role === "assistant" && typeof m.content === "string" && m.content.trim()).at(-1); return last ? last.content.trim() : String(r.summary || "").trim(); };
-        const report = runs.map((r, k) => "HELPER “" + list[k].name + "” (" + ({ done: "finished", rounds: "stopped at its step limit", time: "ran out of time", stopped: "stopped by the owner", error: "failed" }[r.status] || r.status) + "):\n" + (answerOf(r) || "(no answer)").slice(0, HELPER_ANSWER_MAX)).join("\n\n");
-        emit({ type: "result", id: c.id, code: 0, output: report.slice(0, MAX_OUTPUT_CHARS), label: "Helpers finished: " + list.map((t) => t.name).join(", ").slice(0, 200) });
+        // (Said when an answer is cut: its end was gone without a word. 2026-12-28.)
+        const fitAnswer = (t) => (t.length > HELPER_ANSWER_MAX ? t.slice(0, HELPER_ANSWER_MAX) + "\n[… cut here: its answer was " + t.length + " characters, and " + HELPER_ANSWER_MAX + " are kept]" : t);
+        const report = runs.map((r, k) => "HELPER “" + list[k].name + "” (" + ({ done: "finished", rounds: "stopped at its step limit", time: "ran out of time", stopped: "stopped by the owner", error: "failed", send: "failed: the AI could not be reached" }[r.status] || "did not finish") + "):\n" + fitAnswer(answerOf(r) || "(no answer)")).join("\n\n");
+        // (Only the ones that did are said to have finished: one that failed or was stopped stood among them. 2026-12-28.)
+        const named = (l) => l.map((k) => list[k].name).join(", ").slice(0, 200), did = runs.flatMap((r, k) => (r.status === "done" ? [k] : [])), not = runs.flatMap((r, k) => (r.status === "done" ? [] : [k]));
+        const ended = [did.length ? "Helpers finished: " + named(did) : "", not.length ? (runs.some((r) => r.status === "stopped") ? "Helpers stopped: " : "Helpers that didn’t finish: ") + named(not) : ""].filter(Boolean).join(". ");
+        emit({ type: "result", id: c.id, code: 0, output: report.slice(0, MAX_OUTPUT_CHARS), label: ended });
         reply(report);
         if (runs.some((r) => r.status === "stopped")) { emit({ type: "stopped" }); return end("stopped"); }
       } else if (c.name === "files") {
@@ -11479,7 +11484,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             scheduleEdits.push(change);
             const next = spec && nextRun(spec, now()), { id, other, paused, self } = it;
             mine[mine.indexOf(it)] = spec ? { ...shownSchedule({ ...spec, id, next }), ...(other ? { other } : {}), ...(paused ? { paused } : {}), ...(self && once ? { self } : {}), name: words.name, task: words.task } : { ...it, name: words.name, task: words.task };
-            emit({ type: "result", id: c.id, code: 0, output: step, label: step });
+            emit({ type: "result", id: c.id, code: 0, output: step, label: step.replace(/^Change /, "Changed ") });
             reply("changed (the owner's settings allow it): " + step + ". Tell the owner in a line.");
             continue;
           }

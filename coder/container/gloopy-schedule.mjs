@@ -225,9 +225,11 @@ export function whenWords(s) {
   else if (s.every === "hours") w = s.hours === 1 ? "every hour" : "every " + s.hours + " hours";
   else if (s.every === "day") w = "every day at " + s.time;
   else if (s.every === "weekday") w = "every weekday at " + s.time;
+  else if (s.every === "week" && new Set(s.days).size === 7) w = "every day at " + s.time;
   else if (s.every === "week") w = "every " + list(s.days.map((d) => DAY_NAMES[DAYS.indexOf(d)])) + " at " + s.time;
   else w = "on the " + nth(s.day) + " of every month at " + s.time;
-  const until = Number.isFinite(s.until) ? ", until " + whenLocal(s.until, s.tz).split(",")[0] : "";
+  // (Its year too when that isn't this one: "until Wed 30 Jun" was next year's, or the one after. 2026-12-28.)
+  const y = Number.isFinite(s.until) ? localParts(s.until, s.tz).y : 0, until = y ? ", until " + whenLocal(s.until, s.tz).split(",")[0] + (y !== localParts(Date.now(), s.tz).y ? " " + y : "") : "";
   return w + (s.every === "hours" ? "" : " (" + s.tz + ")") + until;
 }
 
