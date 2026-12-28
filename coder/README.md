@@ -1364,7 +1364,14 @@ whole-screen tool.
   runs the turns through `gloopy-here.js`. A group moves on only while the app runs.
 - **Sharing:** `src/mate-share.mjs`, `public/mate-share.js`. `coder-shared/mate-<id>.json` holds the copy made when the person pressed the button.
   Text that looks like a key is refused; a skill goes without its settings. Bringing a memory over is `bring()` in the same page file.
-- **Live pages:** `container/mate-live.mjs`, `src/mate-live.mjs`, `public/mate-live.js`. The page's own code gets the saved values and can ask for a
+- **Mates' pages are Coder's pages** (2026-12-28): one store, one tool, one viewer, one card. `coder/<uid>/artifacts/` holds both; a row's `mate` is the id of
+  the Mate's chat that made it, and splits the lists: Coder's Pages leaves them out, Storage and a Mate's Settings show them, and neither side can change the other's (reading by link
+  works). `src/mate-pages.mjs` is what is a Mate's alone: the list, and pages from before (`coder/<uid>/gloopy/pages.json`) coming over when first read, with their id, address, saved
+  numbers and people; the old file and its pages stay, marked `moved`, so taking the new rows and the marks away undoes it. `container/mate-page.mjs` is the words and the asks: `page`,
+  `page_comments` and `page_data` are Coder's tools told in a Mate's words (`said`), with `live` added; publishing does not ask, a public link, a change to a public page and a delete do.
+  A comment sent to a Mate is a turn of its own. An old page keeps its looser picture rules until its next version. The versions panel is `pageVersions` in `coder.js`, for both lists.
+  Not on a Mate's computer of the person's own. Tests: `mate-pages-1228`, `mate-pages-view-1228` (in a browser).
+- **Live pages** (on top of the shared page): `container/mate-live.mjs`, `src/mate-live.mjs`, `public/mate-live.js`. The page's own code gets the saved values and can ask for a
   button by name; the window around it, never the page, talks to the server and shows Run or Cancel. Only the owner's window can.
 - Tests: `mate-groups-1225`, `mate-groups-page-1225`, `mate-share-1225`, `mate-live-1225`, `mate-here-1225`.
 
