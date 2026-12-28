@@ -16,13 +16,13 @@
   /** `S`: the Gloopy view's state; `call`: its way to the server; `redraw`. */
   window.makeHandedBubbles = function ({ S, call, esc, redraw }) {
     // `drafts`: what is picked and typed on a question, by its card; `sent`: an answer on its way or given; `errs`: why one was not taken.
-    const seen = new Map(), drafts = new Map(), sent = new Map(), errs = new Map(); let timer = null, asking = false, missed = 0;
+    const seen = new Map(), drafts = new Map(), sent = new Map(), errs = new Map(), asked = new Set(); let timer = null, asking = false, missed = 0;
     const ids = () => [...new Set((S.events || []).filter((e) => e && e.type === 'coder' && e.chat).map((e) => e.chat))].slice(-20);
     const here = () => !!(S.project && S.project.here);
     async function look() {
       clearTimeout(timer); timer = null;
       const p = S.project, want = ids(); if (!p || !want.length || asking) return;
-      asking = true;
+      asking = true; for (const id of want) asked.add(id);
       let got = null;
       try { got = p.here ? (window.gfHanded ? await window.gfHanded.states(want) : null) : await call('/gloopy/coder?chats=' + want.map(encodeURIComponent).join(',')).then((r) => (r.status === 200 && r.data ? r.data.chats : null)); } catch (e) { got = null; }
       asking = false;
@@ -36,6 +36,7 @@
         if (before && before.card && (!x.card || x.card.pid !== before.card.pid)) { sent.delete(before.card.pid); drafts.delete(before.card.pid); errs.delete(before.card.pid); }
       }
       if (changed) redraw();
+      if (ids().some((id) => !asked.has(id))) return look(); // (one that came while this was on its way)
       plan();
     }
     // (Asked again while the page is looked at: often while one is open, now and then once all are done, as the person may go on in one
@@ -105,7 +106,7 @@
     /** The bubble, once for each chat: at the last time Gloopy wrote to it. */
     function html(e, i) {
       if ((S.events || []).slice(i + 1).some((x) => x && x.type === 'coder' && x.chat === e.chat)) return '';
-      const x = seen.get(e.chat); if (!x) queueMicrotask(() => { if (!asking && !timer) look(); }); else plan();
+      const x = seen.get(e.chat); if (!x) queueMicrotask(() => { if (!asking && (!timer || !asked.has(e.chat))) look(); }); else plan(); // (a new one is asked about at once, not when the others are next: 2026-12-28)
       const st = x ? x.state : '', title = (x && x.title) || e.title || 'Coder chat', c = st === 'needs' ? cardOf(x) : null, off = missed > 1;
       return '<div class="cd-secret gls-coder" role="group" aria-label="' + esc('Coder: ' + title) + '"><b class="cd-secret-t">' + (HEAD[st] || 'Coder: ') + '<span>' + esc(title) + '</span></b><p class="gls-coder-st' + (st ? ' is-' + st : '') + (off ? ' is-off' : c ? ' is-card' : '') + '" role="status"><i aria-hidden="true"></i><span>' + (off ? 'Can’t see how it goes right now. Trying again…' : (WORD[st] || 'Looking…') + (st === 'working' && x.now ? '<em> · ' + esc(x.now) + '</em>' : '')) + '</span></p>' +
         (c ? cardHTML(e.chat, c) : (st === 'needs' ? '<p>' + (x.kind === 'trust' ? 'Coder asks if you trust the folder first.' : x.kind === 'secret' ? 'Coder asks for a key. You add it in Coder.' : 'Coder waits for your answer.') + '</p>' : '') +
