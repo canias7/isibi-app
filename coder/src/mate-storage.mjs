@@ -5,13 +5,14 @@
 //   GET  …/storage/file?id=c:…      one file of the computer's, to save (pressed for by the person: this may start the computer)
 //   POST …/storage { remove: id }   one of them deleted
 //
-// WHAT IS LISTED: the files in chats (gloopy-files.mjs: attached, handed over, made pictures and videos), the pages (gloopy-pages.mjs),
+// WHAT IS LISTED: the files in chats (gloopy-files.mjs: attached, handed over, made pictures and videos), the pages their Mates made (mate-pages.mjs),
 // and the files in the Mates' shared work folder on the cloud computer. A list of the page never wakes the computer: it reads what was
 // remembered. ONLY WHAT IS KNOWN IS SAID: no size without a reading, and every reading has its time. All of it is read from the signed-in
 // account's own folder, and the computer asked is that account's own (host-cloud.mjs signs the account's id with each request).
 import { readFiles, removeFile, fileViewAddress, extOf, FILES_TOTAL_MAX, FILES_MAX, FILE_ID } from "./gloopy-files.mjs";
-import { readPages, removePage, PAGE_ID } from "./gloopy-pages.mjs";
-import { dropLive as dropPageLive } from "./mate-live.mjs";
+import { PAGE_ID } from "./gloopy-pages.mjs";
+import { matePages } from "./mate-pages.mjs";
+import { deletePage } from "./coder-artifacts.mjs";
 
 export const STORAGE_PAGE = 60, GB = 1024 ** 3;
 const PICTURES = new Set(["png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "bmp", "tif", "tiff", "avif"]), VIDEOS = new Set(["mp4", "mov", "webm", "avi", "mkv", "m4v"]);
@@ -59,12 +60,12 @@ async function look({ bucket, uid, gcloud, post }, now) {
 
 /** Everything, newest first, without the addresses that show them. */
 async function everything(bucket, uid) {
-  const [files, pages, pc] = await Promise.all([readFiles(bucket, uid), readPages(bucket, uid), readComputer(bucket, uid)]);
+  const [files, pages, pc] = await Promise.all([readFiles(bucket, uid), matePages(bucket, uid), readComputer(bucket, uid)]);
   // (An attached file is copied to the computer's files/ folder when a Mate reads it: the same file, listed once.)
   const had = new Set(files.map((f) => f.name + "|" + f.size));
   const items = [
     ...files.map((f) => ({ id: f.id, name: f.name, size: f.size, at: f.at, kind: kindOf(f.name), ...(f.chat ? { chat: f.chat } : {}) })),
-    ...pages.map((p) => ({ id: p.id, name: p.title, size: p.size, at: p.updated || p.at, kind: "pages", ...(p.chat ? { chat: p.chat } : {}) })),
+    ...pages.map((p) => ({ id: p.id, name: p.title, size: p.size, at: p.updated || p.at, kind: "pages", chat: p.mate })),
     ...pc.files.map(([p, size, at]) => ({ id: "c:" + p, name: p.split("/").pop(), size, at, kind: kindOf(p), on: "computer" })).filter((f) => !had.has(f.name + "|" + f.size)),
   ].sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
   const used = files.reduce((n, f) => n + f.size, 0);
@@ -93,7 +94,7 @@ export async function mateStorage(g, { json, now = Date.now() }) {
   let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
   const id = typeof b.remove === "string" ? b.remove : "", gone = () => json({ error: "That file is not there any more." }, 404);
   if (FILE_ID.test(id)) { if (!(await removeFile(bucket, uid, id))) return gone(); }
-  else if (PAGE_ID.test(id)) { if (!(await removePage(bucket, uid, id))) return gone(); await dropPageLive(bucket, uid, id); }
+  else if (PAGE_ID.test(id)) { const p = (await matePages(bucket, uid)).find((x) => x.id === id); if (!p) return gone(); await deletePage(bucket, uid, p); }
   else if (id.startsWith("c:") && gcloud) {
     const file = id.slice(2), r = await g.post("/files", { project: "gloopy-main", op: "remove", file }).then((x) => x.json()).catch(() => null);
     if (!r || (r.ok !== true && r.gone !== true)) return refused(json, r);

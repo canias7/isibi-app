@@ -3,17 +3,17 @@
  * artifact: a private, interactive page. You can share it with a public link"; its publish, list, read, delete and open
  * actions the same day).
  *
- * The page machinery is Gloopy's (src/gloopy-pages.mjs), in its own folder (`ns` "artifacts": coder/<uid>/artifacts/), so
- * Gloopy's pages are untouched. The artifacts' list keeps fields Gloopy's pages don't have (icon, description, each version's
- * record with its label, the chat that published last), so it is read and written here, never through keepPages or
- * removePage (which would drop them). Coder's machine sends its calls (container/coder-resources.mjs) with its job's pass,
+ * A Mate's pages are these too (2026-12-28, src/mate-pages.mjs): a row with `mate` was made by that Mate, and each side lists its own.
+ * The page machinery is in src/gloopy-pages.mjs, the pages in coder/<uid>/artifacts/. The artifacts' list keeps fields Gloopy's pages don't have (icon, description, each version's
+ * record with its label, the chat that published last), so it is read and written here. Coder's machine sends its calls (container/coder-resources.mjs) with its job's pass,
  * through ENV_PATH (src/coder-envapi.mjs). The owner opens an artifact from its card in the chat (POST /projects/:id/pages,
  * here for Coder's chats), from its own short-lived signed address, sandboxed as Gloopy's pages are; a public link opens it
  * for anyone while it is marked public.
  */
 import { isPlace } from "./team-place.mjs";
 import { shutKey } from "./team-shared.mjs";
-import { withLive, readLive } from "./mate-live.mjs";
+import { readLive, dropLive as dropPageLive, keepLive } from "./mate-live.mjs";
+import { matePagesReady, sideOf, sideOfMeta, ofSide, makerOf, answererOf, dropOldPage } from "./mate-pages.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { readPause, setPagePause, setAllPause, resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { publishRateProblem, countPublish, idemAnswer, keepIdem, contentHash, UNCHANGED_RESEND } from "./coder-artifact-guards.mjs";
@@ -27,7 +27,7 @@ import { watchersOf, dropNotices } from "./coder-artifact-share.mjs";
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readConnectors, sameConnector } from "./coder-mcp.mjs";
-import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, intoHead, dbChange, dropDb } from "./gloopy-pages.mjs";
+import { readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, intoHead, dbChange, dropDb } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, seenBy, orderedPageNote, rulesOfPage, wholeOf, rulesText, dbRuleGate, readableDocs, rulesDropProblem } from "./coder-artifact-db.mjs";
 
 // (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
@@ -113,43 +113,10 @@ export const setPublic = (bucket, uid, id, on) => withFreshLink(bucket, uid, id,
 export const someoneGone = (bucket, uid, id) => changePage(bucket, uid, id, (p) => { if (p.public !== true) p.goneN = (Number(p.goneN) || 0) + 1; });
 async function dropLink(bucket, p) { if (p && LINK_ID.test(String(p.link || "")) && typeof bucket.delete === "function") await bucket.delete(linkKey(p.link)); }
 /**
- * GLOOPY'S PAGES' OWN LINKS (owner, 2026-11-30: "make gloopy pages work the same way"): the same 22-letter link and index, the
- * index entry marked ns "gloopy". A Gloopy page gets its link the first time its card asks (Open in chat or Copy link), and a
- * new version keeps it (readPages carries it). -> the link id, or "" when the page is not there.
+ * Whose page a link is, and the page's row: -> { uid, page } | null. (A Mate's page from before 2026-12-28 has ns "gloopy" in the index:
+ * it is brought over first, and is the shared page of the same id.)
  */
-export async function ensureGloopyLink(bucket, uid, id) {
-  // (On the list as it is: asked for twice at once, both get the same link. 2026-12-25.)
-  const was = (await readPages(bucket, uid, "gloopy")).find((x) => x.id === id);
-  if (!was || was.link) return was ? was.link : "";
-  const fresh = newLinkId(); let link = "";
-  await bucket.put(linkKey(fresh), JSON.stringify({ uid, id, ns: "gloopy" }), { httpMetadata: { contentType: "application/json" } });
-  await updateJson(bucket, pageListKey(uid, "gloopy"), (list) => {
-    const p = Array.isArray(list) ? list.find((x) => x && x.id === id && PAGE_ID.test(String(x.id))) : null;
-    link = !p ? "" : LINK_ID.test(String(p.link || "")) ? p.link : fresh;
-    if (!p || p.link === link) return undefined;
-    p.link = link; return list;
-  }, { fallback: [], tries: 12 });
-  if (link !== fresh) await dropLink(bucket, { link: fresh });
-  return link;
-}
-/** A Gloopy page made public or private again (its sharing box): -> its row, or null when it was not there. */
-export async function setGloopyPublic(bucket, uid, id, on) {
-  return withFreshLink(bucket, uid, id, "gloopy", on, async (fresh) => {
-    let row = null;
-    await updateJson(bucket, pageListKey(uid, "gloopy"), (list) => {
-      row = (Array.isArray(list) && list.find((x) => x && x.id === id)) || null;
-      if (!row) return undefined;
-      flipPublic(row, on, fresh);
-      return list;
-    }, { fallback: [], tries: 12 });
-    return row;
-  });
-}
-/**
- * Whose page a link is, and the page's row: -> { uid, page, ns } | null. Gloopy's pages only with `gloopy: true` (the page
- * view, its content and its sharing box); everything that works on Coder's artifacts by link never sees them.
- */
-export async function findLink(bucket, link, { gloopy = false } = {}) {
+export async function findLink(bucket, link) {
   if (!LINK_ID.test(String(link || ""))) return null;
   const o = await bucket.get(linkKey(link));
   if (!o) return null;
@@ -159,20 +126,16 @@ export async function findLink(bucket, link, { gloopy = false } = {}) {
   if (isPlace(at.uid) && (await bucket.get(shutKey(at.uid)))) return null;
   // (`past`: a link it had before it was made private, which opens for its owner and its people only: flipPublic.)
   const linked = (p) => p.link === link || (Array.isArray(p.pastLinks) && p.pastLinks.includes(link));
-  if (at.ns === "gloopy") {
-    if (!gloopy) return null;
-    const g = (await readPages(bucket, at.uid, "gloopy")).find((p) => p.id === at.id && linked(p));
-    return g ? { uid: at.uid, page: g, ns: "gloopy", past: g.link !== link } : null;
-  }
+  if (at.ns === "gloopy") await matePagesReady(bucket, at.uid);
   const page = (await rawList(bucket, at.uid)).find((p) => p.id === at.id && linked(p));
-  return page ? { uid: at.uid, page, ns: "artifacts", past: page.link !== link } : null;
+  return page ? { uid: at.uid, page, past: page.link !== link } : null;
 }
 export const NOT_THERE = "This page is private or does not exist.";
 /** The content's own sandbox (no allow-same-origin), on top of the artifacts' rules (ARTIFACT_CSP). */
 export const CONTENT_SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads";
 const contentCsp = (csp) => String(csp).replace(/^sandbox [^;]*/, CONTENT_SANDBOX);
 // (A private page's content pass: the artifacts' page pass for "link:<id>", so it is never the same as the chat's Open pass.)
-const linkPass = (env, uid, id, until, ns) => pagePass(env, uid, (ns === "gloopy" ? "link:gloopy:" : "link:") + id, until, ARTIFACTS_NS);
+const linkPass = (env, uid, id, until) => pagePass(env, uid, "link:" + id, until, ARTIFACTS_NS);
 
 /**
  * THE SHARED VERSION (2026-12-01; Claude Code's artifacts page: the Share menu has "the Always share latest version toggle, a
@@ -207,10 +170,10 @@ export async function viewerKey(uid, pageId) {
 }
 export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   const nope = json({ error: NOT_THERE }, 404);
-  const f = await findLink(bucket, link, { gloopy: true });
+  const f = await findLink(bucket, link);
   if (!f) return nope;
   const base = "/page/" + f.page.link + "/content";
-  const withFiles = f.ns !== "gloopy" && (await servedWithFiles(bucket, f.uid, f.page));
+  const withFiles = await servedWithFiles(bucket, f.uid, f.page);
   const facts = { ok: true, title: words(f.page.title, 80), link: pageLinkUrl(env, f.page.link) };
   // (Group B, 2026-11-30: people the page is shared with open it too; what the wrapper needs for its share box, comments and
   // the page's live capabilities goes with it.)
@@ -218,19 +181,19 @@ export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   const role = user ? await roleOf(bucket, f.uid, f.page.id, user.id) : "";
   if (f.past && !role) return nope;
   // (The owner's bar says Shared when the page is shared with someone, as the Pages list does: two-account test 2026-12-02.)
-  if (role === "owner" && f.ns === "gloopy" && (await readLive(bucket, f.uid, f.page.id))) facts.livePage = f.page.id;
+  if (role === "owner" && f.page.mate && (await readLive(bucket, f.uid, f.page.id))) facts.livePage = f.page.id;
   if (role === "owner") facts.shared = (await readShare(bucket, f.uid, f.page.id).catch(() => [])).length > 0;
   const caps = f.page.capabilities && typeof f.page.capabilities === "object" ? f.page.capabilities : {};
-  const live = { role, ...(f.ns === "gloopy" ? { gloopy: true } : {}), viewer: user ? { signedIn: true, name: nameOf(user.email), initial: nameOf(user.email).slice(0, 1).toUpperCase(), ...(caps.mcp ? { key: await viewerKey(user.id, f.page.id) } : {}) } : { signedIn: false, name: "Guest", initial: "?" }, caps: servedCaps(caps), device: deviceFeatures(caps), deviceKinds: (caps.device && caps.device.use) || [], version: Number(f.page.version) || 1, ...(caps.mcp ? { mcp: caps.mcp.servers.map((x) => ({ server: x.server, tools: x.tools })) } : {}) };
+  const live = { role, ...(f.page.mate ? { mate: (await answererOf(bucket, f.uid, f.page)).name } : {}), viewer: user ? { signedIn: true, name: nameOf(user.email), initial: nameOf(user.email).slice(0, 1).toUpperCase(), ...(caps.mcp ? { key: await viewerKey(user.id, f.page.id) } : {}) } : { signedIn: false, name: "Guest", initial: "?" }, caps: servedCaps(caps), device: deviceFeatures(caps), deviceKinds: (caps.device && caps.device.use) || [], version: Number(f.page.version) || 1, ...(caps.mcp ? { mcp: caps.mcp.servers.map((x) => ({ server: x.server, tools: x.tools })) } : {}) };
   // (The shared version: the owner and editors get a pass for the newest; everyone else gets the version shared.)
   // (WHO PUBLISHED IT, 2026-12-02; artifacts.md: "Viewers in your organization can see who published the page ... A viewer who
   // opens a public link without signing in, or from outside your organization, sees the label `Content is user-generated and
   // unverified.` instead of your name". Coder's accounts are all in CODER_USERS: a signed-in viewer sees the name.)
-  if (f.ns !== "gloopy" && role !== "owner") {
+  if (role !== "owner") {
     if (user) { const prof = await getJsonOf(bucket, "coder/" + f.uid + "/profile.json"); live.publisher = nameOf(prof && prof.email); }
     else live.unverified = "Content is user-generated and unverified.";
   }
-  const sv = f.ns !== "gloopy" && !withFiles ? sharedVersionOf(f.page) : 0;
+  const sv = !withFiles ? sharedVersionOf(f.page) : 0;
   if (sv) live.sharedVersion = sv;
   if (sv && roleAtLeast(role, "editor")) {
     const until = now + PAGE_PASS_MS, t = await latestPass(env, f.uid, f.page.id, until);
@@ -241,7 +204,7 @@ export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   if (!role) return nope;
   if (withFiles) return json({ ...facts, ...live, public: false, content: await filesAddress(env, f.uid, f.page.id, { now }) });
   const until = now + PAGE_PASS_MS;
-  const t = await linkPass(env, f.uid, f.page.id, until, f.ns);
+  const t = await linkPass(env, f.uid, f.page.id, until);
   if (!t) return json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
   return json({ ...facts, ...live, public: false, content: base + "?e=" + until + "&t=" + t });
 }
@@ -262,25 +225,22 @@ export function mermaidText(html) {
  */
 export async function servePageContent(env, bucket, link, url, now = Date.now()) {
   const nope = () => new Response(NOT_THERE, { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "content-security-policy": CONTENT_SANDBOX + "; default-src 'none'", "x-content-type-options": "nosniff" } });
-  const f = await findLink(bucket, link, { gloopy: true });
+  const f = await findLink(bucket, link);
   if (!f || f.past) return nope();
   // (The newest version, when another is shared: only with the owner's or an editor's latest pass, l=1.)
-  const sv = f.ns !== "gloopy" ? sharedVersionOf(f.page) : 0;
+  const sv = sharedVersionOf(f.page);
   const latest = !!sv && url.searchParams.get("l") === "1";
   if (f.page.public !== true || latest) {
     const until = Number(url.searchParams.get("e")), given = String(url.searchParams.get("t") || "");
     if (!Number.isFinite(until) || until < now || until > now + PAGE_PASS_MS + 60_000 || !given) return nope();
-    const want = latest ? await latestPass(env, f.uid, f.page.id, until) : await linkPass(env, f.uid, f.page.id, until, f.ns);
+    const want = latest ? await latestPass(env, f.uid, f.page.id, until) : await linkPass(env, f.uid, f.page.id, until);
     if (!want || want.length !== given.length) return nope();
     let diff = 0;
     for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
     if (diff) return nope();
   }
-  const o = await bucket.get(pageFileKey(f.uid, f.page.id, f.ns === "gloopy" ? "gloopy" : ARTIFACTS_NS));
+  const o = await bucket.get(pageFileKey(f.uid, f.page.id, ARTIFACTS_NS));
   if (!o) return nope();
-  // (A Gloopy page: its HTML as it is, under Gloopy's own rules, PAGE_CSP, whose sandbox has no allow-same-origin either.)
-  if (f.ns === "gloopy") { const p = await withLive(bucket, f.uid, f.page.id, await o.text()); return new Response(p.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": p.csp, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store" } });
-  }
   let source = await o.text();
   if (sv && !latest) { const got = await readFile(bucket, f.uid, f.page, "index.html", sv); if (got.error) return nope(); source = new TextDecoder().decode(got.bytes); }
   const page = await withCapabilities(env, bucket, f.uid, f.page.id, mermaidText(source));
@@ -322,10 +282,11 @@ export const shortLabel = (t) => { const w = words(t, 10_000); if (w.length <= 6
 export const kindOf = (p) => (p && p.type === "docs" ? "document" : "web page");
 // (lastOpenedAt, 2026-12-21, PG5; Claude Code 2.1.336: a listing gives the time the owner last opened each artifact, null for one
 // never opened. The Pages page notes it when the owner opens one, for its own sort.)
-const row = (p) => ({ ...(p.pinned === true ? { pinned: true } : {}), title: p.title, kind: kindOf(p), url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), lastOpenedAt: Number(p.opened) > 0 ? new Date(Number(p.opened)).toISOString() : null, ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}), ...(p.type ? { type: typeUrl(p.type) } : {}), ...(p.designSystem ? { designSystem: p.designSystem } : {}) });
+const row = (p) => ({ ...(p.pinned === true ? { pinned: true } : {}), title: p.title, kind: kindOf(p), url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), lastOpenedAt: Number(p.opened) > 0 ? new Date(Number(p.opened)).toISOString() : null, ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}), ...(p.mate ? { mate: p.mate } : {}), ...(p.type ? { type: typeUrl(p.type) } : {}), ...(p.designSystem ? { designSystem: p.designSystem } : {}) });
 
 /**
- * A CALL FROM A JOB (`{ action: "artifact", op, ... }`; never from a job started from GitHub, or Gloopy's):
+ * A CALL FROM A JOB (`{ action: "artifact", op, ... }`; never from a job started from GitHub). From a Mate's chat it works on the Mates'
+ * pages, from any other on Coder's (`side`):
  * - op "publish" (the default): `{ html, title, id?, base?, force?, public?, description?, icon?, label? }`: a new one (id
  *   left out) or the next version of one this person has. A publish built on an older version (base below the newest), or
  *   with no base on one another chat published last, is refused with the live page (`stale`), unless force.
@@ -339,8 +300,8 @@ export const titleQuery = (q) => (typeof q === "string" ? q.trim().slice(0, 200)
 export const titleHas = (p, q) => !q || String((p && p.title) || "").toLowerCase().includes(q);
 /** What someone else's page takes by its link: with any role, and with the editor role. */
 const LINK_READS = ["get", "read", "file", "files", "assets", "versions", "profiles"], LINK_EDITS = ["publish", "restore"];
-export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", actor = null, cloudPaused = false } = {}) {
-  if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: artifacts are published from Coder's chats on gofarther.dev, not from GitHub" };
+export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", actor = null, cloudPaused = false, newId = "" } = {}) {
+  if (meta && meta.jobFromGithub === true) return { error: "error: artifacts are published from Coder's chats on gofarther.dev, not from GitHub" };
   const op = body.op || "publish";
   const me = actor || { uid, chat };
   // SOMEONE ELSE'S PAGE, BY ITS LINK (group B, 2026-11-30; Claude Code: "A shared artifact can be updated only when the person
@@ -383,7 +344,14 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (!roleAtLeast(role, "editor")) { delete out.capabilities; delete out.dbRules; }
     return out;
   }
-  const all = await rawList(bucket, uid);
+  const side = sideOfMeta(meta);
+  if (side === "mates" && me.uid === uid) await matePagesReady(bucket, uid);
+  const kept = await rawList(bucket, uid), named = kept.find((p) => p.id === (typeof body.id === "string" ? body.id.trim() : "")) || null;
+  // (EACH SIDE ITS OWN, 2026-12-28: Coder's chats work on Coder's pages and a Mate's on the Mates'. One of the other side named by its id or
+  // link is read, never changed. `fromPage`: the page saving itself, whoever made it.)
+  const across = !!named && me.uid === uid && !!meta && body.fromPage !== true && sideOf(named) !== side;
+  if (across && ![...LINK_READS, "list"].includes(op)) return { error: "error: the page “" + named.title + "” was made " + (named.mate ? "by a Mate" : "in Coder") + ", so it is changed " + (named.mate ? "by asking that Mate" : "from a Coder chat") + ". You can read it, and publish a page of your own from it. Nothing was changed" };
+  const all = me.uid !== uid || !meta ? kept : [...ofSide(kept, side), ...(across && op !== "list" ? [named] : [])];
   // (Someone else at work on this page sees only it and the design system it already uses, never the owner's other pages.)
   const at = me.uid === uid ? null : all.find((p) => p.id === body.id);
   const list = me.uid === uid ? all : all.filter((p) => at && (p.id === at.id || p.id === at.designSystem));
@@ -504,13 +472,15 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (replay) return replay;
   const limited = await publishRateProblem(bucket, uid, now);
   if (limited) return limited;
-  const answer = await publishNow(env, bucket, uid, body, { id, found, list, chat, me, now, cloudPaused });
+  const answer = await publishNow(env, bucket, uid, body, { id, found, list, chat, me, now, cloudPaused, side: found ? sideOf(found) : side, forId: newId });
   if (answer && answer.ok) await countPublish(bucket, uid, now);
+  // (`live`: a Mate's page's numbers that refresh and its buttons, kept beside it: mate-live.mjs. Left out, they stay; null takes them away.)
+  if (answer && answer.ok && body.live !== undefined && side === "mates" && me.uid === uid) { await keepLive(bucket, uid, [{ id: answer.id, live: body.live }]); answer.live = !!(await readLive(bucket, uid, answer.id)); }
   await keepIdem(bucket, uid, body.idem, answer, now);
   return answer;
 }
 
-async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, now, cloudPaused }) {
+async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, now, cloudPaused, side, forId = "" }) {
   const typed = await typedPublish(bucket, uid, body, found, list);
   if (typed && typed.error) return { error: typed.error };
   if (typed) body = { ...body, html: typed.html, title: body.title || typed.title, capabilities: typed.capabilities };
@@ -528,7 +498,7 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
   if (dropped) return { error: dropped };
   // (Pages recheck 2, 2026-12-01; Claude Code changelog: "Fixed artifact publish accepting connector tool names the connector
   // doesn't expose; the publish is now refused when none of the declared tools exist, and warned when only some don't".)
-  const toolWarn = await mcpToolsProblem(bucket, uid, body.capabilities, html);
+  const toolWarn = await mcpToolsProblem(bucket, uid, body.capabilities, html, side);
   if (toolWarn.error) return { error: toolWarn.error };
   if (body.contract !== undefined && body.contract !== "latest" && body.contract !== ARTIFACT_RUNTIME) return { error: "error: contract " + String(body.contract).slice(0, 20) + " is not a runtime version Coder has (it has " + ARTIFACT_RUNTIME + "; 'latest' is that one). Nothing was published." };
   if (id && !found) return { error: "error: no artifact has the url " + id.slice(0, 20) + "; leave url out to publish a new one" };
@@ -549,8 +519,8 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
     }
   }
   // (NO PAGE-COUNT LIMIT, 2026-12-07: Claude Code names none for artifacts; the old "at most 100" was Gloopy's, not a real one.)
-  let newId = id;
-  if (!newId) { do newId = "p" + crypto.getRandomValues(new Uint8Array(10)).reduce((s, b) => s + "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36], ""); while (list.some((p) => p.id === newId)); }
+  let newId = id || forId;
+  if (!newId) { do newId = "p" + crypto.getRandomValues(new Uint8Array(10)).reduce((s, b) => s + "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36], ""); while ((await rawList(bucket, uid)).some((p) => p.id === newId)); }
   // (Each version's files kept, with the files map: those left out kept, null removing one. 2026-11-30.)
   const made = await nextManifest(bucket, uid, found, newId, html, body.files, async (u) => { const x = String(u || "").match(/p[a-z0-9]{10}/); return x ? list.find((q) => q.id === x[0]) : null; }, bytes);
   if (made.error) return { error: made.error };
@@ -569,7 +539,8 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
   const row = (p, fresh = "") => {
   p.title = title; p.version = nextVer; p.updated = now; p.size = size;
   if (!LINK_ID.test(String(p.link || ""))) p.link = linked.link;
-  delete p.turnedAway;
+  delete p.turnedAway; delete p.oldLook;
+  if (side === "mates" && !p.mate) p.mate = makerOf(chat);
   if (typed) { p.type = typed.type; if (typed.designSystem) p.designSystem = typed.designSystem; else delete p.designSystem; }
   if (chat) p.chat = String(chat).slice(0, 130);
   // (The chat a comment sent to Coder goes to: the last one that published it from a chat, not from the page itself.)
@@ -644,6 +615,7 @@ export async function deletePage(bucket, uid, page) {
     await bucket.delete(pageFileKey(uid, id, ARTIFACTS_NS));
     for (const what of ["state", "sample", "mcp-ok", "mcp-calls"]) await bucket.delete(["coder", uid, "artifacts", what, id + ".json"].join("/"));
   }
+  if (page.mate) { await dropPageLive(bucket, uid, id); await dropOldPage(bucket, uid, id); }
   await dropDb(bucket, uid, id);
   await dropFiles(bucket, uid, id);
   for (const w of await watchersOf(bucket, uid, id)) await dropWatch(bucket, w.uid, w.chat, uid, id).catch(() => {});
@@ -662,8 +634,9 @@ async function pagesHaving(bucket, uid, folder) {
   do { const l = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) }); for (const o of (l && l.objects) || []) out.add(o.key.slice(prefix.length).replace(/\.json$/, "")); cursor = l && l.truncated ? l.cursor : undefined; } while (cursor);
   return out;
 }
-async function pagesWithLinks(env, bucket, uid) {
-  const all = await rawList(bucket, uid);
+async function pagesWithLinks(env, bucket, uid, side = "coder") {
+  if (side === "mates") await matePagesReady(bucket, uid);
+  const all = ofSide(await rawList(bucket, uid), side);
   const bare = all.filter((p) => !LINK_ID.test(String(p.link || "")));
   for (const p of bare) await ensureLink(bucket, uid, p);
   if (bare.length) { const made = new Map(bare.map((p) => [p.id, p.link])); await changeList(bucket, uid, (l) => { for (const p of l) if (made.has(p.id) && !LINK_ID.test(String(p.link || ""))) p.link = made.get(p.id); return l; }); }
@@ -677,15 +650,19 @@ async function pagesWithLinks(env, bucket, uid) {
   const comments = new Map(await Promise.all(all.filter((p) => !haveCmts || haveCmts.has(p.id)).map(async (p) => [p.id, await openComments(bucket, uid, p.id)])));
   // (Round 3, 2026-11-30: who each page is shared with, so the card's "Shared" label shows; it read p.sharedWith, never sent.)
   const people = new Map(await Promise.all(all.filter((p) => !haveShare || haveShare.has(p.id)).map(async (p) => [p.id, (await readShare(bucket, uid, p.id).catch(() => [])).map((x) => ({ name: x.name || nameOf(x.email), role: x.role }))])));
-  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...((people.get(p.id) || []).length ? { sharedWith: people.get(p.id) } : {}), ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(opened.get(p.id) ? { opened: opened.get(p.id) } : {}), ...(looks.get(p.id) || {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
+  return ofSide(await readPages(bucket, uid, ARTIFACTS_NS), side).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...((people.get(p.id) || []).length ? { sharedWith: people.get(p.id) } : {}), ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(opened.get(p.id) ? { opened: opened.get(p.id) } : {}), ...(looks.get(p.id) || {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
-export async function artifactPages(request, env, bucket, uid, { cloudPaused = false } = {}) {
+/** `side`: whose list it is, "coder" (the Pages page, a Coder chat) or "mates" (a Mate's; `chat` its chat). A page named by its id is answered
+ * whichever side made it: both are this account's. */
+export async function artifactPages(request, env, bucket, uid, { cloudPaused = false, side = "coder", chat = "", body: given = null } = {}) {
+  if (side === "mates") await matePagesReady(bucket, uid);
+  const listed = () => pagesWithLinks(env, bucket, uid, side);
   // (And the pages other people shared with this account, group B 2026-11-30.)
   // (Pause replies, 2026-12-01: src/coder-page-pause.mjs. Each page row says repliesPaused; pausedAll for the list's header.)
   const withPause = async (pages) => { const v = await readPause(bucket, uid); return { pages: pages.map((p) => (v.pages[p.id] ? { ...p, repliesPaused: true } : p)), pausedAll: v.all > 0 }; };
-  if (request.method === "GET") return json({ ok: true, ...(await withPause(await pagesWithLinks(env, bucket, uid))), shared: await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l)), types: typeRows() });
+  if (request.method === "GET") return json({ ok: true, ...(await withPause(await listed())), shared: await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l)), types: typeRows() });
   if (request.method !== "POST") return json({ error: "No artifacts " + request.method }, 400);
-  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
+  let body = given || {}; if (!given) try { body = (await request.json()) || {}; } catch { body = {}; }
   const all = await rawList(bucket, uid);
   const pick = (k) => all.find((x) => x.id === body[k]);
   if (typeof body.open === "string") {
@@ -722,11 +699,11 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
   if (typeof body.pauseReplies === "string") {
     if (!pick("pauseReplies")) return json({ error: "That page is not there any more." }, 404);
     await setPagePause(bucket, uid, body.pauseReplies, body.on !== false);
-    return json({ ok: true, ...(await withPause(await pagesWithLinks(env, bucket, uid))) });
+    return json({ ok: true, ...(await withPause(await listed())) });
   }
   if (typeof body.pauseAll === "boolean") {
     await setAllPause(bucket, uid, body.pauseAll);
-    return json({ ok: true, ...(await withPause(await pagesWithLinks(env, bucket, uid))) });
+    return json({ ok: true, ...(await withPause(await listed())) });
   }
   if (typeof body.share === "string") {
     const one = pick("share");
@@ -738,14 +715,14 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
   if (typeof body.create === "string") {
     const t = typeIdOf(body.create);
     if (!t) return json({ error: "That is not one of the page types." }, 400);
-    const r = await artifactNow(env, bucket, uid, { kind: "coder" }, { op: "publish", type: t, ...(typeof body.title === "string" && words(body.title, 80) ? { title: words(body.title, 80) } : {}) });
+    const r = await artifactNow(env, bucket, uid, { kind: side === "mates" ? "gloopy" : "coder" }, { op: "publish", type: t, ...(typeof body.title === "string" && words(body.title, 80) ? { title: words(body.title, 80) } : {}) }, { chat });
     if (!r.ok) return json({ error: String(r.error || "The page could not be made.").replace(/^error: /, "") }, 400);
-    return json({ ok: true, id: r.id, pages: await pagesWithLinks(env, bucket, uid) });
+    return json({ ok: true, id: r.id, pages: await listed() });
   }
   if (typeof body.remove === "string") {
     if (!pick("remove")) return json({ error: "That artifact is not there any more." }, 404);
     await deletePage(bucket, uid, pick("remove"));
-    return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
+    return json({ ok: true, pages: await listed() });
   }
   // (One version's page as text, for the Versions list's read-only preview and its diff: pages round 2.)
   if (typeof body.source === "string") {
@@ -769,7 +746,7 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
     const r = await artifactFilesOp(env, bucket, uid, { op, id: body[k], version: body.version }, { list: all, change: (pid, fn) => changePage(bucket, uid, pid, fn),
       restored: (p, n, now) => noticeWatchers(bucket, uid, p.id, "The page “" + p.title + "” (" + (pageLinkUrl(env, p.link) || p.id) + ") has a new version, " + p.version + ": the owner restored version " + n + " from the Pages page. Read it before publishing it again.", null, now, cloudPaused !== true) });
     if (!r || r.error) return json({ error: String((r && r.error) || "That could not be done.").replace(/^error: /, "") }, 400);
-    return json(op === "versions" ? r : { ...r, pages: await pagesWithLinks(env, bucket, uid) });
+    return json(op === "versions" ? r : { ...r, pages: await listed() });
   }
   return json({ error: "Give open, link, share, create, remove, pauseReplies or pauseAll." }, 400);
 }
@@ -779,10 +756,10 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
  * refused when none of the declared tools exist, and warned when only some don't"). A connector not connected, or with no
  * tool list yet, is not checked here (the page says so when it calls it). → { error } | { warnings: [...] }.
  */
-export async function mcpToolsProblem(bucket, uid, caps, html = "") {
+export async function mcpToolsProblem(bucket, uid, caps, html = "", side = "coder") {
   const servers = caps && caps.mcp && Array.isArray(caps.mcp.servers) ? caps.mcp.servers : [];
   if (!servers.length) return { warnings: [] };
-  const conns = await readConnectors(bucket, uid).catch(() => []);
+  const conns = await readConnectors(bucket, uid, side).catch(() => []);
   const missing = [];
   let declared = 0, checked = 0;
   for (const s of servers) {

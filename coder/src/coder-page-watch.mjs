@@ -20,6 +20,7 @@
  */
 import { watchPage } from "./coder-artifact-share.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { isKept, keepPageLine, keptView } from "./coder-kept.mjs";
 
 export const WATCH_MAX = 25;
@@ -53,9 +54,13 @@ async function readIndex(bucket, uid) {
 export const readWatchIndex = readIndex;
 const saveIndex = (bucket, uid, ix) => putJson(bucket, indexKey(uid), ix);
 
+/** A line's words for the chat it is put in: in a Mate's, "Mate" for "Coder" (never inside a page's name, which is in “ ”). */
+export const forChat = (chat, text) => (GLOOPY_CHAT_ID.test(String(chat || "")) ? String(text).replace(/\bCoder\b(?=(?:[^“”]*“[^“”]*”)*[^“”]*$)/g, "Mate") : text);
+
 /** A line in one chat (no turn): in its history when idle, else a notice for its next message (as lineInWatchers). */
 export async function lineInChat(bucket, uid, chat, text, now = Date.now(), extra = {}) {
   if (!UID.test(String(uid || "")) || !CHAT.test(String(chat || ""))) return false;
+  text = forChat(chat, text);
   const meta = await getJson(bucket, metaKey(uid, chat), null);
   // (Kept on its computer: the line waits for the desktop app, which adds it to the chat there. 2026-12-24.)
   if (isKept(meta)) await keepPageLine(bucket, uid, chat, { at: now, type: "note", text: clean(text, 600), pageWaiting: true, ...extra }, now);

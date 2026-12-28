@@ -7,15 +7,15 @@
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readConnectors, connectorsNow, callTool, permOf, unsetPerm } from "./coder-mcp.mjs";
 import { cleanLive, valueOf } from "../container/mate-live.mjs";
-import { PAGE_CSP, readPages } from "./gloopy-pages.mjs";
+import { matePages } from "./mate-pages.mjs";
 
 const PAGE = /^p[a-z0-9]{10}$/, FRESH_MS = 60_000, RUNS_PER_HOUR = 60;
 const key = (uid, id) => "coder/" + uid + "/gloopy/live/" + id + ".json";
 const clean = (r) => { const c = r && cleanLive(r, (t) => (typeof t === "string" && t ? { tool: t, reads: true } : null)); if (!c || !c.live) return null; for (const k of ["values", "buttons"]) c.live[k].forEach((x, i) => { if (!x.routine) { x.plugin = String(r[k][i].plugin || ""); if (r[k][i].account) x.account = String(r[k][i].account); } }); return c.live; };
 export async function readLive(bucket, uid, id) { const r = PAGE.test(String(id)) ? await getJson(bucket, key(uid, id), null) : null, l = clean(r); return l && { ...l, now: (r.now && typeof r.now === "object" && r.now) || {}, ran: Array.isArray(r.ran) ? r.ran : [] }; }
-/** A turn's published pages: each one's `live` kept, changed, or (null) taken away. */
+/** Published pages: each one's `live` kept, changed, or (null) taken away. (Only for pages a Mate made.) */
 export async function keepLive(bucket, uid, requests) {
-  const have = new Set((await readPages(bucket, uid)).map((p) => p.id));
+  const have = new Set((await matePages(bucket, uid)).map((p) => p.id));
   for (const r of (Array.isArray(requests) ? requests : []).slice(0, 5)) {
     if (!r || !have.has(r.id) || r.live === undefined) continue;
     const l = clean(r.live), was = l ? await readLive(bucket, uid, r.id) : null;
@@ -92,9 +92,9 @@ const SCRIPT = "(function(){var V=__V__,D=document,$=function(s,r){return [].sli
   "D.addEventListener('keydown',function(e){var b=e.target.closest&&e.target.closest('[data-tab]'),k={ArrowRight:1,ArrowLeft:-1}[e.key];if(!b||!k)return;var l=$('[data-tab]').filter(function(x){return x.parentNode===b.parentNode});e.preventDefault();tab(l[(l.indexOf(b)+k+l.length)%l.length],true)});" +
   "window.addEventListener('message',function(e){var m=e.source===window.parent&&e.data&&e.data.mateLive;if(!m)return;if(m.owner)D.documentElement.setAttribute('data-live-owner','');if(m.values)put(m.values)});" +
   "function go(){start();if(window.parent!==window)window.parent.postMessage({mateLive:{ready:true}},'*')}if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',go);else go()})();";
-/** One of Mate's pages as it is served: { html, csp }. A page with live values loads no picture or sound from the internet, so what it reads can't leave in an address. */
+/** A Mate's page as it is served, with this script in it when it uses any of it: { html, live }. `live`: it has values or buttons (such a page never gets an old page's looser picture rules, so what it reads can't leave in an address). */
 export async function withLive(bucket, uid, id, html) {
-  const l = await readLive(bucket, uid, id); if (!l && !/\sdata-(?:tab|filter)=/i.test(html)) return { html, csp: PAGE_CSP };
+  const l = await readLive(bucket, uid, id); if (!l && !/\sdata-(?:tab|filter)=/i.test(html)) return { html, live: false };
   const add = "<style>[hidden]{display:none!important}html:not([data-live-owner]) [data-run]{display:none!important}</style><script>" + SCRIPT.replace("__V__", () => JSON.stringify(l ? saved(l).map(({ id: i, text, at }) => ({ id: i, text, at })) : []).replace(/</g, "\\u003c").replace(/[\u2028\u2029]/g, " ")) + "</script>";
-  return { html: /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + add) : /^\s*<!doctype[^>]*>/i.test(html) ? html.replace(/^\s*<!doctype[^>]*>/i, (m) => m + add) : add + html, csp: l ? PAGE_CSP.replace("img-src https: data:", "img-src data: blob:").replace("media-src https: data:", "media-src data: blob:") : PAGE_CSP };
+  return { html: /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + add) : /^\s*<!doctype[^>]*>/i.test(html) ? html.replace(/^\s*<!doctype[^>]*>/i, (m) => m + add) : add + html, live: !!l };
 }

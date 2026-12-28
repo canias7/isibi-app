@@ -41,7 +41,8 @@ import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { groupRoutes, groupTold, movePerson, keepHands, handsLeft, mateGone } from "./mate-groups.mjs";
 import { shareRoutes, dropLink } from "./mate-share.mjs";
-import { keepLive, dropLive as dropPageLive, liveFor, livePress } from "./mate-live.mjs";
+import { liveFor, livePress } from "./mate-live.mjs";
+import { matePages, pageEntry, keepTurnPages } from "./mate-pages.mjs";
 import { routinesForTurn, keepRoutine, answerRoutine, routineGone } from "./mate-routines.mjs";
 import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, answerOf, keptNotes, NOT_IN_NOTES, TEXT_MAX, TURNS_MAX, GROUP_ID, GROUP_WORDS_MAX } from "../container/mate-core.mjs";
 import { cleanAl, jobOver, alertTurn } from "./alert-tell.mjs";
@@ -376,8 +377,8 @@ import { withoutCodes } from "./gloopy-watches.mjs";
 import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, keptPermissions, toolPermission, modeOf, permissionOn, permissionLabel, onPage, canSet, earlierRows, LOCKED_ROWS } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { mateStorage } from "./mate-storage.mjs";
-import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
-import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl, sharedHtml } from "./coder-artifacts.mjs";
+import { pagesForTurn, servePageFile } from "./gloopy-pages.mjs";
+import { artifactPages, pageLinkInfo, artifactsOf, sharedHtml } from "./coder-artifacts.mjs";
 import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
@@ -2702,7 +2703,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const chats = await gloopyChats(bucket, uid);
     if (url.searchParams.get("brief") === "1") { const w = g.pending || g.waiting ? null : chats.find((c) => c.status !== "running" && (c.pending || c.waiting)); if (w) g = w; }
     if (url.searchParams.get("brief") === "1") return json({ ok: true, gloopy: { id: g.id, status: g.status, waiting: g.waiting || null, pending: g.pending ? { kind: g.pending.kind } : null } });
-    return json({ ok: true, gloopy: g, chats: chats.map(gloopyEntry), events: await withReacts(bucket, uid, g, await getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), [])), rules: await readRules(bucket, uid), sites: await readSites(bucket, uid), logins: loginList(await readLogins(env, bucket, uid)), cards: cardList(await readCards(env, bucket, uid)), contacts: contactList(await readContacts(env, bucket, uid)), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), files: filesForTurn(await readFiles(bucket, uid)), keys: secretList((await readEnvData(env, bucket, uid, GLOOPY_ENV)).secrets).map((x) => ({ id: x.id, name: x.name, host: x.host, hosts: x.hosts })), browser: !!gcloud, screen: !!gcloud, schedules: schedulesForTurn(await readSchedules(bucket, uid)), permissions: await readPermissions(bucket, uid), permissionList: FIRST_ROWS.map(({ key, label, hint }) => ({ key, label, hint })), pages: await readPages(bucket, uid) });
+    return json({ ok: true, gloopy: g, chats: chats.map(gloopyEntry), events: await withReacts(bucket, uid, g, await getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), [])), rules: await readRules(bucket, uid), sites: await readSites(bucket, uid), logins: loginList(await readLogins(env, bucket, uid)), cards: cardList(await readCards(env, bucket, uid)), contacts: contactList(await readContacts(env, bucket, uid)), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), files: filesForTurn(await readFiles(bucket, uid)), keys: secretList((await readEnvData(env, bucket, uid, GLOOPY_ENV)).secrets).map((x) => ({ id: x.id, name: x.name, host: x.host, hosts: x.hosts })), browser: !!gcloud, screen: !!gcloud, schedules: schedulesForTurn(await readSchedules(bucket, uid)), permissions: await readPermissions(bucket, uid), permissionList: FIRST_ROWS.map(({ key, label, hint }) => ({ key, label, hint })), pages: (await matePages(bucket, uid)).map(pageEntry) });
   }
 
   // THE CODER CHATS IT STARTED (src/gloopy-coder.mjs), for their bubbles: GET ?chats=<id>,<id> → each { title, state }.
@@ -5264,6 +5265,13 @@ async function startGloopy(g) {
     await g.moveLine();
     return json({ ok: true, queued: true, reload: true, project: (await getJson(bucket, metaKey, null)) || meta, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []) });
   }
+  // A COMMENT SENT TO IT FROM ONE OF ITS PAGES (2026-12-28, coder-artifact-comments.mjs commentTurnText): a turn of its own, never taken for
+  // the owner's words. While a card or a question waits it stays in the chat's queue, as a message of the owner's would close the card.
+  const comment = /^\[Page comment sent to you\] page ("(?:[^"\\]|\\.)*")[\s\S]*<\/page-comment>$/.exec(text);
+  if (comment && meta.status !== "running" && (meta.pending || meta.waiting)) {
+    const w = await nowWaits(bucket, uid, id, { qid: newQid(), text, at: Date.now(), later: true, ...(mid ? { mid } : {}) });
+    return w.full ? json({ error: QUEUE_MAX + " messages are already waiting for Mate." }, 429) : json({ ok: true, queued: true, project: meta, queue: w.queue });
+  }
   if (meta.status === "running") {
     // QUEUED WHILE GLOOPY WORKS (2026-12-01, as Coder's queue): a typed message, no pictures or files, nor a scheduled run, is
     // kept with Gloopy's chat and handed to its running job, which reads it once its running tool calls finish; what is left
@@ -5298,6 +5306,7 @@ async function startGloopy(g) {
     : body.fromMate && typeof body.fromMate === "object" ? { id: "", name: oneLine(body.fromMate.name, 40), when: "", passed: true, by: true, root: String(body.fromMate.root || "").slice(0, 120) }
     // (WHAT THE PHONE SAID LATE, 2026-12-25, src/gloopy-phonetools.mjs: the same.)
     : body.fromPhone && typeof body.fromPhone === "object" ? { id: "", name: "Your phone", when: "", phone: String(body.fromPhone.words || "").replace(/\s+/g, " ").slice(0, 200) }
+    : comment ? { id: "", name: "Page comment", when: "", passed: true, comment: oneLine(JSON.parse(comment[1]), 80) }
     : woke ? { id: "", name: "Background command", when: "", woke: true } : lineRec ? { id: "", name: lineRec.title, when: "", line: lineRec } : null;
   const away = !!sched && !sched.passed; // (a run with nobody there)
   // THE OWNER'S COMMANDS FOR GLOOPY'S BACKGROUND WORK (the audit, 2026-11-10), as /compact is: no job runs. /pause and
@@ -5339,7 +5348,7 @@ async function startGloopy(g) {
   g.claim = claim;
   // A COMPUTER FIRST (2026-12-24): nothing below happens until there is one; otherwise the message waits (gloopy-cloud.mjs).
   const noComputer = await gloopyReady(g);
-  if (noComputer) { await claim.release(); g.claim = null; return waitForComputer(g, meta, noComputer, { body, text, mid, sched, plain: !pics.images.length && !attached.length && !marked && !taught }); }
+  if (noComputer) { await claim.release(); g.claim = null; return waitForComputer(g, meta, noComputer, { body, text, mid, sched: comment ? null : sched, plain: !pics.images.length && !attached.length && !marked && !taught }); }
   // NOT THIS START'S ANY MORE: Gloopy was stopped meanwhile (from another page), or another start took the chat at the same
   // moment. That one's answer when it is this same message (its other copy); otherwise this one didn't start.
   const lostStart = async () => {
@@ -5365,7 +5374,10 @@ async function startGloopy(g) {
   // WHAT HAPPENED TO THE LAST CARD (a step the owner allowed or not, a sign-in, a handoff), the owner having taken over
   // Gloopy's browser meanwhile, and a setting they changed since (changedNote): said to Gloopy just before this message.
   const changed = await getJson(bucket, gloopyChangedKey(uid), null);
-  const notes = [...(typeof meta.note === "string" && meta.note ? [meta.note] : []), ...(overtaken ? [unansweredNote(overtaken, "before this run began")] : []), ...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(reacted.length ? [reactNote(reacted)] : [])];
+  // (What changed on pages this chat watches, as in Coder's chats: with the owner's own next message, which also ends a pause of the replies.)
+  const pageNews = sched || body.card === true ? null : await peekNotices(bucket, uid, id).catch(() => null);
+  if (!sched && body.card !== true && text) await resumeAllOnMessage(bucket, uid).catch(() => false);
+  const notes = [...(typeof meta.note === "string" && meta.note ? [meta.note] : []), ...(overtaken ? [unansweredNote(overtaken, "before this run began")] : []), ...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(pageNews ? [pageNews.text] : []), ...(reacted.length ? [reactNote(reacted)] : [])];
   if (notes.length) messages = [...(Array.isArray(messages) ? messages : []), ...notes.map((content) => ({ role: "user", appNote: true, content }))];
   // A long chat is summarized, not cut (as Coder's), by one start only (START_SETTLE_MS).
   let baseMarks = Array.isArray(meta.marks) ? meta.marks : [];
@@ -5446,7 +5458,7 @@ async function startGloopy(g) {
   if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch, logos: true, side: "mates" }).catch(() => {}));
   let r;
   try {
-    r = await post("/turn", { agent: "gloopy", ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
+    r = await post("/turn", { agent: "gloopy", ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.comment ? "Comment on the page “" + sched.comment + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await matePages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
   } catch (e) {
     await notStarted();
     return json({ error: "Mate's computer could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
@@ -5456,12 +5468,13 @@ async function startGloopy(g) {
     const raw = await r.text().catch(() => "");
     let why = "", said = {}; try { said = JSON.parse(raw) || {}; why = String(said.error || ""); } catch { why = raw.replace(/\s+/g, " ").trim(); }
     // (Lost at the last moment: the computer went, or another chat's message got there first.)
-    if (said.waiting === true || said.elsewhere === true) { g.claim = null; return waitForComputer(g, meta, said.elsewhere === true ? { why: "elsewhere" } : said, { body, text, mid, sched, plain: !pics.images.length && !attached.length && !marked && !taught }); }
+    if (said.waiting === true || said.elsewhere === true) { g.claim = null; return waitForComputer(g, meta, said.elsewhere === true ? { why: "elsewhere" } : said, { body, text, mid, sched: comment ? null : sched, plain: !pics.images.length && !attached.length && !marked && !taught }); }
     return json({ error: r.status === 409 ? "Mate is still working on the last message" : "Mate's computer could not start (" + r.status + (why ? ": " + why.slice(0, 200) : "") + ")" }, r.status === 409 ? 409 : 502);
   }
   // Gloopy's machine has the turn now: nothing undoes this start any more. The settings note was said.
   g.claim = null;
   if (changed) await bucket.delete(gloopyChangedKey(uid)).catch(() => {});
+  if (pageNews) await dropNotices(bucket, uid, id, pageNews.upto).catch(() => false);
   await updateJson(bucket, metaKey, (cur) => (cur && cur.status === "running" && cur.turn === next.turn && cur.start === claim.id ? { ...cur, took: next.turn } : undefined)).catch(() => {});
   // Stopped while its machine was starting (the chat was freed meanwhile): the machine stops it too.
   const nowMeta = await getJson(bucket, metaKey, null);
@@ -5720,8 +5733,8 @@ async function gloopyState(g) {
     // A CARD THE TURN ENDED ON (2026-11-09): which one, so only its answer is taken (never a password: none is here).
     // Where Gloopy signed in with a saved login in this turn (the audit, 2026-11-10), for signing out.
     for (const site of (Array.isArray(s.result.signedIn) ? s.result.signedIn : []).slice(0, 10)) await noteSignin(bucket, uid, site, "saved");
-    // The pages Gloopy published in this turn are kept (2026-11-09).
-    if (Array.isArray(s.result.pageRequests) && s.result.pageRequests.length) { await keepPages(bucket, uid, s.result.pageRequests, Date.now(), "gloopy", id); await keepLive(bucket, uid, s.result.pageRequests).catch(() => {}); }
+    // (Pages are kept as they are published. Only a computer whose program is from before 2026-12-28 hands them over here.)
+    if (Array.isArray(s.result.pageRequests) && s.result.pageRequests.length) { await keepTurnPages(env, bucket, uid, meta, s.result.pageRequests, id).catch(() => 0); }
     // Schedules Gloopy stopped in this turn come off now, and the ones it set are kept when the owner's settings allow
     // them with no card (2026-11-09).
     const change = (await readPermissions(bucket, uid)).t_resched, may = change === "allow" || (change === "ask" && String(meta.given || "").startsWith("tool:t_resched"));
@@ -6547,39 +6560,23 @@ async function gloopyRouteLink(request, env, deps, bucket, url) {
 }
 
 /**
- * GLOOPY'S PAGES, FOR THE PAGE (2026-11-09): GET lists them; POST { open: id } answers the address that shows it (for
- * 10 minutes, in the chat's viewer); POST { remove: id } takes it away.
+ * A MATE'S PAGES, FOR THE PAGE: the same answers as a Coder chat's (coder-artifacts.mjs artifactPages: GET lists them; POST open, link, share,
+ * versions, restore, remove and the rest), of the pages the Mates made. On top: what a live page needs (mate-live.mjs), given with `open`, and
+ * its presses, { refresh: id } and { run: id, button }.
  */
 async function gloopyPages(g) {
-  const { request, env, bucket, uid } = g;
-  if (request.method === "GET") return json({ ok: true, pages: await readPages(bucket, uid) });
-  if (request.method !== "POST") return json({ error: "Mate has no pages " + request.method }, 400);
+  const { request, env, bucket, uid, id } = g, opts = { side: "mates", chat: id, cloudPaused: true };
+  if (request.method !== "POST") return artifactPages(request, env, bucket, uid, opts);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-  const list = await readPages(bucket, uid);
-  if (typeof body.open === "string") {
-    const p = list.find((x) => x.id === body.open);
-    if (!p) return json({ error: "That page is not there any more." }, 404);
-    const address = await pageAddress(env, uid, p.id);
-    const live = await liveFor(bucket, uid, p.id, () => readSchedules(bucket, uid)).catch(() => null);
-    return address ? json({ ok: true, page: p, url: address, ...(live ? { live } : {}) }) : json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
-  }
-  // (A live page, 2026-12-25: { refresh: id } or { run: id, button }; src/mate-live.mjs.)
   if (typeof body.refresh === "string" || typeof body.run === "string") {
     const perms = await readPermissions(bucket, uid), row = toolPermission("page", { live: { values: [1] } });
-    const r = await livePress({ env, bucket, uid, body, on: modeOf(row, perms).mode !== "deny", fetchFn: g.fetchFn || fetch, schedules: () => readSchedules(bucket, uid), runJob: (id) => g.other(GLOOPY_ID + "/schedules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ run: id }) }) });
+    const r = await livePress({ env, bucket, uid, body, on: !row || modeOf(row, perms).mode !== "deny", fetchFn: g.fetchFn || fetch, schedules: () => readSchedules(bucket, uid), runJob: (job) => g.other(GLOOPY_ID + "/schedules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ run: job }) }) });
     return json(r.body, r.status);
   }
-  // (Each Gloopy page its own link, 2026-11-30: { link: id } answers gofarther.dev/page/<link>, making it the first time.)
-  if (typeof body.link === "string") {
-    const l = await ensureGloopyLink(bucket, uid, body.link);
-    return l ? json({ ok: true, link: pageLinkUrl(env, l), title: (list.find((x) => x.id === body.link) || {}).title || "Page" }) : json({ error: "That page is not there any more." }, 404);
-  }
-  if (typeof body.remove === "string") {
-    if (!(await removePage(bucket, uid, body.remove))) return json({ error: "That page is not there any more." }, 404);
-    await dropPageLive(bucket, uid, body.remove);
-    return json({ ok: true, pages: await readPages(bucket, uid) });
-  }
-  return json({ error: "Give open or remove." }, 400);
+  const r = await artifactPages(request, env, bucket, uid, { ...opts, body });
+  if (typeof body.open !== "string" || r.status !== 200) return r;
+  const live = await liveFor(bucket, uid, body.open, () => readSchedules(bucket, uid)).catch(() => null);
+  return live ? json({ ...(await r.json()), live }) : r;
 }
 
 /**

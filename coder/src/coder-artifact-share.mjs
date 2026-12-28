@@ -203,6 +203,7 @@ export async function sharedRows(bucket, uid, rowsOf, linkUrl) {
 }
 
 import { queueWake } from "./coder-page-wakes.mjs";
+import { forChat } from "./coder-page-watch.mjs";
 // ── WATCHING ──
 const watchKey = (owner, id) => ["coder", owner, "artifacts", "watch", id + ".json"].join("/");
 const noticeKey = (uid, chat) => ["coder", uid, chat, "page-notices.json"].join("/");
@@ -244,9 +245,10 @@ export async function noticeWatchers(bucket, owner, id, text, except = null, now
  * as a quiet line and no turn reads); a chat that is working keeps it as a notice for its next message, as before, since the
  * running job writes the history when it ends. -> how many chats were told.
  */
-export async function lineInWatchers(bucket, owner, id, text, now = Date.now()) {
+export async function lineInWatchers(bucket, owner, id, line, now = Date.now()) {
   let n = 0;
   for (const w of await watchersOf(bucket, owner, id)) {
+    const text = forChat(w.chat, line);
     const meta = await getJson(bucket, ["coder", w.uid, w.chat, "meta.json"].join("/"), null);
     // (Kept on its computer: the line waits for the desktop app. src/coder-kept.mjs, 2026-12-24.)
     if (isKept(meta)) await keepPageLine(bucket, w.uid, w.chat, { at: now, type: "note", text: words(text, 600), pageWaiting: true }, now);
@@ -264,7 +266,7 @@ export async function lineInWatchers(bucket, owner, id, text, now = Date.now()) 
 /** One notice for one chat (no wake): 2026-12-02, a watch that stopped. */
 export async function noticeChat(bucket, uid, chat, text, now = Date.now()) {
   if (!UID.test(String(uid || "")) || !CHAT.test(String(chat || ""))) return false;
-  await addNotice(bucket, uid, chat, text, now);
+  await addNotice(bucket, uid, chat, forChat(chat, text), now);
   return true;
 }
 const addNotice = (bucket, uid, chat, text, now) => updateJson(bucket, noticeKey(uid, chat), (l) => [...(Array.isArray(l) ? l : []), { at: now, text: words(text, 600) }].slice(-NOTICES_MAX), { ...TRIES, fallback: [] });
