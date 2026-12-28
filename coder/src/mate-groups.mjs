@@ -135,8 +135,8 @@ export async function matesTick(bucket, coder, { only }) {
   return n;
 }
 /** A deleted Mate leaves its groups, and what was handed to it goes. */
-export async function mateGone(bucket, uid, id, name) {
-  for (const g of await readGroups(bucket, uid)) if (g.members.includes(id)) await change(bucket, uid, g.id, (x) => M.changeGroup(x, { members: x.members.filter((m) => m !== id) }, () => name));
+export async function mateGone(bucket, uid, id, name, look = null) {
+  for (const g of await readGroups(bucket, uid)) if (g.members.includes(id)) await change(bucket, uid, g.id, (x) => M.changeGroup(x, { members: x.members.filter((m) => m !== id) }, () => name, Date.now(), () => look));
   if (await getJson(bucket, handsKey(uid), null)) await updateJson(bucket, handsKey(uid), (d) => { const c = cleanHands(d); return { ...c, items: c.items.filter((x) => x.to !== id) }; });
 }
 
@@ -171,7 +171,7 @@ export async function groupRoutes({ request, parts, bucket, user, coder, mates, 
     if (method !== "POST") return json({ error: "method" }, 405);
     const f = M.groupFields(b, mates, g);
     if (f.error || !Object.keys(f.set).length) return json({ error: f.error || "Give name or members." }, 400);
-    const next = await change(bucket, uid, id, (x) => M.changeGroup(x, f.set, nameOf));
+    const next = await change(bucket, uid, id, (x) => M.changeGroup(x, f.set, nameOf, Date.now(), (m) => (mates.find((y) => y.id === m) || {}).look));
     if (f.set.members && g.now && !f.set.members.includes(g.now.to)) await halt();
     return view(next);
   }

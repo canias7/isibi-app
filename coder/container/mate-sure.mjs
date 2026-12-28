@@ -143,7 +143,7 @@ export function namedIn(convo, id, { phone = false } = {}) {
   }
   return "";
 }
-/** A call that deletes on the phone, or one of Mate's own things: { gone, maybe, step } or null. `lists`: { schedules, webhooks }. */
+/** A call that deletes on the phone, or one of Mate's own things: { gone, maybe, step } or null. `lists`: { schedules, webhooks, watches }. */
 export function toolForever(name, args, { convo = [], lists = {} } = {}) {
   const a = args && typeof args === "object" ? args : {}, id = String(a.id || "");
   if (a.op === "delete" && ["phone_calendar", "phone_contacts", "phone_reminders"].includes(name)) {
@@ -151,9 +151,11 @@ export function toolForever(name, args, { convo = [], lists = {} } = {}) {
     return { gone: called ? "“" + called + "”" : what, maybe: false, step: "Delete " + (called ? "“" + called + "”" : what) + " from " + place };
   }
   if (a.action !== "remove" || !["schedule", "webhook", "watch"].includes(name)) return null;
-  const it = name === "watch" ? null : (Array.isArray(lists[name + "s"]) ? lists[name + "s"] : []).find((x) => x && x.id === id);
+  // (A watch: from the list as it is now, when the app could be asked. One that isn't on it is refused by the tool itself, so nobody is asked about nothing. 2026-12-28.)
+  const known = name !== "watch" || Array.isArray(lists.watches);
+  const all = lists[name === "watch" ? "watches" : name + "s"], it = !known ? null : (Array.isArray(all) ? all : []).find((x) => x && x.id === id);
   // (One it set up a moment ago in this job, and a time it set for itself to come back, are its own to take away. One not on the list is refused by the tool itself.)
-  if (name !== "watch" && (!it || it.spec || it.fresh || it.self === true)) return null;
+  if (known && (!it || it.spec || it.fresh || it.self === true)) return null;
   const kind = { schedule: "the schedule", webhook: "the web address", watch: "the watch" }[name], called = it ? one(it.name, 80) : namedIn(convo, id) || one(a.name, 80);
   return { gone: kind + (called ? " “" + called + "”" : ""), maybe: false, step: "Remove " + kind + (called ? " “" + called + "”" : "") };
 }

@@ -7151,7 +7151,8 @@
     // that is asking"): from the background list's look, kept with the chat (project.lateCards), so a reload shows it too.
     if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
     if (!GLOOPY && !S.running && !S.sending) out.push(bgWaitHTML());
-    out.push(queueHTML() + waitLineHTML());
+    // (Two items: as one, the picture beside the waiting message went into the line under it, out of the window. 2026-12-28.)
+    out.push(queueHTML(), waitLineHTML());
     return chatAvatars(out).join('');
   }
   // CHAT AVATARS (owner-approved look, 2026-12-12): your messages on the right with your round picture beside them (the one

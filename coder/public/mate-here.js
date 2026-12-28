@@ -125,7 +125,7 @@
     if (act) return bad(404, 'not found');
     const f = M.groupFields(b, all, g); if (f.error) return bad(400, f.error);
     if (g.now && f.set.members && !f.set.members.includes(g.now.to)) await halt();
-    const x = setGroup(id, (y) => M.changeGroup(y, f.set, nameOf)); move(id); return show(x);
+    const x = setGroup(id, (y) => M.changeGroup(y, f.set, nameOf, Date.now(), (m) => (all.find((v) => v.id === m) || {}).look)); move(id); return show(x);
   }
   let adding = '';
   async function routine(b) {

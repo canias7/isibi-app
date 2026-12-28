@@ -140,16 +140,17 @@ export function memberDone(g, r, now = Date.now()) {
 }
 /** The person pressed Stop: nobody else speaks. (Whoever is at work is stopped by the caller.) */
 export const stopGroup = (g, now = Date.now()) => (g.now || g.queue.length ? { ...put(g, { at: tick(g, now), type: "note", text: "You stopped it." }), queue: [], now: null } : g);
-/** Members added or taken out, and a new name, each said in the chat. */
-export function changeGroup(g, set, nameOf, now = Date.now()) {
+/** Members added or taken out, and a new name, each said in the chat. Who left keeps their name and look here (`left`), for what they said. */
+export function changeGroup(g, set, nameOf, now = Date.now(), lookOf = () => null) {
+  const left = { ...g.left };
   let at = tick(g, now); const evs = [], line = (text) => evs.push({ at: at++, type: "note", text });
   if (set.name && set.name !== g.name) line("The group is now called " + set.name + ".");
   if (set.members) {
-    for (const id of set.members) if (!g.members.includes(id)) line(nameOf(id) + " joined.");
-    for (const id of g.members) if (!set.members.includes(id)) line(nameOf(id) + " left.");
+    for (const id of set.members) if (!g.members.includes(id)) { line(nameOf(id) + " joined."); delete left[id]; }
+    for (const id of g.members) if (!set.members.includes(id)) { line(nameOf(id) + " left."); left[id] = { name: nameOf(id), look: lookOf(id) || {} }; }
   }
   const members = set.members || g.members, waits = Object.fromEntries(Object.entries(g.waits || {}).filter(([id]) => members.includes(id)));
-  const out = { ...g, ...set, waits, queue: g.queue.filter((q) => members.includes(q.to)), now: g.now && members.includes(g.now.to) ? g.now : null };
+  const out = { ...g, ...set, ...(Object.keys(left).length || g.left ? { left } : {}), waits, queue: g.queue.filter((q) => members.includes(q.to)), now: g.now && members.includes(g.now.to) ? g.now : null };
   return evs.length ? put(out, ...evs) : out;
 }
 
@@ -179,8 +180,9 @@ export function groupWords(g, mates, who) {
 export const ownerPart = (t) => [...String(t || "").matchAll(/<owner>\n([\s\S]*?)\n<\/owner>/g)].map((m) => m[1]).join("\n");
 /** A group in the list. */
 export function groupEntry(g, mates) {
-  const l = [...g.events].reverse().find((e) => ["user", "said", "need", "error"].includes(e.type)), name = (id) => (mates.find((m) => m.id === id) || { name: "Mate" }).name;
+  const l = [...g.events].reverse().find((e) => ["user", "said", "need", "error"].includes(e.type)), left = g.left || {}, name = (id) => (mates.find((m) => m.id === id) || left[id] || { name: "A Mate that left" }).name;
   return { id: g.id, group: true, name: g.name, at: g.at, members: g.members.map((id) => mates.find((m) => m.id === id)).filter(Boolean).map((m) => ({ id: m.id, name: m.name, look: m.look, job: m.job || "" })),
+    left: Object.entries(left).map(([id, m]) => ({ id, name: m.name, look: m.look || {} })),
     working: g.now ? name(g.now.to) : "", needs: Object.keys(g.waits || {}).length ? name(Object.keys(g.waits)[0]) : "", last: !l ? "" : l.type === "user" ? "You: " + oneLine(l.text, 100) : l.type === "need" ? l.text : name(l.by) + ": " + oneLine(plainText(l.text), 100) };
 }
 /** Words without their marks, for one line. */

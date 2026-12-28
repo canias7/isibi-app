@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: What Mates do without a row on the Permissions page, checked (not live yet)
+
+Tried on the finished build in a real browser, with a made-up account and a scripted AI: schedules, wake-ups, watching, suggestions, web and browser, sending files, reactions, memory, notifications, other Mates and group chats, "Set by you earlier", the safety cards, the Vault and Storage. Eight things were wrong and are fixed:
+
+- Removing a watch asked "Delete the watch forever?" without saying which one. The card now has its name, and a watch that isn't there is no longer asked about.
+- When an alert in your own words couldn't be read while it was being set up, it said it would try again by itself. Nothing had been saved, so now it says that nothing was changed and to try again in a minute.
+- A Mate that asked to come back too soon was told the shortest time is 2 minutes. It is 5, and it now says 5.
+- While a message waited because another Mate was using the computer, your picture went outside the window and the whole page could be pushed sideways. It is beside the message again. The same line in Coder's cloud chats is fixed with it.
+- On a computer that has no whole screen to show, watching the live picture held up everything else there: a tap, "Done, hand it back" or Stop could wait up to 25 seconds. They are answered at once now. (Our cloud computers have a screen, so there it should not have happened.)
+- When the first Mate handed work to another one, the line in the other's chat named the wrong Mate: "Handed over by Pepper" in Pepper's own chat. It says "Handed over by Mate" now.
+- After a Mate left a group or was deleted, everything it had said there showed the name and face of the first Mate. It keeps its own name and face now. (In groups it left before this, it says "A Mate that left".)
+- On a phone, the Permissions page had two lines right above "Watch over each run". There is one now.
+
 ## 2026-12-28: the PC keeps the cloud on without a window
 
 The helper that keeps Linux on in Windows assumed one name for it, said "Done" without looking, and left a window that stopped the cloud when closed. It now finds the Linux that is there, opens no window, and says "Done" only when it is really running. Not tried on Windows yet when this was written.
@@ -21,6 +34,13 @@ Tried on the finished build in a real browser, with a scripted AI and practice s
 - **Where an order ships** is on its card also at a shop that has your card already. Before, that line was left out there.
 - **Moving something to a trash** asks "Move “Harbor loop” to the trash?". Before, the card said "This can't be undone", which was not true. It says that now only when it is known.
 - **The newest card stays in view.** When a picture came into the chat late, the chat slipped up and the card that waited for you was below the edge. Now it stays at the newest line. If you scrolled up, you stay where you are.
+- **A file with a password in it.** On Upload = Allow, a file still asks first when a password is in it. A password that starts with a small word and has a number (like "Old-Pedal-4417") was missed, and the file went out. Now it is seen.
+- **A changed schedule's card says all of the change.** Before, a long one was cut.
+- **A card asked in a group** is in the Mate's own chat at once. Before, it could take 15 seconds. A new job given to Coder shows how it goes at once too, not "Looking…" for up to 20 seconds.
+- **The right card.** When a Mate is to pay with one saved card, that one is chosen on the card form. Before, a card added on another device was not known there, and your default card was chosen instead.
+- **Card forms with plain "Month" and "Year" lists** work. Before, the Mate could not fill them in. When the shop also wants a postal code and your saved card has none, the Mate hears that and fills it in or asks you.
+
+What was tried and was right already: buying from cart to card with Cancel and then Pay, spending limits, saved cards, sending money, booking, deleting, all rows of Your accounts (also a code read from a made-up mailbox, two saved logins, really closing a practice account), uploads and downloads up to their biggest size and one over, all kinds of schedules, and work given to Coder. Also in a scheduled run, for a helper and in a group.
 
 ## 2026-12-28: Mates' Pages, tried live (not live yet)
 

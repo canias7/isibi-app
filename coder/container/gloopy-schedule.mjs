@@ -119,7 +119,7 @@ export function checkSchedule(raw, now = Date.now()) {
   const out = { name, task, tz };
   if (x.in_minutes !== undefined && x.in_minutes !== null && x.in_minutes !== "") {
     const n = Math.round(Number(x.in_minutes));
-    if (!(n >= 2 && n <= 7 * 24 * 60)) throw new Error("in_minutes: 2 to 10080 (a week)");
+    if (!(n >= 2 && n <= 7 * 24 * 60)) throw new Error("in_minutes: 5 to 10080 (a week)");
     return { ...out, once: minute(now + n * MIN) };
   }
   if (x.at) {

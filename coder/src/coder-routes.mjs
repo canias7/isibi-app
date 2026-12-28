@@ -5617,7 +5617,7 @@ async function deleteGloopyChat(g) {
   await routineGone(bucket, uid, id).catch(() => {});
   // (Its schedules, webhooks and what it watches go with it: another Gloopy would have run them.)
   if (id !== GLOOPY_ID) {
-    await mateGone(bucket, uid, id, meta.name || "Mate").catch(() => {});
+    await mateGone(bucket, uid, id, meta.name || "Mate", meta.look).catch(() => {});
     await dropLink(bucket, uid, id).catch(() => {});
     await changeSchedules(bucket, uid, g.user.email, (sd) => { const n = sd.items.length; sd.items = sd.items.filter((x) => chatOf(x) !== id); return sd.items.length !== n; });
     await dropWatches(g.env, uid, g.user.email, id);
