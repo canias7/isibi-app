@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: the PC keeps the cloud on without a window
+
+The helper that keeps Linux on in Windows assumed one name for it, said "Done" without looking, and left a window that stopped the cloud when closed. It now finds the Linux that is there, opens no window, and says "Done" only when it is really running. Not tried on Windows yet when this was written.
+
 ## 2026-12-28: the last check of Mates' permissions, first part (not live yet)
 
 Tried on the finished build in a real browser, with a scripted AI and practice sites. No AI money, nothing bought or posted for real.
