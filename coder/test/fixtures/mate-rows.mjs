@@ -7,6 +7,7 @@ import { fakeLines, SocketPair, PHONE_ENV, MEET_ENV } from "./fake-lines.mjs";
 import { TOOL_PERMISSIONS, DEFAULTS, canSet } from "../../container/gloopy-permissions.mjs";
 import { PHONE_THINGS, PHONE_NEWER } from "../../container/gloopy-phonetools.mjs";
 
+process.env.MATE_EVENTS = "on"; // (web addresses are not offered for now, 2026-12-28; their row is tried where they are)
 export const G = "gloopy-main", J = JSON.stringify;
 export const tool = (...cs) => say("", cs.map(([name, args]) => ({ id: "g" + Math.random().toString(36).slice(2), type: "function", function: { name, arguments: J(args) } })));
 export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";

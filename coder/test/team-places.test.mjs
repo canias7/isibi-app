@@ -227,7 +227,7 @@ run("what the team can use: the owner's switches count for everybody, on the ser
   assert.notEqual((await mia.post("/voice/session", {})).status, 403); assert.notEqual((await readPermissions(B, mia.id)).t_screen, "deny");
   for (const b of [{ key: "voice", on: true }, { key: "computer", on: true }, { key: "plugins", on: true }, { key: "custom", on: true }, { url: AIR, on: true }]) assert.equal((await set(b)).status, 200);
   assert.deepEqual(await list(), [["Airtable", "ok", false], ["Own", "ok", false]], "nothing of theirs was changed"); assert.ok((await ownerSkills(B, miaAt.place)).some((s) => s.name === "kit:one"));
-  const s = (await ana.get(url + "/shared")).d; assert.ok(!s.parts.some((p) => p.key === "messages"), "Messages is listed once there are any"); assert.ok(s.apps.length > 50);
+  const s = (await ana.get(url + "/shared")).d; assert.ok(!s.parts.some((p) => p.key === "computer"), "no switch for the mouse and keyboard while no Mate has them"); assert.ok(!s.parts.some((p) => p.key === "messages"), "Messages is listed once there are any"); assert.ok(s.apps.length > 50);
 });
 run("what the team shares reaches everybody in it, and only there", async (w) => {
   const { ana, mia, t, url, miaAt } = await three(w), o = { team: t.id }, own = async (id) => (await ownerSkills(w.bucket, id)).filter((s) => s.source !== "plugin go-farther"); // (ours are everybody's: 2026-12-27)

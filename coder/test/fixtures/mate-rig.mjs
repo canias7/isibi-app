@@ -10,6 +10,7 @@ import { signAsk, TO_WORKER } from "../../src/gloopy-link.mjs";
 import { handleCoder } from "../../src/coder-routes.mjs";
 import { handleEnvApi, ENV_PATH } from "../../src/coder-envapi.mjs";
 import { createApp } from "../../container/server.mjs";
+import { canSet } from "../../container/gloopy-permissions.mjs";
 import { makePool } from "../../host/pool.mjs";
 import { memoryStore } from "../../host/store.mjs";
 import { checkConfig } from "../../host/config.mjs";
@@ -69,6 +70,13 @@ export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3
   r.state = (id, user) => r.json("projects/" + id + "/state?since=0", { user });
   r.until = async (id, user) => { let s; for (let i = 0; i < 300; i++) { s = await r.state(id, user); if (!s.running && s.project && s.project.status !== "running") return s; await sleep(20); } return s; };
   r.meta = (id, uid = "u1") => r.bucket.read("coder/" + uid + "/" + id + "/meta.json");
+  // THE PERMISSIONS PAGE'S CHOICES: a row on the page is set as the page sets it; one that is off the page is as somebody left it before,
+  // written in the record itself (2026-12-28).
+  r.perms = async (set, { user = "u1", at = "coder/" + user + "/gloopy/permissions.json", id = "gloopy-main" } = {}) => {
+    const has = Object.fromEntries(Object.entries(set).filter(([k, m]) => canSet(k, m))), was = Object.fromEntries(Object.entries(set).filter(([k]) => !(k in has)));
+    if (Object.keys(was).length) await r.bucket.put(at, JSON.stringify({ ...(r.bucket.read(at) || {}), ...was }));
+    return Object.keys(has).length ? r.json("projects/" + id + "/permissions", { method: "POST", body: { set: has }, user }) : r.json("projects/" + id + "/permissions", { user });
+  };
   r.queue = (id, uid = "u1") => r.bucket.read("coder/" + uid + "/" + id + "/queue.json") || [];
   r.events = (id, uid = "u1") => r.bucket.read("coder/" + uid + "/" + id + "/events.json") || [];
   // (What each job was asked: the owner's words since the last answer.)

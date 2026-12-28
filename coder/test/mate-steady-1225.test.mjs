@@ -27,7 +27,7 @@ test("MS1 the person's own words are only what they said: a call's contents, Cod
 });
 
 on("MS2 a card answered twice at the same moment is answered once", async (r) => {
-  await r.json(M + "permissions", { method: "POST", body: { set: { schedule: "ask" } } });
+  await r.perms({ schedule: "ask" });
   steps(r, [say("", [call("schedule", { action: "add", name: "News", task: "Read the news.", every: "day", time: "09:00", time_zone: "UTC" }, "s1")]), say("ok")]);
   await r.send("gloopy-main", "Every day at nine, read the news"); const s = await r.until("gloopy-main"), id = s.project.pending && s.project.pending.id; assert.ok(id, JSON.stringify(s.events.slice(-3)));
   const yes = () => r.json(M + "approve", { method: "POST", body: { id, decision: "once" } }), got = await Promise.all([yes(), yes(), yes()]);
