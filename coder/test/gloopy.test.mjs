@@ -5251,7 +5251,7 @@ test("GL106 (2026-11-10) the owner: \"all of it\": the monitor (dots' safety mon
   assert.match(o.w.seen[0].messages[1].content, /browser open https:\/\/bank\.example\/ → not done: the owner's settings say never to use bank\.example/);
   // Off: never asked.
   // Looking up its own tools is no step of the run: never read as hunting for passwords (live test, 2026-12-28).
-  const find = (n) => ({ id: "f" + n, name: "tool_search", args: { query: "vault" } });
+  const find = (n) => call("tool_search", { query: "vault" }, "f" + n);
   o = await run([say("", [find(1), find(2), find(3), find(4), find(5)]), say("Done.")], [{ verdict: "pause", why: "x" }]);
   assert.equal(o.ev.some((e) => e.type === "paused"), false, "tool_search is not watched");
   o = await run([say("", [click(1), click(2), click(3), click(4), click(5)]), say("Done.")], [{ verdict: "pause", why: "x" }], { monitor: false });
