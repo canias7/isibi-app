@@ -98,7 +98,7 @@
     // ── THE GROUP'S OWN SCREEN ──
     let V = null; // { id, el, g, timer, reply, files, sending, err, first, tries }
     const drafts = new Map(), newMid = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-    const $ = (s) => V.el.querySelector(s), member = (id) => (V.g.members || []).find((m) => m.id === id) || { id, name: 'Mate', look: {} };
+    const $ = (s) => V.el.querySelector(s), member = (id) => [...(V.g.members || []), ...(V.g.left || [])].find((m) => m.id === id) || { id, name: 'A Mate that left', look: {} };
     const active = () => !!(V && V.g && (V.g.now || (V.g.queue || []).length));
     function close() {
       if (!V) return; const v = V; clearTimeout(v.timer); if (v.touch) v.touch.off(); talkOff(true);
