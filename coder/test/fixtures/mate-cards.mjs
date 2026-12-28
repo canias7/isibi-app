@@ -12,7 +12,7 @@ export async function turn(steps, { verdict = { decision: "allow", kind: "none",
   const events = [], acted = [], ran = [], checks = []; let i = 0;
   const exec = async ({ command }) => {
     let q = {}; try { q = JSON.parse(Buffer.from(String(command).split(" ").pop(), "base64").toString("utf8")); } catch { /* a command of its own */ }
-    if (q.tool === "send_file") { const f = files[q.args.path]; return f === undefined ? { code: 1, output: "error: there is no file at " + q.args.path } : { code: 0, output: JSON.stringify({ path: q.args.path, name: q.args.path.split("/").pop(), size: f, data: "aGVsbG8=" }) }; }
+    if (q.tool === "send_file") { const f = files[q.args.path]; return f === undefined ? { code: 1, output: "error: no such file: " + q.args.path + ". Note: your current working directory is /work." } : { code: 0, output: JSON.stringify({ path: q.args.path, name: q.args.path.split("/").pop(), size: f, data: "aGVsbG8=" }) }; }
     ran.push(q.tool ? q : command); return { code: 0, output: q.tool === "save_file" ? "files/" + q.args.name : "ran" };
   };
   const browser = { describe: async (ref) => (typeof about === "function" ? about(ref) : about), act: async (a) => { acted.push(a); return act(a, acted.length); }, words: async () => "", hide: async () => true, stage: async (x) => ({ staged: "u0123456789ab", name: x.name, size: 1 }), collect: async () => null, ...hub };

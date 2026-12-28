@@ -1,12 +1,14 @@
 // WHAT THE THIRD LIVE ROUND FOUND (2026-12-28): accounts, sign-ins, passwords, reviews, deleting. No network, no model.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { inTheirWords } from "../container/gloopy-schedule.mjs";
 import { testText, logRun } from "../src/gloopy-schedules.mjs";
 import { makeGloopyBrowser } from "../container/gloopy-local.mjs";
-import { HERE_HELPER_BROWSER_TOOL, HELPER_BROWSER_TOOL } from "../container/gloopy-agent.mjs";
+import { GLOOPY_SYSTEM, HERE_HELPER_BROWSER_TOOL, HELPER_BROWSER_TOOL } from "../container/gloopy-agent.mjs";
 import { checkMessages, stepWords } from "../container/gloopy-check.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
+import { turn, call, say } from "./fixtures/mate-cards.mjs";
 import { mateServer } from "./fixtures/mate-server.mjs";
 import * as V from "../src/gloopy-vault.mjs";
 import { open, done } from "./fixtures/mate-more-open.mjs";
@@ -69,4 +71,15 @@ test("the check is told what a form changes: a box unticked too", () => {
   const about = { url: "https://r.example/account", title: "Account", sends: true, element: { tag: "button", name: "Save changes", form: true }, fields: [{ label: "City", kind: "text", value: "Newport", was: "Testville" }, { label: "Offers", kind: "checkbox", value: "chosen" }, { label: "Weekly email", kind: "checkbox", value: "", was: "On" }] };
   const [, u] = checkMessages({ step: "Click the button “Save changes”", about, convo: [{ role: "user", content: "Turn off the weekly email" }], rules: [] });
   assert.match(u.content, /WHAT IT CHANGES .*\n<<<CHANGES\nCity: Testville → Newport\nWeekly email: on → off\nCHANGES>>>/);
+});
+
+test("a Mate is told never to delete or change the closest match instead of what was named", () => { assert.match(GLOOPY_SYSTEM, /named to delete, cancel, change or send isn't there, never take the closest one instead: say what is there and ask which one/); });
+
+test("the file card names a file of the Mate's folder by its name, and says new or replaced; one elsewhere keeps its whole path", async () => {
+  const deps = { root: "/work/robin", here: () => "/work/robin", where: (p) => resolve("/work/robin", p) }, permissions = { t_write: "ask", t_edit: "ask" };
+  const card = async (name, args, files = {}) => (await turn([say("", [call(name, args)]), say("No.")], { deps, permissions, files })).card, w = (path, files) => card("write", { path, content: "x" }, files);
+  let c = await w("/work/robin/list.txt"); assert.deepEqual([c.at, c.lines], ["list.txt", ["A new file in your Mate’s folder."]]);
+  c = await w("/work/robin/list.txt", { "/work/robin/list.txt": 5 }); assert.deepEqual([c.at, c.lines], ["list.txt", ["It replaces the file that is there now."]]);
+  c = await w("/etc/hosts2"); assert.deepEqual([c.at, c.lines], ["/etc/hosts2", undefined]);
+  c = await card("edit", { path: "/work/robin/list.txt", old_string: "Bring towels.", new_string: "Bring hats." }); assert.deepEqual([c.at, c.lines], ["list.txt", ["Changes “towels.” to “hats.”."]]);
 });

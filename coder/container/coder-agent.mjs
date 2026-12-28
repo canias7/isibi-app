@@ -8335,10 +8335,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
      */
     /** The card for a file it writes or changes: the file and what it does. A new one is called new only when there surely is none. */
     const fileCard = async (c) => {
-      const a = c.args || {}, path = scrub(String(a.path || a.file_path || ""));
+      // (In its own folder: the file's name there, as on the card's drawing; elsewhere its whole path. Live test, 2026-12-28.)
+      const a = c.args || {}, given = String(a.path || a.file_path || ""), path = scrub(String(projectPath(deps, given) || given));
       if (c.name === "edit") return editCard({ path, from: scrub(String(a.old_string ?? "")), to: scrub(String(a.new_string ?? "")), all: a.replace_all === true });
       const f = await readOwnFile(deps, String(a.path || a.file_path || ""));
-      return writeCard({ path, folder: true, isNew: !f.error ? false : /^there is no file at /.test(f.error) ? true : null });
+      return writeCard({ path, folder: !pathPosix.isAbsolute(path) && !pathWin.isAbsolute(path) && !path.startsWith("~"), isNew: !f.error || / is empty$/.test(f.error) ? false : /^(?:there is no file at|no such file:?) /.test(f.error) ? true : null });
     };
     const hereCard = async (c, i, reply, { soFar = null, ...card }) => {
       if (!canAsk()) return { no: "not done: there is no one here to answer the card for this. Say what is needed, and stop." };
