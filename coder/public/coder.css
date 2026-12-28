@@ -1268,7 +1268,7 @@ label.cd-gset-row{cursor:pointer}
   .cd-gset-nav::-webkit-scrollbar{display:none}
   .cd-gset-navb{flex:none;padding:6px 10px}
   .cd-gset-navb svg{display:none}
-  .cd-vault-new{margin-right:0}
+  .cd-gset .cd-vault-new{margin-right:0}
   .cd-gset-body{padding:18px 16px 20px}
   .cd-gset-pt{margin:0 0 16px 4px}
   .cd-gset-x{top:10px;right:10px}

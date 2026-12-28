@@ -95,6 +95,33 @@ and `GoFarther-google-play.aab` (needs the key below). The ordinary
 `GoFarther-android.apk` is a test build, signed with a test key: the stores refuse
 it, and a phone that has it must remove it before installing the store's app.
 
+## The trial run
+
+The app itself, run on a simulated iPhone (a GitHub Mac) and an Android emulator (a GitHub Linux machine), walked through by a script
+and filmed. It is for looking at the app before a build is sent out. No secret is used, no AI is called and nothing is sent anywhere.
+
+**To press it:** GitHub > Actions > "build phone apps" > Run workflow, choose the branch, set `trial` to `both` (or `iphone`, or `android`)
+and leave the other boxes as they are. With it set, only the trial is done. At the end the run keeps `trial-iphone` and `trial-android` for
+five days: a picture of every step (`iphone-light-10-mate-chat.png`), one video for each phone, and a report (`iphone-report.md`, also on the
+run's own page) that names the steps that failed and lists what does not sit right: words cut off, things outside the screen or under the
+status bar, buttons under 44 by 44, controls on each other, pale letters. A failed step does not stop the walk; the run fails at the end.
+
+**What it opens:** a copy of the app, made outside the repository (`trial/copy.mjs`), whose address is this machine's own
+(`http://localhost:8137`) in place of gofarther.dev. There `trial/server.mjs` serves this branch's page with a made-up account and made-up
+answers. The real app's files are never changed; `test/trial.test.mjs` checks it.
+
+| File in `trial/` | What it does |
+|---|---|
+| `walk.mjs` | the steps, the same for every phone, in light and then in dark; add a step here |
+| `phones.mjs` | how each phone is touched, typed on, turned, pictured and filmed |
+| `layout.js` | the list of what does not sit right |
+| `server.mjs`, `page.js` | the page with its made-up account; what the page is asked during the walk |
+| `android.sh`, `iphone.sh` | what the GitHub machines run |
+
+The iPhone is touched through WebDriverAgent, one exact version whose file is checked first; to move to a newer one, change `WDA` and
+`WDA_SUM` in `iphone.sh`. The same walk runs in Chromium at a phone's size, with no phone at all, to try a change to it:
+`node trial/run.mjs browser --phone=iphone --look=light --only=sign-in,mate-chat --out=/tmp/trial`.
+
 ## The key (once, for ever)
 
 Every Android release is signed with one key. A phone only accepts an update

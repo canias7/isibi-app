@@ -235,11 +235,15 @@
 
   // ── THE KEYBOARD ── open while a box is being written in and the window has lost a good part of its height (an iPhone's Safari
   // takes it from the visual viewport alone): <html> has `ph-keys`, and the tabs give it their room.
-  let tall = 0, wide = 0;
-  function keys() {
+  // (A press on Send takes the cursor out of the box before the finger is off the glass: with the tabs back at once, the box moved up under
+  // it and nothing was sent, 2026-12-28. They come back when the window is tall again, or a moment later.)
+  let tall = 0, wide = 0, later = 0;
+  function keys(now) {
     const v = window.visualViewport, h = v && Math.abs(v.scale - 1) < 0.01 ? v.height : innerHeight, a = D.activeElement;
     if (innerWidth !== wide) { wide = innerWidth; tall = 0; } tall = Math.max(tall, h, innerHeight);
-    R.classList.toggle('ph-keys', on() && !!a && !!a.matches && a.matches('textarea, input, [contenteditable="true"]') && tall - h > 120);
+    const writes = !!a && !!a.matches && a.matches('textarea, input, [contenteditable="true"]'), small = on() && tall - h > 120; clearTimeout(later);
+    if (small && !writes && now !== true && R.classList.contains('ph-keys')) { later = setTimeout(keys, 400, true); return; }
+    R.classList.toggle('ph-keys', small && writes);
   }
   window.addEventListener('resize', keys); if (window.visualViewport) window.visualViewport.addEventListener('resize', keys); D.addEventListener('focusin', keys); D.addEventListener('focusout', () => setTimeout(keys, 0)); keys();
 

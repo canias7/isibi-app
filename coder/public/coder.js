@@ -4891,7 +4891,8 @@
     for (const [k, m] of LT_SENDING) if (k !== id) m.away = true;
     // (THE SIDE PANEL'S BRANCH, 2026-12-11: a chat showed the last chat's branch. Another chat's changes are dropped here.)
     if (S.lpr && S.lpr.id !== id) S.lpr = null;
-    if (PAGE.cur && !S.keepPageOnce) PAGE.close();
+    // (Mate settings pressed before Mates' part had loaded: its first chat opens under them and no longer closes them. 2026-12-28.)
+    if (PAGE.cur && !S.keepPageOnce && !(GLOOPY && own && PAGE.cur.wait)) PAGE.close();
     S.keepPageOnce = false;
     S.opening = id;
     // (The chats in the order they were opened, newest first: Ctrl+Tab's order.)
@@ -7541,6 +7542,12 @@
     const away = log.scrollHeight - log.scrollTop - log.clientHeight > 80;
     S.jumpShown = away;
     if (b.hidden === away) b.hidden = !away;
+  }
+  // (At the newest words, the chat stays there when its room changes: a phone's keyboard comes up, the box grows by a line. 2026-12-28.)
+  function logStays(log) {
+    if (!log || typeof ResizeObserver !== 'function') return;
+    if (!S.logRO) S.logRO = new ResizeObserver(() => { const l = S.root && S.root.querySelector('#cdLog'); if (l && !S.jumpShown) { l.scrollTop = l.scrollHeight; jumpSee(); } });
+    if (S.logSeen !== log) { S.logRO.disconnect(); S.logRO.observe(log); S.logSeen = log; }
   }
   const jumpHTML = () => (S.phase === 'chat' && S.project ? '<button type="button" class="cd-jump" id="cdJump"' + (S.jumpShown ? '' : ' hidden') + '>↓ Jump to latest</button>' : '');
   const workingHTML = (lastUser) => waitHTML(lastUser);
@@ -19744,7 +19751,7 @@
     if (planAt) { const t = root.querySelector('[data-plan-text="' + CSS.escape(planAt.pid) + '"]'); if (t) { t.focus({ preventScroll: true }); t.setSelectionRange(planAt.a, planAt.b, planAt.d || 'none'); t.scrollTop = planAt.top; } }
     const term = root.querySelector('#cdWebTerm');
     if (term) term.scrollTop = term.scrollHeight;
-    jumpSee();
+    jumpSee(); logStays(nlog);
     if (!GLOOPY && window.gfKeys) window.gfKeys.chat(S, root); // (what a screen reader hears: coder-keys.js)
     if (GLOOPY) setTimeout(hoSync, 0);
   }
@@ -19795,7 +19802,11 @@
     S.listSeen = seen;
   }
   if (typeof window !== 'undefined') window.addEventListener('resize', () => { const l = S.root && S.root.isConnected ? S.root.querySelector(LIST_SEL) : null; if (l) { S.listSeen = ''; listFit(S.root, l.scrollTop); } });
-  function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; }
+  function grow(t) {
+    // (Measured at its smallest first, the box moves the chat over it for a moment: a chat at its newest words is put back there. 2026-12-28.)
+    const l = S.root && S.root.querySelector('#cdLog'), end = !!l && l.scrollHeight - l.scrollTop - l.clientHeight < 80;
+    t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; if (end) l.scrollTop = l.scrollHeight;
+  }
 
   // (A NODE KEPT THROUGH THE REDRAW KEEPS THE LISTENERS IT WAS GIVEN, audit 2026-12-12: the side pane is kept, and every
   // redraw gave it the chat's listeners once more, so one click on it ran them many times, and `[data-mode]` matched the pane
@@ -20747,7 +20758,7 @@
       // (THE BOX FITS ITS PLACEHOLDER WHEN IT GETS NARROWER, as in split view: live fix 1215, where at about 450px the empty box's
       // placeholder wrapped onto a second line the box had no room for, and it showed scroll arrows. Grown again on a width change.)
       if (typeof ResizeObserver === 'function') {
-        if (!S.inRO) S.inRO = new ResizeObserver((list) => { for (const x of list) { const t = x.target, w = Math.round(x.contentRect.width); if (t.isConnected && String(w) !== t.dataset.growW) { t.dataset.growW = String(w); grow(t); } } });
+        if (!S.inRO) S.inRO = new ResizeObserver((list) => { for (const x of list) { const t = x.target, w = Math.round(x.contentRect.width); if (t.isConnected && String(w) !== t.dataset.growW) { t.dataset.growW = String(w); requestAnimationFrame(() => { if (t.isConnected) grow(t); }); } } });
         S.inRO.disconnect(); input.dataset.growW = String(Math.round(input.clientWidth)); S.inRO.observe(input);
       }
       input.addEventListener('input', async () => {
