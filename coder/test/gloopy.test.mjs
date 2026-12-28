@@ -7644,7 +7644,7 @@ test("GL141 (2026-11-13) on the page (owner: \"yes if dots and bot have it do it
     "Mate filled your saved <b>' + esc(e.label || 'card') + '</b> into the payment form on ",
     "else if (e.type === 'approval' && e.order && typeof e.order === 'object') {",
     "data-approve=\"once\" data-card=\"' + esc(e.id) + '\">' + SHOP.payWords(o) + '</button><button type=\"button\" class=\"cd-card-no\" data-approve=\"deny\" data-card=\"' + esc(e.id) + '\">Cancel</button>", // (The card itself, since 2026-12-27: mate-buy-card-1227.test.mjs.)
-    "'Paid with ' + esc(w || 'your card')",
+    "'Paid' + (w ? ' with ' + esc(w) : '')",
     "else if (e.type === 'paid') {",
     "'Paid ' + esc(e.total || '') + ' on ' + esc(e.site || 'the site') + (e.payWith ? ' with ' + esc(e.payWith) : '')",
   ]) assert.ok(ui.includes(bit), bit);

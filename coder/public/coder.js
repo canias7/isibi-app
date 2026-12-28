@@ -6705,7 +6705,7 @@
     };
     /** What became of an order, on its card. */
     const orderEnd = (o, done, no) => { const book = o.kind === 'book', free = book && window.MateShop.isFree(o), w = done && (done.payWith || o.payWith);
-      return done ? '<p class="cd-filled ' + (done.ok ? 'is-ok">' + ICON.check + (book ? 'Booked' + (!free && w ? ', paid with ' + esc(w) : '') : 'Paid with ' + esc(w || 'your card')) : 'is-no">' + (book ? 'Not booked' : 'Not paid') + (done.note ? ': ' + esc(done.note) : '')) + '</p>' : no ? '<p class="cd-filled is-no">Cancelled. Nothing was ' + (free ? 'booked' : 'charged') + '.</p>' : ''; };
+      return done ? '<p class="cd-filled ' + (done.ok ? 'is-ok">' + ICON.check + (book ? 'Booked' + (!free && w ? ', paid with ' + esc(w) : '') : 'Paid' + (w ? ' with ' + esc(w) : '')) : 'is-no">' + (book ? 'Not booked' : 'Not paid') + (done.note ? ': ' + esc(done.note) : '')) + '</p>' : no ? '<p class="cd-filled is-no">Cancelled. Nothing was ' + (free ? 'booked' : 'charged') + '.</p>' : ''; };
     const filledLine = (i, e) => {
       const f = e.filled === true ? { ok: true } : S.events.slice(i + 1).find((x) => x.type === 'filled' && x.id === e.id);
       return !f ? '' : f.ok ? '<p class="cd-filled is-ok">' + ICON.check + 'Filled into the page. Secret values were never shown to Mate.</p>'

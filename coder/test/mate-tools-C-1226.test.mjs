@@ -102,7 +102,7 @@ test("TC6 options with ids of find_offers when the server can't be reached: said
 
 test("TC7 find_offers keeps to what was asked, or says what is wrong; never a search with the owner's limit left out", async () => {
   const sent = [], env = { SHOP_SEARCH: "on", DUFFEL_KEY: "k", DUFFEL_STAYS: "on" };
-  const go = (s) => findOffers(env, bucketOf(), "u1", s, { fetchFn: async (u, i) => { sent.push(JSON.parse(i.body)); return new Response(JSON.stringify(u.includes("mcp.shop") ? { result: { structuredContent: { products: [] } } } : { data: { offers: [], results: [] } })); } });
+  const go = (s) => findOffers(env, bucketOf(), "u1", s, { now: Date.UTC(2026, 11, 27, 12), fetchFn: async (u, i) => { sent.push(JSON.parse(i.body)); return new Response(JSON.stringify(u.includes("mcp.shop") ? { result: { structuredContent: { products: [] } } } : { data: { offers: [], results: [] } })); } });
   const cat = async (s) => { assert.equal((await go({ kind: "products", query: "lamp", ...s })).error, undefined); return sent.at(-1).params.arguments.catalog; };
   assert.deepEqual((await cat({ currency: "eur", country: "pt", max_price: 80 })), { query: "lamp", context: { address_country: "PT", currency: "EUR" }, filters: { price: { max: 8000 } }, pagination: { limit: 10 } });
   assert.equal((await cat({ max_price: "£80" })).context.currency, "GBP", "its own sign says it"); assert.equal((await cat({ currency: null, country: null, max_price: null })).filters, undefined);

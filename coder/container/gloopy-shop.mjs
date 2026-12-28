@@ -15,7 +15,7 @@ export function minorDigits(currency) {
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const NUM = "\\d{1,3}(?:[.,'’ \\u00a0\\u202f]\\d{3})+(?:[.,]\\d{1,2})?(?!\\d)|\\d{1,9}(?:[.,]\\d{1,3})?(?!\\d)";
 const SIGN = SIGNS.map((x) => esc(x[0])).join("|"), CODE = CURRENCIES.join("|");
-const MONEY = () => new RegExp("(?:(?<![A-Za-z])(" + CODE + ")\\s?)?(" + SIGN + ")\\s?(" + NUM + ")(?:\\s?(" + CODE + ")(?![A-Za-z]))?|(?<![A-Za-z])(" + CODE + ")\\s?(" + NUM + ")|(?<![\\d.,])(" + NUM + ")\\s?(?:(" + SIGN + ")|(" + CODE + ")(?![A-Za-z]))", "g");
+const MONEY = () => new RegExp("(?:(?<![A-Za-z])(" + CODE + ")\\s?)?(" + SIGN + ")\\s?(" + NUM + ")(?:\\s?(" + CODE + ")(?![A-Za-z]))?|(?<![A-Za-z])(" + CODE + ")\\s?(" + NUM + ")|(?<![\\d.,])(" + NUM + ")\\s?(?:(" + SIGN + ")(?!\\d)|(" + CODE + ")(?![A-Za-z]))", "g"); // (A sign with a number right after it is that number's: "2 $49".)
 
 /** "1.299,00", "1,299", "49.5" → a whole number of the currency's smallest unit, or null. */
 export function minorOf(text, currency) {
@@ -113,6 +113,65 @@ export function totalTrouble(text, total) {
   if (top && top.amount > total.amount + Math.round(total.amount * 0.005)) return "the page shows a total of " + moneyText(top) + ", not " + moneyText(total);
   if (!all.some((x) => same(x) && x.amount === total.amount)) return "the page doesn't show " + moneyText(total);
   return "";
+}
+
+// ── WHAT WAS READ (2026-12-28): a price or a rating Mate says is only one that is in what it read (`texts`: each page or answer by itself). ──
+/** The same money, where a bare "$" or "¥" may be any currency written so (never pounds). */
+const sameCurrency = (m, cur) => m.currency === cur || (!m.sure && [DOLLARS, ["JPY", "CNY"]].some((l) => l.includes(m.currency) && l.includes(cur)));
+// (Written as words or with signs not read as money above, beside the number.)
+const WORDS = [["kr", "SEK NOK DKK ISK"], ["rs", "INR"], ["lei", "RON"], ["лв", "BGN"], ["r", "ZAR"], ["tl", "TRY"], ["s?fr", "CHF"], ["rm", "MYR"], ["rp", "IDR"], ["dhs?", "AED MAD"], ["ksh", "KES"], ["₦", "NGN"], ["₾", "GEL"], ["₸", "KZT"], ["euros?", "EUR"], ["dollars?", DOLLARS.join(" ")], ["pounds?", "GBP"], ["zl", "PLN"], ["руб", "RUB"], ["грн", "UAH"], ["元|yuan", "CNY"], ["円|yen", "JPY"]];
+const WORD = "(" + WORDS.map((w) => w[0]).join("|") + ")", wordIs = (w, cur) => WORDS.some(([k, c]) => new RegExp("^(?:" + k + ")$", "i").test(w) && c.split(" ").includes(cur));
+const WORD_BEFORE = new RegExp("(?<![\\p{L}\\d])" + WORD + "\\.?\\s?$", "iu"), WORD_AFTER = new RegExp("^\\s?" + WORD + "(?![\\p{L}\\d])", "iu");
+const PRICE_BEFORE = /(?:(?:price|preis|prix|precio|prezzo|preço)\w*|(?<![a-z])(?:costs?|from|now|only|was|sale|fares?|rates?|total|deal|offer|amount|pay|ab|desde|dès))["'“”:=\s–-]{0,6}$/i;
+const PER_AFTER = /^\s?(?:,-)?\s?(?:(?:\/\s?|per |a )(?:night|person|month|day|week|year|stay|adult|piece|item|nacht|mo\b|pp\b)|each\b)/i;
+const NOT_PRICE_AFTER = /^(?:[.,:/-]\d|\s?[%×°]|\s?-?(?:[kmgt]b|gbps|mbps|mm|cm|m|km|mi|inch(?:es)?|in|ft|ml|l|cl|g|kg|mg|oz|lbs?|w|v|kw|mah|hz|mhz|ghz|mp|px|x|am|pm|h|hrs?|hours?|mins?|minutes?|days?|weeks?|years?|nights?|people|persons?|pcs|pieces?|packs?|items?|left|sold|stars?|reviews?|ratings?|votes?|points?|in stock)(?![a-z]))/i;
+const NOT_PRICE_BEFORE = /(?:[\d.,:/#-]|(?<![a-z])(?:no|nr|order|item|model|sku|size|page|room|gate|flight)[.:#]?\s?)$/i;
+/** Every number in a text that is not money there: { n, before, after } (`before` and `after`: the rest of its line). */
+function* numbersIn(text) {
+  const t = String(text || "").replace(MONEY(), "¤");
+  for (const m of t.matchAll(new RegExp("(?<![\\d.,])(?:" + NUM + ")", "g"))) { const a = t.lastIndexOf("\n", m.index) + 1, b = t.indexOf("\n", m.index + m[0].length); yield { n: m[0], before: t.slice(Math.max(a, m.index - 60), m.index), after: t.slice(m.index + m[0].length, Math.min(b < 0 ? t.length : b, m.index + m[0].length + 60)) }; }
+}
+/** Whether a price is in what was read: that amount in that currency; or the number alone, where it reads as a price and the text it is in shows no other currency. */
+export function priceRead(texts, price) {
+  return texts.some((text) => {
+    const money = amountsIn(text, price.currency);
+    if (money.some((m) => m.amount === price.amount && sameCurrency(m, price.currency))) return true;
+    const other = money.length > 0 && !money.some((m) => sameCurrency(m, price.currency));
+    for (const { n, before, after } of numbersIn(text)) {
+      if (n.replace(/\D/g, "").length < 2 || minorOf(n, price.currency) !== price.amount) continue;
+      const w = (WORD_BEFORE.exec(before) || WORD_AFTER.exec(after) || [])[1];
+      if (w) { if (wordIs(w, price.currency)) return true; continue; }
+      if (other || NOT_PRICE_AFTER.test(after) || NOT_PRICE_BEFORE.test(before)) continue;
+      const cell = /(?:^|[|\t·•¤])\s*(?:[-*]\s+)?$/.test(before) && /^\s*(?:,-)?\s*(?:$|[|\t·•¤])/.test(after), quoted = /["“]\s*$/.test(before) && /^\s*["”]/.test(after);
+      if (cell || quoted || /^,-/.test(after) || PRICE_BEFORE.test(before) || PER_AFTER.test(after) || (minorDigits(price.currency) === 2 && /[.,]\d\d$/.test(n))) return true;
+    }
+    return false;
+  });
+}
+const REVIEW = "(?:review|rating|vote|opinion|bewertung|rezension|avis|reseñ|recensi|avalia|оцен|отзыв)";
+/** Whether a rating is in what was read. (A whole number only where it is said of stars or as a rating.) */
+export function ratingRead(texts, rating, of = 5) {
+  const near = (x) => Math.round(x * 10) === Math.round(rating * 10);
+  return texts.some((text) => {
+    for (const { n, before, after } of numbersIn(text)) {
+      if (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(n) || !near(Number(n.replace(",", ".")))) continue;
+      const said = new RegExp("^\\s?(?:(?:/|out of|of|von|sur|de|su)\\s?" + of + "(?!\\d)|-?\\s?(?:stars?|★|⭐|sterne|étoiles|estrellas|stelle))", "i").test(after) || /(?:★|⭐|rat(?:ed|ing)\w*|score\w*|stars?)["'“”:=\s]{0,6}$/i.test(before);
+      if (said || (/[.,]/.test(n) && !NOT_PRICE_AFTER.test(after) && !NOT_PRICE_BEFORE.test(before))) return true;
+    }
+    return false;
+  });
+}
+/** Whether a number of reviews is in what was read ("1,288 reviews", "4.6 (1.3K)"). */
+export function reviewsRead(texts, count) {
+  return texts.some((text) => {
+    for (const { n, before, after } of numbersIn(text)) {
+      const k = /^\s?k(?![a-z])/i.exec(after), v = k ? Math.round(Number(n.replace(",", ".")) * 1000) : Number(n.replace(/[.,'’\s\u00a0\u202f]/g, ""));
+      if (v !== count) continue;
+      const rest = k ? after.slice(k[0].length) : after;
+      if (new RegExp("^\\+?\\s?(?:[\\p{L}-]+\\s){0,2}" + REVIEW, "iu").test(rest) || new RegExp(REVIEW + "\\w*[\"'“”:=\\s(]{0,6}$", "iu").test(before) || (/\(\s?$/.test(before) && /^\+?\s?\)/.test(rest)) || /(?<!\d)\d{1,2}[.,]\d[^\d]{1,14}$/.test(before)) return true;
+    }
+    return false;
+  });
 }
 
 // ── RESULTS TO CHOOSE FROM (the tool `options`) ──

@@ -153,6 +153,7 @@ test("BC10 answered: the buttons go and the card says how it was paid, or that n
   const paid = { type: "paid", id: "pd1", ok: true, kind: "buy", what: ORDER.reason, total: "$31.00", site: "bluehillcoffee.com", purchase: "baaaaaaaa", payWith: "Visa ending 4242", note: "Order 1234" }, yes = { type: "user", at, text: "Allowed: Place the order" };
   for (const W of [1280, 390]) { const x = await open(card(), { W, live: false, after: [yes, paid] }); assert.equal(await x.p.locator(C + "button").count(), 0); assert.match(await x.text(), /Total\s+\$31\.00\s+Paid with Visa ending 4242\s*$/); await x.fits(); await x.shot("paid"); await x.end(); }
   let x = await open(card(), { live: false, after: [{ type: "user", at, text: "Cancelled the order on bluehillcoffee.com" }] }); assert.match(await x.text(), /Cancelled\. Nothing was charged\.\s*$/); assert.equal(await x.p.locator(C + "button").count(), 0); await x.end();
+  x = await open(card({ payWith: undefined }), { live: false, after: [yes, { ...paid, payWith: undefined }] }); assert.match(await x.text(), /\sPaid\s*$/); assert.doesNotMatch(await x.text(), /your card|Pay with/, "how it was paid is not made up"); await x.end();
   x = await open(card(), { live: false, after: [yes, { ...paid, what: "Another order" }] }); assert.doesNotMatch(await x.text(), /Paid with/, "another order's receipt is not this one's"); await x.end();
 });
 test("BC11 a Mate on the person's own computer has the very same card, with its own answers", { skip }, async () => {
