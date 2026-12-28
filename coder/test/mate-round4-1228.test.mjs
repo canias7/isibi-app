@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
+import { GLOOPY_TOOLS, GLOOPY_SYSTEM } from "../container/gloopy-agent.mjs";
 import { CHECK_SYSTEM } from "../container/gloopy-check.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
 import { makeBrowserHub, hasBrowser } from "../container/gloopy-browser.mjs";
@@ -58,3 +58,5 @@ test("a new password the site refused: the one that opens the account stays the 
   assert.equal((await ask({ changed: second.id })).status, 200); assert.equal((await got()).unsure, undefined); assert.equal((await ask({ changed: second.id })).status, 403);
   assert.equal((await make("third")).current, "taken-2", "once it went through, it is the current one"); assert.equal((await ask({ restore: second.id, password: "taken-2" })).status, 200); assert.deepEqual([(await got()).password, (await got()).unsure], ["taken-2", undefined]);
 });
+
+test("what is posted in the owner's name holds only what they said", () => { assert.match(GLOOPY_SYSTEM, /in the owner's name \(a review, a comment[^\n]*never add an experience, an opinion or a detail they did not give/); });
