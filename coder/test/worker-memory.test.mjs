@@ -176,11 +176,12 @@ test("WM4 what the Worker still reads of a chat stays small: the saved chat's si
   assert.deepEqual(await GH.unseal(env, await GH.seal(env, big)), big);
 });
 
-test("WM5 each of the Worker's routes with a chat of some 20 MB and 24 pictures, in a 48 MB heap (each in a process of its own): a message's start, a job's end, Undo, Rewind, the live save at its limit, a lost job, the last-resort summary, a 20 MB call to Grok through the model gate, a 12 MB picture sent and fetched; the page's own load never has the conversation; the chat as it was saved before (its pictures in it) ran out of memory there", { timeout: 300_000 }, () => {
+test("WM5 each of the Worker's routes with a chat of some 20 MB and 24 pictures, in a 52 MB heap (each in a process of its own): a message's start, a job's end, Undo, Rewind, the live save at its limit, a lost job, the last-resort summary, a 20 MB call to Grok through the model gate, a 12 MB picture sent and fetched; the page's own load never has the conversation; the chat as it was saved before (its pictures in it) ran out of memory there", { timeout: 300_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "coder-wm-"));
   const helper = new URL("./worker-memory-route.mjs", import.meta.url).pathname;
+  // (52 MB since 2026-12-28, 48 before: the code itself takes some 19 MB once loaded, 1.4 MB more than when 48 was set. A Worker has 128 MB.)
   const run = (route, extra = {}) => {
-    const r = spawnSync(process.execPath, ["--max-old-space-size=48", "--max-semi-space-size=1", helper, "run", dir, route], { encoding: "utf8", maxBuffer: 16 << 20, env: { ...process.env, ...extra } });
+    const r = spawnSync(process.execPath, ["--max-old-space-size=52", "--max-semi-space-size=1", helper, "run", dir, route], { encoding: "utf8", maxBuffer: 16 << 20, env: { ...process.env, ...extra } });
     const line = String(r.stdout || "").split("\n").filter((l) => l.startsWith("{")).pop();
     return { out: line ? JSON.parse(line) : null, oom: /heap out of memory|Reached heap limit/.test(String(r.stderr || "")) };
   };

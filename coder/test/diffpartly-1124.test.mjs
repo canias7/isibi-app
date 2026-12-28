@@ -56,7 +56,7 @@ test("DP3 (row 427) Artifact's publish and list hand their result objects to the
   assert.match(src, /if \(typeof h\.facts === "function"\) h\.facts\(out\);/);
   assert.match(src, /if \(typeof h\.facts === "function"\) h\.facts\(facts\);/);
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(agent, /resourceToolCall\(c, \{ facts: \(o\) => toolFacts\.set\(c\.id, o\)/);
+  assert.match(agent, /resourceToolCall\((?:mine \? mine\.call : )?c, \{ facts: \(o\) => toolFacts\.set\(c\.id, o\)/);
 });
 
 test("DP4 (rows 134, 135) exit_worktree: an uncommitted file is counted; a state git could not give refuses; Claude Code's words", () => {

@@ -5,7 +5,7 @@
 // same chat as it is saved since (each picture apart, named by its SHA-256), a call to Grok with all of it (20 MB), the live
 // save's sending at its limit, a chat past the Worker's last-resort size, and a picture at the store's limit.
 //   node worker-memory-route.mjs build <dir>
-//   node --max-old-space-size=48 worker-memory-route.mjs run <dir> <route>
+//   node --max-old-space-size=52 worker-memory-route.mjs run <dir> <route>
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, unlinkSync, copyFileSync, createReadStream, statSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
