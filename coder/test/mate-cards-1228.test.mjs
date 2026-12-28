@@ -76,6 +76,12 @@ test("CA4 one card for one step: the yes lets that very step through once, for t
   // The page did not take it: no card that says it did.
   t = await turn([CHANGE, say("", [call("browser", { action: "click", ref: "e1" }, "x2")]), say("Not done.")], { granted: [p], verdict: is("security"), about, hub, act: () => ({ text: "Did: Clicked “Save password”\nPage: P\nAddress: https://cityelectric.com/x\n\nThe current password is incorrect.", shot: "", thumb: "" }) });
   assert.equal(t.events.some((e) => e.type === "password"), false);
+  // The page came back with the same boxes, in words nobody listed: refused. Another try needs no second yes, and what went through is told to the Vault.
+  const settled = []; let n = 0; made.length = 0; hub.loginChanged = async (id) => { settled.push(id); };
+  const AGAIN = (id) => say("", [{ ...CHANGE.message.tool_calls[0], id }]), press = (id) => say("", [call("browser", { action: "click", ref: "e1" }, id)]);
+  const refs = JSON.parse(CHANGE.message.tool_calls[0].function.arguments), gone = (ref) => { if (n === 1 && ref === refs.new_password_ref) { n = 2; throw new Error("gone"); } return about(ref); };
+  t = await turn([AGAIN("c1"), press("x2"), AGAIN("c2"), press("x3"), say("Done.")], { granted: [p], verdict: is("security"), about: gone, hub, act: () => { n++; return n === 1 ? { text: "Did: Clicked\nPage: P\nAddress: https://cityelectric.com/x\n\n- text: This password can’t be used.\n- textbox \"Password\" [ref=e15]", shot: "", thumb: "" } : { text: "Did: Clicked\nPage: P\nAddress: https://cityelectric.com/x\n\nYour password was changed.\n- textbox \"Password\" [ref=e15]\n8 to 12 letters: it must have no signs", shot: "", thumb: "" }; } });
+  assert.equal(made.length, 2); assert.equal(t.asked.length, 0, "the yes holds for the second try"); assert.equal(t.events.filter((e) => e.type === "password").length, 1); assert.deepEqual(settled, ["l1"]);
 });
 
 test("CA5 on Allow nothing is asked, on Never it isn't done; a helper asks for nothing and does nothing on Ask; Coder's own helpers are as they were", async () => {

@@ -47,3 +47,14 @@ test("in the browser: a box Mate typed in says it was empty; one the page filled
 test("the check is told that signing out to use another of the owner's logins is part of what they asked", () => {
   assert.match(CHECK_SYSTEM, /Signing out of a site changes no setting[^\n]*kind "none"\. "allow" when the owner asked for it, or asked for something with another login/);
 });
+
+test("a new password the site refused: the one that opens the account stays the current one, however many are made, until a page or a sign-in says the change went through", async () => {
+  const { vaultAnswer } = await import("../src/gloopy-desktop.mjs"), V = await import("../src/gloopy-vault.mjs"), m = new Map();
+  const bucket = { get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null), put: async (k, v) => { m.set(k, String(v)); } }, env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64") }, at = { site: "shop.example", username: "ana" };
+  const ask = (body) => vaultAnswer(env, bucket, "u1", body, { perms: { login: "allow", security: "allow" } }), make = async (password) => (await ask({ save: true, change: true, unsure: true, ...at, password })).body, got = async () => (await ask(at)).body;
+  await V.saveLogin(env, bucket, "u1", { ...at, password: "old-one" });
+  assert.equal((await make("refused-1")).current, "old-one"); const second = await make("taken-2"); assert.equal(second.current, "old-one", "never the refused one");
+  assert.deepEqual([(await got()).password, (await got()).before, (await got()).unsure], ["taken-2", "old-one", true]);
+  assert.equal((await ask({ changed: second.id })).status, 200); assert.equal((await got()).unsure, undefined); assert.equal((await ask({ changed: second.id })).status, 403);
+  assert.equal((await make("third")).current, "taken-2", "once it went through, it is the current one"); assert.equal((await ask({ restore: second.id, password: "taken-2" })).status, 200); assert.deepEqual([(await got()).password, (await got()).unsure], ["taken-2", undefined]);
+});

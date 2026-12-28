@@ -10491,7 +10491,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (pwNew && ["click", "press", "type"].includes(act.action)) {
           const says = String(r.text || ""), bad = /\b(?:incorrect|wrong|invalid|does(?:n['’]t| not) match|must (?:be|have|contain)|too (?:short|long|weak)|could(?:n['’]t| not))\b[^\n]{0,80}/i.test(says);
           let gone = false; try { const f = await hub.describe(pwNew.ref); gone = !(f && f.element && f.element.password); } catch { gone = true; }
-          if (!bad && (gone || /\bpassword (?:has been |was |is )?(?:successfully )?(?:changed|updated|reset|saved)\b/i.test(says))) {
+          // (A page that loaded again with the same boxes has refused it, whatever its words, unless it says that it is done. Found live, 2026-12-28.)
+          const again = gone && !!pwNew.name && says.includes('textbox "' + pwNew.name.replace(/"/g, '\\"') + '"'), done = /\bpassword (?:has been|was|is now) (?:successfully )?(?:changed|updated|reset|saved)\b(?! (?:on|last|over|more|about|a|an|\d))/i.test(says) || (!bad && /: (?:saved|done|success|changes saved)[.!]?$/im.test(says));
+          if (done || (!bad && ((gone && !again) || /\bpassword (?:successfully )?(?:changed|updated|reset|saved)\b/i.test(says)))) {
+            if (typeof hub.loginChanged === "function") await hub.loginChanged(pwNew.login);
             emit({ type: "password", id: "pw" + Math.random().toString(36).slice(2, 10), site: pwNew.site, username: pwNew.username, login: pwNew.login });
             r = { ...r, text: says + "\n\n(The page took the new password. The owner has a card with it in the chat; you never see it. Say in a few words that it is changed.)" }; pwNew = null;
           }
@@ -10738,6 +10741,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (currentRef && !localGloopy && (perms.security === "ask" || perms.login === "ask")) {
             const step = ("Change your password on " + site + " for " + username).slice(0, 300), want = "tool:security:" + createHash("sha256").update("password\n" + site + "\n" + username).digest("hex").slice(0, 32), at = granted.indexOf(want);
             if (at >= 0) { granted.splice(at, 1); okd = true; }
+            // (The site refused the one made just now: their yes holds for another try, three in all.)
+            else if (pwNew && pwNew.okd && pwNew.site === site && pwNew.username === username && pwNew.tries < 3) okd = true;
             else if (asHelper || subagent) { no("not done: a helper can't ask the owner, and this needs their OK. Say in your answer what is needed, so Mate can do it."); continue; }
             else if (denied.has(step)) { no(noAgain(step)); continue; }
             else {
@@ -10753,7 +10758,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, ...(currentRef ? { currentRef, ...(okd ? { asked: true } : {}) } : {}), length: Math.min(asked0, most), symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
           if (!r || !r.ok) { no((r && r.kept ? "error: the password was made and kept in the owner's Vault, but it could not be typed in (" : "not done: no password was made (") + String((r && r.why) || "Mate's computer could not do it") + "). Look at the page again."); continue; }
           if (currentRef) {
-            if (!localGloopy) pwNew = { site, username, ref: newRef, login: String(r.id || "") };
+            if (!localGloopy) pwNew = { site, username, ref: newRef, name: String(field.element.name || ""), login: String(r.id || ""), okd, tries: (pwNew && pwNew.site === site && pwNew.username === username ? pwNew.tries : 0) + 1 };
             emit({ type: "result", id: c.id, code: 0, output: "Made a new password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a new password for " + site + " and saved it to your Vault" });
             reply("typed the password they have now from the owner's Vault, made a strong new one, kept it there, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see either. Nothing is changed yet: press the form's button yourself " + (okd ? "(the owner already said yes to it)" : "(that click follows Change passwords and security)") + ". If it is not changed after all, the old one is still kept and is used at the next sign-in. Tell the owner what you did.");
             continue;
