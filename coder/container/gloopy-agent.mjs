@@ -513,7 +513,7 @@ export function savedLoginsLine(list) {
 }
 
 /** A memory file nearly at its limit, said where it is shown (2026-12-26: a line added by a command had no warning, and what is past the limit was gone). */
-const nearlyFull = (text) => { const n = utf8Size(text); return n > GLOOPY_NOTES_MAX * 0.9 ? "\nTHIS FILE IS NEARLY FULL (" + n.toLocaleString("en-US") + " of " + GLOOPY_NOTES_MAX.toLocaleString("en-US") + " bytes): shorten it before you add to it. What is past the limit is lost, from the end." : ""; };
+const nearlyFull = (text) => { const n = utf8Size(text); return n > GLOOPY_NOTES_MAX * 0.9 ? "\nTHIS FILE IS NEARLY FULL (" + n.toLocaleString("en-US") + " of " + GLOOPY_NOTES_MAX.toLocaleString("en-US") + " bytes): make room before you add to it. What is past the limit is lost, from the end. Say the same in fewer words, or move a long list to a file of its own in your work folder and keep one line here that says where it is. Never drop something they wanted kept, a list that looks like filler too, unless they say so; and tell them in your answer what you moved." : ""; };
 function gloopyParts({ memFile, memory = "", now = Date.now(), workDir = "", machine = "", awayH = 0, browser = true, schedules = [], schedulesPaused = false, ownerZone = "", here = false, permissions = null, rules = [], sites = [], pages = [], savedLogins = [], savedCards = [], accounts = [], contacts = [], webhooks = [], events = false, files = [], background = false } = {}) {
   const notes = String(memory || "").slice(0, GLOOPY_NOTES_MAX);
   const day = new Date(now).toISOString().slice(0, 10);

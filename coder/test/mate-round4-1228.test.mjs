@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GLOOPY_TOOLS, GLOOPY_SYSTEM } from "../container/gloopy-agent.mjs";
+import { GLOOPY_TOOLS, GLOOPY_SYSTEM, gloopyContext } from "../container/gloopy-agent.mjs";
 import { CHECK_SYSTEM, MONITOR_SYSTEM, ownerWords, monitorMessages } from "../container/gloopy-check.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
 import { makeBrowserHub, hasBrowser } from "../container/gloopy-browser.mjs";
@@ -66,4 +66,10 @@ test("the yeses to cards never push out what the owner asked for; giving them a 
   assert.deepEqual(ownerWords(convo).slice(0, 2), ["Get me the photos and the loans list", "In your browser"]); assert.equal(ownerWords(convo).length, 7);
   assert.deepEqual(ownerWords([u("one"), u("two"), u("three"), u("four")]), ["two", "three", "four"]);
   assert.match(monitorMessages({ convo: [...convo, u("a"), u("b"), u("c")], rules: [], trail: [] })[1].content, /Get me the photos and the loans list/); assert.match(MONITOR_SYSTEM, /giving the owner a file, a picture or an answer in their own chat/);
+});
+
+test("a full memory: it makes room without dropping what the owner wanted kept, and says what it moved", () => {
+  const t = gloopyContext({ memFile: "/m", memory: "x".repeat(24000) });
+  assert.match(t, /move a long list to a file of its own/); assert.match(t, /Never drop something they wanted kept/); assert.match(t, /tell them in your answer what you moved/);
+  assert.doesNotMatch(gloopyContext({ memFile: "/m", memory: "x" }), /NEARLY FULL/);
 });
