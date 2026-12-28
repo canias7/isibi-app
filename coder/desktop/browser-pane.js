@@ -1408,7 +1408,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const showMe = () => tell(s, { open: true });
     const act = async (v, a) => {
       const wc = v.wc, kind = String((a && a.action) || "");
-      if (kind === "look") { if (!wc.getURL()) await wc.loadURL("about:blank").catch(() => {}); return look(v, "Looked at the page", { full: a.full === true }); }
+      // (A tab nothing was opened in answers nothing: a screenshot in one waited 45 seconds. It is an empty page first. 2026-12-28.)
+      if (kind !== "open" && !wc.getURL()) await wc.loadURL("about:blank").catch(() => {});
+      if (kind === "look") { return look(v, "Looked at the page", { full: a.full === true }); }
       if (kind === "open") {
         let url = String(a.url || "").trim();
         { const sch = nonWebScheme(url); if (sch) throw new Error(nonWebTold(sch)); }
