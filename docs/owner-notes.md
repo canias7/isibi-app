@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-28: Mates' Pages, tried live (not live yet)
+
+Tried with real Grok on a made-up account: a packing list page, ticks that stay after a reload, a comment sent to the Mate, making the page public, deleting it. All of it worked. A comment was answered and the page changed in about 15 seconds, with the ticks kept.
+
+- **Plain cards for a page:** "Make this page public?", "Change this public page?" and "Delete this page?", with the page's name. Before, they were long and showed a file path.
+- **One link:** a page made public is given with its short link. Before, the Mate gave a second, long one. Coder too.
+
 ## 2026-12-28: small fixes left from the live tests of Mates' tools (not live yet)
 
 - **A site's safety certificate.** A command that skips the check that a site is really that site now always asks first, whatever the rows say. Not for the Mate's own computer. In a scheduled run, or for a helper, it is not done and the Mate says so.

@@ -666,6 +666,8 @@ async function artifactCall(c, h, args0, done) {
       if (v && v.allow) return undefined;
     }
     delete extra.review;
+    // (`page`: what a Mate's card says in its own words, mate-cards.mjs pageCard. A Coder chat's card has no use for it.)
+    if (!h.mate) delete extra.page;
     const cd = { tool: "artifact", hookTool: "Artifact", id: c.id, what, why, told: h.askedWhy("Artifact"), ...extra };
     const a = h.canAsk() ? await h.askOwner(cd) : await h.noOneHooks(cd);
     if (!a) return done(-1, cd.told, { ran: false });
@@ -732,7 +734,7 @@ async function artifactCall(c, h, args0, done) {
     const got = await ask(deps, { action: "artifact", op: "get", ...ref });
     if (!got.ok) return done(1, answerText(got));
     // (The owner confirms every delete, as in Claude Code, an allow rule or not.)
-    const e = await card("Delete the page “" + got.title + "” (" + id + ") permanently: its link stops working for everyone, and it cannot be undone", "Coder wants to delete a page it published.");
+    const e = await card("Delete the page “" + got.title + "” (" + id + ") permanently: its link stops working for everyone, and it cannot be undone", "Coder wants to delete a page it published.", { page: { act: "delete", title: got.title } });
     if (e !== undefined) return e;
     const r = await ask(deps, { action: "artifact", op: "delete", ...ref });
     if (!r.ok) return done(1, answerText(r));
@@ -873,7 +875,7 @@ async function artifactCall(c, h, args0, done) {
   if (leaving && leaving.no) return done(1, leaving.no);
   if (!(leaving && leaving.asked) && (rowForced || ownAsk)) {
     // (Each declared capability listed on the card with a one-line meaning, pages round 2: CAPABILITY_MEANINGS.)
-    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), ownAsk ? "Coder wants to publish a page from this chat." : PAGES_ROW_WHY, publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
+    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), ownAsk ? "Coder wants to publish a page from this chat." : PAGES_ROW_WHY, { ...publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}), page: { act: pub === true ? "public" : publicNow ? "change" : "private", title, force: args.force === true, edits: Array.isArray(args.edits) ? args.edits.length : 0 } });
     if (e !== undefined) return e;
   }
   const seen = key && h.seen ? h.seen.get(key) : undefined;

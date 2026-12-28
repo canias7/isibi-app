@@ -162,7 +162,7 @@ export async function pageTypeCall(c, h, args, done, t) {
   if (!(leaving && leaving.asked) && (t.rowForced || ownAsk)) {
     const name = type ? type.replace(/-/g, " ") : "";
     const what = id ? "Publish a new version of the page " + (title ? "“" + title + "” " : "") + "(" + id + ")" + (path ? " from its data file " + h.plain(path).slice(0, 160) : "") : "Start the " + name + " page “" + (title || name) + "”" + (path ? " from " + h.plain(path).slice(0, 160) : " with the type's sample content");
-    const e = await t.card(what + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), ownAsk ? "Coder wants to publish a page from this chat." : t.rowWhy, { review: !t.rowForced });
+    const e = await t.card(what + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), ownAsk ? "Coder wants to publish a page from this chat." : t.rowWhy, { review: !t.rowForced, page: { act: pub === true ? "public" : publicNow ? "change" : "private", title: title || name, force: args.force === true } });
     if (e !== undefined) return e;
   }
   const seen = id && h.seen ? h.seen.get(id) : undefined;

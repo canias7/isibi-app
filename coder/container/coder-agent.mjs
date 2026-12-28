@@ -121,7 +121,7 @@ import { keptNotes } from "./mate-core.mjs";
 import { changesSomething, readTexts } from "./mate-origin.mjs";
 import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { moneyCard, commandMoney } from "./gloopy-money.mjs";
-import { siteCard, uploadCard, downloadCard, writeCard, editCard, codeCard, passwordCard, detailsIn, asCalled, commandCard } from "./mate-cards.mjs";
+import { siteCard, uploadCard, downloadCard, writeCard, editCard, codeCard, passwordCard, detailsIn, asCalled, commandCard, pageCard } from "./mate-cards.mjs";
 import { needsCheck, stepWords, saysMoney, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, mayForever, foreverLook, writing, STEP_KINDS, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanLive } from "./mate-live.mjs";
 import { MATE_PAGE_TOOL_NAMES, pageRowName, pageWords, cardWords } from "./mate-page.mjs";
@@ -8426,10 +8426,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         return { mate: "wait" };
       };
       const ask = async (cd) => {
-        const step = plain(cardWords(cd.what)).replace(/\s+/g, " ").slice(0, 300);
-        if (took(okFor(step))) return { mate: "go" };
+        // (Their yes is for the whole step, its file or page id in it; what they read is the card's own words, pageCard.)
+        const full = plain(cardWords(cd.what)).replace(/\s+/g, " ").slice(0, 300), own = cd.page ? pageCard({ ...cd.page, title: scrub(plain(cd.page.title || "")) }) : null, step = own ? own.step : full;
+        if (took(okFor(full))) return { mate: "go" };
         if (denied.has(step)) return { mate: "said", comment: noAgain(step) };
-        return waits(step, cardWords(cd.why).slice(0, 300));
+        return own ? waits(step, "", { card: own.card }, { grant: okFor(full) }) : waits(step, cardWords(cd.why).slice(0, 300));
       };
       const leaving = async (files, what) => {
         const found = await secretsOf(files.map(({ name, data }, k) => ({ name, data, k })));

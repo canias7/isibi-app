@@ -132,5 +132,13 @@ export function siteCard(kind, { about = {}, site = "", who = "", forever = fals
   return null;
 }
 
+/** A page of the Mate's that others can see, or that goes (`act`: public, change, private, delete): its card, and `step`, the same in one line. */
+export function pageCard({ act, title, force = false, edits = 0 }) {
+  const at = "“" + (one(title, 100) || "Page") + "”", more = [force ? "It replaces any newer version." : "", edits ? "It also makes " + edits + " change" + (edits === 1 ? "" : "s") + " to its file." : ""];
+  if (act === "delete") return { step: "Delete the page " + at, card: card("page", { title: "Delete this page?", at, lines: ["Its link stops working for everyone. You can’t get it back."], yes: "Delete", no: "Don’t delete" }) };
+  if (act === "public") return { step: "Make the page " + at + " public", card: card("page", { title: "Make this page public?", at, lines: ["Anyone with the link can open it.", ...more], no: "Keep it private" }) };
+  if (act === "change") return { step: "Change the public page " + at, card: card("page", { title: "Change this public page?", at, lines: ["Anyone with the link will see the change.", ...more], no: "Don’t change it" }) };
+  return { step: "Publish the page " + at, card: card("page", { title: "Publish this page?", at, lines: ["Only you can open it.", ...more], no: "Don’t publish it" }) };
+}
 /** The app's own words with this Mate's name where they say Mate: never in quotes (somebody's own words), nor "a Mate", "your Mate", "Mate settings". */
 export const asCalled = (t, name) => String(t ?? "").replace(/“[^”]*”|"[^"\n]*"|`[^`]*`|(\b(?:an?|your|this|that|the|other|another|which|no|new|first|main|each|every|one)\s+)?\bMate\b(?!\s+settings\b)/gi, (x, a) => (x === "Mate" && !a ? name : x));
