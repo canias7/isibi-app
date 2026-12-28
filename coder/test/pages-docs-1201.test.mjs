@@ -170,9 +170,9 @@ test("PD6 the Pages list: 'Pause all' in the header and 'Pause replies' on a pag
   assert.match(js, /id="cdPgPauseAll"/); assert.match(js, /'Pause all'/); assert.match(js, /'Pause replies'/); assert.match(js, /'Resume replies'/);
   assert.match(js, /They start again after you send your next message\./);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  for (const c of [".cd-pg-acts", ".cd-pg-paused", ".gfs-ver"]) assert.match(css, new RegExp("#gfApp \\" + c));
+  for (const c of [".cd-pg-acts", ".cd-pg-paused", ".gfs-ver"]) assert.match(css, new RegExp("#gfApp(?:, \\.gfs-host\\))? \\" + c));
   const dark = readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8");
-  assert.match(dark, /#gfApp \.gfs-ver \{ border-top/);
+  assert.match(dark, /#gfApp, \.gfs-host\) \.gfs-ver \{ border-top/);
 });
 
 // ── SCREENSHOTS (PAGES_DOCS_SCREENS=1) ──
