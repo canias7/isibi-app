@@ -53,7 +53,7 @@
   function order(o, { site = '', why = '', rule = '', said = '', btns = '' }) {
     const l = (Array.isArray(o.items) ? o.items : []).filter((x) => x && x.name).slice(0, 20), one = l.length === 1 ? l[0] : null, many = l.length > 1;
     const host = String(site).replace(/^www\./i, ''), home = /^[a-z\d](?:[a-z\d.-]*[a-z\d])?(?::\d+)?$/i.test(site) && site.includes('.') ? 'https://' + site + '/' : '', at = (one && web(one.link)) || home;
-    const n = (x) => (Number(x.quantity) > 1 ? Number(x.quantity) : 1), full = (x) => esc(x.name) + (n(x) > 1 ? ' × ' + n(x) : ''), shows = (x) => pic(x.pic) && !gone.has(x.pic), img = (x) => '<img src="' + esc(x.pic) + '" alt="" data-ms-order-pic>';
+    const n = (x) => (Number(x.quantity) > 1 ? Number(x.quantity) : 1), full = (x) => esc(x.name) + (n(x) > 1 && !(book && new RegExp('(?:^|\\D)' + n(x) + '(?:\\D|$)').test(x.name)) ? ' × ' + n(x) : ''), shows = (x) => pic(x.pic) && !gone.has(x.pic), img = (x) => '<img src="' + esc(x.pic) + '" alt="" data-ms-order-pic>';
     const row = (t, v, cls) => (v ? '<p class="mso-row' + (cls || '') + '"><span>' + t + '</span><b>' + esc(bare(t, v)) + '</b></p>' : '');
     // (One thing: its total is on the button. Said on a row too when delivery or tax is in it, and once the button is gone.)
     const p = one ? num(one.price) : NaN, sum = num(o.total), more = one && one.price && sum !== p && Math.abs(sum - p * n(one)) > 0.004;

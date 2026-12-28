@@ -16,7 +16,7 @@ export const OPTIONS_TOOL = Object.freeze(fn("options", "Show the owner results 
     name: str("its name, as its page says it"), url: str("the https address of its own page"), price: str("one price, exactly as shown, e.g. $49.00 (leave it out when no price is shown)"),
     per: str("what the price is for, when it is not the whole: night, person, month"), price_note: str("what the price leaves out or adds, as shown: \"+ $12 shipping\", \"taxes included\""),
     rating: { type: "number" }, rating_of: { type: "number", description: "the scale's top when it is not 5, e.g. 10" }, reviews: { type: "integer" },
-    from: str("the shop, site or airline it is from"), picture: str("the https address of a picture of the item itself (never a site's logo)"), cancellation: str("its cancellation or return rule, as shown"),
+    from: str("the shop, site or airline it is from"), picture: str("the https address of a picture of the item itself (never a site's logo), when a result gave you one. Else leave it out: the app looks for it on the pages you had open; never run a command just for it"), cancellation: str("its cancellation or return rule, as shown"),
     facts: { type: "array", description: "up to 8 facts to compare by, the same labels for every item: Size, Check-in, Bags, Stops, Delivery…", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } },
     available: { type: "boolean", description: "false when it is sold out" },
   }, required: ["name"] } },

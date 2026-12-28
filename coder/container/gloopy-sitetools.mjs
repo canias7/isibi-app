@@ -199,8 +199,22 @@ export function siteCallOf(x) {
   if (JSON.stringify(input).length > SITE_INPUT_MAX) throw new Error("that input is over " + SITE_INPUT_MAX.toLocaleString("en-US") + " characters, too long to be checked in full: do it by clicking and typing on the page");
   return { tool: name, input: JSON.parse(JSON.stringify(input)) };
 }
+/** The part of a tool's input a trouble is about, by the path it begins with: { at, schema }. (2026-12-28: a big input's shape was cut before that part, so it couldn't be put right.) */
+function partOf(schema, bad) {
+  let at = "input", s = schema, best = { at, schema };
+  for (const [step, key, i] of (/^input((?:\.[^\s.[\]]+|\[\d+\])*)/.exec(bad) || ["", ""])[1].matchAll(/\.([^\s.[\]]+)|\[(\d+)\]/g)) {
+    s = i !== undefined ? s.items : isObj(s.properties) && own(s.properties, key) ? s.properties[key] : null;
+    if (!isObj(s)) break;
+    at += step; if (isObj(s.properties)) best = { at, schema: s };
+  }
+  return best;
+}
 /** What stops a call before anything is asked or done, or "". */
-export const callTrouble = (t, input, o) => { const bad = schemaTrouble({ type: "object", ...t.schema }, input); return secretInInput(input, o) || (bad ? "not done: " + bad + ". It takes " + shapeOf(t.schema).slice(0, SITE_TOOL_SHAPE) : ""); };
+export const callTrouble = (t, input, o) => {
+  const no = secretInInput(input, o), bad = no ? "" : schemaTrouble({ type: "object", ...t.schema }, input); if (!bad) return no;
+  const whole = shapeOf(t.schema), part = whole.length > SITE_TOOL_SHAPE ? partOf(t.schema, bad) : { at: "input", schema: t.schema };
+  return "not done: " + bad + ". " + (part.at === "input" ? "It" : part.at) + " takes " + shapeOf(part.schema).slice(0, SITE_TOOL_SHAPE);
+};
 
 /** A tool as `describe` tells of it (`at`: the page's { url, title, host }): what the check, the card and the call need. */
 export const toolAbout = (at, t) => ({ ...at, frameHost: at.host, element: null, fields: [], siteTool: t });
