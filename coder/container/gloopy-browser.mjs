@@ -123,6 +123,29 @@ export function fileNameOf(raw, fallback = "download") {
 export const OUTLINE_MAX = 10500;
 export const VIEW = Object.freeze({ width: 1280, height: 800 });
 /**
+ * A closed list's many choices on one line (2026-12-28, live at a real shop's checkout: the states and countries filled the outline, and what was
+ * in view beside them, an extra already ticked and the total, was left out). The chosen one keeps its own line; a choice with a number is left alone.
+ */
+export function foldOptions(text, { from = 13, room = 900 } = {}) {
+  const OPT = /^( *)- option "((?:[^"\\]|\\.)*)"((?: \[(?:disabled|selected)\])*)$/, out = []; let run = [];
+  const flush = () => {
+    if (run.length < from) out.push(...run.map((r) => r.line));
+    else {
+      let said = "", n = 0; for (const r of run) { const w = (said ? ", " : "") + JSON.stringify(r.name) + (r.off ? " (disabled)" : ""); if (said.length + w.length > room) break; said += w; n++; }
+      out.push(run[0].pad + "- text: [" + run.length + " choices, for select: " + said + (n < run.length ? ", and " + (run.length - n) + " more" : "") + "]", ...run.filter((r) => r.on).map((r) => r.line));
+    }
+    run = [];
+  };
+  for (const line of String(text).split("\n")) {
+    const m = OPT.exec(line);
+    if (!m) { flush(); out.push(line); continue; }
+    if (run.length && run[0].pad !== m[1]) flush();
+    run.push({ line, pad: m[1], name: m[2].replace(/\\(.)/g, "$1"), off: m[3].includes("disabled"), on: m[3].includes("selected") });
+  }
+  flush();
+  return out.join("\n");
+}
+/**
  * A LONG PAGE'S OUTLINE (2026-12-26): it always began at the top, so what is past OUTLINE_MAX could be seen on the picture, but had no
  * number to click, however far Mate scrolled. `text`: the outline with each element's box (Playwright's `boxes`, a frame's own inside
  * it). Kept: what is in view, with what it is in; then what comes after it, then what is before, up to `max`. Lines left out are said.
@@ -731,7 +754,8 @@ export async function serve(dir) {
     const page = L.page;
     const title = await titleOf(page);
     let outline = await page.locator("body").ariaSnapshot({ mode: "ai", timeout: 10000 }).catch((e) => "(the page's outline could not be read: " + plainError(e, {}) + ")");
-    if (outline.length > OUTLINE_MAX) { const boxed = await page.locator("body").ariaSnapshot({ mode: "ai", boxes: true, timeout: 10000 }).catch(() => ""), near = boxed ? outlineInView(boxed, { width: viewNow.width, height: viewNow.height }) : ""; if (near) outline = near; }
+    if (outline.length > 4000) outline = foldOptions(outline);
+    if (outline.length > OUTLINE_MAX) { const boxed = await page.locator("body").ariaSnapshot({ mode: "ai", boxes: true, timeout: 10000 }).catch(() => ""), near = boxed ? outlineInView(foldOptions(boxed), { width: viewNow.width, height: viewNow.height }) : ""; if (near) outline = near; }
     if (!outline.trim()) outline = "(no words or controls on this page; the screenshot shows what there is)";
     const hide = await secrets(L);
     outline = redactCards(redactPasswords(outline, hide.passwords), hide.cards);

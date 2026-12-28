@@ -112,3 +112,12 @@ test("a shop's own tool that reads or fills in its checkout is not the payment; 
   assert.deepEqual(["complete_checkout", "checkout", "checkout_now", "update_checkout_and_pay", "place_order"].map((n) => k(n)), ["buy", "buy", "buy", "buy", "buy"]);
   assert.equal(k("update_checkout", { ...v, kind: "buy", decision: "ask" }), "buy", "what the check found stays");
 });
+
+test("a closed list's many choices take one line of what Mate reads of a page, so what stands beside them is read too", async () => {
+  const { foldOptions } = await import("../container/gloopy-browser.mjs"), opts = (n) => Array.from({ length: n }, (_, i) => '      - option "State ' + i + '"' + (i === 3 ? " [selected]" : i === 5 ? " [disabled]" : ""));
+  const out = foldOptions(['    - combobox "State" [ref=e1]:', ...opts(120), '    - checkbox "Free Returns Coverage" [checked] [ref=e2]'].join("\n")).split("\n");
+  assert.equal(out.length, 4); assert.match(out[1], /^      - text: \[120 choices, for select: "State 0", "State 1", .*"State 5" \(disabled\).*, and \d+ more\]$/); assert.equal(out[2], '      - option "State 3" [selected]'); assert.match(out[3], /Free Returns/);
+  for (const same of [opts(12).join("\n"), Array.from({ length: 30 }, (_, i) => '- option "x' + i + '" [ref=e' + i + "]").join("\n")]) assert.equal(foldOptions(same), same);
+});
+
+test("an extra a shop ticked that can't be unticked is said, never fought", async () => { const { GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs"); assert.match(GLOOPY_SYSTEM, /untick it once; when that doesn't work, leave it, name it with its price among the order's items/); });
