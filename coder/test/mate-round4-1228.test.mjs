@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GLOOPY_TOOLS, GLOOPY_SYSTEM, gloopyContext } from "../container/gloopy-agent.mjs";
 import { CHECK_SYSTEM, MONITOR_SYSTEM, ownerWords, monitorMessages } from "../container/gloopy-check.mjs";
+import { answerOf } from "../container/mate-core.mjs";
 import { siteCard } from "../container/mate-cards.mjs";
 import { makeBrowserHub, hasBrowser } from "../container/gloopy-browser.mjs";
 
@@ -72,4 +73,12 @@ test("a full memory: it makes room without dropping what the owner wanted kept, 
   const t = gloopyContext({ memFile: "/m", memory: "x".repeat(24000) });
   assert.match(t, /move a long list to a file of its own/); assert.match(t, /Never drop something they wanted kept/); assert.match(t, /tell them in your answer what you moved/);
   assert.doesNotMatch(gloopyContext({ memFile: "/m", memory: "x" }), /NEARLY FULL/);
+});
+
+test("in a group, a long answer said before the last small steps reaches it, not only the few words after them", () => {
+  const plan = "Day 1: Alfama. ".repeat(40).trim(), t = (type, text) => ({ type, text });
+  assert.equal(answerOf("Nora has the dinners.", [t("text", "Looking."), t("text", plan), { type: "bash" }, t("done", "Nora has the dinners.")]), plan + "\n\nNora has the dinners.");
+  assert.equal(answerOf("Done.", [t("text", "I'll look that up."), { type: "bash" }, t("done", "Done.")]), "Done.", "small words before are not brought");
+  assert.equal(answerOf("Short.", [t("text", plan), t("user", "and now?"), t("done", "Short.")]), "Short.", "nor an answer from before the last message");
+  assert.equal(answerOf(plan.slice(0, 500), [t("done", plan)]), plan); assert.equal(answerOf("", []), "");
 });
