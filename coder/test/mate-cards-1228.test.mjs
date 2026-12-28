@@ -50,9 +50,9 @@ test("CA2 only what is known: no stars, terms, email, size, account or \"new\" t
 });
 
 test("CA3 what a site says is cut short and holds no hidden characters; a password or a card number is on no card", async () => {
-  const evil = "A\u202Eb\u0000c <img src=x onerror=alert(1)> " + "z".repeat(5000);
+  const evil = "A\u202Eb\u0000c <img src=x onerror=alert(1)> " + "z".repeat(9000);
   const c = C.siteCard("post", { site: "a.example", about: { element: { name: "Post review" }, fields: [some("Review", evil, "textarea")] } });
-  assert.ok(c.body.length <= 600); assert.doesNotMatch(c.body, /[\u202E\u0000]/); assert.match(c.body, /…$/);
+  assert.ok(c.body.length <= 5000); assert.doesNotMatch(c.body, /[\u202E\u0000]/); assert.match(c.body, /…$/);
   assert.ok(C.uploadCard({ site: "a.example", file: { name: evil, size: 1 } }).lines[0].length < 150);
   assert.ok(C.writeCard({ path: "x/".repeat(400) + "a.txt" }).at.length <= 91);
   const t = await turn([click], { verdict: is("signup"), about: page("a.example", { role: "button", name: "Create account", passwords: ["Password"] }, [some("Email", "ana@example.com", "email"), some("Password", "hunter2hunter2", "password")]) });

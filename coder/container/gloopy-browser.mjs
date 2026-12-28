@@ -815,7 +815,8 @@ export async function serve(dir) {
   // WHAT A FORM HOLDS NOW (the second docs check, 2026-11-10: dots' review "checks who will receive it and what the
   // message contains"; Grok Bot's card shows an action's inputs): the filled-in fields of the form the element is in (or
   // its dialog, or the nearest group of fields around it), for the check and the owner's card. Never a password or a
-  // payment card field, nor one the service filled (a code); each value at most 300 characters, 15 fields in all.
+  // payment card field, nor one the service filled (a code); each value at most 300 characters, 15 fields in all. What is written in a
+  // big box (a review, a comment, a message) comes whole, with its lines, up to 5,000: the card shows what will be posted. (2026-12-28.)
   const FORM_JS = (start, cardSel) => {
     const isField = (n) => (n instanceof HTMLInputElement && !/^(hidden|submit|button|reset|image|password)$/i.test(n.type)) || n instanceof HTMLTextAreaElement || n instanceof HTMLSelectElement || (n instanceof HTMLElement && n.isContentEditable && !(n.parentElement && n.parentElement.isContentEditable));
     const all = (box) => [...box.querySelectorAll("input, textarea, select, [contenteditable]")];
@@ -825,7 +826,7 @@ export async function serve(dir) {
     for (let n = c.parentElement, i = 0; !box && n && n !== document.body && i < 8; n = n.parentElement, i++) { const f = all(n); if (f.some(isField) && f.length <= 40) box = n; }
     if (!box) return [];
     const out = [];
-    let total = 0;
+    let total = 0, bigs = 0;
     for (const f of all(box).filter(isField)) {
       if (out.length >= 15 || total > 1500) break;
       if (f.matches(cardSel) || f.closest("[data-gloopy-card]")) continue;
@@ -838,17 +839,18 @@ export async function serve(dir) {
       else if (f instanceof HTMLSelectElement) { value = [...f.selectedOptions].map((o) => o.text).join(", "); const d = [...f.options].filter((o) => o.defaultSelected); if (d.length && !d.every((o) => o.selected)) was = d.map((o) => o.text).join(", "); }
       else if (!(f instanceof HTMLInputElement) && !(f instanceof HTMLTextAreaElement)) value = f.innerText;
       else { value = f.value; if (f.defaultValue && f.defaultValue !== f.value) was = f.defaultValue; }
-      value = String(value || "").replace(/\s+/g, " ").trim();
+      const big = f instanceof HTMLTextAreaElement || !(f instanceof HTMLInputElement || f instanceof HTMLSelectElement), most = big && bigs < 10000 ? 5000 : 300;
+      value = big ? String(value || "").replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim() : String(value || "").replace(/\s+/g, " ").trim();
       if (!value && was === undefined) continue;
       // A LABEL AROUND ITS FIELD (live test, 2026-11-13: a country list's label read "Country Australia Austria Belgium …",
       // all of its choices): the label's own words, never its field's.
       const own = (l) => { const k = l.cloneNode(true); k.querySelectorAll("select, input, textarea, button, datalist, [contenteditable]").forEach((n) => n.remove()); return k.textContent; };
       const labels = f.labels ? [...f.labels].map(own).join(" ").replace(/\s+/g, " ").trim() : "";
       const label = String(f.getAttribute("aria-label") || labels || f.getAttribute("placeholder") || f.getAttribute("name") || f.id || f.getAttribute("type") || "field").replace(/\s+/g, " ").trim().slice(0, 60);
-      const v = value.slice(0, 300) + (value.length > 300 ? "…" : "");
+      const v = value.slice(0, most) + (value.length > most ? "…" : "");
       const kind = f instanceof HTMLTextAreaElement ? "textarea" : f instanceof HTMLSelectElement ? "select" : f instanceof HTMLInputElement ? f.type : "editable";
       out.push({ label, value: v, kind, ...(was === undefined ? {} : { was: String(was).replace(/\s+/g, " ").trim().slice(0, 120) }) });
-      total += label.length + v.length;
+      total += label.length + Math.min(v.length, 300); if (big) bigs += v.length;
     }
     return out;
   };
