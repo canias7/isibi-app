@@ -141,11 +141,20 @@ export function siteCard(kind, { about = {}, site = "", who = "", forever = fals
 }
 
 /** A page of the Mate's that others can see, or that goes (`act`: public, change, private, delete): its card, and `step`, the same in one line. */
-export function pageCard({ act, title, force = false, edits = 0 }) {
+export function pageCard({ act, title, force = false, edits = 0, n = 1, where = "", rows = [], open = false, text = "" }) {
   const at = "“" + (one(title, 100) || "Page") + "”", more = [force ? "It replaces any newer version." : "", edits ? "It also makes " + edits + " change" + (edits === 1 ? "" : "s") + " to its file." : ""];
   if (act === "delete") return { step: "Delete the page " + at, card: card("page", { title: "Delete this page?", at, lines: ["Its link stops working for everyone. You can’t get it back."], yes: "Delete", no: "Don’t delete" }) };
   if (act === "public") return { step: "Make the page " + at + " public", card: card("page", { title: "Make this page public?", at, lines: ["Anyone with the link can open it.", ...more], no: "Keep it private" }) };
   if (act === "change") return { step: "Change the public page " + at, card: card("page", { title: "Change this public page?", at, lines: ["Anyone with the link will see the change.", ...more], no: "Don’t change it" }) };
+  // (A page's files, pictures and saved data: they named the page by its id and a folder by this computer's path. 2026-12-28.)
+  const some = (k, w) => (k === 1 ? "a " + w : k + " " + w + "s");
+  if (act === "save") return { step: "Save " + some(n, "file") + " of the page " + at, card: card("page", { title: n === 1 ? "Save this page’s file?" : "Save this page’s files?", at, lines: [(n === 1 ? "A copy goes" : n + " copies go") + " into " + (where ? "the folder " + one(where, 120) : "its folder") + "."], no: "Don’t save " + (n === 1 ? "it" : "them") }) };
+  if (act === "unfile") return { step: "Remove a file from the page " + at, card: card("page", { title: "Remove this file from the page?", at, lines: ["You can’t get it back."], yes: "Remove", no: "Keep it" }) };
+  if (act === "copy") return { step: "Copy " + some(n, "file") + " into the page " + at, card: card("page", { title: n === 1 ? "Add this file to the page?" : "Add these files to the page?", at, lines: [n === 1 ? "It comes from another of your pages." : n + " files come from another of your pages."], no: "Don’t add " + (n === 1 ? "it" : "them") }) };
+  if (act === "reply") return { step: "Answer a comment on the page " + at, card: card("page", { title: "Answer this comment?", at, lines: [text ? "“" + one(text, 240) + "”" : "", open ? "Anyone with the link can read it." : "People you share the page with can read it."], no: "Don’t answer" }) };
+  if (act === "resolve" || act === "reopen") return { step: (act === "resolve" ? "Close" : "Open") + " a comment on the page " + at + (act === "resolve" ? "" : " again"), card: card("page", { title: act === "resolve" ? "Close this comment?" : "Open this comment again?", at, no: act === "resolve" ? "Keep it open" : "Keep it closed" }) };
+  if (act === "upload") return { step: "Add " + some(n, "file") + " to the page " + at, card: card("page", { title: n === 1 ? "Add this file to the page?" : "Add these files to the page?", at, lines: rows.length > 5 ? [...rows.slice(0, 4), "And " + (rows.length - 4) + " more."] : rows, no: "Don’t add " + (n === 1 ? "it" : "them") }) };
+  if (act === "data") { const l = rows.slice(0, 4).map((r) => one(r, 120)); return { step: "Change what the page " + at + " keeps", card: card("page", { title: "Change what this page keeps?", at, lines: [...l, ...(rows.length > l.length ? ["And " + (rows.length - l.length) + " more."] : []), "Everyone who can open the page sees it."], no: "Don’t change it" }) }; }
   return { step: "Publish the page " + at, card: card("page", { title: "Publish this page?", at, lines: ["Only you can open it.", ...more], no: "Don’t publish it" }) };
 }
 /** The app's own words with this Mate's name where they say Mate: never in quotes (somebody's own words), nor "a Mate", "your Mate", "Mate settings", nor who

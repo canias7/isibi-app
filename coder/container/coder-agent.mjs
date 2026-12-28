@@ -8418,7 +8418,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const matePage = (c, i, reply) => {
       const okFor = (words) => "tool:t_page:" + createHash("sha256").update("page\n" + words).digest("hex").slice(0, 32);
       const took = (g) => { const at = granted.indexOf(g); if (at < 0) return false; granted.splice(at, 1); return true; };
-      const said = (t) => (/^(?:error:|Not published|The page is public|The owner|[a-z_]{2,20}: [^\n]{1,600}$)/.test(String(t)) ? pageWords(t) : String(t).replace(/^((?:Published|Updated|Showed the owner) the )artifact “/, "$1page “").replace(/^Artifact “/, "Page “"));
+      const said = (t) => (/^(?:error:|Not published|The page is public|The owner|[a-z_]{2,20}: [^\n]{1,600}$)/.test(String(t)) ? pageWords(t) : String(t).replace(/^((?:Published|Updated|Showed the owner|Deleted) the )artifact “/, "$1page “").replace(/^Artifact “/, "Page “"));
       const waits = (step, why, extra = {}, tool = {}) => {
         const id = "ap" + Math.random().toString(36).slice(2, 10);
         emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
@@ -8449,6 +8449,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         emit: (e) => emit(e && e.type === "result" && typeof e.output === "string" ? { ...e, output: said(e.output) } : e), reply: (t) => reply(said(t)),
         canAsk: () => true, askOwner: ask, noOneHooks: ask, answerOutcome: (a) => a.mate, saidReply: (a) => a.comment, askedWhy: () => "", autoReview: null, editHooked: null, noAlways: () => true,
         modeNow: () => "", netMode: () => "full", scheduled: false, ownRules: {},
+        pageNames: true, // (its cards name a page by its title)
         // (Its Permissions page's Pages row on Always allow is the allow rule a Coder chat would have for a page's saved data.)
         wholeRule: (_, kind, tool) => kind === "allow" && tool === ARTIFACT_DATA_CC && perms.t_page !== "ask" && perms.t_page !== "deny",
       };
@@ -8458,7 +8459,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const lv = live === undefined || live === null ? null : cleanLive(live, toolOf);
       if (lv && lv.error) return { bad: "error: " + lv.error };
       if (lv && ((args.action !== undefined && args.action !== "publish") || args.asset === true || args.type_url !== undefined)) return { bad: "error: live goes with a publish of an .html page" };
-      return { ...own, call: { ...c, name: "artifact", args, rowAsk: false }, mate: { leaving, ...(lv ? { live: lv.live } : {}) } };
+      return { ...own, call: { ...c, name: "artifact", args, rowAsk: c.pageAsk === true }, mate: { leaving, ...(lv ? { live: lv.live } : {}) } };
     };
     /** A box for something the person types into the page themselves (`refs`: { what: ref }). Done is looked at, not believed (2026-12-28): only
      *  whether each has something in it, never what. An empty one, and the box comes back saying so. → { ans, is } */
@@ -8930,6 +8931,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (sure && byRow.mode !== "deny") { const g = granted.findIndex((x) => x.endsWith(":" + callHash(c))); if (g >= 0) { granted.splice(g, 1); c.okd = true; sure = null; its = null; } }
       // (A FILE FOR A SITE ON ASK, 2026-12-28: asked about once the page is looked at, by the card with the file and the site, so never twice.)
       if (its && its.key === "t_upload" && byRow.mode === "ask" && !sure && !localGloopy && !subagent && !asHelper) { its = null; byRow = null; }
+      // (A PAGE ON ASK, 2026-12-28: a page call that changes something has a card of its own, saying which page and what. Asked about here as well,
+      // it asked twice, and the second Yes no longer held the first: it began again, for ever. Reading a page, its data or a list changes nothing.)
+      if (its && its.key === "t_page" && byRow.mode === "ask" && byRow.by && byRow.by.key === "t_page" && !sure && !localGloopy && !subagent && !asHelper && ["page", "page_data", "page_comments"].includes(c.name)) { c.pageAsk = true; its = null; byRow = null; }
       const side = its && byRow.mode !== "deny" ? sideRow(c, byRow.mode, !sure) : null; if (sure && !(side && side.mode === "deny") && byRow.mode !== "deny") byRow = { mode: "ask", by: its }; else if (side) { its = side.by; byRow = side; }
       // (A changed schedule on Ask has its own card, which shows the change and keeps it when they say yes: below.)
       if (its && byRow.mode !== "allow" && !(byRow.mode === "ask" && c.name === "schedule" && c.args && c.args.action === "edit")) {
@@ -13355,7 +13359,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         c.keepHead = CONNECTOR_DATA;
         reply(CONNECTOR_DATA + told);
       } else if (c.name === ARTIFACT_COMMENTS) {
-        const o = await artifactCommentsCall(c, { emit, reply, deps, github, scrub, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, ...(offered ? matePage(c, i, reply) : {}) });
+        const o = await artifactCommentsCall(c.pageAsk === true ? { ...c, rowAsk: true } : c, { emit, reply, deps, github, scrub, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, ...(offered ? matePage(c, i, reply) : {}) });
         if (o && o.end === "wait") return pageWaits();
         if (o && o.end === "stop") return stopNow(reply);
       } else if (c.name === ARTIFACT_DATA) {
