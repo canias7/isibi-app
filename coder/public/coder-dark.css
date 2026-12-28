@@ -1023,17 +1023,17 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-list-ic { color: #9f9f9f }
 #gfApp .cd-list-main b { color: #ededed }
 #gfApp .cd-list-main span { color: #9f9f9f }
-#gfApp .cd-list-tag { color: #b5b5b5; border: 1px solid #3d3d3d }
-#gfApp .cd-list-tag.is-pub { color: #adeac4; border-color: #484848; background: #2a332c }
+:is(#gfApp, .mm-vers) .cd-list-tag { color: #b5b5b5; border: 1px solid #3d3d3d }
+:is(#gfApp, .mm-vers) .cd-list-tag.is-pub { color: #adeac4; border-color: #484848; background: #2a332c }
 #gfApp .cd-list-pin { color: #e3af8f; background: #403e35 }
 #gfApp .cd-list-row.is-pinned { background: #34322a }
-#gfApp .cd-list-vers { border-left: 2px solid #3d3d3d }
-#gfApp .cd-list-ver { color: #b5b5b5 }
-#gfApp .cd-list-ver b { color: #e1e1e1 }
+:is(#gfApp, .mm-vers) .cd-list-vers { border-left: 2px solid #3d3d3d }
+:is(#gfApp, .mm-vers) .cd-list-ver { color: #b5b5b5 }
+:is(#gfApp, .mm-vers) .cd-list-ver b { color: #e1e1e1 }
 #gfApp .cd-list-chat { color: #ededed }
-#gfApp .cd-list-btn { color: #ededed; background: #262626; border: 1px solid #484848 }
-#gfApp .cd-list-btn:hover { background: #2f2f2f }
-#gfApp .cd-list-btn.is-del { color: #da746c }
+:is(#gfApp, .mm-vers) .cd-list-btn { color: #ededed; background: #262626; border: 1px solid #484848 }
+:is(#gfApp, .mm-vers) .cd-list-btn:hover { background: #2f2f2f }
+:is(#gfApp, .mm-vers) .cd-list-btn.is-del { color: #da746c }
 #gfApp .cd-pg-find-x { color: #9f9f9f }
 #gfApp .cd-pg-find-x:hover { background: #2f2f2f }
 #gfApp .cd-pg-sort { color: #b5b5b5 }
@@ -1059,7 +1059,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-pgc-mi { color: #ededed }
 #gfApp .cd-pgc-mi:hover { background: #2f2f2f }
 #gfApp .cd-pgc-mi.is-del { color: #da746c }
-#gfApp .cd-list-none { color: #9f9f9f }
+:is(#gfApp, .mm-vers) .cd-list-none { color: #9f9f9f }
 #gfApp .cd-list-err { color: #da746c }
 #gfApp .cd-bw, #gfGloopyApp .cd-bw { box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08) }
 #gfApp .cd-bw-name, #gfGloopyApp .cd-bw-name { color: #ebebeb }
@@ -1104,14 +1104,14 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-noticecard-a { color: #648cd8 }
 #gfApp .cd-perm-caps { color: #c2c2c2 }
 #gfApp .cd-list-cmt { color: #979797 }
-#gfApp .cd-list-vlabel { color: #c2c2c2 }
-#gfApp .cd-list-vview small { color: #9d9d9d }
-#gfApp .cd-list-vframe { border: 1px solid #3d3d3d; background: #262626 }
-#gfApp .cd-list-cmp { color: #c2c2c2 }
-#gfApp .cd-list-cmp select { border: 1px solid #3d3d3d; background: #262626; color: #ebebeb }
-#gfApp .cd-list-diff { border: 1px solid #3d3d3d; background: #1b1b1b; color: #c2c2c2 }
-#gfApp .cd-list-diff .is-add { color: #b3ecc3; background: #2c362e }
-#gfApp .cd-list-diff .is-del { color: #e8a2af; background: #342c2b }
+:is(#gfApp, .mm-vers) .cd-list-vlabel { color: #c2c2c2 }
+:is(#gfApp, .mm-vers) .cd-list-vview small { color: #9d9d9d }
+:is(#gfApp, .mm-vers) .cd-list-vframe { border: 1px solid #3d3d3d; background: #262626 }
+:is(#gfApp, .mm-vers) .cd-list-cmp { color: #c2c2c2 }
+:is(#gfApp, .mm-vers) .cd-list-cmp select { border: 1px solid #3d3d3d; background: #262626; color: #ebebeb }
+:is(#gfApp, .mm-vers) .cd-list-diff { border: 1px solid #3d3d3d; background: #1b1b1b; color: #c2c2c2 }
+:is(#gfApp, .mm-vers) .cd-list-diff .is-add { color: #b3ecc3; background: #2c362e }
+:is(#gfApp, .mm-vers) .cd-list-diff .is-del { color: #e8a2af; background: #342c2b }
 #gfApp .cd-pwin, .cd-pwin-host .cd-pwin, #gfGloopyApp .cd-pwin { background: #262626; border: 1px solid #3d3d3d }
 #gfApp .cd-pwin-back, .cd-pwin-host .cd-pwin-back, #gfGloopyApp .cd-pwin-back { background: rgba(0, 0, 0, 0.48) }
 #gfApp .cd-pwin-bar, .cd-pwin-host .cd-pwin-bar, #gfGloopyApp .cd-pwin-bar { border-bottom: 1px solid #393939; background: #1b1b1b }

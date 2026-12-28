@@ -142,7 +142,7 @@
     var own = cap === 'artifact', r;
     if (own) saving++;
     try { r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) }); if (own && op !== 'version' && r.status === 200 && r.data.ok && r.data.value && r.data.value.version) info.version = r.data.value.version; }
-    catch (e) { throw { code: 'offline', message: 'Coder could not be reached. Check your connection.' }; }
+    catch (e) { throw { code: 'offline', message: (info && info.mate ? 'The page' : 'Coder') + ' could not be reached. Check your connection.' }; }
     finally { if (own) { saving--; saves++; } }
     // (Viewers' connectors, 2026-12-01: each viewer is asked before the page's first connector call; "a denial lasts for the
     // rest of that page load. Reloading the page brings the permission ask back.")
@@ -208,7 +208,7 @@
   async function act(body) {
     var r;
     try { r = await api('page-comments/' + link, { method: 'POST', body: JSON.stringify(body) }); }
-    catch (e) { r = { status: 0, data: { error: 'Coder could not be reached. Check your connection; what you wrote is still here.' } }; }
+    catch (e) { r = { status: 0, data: { error: (info && info.mate ? 'The page' : 'Coder') + ' could not be reached. Check your connection; what you wrote is still here.' } }; }
     if (r.status === 200 && body.op === 'add' && draft === body.text) { draft = ''; anchor = null; }
     if (r.status === 200 && body.op === 'reply' && reply && reply.text === body.text) reply = null;
     sideError = r.status === 200 ? '' : (r.data.error || 'That did not work.');
@@ -238,7 +238,7 @@
         var rp = el('button', 'pv-copy pv-sm', 'Reply'); rp.type = 'button';
         var rs = el('button', 'pv-copy pv-sm', t.resolved ? 'Reopen' : 'Resolve'); rs.type = 'button';
         // (Owner and editors only: src/coder-artifact-comments.mjs.)
-        var sd = el('button', 'pv-copy pv-sm', t.sent ? 'Sent to Coder' : 'Send to Coder'); sd.type = 'button'; sd.dataset.send = t.id;
+        var sd = el('button', 'pv-copy pv-sm', (t.sent ? 'Sent to ' : 'Send to ') + (info.mate || 'Coder')); sd.type = 'button'; sd.dataset.send = t.id;
         rs.onclick = function () { act({ op: t.resolved ? 'reopen' : 'resolve', thread: t.id }); };
         sd.onclick = function () { sd.disabled = true; sd.textContent = 'Sending…'; act({ op: 'send', thread: t.id }); };
         rp.onclick = function () {
@@ -295,6 +295,7 @@
     if (!r.ok || !d.content) return none();
     show(d);
   }
+  function anchorOf() { return /^#[\w.-]{1,80}$/.test(location.hash) ? location.hash : ''; }
   function show(d) {
     info = d;
     var version = versionShown(d);
@@ -308,16 +309,16 @@
     // (A view's link, 2026-12-01; the docs: "Each link is the artifact's link with an anchor on the end, such as #overview":
     // the anchor goes on to the page, which routes the view on it.)
     if (liveOff) { liveOff(); liveOff = null; }
-    // (One of Mate's live pages, its owner looking: mate-live.js.)
+    // (A Mate's live page, its owner looking: mate-live.js, on top of all the rest.)
     var inWin = framed && window.name === 'gfPageWin'; // (opened in the chat's window; a small picture of a page never asks)
     if (d.livePage && window.mateLive && (!framed || inWin)) {
       var top = document.querySelector('.pv-bar'); if (inWin) { top = el('div', 'ml-top'); main.appendChild(top); }
-      var f0 = frame, ask = function (b) { return api('projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }); };
-      ask({ open: d.livePage }).then(function (r) { if (frame !== f0) return; if (r.data && r.data.live) liveOff = window.mateLive({ frame: f0, bar: top, id: d.livePage, live: r.data.live, call: ask }); f0.src = d.content; }, function () { f0.src = d.content; });
+      var f0 = frame, at = d.content + anchorOf(), ask = function (b) { return api('projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }); };
+      ask({ open: d.livePage }).then(function (r) { if (frame !== f0) return; if (r.data && r.data.live) liveOff = window.mateLive({ frame: f0, bar: top, id: d.livePage, live: r.data.live, call: ask }); f0.src = at; }, function () { f0.src = at; });
       shownContent = d.content; main.appendChild(frame); return;
     }
     shownContent = d.content;
-    frame.src = d.content + (/^#[\w.-]{1,80}$/.test(location.hash) ? location.hash : '');
+    frame.src = d.content + anchorOf();
     main.appendChild(frame);
   }
   /** The bar's words and buttons, as the page and this viewer's access are now. */

@@ -15,6 +15,7 @@ export const MATE_PAGE_TOOL_NAMES = Object.freeze(["page", "page_comments", "pag
 export const pageRowName = (name) => (MATE_PAGE_TOOL_NAMES.includes(name) ? "page" : name);
 
 const WORDS = [
+  [/\bon the (?:owner's )?Pages page\b/g, "under Pages in Storage, which is under More"],
   [/Coder \(or a Mate\)/g, "you"],
   [/\b[Tt]he Artifact tool\b/g, (m) => (m[0] === "T" ? "The" : "the") + " page tool"], [/\bcall Artifact again\b/g, "call page again"], [/\bas an Artifact: a web page\b/g, "as a page: a web page"],
   [/\bthe artifact tool\b/g, "the page tool"], [/\bterminal text\b/g, "a message in the chat"], [/\ban annotated diff, /g, ""], [/ \(not one that belongs in the repository\)/g, ""],

@@ -1,7 +1,7 @@
 // MATES' STORAGE (2026-12-28): how full the Mates' computer is, and everything kept for the account's Mates, newest first. The page's pieces are
 // mate-more.js's; the server's side is src/mate-storage.mjs.
 //
-//   MateMore.storage(X)   X is what the page gives (gloopys.js): call(path, init), page(id) (opens a page), mate(id) ({ name, html } of a Mate, or null),
+//   MateMore.storage(X)   X is what the page gives (gloopys.js): call(path, init), page(item) (opens a page), versions(o) (a page's versions, coder.js pageVersions), mate(id) ({ name, html } of a Mate, or null),
 //                         chat(id) (goes to its chat), cloud() (whether the account's cloud Mates are on), local() (the Mates on this computer: { files(el) }, or null)
 //
 // The computer is never woken to look: its space and its files are what it said last, with when. A number that is not known is not shown.
@@ -40,7 +40,7 @@
     }
     const row = (x) => {
       const m = x.chat ? X.mate(x.chat) : null, who = m ? m.name : x.on === 'computer' ? 'On the cloud computer' : '';
-      return '<div class="mks-row" data-row="' + esc(x.id) + '"><button type="button" class="mks-n" data-do="open"><span class="mks-ic mm-th">' + (x.view && x.kind === 'pictures' && x.size <= 8388608 ? '<img src="' + esc(x.view) + '" alt="" width="40" height="40" loading="lazy" decoding="async">' : svg(iconOf(x), 19)) + '</span><span class="mks-t"><b dir="auto">' + esc(x.name) + '</b><small>' + esc([size(x.size), day(x.at), who].filter(Boolean).join(' · ')) + '</small></span></button>' +
+      return '<div class="mks-row" data-row="' + esc(x.id) + '"><button type="button" class="mks-n" data-do="open"><span class="mks-ic mm-th">' + (x.view && x.kind === 'pictures' && x.size <= 8388608 ? '<img src="' + esc(x.view) + '" alt="" width="40" height="40" loading="lazy" decoding="async">' : svg(iconOf(x), 19)) + '</span><span class="mks-t"><b dir="auto">' + esc(x.name) + '</b><small>' + esc([size(x.size), day(x.at), who, x.pinned && M.tab === 'pages' ? 'Pinned' : ''].filter(Boolean).join(' · ')) + '</small></span></button>' +
         (m ? '<span class="mm-who" data-tip="' + esc(m.name) + '">' + m.html + '</span>' : x.on === 'computer' ? '<span class="mm-who" aria-hidden="true">' + svg(J.pc, 17) + '</span>' : '') + '<button type="button" class="mks-r" data-do="menu" aria-haspopup="menu" aria-expanded="false" aria-label="More for ' + esc(x.name) + '">' + svg(J.dots, 19, 2.4) + '</button></div>';
     };
     function draw() {
@@ -67,18 +67,28 @@
     function shut(back) { if (!menu) return; const m = menu; menu = null; m.el.remove(); document.removeEventListener('pointerdown', m.out, true); m.b.setAttribute('aria-expanded', 'false'); if (back && m.b.isConnected) m.b.focus({ preventScroll: true }); }
     function openMenu(b, x) {
       const was = menu && menu.b === b; shut(); if (was) return; const m = x.chat && X.mate(x.chat), el = document.createElement('div'); el.className = 'mks-menu mm-menu'; el.setAttribute('role', 'menu');
-      el.innerHTML = [['open', 'Open'], ...(x.kind === 'pages' ? [] : [['get', 'Download']]), ...(m ? [['chat', 'Go to chat']] : []), ['bin', 'Delete']].map(([k, w]) => '<button type="button" role="menuitem" data-m="' + k + '"' + (k === 'bin' ? ' class="is-bad"' : '') + '>' + w + '</button>').join('');
+      el.innerHTML = [['open', 'Open'], ...(x.kind === 'pages' ? [['vers', 'Versions']] : [['get', 'Download']]), ...(m ? [['chat', 'Go to chat']] : []), ['bin', 'Delete']].map(([k, w]) => '<button type="button" role="menuitem" data-m="' + k + '"' + (k === 'bin' ? ' class="is-bad"' : '') + '>' + w + '</button>').join('');
       b.parentNode.append(el); b.setAttribute('aria-expanded', 'true'); if (el.getBoundingClientRect().bottom > innerHeight - 8) el.classList.add('is-up'); el.firstChild.focus({ preventScroll: true });
       menu = { el, b, out: (e) => { if (!el.contains(e.target) && !b.contains(e.target)) shut(); } }; document.addEventListener('pointerdown', menu.out, true);
-      el.onclick = (e) => { const k = e.target.closest('[data-m]'); if (!k) return; shut(true); ({ open: () => open(x), get: () => get(x), chat: () => X.chat(x.chat), bin: () => drop(x) })[k.dataset.m](); };
+      el.onclick = (e) => { const k = e.target.closest('[data-m]'); if (!k) return; shut(true); ({ open: () => open(x), vers: () => vers(x), get: () => get(x), chat: () => X.chat(x.chat), bin: () => drop(x) })[k.dataset.m](); };
       el.onkeydown = (e) => { const l = [...el.children], i = l.indexOf(document.activeElement); if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); return shut(true); } const to = { ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]; if (to !== undefined) { e.preventDefault(); l[to].focus(); } };
     }
     function open(x) {
-      if (x.kind === 'pages') return X.page(x.id); if (!x.view) return get(x);
+      if (x.kind === 'pages') return X.page(x); if (!x.view) return get(x);
       if (/\.pdf$/i.test(x.name)) { window.open(x.view, '_blank', 'noopener'); return; }
       const v = x.kind === 'videos', W = over({ cls: 'is-file mm-see', label: x.name, html: '<div class="mks-dh"><h2 dir="auto">' + esc(x.name) + '</h2><button type="button" class="mks-r" data-get aria-label="Download">' + svg('<path d="M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14"/>'.replace(/(\.\d)00/g, '$1'), 17) + '</button><button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 17) + '</button></div><div class="mks-view">' + (v ? '<video src="' + esc(x.view) + '" controls playsinline autoplay></video>' : '<img src="' + esc(x.view) + '" alt="' + esc(x.name) + '">') + '</div>' });
       W.box.querySelector('[data-x]').onclick = () => W.close(); W.box.querySelector('[data-get]').onclick = () => get(x); W.box.focus({ preventScroll: true });
       const m = W.box.querySelector('img, video'); m.onerror = () => { m.parentNode.innerHTML = '<p class="mks-none">This file could not be shown. You can download it.</p>'; };
+    }
+    /** A page's versions: the panel the Pages list has. One put back is the newest again, so the list is read once more. */
+    function vers(x) {
+      let W = null;
+      const V = X.versions({ title: () => x.name, restored: () => load(true), paint: (err) => {
+        if (!M.alive()) return; if (!V.id) return M.err(err ? err : '');
+        if (!W) { W = over({ cls: 'is-file mm-vers', label: 'Versions of ' + x.name, html: '<div class="mks-dh"><h2 dir="auto">Versions of ' + esc(x.name) + '</h2><button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 17) + '</button></div><p class="mks-err" role="alert" hidden></p><div class="mm-verl"></div>' }); W.box.querySelector('[data-x]').onclick = () => W.close(); W.box.focus({ preventScroll: true }); }
+        const e = W.box.querySelector('.mks-err'), l = W.box.querySelector('.mm-verl'); e.hidden = !err; e.textContent = err || ''; l.innerHTML = V.html(); V.bind(l);
+      } });
+      M.err(''); V.toggle(x.id);
     }
     async function get(x) {
       M.err(''); const slow = x.on === 'computer' ? setTimeout(() => window.MateSkills.ui.toast('Starting the computer to get it…', true), 1500) : 0;
