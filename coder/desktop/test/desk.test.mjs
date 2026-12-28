@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawn } from "node:child_process";
 
 const require = createRequire(import.meta.url);
 const { makeDesk, readLaunch, parseJsonc, checkConfig, rewritePort } = require("../desk.js");
@@ -113,12 +114,18 @@ test("DK5e the packed app carries node-pty outside the archive, built for Electr
   assert.match(wf, /run: npm run rebuild:pty/);
 });
 
+// (node-pty is the app's one package with a native part. Where the app's packages are not installed, as on a machine that only runs the
+// tests, the same shell runs through pipes in its place: everything of the pane's own is still tried on a real shell. With the package
+// there, it is the one used. The failure of 2026-12-28: the pane's own answer, "couldn't start", was not looked at, so it read as `pwd`
+// printing nothing.)
+const REAL_PTY = (() => { try { return require("node-pty"); } catch { return null; } })();
+const pipes = () => ({ spawn: (sh, args, o) => { const c = spawn(sh, args, { cwd: o.cwd, env: o.env }); return { onData: (f) => { c.stdout.on("data", f); c.stderr.on("data", f); }, onExit: (f) => c.on("exit", (exitCode) => f({ exitCode })), write: (d) => c.stdin.write(d), resize() {}, kill: () => c.kill() }; } });
 test("DK5 the terminal pane: a shell in the folder, its output sent to the page", { skip: process.platform === "win32" }, async () => {
   const d = tmp("term");
   const got = [];
-  const desk = makeDesk({ folders: folders(d), env: { ...process.env, SHELL: "/bin/sh" }, send: (ch, m) => got.push([ch, m]) });
+  const desk = makeDesk({ folders: folders(d), env: { ...process.env, SHELL: "/bin/sh" }, send: (ch, m) => got.push([ch, m]), ...(REAL_PTY ? {} : { pty: pipes }) });
   assert.throws(() => desk.termStart({ id: "term-1", folder: "/etc" }), /trusted folder/);
-  desk.termStart({ id: "term-1", folder: d });
+  const up = desk.termStart({ id: "term-1", folder: d }); assert.deepEqual([up.ok, up.error, up.shell], [true, undefined, "sh"]);
   desk.termInput({ id: "term-1", data: "pwd\n" });
   const end = Date.now() + 5000;
   while (!got.some(([, m]) => (m.data || "").includes(d)) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));

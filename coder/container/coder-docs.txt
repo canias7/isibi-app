@@ -1097,7 +1097,9 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Coder can also list your tasks ("show me my scheduled tasks"), change one, and pause or resume one ("pause my dependency-audit task"). It can't delete a task: do that on the Schedule page.
 
-- It uses list_scheduled_tasks, create_scheduled_task and update_scheduled_task. Each has its own row on the Permissions page: seeing your tasks is allowed; creating or changing one asks you first.
+- It uses list_scheduled_tasks, create_scheduled_task and update_scheduled_task. On Manual and Auto it makes one without asking first, and says so in the chat; on Plan it asks. A task runs in Manual unless you ask for another mode, and only a chat on Auto makes one that runs on Auto. Change scheduled task on the Permissions page starts on Allow; choose Ask to be asked before a change.
+
+- Making a task and coming back to a job later have no row on the Permissions page. If you had set one of them to Ask or Never, it stays that way: Set by you earlier, at the end of that page, shows it, with a button to put it back.
 
 - Coder isn't held to the once-an-hour limit of the form, and a new task runs in the chat's folder unless you name another trusted folder.
 
@@ -1191,9 +1193,11 @@ Mates work in the cloud, on a computer of their own, also with yours off. You ch
 
 - Permissions. Press Permissions in Mate’s sidebar. The rows are in groups, one for each subject: ✓ Allow does it, ? Ask asks you first, ✕ Never doesn’t do it. Press a row’s name, or its small arrow, to read what it covers. The menu at the top of a group sets all its rows at once, and says Custom while they differ; a row that can’t take that choice stays as it was.
 
-- How they start. What matters starts on Ask: buying, booking, sending money, deleting, writing reviews and comments, signing in with saved logins, passwords, making or closing an account, changing its settings, sharing your details, giving a file to a site, keeping a file from one, and writing or changing files. Read is always on Allow, with a lock. What you chose yourself stays as you left it.
+- How they start. What matters starts on Ask: buying, booking, sending money, deleting, writing reviews and comments, signing in with saved logins, passwords, making or closing an account, changing its settings, sharing your details, giving a file to a site, keeping a file from one, writing or changing files, and making a video. Read is always on Allow, with a lock. What you chose yourself stays as you left it.
 
-- Always on, with no row. Searching the web, reading pages, using its browser, looking in shops and travel services, showing you results, sending you files and opening the ones you send, and asking you to take over its browser. If you had set one of these to Ask or Never, it stays that way: Set by you earlier, at the end of the page, shows it, with a button to put it back.
+- Always on, with no row. Searching the web, reading pages, using its browser, looking in shops and travel services, showing you results, sending you files and opening the ones you send, and asking you to take over its browser. Also making a schedule or an alert, coming back to a job later, running commands, publishing pages, asking you questions, its checklist, reactions, remembering things, notifications, helpers, handing work to another Mate, making a new one and using its skills. If you had set one of these to Ask or Never, it stays that way: Set by you earlier, at the end of the page, shows it, with a button to put it back.
+
+- Rows that start on Allow. Change or remove schedules (removing one for good still asks), Create pictures, and Coder: when a Mate hands Coder a job, it shows in the chat.
 
 - Always asked about, with no row. Sending messages and emails, and using a site’s key it doesn’t have yet.
 
@@ -1291,8 +1295,6 @@ What you can do with one Mate or several.
 
 - People you share the page with see the last saved numbers and no buttons.
 
-- Each of these has its own row on the Permissions page.
-
 ## The app's three places, and the voice
 
 The icons in the bar at the top left of the desktop app switch between its places: Mates, Screen control (the arrow) and Coder. Mates opens on your latest chat. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
@@ -1307,7 +1309,7 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - A repeating task that fails 5 times in a row pauses by itself. For example, a website blocks your Mate or signs it out. Your Mate tells you why in its chat and with one notification, and the task says Failed under Off. Fix the reason, then turn it back on. Finding nothing new is not a failure, and a run that waits for you, that you stop, or that a membership limit or an outage holds up is not counted.
 
-- A web address that starts a Mate is made, listed and stopped by asking the Mate in its chat.
+- New web addresses that start a Mate can’t be made for now. If you have one, it goes on working: ask that Mate in its chat to list or stop it.
 
 ### The Vault and Storage
 
@@ -1333,7 +1335,7 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - Check every is how often it looks. More options has when it stops, what else the Mate should do, and whether it goes on after the first time. An alert stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.
 
-- Create pictures, Create videos and Watch for changes each have a row on the Permissions page: Always allow, Ask or Never.
+- Create pictures and Create videos each have a row on the Permissions page. Pictures start on Allow, videos on Ask.
 
 ### Shopping and booking with Mate
 

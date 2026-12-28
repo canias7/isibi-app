@@ -20,10 +20,12 @@ const each = (name, f) => test(name, { skip, timeout: 300_000 }, async (t) => { 
 each("PP1 the rows: those that are always on, always asked or not offered are not there; the rest start as they do; each group's number is its rows; no Local or Cloud beside any", async (x, p, o) => {
   await perms(p); const names = await p.$$eval(".gls-perm input[value=ask]", (l) => l.map((i) => i.name));
   for (const k of [...AUTO_ROWS, ...ASKS_ROWS, ...UNMADE_ROWS, "t_read"]) assert.equal(names.includes(k), false, k);
-  for (const k of ["buy", "transfer", "book", "delete", "post", "login", "t_codes", "security", "close", "signup", "account", "share", "t_upload", "t_download", "t_write", "t_edit"]) assert.equal(await p.isChecked('[name="' + k + '"][value="ask"]'), true, k);
-  assert.equal(await p.isChecked('[name="t_find"][value="allow"]'), true);
+  for (const k of ["buy", "transfer", "book", "delete", "post", "login", "t_codes", "security", "close", "signup", "account", "share", "t_upload", "t_download", "t_write", "t_edit", "t_video"]) assert.equal(await p.isChecked('[name="' + k + '"][value="ask"]'), true, k);
+  for (const k of ["t_find", "t_resched", "t_image", "t_coder"]) assert.equal(await p.isChecked('[name="' + k + '"][value="allow"]'), true, k);
+  // The groups that are left, each with its rows; one with none is not drawn, and none falls into Other.
+  assert.deepEqual(await p.$$eval("[data-card]", (l) => l.filter((c) => /^(schedules|computer|create|chat|helpers|coding|other)$/.test(c.dataset.card)).map((c) => [c.querySelector("h2").textContent, ...[...c.querySelectorAll("li b")].map((b) => b.textContent)])), [["Schedules", "Change or remove schedules"], ["Pictures and videos", "Create pictures", "Create videos"], ["Coding", "Coder"]]);
   for (const c of await p.locator("[data-card]").all()) { const n = c.locator(".mcx-c"); if (!(await n.count())) continue; assert.equal((await n.textContent()).trim(), String(await c.locator("li").count())); }
-  const text = await p.locator(".gls-page").innerText(); assert.doesNotMatch(text, /\bLocal\b|\bCloud\b|Files outside its folder|Phone calls|Join meetings|Set by you earlier/); for (const w of ["Write reviews and comments", "Read", "Write", "Edit"]) assert.ok(text.split("\n").includes(w), w);
+  const text = await p.locator(".gls-page").innerText(); assert.doesNotMatch(text, /\bLocal\b|\bCloud\b|Files outside its folder|Phone calls|Join meetings|Mouse and keyboard|Commands|Repeating schedules|Watch for changes|Start on events|Set by you earlier/); for (const w of ["Write reviews and comments", "Read", "Write", "Edit"]) assert.ok(text.split("\n").includes(w), w);
   await p.locator('[data-gfp-row="post"]').click(); assert.equal(await p.getByText("Also posts on social media. Other people can see them").isVisible(), true);
   // Read is on Allow, locked: a grey pill with a lock, nothing to press.
   const pill = p.locator('li:has([data-gfp-row="t_read"]) .is-locked'); assert.equal((await pill.innerText()).trim(), "Allow"); assert.equal(await pill.locator("svg").count(), 1); assert.equal(await pill.locator("input, button").count(), 0);
@@ -32,9 +34,12 @@ each("PP1 the rows: those that are always on, always asked or not offered are no
 });
 
 each("PP2 set earlier to Ask or Never and off the page now: only that person sees it, with the way back; pressed, it is gone and so is the group", async (x, p) => {
-  await x.r.bucket.put(REC, JSON.stringify({ t_search: "deny", t_read: "ask", buy: "allow" })); await perms(p);
+  await x.r.bucket.put(REC, JSON.stringify({ t_search: "deny", t_read: "ask", t_screen: "deny", buy: "allow" })); await perms(p);
   const was = p.locator("[data-card-was]"); await was.waitFor(); assert.match(await was.innerText(), /Set by you earlier/); assert.equal(await was.locator("li").count(), 2); assert.match(await was.innerText(), /On Never since you set it/); assert.match(await was.innerText(), /On Ask since you set it/); assert.equal(await p.isChecked('[name="buy"][value="allow"]'), true, "an own choice stays"); assert.ok(await fits(p));
   await p.click('[data-was="t_search"]'); await p.waitForFunction(() => document.querySelectorAll("[data-card-was] li").length === 1); await p.click('[data-was="t_read"]'); await p.waitForFunction(() => !document.querySelector("[data-card-was]")); assert.equal(x.r.bucket.read(REC).t_search, "allow");
+  // The rows that went in the second part, the same way: schedules, commands, memory, pages and helpers.
+  const more = ["schedule", "events", "t_bash", "t_memory", "t_page", "t_helpers"]; await x.r.bucket.put(REC, JSON.stringify(Object.fromEntries(more.map((k, i) => [k, i % 2 ? "ask" : "deny"])))); await p.evaluate(() => document.querySelector("#glsSched").click()); await perms(p); await was.waitFor();
+  assert.deepEqual(await was.locator("li b").allTextContents(), ["Repeating schedules", "Start on events", "Commands", "Publish pages", "Remember things about you", "Helpers"]); assert.ok(await fits(p)); for (const k of more) { await p.click('[data-was="' + k + '"]'); await p.waitForFunction((n) => !document.querySelector('[data-was="' + n + '"]'), k); } assert.equal(await was.count(), 0);
 });
 
 each("PP3 no place to choose: the empty screen and New Mate say nothing of this computer; the word Cloud stays under the box on a computer", async (x, p, o) => {

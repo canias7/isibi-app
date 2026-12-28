@@ -112,7 +112,9 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   const paths = new Set(["/plans", "/pages", "/schedule", "/plugins", "/memory", "/permissions", "/plugins/connectors", "/plugins/github"]);
   for (const k of ["skills", "commands", "helpers", "hooks"]) paths.add("/plugins/" + k);
   assert.match(page, /\['skills', 'commands', 'helpers', 'hooks'\]\.forEach\(\(k\) => \{ PATHS\[k\] = '\/plugins\/' \+ k; \}\);/);
-  assert.match(page, /const PATHS = \{ plans: '\/plans', pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions', 'mate-permissions': '\/permissions' \};/); // (Permissions in the sidebar, 2026-12-17)
+  // (Every address on the page's own first list, whatever is added to it: Permissions in the sidebar, 2026-12-17; Vault and Storage, 2026-12-28.)
+  const own = /const PATHS = \{ ((?:'?[a-z-]+'?: '\/[a-z/-]+'(?:, )?)+) \};/.exec(page); assert.ok(own, "the page's list of addresses");
+  const first = [...own[1].matchAll(/: '(\/[a-z/-]+)'/g)].map((m) => m[1]); assert.ok(first.length >= 9 && ["/plans", "/vault", "/storage"].every((p) => first.includes(p)), first.join(" ")); for (const p of first) paths.add(p);
   // (A team's pages, 2026-12-25.)
   const tm = /\n    \[((?:'[^']*'(?:, )?)+)\]\.forEach\(\(k\) => \{ PATHS\['team' \+ k\.replace\('\/', '-'\)\] = '\/team' \+ k; \}\);/.exec(page); assert.ok(tm);
   for (const m of tm[1].matchAll(/'([^']*)'/g)) paths.add("/team" + m[1]);

@@ -4664,7 +4664,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       try {
         d = psSkill
           ? psDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
-          : bashDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, cwd: root0, workdirs: [root0], home: deps.home || "" });
+          : bashDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, cwd: root0, workdirs: [root0], home: deps.home || "", expand: (p) => expandGlob(p) });
       } catch { d = null; }
       return d && d.verdict;
     };
@@ -6737,7 +6737,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const command = pushCommandOf(kind, title);
     const m = modeNow();
     let d = null;
-    try { d = bashDecision(command, { mode: m, rules: ownRules, cwd: deps.root || "/", workdirs: [deps.root || "/"], home: deps.home || "" }); } catch { d = null; }
+    try { d = bashDecision(command, { mode: m, rules: ownRules, cwd: deps.root || "/", workdirs: [deps.root || "/"], home: deps.home || "", expand: (p) => expandGlob(p) }); } catch { d = null; }
     if (d && d.verdict === "deny" && d.rule) return { go: false, why: d.why };
     if (d && d.verdict === "ask" && d.rule) {
       const card = { tool: "bash", hookTool: ghTool, id, what: scrub(command).slice(0, 300), why: d.why, told: d.told || "" };

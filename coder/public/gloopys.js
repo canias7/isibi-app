@@ -121,7 +121,7 @@
       if (!sd || !sd.tools || !sd.tools.isConnected) return;
       // (+ is at the top right of the side menu, over the places' tabs; a phone has its own there: phone-view.js.)
       const right = document.getElementById('gfTopRight');
-      if (right && !right.querySelector('#glsNew')) { right.innerHTML = '<button type="button" class="gf-rb" id="glsNew" aria-label="New Mate or group" aria-haspopup="menu" data-tip="New Mate or group">' + ic('plus', 22) + '</button>'; right.firstChild.onclick = (e) => plus(e.currentTarget); }
+      if (right && !right.querySelector('#glsNew')) { right.innerHTML = '<button type="button" class="gf-rb" id="glsNew" aria-label="New Mate or group" aria-haspopup="menu" aria-expanded="false" data-tip="New Mate or group">' + ic('plus', 22) + '</button>'; right.firstChild.onclick = (e) => plus(e.currentTarget); }
       if (!sd.tools.querySelector('#glsSched')) {
         sd.tools._gfHtml = null; sd.recents._gfHtml = null; sd.recents._gls = null;
         sd.tools.innerHTML = '<div class="gls-nv"><button type="button" id="glsSched">' + ic('clock', 20) + 'Schedule</button><button type="button" id="glsPlug">' + ic('plug', 20) + 'Plugins</button><button type="button" id="glsPerm">' + ic('shield', 20) + 'Permissions</button><div class="gf-more-wrap"><button type="button" class="gf-more-nav" id="glsMore" aria-haspopup="menu" aria-expanded="false">' + ic('more', 20) + 'More<span class="gf-more-chev">' + ic('down', 16) + '</span></button></div></div>';

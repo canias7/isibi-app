@@ -12496,7 +12496,7 @@
     // (LOCAL OR CLOUD, 2026-12-24: a quiet sign beside a row only one of them has; `gh`, the built-in GitHub tools of cloud chats.)
     const cloudToo = r.data.cloud === true, gh = cloudToo && Array.isArray(r.data.cloudGithub) ? r.data.cloudGithub : [];
     const onHTML = (on) => (cloudToo && (on === 'local' || on === 'cloud') ? ' <span class="cd-pm-on" data-tip="' + (on === 'local' ? 'Only in chats on your computer' : 'Only in cloud chats') + '">' + (on === 'local' ? 'Local' : 'Cloud') + '</span>' : '');
-    let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', want = '', saved = '', savedT = 0;
+    let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, earlier = Array.isArray(r.data.earlier) ? r.data.earlier : [], err = '', busy = '', want = '', saved = '', savedT = 0;
     let list = S.pmList === 'auto' ? 'auto' : 'manual';
     let opened = pmOpenRead(list);
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
@@ -12594,6 +12594,9 @@
           '<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmGuardAll" aria-label="Check every Always allow command"' + (guardOn ? ' checked' : '') + (busy === 'guardAll' ? ' disabled' : '') + '></label></div>' +
         rest.map((t) => rowHTML(t)).join(''));
     };
+    // (WHAT THE PERSON SET EARLIER on a row that is not on the page any more, for this list: it still holds, and one press puts it back. Nobody else has
+    // this group. As on Mates' Permissions page, gloopys.js. 2026-12-28.)
+    const wasHTML = () => { const l = earlier.filter((x) => x.list === list); return l.length ? foldHTML('was', 'Set by you earlier', 'clock', l.map((x) => '<div class="cd-tl-row" data-pm-was="' + esc(x.id) + '"><div class="cd-tl-t"><b>' + esc(x.name) + '</b><small>On ' + NAMES[x.value] + ' since you set it</small></div><button type="button" class="cd-btn-2" data-was="' + esc(x.id) + '" aria-label="' + esc(x.name + ': set to Allow') + '"' + (busy === x.id ? ' disabled' : '') + '>Set to Allow</button></div>').join('')) : ''; };
     // (Each section's parts, in the page's order: what a chip jumps to and opens.)
     const sectionsHTML = () => {
       const shells = pmWinFirst() ? ['PowerShell', 'Bash'] : ['Bash', 'PowerShell'];
@@ -12605,7 +12608,7 @@
         other: groupsHTML('other'),
         special: specialHTML(),
       };
-      return PM_SECTIONS.map(([k]) => secHTML(k, inner[k])).join('');
+      return PM_SECTIONS.map(([k]) => secHTML(k, inner[k])).join('') + secHTML('was', wasHTML());
     };
     const paint = () => {
       const main = box.closest('.cd-set-main') || box.closest('.cd-page'), keep = main ? main.scrollTop : box.scrollTop;
@@ -12640,7 +12643,7 @@
       const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id, value, list }) });
       busy = '';
       if (x.status === 200 && x.data && x.data.choices) {
-        choices = x.data.choices; flash(what);
+        choices = x.data.choices; if (Array.isArray(x.data.earlier)) earlier = x.data.earlier; flash(what);
         // (A card waiting in a chat for this row: Never answers it No; Always allow leaves it for your click. permChoiceChanged.)
         const row = [...rows, ...cmds, ...folders, ...specials, ...gh].find((t) => t.id === id);
         if (row) permChoiceChanged(row, value, list, cmds).catch(() => null);
@@ -12673,6 +12676,7 @@
           backTo('.cd-tl-row[data-tool="' + CSS.escape(id) + '"]');
         };
       });
+      box.querySelectorAll('[data-was]').forEach((b) => { b.onclick = async () => { const w = earlier.find((x) => x.id === b.dataset.was && x.list === list); if (!w) return; await saveChoice(w.id, 'default', w.name + ', Always allow (' + listName() + ')'); const n = box.querySelector('[data-was]') || box.querySelector('[data-pm-list="' + list + '"]'); if (n) n.focus({ preventScroll: true }); }; });
       const ga = box.querySelector('#cdPmGuardAll');
       if (ga) ga.onchange = () => saveChoice('guardAll', ga.checked ? 'on' : 'off', 'Check every Always allow command, ' + (ga.checked ? 'On' : 'Off'));
       const cf = box.querySelector('#cdPmConnFile');
