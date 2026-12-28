@@ -48,7 +48,7 @@ walk("WM4: the pages it made are listed under Files, to open and delete; its web
   await addWebhook(r.bucket, uid, "me@x.y", { id: HOOK, name: "New sale", task: "Write it down." });
   assert.equal((await r.json("projects/gloopy-main/secret", { method: "POST", body: { host: "api.shop.example", name: "Shop key", value: "not-a-real-key" } })).ok, true);
   const got = await r.go("projects/gloopy-main/secret"), text = await got.text(); assert.match(text, /Shop key/); assert.doesNotMatch(text, /not-a-real-key/, "never a value");
-  await settings(x, "files"); await p.waitForSelector(".gls-set [data-open]"); await p.click(".gls-set [data-open]"); await p.waitForSelector("#cdPageView iframe"); await p.click(".cd-pageview-x");
+  await settings(x, "files"); await p.waitForSelector(".gls-set [data-open]"); await p.click(".gls-set [data-open]"); await p.waitForSelector("#cdPageWin .cd-pwin-frame"); await p.click("#cdPageWin [data-pwin-x]");
   await p.click('.gls-set [data-name="Trip plan"]'); await p.click(".gls-dlg .is-bad"); await p.waitForFunction(() => !document.querySelector(".gls-set [data-open]")); assert.equal((await r.json("projects/gloopy-main/pages")).pages.length, 0);
   await p.click(".cd-set-back"); await p.click("#glsMore"); await p.click('[data-gls-more="vault"]'); await p.click('.mks-body [data-tab="keys"]'); await p.click(".mks-row .is-bin"); await p.waitForSelector(".mks-box"); assert.equal((await r.json("projects/gloopy-main/secret")).secrets.length, 1, "asked once more first");
   await p.locator('.mks-box button:has-text("Delete")').click(); await p.waitForFunction(() => /No keys yet/.test(document.querySelector(".mks-body").innerText)); assert.equal((await r.json("projects/gloopy-main/secret")).secrets.length, 0);

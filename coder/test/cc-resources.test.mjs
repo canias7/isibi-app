@@ -239,9 +239,12 @@ test("CR10 the source file decoded as Claude Code decodes it: UTF-8, or UTF-16 L
   assert.match(R.artifactPageOf("a.markdown", b64("# x")).error, /only an \.html, \.htm or \.md file/);
 });
 
+const { matePages } = await import("../src/mate-pages.mjs");
+const oldMatePage = (b, uid, p) => { b.m.set("coder/" + uid + "/gloopy/pages.json", JSON.stringify([{ id: p.id, title: p.title, version: 1, at: 1, updated: 1, size: p.html.length }])); b.m.set("coder/" + uid + "/gloopy/pages/" + p.id + ".html", p.html); };
 test("CR11 the Worker's artifacts: list (newest first, limit, truncated, total, scope and rel), get, read with its versions and labels, icon kept on an update, a stale publish refused with the live page unless forced, delete; Mate's pages untouched", async () => {
   const b = memBucket(), meta = { kind: "coder" };
-  await PG.keepPages(b, "u1", [{ id: "pgloopy0001", title: "Mate's", html: "<p>g</p>" }], 1);
+  oldMatePage(b, "u1", { id: "pgloopy0001", title: "Mate's", html: "<p>g</p>" });
+  assert.equal((await matePages(b, "u1")).length, 1);
   const a = await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>a</p>", title: "A", icon: "chart", description: "One.", label: "first" }, { now: 1000, chat: "c1" });
   const z = await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>z</p>", title: "Z" }, { now: 2000, chat: "c1" });
   assert.equal(a.updated, false);
@@ -271,13 +274,13 @@ test("CR11 the Worker's artifacts: list (newest first, limit, truncated, total, 
   assert.match(del.text, /^Deleted the artifact “Z”/);
   assert.match((await ART.artifactNow(KEY, b, "u1", meta, { op: "read", id: z.id })).error, /no artifact has the url/);
   assert.equal(b.m.has("coder/u1/artifacts/pages/" + z.id + ".html"), false);
-  assert.deepEqual((await PG.readPages(b, "u1")).map((p) => p.id), ["pgloopy0001"], "Mate's pages untouched");
+  assert.deepEqual((await matePages(b, "u1")).map((p) => p.id), ["pgloopy0001"], "Mate's pages untouched");
   // (The page's own remove and share keep the artifacts' own fields.)
   const req = (body) => new Request("https://x/", { method: "POST", body: JSON.stringify(body) });
   await ART.artifactPages(req({ share: a.id, public: true }), KEY, b, "u1");
   assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { op: "list" })).artifacts[0].icon, "chart");
   assert.match((await ART.artifactNow(KEY, b, "u1", meta, { html: "x".repeat(ART.ARTIFACT_MAX + 1), title: "Big" })).error, /an artifact is at most 32 MiB/);
-  assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { html: "x".repeat(PG.PAGE_MAX + 1), title: "Over Mate's" })).ok, true, "over 512 KB is fine for an artifact now");
+  assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { html: "x".repeat(512 * 1024 + 1), title: "Over Mate's" })).ok, true, "over 512 KB is fine for an artifact now");
 });
 
 test("CR12 the loop: list, read and open need no card (open shows the artifact's card), delete always asks (an allow rule too), a stale publish hands over the live version and the next publish goes through", async () => {

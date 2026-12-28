@@ -15,8 +15,9 @@ import { fitName, NAME_BYTES } from "../container/coder-text.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
 import { checkAsk, fileNameOf, makeBrowserHub, hasBrowser, TYPE_MAX, PASSWORD_REFUSED, CARD_REFUSED } from "../container/gloopy-browser.mjs";
 import { keepFile, readFiles, removeFile, cleanName, fileDownload, FILES_MAX, FILE_OUT_MAX, FILE_IN_MAX, ATTACH_MAX } from "../src/gloopy-files.mjs";
-import { keepPages, readPages, removePage, PAGES_MAX, PAGE_MAX } from "../src/gloopy-pages.mjs";
-import { ensureGloopyLink, findLink } from "../src/coder-artifacts.mjs";
+import { matePages } from "../src/mate-pages.mjs";
+import { artifactPages, findLink, ARTIFACT_MAX } from "../src/coder-artifacts.mjs";
+import { turn as pageTurn, mate as aMate, fakeBucket, keepPages, ENV as PAGE_ENV } from "./fixtures/mate-pages.mjs";
 import * as V from "../src/gloopy-vault.mjs";
 import { mediaAsk, PROMPT_MAX, PICS_FOR_IMAGE, PICS_FOR_VIDEO, SHAPES, VIDEO_SIZES } from "../container/gloopy-media.mjs";
 import { phoneAsk } from "../container/gloopy-phonetools.mjs";
@@ -112,19 +113,16 @@ describe("over the real Worker and machine", () => {
   });
 });
 
-test("MT5 pages: the most kept, the biggest, two at once, the same one twice in a message, its link asked for twice", async () => {
+test("MT5 pages: a big one, two at once, the same one twice in a message, its link asked for twice", async () => {
   const b = bucketOf(), id = (i) => "p" + String(i).padStart(10, "0").replace(/\d/g, (d) => "abcdefghij"[d]);
-  await Promise.all(Array.from({ length: 8 }, (_, i) => keepPages(b, "u", [{ id: id(i), title: "Page " + i, html: "<p>" + i }]))); assert.equal((await readPages(b, "u")).length, 8, "published at once, all kept");
-  const [l1, l2] = await Promise.all([ensureGloopyLink(b, "u", id(0)), ensureGloopyLink(b, "u", id(0))]); assert.equal(l1, l2); assert.equal((await findLink(b, l1, { gloopy: true })).page.id, id(0)); assert.equal([...b.m.keys()].filter((k) => k.startsWith("coder-pages/") || k.includes("/link")).length <= 1, true);
-  assert.deepEqual(await Promise.all([removePage(b, "u", id(1)), removePage(b, "u", id(2))]), [true, true]); assert.equal((await readPages(b, "u")).length, 6);
-  const big = (n) => "<p>" + "x".repeat(n - 3); assert.equal(await keepPages(b, "u", [{ id: id(900), title: "Big", html: big(PAGE_MAX) }]), 1); assert.equal(await keepPages(b, "u", [{ id: id(901), title: "Over", html: big(PAGE_MAX + 1) }]), 0);
-  // In a message: a full list says so and shows no card; an old one can still be published over; the same page twice counts up.
-  const page = (args, i) => call("page", { action: "publish", title: "T", path: "a.html", ...args }, i), list = (n) => Array.from({ length: n }, (_, i) => ({ id: id(i), title: "Page " + i, version: 1 }));
-  const html = { files: { get: async () => null, put: async () => null } };
-  const run = (calls, pages) => turn([say("", calls), say("ok")], { pages }, { ...html, exec: async (x) => ({ code: 0, output: x && x.tool === "read_page" ? "<p>hi" : JSON.stringify({ html: "<p>hi", data: Buffer.from("<p>hi").toString("base64"), size: 5 }) }) });
-  const full = await run([page({}, "p1"), page({ id: id(0) }, "p2")], list(PAGES_MAX)); assert.match(full.reply("p1"), /^error: 100 pages are kept already/); assert.doesNotMatch(full.reply("p2"), /are kept already/);
-  const room = await run([page({}, "p1"), page({}, "p2")], list(PAGES_MAX - 1)); assert.doesNotMatch(room.reply("p1"), /kept already/, "the hundredth"); assert.match(room.reply("p2"), /kept already/);
-  const twice = await run([page({ id: id(0) }, "p1"), page({ id: id(0) }, "p2")], list(1)); assert.deepEqual((twice.out.pageRequests || []).map((x) => x.version), [2, 3], twice.reply("p1") + twice.reply("p2"));
+  await Promise.all(Array.from({ length: 8 }, (_, i) => keepPages(b, "u", [{ id: id(i), title: "Page " + i, html: "<p>" + i }]))); assert.equal((await matePages(b, "u")).length, 8, "published at once, all kept");
+  const post = async (body) => (await artifactPages(new Request("https://x/", { method: "POST", body: JSON.stringify(body) }), PAGE_ENV, b, "u", { side: "mates" })).json();
+  const [l1, l2] = await Promise.all([post({ link: id(0) }), post({ link: id(0) })]); assert.ok(l1.link); assert.equal(l1.link, l2.link); assert.equal((await findLink(b, l1.link.split("/").pop())).page.id, id(0));
+  await Promise.all([post({ remove: id(1) }), post({ remove: id(2) })]); assert.equal((await matePages(b, "u")).length, 6);
+  // As big as Coder's, and as many: more than the hundred there was room for before.
+  const big = fakeBucket(), m = aMate(big, "u"), page = (args, i) => call("page", { title: "T", file_path: "a.html", ...args }, i);
+  let t = await pageTurn(big, "u", m, [page({}, "p1")], { files: { "a.html": "<p>" + "x".repeat(600 * 1024) } }); assert.match(t.told("p1"), /^Published the page/); assert.equal(ARTIFACT_MAX, 32 * 1024 * 1024);
+  const url = t.pages[0].id; t = await pageTurn(big, "u", m, [[page({ url }, "p1"), page({ url }, "p2")]], { files: { "a.html": "<p>hi" } }); assert.deepEqual(t.pages.map((x) => x.version), [2, 3], t.told("p1") + t.told("p2"));
 });
 
 test("MT6 the Vault full: a login or a card to save pushes none out, by the form, by a password Mate made or by hand, and it is said", async () => {

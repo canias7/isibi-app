@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { matePage } from "./mate-page.mjs";
 import { say } from "./mate-rig.mjs";
 import { addWebhook } from "../../src/gloopy-webhooks.mjs";
-import { keepPages } from "../../src/gloopy-pages.mjs";
+import { keepPages } from "./mate-pages.mjs";
 
 const pw = [process.env.PLAYWRIGHT_DIR, "/opt/node22/lib/node_modules"].filter(Boolean).map((d) => { try { return createRequire(d + "/")("playwright"); } catch { return null; } }).find(Boolean);
 const HOOK = "h" + "a1b2c3d4e5f6g7h8i9j0";

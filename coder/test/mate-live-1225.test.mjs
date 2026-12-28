@@ -5,12 +5,10 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { cleanLive, valueOf } from "../container/mate-live.mjs";
 import { keepLive, readLive, liveFor, livePress, withLive } from "../src/mate-live.mjs";
-import { keepPages, PAGE_CSP } from "../src/gloopy-pages.mjs";
+import { keepPages, turn, mate, call, ALLOW } from "./fixtures/mate-pages.mjs";
 import { toolPermission } from "../container/gloopy-permissions.mjs";
-import { runCoder, connectorTools } from "../container/coder-agent.mjs";
-import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
-import { rig, bucketOf, say } from "./fixtures/mate-rig.mjs";
-const GLOOPY = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null };
+import { connectorTools } from "../container/coder-agent.mjs";
+import { rig, bucketOf } from "./fixtures/mate-rig.mjs";
 const P = "pabcdefghij", LIVE = { values: [{ id: "open", name: "Open orders", plugin: "c1", tool: "count", input: { state: "open" }, pick: "items.length" }], buttons: [{ id: "brief", name: "Morning brief", routine: "s1" }, { id: "remind", name: "Remind them", plugin: "c1", tool: "send", input: { to: "all", text: "Hi" } }] };
 const conn = (perms = {}) => [{ id: "c1", name: "Shop", url: "https://shop.example/mcp", status: "ok", perms, tools: [{ name: "count", readOnly: true, inputSchema: {} }, { name: "send", title: "Send a message", inputSchema: {} }] }];
 async function ready(perms) {
@@ -38,15 +36,17 @@ test("ML3 a button does only what was kept for it: a routine or one action; not 
   // Published again without `live`: as it was; with an empty one: gone.
   await keepLive(r.b, "u1", [{ id: P }]); assert.ok(await readLive(r.b, "u1", P)); await keepLive(r.b, "u1", [{ id: P, live: null }]); assert.equal(await readLive(r.b, "u1", P), null);
 });
-test("ML4 the page as served: saved values that can't break out of the script, no picture from the internet, the same sandbox; a plain page untouched", async () => {
+test("ML4 the page as served: saved values that can't break out of the script, a plain page untouched", async () => {
   const { b } = await ready(); await b.put("coder/u1/gloopy/live/" + P + ".json", JSON.stringify({ ...LIVE, now: { open: { text: "</script><b>1", at: 1 } } })); const s = await withLive(b, "u1", P, "<!doctype html><head></head><p>"); assert.doesNotMatch(s.html, /<\/script><b>/); assert.doesNotMatch(s.html, /Send a message|"input"|c1/, "how it is read stays on the server");
-  assert.match(s.csp, /^sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox;/); assert.match(s.csp, /img-src data: blob:;/); assert.match(s.csp, /connect-src 'none'/); assert.deepEqual(await withLive(b, "u1", "pzzzzzzzzzz", "<p>"), { html: "<p>", csp: PAGE_CSP });
+  assert.equal(s.live, true); assert.deepEqual(await withLive(b, "u1", "pzzzzzzzzzz", "<p>"), { html: "<p>", live: false });
+  const m = [...b.m.values()].map(String).join("\n"); assert.doesNotMatch(m, /"csp"/);
 });
 test("ML5 the page tool in a turn: a live page published with its app's real tool; a value that could change things is refused; another account can't press", { timeout: 60_000 }, async () => {
   const CONN = connectorTools([{ name: "mcp__shop__count", label: "Shop: count", readOnly: true, perm: "allow", server: "c1", tool: "count", description: "x" }, { name: "mcp__shop__send", label: "Shop: send", perm: "allow", server: "c1", tool: "send", description: "x" }]);
-  const page = (id, tool) => ({ id, type: "function", function: { name: "page", arguments: JSON.stringify({ action: "publish", path: "pages/x.html", title: "Shop", live: { values: [{ id: "open", name: "Open", tool }] } }) } }); let n = 0;
-  const out = await runCoder({ send: async () => (++n === 1 ? say("", [page("a", "mcp__shop__send"), page("b", "mcp__shop__count")]) : say("Done.")), exec: async () => ({ code: 0, output: JSON.stringify({ html: "<p>", size: 3, path: "pages/x.html" }) }), emit: () => {}, mcp: async () => ({ text: "" }) }, { text: "go", ...GLOOPY, connectors: CONN });
-  assert.match(out.messages.find((m) => m.tool_call_id === "a").content, /can change things/); assert.equal(out.pageRequests.length, 1); assert.deepEqual(out.pageRequests[0].live.values, [{ id: "open", name: "Open", plugin: "c1", tool: "count", input: {} }]);
+  const page = (id, tool) => call("page", { file_path: "pages/x.html", title: "Shop", live: { values: [{ id: "open", name: "Open", tool }] } }, id), b = bucketOf(), m = mate(b, "u1"), files = { "pages/x.html": "<p>" };
+  const t = await turn(b, "u1", m, [[page("a", "mcp__shop__send"), page("b", "mcp__shop__count")]], { files, connectors: CONN });
+  assert.match(t.told("a"), /can change things/); assert.equal(t.pages.length, 1); assert.deepEqual((await readLive(b, "u1", t.pages[0].id)).values, [{ id: "open", name: "Open", plugin: "c1", tool: "count", input: {} }]);
+  const never = await turn(b, "u1", m, [page("a", "mcp__shop__count")], { files, connectors: CONN, permissions: { ...ALLOW, t_live: "deny" } }); assert.match(never.told("a"), /^not done: .*never allows/); assert.equal(never.pages.length, 0);
   const r = await rig(); try { await r.json("gloopy"); await keepPages(r.bucket, "u1", [{ id: P, title: "Shop", html: "<p>" }]); await keepLive(r.bucket, "u1", [{ id: P, live: LIVE }]); const at = "projects/gloopy-main/pages", post = (body, user) => r.json(at, { method: "POST", body, user });
     assert.equal((await post({ open: P })).live.buttons[0].gone, "That was deleted from your Schedule."); await r.json("gloopy", { user: "u2" }); assert.equal((await post({ run: P, button: "brief" }, "u2")).status, 404); assert.equal((await post({ run: P, button: "brief" })).status, 404); await r.json("projects/gloopy-main/permissions", { method: "POST", body: { set: { t_live: "deny" } } }); assert.equal((await post({ run: P, button: "brief" })).status, 403); await post({ remove: P }); assert.equal(await readLive(r.bucket, "u1", P), null); } finally { r.stop(); }
 });

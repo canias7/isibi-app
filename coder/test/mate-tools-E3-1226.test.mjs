@@ -12,7 +12,7 @@ import { runCoder, connectorTools } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
 import { cleanPermissions } from "../container/gloopy-permissions.mjs";
 import { setSharedPerm } from "../src/team-shared.mjs";
-import { keepPages } from "../src/gloopy-pages.mjs";
+import { keepPages } from "./fixtures/mate-pages.mjs";
 import { keepLive } from "../src/mate-live.mjs";
 import { world } from "./team-fakes.mjs";
 

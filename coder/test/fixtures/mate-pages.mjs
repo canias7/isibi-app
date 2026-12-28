@@ -4,6 +4,7 @@ import { runCoder } from "../../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK } from "../../container/gloopy-agent.mjs";
 import { ALL_KEYS } from "../../container/gloopy-permissions.mjs";
 import { artifactNow } from "../../src/coder-artifacts.mjs";
+import { keepTurnPages } from "../../src/mate-pages.mjs";
 import { commentsNow } from "../../src/coder-artifact-live.mjs";
 
 export const T0 = Date.UTC(2026, 11, 28, 10, 0, 0);
@@ -25,7 +26,7 @@ export function oldPages(bucket, uid, list) {
   bucket.set("coder/" + uid + "/gloopy/pages.json", list.map(({ html, ...p }) => ({ version: 1, at: T0, updated: T0, size: (html || "").length, ...p })));
   for (const p of list) { bucket.set("coder/" + uid + "/gloopy/pages/" + p.id + ".html", p.html || "<h1>" + p.title + "</h1>"); if (p.link) bucket.set("coder/page-links/" + p.link + ".json", { uid, id: p.id, ns: "gloopy" }); if (p.live) bucket.set("coder/" + uid + "/gloopy/live/" + p.id + ".json", p.live); }
 }
-export const mate = (bucket, uid, id = "gloopy-main", name = "") => { const m = { id, kind: "gloopy", name, title: name || "Gloopy", status: "done", turn: 1, at: T0 }; bucket.set(["coder", uid, id, "meta.json"].join("/"), m); return m; };
+export const mate = (bucket, uid, id = "gloopy-main", name = "") => { const m = { id, kind: "gloopy", name, title: name || "Gloopy", status: "done", turn: 1, at: T0 }; if (bucket.set) bucket.set(["coder", uid, id, "meta.json"].join("/"), m); else bucket.put(["coder", uid, id, "meta.json"].join("/"), JSON.stringify(m)); return m; };
 export const ALLOW = Object.fromEntries(ALL_KEYS.map((k) => [k, "allow"]));
 export const call = (name, args, id = "x1") => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 export const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
@@ -42,7 +43,9 @@ export async function turn(bucket, uid, meta, steps, { files = {}, env = ENV, no
   };
   const envApi = async (b) => { sent.push(b); return b.action === "artifact" ? artifactNow(env, bucket, uid, meta, b, { now, chat: meta.id }) : b.action === "artifact_comments" ? commentsNow(env, bucket, uid, meta, b, { now, chat: meta.id }) : { error: "error: no such action" }; };
   const isMate = meta.kind === "gloopy";
-  const out = await runCoder({ send: async (q) => { sent.push({ tools: (q.tools || []).map((t) => t.function && t.function.name), messages: q.messages }); return all[Math.min(i++, all.length - 1)]; }, exec, envApi, emit: (e) => events.push(e), chatId: meta.id }, { text: "Make it", nudges: false, github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...(isMate ? { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, holdBack: GLOOPY_HELD_BACK, who: "Mate", permissions: ALLOW } : {}), ...input });
+  const out = await runCoder({ send: async (q) => { sent.push({ tools: (q.tools || []).map((t) => t.function && t.function.name), messages: q.messages }); return all[Math.min(i++, all.length - 1)]; }, exec, envApi, emit: (e) => events.push(e), chatId: meta.id, mcp: async () => ({ text: "" }) }, { text: "Make it", nudges: false, github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...(isMate ? { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, holdBack: GLOOPY_HELD_BACK, who: "Mate", permissions: ALLOW } : {}), ...input });
   const told = (id = "x1") => String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content);
   return { out, events, sent, files, told, card: events.find((e) => e.type === "approval"), pages: events.filter((e) => e.type === "page") };
 }
+/** Pages a Mate has made, each published through the real code: [{ id, title, html }]. */
+export async function keepPages(bucket, uid, list, now = Date.now(), _ns = "", chat = "gloopy-main") { return keepTurnPages(ENV, bucket, uid, { id: chat, kind: "gloopy" }, list, chat, now); }

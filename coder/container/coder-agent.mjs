@@ -8354,7 +8354,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const matePage = (c, i, reply) => {
       const okFor = (words) => "tool:t_page:" + createHash("sha256").update("page\n" + words).digest("hex").slice(0, 32);
       const took = (g) => { const at = granted.indexOf(g); if (at < 0) return false; granted.splice(at, 1); return true; };
-      const said = (t) => (/^(?:error:|Not published|The page is public|The owner)/.test(String(t)) ? pageWords(t) : String(t).replace(/^((?:Published|Updated|Showed the owner) the )artifact “/, "$1page “").replace(/^Artifact “/, "Page “"));
+      const said = (t) => (/^(?:error:|Not published|The page is public|The owner|[a-z_]{2,20}: [^\n]{1,600}$)/.test(String(t)) ? pageWords(t) : String(t).replace(/^((?:Published|Updated|Showed the owner) the )artifact “/, "$1page “").replace(/^Artifact “/, "Page “"));
       const waits = (step, why, extra = {}, tool = {}) => {
         const id = "ap" + Math.random().toString(36).slice(2, 10);
         emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
@@ -8874,7 +8874,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (byRow.mode === "deny") { no("not done: the owner's Permissions page never allows " + (side ? "what this command does" : "this tool") + " (" + t.label + "). Don't do it another way; tell the owner it is set to Never there."); continue; }
         // (A call that can't be made as it is written is not asked about: a Yes would do nothing. 2026-12-26.)
         const def = tools.find((x) => x && x.function && x.function.name === c.name), lacks = def && ((def.function.parameters || {}).required || []).find((k) => c.args[k] === undefined || c.args[k] === null);
-        const cannot = at >= 0 ? "" : LINE_TOOL_NAMES.includes(c.name) ? lineAsk(c.name, c.args).error : PHONE_TOOL_NAMES.includes(c.name) ? phoneAsk(c.name, c.args).error : lacks ? "give " + lacks : "";
+        const cannot = at >= 0 ? "" : LINE_TOOL_NAMES.includes(c.name) ? lineAsk(c.name, c.args).error : PHONE_TOOL_NAMES.includes(c.name) ? phoneAsk(c.name, c.args).error : c.name === "page" && ["", "publish"].includes(String(c.args.action || "")) && !c.args.file_path && !(Array.isArray(c.args.file_paths) && c.args.file_paths.length) ? "give file_path: the page's file (write it first with your file tools)" : lacks ? "give " + lacks : "";
         if (cannot) { reply("error: " + cannot); continue; }
         if (at >= 0) { c.okd = true; if (!t.job) granted.splice(at, 1); }
         else if (denied.has(step)) { no(noAgain(step)); continue; }

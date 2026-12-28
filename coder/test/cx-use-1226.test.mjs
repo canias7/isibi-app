@@ -10,7 +10,7 @@ import { skillFrom } from "../container/coder-skills.mjs";
 import { runCoder, connectorTools, connectorCaller, findConnectorTools, CONNECTOR_DATA } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, HELPER_SYSTEM, HELPER_TOOLS } from "../container/gloopy-agent.mjs";
 import { livePress, keepLive } from "../src/mate-live.mjs";
-import { keepPages } from "../src/gloopy-pages.mjs";
+import { keepPages } from "./fixtures/mate-pages.mjs";
 import { watchAsk } from "../src/gloopy-watches.mjs";
 
 const env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_PUBLIC_URL: "https://coder.example" };
