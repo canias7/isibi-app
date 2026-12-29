@@ -114,7 +114,7 @@ test("the admin adds the first people with Add a seat, and gets the links that c
 
 test("Settings, Team: the admin's list leads to each part; a Standard seat has no Team and sees only its own row", skip, async () => {
   const { w, ana, mia, t } = await shop(), o = await open(w, ana, { team: t, at: "/settings/team" }), { p } = o; await o.see("Transfer ownership");
-  assert.deepEqual((await words(p, ".cd-set-item")).slice(0, 3), ["Team", "Plan and usage", "General"]);
+  assert.deepEqual((await words(p, ".cd-set-item")).slice(0, 4), ["Team", "Billing", "Usage", "General"]);
   for (const [name, see, key] of [["People", "Leo", "team-people"], ["Shared with the team", "Skills", "team-shared"], ["Team permissions", "What Mate may do", "team-perms"], ["Sign-in and security", "Who can view people’s work", "team-security"], ["Activity log", "Who opened which chat", "team-log"]]) {
     await p.locator(".ac-row", { hasText: name }).click(); await p.waitForFunction((k) => window.CoderPage.cur.hash === k, key); await o.see(see, ".cd-set-main"); assert.deepEqual(await words(p, ".cd-set-item.on"), ["Team"]);
     await p.click(".cd-set-up"); await o.see("Transfer ownership");

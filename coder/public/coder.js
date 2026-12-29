@@ -154,7 +154,7 @@
     // (THE DESKTOP APP BEFORE THE NEW LAYOUT has the profile, two-step sign-in and the deletions in its voice view: 2026-12-19.)
     const NO_PROFILE = typeof window !== 'undefined' && !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice);
     const SETS = {
-      set: ['Settings', '', ''], 'set-team': ['Team', 'team', 'set'], plan: ['Plan and usage', 'plan', 'set'], general: ['General', 'general', 'set'], help: ['Help', 'help', 'set'],
+      set: ['Settings', '', ''], 'set-team': ['Team', 'team', 'set'], billing: ['Billing', 'billing', 'set'], plan: ['Usage', 'plan', 'set'], general: ['General', 'general', 'set'], help: ['Help', 'help', 'set'],
       notifications: ['Notifications', 'notifications', 'general'], appearance: ['Appearance', 'appearance', 'general'], voice: ['Voice', 'voice', 'general'],
       settings: ['Coder settings', 'coder', 'general'], activity: ['Activity', 'activity', 'settings'], 'mate-settings': ['Mate settings', 'mate', 'general'],
       ...(NO_PROFILE ? {} : { profile: ['Edit profile', 'profile', ''], 'two-step': ['Two-step sign-in', 'two-step', 'general'], 'delete-account': ['Delete account', 'delete-account', 'general'] }),
@@ -167,23 +167,25 @@
     Object.entries({ team: 'Overview', 'team-people': 'People', 'team-person': 'People', 'team-usage': 'Usage by person', 'team-shared': 'Shared with the team', 'team-perms': 'Team permissions', 'team-security': 'Sign-in and security', 'team-log': 'Activity log', 'team-billing': 'Billing', 'team-you': 'You and this team' }).forEach(([k, n]) => { SET_KEYS[k] = n; });
     Object.assign(PATHS, { 'team-perms': '/team/permissions', 'team-security': '/team/security', 'team-log': '/team/activity' });
     const boss = () => { const m = window.gfTeam && window.gfTeam.mine && window.gfTeam.mine(); return !!m && !m.stop && m.role === 'owner'; };
-    const planOn = () => !!(window.gfPlan && window.gfPlan.on());
+    const planOn = () => !!(window.gfPlan && window.gfPlan.on()), planSells = () => planOn() && window.gfPlan.sells();
     /** The settings page a page is under: where its arrow leads; '' leads out of Settings. */
-    const under = (k) => (SETS[k] ? SETS[k][2] : k === 'team-person' ? 'team-people' : !boss() ? (k === 'team-you' ? 'general' : 'team-you') : k === 'team-you' ? 'general' : /-(usage|billing)$/.test(k) && planOn() ? 'plan' : 'set-team');
+    const under = (k) => (SETS[k] ? SETS[k][2] : k === 'team-person' ? 'team-people' : !boss() ? (k === 'team-you' ? 'general' : 'team-you') : k === 'team-you' ? 'general' : k === 'team-billing' && planSells() ? 'billing' : /-(usage|billing)$/.test(k) && planOn() ? 'plan' : 'set-team');
     // (The old addresses lead to their pages: /tools, /memory, /connectors, /permission-rules, /notifications, a team's Settings.)
     const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', ...(NO_PROFILE ? { '/settings/profile': 'general' } : {}), '/notifications': 'notifications', '/appearance': 'appearance', '/settings/mate': 'mate-settings', '/team/settings': 'team-security',
       '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins', '/plugins/installed': 'plugins', '/plugins/discover': 'plugins', '/plugins/marketplaces': 'plugins', '/plugins/github': 'plugins' };
     const isSet = (h) => Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
     // (A desktop app from before a page answers nothing at that page's address, not even its chats: there it keeps the chat's own. 2026-12-28.)
-    const NEWER = ['vault', 'storage'], unknown = (h) => { const D = window.gofartherDesktop; return !!D && NEWER.includes(h) && !(Array.isArray(D.addresses) && D.addresses.includes(PATHS[h])); };
-    const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (unknown(h) ? (gl() ? '' : '/') : PATHS[h] || '/' + h);
+    const NEWER = ['vault', 'storage', 'billing'], unknown = (h) => { const D = window.gofartherDesktop; return !!D && NEWER.includes(h) && !(Array.isArray(D.addresses) && D.addresses.includes(PATHS[h])); };
+    const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (h === 'billing' && unknown(h) ? PATHS.plan : unknown(h) ? (gl() ? '' : '/') : PATHS[h] || '/' + h);
+    // (There Billing is at Usage's address with a mark behind it: a page of Settings needs one of its own.)
+    const AT = '?tab=billing', markOf = (h) => (h === 'billing' && unknown(h) ? AT : location.search === AT ? '' : location.search);
     // (`how`: 'up', a page under the one that shows, so its arrow is one step back; 'replace', in the place of the one that shows.)
     const setHash = (h, how) => {
       const base = gl() ? '/gloopy' : '/';
       const want = h ? pathOf(h) : base;
-      if (location.pathname === want) return;
-      try { if (h) history[how === 'replace' ? 'replaceState' : 'pushState'](how === 'up' ? { up: 1 } : null, '', want + location.search); else history[PH() ? 'replaceState' : 'pushState'](null, '', base + location.search); } catch (e) {}
+      if (location.pathname === want && (location.search === AT) === (markOf(h) === AT)) return;
+      try { if (h) history[how === 'replace' ? 'replaceState' : 'pushState'](how === 'up' ? { up: 1 } : null, '', want + markOf(h)); else history[PH() ? 'replaceState' : 'pushState'](null, '', base + location.search); } catch (e) {}
     };
     const host = () => Array.from(document.querySelectorAll('.gf-app')).find((x) => !x.hidden) || document.body;
     // (A PHONE, 2026-12-25, phone-view.js: a page opened from the list closes to it, and is then not in the way back any more.)
@@ -274,11 +276,11 @@
     const SV = (d, n, w) => '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
     const ARROW = SV('<path d="M15 5l-7 7 7 7"/>', 20, 2.2);
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-    /** The list at the left: Team for its admin, Plan and usage once plans are on, General, Help; Sign out at the bottom. */
+    /** The list at the left: Team for its admin, Billing and Usage once plans are on, General, Help; Sign out at the bottom. */
     const listed = (hash) => {
       let on = hash; while (on && under(on) && under(on) !== 'set') on = under(on);
       const I = window.gfAccount ? window.gfAccount.icon : () => '';
-      return [...(boss() ? [['set-team', 'team']] : []), ...(planOn() || hash === 'plan' ? [['plan', 'use']] : []), ['general', 'gear'], ['help', 'help']].map(([k, i]) => '<button type="button" class="cd-set-item' + (k === on ? ' on' : '') + '" data-set="' + k + '"' + (k === on ? ' aria-current="page"' : '') + '>' + I(i, 19) + '<span>' + esc(SET_KEYS[k]) + '</span></button>').join('') +
+      return [...(boss() ? [['set-team', 'team']] : []), ...(planSells() || hash === 'billing' ? [['billing', 'card']] : []), ...(planOn() || hash === 'plan' ? [['plan', 'use']] : []), ['general', 'gear'], ['help', 'help']].map(([k, i]) => '<button type="button" class="cd-set-item' + (k === on ? ' on' : '') + '" data-set="' + k + '"' + (k === on ? ' aria-current="page"' : '') + '>' + I(i, 19) + '<span>' + esc(SET_KEYS[k]) + '</span></button>').join('') +
         (NO_PROFILE ? '' : '<span class="cd-set-gap"></span><button type="button" class="cd-set-item" id="cdSetOut">' + I('out', 19) + '<span>Sign out</span></button>');
     };
     const relist = () => { const c = P.cur; if (!c || !c.set || PH()) return; const l = c.page.querySelector('.cd-set-list'), h = listed(c.hash); if (l && l._h !== h) { l._h = h; l.innerHTML = h; } };
@@ -309,6 +311,7 @@
     P.hash = () => {
       const own = location.pathname.replace(/\/+$/, ''), p = own.replace(/^\/gloopy(?=\/|$)/, '') || '/'; if (own === PATHS['mate-settings']) return 'mate-settings';
       let k = Object.keys(PATHS).find((x) => PATHS[x] === p); const fix = (x) => { try { history.replaceState(history.state, '', PATHS[x] + location.search + location.hash); } catch (e) {} return x; };
+      if (k === 'plan' && location.search === AT) return 'billing';
       if (k === 'set' && !PH()) return fix('general'); // (a computer has the list beside every page)
       if (k && isSet(k) && own !== PATHS[k]) return fix(k); // (settings have one address, also from Mate's)
       if (k) return k;
@@ -20778,7 +20781,7 @@
     const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), vault: () => GL.vault(), storage: () => GL.storage(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), 'mate-settings': () => showGloopySettings(), plans: () => window.gfPlan.show('plans'), connectors: () => showConnectors() } : {
       tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, ...Object.fromEntries(['settings', 'notifications', 'appearance', 'voice'].map((k) => [k, () => showSettings(k)])), ...Object.fromEntries(['profile', 'two-step', 'delete-account'].map((k) => [k, () => showProfile(k)])),
       ...(window.gfAccount ? Object.fromEntries(['set', 'set-team', 'general', 'help'].map((k) => [k, () => window.gfAccount.show(k)])) : {}), report: () => feedbackForm('', null, 'report'), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), memory: showMemory,
-      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), messages: () => { if (window.gfMessages) window.gfMessages.show(); }, plan: () => window.gfPlan.show('plan'),
+      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), messages: () => { if (window.gfMessages) window.gfMessages.show(); }, plan: () => window.gfPlan.show('plan'), billing: () => window.gfPlan.show('billing'),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },
