@@ -169,7 +169,7 @@ test("TP11 a page that refused it is said to be one, so its run can end with cou
   const src = readFileSync(new URL("../container/gloopy-browser.mjs", import.meta.url), "utf8"); assert.ok(src.includes('"The site answered with an error: " + res.status()'), "the browser's own words, which the check reads");
 });
 
-const pw = [process.env.PLAYWRIGHT_DIR, "/opt/node22/lib/node_modules"].filter(Boolean).map((d) => { try { return createRequire(d + "/")("playwright"); } catch { return null; } }).find(Boolean);
+const pw = [process.env.PLAYWRIGHT_DIR, new URL("..", import.meta.url).pathname, "/opt/node22/lib/node_modules"].filter(Boolean).map((d) => { try { return createRequire(d + "/")("playwright"); } catch { return null; } }).find(Boolean);
 if (!pw && process.env.CODER_TESTS_NEED_BROWSER) throw new Error("no browser");
 // (PAUSE_SHOTS: a folder the two pictures go in, for a person to look at.)
 for (const [size, o] of [["a computer", { width: 1280, height: 800 }], ["a phone", { on: false, web: true, width: 390, height: 844, touch: true }]]) test("TP12 " + size + ": the message in the chat, Failed in red under Off, the same line in the task; turned on again, both go", { skip: !pw && "no browser", timeout: 120_000 }, async () => {

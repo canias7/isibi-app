@@ -64,7 +64,7 @@ for (const dark of [false, true]) for (const phone of [false, true]) {
   });
 }
 
-test("MP3 in the Mate's real browser: a plain date goes into a date box, a month box and a time box; an unclear one is said with the form; the row beside \"Cancel order\" is read", { skip: hasBrowser() || need ? false : "no browser here", timeout: 180_000 }, () => withBrowser(async ({ act, ref, hub, open }) => {
+test("MP3 in the Mate's real browser: a plain date goes into a date box, a month box and a time box; an unclear one is said with the form; the row beside \"Cancel order\" is read", { skip: hasBrowser() ? false : "no browser here", timeout: 180_000 }, () => withBrowser(async ({ act, ref, hub, open }) => {
   const vals = async () => (await act({ action: "look" })).text;
   await open("/us"); let r = await act({ action: "type", ref: ref("Day"), text: "03/05/2027" }); assert.doesNotMatch(r.text, /Couldn't/); assert.match(await vals(), /2027-03-05/);
   r = await act({ action: "type", ref: ref("Day"), text: "April 6, 2027" }); assert.match(await vals(), /2027-04-06/);
