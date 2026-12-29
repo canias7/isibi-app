@@ -2439,9 +2439,9 @@ export async function handleCoder(request, env, ctx, deps) {
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}, done = null; try { b = (await request.json()) || {}; } catch { b = {}; }
-      try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }).catch((e) => { if (e && e.done) return e.done; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
+      try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }).catch((e) => { if (e && e.done) return { ...e.done, again: true }; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
       catch (e) { return json({ error: "The sign-in did not finish. Try again.", ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
-      return json({ ok: true, for: done.side, id: done.id, name: done.name });
+      return json({ ok: true, for: done.side, id: done.id, name: done.name, ...(done.again ? { again: true } : {}) }); // (`again`: it was finished before)
     }
     if (cid && !/^c[a-z0-9]{6,20}$/.test(cid)) return json({ error: "no such connector" }, 404);
     // (`/<id>/accounts/<account>`: one of a connector's accounts, 2026-12-27.)

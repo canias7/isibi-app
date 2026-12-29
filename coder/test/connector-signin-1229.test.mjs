@@ -51,10 +51,10 @@ test("SI6 one that failed, or was given up on the app's own page, says so again 
   href = (await go("POST", "/connectors/" + (await list(b, "mates"))[0].id + "?for=mates", {})).data.signIn; w.hook = async (u) => (u.pathname === "/token" ? J({ error: "invalid_grant" }, 400) : null); assert.equal((await go.back(href)).to, "/?connector=failed&for=mates"); w.hook = null; assert.equal((await go.back(href)).to, "/?connector=failed&for=mates"); assert.equal(w.n, 0);
 });
 
-test("SI7 in the phone app: finished twice it says the same twice, and only to the account that began it", async () => {
+test("SI7 in the phone app: finished twice it says it was connected, and only to the account that began it", async () => {
   const { b, w, go } = rig(), href = (await go("POST", "/connectors?for=mates", { name: "Notion", url: "https://notion.test/mcp" }, { "x-gf-app": "1" })).data.signIn, body = { code: "k", state: stateOf(href) };
   const other = browser(b, w, { uid: "22222222-2222-4222-9222-222222222222" });
-  const one = await go("POST", "/connectors/finish", body), two = await go("POST", "/connectors/finish", body); assert.equal(one.status, 200); assert.deepEqual(two.data, one.data); assert.equal(one.data.for, "mates"); assert.equal((await other("POST", "/connectors/finish", body)).status, 400); assert.equal(w.n, 1);
+  const one = await go("POST", "/connectors/finish", body), two = await go("POST", "/connectors/finish", body); assert.equal(one.status, 200); assert.deepEqual(two.data, { ...one.data, again: true }); assert.equal(one.data.for, "mates"); assert.equal((await other("POST", "/connectors/finish", body)).status, 400); assert.equal(w.n, 1);
 });
 
 test("SI8 one account, signed in again as somebody else: nothing changes and it is said, each time the page is loaded; as itself it works again; the page knows whose it is", async () => {
