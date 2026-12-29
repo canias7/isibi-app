@@ -53,6 +53,9 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-cardbrand { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; }
 .gf-cardbrand b { font-size: 16px; }
 .gf-shell { flex: 1; min-height: 0; display: flex; }
+/* THE PAGE ITSELF NEVER SCROLLS while the app is open on a computer (2026-12-29): only what is in it does. Something out of its place in a
+   long chat made the page taller than the window, and scrolling to the end moved the whole app up, over empty grey. */
+html:not(.ph) .gf-main:has(> .gf-shell) { overflow: clip; }
 .gf-sidewrap { display: flex; flex-direction: column; flex: none; width: 276px; box-sizing: border-box; min-height: 0; align-self: stretch; position: relative; background: #f7f7f7; border-right: 1px solid #ececec; }
 .gf-sidetop { flex: none; display: flex; align-items: center; justify-content: space-between; box-sizing: content-box; height: 42px; padding: 16px 16px 0; }
 .gf-rb { flex: none; box-sizing: border-box; width: 42px; height: 42px; padding: 0; border: 1px solid #dedede; border-radius: 50%; display: grid; place-items: center; background: #ffffff; color: #151515; cursor: pointer; }

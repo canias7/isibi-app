@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Mates smaller on a computer, and two looks fixed
+
+Not live yet.
+
+- **Mates' sizes:** on a computer the text is 15 and the round buttons are 32, close to Coder's (they were 16 and 42). The message box, the
+  rows on the left and the name at the top are a little lower too. Phones keep the bigger ones.
+- **"Loading…" in a Mate's chat:** a round ring and the word in the middle, as in Coder. It was a thin squashed line in the corner.
+- **Empty grey under the app:** something hidden in a long chat could make the page taller than the window, so scrolling slid the whole app
+  up. The page itself no longer scrolls on a computer; only the chat does.
+- Tests: `coder/test/mates-size-1229.test.mjs`.
+
 ## 2026-12-29: plans with fake money on the test copy
 
 On test.gofarther.dev only; gofarther.dev stays free with plans off.

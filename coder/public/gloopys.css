@@ -475,3 +475,16 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread.cd-av-on :is(.cd-ai, .cd-user > .cd-bu
 .plus-menu i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--gl-on); }
 .plus-menu button:is(:hover, :focus-visible) i { background: var(--gl-tx); color: var(--gl-hm); }
 @media (prefers-reduced-motion: no-preference) { .plus-menu { animation: plus-in .16s ease-out; } @keyframes plus-in { from { transform: scale(.7); opacity: 0; } } }
+/* MATES AT CODER'S SIZE on a computer (2026-12-29): the text 15, the round buttons 32. A phone, and a touch screen, keep the bigger ones for a finger. */
+@media (hover: hover) {
+  html:not(.ph) #gfGloopyApp.gls.gls :is(.cd-ai, .cd-user > .cd-bubble) { padding: 8px 14px; border-radius: 19px; font-size: 15px; }
+  html:not(.ph) #gfGloopyApp.gls#gfGloopyApp .cd-compose { min-height: 50px; padding: 8px 9px; gap: 8px; border-radius: 26px; }
+  html:not(.ph) #gfGloopyApp.gls#gfGloopyApp .cd-compose textarea { font-size: 15px; }
+  html:not(.ph) #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send, .cd-stop) { width: 32px; height: 32px; }
+  html:not(.ph) #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode) svg { width: 18px; height: 18px; }
+  html:not(.ph) #gfGloopyApp.gls.gls .gls-head .gls-chip { height: 42px; padding: 0 16px 0 10px; font-size: 15px; } html:not(.ph) #gfGloopyApp.gls.gls .gls-chip > .gls-g { width: 24px; }
+  html:not(.ph) #gfGloopyApp.gls.gls .gls-head .gls-pc { width: 32px; height: 32px; margin-top: 5px; } html:not(.ph) #gfGloopyApp.gls.gls .gls-pc svg { width: 19px; height: 19px; }
+  html:not(.ph) .gls-nv button { height: 37px; min-height: 0; font-size: 15px; }
+  html:not(.ph) .gls-bot { min-height: 44px; padding: 4px 12px; border-radius: 20px; } html:not(.ph) .gls-bot > .gls-g { width: 24px; }
+  html:not(.ph) body.gls-side .gf-rb:not(.gls-pc) { width: 32px; height: 32px; }
+}

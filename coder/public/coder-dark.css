@@ -965,7 +965,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-pm .cd-tl-t small.cd-tl-note { color: #9d9d9d }
 #gfApp .cd-filecard-inline { border: 1px solid #3d3d3d; background: #262626 }
 #gfApp .cd-mode-btn.is-default { color: #e4c394 }
-#gfApp .cd-loading-chat { color: #9d9d9d }
+:is(#gfApp, #gfGloopyApp) .cd-loading-chat { color: #9d9d9d }
 #gfApp .cd-picks .cd-pick-ro { color: #979797 }
 #gfApp .cd-changes-loading { color: #9d9d9d }
 #gfApp .cd-st-why { color: #9d9d9d }

@@ -1864,7 +1864,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-mode-btn.is-default{color:#9a5b00}
 /* THE FRONTEND AUDIT'S FIXES (2026-11-24): a chat loading, a repository being opened, the chat's branch and environment
    read only while Coder works, a chat being removed, See changes loading, a step not run. */
-#gfApp .cd-loading-chat { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 40vh; color: #6c6c6c; font-size: 14px; }
+:is(#gfApp, #gfGloopyApp) .cd-loading-chat { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 40vh; color: #6c6c6c; font-size: 14px; }
 #gfApp .cd-picks .cd-pick-ro { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; color: #727272; font-size: 13px; max-width: 220px; }
 #gfApp .cd-picks .cd-pick-ro span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-changes-loading { display: flex; align-items: center; gap: 8px; color: #6c6c6c; font-size: 13px; margin: 10px 2px; }

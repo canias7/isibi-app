@@ -37,7 +37,7 @@ run("1. on the website the tabs are one grey bar with the + outside it, the same
   assert.deepEqual(await box(p, ".gf-rail"), [16, 16, 188, 44]); assert.equal(await css(p, ".gf-rail", "backgroundColor"), "rgb(233, 233, 233)");
   assert.equal(await css(p, ".gf-tab.on", "backgroundColor"), "rgb(255, 255, 255)"); assert.notEqual(await css(p, ".gf-tab.on", "boxShadow"), "none");
   const w = await p.$$eval(".gf-tab", (l) => l.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().width))); assert.ok(w.length === 3 && Math.max(...w) - Math.min(...w) <= 1, w.join());
-  assert.deepEqual(await box(p, "#glsNew"), [217, 17, 42, 42]);
+  assert.deepEqual(await box(p, "#glsNew"), [227, 22, 32, 32]);
   assert.equal(await p.$eval("#gfTabScreen path", (e) => e.getAttribute("d")), "M5 3.5l14.2 7.1-6.1 2-2.3 6.2z"); assert.equal(await p.getAttribute("#gfTabScreen", "aria-disabled"), "true");
   assert.match(await p.getAttribute("#gfTabScreen", "aria-label"), /only in the desktop apps/);
   await p.click('.gf-tab[data-agent="coder"]'); await p.waitForTimeout(300);
@@ -58,7 +58,7 @@ run("2. in the desktop app the bar is the same one, and the picked place is whit
 
 run("3. the + opens a panel under it: grey while open, arrows, Escape gives the focus back, pressed again it closes", async (b) => {
   const x = await open(b), { p } = x; assert.equal(await p.getAttribute("#glsNew", "aria-expanded"), "false", "a closed menu says it is closed, from the start and after"); await p.click("#glsNew");
-  const m = await box(p, ".mg-new"); assert.deepEqual(m.slice(0, 2), [217, 69]); assert.equal(await p.getAttribute("#glsNew", "aria-expanded"), "true"); await p.waitForFunction(() => getComputedStyle(document.querySelector("#glsNew")).backgroundColor === "rgb(236, 236, 236)", null, { timeout: 5000 }); // (it fades to grey)
+  const m = await box(p, ".mg-new"); assert.deepEqual(m.slice(0, 2), [227, 64]); assert.equal(await p.getAttribute("#glsNew", "aria-expanded"), "true"); await p.waitForFunction(() => getComputedStyle(document.querySelector("#glsNew")).backgroundColor === "rgb(236, 236, 236)", null, { timeout: 5000 }); // (it fades to grey)
   assert.deepEqual(await p.$$eval(".mg-new button", (l) => l.map((e) => e.innerText.replace(/\n+/g, " / "))), ["New Mate / Its own name and job", "New group / 2 to 6 Mates in one chat"]);
   assert.equal(await p.evaluate(() => document.activeElement.dataset.new), "mate"); await p.keyboard.press("ArrowDown"); assert.equal(await p.evaluate(() => document.activeElement.dataset.new), "group");
   await p.keyboard.press("Escape"); assert.equal(await p.locator(".mg-new").count(), 0); assert.equal(await p.evaluate(() => document.activeElement.id), "glsNew");
