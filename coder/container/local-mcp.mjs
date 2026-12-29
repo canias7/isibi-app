@@ -24,9 +24,11 @@
 // Their tools are named mcp__<server>__<tool> (a plugin's, mcp__plugin_<plugin>_<server>__<tool>), and each call asks like
 // Coder's other tools, by the chat's mode and its permission rules (coder-agent.mjs, perm "mode").
 import { urlKey } from "./mcp-endpoint.mjs";
-import { readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { parseJson, readObj, writeWhole, inTurn } from "./keep-json.mjs";
+import { createHash } from "node:crypto";
+import { readFileSync, statSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { spawn as nodeSpawn, spawnSync } from "node:child_process";
-import { join, dirname } from "node:path";
+import { join } from "node:path";
 import { connectInline, lostError, RESOURCES_LISTED, RESPONSE_MAX } from "./coder-agentmcp.mjs";
 import { negotiateOn, probeMsFor, taskEndLine } from "./coder-mcp-client.mjs";
 import { errText, secretsOf, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX } from "./coder-mcperr.mjs";
@@ -46,7 +48,7 @@ export const START_MS = 30_000;
 export const TOOL_MS_DEFAULT = 28 * 60 * 60 * 1000;
 export const SERVERS_MAX = 50;
 
-const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 20_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; } };
+const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 20_000_000) return null; const j = parseJson(readFileSync(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; } };
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const strs = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string") : []);
 
@@ -129,17 +131,32 @@ export function projectApprovals(home, folder, { trusted = true } = {}) {
   return out;
 }
 
-/** Coder's own record of the person's choices in /mcp for this project: { approved, rejected, disabled, enabled }. */
+/** A server's settings as its file has them, in one short word: what a yes to a folder's server was said to (`approvedAs`). */
+export const settingsMark = (config) => createHash("sha256").update(JSON.stringify(config || {})).digest("hex").slice(0, 32);
+/** Coder's own record of the person's choices in /mcp for this project: { approved, approvedAs, rejected, disabled, enabled, tools }. */
 export function readChoices(file) {
   const j = (file && readJson(file)) || {};
   // (`tools`: each server's tools as set on the Connectors page, { server: { tool: "allow" | "ask" | "block" } }. 2026-12-09.)
   const tools = [];
   for (const [srv, m] of Object.entries(obj(j.tools))) tools.push([srv, Object.fromEntries(Object.entries(obj(m)).filter(([, v]) => ["allow", "ask", "block"].includes(v)))]);
-  return { approved: strs(j.approved), rejected: strs(j.rejected), disabled: strs(j.disabled), enabled: strs(j.enabled), tools: Object.fromEntries(tools) };
+  return { approved: strs(j.approved), approvedAs: Object.fromEntries(Object.entries(obj(j.approvedAs)).filter(([, v]) => typeof v === "string")), rejected: strs(j.rejected), disabled: strs(j.disabled), enabled: strs(j.enabled), tools: Object.fromEntries(tools) };
 }
 export function writeChoices(file, c) {
-  if (!file) return;
-  try { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); writeFileSync(file, JSON.stringify(c, null, 2), { mode: 0o600 }); } catch { /* this run only */ }
+  if (!file) return true;
+  try { writeWhole(file, JSON.stringify(c, null, 2)); return true; } catch { return false; }
+}
+/**
+ * ONE CHANGE TO THOSE CHOICES (2026-12-29): `fn` changes them as they are in the file at that moment, in turn with this folder's other
+ * chats, so a tool set to Never a second ago is never put back by something older. → false when it could not be saved.
+ */
+export function changeChoices(file, fn) {
+  if (!file) return true;
+  return inTurn(file, () => {
+    if (!readObj(file)) { try { renameSync(file, file + ".damaged"); } catch { /* the write says why */ } }
+    const c = readChoices(file);
+    fn(c);
+    return writeChoices(file, c);
+  });
 }
 
 /**
@@ -198,7 +215,7 @@ export function readServers({ home = "", folder = "", env = {}, plugins = [], ch
     const ex = expandConfig(s.config, env, pv);
     for (const v of ex.missing) warnings.push("Missing environment variable: " + v);
     const t = Number(s.config.timeout);
-    const row = { name: display, key, scope: s.scope, type, config: ex.config, shown: shownOf(s.config), status: "ready", why: "", warnings, timeout: Number.isFinite(t) && t >= 1000 ? t : 0, ...(s.plugin ? { plugin: s.plugin.plugin } : {}) };
+    const row = { name: display, key, scope: s.scope, type, config: ex.config, shown: shownOf(s.config), status: "ready", why: "", warnings, timeout: Number.isFinite(t) && t >= 1000 ? t : 0, ...(s.scope === "project" ? { mark: settingsMark(s.config) } : {}), ...(s.plugin ? { plugin: s.plugin.plugin } : {}) };
     // (The three scopes by name: the first wins; a different endpoint is said, "Same name in more than one scope".)
     if (s.scope !== "plugin") {
       const was = byName.get(s.name);
@@ -213,6 +230,8 @@ export function readServers({ home = "", folder = "", env = {}, plugins = [], ch
     else if (!["stdio", "http", "sse", "ws"].includes(type)) { row.status = "failed"; row.why = "Unknown server type \"" + type + "\""; }
     else if (s.scope === "project" && (appr.disabled.has(s.name) || ch.rejected.includes(s.name))) { row.status = "rejected"; row.why = "Rejected (see disabledMcpjsonServers in settings)"; }
     else if (s.scope === "project" && !(appr.all || appr.enabled.has(s.name) || ch.approved.includes(s.name))) { row.status = "pending"; row.why = appr.heldAll || appr.held.has(s.name) ? "Pending approval (this folder's settings approve it, but they count only once you trust this folder's settings)" : "Pending approval"; }
+    // (A yes is to what was shown: when the folder's file says something else by now, it is asked about again. 2026-12-29.)
+    else if (s.scope === "project" && !appr.all && !appr.enabled.has(s.name) && ch.approvedAs && Object.hasOwn(ch.approvedAs, s.name) && ch.approvedAs[s.name] !== row.mark) { row.status = "pending"; row.why = "Pending approval: its settings changed since you said yes"; }
     else if ((offHere.has(display) || ch.disabled.includes(display)) && !ch.enabled.includes(display)) { row.status = "disabled"; row.why = "Disabled for this project"; }
     // (A plugin's server that points where one above already does is that one: "counts as a duplicate".)
     if (row.status === "ready" || row.status === "pending" || row.status === "disabled") {
@@ -227,10 +246,22 @@ export function readServers({ home = "", folder = "", env = {}, plugins = [], ch
   return out;
 }
 
-/** Ends a stdio server as Claude Code does ("How Claude Code stops a stdio server"). */
+/** The programs `pid` started, and theirs (Mac and Linux), from the system's own list of who started whom. */
+function startedBy(pid, run) {
+  const kids = new Map(), out = [];
+  try {
+    const got = run("ps", ["-axo", "pid=,ppid="], { encoding: "utf8", timeout: 2000 });
+    for (const l of String((got && got.stdout) || "").split("\n")) { const m = /^\s*(\d+)\s+(\d+)/.exec(l); if (m) kids.set(Number(m[2]), [...(kids.get(Number(m[2])) || []), Number(m[1])]); }
+  } catch { /* the program itself alone */ }
+  for (const next = [pid]; next.length;) for (const k of kids.get(next.pop()) || []) if (!out.includes(k)) { out.push(k); next.push(k); }
+  return out;
+}
+/**
+ * Ends a stdio server as Claude Code does ("How Claude Code stops a stdio server"). (With what it started: npx, uvx and a shell run the
+ * server as a program of their own, which stayed behind when only they were told to stop. 2026-12-29.)
+ */
 export function stopStdio(p, { platform = process.platform, run = spawnSync, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const gone = () => p.exitCode !== null || p.signalCode !== null;
-  const sig = (s) => { try { if (p.pid) process.kill(-p.pid, s); } catch { try { p.kill(s); } catch { /* gone */ } } };
   return (async () => {
     if (platform === "win32") {
       try { p.stdin && p.stdin.end(); } catch { /* closed */ }
@@ -238,12 +269,17 @@ export function stopStdio(p, { platform = process.platform, run = spawnSync, wai
       if (!gone() && p.pid) { try { run("taskkill", ["/pid", String(p.pid), "/T", "/F"], { windowsHide: true }); } catch { /* gone */ } }
       return;
     }
+    const theirs = p.pid && !gone() ? startedBy(p.pid, run) : [];
+    const here = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const left = () => !gone() || theirs.some(here);
+    const sig = (s) => { if (!gone()) { try { p.kill(s); } catch { /* gone */ } } for (const pid of theirs) { try { process.kill(pid, s); } catch { /* gone */ } } };
     sig("SIGINT");
     await wait(100);
-    if (gone()) return;
+    if (!left()) return;
+    try { p.stdin && p.stdin.end(); } catch { /* closed */ }
     sig("SIGTERM");
     await wait(400);
-    if (!gone()) sig("SIGKILL");
+    if (left()) sig("SIGKILL");
   })();
 }
 
@@ -377,6 +413,9 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     return spawn(go.file, go.args, { cwd: folder, env: { ...connectorProcessEnv(base, { hide: hideSecretsOn(home), configured: extra || {}, platform }), ...go.env, CLAUDE_PROJECT_DIR: folder }, detached: false, shell: asked, windowsHide: true, ...(go.verbatim ? { windowsVerbatimArguments: true } : {}), stdio: ["pipe", "pipe", "pipe"] });
   };
   const choices = () => readChoices(choicesFile);
+  // (What a folder's server was when the person was last shown it: their yes is to that.)
+  const shownAs = new Map();
+  const noteShown = (list) => { for (const x of list) if (x.scope === "project") shownAs.set(x.name, x.mark); return list; };
   let trust = trusted === true;
   const helperKept = new Map(); // server key -> { at, cmd, headers }
   // (A project's headersHelper runs only once the folder's settings are trusted; the person's own scopes always.)
@@ -670,7 +709,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const pl = typeof plugins === "function" ? plugins() : plugins;
       const ch = choices();
       perms = ch.tools || {};
-      rows = accountOnly ? [] : servers({ home, folder, env, plugins: pl, choices: ch, trusted: trust });
+      rows = accountOnly ? [] : noteShown(servers({ home, folder, env, plugins: pl, choices: ch, trusted: trust }));
+      // (A yes from before `approvedAs` counts for what is there now.)
+      const older = rows.filter((x) => x.scope === "project" && x.status === "ready" && ch.approved.includes(x.name) && !Object.hasOwn(ch.approvedAs, x.name));
+      if (older.length) changeChoices(choicesFile, (c) => { for (const x of older) if (c.approved.includes(x.name) && !Object.hasOwn(c.approvedAs, x.name)) c.approvedAs[x.name] = x.mark; });
       const want = new Set(rows.filter((r) => r.status === "ready").map((r) => r.key));
       for (const k of [...live.keys()]) if (!want.has(k)) await closeKey(k);
       await Promise.all(rows.filter((r) => r.status === "ready").map((r) => connect(r)));
@@ -866,12 +908,16 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       return { text: out + mentionsLeft(mentions.length) };
     },
     async call(name, args, opts) {
+      // (What the person set since the turn began counts at once, from any of this folder's chats, as the Worker's stoppedNow does for
+      // the account's connectors. 2026-12-29.)
+      perms = choices().tools;
       // (A TOOL OF A SERVER STILL CONNECTING, batch 8 TS4, 2026-12-09; the reference app's MCP docs: on resume, a call to a
       // tool whose server is still connecting waits up to 10 seconds for it before "No such tool available".)
       for (let held = false; ; held = true) {
         for (const r of live.values()) {
           const t = r.tools.find((x) => x.name === name);
           if (t && permOf(r, t) === "block") return { text: "error: " + r.row.name + ": " + t.tool + " is set to Never on the Connectors page", isError: true };
+          if (t && opts && opts.free === true && permOf(r, t) === "ask") return { text: "not done: the owner just set this tool to Ask on the Connectors page. Call it again if it is still needed: they are asked first.", isError: true, nowAsk: true };
           if (t && !r.session && r.reconnecting) await r.reconnecting;
           if (t && r.session) return callOn(r, r.tools.find((x) => x.name === name) || t, args, opts);
         }
@@ -933,7 +979,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     /** The folder's .mcp.json servers waiting for approval, read now without starting anything: [{ name, kind, shown }]. */
     pending() {
       const pl = typeof plugins === "function" ? plugins() : plugins;
-      return servers({ home, folder, env, plugins: pl, choices: choices(), trusted: trust }).filter((r) => r.scope === "project" && r.status === "pending").map((r) => ({ name: r.name, kind: r.type === "stdio" ? "computer" : "web", shown: r.shown }));
+      return noteShown(servers({ home, folder, env, plugins: pl, choices: choices(), trusted: trust })).filter((r) => r.scope === "project" && r.status === "pending").map((r) => ({ name: r.name, kind: r.type === "stdio" ? "computer" : "web", shown: r.shown }));
     },
     status() {
       const list = rows.map((r) => {
@@ -965,7 +1011,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     async act(body = {}) {
       const { action, server } = body || {};
       const a = String(action || ""), name = String(server || "");
-      const c = choices();
+      let edit = null; // (what it changes in the person's choices, made at the end on the file as it is then: changeChoices)
+      const NOT_KEPT = { ok: false, why: "Your choice could not be saved on this computer: ~/.coder can't be written." };
       // ADD (the Connectors page's form, /mcp's Add and `/mcp add …`, 2026-12-09): the scope's file written, then read again.
       // A server the person adds to the shared .mcp.json themselves is approved for them here.
       if (a === "add") {
@@ -985,7 +1032,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const w = addServer({ home, folder, scope, name: n, config: ck.config });
         if (!w.ok) return w;
         if (ck.config.oauth && ck.config.oauth.clientId) { try { auths.setSecret(endpointOf(expandConfig(ck.config, env).config), secret); } catch (e) { return { ok: false, why: "It was saved, but its client secret could not be: " + String((e && e.message) || e) }; } }
-        if (scope === "project") { c.rejected = c.rejected.filter((y) => y !== n); if (!c.approved.includes(n)) c.approved.push(n); writeChoices(choicesFile, c); }
+        if (scope === "project") changeChoices(choicesFile, (c) => { c.rejected = c.rejected.filter((y) => y !== n); if (!c.approved.includes(n)) c.approved.push(n); c.approvedAs[n] = settingsMark(ck.config); });
         let timer = null;
         const synced = this.sync().catch(() => null);
         const done = await Promise.race([synced.then(() => true), new Promise((ok) => { timer = setTimeout(() => ok(false), addWaitMs); })]).finally(() => clearTimeout(timer));
@@ -994,8 +1041,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       // RESET CHOICES (`claude mcp reset-project-choices`, 2026-12-09): this project's approvals and rejections of the
       // folder's shared (.mcp.json) servers are forgotten, so each waits for approval again.
       if (a === "reset-project-choices") {
-        c.approved = []; c.rejected = [];
-        writeChoices(choicesFile, c);
+        if (!changeChoices(choicesFile, (c) => { c.approved = []; c.approvedAs = {}; c.rejected = []; })) return NOT_KEPT;
         await this.sync();
         return { ok: true };
       }
@@ -1003,16 +1049,20 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       if (!named.length) return { ok: false, why: "No MCP server named " + name };
       const drop = (list, x) => list.filter((y) => y !== x);
       if (a === "approve" || a === "reject") {
-        for (const r of named) {
-          if (r.scope !== "project") continue;
-          c.approved = drop(c.approved, r.name); c.rejected = drop(c.rejected, r.name);
-          (a === "approve" ? c.approved : c.rejected).push(r.name);
-        }
+        const marks = new Map(named.map((r) => [r.name, shownAs.get(r.name) || r.mark]));
+        edit = (c) => {
+          for (const r of named) {
+            if (r.scope !== "project") continue;
+            c.approved = drop(c.approved, r.name); c.rejected = drop(c.rejected, r.name); delete c.approvedAs[r.name];
+            (a === "approve" ? c.approved : c.rejected).push(r.name);
+            if (a === "approve") c.approvedAs[r.name] = marks.get(r.name);
+          }
+        };
       } else if (a === "enable" || a === "disable") {
-        for (const r of named) {
+        edit = (c) => { for (const r of named) {
           c.disabled = drop(c.disabled, r.name); c.enabled = drop(c.enabled, r.name);
           (a === "disable" ? c.disabled : c.enabled).push(r.name);
-        }
+        } };
       } else if (a === "reconnect") {
         for (const r of named) { setFail(r.key, 0); await closeKey(r.key); }
       } else if (a === "remove") {
@@ -1021,8 +1071,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (name === "all" || !["local", "project", "user"].includes(r.scope)) return { ok: false, why: "Only connectors saved on this computer can be removed here." };
         const w = removeServer({ home, folder, scope: r.scope, name: r.name });
         if (!w.ok) return w;
-        for (const k of ["approved", "rejected", "disabled", "enabled"]) c[k] = drop(c[k], r.name);
-        delete c.tools[r.name];
+        edit = (c) => { for (const k of ["approved", "rejected", "disabled", "enabled"]) c[k] = drop(c[k], r.name); delete c.approvedAs[r.name]; delete c.tools[r.name]; };
         await revokeAndClear(endpointOf(r.config), auths, fetchFn).catch(() => auths.clear(endpointOf(r.config)));
         try { auths.clearSecret(endpointOf(r.config)); } catch { /* the file is gone */ }
         await closeKey(r.key);
@@ -1032,10 +1081,12 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (name === "all" || !["allow", "ask", "block"].includes(perm) || !tool) return { ok: false, why: "Pick Ask, Always allow or Never." };
         const l = live.get(r.key);
         // (Kept as own entries, whatever the server's or the tool's name, "__proto__" too. 2026-12-22, CN15.)
-        const own = Object.hasOwn(c.tools, r.name) ? Object.entries(c.tools[r.name]) : [];
-        const set = new Map(own);
-        for (const t of tool === "*" ? (l ? l.tools.map((x) => x.tool) : []) : [tool]) set.set(t, perm);
+        const which = tool === "*" ? (l ? l.tools.map((x) => x.tool) : []) : [tool];
+        edit = (c) => {
+        const set = new Map(Object.hasOwn(c.tools, r.name) ? Object.entries(c.tools[r.name]) : []);
+        for (const t of which) set.set(t, perm);
         c.tools = Object.fromEntries([...Object.entries(c.tools), [r.name, Object.fromEntries(set)]]);
+        };
       } else if (a === "signin") {
         // (Sign in: the server's sign-in page, for the page to open in the browser; the answer comes back to this computer.)
         const r = named[0];
@@ -1063,9 +1114,9 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         // (Clear sign-in.)
         for (const r of named) { await revokeAndClear(endpointOf(r.config), auths, fetchFn).catch(() => auths.clear(endpointOf(r.config))); await closeKey(r.key); }
       } else return { ok: false, why: "Unknown action " + a };
-      writeChoices(choicesFile, c);
+      const kept = !edit || changeChoices(choicesFile, edit);
       await this.sync();
-      return { ok: true };
+      return kept ? { ok: true } : NOT_KEPT;
     },
     /**
      * AN MCP_TOOL HOOK'S CALL (Claude Code's hooks docs: "server" is the configured server's name, a plugin's as
@@ -1078,6 +1129,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (!r.session) return { ok: false, body: "", error: "MCP server '" + want + "' is not connected" };
         const t = r.tools.find((x) => x.tool === tool);
         if (!t) return { ok: false, body: "", error: "Tool '" + tool + "' not found on MCP server '" + want + "'" };
+        perms = choices().tools;
+        if (permOf(r, t) === "block") return { ok: false, body: "", error: r.row.name + ": " + t.tool + " is set to Never on the Connectors page" };
         const out = await callOn(r, t, args || {});
         return out && out.isError ? { ok: false, body: "", error: String(out.text || "").replace(/^error: /, "") } : { ok: true, body: String((out && out.text) || "") };
       }

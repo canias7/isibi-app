@@ -8356,7 +8356,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const mcpCall = (c, signal = null) => {
       const q = asksOf(c), t = toolOfCall(mcpByName.get(c.name), c.args);
       // (An account's connector: which one is meant, and whether it runs without asking, so what the person changed since the job began counts at once: coder-mcp.mjs stoppedNow.)
-      const o = { ...(q ? { ask: q } : {}), ...(signal ? { signal } : {}), ...(t && t.server ? { server: t.server, ...(t.perm === "allow" && !t.always ? { free: true } : {}) } : {}) };
+      const o = { ...(q ? { ask: q } : {}), ...(signal ? { signal } : {}), ...(t && t.server ? { server: t.server, ...((t.perm === "allow" || (t.perm === "mode" && !c.asked)) && !t.always ? { free: true } : {}) } : {}) };
       if (taskOk) { const s = taskSig(c.id); o.onTask = (info) => { s.info = info; s.res(info); }; }
       return Object.keys(o).length ? deps.mcp(c.name, c.args || {}, o) : deps.mcp(c.name, c.args || {});
     };
@@ -13296,7 +13296,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (a.choice === "clean" && secretHere.length) { const less = structuredClone(c.args); let bad = ""; for (const f of secretHere) if (!(await f.put(less, f.clean))) bad = f.name; if (bad) { reply("error: a copy of " + bad + " without its secret parts could not be made, so nothing was sent. Tell the owner."); continue; } c.args = less; }
           // (A PermissionRequest hook's allow with a changed input: the call goes with it.)
           if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
+          c.asked = true;
         }
+        if (askedByRule) c.asked = true;
         // A FILE FROM THIS COMPUTER, THE FIRST TO THIS CONNECTOR (connFilesToAsk): "Send `<file>` to <connector>?", Send or
         // Don't send, in every mode (not answered by Bypass, nor by a hook's allow). Where no one can answer (a scheduled run,
         // a machine with no card, dontAsk) it is refused, as Claude Code's dontAsk fails it. Send: remembered on this computer.

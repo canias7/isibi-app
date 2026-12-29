@@ -677,7 +677,8 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
         const lines = block.split(/\r?\n/);
         const ev = (lines.find((l) => l.startsWith("event:")) || "event: message").slice(6).trim();
         const data = lines.filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
-        if (ev === "endpoint") { try { post = new URL(data, url).href; gotEndpoint.ok(post); } catch { fail("a bad endpoint"); } return false; }
+        // (Messages go to the server itself, with its sign-in and headers: an address on another site ends it, as the Worker's sseSession. 2026-12-29.)
+        if (ev === "endpoint") { try { const to = new URL(data, url); if (to.origin !== new URL(url).origin) fail("the server sent messages elsewhere"); else { post = to.href; gotEndpoint.ok(post); } } catch { fail("a bad endpoint"); } return false; }
         let m; try { m = JSON.parse(data); } catch { return false; }
         if (m && m.method && m.id === undefined) { if (hub.fn) hub.fn(m); return false; }
         // (A request of the server's, answered with a POST to its endpoint. 2026-12-15.)
