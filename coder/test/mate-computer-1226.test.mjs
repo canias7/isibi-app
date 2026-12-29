@@ -64,6 +64,12 @@ test("MC1 on a computer the laptop says whether this Mate uses its computer; it 
   w.c.status = "idle"; await w.until(async () => !(await w.pc()).on, "off once its turn is over"); await w.end();
 });
 
+test("MC1b taking over or opening the computer closes the small page window that lay over it", { skip }, async () => {
+  const { p, ev, end } = await open({ work: true }), page = async (id, l) => { ev({ type: "page", id, artifact: true, version: 1, title: "Snack list", pageLink: "https://gofarther.test/page/" + l.repeat(22) }); await p.waitForSelector("#cdPageWin"); };
+  await page("pabcdefghij", "a"); await p.click("#cdPc"); await p.waitForSelector("#cdScr img"); assert.equal(await p.locator("#cdPageWin").count(), 0, "opened");
+  await page("pabcdefghik", "b"); assert.equal(await p.locator("#cdScr").count(), 1); await p.evaluate(() => document.querySelector("#cdWebTake").click()); await p.waitForSelector("#cdWebGive"); assert.equal(await p.locator("#cdPageWin").count(), 0, "taken over");
+  await p.click("#cdWebGive"); await p.waitForSelector("#cdWebTake"); await end();
+});
 test("MC2 on a phone: the pill while it works, a look every few seconds; the window under the bar; _ hides it and the Mate goes on; ✕ stops this Mate and the pill stays away; its next job shows it again", { skip }, async () => {
   const { p, g, c, work, pc, until, box, end } = await open({ phone: true, work: true });
   await p.waitForSelector("#cdMini"); assert.match(await p.innerText("#cdMini"), /Inbox’s computer\s+Live/); assert.equal((await pc()).on, true); assert.equal(await p.locator("#cdPhMore").count(), 0);

@@ -8046,6 +8046,7 @@
   function webOpen(take, card, mini) {
     if (S.glOff) return GL.offSay();
     if (!S.project) return;
+    if (!mini) pageWinClose(); // (The small page window lay over the browser just taken over; live test 2026-12-29.)
     S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take, mini: !!mini, of: S.project.id, rest: !!PHU() && S.screenOK && !take && !card && !mini && !scrUsed() };
     GW.pos = null; GW.big = bwPhone();
     draw();
@@ -8200,6 +8201,7 @@
   // again with the answer.
   function webQuiet(on) { S.webQuiet = on; if (on && S.webAbort) S.webAbort.abort(); }
   async function webTake() {
+    pageWinClose();
     const w = S.web;
     if (!w) return;
     w.msg = ''; w.touched = Date.now(); w.paused = w.mini = w.rest = false; w.full = !!PHU() && scrOn(); // (on a phone, on the whole screen)
