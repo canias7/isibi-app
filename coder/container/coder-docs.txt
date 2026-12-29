@@ -363,7 +363,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### What each tool may do
 
-- A connector's page lists its tools, each set to Allow, Ask or Never. Tools that only read start on Allow, the rest on Ask. A group’s menu sets all of its tools at once.
+- A connector's page lists its tools, each set to Allow, Ask or Never. Tools that only read start on Allow, the rest on Ask. One on Ask stays there until you change it, also when the app later says it only reads. A group’s menu sets all of its tools at once.
 
 - Ask shows a card in the chat first. In a cloud chat with nobody there, the card waits: nothing is done, and Coder goes on when you answer, even hours later.
 

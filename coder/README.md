@@ -3735,6 +3735,9 @@ the machine's calls go by whose chat the pass is for. A connector of the other s
   disconnects, and is then cancelled at its service as well, behind the answer (`src/connector-signout.mjs`; RFC 7009, where the service's
   settings give an address for it). `connectors/<uid>/mates.json` has what was connected in Mates, `connectors/<uid>/mates-settings.json` their Turn off all.
   Nothing is moved: the old shape is read as it is, and the new one written when the person changes something.
+- `asks` in a record: Coder's tools nobody chose for that go on asking though their server marks them as only reading now (`keepAsking` in
+  `src/coder-mcp.mjs`, since 2026-12-29). Kept when a new tool list is saved, from the one there was; it ends with the person's choice or with the
+  connector. The Mates are never given it. Tools of connectors on the computer ask by the chat's mode, never by that mark.
 - GitHub and what a plugin of Coder's adds are Coder's only.
 - A sign-in begun in Mates comes back to theirs: `/?connector=…&for=mates` (`mate-connectors.js` reads it), and in the apps
   `gofarther://back?connector=…&for=mates`. The desktop app, from the version whose preload has `connectorBack`, sends `x-gf-app: desktop`

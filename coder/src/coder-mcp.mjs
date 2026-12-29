@@ -145,6 +145,7 @@ const accountsFor = (c, side) => [...((c.gone || []).includes(side) ? [] : [{ id
 /** A record as `side` has it (settings of `as`), with its own accounts only: nothing of the other side's sign-ins. */
 function partOf(c, as, side) {
   const x = seenBy(c, as);
+  if (x && side === "mates") delete x.asks; // (Coder's alone: keepAsking)
   if (!x || (!x.accounts && !x.gone)) return x;
   const gone = (c.gone || []).includes(side), own = (c.accounts || []).filter((a) => a.side === side);
   return { ...bare(x), ...(gone ? { gone: [side] } : signOf(c)), ...(own.length ? { accounts: own } : {}) };
@@ -238,9 +239,28 @@ const putFound = (to, from, more = []) => { const at = accountIn(to, from.aid); 
 
 /** What changed in its tools since each side last looked, noted on the record as it is now: Coder's note, and the Mates' own once their settings are. */
 function noteChanges(c, tools) {
+  keepAsking(c, tools);
   if (!Array.isArray(c.tools) || !c.tools.length || !Array.isArray(tools)) return;
   for (const s of [c, c.mates]) if (s && typeof s === "object") { const d = toolChanges(c.tools, tools, s.changes); if (d.added.length || d.removed.length || d.changed.length) s.changes = d; else delete s.changes; }
 }
+/**
+ * A TOOL THAT ASKS GOES ON ASKING UNTIL THE PERSON CHANGES IT (2026-12-29; Coder's, the Mates' have a rule of their own). Without a choice of
+ * theirs a tool goes by its server's mark, so one now marked as only reading went from Ask to Allow by itself. `asks`: the names of those, kept when a
+ * new list is saved, from the list there was: the ones on Ask that are marked so now, or are gone and may come back. One for all the connector's
+ * accounts, as its tools and permissions are. It ends with a choice (setPerms) or with the connector. The other way needs nothing: a tool no longer
+ * marked as only reading is on Ask at once.
+ */
+export const ASKS_MAX = 2000;
+const chosen = (c, t) => PERMS.includes(c && c.perms && c.perms[t.name]);
+function keepAsking(c, tools) {
+  const now = new Map((Array.isArray(tools) ? tools : []).map((t) => [t.name, t])), had = (Array.isArray(c.tools) ? c.tools : []).filter((t) => !chosen(c, t) && (permOf(c, t) === "ask" || asksAlways(c, t)));
+  const l = [...new Set([...(c.asks || []), ...had.filter((t) => { const n = now.get(t.name); return !n || (n.readOnly && !n.always); }).map((t) => t.name)])];
+  // (The most there can be: the oldest that are gone are let go first.)
+  let over = l.length - ASKS_MAX; const keep = over > 0 ? l.filter((n) => now.has(n) || over-- <= 0) : l;
+  if (keep.length) c.asks = keep;
+}
+/** Whether a tool nobody chose for is one that goes on asking, though its server marks it as only reading. */
+export const keepsAsking = (c, t) => !chosen(c, t) && Array.isArray(c && c.asks) && c.asks.includes(t.name);
 /** Whether two readings of a connector hold one sign-in. */
 const sameBox = (a, b) => (a && a.box && a.box.ct) === (b && b.box && b.box.ct) && typeof (a && a.box) === typeof (b && b.box);
 /** One connector's record as it is now, whichever side has it (its sign-in is one for both), or null. */
@@ -249,7 +269,7 @@ const recordNow = async (bucket, uid, id) => (await rawList(bucket, listKey(uid)
 // ── TOOL PERMISSIONS, LIKE CLAUDE'S (owner, 2026-11-11, a screenshot of Claude's connector page: "Like this look"): each tool
 // is Allow, Needs approval or Block; read-only tools start on Allow, the others on Needs approval. Block: never offered.
 export const PERMS = ["allow", "ask", "block"];
-export const permOf = (c, t) => { const p = c && c.perms && c.perms[t.name]; return PERMS.includes(p) ? p : t.readOnly ? "allow" : "ask"; };
+export const permOf = (c, t) => { const p = c && c.perms && c.perms[t.name]; return PERMS.includes(p) ? p : t.readOnly && !keepsAsking(c, t) ? "allow" : "ask"; };
 
 /** A tool its maker marked always-ask, or one of a connector that moves real money and isn't read-only: asks every time. */
 export const asksAlways = (c, t) => !!t.always || (!t.readOnly && CATALOG.some((k) => k.askWrites && sameServer(k.url, c.url)));
@@ -291,6 +311,7 @@ export async function setPerms(bucket, uid, id, { tool = "", tools = [], group =
   if (tool && perm === "allow" && (c.tools || []).some((t) => t.name === tool && t.always)) return false;
   for (const t of c.tools || []) if (t.name === tool || tools.includes(t.name) || group === "all" || (group === "read" && t.readOnly) || (group === "write" && !t.readOnly)) { if (perm === "allow" && t.always) continue; perms[t.name] = perm; }
   mine.perms = perms;
+  if (side !== "mates" && c.asks) { c.asks = c.asks.filter((n) => !Object.hasOwn(perms, n)); if (!c.asks.length) delete c.asks; }
   });
 }
 
@@ -1739,7 +1760,8 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   // (Saved onto the list as it is then: a new one added, one checked again given what was found, unless it was removed meanwhile.)
   let kept = !!id;
   const save = async () => {
-    if (kept && (await changeConnector(bucket, uid, c.id, (mine) => putFound(mine, c, ["scopes", "ownClient", ...(k ? ["auth", "box"] : [])])))) return;
+    const put0 = kept && (await changeConnector(bucket, uid, c.id, (mine) => putFound(mine, c, ["scopes", "ownClient", ...(k ? ["auth", "box"] : [])])));
+    if (put0) { if (side !== "mates" && put0.asks) c.asks = put0.asks; return; } // (the answer says what is kept)
     if (kept) return;
     // (A new one is this side's alone. The ones the Mates share with Coder are on Coder's list, so they are counted with theirs here.)
     const beside = side === "mates" ? (await rawList(bucket, listKey(uid))).filter((x) => x.mates !== false) : [];
