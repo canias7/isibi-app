@@ -49,6 +49,9 @@ export function healthOf({ config, status, checks = [], freeGb = null, windowsGb
   if (freeGb !== null) lines.push("Disk: " + Math.round(freeGb) + " GB free" + (windowsGb !== null ? "; Windows' own disk: " + Math.round(windowsGb) + " GB" : "") + ".");
   if (on) lines.push("Copies on another disk: " + (!copies.dir ? "none are made (README.md, \"Backups on another disk\")" : copies.hour < 0 ? "only when you ask" : copies.at ? "last made " + span(now - copies.at) + " ago, " + many(copies.made || 0, "computer") + (copies.left && copies.left.length ? "; " + copies.left.length + " busy, tried again" : "") : "the first comes tonight") + ".");
   if (on && p.most && !checks.some((c) => c.name === "GLOOPY_BACKUP_KEY" && c.ok && /is set$/.test(c.say))) notes.push("Without GLOOPY_BACKUP_KEY no computer can be put away, so once " + p.most + " are made the next person waits.");
+  // (Said each time, 2026-12-29: whoever runs this machine should know what one broken disk would take.)
+  if (on && !copies.dir) notes.push("No copies are made on another disk. If this machine's disk breaks, what is only in the computers is gone: Coder's work that was not pushed to GitHub, Mate's files over 25 MB, installed programs (README.md, \"Backups on another disk\").");
+  else if (copies.dir && copies.same) notes.push("The copies are on the same disk as the computers, so a broken disk takes both. Put them on another one (backupDir in host.json).");
   if (status.goneCopies) notes.push("Copies of deleted accounts are still on a disk that is not connected (" + status.goneCopies.join(", ") + "). They are deleted by themselves once it is.");
   const newer = list.filter((c) => c.newerImage).length;
   if (newer) notes.push(many(newer, "computer takes", "computers take") + " the newest system at the next start.");

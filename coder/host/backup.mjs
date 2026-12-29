@@ -5,7 +5,7 @@
 // it is the last][the piece, AES-256-GCM][16 bytes: its tag]. Each piece's number and last-mark are part of what is checked, so
 // one that was changed, moved, or cut short is refused as a whole, before anything is put in place.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, statfsSync, realpathSync, openSync, fsyncSync, closeSync } from "node:fs";
+import { accessSync, constants, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, statfsSync, realpathSync, openSync, fsyncSync, closeSync } from "node:fs";
 import { copyFile } from "node:fs/promises";
 import { Transform, PassThrough, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -52,12 +52,18 @@ export function opener(pass) {
   });
 }
 
-/** A folder outside the computers' own: refused inside it; `sameDisk` when it is on the same disk (no help if that one dies). */
-export function checkPlace(dir, dataDir) {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+/** What to type when this program's service may not write in a folder (systemd lets it into its own ones only); any other error as it is. */
+export const notWritable = (dir, e) => (["EROFS", "EACCES", "EPERM"].includes(e.code) ? new Error("the host's program may not write in " + dir + ". Type: sudo systemctl edit gloopy-host   and add the two lines [Service] and ReadWritePaths=-" + dir + "   then: sudo systemctl restart gloopy-host. (On a Linux disk the folder must be its own too: sudo chown gloopy " + dir + ")") : e);
+/**
+ * A folder outside the computers' own: refused inside it; `sameDisk` when it is on the same disk (no help if that one dies). On WSL this Linux's whole
+ * disk is a file on `windowsDisk`, which looks like another one from here and is not (2026-12-29).
+ */
+export function checkPlace(dir, dataDir, windowsDisk = "") {
+  try { mkdirSync(dir, { recursive: true, mode: 0o700 }); accessSync(dir, constants.W_OK); }
+  catch (e) { throw notWritable(dir, e); }
   const real = realpathSync(dir), data = realpathSync(dataDir);
   if (real === data || real.startsWith(data + sep) || data.startsWith(real + sep)) throw new Error("the copies must go outside " + dataDir + ", on another disk");
-  return { dir: real, sameDisk: statSync(real).dev === statSync(data).dev };
+  return { dir: real, sameDisk: statSync(real).dev === statSync(data).dev || (!!windowsDisk && (real === windowsDisk || real.startsWith(windowsDisk + sep))) };
 }
 const mine = (name) => new RegExp("^" + name + "-\\d{8}T\\d{6}Z\\.glbak$");
 
@@ -90,10 +96,10 @@ export async function opensWith(file, pass) {
   try { return await new Promise((ok) => { say.once("data", () => ok(true)); say.once("error", () => ok(false)); from.once("error", () => ok(false)); from.pipe(say); }); } finally { from.destroy(); say.destroy(); }
 }
 
-export async function backupAll({ pool, driver, dir, dataDir, pass, keep = 7, only = null, leaveGb = 0, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; }, now = () => new Date(), log = () => {} }) {
+export async function backupAll({ pool, driver, dir, dataDir, pass, keep = 7, only = null, leaveGb = 0, windowsDisk = "", freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; }, now = () => new Date(), log = () => {} }) {
   keyOf(pass, Buffer.alloc(16));
   if (pool.disks) pool.disks.mustBeHere(dir);
-  const place = checkPlace(dir, dataDir), out = [];
+  const place = checkPlace(dir, dataDir, windowsDisk), out = [];
   if (pool.disks) pool.disks.remember(place.dir, !place.sameDisk);
   for (const f of readdirSync(place.dir)) if ((copyOf(f) || {}).part) rmSync(join(place.dir, f), { force: true }); // (one a power cut left half way)
   /** On the computers' own disk: a copy that doesn't fit would fill it, and a full one damages every computer's files. */
@@ -124,15 +130,17 @@ export async function backupAll({ pool, driver, dir, dataDir, pass, keep = 7, on
 /** A copy put back in its account's computer. Read and checked whole first; nothing is changed by one that is damaged. */
 export async function restore({ pool, driver, file, pass }) {
   if (typeof file !== "string" || !file) throw new Error("say which copy: gloopy-host restore <file>");
+  try { accessSync(file, constants.R_OK); } catch (e) { throw new Error(e.code === "EACCES" ? "the host's program may not read " + file + ". Put it outside /home, then: sudo chown gloopy " + file : "there is no file " + file + " (one in /home is not seen from here: put it somewhere else)"); }
   let head = "", said = false;
   await readCopy(file, pass, new Writable({ write(d, _, cb) { if (!said) { head += d.subarray(0, 4096).toString("latin1"); said = head.includes("\n") || head.length > 4096; } cb(); } }));
   let h = null; try { h = JSON.parse(head.slice(0, head.indexOf("\n"))); } catch { h = null; }
   if (!h || h.v !== 1 || typeof h.id !== "string") throw new Error("this is not a copy made by this program");
   if (h.driver !== driver.name) throw new Error("this copy is of a " + h.driver + " computer and this host makes " + driver.name + " ones");
-  return pool.putBack(h.id, async (rec) => { await copyBack({ driver, rec, file, pass });
+  const r = await pool.putBack(h.id, async (rec) => { await copyBack({ driver, rec, file, pass });
     // (A reset from before is not this copy's: at its next start its first program would clear the files just put back.)
     if (rec.renewKeep) rec.renewKeep = "all"; delete rec.renewLater;
     return { name: rec.name }; });
+  return r.why === "accounts" ? { ...r, say: "every place is taken: make maxComputers bigger in host.json, then sudo gloopy-host install and sudo systemctl restart gloopy-host. Nothing was changed" } : r;
 }
 /** A copy's files into this computer (its place is made already). */
 export async function copyBack({ driver, rec, file, pass }) {
