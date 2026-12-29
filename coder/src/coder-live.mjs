@@ -19,6 +19,8 @@
 
 import { alertTurn } from "./alert-tell.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
+import { jobToolsKey } from "./coder-mcp.mjs";
+import { elicitKey } from "./coder-elicit.mjs";
 import { chatShut } from "./team-place.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { pushesFor, notifyOwner, keepNews, closeNews } from "./coder-push.mjs";
@@ -227,6 +229,9 @@ async function keysUnder(bucket, prefix) {
   } while (cursor);
   return keys;
 }
+
+/** A deleted chat's connector records: which tools its last job had, and an answer to a connector's question that no call took. */
+export async function dropJobTools(bucket, uid, id) { for (const k of [jobToolsKey(uid, id), ...(await keysUnder(bucket, elicitKey(uid, id, "").replace(/\.json$/, "")))]) await bucket.delete(k); }
 
 /**
  * What a job saved as it went: its steps, in order up to the first gap, and its latest conversation (null when none came):

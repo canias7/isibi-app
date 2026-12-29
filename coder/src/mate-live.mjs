@@ -5,7 +5,7 @@
 // it. That window asks the owner Run or Cancel, with the button's real work as kept here, then calls POST …/pages with the owner's own
 // sign-in. Anyone else sees the saved values, and no buttons.
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
-import { readConnectors, connectorsNow, callTool, permOf, unsetPerm } from "./coder-mcp.mjs";
+import { readConnectors, connectorsNow, callTool, mateMode, asksAlways } from "./coder-mcp.mjs";
 import { cleanLive, valueOf } from "../container/mate-live.mjs";
 import { matePages } from "./mate-pages.mjs";
 
@@ -46,8 +46,10 @@ export async function liveFor(bucket, uid, id, schedules) {
 async function ask(env, bucket, uid, x, { value, fetchFn, now, call = callTool }) {
   const l = await connectorsNow(bucket, uid, "mates"), c = l.find((y) => y.id === x.plugin && !y.disabled), t = c && (c.tools || []).find((y) => y.name === x.tool);
   if (!t) return { error: l.some((y) => y.id === x.plugin && y.disabled) ? "Its app is turned off in Plugins." : "Its app isn’t connected any more." };
-  const mode = unsetPerm(c, t) ? "allow" : permOf(c, t);
-  if (mode === "block" || (value && mode !== "allow")) return { error: c.name + ": " + (t.title || t.name) + " is set to " + (mode === "block" ? "Never" : "Ask") + " in Permissions." };
+  // (A button on Ask is its own question: it runs only after the owner pressed Run beside what it does.)
+  const mode = mateMode(c, t), what = c.name + ": " + (t.title || t.name);
+  if (mode === "block") return { error: what + " is set to Never in Permissions." };
+  if (value && mode !== "allow") return { error: what + " is set to Ask in Permissions, and a number refreshes with nobody there to ask." + (asksAlways(c, t) ? "" : " Set it to Always allow there to keep it fresh.") };
   if (value && !t.readOnly) return { error: "It can change things, so it is not read by itself." };
   try { const r = await call(env, bucket, uid, c.id, t.name, x.input, { fetchFn, now, side: "mates", account: x.account || "", one: c.id }); return r && r.isError ? { error: c.name + " did not answer: " + String(r.text || "").replace(/^error:\s*/i, "").replace(/\s+/g, " ").slice(0, 160) } : { text: String((r && r.text) || "") }; } catch { return { error: c.name + " could not be reached." }; }
 }

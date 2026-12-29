@@ -248,14 +248,15 @@ const sameBox = (a, b) => (a && a.box && a.box.ct) === (b && b.box && b.box.ct) 
 const recordNow = async (bucket, uid, id) => (await rawList(bucket, listKey(uid))).find((x) => x.id === id) || (await rawList(bucket, matesKey(uid))).find((x) => x.id === id) || null;
 
 // ── TOOL PERMISSIONS, LIKE CLAUDE'S (owner, 2026-11-11, a screenshot of Claude's connector page: "Like this look"): each tool
-// is Allow, Needs approval or Block; read-only tools start on Allow, the others on Needs approval. Block: never offered.
+// is Allow, Needs approval or Block. Block: never offered. Until the person chooses: for Coder, read-only tools are on Allow, the others on Needs
+// approval; for the Mates every tool is on Needs approval, one the service adds later too (2026-12-29).
 export const PERMS = ["allow", "ask", "block"];
-export const permOf = (c, t) => { const p = c && c.perms && c.perms[t.name]; return PERMS.includes(p) ? p : t.readOnly ? "allow" : "ask"; };
+export const permOf = (c, t, side = "coder") => { const p = c && c.perms && c.perms[t.name]; return PERMS.includes(p) ? p : side !== "mates" && t.readOnly ? "allow" : "ask"; };
 
 /** A tool its maker marked always-ask, or one of a connector that moves real money and isn't read-only: asks every time. */
 export const asksAlways = (c, t) => !!t.always || (!t.readOnly && CATALOG.some((k) => k.askWrites && k.url === c.url));
-/** Whether the owner never chose for this tool (for Mate it is then on Always allow: gloopy-permissions.mjs). */
-export const unsetPerm = (c, t) => !PERMS.includes(c && c.perms && c.perms[t.name]);
+/** A tool of the Mates' as it is used and shown: one that asks every time is on Ask, whatever was chosen, unless on Never. */
+export const mateMode = (c, t) => { const p = permOf(c, t, "mates"); return p !== "block" && asksAlways(c, t) ? "ask" : p; };
 
 /**
  * WHETHER A TOOL MAY STILL BE CALLED NOW (2026-12-26): a job's tools are given at its start, so what the person changed since is looked
@@ -265,7 +266,7 @@ export const unsetPerm = (c, t) => !PERMS.includes(c && c.perms && c.perms[t.nam
  */
 export async function stoppedNow(bucket, uid, meta, which, { free = false } = {}) {
   const side = sideOfChat(meta), [settings, all] = await Promise.all([readConnectorSettings(bucket, uid, side), readConnectors(bucket, uid, side)]);
-  const c = all.find((x) => x.id === which.id), mate = side === "mates", word = mate ? "plugin" : "connector";
+  const c = all.find((x) => x.id === which.id), word = side === "mates" ? "plugin" : "connector";
   if (!c) return null; // (callTool says it was removed)
   const no = (why, more = "Don't do it another way; tell them so.") => ({ text: "not done: " + why + ". " + more, isError: true });
   const has = (k, v) => Array.isArray(meta && meta[k]) && meta[k].includes(v);
@@ -275,7 +276,7 @@ export async function stoppedNow(bucket, uid, meta, which, { free = false } = {}
   if (has("toolsOff", c.id + ":" + which.tool)) return no("this tool is turned off in this chat now");
   const t = (c.tools || []).find((x) => x.name === which.tool) || { name: which.tool, readOnly: true };
   if (permOf(c, t) === "block") return no("the owner just set this tool to Never on the Permissions page", "Don't do it another way; tell them it is set to Never there.");
-  if (free && (asksAlways(c, t) || (!(mate && unsetPerm(c, t)) && permOf(c, t) === "ask"))) return { ...no("the owner just set this tool to Ask on the Permissions page", "Call it again if it is still needed: they are asked first."), perm: "ask" };
+  if (free && (asksAlways(c, t) || permOf(c, t, side) === "ask")) return { ...no("this tool is set to Ask on the Permissions page now", "Call it again if it is still needed: they are asked first."), perm: "ask" };
   return null;
 }
 
@@ -385,11 +386,10 @@ export async function setConnectorState(bucket, uid, id, { disabled, seen, side 
 /** Whether a connector can have another account: one that has a sign-in. (A key can't be typed in anywhere since 2026-11-11.) */
 export const canHaveMore = (c) => !!c && c.auth === "oauth";
 /** What the page is shown of a connector: never its sign-in. */
-// (`side`: for the Mates a tool nobody chose for is on Allow, and one that asks every time on Ask: as their Permissions page says.)
-export const mateMode = (c, t) => { const p = unsetPerm(c, t) ? "allow" : permOf(c, t); return p !== "block" && asksAlways(c, t) ? "ask" : p; };
+// (`side`: each tool as that side has it, the Mates' as their Permissions page says: mateMode.)
 export function connectorOut(c, uid = "", now = Date.now(), side = "coder") {
   const k = catalogEntryOf(c.url), mates = side === "mates";
-  return { id: c.id, name: c.name, url: c.url, ...(canHaveMore(c) ? { more: !c.every || c.every.length < ACCOUNTS_MAX } : {}), ...(c.every ? { accounts: c.every.map((a) => ({ id: a.id, name: a.name, status: a.status, error: a.error || "", on: a.on })) } : {}), ...(c.noneOn ? { noneOn: true } : {}), ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...(c.fromPlugin ? { fromPlugin: true } : {}), ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!(c.noneOn ? c.offSet : c.disabled), ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: mates ? mateMode(c, t) : permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always || (mates && asksAlways(c, t)) ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  return { id: c.id, name: c.name, url: c.url, ...(canHaveMore(c) ? { more: !c.every || c.every.length < ACCOUNTS_MAX } : {}), ...(c.every ? { accounts: c.every.map((a) => ({ id: a.id, name: a.name, status: a.status, error: a.error || "", on: a.on })) } : {}), ...(c.noneOn ? { noneOn: true } : {}), ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...(c.fromPlugin ? { fromPlugin: true } : {}), ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!(c.noneOn ? c.offSet : c.disabled), ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: mates ? mateMode(c, t) : permOf(c, t), ...(t.always || (mates && asksAlways(c, t)) ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -447,7 +447,7 @@ export function fullToolName(connectorName, tool) {
 // (`left`, 2026-12-15: the tools left out because their full name is over Grok's 64 characters, [{ name, tool, why }]; Claude
 // Code leaves such a tool out and says why, errors.md "MCP tool name over 128 characters". Before, the name was cut, and
 // two cut names could be the same.)
-export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {}) {
+export function toolsFor(list, off = [], toolsOff = [], { allOff = false, side = "coder" } = {}) {
   const tools = [], map = {}, gone = {}, later = [], left = [];
   const used = new Set();
   // (The number goes inside the 20 characters a connector's name has here: after a longer name it was cut off again, every
@@ -472,7 +472,7 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {})
       const always = asksAlways(c, t);
       // (`connector`: the connector's name, its MCP server's in the hooks' mcp_server: D2 of recheck 3. `server` is its id.
       // `tool`: the tool's own name, for its display name on the permission card, as Claude Code makes it: round 6.)
-      tools.push({ name, label: c.name + ": " + (t.title || t.name), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) ? { unset: true } : {}), server: c.id, connector: c.name, ...(c.accounts ? { accountArg: accountArg(schema), accounts: c.accounts.map((a) => ({ id: a.id, name: a.name, ...(a.status === "auth" ? { out: true } : {}) })) } : c.only ? { only: c.only } : {}), tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
+      tools.push({ name, label: c.name + ": " + (t.title || t.name), readOnly: !!t.readOnly, perm: permOf(c, t, side), server: c.id, connector: c.name, ...(c.accounts ? { accountArg: accountArg(schema), accounts: c.accounts.map((a) => ({ id: a.id, name: a.name, ...(a.status === "auth" ? { out: true } : {}) })) } : c.only ? { only: c.only } : {}), tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
         description: ("From the " + c.name + " connector (MCP). " + String(t.description || t.title || t.name)).slice(0, DESCRIPTION_MAX), parameters: params });
     }
   }
@@ -2066,7 +2066,7 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
     // Connectors on for this chat whose last check failed: no tools, and Coder is told with their errors (Claude Code's failed
     // MCP servers; 2026-11-14).
     const failed = mine.filter((c) => c.status === "error" && on(c)).slice(0, 20).map((c) => ({ name: c.name, ...(c.error ? { error: errText(c.error) } : {}) }));
-    const ct = toolsFor(mine, off, toolsOff, { allOff });
+    const ct = toolsFor(mine, off, toolsOff, { allOff, side });
     const told = { ...(waiting.length ? { connectorsWaiting: waiting } : {}), ...(failed.length ? { connectorsFailed: failed } : {}), ...(Object.keys(ct.gone).length ? { connectorsGone: ct.gone } : {}), ...(ct.left.length ? { connectorsLeftOut: ct.left } : {}) };
     // (Its skills, Skills over MCP: those of the connectors on for this chat, signed in and working, for the skill tool.)
     const skills = mine.filter((c) => on(c) && c.status !== "auth" && c.status !== "error" && Array.isArray(c.skills)).flatMap((c) => c.skills.slice(0, 100).map((s) => ({ connector: c.name, skill: s.name, uri: s.uri, description: s.description, version: s.version, ...(s.dynamic ? { dynamic: true } : { files: s.files }) })));
@@ -2402,8 +2402,8 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   if (stop) return answer(stop);
   // (A Mate in the cloud whose machine has an older copy of the agent doesn't say `free`: its card makes its call from the Worker, never through here.)
   if (cloud && side === "mates") {
-    const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === which.id), p = c && c.perms && c.perms[which.tool];
-    if (p === "ask") return answer({ text: "not done: the owner just set this plugin's tool to Ask on their Permissions page. Say what you were about to do and stop; it asks them on a card in your next message.", isError: true });
+    const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === which.id), t = (c && (c.tools || []).find((x) => x.name === which.tool)) || { name: which.tool };
+    if (c && !asksAlways(c, t) && permOf(c, t, side) === "ask") return answer({ text: "not done: this plugin's tool is set to Ask on the owner's Permissions page now. Say what you were about to do and stop; it asks them on a card in your next message.", isError: true });
   }
   // A JOB THAT CAN ASK THE OWNER (`ask`, Coder's own chats) gets the call as a stream: the server's questions as they come,
   // then its answer (src/coder-elicit.mjs). Any other gets the answer alone, and a question is cancelled.

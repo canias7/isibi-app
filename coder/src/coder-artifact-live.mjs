@@ -343,7 +343,7 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   if (!c) return asOwner ? err("server_not_connected", "The page owner's " + s.server + " connector is not connected.", 404) : err("server_not_connected", "This page uses the " + s.server + " connector, which your account hasn't connected. Connect it in Connectors, then reload the page.", 404);
   const t = (c.tools || []).find((x) => x.name === args.tool);
   if (!t) return err("tool_not_found", "That connector has no tool " + String(args.tool).slice(0, 60) + ".", 404);
-  if (permOf(c, t) === "block") return err("blocked_by_policy", asOwner ? "The page owner blocked that tool." : "You blocked that tool in your connector's settings.", 403);
+  if (permOf(c, t, side) === "block") return err("blocked_by_policy", asOwner ? "The page owner blocked that tool." : "You blocked that tool in your connector's settings.", 403);
   // (The connector's account's Settings, 2026-12-07: "Pages can change things in your connected apps", only marked pages or any page.)
   const anyPage = (await getJson(bucket, "coder/" + whose + "/settings.json", {})).pagesWriteApps === "any";
   if (!t.readOnly && s.write !== true && !anyPage) return err("blocked_by_policy", "Pages call read-only connector tools unless the page declares write: true.", 403);

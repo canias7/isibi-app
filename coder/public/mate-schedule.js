@@ -342,7 +342,7 @@
           }), told = notify(w.box);
           W.wire(w.$('.glw-ev'), x.kind, x, { esc }, apps[x.kind], () => { w.close(); X.plugins(); }); w.$('#glsTask').focus(); return;
         }
-        const app = (id, name) => ({ id, name, pic: logoOf(id, name) }), those = [{ id: '', name: 'A web page', pic: '<span class="mts-lg">' + svg(GLOBE, 22, 1.8) + '</span>' }, ...cs.map((c) => app(c.id, c.name))], was = x && x.kind === 'app' ? x.connector : '', said = x ? saysOf(x) : '';
+        const app = (id, name) => ({ id, name, pic: logoOf(id, name) }), was = x && x.kind === 'app' ? x.connector : '', those = [{ id: '', name: 'A web page', pic: '<span class="mts-lg">' + svg(GLOBE, 22, 1.8) + '</span>' }, ...cs.map((c) => ({ ...app(c.id, c.name), ...(c.why && c.id !== was ? { off: true, why: c.why } : {}) }))], said = x ? saysOf(x) : '';
         if (was && !those.some((c) => c.id === was)) those.push(app(was, x.app || was)); // (turned off, or signed out of, since)
         const w = form(title, x, '<div class="mts-what"></div><div class="mts-link"><label class="gls-l" for="glwUrl">Link</label><input id="glwUrl" class="gls-in" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" placeholder="https://" value="' + esc(x && x.url ? x.url : '') + '"></div>' +
           '<label class="gls-l" for="mtsWhen">What to do</label><textarea id="mtsWhen" class="gls-in mts-grow" rows="1">' + esc(said) + '</textarea>' + W.often('', x, esc, true, 'every') + notifyHTML(x) +

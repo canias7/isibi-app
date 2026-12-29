@@ -2205,7 +2205,7 @@ export function connectorTools(list) {
   return (Array.isArray(list) ? list : []).filter((t) => t && typeof t.name === "string" && /^mcp__[A-Za-z0-9_-]{1,59}$/.test(t.name))
     // (perm "mode": a local chat's own MCP server's tool, which asks as Coder's other tools do, by the chat's mode and its allow
     // rules: local-mcp.mjs, 2026-12-02.)
-    .filter((t) => t.perm !== "block").map((t) => ({ name: t.name, label: String(t.label || t.name).slice(0, 120), readOnly: t.readOnly === true, ...(t.unset === true ? { unset: true } : {}), always: t.always === true, alwaysLoad: t.alwaysLoad === true, perm: t.perm === "allow" || t.perm === "ask" || t.perm === "mode" ? t.perm : t.readOnly === true ? "allow" : "ask",
+    .filter((t) => t.perm !== "block").map((t) => ({ name: t.name, label: String(t.label || t.name).slice(0, 120), readOnly: t.readOnly === true, always: t.always === true, alwaysLoad: t.alwaysLoad === true, perm: t.perm === "allow" || t.perm === "ask" || t.perm === "mode" ? t.perm : t.readOnly === true ? "allow" : "ask",
       maxChars: Number.isInteger(t.maxChars) && t.maxChars > 0 ? Math.min(t.maxChars, CONNECTOR_FILE_CEILING) : 0,
       // (Claude Code: descriptions up to 4,096 characters at the start, 16,384 when found by tool search, or the number its
       // CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH says: the job cuts them, asFn; kept here up to the Worker's own ceiling.)
@@ -5803,8 +5803,6 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // not Gloopy's; subagentConnectors chose them. 2026-11-28.)
   const mcpTools = !github && typeof deps.mcp === "function" ? (offered && !subagent ? gloopyConnectorTools(connectorTools(connectors)) : connectorTools(connectors).filter((t) => !t.failed)).filter((t) => !toolDenied(t.name)) : [];
   const mcpFailedTools = !github && !offered ? new Set(connectorTools(connectors).filter((t) => t.failed).map((t) => t.name)) : new Set();
-  // (MATE: a connector's tool nobody set starts on Always allow, as its other rows do. 2026-12-25.)
-  if (offered && !subagent) for (const t of mcpTools) if (t.unset) t.perm = "allow";
   const mcpByName = new Map(mcpTools.map((t) => [t.name, t]));
   // (A connector tool's server as its name has it, mcp__<server>__<tool>: for an allow rule on a server named with "__"
   // (coder-perms.mjs wholeRule). "" when it can't be told. 2026-11-29.)
@@ -8486,6 +8484,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const lv = live === undefined || live === null ? null : cleanLive(live, toolOf);
       if (lv && lv.error) return { bad: "error: " + lv.error };
       if (lv && ((args.action !== undefined && args.action !== "publish") || args.asset === true || args.type_url !== undefined)) return { bad: "error: live goes with a publish of an .html page" };
+      // (A number is read again with nobody there to ask: one whose tool is on Ask is published, and Mate is told that it won't refresh yet.)
+      const still = lv && lv.live ? lv.live.values.filter((v) => { const t = mcpTools.find((x) => x.server === v.plugin && x.tool === v.tool); return t && (t.perm !== "allow" || t.always); }) : [];
+      if (still.length) { const r0 = own.reply, note = "\n\n(On this page " + still.map((v) => "“" + v.name + "”").join(", ") + " won't refresh yet: what reads " + (still.length > 1 ? "them" : "it") + " is set to Ask, and a page refreshes with nobody there to ask. Tell the owner so in a line, and that Always allow for it in Permissions turns it on. Don't publish the page again for that.)"; own.reply = (t) => r0(/^(?:Published|Updated) the /.test(String(t)) ? t + note : t); }
       return { ...own, call: { ...c, name: "artifact", args, rowAsk: c.pageAsk === true }, mate: { leaving, ...(lv ? { live: lv.live } : {}) } };
     };
     /** A box for something the person types into the page themselves (`refs`: { what: ref }). Done is looked at, not believed (2026-12-28): only
@@ -10686,12 +10687,14 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // THE CODE FROM THE OWNER'S EMAIL (2026-12-27; gloopy-codes.mjs): by the row for it, for an ordinary sign-in alone, with an email
           // connector to look in. Anything else, a no, or no code found: the private card, as ever.
           const bySite = siteFor(sites, site), choice = codesMode(perms), row = !bySite || bySite.mode === "allow" ? choice : bySite.mode === "ask" && choice !== "deny" ? "ask" : "deny";
-          let words = "", auto = row !== "deny" && !asHelper && !subagent && typeof hub.fillCode === "function" && typeof deps.mcp === "function" && el.secure !== false && /^https:/i.test(String(field.url || "")) && (codeTries.get(site) || 0) < 2 && mailTools(mcpTools, site).length > 0
+          let words = "", asksMail = false, auto = row !== "deny" && !asHelper && !subagent && typeof hub.fillCode === "function" && typeof deps.mcp === "function" && el.secure !== false && /^https:/i.test(String(field.url || "")) && (codeTries.get(site) || 0) < 2
             && !theirs({ site, url: field.url, title: field.title, words: [el.name, el.heading].filter(Boolean).join(" · ") }) && !theirs({ site: field.host, url: field.url });
-          if (auto) { try { words = typeof hub.words === "function" ? scrub(String((await hub.words()) || "")) : ""; } catch { words = ""; } if (sentElsewhere(words)) auto = false; }
+          // (The app reads the email by itself, so only with a tool on Allow. With one that is there but on Ask, the card says why it didn't look.)
+          if (auto && !mailTools(mcpTools, site).length) { auto = false; asksMail = mailTools(mcpTools.map((t) => (t.perm === "ask" ? { ...t, perm: "allow" } : t)), site).length > 0; }
+          if (auto || asksMail) { try { words = typeof hub.words === "function" ? scrub(String((await hub.words()) || "")) : ""; } catch { words = ""; } if (sentElsewhere(words)) auto = asksMail = false; }
           const { v: seen, warn, said } = await looked({ url: field.url, host: field.host, title: field.title }, field, auto ? { use: true, words } : {});
           if (seen.real !== "yes" || seen.use !== "signin" || warn) auto = false;
-          let missed = "";
+          let missed = asksMail && seen.real === "yes" && !warn ? "Mate didn’t look in your email for it: your email’s search is set to Ask in Permissions." : "";
           if (auto) {
             const step = ("Use the sign-in code " + site + " emailed you").slice(0, 300), want = "tool:t_codes:" + createHash("sha256").update("codes\n" + site).digest("hex").slice(0, 32), at = granted.indexOf(want);
             // (Read again: the owner may have changed it while the page was looked at.)
@@ -11237,6 +11240,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }));
         }));
         for (const r of runs) for (const u of r.usage || []) usage.push(u);
+        // (Reading tools they were not given, as those are on Ask: said, so the job isn't taken for one that can't be done.)
+        const kept = typeof deps.mcp === "function" ? [...new Set(mcpTools.filter((x) => x.readOnly && (x.perm === "ask" || x.always)).map((x) => plain(String(x.connector || x.label.split(":")[0])).slice(0, 60)))].slice(0, 10) : [];
+        const keptSaid = kept.length ? "\n\n(The helpers could not use tools set to Ask, of: " + kept.join(", ") + ". For what is still missing from there, use the tool yourself: the owner is asked on a card.)" : "";
         if (lanes && typeof lanes.closeLanes === "function") await lanes.closeLanes().catch(() => {});
         const answerOf = (r) => { const last = (r.messages || []).filter((m) => m && m.role === "assistant" && typeof m.content === "string" && m.content.trim()).at(-1); return last ? last.content.trim() : String(r.summary || "").trim(); };
         // (Said when an answer is cut: its end was gone without a word. 2026-12-28.)
@@ -11246,7 +11252,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const named = (l) => l.map((k) => list[k].name).join(", ").slice(0, 200), did = runs.flatMap((r, k) => (r.status === "done" ? [k] : [])), not = runs.flatMap((r, k) => (r.status === "done" ? [] : [k]));
         const ended = [did.length ? "Helpers finished: " + named(did) : "", not.length ? (runs.some((r) => r.status === "stopped") ? "Helpers stopped: " : "Helpers that didn’t finish: ") + named(not) : ""].filter(Boolean).join(". ");
         emit({ type: "result", id: c.id, code: 0, output: report.slice(0, MAX_OUTPUT_CHARS), label: ended });
-        reply(report);
+        reply(report + keptSaid);
         if (runs.some((r) => r.status === "stopped")) { emit({ type: "stopped" }); return end("stopped"); }
       } else if (c.name === "files") {
         // FILES IN AND OUT (owner, 2026-11-09: "4"; Grok Bot's file cards, dots' Outputs): a file Gloopy made is read as
@@ -13230,9 +13236,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             const args = c.args && typeof c.args === "object" && !Array.isArray(c.args) ? c.args : {};
             emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) });
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
-            reply("asked the owner on a card (" + (t.always ? "this connector's server asks for their OK every time" : bits ? SURE_WHY[bits.sure.kind] : byPage ? "their Permissions page says to ask first" : "they set this connector tool to Needs approval") + "). Your turn ends here; the next message says what they decided, with the tool's answer if they allowed it, so don't call it again.");
+            reply("asked the owner on a card (" + (t.always ? "this connector's server asks for their OK every time" : bits ? SURE_WHY[bits.sure.kind] : byPage ? "their Permissions page says to ask first" : "this connector tool is set to Ask on their Permissions page") + "). Your turn ends here; the next message says what they decided, with the tool's answer if they allowed it, so don't call it again.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-            emit({ type: "approval", id, step, site: app, url: "", why: t.always && !bits ? "This connector's server asks for your approval every time." : byPage || bits ? pageWhy : "You set this connector tool to Needs approval.", detail: secret.length && !cleaned ? "" : scrub(JSON.stringify(sentArgs(t, cleaned || args), null, 2)).slice(0, 1500), request: true, kind: "connector", ...(t.always || byPage || bits ? { every: true } : {}), ...(bits || {}) });
+            emit({ type: "approval", id, step, site: app, url: "", why: t.always && !bits ? "This connector's server asks for your approval every time." : byPage || bits ? pageWhy : PAGE_ASKS, detail: secret.length && !cleaned ? "" : scrub(JSON.stringify(sentArgs(t, cleaned || args), null, 2)).slice(0, 1500), request: true, kind: "connector", ...(t.always || byPage || bits ? { every: true } : {}), ...(bits || {}) });
             approvalRequest = { id, kind: "connector", step, site: app, url: "", connector: { tool: c.name, args, ...(cleaned && bits.sure.clean ? { clean: cleaned } : {}), ...(t.always || byPage || bits ? { every: true } : {}) }, ...sureOf(bits), ...(sending ? { purchase: sending.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner to allow: " + step });
           }

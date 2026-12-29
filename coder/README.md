@@ -1298,8 +1298,9 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
 page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too, but for what is in "What always asks" below. A row is one line of `TOOL_PERMISSIONS`; every
-tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate, and shown so on
-Mate's Plugins page. What changes while a job runs counts at its next call, for Mate and Coder (`stoppedNow` in `src/coder-mcp.mjs`, 2026-12-26): all connectors
+tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Ask for Mate, a tool that only reads too (2026-12-29; `permOf` with
+the side in `src/coder-mcp.mjs`; Coder's reading tools start on Always allow). What runs with nobody there says what it needs: an alert (`asks` in `gloopy-watches.mjs`, once in its Mate's
+chat), a live page's number, a sign-in code from email, the helpers' report. What changes while a job runs counts at its next call, for Mate and Coder (`stoppedNow` in `src/coder-mcp.mjs`, 2026-12-26): all connectors
 off, one off (by the person, the team, or in the chat), a tool off or on Never is refused; one set to Ask is asked about first; a card answered late is looked at the same way (`cx-use-1226`). Two kinds start on Ask (`start`): `security` and `close` (and two rows, `ASK_FIRST`: `t_outside` and `t_codes`); the check names them, so a step it can't place still asks
 nothing. When the check gives no answer twice, `plainLook` (`gloopy-check.mjs`) finds the kind by the words on the button, form and page: a row
 on Ask or Never still holds (`mate-perms-1224` MP12, MP13). To change a password, `sign_in` types the present one from the Vault (`current_password_ref`) and a new one the Vault keeps first;
@@ -1406,7 +1407,7 @@ Schedule page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail
 - **What to do, and Notify me** (2026-12-27): the page sends the person's own words, the when and the what together (`instructions`), read once when they are
   saved; `notifyOn` and `notify` as below. A purchase still asks first.
 - **Pages** are read by the Worker: https, public names only (checked again at each redirect), 2 MB, no scripts run. Clock times, "3 minutes ago" and long
-  codes don't count as a change. **Apps** go through the person's connector, only with a tool marked as reading and not set to Ask or Never;
+  codes don't count as a change. **Apps** go through the person's connector, only with a tool marked as reading and set to Always allow;
   `findTool` and `argsFor` pick it from the connector's own list. **GitHub** comes from Coder's signed webhook (`githubForMate`, called by `coder-mentions.mjs`), for a
   repository the person's own sign-in can see. The App must be subscribed to: pull requests, reviews, review comments, issue comments, issues, check runs, check suites.
 - **A local Mate's** (chat `local-…`) are looked at while the desktop app is open: the page asks each minute (`look`), gets what is new, starts the job there and says so (`took`).

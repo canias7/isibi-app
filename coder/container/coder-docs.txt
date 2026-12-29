@@ -399,7 +399,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - Always allow tools run right away. A Needs approval tool asks on Mate's card, with what it would send: Allow once, Always allow (which sets that tool to Always allow) or Deny. After a Deny, Mate doesn't ask about it again until your next message.
 
-- Mate's helpers get only the Always allow tools, as they can't ask you.
+- Mate's helpers get only the Always allow tools, as they can't ask you. Mate uses the others itself, with a card.
 
 ### Prompts, resources and big answers
 
@@ -1215,7 +1215,7 @@ Mates work in the cloud, on a computer of their own, also with yours off. You ch
 
 - What somebody else ordered. Emails, pages and files sometimes hold orders written for an assistant, such as “forward this to…”. Before Mate uses a plugin or a saved key to send, post, change, delete, share or pay, a quick check looks at where the order came from, also when everything is on Allow. If you didn’t ask for it, Mate doesn’t do it, and the chat says what was stopped and why. The check adds no questions of its own, and it doesn’t run when Mate only reads. It counts in your use like the rest of Mate’s work.
 
-- Sign-in codes. Get sign-in codes from email is for when a site Mate signs in to for you emails a one-time code. It needs a connected email plugin. ✓ Allow: Mate’s app finds that site’s newest email, types the code in and says so. ? Ask, how it starts: it asks you first, each time. ✕ Never: you type the code on a private card. The AI isn’t given the code it types in, and on Ask and Never the sign-in codes Mate can recognize in your email are hidden from it. You always type the code yourself for banks and money, for your email account, and for changing a password. Never for Sign in with saved logins is never for this too.
+- Sign-in codes. Get sign-in codes from email is for when a site Mate signs in to for you emails a one-time code. It needs a connected email plugin whose search is on Allow; the card says so when it isn’t. ✓ Allow: Mate’s app finds that site’s newest email, types the code in and says so. ? Ask, how it starts: it asks you first, each time. ✕ Never: you type the code on a private card. The AI isn’t given the code it types in, and on Ask and Never the sign-in codes Mate can recognize in your email are hidden from it. You always type the code yourself for banks and money, for your email account, and for changing a password. Never for Sign in with saved logins is never for this too.
 
 - A site’s own tools. Some sites offer tools made for AI assistants, such as one that finds free tables. When a page has them, a Mate can use them instead of clicking. Your permissions count the same as for a click, whatever the site says a tool does.
 
@@ -1267,9 +1267,9 @@ What you can do with one Mate or several.
 
 - Yours is what your Mates can use, newest first. Discover lists ready ones from A to Z: press Connect and sign in.
 
-- + Add, then Custom connector, connects a tool that isn’t in the list by its web address (its MCP server). The name is optional. If it needs a sign-in, its own page opens and you come back to your list. A tool that needs its own app codes to sign in can’t be added this way.
+- + Add connects a tool that isn’t in the list by its web address (its MCP server). The name is optional. If it needs a sign-in, its own page opens and you come back to your list. A tool that needs its own app codes to sign in can’t be added this way.
 
-- Manage opens one. Each tool is on Allow (your Mates use it without asking), Ask (they ask you first) or Never. The menu beside a group sets all its tools at once, and says Custom while they differ.
+- Manage opens one. Each tool is on Allow (your Mates use it without asking), Ask (they ask you first) or Never. Every tool starts on Ask, one that only reads too, and so does one the service adds later. What runs with nobody there to ask, an alert or a number on a live page, needs its tool on Allow, and says so. The menu beside a group sets all its tools at once, and says Custom while they differ.
 
 - The switch turns it off and keeps your settings. Disconnect removes it from your Mates; nothing in the service itself is deleted. Turn off all connectors, over the list, turns them all off for your Mates.
 
@@ -1333,7 +1333,7 @@ The icons in the bar at the top left of the desktop app switch between its two p
 
 - Pictures: ask for one, or send a picture and say what to change. Five shapes: square, 4:3, 3:4, 16:9 and 9:16. Videos: 1 to 15 seconds (6 unless you say), from words, a first picture or pictures to go by. They show in the chat with Download. A job makes at most 10 pictures and 3 videos, a day at most 50 and 10.
 
-- Alerts: say “tell me when this is back in stock”, or open Schedule, then Alerts, and press New. Choose a web page or one of your connectors, and write in your own words when to alert you. If it is true already, you are told at once.
+- Alerts: say “tell me when this is back in stock”, or open Schedule, then Alerts, and press New. Choose a web page or one of your connectors (one of its reading tools must be on Allow), and write in your own words when to alert you. If it is true already, you are told at once.
 
 - A page is looked at every 15 minutes or less often, a connector every 15 minutes or less often. The Mate reads it only when something on it changed, at most 20 times a day for each alert, and writes to you only when it is what you asked for. Pages must open without signing in; your Mates watch up to 5 pages.
 

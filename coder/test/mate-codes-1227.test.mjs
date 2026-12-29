@@ -97,7 +97,7 @@ test("CD7 only that site's own email, of the last minutes: not another sender, n
 });
 test("CD8 no email connector, or one Mate may not use by itself: all as before, with no card about email", async () => {
   const notes = [{ ...MAIL[0], name: "mcp__notes__search_notes", connector: "Notes", tool: "search_notes" }];
-  for (const [k, connectors] of Object.entries({ none: [], notes, ask: MAIL.map((t) => ({ ...t, perm: "ask" })), writes: MAIL.map((t) => ({ ...t, readOnly: false })), failed: MAIL.map((t) => ({ ...t, failed: true })) })) for (const permissions of [{}, { t_codes: "allow" }]) { const r = await job({ connectors, permissions }); byHand(r, k); assert.equal(r.mails.length, 0, k); assert.doesNotMatch(r.asked[0], /Add \\?"use/, "the look is the one from before"); assert.equal(r.card.reason, "to open the pull request"); }
+  for (const [k, connectors] of Object.entries({ none: [], notes, ask: MAIL.map((t) => ({ ...t, perm: "ask" })), writes: MAIL.map((t) => ({ ...t, readOnly: false })), failed: MAIL.map((t) => ({ ...t, failed: true })) })) for (const permissions of [{}, { t_codes: "allow" }]) { const r = await job({ connectors, permissions }); byHand(r, k); assert.equal(r.mails.length, 0, k); assert.doesNotMatch(r.asked[0], /Add \\?"use/, "the look is the one from before"); assert.equal(r.card.reason, "to open the pull request" + (k === "ask" ? " Mate didn’t look in your email for it: your email’s search is set to Ask in Permissions." : "")); }
 });
 test("CD9 on Ask and Never the codes in email Mate reads are hidden, in a connector's answer and in webmail; on Always allow only those that are always the person's", async () => {
   const read = say("", [call("mcp__mail__search_emails", { query: "github" })]), steps = [read, say("ok")];

@@ -379,7 +379,7 @@ import { summaryMessage, filesTouched, tooShortToCompact, TOO_SHORT_TO_COMPACT, 
 import { egressPass, machineKeyRules, EGRESS_PATH, sendHeld, dropHeld } from "./coder-egress.mjs";
 import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./gloopy-backup.mjs";
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
-import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
+import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics, dropJobTools } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
 import { authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { whyNotConnected } from "./mate-connectors.mjs";
@@ -1207,7 +1207,7 @@ export async function dropBranchRecords(bucket, uid, id, meta, only = "") {
 export async function dropChatRecords(bucket, uid, id, meta) {
   if (typeof bucket.delete !== "function") throw new Error("no delete");
   for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json", "suggest-cards.json", "btw.json", "page-lines.json", "shared.json", ...(isGloopy(meta) ? ["memory.md", "reacts.json"] : [])]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
-  await dropLive(bucket, uid, id).catch(() => {});
+  await dropLive(bucket, uid, id).catch(() => {}); await dropJobTools(bucket, uid, id).catch(() => {});
   await dropPics(bucket, uid, id).catch(() => {});
   await closeNews(bucket, uid, id, { gone: true });
   await dropBranchRecords(bucket, uid, id, meta).catch(() => {}); await unwatchGone(bucket, uid, id, null).catch(() => {});
@@ -5127,7 +5127,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (And a paused turn's record: coder-park.mjs.)
     // (And what else is the chat's own: its side questions, cards, waiting lines and shared copy. 2026-12-24.)
     for (const k of ["meta.json", "messages.json", "events.json", "parked.json", "queue.json", "btw.json", "suggest-cards.json", "page-lines.json", "shared.json", "term.json"]) if (typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, k));
-    await dropLive(bucket, uid, id).catch(() => {});
+    await dropLive(bucket, uid, id).catch(() => {}); if (typeof bucket.delete === "function") await dropJobTools(bucket, uid, id).catch(() => {});
     // (And its pictures, kept apart from the saved chat: coder-live.mjs.)
     await dropPics(bucket, uid, id).catch(() => {});
     // ITS BRANCH RECORDS GO TOO, only those that are this chat's (round 6 of the live test, 2026-11-12: a deleted chat's record
@@ -5350,7 +5350,7 @@ async function startGloopy(g) {
   if (overtaken) {
     if (overtaken.write) await dropHeld(bucket, uid, id);
     const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "expired", id: String(overtaken.id || ""), text: "Expired: not answered before Mate's next run. Nothing was done." }].slice(-MAX_EVENTS));
+    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "expired", id: String(overtaken.id || ""), text: "Expired: not answered before Mate's next run. Nothing was done." + (await askedOnly(bucket, uid, id, meta, overtaken)) }].slice(-MAX_EVENTS));
     // (A sign-in or a robot check nobody answered, whose time was up: a failure of the task that asked, which may pause it: mate-task-pause.mjs.)
     const was = meta.run && typeof meta.run.id === "string" ? meta.run : null, v = was && Number(overtaken.expires) > 0 && Date.now() > Number(overtaken.expires) ? await countCard(bucket, uid, was, overtaken, user) : null;
     const { paused } = v ? await endRunCounted(bucket, uid, was.id, "failed", "It was still waiting for you when Mate's next run began.", v) : { paused: null };
@@ -5883,6 +5883,12 @@ function cardAsked(p) {
 /** Gloopy hears that a card was not answered (`when`: "in 30 minutes", "before this run began"). */
 const unansweredNote = (p, when) => "(Note from Mate's app, not the owner: your card asking for " + cardAsked(p) + " was not answered " + when + ", so it expired. Nothing was done. Don't do it another way: if it still matters, say what is left in your answer (and notify the owner when they should know).)";
 
+/** A card that waited only because its plugin's tool is on Ask, with nobody there: what makes the next run go on without them. "" for any other. */
+async function askedOnly(bucket, uid, id, meta, p) {
+  if (!p.connector || p.sure || p.purchase || p.connector.every === true) return "";
+  const which = await jobTool(bucket, uid, id, meta.turn, p.connector.tool).catch(() => null), c = which && (await readConnectors(bucket, uid, "mates").catch(() => [])).find((x) => x.id === which.id), t = c && (c.tools || []).find((x) => x.name === which.tool);
+  return t && !asksAlways(c, t) && mateMode(c, t) === "ask" ? " To let it go on without you, set " + c.name + ": “" + (t.title || t.name) + "” to Always allow in Permissions." : "";
+}
 /**
  * A CARD NOT ANSWERED IN TIME (the audit, owner 2026-11-10: "do all of that"; Grok Bot's cards from background work
  * expire after 30 minutes): a card from a run the owner did not start, once its time is up, is over: marked so in the
@@ -5891,7 +5897,7 @@ const unansweredNote = (p, when) => "(Note from Mate's app, not the owner: your 
 export async function expireCard(bucket, uid, id, meta, now = Date.now(), g = null) {
   const p = meta && meta.pending && typeof meta.pending === "object" ? meta.pending : null;
   if (!p || meta.status === "running" || !(Number(p.expires) > 0) || now <= Number(p.expires)) return meta;
-  return closeCard(bucket, uid, id, meta, p, "Expired: not answered within 30 minutes. Nothing was done.", unansweredNote(p, "within 30 minutes"), now, "Its card was not answered within 30 minutes.", g || {});
+  return closeCard(bucket, uid, id, meta, p, "Expired: not answered within 30 minutes. Nothing was done." + (await askedOnly(bucket, uid, id, meta, p)), unansweredNote(p, "within 30 minutes"), now, "Its card was not answered within 30 minutes.", g || {});
 }
 
 /** An alert's job is over: told once, unless it was already. */
@@ -6363,8 +6369,7 @@ async function gloopyPermissions(g) {
   // (`team`: what a team asks at least, for each row it set; a choice looser than that can't be picked.)
   const team = await sharedFor(bucket, uid);
   const now = await readPermissions(bucket, uid);
-  // (Each plugin connected, with its tools: the choices are the connector's own, the same Coder has; one nobody set is on Always
-  // allow for Mate. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
+  // (Each plugin connected, with its tools: the choices are the connector's own, the Mates' side; one nobody set is on Ask. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
   const plugins = async () => (await readConnectors(bucket, uid, "mates")).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = mateMode(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
   const off = { ...linesOff(g.env, g.user), ...(team && team.off.computer === true ? { t_screen: TEAM_OFF } : {}) }, row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });

@@ -474,10 +474,10 @@ test("GH30 its plugins: the account's only, not this computer's own servers; eac
   // (A server of Coder's set up on this computer has no row on Mate's page, so Mate has none of it.)
   writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: { mine: { command: "true", args: [] } } }));
   writeFileSync(join(c.dir, "own.txt"), "x"); writeFileSync(join(c.taxes, "w2.pdf"), "x");
-  const tool = (t, more) => ({ name: "mcp__mail__" + t, label: "Mail: " + t, readOnly: false, perm: "ask", unset: true, server: "c1", connector: "Mail", tool: t, description: t, parameters: { type: "object", properties: { to: { type: "string" }, path: { type: "string" } } }, ...more });
+  const tool = (t, more) => ({ name: "mcp__mail__" + t, label: "Mail: " + t, readOnly: false, perm: "allow", server: "c1", connector: "Mail", tool: t, description: t, parameters: { type: "object", properties: { to: { type: "string" }, path: { type: "string" } } }, ...more });
   const conn = async (url, init) => {
     const b = JSON.parse(init.body);
-    if (b.list) return Response.json({ connectors: [tool("send"), tool("label", { unset: undefined, perm: "ask" }), ...more] });
+    if (b.list) return Response.json({ connectors: [tool("send"), tool("label", { perm: "ask" }), ...more] });
     if (b.plugins || b.skills || b.mateSkills) return Response.json({ ok: true, skills: [] });
     ran.push(b); return Response.json(nowAsk && b.free ? { text: "not done: set to Ask", isError: true, perm: "ask" } : { text: "SENT-IT", isError: false });
   };
@@ -495,7 +495,7 @@ test("GH30 its plugins: the account's only, not this computer's own servers; eac
     x = await go("send", { path: join(c.taxes, "w2.pdf") }, { gloopyCheck: free, gloopy: { permissions: { t_outside: "deny" } } }); assert.equal(x.cards.length + ran.length, 0); assert.match(x.tools.at(-1), /set to Never/);
     x = await go("send", { path: join(c.home, ".ssh", "id_ed25519") }, { gloopyCheck: free, gloopy: { permissions: { t_outside: "allow" } } }); assert.equal(x.cards.length + ran.length, 0); assert.match(x.tools.at(-1), /never|saved/i);
     // Two that only read, asked for side by side: neither the saved key nor the file outside leaves before it is looked at.
-    more = [tool("look", { readOnly: true, perm: "allow", unset: undefined })]; ran.length = 0;
+    more = [tool("look", { readOnly: true, perm: "allow" })]; ran.length = 0;
     const two = (...ps) => { const m = call("mcp__mail__look", { path: ps[0] }, "a1"); m.message.tool_calls.push(...call("mcp__mail__look", { path: ps[1] }, "a2").message.tool_calls); return [call("tool_search", { query: "select:mcp__mail__look" }, "c0"), m, say("ok")]; };
     x = await run(c, two(join(c.home, ".ssh", "id_ed25519"), join(c.taxes, "w2.pdf")), { conn, gloopy: { permissions: { t_outside: "deny" } } }); assert.equal(ran.length, 0, JSON.stringify(ran)); assert.match(x.tools.at(-1), /set to Never/);
     x = await run(c, two("a", "b"), { conn }); assert.equal(ran.length, 2);

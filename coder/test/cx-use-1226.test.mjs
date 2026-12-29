@@ -21,10 +21,12 @@ const MATE = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "
 const open = []; after(async () => { for (const s of open) await s.stop(); });
 /** An account with the pretend server on its list as "Fake" (`key`: it signs in with one), as it was kept before Coder and the Mates had their
  *  own: on both sides. `mate`: what is changed here is changed for the Mates. (`only`: connected on that side alone.) */
-async function account({ spec = {}, uid = "u1", key = "", name = "Fake", mate = false, only = "" } = {}) {
+async function account({ spec = {}, uid = "u1", key = "", name = "Fake", mate = false, only = "", chosen = true } = {}) {
   const srv = await startWeb({ tools: ["look", "echo"], ...(key ? { needToken: key } : {}), ...spec }); open.push(srv);
   const b = store(), { connector } = await M.addConnector(env, b, uid, { name, url: srv.url, key, side: only || "coder" });
   if (!only) await M.changeConnectors(b, uid, (l) => { for (const c of l) delete c.mates; });
+  // (`chosen`: the person put the Mates' tools on Always allow, for what is not about the start: CU4.)
+  if (chosen && only !== "coder") await M.setPerms(b, uid, connector.id, { side: "mates", group: "all", perm: "allow" });
   srv.brain.seen.length = 0;
   return { b, srv, uid, id: connector.id, side: mate || only === "mates" ? "mates" : "coder", calls: () => srv.brain.seen.filter((x) => x.method === "tools/call").map((x) => x.params.name) };
 }
@@ -65,7 +67,7 @@ test("CU1 changed while a job runs: all off, off, off in the chat, a tool off, N
 test("CU2 set to Ask while a job runs: not done, then asked on the card like any other; a helper says what is needed instead", async () => {
   const toAsk = (a) => async () => { await M.setPerms(a.b, a.uid, a.id, { side: a.side, tool: "look", perm: "ask" }); return say("", [call(LOOK, { q: "2" })]); };
   let a = await account(), cards = [], t = await turn(a, [say("", [call(LOOK, { q: "1" })]), toAsk(a), say("", [call(LOOK, { q: "3" })]), say("ok")], { ask: async (c) => { cards.push(c); return { choice: "yes" }; } });
-  assert.match(t.tools[1], /to Ask on the Permissions page\. Call it again/); assert.equal(cards.length, 1); assert.match(t.tools[2], /looked: 3/); assert.equal(a.calls().length, 2);
+  assert.match(t.tools[1], /to Ask on the Permissions page now\. Call it again/); assert.equal(cards.length, 1); assert.match(t.tools[2], /looked: 3/); assert.equal(a.calls().length, 2);
   assert.deepEqual(t.bodies.map((x) => [x.free === true, x.server === a.id]), [[true, true], [true, true], [false, true]]);
   // Mate's turn ends on its card, and nothing was called.
   a = await account({ mate: true }); t = await turn(a, [say("", [call(LOOK, { q: "1" })]), toAsk(a), say("", [call(LOOK, { q: "3" })]), say("never")], { mate: true });
@@ -90,13 +92,16 @@ test("CU3 Never is never offered nor called, however the AI writes it: its name 
   assert.deepEqual(findConnectorTools(connectorTools([{ name: ECHO, perm: "block" }, { name: LOOK, perm: "allow" }]), "select:" + ECHO + "," + LOOK).map((t) => t.name), [LOOK]);
 });
 
-test("CU4 defaults: for Coder a reading tool runs and any other asks; for a Mate both run; a new tool the server adds starts the same way, and a group set before it does not cover it", async () => {
-  const a = await account(); let cards = 0; const ask = async () => { cards++; return { choice: "no" }; };
+test("CU4 defaults: for Coder a reading tool runs and any other asks; for a Mate both ask; a new tool the server adds starts the same way, and a group set before it does not cover it", async () => {
+  const a = await account({ chosen: false }); let cards = 0; const ask = async () => { cards++; return { choice: "no" }; };
   await turn(a, [say("", [call(LOOK), call(ECHO)]), say("ok")], { ask }); assert.deepEqual([cards, a.calls().join()], [1, "look"]);
-  await turn(a, [say("", [call(LOOK), call(ECHO)]), say("ok")], { mate: true }); assert.deepEqual(a.calls(), ["look", "look", "echo"]);
+  for (const n of [LOOK, ECHO]) { const t = await turn(a, [say("", [call(n)]), say("ok")], { mate: true }); assert.equal(t.out.approvalRequest.connector.tool, n); } assert.deepEqual(a.calls(), ["look"]);
   await M.setPerms(a.b, a.uid, a.id, { side: a.side, group: "all", perm: "allow" }); a.srv.brain.state.added.push("fresh"); await M.refreshTools(env, a.b, a.uid, { force: true });
   const c = (await M.readConnectors(a.b, a.uid, a.side))[0], job = await M.jobConnectors(a.b, a.uid, "chat1", "2", {}, false);
-  assert.deepEqual(job.connectors.map((t) => [t.tool, t.perm, !!t.unset]), [["look", "allow", false], ["echo", "allow", false], ["fresh", "ask", true]]); assert.deepEqual(c.changes.added, ["fresh"]);
+  assert.deepEqual(job.connectors.map((t) => [t.tool, t.perm]), [["look", "allow"], ["echo", "allow"], ["fresh", "ask"]]);
+  // For the Mates a tool added later asks too, one that says it only reads as well, whatever the others are on; and no later list changes what was chosen.
+  await M.setPerms(a.b, a.uid, a.id, { side: "mates", group: "all", perm: "allow" }); a.srv.brain.state.added.push("later"); await M.refreshTools(env, a.b, a.uid, { force: true, side: "mates" });
+  const own = (await M.readConnectors(a.b, a.uid, "mates"))[0]; assert.deepEqual([M.mateMode(own, { name: "later", readOnly: true }), M.mateMode(own, { name: "look", readOnly: true })], ["ask", "allow"]); assert.deepEqual((await M.jobConnectors(a.b, a.uid, "chat1", "3", { kind: "gloopy" }, false)).connectors.map((t) => t.perm), ["allow", "allow", "allow", "ask"]); assert.deepEqual(c.changes.added, ["fresh"]);
 });
 
 test("CU5 a chat on this computer keeps one list for all its turns: emptied when there are no tools, so a tool from before can't be called; a private chat's name never comes to mean another connector", async () => {
@@ -209,6 +214,7 @@ test("CU15 a job on a schedule and a group chat get the same connectors under th
   const end = async (id) => { state = { running: false, events: [], next: 1, result: { status: "done", messages: [{ role: "user", content: "x" }, { role: "assistant", content: "I'll ask." }], memory: "", summary: "x", approvalRequest: { id, kind: "connector", step: "Use Fake: look", site: "Fake", url: "", connector: { tool: LOOK, args: { q: "1" } } } } }; await go("projects/gloopy-main/state?since=0"); state = null; };
   await end("ap1"); const meta = a.b.json("coder/u1/gloopy-main/meta.json"); assert.equal(meta.pending.id, "ap1");
   const real = Date.now; Date.now = () => real() + 31 * 60_000; let r; try { r = await go("projects/gloopy-main/approve", { id: "ap1", decision: "once" }); } finally { Date.now = real; } assert.deepEqual([r.status, r.expired], [409, true]); assert.deepEqual(a.calls(), []);
+  assert.equal(a.b.json("coder/u1/gloopy-main/events.json").at(-1).text, "Expired: not answered within 30 minutes. Nothing was done. To let it go on without you, set Fake: “look” to Always allow in Permissions.");
   // Two answers at one moment, from two devices: one call.
   await go("projects/gloopy-main/message", { text: "Look" }); await end("ap2"); const two = await Promise.all([1, 2].map(() => go("projects/gloopy-main/approve", { id: "ap2", decision: "once" }))); assert.deepEqual(two.map((x) => x.status).sort(), [200, 409]); assert.deepEqual(a.calls(), ["look"]);
   const ids = []; for (const name of ["Rosa", "Bo"]) ids.push((await go("gloopy/chats", { name, job: "Look things up" })).project.id);

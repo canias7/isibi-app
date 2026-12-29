@@ -142,7 +142,8 @@ test("CS7 a Mate's turn and its answer to a card use the Mates' own settings; on
   assert.equal((await s.go("projects/gloopy-main/message", "POST", { text: "hi" })).status, 200); assert.deepEqual(s.sent.filter((x) => x.path === "/turn").at(-1).body.connectors || [], []);
   await s.go("connectors/c1notes/state?for=mates", "POST", { disabled: false }); await s.go("connectors/c1notes/perms?for=mates", "POST", { tool: "make", perm: "ask" });
   const meta = { id: "gloopy-main", kind: "gloopy" }, call = async () => (await M.mcpCallFor(s.env, b, "u1", "gloopy-main", 7, meta, { tool: "mcp__notes__find", args: {} }, { fetchFn: w.fetchFn, cloud: true })).json();
-  await M.jobConnectors(b, "u1", "gloopy-main", 7, meta, false); assert.equal((await call()).isError, false);
+  await M.jobConnectors(b, "u1", "gloopy-main", 7, meta, false); let r = await call(); assert.equal(r.isError, true, "nobody chose for it: it asks"); assert.match(r.text, /set to Ask on the owner's Permissions page/); assert.equal(w.calls.length, 0);
+  await s.go("connectors/c1notes/perms?for=mates", "POST", { tool: "find", perm: "allow" }); assert.equal((await call()).isError, false);
   await M.setConnectorState(b, "u1", "c1notes", { disabled: true, side: "coder" }); assert.equal((await call()).isError, false, "Coder's switch is not the Mates'");
   await M.setConnectorState(b, "u1", "c1notes", { disabled: true, side: "mates" }); assert.match((await call()).text, /the Notes plugin is turned off now/); await M.setConnectorState(b, "u1", "c1notes", { disabled: false, side: "mates" });
   await M.writeConnectorSettings(b, "u1", { allOff: true }, "mates"); assert.match((await call()).text, /all plugins are turned off now/); assert.equal(w.calls.length, 2);
@@ -214,5 +215,11 @@ test("CS13 what a connector offers changed: each side is told, and each puts it 
   await M.setPerms(b, "u1", "c1notes", { tool: "make", perm: "ask", side: "mates" });
   await M.refreshTools(env, b, "u1", { fetchFn: w.fetchFn, force: true, side: "mates" }); for (const s of M.SIDES) assert.deepEqual((await one(b, "c1notes", s)).changes.added, ["wipe"], s);
   await M.setConnectorState(b, "u1", "c1notes", { seen: true, side: "mates" }); assert.equal((await one(b, "c1notes", "mates")).changes, undefined); assert.deepEqual((await one(b, "c1notes", "coder")).changes.added, ["wipe"]);
-  assert.equal(M.connectorOut(await one(b, "c1notes", "mates"), "u1", Date.now(), "mates").tools.find((t) => t.name === "wipe").perm, "allow"); assert.equal(M.connectorOut(await one(b, "c1notes", "coder"), "u1").tools.find((t) => t.name === "wipe").perm, "ask");
+  assert.equal(M.connectorOut(await one(b, "c1notes", "mates"), "u1", Date.now(), "mates").tools.find((t) => t.name === "wipe").perm, "ask"); assert.equal(M.connectorOut(await one(b, "c1notes", "coder"), "u1").tools.find((t) => t.name === "wipe").perm, "ask");
+});
+
+test("CS14 a deleted chat leaves none of its connector records: the tools its last job had, an answer nobody took; another chat's stay", async () => {
+  const { dropChatRecords } = await import("../src/coder-routes.mjs"), { elicitKey } = await import("../src/coder-elicit.mjs"), b = bucketOf({ "coder/u1/c1/meta.json": { id: "c1" }, [elicitKey("u1", "c1", "e1")]: { result: { content: { name: "x" } } }, [elicitKey("u1", "c2", "e1")]: {} });
+  for (const c of ["c1", "c2"]) await M.keepJobTools(b, "u1", c, 1, { mcp__notes__find: { id: "c1notes", tool: "find" } }); await dropChatRecords(b, "u1", "c1", { id: "c1" });
+  assert.deepEqual([...b.m.keys()].filter((k) => k.startsWith("coder/u1/c1/")), []); assert.equal([...b.m.keys()].filter((k) => k.startsWith("coder/u1/c2/")).length, 2);
 });

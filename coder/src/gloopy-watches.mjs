@@ -12,8 +12,8 @@
 import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
 import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
-import { accountForTask, connectorsNow, callTool, permOf, unsetPerm, asksAlways, badgeOf } from "./coder-mcp.mjs";
-import { lookOwn, canWatch, splitWords, NOT_READ, NOT_SET_UP } from "./mate-judge.mjs";
+import { accountForTask, connectorsNow, callTool, permOf, asksAlways, badgeOf } from "./coder-mcp.mjs";
+import { lookOwn, canWatch, mayLook, splitWords, NOT_READ, NOT_SET_UP } from "./mate-judge.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
@@ -124,7 +124,7 @@ export async function readPage(url, fetchFn) {
 }
 /** Which connected app and tool answer for this watch: { c, t, args } or { error } in plain words. */
 function appFor(w, connectors) {
-  const app = KINDS[w.kind].app || w.connector || "the app", f = findTool(w, connectors);
+  const app = KINDS[w.kind].app || w.connector || "the app", f = (!w.tool && findTool(w, connectors.map((c) => ({ ...c, tools: (c.tools || []).filter((t) => mayLook(c, t)) })))) || findTool(w, connectors); // (one it may look at by itself before one it may not)
   if (!f) {
     const like = new RegExp(w.kind === "mail" ? "mail|outlook|zapier" : w.kind === "calendar" ? "calendar|zapier" : w.kind === "app" ? "$^" : w.kind, "i"), there = connectors.some((c) => !c.disabled && like.test(c.name + " " + c.url));
     // (There, but turned off, alone or with all the others: said as it is. 2026-12-26.)
@@ -134,7 +134,7 @@ function appFor(w, connectors) {
   }
   if (!f.t) return { error: "That app has no tool named " + String(w.tool || "") + "." };
   if (!f.t.readOnly || asksAlways(f.c, f.t)) return { error: "Only a tool that just reads can be used to watch." };
-  if (!unsetPerm(f.c, f.t) && permOf(f.c, f.t) !== "allow") return { error: "“" + (f.t.title || f.t.name) + "” is not set to Always allow on the Permissions page, so it can't be looked at by itself." };
+  if (permOf(f.c, f.t, "mates") !== "allow") return { asks: true, error: f.c.name + ": “" + (f.t.title || f.t.name) + "” is not set to Always allow on the Permissions page, so it can't be looked at by itself." };
   return f;
 }
 /** A connected app's list, read: { text } or { trouble } in plain words. */
@@ -175,7 +175,7 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = 
     const n = d.added.length + d.gone.length;
     return { page: p.lines, news: n ? { n, data: "address: " + w.url + (d.added.length ? "\n\nnew on the page:\n" + d.added.slice(0, 60).join("\n") : "") + (d.gone.length ? "\n\nno longer on the page:\n" + d.gone.slice(0, 60).join("\n") : "") } : null };
   }
-  const f = appFor(w, await connectorsNow(bucket, uid, "mates")); if (f.error) return { trouble: f.error };
+  const f = appFor(w, await connectorsNow(bucket, uid, "mates")); if (f.error) return { trouble: f.error, asks: f.asks === true };
   const args = w.tool ? f.args : argsFor(w, f.c, f.t);
   const r = await callApp(env, uid, f.c, f.t, args, { fetchFn, now, account: w.account }); if (r.trouble) return r;
   const at = inAccounts({ ...w, seen: w.seen || {} }, r.parts, itemsOf), items = at.items, got = newItems(w, items, first ? null : at.seen);
@@ -249,6 +249,8 @@ function seen(x, r, now) {
   delete x.trouble; delete x.fails; Object.assign(x, r.set || {});
   return r.news ? hit(x, r.news, now) : null;
 }
+/** One that can't be looked at any more until the person does something (a tool set to Ask, its app to connect or sign in to again): said once in its Mate's chat, not only on the Schedule page. */
+const sayAsks = async (env, uid, w, r, now) => { if ((r.asks || /^Connect /.test(r.trouble || "")) && w.trouble !== r.trouble && !isLocalChat(w.chat)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
 const pageIn = (w, r) => (!r.trouble && r.page && (r.news || w.when) ? r.page : null);
 
 // ── EVERY MINUTE ──
@@ -281,6 +283,7 @@ async function lookAll(env, { uid, email }, { coder, fetchFn, now, mine, ctx }) 
     // (What is seen, and that it happened, is kept before its job starts, so a start cut off half-way can't start it twice.)
     let ev = null, still = false;
     await change(env, uid, email, (l) => { ev = null; const x = l.find((y) => y.id === w.id); still = !!x && going(x) && x.rev === w.rev; if (x && r.reads) x.reads = r.reads; if (!still) return !!(x && r.reads); ev = seen(x, r, now); }, now, { more: () => ({ pages: still && pageIn(w, r) ? { [w.id]: r.page } : {} }) });
+    if (still) await sayAsks(env, uid, w, r, now);
     if (ev) { out.found++; await after(env, { uid, email, coder, fetchFn }, ev, now); }
   });
   return out;
@@ -296,7 +299,7 @@ export async function lookAtMine(env, c, { coder, fetchFn = fetch, now, ctx, off
   if (off === undefined ? await isOff(env, uid) : off) { await finishLook(env, c, x, whereMates, { now }); return out; }
   out.looked = 1;
   const r = await look(env, bucket, uid, w, { fetchFn, now, email, ctx }).catch(() => ({ trouble: "It could not be looked at." })), ev = seen(x, r, now);
-  if (await finishLook(env, c, x, whereMates, { page: pageIn(w, r), news: ev, now })) if (ev) { out.found = 1; await after(env, { uid, email, coder, fetchFn }, ev, now); }
+  if (await finishLook(env, c, x, whereMates, { page: pageIn(w, r), news: ev, now })) { await sayAsks(env, uid, w, r, now); if (ev) { out.found = 1; await after(env, { uid, email, coder, fetchFn }, ev, now); } }
   return out;
 }
 /** From the host's tick: every person with a look due (`only(rec)`: accounts the cloud is open to). */
@@ -396,8 +399,8 @@ export const shownWatch = (w) => ({ ...Object.fromEntries(["id", "name", "task",
 const saidOf = (w) => [watchWords(w).replace(/[.\s]*$/, "."), w.task || ""].filter(Boolean).join(" ");
 /** And for the page: the times it alerted, newest last. */
 const onPage = (w) => ({ ...shownWatch(w), at: Number(w.at) || 0, alerts: (Array.isArray(w.alerts) ? w.alerts : []).map(({ at, what, told }) => ({ at, ...(what ? { what } : {}), ...(told ? { told: true } : {}) })) });
-/** The Mates' connectors that can be looked at by themselves: connected, switched on, with a list that only reads and is on Always allow. */
-const listsOf = (cs, uid) => cs.filter(canWatch).map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c) }));
+/** The Mates' connectors for the page's form. One that works but has no list on Allow is there too, with why it can't be picked (as Coder's alerts show theirs). */
+const listsOf = (cs, uid) => cs.filter((c) => !c.disabled && (c.status || "ok") === "ok").map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), ...(canWatch(c) ? {} : canWatch(c, (k, t) => !!t.readOnly && !asksAlways(k, t)) ? { why: "Set one of its reading tools to Always allow in Permissions first." } : { none: true }) })).filter((c) => !c.none);
 /** Which of the older kinds are ready to use, for the page's form: { mail: { ok, name } | { ok: false, why } … }. */
 async function appsReady(bucket, uid, cs) {
   const out = {};

@@ -17,7 +17,13 @@ const G = "gloopy-main", MIN = 60_000, DAY = 86_400_000, SHOP = "https://shop.ex
 const tool = (args) => say("", [{ id: "w" + Math.random().toString(36).slice(2), type: "function", function: { name: "watch", arguments: JSON.stringify(args) } }]);
 const page = (words) => new Response("<html><head><title>Shop</title><script>var t=" + Math.random() + "</script></head><body><h1>Blue jacket</h1><p>Size M. " + words + "</p><p>Seen " + Math.floor(Math.random() * 50) + " minutes ago</p></body></html>", { headers: { "content-type": "text/html" } });
 const inputs = (props, required = []) => ({ type: "object", properties: Object.fromEntries(props.map((k) => [k, { type: "string" }])), required });
-export const MAIL = { id: "c1", name: "Gmail", url: "https://mail.example/mcp", at: 1, tools: [{ name: "search_threads", readOnly: true, inputSchema: inputs(["query", "pageSize"]) }, { name: "send_email", readOnly: false, inputSchema: inputs(["to"]) }] };
+export const MAIL = { id: "c1", name: "Gmail", url: "https://mail.example/mcp", at: 1, perms: { search_threads: "allow" }, tools: [{ name: "search_threads", readOnly: true, inputSchema: inputs(["query", "pageSize"]) }, { name: "send_email", readOnly: false, inputSchema: inputs(["to"]) }] };
+
+test("MW20 a thing that says only its day, or a time with no zone: new when it comes on top of the list on the day the watch began, not taken for an old one; an older day stays old", () => {
+  const w = { kind: "mail", on: ["new"], at: Date.parse("2026-12-29T10:00:00Z") }, l = (...x) => W.itemsOf(JSON.stringify({ items: x.map(([id, date]) => ({ id, date })) })), ids = (items, seen) => W.newItems(w, items, seen).news.map((x) => x.id), was = W.newItems(w, l(["a", "2026-12-28"]), null).seen;
+  for (const d of ["2026-12-29", "2026-12-29 08:30:00", "2026-12-29T08:30:00", "12/29/2026 8:30 AM"]) assert.deepEqual(ids(l(["b", d], ["a", "2026-12-28"]), was), ["b"], d);
+  for (const d of ["2026-12-29T08:30:00Z", "2026-12-29T08:30:00+00:00", "Tue, 29 Dec 2026 08:30:00 GMT", "2026-12-20"]) assert.deepEqual(ids(l(["b", d], ["a", "2026-12-28"]), was), [], d);
+});
 
 for (const DB of [false, true]) {
 const it = (name, f) => test(name + (DB ? " (database)" : ""), f);
@@ -129,7 +135,9 @@ it("MW5 new email: through the person's own connected app, once each, its words 
     assert.equal((await r.later()).found, 1); await r.until(G); for (let i = 0; i < 100 && !r.event(); i++) { await sleep(50); await r.tick(); } /* (a busy computer: it waits, and the next minute starts it) */ await r.until(G); assert.match(r.event(), /Rent is due/); assert.doesNotMatch(r.event(), /"Old"/);
     const n = r.asks.length; await r.later(); await r.later(); assert.equal(r.asks.length, n, "the same email starts nothing twice"); assert.equal(r.watches()[0].times, 1);
     // Its tool set to Ask: not looked at by itself. The app signed out: said.
-    await r.apps([{ ...MAIL, perms: { search_threads: "ask" } }]); await r.later(); assert.match(r.watches()[0].trouble, /not set to Always allow/);
+    await r.apps([{ ...MAIL, perms: {} }]); await r.later(); assert.match(r.watches()[0].trouble, /not set to Always allow/);
+    const told = () => JSON.stringify([...r.bucket.m]).split("can’t be looked at now").length - 1; const said = told(); assert.ok(said > 0, "said in its Mate's chat"); await r.later(); assert.equal(told(), said, "once");
+    await r.apps([]); await r.later(); assert.match(r.watches()[0].trouble, /^Connect Gmail/); assert.ok(told() > said, "its app disconnected or signed out: said too"); const n2 = told(); await r.later(); assert.equal(told(), n2, "once");
     await r.apps([MAIL]); r.lists[MAIL.url] = Object.assign(["x"], { bad: true }); await r.later(); assert.match(r.watches()[0].trouble, /didn't answer/);
     await r.json("gloopy", { user: "u2" }); assert.deepEqual((await r.json("projects/" + G + "/watches", { user: "u2" })).watches, []);
     // Only a tool that reads, named by Mate for any other app.
