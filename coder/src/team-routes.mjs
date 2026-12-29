@@ -35,6 +35,8 @@ import { closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, sett
 import { isPhoneApp, SESSION } from "./plan-routes.mjs";
 import { payForm } from "./pay-form.mjs";
 import { planFor } from "./coder-account-delete.mjs";
+import { cancelLetGo } from "./connector-signout.mjs";
+import { signInsHeld } from "./coder-mcp.mjs";
 import { ERASE_PREFIX } from "./gloopy-cloud.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
 import { startProfile, photoOut, clearProfile } from "./team-profile.mjs";
@@ -475,7 +477,7 @@ export async function eraseDue(env, now = Date.now(), { fetchFn = fetch, only = 
     if (!r.ok) { await bucket.delete(x.key); continue; }
     try { await closeTeam(env, id, { fetchFn }); } catch (e) { console.log("team erase: " + String(e.message).slice(0, 120)); continue; }
     const one = r.places[0];
-    if (one) { await erasePlace(env, bucket, one.place, now); await team(env, id, "erased", { place: one.place }, now); n++; }
+    if (one) { await erasePlace(env, bucket, one.place, now, { fetchFn }); await team(env, id, "erased", { place: one.place }, now); n++; }
     else { await dropLogo(bucket, id); await bucket.delete("coder/teams/" + id + ".json"); await bucket.delete(x.key); }
   }
   return n;
@@ -488,11 +490,12 @@ export async function putAway(env, bucket, place) {
   for (const d of DUE) { let cursor; do { const page = await bucket.list({ prefix: "coder/" + d + "/", cursor }); for (const x of page.objects || []) if (x.key.includes(place)) await bucket.delete(x.key).catch(() => {}); cursor = page.truncated ? page.cursor : undefined; } while (cursor); }
 }
 /** Everything kept for one place, as a deleted account's (coder-account-delete.mjs planFor), but never its person's own. */
-export async function erasePlace(env, bucket, place, now = Date.now()) {
-  const p = await planFor(env, bucket, place, "");
+export async function erasePlace(env, bucket, place, now = Date.now(), { fetchFn = fetch } = {}) {
+  const p = await planFor(env, bucket, place, ""), signedIn = await signInsHeld(bucket, place).catch(() => new Map());
   for (const [k, v] of Object.entries(p.rewrite)) await putJson(bucket, k, v);
   const keys = p.remove.filter((k) => k !== shutKey(place));
   for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
+  await cancelLetGo(env, signedIn, new Map(), { fetchFn }); // (its connectors' sign-ins, at their services too)
   await eraseAlerts(env, place);
   if (env.PLAN_ACCOUNT) await account(env, place, "wipe");
   if (env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + place + ".json", { at: now });

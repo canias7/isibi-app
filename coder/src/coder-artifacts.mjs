@@ -27,7 +27,7 @@ import { watchersOf, dropNotices } from "./coder-artifact-share.mjs";
 // (Open comment threads, for the page card and the /pages list: pages round 2.)
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
-import { readConnectors, sameConnector } from "./coder-mcp.mjs";
+import { readConnectors, sameConnector, keepsAsking } from "./coder-mcp.mjs";
 import { readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, intoHead, dbChange, dropDb } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, seenBy, orderedPageNote, rulesOfPage, wholeOf, rulesText, dbRuleGate, readableDocs, rulesDropProblem } from "./coder-artifact-db.mjs";
 
@@ -792,7 +792,7 @@ export async function mcpToolsProblem(bucket, uid, caps, html = "", side = "code
     const called = new Set(s.tools);
     const re = /callTool\(\s*(["'`])([^"'`]{1,100})\1\s*,\s*(["'`])([^"'`]{1,100})\3/g;
     for (const m of String(html || "").matchAll(re)) if (sameConnector(m[2], s.server)) called.add(m[4]);
-    const bad = [...called].filter((n) => { const t = c.tools.find((x) => x && x.name === n); return t && !t.readOnly; });
+    const bad = [...called].filter((n) => { const t = c.tools.find((x) => x && x.name === n); return t && (!t.readOnly || keepsAsking(c, t)); });
     if (bad.length) needWrite.push({ server: s.server, bad });
   }
   if (needWrite.length) return { error: "error: this page calls connector tools that their connector doesn't mark read-only (" + needWrite.map((x) => x.bad.slice(0, 10).map((t) => x.server + "/" + t).join(", ")).join(", ") + "), and a page's calls to those are refused unless its mcp entry for that connector has write: true. Add " + needWrite.map((x) => "write: true to the { server: \"" + x.server + "\" } entry (capabilities.mcp.servers[].write = true)").join(" and ") + " and publish again, or call only read-only tools. Viewers are not asked about this: without write: true every such call fails. Nothing was published." };

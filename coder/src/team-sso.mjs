@@ -16,7 +16,8 @@
 //
 // The key that manages company sign-ins (SUPABASE_SERVICE_KEY) is used in admin() alone; no answer or log line carries it or Supabase's words.
 import { proofFor, sessionIdOf, companyOf, takeCount } from "./coder-auth.mjs";
-import { DESKTOP_SCHEME, FLOW_MS, DONE_MS, notePage, sha256 } from "./coder-oauth.mjs";
+import { DESKTOP_SCHEME, FLOW_MS, notePage, sha256 } from "./coder-oauth.mjs";
+import { flowKey, keepDone } from "./signin-records.mjs";
 import { sessionOf } from "./coder-signin.mjs";
 import { accountDeleted, accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 import { cleanEmail } from "./coder-email.mjs";
@@ -103,7 +104,7 @@ export async function companyDoor(env, email) {
 /** The address that starts it at the company, or "". `flow`: what the callback needs to know, kept here and used once. */
 export async function startFlow(env, origin, flow, { fetchFn = fetch, now = Date.now() } = {}) {
   const state = randomId(), verifier = randomId() + randomId();
-  await env.CODER_BUCKET.put("coder/oauth/flow/" + state + ".json", JSON.stringify({ ...flow, from: ["desktop", "phone"].includes(flow.from) ? flow.from : "web", sso: true, verifier, x: now + FLOW_MS }), JSON_TYPE);
+  await env.CODER_BUCKET.put(flowKey(state), JSON.stringify({ ...flow, from: ["desktop", "phone"].includes(flow.from) ? flow.from : "web", sso: true, verifier, x: now + FLOW_MS }), JSON_TYPE);
   let d = null;
   try {
     const r = await fetchFn(env.SUPABASE_URL + "/auth/v1/sso", { method: "POST", headers: { "content-type": "application/json", apikey: env.SUPABASE_ANON_KEY }, body: JSON.stringify({ provider_id: flow.provider, redirect_to: origin + "/api/auth/sso/callback?s=" + state, skip_http_redirect: true, code_challenge: await sha256(verifier), code_challenge_method: "s256" }), signal: AbortSignal.timeout(15000) });
@@ -156,7 +157,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
   }
   const state = url.searchParams.get("s") || "", code = url.searchParams.get("code") || "";
   let f = null;
-  if (ssoReady(env) && ID.test(state)) { const key = "coder/oauth/flow/" + state + ".json"; f = await readJson(env.CODER_BUCKET, key); if (f) await env.CODER_BUCKET.delete(key); }
+  if (ssoReady(env) && ID.test(state)) { const key = flowKey(state); f = await readJson(env.CODER_BUCKET, key); if (f) await env.CODER_BUCKET.delete(key); }
   if (f && !(f.sso && now < f.x)) f = null;
   const back = (w, ok) => {
     const word = ok ? "ok" : wordOf(w);
@@ -199,7 +200,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
     if (!proof) return back("failed");
     const id = randomId();
     // (The address shown is the one the team knows, not whatever the account was first made with.)
-    await env.CODER_BUCKET.put("coder/oauth/done/" + id + ".json", JSON.stringify({ h: f.h, session: { ...s, user: { ...s.user, email: me.email } }, proof, place: { id: r.team.id, uid: r.place }, team: r.team, x: now + DONE_MS }), JSON_TYPE);
+    if (!(await keepDone(env, id, { h: f.h, session: { ...s, user: { ...s.user, email: me.email } }, proof, place: { id: r.team.id, uid: r.place }, team: r.team }, now))) return back("failed");
     keep = true;
     if (f.from === "web") return go("/#gf_oauth=" + id);
     const link = DESKTOP_SCHEME + "://signin?id=" + id, res = notePage("Signed in", f.from === "phone" ? "Go back to the Go Farther app." : "Go back to the Go Farther app. If it didn't open, press the button.", link);

@@ -13,11 +13,14 @@ export function whyNotConnected(e, { again = false } = {}) {
   if (/^at most \d+ connectors/.test(s)) return "You have " + CONNECTORS_MAX + " connectors, the most there can be. Disconnect one first.";
   if (/already on your list/.test(s)) return "That one is already in your connectors. For another account of it, open it and press “Add another account”.";
   if (/accounts of one connector/.test(s)) return "This connector has " + ACCOUNTS_MAX + " accounts, the most there can be. Disconnect one first.";
+  if (e && Number(e.status) === 429) return "That app is being asked too often right now. Try again in a few minutes.";
+  if (e && e.moved === true) return again ? "This app has moved to another address. Disconnect it and add it again." : "That address sends us on to one that can’t be used. Check it and try again.";
+  if (/too large to keep/.test(s)) return "That app has more tools than can be kept here.";
   if (/no such account/.test(s)) return "That account isn’t there any more.";
   if (/no such connector/.test(s)) return "That connector isn’t there any more.";
   // (The tool answered; its sign-in is what couldn't be begun.)
   if (e && e.signIn === true) return again || /could not be reached/.test(s) ? "Its sign-in couldn’t be opened. Try again in a minute." : CANT_LINK;
   if (e && Number(e.status) >= 500) return "That address isn’t working right now. Try again later.";
-  if (/could not be reached|did not answer|closed the connection|gave no answer|said nothing|went on for over/.test(s)) return "Nothing answered at that address. Check it and try again.";
+  if (/could not be reached|did not answer|closed the connection|gave no answer|said nothing|went on for over|did not end/.test(s)) return "Nothing answered at that address. Check it and try again.";
   return "There’s no connector at that address. Check it and try again.";
 }

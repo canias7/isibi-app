@@ -26,6 +26,7 @@
 // CLAUDE_CODE_REMOTE is set), so a task answer is its error "Unsupported result type 'task' for tools/call".
 //
 // No Node module here: the Worker loads this file.
+import { steadyFetch, textUpTo, retryAfterMs, busyWords } from "./coder-mcp-net.mjs";
 
 /** The newer revision, the only one of its kind Claude Code 2.1.325 speaks (its `kn`). */
 export const MODERN_VERSION = "2026-07-28";
@@ -183,6 +184,8 @@ function response(x) {
   if ("error" in x) return isObj(x.error) && Number.isSafeInteger(x.error.code) && typeof x.error.message === "string" ? x : null;
   return null;
 }
+/** The most characters read of an answer to the probe. */
+const PROBE_MAX = 4_000_000;
 /** What one probe got (its rm): result, rpc-error, http-error, auth-required, id-mismatch, malformed, stream-end, timeout or network-error. */
 async function probeOnce(url, token, id, version, { fetchFn, timeoutMs, client, caps }) {
   const msg = { jsonrpc: "2.0", id, method: "server/discover", params: { _meta: envelope(version, client, caps) } };
@@ -193,11 +196,11 @@ async function probeOnce(url, token, id, version, { fetchFn, timeoutMs, client, 
   const answered = (x) => { const r = response(x); if (!r) return null; if (r.id === id) return "error" in r ? { kind: "rpc-error", error: r.error } : { kind: "result", result: r.result }; return { kind: "id-mismatch" }; };
   const run = (async () => {
     let res;
-    try { res = await fetchFn(url, { method: "POST", headers: modernHeaders(msg, version, token), body: JSON.stringify(msg), signal: ctl.signal }); }
+    try { res = await steadyFetch(fetchFn, url, { method: "POST", headers: modernHeaders(msg, version, token), body: JSON.stringify(msg), signal: ctl.signal }); }
     catch (error) { return { kind: "network-error", error }; }
     const www = String(res.headers.get("www-authenticate") || "");
     if (res.status === 401 || (res.status === 403 && /error="?insufficient_scope/i.test(www))) { try { if (res.body) await res.body.cancel(); } catch { /* read */ } return { kind: "auth-required", header: www }; }
-    if (!res.ok) return { kind: "http-error", status: res.status, body: await res.text().catch(() => "") };
+    if (!res.ok) return { kind: "http-error", status: res.status, ...(res.status === 429 ? { retryMs: retryAfterMs(res) } : {}), body: await textUpTo(res).catch(() => "") };
     // (Accepted with no answer, or a JSON reply with nothing for the probe: none comes, so Claude Code's probe waits out its
     // bound and times out, the earlier revisions after it, as its transport answers a 202 with nothing. Round 6 follow-up.)
     const none = () => new Promise(() => {});
@@ -205,7 +208,7 @@ async function probeOnce(url, token, id, version, { fetchFn, timeoutMs, client, 
     const type = String(res.headers.get("content-type") || "");
     if (/application\/json/i.test(type)) {
       let j;
-      try { j = JSON.parse(await res.text()); } catch { return { kind: "malformed" }; }
+      try { j = JSON.parse(await textUpTo(res, PROBE_MAX)); } catch { return { kind: "malformed" }; }
       for (const x of Array.isArray(j) ? j : [j]) { const a = answered(x); if (a) return a; }
       return none();
     }
@@ -225,6 +228,7 @@ async function probeOnce(url, token, id, version, { fetchFn, timeoutMs, client, 
           const { value, done } = await reader.read();
           if (done) break;
           buf += dec.decode(value, { stream: true });
+          if (buf.length > PROBE_MAX) { reader.cancel().catch(() => {}); return { kind: "malformed" }; }
           let cut;
           while ((cut = buf.search(/\r?\n\r?\n/)) >= 0) { const a = take(buf.slice(0, cut)); buf = buf.slice(cut).replace(/^\r?\n\r?\n/, ""); if (a) { reader.cancel().catch(() => {}); return a; } }
         }
@@ -249,6 +253,9 @@ export async function discoverProbe(url, token, { fetchFn = fetch, timeoutMs = P
   for (let n = 1; ; n++) {
     const got = await probeOnce(url, token, PROBE_ID + n, version, { fetchFn, timeoutMs, client, caps });
     if (got.kind === "auth-required") throw onAuth(got.header);
+    // (Asked too often, or moved: that says nothing about what the server speaks, so nothing more is asked. 2026-12-29.)
+    if (got.kind === "http-error" && got.status === 429) throw Object.assign(new Error("the MCP server answered 429" + busyWords(got.retryMs)), { status: 429, retryMs: got.retryMs, first: true });
+    if (got.kind === "network-error" && got.error && got.error.moved) throw Object.assign(got.error, { first: true });
     const v = probeVerdict(got, version);
     if (v.kind === "corrective") { if (corrected) throw v.error; corrected = true; version = v.version; continue; }
     if (v.kind === "error") throw v.error;

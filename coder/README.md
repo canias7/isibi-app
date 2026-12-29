@@ -1562,7 +1562,8 @@ any more, and starting or continuing a cloud chat, or opening Gloopy, answers
 route, local chats and their Recents, and the settings pages work as before;
 no every-minute run does cloud work (code review on the server was stopped on 2026-12-05,
 below, and the Worker had no timer until 2026-12-27). The timer is the alerts' alone
-("What the alerts share", below), with one look beside them: an email when the cloud's computer has gone
+("What the alerts share", below), with two looks beside them: every ten minutes the sign-ins to Go Farther that nobody came back
+for are taken away, some at a time (`src/signin-records.mjs`; a finished one is sealed until its page takes it), and an email when the cloud's computer has gone
 quiet (`src/host-away.mjs`, since 2026-12-29; nothing where the feedback email isn't set up): `"triggers": { "crons": ["* * * * *"] }` in `wrangler.jsonc`;
 the empty list stops it (`test/no-cron-1205.test.mjs`). `container/` stays: the desktop
 app's local runner uses it. `.github/workflows/delete-cloud-chats.yml` lists, or
@@ -3732,8 +3733,12 @@ Allow, Ask and Never. Every read and every call names its `side`; the routes tak
 the machine's calls go by whose chat the pass is for. A connector of the other side is "no such connector", also by a guessed id or name.
 - `connectors/<uid>.json` is Coder's list. A record in it that was there before this is also the Mates' (`mates` absent: the same settings;
   `{ disabled, perms, changes }`: their own; `false`: Coder's only), with one sealed sign-in under both, which goes when the last side
-  disconnects. `connectors/<uid>/mates.json` has what was connected in Mates, `connectors/<uid>/mates-settings.json` their Turn off all.
+  disconnects, and is then cancelled at its service as well, behind the answer (`src/connector-signout.mjs`; RFC 7009, where the service's
+  settings give an address for it). `connectors/<uid>/mates.json` has what was connected in Mates, `connectors/<uid>/mates-settings.json` their Turn off all.
   Nothing is moved: the old shape is read as it is, and the new one written when the person changes something.
+- `asks` in a record: Coder's tools nobody chose for that go on asking though their server marks them as only reading now (`keepAsking` in
+  `src/coder-mcp.mjs`, since 2026-12-29). Kept when a new tool list is saved, from the one there was; it ends with the person's choice or with the
+  connector. The Mates are never given it. Tools of connectors on the computer ask by the chat's mode, never by that mark.
 - GitHub and what a plugin of Coder's adds are Coder's only.
 - A sign-in begun in Mates comes back to theirs: `/?connector=…&for=mates` (`mate-connectors.js` reads it), and in the apps
   `gofarther://back?connector=…&for=mates`. The desktop app, from the version whose preload has `connectorBack`, sends `x-gf-app: desktop`

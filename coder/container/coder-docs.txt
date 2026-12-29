@@ -337,7 +337,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - + Add opens a menu: Custom connector takes any MCP server's address on the internet, and Local connector takes a web address or a command run on this computer, in the desktop app. On a phone, + Add opens Custom connector at once. Under Advanced, a custom connector has when to sign in, your own OAuth client and scopes; a local one has its name, keys and other choices. Left empty, the name comes from the address or the command.
 
-- Manage opens a connector. Its switch turns it Off and keeps your sign-in and settings; Disconnect removes it, and nothing in the service itself is deleted. Turn off all connectors, over the list, turns them all off for Coder, GitHub too.
+- Manage opens a connector. Its switch turns it Off and keeps your sign-in and settings; Disconnect removes it and signs out at the service too, where the service allows it; nothing of yours there is deleted. Turn off all connectors, over the list, turns them all off for Coder, GitHub too.
 
 - Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.
 
@@ -363,7 +363,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### What each tool may do
 
-- A connector's page lists its tools, each set to Allow, Ask or Never. Tools that only read start on Allow, the rest on Ask. A group’s menu sets all of its tools at once.
+- A connector's page lists its tools, each set to Allow, Ask or Never. Tools that only read start on Allow, the rest on Ask. One on Ask stays there until you change it, also when the app later says it only reads. A group’s menu sets all of its tools at once.
 
 - Ask shows a card in the chat first. In a cloud chat with nobody there, the card waits: nothing is done, and Coder goes on when you answer, even hours later.
 
@@ -1271,7 +1271,7 @@ What you can do with one Mate or several.
 
 - Manage opens one. Each tool is on Allow (your Mates use it without asking), Ask (they ask you first) or Never. Every tool starts on Ask, one that only reads too, and so does one the service adds later. What runs with nobody there to ask, an alert or a number on a live page, needs its tool on Allow, and says so. The menu beside a group sets all its tools at once, and says Custom while they differ.
 
-- The switch turns it off and keeps your settings. Disconnect removes it from your Mates; nothing in the service itself is deleted. Turn off all connectors, over the list, turns them all off for your Mates.
+- The switch turns it off and keeps your settings. Disconnect removes it from your Mates, and signs out at the service too when Coder doesn’t use it either; nothing of yours there is deleted. Turn off all connectors, over the list, turns them all off for your Mates.
 
 - Two accounts of one service: Manage, then + Add another account. Tick the ones your Mates may use. See More than one account; it works the same here.
 

@@ -139,6 +139,14 @@ export async function setGithubOff(bucket, uid, off) {
   await updateJson(bucket, tokenKey(uid), (r) => { found = !!(r && r.box); if (!found || (r.off === true) === off) return undefined; const { off: _o, ...rest } = r; return off ? { ...rest, off: true } : rest; });
   return found;
 }
+/** The kept sign-in cancelled at GitHub too (this one token, not the person's other places'), once it is gone from here: never thrown. `rec`: the record. 2026-12-29. */
+export async function cancelGithub(env, rec, fetchFn = fetch) {
+  try {
+    const t = await unseal(env, rec.box);
+    const r = await fetchFn(GITHUB_API + "/applications/" + encodeURIComponent(env.GITHUB_APP_CLIENT_ID) + "/token", { method: "DELETE", redirect: "manual", headers: { authorization: "Basic " + btoa(env.GITHUB_APP_CLIENT_ID + ":" + env.GITHUB_APP_CLIENT_SECRET), accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "gofarther-coder" }, body: JSON.stringify({ access_token: t.access }), signal: AbortSignal.timeout(10_000) });
+    return r.ok;
+  } catch { return false; }
+}
 export async function forgetConnection(bucket, uid) { if (typeof bucket.delete === "function") await bucket.delete(tokenKey(uid)); }
 
 /**

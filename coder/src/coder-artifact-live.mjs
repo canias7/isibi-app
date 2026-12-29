@@ -20,7 +20,7 @@ import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText
 import { noteWatch, dropWatch, WATCH_MAX } from "./coder-page-watch.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, rulesOfPage, wholeOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
-import { connectorsNow, callTool, permOf, sameConnector } from "./coder-mcp.mjs";
+import { connectorsNow, callTool, permOf, keepsAsking, sameConnector } from "./coder-mcp.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 import { metered } from "./plan-meter.mjs";
 
@@ -346,7 +346,9 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   if (permOf(c, t, side) === "block") return err("blocked_by_policy", asOwner ? "The page owner blocked that tool." : "You blocked that tool in your connector's settings.", 403);
   // (The connector's account's Settings, 2026-12-07: "Pages can change things in your connected apps", only marked pages or any page.)
   const anyPage = (await getJson(bucket, "coder/" + whose + "/settings.json", {})).pagesWriteApps === "any";
-  if (!t.readOnly && s.write !== true && !anyPage) return err("blocked_by_policy", "Pages call read-only connector tools unless the page declares write: true.", 403);
+  // (One that goes on asking counts as one that changes things: coder-mcp.mjs keepAsking.)
+  const changes = !t.readOnly || keepsAsking(c, t);
+  if (changes && s.write !== true && !anyPage) return err("blocked_by_policy", "Pages call read-only connector tools unless the page declares write: true.", 403);
   const k = keyOf(s, t.name), ofPage = asOwner || whose === a.f.uid;
   if (op === "approve") {
     if (asOwner && a.role !== "owner") return err("not_owner", "Only the page's owner can allow its connector tools.", 403);
@@ -354,7 +356,7 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
     return json({ ok: true, value: { allowed: true } });
   }
   if (op !== "call") return err("bad_op", "mcp: list, call or approve");
-  if (!allowed(k, !t.readOnly && s.write === true)) {
+  if (!allowed(k, changes && s.write === true)) {
     if (!asOwner) return err("needs_approval", "“" + String(a.f.page.title || "This page") + "” wants to use your connectors (" + servers.map((x) => x.server).join(", ") + "). Calls go through your account.", 403);
     return a.role === "owner" ? err("needs_approval", "Allow this page to call " + k + "? Live sharing is on: the calls run through your account for everyone who opens it.", 403) : err("not_granted", "The page's owner has not allowed this page to call " + k + " yet.", 403);
   }

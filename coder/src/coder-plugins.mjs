@@ -26,6 +26,7 @@ import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, auto
 import { isPrivateChat } from "../container/coder-private.mjs";
 import { isKept } from "./coder-kept.mjs";
 import { fitConnectors } from "./coder-connector-fit.mjs";
+import { lettingGo, behind } from "./connector-signout.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 import { LINK_MARKET } from "./plugin-github.mjs";
@@ -241,7 +242,7 @@ export async function installPlugin(bucket, uid, name, { now = Date.now(), catal
     const url = k && cleanUrl(k.url);
     if (!url || conns.some((x) => sameServer(x.url, url))) continue;
     if (conns.length >= CONNECTORS_MAX) { connLeft.push(k.name); continue; }
-    conns.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(36)).join("").slice(0, 9), name: k.name, url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: p.name, mates: false });
+    conns.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36)).join("").slice(0, 9), name: k.name, url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: p.name, mates: false });
     added.push(k.name);
   } return added.length ? conns : false; });
   let full = false;
@@ -344,7 +345,7 @@ function serverConnectors(p, id, now) {
   const out = [], local = [];
   for (const [k, v] of Object.entries(p.mcpServers || {})) {
     const url = typeof v.url === "string" && !String(v.url).includes("${") ? cleanUrl(v.url) : null;
-    if (url) out.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(36)).join("").slice(0, 9), name: clip("plugin:" + nsOf(p) + ":" + k, 60), url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: id });
+    if (url) out.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36)).join("").slice(0, 9), name: clip("plugin:" + nsOf(p) + ":" + k, 60), url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: id });
     else local.push(k);
   }
   return { out, local };
@@ -1024,7 +1025,9 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
  * { name } (a catalog skill) saves, and with edit: { name, rev } changes one (saveSkill); DELETE /owner-skills/<name> removes. null when the path is not one of these.
  */
 export async function handlePluginRoutes(request, bucket, uid, parts, opts = {}) {
-  try { return await pluginRoutes(request, bucket, uid, parts, opts); }
+  // (A plugin that goes, or an update without one of its connectors, takes that one's sign-in along: cancelled at the service too.)
+  const run = () => pluginRoutes(request, bucket, uid, parts, opts);
+  try { return await (parts[0] === "plugins" && request.method !== "GET" && bucket ? lettingGo(opts.env, bucket, uid, run, { ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}), later: behind(opts.ctx) }) : run()); }
   catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
 }
 async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env = null, ctx = null } = {}) {
