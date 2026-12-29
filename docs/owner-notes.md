@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: six Mate tools that were only partly tried, now tried to the end with real AI
+
+Not live yet. All six work: wake-ups (five waiting at most, seven days ahead at most), changing part of a page's saved text, public and shared pages, handing the browser over for a step, giving Coder a job on a GitHub repository, and saying "I couldn't do it" when a site is signed out. Four things were found and fixed:
+
+- **A page's list stayed empty.** The AI was never told what a saved item looks like, so a page could read it wrongly. Now it is told. Coder's pages too.
+- **Taking over the browser:** the small page window lay on top of it. It closes now.
+- **"Yes, and don't ask again" for code written in a command** would have let any code of that kind run without asking. Such a card now has only Yes and No.
+- **Coder's card in a Mate's chat** showed the command twice. Now once.
+
 ## 2026-12-29: two small fixes after the update
 
 Live since 03:28 UTC. The cloud machine was tried with real chats after its update: a command, the browser, a file, Take control and hand it back, a Mate and Coder at the same time, and sleep and waking (its file still there; about 13 seconds from the message to the answer). The first deploy was stopped by a test that read a switch while the page drew it again (the test is mended); the second was held by a frozen test machine at GitHub, and only that part was run again.
