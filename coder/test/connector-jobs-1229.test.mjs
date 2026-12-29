@@ -243,3 +243,25 @@ test("CJ16 storage slips while the account's connectors are read: tried again; s
   const told = await M.jobConnectors(bucket, uid, "cloud-1", 1, { id: "cloud-1" }, false, { tell: true }); assert.equal(told.connectors, undefined); assert.match(told.connectorsFailed[0].error, /could not be read just now/);
   fail = 1; assert.equal((await M.jobConnectors(bucket, uid, "cloud-1", 1, { id: "cloud-1" }, false)).connectors.length, 1, "a short one is not noticed");
 });
+
+test("CJ17 the browser's page after a sign-in says Signed in only once it is saved, says why when it isn't, and a stray visit ends nothing", async () => {
+  const O = await import("../container/local-mcp-oauth.mjs"), J = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
+  const page = (u) => new Promise((ok, no) => http.get(u, { agent: false }, (r) => { let t = ""; r.on("data", (d) => { t += d; }); r.on("end", () => ok({ status: r.statusCode, text: t })); }).on("error", no));
+  const start = async (token, set = () => {}) => {
+    const f = async (u) => (String(u).endsWith("/token") ? token() : String(u).includes("oauth-authorization-server") ? J({ issuer: "https://s.example", authorization_endpoint: "https://s.example/authorize", token_endpoint: "https://s.example/token" }) : new Response("no", { status: 404 }));
+    const s = await O.startSignIn({ serverUrl: "https://s.example/mcp", endpoint: "e", oauth: { clientId: "c" }, store: { get: () => null, set, getSecret: () => "" }, fetchFn: f });
+    const back = (q) => s.redirect + "?" + new URLSearchParams(q), state = new URL(s.url).searchParams.get("state"); return { s, back, state };
+  };
+  let saved = 0, go; const held = new Promise((r) => { go = r; });
+  const a = await start(async () => { await held; return J({ access_token: "t" }); }, () => { saved++; });
+  // The browser looks at the address first, an old tab comes back, a page is opened by hand: the sign-in goes on.
+  for (const q of [{}, { code: "x", state: "another" }, { error: "access_denied", state: "another" }]) { const p = await page(a.back(q)); assert.equal(p.status, 400); assert.doesNotMatch(p.text, /Signed in\./); }
+  let shown = null; const p = page(a.back({ code: "c1", state: a.state })).then((x) => { shown = x; });
+  await new Promise((r) => setTimeout(r, 200)); assert.equal(shown, null, "not said before it is so"); go(); await p;
+  assert.equal(saved, 1); assert.match(shown.text, /Signed in\. You can close this tab/); assert.deepEqual(await a.s.finished, { ok: true });
+  for (const [token, set, q, why] of [[() => J({ error: "invalid_grant" }, 400), undefined, { code: "c" }, /HTTP 400/], [() => J({ access_token: "t" }), () => { throw new Error("EACCES: x"); }, { code: "c" }, /could not be saved/], [() => J({}), undefined, { error: "access_denied", error_description: "<b>You said no</b>" }, /access_denied/]]) {
+    const b = await start(token, set), t = await page(b.back({ ...q, state: b.state })); assert.match(t.text, /did not finish/); assert.match(t.text, why); assert.doesNotMatch(t.text, /Signed in\.|<b>You/); assert.equal((await b.s.finished).ok, false);
+  }
+  // Pasted in the app while the page waits: the port is free at once all the same.
+  const c = await start(() => J({ access_token: "t" })); assert.deepEqual(await c.s.paste(c.back({ code: "c", state: c.state })), { ok: true }); await assert.rejects(page(c.back({ code: "c", state: c.state })));
+});
