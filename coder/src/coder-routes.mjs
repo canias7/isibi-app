@@ -2462,7 +2462,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = accounts ? await signInAccount(env, bucket, uid, cid, { aid, nonce, side, fetchFn }) : await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
-    catch (e) { if (e instanceof StoreError) throw e; return json({ error: side === "mates" ? whyNotConnected(e, { again: !!cid }) : String((e && e.message) || e).slice(0, 300) }, 400); }
+    catch (e) { if (e instanceof StoreError) throw e; if (e && (e.noKey || /CODER_TOKEN_KEY/.test(String(e.message)))) return json({ error: "Sign-ins can’t be opened or kept right now. Nothing is lost. Try again later." }, 503); return json({ error: side === "mates" ? whyNotConnected(e, { again: !!cid }) : String((e && e.message) || e).slice(0, 300) }, 400); }
     if (cid && !accounts && r.connector.every) r.connector = (await checkAccounts(env, bucket, uid, cid, { side, fetchFn })) || r.connector;
     if (!accounts) logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
     const res = json({ ok: true, connector: out(r.connector), ...(r.signIn ? { signIn: r.signIn, ...(r.tell ? { tell: true } : {}) } : {}) });

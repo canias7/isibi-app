@@ -91,7 +91,7 @@ test("CB2 no redirect and no address a server names leads inside a network, and 
   // Its settings: a place inside is never asked, for them, for registering, or for the token.
   const seen = [], g = (over) => async (u) => { const x = String(u); seen.push(x); return x.includes("oauth-protected-resource") ? J({ resource: U, authorization_servers: [over.as || AS] }) : x.includes("/.well-known/") ? J({ issuer: AS, authorization_endpoint: AS + "/a", token_endpoint: over.token || AS + "/t", revocation_endpoint: over.revoke, userinfo_endpoint: over.info }) : J({}); };
   await assert.rejects(M.discover(U, 'Bearer resource_metadata="https://10.0.0.8/m"', { fetchFn: g({ as: "https://10.0.0.8" }) }), /sign-in could not be found/);
-  await assert.rejects(M.discover(U, "", { fetchFn: g({ token: "https://10.0.0.8/t" }) }), /private network/);
+  await assert.rejects(M.discover(U, "", { fetchFn: g({ token: "https://10.0.0.8/t" }) }), /inside a network/);
   const w = await M.discover(U, "", { fetchFn: g({ revoke: "https://10.0.0.8/r", info: "https://10.0.0.8/i" }) }); assert.equal(w.revoke, ""); assert.equal(w.userinfo, undefined);
   await assert.rejects(M.register({ register: "https://10.0.0.8/r" }, "https://x.example/cb", { fetchFn: g({}) }), /could not be reached/);
   assert.ok(!seen.some((x) => x.includes("10.0.0.8")), seen.join());
@@ -238,4 +238,50 @@ test("CB13 an answer cut anywhere, with letters of several bytes and either line
   }
   const w = web({ on: { initialize: { protocolVersion: "2025-11-25", capabilities: { tools: {}, prompts: {} } }, "prompts/list": (m) => { const at = Number((m.params || {}).cursor) || 0; return { prompts: [{ name: "p" + at }], nextCursor: at < 3 ? String(at + 1) : "3" }; } } });
   assert.deepEqual((await M.listTools(U, "", { fetchFn: w.fetchFn, wait: async () => {} })).prompts.map((p) => p.name).slice(0, 4), ["p0", "p1", "p2", "p3"]);
+});
+
+test("CB14 this site's key missing for a while marks nothing and says so; kept with another key, a sign-in is asked for again and no call goes without one", async () => {
+  const w = web({ need: true }), { b, env, id } = await signedIn(w), calls = () => w.seen.filter((x) => (x.headers || {}).authorization).length, n = calls(), was = JSON.stringify(raw(b)[0]);
+  for (const key of ["", "short"]) {
+    const no = { ...env, CODER_TOKEN_KEY: key };
+    const r = await M.callTool(no, b, UID, id, "look", {}, { fetchFn: w.fetchFn }); assert.equal(r.isError, true); assert.match(r.text, /nothing is lost/);
+    await M.refreshTools(no, b, UID, { fetchFn: w.fetchFn, force: true });
+    const x = await caller(b, no, w)("POST", "connectors/" + id, {}); assert.equal(x.status, 503); assert.ok(!/KEY/.test(x.data.error));
+    const add = await caller(b, no, w)("POST", "connectors", { url: "https://two.acme.example/mcp" }); assert.ok(!/KEY/.test(JSON.stringify(add.data)));
+  }
+  assert.equal(JSON.stringify(raw(b)[0]), was); assert.equal(calls(), n);
+  assert.equal((await M.callTool(env, b, UID, id, "look", {}, { fetchFn: w.fetchFn })).isError, false, "back as it was");
+  const other = { ...env, CODER_TOKEN_KEY: Buffer.alloc(32, 9).toString("base64") }, m = w.seen.length;
+  assert.match((await M.callTool(other, b, UID, id, "look", {}, { fetchFn: w.fetchFn })).text, /sign in again/); assert.equal(w.seen.length, m); assert.equal(raw(b)[0].status, "auth");
+  const again = await caller(b, other, w)("POST", "connectors/" + id, {}); assert.ok(again.data.signIn);
+});
+
+test("CB15 the Mates' page says in its own words that an app is asked too often, has moved, or has too many tools", async () => {
+  const { whyNotConnected } = await import("../src/mate-connectors.mjs");
+  assert.match(whyNotConnected(Object.assign(new Error("the MCP server answered 429"), { status: 429 })), /too often/);
+  assert.match(whyNotConnected(Object.assign(new Error("the server has moved"), { moved: true }), { again: true }), /moved/);
+  assert.match(whyNotConnected(new Error("the MCP server's list of tools is too large to keep")), /more tools/);
+  assert.match(whyNotConnected(new Error("the MCP server's answer did not end in 180 seconds")), /Nothing answered/);
+});
+
+test("CB16 the suggested apps: by whole names, never one that is here already however its address is written, nor one of another company", async () => {
+  const names = (q, own = []) => M.suggestConnectors(q, own).catalog.map((x) => x.name);
+  for (const k of M.CATALOG) assert.equal(names(k.name)[0], k.name);
+  assert.deepEqual(names("ClickHouse Cloud"), ["ClickHouse Cloud"]); assert.deepEqual(names("monday.com"), ["monday.com"]); assert.deepEqual(names("click up tasks"), ["ClickUp"]);
+  assert.deepEqual(names("Linear and Notion").sort(), ["Linear", "Notion"]); assert.ok(!names("box").includes("Mapbox")); assert.ok(!names("hi").includes("beehiiv"));
+  const url = M.CATALOG.find((k) => k.name === "Linear").url;
+  for (const u of [url, url + "/", url.replace("https://mcp.linear.app", "https://MCP.LINEAR.APP:443")]) assert.deepEqual(names("Linear", [{ id: "cabcdef1", name: "Work", url: u }]), [], u);
+});
+
+test("CB17 the catalog: each address is public, clean and there once, each name fits and has its own place, each company's logo is a real picture", async () => {
+  const { readFileSync } = await import("node:fs"), slugs = new Set();
+  M.CATALOG.forEach((k, i) => {
+    assert.ok(!M.insideAddress(k.url) && M.cleanUrl(k.url).replace(/\/$/, "") === k.url.replace(/\/$/, ""), k.url);
+    assert.ok(!M.CATALOG.some((x, j) => j !== i && M.sameServer(x.url, k.url)), "twice: " + k.name);
+    assert.equal(M.cleanName(k.name, k.url), k.name); const s = M.slug(k.name); assert.ok(s && !slugs.has(s), "tools of two would have one name: " + k.name); slugs.add(s);
+    assert.ok(k.about && k.about.length <= 200 && !/[<>]/.test(k.name + k.about), k.name);
+    const f = readFileSync(new URL("../public/logos/" + k.logo, import.meta.url)), t = f.subarray(0, 400).toString("latin1");
+    assert.ok(f.length > 60 && f.length < 400_000 && (/<svg/i.test(t) || t.startsWith("\x89PNG") || t.startsWith("\xff\xd8\xff") || t.startsWith("GIF8") || t.slice(8, 12) === "WEBP" || t.startsWith("\0\0\x01\0")), k.name + " " + k.logo);
+    if (/<svg/i.test(t)) assert.ok(!/<script|\son\w+=|javascript:|<foreignObject/i.test(f.toString("utf8")), k.logo);
+  });
 });

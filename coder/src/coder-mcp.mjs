@@ -14,7 +14,7 @@
 // Coder registered as a client on the fly (RFC 7591).
 import { connectorsHere } from "./team-shared.mjs";
 import { bucketBlocked } from "./coder-account-scope.mjs";
-import { seal, unseal } from "./coder-github.mjs";
+import { seal, unseal, keyBytes } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
@@ -321,24 +321,30 @@ export const catalogEntryOf = (url) => (url ? CATALOG.find((k) => k.url === url)
  * Neon and Railway (every connector the owner had, whatever the query). A query that names no service ("connector tools",
  * "mcp") shows the owner's own connectors, as before. `{ owned: [ids], catalog: [entries], generic }`.
  */
-const SUGGEST_FILLER = new Set(["connector", "connectors", "connect", "tool", "tools", "mcp", "integration", "integrations", "server", "servers", "the", "my", "a", "an", "to", "for", "and", "or", "with", "in", "on", "of", "use", "using", "access", "app", "apps", "some", "any", "me", "i", "want", "need"]);
+const SUGGEST_FILLER = new Set(["connector", "connectors", "connect", "tool", "tools", "mcp", "integration", "integrations", "server", "servers", "the", "my", "a", "an", "to", "for", "and", "or", "with", "in", "on", "of", "use", "using", "access", "app", "apps", "some", "any", "me", "i", "want", "need", "com", "io", "ai"]);
 export function suggestConnectors(query, owned = [], catalog = CATALOG) {
   const words = String(query || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !SUGGEST_FILLER.has(w));
   if (!words.length) return { owned: owned.map((c) => c.id), catalog: [], generic: true };
   const stem = (w) => w.replace(/(ies|es|s)$/, "");
+  // (By whole words, or the start of one: "box" is not Mapbox, nor "hi" beehiiv. "click up" is ClickUp. 2026-12-29.)
+  const wordsOf = (name) => String(name || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const hits = (name) => { const ws = wordsOf(name); return words.filter((w, i) => ws.some((x) => x === w || x === stem(w) || (w.length > 3 && x.startsWith(w)) || x === w + (words[i + 1] || "") || x === (words[i - 1] || "") + w)); };
   const score = (name, text) => {
-    const n = String(name || "").toLowerCase(), t = String(text || "").toLowerCase();
-    return words.reduce((sum, w) => sum + (n.split(/[^a-z0-9]+/).includes(w) || n === w ? 10 : n.includes(w) ? 5 : 0) + (t.includes(stem(w)) ? 1 : 0), 0) + (n.split(/[^a-z0-9]+/).filter(Boolean).slice(0, words.length).join(" ") === words.join(" ") ? 5 : 0);
+    const n = String(name || "").toLowerCase(), t = String(text || "").toLowerCase(), hit = hits(name);
+    return words.reduce((sum, w) => sum + (n.split(/[^a-z0-9]+/).includes(w) || n === w ? 10 : hit.includes(w) ? 5 : 0) + (stem(w).length > 2 && t.split(/[^a-z0-9]+/).some((x) => x.startsWith(stem(w))) ? 1 : 0), 0) + (n.split(/[^a-z0-9]+/).filter(Boolean).slice(0, words.length).join(" ") === words.join(" ") ? 5 : 0);
   };
-  const nameHit = (name) => words.some((w) => String(name || "").toLowerCase().includes(w));
+  const nameHit = (name) => hits(name).length > 0;
   const aboutOfName = (c) => { const k = catalog.find((x) => x.url === c.url || x.name === c.name); return k ? k.group + " " + k.about : ""; };
   const ranked = (rows) => rows.map(([s, x]) => [s, x]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
   // (A name named wins: with "Linear" in the query, only connectors called Linear, not every one whose blurb says "issues".)
   const anyName = owned.some((c) => nameHit(c.name)) || catalog.some((k) => nameHit(k.name) || (k.company && nameHit(k.company)));
   const keep = (name, sc) => (anyName ? nameHit(name) : sc > 0);
   const ownedHit = ranked(owned.map((c) => [keep(c.name, 1) ? score(c.name, aboutOfName(c)) : 0, c]));
-  const have = new Set(owned.flatMap((c) => [c.url, c.name].filter(Boolean)));
-  const catHit = ranked(catalog.filter((k) => !have.has(k.url) && !have.has(k.name)).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, k.group + " " + k.about) + (k.main ? 1 : 0) : 0, k]));
+  // (One already there is there however its address is written.)
+  const have = new Set(owned.map((c) => c.name).filter(Boolean)), at = owned.filter((c) => c.url).map((c) => c.url);
+  // (Nor one that shares only part of what another is named by: "ClickHouse Cloud" is not every company's Cloud.)
+  const named = catalog.map((k) => hits(k.name + " " + (k.company || ""))), better = (h) => named.some((x) => x.length > h.length && h.every((w) => x.includes(w)));
+  const catHit = ranked(catalog.filter((k, i) => !(named[i].length && better(named[i])) && !have.has(k.name) && !at.some((u) => sameServer(u, k.url))).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, k.group + " " + k.about) + (k.main ? 1 : 0) : 0, k]));
   // (One per company, its best match. Since 2026-12-16 the catalog has one entry per company anyway: "cloudflare docs" offers
   // Cloudflare. Pipeboard's four ad networks are four different connectors, so each counts on its own: cardKeyOf.)
   const seenCo = new Set(), oneEach = catHit.filter((k) => { const co = cardKeyOf(k, catalog); if (seenCo.has(co)) return false; seenCo.add(co); return true; });
@@ -1278,7 +1284,7 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   const scopes = pin ? pin.split(" ") : askedScopes(prm && Array.isArray(prm.scopes_supported) ? prm.scopes_supported.map(String) : [], wwwAuth, had);
   if (Array.isArray(as.scopes_supported) && as.scopes_supported.includes("offline_access") && scopes.length && !scopes.includes("offline_access")) scopes.push("offline_access");
   // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
-  if (insideAddress(String(as.token_endpoint))) throw new Error("this MCP server's token address is on a private network, so Go Farther will not sign in to it");
+  if (insideAddress(String(as.token_endpoint))) throw new Error("this MCP server's token address is inside a network, so Go Farther will not sign in to it");
   if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");
   if (!/^https:\/\//i.test(String(as.authorization_endpoint))) throw new Error("this MCP server's sign-in page is not an https address, so Go Farther will not open it");
   // (MCP: no sign-in with a server whose settings say it has no S256.)
@@ -1535,6 +1541,8 @@ export async function authNotesOf(bucket, uid) { const v = await getJson(bucket,
 const refreshingTokens = new Map();
 /** How long another copy of this server is given to save the sign-in it has just renewed, before this one is taken to have ended. */
 const RENEWED_MS = 600;
+/** What is said while this site's key for the kept sign-ins is missing. */
+export const NO_KEY = "the kept sign-ins can't be opened right now: nothing is lost, try again later";
 /** Its sign-in was refused: said on its record, unless it holds another one by now (renewed, or signed in again meanwhile). `needScope`: what it needs more. */
 const signInOver = (bucket, uid, c, needScope = "") => changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || !sameBox(x, c)) return false; x.status = "auth"; if (needScope) x.needScope = needScope.slice(0, 2000); return undefined; });
 export async function tokenOf(env, bucket, uid, c, opts = {}) {
@@ -1547,7 +1555,10 @@ export async function tokenOf(env, bucket, uid, c, opts = {}) {
 async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.now(), force = false } = {}) {
   if (!c.box) return "";
   let s;
-  try { s = await unseal(env, c.box); } catch { return ""; }
+  // (NOT OPENED, 2026-12-29: with this site's own key missing for a while nothing is asked, and nothing is marked, so all is as it was once
+  // it is back. Kept with another key, it is no sign-in any more: said so, not tried without one.)
+  try { s = await unseal(env, c.box); }
+  catch { try { await keyBytes(env); } catch { throw Object.assign(new Error(NO_KEY), { noKey: true }); } throw Object.assign(new NeedsSignIn(""), { ended: true }); }
   if (s.key) return String(s.key);
   const o = s.oauth;
   if (!o) return "";
@@ -1739,7 +1750,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   };
   if (k) { c.auth = "key"; c.box = await seal(env, { key: k }); }
   let token = "";
-  try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch { token = ""; }
+  try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch (e) { if (e && e.noKey) throw e; token = ""; }
   try {
     try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); }
     catch (e) {
