@@ -38,6 +38,12 @@ build button's run number. Deploy the site before giving people a new app.
 - **Android's back button** closes what is open, one thing at a time, then puts
   the app in the background. It never stops a job.
 - **The status bar** follows the light or dark look.
+- **Small vibrations** (`@capacitor/haptics`, in every build made after
+  2026-12-29): a light one for a tab, a sent message, a held row and a switch,
+  another for an answered card or something deleted. The page asks for them
+  (`window.gfHaptic` in `coder/public/phone-motion.js`) only if the installed app
+  has the plugin; an older app stays silent. Android's permission for it
+  (`VIBRATE`) comes with the plugin and asks nobody anything.
 - **Back after a while** in the background or without a connection: the open
   chat is looked at again at once.
 - **Report** (the flag under an answer) sends that answer to Go Farther.
