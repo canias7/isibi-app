@@ -344,6 +344,33 @@ test("MC12 (2026-11-11, from Claude Code's MCP docs) tool lists stay fresh: olde
   assert.equal(lists, 1);
 });
 
+test("MC13b (2026-12-29) a sign-in that refuses our client document registers us instead; one that refuses its own `resource` is sent none, at the token too", async () => {
+  const { startSignIn, finishSignIn, CATALOG } = await import("../src/coder-mcp.mjs");
+  const start = async (name) => {
+    const b = memBucket(), forms = [], k = CATALOG.find((x) => x.name === name), at = new URL(k.url).origin;
+    const fetchFn = async (u, i = {}) => {
+      const j = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
+      if (String(u).includes("oauth-protected-resource")) return j({ resource: at + "/", authorization_servers: ["https://auth.example"] });
+      if (String(u) === "https://auth.example/.well-known/oauth-authorization-server") return j({ issuer: "https://auth.example", authorization_endpoint: "https://auth.example/authorize", token_endpoint: "https://auth.example/token", registration_endpoint: "https://auth.example/register", client_id_metadata_document_supported: true });
+      if (String(u) === "https://auth.example/register") return j({ client_id: "registered-1" }, 201);
+      if (String(u) === "https://auth.example/token") { forms.push(new URLSearchParams(i.body)); return j({ access_token: "a", refresh_token: "r", expires_in: 3600 }); }
+      return new Response("no", { status: 404 });
+    };
+    await b.put("connectors/u1.json", JSON.stringify([]));
+    const url = new URL(await startSignIn(env, b, { uid: "u1", connector: { id: "c1", url: k.url }, wwwAuth: "", nonce: "n-1234567890abcdef", fetchFn }));
+    await finishSignIn(env, b, { state: url.searchParams.get("state"), code: "x", nonce: "n-1234567890abcdef", fetchFn }).catch(() => {});
+    return { q: url.searchParams, forms };
+  };
+  for (const n of ["Statsig", "tl;dv", "Descope"]) { const { q } = await start(n); assert.equal(q.get("client_id"), "registered-1", n); assert.ok(q.get("resource"), n); }
+  const s = await start("Semgrep");
+  assert.match(s.q.get("client_id"), /client\.json$/);
+  assert.equal(s.q.has("resource"), false);
+  assert.ok(s.forms.every((f) => !f.has("resource")));
+  const l = await start("Linear");
+  assert.match(l.q.get("client_id"), /client\.json$/); assert.ok(l.q.get("resource"));
+  assert.deepEqual([s.forms.length, l.forms.length], [1, 1]); assert.ok(l.forms[0].has("resource"));
+});
+
 test("MC13 (2026-11-11) MongoDB: a sign-in server that reads client documents gets Go Farther's own (nothing registered); the document is served; Render connects with a key from its Connect button", async () => {
   const { startSignIn, clientDoc, CATALOG, CATALOG_LATER } = await import("../src/coder-mcp.mjs");
   const b = memBucket();

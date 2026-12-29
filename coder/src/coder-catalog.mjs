@@ -13,7 +13,9 @@
 // `logo` is its file in public/logos/ (Simple Icons' SVG in the brand colour where it has the brand, else the company's own
 // icon, saved once as a 64 px PNG; see public/logos/LICENSE.txt); a company without one shows its letter.
 // `worksBeforeSignIn`: the server lists its tools with no sign-in, so it connects at once; the sign-in comes when a tool needs
-// it (a 401 marks it "Needs sign-in"). `noSignIn`: never asks. `askWrites`: real money, every tool that is not read-only asks.
+// it (a 401 marks it "Needs sign-in"). `registers`: its sign-in says it reads client documents and then refuses ours, so Coder
+// registers on the fly. `noResource`: its sign-in refuses the `resource` its own server names, so none is sent (both 2026-12-29).
+// `noSignIn`: never asks. `askWrites`: real money, every tool that is not read-only asks.
 export const CATALOG = Object.freeze([
   { group: "Databases", company: "Airtable", name: "Airtable", url: "https://mcp.airtable.com/mcp", about: "Read and edit bases, tables and records in Airtable.", logo: "airtable.svg" },
   { group: "Databases", company: "Algolia", name: "Algolia", url: "https://mcp.algolia.com/mcp", about: "Search indices, records and settings in your Algolia apps.", logo: "algolia.svg" },
@@ -125,12 +127,12 @@ export const CATALOG = Object.freeze([
   { group: "Payments", company: "Stripe", name: "Stripe", url: "https://mcp.stripe.com", about: "Work with customers, payments, products and invoices in Stripe.", logo: "stripe.svg" },
   { group: "Payments", company: "Wise", name: "Wise", url: "https://mcp.wise.com/mcp", about: "Balances, transfers and recipients in Wise.", logo: "wise.svg" },
   { group: "Authentication", company: "Clerk", name: "Clerk", url: "https://mcp.clerk.com/mcp", about: "Clerk users, organizations and sign-in settings.", logo: "clerk.svg", worksBeforeSignIn: true },
-  { group: "Authentication", company: "Descope", name: "Descope", url: "https://mcp.descope.com/mcp", about: "Users, tenants and flows in Descope.", logo: "descope.png" },
+  { group: "Authentication", company: "Descope", name: "Descope", url: "https://mcp.descope.com/mcp", about: "Users, tenants and flows in Descope.", logo: "descope.png", registers: true },
   { group: "Authentication", company: "Stytch", name: "Stytch", url: "https://mcp.stytch.dev/mcp", about: "Projects, users and settings in Stytch.", logo: "stytch.png" },
   { group: "Authentication", company: "WorkOS", name: "WorkOS", url: "https://mcp.workos.com/mcp", about: "WorkOS organizations, users and SSO settings.", logo: "workos.png" },
   { group: "Security", company: "Drata", name: "Drata", url: "https://mcp.drata.com/mcp", about: "Compliance controls, tests and evidence in Drata.", logo: "drata.png" },
   { group: "Security", company: "Secureframe", name: "Secureframe", url: "https://mcp.secureframe.com/mcp", about: "Compliance tests and controls in Secureframe.", logo: "secureframe.png" },
-  { group: "Security", company: "Semgrep", name: "Semgrep", url: "https://mcp.semgrep.ai/mcp", about: "Scan code and review findings with Semgrep.", logo: "semgrep.png" },
+  { group: "Security", company: "Semgrep", name: "Semgrep", url: "https://mcp.semgrep.ai/mcp", about: "Scan code and review findings with Semgrep.", logo: "semgrep.png", noResource: true },
   { group: "Security", company: "Socket", name: "Socket", url: "https://mcp.socket.dev/", about: "Check open-source packages for supply-chain risk.", logo: "socket.svg" },
   { group: "Security", company: "Vanta", name: "Vanta", url: "https://mcp.vanta.com/mcp", about: "Vanta's compliance tests, controls, vendors and documents.", logo: "vanta.png" },
   { group: "Security", company: "Zenable", name: "Zenable", url: "https://mcp.zenable.app/", about: "Check code against your team's guardrails.", logo: "zenable.png" },
@@ -160,7 +162,7 @@ export const CATALOG = Object.freeze([
   { group: "Meetings", company: "Listenetic", name: "Listenetic", url: "https://mcp.listenetic.com/v1/mcp", about: "Recordings and transcripts in Listenetic.", logo: "listenetic.png" },
   { group: "Meetings", company: "Otter.ai", name: "Otter.ai", url: "https://mcp.otter.ai/mcp", about: "Meeting transcripts and summaries in Otter.", logo: "otter-ai.png" },
   { group: "Meetings", company: "Read AI", name: "Read AI", url: "https://api.read.ai/mcp", about: "Meeting reports and transcripts in Read AI.", logo: "read-ai.png" },
-  { group: "Meetings", company: "tl;dv", name: "tl;dv", url: "https://mcp.tldv.io/mcp", about: "Meeting recordings and notes in tl;dv.", logo: "tl-dv.png" },
+  { group: "Meetings", company: "tl;dv", name: "tl;dv", url: "https://mcp.tldv.io/mcp", about: "Meeting recordings and notes in tl;dv.", logo: "tl-dv.png", registers: true },
   { group: "Meetings", company: "Wave", name: "Wave", url: "https://mcp.wave.co", about: "Meeting notes and recordings in Wave.", logo: "wave.png" },
   { group: "Forms", company: "Jotform", name: "Jotform", url: "https://mcp.jotform.com/", about: "Forms and submissions in Jotform.", logo: "jotform.png" },
   { group: "Forms", company: "SurveyMonkey", name: "SurveyMonkey", url: "https://mcp.surveymonkey.com/mcp", about: "Surveys and responses in SurveyMonkey.", logo: "surveymonkey.svg" },
@@ -187,7 +189,7 @@ export const CATALOG = Object.freeze([
   { group: "Analytics", company: "Pendo", name: "Pendo", url: "https://app.pendo.io/mcp/v0/shttp", about: "Product usage, guides and feedback in Pendo.", logo: "pendo.png" },
   { group: "Analytics", company: "PostHog", name: "PostHog", url: "https://mcp.posthog.com/mcp", about: "Insights, feature flags and errors in PostHog.", logo: "posthog.svg" },
   { group: "Analytics", company: "Similarweb", name: "Similarweb", url: "https://mcp.similarweb.com/mcp", about: "Website traffic and market data from Similarweb.", logo: "similarweb.svg" },
-  { group: "Analytics", company: "Statsig", name: "Statsig", url: "https://api.statsig.com/v1/mcp", about: "Feature gates, experiments and metrics in Statsig.", logo: "statsig.png" },
+  { group: "Analytics", company: "Statsig", name: "Statsig", url: "https://api.statsig.com/v1/mcp", about: "Feature gates, experiments and metrics in Statsig.", logo: "statsig.png", registers: true },
   { group: "Analytics", company: "Swarmia", name: "Swarmia", url: "https://app.swarmia.com/api/v1/mcp", about: "Engineering metrics and team insights in Swarmia.", logo: "swarmia.png" },
   { group: "Analytics", company: "ThoughtSpot", name: "ThoughtSpot", url: "https://agent.thoughtspot.app/mcp", about: "Ask questions of your ThoughtSpot data.", logo: "thoughtspot.png" },
   { group: "Analytics", company: "Userpilot", name: "Userpilot", url: "https://mcp.userpilot.io/mcp", about: "Product analytics and in-app flows in Userpilot.", logo: "userpilot.png" },

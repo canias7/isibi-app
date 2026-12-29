@@ -1321,6 +1321,10 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   let had = "";
   if (connector.auth === "oauth" && connector.box) { try { had = String((await unseal(env, connector.box)).oauth.scopes || ""); } catch { had = ""; } }
   const where = await discover(connector.url, wwwAuth, { fetchFn, scopes: connector.scopes || "", had });
+  // (Two ways a service's sign-in says one thing and takes another, found by trying each one: see `registers` and `noResource` in coder-catalog.mjs.)
+  const known = catalogEntryOf(connector.url) || {};
+  if (known.registers && where.register) where.cimd = false;
+  if (known.noResource) where.resource = "";
   const redirect = redirectUri(env);
   // YOUR OWN OAUTH CLIENT (Claude's custom connector option "Use your own OAuth client"): for a sign-in server that doesn't
   // let apps register themselves (Google, Microsoft, Slack, Zoom), the Client ID and secret of an app the owner registered
@@ -1339,13 +1343,14 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   u.searchParams.set("state", state);
   u.searchParams.set("code_challenge", challenge);
   u.searchParams.set("code_challenge_method", "S256");
-  u.searchParams.set("resource", where.resource);
+  if (where.resource) u.searchParams.set("resource", where.resource);
   if (where.scopes) u.searchParams.set("scope", where.scopes);
   if (choose) { const p = ["select_account", "login"].find((x) => (where.prompts || []).includes(x)); if (p) u.searchParams.set("prompt", p); else said.tell = true; }
   return u.href;
 }
 
 async function tokenCall(endpoint, form, client, fetchFn) {
+  if (!form.resource) delete form.resource; // (a sign-in that takes none: `noResource`)
   const headers = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
   // (`post`: the sign-in server takes the secret in the form only; else Basic, its two parts form-encoded, RFC 6749 §2.3.1. 2026-12-26.)
   const part = (x) => encodeURIComponent(x).replace(/%20/g, "+");

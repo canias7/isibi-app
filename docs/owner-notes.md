@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: every connector's sign-in checked, four mended
+
+Not live yet. All 226 connectors in Discover were tried the way Connect does it, up to the company's own sign-in page (nobody was signed in). Every address still answers.
+
+- **Mended:** Statsig, tl;dv, Descope and Semgrep. Their sign-in refused how Coder introduced itself; now each opens its sign-in page.
+- **Refused by the company:** 20 turn Go Farther away until they approve it, or need an address of the customer's own: Affinity, Autodesk Help, BioRender, Canva, Cortex, Expensify, Hygraph, Leonardo.Ai, Lovable, MYOB, New Relic, PagerDuty, RingCentral, Shopify, Squarespace, Storyblok, SurveyMonkey, Vimeo, Xero and Zendesk. Autodesk Help, Shopify and Squarespace still list their tools with no sign-in.
+- **Not sure:** Namecheap and Read AI showed an error; Crunchbase, Product Hunt and WordPress.com stopped the test browser with a robot check before the sign-in page.
+
 ## 2026-12-29: Run in background stands inside the opened step
 
 Live on gofarther.dev since 04:41 UTC. While a command or a helper runs, its line is only its words and the time. Opened, "Running" is under the command on the left and "Run in background" on the right, as plain words with no pill around it. Ctrl+B works open or closed. The word "Running" no longer shows twice on the same line.
