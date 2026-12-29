@@ -31,7 +31,7 @@ import { spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { connectInline, lostError, RESOURCES_LISTED, RESPONSE_MAX } from "./coder-agentmcp.mjs";
 import { negotiateOn, probeMsFor, taskEndLine } from "./coder-mcp-client.mjs";
-import { errText, secretsOf, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX } from "./coder-mcperr.mjs";
+import { errText, mayHaveRun, MAY_HAVE_RUN, secretsOf, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX } from "./coder-mcperr.mjs";
 import { programToStart } from "./coder-winprog.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN } from "./local-mcp-manage.mjs";
 import { authStore as makeAuthStore, startSignIn, tokenFor, signInsOf, insufficientScopeOf } from "./local-mcp-oauth.mjs";
@@ -637,7 +637,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       if (stop) { if (stop.aborted) onStop(); else stop.addEventListener("abort", onStop, { once: true }); }
       let giveUp = null;
       const late = idle ? new Promise((ok) => { giveUp = ok; }) : null;
-      const arm = () => { if (!idle || asTask || answered) return; clearTimeout(timer); timer = setTimeout(() => { if (asTask) return; const why = "no answer for " + (idle < 1000 ? idle + " ms" : Math.round(idle / 1000) + " seconds"); giveUp({ text: "error: the MCP server " + r.row.name + " gave " + why, isError: true }); ctl.abort(why); }, idle); };
+      const arm = () => { if (!idle || asTask || answered) return; clearTimeout(timer); timer = setTimeout(() => { if (asTask) return; const why = "no answer for " + (idle < 1000 ? idle + " ms" : Math.round(idle / 1000) + " seconds"); giveUp({ text: mayHaveRun("error: the MCP server " + r.row.name + " gave " + why), isError: true }); ctl.abort(why); }, idle); };
       const o = { ...(opts && typeof opts === "object" ? opts : {}), signal: ctl.signal, onProgress: (p) => { arm(); if (opts && typeof opts.onProgress === "function") { try { opts.onProgress(p); } catch { /* the chat's */ } } },
         ...(opts && typeof opts.onTask === "function" ? { onTask: (info) => { asTask = true; clearTimeout(timer); try { opts.onTask({ ...info, server: r.row.name, line: taskEndLine(info.taskId, r.row.name, t.tool) }); } catch { /* the chat's */ } } } : {}) };
       // (While the server's question waits on its card the server waits for the person, not the other way round: the idle limit starts
@@ -661,12 +661,12 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       return again;
     }
     if (!out || !out.lost) return out;
-    const lostWhy = String(out.text || "").replace(/^error: /, "");
-    if (r.row.type === "stdio") { await ended(r, sess, lostWhy); return out.unsent ? out : { text: "error: MCP server \"" + r.row.name + "\" connection closed before the tool call was answered (" + lostWhy + "). The tool may have run: check whether it did before running it again.", isError: true }; }
+    const lostWhy = String(out.text || "").replace(/^error: /, "").replace(". " + MAY_HAVE_RUN, "");
+    if (r.row.type === "stdio") { await ended(r, sess, lostWhy); return out.unsent ? out : { text: "error: MCP server \"" + r.row.name + "\" connection closed before the tool call was answered (" + lostWhy + "). " + MAY_HAVE_RUN, isError: true }; }
     const s = await reconnect(r, sess);
     if (s) {
       if (safeAgain(t, out)) { const again = await once(s); return authRefused(r, again) || again; }
-      return { text: "error: MCP server \"" + r.row.name + "\" connection closed before the tool call was answered. The tool may have run: check whether it did before running it again. The connection was made again, but " + t.tool + " is not marked safe to call twice, so it was not sent again.", isError: true };
+      return { text: "error: MCP server \"" + r.row.name + "\" connection closed before the tool call was answered. " + MAY_HAVE_RUN + " The connection was made again, but " + t.tool + " is not marked safe to call twice, so it was not sent again.", isError: true };
     }
     return out;
   }

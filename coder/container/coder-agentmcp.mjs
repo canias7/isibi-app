@@ -18,7 +18,7 @@
 import { LEGACY_VERSION, LOCAL_CAPS, CLIENT_INFO, PROBE_MS_MAX, MODERN_VERSION, envelope, discoverVerdict, modernHeaders, modernRequest, makeTalk, taskable, followTask } from "./coder-mcp-client.mjs";
 // (WHEN IT FAILS, 2026-12-15, coder-mcperr.mjs: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a command connector's error output kept; a tool name over Grok's 64 characters left out, never cut.)
-import { errText, redact, secretsOf, bodyWords, httpError, stderrTail, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
+import { errText, redact, secretsOf, bodyWords, httpError, stderrTail, mayHaveRun, neverLeft, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
 
 // (NO CAP ON A SERVER'S TOOLS, 2026-12-22, docs/tool-by-tool.md CN4; Claude Code: "doesn't impose a fixed per-server tool cap". Until
 // then only the first 100 were kept, and nothing said so. What is left is a guard against a list that never ends.)
@@ -180,17 +180,17 @@ export async function connectInline(name, config, { fetchFn = fetch, spawnFn = n
     try {
       let res;
       try { res = await post({ jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id }) }, ctl.signal); }
-      catch (e) { const why = String((e && e.message) || e) + " " + String((e && e.cause && (e.cause.code || e.cause.message)) || ""); if (/ECONNREFUSED/.test(why)) { const x = new Error("fetch failed: ECONNREFUSED"); x.unsent = true; throw x; } throw e; }
+      catch (e) { if (neverLeft(e)) { const x = new Error("fetch failed: " + String((e.cause && e.cause.code) || e.code || "ECONNREFUSED")); x.unsent = true; throw x; } throw e; }
       const sid = res.headers.get("mcp-session-id"); if (sid && !st.modern) session = sid;
       if (notify) return null;
       // (Its status and its WWW-Authenticate kept with the error, for the sign-in and the SSE fallback; its words, coder-mcperr.mjs.)
       if (!res.ok) { const x = new Error(httpError(method, res.status, await bodyWords(res))); x.status = res.status; x.method = method; const www = res.headers.get("www-authenticate"); if (www) x.www = String(www).slice(0, 2000); if (res.status === 404 || lostSession(res.status, x.message)) x.unsent = true; throw x; }
       // (A request of the server's on a 2026-07-28 connection's stream is dropped, as Claude Code's client drops one.)
       const m = await answerOf(res, id, (x) => hub.fn && hub.fn(x), (q) => { if (st.modern) return; if (hub.req) hub.req(q, reply, ctx); else reply(NOT_FOUND(q.id)); });
-      if (!m) throw new Error(method + " got no answer");
+      if (!m) throw new Error(method + " got no answer before the connection closed");
       if (m.error) throw rpcError(method, m);
       return m.result;
-    } catch (e) { if (gaveUp) throw new Error(signal && signal.aborted ? gaveUp : method + " got no answer"); throw e; }
+    } catch (e) { if (gaveUp) throw new Error(signal && signal.aborted ? gaveUp : method + " got no answer"); if (e && e.message === "terminated") throw new Error(method + "'s answer was cut off: the connection closed"); throw e; }
     finally { clearTimeout(t); if (signal) signal.removeEventListener("abort", onStop); }
   };
   // THE SERVER'S OWN STREAM (2026-12-22, CN9; MCP's streamable HTTP: a GET opens a stream for what the server says between calls;
@@ -518,8 +518,11 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
         return contentOf(r);
       } catch (e) {
         const said = String((e && e.message) || e), why = said === "tools/call got no answer" ? "MCP server \"" + name + "\" tool \"" + d.tool + "\" timed out after " + Math.round((callMs || 0) / 1000) + "s" : said;
+        // (LOST ON ITS WAY BACK, 2026-12-29: anything but a call that never left, the server's own answer, a refusal or a Stop: mayHaveRun.)
+        const status = Number(e && e.status) || 0, lostAnswer = !(e && (e.unsent || e.answered)) && !(opts && opts.signal && opts.signal.aborted) && !(status >= 400 && status < 500 && status !== 408);
+        const text = "error: " + errText(why, secrets);
         // (`unsent`: the call never reached the server, so sending it again cannot run it twice. 2026-12-09.)
-        return { text: "error: " + errText(why, secrets), isError: true, ...(lostError(e) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}), ...(e && e.status ? { httpStatus: e.status } : {}) };
+        return { text: lostAnswer ? mayHaveRun(text) : text, isError: true, ...(lostError(e) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}), ...(e && e.status ? { httpStatus: e.status } : {}) };
       } finally { talk.end(ctx); if (ctx.unkill) ctx.unkill(); if (token) progress.delete(token); }
     },
     prompt: async (pname, args) => promptText(await req("prompts/get", { name: pname, arguments: args || {} })),
@@ -701,7 +704,7 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
     const body = JSON.stringify({ jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id }) });
     if (notify) { await fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body }).catch(() => null); return null; }
     const send = (o) => fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body: typeof o === "string" ? o : JSON.stringify(o) });
-    const m = await awaitAnswer({ waiting, id, method, ms: ms || timeoutMs, ctx, tell: (o) => { send(o).catch(() => null); }, start: (no) => { send(body).then(async (r) => { if (!r.ok) no(Object.assign(new Error(httpError(method, r.status, await bodyWords(r))), { status: r.status })); }, no); } });
+    const m = await awaitAnswer({ waiting, id, method, ms: ms || timeoutMs, ctx, tell: (o) => { send(o).catch(() => null); }, start: (no) => { send(body).then(async (r) => { if (!r.ok) no(Object.assign(new Error(httpError(method, r.status, await bodyWords(r))), { status: r.status })); }, (e) => no(neverLeft(e) ? Object.assign(e, { unsent: true }) : e)); } });
     if (m.error) throw rpcError(method, m);
     return m.result;
   };

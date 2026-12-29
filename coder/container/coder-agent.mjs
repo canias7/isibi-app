@@ -38,7 +38,7 @@ import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./c
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { wsPrivateHost, PRIVATE_DEST, PICS_MARK, WRITE_MARK, FACTS_MARK, WRITE_SHOW_LINES, PDF_PAGES_MAX, PDF_PAGES_FREE, READ_CHARS, READ_LARGE_CHARS, notTextKind, SCRATCH, picSize, picMinFit, PIC_MIN_SIDE, PIC_MIN_PIXELS, fileInputProblem, asPicture } from "./coder-tools.mjs";
-import { headTail } from "./coder-mcperr.mjs";
+import { headTail, mayHaveRun, neverLeft } from "./coder-mcperr.mjs";
 import { secScanTool, scanBudget, scanMap, mapNote, SCAN_CAPS } from "./coder-secscan.mjs";
 import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
@@ -2253,14 +2253,15 @@ export function connectorCaller(via, fetchFn = fetch, { roots = [] } = {}) {
   const folders = Array.isArray(roots) ? roots.filter((x) => typeof x === "string" && x) : [];
   return async (tool, args, opts = null) => {
     const ask = opts && opts.ask && typeof opts.ask.elicit === "function" ? opts.ask : null;
-    const gave = (e) => ({ text: e && e.name === "TimeoutError" ? "error: the connector did not finish within " + Math.round(CONNECTOR_WAIT_MS / 60000) + " minutes" : "error: Coder's server could not be reached", isError: true });
+    // (Lost once the call had gone: it may have run. Not when it never left, or on a Stop. 2026-12-29.)
+    const gave = (e, sent = false) => { const text = e && e.name === "TimeoutError" ? "error: the connector did not finish within " + Math.round(CONNECTOR_WAIT_MS / 60000) + " minutes" : "error: Coder's server could not be reached"; return { text: (!sent && neverLeft(e)) || (opts && opts.signal && opts.signal.aborted) ? text : mayHaveRun(text), isError: true }; };
     let r;
     try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ tool, args, ...(opts && opts.free ? { free: true } : {}), ...(opts && opts.server ? { server: opts.server } : {}), ...(ask ? { ask: true } : {}), ...(folders.length ? { roots: folders } : {}), ...(opts && opts.headers && typeof opts.headers === "object" && Object.keys(opts.headers).length ? { headers: opts.headers } : {}) }), signal: opts && opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(CONNECTOR_WAIT_MS)]) : AbortSignal.timeout(CONNECTOR_WAIT_MS) }); }
     catch (e) { return gave(e); }
     let j;
-    if (ask && r.ok && /ndjson/i.test(String(r.headers.get("content-type") || ""))) { try { j = await askedCall(r, ask, post); } catch (e) { return gave(e); } }
+    if (ask && r.ok && /ndjson/i.test(String(r.headers.get("content-type") || ""))) { try { j = await askedCall(r, ask, post); } catch (e) { return gave(e, true); } }
     else j = await r.json().catch(() => null);
-    if (!r.ok || !j) return { text: "error: " + String((j && j.error) || "the connector call failed (" + r.status + ")").slice(0, 300), isError: true };
+    if (!r.ok || !j) { const own = j && typeof j.error === "string" ? j.error : "", text = "error: " + (own || (r.ok ? "the connector's answer was lost on its way here" : "the connector call failed (" + r.status + ")")).slice(0, 300); return { text: !own && (r.ok || r.status >= 500 || r.status === 408) && !(opts && opts.signal && opts.signal.aborted) ? mayHaveRun(text) : text, isError: true }; }
     // (The four kinds and the five pictures the Worker passes on: until 2026-12-22 a GIF, a WebP and the fifth picture were dropped
     // here, though the answer said "shown to you". CN11.)
     const images = (Array.isArray(j.images) ? j.images : []).filter((x) => x && /^image\/(png|jpeg|gif|webp)$/.test(x.type) && typeof x.data === "string" && /^[A-Za-z0-9+/=]+$/.test(x.data)).slice(0, 5);
