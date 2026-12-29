@@ -195,6 +195,12 @@ html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: calc((100vh - 230px) * 1.6
 .ph-b1 { background: var(--ph-on); color: var(--ph-onx); }
 .ph-b2 { background: var(--ph-bx); color: var(--ph-tx); }
 
+/* MESSAGES THAT WAIT (2026-12-29): with a Mate they were as black as one it had read; now they are grey and dashed until then, as in Coder. The ✕ is
+   as big as a finger, and your picture stands beside the words, not beside "Queued". */
+html.ph #gfGloopyApp.gls .cd-queued > .cd-bubble { padding: 8px 15px; border: 1px dashed var(--ph-rl); background: var(--gl-it); color: var(--gl-dm); }
+html.ph .cd-queued-x { position: relative; } html.ph .cd-queued-x::after { content: ''; position: absolute; inset: -14px -10px -13px -15px; }
+html.ph #gfApp .cd-queued > .cd-uav { top: 31px; }
+
 /* A low window (a phone on its side, or the keyboard up): the picture gives its room to the words. */
 @media (max-height: 520px) {
   html.ph .gf-tab { height: 38px; } html.ph .gf-app { --ph-room: calc(var(--ph-tabs) + 50px - env(safe-area-inset-bottom, 0px)); }

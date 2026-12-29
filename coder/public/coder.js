@@ -913,7 +913,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || (S.queueGoing && S.queueGoing.text) || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -4938,29 +4938,39 @@
       // (Its own flag: the first message's S.sending is left as it is while it is still on its way.)
       S.queueSending = true; S.queueText = text; S.error = '';
       // (What is typed meanwhile stays: only the words that went are taken out of the box.)
-      const line = !!(opts && opts.line), was = S.draft || '', sentOut = () => { if (!line && (S.draft || '') === was) boxEmpty(); }; // (`line`: it did not come from the box)
+      const line = !!(opts && opts.line), was = S.draft || ''; // (`line`: it did not come from the box)
+      // (IN ITS PLACE AT ONCE, 2026-12-29: until the server had answered, its words stayed in the box beside a greyed Send, a second or more on a
+      // phone, as if the press had done nothing. They wait in the chat from the press on, and come back to the box if it was not taken.)
+      if (!line) boxEmpty();
+      S.queueGoing = { id: S.project.id, text, before: new Set([...(Array.isArray(S.queue) ? S.queue : []), ...S.events].filter((q) => q && q.qid).map((q) => q.qid)) };
+      draw(true);
       const nextOne = () => { const x = S.sendNext; S.sendNext = null; if (x && S.project && S.project.id === x.id && S.draft === x.draft) send(x.text, x.opts); };
       const id = S.project.id;
       // (Its own id, so the same message is never started twice: 2026-11-15.)
       const qkey = sendKey(id, text);
       const qmid = midFor(qkey);
       const q = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text, mid: qmid }) });
-      S.queueSending = false;
-      if (!S.project || S.project.id !== id) { S.sendNext = null; return draw(); }
+      S.queueSending = false; S.queueGoing = null;
+      const taken = q.status === 200 && q.data && (q.data.queued || (q.data.project && (q.data.reload || (q.data.ok && !q.data.error))));
+      if (!S.project || S.project.id !== id) {
+        // (Another chat is open: one that was not taken waits in its own chat's box, and that chat says why.)
+        if (!taken && !line) { const had = S.drafts[id] || {}, since = String(had.draft || ''); S.drafts[id] = { ...had, draft: since.trim() && since !== was ? was + '\n' + since : was }; S.sendFailed = S.sendFailed || {}; S.sendFailed[id] = sendFailText(q, true); }
+        S.sendNext = null; return draw();
+      }
       if (q.status !== 200) keepMid(qkey, qmid, q); else S.unsentMid = null;
       // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
       if (q.status === 200 && q.data && q.data.queued) {
-        S.queue = q.data.queue || []; sentOut(); S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
+        S.queue = q.data.queue || []; S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
         // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as the reference app's Ctrl+Enter.)
         if (opts && opts.now && S.running && queuedNow().length) { draw(true); return Promise.resolve(sendQueuedNow(queuedNow()[0].qid)).then(nextOne); }
         draw(true); return nextOne();
       }
       // (The save had just ended, so it went out at once as the next message: the chat is loaded to follow it.)
-      if (q.status === 200 && q.data && q.data.reload && q.data.project) { sentOut(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
+      if (q.status === 200 && q.data && q.data.reload && q.data.project) { stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
       // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
-      if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { sentOut(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
-      S.sendNext = null; if (line) S.draft = [text, S.draft].filter(Boolean).join('\n'); else if (was && S.draft && S.draft !== was) S.draft = was + '\n' + S.draft;
-      S.error = lost(sendFailText(q, false));
+      if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
+      S.sendNext = null; if (line) S.draft = [text, S.draft].filter(Boolean).join('\n'); else S.draft = S.draft && S.draft !== was ? was + '\n' + S.draft : was;
+      S.error = lost(sendFailText(q, true));
       return draw();
     }
     if (GLOOPY) desktopRouteKick();
@@ -7542,6 +7552,8 @@
   function voiceBadge() { return '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="15" fill="#111"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 13v4M12 10.5v9M15 8.5v13M18 10.5v9M21 13v4"/></g></svg>'; }
   function queueHTML() {
     const list = queuedNow();
+    // (One on its way to the server, until a look at the chat or its own answer brings it. 2026-12-29.)
+    const g = S.queueGoing, going = g && S.project && S.project.id === g.id && ![...list, ...S.events.filter((e) => e.type === 'user')].some((q) => q.qid && !g.before.has(q.qid) && String(q.text || '').trim() === g.text.trim()) ? g : null;
     // (STILL QUEUED WHILE THE TURN BEFORE IT IS SAVED AND ENDED, 2026-12-22: it goes next by itself. It said "Not sent yet" for that moment.)
     const goes = S.running || !!(S.project && (localFollows(S.project.id) || lqSoon(S.project.id)));
     // (While a card Coder's paused job left open waits, as while Coder works: they go to Coder in the turn its answer takes up.)
@@ -7549,6 +7561,7 @@
     const busy = S.rewinding ? '<div class="cd-rewind-line" role="status">' + (S.rewinding === 'summarize' ? 'Summarizing…' : 'Rewinding…') + '</div>' : S.rewindAfter && S.running ? '<div class="cd-rewind-line" role="status">Rewind opens when Coder finishes</div>' : '';
     // (QUEUED, as the reference app's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
     return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? meH() : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(spokenText(q.text)) + '</div></div>').join('') +
+      (going ? '<div class="cd-user cd-queued is-going"><div class="cd-queued-label">Queued <button type="button" class="cd-queued-x" disabled aria-hidden="true" tabindex="-1">✕</button></div><div class="cd-bubble">' + esc(going.text) + '</div></div>' : '') +
       // (A LOCAL CHAT'S OWN, 2026-12-22: every message, command and "!" command that waits, the same grey line. Before, only the
       // "!" commands showed: a message typed while Coder works left the box and was nowhere until Coder read it.)
       (GLOOPY || !S.project ? [] : [...lqOutOf(S.project.id), ...localWaiting(), ...nlWaiting()]).map((q) => '<div class="cd-user cd-queued" data-local-wait' + (q.shell ? ' data-local-bang' : '') + '><div class="cd-queued-label">' + (q.shell || q.cmd ? (goes ? 'Runs when Coder is done' : 'Not sent yet') : goes || q.wait ? 'Queued' : 'Not sent yet') + '' + (q.out ? '' : ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this ' + (q.shell || q.cmd ? 'command' : 'message') + ' back" data-tip="Take it back to the message box">✕</button>') + '</div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
@@ -19638,7 +19651,8 @@
     // height they had this turn; a new message starts again.)
     if (nlog && !GLOOPY) {
       const th = nlog.querySelector('.cd-thread');
-      const tk = (S.project ? S.project.id : '') + '|' + S.events.filter((e) => e && e.type === 'user').length;
+      // (And a waiting message taken back gives its room back, 2026-12-29: a long one left most of a phone's screen empty under the chat.)
+      const tk = (S.project ? S.project.id : '') + '|' + S.events.filter((e) => e && e.type === 'user').length + '|' + (th ? th.querySelectorAll('.cd-queued').length : 0);
       if (!S.turnMin || S.turnMin.k !== tk) S.turnMin = { k: tk, h: 0 };
       if (th && S.running) { th.style.minHeight = ''; S.turnMin.h = Math.max(S.turnMin.h, th.offsetHeight); th.style.minHeight = S.turnMin.h + 'px'; }
       // (RELEASED WHEN THE TURN ENDS, owner bug 2026-12-12: kept after it, the tallest height of the turn (an open live list, an

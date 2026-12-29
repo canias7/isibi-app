@@ -171,7 +171,7 @@ test("GQ4 in the browser: Mate's queued message shows grey 'Queued ✕', still t
     await page.click(G + "#cdIn");
     await page.keyboard.type("make it Tuesday");
     await page.keyboard.press("Enter");
-    await page.waitForSelector(G + ".cd-queued", { timeout: 15000 });
+    await page.waitForSelector(G + ".cd-queued:not(.is-going)", { timeout: 15000 });
     assert.deepEqual(st.posts.map((b) => b.text), ["make it Tuesday"], "sent to the Worker, not kept on the page");
     assert.match(await page.locator(G + ".cd-queued-label").innerText(), /^Queued\s*✕$/);
     // A reload: the queue comes back from the server.

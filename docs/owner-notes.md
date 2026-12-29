@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Messages sent while it works, fixed on the phone
+
+- A message sent while Coder or a Mate works shows in the chat the moment Send is pressed. Before, it stayed in the box beside a grey Send until the server had answered. If it could not be sent, it is back in the box with the reason. (On a computer too.)
+- With a Mate, a waiting message was as black as one already read. It is grey and dashed until the Mate reads it, as in Coder.
+- Taking back a long waiting message in Coder left most of the screen empty. Fixed. (On a computer too.)
+- The ✕ is as big as a finger now, and the picture stands beside the message, not beside the word Queued.
+- Not live yet.
+
 ## 2026-12-29: The phone app is smoother
 
 - Measured at a phone's size with the processor slowed down six times, in a long chat. Every new step made the phone work out the look of the whole chat again; now only what is new is touched.

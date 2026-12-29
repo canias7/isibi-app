@@ -72,3 +72,39 @@ test("PL4 the message box still grows and shrinks with its words, also while Cod
   st.extra.push({ type: "text", text: "Step while typing.", at: Date.now() }); await p.waitForFunction((q) => document.querySelector(q + ".cd-thread").innerText.includes("Step while typing."), A); await wait(200);
   assert.equal(await h(), tall, "a redraw keeps its height"); await p.fill(A + "#cdIn", ""); await wait(100); assert.equal(await h(), one);
 });
+
+/* ── Messages that wait ── */
+const post = (st, hold) => async (key, body, _st, project) => {
+  if (/^POST .*\/message$/.test(key)) { st.asked = (st.asked || 0) + 1; if (hold) await hold.at; if (st.no) return st.no; st.queue = [...st.queue, { qid: "q" + st.asked + "a", text: body.text, at: Date.now() }]; return { ok: true, queued: true, queue: st.queue, project: project() }; }
+  if (/^POST .*\/queue$/.test(key)) { const q = st.queue.find((x) => x.qid === body.remove); st.queue = st.queue.filter((x) => x !== q); return { ok: true, queue: st.queue, text: q ? q.text : "" }; }
+};
+const say = async (p, A, text) => { await p.fill(A + "#cdIn", text); await p.tap(A + ".cd-queue-send"); };
+const lines = (p, A) => p.$$eval(A + ".cd-queued .cd-bubble", (l) => l.map((e) => e.textContent));
+
+for (const who of ["mate", "coder"]) test("PL5 sent while it works: in the chat at once, once, grey, with a ✕ as big as a finger (" + who + ")", skip, async (t) => {
+  const hold = {}; hold.at = new Promise((r) => { hold.go = r; }); const { p, st, A } = await chat(t, who); st.answer = post(st, hold);
+  await say(p, A, "Look at the footer too"); await wait(250);
+  assert.deepEqual(await lines(p, A), ["Look at the footer too"], "shown before the server has answered"); assert.equal(await p.inputValue(A + "#cdIn"), ""); assert.equal(await p.locator(A + ".cd-queued-x >> visible=true").count(), 0, "no ✕ until it is there");
+  await p.fill(A + "#cdIn", "typed meanwhile"); hold.go(); await p.waitForSelector(A + ".cd-queued:not(.is-going)"); await wait(1800);
+  assert.deepEqual(await lines(p, A), ["Look at the footer too"], "never twice"); assert.equal(await p.inputValue(A + "#cdIn"), "typed meanwhile");
+  const r = await p.evaluate((q) => { const x = document.querySelector(q + ".cd-queued-x").getBoundingClientRect(), b = getComputedStyle(document.querySelector(q + ".cd-queued .cd-bubble")), sent = getComputedStyle(document.querySelector(q + ".cd-user:not(.cd-queued) .cd-bubble")), cx = x.left + x.width / 2, cy = x.top + x.height / 2; return { hit: [[-19, 0], [15, 0], [0, -20], [0, 20]].map(([a, c]) => document.elementFromPoint(cx + a, cy + c).classList.contains("cd-queued-x")), dash: b.borderTopStyle, same: b.backgroundColor === sent.backgroundColor && b.color === sent.color }; }, A);
+  assert.deepEqual(r, { hit: [true, true, true, true], dash: "dashed", same: false });
+  await p.fill(A + "#cdIn", ""); await p.tap(A + ".cd-queued-x"); await p.waitForFunction((q) => !document.querySelector(q + ".cd-queued"), A); assert.equal(await p.inputValue(A + "#cdIn"), "Look at the footer too");
+});
+
+test("PL6 one that was not taken is back in the box, before what was typed since, and says why; also when another chat was opened", skip, async (t) => {
+  const hold = {}; hold.at = new Promise((r) => { hold.go = r; }); const { p, st, A } = await chat(t, "coder"); st.answer = post(st, hold); st.no = [409, { error: "Twenty messages are waiting already." }];
+  await say(p, A, "one more"); await wait(200); await p.fill(A + "#cdIn", "and this"); hold.go(); await p.waitForFunction((q) => !document.querySelector(q + ".cd-queued"), A); await wait(200);
+  assert.equal(await p.inputValue(A + "#cdIn"), "one more\nand this"); assert.match(await p.locator(A).first().innerText(), /Twenty messages are waiting already/);
+  hold.at = new Promise((r) => { hold.go = r; }); await p.fill(A + "#cdIn", "for the first chat"); await p.tap(A + ".cd-queue-send"); await wait(200);
+  const other = await p.evaluate(() => { window.gfPhoneUI.toList(); const o = [...document.querySelectorAll('#gfRecents .gf-item[data-chat]')].find((e) => e.dataset.chat !== "c2"); if (o) o.click(); return !!o; }); assert.ok(other); await wait(600); hold.go(); await wait(500);
+  assert.ok(!(await p.inputValue(A + "#cdIn")).includes("for the first chat")); await p.evaluate(() => { window.gfPhoneUI.toList(); document.querySelector('#gfRecents .gf-item[data-chat="c2"]').click(); });
+  await p.waitForFunction((q) => (document.querySelector(q + "#cdIn") || {}).value === "for the first chat", A); assert.match(await p.locator(A).first().innerText(), /Twenty messages are waiting already/);
+});
+
+test("PL7 a long waiting message taken back leaves no empty screen behind it", skip, async (t) => {
+  const { p, st, A } = await chat(t, "coder"); st.answer = post(st);
+  await say(p, A, "a short one"); await p.waitForSelector(A + ".cd-queued:not(.is-going)"); await say(p, A, "a long one that goes on and on. ".repeat(20)); await p.waitForFunction((q) => document.querySelectorAll(q + ".cd-queued:not(.is-going)").length === 2, A);
+  await p.locator(A + ".cd-queued-x").last().tap(); await p.waitForFunction((q) => document.querySelectorAll(q + ".cd-queued").length === 1, A); await wait(400);
+  const gap = await p.evaluate((q) => document.querySelector(q + ".cd-composewrap").getBoundingClientRect().top - document.querySelector(q + ".cd-queued").getBoundingClientRect().bottom, A); assert.ok(gap < 60, "the last message is right over the box: " + Math.round(gap));
+});
