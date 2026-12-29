@@ -8,6 +8,7 @@ import { PLAN, PLANS, TEAM, EVERY, canSell, pricesOf, priceOf, planBy, moveOf } 
 import { account } from "./plan-ledger.mjs";
 import { teamNews } from "./team-stripe.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
+import { tryBackup, sameCard } from "./plan-billing.mjs";
 
 const API = "https://api.stripe.com/v1", VERSION = "2026-04-22.dahlia";
 const word = (env, k) => String((env && env[k]) || "").trim();
@@ -16,6 +17,7 @@ export const managed = (env) => word(env, "STRIPE_MANAGED").toLowerCase() !== "o
 /** Who sells and works out the tax, for a page to pay on. */
 // (Address and tax number: Managed Payments asks for them by itself, and takes none of these settings.)
 export const payWay = (env) => (managed(env) ? { managed_payments: { enabled: true } } : { billing_address_collection: "required", tax_id_collection: { enabled: true }, customer_update: { address: "auto", name: "auto" }, ...(word(env, "STRIPE_TAX").toLowerCase() === "on" ? { automatic_tax: { enabled: true } } : {}) });
+export const onStripe = (url) => /^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(url));
 export const stripePage = (url) => { if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(url))) throw new StripeError(200, "no page"); return url; };
 /** How long a checkout page can be paid on (Stripe's shortest is 30 minutes). */
 export const CHECKOUT_MS = 31 * 60 * 1000;
@@ -44,10 +46,11 @@ export async function all(env, path, params, o) {
   return out;
 }
 
-const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
+const ms = (s) => (Number(s) || 0) * 1000;
+export const idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
 const ALIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
 /** Which plan a price is: { plan, every }, or null. */
-const byPrice = (env, id) => { for (const [name, p] of Object.entries(pricesOf(env))) { const m = /^([a-z]+)_(month|year)$/.exec(name); if (p === id && m && planBy(m[1])) return { plan: m[1], every: m[2] }; } return null; };
+export const byPrice = (env, id) => { for (const [name, p] of Object.entries(pricesOf(env))) { const m = /^([a-z]+)_(month|year)$/.exec(name); if (p === id && m && planBy(m[1])) return { plan: m[1], every: m[2] }; } return null; };
 /** A subscription's plan: by its price now, else by what was written on it when it was bought; null: not a personal plan of ours. */
 function planOf(env, s) {
   const item = (s.items && s.items.data && s.items.data[0]) || {}, got = byPrice(env, idOf(item.price));
@@ -184,7 +187,7 @@ export async function checkout(env, uid, { kind, plan, every, email, app, form =
     const s = await stripe(env, "POST", "/checkout/sessions", {
       mode: pack ? "payment" : "subscription", customer, client_reference_id: uid, metadata: meta,
       line_items: { 0: { price, quantity: 1 } }, expires_at: Math.floor(t.until / 1000),
-      ...endsAt(form, app ? origin + "/plan-done" : origin + "/plans?paid=" + (pack ? "pack" : "plan"), app ? origin + "/plan-done?back=1" : origin + (pack ? "/settings/plan" : "/plans")),
+      ...endsAt(form, app ? origin + "/plan-done" : origin + "/plans?paid=" + (pack ? "pack" : "plan"), app ? origin + "/plan-done?back=1" : origin + (pack ? "/settings/billing?open=extra" : "/plans")),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { uid, plan } } }),
       ...payWay(env),
     }, { ...o, once: "checkout-" + uid + "-" + t.n });
@@ -236,7 +239,7 @@ export async function pageSetUp(env, kind, o) {
   return c.id;
 }
 /** One of those pages opened. (Its set-up remembered here may have been switched off there: looked up again, once.) */
-async function openPage(env, kind, body, o) {
+export async function openPage(env, kind, body, o) {
   const go = async () => stripe(env, "POST", "/billing_portal/sessions", { ...body, configuration: await pageSetUp(env, kind, o) }, o);
   try { return await go(); } catch (e) { if (e.status !== 400 || !pages.size) throw e; pages.clear(); return go(); }
 }
@@ -320,7 +323,7 @@ export async function teamPaid(env, uid, o = {}) { return TEAM.endsPersonal ? en
 export async function portal(env, uid, { origin }, { fetchFn = fetch } = {}) {
   const { customer } = await account(env, uid, "who");
   if (!customer) return { why: "none" };
-  const s = await openPage(env, "bills", { customer, return_url: origin + "/settings/plan" }, { fetchFn });
+  const s = await openPage(env, "bills", { customer, return_url: origin + "/settings/billing" }, { fetchFn });
   return /^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url)) ? { url: s.url } : { why: "none" };
 }
 /** Is its last payment one that failed? (Asked for one that is disputed too.) */
@@ -389,6 +392,8 @@ export async function webhook(request, env, { fetchFn = fetch, now = Date.now() 
     if (who.customer !== customer) return say(200);
     if ((await account(env, uid, "seen", { id: String(ev.id) })).had) return say(200, { again: true });
     await reconcile(env, uid, o);
+    if (ev.type === "customer.updated") await sameCard(env, uid, o);
+    await tryBackup(env, uid, customer, { ...o, now });
     await account(env, uid, "seen", { id: String(ev.id), keep: true });
     return say(200);
   } catch (e) {

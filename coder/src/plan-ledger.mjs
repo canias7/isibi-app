@@ -19,7 +19,7 @@ const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))
 /** (A payment service can be late with its news of a new month: the plan goes on this long past the end it last told us.) */
 export const LATE_NEWS_MS = 2 * DAY_MS;
 
-export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0 });
+export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0, backups: {} });
 
 /** Is a paid plan running now, and as what: "active", "ending" (cancelled, runs to its end), "past_due" in its days of grace; else "". */
 export function running(s, now) {
@@ -337,6 +337,20 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
 /** The seat given up: what was left of this month's use, which goes to whoever sits there next. */
 export function leave(s, a, now) { sweep(s, now); roll(s, now); const left = s.month && running(s, now) ? Math.max(0, s.month.max - s.month.used) : 0; if (s.month) s.month.max -= left; return { ok: true, left }; }
 
+/**
+ * ONE TRY WITH THE BACKUP CARD FOR EACH INVOICE (plan-billing.mjs), written down before it is made: { invoice, pm } takes it, and answers with the
+ * card it was taken for (the same again while its answer isn't known); { invoice, state } says how it ended: "paid" or "no". For good.
+ */
+export function backup(s, { invoice, pm = "", state = "" } = {}, now) {
+  const x = s.backups[invoice];
+  if (state) { if (x && x.state === "try") x.state = state === "paid" ? "paid" : "no"; return { ok: !!x }; }
+  if (x) return { ok: x.state === "try", pm: x.pm };
+  if (!invoice || !pm) return { ok: false };
+  s.backups[invoice] = { at: now, pm: String(pm), state: "try" };
+  for (const k of Object.keys(s.backups).slice(0, -24)) delete s.backups[k];
+  return { ok: true, pm: String(pm) };
+}
+
 const OPS = {
   give: (s, a, now) => give(s, a, now),
   open: (s, a, now) => open(s, a, now),
@@ -350,7 +364,8 @@ const OPS = {
   buy: (s, a, now) => tryBuy(s, a, now),
   bought: (s, a) => tried(s, a),
   retry: (s, a, now) => retry(s, a, now),
-  who: (s) => ({ ok: true, customer: s.customer, sub: s.sub }),
+  who: (s) => ({ ok: true, customer: s.customer, sub: s.sub, backups: s.backups }),
+  backup: (s, a, now) => backup(s, a, now),
   customer: (s, a) => { if (!s.customer || (a.was && a.was === s.customer)) s.customer = String(a.id || ""); return { ok: true, customer: s.customer }; },
   seq: (s) => ({ ok: true, seq: (s.seq += 1), customer: s.customer }),
   apply: (s, a, now) => apply(s, a, now),

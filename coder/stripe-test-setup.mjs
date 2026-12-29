@@ -18,7 +18,7 @@ const KIND = "txcd_10103000";
 export const EVENTS = Object.freeze(["customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "customer.subscription.paused", "customer.subscription.resumed",
   "subscription_schedule.created", "subscription_schedule.updated", "subscription_schedule.released", "subscription_schedule.canceled", "subscription_schedule.completed",
   "checkout.session.completed", "checkout.session.async_payment_succeeded", "invoice.paid", "invoice.payment_failed", "charge.refunded",
-  "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed"]);
+  "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed", "customer.updated"]); // (customer.updated: a card changed on Stripe's page, for Settings > Billing)
 
 /** Everything sold: [{ id, name, prices: [{ name (as in STRIPE_PRICES), cents, every }] }]. */
 export const sold = () => [

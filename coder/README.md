@@ -87,9 +87,11 @@ plugin format other people publish; `.coder-plugin/` is read first), the page ru
 ## The account card and Settings (2026-12-26)
 
 **A computer.** The name at the bottom left opens a card above it (`gfAccount.card`, `public/account.js`): photo, name, email, Edit
-profile; with teams on, the tabs Business and Personal with everyone's seats and Add a seat; with plans on, the month's use at the
-bottom. The gear opens Settings, a page over the whole window (`PAGE.mountSet` in `public/coder.js`, `body.cd-set-open`): its list on
-the left (Team for a team's Owner, Plan and usage with plans on, General, Help, Sign out at the bottom), the picked page on the
+profile; with teams on, the tabs Business and Personal with everyone's seats and Add a seat.
+With plans on the month's use is at the **top right of the window** (`public/usage-bar.js`, `gfUse`): in Coder's and Mate's chat bar, left of the
+buttons, and in the same corner of the start page and the sidebar's pages; pressed, a small panel with the parts and a way to Usage. How it
+gives way in a narrow bar (the bar, then all of it) is CSS alone (`usage-bar.css`). Not in Settings, a voice call or split view's second pane. The gear opens Settings, a page over the whole window (`PAGE.mountSet` in `public/coder.js`, `body.cd-set-open`): its list on
+the left (Team for a team's Owner, Billing and Usage with plans on, General, Help, Sign out at the bottom), the picked page on the
 right, 640px wide. The arrow goes back to the chat it was opened from, a page under another has its own arrow, and Escape goes one
 step back.
 
@@ -104,7 +106,8 @@ lists that a test keeps the same (`APP_PATHS` in `src/coder-page.mjs`, `desktop/
 |---|---|---|
 | Settings' list (a phone's), General, Help | `account.js` | `/settings`, `/settings/general`, `/settings/help` |
 | Team, and what it leads to | `team-pages.js` | `/settings/team`, `/team/...` |
-| Plan and usage | `plans.js` | `/settings/plan` |
+| Billing | `billing.js`, `plans.js` | `/settings/billing` |
+| Usage | `plans.js` | `/settings/plan` |
 | Notifications, Appearance, Voice, Coder settings | `showSettings(part)` in `coder.js` | `/settings/notifications`, `.../appearance`, `.../voice`, `.../coder` |
 | Mate settings | `showGloopySettings` in `coder.js` | `/gloopy/settings` |
 | Edit profile, Two-step sign-in, Delete account | `showProfile(part)` in `coder.js` | `/settings/profile`, `.../two-step`, `.../delete-account` |
@@ -5399,7 +5402,9 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 | `src/plan-meter.mjs` | `metered(env, uid, …)` wraps a `fetch`: each AI call is held at a guess before it goes and settled at its real cost after |
 | `src/plan-voice.mjs` | voice mode's talk through this server, counted by the minute (only while plans are on) |
 | `src/plan-stripe.mjs`, `src/plan-routes.mjs` | Stripe, and `/api/coder/plan…` |
-| `public/plans.js`, `public/plans.css` | the Plans page, Settings > Plan and usage, the notice above the box |
+| `src/plan-billing.mjs` | the person's card, backup card and invoices, read from Stripe for Settings > Billing |
+| `public/plans.js`, `public/plans.css` | the Plans page, Settings > Usage and what fills Settings > Billing, the notice above the box |
+| `public/billing.js`, `public/billing.css` | Settings > Billing's box of five rows |
 
 - **A new way to the AI must be counted.** Give it `metered(env, uid, { fetchFn, ctx })` in place of `fetch`, then name its file in
   `test/plan-paths.test.mjs`, which fails until you do.
@@ -5427,6 +5432,14 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 - **Payment** of a plan: on our own page (below) or Stripe's; packs, a changed plan, cards and invoices: always on Stripe's pages. No card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
   is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 14 days'
   grace, with at most $5 of use; a full refund ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
+- **Settings > Billing** is one box of rows that open in place: Plan, Payment method, Extra usage, Invoices, Cancel plan. A payment problem is said above it. A page can open with
+  a row open: `/settings/billing?open=extra`. The phone apps have no such tab; ending a plan is under Usage there. A desktop app from before the address uses `/settings/plan?tab=billing`.
+- **Cards and invoices** (`GET /api/coder/plan/billing`, `POST …/card`, `POST …/backup`): read from Stripe for the customer in the account's own record, never one named in the request.
+  Only brand, last four digits, expiry, and an invoice's date, total, status and PDF address are passed on; nothing is stored. A part Stripe does not answer for is `false` and its row says so.
+  Update is Stripe's own page for the card, and Add its page for keeping one (Checkout, `mode=setup`). A pack is paid without an invoice, so it has Stripe's receipt in place of a PDF.
+- **Backup card** (`tryBackup`): when a **renewal** is declined, the backup is tried once for that invoice, from Stripe's news. The invoice is claimed in the account's record first, and the
+  payment has a key of its own, so news twice or out of order never pays twice. Not for a plan that is ending, ended, disputed or refunded, nor for plan changes, packs or teams.
+  **It does not work while Stripe is the seller** (`STRIPE_MANAGED` on): Stripe then lets nobody pay an invoice with another card, so the row is hidden and nothing is tried.
 - **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
   3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
 
@@ -5455,7 +5468,7 @@ Nobody is on the free list there, and Stripe is not the seller (`STRIPE_MANAGED=
 seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); four products,
 Pro, Max, Ultra and Ultra Max, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
 tried again for two weeks (Billing > Revenue recovery > Retries); the email before a yearly renewal set to 30 days (Settings > Billing > Subscriptions, "Upcoming renewal events"); a webhook to
-`https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
+`https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `customer.updated`, `subscription_schedule.*`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
 `pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, ultramax_month=…, ultramax_year=…, pack=price_…`; a team adds `team_standard_month`,
 `team_standard_year`, `team_premium_month`, `team_premium_year`); for our own payment page, the live publishable key in `STRIPE_PUBLISHABLE_KEY`, and `gofarther.dev` added once at Stripe

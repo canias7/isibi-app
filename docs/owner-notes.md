@@ -39,6 +39,19 @@ Not live yet. Buying a plan or a team on the website now happens on our own page
 - **Before real money:** the live key (`STRIPE_PUBLISHABLE_KEY`), gofarther.dev added once at Stripe for Apple Pay and Google Pay, and an answer from Stripe on whether this form works while Stripe is the seller. Until then live stays on Stripe's page.
 - Tried with a pretend Stripe only. The real form still has to be tried with a test card.
 
+## 2026-12-29: a Billing tab in Settings, and usage at the top right
+
+Not live yet. Both show only where plans are on.
+
+- **Settings has two tabs in place of "Plan and usage":** Billing and Usage. Old links still work.
+- **Billing is one box with five rows** that open in place, one at a time: Plan, Payment method, Extra usage, Invoices and Cancel plan. A payment problem is said above the box.
+- **Payment method** shows the card in use and changes it on Stripe's page. **Invoices** lists what was paid, with a PDF; extra usage has a receipt.
+- **Backup card:** when a renewal is declined, the backup is tried once, and the page says so. It works only while Go Farther is the seller. With Stripe as the seller, as gofarther.dev is set up now, Stripe does not allow it, so the row is hidden.
+- **Usage** has the month's bars, and "Buy more usage" opens Billing on Extra usage.
+- The iPhone and Android apps have no Billing tab and no prices, as before.
+- **On a computer, usage is at the top right of the window:** a thin bar and its percent, in Coder and in Mates, and on the other pages. Pressing it shows Mates and Coder apart. In a narrow window the bar goes first, then the number. It is no longer in the card over your name. Phones are as they were.
+- Before plans go on for real, Stripe's news needs one more event ticked: `customer.updated` (`coder/README.md`, "Setting it up").
+
 ## 2026-12-29: plans with fake money on the test copy
 
 On test.gofarther.dev only; gofarther.dev stays free with plans off.
