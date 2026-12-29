@@ -2228,6 +2228,8 @@ export function connectorTools(list) {
       ...(t.failed === true ? { failed: true } : {}),
       // (This computer's own server: its name and where its settings came from, for its hooks' mcp_server. 2026-12-22.)
       ...(t.mcpFrom && typeof t.mcpFrom === "object" && typeof t.mcpFrom.name === "string" ? { mcpFrom: { name: t.mcpFrom.name.slice(0, 200), source: String(t.mcpFrom.source || "").slice(0, 20) } } : {}),
+      // (A folder's own connector: a yes to send it files is for its settings as they were, not for its name. 2026-12-29.)
+      ...(typeof t.fileKey === "string" && t.fileKey ? { fileKey: t.fileKey.slice(0, 200) } : {}),
       parameters: t.parameters && typeof t.parameters === "object" && !Array.isArray(t.parameters) && t.parameters.type === "object" ? t.parameters : { type: "object", properties: {} } }));
 }
 /**
@@ -4051,12 +4053,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // switch "Ask before sending a file to a connector" (on unless turned off) turns the asking off. Local chats only.
   const connFilesOn = () => isLocal && (!offered || localGloopy) && !(ownRules.toolChoices && ownRules.toolChoices.connFileAsk === false);
   const connFileName = (t) => String((t && t.label) || "").split(":")[0].trim() || "the connector";
-  const connFileKey = (t, name) => String((t && (t.server || t.connector)) || (mcpParts(name) || {}).server || name);
+  const connFileKey = (t, name) => String((t && (t.fileKey || t.server || t.connector)) || (mcpParts(name) || {}).server || name);
   const connFilesOk = new Set();
   /** The local files call `c` would send to connector tool `t` that need the person's OK first ([] when none does). */
   const connFilesToAsk = (c, t) => {
     if (!connFilesOn() || !t || !c || !c.args || typeof c.args !== "object") return [];
-    if (ownFileTools(connFileName(t), t.server, t.connector)) return [];
+    if (!t.fileKey && ownFileTools(connFileName(t), t.server, t.connector)) return [];
     // (Mate: by its own page. A file of its folder, or of a folder always allowed, goes; the rest is "Files outside its folder".)
     if (localGloopy) return perms.t_outside === "allow" ? [] : localFilesIn(c.args, { full: (p) => toolFullPath(deps, p) }).filter((f) => { let to = ""; try { to = realPath(f.full) || ""; } catch { to = ""; } return !workdirs.some((d) => [f.full, to || f.full].every((p) => { const a = winShown(p, workdirs), b = winShown(d, workdirs); return a === b || a.startsWith(b.replace(/[\\/]+$/, "") + "/") || a.startsWith(b.replace(/[\\/]+$/, "") + "\\"); })); });
     const key = connFileKey(t, c.name);
