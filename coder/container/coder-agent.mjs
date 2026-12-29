@@ -2200,13 +2200,15 @@ export function promptAttachments(images, files) {
   ];
   return list.length ? { attachments: list } : {};
 }
+const UNSEEN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff0-\ufffb]|\udb40[\udc00-\udfff]/g;
 /** A name another program gave, as one plain line: no line breaks, and none of the characters that hide text or turn it round. 2026-12-29. */
-export const plainName = (s) => String(s || "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\s]+/g, " ").replace(/[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff0-\ufffb]|\udb40[\udc00-\udfff]/g, "").trim();
+export const plainName = (s) => String(s || "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\s]+/g, " ").replace(UNSEEN, "").trim();
 /** What a connector's tool would be given, as its card shows it: one value a line, secrets hidden; "" for nothing. 2026-12-29. */
 export const CONN_INPUT_MAX = 8000; // (Twice this, as text in a record, still fits a helper's late card: LATE_CARD_MAX in src/coder-routes.mjs.)
 export function connInput(args) {
   if (!args || typeof args !== "object" || Array.isArray(args) || !Object.keys(args).length) return "";
   let t = ""; try { t = scrub(JSON.stringify(args, null, 2)); } catch { return ""; }
+  t = t.replace(UNSEEN, (x) => /[\u200c\u200d]/.test(x) ? x : [...Array(x.length).keys()].map((k) => "\\u" + x.charCodeAt(k).toString(16).padStart(4, "0")).join("")); // (Said as a code, so that nothing is sent unseen.)
   return t.length > CONN_INPUT_MAX ? t.slice(0, CONN_INPUT_MAX) + "\n… (" + (t.length - CONN_INPUT_MAX).toLocaleString("en-US") + " more characters are sent and not shown here)" : t;
 }
 export function connectorTools(list) {
@@ -13243,7 +13245,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
             reply("asked the owner on a card (" + (t.always ? "this connector's server asks for their OK every time" : bits ? SURE_WHY[bits.sure.kind] : byPage ? "their Permissions page says to ask first" : "they set this connector tool to Needs approval") + "). Your turn ends here; the next message says what they decided, with the tool's answer if they allowed it, so don't call it again.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-            emit({ type: "approval", id, step, site: app, url: "", why: t.always && !bits ? "This connector's server asks for your approval every time." : byPage || bits ? pageWhy : "You set this connector tool to Needs approval.", detail: secret.length && !cleaned ? "" : scrub(JSON.stringify(sentArgs(t, cleaned || args), null, 2)).slice(0, 1500), request: true, kind: "connector", ...(t.always || byPage || bits ? { every: true } : {}), ...(bits || {}) });
+            emit({ type: "approval", id, step, site: app, url: "", why: t.always && !bits ? "This connector's server asks for your approval every time." : byPage || bits ? pageWhy : "You set this connector tool to Needs approval.", detail: secret.length && !cleaned ? "" : (connInput(sentArgs(t, cleaned || args)) || "{}"), request: true, kind: "connector", ...(t.always || byPage || bits ? { every: true } : {}), ...(bits || {}) });
             approvalRequest = { id, kind: "connector", step, site: app, url: "", connector: { tool: c.name, args, ...(cleaned && bits.sure.clean ? { clean: cleaned } : {}), ...(t.always || byPage || bits ? { every: true } : {}) }, ...sureOf(bits), ...(sending ? { purchase: sending.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner to allow: " + step });
           }
@@ -13287,7 +13289,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (Its display name, Claude Code's display_name for an MCP tool's permission request: round 6, toolDisplayName.)
         // (A tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers its card; one on Needs
         // approval: an allow with a changed input does not, hookYesIgnored.)
-        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: localGloopy && !hereWhy ? (t.always ? "This plugin asks for your OK every time." : PAGE_ASKS) : askWhy, ...(hereSure ? { sure: hereSure, strict: true, ...(secretHere.length ? {} : { detail: scrub(JSON.stringify(c.args || {}, null, 2)).slice(0, 1500) }) } : {}), ...(localGloopy && !t.always && !hereSure ? (herePerm || (!hereWhy && t.perm === "ask" && t.server) ? { perm: herePerm || "plugin:" + t.server + ":" + t.tool } : {}) : {}), ...(localGloopy || hereSure || !connInput(c.args) ? {} : { input: connInput(sentArgs(tool, c.args)) }), ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
+        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: localGloopy && !hereWhy ? (t.always ? "This plugin asks for your OK every time." : PAGE_ASKS) : askWhy, ...(hereSure ? { sure: hereSure, strict: true, ...(secretHere.length ? {} : { detail: connInput(c.args) || "{}" }) } : {}), ...(localGloopy && !t.always && !hereSure ? (herePerm || (!hereWhy && t.perm === "ask" && t.server) ? { perm: herePerm || "plugin:" + t.server + ":" + t.tool } : {}) : {}), ...(localGloopy || hereSure || !connInput(c.args) ? {} : { input: connInput(sentArgs(tool, c.args)) }), ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
         // (Where no one can answer, its PermissionRequest hooks decide first, and it is refused only when none does: noOneHooks,
         // fix round 4, D5. Whatever asks, Needs approval too since follow-up 2.)
         const noOneAsks = !canAsk() && !!askWhy;

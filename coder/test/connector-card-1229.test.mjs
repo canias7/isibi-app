@@ -44,6 +44,20 @@ test("CD3 a tool's name is one plain line on the card: no line breaks, nothing t
   assert.equal(card.what, "Use Notes: read Approvedtxt.end");
 });
 
+test("CD6 a Mate's card: a long input is shown to its limit and says when more is sent; a character nobody sees is shown as its code", async () => {
+  const { GLOOPY_SYSTEM, GLOOPY_TOOLS } = await import("../container/gloopy-agent.mjs");
+  const ask = async (body) => {
+    const events = []; let n = 0;
+    const steps = [{ message: { role: "assistant", content: "", tool_calls: [{ id: "k1", type: "function", function: { name: "mcp__mail__draft", arguments: JSON.stringify({ body }) } }] }, usage: { in: 1, out: 1 } }, { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }];
+    await runCoder({ send: async () => steps[Math.min(n++, 1)], exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), mcp: async () => ({ text: "x", isError: false }) },
+      { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, connectors: connectorTools([{ name: "mcp__mail__draft", label: "Mail: draft", perm: "ask" }]) });
+    return events.find((e) => e.type === "approval").detail;
+  };
+  assert.match(await ask("hello ".repeat(500) + "THE END"), /THE END/);
+  assert.match(await ask("hello ".repeat(5000)), /more characters are sent and not shown here/);
+  assert.match(await ask("a\u202Eb"), /a\\u202eb/);
+});
+
 const at = Date.now();
 const card = (o) => ({ type: "permission", pid: "p1", tool: "connector", hookTool: "mcp__linear__create_issue", what: "Use Linear (ana@work.dev): create_issue", why: "", displayName: "Create Issue", at, ...o });
 async function open(browser, events, { width = 1100 } = {}) {
