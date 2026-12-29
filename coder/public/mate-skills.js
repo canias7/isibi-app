@@ -36,7 +36,7 @@
   };
   const phone = () => !!(window.gfPhoneUI && window.gfPhoneUI.on());
   const long = (t) => [...String(t || '')].length, nfc = (t) => String(t || '').normalize('NFC'), com = (n) => Number(n).toLocaleString('en-US');
-  const why = (r, or) => (r && r.status === 401 ? 'You are not signed in to this account any more. Copy what you want to keep before you leave.' : r && r.data && typeof r.data.error === 'string' && r.data.error.replace(/^Coder (?=could not be reached)/, 'Mate ')) || or || 'That did not work. Try again.';
+  const whyNot = (r, or, who = 'Mate') => (r && r.status === 401 ? 'You are not signed in to this account any more. Copy what you want to keep before you leave.' : r && r.data && typeof r.data.error === 'string' && r.data.error.replace(/^Coder (?=could not be reached)/, who + ' ')) || or || 'That did not work. Try again.';
   const mb = (n) => (n < 1024 ? num(n) + ' bytes' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (Math.ceil(n / 104857.6) / 10) + ' MB');
   const quoted = (t) => '“\u2068' + t + '\u2069”'; // (kept apart from the sentence, whichever way it is written)
 
@@ -91,6 +91,8 @@
     tidy: (t) => { const n = String(t || '').trim().replace(/^\//, ''); return /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(n) || long(n) > 64 ? n : n.normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase().replace(/[^a-z0-9_]+/g, '-').replace(/^[-_]+|[-_]+$/g, ''); },
   };
   function hub({ X, tab, note, coder, skill }) {
+    // (Coder's page is not the Mates' one: it was told that Mate could not be reached. 2026-12-29.)
+    const why = coder ? (r, or) => whyNot(r, or, 'Go Farther') : whyNot;
     // (CODER'S PLUGINS PAGE IS THIS ONE TOO, 2026-12-27: `coder` is { tabs: [[key, word, its page's key in coder.js PAGE], …], pane(key, ctx) }. A pane is what
     // a tab but Skills shows: { root, at(), back(quiet), open(id, quiet), say(note), end() }, as mate-connectors.js make gives; ctx is what make takes.)
     const TABS = coder ? coder.tabs : [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors']], HASH = /^(skills|plugins|pconnectors)$/;

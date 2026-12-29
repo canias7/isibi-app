@@ -381,6 +381,8 @@ const aboutOf = (url) => { const k = catalogEntryOf(url); return k ? k.about : "
  * TOOL CHANGES (Claude's custom connector warning: "Monitor changes in tool behavior: Server developers may update tool
  * behavior unexpectedly"): what was added, removed or changed since the owner last looked, kept until they mark it seen.
  */
+// (Kept to be counted: the page shows a few of each and says how many more there are. 50 were kept, and nothing said there were others. 2026-12-29.)
+export const CHANGES_MAX = 1000;
 export function toolChanges(before, after, kept = null) {
   const b = new Map((before || []).map((t) => [t.name, t])), a = new Map((after || []).map((t) => [t.name, t]));
   const sig = (t) => JSON.stringify([t.description, t.inputSchema, !!t.readOnly]);
@@ -388,7 +390,7 @@ export function toolChanges(before, after, kept = null) {
   const added = [...new Set([...prev.added.filter((n) => a.has(n)), ...[...a.keys()].filter((n) => !b.has(n))])];
   const removed = [...new Set([...prev.removed.filter((n) => !a.has(n)), ...[...b.keys()].filter((n) => !a.has(n))])];
   const changed = [...new Set([...prev.changed.filter((n) => a.has(n) && !added.includes(n)), ...[...a.keys()].filter((n) => b.has(n) && sig(b.get(n)) !== sig(a.get(n)))])];
-  return { added: added.slice(0, 50), removed: removed.slice(0, 50), changed: changed.slice(0, 50) };
+  return { added: added.slice(0, CHANGES_MAX), removed: removed.slice(0, CHANGES_MAX), changed: changed.slice(0, CHANGES_MAX) };
 }
 /** The owner's own connector settings: allOff turns every connector off for every chat (Claude Code: a deny rule "mcp__*"). */
 export const settingsKeyOf = (uid) => "connectors/" + uid + "-settings.json";
@@ -459,7 +461,7 @@ export const slug = (s, n = 20) => String(s || "").toLowerCase().replace(/[^a-z0
  * what is typed is looked up by the same name (typedOf).
  */
 export const typedOf = (c) => c.typed || slug(c.name);
-const numbered = (n, k) => (slug(n + k).endsWith(String(k)) ? n + k : slug(n).slice(0, 20 - String(k).length) + k);
+const numbered = (n, k) => (slug(n) === "x" ? "x" + k : slug(n + k).endsWith(String(k)) ? n + k : slug(n).slice(0, 20 - String(k).length) + k);
 export function typedNames(list) {
   const first = new Set(), again = []; list.forEach((c, i) => { const n = slug(c.name); if (first.has(n)) again.push(i); else first.add(n); });
   if (!again.length) return list;

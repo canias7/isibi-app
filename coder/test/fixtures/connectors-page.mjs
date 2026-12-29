@@ -47,7 +47,8 @@ export async function connectors({ have = [], mates = null, w = net(), bucket = 
   const y = await open({ at, wait: false, ...o, init, answer: (k, b, u) => (u.pathname.startsWith("/api/coder/connectors") || /\/connectors$/.test(u.pathname) || (gh && /^\/api\/coder\/(github|tool-choices)/.test(u.pathname)) ? reply(k, b, u) : undefined) });
   async function reply(k, b, u) {
     x.asked.push(k + u.search); if (x.slow) await new Promise((r) => setTimeout(r, x.slow)); const a = x.answer && x.answer(k, b, u); if (a) return a;
-    const r = await x.raw(k.split(" ")[0], u.pathname + u.search, k.startsWith("GET") ? null : b, x.head || {}), set = r.headers.get("set-cookie"); if (set) x.jar = set.split(";")[0]; return [r.status, await r.json()];
+    const r = await x.raw(k.split(" ")[0], u.pathname + u.search, k.startsWith("GET") ? null : b, x.head || {}), set = r.headers.get("set-cookie"); if (set) { const c = set.split(";")[0], n = c.split("=")[0] + "="; x.jar = [...x.jar.split("; ").filter((k) => k && !k.startsWith(n)), c].join("; "); } // (one cookie for each name, as a browser keeps them)
+     return [r.status, await r.json()];
   }
   // (The tool's own sign-in page: a press there, and it sends the browser back with its code.)
   await y.ctx.route("https://auth.example.com/authorize**", (route) => { const q = new URL(route.request().url()).searchParams; x.auth = q; return route.fulfill({ contentType: "text/html", body: "<h1>Sign in</h1><a id=yes href='" + q.get("redirect_uri") + "?code=ok&state=" + encodeURIComponent(q.get("state")) + "'>Allow</a> <a id=no href='" + q.get("redirect_uri") + "?error=access_denied&state=" + encodeURIComponent(q.get("state")) + "'>No</a>" }); });
