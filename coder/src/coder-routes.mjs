@@ -2242,6 +2242,8 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Started in the phone app: finished there, as GitHub's above.)
     // (`for=mates`: it goes back to the Mates' page, where it was begun. 2026-12-26.)
     const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "";
+    // (Of a place that shut while they were away signing in: nothing is kept in it.)
+    if (begun.uid && (await placeShut(env, begun.uid))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return Response.redirect(back + "?connector=failed" + whose, 302); }
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : ""; } catch { /* not one of ours */ }
     if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return Response.redirect(back + "?connector=failed" + whose, 302); }
@@ -2293,7 +2295,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) {
     // (Asked from a team's place, or by a team's owner: nothing is deleted. A member's teams keep what was made in them.)
     if (user.place) return json({ error: "Go to your Personal place to delete your account." }, 409);
-    const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn, later: behind(ctx), teams: { may: () => mayLeaveAll(env, bucket, user), draft: (o) => dropDraft(env, bucket, user, o), leave: () => leaveAll(env, bucket, user) } });
+    const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn, later: behind(ctx), teams: { may: () => mayLeaveAll(env, bucket, user), draft: (o) => dropDraft(env, bucket, user, o), leave: () => leaveAll(env, bucket, user, Date.now(), { fetchFn, later: behind(ctx) }) } });
     // (Its Gloopy's computer goes too, at the host's next tick; asked for even while the switch is off, for when it is on.)
     // (More than once when the storage fails for a moment: nobody can ask again for an account that is gone.)
     if (gone.status === 200 && env.GLOOPY_HOST_URL) for (let i = 0; i < 5; i++) try { await putJson(bucket, ERASE_PREFIX + uid + ".json", { at: Date.now() }); break; } catch (e) { console.log("a deleted account's computers are not written down yet: " + String((e && e.message) || e).slice(0, 120)); await new Promise((ok) => setTimeout(ok, 100 * 2 ** i)); }
@@ -2440,8 +2442,10 @@ export async function handleCoder(request, env, ctx, deps) {
     // (`/<id>/accounts/<account>`: one of a connector's accounts, 2026-12-27.)
     const accounts = !!cid && parts[2] === "accounts", aid = accounts ? parts[3] || "" : "";
     if (accounts && (parts.length > (parts[4] === "use" ? 5 : 4) || (aid && !/^[ac][a-z0-9]{6,20}$/.test(aid)))) return json({ error: "no such account" }, 404);
-    if (accounts && request.method === "DELETE") return aid && (await lettingGo(env, bucket, uid, () => removeAccount(bucket, uid, cid, aid, side), { fetchFn, later: behind(ctx) })) ? json({ ok: true }) : json({ error: "no such account" }, 404);
-    if (cid && parts.length === 2 && request.method === "DELETE") return (await lettingGo(env, bucket, uid, () => removeConnector(bucket, uid, cid, side), { fetchFn, later: behind(ctx) })) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
+    // (`stays`: signed in at its service still, as another connector here may use the same sign-in; the page says what to do. 2026-12-29.)
+    let stays = null; const gone = { fetchFn, later: behind(ctx), tell: (l) => { stays = l[0] || null; } }, off = () => json({ ok: true, ...(stays ? { stays } : {}) });
+    if (accounts && request.method === "DELETE") return aid && (await lettingGo(env, bucket, uid, () => removeAccount(bucket, uid, cid, aid, side), gone)) ? off() : json({ error: "no such account" }, 404);
+    if (cid && parts.length === 2 && request.method === "DELETE") return (await lettingGo(env, bucket, uid, () => removeConnector(bucket, uid, cid, side), gone)) ? off() : json({ error: "no such connector" }, 404);
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A WHOLE CONNECTOR SWITCHED OFF OR ON (Claude's "disabled"), or its tool changes marked seen.

@@ -186,11 +186,13 @@
     const groups = (c) => { for (const [g, label, is] of GROUPS) { const s = $('.mcx-sb[data-g="' + g + '"]'); if (s) { const f = s.parentNode.contains(D.activeElement); s.parentNode.outerHTML = selHTML(g, label, c.tools.filter(is)); if (f) $('.mcx-sb[data-g="' + g + '"]').focus({ preventScroll: true }); } } };
     const choose = (c, body) => { const p = body.perm, set = [], was = c.tools.map((t) => ({ ...t })), undo = () => { const x = one(c.id); if (x) x.tools = was; }; for (const t of c.tools) if (body.tool ? t.name === body.tool : (body.group === 'read') === !!t.readOnly) { t.perm = p === 'deny' ? 'block' : p; set.push(t); } V.group = ''; groups(c); if (V.note) tell(''); if (c.via) save(() => c.via.perm(set), null, '', '', undo); else save('/' + encodeURIComponent(c.id) + '/perms', { ...body, perm: p === 'deny' ? 'block' : p }, c.id, '', undo); };
     async function flip(c) { const off = !c.disabled, st = c.status; c.disabled = off; c.status = off ? 'disabled' : 'ok'; V.note = ''; draw(); if (await save(c.via ? () => c.via.state(off) : '/' + encodeURIComponent(c.id) + '/state', { disabled: off }, c.via ? '' : c.id, '', () => { const x = one(c.id); if (x) { x.disabled = !off; x.status = st; } })) { if (!waiting) draw(); if (!off) look(c.id); } }
+    /** Off here, and maybe not at the service itself: another connector here may be on the same sign-in, so it isn't ended there by itself. */
+    const stays = (r, name) => { const s = r.data && r.data.stays; if (!s) return ''; const own = s.other && s.other !== name; return ' ' + name + ' may still list Go Farther as signed in: ' + (own ? s.other : 'another ' + name + ' connection') + ' here may use the same sign-in. To end it there too, remove Go Farther in your ' + name + ' account’s settings, then sign in to ' + (own ? s.other : 'the other one') + ' again.'; };
     async function disconnect(c) {
       const name = nameOf(c); if (V.gone || !(await ui.ask('Disconnect ' + name + '?', S.who + ' won’t be able to use it anymore. Nothing in your ' + name + ' is deleted. You can connect it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
       V.gone = c.id; draw(); await line; V.saves++; const r = await (c.via ? c.via.drop() : call('/' + encodeURIComponent(c.id), undefined, 'DELETE')); V.saves++; V.gone = ''; if (!alive()) return;
       if (!r || (r.status !== 200 && r.status !== 404)) { V.note = why(r, name + ' could not be disconnected. Try again.'); return draw(); }
-      V.list = V.list.filter((y) => y.id !== c.id); V.note = name + ' is disconnected.'; if (V.id === c.id) leave(); draw();
+      V.list = V.list.filter((y) => y.id !== c.id); V.note = name + ' is disconnected.' + stays(r, name); if (V.id === c.id) leave(); draw();
     }
     const use = (c, a, on) => { const undo = () => { const x = one(c.id), y = x && (x.accounts || []).find((z) => z.id === a.id); if (y) y.on = !on; }; a.on = on; c.noneOn = !c.accounts.some((y) => y.on); V.note = ''; draw(); save('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id) + '/use', { on }, c.id, '', undo).then(() => { if (alive() && !waiting) draw(); }); };
     /** One of its accounts disconnected; the others stay. */
@@ -198,7 +200,7 @@
       if (V.gone || !(await ui.ask('Disconnect ' + a.name + '?', S.who + ' won’t be able to use this ' + nameOf(c) + ' account anymore. Nothing in it is deleted. You can add it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
       V.gone = a.id; draw(); await line; V.saves++; const r = await call('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id), undefined, 'DELETE'); V.saves++; V.gone = ''; if (!alive()) return;
       if (!r || (r.status !== 200 && r.status !== 404)) { V.note = why(r, a.name + ' could not be disconnected. Try again.'); return draw(); }
-      V.note = a.name + ' is disconnected.'; await read();
+      V.note = a.name + ' is disconnected.' + stays(r, nameOf(c)); await read();
     }
     /** To the sign-in of another account, or of one it has (`a`). Where the service can't be asked to let them choose, that is said first. */
     async function signAccount(c, a) {

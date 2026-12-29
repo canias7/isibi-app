@@ -31,7 +31,7 @@ import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVE
 // (When a connector fails, 2026-12-15: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a tool name over Grok's 64 characters left out, never cut. container/coder-mcperr.mjs.)
 import { askedScopes, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errText, wordsOf, TOOL_NAME_MAX, longNameWhy, lostWords } from "../container/coder-mcperr.mjs";
-import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, METHOD_NOT_FOUND, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
+import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, withExtra, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, METHOD_NOT_FOUND, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
  * THE PROTOCOL VERSION, AS CLAUDE CODE 2.1.325 NEGOTIATES IT ON ITS EARLIER HANDSHAKE (its MCP client's _legacyHandshake;
@@ -744,8 +744,7 @@ async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleM
     if (token) headers.authorization = "Bearer " + token;
     if (session) headers["mcp-session-id"] = session;
     // (A step's own headers, such as the chat's headersHelper output for a tool call: helperHeadersIn.)
-    if (extra && typeof extra === "object") for (const [k, v] of Object.entries(extra)) if (!(k in headers)) headers[k] = v;
-    return headers;
+    return withExtra(headers, extra);
   };
   // (The Mcp-Param-* ones are the 2026-07-28 revision's alone. The chat's own went with neither on an earlier session until 2026-12-29.)
   const plain = (extra) => (extra ? Object.fromEntries(Object.entries(extra).filter(([k]) => !/^mcp-param-/i.test(k))) : null);
@@ -1490,8 +1489,16 @@ export async function cancelSignIn(o, { fetchFn = fetch, ms = CANCEL_MS } = {}) 
 /** Every sign-in a person's connectors hold, both sides' lists together: "<connector>/<account>" → { url, box }. */
 export async function signInsHeld(bucket, uid) {
   const held = new Map();
-  for (const c of [...(await rawList(bucket, listKey(uid))), ...(await rawList(bucket, matesKey(uid)))]) for (const a of [{ id: c.id, auth: c.auth, box: c.box }, ...(c.accounts || [])]) if (a.auth === "oauth" && a.box) held.set(c.id + "/" + a.id, { url: c.url, box: a.box });
+  for (const c of [...(await rawList(bucket, listKey(uid))), ...(await rawList(bucket, matesKey(uid)))]) for (const a of [{ id: c.id, auth: c.auth, box: c.box }, ...(c.accounts || [])]) if (a.auth === "oauth" && a.box) held.set(c.id + "/" + a.id, { url: c.url, box: a.box, name: c.name, as: (a === c || a.id === c.id ? c.as : a.as) || "" });
   return held;
+}
+/**
+ * EVERY SIGN-IN AND KEY OF A PERSON'S CONNECTORS TAKEN AWAY, the connectors left on their lists as ones to sign in to again (2026-12-29: somebody
+ * who went from a team; their place stays, for their work and for if they come back). Cancelled at the services by who calls (lettingGo).
+ */
+export async function forgetSignIns(bucket, uid) {
+  const out = (list) => { let n = 0; for (const c of list) for (const a of [c, ...(c.accounts || [])]) if (a.box) { delete a.box; delete a.needScope; a.status = "auth"; a.error = a.auth === "key" ? "its key was removed: remove it and connect again" : ""; n++; } return n ? undefined : false; };
+  await changeConnectors(bucket, uid, out); await changeMates(bucket, uid, out);
 }
 const tokenRecord = (j, now, old = {}) => ({ access: String(j.access_token), refresh: j.refresh_token ? String(j.refresh_token) : old.refresh || "", expires: Number(j.expires_in) > 0 ? now + Number(j.expires_in) * 1000 : 0 });
 
@@ -1500,7 +1507,7 @@ const tokenRecord = (j, now, old = {}) => ({ access: String(j.access_token), ref
  * token, straight from the sign-in server (OpenID Connect), else its userinfo address when the sign-in allows it (`ask`), and a workspace's
  * name and id beside the token. `who` only tells two accounts apart: a sum, kept sealed. `name` is the address or the workspace's name.
  */
-async function whoSigned(j, where, client, { fetchFn, ask = false }) {
+export async function whoSigned(j, where, client, { fetchFn, ask = false }) {
   const team = j.team && typeof j.team === "object" ? j.team : {}, space = String(j.workspace_id || team.id || ""), words = (...l) => l.map((x) => (typeof x === "string" ? cleanAccountName(x) : "")).find(Boolean) || "";
   const told = async (u) => ({ who: u && typeof u.sub === "string" && u.sub && u.sub.length <= 255 ? await sumOf([where.issuer, u.sub, space].join("\n")) : "", name: words(u && u.email, j.workspace_name, team.name, u && u.preferred_username, u && u.name) });
   try {
@@ -1535,7 +1542,7 @@ export async function dropSignIn(env, bucket, state, nonce) { const b = await si
 export async function signInNow(env, bucket, state) {
   if (!/^[\w-]{20,64}$/.test(String(state || ""))) return { nonce: "", side: "coder" };
   const raw = await getJson(bucket, pendingKey(state), null);
-  try { const p = (raw && raw.box && (await unseal(env, raw.box))) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side) }; } catch { return { nonce: "", side: "coder" }; }
+  try { const p = (raw && raw.box && (await unseal(env, raw.box))) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side), uid: String(p.uid || "") }; } catch { return { nonce: "", side: "coder" }; }
 }
 /** The sign-in's return: the code for a token. Gives { uid, id, side, name } of the connector now signed in, or throws. */
 // (`appFor`, 2026-12-25: the signed-in account finishing it in the phone app, whose browser sheet has no cookie of ours: only a
@@ -1667,7 +1674,7 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
   const next = { ...cur, ...tokenRecord(j, now, cur) };
   const box = await seal(env, { oauth: next });
   // (Not over a sign-in made meanwhile: that one is the newer.)
-  const kept = await changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || (x.box && x.box.ct !== c.box.ct)) return false; x.box = box; if (x.status === "auth" && !x.needScope) x.status = "ok"; return undefined; });
+  const kept = await changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || !x.box || x.box.ct !== c.box.ct) return false; x.box = box; if (x.status === "auth" && !x.needScope) x.status = "ok"; return undefined; });
   if (!kept) { const n = await newer(); if (n) return n.access; }
   c.box = box;
   return next.access;

@@ -139,10 +139,14 @@ export async function setGithubOff(bucket, uid, off) {
   await updateJson(bucket, tokenKey(uid), (r) => { found = !!(r && r.box); if (!found || (r.off === true) === off) return undefined; const { off: _o, ...rest } = r; return off ? { ...rest, off: true } : rest; });
   return found;
 }
-/** The kept sign-in cancelled at GitHub too (this one token, not the person's other places'), once it is gone from here: never thrown. `rec`: the record. 2026-12-29. */
+/**
+ * The kept sign-in cancelled at GitHub too, once it is gone from here: never thrown. `rec`: the record. 2026-12-29. This one token, not the
+ * whole grant, which would end the person's sign-ins in their other places as well. One that has run out is renewed first: that ends the old pair
+ * at GitHub ("Refreshing user access tokens"), and the new one is cancelled at once and kept nowhere.
+ */
 export async function cancelGithub(env, rec, fetchFn = fetch) {
   try {
-    const t = await unseal(env, rec.box);
+    const was = await unseal(env, rec.box), t = was.refresh && was.expires && was.expires - Date.now() < 60_000 ? await refreshToken(env, was.refresh, fetchFn) : was;
     const r = await fetchFn(GITHUB_API + "/applications/" + encodeURIComponent(env.GITHUB_APP_CLIENT_ID) + "/token", { method: "DELETE", redirect: "manual", headers: { authorization: "Basic " + btoa(env.GITHUB_APP_CLIENT_ID + ":" + env.GITHUB_APP_CLIENT_SECRET), accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "gofarther-coder" }, body: JSON.stringify({ access_token: t.access }), signal: AbortSignal.timeout(10_000) });
     return r.ok;
   } catch { return false; }
@@ -185,7 +189,9 @@ export async function userToken(env, bucket, uid, { fetchFn = fetch, now = Date.
     try {
       const fresh = await refreshToken(env, tok.refresh, fetchFn);
       // (Switched off meanwhile: it stays off.)
-      const cur = await getJson(bucket, tokenKey(uid), null).catch(() => null);
+      const cur = await getJson(bucket, tokenKey(uid), null).catch(() => rec);
+      // (Disconnected meanwhile: it is not put back, and what was just renewed is cancelled.)
+      if (!cur) { await cancelGithub(env, { box: await seal(env, fresh) }, fetchFn); return fail("auth"); }
       await saveConnection(env, bucket, uid, fresh, rec.login || "", { off: !!(cur || rec).off });
       return { token: fresh.access, login: rec.login || "" };
     } catch (e) {
