@@ -99,7 +99,7 @@ export async function moveCloudLine(bucket, coder, user) {
  * @coder comment) start or are told on GitHub. Only of accounts on the list; never a local chat or Gloopy.
  */
 export async function coderTick(env, bucket, cloud, coder, now = Date.now(), { fetchFn = fetch, installToken } = {}) {
-  const mine = (x) => !!x && typeof x.uid === "string" && openToEmail(env, x.email) && cloud.allowed({ email: x.email });
+  const mine = (x) => !!x && typeof x.uid === "string" && openToEmail(env, x.email) && cloud.allowed(x);
   const out = {};
   await some(await keysUnder(bucket, CLOUD_DROP), async ({ key }) => {
     const d = await readJson(bucket, key);

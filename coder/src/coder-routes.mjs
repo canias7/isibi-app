@@ -34,6 +34,7 @@
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
 import { unreadNote, unreadIn } from "../container/coder-commitscan.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 export { unreadNote };
 import { isBranch } from "../container/coder-branch.mjs";
 import { openToEmail } from "./coder-open.mjs";
@@ -1156,7 +1157,7 @@ export const SHARE_GONE = "This chat isn't shared: it is private, or it no longe
 async function sharedChat(bucket, id, viewer) {
   if (!PROJECT_ID.test(String(id || ""))) return json({ error: SHARE_GONE }, 404);
   const rec = await getJson(bucket, sharedKey(id), null);
-  if (!rec || typeof rec.uid !== "string" || rec.id !== id) return json({ error: SHARE_GONE }, 404);
+  if (!rec || typeof rec.uid !== "string" || rec.id !== id || (await bucketBlocked(bucket, rec.uid))) return json({ error: SHARE_GONE }, 404);
   const meta = await getJson(bucket, keyOf(rec.uid, id, "meta.json"), null);
   if (!meta || meta.visibility !== "public" || isGloopy(meta)) return json({ error: SHARE_GONE }, 404);
   const gh = await getJson(bucket, "coder/" + rec.uid + "/github.json", null);
@@ -2223,7 +2224,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // fresh state then goes back to the page, which finishes it signed in (POST github/finish): only for the account the
     // state was made for, so a link someone else made still cannot attach their GitHub to you.
     if (!uid && code && (await readState(env, url.searchParams.get("state"), Date.now()))) return Response.redirect(back + "?github=finish&code=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(url.searchParams.get("state")), 302);
-    if (!uid || !code) return Response.redirect(back + "?github=failed", 302);
+    if (!uid || !code || (await placeShut(env, uid))) return Response.redirect(back + "?github=failed", 302);
     if (!(await finishGithub(env, bucket, uid, code, fetchFn))) return Response.redirect(back + "?github=failed", 302);
     return Response.redirect(back + "?github=connected", 302);
   }
@@ -6789,7 +6790,9 @@ async function gloopyHookCall(request, env, ctx, deps, bucket, hook) {
   const no = (status, error) => json({ error }, status);
   if (!HOOK_ID.test(String(hook || ""))) return no(404, "There is no webhook at this address.");
   const rec = await getJson(bucket, HOOK_PREFIX + hook + ".json", null);
-  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid) || (await placeShut(env, rec.uid))) return no(404, "There is no webhook at this address.");
+  const shut = rec && typeof rec.uid === "string" && /^[\w-]{1,100}$/.test(rec.uid) ? await placeShut(env, rec.uid) : true;
+  // (Not 404 for a blocked account: some services drop an address that is gone, and this one works again once the account is opened.)
+  if (shut) return shut === "blocked" ? no(403, "This webhook is not taking calls right now.") : no(404, "There is no webhook at this address.");
   // (Read only as far as its limit: nobody has shown the webhook's key yet.)
   const raw = await bodyUpTo(request, HOOK_BODY_MAX);
   if (!raw) return no(413, "The call's body is over 64 KB.");

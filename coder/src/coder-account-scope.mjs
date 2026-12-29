@@ -20,7 +20,10 @@
 // coder-shared/'s sub-folders (the voice samples coder-shared/voice-samples/ and how often each Marketplace
 // skill was added, coder-shared/mate-market/: app-wide, no names), and every key outside coder/,
 // coder-shared/, coder-feedback/ and those of connectors/ (the old app's site files). Also kept: the marks of deleted accounts, coder/deleted/
-// (DELETED_DIR: a uid and a time, nothing else), which stop a deleted account signing in again.
+// (DELETED_DIR: a uid and a time, nothing else), which stop a deleted account signing in again, and those of blocked ones, coder/blocked/
+// (BLOCKED_DIR: when, why, and the ids of its places in teams), so that deleting an account's data never opens a blocked one again.
+
+import { StoreError } from "./coder-store.mjs";
 
 export const PREFIXES = ["coder/", "coder-shared/", "coder-feedback/", "connectors/"];
 /** App-wide config: not about a person, kept. */
@@ -52,3 +55,45 @@ export async function accountDeleted(env, uid) {
 }
 /** What a deleted account is told when it tries to sign in again. */
 export const DELETED_WORDS = "This account was deleted.";
+
+// ── A BLOCKED ACCOUNT (2026-12-29, admin-door.mjs) ──
+// Its mark is coder/blocked/<uid>.json { at, why, places }, and one more, { at, of: <uid> }, for each of its places in teams, which are account ids
+// of their own (team-place.mjs). Nothing of the account is deleted: with the marks gone it is all back. Asked for wherever a deleted account is, and wherever something signed earlier comes back without a sign-in (placeShut in team-place.mjs).
+//
+// STORAGE THAT CAN'T BE READ is not taken for an answer, unlike the deleted mark: "not blocked" would open a blocked account, and "blocked" would
+// tell everyone they are. It is asked again a few times, then a StoreError goes up: a call answers "try again in a minute", nobody is signed out,
+// and what starts by itself waits for the next minute. (The same storage holds every chat, so a call could do nothing without it anyway.)
+export const BLOCKED_DIR = "blocked";
+export const blockedKey = (uid) => "coder/" + BLOCKED_DIR + "/" + uid + ".json";
+/** What a blocked account is told, wherever it asks. */
+export const BLOCKED_WORDS = "This account is blocked. If you think that is a mistake, write to us.";
+const BLOCK_WAITS = [60, 250];
+async function askTill(what, key) {
+  for (let i = 0; ; i++) {
+    try { return await what(); } catch (e) {
+      if (i >= BLOCK_WAITS.length) throw new StoreError("read", key, e);
+      await new Promise((r) => setTimeout(r, BLOCK_WAITS[i]));
+    }
+  }
+}
+/** Whether this account is blocked. One small read. Throws a StoreError when storage can't be asked. */
+export async function accountBlocked(env, uid) {
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket || typeof uid !== "string" || !ACCOUNT_ID.test(uid)) return false;
+  const key = blockedKey(uid);
+  return askTill(async () => !!(await bucket.get(key)), key);
+}
+/** The same, for code that is handed the bucket alone. */
+export const bucketBlocked = (bucket, uid) => accountBlocked({ CODER_BUCKET: bucket }, uid);
+/** Every blocked account now, and its places in teams: a Set of ids, for the work of a minute, which looks at many accounts at once. One list for each 1,000 marks. */
+export async function blockedAccounts(env) {
+  const bucket = env && env.CODER_BUCKET, out = new Set(), prefix = "coder/" + BLOCKED_DIR + "/";
+  if (!bucket) return out;
+  let cursor;
+  do {
+    const page = await askTill(() => bucket.list({ prefix, ...(cursor ? { cursor } : {}) }), prefix);
+    for (const o of page.objects || []) { const uid = o.key.slice(prefix.length).replace(/\.json$/, ""); if (ACCOUNT_ID.test(uid)) out.add(uid); }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return out;
+}

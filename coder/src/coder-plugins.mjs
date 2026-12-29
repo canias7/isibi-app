@@ -20,6 +20,7 @@
  * PAGE'S through /api/coder/plugins and /api/coder/owner-skills (handlePluginRoutes).
  */
 import { sharedFor, offHere } from "./team-shared.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 import { readConnectors, readConnectorSettings, changeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector, partSettings } from "./coder-mcp.mjs";
 import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, autoUpdateDefault, sourceText, tierOf, pluginRootOf, pluginDataOf } from "./coder-marketplace.mjs";
 import { isPrivateChat } from "../container/coder-private.mjs";
@@ -967,7 +968,7 @@ export const isGuideId = (id) => /^guide-/.test(String(id || ""));
 export async function sharedGuide(bucket, id, viewer) {
   if (!GUIDE_ID.test(String(id || ""))) return null;
   const rec = await getJson(bucket, sharedKey(id), null);
-  if (!rec || !rec.guide || rec.id !== id) return null;
+  if (!rec || !rec.guide || rec.id !== id || (await bucketBlocked(bucket, rec.uid))) return null;
   const gh = await getJson(bucket, "coder/" + rec.uid + "/github.json", null);
   const owner = gh && typeof gh.login === "string" && gh.login ? gh.login : "A Coder user";
   // (Keys hidden as it is read as well: a guide shared before 2026-12-22 was kept as written.)

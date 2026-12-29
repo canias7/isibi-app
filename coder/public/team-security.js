@@ -14,6 +14,7 @@
   const WORDS = {
     domain: 'Your company signed you in with an address outside the domains your team has proved. Ask your team’s admin.',
     other: 'This company account is not the one your team knows you by. Ask your team’s admin to let the new one in.',
+    blocked: 'This account is blocked. If you think that is a mistake, write to us.',
     removed: 'You are not in this team any more. Ask your team’s admin to invite you again.',
     invite: 'You are not in this team yet. Ask your team’s admin to invite you.',
     seat: 'Your team has no free place, and one could not be added. Ask your team’s admin.',

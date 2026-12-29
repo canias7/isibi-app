@@ -46,11 +46,13 @@ export async function alertsClock(env, { coder, fetchFn = fetch, mates = null, c
   } catch (e) { if (!(e instanceof AlertsDown)) throw e; console.log("alerts: " + e.message); }
   return out;
 }
-/** How it stands with an account: "" (looked at), "off" (paused, or Never), "closed" (the cloud isn't open to it), "shut" (its person left that team: nothing more is looked at). */
+/** How it stands with an account: "" (looked at), "off" (paused, or Never), "closed" (the cloud isn't open to it, or it is blocked), "shut" (its person left that team: nothing more is looked at). */
 async function how1(env, c, { mates, coders }) {
   const open = c.side === "mates" ? mates : coders;
   if (!open || !open({ uid: c.uid, email: c.email })) return "closed";
-  if (await placeShut(env, c.uid)) { await restAlerts(env, c.uid); return "shut"; }
+  const shut = await placeShut(env, c.uid);
+  if (shut === "blocked") return "closed"; // (its alerts stay: it can be opened again)
+  if (shut) { await restAlerts(env, c.uid); return "shut"; }
   return c.side === "mates" && (await isOff(env, c.uid)) ? "off" : "";
 }
 /** News whose work was cut off, or could not begin. */

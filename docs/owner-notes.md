@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: The app's side of the admin site
+
+Built and tested, not live yet. The admin site itself is separate; this is the small door in the app that it uses.
+
+- **What it can see:** how many people there are, who has an account, whether the cloud computers are on, and the reports people send. Never a chat, a file, a password or the conversation in a report.
+- **Block an account:** it stops everywhere at once: signing in, the desktop and phone apps, the AI, schedules, alerts, GitHub, its cloud computer, its places in teams and its shared pages. Nothing is deleted. The person reads: "This account is blocked. If you think that is a mistake, write to us."
+- **Unblock:** everything is back. What was scheduled meanwhile is skipped, not run all at once. The person may have to sign in again.
+- **Your own account can't be blocked** by mistake.
+- **A record** of everything done there, which nobody can change or delete from the site.
+- **Before it works:** add the secret `ADMIN_EMAILS` (your sign-in email) in GitHub, then deploy the app. Without it the site can look, but change nothing.
+- A blocked person who pays for a plan is still charged: cancel that in Stripe.
+
 ## 2026-12-29: The report form, opened very early
 
 Opening the report form (`/bug`, `/feedback`) while its chat was still loading left out the switch "Add the

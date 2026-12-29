@@ -4,6 +4,7 @@
 // sent into it), so a talk can be neither free nor longer than the plan. Nothing said is read or kept: sound and words are
 // handed on as they come; only the kind of each message from the app is looked at.
 import { placeShut } from "./team-place.mjs";
+import { accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 import { VOICE_MINUTE, VOICE_TEXT, SEARCH_TICKS, plansOn } from "./plan-config.mjs";
 import { hold, stopWords } from "./plan-meter.mjs";
 
@@ -51,6 +52,8 @@ export function talkMeter(env, uid, { ctx, onStop, now = () => Date.now(), step 
   const roll = () => (queue = queue.then(async () => {
     if (over) return;
     await h.close(cost()); h = null;
+    // (Blocked while talking: the line ends within the minute. A read that fails cuts nobody off.)
+    if (await accountBlocked(env, uid).catch(() => false)) return void onStop(BLOCKED_WORDS);
     const no = await next();
     if (no && !over) onStop(no.stop ? stopWords(no.stop) : "Voice was cut off. Try again.");
   }).catch(() => { if (!over) onStop("Voice was cut off. Try again."); }));

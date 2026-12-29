@@ -5519,6 +5519,28 @@ is run again. A test file that runs for more than 8 minutes is stopped and
 counts as failed (it used to hold the whole run). The tests' screenshots go to a temp folder; only
 `UPDATE_SCREENS=1` writes them into `docs/screens` (`test/shots.mjs`).
 
+## The admin site's door (2026-12-29)
+
+The admin site is a Worker of its own (`gofarther-admin`, in its own repository) with no storage and no keys. All it can do is call the methods of
+`AdminDoor` on this Worker, over a service binding: a line inside Cloudflare with no internet address. `coder/entry.js` is what `wrangler.jsonc`
+runs: `worker.js` as it was, its Durable Objects, and `AdminDoor` (`cloudflare:workers` can't be imported by the tests, which import `worker.js`).
+
+- **The methods** (`src/admin-door.mjs`): `overview`, `people`, `person`, `block`, `unblock`, `reports`, `report`, `reportDone`, `history`, `note`. Each takes
+  one plain object and answers `{ ok: true, … }` or `{ ok: false, error }`. None gives a chat, a file, a key or a report's conversation. What isn't known is `null`.
+  A page of a list may be short or empty with more to come: only `cursor: null` is the end.
+- **Who may change something:** the emails in the Worker's setting `ADMIN_EMAILS` (a repository secret; the live deploy passes it on; the copies don't get it). Not set:
+  nothing can be changed. An admin's own account can't be blocked.
+- **The record:** `coder-admin/log/<time counted down>-<random>.json`, written before the change. What can't be written down isn't done; a change that then
+  fails gets a second entry. No method changes or deletes one, and no deletion workflow lists that folder.
+- **Blocking:** the mark `coder/blocked/<uid>.json`, and one for each of the account's places in teams. Nothing of the account is deleted. `authUser` asks for it on
+  every signed-in call (one small read beside the deleted account's), `placeShut` for every pass, ticket and thing that starts by itself, and the host's tick lists the marks once.
+  **A new way in that doesn't go through one of these must ask `accountBlocked` (`src/coder-account-scope.mjs`).** Storage that can't be read is asked three times, then the
+  answer is "try again in a minute": nobody is signed out and nobody is let in on a guess.
+- **Unblocking** passes over what came due meanwhile, so it doesn't all start at once. A report's "done" is a file beside it, so the report itself is never rewritten.
+- **How many:** counting and searching hold to about 20,000 people; tried with 10,000. People are known from `coder/people/`, whose files now also say when somebody was last here.
+
+Tests: `test/admin-door-1229.test.mjs`, `test/account-blocked-1229.test.mjs`.
+
 ## An email for each feedback report (2026-12-22)
 
 A report sent from `/feedback`, `/bug` or `/share` is kept as `coder-feedback/<receipt>.json` in the bucket. When it is set up,

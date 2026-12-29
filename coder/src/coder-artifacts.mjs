@@ -12,6 +12,7 @@
  */
 import { isPlace } from "./team-place.mjs";
 import { shutKey } from "./team-shared.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 import { readLive, dropLive as dropPageLive, keepLive } from "./mate-live.mjs";
 import { matePagesReady, sideOf, sideOfMeta, ofSide, makerOf, answererOf, dropOldPage } from "./mate-pages.mjs";
 import { updateJson } from "./coder-store.mjs";
@@ -124,6 +125,8 @@ export async function findLink(bucket, link) {
   if (!at || typeof at.uid !== "string" || !/^[\w-]{1,80}$/.test(at.uid) || !PAGE_ID.test(String(at.id || ""))) return null;
   // (From a team's place whose person left, or whose team is gone: not shown, src/team-shared.mjs.)
   if (isPlace(at.uid) && (await bucket.get(shutKey(at.uid)))) return null;
+  // (A blocked account's page isn't shown, and nobody writes to it, until the account is opened again. 2026-12-29.)
+  if (await bucketBlocked(bucket, at.uid)) return null;
   // (`past`: a link it had before it was made private, which opens for its owner and its people only: flipPublic.)
   const linked = (p) => p.link === link || (Array.isArray(p.pastLinks) && p.pastLinks.includes(link));
   if (at.ns === "gloopy") await matePagesReady(bucket, at.uid);
