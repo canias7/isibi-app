@@ -178,7 +178,8 @@ test("SE11 Coder's cloud schedules: a task by its own list, its card in its newe
 
 test("SE12 a Mate's alert that finds the sign-in ended says it the same way, and not a second time in the chat", async () => {
   const x = await place(); await M.setPerms(x.bucket, UID, x.id.Notion, { tool: "search", perm: "allow", side: "mates" }); await x.end();
-  const at = Date.now(), w = { id: "wabcdefgh01", kind: "app", connector: x.id.Notion, app: "Notion", tool: "search", args: {}, name: "New tasks", task: "Tell me.", on: ["new"], at: at - H, until: at + DAY, next: at - 1, minutes: 10, again: true, chat: MAIN };
+  // (At noon: ten minutes later is the same day.)
+  const at = new Date().setUTCHours(12, 0, 0, 0), w = { id: "wabcdefgh01", kind: "app", connector: x.id.Notion, app: "Notion", tool: "search", args: {}, name: "New tasks", task: "Tell me.", on: ["new"], at: at - H, until: at + DAY, next: at - 1, minutes: 10, again: true, chat: MAIN };
   assert.equal(await S.alertEnded(x.env, UID, "mates", w, { fetchFn: x.w.fetchFn, now: at, chat: MAIN }), true); assert.equal(await S.alertEnded(x.env, UID, "mates", w, { fetchFn: x.w.fetchFn, now: at + 10 * MIN, chat: MAIN }), true);
   assert.deepEqual(x.w.pushed.map((p) => p.body), ["Notion signed you out. Your alert “New tasks” needs it."]);
   await x.sign("Notion", N, "mates"); assert.equal(await S.alertEnded(x.env, UID, "mates", w, { fetchFn: x.w.fetchFn, now: at, chat: MAIN }), false);

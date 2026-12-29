@@ -86,7 +86,7 @@ test("CA2 an answer lost on the way (the line dropped, a gateway gave up) is sai
   // And so does the machine, when the Worker's answer is what got lost.
   const via = { url: "https://w/api/coder/model", headers: {} };
   assert.match((await connectorCaller(via, async () => { throw new TypeError("gone"); })("t", {})).text, /^error: Coder's server could not be reached\. The tool may have run/);
-  assert.match((await connectorCaller(via, async () => new Response("bad gateway", { status: 502 }))("t", {})).text, /never came/);
+  assert.match((await connectorCaller(via, async () => new Response("bad gateway", { status: 502 }))("t", {})).text, /may have run/);
   assert.equal((await connectorCaller(via, async () => Response.json({ error: "not this job" }, { status: 403 }))("t", {})).text, "error: not this job");
 });
 
