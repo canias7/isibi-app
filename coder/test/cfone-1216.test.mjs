@@ -22,7 +22,7 @@ test("OA1 the catalog: one entry per company, no parts, Cloudflare only its whol
   const twice = cos.filter((c, i) => cos.indexOf(c) !== i);
   assert.deepEqual([...new Set(twice)], ["Pipeboard"], "no company twice but Pipeboard: " + twice.join(", "));
   assert.equal(cos.filter((c) => c === "Pipeboard").length, 4);
-  assert.equal(CATALOG.length, 226);
+  assert.equal(CATALOG.length, 201);
   assert.ok(CATALOG.every((k) => !("part" in k) && !("main" in k)), "no part labels left");
   const cf = CATALOG.filter((k) => k.company === "Cloudflare" || /cloudflare\.com/.test(k.url));
   assert.deepEqual(cf.map((k) => [k.name, k.url, k.logo]), [["Cloudflare", "https://mcp.cloudflare.com/mcp", "cloudflare.svg"]]);
@@ -95,7 +95,7 @@ test("OA4 page in Chromium: Discover shows one Cloudflare card, no parts on any 
     await page.click(".mcx [data-cx-tab='discover']");
     await page.waitForSelector(CF);
     // One row per company, none with a parts count or a parts box.
-    assert.equal(await page.locator(".mcx-row:not(.mcx-head)").count(), 226);
+    assert.equal(await page.locator(".mcx-row:not(.mcx-head)").count(), 201);
     assert.equal(await page.locator(".mcx-row:not(.mcx-head):has-text('Cloudflare')").count(), 1, "one Cloudflare card");
     assert.equal(await page.locator(".cx-nparts, [data-card], [data-act='card'], .cx-partbox").count(), 0, "no parts anywhere");
     assert.ok(!/\d+ parts/.test(await page.locator(".mcx").innerText()));

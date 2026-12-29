@@ -14,8 +14,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 Not live yet. All 226 connectors in Discover were tried the way Connect does it, up to the company's own sign-in page (nobody was signed in). Every address still answers.
 
 - **Mended:** Statsig, tl;dv, Descope and Semgrep. Their sign-in refused how Coder introduced itself; now each opens its sign-in page.
-- **Refused by the company:** 20 turn Go Farther away until they approve it, or need an address of the customer's own: Affinity, Autodesk Help, BioRender, Canva, Cortex, Expensify, Hygraph, Leonardo.Ai, Lovable, MYOB, New Relic, PagerDuty, RingCentral, Shopify, Squarespace, Storyblok, SurveyMonkey, Vimeo, Xero and Zendesk. Autodesk Help, Shopify and Squarespace still list their tools with no sign-in.
-- **Not sure:** Namecheap and Read AI showed an error; Crunchbase, Product Hunt and WordPress.com stopped the test browser with a robot check before the sign-in page.
+- **Taken out, 20 whose company refuses us** until it approves Go Farther, or needs an address of the customer's own: Affinity, Autodesk Help, BioRender, Canva, Cortex, Expensify, Hygraph, Leonardo.Ai, Lovable, MYOB, New Relic, PagerDuty, RingCentral, Shopify, Squarespace, Storyblok, SurveyMonkey, Vimeo, Xero and Zendesk.
+- **Taken out, 5 that could not be seen to work:** Namecheap, Read AI, Crunchbase, Product Hunt and WordPress.com.
+- Discover now has 201. Each one taken out, its address and why, is in `docs/future-changes.md`, so it can come back once its company says yes. Someone who had already added one keeps it.
 
 ## 2026-12-29: Run in background stands inside the opened step
 

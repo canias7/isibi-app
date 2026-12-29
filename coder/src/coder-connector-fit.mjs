@@ -23,9 +23,9 @@ const words = (s) => s.split(" ");
 // Other names a connector is known by (and the short form of one whose directory name is longer).
 const ALIASES = {
   "Jira and Confluence": ["jira", "confluence", "atlassian"], "ClickHouse Cloud": ["clickhouse"], "CockroachDB Cloud": ["cockroachdb"], "Typesense Cloud": ["typesense"], "Prisma Postgres": [],
-  "Grafana Cloud": ["grafana"], "Autodesk Help": ["autodesk"], "WordPress.com": ["wordpress"], "HeyGen HyperFrames": ["heygen"], "Lucid": ["lucidchart", "lucidspark"],
-  "Cloudinary Assets": ["cloudinary"], "S&P Kensho": ["kensho"], "RingCentral Team Chat": ["ringcentral"], "Fireflies.ai": ["fireflies"], "Otter.ai": ["otter notes", "otter transcripts"],
-  "Leonardo.Ai": ["leonardo ai"], "monday.com": ["monday board", "monday boards"], "Parallel Search": ["parallel ai"], "Cal.com": ["calcom"], "Hugging Face": ["huggingface"],
+  "Grafana Cloud": ["grafana"], "HeyGen HyperFrames": ["heygen"], "Lucid": ["lucidchart", "lucidspark"],
+  "Cloudinary Assets": ["cloudinary"], "S&P Kensho": ["kensho"], "Fireflies.ai": ["fireflies"], "Otter.ai": ["otter notes", "otter transcripts"],
+  "monday.com": ["monday board", "monday boards"], "Parallel Search": ["parallel ai"], "Cal.com": ["calcom"], "Hugging Face": ["huggingface"],
   "Meta Ads (Pipeboard)": ["meta ads", "facebook ads", "instagram ads"], "Google Ads (Pipeboard)": ["google ads", "adwords"], "Snapchat Ads (Pipeboard)": ["snapchat ads"], "TikTok Ads (Pipeboard)": ["tiktok ads"], "Adspirer": ["linkedin ads"],
 };
 // Names that are ordinary words, with the words that make them the service.
@@ -34,11 +34,11 @@ const SOFT = {
   Neon: "branch database postgres project", Railway: "deployment service project variable log", Convex: "deployment function table", Honeycomb: "trace event dataset", Shortcut: "story epic iteration", Sanity: "document dataset schema studio",
   Framer: "site", Miro: "board diagram", Mercury: "transaction bank balance", Ramp: "card bill reimbursement expense", Plaid: "transaction", Paddle: "subscription transaction", Wise: "transfer balance recipient", Clerk: "user organization",
   Apollo: "contact lead prospect", Granola: "note meeting transcript", Fathom: "recording meeting note transcript", Amplitude: "chart event experiment", Expo: "build", Postman: "collection workspace", Greenhouse: "candidate job interview",
-  Lovable: "project", Devin: "session", Attio: "record contact", "Common Room": "contact signal", "Monte Carlo": "alert lineage", "Better Stack": "log monitor incident uptime", "Product Hunt": "launch post", "New Relic": "alert data",
-  Consensus: "paper", Webflow: "site cms collection", Vanta: "control test vendor", Exa: "search", Tally: "form submission", Folk: "", Affinity: "deal", Hex: "notebook", Cortex: "scorecard", Buildkite: "build pipeline",
+  Devin: "session", Attio: "record contact", "Common Room": "contact signal", "Monte Carlo": "alert lineage", "Better Stack": "log monitor incident uptime",
+  Consensus: "paper", Webflow: "site cms collection", Vanta: "control test vendor", Exa: "search", Tally: "form submission", Folk: "", Hex: "notebook", Buildkite: "build pipeline",
 };
 // Verbs and computer words: never by the name alone.
-const HARD = new Set(["Make", "Close", "Craft", "Resend", "Replicate", "Glide", "Jam", "Wave", "Port", "Socket", "Steel", "Mem", "Elastic", "Clay", "folk", "Outreach", "Dialer", "Bubble", "Chromatic", "Synapse", "Zine", "Guru", "Lucid", "Axiom", "Read AI", "You.com", "Parallel Search", "Financial Datasets", "Autodesk Help", "Hive Intelligence"]);
+const HARD = new Set(["Make", "Close", "Craft", "Resend", "Replicate", "Glide", "Jam", "Wave", "Port", "Socket", "Steel", "Mem", "Elastic", "Clay", "folk", "Outreach", "Dialer", "Bubble", "Chromatic", "Synapse", "Zine", "Guru", "Lucid", "Axiom", "You.com", "Parallel Search", "Financial Datasets", "Hive Intelligence"]);
 // Apps with no connector of their own in the directory, which Zapier reaches.
 const ZAPIER_APPS = { Gmail: ["gmail", "google mail"], "Google Calendar": ["google calendar", "gcal"], "Google Sheets": ["google sheets", "google sheet"], "Google Drive": ["google drive"], "Google Docs": ["google docs", "google doc"], "Google Contacts": ["google contacts"], Outlook: ["outlook email", "outlook emails", "outlook inbox", "outlook calendar", "microsoft outlook"], Slack: ["slack"], "Microsoft Teams": ["microsoft teams", "ms teams"], Discord: ["discord"], HubSpot: ["hubspot"], Salesforce: ["salesforce"], Dropbox: ["dropbox"], OneDrive: ["onedrive"], Asana: ["asana"], QuickBooks: ["quickbooks"] };
 const EMAIL = { app: "Gmail", like: /gmail|e-?mail|outlook|fastmail/i }, CAL = { app: "Google Calendar", like: /calendar|outlook/i };

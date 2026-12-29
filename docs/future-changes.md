@@ -260,6 +260,38 @@ one chat at a time, the picked chat's own settings, approvals spoken, not shown)
   separately.
 - Open questions for later: which chat a request goes to (a new one or the last used), and whether the wave also shows text.
 
+## The 25 connectors taken out on 2026-12-29
+
+Tried up to the sign-in page. To bring one back: its line in `coder/src/coder-catalog.mjs` and its logo are in git history (the commit "Connectors: 25 taken out").
+
+| Connector | Address | Why |
+|---|---|---|
+| Affinity | `https://mcp.affinity.co/mcp` | its sign-in does not know Go Farther |
+| Autodesk Help | `https://api.aps.autodesk.com/knowledge/public/v1/mcp` | its sign-in does not know Go Farther |
+| BioRender | `https://mcp.services.biorender.com/mcp` | does not allow our return address |
+| Canva | `https://mcp.canva.com/mcp` | does not allow our return address; has a form to apply: https://www.canva.dev/docs/apps/mcp/access/ |
+| Cortex | `https://mcp.cortex.io/mcp` | needs the customer's own address: `https://mcp.cortex.io/t/<tenant code>/mcp` |
+| Expensify | `https://www.expensify.com/mcp` | does not allow our return address |
+| Hygraph | `https://mcp.hygraph.com/mcp` | its sign-in page shows an error |
+| Leonardo.Ai | `https://mcp.leonardo.ai/v2/mcp` | its sign-in does not know Go Farther |
+| Lovable | `https://mcp.lovable.dev` | takes only apps registered with it: https://docs.lovable.dev/features/oauth-clients |
+| MYOB | `https://mcp.myob.com/mcp` | its sign-in page shows an error |
+| New Relic | `https://mcp.newrelic.com/mcp` | does not take our return address, though it registers us |
+| PagerDuty | `https://mcp.pagerduty.com/mcp` | takes only apps registered with it: https://support.pagerduty.com/main/docs/pagerduty-mcp-server-integration-guide |
+| RingCentral Team Chat | `https://mcp.labs.ringcentral.com/ringex/v1.1.0/team-chat` | does not take our return address, though it registers us |
+| Shopify | `https://setup.shopify.com/mcp` | its sign-in does not know Go Farther |
+| Squarespace | `https://mcp.squarespace.com/mcp` | says it could not check our client document |
+| Storyblok | `https://mcp.storyblok.com/mcp` | registers only known apps |
+| SurveyMonkey | `https://mcp.surveymonkey.com/mcp` | does not allow our return address |
+| Vimeo | `https://mcp.vimeo.com/mcp` | does not allow our return address |
+| Xero | `https://mcp.xero.com/mcp` | does not allow our return address |
+| Zendesk | `https://mcp.zendesk.com/mcp` | its sign-in page is gone; probably needs the customer's own address |
+| Namecheap | `https://mcp.namecheap.com/mcp` | not sure: went to an error page |
+| Read AI | `https://api.read.ai/mcp` | not sure: its sign-in page did not answer |
+| Crunchbase | `https://mcp.crunchbase.com/` | not sure: blocked the test browser |
+| Product Hunt | `https://mcp.producthunt.com/mcp` | not sure: robot check before the sign-in page |
+| WordPress.com | `https://public-api.wordpress.com/wpcom/v2/mcp/v1` | not sure: robot check before the sign-in page |
+
 ## The 33 connectors taken off Discover (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now")
 
 **Status:** removed from the page, the connectors API and the catalog; their logo files deleted. Kept here so they can come back.

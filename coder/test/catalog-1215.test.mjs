@@ -15,7 +15,9 @@ import { CATALOG, CATALOG_LATER, suggestConnectors, connectorOut, catalogEntryOf
 const PUB = new URL("../public/", import.meta.url).pathname;
 // The 33 taken off on 2026-12-15 (their sign-in refused to register Go Farther), with their logo files.
 const REMOVED = ["Plane", "Raindrop.io", "Figma", "Gamma", "Dropbox", "Alpha Vantage", "LSEG", "PitchBook", "Airwallex", "Mercado Pago", "Square", "Gong", "Lusha", "Salesforce", "Salesloft", "ZoomInfo", "Intercom", "Buffer", "Postiz", "Semrush", "Sprout Social", "LinearB", "RudderStack", "Adalo", "BrowserStack", "CircleCI", "Emergent", "Harness", "Qase", "IFTTT", "Browserless", "Nimble", "ScrapingBee"];
-const REMOVED_LOGOS = ["plane.svg", "raindrop-io.png", "figma.svg", "gamma.png", "dropbox.svg", "alpha-vantage.png", "lseg.png", "pitchbook.png", "airwallex.png", "mercado-pago.svg", "square.svg", "gong.png", "lusha.png", "salesforce.png", "salesloft.png", "zoominfo.png", "intercom.svg", "buffer.svg", "postiz.svg", "semrush.svg", "sprout-social.png", "linearb.png", "rudderstack.png", "adalo.png", "browserstack.png", "circleci.svg", "emergent.png", "harness.png", "qase.svg", "ifttt.svg", "browserless.png", "nimble.png", "scrapingbee.png"];
+// The 25 taken out on 2026-12-29: the company refuses Go Farther's sign-in, or it could not be seen to work.
+const REFUSED = ["Affinity", "Autodesk Help", "BioRender", "Canva", "Cortex", "Expensify", "Hygraph", "Leonardo.Ai", "Lovable", "MYOB", "New Relic", "PagerDuty", "RingCentral Team Chat", "Shopify", "Squarespace", "Storyblok", "SurveyMonkey", "Vimeo", "Xero", "Zendesk", "Namecheap", "Read AI", "Crunchbase", "Product Hunt", "WordPress.com"];
+const REMOVED_LOGOS = ["affinity.png", "autodesk-help.png", "biorender.png", "canva.png", "cortex.png", "expensify.svg", "hygraph.png", "lovable.png", "myob.svg", "new-relic.svg", "pagerduty.svg", "ringcentral.png", "shopify.svg", "squarespace.svg", "storyblok.svg", "surveymonkey.svg", "vimeo.svg", "xero.svg", "zendesk.svg", "namecheap.svg", "read-ai.png", "crunchbase.svg", "product-hunt.svg", "wordpress-com.svg", "plane.svg", "raindrop-io.png", "figma.svg", "gamma.png", "dropbox.svg", "alpha-vantage.png", "lseg.png", "pitchbook.png", "airwallex.png", "mercado-pago.svg", "square.svg", "gong.png", "lusha.png", "salesforce.png", "salesloft.png", "zoominfo.png", "intercom.svg", "buffer.svg", "postiz.svg", "semrush.svg", "sprout-social.png", "linearb.png", "rudderstack.png", "adalo.png", "browserstack.png", "circleci.svg", "emergent.png", "harness.png", "qase.svg", "ifttt.svg", "browserless.png", "nimble.png", "scrapingbee.png"];
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
@@ -26,7 +28,7 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   // off (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now"); docs/future-changes.md lists them.
   // 2026-12-16 ("One for every app"): one entry per company, 223, plus Pipeboard's three other ad networks (owner,
   // 2026-12-16: four different ad networks, not copies): 226.
-  assert.equal(CATALOG.length, 226);
+  assert.equal(CATALOG.length, 201); // (226 less the 25 of 2026-12-29)
   assert.deepEqual(Object.keys(CATALOG_MODULE), ["CATALOG"], "no waiting list in the module");
   const urls = CATALOG.map((k) => k.url);
   assert.equal(new Set(urls).size, urls.length, "no server twice");
@@ -38,7 +40,7 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   const order = CATALOG.map((k) => k.group);
   assert.equal(new Set(order).size, order.filter((g, i) => g !== order[i - 1]).length, "each group in one place");
   const companies = [...new Set(CATALOG.map((k) => k.company))];
-  assert.ok(companies.length >= 220);
+  assert.ok(companies.length >= 195);
   // Each company sits in one group, and a company with several servers has exactly one main part.
   for (const co of companies) {
     const parts = CATALOG.filter((k) => k.company === co);
@@ -54,11 +56,11 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   // Robinhood keeps asking before trades; servers that list tools before sign-in are marked.
   assert.equal(CATALOG.find((k) => k.name === "Robinhood").askWrites, true);
   assert.equal(CATALOG.filter((k) => k.askWrites).length, 1);
-  assert.ok(CATALOG.filter((k) => k.worksBeforeSignIn).length >= 10);
+  assert.ok(CATALOG.filter((k) => k.worksBeforeSignIn).length >= 5);
   for (const n of ["Neon", "Supabase", "Linear", "Notion", "Sentry", "Stripe", "Railway", "Resend", "Vanta", "Clerk", "Robinhood"]) assert.ok(CATALOG.some((k) => k.name === n), n);
   // The removed ones are nowhere: not in the list to connect, not in the old "later" list, not sent by the connectors API.
   assert.deepEqual(CATALOG_LATER.map((k) => k.name), ["Render", "Postmark", "Aikido", "Redis"]);
-  for (const n of REMOVED) assert.ok(!CATALOG.some((k) => k.name === n || k.company === n) && !CATALOG_LATER.some((k) => k.name === n), n);
+  for (const n of [...REMOVED, ...REFUSED]) assert.ok(!CATALOG.some((k) => k.name === n || k.company === n) && !CATALOG_LATER.some((k) => k.name === n), n);
   for (const u of ["https://mcp.figma.com/mcp", "https://mcp.dropbox.com/mcp", "https://mcp.squareup.com/mcp"]) assert.ok(!CATALOG.some((k) => k.url === u), u);
   const routes = read("src/coder-routes.mjs");
   assert.match(routes, /connectors: mine\.map\(\(c\) => out\(soon\.includes\(c\.id\) \? \{ \.\.\.c, logoAsk: now \} : c, now\)\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
