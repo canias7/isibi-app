@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { connectors, rec, net, done } from "./fixtures/connectors-page.mjs";
 import { misfits } from "./phone-site.mjs";
 after(done);
-const shot = (x, name) => (process.env.SHOTS ? x.p.screenshot({ path: process.env.SHOTS + "/" + name + ".png" }) : null), two = process.env.SHOTS ? { scale: 2 } : {};
+const shot = async (x, name) => { if (process.env.SHOTS) { await x.p.waitForTimeout(600); await x.p.screenshot({ path: process.env.SHOTS + "/" + name + ".png" }); } }, two = process.env.SHOTS ? { scale: 2 } : {};
 const fits = async (p) => { const { out, wide } = await misfits(p); assert.deepEqual({ out, wide }, { out: [], wide: 0 }); };
 const manage = async (x, name) => { await x.row(name).locator('[data-cx="open"]').click(); await x.p.waitForSelector(".mcx-hd"); };
 
@@ -28,10 +28,10 @@ for (const gh of [null, "on"]) for (const phone of [false, true]) test("MP2 " + 
 });
 
 for (const phone of [false, true]) test("MP3 300 changed tools with long names" + (phone ? ", phone" : "") + ": a few are named, the rest counted, and all of it stays in its box", async () => {
-  const names = Array.from({ length: 311 }, (_, i) => "tool_number_" + i + "_with_a_very_long_name_that_goes_on_and_on_for_a_while"), one = (name, description) => ({ name, description, inputSchema: { type: "object", properties: {} } });
+  const names = Array.from({ length: 306 }, (_, i) => "tool_number_" + i + "_with_a_very_long_name_that_goes_on_and_on_for_a_while"), one = (name, description) => ({ name, description, inputSchema: { type: "object", properties: {} } });
   const x = await connectors({ phone, ...two, w: net({ tools: names.map((n) => one(n, "now")) }), have: [rec("cairtab001", "Airtable", { tools: [...names.slice(300).map((n) => one(n, "before")), one("one", ""), one("two", "")], toolsAt: 1 })] }), { p } = x;
   await manage(x, "Airtable"); const box = p.locator(".cx-warnbox"); await box.waitFor(); const t = await box.innerText();
-  assert.match(t, /tool_number_9_[a-z_]+ and 290 more/); assert.doesNotMatch(t, /tool_number_11_/); assert.match(t, /Removed: one, two/); assert.match(t, /Changed: [^\n]*tool_number_310_/, "one more than a few is named, not counted");
+  assert.match(t, /tool_number_4_[a-z_]+ and 295 more/); assert.doesNotMatch(t, /tool_number_5_/); assert.match(t, /Removed: one, two/); assert.match(t, /Changed: [^\n]*tool_number_305_/, "one more than a few is named, not counted");
   assert.deepEqual(await box.evaluate((e) => { const r = e.getBoundingClientRect(); return [...e.querySelectorAll("code")].filter((c) => [...c.getClientRects()].some((q) => q.right > r.right + 0.5)).length; }), 0); await fits(p); await shot(x, "changes" + (phone ? "-phone" : "-pc")); await x.end();
 });
 
@@ -42,7 +42,7 @@ for (const [gh, who] of [["on", "Go Farther"], [null, "Mate"]]) test("MP4 " + (g
 
 test("MP5 the phone, opened straight on a Coder page or a Mates' one: the highlight is under its own tab", async () => {
   for (const at of ["/plugins/connectors", "/gloopy/plugins/connectors"]) {
-    const x = await connectors({ gh: "on", phone: true, ...two, at, have: [rec("cairtab001", "Airtable")] }), { p } = x; await x.row("Airtable").waitFor(); await p.waitForFunction(() => document.querySelector('.gf-tab[data-agent="gloopy"]:not([hidden])')); await p.waitForTimeout(700);
+    const x = await connectors({ gh: at.includes("gloopy") ? null : "on", phone: true, ...two, at, have: [rec("cairtab001", "Airtable")] }), { p } = x; await x.row("Airtable").waitFor(); await p.waitForFunction(() => document.querySelector('.gf-tab[data-agent="gloopy"]:not([hidden])')); await p.waitForTimeout(700);
     const [pill, tab] = await p.evaluate(() => [".phm-pill", '.gf-tab[aria-current="page"]'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; }));
     assert.deepEqual(pill, tab, at); await shot(x, "tabs-" + (at.includes("gloopy") ? "mates" : "coder")); await x.end();
   }

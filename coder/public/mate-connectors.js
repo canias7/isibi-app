@@ -103,7 +103,7 @@
       const l = c.tools.filter(is); if (!l.length) return ''; const shut = !!V.shut[g] && !phone();
       return '<section class="mcx-g gfp-card' + (shut ? ' is-shut' : '') + '" data-g="' + g + '"><div class="mcx-gh"><button type="button" class="mcx-gt" data-cx="fold" data-g="' + g + '" aria-expanded="' + !shut + '">' + DOWN + '<b>' + label + '</b><span class="mcx-c">' + l.length + '</span></button><h3>' + label + '</h3>' + selHTML(g, label, l) + '</div><ul>' + l.map((t) => toolHTML(t, c.tools.indexOf(t))).join('') + '</ul></section>';
     }
-    const FEW = 10, codes = (l) => { const few = l.length > FEW + 1 ? l.slice(0, FEW) : l; return few.map((n) => '<code>' + esc(n) + '</code>').join(', ') + (l.length > few.length ? ' and ' + (l.length - few.length) + ' more' : ''); };
+    const FEW = 5, codes = (l) => { const few = l.length > FEW + 1 ? l.slice(0, FEW) : l; return few.map((n) => '<code>' + esc(n) + '</code>').join(', ') + (l.length > few.length ? ' and ' + (l.length - few.length) + ' more' : ''); };
     // SEVERAL ACCOUNTS OF ONE CONNECTOR (2026-12-27): with one, only the button to add another; from two on they are listed, each with its own Disconnect.
     const addHTML = (c) => (c.more && (c.accounts || c.as || c.status !== 'auth') ? '<button type="button" class="cx-btn" data-cx="another"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id + '+' ? 'Opening…' : '+ Add another account') + '</button>' : '');
     // (THE TICK: this account is used. Without it, it stays connected and nothing uses it.)
