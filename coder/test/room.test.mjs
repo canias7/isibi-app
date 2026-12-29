@@ -83,6 +83,27 @@ test("CD140 the sealed room: commands reach Coder's gate and nothing else; they 
   }
 });
 
+test("CD140b the room after the service started again: what the one before left there is taken away, so its link and its gate work, a limited network has no other way out, and two that ask at once share one link", { skip: !(ready && have("slirp4netns")) && "needs root and ip, nsenter, setpriv, curl, slirp4netns" }, async () => {
+  const name = NAME + "-b", ns = "/run/netns/" + name, dir = await mkdtemp(join(tmpdir(), "coder-gate-")), at = { ns, sock: join(dir, "gate.sock"), dir };
+  const gate = http.createServer((q, s) => s.end("gate ok")); await new Promise((ok) => gate.listen(0, "127.0.0.1", ok)); const gp = gate.address().port;
+  // (A service of its own that makes the room, its link and its relay, and ends.)
+  const before = () => { const r = spawnSync(process.execPath, ["--input-type=module", "-e", "const R = await import(process.env.ROOM); const o = JSON.parse(process.env.AT); console.log(R.makeRoom({ ns: o.ns, name: process.env.NAME_ }) && await R.roomInternet(true, o) && await R.roomGate(" + gp + ", o)); process.exit(0);"], { encoding: "utf8", env: { ...process.env, ROOM: new URL("../container/coder-room.mjs", import.meta.url).href, AT: JSON.stringify(at), NAME_: name } }); assert.equal(r.stdout.trim(), "true", r.stderr); };
+  const taps = () => (spawnSync("ip", ["-n", name, "-br", "link"], { encoding: "utf8" }).stdout.match(/^tap/gm) || []).length;
+  try {
+    before(); assert.equal(taps(), 1, "its link is still there");
+    assert.equal(R.makeRoom({ ns, name }), true);
+    // (The port is the same one: the relay before holds it.)
+    assert.deepEqual(await Promise.all([R.roomInternet(true, at), R.roomInternet(true, at), R.roomGate(gp, at)]), [true, true, true]);
+    assert.equal(taps(), 1);
+    R.roomStop(); before();
+    assert.equal(await R.roomInternet(false, at), true, "a limited network");
+    assert.equal(taps(), 0, "no way out but the gate, at once");
+    assert.equal(await R.roomInternet(true, at), true); assert.equal(await R.roomInternet(false, at), true); assert.equal(taps(), 0);
+  } finally {
+    R.roomStop(); gate.close(); spawnSync("pkill", ["-KILL", "-f", "(slirp4netns|coder-room-forward).*(" + name + "|" + dir + ")"]); spawnSync("ip", ["netns", "del", name], { stdio: "ignore" });
+  }
+});
+
 test("CD141 the service runs the AI's commands in the room (as the AI's user), falls back to before when a machine cannot have it, and says which in Coder's note", async () => {
   const { readFileSync } = await import("node:fs");
   const s = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");

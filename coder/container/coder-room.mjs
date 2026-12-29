@@ -19,7 +19,7 @@
 // Like Claude Code, where every request leaves the session's VM through
 // Anthropic's proxy, outside the session's reach.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, chmodSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, chmodSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import net from "node:net";
 
@@ -28,7 +28,8 @@ export const ROOM_NS = "/run/netns/" + ROOM;
 export const GATE_DIR = "/run/coder-gate";
 export const GATE_SOCK = GATE_DIR + "/gate.sock";
 const FORWARD = fileURLToPath(new URL("./coder-room-forward.mjs", import.meta.url));
-const READY_MS = 5000;
+// (A computer that just woke reads its memory back from the disk as it goes: 5 seconds were too few for a small program to start. 2026-12-29.)
+const READY_MS = 15_000;
 
 const have = (cmd) => spawnSync("sh", ["-c", "command -v " + cmd], { stdio: "ignore", timeout: 5000 }).status === 0;
 
@@ -97,11 +98,34 @@ function readyLine(child, ms = READY_MS) {
 let bridge = null, bridgePort = 0, relay = null, relayPort = 0, link = null;
 
 /**
+ * WHAT A SERVICE BEFORE THIS ONE LEFT IN THE ROOM (2026-12-29). The relay and the link are programs of their own, and Mate's service is
+ * started again in the same computer (for newer code, or after it ended by itself): the room and the old link were still there, which
+ * this one knew nothing of, so it could neither make its own (the name tap0 was taken) nor take that one away. Looked for once, before
+ * the first of each; true when nothing of it is left.
+ */
+const gone = (pid) => { try { return /^State:\s+[ZX]/m.test(readFileSync("/proc/" + pid + "/status", "utf8")); } catch { return true; } };
+const allGone = async (pids, ms = 3000) => { for (const end = Date.now() + ms; !pids.every(gone); await new Promise((ok) => setTimeout(ok, 20))) if (Date.now() > end) return false; return true; };
+const cleared = new Set();
+async function clearLeft(what, mine) {
+  if (cleared.has(what)) return true;
+  let pids = []; try { pids = readdirSync("/proc").filter((p) => /^\d+$/.test(p)); } catch { /* no /proc: nothing to look at */ }
+  const left = pids.filter((p) => { try { return mine(readFileSync("/proc/" + p + "/cmdline", "utf8").split("\0")); } catch { return false; } });
+  for (const p of left) try { process.kill(Number(p), "SIGKILL"); } catch { /* gone, or not ours to end: seen below */ }
+  if (!(await allGone(left))) return false;
+  cleared.add(what);
+  return true;
+}
+// (One at a time: a job and a terminal that begin together each made a link, and whoever came second found the name taken.)
+let turn = Promise.resolve();
+const inTurn = (f) => { const r = turn.then(f); turn = r.catch(() => {}); return r; };
+
+/**
  * THE PIPE TO THE GATE (whenever the gate runs): here, a socket only root can
  * open that passes to the gate at 127.0.0.1:`port`; in the room, the relay on
  * 127.0.0.1:`port`. True when both are up.
  */
-export async function roomGate(port, { ns = ROOM_NS, sock = GATE_SOCK, dir = GATE_DIR } = {}) {
+export const roomGate = (port, o) => inTurn(() => gateUp(port, o));
+async function gateUp(port, { ns = ROOM_NS, sock = GATE_SOCK, dir = GATE_DIR } = {}) {
   if (!bridge || bridgePort !== port) {
     if (bridge) bridge.close();
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -119,6 +143,7 @@ export async function roomGate(port, { ns = ROOM_NS, sock = GATE_SOCK, dir = GAT
     bridge = b; bridgePort = port;
   }
   if (!relay || relay.exitCode !== null || relay.signalCode !== null || relayPort !== port) {
+    if (!(await clearLeft("relay " + sock, (a) => a.some((x) => x.endsWith("/coder-room-forward.mjs")) && a.includes(sock)))) return false;
     if (relay && relay.exitCode === null) relay.kill("SIGKILL");
     relay = spawn("nsenter", ["--net=" + ns, "--", process.execPath, FORWARD, String(port), sock], { stdio: ["ignore", "pipe", "ignore"], detached: true });
     relayPort = port;
@@ -134,13 +159,17 @@ export async function roomGate(port, { ns = ROOM_NS, sock = GATE_SOCK, dir = GAT
  * FULL NETWORK ACCESS: the room's own internet link (slirp4netns, user-mode, as
  * root), or none for every other setting. True when the room is as asked.
  */
-export async function roomInternet(on, { ns = ROOM_NS } = {}) {
+export const roomInternet = (on, o) => inTurn(() => linkUp(on, o));
+async function linkUp(on, { ns = ROOM_NS } = {}) {
+  const clear = await clearLeft("link " + ns, (a) => /(^|\/)slirp4netns$/.test(a[0]) && a.includes(ns));
   if (!on) {
-    if (link && link.exitCode === null) link.kill("SIGKILL");
-    link = null;
-    return true;
+    // (True once it is really gone: a command that starts now finds no way out.)
+    const l = link; link = null;
+    if (l && l.exitCode === null) l.kill("SIGKILL");
+    return clear && (!l || allGone([l.pid]));
   }
   if (link && link.exitCode === null && link.signalCode === null) return true;
+  if (!clear) return false;
   if (!have("slirp4netns")) return false;
   for (const ipv6 of [true, false]) {
     const args = ["--configure", "--mtu=65520", "--disable-host-loopback", ...(ipv6 ? ["--enable-ipv6"] : []), "--ready-fd=3", "--netns-type=path", ns, "tap0"];
@@ -160,6 +189,6 @@ export async function roomInternet(on, { ns = ROOM_NS } = {}) {
 /** For tests: the room's own processes, stopped. */
 export function roomStop() {
   for (const c of [relay, link]) if (c && c.exitCode === null) { try { c.kill("SIGKILL"); } catch { /* gone */ } }
-  relay = null; link = null;
+  relay = null; link = null; cleared.clear();
   if (bridge) { bridge.close(); bridge = null; bridgePort = 0; }
 }
