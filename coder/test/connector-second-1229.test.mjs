@@ -138,8 +138,8 @@ T("CS9 disconnected where the app may still list us: the page says so, which oth
     await x.end();
     // Its longer words on its own page keep to the screen's width.
     const y = await connectors({ phone, have: [rec("cnotion001", "Notion")] }); await y.row("Notion").waitFor(); await M.changeConnector(y.bucket, "u1", "cnotion001", (c) => { c.status = "ok"; delete c.error; c.needScope = 'Bearer error="insufficient_scope"'; }, { side: "mates" });
-    await y.page.reload(); await y.row("Notion").waitFor(); await y.row("Notion").locator('[data-cx="open"]').click(); await y.page.waitForSelector(".mcx-bad"); // (Once the page has slid in.)
-    await y.page.waitForFunction(() => { const e = document.querySelector(".mcx-bad .mcx-st"); return e && e.getBoundingClientRect().right <= innerWidth; });
+    await y.page.reload(); await y.row("Notion").waitFor(); await y.row("Notion").locator('[data-cx="open"]').click(); await y.page.waitForSelector(".mcx-bad");
+    assert.ok(await y.page.$eval(".mcx-bad .mcx-st", (e) => e.scrollWidth <= e.clientWidth), "its words are cut");
     await y.end();
   }
 });
