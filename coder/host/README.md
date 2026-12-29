@@ -235,9 +235,12 @@ written, and `health` says why it started and how long it was off. A nightly bac
 **When the disk gets full:** below 60 GB free no new computer is made; below 10 GB none is started, and those that run go on. `health` says so.
 Everything goes on by itself once there is room.
 
-**Backups on another disk.** Put `"backupDir": "/mnt/d/gloopy-backups"` and `"backupHour": 4` in `host.json` for a copy each
-night (seven are kept). Then let the program write there: `sudo systemctl edit gloopy-host`, and add `[Service]` and
-`ReadWritePaths=/mnt/d/gloopy-backups`. A copy on the same disk doesn't help when that disk breaks. It is made only while
+**Backups on another disk.** Until this is done there are none. The chats are kept by the website, and so is a copy of Mate's work folder (up to 25 MB) and its
+browser's sign-ins; but one broken disk takes the rest: Coder's work that was not pushed to GitHub, chats started from scratch, bigger files, installed programs. Put
+`"backupDir": "/mnt/d/gloopy-backups"` in `host.json` for a copy each night at 4 (`backupHour`; seven are kept). Then let the program write there:
+`sudo systemctl edit gloopy-host`, and add `[Service]` and `ReadWritePaths=-/mnt/d/gloopy-backups`, then `sudo systemctl restart gloopy-host`. (Make the folder first: `mkdir -p`. Keep the `-`:
+without it the host does not start when that disk is not connected.) Try it at once: `sudo gloopy-host backup`. It must be another disk in the PC or on
+a cable: a folder on Windows' own disk (`/mnt/c`) or a second part of the same disk goes when it goes. A copy on the same disk doesn't help when that disk breaks. It is made only while
 twice `diskHardFloorGb` stays free, so that it never fills the disk the computers are on. The copies of computers that are put
 away (`/var/lib/gloopy/away`) are their only ones on this machine; the nightly backup copies them too.
 When the disk is not connected, no copy is made (never into its empty folder), and `health` says so.
@@ -312,7 +315,8 @@ system, `code.note` says so. Programs that were installed with `apt` inside a ch
 ## Later: Linux on its own disk
 
 Install Ubuntu Server 24.04 on that disk and do steps 2 to 7; step 1 is not needed, and nothing depends on a Windows sign-in
-any more. To move: `sudo gloopy-host backup --to <a USB disk>` on the old one, `restore` each file on the new one, with the
+any more. To move: `sudo gloopy-host backup --to <a USB disk>` on the old one (its folder needs the same `ReadWritePaths` line as a nightly copy's), then on the
+new one `sudo chown gloopy <file>` and `sudo gloopy-host restore <file>` for each, with the
 same two secrets. Stop the old host first (`sudo systemctl disable --now gloopy-host cloudflared`): two hosts at once would
 each have a computer for the same account.
 
@@ -334,6 +338,10 @@ each have a computer for the same account.
 
 **After an update of Firecracker** the computers that run keep the old one until they next start. To move all at once: in PowerShell `wsl --shutdown`, open
 Ubuntu again, and `sudo gloopy-host check --boot`. What runs in the computers stops; their files stay.
+
+**Room on Windows' disk.** What is deleted in a computer is free again in Ubuntu by the time it sleeps (Firecracker's `discard`). Ubuntu's own disk is a file on
+Windows' disk that grows and does not shrink by itself. When `health` says that disk is short: `sudo fstrim -av` in Ubuntu, then in PowerShell `wsl --shutdown` and
+`wsl --manage Ubuntu-24.04 --compact` (after `wsl --update`, if it doesn't know the word). Not `--set-sparse`: Microsoft still calls it experimental.
 
 **Known limits**
 

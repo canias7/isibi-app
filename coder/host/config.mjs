@@ -50,7 +50,7 @@ export const DEFAULTS = Object.freeze({
   // ── Backups ──
   backupDir: "",           // another disk; empty: none unless the command names a folder
   backupKeep: 7,           // copies kept for each account
-  backupHour: -1,          // 0 to 23: the hour of the nightly copy; -1: only when asked
+  backupHour: 4,           // 0 to 23: the hour of the nightly copy, once backupDir is set; -1: only when asked
   windowsDisk: "/mnt/c",   // on WSL: the Windows disk this Linux lives on, looked at by `health` and `update`; empty: not looked at
   // ── Tidying (tidy.mjs) ──
   logsMb: 500,             // this machine's logs, all together

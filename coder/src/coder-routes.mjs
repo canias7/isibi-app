@@ -2288,7 +2288,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (user.place) return json({ error: "Go to your Personal place to delete your account." }, 409);
     const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn, teams: { may: () => mayLeaveAll(env, bucket, user), draft: (o) => dropDraft(env, bucket, user, o), leave: () => leaveAll(env, bucket, user) } });
     // (Its Gloopy's computer goes too, at the host's next tick; asked for even while the switch is off, for when it is on.)
-    if (gone.status === 200 && env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + uid + ".json", { at: Date.now() }).catch(() => {});
+    // (More than once when the storage fails for a moment: nobody can ask again for an account that is gone.)
+    if (gone.status === 200 && env.GLOOPY_HOST_URL) for (let i = 0; i < 5; i++) try { await putJson(bucket, ERASE_PREFIX + uid + ".json", { at: Date.now() }); break; } catch (e) { console.log("a deleted account's computers are not written down yet: " + String((e && e.message) || e).slice(0, 120)); await new Promise((ok) => setTimeout(ok, 100 * 2 ** i)); }
     return gone;
   }
   // Whether Gloopy's own computer is there for this account; without it, paused as Coder's cloud chats are.

@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: The cloud computers, checked point by point
+
+Under way. The PC's part goes live with its next `sudo gloopy-host update`.
+
+- **Files and copies:** a computer whose disk has a damaged first page is repaired with its files, not made new. Deleting files or a chat gives the room back to the PC. Nightly copies start as soon as a folder on another disk is set (at 4:00), and `health` says so when there are none. The check also tries the copies' key. A deleted account's computers are asked for again if the first try fails.
+- **When the PC breaks, is lost or is stolen:** what to do, step by step, in `coder/host/RECOVERY.md`.
+
 ## 2026-12-29: Small ugly places on the phone, fixed
 
 - **Coder's question:** Yes and No are as tall as a finger.

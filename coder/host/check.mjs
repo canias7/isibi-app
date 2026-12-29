@@ -3,12 +3,13 @@
 // how long each took, and removes it again. Nothing secret is shown: only whether each secret is there.
 import net from "node:net";
 import { networkInterfaces, totalmem, userInfo } from "node:os";
-import { accessSync, constants, existsSync, readFileSync, statfsSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, readdirSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { run as realRun } from "./run.mjs";
 import { DEFAULTS, SECRETS, fitsAtOnce, memoryNeeded, memoryWeHave } from "./config.mjs";
 import { secretOk } from "../src/gloopy-link.mjs";
-import { KEY_MIN } from "./backup.mjs";
+import { KEY_MIN, opensWith } from "./backup.mjs";
+import { awayDirOf } from "./places.mjs";
 import { rules, rulesId, limitRules } from "./net.mjs";
 import { newKey } from "./store.mjs";
 
@@ -47,6 +48,11 @@ export async function look({ config, driver, env = process.env, status = null, r
   add(secretOk(env[SECRETS.link]), SECRETS.link, secretOk(env[SECRETS.link]) ? "is set" : "is missing or shorter than 32 characters");
   const bk = String(env[SECRETS.backup] || "").trim().length >= KEY_MIN;
   add(bk || !config.backupDir, SECRETS.backup, bk ? "is set" : config.backupDir ? "is missing or shorter than " + KEY_MIN + " characters" : "is not set: no copies are made");
+  // (A key that was changed or typed again wrongly is found here, not when somebody's computer can't come back, 2026-12-29. The newest of each folder.)
+  if (bk) {
+    const newest = [awayDirOf(config), config.backupDir].map((d) => { try { const f = readdirSync(d).filter((x) => /^gl-[0-9a-f]{20}-[\dTZ]+\.glbak$/.test(x)).sort((a, b) => (a.slice(24) < b.slice(24) ? -1 : 1)).pop(); return f && join(d, f); } catch { return ""; } }).filter(Boolean);
+    if (newest.length) await tries("The copies open with the key", async () => { for (const f of newest) if (!(await opensWith(f, env[SECRETS.backup]))) throw new Error(f + " does not open with GLOOPY_BACKUP_KEY. If the key was changed, put the one before back in /etc/gloopy/secrets.env, then sudo systemctl restart gloopy-host: without it these copies can't be used"); return "the newest one was tried"; });
+  }
   // (Each computer's extra is on top of the total, so 16 GB and 8 GB fit in 24 GB together.)
   const need = memoryNeeded(config), free = freeMb() + awakeMb;
   add(free >= need, "Memory", "the computers may use " + gb(config.totalMemoryMb) + " GB together (" + awakeWords(config) + "), which needs " + gb(need) + " GB free; " + gb(free) + " GB of this machine's " + gb(totalMb) + " GB is free" + (free >= need ? "" : ". NOT ENOUGH: give it more (on WSL: memory= in .wslconfig) or lower totalMemoryMb; until then they get " + gb(memoryWeHave(config, free)) + " GB"));
