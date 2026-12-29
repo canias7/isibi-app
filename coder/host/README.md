@@ -257,7 +257,7 @@ In `host.json`, then `sudo systemctl restart gloopy-host` (for `logsMb` and `max
 | Setting | Default | What it is |
 |---|---|---|
 | `maxComputers` | 10 | Computers with a disk ready here |
-| `turnMinutes` | 30 | How long one is awake before it makes way after its job, while somebody waits |
+| `turnMinutes` | 30 | How long one is awake before it makes way after its job, while somebody waits. With several chats at work, the next job then waits in line too; those running go on |
 | `awayAfterMinutes` | 60 | One used less than this ago is not put away |
 | `awayAfterDays` | 14 | One unused this long is put away before anybody needs its place. `0`: only when somebody does |
 | `awayDir` | `/var/lib/gloopy/away` | Where those copies are. Another disk must always be connected |

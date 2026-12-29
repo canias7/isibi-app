@@ -13,7 +13,7 @@ import { rig, say, bucketOf } from "./fixtures/mate-rig.mjs";
 import { runCoder } from "../container/coder-agent.mjs";
 import { fitName, NAME_BYTES } from "../container/coder-text.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
-import { checkAsk, fileNameOf, makeBrowserHub, hasBrowser, TYPE_MAX, PASSWORD_REFUSED, CARD_REFUSED } from "../container/gloopy-browser.mjs";
+import { checkAsk, fileNameOf, makeBrowserHub, hasBrowser, SITE_TABS_MAX, TYPE_MAX, PASSWORD_REFUSED, CARD_REFUSED } from "../container/gloopy-browser.mjs";
 import { keepFile, readFiles, removeFile, cleanName, fileDownload, FILES_MAX, FILE_OUT_MAX, FILE_IN_MAX, ATTACH_MAX } from "../src/gloopy-files.mjs";
 import { matePages } from "../src/mate-pages.mjs";
 import { artifactPages, findLink, ARTIFACT_MAX } from "../src/coder-artifacts.mjs";
@@ -180,6 +180,16 @@ test("MT9 its real browser: a password or a card is not pressed in key by key ei
     assert.deepEqual(got.map((x) => x.name).sort(), ["f1.csv", "f2.csv", "f3.csv"]);
     let err = null; for (let i = 0; i < 4 && !err; i++) await hub.act({ action: "back" }).catch((e) => { err = e; }); assert.match(String(err && err.message), /there is no page to go back to/);
   } finally { srv.closeAllConnections(); srv.close(); spawnSync("pkill", ["-f", dir]); try { rmSync(root, { recursive: true, force: true }); } catch { /* the browser is still closing: a temp folder */ } }
+});
+
+test("MT9b a site that opens 60 tabs by itself: no more than the most stay open, and the browser still answers", { skip: !hasBrowser() && "no Playwright Chromium on this machine" }, async () => {
+  const seen = new Map(), srv = http.createServer((q, s) => { const n = /^\/on\/(\d+)/.exec(q.url); if (n) seen.set(n[1], Date.now()); s.setHeader("content-type", "text/html"); const p = /^\/p(\d+)/.exec(q.url);
+    s.end(q.url === "/" ? "<h1>Start</h1><script>setTimeout(() => { for (let i = 0; i < 60; i++) open('/p' + i, '_blank'); }, 200)</script>" : p ? "<p>One</p><script>setInterval(() => fetch('/on/" + p[1] + "'), 400)</script>" : "ok"); });
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok)); const root = mkdtempSync(join(tmpdir(), "mt9b-")), hub = makeBrowserHub({ dir: join(root, "browser") });
+  try {
+    await hub.act({ action: "open", url: "http://127.0.0.1:" + srv.address().port + "/" }); await new Promise((ok) => setTimeout(ok, 5000)); seen.clear(); await new Promise((ok) => setTimeout(ok, 4000));
+    assert.ok(seen.size >= 1 && seen.size <= SITE_TABS_MAX, "open: " + seen.size); assert.ok((await hub.act({ action: "look" })).text);
+  } finally { await hub.quit(); srv.closeAllConnections(); srv.close(); try { rmSync(root, { recursive: true, force: true }); } catch { /* the browser is still closing */ } }
 });
 
 test("MT10 pictures, videos, the phone and a saved login: each limit exactly, one under and one over, and every choice", async () => {

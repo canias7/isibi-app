@@ -4,7 +4,7 @@
 //
 //   any  /v1/<kind>/box/<path>   passed to the account's computer (its own key is added here), which is woken for it
 //   GET  /v1/<kind>/status       whether that computer is awake, asleep or in line; never wakes it
-//   POST /v1/<kind>/renew        { do: "update" | "recover" | "reset" }
+//   POST /v1/<kind>/renew        { do: "update" | "recover" | "reset" | "rest" (asleep at once, everything on it kept) }
 //   POST /v1/erase               the account is gone: its computers, of every kind, their disks and every copy of them go too
 //
 // (<kind>: "gloopy" or "coder", config.machines. In a Coder computer's paths the chat comes first: /c/<chat>/state.)
@@ -24,6 +24,8 @@ const WAITING = { full: "every computer is in use", starting: "the computer is s
 
 /** What follows a computer that was just asked for (/health), as one step: its turn doesn't end between the two. */
 const BEGUN = /\/(turn|warm)$/;
+/** …and what asks for one, for a new job: a Mate's own /health, or that of one of Coder's chats. */
+const forJob = (kind, path) => (kind === "gloopy" ? path === "/health" : /^\/c\/[a-z0-9-]+\/health$/.test(path));
 
 /** The bytes held and requests open now, by account. */
 function doorRoom() {
@@ -68,11 +70,11 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
       if (!at || (at[2] === "box") !== !!at[3]) return await say(404, { error: "not found" });
       const id = at[1] === "gloopy" ? c.account : c.account + ":" + at[1];
       if (at[2] === "status" && req.method === "GET") return await say(200, { ok: true, ...pool.look(id) });
-      if (at[2] === "renew" && req.method === "POST") { let how = ""; try { how = String(JSON.parse(body.toString()).do || "").slice(0, 20); } catch { /* no such thing to do */ } log((how || "nothing") + " asked for a computer"); const r = await pool.renew(id, how); return await say(r.ok ? 200 : 409, r); }
+      if (at[2] === "renew" && req.method === "POST") { let how = ""; try { how = String(JSON.parse(body.toString()).do || "").slice(0, 20); } catch { /* no such thing to do */ } log((how || "nothing") + " asked for a computer"); const r = await (how === "rest" ? pool.rest(id) : pool.renew(id, how)); return await say(r.ok ? 200 : 409, r); }
       if (at[2] !== "box") return await say(404, { error: "not found" });
 
       const path = at[3], quiet = quietOf(req.method, path);
-      let box = quiet ? pool.peek(id) : await pool.get(id, { begun: BEGUN.test(path) });
+      let box = quiet ? pool.peek(id) : await pool.get(id, { begun: BEGUN.test(path), job: forJob(at[1], path) });
       if (quiet && !box) return await say(200, quiet(u), "asleep");
       if (!quiet && !box.ok) { if (box.say) log("a computer could not be given: " + box.say); return await say(503, { waiting: true, why: box.why, ...(box.place ? { place: box.place, of: box.of || box.place } : {}), ...(box.turn ? { turn: true } : {}), error: WAITING[box.why] || "no computer" }, "waiting"); }
       try {

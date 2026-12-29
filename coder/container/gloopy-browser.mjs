@@ -233,6 +233,8 @@ export const CAST_GAP_MS = 150, CAST_IDLE_MS = 15_000, CAST_WAIT_MS = 8000;
 export const LANES_MAX = 4, LANE_IDLE_MS = 5 * 60 * 1000;
 /** Gloopy's own tabs (2026-11-12): at most this many are listed in the live view, and opened by the owner. */
 export const TABS_MAX = 12;
+/** Tabs a site opens by itself: over this many in all (2026-12-29), the new one is closed again, before it takes the computer's memory. */
+export const SITE_TABS_MAX = 24;
 /** TEACH A TASK (Grok Bot's: "records visible computer interaction for up to ten minutes"): at most this long, and steps. */
 export const TEACH_MS = 10 * 60 * 1000, TEACH_STEPS = 100;
 
@@ -670,7 +672,7 @@ export async function serve(dir) {
     // upload step gives its file; any other is said in the step's answer.
     p.on("filechooser", (fc) => { const L = laneOf(p) || L0; if (ownerHand && L === L0) chooser = { fc, at: Date.now(), multiple: fc.isMultiple() }; else if (!L.uploading) L.fileAsked = true; });
     // A link that opens a new tab: that tab is its lane's page from then on (Gloopy's own, or a helper's).
-    p.on("popup", (np) => { cameFrom.set(np, p); if (!np.url() && Date.now() - (lastFile.get(p) || 0) < 1500) setTimeout(() => { if (!np.isClosed() && !np.url()) np.close().catch(() => {}); }, 200); watch(np); if (np.isClosed()) return; const L = laneOf(p); if (L) { L.page = np; if (L.pages) L.pages.add(np); } });
+    p.on("popup", (np) => { if (ctx.pages().length > SITE_TABS_MAX) { np.close().catch(() => {}); return; } cameFrom.set(np, p); if (!np.url() && Date.now() - (lastFile.get(p) || 0) < 1500) setTimeout(() => { if (!np.isClosed() && !np.url()) np.close().catch(() => {}); }, 200); watch(np); if (np.isClosed()) return; const L = laneOf(p); if (L) { L.page = np; if (L.pages) L.pages.add(np); } });
     // WHETHER THE PAGE CAME FROM A PLAIN ADDRESS (a GET), for the owner's Reload: a page a form sent (an order's "thank
     // you") is never reloaded by sending the form again (found in the live test, 2026-11-10: Playwright's reload sends it
     // again without asking, where a browser asks "Confirm Form Resubmission"). Restored from history, it isn't known.

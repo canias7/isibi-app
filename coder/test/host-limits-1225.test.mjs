@@ -62,7 +62,7 @@ test("whoever is told to wait is in the line: a turn that ran out just as it ask
   const pool = makePool({ config, driver, store, freeDiskGb: async () => 500, askBusy: async ({ url }) => ({ working: busy[url] ? 1 : 0, workingMs: 1 }), now: () => clock });
   const a = await pool.get("a"); assert.equal(a.ok, true); busy[a.url] = true; a.end();
   for (const [i, id] of ["b", "c"].entries()) { const r = await pool.get(id, { waitMs: 20 }); assert.deepEqual([r.why, r.place, r.of], ["full", i + 1, i + 1]); }
-  busy[a.url] = false; clock += 60 * MIN; await pool.sweep(); const mine = store.data.line.find((x) => x.id === "b"); assert.ok(mine.until > clock, "b's turn");
+  busy[a.url] = false; clock += 60 * MIN; await pool.sweep(); pool.ready(); /* the website is told */ const mine = store.data.line.find((x) => x.id === "b"); assert.ok(mine.until > clock, "b's turn");
   clock = mine.until + 1; const r = await pool.get("b", { waitMs: 20 }); assert.deepEqual([r.ok, r.why, r.place, r.of], [false, "full", 1, 1], JSON.stringify([r, store.data.line]));
   const c = await pool.get("c"); assert.equal(c.ok, true); c.end(); clock += 60 * MIN; await pool.sweep(); assert.equal((await pool.get("b")).ok, true);
 });
