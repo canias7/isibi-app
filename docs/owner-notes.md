@@ -11,7 +11,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-29: Screen control taken out, with its voice
 
-Not live yet. The desktop app no longer works your screen. The middle icon (the arrow) is gone, and so is everything behind it: the voice over
+Live since December 29. The desktop app no longer works your screen. The middle icon (the arrow) is gone, and so is everything behind it: the voice over
 the whole screen, its menu, App access, the screen helper, and the clicking and typing on your Mac or Windows.
 
 - **The switch at the top has two icons now, Mates and Coder,** the same size and look, in a shorter pill, in the app, on the website and on the phone.
@@ -32,11 +32,11 @@ the whole screen, its menu, App access, the screen helper, and the clicking and 
 - Search engines are now told the site's name and logo, and there is a bigger tab icon for them (they take only 48 pixels or more). `/favicon.ico` is a real icon now. Search engines change what they show when they next read the site, which can take days or weeks.
 - The Docs page has the arrow instead of Coder's mark. Privacy, Terms, Download and the small pages after signing in to a connector or paying have it in the browser's tab.
 - The website's tab, the link picture and the phone app had it already. The desktop app's own icon changes with its next version. Coder keeps `</_` inside the app.
-- Not live yet.
+- Live since December 29.
 
 ## 2026-12-29: Mates smaller on a computer, and two looks fixed
 
-Not live yet.
+Live since December 29.
 
 - **Mates' sizes:** on a computer the text is 15 and the round buttons are 32, close to Coder's (they were 16 and 42). The message box, the
   rows on the left and the name at the top are a little lower too. Phones keep the bigger ones.
@@ -47,7 +47,7 @@ Not live yet.
 
 ## 2026-12-29: our own payment page
 
-Not live yet. Buying a plan or a team on the website now happens on our own page and address, in our look, with Stripe's card form inside it. The card is typed into Stripe's part and never reaches us.
+Live since December 29. Buying a plan or a team on the website now happens on our own page and address, in our look, with Stripe's card form inside it. The card is typed into Stripe's part and never reaches us.
 
 - **Team:** Yearly or Monthly, how many Standard and Premium seats, the form, and a card that adds it all up as you press. At least 1 Premium (the admin's) and 1 Standard ($150), at most 100 people. No emails there: people are invited after paying and take the seats already paid for. Seats nobody uses are not on the next bill.
 - **Pro, Max, Ultra, Ultra Max:** the same page without the seats.
@@ -55,11 +55,11 @@ Not live yet. Buying a plan or a team on the website now happens on our own page
 - **Still on Stripe's page:** buying from the desktop app (its browser may not be signed in), packs, changing a plan, and paying again for a team that ended. The phone apps still sell nothing.
 - **To switch it on for test.gofarther.dev:** put Stripe's test publishable key (`pk_test_…`) in the GitHub secret `CODER_TEST_STRIPE_PUBLISHABLE_KEY`, then deploy the test copy. Without it, everything stays on Stripe's page as now.
 - **Before real money:** the live key (`STRIPE_PUBLISHABLE_KEY`), gofarther.dev added once at Stripe for Apple Pay and Google Pay, and an answer from Stripe on whether this form works while Stripe is the seller. Until then live stays on Stripe's page.
-- Tried with a pretend Stripe only. The real form still has to be tried with a test card.
+- Tried on test.gofarther.dev with Stripe's real form and fake cards: seats and Yearly/Monthly changed the total, a declined card said so, a good one bought the team and its set-up opened. Still untried there: a card the bank asks about (3D Secure), Apple Pay and Google Pay. On gofarther.dev it shows only once plans and teams are on.
 
 ## 2026-12-29: a Billing tab in Settings, and usage at the top right
 
-Not live yet. Both show only where plans are on.
+Live since December 29. Both show only where plans are on.
 
 - **Settings has two tabs in place of "Plan and usage":** Billing and Usage. Old links still work.
 - **Billing is one box with five rows** that open in place, one at a time: Plan, Payment method, Extra usage, Invoices and Cancel plan. A payment problem is said above the box.
@@ -80,7 +80,7 @@ On test.gofarther.dev only; gofarther.dev stays free with plans off.
 
 ## 2026-12-29: every connector's sign-in checked, four mended
 
-Not live yet. All 226 connectors in Discover were tried the way Connect does it, up to the company's own sign-in page (nobody was signed in). Every address still answers.
+Live since December 29. All 226 connectors in Discover were tried the way Connect does it, up to the company's own sign-in page (nobody was signed in). Every address still answers.
 
 - **Mended:** Statsig, tl;dv, Descope and Semgrep. Their sign-in refused how Coder introduced itself; now each opens its sign-in page.
 - **Taken out, 20 whose company refuses us** until it approves Go Farther, or needs an address of the customer's own: Affinity, Autodesk Help, BioRender, Canva, Cortex, Expensify, Hygraph, Leonardo.Ai, Lovable, MYOB, New Relic, PagerDuty, RingCentral, Shopify, Squarespace, Storyblok, SurveyMonkey, Vimeo, Xero and Zendesk.
