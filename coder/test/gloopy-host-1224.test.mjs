@@ -432,7 +432,7 @@ test("GH-buildx the build stops at its start, and names the program, when Docker
   const dir = temp(), log = join(dir, "log"), build = new URL("../host/image/build.sh", import.meta.url).pathname;
   const run = (has) => { writeFileSync(log, ""); writeFileSync(join(dir, "docker"), '#!/bin/sh\necho "$1" >> ' + log + '\n[ "$1" = buildx ] && exit ' + (has ? 0 : 1) + "\nexit 0\n", { mode: 0o755 }); return spawnSync("bash", [build], { env: { ...process.env, PATH: dir + ":" + process.env.PATH }, encoding: "utf8" }); };
   const no = run(false); assert.equal(no.status, 1); assert.match(no.stderr, /apt install -y docker-buildx/); assert.equal(readFileSync(log, "utf8"), "buildx\n");
-  assert.equal(run(true).status, 0); assert.equal(readFileSync(log, "utf8"), "buildx\nbuild\nbuild\n");
+  assert.equal(run(true).status, 0); assert.equal(readFileSync(log, "utf8"), "buildx\npull\nbuild\nbuild\n");
   assert.match(readFileSync(new URL("../host/README.md", import.meta.url), "utf8"), /apt install -y .*docker\.io docker-buildx/);
 });
 
