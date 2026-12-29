@@ -67,10 +67,13 @@ export function linkLimits({ uploadMbps = 0, downloadMbps = 0 } = {}) {
   const mbps = (n) => ({ size: n * 125_000, refill_time: 1000 });
   return { ...(uploadMbps ? { tx_rate_limiter: { bandwidth: mbps(uploadMbps), ops: { size: PACKETS_OUT, refill_time: 1000 } } } : {}), ...(downloadMbps ? { rx_rate_limiter: { bandwidth: mbps(downloadMbps) } } : {}) };
 }
-/** A fresh start, as requests to Firecracker, in order. */
+/**
+ * A fresh start, as requests to Firecracker, in order. `discard` (2026-12-29; Firecracker 1.17 and newer): what is deleted inside is given back to
+ * this machine's disk. Without it a deleted chat's room was never free again here, and what it held went on into every new copy.
+ */
 export function bootCalls(m, { kernel, system, dir, limits = {} }) {
   const n = vmNet(m.slot);
-  const drive = (id, file, ro, root = false) => ["PUT", "/drives/" + id, { drive_id: id, path_on_host: file, is_root_device: root, is_read_only: ro, ...(ro ? {} : { cache_type: "Writeback" }) }];
+  const drive = (id, file, ro, root = false) => ["PUT", "/drives/" + id, { drive_id: id, path_on_host: file, is_root_device: root, is_read_only: ro, ...(ro ? {} : { cache_type: "Writeback", discard: true }) }];
   return [
     ["PUT", "/machine-config", { vcpu_count: m.cpus, mem_size_mib: m.memoryMb, smt: false }],
     ["PUT", "/boot-source", { kernel_image_path: kernel, boot_args: bootArgs(m.slot) }],
@@ -100,7 +103,7 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
   const alive = async (m) => (await run("systemctl", ["is-active", "--quiet", unitOf(slotOf(m))], { okCodes: [0, 1, 3, 4] })).code === 0;
   // (Each request on a connection of its own, 2026-12-29: a place's next computer has the same address, and a connection kept from the
   // one before it is dead. On a fast machine the next one was up within its few seconds of keeping, and the first request failed.)
-  const inside = (m, path, body) => fetchFn(insideOf(m.slot) + path, { method: "POST", redirect: "manual", headers: { "x-coder-key": m.key, "content-type": "application/json", connection: "close" }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(15_000) }).then((r) => { r.body?.cancel().catch(() => {}); if (!r.ok) throw new Error(path + " answered " + r.status); });
+  const inside = (m, path, body, ms = 15_000) => fetchFn(insideOf(m.slot) + path, { method: "POST", redirect: "manual", headers: { "x-coder-key": m.key, "content-type": "application/json", connection: "close" }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(ms) }).then((r) => { r.body?.cancel().catch(() => {}); if (!r.ok) throw new Error(path + " answered " + r.status); });
   const SNAP = ["snap.json", "memory.snap", "state.snap", "memory.used", "state.used"];
   const dropSnap = (dir) => { for (const f of SNAP) rmSync(join(dir, f), { force: true }); };
   async function processUp(m) {
@@ -136,7 +139,11 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
   async function boot(m, dir, id) {
     putPlain(join(dir, "settings.img"), settingsPage(m, { system: id, dns: config.dns, site: config.workerUrl }));
     await processUp(m);
-    for (const [method, path, body] of bootCalls(m, { kernel, system: systemFile(id), dir, limits: config })) await api(sock(m.slot), method, path, body);
+    for (const [method, path, body] of bootCalls(m, { kernel, system: systemFile(id), dir, limits: config })) {
+      try { await api(sock(m.slot), method, path, body); }
+      // (An older Firecracker, put back by hand, doesn't know the word: the computer starts all the same.)
+      catch (e) { if (!body.discard || !/discard/.test(e.message)) throw e; await api(sock(m.slot), method, path, { ...body, discard: undefined }); }
+    }
     await well(urlOf(m.slot), { ms: 70_000, stillThere: still(m) });
     m.check = false;
   }
@@ -180,7 +187,7 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
       try {
         // (Its memory file can be as big as its memory while it is written.)
         if ((await freeMb(dir)) < m.memoryMb + config.diskHardFloorGb * 1024) throw new Error("no room for a snapshot");
-        await inside(m, "/quiet");
+        await inside(m, "/quiet", {}, 60_000); // (what was deleted is given back then: more than a moment after a lot)
         dropSnap(dir);
         await api(s, "PATCH", "/vm", { state: "Paused" }); paused = true;
         await api(s, "PUT", "/snapshot/create", { snapshot_type: "Full", snapshot_path: join(dir, "state.snap"), mem_file_path: join(dir, "memory.snap") }, { timeoutMs: 180_000 });
