@@ -8,8 +8,11 @@ die() { echo "gloopy-init: $*" > /dev/console; sync; sleep 1; echo b > /proc/sys
 settings=$(tr -d '\0' < /dev/vdc) || die "no settings"
 chmod 600 /dev/vda /dev/vdb /dev/vdc
 say() { printf '%s' "$settings" | jq -r "$1"; }
-# A disk that was not closed cleanly (the power went) is checked first; a new one is made at once.
-if ! blkid -o value -s TYPE /dev/vdb | grep -q ext4; then mkfs.ext4 -q -m 1 -E lazy_itable_init=1,discard /dev/vdb || die "the disk could not be made"; fi
+# ONLY A DISK THAT NEVER HAD FILES IS MADE NEW (2026-12-29): ext4 marks its first page and keeps copies of it further in. With any one of them
+# there, it is somebody's disk whose first page is damaged: checked and put right from a copy, never made afresh over their files.
+made() { for at in 1080 134217784 402653240 671088696; do case "$(dd if=/dev/vdb bs=1 skip=$at count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')" in 53ef|"") return 0 ;; esac; done; return 1; } # (one that can't be read is not made new either)
+if ! made; then mkfs.ext4 -q -m 1 -E lazy_itable_init=1,discard /dev/vdb || die "the disk could not be made"; fi
+# A disk that was not closed cleanly (the power went) is checked first.
 if [ "$(say '.check')" = true ]; then e2fsck -fy /dev/vdb || [ $? -lt 4 ] || die "the disk is damaged"; else
   # (What -p leaves to a person, after a power cut say, is put right the way "recover" does: this computer starts by itself again.)
   e2fsck -p /dev/vdb || [ $? -lt 4 ] || e2fsck -fy /dev/vdb || [ $? -lt 4 ] || die "the disk is damaged"

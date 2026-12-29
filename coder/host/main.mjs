@@ -51,7 +51,7 @@ export function installAgain({ config, source = "/etc/gloopy/source", opt = "/op
 }
 
 /** The whole host, started. `driver`, `env` and `fetchFn` can be given (tests). */
-export async function serve({ config, env = process.env, driver = makeDriver(config), store = openStore(join(config.dataDir, "host.json"), { log }), sweepMs = 15_000, fetchFn = fetch, say = log, freeMb = freeMemoryMb, freeDiskGb = () => { const s = statfsSync(config.dataDir); return (s.bavail * s.bsize) / 2 ** 30; } }) {
+export async function serve({ config, env = process.env, driver = makeDriver(config), store = openStore(join(config.dataDir, "host.json"), { log }), sweepMs = 15_000, fetchFn = fetch, say = log, freeMb = freeMemoryMb, windowsGb = () => windowsFreeGb(config), freeDiskGb = () => { const s = statfsSync(config.dataDir); return (s.bavail * s.bsize) / 2 ** 30; } }) {
   const secret = env[SECRETS.link];
   if (!secretOk(secret)) throw new Error(SECRETS.link + " is missing or shorter than 32 characters");
   await driver.ready();
@@ -74,7 +74,7 @@ export async function serve({ config, env = process.env, driver = makeDriver(con
   const sweeps = setInterval(() => pool.sweep().catch((e) => say("the look failed: " + e.message)), sweepMs);
   // (One at a time: each run clears away what the one before left half written, which would be another's that is still being made.)
   let copies = Promise.resolve();
-  const copy = ({ to, account = null } = {}) => { const dir = to || config.backupDir; if (!dir) throw new Error("say where: --to <folder on another disk>"); return (copies = copies.catch(() => {}).then(() => backupAll({ leaveGb: config.diskHardFloorGb * 2, freeGb: freeDiskGb, pool, driver, dir, dataDir: config.dataDir, pass: env[SECRETS.backup], keep: config.backupKeep, only: account, log: say }))); };
+  const copy = ({ to, account = null } = {}) => { const dir = to || config.backupDir; if (!dir) throw new Error("say where: --to <folder on another disk>"); const w = windowsGb(); return (copies = copies.catch(() => {}).then(() => backupAll({ leaveGb: config.diskHardFloorGb * 2, windowsDisk: w === null ? "" : config.windowsDisk, freeGb: (d) => (w !== null && d.startsWith(config.windowsDisk) ? w : freeDiskGb()), pool, driver, dir, dataDir: config.dataDir, pass: env[SECRETS.backup], keep: config.backupKeep, only: account, log: say }))); };
   // THE NIGHTLY COPY: at its hour, or as soon as this machine is on again that day (it was off, or restarting). One that was busy is tried
   // again every half hour.
   const nights = store.data.copies ||= { day: "", at: 0, left: [] }; let copying = false;
@@ -85,7 +85,7 @@ export async function serve({ config, env = process.env, driver = makeDriver(con
     const first = nights.day !== today; if (!first && (!nights.left.length || Date.now() - nights.at < 30 * 60_000)) return;
     copying = true;
     try {
-      const out = []; for (const who of first ? [null] : nights.left) out.push(...(await copy({ account: who })).copies);
+      const out = []; for (const who of first ? [null] : nights.left) { const r = await copy({ account: who }); out.push(...r.copies); nights.same = !!r.warning; }
       nights.left = out.filter((c) => c.why === "busy").map((c) => c.id); nights.failed = (first ? 0 : nights.failed || 0) + out.filter((c) => !c.ok && c.why !== "busy").length; nights.made = (first ? 0 : nights.made || 0) + out.filter((c) => c.ok).length; nights.why = "";
     } catch (e) { say("copies: " + e.message); nights.why = String(e.message).slice(0, 200); if (first) { nights.left = pool.ids(); nights.made = nights.failed = 0; } } // (all of them, in half an hour)
     nights.day = today; nights.at = Date.now(); copying = false;
