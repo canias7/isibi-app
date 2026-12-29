@@ -1,0 +1,34 @@
+/* THE PAGE MOVES LIKE AN APP ON A PHONE (2026-12-29): the looks phone-motion.js needs, and how sheets, menus and pop-ups come up.
+   Everything is under `html.ph` (a phone's width); nothing here is for a computer. */
+html.ph { -webkit-tap-highlight-color: transparent; }
+html.ph :is(button, a, label, summary, [role="button"], [role="tab"], [role^="menuitem"], .ph-row, .gf-item) { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+/* While two screens show: the one that leaves is kept in sight, the tabs stay over both, and nothing out at the side makes the page wider. */
+html.ph .gf-shell.phm-run { overflow: clip; }
+html.ph .gf-shell.phm-run > .gf-rail.gf-rail.gf-rail { z-index: 62; }
+.phm-keep, .phm-ghost { pointer-events: none !important; }
+html.ph .phm-keep.phm-keep { display: flex !important; visibility: visible !important; } html.ph #phYou.phm-keep { display: block !important; }
+html.ph .gf-app.phm-keep, html.ph .gf-shell > .gf-app.phm-ghost.phm-ghost { position: fixed !important; inset: 0; display: flex !important; visibility: visible !important; width: 100% !important; max-width: none !important; }
+html.ph .gf-shell > .gf-app.phm-ghost { background: none; } html.ph .phm-ghost > .cd-page { z-index: auto; }
+.phm-list { position: fixed; inset: 0; z-index: 56; overflow: hidden; background: var(--ph-top); }
+.phm-dim { position: fixed; inset: 0; z-index: 57; background: rgba(0, 0, 0, .1); opacity: 0; pointer-events: none; } html[data-theme="dark"] .phm-dim { background: rgba(0, 0, 0, .34); }
+
+/* The tabs' one highlight. */
+.phm-pill { position: absolute; left: 0; top: 0; z-index: -1; border-radius: 26px; background: var(--ph-tab); opacity: 0; pointer-events: none; will-change: transform; } html:not(.phm) .phm-pill { display: none; }
+.phm-pill.is-on { opacity: 1; } .phm-pill.is-moved { transition: transform .28s cubic-bezier(.32, .72, 0, 1), opacity .15s ease-out; }
+html.phm .gf-rail > .gf-tab.gf-tab.gf-tab, html.phm .gf-rail > .gf-tab.gf-tab.gf-tab:hover { background: none; }
+
+/* The chosen of Allow, Ask and Never while it glides. */
+.phm-thumb.phm-thumb { position: absolute; z-index: 0; display: block; border-radius: 99px; transform-origin: 0 50%; pointer-events: none; }
+.gfp-sw.phm-turn { position: relative; } .gfp-card .gfp-sw.phm-turn.phm-turn.phm-turn input:checked + span { background: none; } .gfp-sw.phm-turn label { z-index: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* (`translate` and `scale` on their own: what a box's own `transform` does stays.) */
+  @keyframes phm-up { from { translate: 0 100%; } } @keyframes phm-pop { from { scale: .86; opacity: 0; } } @keyframes phm-box { from { scale: .95; opacity: 0; } } @keyframes phm-veil { from { opacity: 0; } }
+  html.ph :is(.ph-sheet, .gf-ph-ask > :first-child) { animation: phm-up .34s cubic-bezier(.32, .72, 0, 1); }
+  html.ph :is(.ph-pop, .plus-menu, .mg-menu, .gls-menu, .ms-menu, .mg-new) { animation: phm-pop .24s cubic-bezier(.2, .9, .25, 1); }
+  html.ph :is(.gls-veil > .gls-dlg, .mks-box, .tm-over > :first-child, body > .cd-sure > :first-child) { animation: phm-box .26s cubic-bezier(.2, .9, .25, 1); }
+  html.ph :is(.ph-veil, .gf-ph-ask, .gls-veil, .mks-veil, .tm-over, .mg-veil, body > .cd-sure) { animation: phm-veil .2s ease-out; }
+  html.phm #gfApp .cd-user.cd-user-in { animation: none; } /* (phone-motion.js has it) */
+  .phm-ghost.phm-ghost, .phm-ghost.phm-ghost * { animation: none !important; transition: none !important; }
+}

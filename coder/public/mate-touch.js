@@ -67,7 +67,7 @@
     root.addEventListener('pointerdown', (e) => {
       held = false; if (e.pointerType !== 'touch') return;
       const el = e.target.closest && e.target.closest('[data-mm]'); if (!el || e.target.closest('a,button')) return;
-      from = [e.clientX, e.clientY]; hold = setTimeout(() => { held = true; stop(); try { navigator.vibrate && navigator.vibrate(8); } catch (x) { /* none */ } openMenu(el, true); }, HOLD_MS);
+      from = [e.clientX, e.clientY]; hold = setTimeout(() => { held = true; stop(); if (window.gfHaptic) window.gfHaptic('light'); openMenu(el, true); }, HOLD_MS);
     });
     root.addEventListener('pointermove', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 9) stop(); });
     ['pointerup', 'pointercancel'].forEach((n) => root.addEventListener(n, stop));

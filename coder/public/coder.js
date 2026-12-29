@@ -12137,7 +12137,7 @@
     return S.permInline[0].html;
   }
   /** Whether a page (Settings, Pages, Schedule, Plugins, Memory) is open over the chat: its waiting card takes no keys then. */
-  const pageOverChat = () => !!document.querySelector('.cd-page');
+  const pageOverChat = () => !!document.querySelector('.cd-page:not([data-phm])');
   function permCardHTML(e) {
     const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
     const ans = lateAns || (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);
@@ -19656,6 +19656,7 @@
     jumpSee(); logStays(nlog);
     if (!GLOOPY && window.gfKeys) window.gfKeys.chat(S, root); // (what a screen reader hears: coder-keys.js)
     if (GLOOPY) setTimeout(hoSync, 0);
+    if (window.gfMotion) window.gfMotion.drawn(root, S.phase + ' ' + ((S.project && S.project.id) || '')); // (on a phone a new message rises: phone-motion.js)
   }
   // THE HAND-OFF CARD'S LIVE SCREEN (2026-11-12): while a hand-off waits for you, the live view's pictures come for the
   // card alone (no panel); once it is answered (or you open the view), that stops.

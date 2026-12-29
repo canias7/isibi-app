@@ -74,6 +74,8 @@
     if (mine) { if (history.state && history.state.ph === 'you') history.back(); else youOff(); return true; }
     if (listOpen() || none()) return false; toList(); return true;
   }
+  /** Where the open page's Back leads: the profile, the list or the chat under it (phone-motion.js shows it under a pull). */
+  const leads = () => (fromYou ? 'you' : fromList ? 'list' : 'chat');
   const pageOpens = () => {
     if (!on()) return; const had = window.CoderPage && window.CoderPage.cur;
     if (mine) { fromYou = { ...mine }; fromList = false; armed = 0; mine = null; D.body.classList.remove('ph-you'); put(false); }
@@ -189,7 +191,7 @@
     };
     let at = null;
     v.addEventListener('touchstart', (e) => { at = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
-    v.addEventListener('touchend', (e) => { if (!at) return; const t = e.changedTouches[0], dx = t.clientX - at[0], dy = t.clientY - at[1]; at = null; if (dy > 60 && Math.abs(dx) < 90 && box.scrollTop <= 0) close(); }, { passive: true });
+    v.addEventListener('touchend', (e) => { if (!at) return; const t = e.changedTouches[0], dx = t.clientX - at[0], dy = t.clientY - at[1]; at = null; if (dy > 60 && Math.abs(dx) < 90 && box.scrollTop <= 0 && !(window.gfMotion && window.gfMotion.on() && box.matches('.ph-sheet'))) close(); }, { passive: true });
     v.addEventListener('click', (e) => { if (e.target === v) close(); });
     shut = close; D.addEventListener('keydown', key, true); D.body.append(v); box.focus({ preventScroll: true });
     return { box, close };
@@ -212,7 +214,7 @@
   // ── TOUCHES ── a row held for half a second opens its own menu (Android says so itself, `contextmenu`); on an iPhone's app a pull
   // from the left edge goes back, as Safari's own does on the website.
   let hold = 0, held = 0, at0 = null, edge = null;
-  const rowMenu = (r) => { held = Date.now(); const b = r.querySelector('[data-rowmenu]'); if (b) b.click(); else if (r.dataset.gl) r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); };
+  const rowMenu = (r) => { held = Date.now(); if (window.gfHaptic) window.gfHaptic('light'); const b = r.querySelector('[data-rowmenu]'); if (b) b.click(); else if (r.dataset.gl) r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); };
   D.addEventListener('touchstart', (e) => {
     clearTimeout(hold); if (!on() || e.touches.length !== 1) { edge = null; return; }
     const t = e.touches[0]; at0 = [t.clientX, t.clientY]; held = 0;
@@ -223,7 +225,7 @@
   D.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (!at0 || Math.hypot(t.clientX - at0[0], t.clientY - at0[1]) > 10) clearTimeout(hold); }, { passive: true });
   D.addEventListener('touchcancel', () => { clearTimeout(hold); }, { passive: true });
   D.addEventListener('touchend', (e) => { clearTimeout(hold); if (held) { if (e.cancelable) e.preventDefault(); return; }
-    if (!edge) return; const t = e.changedTouches[0], a = edge; edge = null; if (t.clientX - a[0] > 70 && Math.abs(t.clientY - a[1]) < 60) window.gfPhone.back(); }, { passive: false }); // (the lift after a held row presses nothing)
+    if (!edge) return; const t = e.changedTouches[0], a = edge; edge = null; if (t.clientX - a[0] > 70 && Math.abs(t.clientY - a[1]) < 60 && !(window.gfMotion && window.gfMotion.took())) window.gfPhone.back(); }, { passive: false }); // (the lift after a held row presses nothing)
   D.addEventListener('contextmenu', (e) => { const r = listOpen() && e.isTrusted && e.target.closest && e.target.closest('.gf-item[data-chat], .gls-bot[data-gl], .ph-main[data-gl]'); if (r) { e.preventDefault(); e.stopPropagation(); clearTimeout(hold); if (!held) rowMenu(r); } }, true);
 
   // ── TIMES ── now, 2m, 9:12 AM (`hours`: 3h), Yesterday, Mon, Dec 3.
@@ -256,5 +258,5 @@
   }
   if (mq.addEventListener) mq.addEventListener('change', sized);
   R.classList.toggle('ph', on());
-  window.gfPhoneUI = { on, lit, listOpen, home, toList, left, menu, you, pill, back, arm, seed, none, topBar, side, start, popped, place, pageOpens, pageClosed, sheet, panel, who, when, span, ic, pair, groups, shut: () => !!shut && (shut(), true) };
+  window.gfPhoneUI = { on, lit, listOpen, home, toList, left, menu, you, pill, back, arm, seed, none, topBar, side, start, popped, place, leads, pageOpens, pageClosed, sheet, panel, who, when, span, ic, pair, groups, shut: () => !!shut && (shut(), true) };
 })();
