@@ -81,6 +81,12 @@ export function wordsOf(raw) {
   return s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * A CALL WHOSE ANSWER NEVER CAME (2026-12-29): the line dropped or its time ran out, so the app may have done it. Said after the error, so it
+ * is looked up before it is done again. Not for a tool that only reads.
+ */
+export const lostWords = (name) => ". Its answer never came, so it may have gone through all the same. Look in " + name + " whether it was done before you do it again; if you can't look, say so and ask the owner.";
+
 /** "tools/call got HTTP 500: <the server's words>" (the words left out when it said none). */
 export const httpError = (method, status, words) => method + " got HTTP " + status + (words ? ": " + words : "");
 

@@ -775,7 +775,9 @@ test("GL20 (2026-11-09) the cards in the chat: Deny, Always allow and Allow once
   assert.match(css, /\.cd-secret-save,\.cd-card-yes\{/);
   // The password leaves the box as it is sent; the answer goes to the Worker, then its words start Gloopy's next turn.
   assert.match(ui, /const password = pass \? pass\.value : '';\n      if \(!password \|\| !S\.project\) return;\n[^\n]*\n      if \(user && !user\.value\.trim\(\)\) \{ user\.setAttribute\('aria-invalid', 'true'\); user\.focus\(\); return; \}\n      e\.currentTarget\.disabled = true;\n[^\n]*\n      if \(pass\) pass\.value = '';\n      const keep = root\.querySelector\('#cdSignSave'\);\n      cardAnswer\(id, 'signin', \{ username: user \? user\.value : '', password, save: !!\(keep && keep\.checked\) \}/);
-  assert.match(ui, /const r = await call\(cardPath\(a\), \{ method: 'POST', body: JSON\.stringify\(\{ id, \.\.\.body \}\) \}\);\n[^\n]*\n      if \(r\.status === 409 && r\.data && r\.data\.expired\) [^\n]*\n      if \(r\.status !== 200\) \{ S\.cardMsg = \{ id, text: \(r\.data && r\.data\.error\) \|\| failed \}; draw\(\); return; \}\n      S\.cardMsg = null; if \(r\.data && r\.data\.project\) S\.project = r\.data\.project;\n      if \(r\.data && Array\.isArray\(r\.data\.cards\)\) S\.cards = r\.data\.cards;\n(?:      \/\/[^\n]*\n)*      const f = r\.data && r\.data\.filled;\n      if \(f [^\n]*\n      send\(\(r\.data && r\.data\.said\) \|\| 'Answered\.', \{ card: true \}\);/);
+  // (The server goes on with the next turn itself, 2026-12-29: `go`; the page sends the follow-up only where the server didn't.)
+  assert.match(ui, /const r = await call\(cardPath\(a\), \{ method: 'POST', body: JSON\.stringify\(\{ id, \.\.\.body, go: \{ model: S\.pick\.model, effort: S\.pick\.effort \} \}\) \}\);/);
+  assert.match(ui, /      if \(r\.status === 409 && r\.data && r\.data\.expired\) [^\n]*\n      if \(r\.status !== 200\) \{ S\.cardMsg = \{ id, text: \(r\.data && r\.data\.error\) \|\| failed \}; draw\(\); return; \}\n      S\.cardMsg = null; if \(r\.data && r\.data\.project\) S\.project = r\.data\.project;\n(?:      \/\/[^\n]*\n)*      const f = r\.data && r\.data\.filled;\n      if \(f [^\n]*\n[^\n]*\n      if \(!r\.data \|\| !r\.data\.went\) return send\(\(r\.data && r\.data\.said\) \|\| 'Answered\.', \{ card: true \}\);/);
   assert.match(ui, /S\.cardMsg && S\.cardMsg\.id === e\.id \?/, "an error shows on its own card only");
   assert.doesNotMatch(ui, /S\.(?!pwShown|cardMsg)\w+ = [^;\n]*password/, "the password is never put in the page's state"); assert.match(ui, /S\.pwShown = null; draw\(\); \} \}, 60_000\)/, "the new one, shown when asked for, goes by itself");
   // The notifications.
@@ -4053,7 +4055,7 @@ test("GL83 (2026-11-10) on the page, after the docs again: a card's warning; a c
   assert.match(appCss, /\.gf-tab\.needs-you::after \{/);
   // With each message: the device's time zone (Gloopy's), and whether it only answers a card.
   assert.match(ui, /const deviceZone = \(\) => \{ try \{ return Intl\.DateTimeFormat\(\)\.resolvedOptions\(\)\.timeZone \|\| ''; \} catch \(e\) \{ return ''; \} \};/);
-  assert.match(ui, /return send\(\(r\.data && r\.data\.said\) \|\| 'Done\.', \{ card: true \}\);/);
+  assert.match(ui, /if \(!r\.data\.went\) return send\(r\.data\.said \|\| 'Done\.', \{ card: true \}\);/);
 });
 
 // ── FOUND LIVE ON THE TEST COPY (test.gofarther.dev, 2026-11-10) ───────────────────────────────────────────────────────
@@ -7801,11 +7803,11 @@ test("GL144 (2026-11-13) found live (test.gofarther.dev, a card filled in after 
   const a = ui.indexOf("    const cardAnswer = async (id, a, body, failed) => {"), b = ui.indexOf("\n    };\n", a);
   assert.ok(a > 0 && b > a, "the page has cardAnswer");
   const make = new Function("S", "call", "cardPath", "send", "reloadChat", "draw", ui.slice(a, b + 7) + " return cardAnswer;");
-  const S = { project: { id: "gloopy-main" }, events: [{ type: "pay", id: "pc9" }] }, sent = [], asked = [];
+  const S = { pick: { model: "m", effort: "high" }, project: { id: "gloopy-main" }, events: [{ type: "pay", id: "pc9" }] }, sent = [], asked = [];
   const answer = { status: 200, data: { ok: true, said: "Tried to give my card to pay on shop.example", filled: { at: 5, type: "filled", id: "pc9", ok: false, why: "the browser is not on shop.example any more (it is on example.com), so nothing was typed" } } };
   const cardAnswer = make(S, async (path, o) => { asked.push([path, JSON.parse(o.body)]); return answer; }, (x) => "/projects/gloopy-main/" + x, (t, o) => sent.push([t, o]), () => {}, () => {});
   await cardAnswer("pc9", "card", { use: "c1", cvc: "321" }, "Your card could not be sent.");
-  assert.deepEqual(asked, [["/projects/gloopy-main/card", { id: "pc9", use: "c1", cvc: "321" }]]);
+  assert.deepEqual(asked, [["/projects/gloopy-main/card", { id: "pc9", use: "c1", cvc: "321", go: { model: "m", effort: "high" } }]]);
   assert.deepEqual(S.events.at(-1), { at: 5, type: "filled", id: "pc9", ok: false, why: "the browser is not on shop.example any more (it is on example.com), so nothing was typed" }, "on its card at once");
   assert.deepEqual(sent, [["Tried to give my card to pay on shop.example", { card: true }]]);
   await cardAnswer("pc9", "card", {}, "x");
@@ -7963,21 +7965,21 @@ test("GL149 (2026-11-13) found in the live handoff test: \"Done, hand it back\" 
   const make = new Function("S", "call", "send", "draw", "webTick", "webQuiet", "webPath", "gaveBack", "wentOn", handoffLine + "\n" + giveSrc + "\nreturn webGive;");
   const hand = async (pending, signTake) => {
     const calls = [], sent = [];
-    const S = { project: { id: "gloopy-main", pending }, web: { control: true }, signTake };
+    const S = { pick: { model: "m" }, project: { id: "gloopy-main", pending }, web: { control: true }, signTake };
     const give = make(S, async (path, init) => { calls.push([path, JSON.parse(init.body)]); return { status: 200, data: { said: "Done: it" } }; }, (t, o) => sent.push([t, o]), () => {}, () => {}, () => {}, () => "/projects/gloopy-main/web", () => { S.web = null; }, () => {});
     await give();
     return { calls, sent };
   };
   // A hand-off that signs them in (Gloopy said signs_in): answered as a hand-off.
   let r = await hand({ kind: "handoff", id: "ho1", task: "Approve the sign-in", site: "shop.example", signsIn: true });
-  assert.deepEqual(r.calls, [["/projects/gloopy-main/handoff", { id: "ho1", done: true }]]);
+  assert.deepEqual(r.calls, [["/projects/gloopy-main/handoff", { id: "ho1", done: true, go: { model: "m" } }]]);
   assert.deepEqual(r.sent, [["Done: it", { card: true }]]);
   // Even one stored before the rename (signin: true on a hand-off): still a hand-off.
   r = await hand({ kind: "handoff", id: "ho2", task: "Approve the sign-in", site: "shop.example", signin: true });
-  assert.deepEqual(r.calls, [["/projects/gloopy-main/handoff", { id: "ho2", done: true }]]);
+  assert.deepEqual(r.calls, [["/projects/gloopy-main/handoff", { id: "ho2", done: true, go: { model: "m" } }]]);
   // A sign-in card the owner took over: answered as the sign-in card, as before.
   r = await hand({ kind: "signin", id: "si1", site: "shop.example" }, "si1");
-  assert.deepEqual(r.calls, [["/projects/gloopy-main/signin", { id: "si1", tookOver: true }]]);
+  assert.deepEqual(r.calls, [["/projects/gloopy-main/signin", { id: "si1", tookOver: true, go: { model: "m" } }]]);
   // The flag's name, end to end: the machine says signsIn, the waiting card keeps signsIn, Done reads signsIn.
   assert.ok(agent.includes('...(signsIn ? { signsIn: true } : {}) });') && agent.includes('handoffRequest = { id, task, site, url: where.url || "", ...(signsIn ? { signsIn: true } : {}) };'));
   assert.ok(routes.includes("if (p.signsIn === true) await noteSignin(bucket, uid, p.site, \"took over\");"));

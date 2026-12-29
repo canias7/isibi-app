@@ -979,7 +979,7 @@
     const r = q && q.connector === 'finish' ? await call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q.code || '', state: q.state || '', iss: q.iss || '' }) }) : { status: 0 };
     const ok = r.status === 200, bad = (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || '', mates = ok || bad ? r.data.for === 'mates' : !!q && q.for === 'mates', want = mates ? 'assistant' : 'coder';
     if (window.gfOne && window.gfOne.place() !== want) { window.gfOne.to(want); await new Promise((d) => setTimeout(d, 300)); }
-    if (mates) { window.MateConnectors.back({ how: ok ? 'connected' : bad ? r.data.why : 'failed', account: bad ? r.data.account : '', id: ok || bad ? r.data.id : '', name: ok || bad ? r.data.name : '' }); window.GloopyView.connectors(true); } else window.CoderView.connectors(false, ok ? 'Signed in: the connector is ready.' : bad || 'The sign-in did not finish. Try again.');
+    if (mates) { window.MateConnectors.back({ how: ok ? (r.data.unread ? 'unread' : 'connected') : bad ? r.data.why : 'failed', account: bad ? r.data.account : '', id: ok || bad ? r.data.id : '', name: ok || bad ? r.data.name : '' }); window.GloopyView.connectors(true); } else window.CoderView.connectors(false, ok && !r.data.unread ? 'Signed in: the connector is ready.' : bad || 'The sign-in did not finish. Try again.');
   }
   const ghStart = async () => { const r = await call('/github/start').catch(() => null); if (r && r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return { status: 200 }; } return r && r.status !== 200 ? r : { status: 0, data: { error: 'GitHub could not be opened. Try again.' } }; };
   async function connectGithub() {
@@ -4896,10 +4896,12 @@
     { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w && text.length > 2000) { S.error = 'An answer to a card can be up to 2,000 characters. This one has ' + text.length.toLocaleString('en-US') + '.'; return draw(); } if (w) { S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
     if (/^!\s*\S/.test(text)) rememberShell(text);
     // COMMENTS ON THE CHANGES go with the message; the server writes them in.
-    const comments = S.comments.map((c) => ({ file: c.file, line: c.line, quote: c.quote, text: c.text }));
-    const pics = (S.pics || []).slice();
-    const att = (S.attach || []).filter((f) => f.id);
-    if ((S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
+    // (A CARD'S FOLLOW-UP is no message from the box, 2026-12-29: what is typed or attached there stays, for the message it is meant for.)
+    const own = !(opts && opts.card);
+    const comments = own ? S.comments.map((c) => ({ file: c.file, line: c.line, quote: c.quote, text: c.text })) : [];
+    const pics = own ? (S.pics || []).slice() : [];
+    const att = own ? (S.attach || []).filter((f) => f.id) : [];
+    if (own && (S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     // ENTER IN A CHAT STILL LOADING (live test, 2026-11-16: a new chat's first message, typed while the chat was being opened
     // just after its repository was picked, was dropped and stayed in the box): it goes out once the chat has loaded.
     if (!S.project && S.opening && text && !GLOOPY) { S.sendAfterOpen = { id: S.opening, text, opts }; S.draft = text; return; }
@@ -4976,20 +4978,20 @@
       return draw();
     }
     if (GLOOPY) desktopRouteKick();
-    const lines = S.comments;
-    S.comments = []; S.pics = []; S.attach = []; S.mention = null;
+    const lines = own ? S.comments : [];
+    if (own) { S.comments = []; S.pics = []; S.attach = []; S.mention = null; }
     // Your message hands Gloopy's browser back to it (its machine does so as the turn starts).
     if (S.web && S.web.control) S.web.control = false;
     // ITS OWN ID (live test, 2026-11-12): a browser sends a message again when its connection drops; Coder's Worker then
     // knows the second copy for the same message, and never starts it twice.
     const mkey = sendKey(S.project.id, text, pics, comments, att);
     const mid = midFor(mkey);
-    S.sending = true; S.error = ''; boxEmpty(); S.unsent = text; S.sendingFor = S.project.id; S.bgSentAt = Date.now();
+    S.sending = true; S.error = ''; if (own) boxEmpty(); S.unsent = text; S.sendingFor = S.project.id; S.bgSentAt = Date.now();
     stopBgWatch();
     const base = S.events.length;
     // The owner's own command (shell mode) is shown as the machine will show it: "! " and the command.
     const shellText = /^!/.test(text) && !pics.length && !comments.length && text.replace(/^!\s*/, '') ? '! ' + text.replace(/^!\s*/, '') : '';
-    S.replyTo = null;
+    if (own) S.replyTo = null;
     S.events.push({ ...(replyTo ? { reply: { who: replyTo.who, text: replyTo.text } } : {}), type: 'user', text: shellText || text || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture)' : '(comments on the changes)'), ...(shellText ? { shell: true } : {}), ...(!GLOOPY && S.nlPending ? { at: S.nlPending.at, stay: true } : { at: Date.now() }), local: true, ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: f.id, name: f.name, size: f.size })) } : {}) });
     draw(true);
     // A START THAT ENDS WHILE THE MESSAGE IS STILL BEING SENT (live test, 2026-11-15: a new chat's first message took the
@@ -5008,7 +5010,8 @@
     // message and its attachments stay with their own session). If another chat is open now, nothing on its screen or in its
     // box changes: a failed message goes back into its own chat's kept draft, with the error shown when that chat is opened.
     if (!S.project || S.project.id !== sent.id) {
-      if (r.status !== 200) {
+      if (r.status !== 200 && !own) { S.sendFailed = S.sendFailed || {}; S.sendFailed[sent.id] = sendFailText(r, true); }
+      else if (r.status !== 200) {
         // (Its files too, and what was typed there since stays, 2026-12-26: both were lost.)
         const had = S.drafts[sent.id] || {}, since = String(had.draft || '');
         S.drafts[sent.id] = { draft: since.trim() && since.trim() !== text ? text + '\n\n' + since : text, pics: [...pics, ...(had.pics || [])].slice(0, 4), comments: [...lines, ...(had.comments || [])], attach: [...att, ...(had.attach || [])], pastes: had.pastes || [] };
@@ -5025,7 +5028,7 @@
       S.events = S.events.slice(0, base).concat(closed);
       // (What was typed or added while it was on its way stays, and the comments on the changes come back too, 2026-12-26: they were lost.)
       const since = String(S.draft || '');
-      S.draft = since.trim() && since.trim() !== text ? text + '\n\n' + since : text; S.pics = [...pics, ...(S.pics || [])].slice(0, 4); S.attach = [...att, ...(S.attach || [])]; S.comments = [...lines, ...S.comments]; if (replyTo) S.replyTo = replyTo;
+      if (own) S.draft = since.trim() && since.trim() !== text ? text + '\n\n' + since : text; S.pics = [...pics, ...(S.pics || [])].slice(0, 4); S.attach = [...att, ...(S.attach || [])]; S.comments = [...lines, ...S.comments]; if (replyTo) S.replyTo = replyTo;
       S.error = lost(sendFailText(r, true));
       // (A "connect GitHub" refusal stays a line under the box, never a wall over the app: GitHub is optional. 2026-12-04.)
       // (No answer at all: the message may have started a job all the same, so the chat is looked at once.)
@@ -6527,7 +6530,14 @@
     const expiredOf = (i, e) => S.events.slice(i + 1).find((x) => x.type === 'expired' && x.id === e.id) || (Number(e.expires) > 0 && Date.now() > Number(e.expires) ? { text: 'Expired: not answered within 30 minutes. Nothing was done.' } : null);
     // A CARD YOU ANSWERED IS CLOSED (live test, 2026-11-12: its answer was taken, the message after it failed, and the card
     // looked open again): in Gloopy's chat, only the one Gloopy is waiting on is open.
-    const waitedOn = (e) => !GLOOPY || !e.id || !S.project || (S.project.pending && S.project.pending.id === e.id);
+    const waitedOn = (e) => !GLOOPY || !e.id || !S.project || (S.project.pending && S.project.pending.id === e.id && !doing(e));
+    // (Allowed, and the app is being asked right now, 2026-12-29: no buttons to press a second time, and it says so. As long as the server holds it.)
+    const doing = (e) => {
+      const p = S.project && S.project.pending, on = !!(p && p.id === e.id && p.sent && Date.now() - Number(p.answering) < 33 * 60000), pid = on && S.project.id;
+      // (Looked at again every few seconds, unless this page waits for the answer itself.)
+      if (on && !S.doingLook && S.cardGoing !== e.id) S.doingLook = setTimeout(() => { S.doingLook = 0; if (S.project && S.project.id === pid && !S.running && !S.sending) reloadChat(pid); }, 4000);
+      return on;
+    };
     // (Words said in a voice talk do not answer a card.)
     const ruleWhy = (e) => (e.bySite ? '<p class="cd-card-rule">Your setting for ' + esc(e.bySite) + ' says to ask first.</p>' : e.byRule ? '<p class="cd-card-rule">One of your rules says to ask first.</p>' : '');
     const cardOpen = (i, e) => !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user' && !x.voice) && !expiredOf(i, e) && waitedOn(e);
@@ -6555,7 +6565,7 @@
         : '<p class="cd-filled is-no">Could not fill into the page' + (f.why ? ': ' + esc(f.why) : '') + '. Nothing you typed was shown to ' + meH() + '.</p>';
     };
     const until = (i, e) => (cardOpen(i, e) && Number(e.expires) > 0 ? '<p class="cd-card-until">Waits for you until ' + esc(new Date(Number(e.expires)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</p>' : '');
-    const gone = (i, e) => { const x = !S.events.slice(i + 1).some((y) => y.type === 'user') && expiredOf(i, e); return x ? '<p class="cd-card-expired">' + esc(x.text || 'Expired.') + '</p>' : ''; };
+    const gone = (i, e) => { if (GLOOPY && e.id && doing(e)) return '<p class="cd-card-until">You allowed this. ' + meH() + ' is doing it now.</p>'; const x = !S.events.slice(i + 1).some((y) => y.type === 'user') && expiredOf(i, e); return x ? '<p class="cd-card-expired">' + esc(x.text || 'Expired.') + '</p>' : ''; };
     // Redrawn when the soonest open card's time is up.
     const soon = S.events.map((e, i) => (['approval', 'signin', 'pay', 'handoff', 'key'].includes(e.type) && cardOpen(i, e) && Number(e.expires) > 0 ? Number(e.expires) : 0)).filter(Boolean).sort((a, b) => a - b)[0];
     clearTimeout(S.expiryTimer); if (soon) S.expiryTimer = setTimeout(draw, Math.max(1000, soon - Date.now() + 500));
@@ -8274,13 +8284,16 @@
     if (ho) {
       // (By the card's kind: a hand-off that signs you in is still a hand-off. Found live, 2026-11-13: one marked as a
       // sign-in was answered as a sign-in card, "No sign-in is waiting.")
-      const asSignin = ho.kind === 'signin';
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/' + (asSignin ? 'signin' : 'handoff'), { method: 'POST', body: JSON.stringify(asSignin ? { id: ho.id, tookOver: true } : { id: ho.id, done: true }) });
+      const asSignin = ho.kind === 'signin', pid0 = S.project.id, go = { model: S.pick.model, effort: S.pick.effort };
+      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/' + (asSignin ? 'signin' : 'handoff'), { method: 'POST', body: JSON.stringify(asSignin ? { id: ho.id, tookOver: true, go } : { id: ho.id, done: true, go }) });
       webQuiet(false);
       if (r.status !== 200) { w.msg = (r.data && r.data.error) || 'Your answer could not be sent.'; draw(); return webTick(); }
-      if (r.data && r.data.project) S.project = r.data.project;
+      if (S.project && S.project.id === pid0) { if (r.data.project) S.project = r.data.project; if (r.data.late) S.error = r.data.late; }
       gaveBack(w);
-      return send((r.data && r.data.said) || 'Done.', { card: true });
+      // (The server goes on with its next turn: 2026-12-29.)
+      if (!S.project || S.project.id !== pid0) return;
+      if (!r.data.went) return send(r.data.said || 'Done.', { card: true });
+      stopPoll(); S.running = false; return reloadChat(pid0);
     }
     const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: false }) });
     webQuiet(false);
@@ -19965,20 +19978,32 @@
       if (!(r.status === 200 && r.data && r.data.ok) && S.project && S.project.id === id) { S.error = (r.data && r.data.error) || 'It could not be moved.'; draw(); }
     });
     on('[data-runask-no]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskNo)]; if (x) { e.currentTarget.disabled = true; send(x.kind === 'protected' && Array.isArray(x.paths) && x.paths.length ? 'Don\'t change ' + x.paths.join(', ') + '.' : 'Don\'t run that command.'); } });
-    // GLOOPY'S CARDS (2026-11-09): the answer goes to the Worker, then a short message starts Gloopy's next turn.
+    // GLOOPY'S CARDS (2026-11-09): the answer goes to the Worker, which goes on with Gloopy's next turn by itself (`go`, 2026-12-29: the page did,
+    // and with the phone locked or the line gone nobody did). The answer belongs to the chat its card is in: another one opened meanwhile keeps
+    // what is on its screen and in its box, and nothing from the box goes along.
     const cardPath = (a) => '/projects/' + encodeURIComponent(S.project.id) + '/' + a;
     const cardAnswer = async (id, a, body, failed) => {
-      const r = await call(cardPath(a), { method: 'POST', body: JSON.stringify({ id, ...body }) });
+      const pid0 = S.project.id;
+      S.cardGoing = id;
+      const r = await call(cardPath(a), { method: 'POST', body: JSON.stringify({ id, ...body, go: { model: S.pick.model, effort: S.pick.effort } }) });
+      if (S.cardGoing === id) S.cardGoing = '';
+      const here = () => !!S.project && S.project.id === pid0;
+      if (r.data && Array.isArray(r.data.cards)) S.cards = r.data.cards;
+      if (!here()) { if (r.status === 200 && r.data && r.data.project) S.projects = (S.projects || []).map((p) => (p.id === pid0 ? { ...p, ...r.data.project } : p)); else if (r.data && r.data.gone) S.error = r.data.error; else if (r.status !== 200) { S.sendFailed = S.sendFailed || {}; S.sendFailed[pid0] = (r.data && r.data.error) || failed; } return draw(); }
+      // (No answer at all: it may have got there, so the chat is looked at again, and shows how it is.)
+      if (r.status === 0) { S.cardMsg = { id, text: 'The connection dropped. If your answer got through, ' + me() + ' goes on by itself.' }; draw(); setTimeout(() => { if (here() && !S.running && !S.sending) reloadChat(pid0); }, 2500); return; }
+      if (r.data && r.data.gone) { S.error = r.data.error; return reloadChat(pid0); }
       // A card whose time was up (the audit, 2026-11-10): the chat is shown again, with the card marked expired.
       if (r.status === 409 && r.data && r.data.expired) { if (r.data.project) S.project = r.data.project; return reloadChat(S.project.id); } /* (Answered in another window, 2026-12-25: the chat as it is now, never a card that waits for nothing.) */ if (r.status === 409 && r.data && r.data.answered && S.project) { S.cardMsg = null; const pid = S.project.id; setTimeout(() => { if (S.project && S.project.id === pid) reloadChat(pid); }, 1200); return; }
       if (r.status !== 200) { S.cardMsg = { id, text: (r.data && r.data.error) || failed }; draw(); return; }
       S.cardMsg = null; if (r.data && r.data.project) S.project = r.data.project;
-      if (r.data && Array.isArray(r.data.cards)) S.cards = r.data.cards;
       // What became of a private form ("Filled into the page" / "Could not fill into the page"), on its card at once (live
       // test, 2026-11-13: it showed only after a reload).
       const f = r.data && r.data.filled;
       if (f && typeof f === 'object' && f.type === 'filled' && !S.events.some((x) => x.type === 'filled' && x.id === f.id)) S.events = S.events.concat([{ at: Number(f.at) || Date.now(), type: 'filled', id: String(f.id || id), ok: f.ok === true, ...(f.ok ? {} : { why: String(f.why || '') }) }]);
-      send((r.data && r.data.said) || 'Answered.', { card: true });
+      if (r.data && r.data.late) S.error = r.data.late;
+      if (!r.data || !r.data.went) return send((r.data && r.data.said) || 'Answered.', { card: true });
+      stopPoll(); S.running = false; syncEntry(); return reloadChat(pid0);
     };
     if (GLOOPY && window.MateShop) window.MateShop.wire(root, { S, send, draw });
     on('[data-approve]', 'click', (e) => {
@@ -21196,7 +21221,7 @@
         // Back from a connector's sign-in: the list opens with how it went.
         const q1 = new URLSearchParams(location.search), back = q1.get('connector'), backAid = q1.get('aid') || '';
         // (Started in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
-        if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); showConnectors('Finishing the sign-in…'); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 ? 'Signed in: the connector is ready.' : (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || 'The sign-in did not finish. Try again.')); }
+        if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); showConnectors('Finishing the sign-in…'); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 && !r.data.unread ? 'Signed in: the connector is ready.' : (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || 'The sign-in did not finish. Try again.')); }
         // (One begun in Mates comes back to theirs: mate-connectors.js took it off the address already.)
         else if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); const id = q1.get('id'), MC = window.MateConnectors; if (backAid && MC.wrongOne({ how: back })) call('/connectors').catch(() => null).then((r) => { const c = ((r && r.data && r.data.connectors) || []).find((x) => x.id === id); showConnectors(MC.wrongOne({ how: back, account: MC.accountOf(c, backAid) })); }); else showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : MC.wrongOne({ how: back }) || 'The sign-in did not finish. Try again.'); }
       }

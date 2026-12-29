@@ -246,10 +246,11 @@
     async function answer(c, yes, byVoice) {
       const r = R; if (r.answering === c.id) return ''; r.answering = c.id;
       try {
-        const a = c.here ? await post(path('answer'), { pid: c.id, choice: yes ? 'yes' : 'no' }) : await post(path('approve'), { id: c.id, decision: yes ? 'once' : 'deny', ...(byVoice ? { by: 'voice' } : {}) });
+        const a = c.here ? await post(path('answer'), { pid: c.id, choice: yes ? 'yes' : 'no' }) : await post(path('approve'), { id: c.id, decision: yes ? 'once' : 'deny', ...(byVoice ? { by: 'voice' } : {}), go: X.pick() });
         if (a.status !== 200) { if (a.data && a.data.byHand) c.voice = false; return errOf(a, 'The answer could not be sent.'); }
         r.card = null; r.work = r.work || { at: Date.now(), text: '' }; r.running = true; r.next = 0;
-        if (!c.here) { const m = await post(path('message'), { mid: 'mv' + rid(''), text: (a.data && a.data.said) || 'Answered.', card: true, ...X.pick() }); if (m.status !== 200) return errOf(m, 'The answer was kept, but your Mate could not go on.'); r.work.text = (a.data && a.data.said) || 'Answered.'; }
+        // (The server goes on by itself: 2026-12-29.)
+        if (!c.here) { if (a.data && a.data.late) return a.data.late; if (!a.data || !a.data.went) { const m = await post(path('message'), { mid: 'mv' + rid(''), text: (a.data && a.data.said) || 'Answered.', card: true, ...X.pick() }); if (m.status !== 200) return errOf(m, 'The answer was kept, but your Mate could not go on.'); } r.work.text = (a.data && a.data.said) || 'Answered.'; }
         X.reload(r.id); paint(); return '';
       } finally { r.answering = ''; }
     }

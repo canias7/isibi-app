@@ -31,7 +31,7 @@ import { spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { connectInline, lostError, RESOURCES_LISTED, RESPONSE_MAX } from "./coder-agentmcp.mjs";
 import { negotiateOn, probeMsFor, taskEndLine } from "./coder-mcp-client.mjs";
-import { errText, secretsOf, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX } from "./coder-mcperr.mjs";
+import { errText, secretsOf, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, lostWords } from "./coder-mcperr.mjs";
 import { programToStart } from "./coder-winprog.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN } from "./local-mcp-manage.mjs";
 import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear, insufficientScopeOf } from "./local-mcp-oauth.mjs";
@@ -604,7 +604,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       if (stop) { if (stop.aborted) onStop(); else stop.addEventListener("abort", onStop, { once: true }); }
       let giveUp = null;
       const late = idle ? new Promise((ok) => { giveUp = ok; }) : null;
-      const arm = () => { if (!idle || asTask || answered) return; clearTimeout(timer); timer = setTimeout(() => { if (asTask) return; const why = "no answer for " + (idle < 1000 ? idle + " ms" : Math.round(idle / 1000) + " seconds"); giveUp({ text: "error: the MCP server " + r.row.name + " gave " + why, isError: true }); ctl.abort(why); }, idle); };
+      const arm = () => { if (!idle || asTask || answered) return; clearTimeout(timer); timer = setTimeout(() => { if (asTask) return; const why = "no answer for " + (idle < 1000 ? idle + " ms" : Math.round(idle / 1000) + " seconds"); giveUp({ text: "error: the MCP server " + r.row.name + " gave " + why + (t.readOnly ? "" : lostWords(r.row.name)), isError: true }); ctl.abort(why); }, idle); };
       const o = { ...(opts && typeof opts === "object" ? opts : {}), signal: ctl.signal, onProgress: (p) => { arm(); if (opts && typeof opts.onProgress === "function") { try { opts.onProgress(p); } catch { /* the chat's */ } } },
         ...(opts && typeof opts.onTask === "function" ? { onTask: (info) => { asTask = true; clearTimeout(timer); try { opts.onTask({ ...info, server: r.row.name, line: taskEndLine(info.taskId, r.row.name, t.tool) }); } catch { /* the chat's */ } } } : {}) };
       // (While the server's question waits on its card the server waits for the person, not the other way round: the idle limit starts

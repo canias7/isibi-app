@@ -18,7 +18,8 @@
 import { LEGACY_VERSION, LOCAL_CAPS, CLIENT_INFO, PROBE_MS_MAX, MODERN_VERSION, envelope, discoverVerdict, modernHeaders, modernRequest, makeTalk, taskable, followTask } from "./coder-mcp-client.mjs";
 // (WHEN IT FAILS, 2026-12-15, coder-mcperr.mjs: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a command connector's error output kept; a tool name over Grok's 64 characters left out, never cut.)
-import { errText, redact, secretsOf, bodyWords, httpError, stderrTail, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
+import { UNANSWERED } from "./coder-elicit.mjs";
+import { errText, redact, secretsOf, bodyWords, httpError, stderrTail, TOOL_NAME_MAX, longNameWhy, lostWords } from "./coder-mcperr.mjs";
 
 // (NO CAP ON A SERVER'S TOOLS, 2026-12-22, docs/tool-by-tool.md CN4; Claude Code: "doesn't impose a fixed per-server tool cap". Until
 // then only the first 100 were kept, and nothing said so. What is left is a guard against a list that never ends.)
@@ -518,8 +519,10 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
         return contentOf(r);
       } catch (e) {
         const said = String((e && e.message) || e), why = said === "tools/call got no answer" ? "MCP server \"" + name + "\" tool \"" + d.tool + "\" timed out after " + Math.round((callMs || 0) / 1000) + "s" : said;
+        // (The answer lost, not the call: said, so it is looked up before it is done again. 2026-12-29.)
+        const gone = !d.readOnly && !(e && e.unsent) && !why.includes(UNANSWERED) && !(ctx.signal && ctx.signal.aborted) && (why !== said || /got HTTP 5(?!03)\d\d/.test(said) || (lostError(e) && !/got HTTP|ECONNREFUSED/.test(said)));
         // (`unsent`: the call never reached the server, so sending it again cannot run it twice. 2026-12-09.)
-        return { text: "error: " + errText(why, secrets), isError: true, ...(lostError(e) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}), ...(e && e.status ? { httpStatus: e.status } : {}) };
+        return { text: "error: " + (gone ? errText(why, secrets).replace(/\.$/, "") + lostWords(name) : errText(why, secrets)), isError: true, ...(lostError(e) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}), ...(e && e.status ? { httpStatus: e.status } : {}) };
       } finally { talk.end(ctx); if (ctx.unkill) ctx.unkill(); if (token) progress.delete(token); }
     },
     prompt: async (pname, args) => promptText(await req("prompts/get", { name: pname, arguments: args || {} })),
