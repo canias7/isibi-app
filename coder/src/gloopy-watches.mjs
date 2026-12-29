@@ -18,7 +18,7 @@ import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
-import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, pageText, hasWords, lineWith, pageDiff, itemsOf, inAccounts, newItems, findTool, argsFor, jobOf, ALERTS_KEPT, READS_PER_DAY } from "../container/gloopy-watch.mjs";
+import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, pageText, hasWords, lineWith, pageDiff, itemsOf, newItems, findTool, argsFor, readList, listTools, jobOf, ALERTS_KEPT, READS_PER_DAY } from "../container/gloopy-watch.mjs";
 import { taskText, inTheirWords } from "../container/gloopy-schedule.mjs";
 import { readSchedules, changeSchedules, logRun, runsLeft, countRun, queueEvent, cardHolds, noteInChat, RUNS_PREFIX } from "./gloopy-schedules.mjs";
 import { callData, eventText, howOf } from "./gloopy-webhooks.mjs";
@@ -152,7 +152,7 @@ export async function callApp(env, uid, c, t, args, { fetchFn, now, side = "mate
     if (!r) return { trouble: name + " could not be reached." };
     if (r.isError && /^error: that account of the .* was disconnected/.test(r.text)) return { trouble: "The " + c.name + " account it looks at was disconnected. Name another one in it, or none to look in every ticked one." };
     if (r.isError && /^error: that account of the .* isn't ticked/.test(r.text)) return { trouble: name + " isn’t ticked in Plugins." };
-    return r.isError ? { trouble: /sign.?in|unauthori|expired|reconnect/i.test(r.text) ? "Connect " + name + " again in Plugins." : name + " didn't answer the way it should." } : { r, part: { id: a.id === c.id ? "" : a.id, name: a.name, text: r.text } };
+    return r.isError ? { trouble: r.signIn ? "Connect " + name + " again in Plugins." : r.more ? name + " needs more access for this. Press Reconnect on its page in Plugins." : name + " didn't answer the way it should." } : { r, part: { id: a.id === c.id ? "" : a.id, name: a.name, text: r.text } };
   }));
   const bad = got.find((x) => x.trouble); if (bad) return bad;
   // (Email: each account's text without the sign-in codes.)
@@ -182,9 +182,9 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = 
   }
   const f = appFor(w, await connectorsNow(bucket, uid, "mates")); if (f.error) return { trouble: f.error, asks: f.asks === true };
   const args = w.tool ? f.args : argsFor(w, f.c, f.t);
-  const r = await callApp(env, uid, f.c, f.t, args, { fetchFn, now, account: w.account }); if (r.trouble) return r;
-  const at = inAccounts({ ...w, seen: w.seen || {} }, r.parts, itemsOf), items = at.items, got = newItems(w, items, first ? null : at.seen);
-  return { set: { looked: at.looked, seen: got.seen, app: f.c.name, ...(w.connector || w.tool ? {} : { appId: f.c.id }) }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
+  const r = await readList({ ...w, seen: w.seen || {} }, f.t, args || {}, (a) => callApp(env, uid, f.c, f.t, a, { fetchFn, now, account: w.account }), itemsOf, first || !w.seen); if (r.trouble) return r;
+  const at = r.at, items = at.items, got = newItems(w, items, first ? null : at.seen);
+  return { set: { looked: at.looked, seen: got.seen, app: f.c.name, ...(w.connector || w.tool ? {} : { appId: f.c.id }) }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + (r.more ? "(" + got.news.length + " or more are new: the list goes on, and only these were read)\n\n" : "") + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
 }
 const near = (lines, text) => { const i = Math.max(0, lineWith(lines, text)); return "the page's words around it:\n" + lines.slice(Math.max(0, i - 6), i + 7).join("\n"); };
 
@@ -250,13 +250,17 @@ export async function after(env, { uid, email, coder, fetchFn }, ev, now = Date.
 /** One look's result, onto the alert as it is kept. → its news, or null. */
 function seen(x, r, now) {
   x.checked = now;
-  if (r.trouble) { x.trouble = r.trouble; x.fails = (Number(x.fails) || 0) + 1; return null; }
+  if (r.trouble) { x.fails = failsNow(x) + 1; x.trouble = r.trouble; return null; }
   delete x.trouble; delete x.fails; Object.assign(x, r.set || {});
   return r.news ? hit(x, r.news, now) : null;
 }
-/** One that can't be looked at any more until the person does something (a tool set to Ask, its app to connect or sign in to again): said once in its Mate's chat, not only on the Schedule page. */
+/** One that can't be looked at any more until the person does something (a tool set to Ask, its app to connect, turn on, tick or sign in to again), or
+ * whose app or page has failed FAILS_SAID looks in a row: said once in its Mate's chat, not only on the Schedule page. */
+const FAILS_SAID = 3, STOPPED = /^Connect |^No account of |is turned off|isn’t ticked|was disconnected|needs more access/, NOT_LET = /not set to Always allow|has no tool named|Only a tool that just reads/;
+/** Failed looks in a row, of the app's or page's own: one that waited for the person starts them anew. */
+const failsNow = (w) => (STOPPED.test(w.trouble || "") || NOT_LET.test(w.trouble || "") ? 0 : Number(w.fails) || 0);
 // (A sign-in that ended has a card of its own there instead, and one notification: signin-ended.mjs.)
-const sayAsks = async (env, uid, w, r, now, fetchFn) => { if (/^Connect .* again in Plugins/.test(r.trouble || "") && !isLocalChat(w.chat) && (await alertEnded(env, uid, "mates", w, { fetchFn, now, chat: chatOf(w) }))) return; if ((r.asks || /^Connect | is turned off in Plugins\.$/.test(r.trouble || "")) && w.trouble !== r.trouble && !isLocalChat(w.chat)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
+const sayAsks = async (env, uid, w, r, now, fetchFn) => { if (/^Connect .* again in Plugins/.test(r.trouble || "") && !isLocalChat(w.chat) && (await alertEnded(env, uid, "mates", w, { fetchFn, now, chat: chatOf(w) }))) return; if (r.trouble && !isLocalChat(w.chat) && (r.asks || STOPPED.test(r.trouble) ? w.trouble !== r.trouble : failsNow(w) + 1 === FAILS_SAID)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
 const pageIn = (w, r) => (!r.trouble && r.page && (r.news || w.when) ? r.page : null);
 
 // ── EVERY MINUTE ──
@@ -400,11 +404,25 @@ function githubSaid(n, p) {
 
 // ── SET, CHANGED, STOPPED ──
 /** A watch as the page and Mate are shown it. */
-export const shownWatch = (w) => ({ ...Object.fromEntries(["id", "name", "task", "kind", "url", "text", "from", "subject", "repo", "number", "by", "branch", "connector", "tool", "minutes", "on", "again", "until", "ended", "trouble", "when", "title", "app", "notify"].filter((k) => w[k] !== undefined).map((k) => [k, w[k]])), chat: chatOf(w), words: watchWords(w), every: everyWords(w.minutes), checked: Number(w.checked) || 0, found: Number(w.found) || 0, times: Number(w.times) || 0, ...(w.paused ? { paused: true } : {}), ...(w.rest ? { rest: w.rest } : {}), instructions: w.instructions || saidOf(w), notifyOn: w.notifyOn !== false, notify: w.notify || "" });
+/**
+ * WHY A CONNECTOR'S ONE CAN'T BE LOOKED AT NOW, as the connector is at this moment (`cs`), or "": a permission given or a sign-in made shows at
+ * once, as in Coder's alerts, not at the next look, which may be a day off. 2026-12-29. What only a look can tell (`trouble`) stays till then.
+ */
+function troubleNow(w, cs) {
+  if (!cs || ["page", "github"].includes(w.kind) || w.ended) return w.trouble || "";
+  const c = appNow(w, cs), state = STOPPED.test(w.trouble || "") || NOT_LET.test(w.trouble || "");
+  const why = !c ? (w.when || w.connector ? "Connect " + (w.app || w.connector) + " in Plugins first." : appFor(w, cs).error || "") : c.noneOn ? "No account of " + c.name + " is ticked in Plugins." : c.disabled ? c.name + " is turned off in Plugins." : c.status === "auth" ? "Connect " + c.name + " again in Plugins."
+    : w.when ? (listTools(w, c, mayLook).length ? "" : "Mate can’t look at " + c.name + " by itself. Its lists are not set to Always allow on the Permissions page.") : appFor(w, cs).error || "";
+  // (One of its accounts, or the wider permission a tool wants: as they are now too.)
+  const one = c && w.account ? (c.every || []).find((a) => a.id === w.account) : null, still = c && (c.needScope || (one ? one.status === "auth" || !one.on : (c.every || []).some((a) => a.on && a.status === "auth")) || (w.account && c.every && !one));
+  return why || (state && !still ? "" : w.trouble || "");
+}
+/** (`cs`: the Mates' connectors as they are now, where they are at hand.) */
+export const shownWatch = (w0, cs = null) => { const w = { ...w0, trouble: troubleNow(w0, cs) || undefined }; return ({ ...Object.fromEntries(["id", "name", "task", "kind", "url", "text", "from", "subject", "repo", "number", "by", "branch", "connector", "tool", "minutes", "on", "again", "until", "ended", "trouble", "when", "title", "app", "notify"].filter((k) => w[k] !== undefined).map((k) => [k, w[k]])), chat: chatOf(w), words: watchWords(w), every: everyWords(w.minutes), checked: Number(w.checked) || 0, found: Number(w.found) || 0, times: Number(w.times) || 0, ...(w.paused ? { paused: true } : {}), ...(w.rest ? { rest: w.rest } : {}), instructions: w.instructions || saidOf(w), notifyOn: w.notifyOn !== false, notify: w.notify || "" }); };
 /** One from before "What to do", as those words: when it starts, and what to do then. */
 const saidOf = (w) => [watchWords(w).replace(/[.\s]*$/, "."), w.task || ""].filter(Boolean).join(" ");
 /** And for the page: the times it alerted, newest last. */
-const onPage = (w) => ({ ...shownWatch(w), at: Number(w.at) || 0, alerts: (Array.isArray(w.alerts) ? w.alerts : []).map(({ at, what, told }) => ({ at, ...(what ? { what } : {}), ...(told ? { told: true } : {}) })) });
+const onPage = (w, cs) => ({ ...shownWatch(w, cs), at: Number(w.at) || 0, alerts: (Array.isArray(w.alerts) ? w.alerts : []).map(({ at, what, told }) => ({ at, ...(what ? { what } : {}), ...(told ? { told: true } : {}) })) });
 /** The Mates' connectors for the page's form. One that works but has no list on Allow is there too, with why it can't be picked (as Coder's alerts show theirs). */
 const listsOf = (cs, uid) => cs.filter((c) => !c.disabled && (c.status || "ok") === "ok").map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), ...(canWatch(c) ? {} : canWatch(c, (k, t) => !!t.readOnly && !asksAlways(k, t)) ? { why: "Set one of its reading tools to Always allow in Permissions first." } : { none: true }) })).filter((c) => !c.none);
 /** Which of the older kinds are ready to use, for the page's form: { mail: { ok, name } | { ok: false, why } … }. */
@@ -430,7 +448,7 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
   const b = body && typeof body === "object" ? { ...body } : {}, no = (error) => ({ ok: false, error });
   if (!page) for (const k of ["task", "when"]) if (typeof b[k] === "string") b[k] = inTheirWords(b[k]);
   const all = await readWatches(env, uid, now), about = (w) => page || chatOf(w) === chat;
-  if (!b.action || b.action === "list") { const cs = page ? await connectorsNow(bucket, uid, "mates").catch(() => []) : []; return { ok: true, watches: all.filter(about).map(page ? onPage : shownWatch), ...(page ? { apps: await appsReady(bucket, uid, cs), connectors: listsOf(cs, uid), devices: await devicesOf(env, uid) } : {}) }; }
+  if (!b.action || b.action === "list") { const cs = await connectorsNow(bucket, uid, "mates").catch(() => null); return { ok: true, watches: all.filter(about).map((w) => (page ? onPage : shownWatch)(w, cs)), ...(page ? { apps: await appsReady(bucket, uid, cs || []), connectors: listsOf(cs || [], uid), devices: await devicesOf(env, uid) } : {}) }; }
   const was = b.action === "add" ? null : all.find((w) => w.id === String(b.id || "") && about(w));
   if (b.action !== "add" && !was) return no("Nothing here has that id.");
   if (b.action === "remove") {

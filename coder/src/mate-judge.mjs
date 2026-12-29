@@ -9,7 +9,7 @@
 import { metered } from "./plan-meter.mjs";
 import { coderModel, CODER_ENDPOINT } from "../container/coder-model.mjs";
 import { mateMode } from "./coder-mcp.mjs";
-import { WHEN_MAX, pageDiff, calm, thingsOf, inAccounts, changedThings, listTools, argsFor } from "../container/gloopy-watch.mjs";
+import { WHEN_MAX, pageDiff, calm, thingsOf, changedThings, listTools, argsFor, readList } from "../container/gloopy-watch.mjs";
 
 const NAMES = { mates: "Mate", coder: "Coder" }, WHO = { mates: "mate", coder: "coder" };
 export const notRead = (side) => (NAMES[side] || "Mate") + " could not read it just now. It tries again at the next look.";
@@ -143,6 +143,8 @@ function shorter(lines, when) {
   return [...keep].sort((a, b) => a - b).map((i) => lines[i]).join("\n").slice(0, TEXT_MAX);
 }
 const cut = (l, n) => l.join("\n").slice(0, n);
+/** Said first when they are more than fit in `n` letters, or than the list brought: how many there are. */
+const howMany = (l, n, more) => (more || l.join("\n").length > n ? "(" + l.length + (more ? " or more" : "") + " in all; not every one is written out here)\n" : "");
 
 /** One of a connector's lists for the person's words, with what to ask it for: { tool, args } or { error }. One that fits by itself needs no reading. */
 async function pickList(env, uid, how, w, all) {
@@ -187,15 +189,15 @@ export async function lookOwn(env, uid, w, { side = "mates", email, fetchFn, ctx
       const got = await pickList(env, uid, how, w, all); if (got.free) await count.back(); if (got.error) return { trouble: got.error };
       ({ tool, args } = got); set.tool = tool; set.args = args;
     }
-    const t = all.find((x) => x.t.name === tool).t, r = await call(c, t, { ...(argsFor(w, c, t) || {}), ...(args || {}) }); if (r.trouble) return r;
-    const at = inAccounts(w, r.parts || [{ id: "", text: r.text }], thingsOf), now1 = at.items, was = first ? null : at.seen, ids = now1.map((x) => x.id).slice(0, 100);
+    const t = all.find((x) => x.t.name === tool).t, got = await readList(w, t, { ...(argsFor(w, c, t) || {}), ...(args || {}) }, (a) => call(c, t, a), thingsOf, first || !w.seen); if (got.trouble) return got;
+    const at = got.at, now1 = at.items, was = first ? null : at.seen, ids = now1.map((x) => x.id).slice(0, 100);
     const changed = was ? changedThings(now1, was) : now1, gone = was && now1.length < 10 ? at.ids.filter((id) => !ids.includes(id)) : [];
     if (w.app && w.connector !== c.id && w.connector !== c.name) { set.connector = c.id; if (Array.isArray(w.picks)) set.picks = [...new Set(w.picks.map((p) => (p === w.connector ? c.id : p)))]; }
     set.app = c.name; set.looked = at.looked; new1 = { list: t.name, ids: changed.map((x) => String(x.id)) };
     if (was && !changed.length && !gone.length) return { set: { ...set, rest: 0, ids }, news: null };
     first = !was; where = "the connected app " + c.name + ", its list " + t.name;
     set.ids = ids; set.seen = Object.fromEntries([...Object.entries(was || {}).filter(([id]) => !ids.includes(id)), ...now1.map((x) => [x.id, x.state])].slice(-500));
-    shown = [["new-or-changed", was ? cut(changed.map((x) => x.text), 14_000) : ""], ["no-longer-in-the-list", gone.join("\n").slice(0, 2000)], ["the-list-now", cut(now1.map((x) => x.text), was ? 9000 : TEXT_MAX)]];
+    shown = [["new-or-changed", was ? howMany(changed.map((x) => x.text), 5000, got.more) + cut(changed.map((x) => x.text), 14_000) : ""], ["no-longer-in-the-list", gone.join("\n").slice(0, 2000)], ["the-list-now", cut(now1.map((x) => x.text), was ? 9000 : TEXT_MAX)]];
   }
   if (!(await count.take())) { const f = full(); if (set.tool) Object.assign(f.set, { tool: set.tool, args: set.args, app: set.app }); return f; }
   const notify = w.notifyOn === false ? "" : w.notify || "", j = await judge(env, uid, how, { when: w.when, where, first, was: w.met === true, shown, notify, wasNotify: w.metNotify === true });

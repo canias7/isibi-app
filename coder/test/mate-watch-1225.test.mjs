@@ -139,6 +139,8 @@ it("MW5 new email: through the person's own connected app, once each, its words 
     const told = () => JSON.stringify([...r.bucket.m]).split("can’t be looked at now").length - 1; const said = told(); assert.ok(said > 0, "said in its Mate's chat"); await r.later(); assert.equal(told(), said, "once");
     await r.apps([]); await r.later(); assert.match(r.watches()[0].trouble, /^Connect Gmail/); assert.ok(told() > said, "its app disconnected or signed out: said too"); const n2 = told(); await r.later(); assert.equal(told(), n2, "once");
     await r.apps([MAIL]); r.lists[MAIL.url] = Object.assign(["x"], { bad: true }); await r.later(); assert.match(r.watches()[0].trouble, /didn't answer/);
+    // An app that keeps failing: said in the chat too, at its third look in a row and once (2026-12-29); one slip is not.
+    const n3 = told(); await r.later(); assert.equal(told(), n3, "twice: not yet"); await r.later(); assert.ok(told() > n3, "three in a row: said"); const n4 = told(); await r.later(); await r.later(); assert.equal(told(), n4, "once");
     await r.json("gloopy", { user: "u2" }); assert.deepEqual((await r.json("projects/" + G + "/watches", { user: "u2" })).watches, []);
     // Only a tool that reads, named by Mate for any other app.
     assert.match((await r.ask({ action: "add", kind: "app", task: "x", connector: "Gmail", tool: "send_email" })).error, /just reads/); r.lists[MAIL.url] = { threads: [] }; assert.ok((await r.ask({ action: "add", kind: "app", task: "x", connector: "Gmail", tool: "search_threads", args: { query: "x" } })).ok);

@@ -18,6 +18,7 @@
 import { LEGACY_VERSION, LOCAL_CAPS, CLIENT_INFO, PROBE_MS_MAX, MODERN_VERSION, envelope, discoverVerdict, modernHeaders, modernRequest, makeTalk, taskable, followTask } from "./coder-mcp-client.mjs";
 // (WHEN IT FAILS, 2026-12-15, coder-mcperr.mjs: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a command connector's error output kept; a tool name over Grok's 64 characters left out, never cut.)
+import { UNANSWERED } from "./coder-elicit.mjs";
 import { errText, redact, secretsOf, bodyWords, httpError, stderrTail, mayHaveRun, neverLeft, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
 
 // (NO CAP ON A SERVER'S TOOLS, 2026-12-22, docs/tool-by-tool.md CN4; Claude Code: "doesn't impose a fixed per-server tool cap". Until
@@ -518,8 +519,8 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
         return contentOf(r);
       } catch (e) {
         const said = String((e && e.message) || e), why = said === "tools/call got no answer" ? "MCP server \"" + name + "\" tool \"" + d.tool + "\" timed out after " + Math.round((callMs || 0) / 1000) + "s" : said;
-        // (LOST ON ITS WAY BACK, 2026-12-29: anything but a call that never left, the server's own answer, a refusal or a Stop: mayHaveRun.)
-        const status = Number(e && e.status) || 0, lostAnswer = !(e && (e.unsent || e.answered)) && !(opts && opts.signal && opts.signal.aborted) && !(status >= 400 && status < 500 && status !== 408);
+        // (LOST ON ITS WAY BACK, 2026-12-29: anything but a call that never left, the server's own answer, a refusal, a question nobody answered or a Stop: mayHaveRun. Nothing to look up after a tool that only reads.)
+        const status = Number(e && e.status) || 0, lostAnswer = !d.readOnly && !why.includes(UNANSWERED) && !(e && (e.unsent || e.answered)) && !(opts && opts.signal && opts.signal.aborted) && !(status >= 400 && status < 500 && status !== 408);
         const text = "error: " + errText(why, secrets);
         // (`unsent`: the call never reached the server, so sending it again cannot run it twice. 2026-12-09.)
         return { text: lostAnswer ? mayHaveRun(text) : text, isError: true, ...(lostError(e) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}), ...(e && e.status ? { httpStatus: e.status } : {}) };

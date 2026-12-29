@@ -280,13 +280,39 @@ export function findTool(w, connectors) {
     for (const t of c.tools.filter((x) => x.readOnly && f.tool.test(x.name) && !(f.not && f.not.test(x.name)) && (!/zapier/i.test(c.name + c.url) || (w.kind === "mail" ? /mail/i : /calendar/i).test(x.name)))) { const args = argsFor(w, c, t); if (args) return { c, t, args }; }
   return null;
 }
+/**
+ * MORE NEW THINGS THAN ONE READING BRINGS (2026-12-29): a list as long as was asked for (LOOK_MAX), in which nothing was there at the last look,
+ * may go on below. It is read once more, longer, where the tool can (`wider`: its input for that, or null), and what may still be left is said.
+ */
+export const LOOK_MAX = 25, LOOK_WIDE = 100;
+const MANY = ["maxResults", "max_results", "limit", "pageSize", "page_size", "per_page", "perPage", "first", "count"];
+const manyOf = (t) => { const p = (t.inputSchema && t.inputSchema.properties) || {}; return MANY.find((k) => p[k]) || ""; };
+export function wider(t, args) {
+  const n = manyOf(t), p = n && t.inputSchema.properties[n], most = n ? Math.min(LOOK_WIDE, Number(p.maximum) || LOOK_WIDE) : 0;
+  return n && most > (Number(args[n]) || 0) ? { ...args, [n]: typeof args[n] === "string" ? String(most) : most } : null;
+}
+/** Whether an answer (its `parts`, by account) is as long as asked and all new; `seen`: what was there before (inAccounts). */
+export function allNew(t, args, parts, seen, read) {
+  const n = Number(args[manyOf(t)]) || 0;
+  return n > 0 && parts.some((p) => { const l = read(p.text); return l.length >= n && !l.some((x) => Object.hasOwn(seen, (p.id ? p.id + "@@" : "") + x.id)); });
+}
+/** A list read, and read again longer when it is all new: { r, at, more } (`at`: inAccounts; `more`: there may be others still) or { trouble }. */
+export async function readList(w, t, args, call, read, first) {
+  let r = await call(args); if (r.trouble) return r;
+  const seenIn = (x) => inAccounts(w, x.parts || [{ id: "", text: x.text }], read); let at = seenIn(r), more = false;
+  if (!first && at.seen && allNew(t, args, r.parts || [{ id: "", text: r.text }], at.seen, read)) {
+    const b = wider(t, args), r2 = b ? await call(b) : null; more = true;
+    if (r2 && !r2.trouble) { r = r2; at = seenIn(r); more = allNew(t, b, r.parts || [{ id: "", text: r.text }], at.seen, read); }
+  }
+  return { r, at, more };
+}
 /** A list tool's input, filled from its own definition; null when it needs something nobody here can know. */
 export function argsFor(w, c, t) {
   const s = t.inputSchema && typeof t.inputSchema === "object" ? t.inputSchema : {}, props = s.properties && typeof s.properties === "object" ? s.properties : {}, a = {}, key = (...l) => l.find((k) => props[k]);
   const gmail = /gmail|google/i.test(t.name + " " + c.name + " " + c.url), q = key("query", "q", "search_query", "searchQuery", "search", "searchString", "search_string", "term");
   const words = w.when ? (q && gmail && /mail|message|thread|inbox/i.test(t.name) ? "newer_than:7d in:inbox" : "") : w.kind === "mail" && gmail ? [w.from ? "from:(" + w.from.replace(/[()]/g, "") + ")" : "", w.subject ? "subject:(" + w.subject.replace(/[()]/g, "") + ")" : "", w.text ? '"' + w.text.replace(/"/g, "") + '"' : "", "newer_than:7d", "in:inbox"].filter(Boolean).join(" ") : w.kind === "mail" ? [w.from, w.subject, w.text].filter(Boolean).join(" ") : "";
   if (q && words) a[q] = words;
-  const n = key("maxResults", "max_results", "limit", "pageSize", "page_size", "per_page", "perPage", "first", "count"); if (n) a[n] = /string/.test(String(props[n].type)) ? "25" : Math.min(25, Number(props[n].maximum) || 25);
+  const n = key(...MANY); if (n) a[n] = /string/.test(String(props[n].type)) ? String(LOOK_MAX) : Math.min(LOOK_MAX, Number(props[n].maximum) || LOOK_MAX);
   const order = key("orderBy", "order_by", "sort", "sortBy", "sort_by"), en = order && (props[order].enum || []); if (order && Array.isArray(en)) { const v = en.find((x) => /updated/i.test(x) && w.on.includes("changed")) || en.find((x) => /created|new|date|first/i.test(x)); if (v) a[order] = v; }
   if (props.instructions) a.instructions = w.when ? "List the newest ones, to see whether: " + w.when : w.kind === "mail" ? "Find the newest emails" + (w.from ? " from " + w.from : "") + (w.subject ? " about " + w.subject : "") : "List the coming events";
   return (Array.isArray(s.required) ? s.required : []).every((k) => a[k] !== undefined || (props[k] && props[k].default !== undefined && ((a[k] = props[k].default), true))) ? a : null;

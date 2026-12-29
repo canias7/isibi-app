@@ -84,9 +84,9 @@ export function wordsOf(raw) {
 /**
  * A CALL WHOSE ANSWER WAS LOST (2026-12-29): the line dropped, it took too long, or something in between answered with an error of its own.
  * The tool may have done its work all the same, and Coder read only "terminated" and could send an email twice. One sentence for every
- * such loss, said once; not for a call that never left (neverLeft), a refusal, or the tool's own error.
+ * such loss, said once; not for a tool that only reads where that is known, a call that never left (neverLeft), a refusal, or the tool's own error.
  */
-export const MAY_HAVE_RUN = "The tool may have run: check whether it did before running it again.";
+export const MAY_HAVE_RUN = "The tool may have run: check whether it did before running it again. If you can't check, say so and ask first.";
 export const mayHaveRun = (text) => { const t = String(text || "").trim(); return t.includes(MAY_HAVE_RUN) ? t : t.replace(/\.$/, "") + ". " + MAY_HAVE_RUN; };
 /** Whether a request surely never reached the other side: refused, no such address, no way there, or no safe line made. */
 export const neverLeft = (e) => {

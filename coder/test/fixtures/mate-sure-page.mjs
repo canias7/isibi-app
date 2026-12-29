@@ -20,7 +20,7 @@ export async function sureOnPage({ name, said, card, press, dark = false }) {
       await p.waitForSelector("#gfGloopyApp.gls #cdForm", { state: "attached" }); await p.evaluate((id) => window.GloopyView.show(id), TR); await p.waitForSelector(".gls-ok .cd-secret-btns"); await p.waitForTimeout(500);
       const got = { text: await p.innerText(".gls-ok"), buttons: await p.$$eval(".gls-ok .cd-secret-btns button", (l) => l.map((b) => b.textContent)), fits: await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".gls-ok button")].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })) };
       if (shots) await p.screenshot({ path: join(shots, name + (phone ? "-phone" : "-1280") + ".png") });
-      if (!phone && press) { await p.click('.gls-ok .cd-secret-btns button:text-is("' + press + '")'); await p.waitForTimeout(400); got.posts = g.posts.filter((q) => /\/approve$/.test(q[1])).map((q) => q[2]); }
+      if (!phone && press) { await p.click('.gls-ok .cd-secret-btns button:text-is("' + press + '")'); await p.waitForTimeout(400); got.posts = g.posts.filter((q) => /\/approve$/.test(q[1])).map((q) => { const { go, ...said } = q[2]; return said; }); /* (`go`: what the server goes on with, 2026-12-29: mate-card-page-1229.) */ }
       got.errors = x.errors.slice(); out[phone ? "phone" : "wide"] = got; await x.ctx.close();
     }
   } finally { await browser.close(); }

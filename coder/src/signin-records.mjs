@@ -1,5 +1,5 @@
 // A SIGN-IN'S TWO SHORT RECORDS (Apple, Google, GitHub: coder-oauth.mjs; through a company: team-sso.mjs), each with its end (`x`), looked at when it is read:
-//   coder/oauth/flow/<state>.json   one that was begun: 10 minutes, used once
+//   coder/oauth/flow/<state>.json   one that was begun: 10 minutes, used once. Sealed as the next (2026-12-29)
 //   coder/oauth/done/<id>.json      one that is finished, until its page takes it: 3 minutes, once. Sealed since 2026-12-29 ({ x, box }) with a
 //                                   key made from the one the connectors' sign-ins use; one kept by the version before is read as it is, until its end.
 // What nobody came back for is taken away by the Worker's timer (worker.js `scheduled`), some at a time.
@@ -16,14 +16,25 @@ async function keyed(env) {
   const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return { CODER_TOKEN_KEY: btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode("coder-signin-done-v1"))))) };
 }
+/** One that was begun, kept for its way back. False when it can't be sealed: then nothing is kept, and the sign-in does not start. */
+export const keepFlow = (env, state, rec, now = Date.now()) => keep(env, flowKey(state), rec, now + FLOW_MS);
+/** The one begun with this state, taken away as it is read (used once), or null. */
+export async function takeFlow(env, state) {
+  const key = flowKey(state), o = await env.CODER_BUCKET.get(key);
+  if (!o) return null;
+  const raw = await o.text().then(JSON.parse).catch(() => null);
+  await env.CODER_BUCKET.delete(key);
+  return openDone(env, raw);
+}
 /** A finished sign-in kept for its page. False when it can't be sealed: then nothing is kept. */
-export async function keepDone(env, id, rec, now = Date.now()) {
-  const x = now + DONE_MS, box = await keyed(env).then((k) => seal(k, { ...rec, x })).catch(() => null);
+export const keepDone = (env, id, rec, now = Date.now()) => keep(env, doneKey(id), rec, now + DONE_MS);
+async function keep(env, key, rec, x) {
+  const box = await keyed(env).then((k) => seal(k, { ...rec, x })).catch(() => null);
   if (!box) return false;
-  await env.CODER_BUCKET.put(doneKey(id), JSON.stringify({ x, box }), TYPE);
+  await env.CODER_BUCKET.put(key, JSON.stringify({ x, box }), TYPE);
   return true;
 }
-/** What such a record holds, or null when it can't be opened. */
+/** What either record holds, or null when it can't be opened. */
 export async function openDone(env, raw) { return raw && raw.box ? keyed(env).then((k) => unseal(k, raw.box)).catch(() => null) : raw || null; }
 
 /** Every how many minutes the timer looks, how many go at once from each folder, and how many pages of names it reads for them. */

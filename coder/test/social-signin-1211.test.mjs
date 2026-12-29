@@ -54,12 +54,14 @@ test("SO3: the full web round trip: PKCE start, one-time state, code exchange, c
   const back = new URL(to.searchParams.get("redirect_to"));
   assert.equal(back.origin + back.pathname, "https://gofarther.dev/api/auth/oauth/callback");
   const state = back.searchParams.get("s");
-  const flow = JSON.parse(s.env.CODER_BUCKET.m.get("coder/oauth/flow/" + state + ".json"));
-  assert.equal(await sha256(flow.verifier), to.searchParams.get("code_challenge"), "S256 of the verifier kept here");
-  assert.ok(!to.toString().includes(flow.verifier), "the verifier never leaves the Worker");
+  const kept = s.env.CODER_BUCKET.m.get("coder/oauth/flow/" + state + ".json"); // (Sealed, 2026-12-29: the verifier is seen at the exchange.)
   const cb = await s.call("/api/auth/oauth/callback?s=" + state + "&code=C1");
   const ex = s.calls.find((c) => c[0].includes("grant_type=pkce"));
-  assert.deepEqual(JSON.parse(ex[1].body), { auth_code: "C1", code_verifier: flow.verifier });
+  const { auth_code, code_verifier: verifier, ...rest } = JSON.parse(ex[1].body);
+  assert.deepEqual([auth_code, rest], ["C1", {}]);
+  assert.equal(await sha256(verifier), to.searchParams.get("code_challenge"), "S256 of the verifier kept here");
+  assert.ok(!to.toString().includes(verifier), "the verifier never leaves the Worker");
+  assert.ok(kept && !kept.includes(verifier), "nor is it kept in plain words");
   const id = /^\/#gf_oauth=([A-Za-z0-9_-]{43})$/.exec(cb.headers.get("location"))[1];
   // The state is used once.
   assert.equal((await s.call("/api/auth/oauth/callback?s=" + state + "&code=C1")).headers.get("location"), "/#gf_oauth_error=1");

@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: connectors, last round of fixes
+
+- When you press Allow, the step is done once, even if you press again or the line drops. Your Mate goes on by itself, also with the page closed.
+- Pictures, files and long answers now arrive after Allow.
+- If an app's answer gets lost, your Mate says it may have gone through, and looks before trying again.
+- An app saying no to one thing no longer switches the whole app off.
+- A connector's tool is set to Always allow on its settings page, never from a card.
+- Disconnect also ends the sign-in at the app when it can be told apart from others. When it can't, the page says so and what to do.
+- Who leaves a team takes their own connector sign-ins with them.
+- Alerts show at once when a problem is fixed, and live pages find their app again after the same account is connected again.
+- Tested with pretend apps only. Not live yet.
+
 ## 2026-12-29: Coder's connectors, 19 fixes
 
 - Two accounts of one app on your computer now each keep their own sign-in. You may be asked to sign in once more if two of your connectors share an address.

@@ -67,6 +67,8 @@ const base64Utf8 = (s) => { let r = ""; for (const b of new TextEncoder().encode
 /** A header value as the newer revision sends one (its Ma): as it is, or "=?base64?<its UTF-8 in Base64>?=". */
 export const headerValue = (s) => (needsBase64(String(s)) ? SENTINEL_START + base64Utf8(String(s)) + SENTINEL_END : String(s));
 
+/** `extra` beside a request's own headers, which win whatever their case: a chat's own (its headersHelper) never take the sign-in's place. 2026-12-29. */
+export const withExtra = (h, extra) => { const has = new Set(Object.keys(h).map((k) => k.toLowerCase())), more = extra && typeof extra === "object" ? Object.entries(extra).filter(([k]) => !has.has(k.toLowerCase())) : []; return { ...h, ...Object.fromEntries(more) }; };
 /**
  * A REQUEST'S HEADERS ON A 2026-07-28 CONNECTION (its transport's _commonHeaders and _applyBodyDerivedHeaders): the
  * version, Mcp-Method, Mcp-Name (a resource's uri for resources/read, a task's id for tasks/*, else the request's name), the
@@ -79,7 +81,7 @@ export function modernHeaders(msg, version, token = "", extra = null) {
   if (name !== undefined) h["mcp-name"] = headerValue(name);
   if (String(msg.method).startsWith("tasks/") && typeof p.taskId === "string") h["mcp-name"] = headerValue(p.taskId);
   if (token) h.authorization = "Bearer " + token;
-  return { ...h, ...(extra || {}) };
+  return withExtra(h, extra);
 }
 
 const TOKEN_CHARS = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;

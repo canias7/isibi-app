@@ -322,7 +322,8 @@ test("CC21 odd tools: names twice, in other letters, with spaces, over 100 chara
   const w = web({ tools: [TOOL("a"), TOOL("a"), TOOL("A"), TOOL("do it now"), TOOL("🎉"), TOOL("日本"), TOOL(long), TOOL(long + "2"), { name: "" }, { name: 5 }, null, "x", TOOL("no_schema", { inputSchema: undefined }), TOOL("schema_text", { inputSchema: "text" }), TOOL("schema_list", { inputSchema: [] }), TOOL("bad_prop", { inputSchema: { type: "object", properties: { "a b": {} } } }), TOOL("union", { inputSchema: { anyOf: [{ properties: { x: { type: "string" } }, required: ["x"] }, { properties: "abc" }, null, 3] } }), TOOL("words", { description: "d".repeat(M.DESCRIPTION_MAX + 5) }), TOOL("num_desc", { description: 7, title: { a: 1 } })] });
   const b = store(), { connector: c } = await M.addConnector(envOf(b), b, UID, { name: "Odd", url: U, fetchFn: w.fetchFn });
   const names = c.tools.map((t) => t.name);
-  assert.ok(!names.includes("") && !names.includes("bad_prop"));
+  // (An input's name the AI can't be given goes by another one: the tool is there. 2026-12-29.)
+  assert.ok(!names.includes("")); assert.deepEqual(Object.keys(c.tools.find((t) => t.name === "bad_prop").inputSchema.properties), ["a_b"]);
   assert.equal(names.filter((n) => n === "a").length, 1);
   assert.deepEqual(Object.keys(c.tools.find((t) => t.name === "union").inputSchema.properties), ["x"]);
   assert.equal(c.tools.find((t) => t.name === "words").description.length, M.DESCRIPTION_MAX);
