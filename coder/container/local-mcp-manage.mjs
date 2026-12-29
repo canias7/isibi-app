@@ -6,8 +6,8 @@
 //   - user    (all my projects): ~/.coder.json's own "mcpServers"
 // Every other key in those files is kept as it was. A server's "keys" are its env (a command on this computer) or its headers
 // (a web server); they are written into the file as typed, as `claude mcp add -e` and `--header` do.
-import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync, statSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join } from "node:path";
+import { readObj, writeWhole, inTurn } from "./keep-json.mjs";
 import { RESERVED_NAMES } from "./local-mcp.mjs";
 
 export const SCOPES = Object.freeze(["local", "project", "user"]);
@@ -18,15 +18,10 @@ const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,60}$/;
 const HEADER_RE = /^[A-Za-z0-9-]{1,60}$/;
 
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
-function readObj(f) {
-  try { if (!existsSync(f) || !statSync(f).isFile()) return {}; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; }
-}
-function writeObj(f, j, mode = 0o600) {
-  mkdirSync(dirname(f), { recursive: true });
-  const tmp = f + ".coder-tmp-" + process.pid;
-  writeFileSync(tmp, JSON.stringify(j, null, 2) + "\n", { mode });
-  renameSync(tmp, f);
-}
+// (~/.coder.json can hold keys, so only the person reads it; the folder's shared file keeps the rights it has. 2026-12-29.)
+const save = (f, j, scope) => writeWhole(f, JSON.stringify(j, null, 2) + "\n", scope === "project" ? { mode: 0o644, keepMode: true } : {});
+// (Two chats adding at once take turns on ~/.coder.json; the folder's own file has no second file put beside it for that.)
+const turn = (scope, file, fn) => (scope === "project" ? fn() : inTurn(file, fn));
 
 /** The file a scope is saved in. */
 export function fileFor(scope, { home = "", folder = "" } = {}) {
@@ -94,13 +89,16 @@ export function addServer({ home = "", folder = "", scope = "local", name, confi
   if (!SCOPES.includes(scope)) return { ok: false, why: "Save it for this project (just you), this project (shared) or all your projects." };
   const file = fileFor(scope, { home, folder });
   if (!file) return { ok: false, why: "There is no folder to save it in." };
+  return turn(scope, file, () => putServer({ file, folder, scope, name, config, replace }));
+}
+function putServer({ file, folder, scope, name, config, replace }) {
   const j = readObj(file);
   if (!j) return { ok: false, why: file + " could not be read as JSON: fix it first." };
   const holder = scope === "local" ? (j.projects = obj(j.projects), j.projects[folder] = obj(j.projects[folder])) : j;
   holder.mcpServers = obj(holder.mcpServers);
   if (Object.hasOwn(holder.mcpServers, name) && !replace) return { ok: false, why: "A connector named " + name + " is already saved there. Remove it first, or pick another name." };
   holder.mcpServers[name] = config;
-  try { writeObj(file, j, scope === "project" ? 0o644 : 0o600); } catch (e) { return { ok: false, why: "It could not be saved: " + String((e && e.message) || e) }; }
+  try { save(file, j, scope); } catch (e) { return { ok: false, why: "It could not be saved: " + String((e && e.message) || e) }; }
   return { ok: true, file };
 }
 
@@ -108,12 +106,15 @@ export function addServer({ home = "", folder = "", scope = "local", name, confi
 export function removeServer({ home = "", folder = "", scope, name } = {}) {
   if (!SCOPES.includes(scope)) return { ok: false, why: "Only connectors saved in your MCP settings or the folder's .mcp.json can be removed here." };
   const file = fileFor(scope, { home, folder });
-  const j = file ? readObj(file) : null;
+  return file ? turn(scope, file, () => dropServer({ file, folder, scope, name })) : { ok: false, why: "Its file could not be read." };
+}
+function dropServer({ file, folder, scope, name }) {
+  const j = readObj(file);
   if (!j) return { ok: false, why: "Its file could not be read." };
   const holder = scope === "local" ? obj(obj(j.projects)[folder]) : j;
   if (!holder.mcpServers || !Object.prototype.hasOwnProperty.call(holder.mcpServers, name)) return { ok: false, why: "No connector named " + name + " is saved there." };
   delete holder.mcpServers[name];
-  try { writeObj(file, j, scope === "project" ? 0o644 : 0o600); } catch (e) { return { ok: false, why: "It could not be saved: " + String((e && e.message) || e) }; }
+  try { save(file, j, scope); } catch (e) { return { ok: false, why: "It could not be saved: " + String((e && e.message) || e) }; }
   return { ok: true, file };
 }
 
