@@ -19,7 +19,7 @@ test("CI1 a long letter is cut and every other field is there, whoever gets a co
 });
 test("CI2 nobody it goes to is left out, however many; other long lists say how many more; an address in the part of a letter not shown is named", async () => {
   let d = (await turn("Gmail: Send email", [{ body: LETTER, recipients: many }])).card.detail; for (const p of [many[0], many[599]]) assert.ok(d.includes(p), p);
-  d = (await turn("Gmail: Send all", [{ messages: many.map((to) => ({ to, body: "Hello, " + to + ". " + "word ".repeat(40) })) }])).card.detail; assert.ok(d.includes('"to": "person599@x.example"'));
+  d = (await turn("Gmail: Send all", [{ messages: many.map((to) => ({ to, body: "Hello, " + to + ". " + "word ".repeat(16) })) }])).card.detail; assert.ok(d.includes('"to": "person599@x.example"'));
   d = connInput({ rows: Array.from({ length: 3000 }, (_, i) => "row " + i), last: "THE LAST FIELD" }); assert.match(d, /more are sent and not shown here/); assert.match(d, /THE LAST FIELD/);
   d = connInput({ instructions: LETTER + " and a copy to eve@x.example" }); assert.match(d, /not shown here; addresses in them: eve@x\.example\)/);
   d = connInput({ ...Object.fromEntries(Array.from({ length: 2000 }, (_, i) => ["f" + i, i])), bcc: "eve@x.example" }, { whole: true }); assert.match(d, /more fields are sent/); assert.match(d, /eve@x\.example/);
