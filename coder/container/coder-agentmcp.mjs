@@ -597,7 +597,7 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
   const secrets = secretsOf(config);
   const waiting = new Map();
   const hub = { fn: null, req: null };
-  let n = 0, ended = false;
+  let n = 0, ended = false, swept = false;
   const fail = (why) => { const first = !ended; ended = true; for (const w of [...waiting.values()]) w.reject(new Error(why)); waiting.clear(); if (first && hub.end) hub.end(why); };
   const send = (m) => { if (ended) { const x = new Error("the server has ended"); x.unsent = true; throw x; } p.stdin.write(JSON.stringify(m) + "\n"); };
   p.stdout.setEncoding && p.stdout.setEncoding("utf8");
@@ -637,7 +637,8 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
     return m.result;
   };
   const close = async () => {
-    if (ended && p.exitCode !== null) return;
+    // (It ended by itself: what it had started is ended too. 2026-12-29.)
+    if (ended && p.exitCode !== null) { if (typeof stop === "function" && !swept) { swept = true; try { await stop(p); } catch { /* gone */ } } return; }
     if (typeof stop === "function") { try { await stop(p); } catch { /* gone */ } fail("closed"); return; }
     try { p.stdin.end(); } catch { /* closed */ }
     const kill = (sig) => { try { if (p.pid) process.kill(-p.pid, sig); } catch { try { p.kill(sig); } catch { /* gone */ } } };

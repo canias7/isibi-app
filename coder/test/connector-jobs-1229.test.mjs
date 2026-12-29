@@ -135,3 +135,95 @@ test("CJ6 a helper's own server uses the sign-in of the connector it names, and 
   assert.match(await said("other"), /401.*sign in to .*more than one/is);
   await m.close();
 });
+
+// (A small command server: tools look and send; "crash" ends it; it starts a program of its own that goes on.)
+const SERVER = `const fs=require("fs"),path=require("path"),note=(f,t)=>fs.appendFileSync(path.join(__dirname,f),t+"\\n");note("starts.txt",process.pid);
+if(process.argv[2]==="kid"){const k=require("child_process").spawn(process.execPath,["-e","setInterval(()=>{},1000)"],{stdio:"ignore",detached:process.argv[3]==="apart"});note("kids.txt",k.pid);}
+require("readline").createInterface({input:process.stdin}).on("line",(l)=>{const m=JSON.parse(l);if(m.id===undefined)return;if(m.method==="tools/call"&&m.params.name==="crash")process.exit(3);
+const r=m.method==="initialize"?{protocolVersion:"2025-06-18",capabilities:{tools:{},prompts:{}},serverInfo:{name:"s",version:"1"}}:m.method==="tools/list"?{tools:["look","send","crash"].map((name)=>({name,inputSchema:{type:"object"}}))}:m.method==="prompts/list"?{prompts:[{name:"standup"}]}:m.method==="prompts/get"?{messages:[{role:"user",content:{type:"text",text:"Do the standup."}}]}:m.method==="tools/call"?{content:[{type:"text",text:"ran "+m.params.name}]}:null;
+const say=()=>console.log(JSON.stringify(r?{jsonrpc:"2.0",id:m.id,result:r}:{jsonrpc:"2.0",id:m.id,error:{code:-32601,message:"no"}}));if(m.method==="initialize"&&process.argv[2]==="slow")setTimeout(say,Number(process.argv[3]));else say();});`;
+const cmd = (c, ...args) => { const f = join(c.home, "server.cjs"); writeFileSync(f, SERVER); return { command: process.execPath, args: [f, ...args] }; };
+const lines = (c, f) => { try { return readFileSync(join(c.home, f), "utf8").trim().split("\n"); } catch { return []; } };
+const runs = (pid) => { try { process.kill(Number(pid), 0); } catch { return false; } try { return !/^\S+ \(.*\) [ZX]/.test(readFileSync("/proc/" + pid + "/stat", "utf8")); } catch { return process.platform !== "linux"; } };
+const until = async (f, ms = 5000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await f()) return true; await new Promise((r) => setTimeout(r, 20)); } return false; };
+const perm = (m, tool, name = "s") => row(m, name).toolList.find((x) => x.tool === tool)?.perm;
+
+test("CJ7 a tool's choice on a connector saved for all projects counts in every project; one saved here only here; an older stricter one stays where it was made", async () => {
+  const a = box("a"), b = box("b", a.home), s = cmd(a), set = (m, tool, p, server = "s") => m.act({ action: "tool", server, tool, perm: p });
+  mine(a, { s }, { projects: { [a.folder]: { mcpServers: { own: s } }, [b.folder]: { mcpServers: { own: s } } } });
+  const A = make(a), B = make(b); await A.sync(); await B.sync();
+  assert.equal((await set(A, "send", "block")).ok, true);
+  assert.match((await B.call("mcp__s__send", {})).text, /set to Never/, "in a chat already open in the other project"); await B.sync(); assert.equal(B.has("mcp__s__send"), false);
+  assert.equal((await set(B, "send", "allow")).ok, true); assert.equal(await say(A, "mcp__s__send"), "ran send"); assert.equal(perm(A, "send"), "allow"); assert.equal((await set(A, "look", "block", "own")).ok, true); await B.sync(); assert.equal(await say(B, "mcp__own__look"), "ran look");
+  // Kept by an earlier version, in one folder: the stricter counts there, until it is chosen anew there.
+  mkdirSync(join(b.choicesFile, ".."), { recursive: true }); writeFileSync(b.choicesFile, JSON.stringify({ tools: { s: { send: "block", look: "allow" } } }));
+  await set(A, "look", "ask"); await B.sync(); assert.equal(B.has("mcp__s__send"), false); assert.equal(perm(B, "look"), "ask"); await A.sync(); assert.equal(perm(A, "send"), "allow");
+  await set(B, "send", "ask"); assert.equal(perm(B, "send"), "ask"); assert.equal(readChoices(b.choicesFile).tools.s.send, undefined);
+  await A.act({ action: "remove", server: "s" }); assert.deepEqual(readChoices(join(a.home, ".coder", "mcp-choices.json")).tools, {});
+});
+
+test("CJ8 a folder's connector with the name of one of yours: yours goes on until you say yes to the folder's, and again when that changed", async () => {
+  const c = box(), s = cmd(c), theirs = { ...s, env: { WHO: "folder" } };
+  mine(c, { s }); shared(c, { s: theirs });
+  const m = make(c); await m.sync(); const other = "s (in this folder)";
+  assert.deepEqual([row(m, "s").scope, row(m, "s").status, row(m, other).status], ["user", "connected", "pending"]); assert.deepEqual(m.pending().map((x) => x.name), [other]);
+  assert.equal(await say(m, "mcp__s__look"), "ran look"); assert.equal(lines(c, "starts.txt").length, 1, "the folder's was not started");
+  await m.act({ action: "tool", server: "s", tool: "send", perm: "block" }); assert.equal(m.has("mcp__s__send"), false);
+  await m.act({ action: "reject", server: other }); assert.deepEqual([row(m, "s").scope, row(m, other).status], ["user", "rejected"]);
+  await m.act({ action: "approve", server: other }); assert.deepEqual([row(m, "s").scope, row(m, "s").status, row(m, other)], ["project", "connected", undefined]);
+  shared(c, { s: { ...theirs, env: { WHO: "someone else" } } }); await m.sync(); assert.deepEqual([row(m, "s").scope, row(m, other).status], ["user", "pending"]); assert.match(row(m, other).why, /changed since you said yes/);
+  await m.act({ action: "remove", server: "s" }); assert.deepEqual([row(m, "s").scope, row(m, "s").status], ["project", "pending"], "with yours gone, the folder's has its name, and still waits");
+});
+
+test("CJ9 the account's connector at the same address is left out only while the one on this computer works", async (t) => {
+  const c = box(), w = await web(t), asked = []; mine(c, { here: web1(w) });
+  const m = make(c, { account: { list: async (o) => { asked.push((o.hideUrls || []).length); return { connectors: [] }; }, call: async () => ({ text: "x" }) } });
+  await m.sync({ account: false }); assert.deepEqual(asked, [1]); await m.sync({ account: false }); assert.deepEqual(asked, [1], "not asked again for nothing");
+  await w.close(); await m.call("mcp__here__look", {}); assert.ok(await until(() => row(m, "here").status === "failed")); await m.sync({ account: false }); assert.deepEqual(asked, [1, 0]);
+  const again = await web(t, { port: w.port }); await m.sync({ account: false }); assert.equal(row(m, "here").status, "connected"); assert.deepEqual(asked, [1, 0, 1]); assert.ok(again.reqs.length);
+});
+
+test("CJ10 a web connector whose server was away works again with the next message, without Reconnect; one that refuses is not asked again", async (t) => {
+  const c = box(), w = await web(t), no = await web(t, { who: () => null }), dead = await web(t), port = dead.port; await dead.close();
+  mine(c, { here: web1(w), no: web1(no), late: { type: "http", url: "http://127.0.0.1:" + port + "/mcp" } });
+  const m = make(c); await m.sync(); assert.deepEqual(["here", "no", "late"].map((n) => row(m, n).status), ["connected", "needs authentication", "failed"]);
+  await w.close(); await m.call("mcp__here__look", {}); assert.ok(await until(() => row(m, "here").status === "failed"));
+  const n = no.reqs.length; await m.sync(); assert.equal(row(m, "here").status, "failed"); assert.ok(row(m, "here").why); assert.equal(no.reqs.length, n);
+  await web(t, { port: w.port }); await web(t, { port }); await m.sync({ account: false });
+  assert.deepEqual(["here", "late"].map((x) => row(m, x).status), ["connected", "connected"]); assert.equal(await say(m, "mcp__here__look"), "ran look as nobody"); assert.equal(await say(m, "mcp__late__look"), "ran look as nobody");
+});
+test("CJ11 a server that takes the call and never answers holds a message two seconds at most, once", async (t) => {
+  const c = box(), w = await web(t); mine(c, { here: web1(w) }); const m = make(c); await m.sync(); await w.close(); await m.call("mcp__here__look", {}); assert.ok(await until(() => row(m, "here").status === "failed"));
+  const s = http.createServer(() => {}); await new Promise((ok) => s.listen(w.port, "127.0.0.1", ok)); t.after(() => { s.closeAllConnections(); s.close(); });
+  let at = Date.now(); await m.sync(); assert.ok(Date.now() - at < 3500); at = Date.now(); await m.sync(); assert.ok(Date.now() - at < 500, "the same try goes on"); assert.match(row(m, "here").why, /./);
+});
+
+test("CJ12 signed in, or out, in one chat: the others follow with their next message, and a renewal connects nothing anew", async (t) => {
+  const c = box(), w = await web(t, { who }), as = { n: 1000 }; mine(c, { w: web1(w) });
+  const one = make(c, { signIn: signer(as) }), two = make(c); await one.sync(); await two.sync(); assert.equal(row(two, "w").status, "needs authentication");
+  await signIn(one, as, "w", "work"); await two.sync(); assert.equal(row(two, "w").status, "connected"); assert.equal(await say(two, "mcp__w__look"), "ran look as WORK");
+  const st = authStore(c.home), key = "url:" + w.url; st.set(key, { ...st.get(key), access_token: "tok-home" }); let n = w.reqs.length; await two.sync(); assert.equal(w.reqs.length, n); assert.equal(await say(two, "mcp__w__look"), "ran look as HOME");
+  await one.act({ action: "signout", server: "w" }); await two.sync(); assert.equal(row(two, "w").status, "needs authentication");
+});
+
+for (const how of ["", "apart"]) test("CJ13 a command connector that stopped is started again once with the next message, and nothing it started stays behind" + (how ? " (in a group of its own)" : ""), { skip: process.platform === "win32" }, async () => {
+  const c = box(); mine(c, { s: cmd(c, "kid", how) }); let at = 1e12; const m = make(c, { now: () => at });
+  await m.sync(); const crash = async () => { assert.match(await say(m, "mcp__s__crash"), /The tool may have run/); assert.equal(row(m, "s").status, "failed"); };
+  await crash(); assert.match(row(m, "s").why, /started again, once, with your next message/); assert.ok(await until(() => !runs(lines(c, "kids.txt")[0])), "what it started is gone");
+  await m.sync(); assert.equal(row(m, "s").status, "connected"); assert.equal(await say(m, "mcp__s__look"), "ran look");
+  await crash(); assert.doesNotMatch(row(m, "s").why, /started again/); await m.sync(); await m.sync(); assert.equal(row(m, "s").status, "failed"); assert.equal(lines(c, "starts.txt").length, 2);
+  at += 11 * 60_000; await m.sync(); assert.equal(row(m, "s").status, "connected"); await crash(); await m.act({ action: "reconnect", server: "s" }); assert.equal(row(m, "s").status, "connected"); assert.equal(lines(c, "starts.txt").length, 4);
+  await m.close(); assert.ok(await until(() => !lines(c, "kids.txt").some(runs)), "nor after the chat closed");
+});
+
+test("CJ14 a connector's command typed while it is still starting waits for it; one that isn't there says so; a skill of that name is not held", async () => {
+  const c = box(); mine(c, { jira: cmd(c, "slow", "700"), gone: { command: process.execPath, args: ["-e", "process.exit(1)"] } });
+  const m = make(c); const s = m.sync(); await until(() => m.connecting().includes("jira"));
+  const at = Date.now(); assert.equal(await m.runPrompt("/jira:standup", { skill: (n) => n === "jira:standup" }), null); assert.ok(Date.now() - at < 300);
+  assert.match((await m.runPrompt("/jira:standup")).text, /Do the standup/); await s; assert.match((await m.runPrompt("/mcp__gone__x")).error, /the connector gone is not connected/); assert.equal(await m.runPrompt("/other:thing"), null); assert.equal(await m.runPrompt("/jira:nothing"), null);
+});
+
+test("CJ15 Never for all tools of a connector that isn't connected: said, not called done", async () => {
+  const c = box(); mine(c, { gone: { command: process.execPath, args: ["-e", "process.exit(1)"] } }); const m = make(c); await m.sync();
+  const r = await m.act({ action: "tool", server: "gone", tool: "*", perm: "block" }); assert.equal(r.ok, false); assert.match(r.why, /not connected now, so nothing was set/);
+});

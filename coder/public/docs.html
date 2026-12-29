@@ -460,9 +460,11 @@
 
         <h3 id="conn-perms">What each tool may do</h3>
         <ul>
-          <li>A connector's page lists its tools, each set to <b>Allow</b>, <b>Ask</b> or <b>Never</b>. Tools that only read start on Allow, the rest on Ask. One on Ask stays there until you change it, also when the app later says it only reads. A group’s menu sets all of its tools at once.</li>
+          <li>A connector's page lists its tools, each set to <b>Allow</b>, <b>Ask</b> or <b>Never</b>. Tools that only read start on Allow, the rest on Ask. One on Ask stays there until you change it, also when the app later says it only reads. A group’s menu sets all of its tools at once. For a connector saved for all your projects, what you set counts in all of them.</li>
           <li>Ask shows a card in the chat first. In a cloud chat with nobody there, the card waits: nothing is done, and Coder goes on when you answer, even hours later.</li>
-          <li>A connector on this computer has <b>Turn off</b> and <b>Turn on</b> on its page too. One shared by the folder's <code>.mcp.json</code> waits for your yes: <b>Use</b> or <b>Don’t use</b>, there or when Coder asks before the chat's first message.</li>
+          <li>A connector on this computer has <b>Turn off</b> and <b>Turn on</b> on its page too. One shared by the folder's <code>.mcp.json</code> waits for your yes: <b>Use</b> or <b>Don’t use</b>, there or when Coder asks before the chat's first message. If you have one of your own with the same name, yours goes on until you press <b>Use</b>.</li>
+          <li>A connector on this computer that lost its connection, or whose program stopped, is tried again with your next message. If it still doesn't work, its page says why and has <b>Reconnect</b>. While it doesn't work, your web connector at the same address is used, if you have one.</li>
+          <li>Two connectors on this computer at the same address each have a sign-in of their own.</li>
           <li>A tool on Never is not offered, and is refused if it is called anyway. A tool whose service asks for your OK every time always asks, whatever it's set to. A page asks for each call of one too, and shows what the call sends.</li>
         </ul>
 

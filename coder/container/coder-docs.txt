@@ -363,11 +363,15 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### What each tool may do
 
-- A connector's page lists its tools, each set to Allow, Ask or Never. Tools that only read start on Allow, the rest on Ask. One on Ask stays there until you change it, also when the app later says it only reads. A group’s menu sets all of its tools at once.
+- A connector's page lists its tools, each set to Allow, Ask or Never. Tools that only read start on Allow, the rest on Ask. One on Ask stays there until you change it, also when the app later says it only reads. A group’s menu sets all of its tools at once. For a connector saved for all your projects, what you set counts in all of them.
 
 - Ask shows a card in the chat first. In a cloud chat with nobody there, the card waits: nothing is done, and Coder goes on when you answer, even hours later.
 
-- A connector on this computer has Turn off and Turn on on its page too. One shared by the folder's .mcp.json waits for your yes: Use or Don’t use, there or when Coder asks before the chat's first message.
+- A connector on this computer has Turn off and Turn on on its page too. One shared by the folder's .mcp.json waits for your yes: Use or Don’t use, there or when Coder asks before the chat's first message. If you have one of your own with the same name, yours goes on until you press Use.
+
+- A connector on this computer that lost its connection, or whose program stopped, is tried again with your next message. If it still doesn't work, its page says why and has Reconnect. While it doesn't work, your web connector at the same address is used, if you have one.
+
+- Two connectors on this computer at the same address each have a sign-in of their own.
 
 - A tool on Never is not offered, and is refused if it is called anyway. A tool whose service asks for your OK every time always asks, whatever it's set to. A page asks for each call of one too, and shows what the call sends.
 
