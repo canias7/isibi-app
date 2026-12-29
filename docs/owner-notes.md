@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Small ugly places on the phone, fixed
+
+- **Coder's question:** Yes and No are as tall as a finger.
+- **New chat:** the list of repositories was cut by the message box. It is whole on an ordinary phone, and fades where there is more.
+- **Plugins:** Skills, Connectors and From GitHub stand in the middle of their room, not against the edge. A connector's kind and state are under its name. A skill that is off can be read.
+- **An order:** its picture is lower on a shorter phone, so your message, the order, Pay and Cancel are in view together.
+- **Dark mode:** the black Mates have a line around them that you can see.
+- **Also:** the menu of two lines no longer lets the words under it through; the row of names in Mate settings fades at the edge; Memory's open file is not titled bigger than the page; signing in with the keyboard up no longer runs under the clock; small buttons take a press a little around them.
+- The computer's view is the same as before. Not live yet.
+
 ## 2026-12-29: Messages sent while it works, fixed on the phone
 
 - A message sent while Coder or a Mate works shows in the chat the moment Send is pressed. Before, it stayed in the box beside a grey Send until the server had answered. If it could not be sent, it is back in the box with the reason. (On a computer too.)

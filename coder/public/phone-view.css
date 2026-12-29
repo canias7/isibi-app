@@ -201,6 +201,38 @@ html.ph #gfGloopyApp.gls .cd-queued > .cd-bubble { padding: 8px 15px; border: 1p
 html.ph .cd-queued-x { position: relative; } html.ph .cd-queued-x::after { content: ''; position: absolute; inset: -14px -10px -13px -15px; }
 html.ph #gfApp .cd-queued > .cd-uav { top: 31px; }
 
+/* ── SMALL FLAWS FROM THE PHONE'S TRIAL WALK (2026-12-29) ── */
+/* (Fingers: what is drawn small takes a bigger press around it. Nothing moves but the two rows of chips under Coder's box, a little apart.) */
+:where(html.ph :is(.cd-meta-b, .cd-bglink, .cd-mdd-btn, .cd-ctxchip, .cd-repo-add, .gf-ro-btn, .cd-sf-sum, .cx-btn, .mks-top button, .cx-seg button, #mtsPrev, #mtsNext, #mtsNew, #gfResend)) { position: relative; } :where(html.ph #gfApp .cd-compose:not(.is-cvoice) > :is(.cd-mic, .cd-send, .cd-vmode)) { position: relative; }
+:where(html.ph :is(.cd-meta-b, .cd-bglink, .cd-mdd-btn, .cd-ctxchip, .cd-repo-add, .gf-ro-btn, .cd-sf-sum, .cx-btn, .mks-top button, .cx-seg button, #mtsPrev, #mtsNext, #mtsNew, #gfResend, #gfApp .cd-compose:not(.is-cvoice) > :is(.cd-mic, .cd-send, .cd-vmode, .cd-attach)))::after { content: ''; position: absolute; inset: -6px 0; }
+html.ph :is(.cd-meta-b, #gfResend, .cd-sf-sum)::after { inset: -10px 0; } html.ph #gfApp :is(.cd-bglink, #gf0)::after { inset: -14px -12px -6px; } html.ph #gfApp :is(#cdModelEff, #cdPlanSw, #cdNlPlan, #cdCtxChip)::after { inset: -5px -3px -14px; } html.ph .cd-repo-add::after { inset: -6px -10px -5px; } html.ph :is(#mtsPrev, #mtsNext)::after { inset: -5px -2px; }
+html.ph #gfApp .cd-compose:not(.is-cvoice) > :is(.cd-mic, .cd-send, .cd-vmode)::after { inset: -6px -3px; } html.ph #gfApp .cd-compose:not(.is-cvoice) > .cd-attach::after { inset: -6px -7px; }
+html.ph #gfApp .cd-composewrap .cd-picks { row-gap: 8px; }
+/* (The question over Coder's box: its answers as tall as a finger, one under the other.) */
+html.ph #gfApp .cd-permin > .cd-perm:not(.cd-plan) .cd-perm-opt { min-height: 44px; padding-left: 16px; padding-right: 16px; font-size: 15px; }
+html.ph #gfApp .cd-permin > .cd-perm:not(.cd-plan) .cd-perm-opt.is-no { padding-left: 0; padding-right: 0; font-size: 13.5px; } html.ph #gfApp .cd-permin > .cd-perm:not(.cd-plan) .cd-perm-opt > span { white-space: normal; overflow: visible; text-align: left; }
+/* (New chat: the list of repositories was cut by the box; it fits now, and fades where there is more, as with the keyboard up.) */
+html.ph #gfApp .cd-nl-form textarea { min-height: 40px; } html.ph #gfApp .cd-center.cd-nl { padding-top: 6px; } html.ph #gfApp .cd-nl-mid { padding-bottom: 14px; margin-bottom: -14px; -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent); mask-image: linear-gradient(#000 calc(100% - 18px), transparent); }
+/* (The menu over the page was so see-through that the words under it showed through its own.) */
+html.ph { --ph-glass: linear-gradient(160deg, rgba(255, 255, 255, .98), rgba(250, 250, 250, .97)); } html.ph[data-theme="dark"] { --ph-glass: linear-gradient(160deg, rgba(58, 58, 58, .98), rgba(44, 44, 44, .97)); }
+/* (A skill or connector that is off: grey, but readable.) */
+html.ph :is(.mks-row.is-off > .mks-n > :not(.mks-ic), .mcx-row.is-off > :is(.mcx-n, .mcx-ty, .mcx-st)) { opacity: 1; color: var(--mks-d); } html.ph .mks-row.is-off > .mks-n b { color: var(--mks-d); }
+/* (Connectors: what it is and how it is under its name, not four columns.) */
+html.ph :not(.is-found) > .mcx-row:not(.mcx-head):has(> .mcx-st) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px; padding: 10px 2px; } html.ph :not(.is-found) > .mcx-row:has(> .mcx-st) > .mcx-n { grid-column: 1 / 3; }
+html.ph :not(.is-found) > .mcx-row:has(> .mcx-st) > .mcx-ty { grid-row: 2; padding-left: 40px; margin-top: -4px; } html.ph :not(.is-found) > .mcx-row:has(> .mcx-st) > .mcx-st { grid-row: 2; margin-top: -4px; } html.ph :not(.is-found) > .mcx-row:has(> .mcx-st) > .mcx-b { grid-area: 1 / 3 / 3; } html.ph :not(.is-found) > .mcx-head > :not(:first-child) { visibility: hidden; }
+/* (Three names on top: between the arrow and the edge, not against the edge.) */
+html.ph body .mks-top.is-3 { right: 50%; transform: translate(calc(50% + 32px), -50%); }
+/* (Memory: the open one's title was bigger than the page's.) */
+html.ph #gfApp .cd-mem-h1 { font-size: 22px; } html.ph #gfApp .cd-mem-head h2 { font-size: 19px; } html.ph #gfApp .cd-page .cd-mem-side { background: none; }
+/* (Rows of names that go on past the edge fade there.) */
+html.ph .cd-set-page .cd-gset .cd-gset-nav { padding-right: 34px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); }
+/* (The black figures in the dark: a line you can see.) */
+html.ph[data-theme="dark"] [data-tint="black"] .gg-body { stroke: #b0b0b0; stroke-width: .7; }
+/* (Signing in with the keyboard up: the page goes under the clock and the battery; a band of its own colour stands there.) */
+html.ph .gf-gate.signing::after { content: ''; position: fixed; z-index: 3; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top, 0px) + 18px); background: linear-gradient(var(--ph-top) calc(100% - 18px), transparent); pointer-events: none; }
+/* (An order's picture is lower on a low screen, so Pay and Cancel are in view with it.) */
+@media (max-height: 820px) { html.ph #gfGloopyApp .mso-pic { height: 112px; } }
+
 /* A low window (a phone on its side, or the keyboard up): the picture gives its room to the words. */
 @media (max-height: 520px) {
   html.ph .gf-tab { height: 38px; } html.ph .gf-app { --ph-room: calc(var(--ph-tabs) + 50px - env(safe-area-inset-bottom, 0px)); }

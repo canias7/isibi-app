@@ -108,3 +108,48 @@ test("PL7 a long waiting message taken back leaves no empty screen behind it", s
   await p.locator(A + ".cd-queued-x").last().tap(); await p.waitForFunction((q) => document.querySelectorAll(q + ".cd-queued").length === 1, A); await wait(400);
   const gap = await p.evaluate((q) => document.querySelector(q + ".cd-composewrap").getBoundingClientRect().top - document.querySelector(q + ".cd-queued").getBoundingClientRect().bottom, A); assert.ok(gap < 60, "the last message is right over the box: " + Math.round(gap));
 });
+
+/* ── What was cut, squeezed or too small to press ── */
+/** The trial's own page (mobile/trial), signed in, at a place. */
+async function trial(t, path, { dark = false, height = 800 } = {}) {
+  const { serve } = await import("../mobile/trial/server.mjs"), srv = await serve({ port: 0 }), ctx = await b.newContext({ viewport: { width: 360, height }, hasTouch: true, isMobile: true, colorScheme: dark ? "dark" : "light" }); t.after(async () => { await ctx.close(); srv.stop(); });
+  await ctx.addInitScript(() => localStorage.setItem("trial_in", "1")); const p = await ctx.newPage(); await p.goto("http://127.0.0.1:" + srv.port + path); await p.waitForFunction(() => window.gfPhoneUI && document.documentElement.classList.contains("ph")); await wait(1500); return p;
+}
+/** The bigger presses that would cover the page, because what they stand on is not placed itself. */
+const loose = (p) => p.evaluate(() => [...document.querySelectorAll("button, summary")].filter((e) => { const a = getComputedStyle(e, "::after"); return e.getClientRects().length && a.content === '""' && a.position === "absolute" && getComputedStyle(e).position === "static"; }).map((e) => e.id || e.className));
+
+for (const who of ["mate", "coder"]) test("PL8 the small things round a chat take a finger, and none covers its neighbour (" + who + ")", skip, async (t) => {
+  const { p, A } = await chat(t, who, { width: 360, height: 800, running: false }); assert.deepEqual(await loose(p), []);
+  const r = await p.evaluate((q) => [...document.querySelectorAll(q + ":is(#cdIn, #cdAttach, #cdMic, #cdVoiceMode, #cdModelEff, #cdPlanSw, #cdCtxChip, #cdRepoAdd)")].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return [e.id, at && (at === e || e.contains(at))]; }), A);
+  assert.ok(r.length >= 4); assert.deepEqual(r.filter((x) => !x[1]), []);
+  if (who === "coder") assert.deepEqual(await p.evaluate(() => ["cdModelEff", "cdPlanSw"].map((id) => { const e = document.getElementById(id), b = e.getBoundingClientRect(), x = b.left + b.width / 2; return [b.top - 4, b.bottom + 12].every((y) => e.contains(document.elementFromPoint(x, y))); })), [true, true]);
+});
+
+test("PL9 Coder's question: its answers are as tall as a finger and none is cut", skip, async (t) => {
+  const { p, st, A } = await chat(t, "coder", { width: 360, height: 800 });
+  st.extra.push({ type: "permission", pid: "p1", tool: "bash", command: "rm -rf dist && npm run build", why: "Remove the old build", at: Date.now() }); await p.waitForSelector(A + ".cd-permin [data-perm-choice]");
+  const r = await p.$$eval(A + ".cd-permin [data-perm-choice]", (l) => l.map((e) => { const s = e.querySelector("span") || e; return [Math.round(e.offsetHeight) >= 44, s.scrollWidth <= s.clientWidth + 1]; })); assert.ok(r.length >= 2); assert.ok(r.flat().every(Boolean), JSON.stringify(r));
+});
+
+test("PL10 New chat: the list of repositories is whole over the box", skip, async (t) => {
+  const p = await trial(t, "/"); await p.evaluate(() => { if (!window.gfPhoneUI.listOpen()) window.gfPhoneUI.toList(); }); await wait(700); await p.tap('.gf-tab[data-agent="coder"]'); await wait(700); await p.tap("#phAdd"); await p.waitForSelector("#gfApp .cd-nl-ppub-row", { state: "attached" }); await wait(500);
+  const r = await p.evaluate(() => { const q = (s) => document.querySelector("#gfApp " + s).getBoundingClientRect(); return { row: q(".cd-nl-ppub-row").bottom, box: q(".cd-nl-form").top }; }); assert.ok(r.row <= r.box, JSON.stringify(r)); assert.deepEqual(await loose(p), []);
+});
+
+test("PL11 Plugins: the three names stand between the arrow and the edge; a connector's kind and state are under its name", skip, async (t) => {
+  const p = await trial(t, "/plugins/connectors"); await p.waitForSelector(".mks-top.is-3"); await p.evaluate(() => [...document.querySelectorAll(".mks-top.is-3 button")].find((e) => e.textContent === "Connectors").click()); await p.waitForSelector(".mcx-row[data-row]"); await wait(300);
+  const r = await p.evaluate(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(), top = q(".mks-top.is-3"), back = q(".cd-page-back"), row = document.querySelector(".mcx-row[data-row]"), n = row.querySelector(".mcx-n").getBoundingClientRect(), ty = row.querySelector(".mcx-ty").getBoundingClientRect(), st = row.querySelector(".mcx-st").getBoundingClientRect(); return { left: Math.round(top.left - back.right), right: Math.round(innerWidth - top.right), under: ty.top >= n.top + n.height / 2 && ty.top < st.bottom && st.left >= ty.right, wide: document.documentElement.scrollWidth }; });
+  assert.ok(Math.abs(r.left - r.right) <= 2 && r.right >= 12, JSON.stringify(r)); assert.equal(r.under, true); assert.equal(r.wide, 360); assert.deepEqual(await loose(p), []);
+});
+
+test("PL12 a skill that is off can be read, and Memory's open file is not titled bigger than the page", skip, async (t) => {
+  const lum = "(c)=>{const v=c.match(/[\\d.]+/g).slice(0,3).map((x)=>{x/=255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4;});return .2126*v[0]+.7152*v[1]+.0722*v[2];}";
+  for (const dark of [false, true]) { const p = await trial(t, "/gloopy/plugins/skills", { dark }); await p.waitForSelector(".mks-row.is-off");
+    const r = await p.evaluate((f) => { const L = eval(f), n = document.querySelector(".mks-row.is-off > .mks-n > :not(.mks-ic)"), a = L(getComputedStyle(n).color), g = L(getComputedStyle(document.body).backgroundColor); return { op: getComputedStyle(n).opacity, c: (Math.max(a, g) + .05) / (Math.min(a, g) + .05) }; }, lum); assert.equal(r.op, "1"); assert.ok(r.c >= 4.5, (dark ? "dark " : "light ") + r.c); }
+  const p = await trial(t, "/memory"); await p.waitForSelector(".cd-mem-head h2"); const s = await p.evaluate(() => [".cd-mem-h1", ".cd-mem-head h2"].map((q) => parseFloat(getComputedStyle(document.querySelector("#gfApp " + q)).fontSize))); assert.ok(s[1] <= s[0], String(s));
+});
+
+test("PL13 a computer gets none of it", () => {
+  const css = read("phone-view.css"), part = css.slice(css.indexOf("SMALL FLAWS FROM"), css.indexOf("/* A low window")).replace(/^[^\n]*\n/, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media \([^)]*\) \{([\s\S]*?\})\s*\}/g, "$1");
+  for (const m of part.matchAll(/([^{}]+)\{/g)) assert.match(m[1].trim(), /^(:where\()?html\.ph\b/, m[1]);
+});

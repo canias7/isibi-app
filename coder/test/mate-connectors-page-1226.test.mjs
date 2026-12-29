@@ -14,14 +14,14 @@ const arrow = (p) => p.innerText("#gfGloopyApp .mks-page .cd-page-back"), dead =
 const add = async (x, url, name = "") => { const { p } = x; if (!(await p.locator(".mcx-add").count())) { await p.click('[data-cx="add"]'); if (await p.locator('[data-cx="custom"]').count()) await p.click('[data-cx="custom"]'); } await p.fill("#mcxName", name); await p.fill("#mcxUrl", url); await p.click(".mcx-add [type=submit]"); };
 const said = async (p) => { await p.waitForSelector(".mcx-e:not([hidden])", { timeout: 40_000 }); return p.innerText(".mcx-e"); };
 
-T("MCX1 Yours: newest first, Type says Web or Custom, the status words, GitHub not there, one switched off greyed; values stand under their titles", async () => {
+T("MCX1 Yours: newest first, Type says Web or Custom, the status words, GitHub not there, one switched off greyed; values stand under their titles, on a phone under the name", async () => {
   for (const phone of [false, true]) {
     const x = await connectors({ have: HAVE(), phone }), { p } = x; await p.waitForSelector(".mcx-row[data-row]");
     assert.deepEqual(await names(p), ["Company calendar", "Airtable", "Linear", "Stripe"]);
     assert.deepEqual(await p.$$eval(".mcx-row[data-row]", (l) => l.map((r) => [r.querySelector(".mcx-ty").textContent, r.querySelector(".mcx-st").textContent, r.querySelector("button").textContent, r.classList.contains("is-off")])), [["Custom", "Connected", "Manage", false], ["Web", "Connected", "Manage", false], ["Web", "Needs sign-in", "Sign in", false], ["Web", "Off", "Manage", true]]);
-    const at = await p.$$eval(".mcx-row", (l) => l.map((r) => [...r.children].slice(1, 3).map((c) => Math.round(c.getBoundingClientRect().left)))); for (const a of at) assert.deepEqual(a, at[0]);
+    const at = await p.$$eval(".mcx-row", (l) => l.map((r) => [...r.children].slice(1, 3).map((c) => Math.round(c.getBoundingClientRect().left)))); if (!phone) for (const a of at) assert.deepEqual(a, at[0]);
     assert.deepEqual(await p.$$eval(".mcx-head > div", (l) => l.map((e) => e.textContent)), ["Connector", "Type", "Status", ""]); assert.equal(await p.locator('.mcx:has-text("GitHub")').count(), 0);
-    if (phone) { const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []]); assert.ok(await p.$$eval(".mcx-row[data-row]", (l) => l.every((r) => { const t = [...r.children].map((c) => c.getBoundingClientRect()), mid = t.map((b) => b.top + b.height / 2); return Math.max(...mid) - Math.min(...mid) < 4; })), "one line each"); }
+    if (phone) { const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []]); assert.ok(await p.$$eval(".mcx-row[data-row]", (l) => l.every((r) => { const [n, ty, st, bt] = [...r.children].map((c) => c.getBoundingClientRect()), mid = (b) => b.top + b.height / 2; return mid(ty) > mid(n) && Math.abs(mid(ty) - mid(st)) < 4 && st.left >= ty.right && st.right <= bt.left; })), "on a phone the kind and the state are on one line under the name (2026-12-29)"); }
     await p.fill(".cx-search input", "CAL"); assert.deepEqual(await names(p), ["Company calendar"]); await p.fill(".cx-search input", "<b>😀 عربي"); assert.match(await p.innerText(".mcx-none"), /No connector matches “<b>😀 عربي”/); assert.equal(await p.$eval(".mcx-row, .mcx-none", (e) => e.querySelectorAll("b").length), 0); await dead(x);
   }
 });
