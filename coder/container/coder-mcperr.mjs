@@ -81,6 +81,19 @@ export function wordsOf(raw) {
   return s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * A CALL WHOSE ANSWER WAS LOST (2026-12-29): the line dropped, it took too long, or something in between answered with an error of its own.
+ * The tool may have done its work all the same, and Coder read only "terminated" and could send an email twice. One sentence for every
+ * such loss, said once; not for a call that never left (neverLeft), a refusal, or the tool's own error.
+ */
+export const MAY_HAVE_RUN = "The tool may have run: check whether it did before running it again.";
+export const mayHaveRun = (text) => { const t = String(text || "").trim(); return t.includes(MAY_HAVE_RUN) ? t : t.replace(/\.$/, "") + ". " + MAY_HAVE_RUN; };
+/** Whether a request surely never reached the other side: refused, no such address, no way there, or no safe line made. */
+export const neverLeft = (e) => {
+  const c = e && e.cause, code = String((c && c.code) || (e && e.code) || "");
+  return /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|UND_ERR_CONNECT_TIMEOUT|CERT_|ERR_TLS_|ERR_SSL_|DEPTH_ZERO_|SELF_SIGNED_|UNABLE_TO_)/.test(code) || /\bECONNREFUSED\b/.test(String((e && e.message) || "") + " " + String((c && c.message) || ""));
+};
+
 /** "tools/call got HTTP 500: <the server's words>" (the words left out when it said none). */
 export const httpError = (method, status, words) => method + " got HTTP " + status + (words ? ": " + words : "");
 

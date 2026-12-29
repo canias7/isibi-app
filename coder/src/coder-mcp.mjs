@@ -30,7 +30,7 @@ import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./c
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
 // (When a connector fails, 2026-12-15: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a tool name over Grok's 64 characters left out, never cut. container/coder-mcperr.mjs.)
-import { askedScopes, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errText, wordsOf, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
+import { askedScopes, cutNote, mayHaveRun, neverLeft, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errText, wordsOf, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
 import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, METHOD_NOT_FOUND, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
@@ -788,7 +788,7 @@ async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleM
     arm();
     try { res = await fetchFn(url, { method: "POST", headers, body: JSON.stringify(msg), signal: ctl.signal }); }
     // (A network error as Claude Code counts it, `network`: netError; one of Coder's own time limits is not one: `timedOut`.)
-    catch (e) { done(); if (e && e.moved) throw Object.assign(e, { first: method === "initialize" }); if (why) await tellCancelled(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}) }); }
+    catch (e) { done(); if (e && e.moved) throw Object.assign(e, { first: method === "initialize" }); if (why) await tellCancelled(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}), ...(!why && neverLeft(e) ? { unsent: true } : {}) }); }
     // (Claude Code: a server "needs auth" on 401 Unauthorized or 403 Forbidden.)
     if (res.status === 401 || res.status === 403) { done(); throw new NeedsSignIn(res.headers.get("www-authenticate")); }
     // (MCP 2026-07-28: a 400 whose body is the JSON-RPC error for this request is its answer, as Claude Code's transport reads
@@ -2234,7 +2234,9 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
       return { text: "error: the " + c.name + " connector " + (e.scope ? (c.scopes && e.needed && !e.needed.split(/\s+/).every((x) => c.scopes.split(" ").includes(x)) ? scopeWhy(c, e.needed) : "needs more permissions for that: the owner reconnects it (Connectors, " + c.name + ", Reconnect) to give them") : "needs the owner to sign in again (Settings, Connectors)"), isError: true };
     }
     if (e && e.sessionExpired) return { text: "error: " + sessionExpiredWords(c.name), isError: true };
-    return { text: "error: " + errText(e.message || e), isError: true };
+    // (The call had gone and its answer was lost: it may have run. 2026-12-29.)
+    const text = "error: " + errText(e.message || e), lost = e && !e.first && !e.unsent && (e.transient || e.timedOut || e.network || /gave no answer/.test(String(e.message)));
+    return { text: lost ? mayHaveRun(text) : text, isError: true };
   }
 }
 
@@ -2308,9 +2310,10 @@ export function connectorNotes(list, off = []) {
  * (`connectorsWaiting`), those failed (`connectorsFailed`) and why each tool not offered is not (`connectorsGone`, toolsFor's
  * `gone`), or {} when there are none.
  */
-export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
+export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub, { tell = false } = {}) {
   if (fromGithub) return {};
-  try {
+  // (STORAGE NOT ANSWERING, 2026-12-29: tried once more; then none, and with `tell` `connectorsDown` and words for the chat, not a list that looks as if there were none.)
+  for (let i = 0; ; i++) try {
     const side = sideOfChat(meta), allOff = (await readConnectorSettings(bucket, uid, side)).allOff === true;
     const mine = await readConnectors(bucket, uid, side), off = Array.isArray(meta && meta.connectorsOff) ? meta.connectorsOff : [];
     const toolsOff = Array.isArray(meta && meta.toolsOff) ? meta.toolsOff : [];
@@ -2333,7 +2336,7 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
     await keepJobTools(bucket, uid, id, turn, ct.map);
     const notes = connectorNotes(mine, off);
     return { connectors: ct.tools, ...(notes.length ? { connectorNotes: notes } : {}), ...told };
-  } catch { return {}; }
+  } catch { if (i) return !tell ? {} : { connectorsDown: true, connectorsFailed: [{ name: "All connectors", error: "the list of connectors could not be read just now; it is read again with the next message" }] }; await new Promise((ok) => setTimeout(ok, 250)); }
 }
 
 /**

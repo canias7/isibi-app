@@ -23,7 +23,10 @@ const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").repl
 
 /** The sign-ins file: get(endpoint), set(endpoint, rec), clear(endpoint); and a connector's own client secret (Claude Code:
  * "stored securely in your system keychain (macOS) or a credentials file, not in your config"): getSecret, setSecret,
- * clearSecret. The secret stays through Clear sign-in and goes with Remove. */
+ * clearSecret. The secret stays through Clear sign-in and goes with Remove.
+ * (WHOSE IT IS, 2026-12-29: two connectors may be the same app at one address, each with an account of its own. A sign-in or secret at the
+ * address alone says whose it is in `for` (signInsOf below); another connector's there is kept at the address with its name after it.
+ * `mark(ep, patch)` adds that to one saved by an earlier version, `markSecret` the same for a secret, `secretRec` the whole record.) */
 const secretKey = (ep) => "client-secret " + ep;
 export function authStore(home) {
   const file = home ? join(home, ".coder", "mcp-auth.json") : "";
@@ -46,8 +49,62 @@ export function authStore(home) {
     set: (ep, rec) => { change((j) => { j[ep] = rec; }); },
     clear: (ep) => change((j) => { if (!(ep in j)) return false; delete j[ep]; }),
     getSecret: (ep) => { const r = own(read(), secretKey(ep)); return r && typeof r.client_secret === "string" ? r.client_secret : ""; },
-    setSecret: (ep, secret) => { change((j) => { if (secret) j[secretKey(ep)] = { client_secret: String(secret) }; else if (secretKey(ep) in j) delete j[secretKey(ep)]; else return false; }); },
+    mark: (ep, patch) => change((j) => { const r = own(j, ep); if (!r || r.for || r.shared) return false; j[ep] = { ...r, ...patch }; }),
+    markSecret: (ep, patch) => change((j) => { const r = own(j, secretKey(ep)); if (!r || r.for || r.shared) return false; j[secretKey(ep)] = { ...r, ...patch }; }),
+    secretRec: (ep) => own(read(), secretKey(ep)),
+    setSecret: (ep, secret, more = {}) => { change((j) => { if (secret) j[secretKey(ep)] = { client_secret: String(secret), ...more }; else if (secretKey(ep) in j) delete j[secretKey(ep)]; else return false; }); },
     clearSecret: (ep) => change((j) => { if (!(secretKey(ep) in j)) return false; delete j[secretKey(ep)]; }),
+  };
+}
+
+/**
+ * EACH CONNECTOR'S OWN SIGN-IN (2026-12-29). Until then a sign-in was kept by the server's address alone, so an app added twice, one for
+ * work and one for home, used whichever account signed in last. `who` is the connector, { id, ep }: `id` its name and where it is saved,
+ * `ep` its address (local-mcp.mjs). `others(who, secret)`: how many other connectors on this computer are at that address (`secret`: with
+ * an OAuth client of their own), or "same" when all of those have this one's client.
+ * One saved by an earlier version goes on when it can only be this connector's; when it may be another's, nobody gets it (`shared`) and
+ * each is asked to sign in again. It stays at its old place, where a chat still open with the earlier version looks for it.
+ */
+export function signInsOf(auths, others) {
+  const at = (who) => who.ep + " " + who.id;
+  const mark = (fn, ep, patch) => { if (typeof fn === "function") try { fn(ep, patch); } catch { /* asked again the next time */ } };
+  /** Where this connector's sign-in is saved, or "" when it has none. */
+  const key = (who) => {
+    if (auths.get(at(who))) return at(who);
+    const old = auths.get(who.ep);
+    if (!old || old.shared) return "";
+    if (old.for) return old.for === who.id ? who.ep : "";
+    if (others(who, false)) { mark(auths.mark, who.ep, { shared: true }); return ""; }
+    mark(auths.mark, who.ep, { for: who.id });
+    return who.ep;
+  };
+  const secretKeyOf = (who) => {
+    if (typeof auths.secretRec !== "function") return who.ep;
+    if (auths.secretRec(at(who))) return at(who);
+    const old = auths.secretRec(who.ep);
+    if (!old || old.shared) return "";
+    if (old.for) return old.for === who.id ? who.ep : "";
+    const n = others(who, true);
+    if (n === "same") return who.ep;
+    mark(auths.markSecret, who.ep, n ? { shared: true } : { for: who.id });
+    return n ? "" : who.ep;
+  };
+  const get = (who) => { const k = key(who); return k ? auths.get(k) : null; };
+  const set = (who, rec) => { const old = auths.get(who.ep); auths.set(auths.get(at(who)) || (old && !old.shared && old.for !== who.id) ? at(who) : who.ep, { ...rec, for: who.id }); };
+  const secret = (who) => { const k = secretKeyOf(who); return (k && typeof auths.getSecret === "function" && auths.getSecret(k)) || ""; };
+  return {
+    key, get, secret,
+    /** Whether an earlier sign-in at its address may be another connector's, so it must sign in again. */
+    unsure: (who) => { if (key(who)) return false; const old = auths.get(who.ep); return !!(old && old.shared); },
+    /** The store a new sign-in of this connector is given: it is saved as this one's, wherever its address was already used. */
+    storeOf: (who) => ({ ...auths, get: () => get(who), set: (_ep, rec) => set(who, rec), clear: () => { const k = key(who); return k ? auths.clear(k) : false; }, getSecret: () => secret(who) }),
+    setSecret: (who, value) => { const old = auths.secretRec(who.ep), own = auths.secretRec(at(who)); if (value) auths.setSecret(own || (old && !old.shared && old.for !== who.id) ? at(who) : who.ep, value, { for: who.id }); else { const k = secretKeyOf(who); if (k) auths.clearSecret(k); } },
+    clearSecret: (who) => { const old = auths.secretRec(who.ep), k = secretKeyOf(who); if (k && !(k === who.ep && old && !old.for && others(who, true))) auths.clearSecret(k); else if (old && old.shared) auths.clearSecret(who.ep); },
+    /** Forgets its sign-in, and one nobody can say whose it is. */
+    forget: async (who, fetchFn) => {
+      const old = auths.get(who.ep), k = key(who) || (old && old.shared ? who.ep : "");
+      if (k) await revokeAndClear(k, auths, fetchFn).catch(() => auths.clear(k));
+    },
   };
 }
 
@@ -137,35 +194,45 @@ export function issProblem(got, ep) {
   return "";
 }
 
+/** The page the browser ends on: a heading, and what to do now. */
+const backPage = (title, text) => {
+  const t = (s) => String(s).replace(/[&<>"]/g, (c) => "&#" + c.charCodeAt(0) + ";");
+  return "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>" + t(title) + "</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui;margin:0 auto;padding:40px 24px;max-width:520px;overflow-wrap:anywhere}</style><body>" + t(text) + "</body></html>";
+};
 /**
  * THE SIGN-IN'S ANSWER ON THIS COMPUTER: a small server that takes the one answer at /callback, on 127.0.0.1 and ::1 (the
  * redirect names `localhost`, which a browser may reach at either): { port, wait: Promise<{ code, state, iss, error }>,
  * close(), give(answer) }. `port`: the connector's fixed port (Claude Code's `--callback-port`), else any free one; a fixed port
- * already in use is an error that says so. `give`: an answer pasted from the browser's address bar.
+ * already in use is an error that says so. `give`: an answer pasted from the browser's address bar. `expect(state)` (2026-12-29): only
+ * that sign-in's answer counts, any other visit ends nothing, and the browser's page waits for `say({ ok, why })`, so it says Signed in
+ * only when that is so.
  */
 export function listenOnce({ ms = SIGNIN_MS, port = 0 } = {}) {
   return new Promise((ok, no) => {
-    let done = null;
+    let done = null, state = "", held = null, said = null;
+    const show = (res, r) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8", connection: "close" }); res.end(r.ok ? backPage("Signed in", "Signed in. You can close this tab and go back to Go Farther.") : backPage("Not signed in", "The sign-in did not finish: " + String(r.why || "no reason was given").slice(0, 500) + (/[.!?]$/.test(String(r.why)) ? "" : ".") + " Go back to Go Farther to try again.")); };
+    const say = (r) => { said = r; if (held) { show(held, r); held = null; } };
     const wait = new Promise((res) => { done = res; });
     const answer = (req, res) => {
       const u = new URL(req.url || "/", "http://localhost");
       if (u.pathname !== "/callback") { res.writeHead(404); res.end(); return; }
-      const error = u.searchParams.get("error") || "";
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end("<!doctype html><meta charset=utf-8><title>Signed in</title><body style=\"font:16px system-ui;padding:40px\">" + (error ? "The sign-in did not finish: " + error.replace(/[<>&"]/g, "") : "Signed in. You can close this tab and go back to Go Farther.") + "</body>");
-      done({ code: u.searchParams.get("code") || "", state: u.searchParams.get("state") || "", iss: u.searchParams.get("iss") || "", error });
+      const error = u.searchParams.get("error") || "", got = { code: u.searchParams.get("code") || "", state: u.searchParams.get("state") || "", iss: u.searchParams.get("iss") || "", error };
+      // (A sign-in server that leaves the state out of its refusal: still this one's, as nothing else is waiting here.)
+      if (state && ((got.state !== state && !(error && !got.state)) || (!got.code && !error))) { res.writeHead(400, { "content-type": "text/html; charset=utf-8", connection: "close" }); res.end(backPage("Not this sign-in", "This page is not from the sign-in Go Farther is waiting for. Go back to Go Farther, and sign in from there.")); return; }
+      if (!state) show(res, error ? { ok: false, why: error } : { ok: true }); else if (said) show(res, said); else held = res;
+      done(got);
     };
     const v4 = createServer(answer), v6 = createServer(answer);
     const t = setTimeout(() => done({ code: "", state: "", error: "the sign-in took longer than 5 minutes" }), ms);
     // (Its port is free again at once; the browser's page, being answered, still gets its answer. 2026-12-26.)
-    wait.finally(() => { clearTimeout(t); v4.close(); try { v6.close(); } catch { /* not open */ } setTimeout(() => { v4.closeAllConnections(); v6.closeAllConnections(); }, 1000).unref(); });
+    wait.finally(() => { clearTimeout(t); v4.close(); try { v6.close(); } catch { /* not open */ } const end = (n) => setTimeout(() => { if (held && n < 60) return end(n + 1); v4.closeAllConnections(); v6.closeAllConnections(); }, 1000).unref(); end(0); });
     v4.on("error", (e) => {
       clearTimeout(t);
       no(port && e && e.code === "EADDRINUSE" ? new Error("The sign-in port " + port + " is already in use on this computer. Close the program using it, or pick another sign-in port.") : e);
     });
     v4.listen(port, "127.0.0.1", () => {
       const got = v4.address().port;
-      const ready = () => ok({ port: got, wait, close: () => done({ code: "", state: "", error: "cancelled" }), give: (a) => done(a) });
+      const ready = () => ok({ port: got, wait, close: () => done({ code: "", state: "", error: "cancelled" }), give: (a) => done(a), expect: (s) => { state = String(s); }, say });
       v6.on("error", ready); // (No ::1 on this computer, or that port taken there: 127.0.0.1 alone.)
       v6.listen(got, "::1", ready);
     });
@@ -227,6 +294,7 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   au.searchParams.set("resource", ep.resource);
   if (ep.scopes.length) au.searchParams.set("scope", ep.scopes.join(" "));
   const client = { client_id: clientId, client_secret: clientSecret, auth_method: authMethod };
+  if (cb.expect) cb.expect(state);
   const finished = cb.wait.then(async (got) => {
     if (got.error) return { ok: false, why: got.error };
     if (got.state !== state || !got.code) return { ok: false, why: "the sign-in's answer did not match" };
@@ -234,9 +302,9 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
     if (bad) return { ok: false, why: bad };
     const tok = await tokenCall(fetchFn, ep.token, { grant_type: "authorization_code", code: got.code, redirect_uri: redirect, code_verifier: verifier, resource: ep.resource }, client);
     if (!tok.access_token) return { ok: false, why: tok.why || "no token came back" };
-    store.set(endpoint, { access_token: tok.access_token, refresh_token: tok.refresh_token || "", expires_at: tok.expires_in ? Date.now() + Number(tok.expires_in) * 1000 : 0, token_endpoint: ep.token, client_id: clientId, ...(clientSecret ? { client_secret: clientSecret, auth_method: authMethod } : {}), resource: ep.resource, ...(ep.scopes.length ? { scope: ep.scopes.join(" ") } : {}), ...(ep.revoke && safeAuthUrl(ep.revoke) ? { revocation_endpoint: ep.revoke } : {}), at: Date.now() });
+    try { store.set(endpoint, { access_token: tok.access_token, refresh_token: tok.refresh_token || "", expires_at: tok.expires_in ? Date.now() + Number(tok.expires_in) * 1000 : 0, token_endpoint: ep.token, client_id: clientId, ...(clientSecret ? { client_secret: clientSecret, auth_method: authMethod } : {}), resource: ep.resource, ...(ep.scopes.length ? { scope: ep.scopes.join(" ") } : {}), ...(ep.revoke && safeAuthUrl(ep.revoke) ? { revocation_endpoint: ep.revoke } : {}), at: Date.now() }); } catch { return { ok: false, why: "the sign-in could not be saved on this computer (~/.coder/mcp-auth.json)" }; }
     return { ok: true };
-  });
+  }).then((r) => { if (cb.say) cb.say(r); return r; });
   // PASTE THE CALLBACK ADDRESS (Claude Code's mcp.md: "If the browser redirect fails with a connection error after
   // authenticating, paste the full callback URL from your browser's address bar"): checked against this sign-in's state.
   const paste = async (raw) => {
@@ -301,7 +369,7 @@ export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now(
     const cur = store.get(endpoint);
     if (!cur) return "";
     if (cur.at !== rec.at) return cur.access_token || "";
-    store.set(endpoint, { ...rec, access_token: tok.access_token, refresh_token: tok.refresh_token || rec.refresh_token, expires_at: tok.expires_in ? now + Number(tok.expires_in) * 1000 : 0 });
+    store.set(endpoint, { ...cur, access_token: tok.access_token, refresh_token: tok.refresh_token || rec.refresh_token, expires_at: tok.expires_in ? now + Number(tok.expires_in) * 1000 : 0 });
     return tok.access_token;
   };
   const run = store.file ? oneAtATime(store.file + "." + createHash("sha256").update(endpoint).digest("hex").slice(0, 12), renew) : renew();

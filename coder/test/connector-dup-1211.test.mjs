@@ -45,7 +45,8 @@ test("CD3 the runner sends this computer's web servers that are on, and lists th
   writeFileSync(join(home, ".coder.json"), JSON.stringify({ mcpServers: { notion: { type: "http", url: "https://mcp.notion.com/mcp" }, tool: { command: "node", args: ["x.js"] } } }));
   const asked = [];
   const account = { async list(o) { asked.push(o); return { connectors: [], connectorsHidden: [{ name: "Notion", url: "https://mcp.notion.com/mcp" }] }; } };
-  const fetchFn = async () => { throw new Error("offline"); };
+  // (The one on this computer works: only then is the web one left out, 2026-12-29; connector-jobs-1229.test.mjs CJ9 has one that doesn't.)
+  const fetchFn = async (_u, init = {}) => { if (init.method !== "POST") return new Response("", { status: 405 }); const m = JSON.parse(init.body); return m.id === undefined ? new Response(null, { status: 202 }) : new Response(JSON.stringify({ jsonrpc: "2.0", id: m.id, ...(m.method === "initialize" ? { result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "n", version: "1" } } } : m.method === "tools/list" ? { result: { tools: [] } } : { error: { code: -32601, message: "no" } }) }), { headers: { "content-type": "application/json" } }); };
   const spawn = () => { throw new Error("no spawn"); };
   const mcp = L.makeLocalMcp({ home, folder, choicesFile: join(top, "c.json"), fetchFn, spawn, account, trusted: true });
   try {

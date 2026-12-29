@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Coder's connectors, 19 fixes
+
+- Two accounts of one app on your computer now each keep their own sign-in. You may be asked to sign in once more if two of your connectors share an address.
+- When a connector's answer gets lost, Coder is told the step may already be done, and to check first.
+- Stop also stops helpers that are waiting for a connector.
+- A page asks every time for a tool that must always ask, and shows what it sends.
+- Scheduled tasks and alerts keep to the apps you picked. A task that can't is not started, and its record says so.
+- "Never" on a connector saved for all projects counts in all of them.
+- A folder's connector no longer takes the place of yours before you press Use.
+- A connector that lost its connection or crashed comes back with your next message.
+- Signing in in one chat reaches the others. The browser says "Signed in" only when it is true.
+- Some connectors that never started now do.
+
 ## 2026-12-29: Mates and connected apps, eight fixes
 
 - Spending limits now also stop what a Mate buys through a connected app, and it is listed in Purchases. If the price isn't known, the Mate asks you first. If it is over your limit, the card says so, and it only goes if you raise the limit first.

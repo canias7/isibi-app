@@ -173,7 +173,7 @@ test("CC9 a slow press never puts back an older choice", async () => {
     const slow = m.act({ action: "signout", server: "w" });
     await m.act({ action: "tool", server: "s", tool: "send", perm: "block" });
     go(); await slow;
-    assert.deepEqual({ ...readChoices(c.choicesFile).tools.s }, { send: "block" });
+    assert.deepEqual({ ...readChoices(join(c.home, ".coder", "mcp-choices.json")).tools.s }, { send: "block" }); // (saved for all projects: kept for all of them)
   } finally { await m.close(); }
 });
 

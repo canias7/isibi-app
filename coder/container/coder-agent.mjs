@@ -38,7 +38,7 @@ import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./c
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { wsPrivateHost, PRIVATE_DEST, PICS_MARK, WRITE_MARK, FACTS_MARK, WRITE_SHOW_LINES, PDF_PAGES_MAX, PDF_PAGES_FREE, READ_CHARS, READ_LARGE_CHARS, notTextKind, SCRATCH, picSize, picMinFit, PIC_MIN_SIDE, PIC_MIN_PIXELS, fileInputProblem, asPicture } from "./coder-tools.mjs";
-import { headTail } from "./coder-mcperr.mjs";
+import { headTail, mayHaveRun, neverLeft } from "./coder-mcperr.mjs";
 import { secScanTool, scanBudget, scanMap, mapNote, SCAN_CAPS } from "./coder-secscan.mjs";
 import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
@@ -2256,14 +2256,15 @@ export function connectorCaller(via, fetchFn = fetch, { roots = [] } = {}) {
   const folders = Array.isArray(roots) ? roots.filter((x) => typeof x === "string" && x) : [];
   return async (tool, args, opts = null) => {
     const ask = opts && opts.ask && typeof opts.ask.elicit === "function" ? opts.ask : null;
-    const gave = (e) => ({ text: e && e.name === "TimeoutError" ? "error: the connector did not finish within " + Math.round(CONNECTOR_WAIT_MS / 60000) + " minutes" : "error: Coder's server could not be reached", isError: true });
+    // (Lost once the call had gone: it may have run. Not when it never left, or on a Stop. 2026-12-29.)
+    const gave = (e, sent = false) => { const text = e && e.name === "TimeoutError" ? "error: the connector did not finish within " + Math.round(CONNECTOR_WAIT_MS / 60000) + " minutes" : "error: Coder's server could not be reached"; return { text: (!sent && neverLeft(e)) || (opts && opts.signal && opts.signal.aborted) ? text : mayHaveRun(text), isError: true }; };
     let r;
     try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ tool, args, ...(opts && opts.free ? { free: true } : {}), ...(opts && opts.server ? { server: opts.server } : {}), ...(ask ? { ask: true } : {}), ...(folders.length ? { roots: folders } : {}), ...(opts && opts.headers && typeof opts.headers === "object" && Object.keys(opts.headers).length ? { headers: opts.headers } : {}) }), signal: opts && opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(CONNECTOR_WAIT_MS)]) : AbortSignal.timeout(CONNECTOR_WAIT_MS) }); }
     catch (e) { return gave(e); }
     let j;
-    if (ask && r.ok && /ndjson/i.test(String(r.headers.get("content-type") || ""))) { try { j = await askedCall(r, ask, post); } catch (e) { return gave(e); } }
+    if (ask && r.ok && /ndjson/i.test(String(r.headers.get("content-type") || ""))) { try { j = await askedCall(r, ask, post); } catch (e) { return gave(e, true); } }
     else j = await r.json().catch(() => null);
-    if (!r.ok || !j) return { text: "error: " + String((j && j.error) || "the connector call failed (" + r.status + ")").slice(0, 300), isError: true };
+    if (!r.ok || !j) { const own = j && typeof j.error === "string" ? j.error : "", text = "error: " + (own || (r.ok ? "the connector's answer was lost on its way here" : "the connector call failed (" + r.status + ")")).slice(0, 300); return { text: !own && (r.ok || r.status >= 500 || r.status === 408) && !(opts && opts.signal && opts.signal.aborted) ? mayHaveRun(text) : text, isError: true }; }
     // (The four kinds and the five pictures the Worker passes on: until 2026-12-22 a GIF, a WebP and the fifth picture were dropped
     // here, though the answer said "shown to you". CN11.)
     const images = (Array.isArray(j.images) ? j.images : []).filter((x) => x && /^image\/(png|jpeg|gif|webp)$/.test(x.type) && typeof x.data === "string" && /^[A-Za-z0-9+/=]+$/.test(x.data)).slice(0, 5);
@@ -5865,8 +5866,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (later) text = text.replace(/\[picture (\d+), shown to you\]/g, "[picture $1: read its file, below, to see it]");
     }
     if (r && Array.isArray(r.files) && r.files.length) notes.push(...await connectorFiles(r.files, { base, save }));
-    return { text: notes.length ? text + "\n\n" + notes.join("\n") : text, urls };
+    return { text: notes.length ? text + "\n\n" + notes.join("\n") : text, urls, notes: notes.join("\n") };
   };
+  /** A long answer, shortened, still says where the files that came with it are: they stand at its end. (2026-12-29.) */
+  const stillKept = (told, whole, notes, t) => { const n = notes && told !== whole ? noCodes(scrub(notes), t) : ""; return n && !told.includes(n) ? told + "\n\n" + n : told; };
   /** The background connector calls that have ended: a note for Coder on each, and they leave the list. */
   const takeBgConnectors = () => {
     const out = [];
@@ -5875,7 +5878,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       mcpBg.delete(k);
       const text = noCodes(scrub(String((b.r && b.r.text) || "")), b.tool);
       emit({ type: "note", text: b.task ? taskEndLine(b.task.taskId, b.task.server, b.task.tool, b.r && b.r.isError ? "failed" : "completed") : "Background connector call " + k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed." : "finished.") });
-      out.push(k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed" : "finished") + ":\n" + CONNECTOR_DATA + bgLong(text, b.r && b.r.isError));
+      out.push(k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed" : "finished") + ":\n" + CONNECTOR_DATA + stillKept(bgLong(text, b.r && b.r.isError), text, b.r && b.r.notes, b.tool));
     }
     return out;
   };
@@ -7193,7 +7196,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf, workflow: subWf, forked: subForked }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
-        const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true || agentDef.ownTrust === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}), ...(typeof deps.agentMcpConnect === "function" ? { connectFn: deps.agentMcpConnect } : {}) }).catch(() => null) : null;
+        const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true || agentDef.ownTrust === true, agent: String(agentDef.name || type || ""), connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}), ...(typeof deps.agentMcpConnect === "function" ? { connectFn: deps.agentMcpConnect } : {}) }).catch(() => null) : null;
         for (const n of inl ? inl.notes : []) emit({ type: "note", text: scrub(String(n)).slice(0, 400), warn: true });
         // (A SUBAGENT IN PLAN MODE OF ITS OWN, a custom agent's permissionMode plan, and one in the chat's Plan: its mode is its
         // own, so its exit_plan_mode, once the owner approves, ends its plan mode, not the chat's. 2026-11-29.)
@@ -7203,7 +7206,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // comes first, now or later. A project's only once its settings are trusted: spawnOne.)
         const loose = agentDef && !agentDef.plugin && ["acceptEdits", "auto"].includes(subMode) && agentDef.permissionMode === subMode && !(subMode === "auto" && autoOff === true) && (repoTrusted === true || agentDef.ownTrust === true) ? subMode : "";
         const subOwnMode = subModeNow ? { mode: () => subModeNow, setMode: (x) => { subModeNow = String(x || "default"); } } : loose ? { mode: () => { const m = modeNow(); return m === "default" ? loose : m; } } : null;
-        const subMcp = inl && inl.call ? (name, args, o) => (inl.has(name) ? inl.call(name, args) : typeof deps.mcp === "function" ? deps.mcp(name, args, o) : Promise.resolve({ text: "error: no such connector tool", isError: true })) : deps.mcp;
+        const subMcp = inl && inl.call ? (name, args, o) => (inl.has(name) ? inl.call(name, args, o && o.signal ? { signal: o.signal } : null) : typeof deps.mcp === "function" ? deps.mcp(name, args, o) : Promise.resolve({ text: "error: no such connector tool", isError: true })) : deps.mcp;
         // ITS OWN BACKGROUND COMMANDS AND MONITORS (recheck 1201; tools-reference: "A command that a foreground subagent
         // started stops when that subagent's run ends, whether it finished, failed, or was interrupted"; Monitor: "When you
         // stop a subagent that started monitors, for example from /tasks, those monitors stop with it"): the ones it started
@@ -8403,8 +8406,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // to come back, and tells the server. Looked for every STOP_POLL_MS while it runs; not for an MCP task gone to the background.)
     const mcpRun = (c) => {
       const failed = (e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true });
-      // (Mate's too, 2026-12-26: its Stop waited for the app's answer. A helper's as before.)
-      if (helperRun || typeof deps.stopped !== "function") return Promise.resolve().then(() => mcpCall(c)).catch(failed);
+      // (Mate's too, 2026-12-26: its Stop waited for the app's answer. And a helper's, 2026-12-29: Stop left the chat busy until the app answered.)
+      if (typeof deps.stopped !== "function") return Promise.resolve().then(() => mcpCall(c)).catch(failed);
       const ctl = new AbortController();
       let over = false, timer = null;
       const ran = Promise.resolve().then(() => mcpCall(c, ctl.signal)).catch(failed).finally(() => { over = true; clearTimeout(timer); });
@@ -13379,7 +13382,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (!later) {
           const bgId = "connector-" + (++mcpBgN);
           const b = { label: t.label, tool: t, done: false, r: null, task: asTask && asTask.info ? asTask.info : null };
-          b.promise = running.then(async (x) => { let r2 = x; if (x && (x.images || x.files)) { try { r2 = { ...x, text: (await connectorKept(x, c, t, true)).text }; } catch { r2 = x; } } b.r = r2; b.done = true; });
+          b.promise = running.then(async (x) => { let r2 = x; if (x && (x.images || x.files)) { try { const k = await connectorKept(x, c, t, true); r2 = { ...x, text: k.text, notes: k.notes }; } catch { r2 = x; } } b.r = r2; b.done = true; });
           mcpBg.set(bgId, b);
           if (b.task) {
             emit({ type: "result", id: c.id, code: 0, output: "Running as MCP task " + b.task.taskId + " in the background (" + bgId + ")." });
@@ -13393,7 +13396,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         r = later.x;
         // (One whose answer doesn't say stays to be looked up, counted till then: moneyWent.)
         if (sending) { const went = moneyWent(r); if (went) await ledger.sent(sending.id, went === "paid"); else if (r) r = { ...r, text: String(r.text || "") + MAYBE_WENT }; }
-        if (offered && !helperRun && r && r.isError && r.text === INTERRUPTED && (await stopped())) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look before doing it again"); }
+        if (offered && r && r.isError && r.text === INTERRUPTED && (await stopped())) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look before doing it again"); }
         // (Its content blocks for the PostToolUse hooks, Coder's own chats: mcpBlocks.)
         if (!offered) { const blocks = mcpBlocks(r, scrub); if (blocks) toolFacts.set(c.id, blocks); }
         // (The owner's Stop while it ran, in Coder's own runs: as for a page fetch. Round 5.)
@@ -13440,7 +13443,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (Coder's line before a connector's answer stays before a PostToolUse hook's new one; the hooks get the answer without it,
         // as Claude Code's get an MCP tool's: c.keepHead.)
         c.keepHead = CONNECTOR_DATA;
-        reply(CONNECTOR_DATA + told);
+        reply(CONNECTOR_DATA + stillKept(told, out, picsNow && picsNow.notes, t));
       } else if (c.name === ARTIFACT_COMMENTS) {
         const o = await artifactCommentsCall(c.pageAsk === true ? { ...c, rowAsk: true } : c, { emit, reply, deps, github, scrub, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, ...(offered ? matePage(c, i, reply) : {}) });
         if (o && o.end === "wait") return pageWaits();
