@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signAsk, checkAsk, checkAskHead, checkAnswer, TO_HOST, TO_WORKER } from "../src/gloopy-link.mjs";
@@ -195,4 +195,20 @@ test("going to sleep has room to write the memory down, and the check says NO wh
       const out = await bootCheck({ config, driver }); assert.equal(out.find((x) => x.name === "Wake").ok, want); assert.ok(out.filter((x) => x.name !== "Wake").every((x) => x.ok), JSON.stringify(out));
     }
   } finally { srv.close(); }
+});
+
+test("the next computer in a place answers its first request: no connection is kept from the one before it, which is dead", async () => {
+  // (The second practice computer of an update, 2026-12-29: up within the few seconds a connection is kept, and its first request failed.)
+  const { createServer: tcp, connect } = await import("node:net");
+  const box = (r) => http.createServer((q, s) => { q.resume(); q.on("end", () => s.end(JSON.stringify([r]))); }), one = box("one"), two = box("two");
+  for (const s of [one, two]) await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+  let up = one; // (one address; what a computer that is gone had open is refused at its next word)
+  const place = tcp((c) => { const mine = up, u = connect(mine.address().port, "127.0.0.1"); c.on("data", (d) => (up === mine ? u.write(d) : c.resetAndDestroy())); u.on("data", (d) => c.write(d)); u.on("end", () => c.end()); for (const x of [c, u]) x.on("error", () => {}); c.on("close", () => u.destroy()); });
+  await new Promise((ok) => place.listen(0, "127.0.0.1", ok));
+  const dir = mkdtempSync(join(tmpdir(), "gl-next-")), at = "http://127.0.0.1:" + place.address().port;
+  const d = microvmDriver(checkConfig({ dataDir: dir, runDir: dir }), { run: async () => ({ code: 0, out: "" }), fetchFn: (u, o) => fetch(at + new URL(u).pathname, o) });
+  try {
+    assert.deepEqual(await d.probe({ slot: 1, key: "k" }, []), ["one"]); await new Promise((ok) => setTimeout(ok, 50));
+    up = two; assert.deepEqual(await d.probe({ slot: 1, key: "k" }, []), ["two"]);
+  } finally { place.close(); for (const s of [one, two]) { s.closeAllConnections(); s.close(); } rmSync(dir, { recursive: true, force: true }); }
 });

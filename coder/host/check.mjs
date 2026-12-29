@@ -139,10 +139,10 @@ async function bootOne({ config, driver, kind, log, image, memoryMb }) {
     const holes = shut.filter((_, i) => r[i]).map((x) => x.join(":"));
     add(!holes.length, "Walls", holes.length ? "OPEN FROM INSIDE: " + holes.join(", ") : "this machine, the home network and private addresses can't be reached from inside (" + shut.length + " tried)");
     add(r.at(-1) === true, "Internet", r.at(-1) ? "reached from inside" : "not reached from inside");
-    const refused = await fetch(one.url + "/busy").then((x) => x.status, () => 0);
+    const refused = await fetch(one.url + "/busy", { headers: { connection: "close" } }).then((x) => x.status, () => 0);
     add(refused === 403, "Its own lock", refused === 403 ? "refuses a request without its key" : "answered " + refused);
     if (kind === "coder") {
-      const ask = (method, path, body) => fetch(one.url + path, { method, headers: { "x-coder-key": m.key, "content-type": "application/json" }, body, signal: AbortSignal.timeout(60_000) }).then((x) => x.json().then((j) => ({ status: x.status, ...j })), (e) => ({ status: 0, error: e.message }));
+      const ask = (method, path, body) => fetch(one.url + path, { method, headers: { "x-coder-key": m.key, "content-type": "application/json", connection: "close" }, body, signal: AbortSignal.timeout(60_000) }).then((x) => x.json().then((j) => ({ status: x.status, ...j })), (e) => ({ status: 0, error: e.message }));
       const two = await Promise.all(["check-a", "check-b"].map((c) => ask("POST", "/c/" + c + "/warm", JSON.stringify({ project: c }))));
       const b = await ask("GET", "/busy");
       add(two.every((x) => x.ok) && b.chats === 2, "Two chats", two.every((x) => x.ok) ? "each has a service of its own" : "did not start: " + (two.find((x) => !x.ok).error || ""));
@@ -156,7 +156,7 @@ async function bootOne({ config, driver, kind, log, image, memoryMb }) {
     t = Date.now(); const two = await driver.start(m, how);
     // (From its disk, the programs that ran in it are gone: its sleep did not keep them.)
     const kept = two.how !== "from its disk"; add(kept, "Wake", Date.now() - t + " ms, " + (two.how || "") + (kept ? "" : ": its sleep was not kept, the reason is in the lines above"));
-    const well = await fetch(two.url + "/busy", { headers: { "x-coder-key": m.key } }).then((x) => x.status, () => 0);
+    const well = await fetch(two.url + "/busy", { headers: { "x-coder-key": m.key, connection: "close" } }).then((x) => x.status, () => 0);
     add(well === 200, "After waking", well === 200 ? "answers" : "answered " + well);
   } catch (e) { add(false, "A real computer", String(e.message || e).slice(0, 400)); }
   finally { listener.close(); await driver.kill(m).catch(() => {}); await driver.remove(m).catch((e) => add(false, "Tidying up", e.message)); }

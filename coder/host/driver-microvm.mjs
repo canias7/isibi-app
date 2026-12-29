@@ -98,7 +98,9 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
   const slotOf = (m) => m.slot || slots().find((s) => nameIn(s) === m.name) || 0;
   const slots = () => { try { return readdirSync(vms).filter((x) => /^\d+$/.test(x)).map(Number); } catch { return []; } };
   const alive = async (m) => (await run("systemctl", ["is-active", "--quiet", unitOf(slotOf(m))], { okCodes: [0, 1, 3, 4] })).code === 0;
-  const inside = (m, path, body) => fetchFn(insideOf(m.slot) + path, { method: "POST", redirect: "manual", headers: { "x-coder-key": m.key, "content-type": "application/json" }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(15_000) }).then((r) => { r.body?.cancel().catch(() => {}); if (!r.ok) throw new Error(path + " answered " + r.status); });
+  // (Each request on a connection of its own, 2026-12-29: a place's next computer has the same address, and a connection kept from the
+  // one before it is dead. On a fast machine the next one was up within its few seconds of keeping, and the first request failed.)
+  const inside = (m, path, body) => fetchFn(insideOf(m.slot) + path, { method: "POST", redirect: "manual", headers: { "x-coder-key": m.key, "content-type": "application/json", connection: "close" }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(15_000) }).then((r) => { r.body?.cancel().catch(() => {}); if (!r.ok) throw new Error(path + " answered " + r.status); });
   const SNAP = ["snap.json", "memory.snap", "state.snap", "memory.used", "state.used"];
   const dropSnap = (dir) => { for (const f of SNAP) rmSync(join(dir, f), { force: true }); };
   async function processUp(m) {
@@ -221,7 +223,7 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
     },
     async remove(m) { if (!m.slot || (nameIn(m.slot) && nameIn(m.slot) !== m.name)) return; const dir = dirOf(m.slot); dropSnap(dir); for (const f of ["disk.ext4", "settings.img", "name"]) rmSync(join(dir, f), { force: true }); },
     /** Which of these addresses can be opened from inside (the self-check). */
-    async probe(m, to) { const r = await fetchFn(insideOf(m.slot) + "/probe", { method: "POST", redirect: "manual", headers: { "x-coder-key": m.key }, body: JSON.stringify({ to }), signal: AbortSignal.timeout(30_000) }); return JSON.parse(String((await readUpTo(r.body, 65536)) || "[]")); },
+    async probe(m, to) { const r = await fetchFn(insideOf(m.slot) + "/probe", { method: "POST", redirect: "manual", headers: { "x-coder-key": m.key, connection: "close" }, body: JSON.stringify({ to }), signal: AbortSignal.timeout(30_000) }); return JSON.parse(String((await readUpTo(r.body, 65536)) || "[]")); },
     async copyOut(m, stream) { await pipe("tar", ["-C", dirOf(m.slot), "--sparse", "-cf", "-", "disk.ext4"], { to: stream }); },
     async copyIn(m, stream) {
       const dir = dirOf(m.slot);

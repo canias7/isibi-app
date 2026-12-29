@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: the cloud machine's update stopped at its own check, and why
+
+The update builds the new system and tries it with two practice computers, one after the other, before it puts anything in place. The second one was up so fast that the check used a connection left from the first, which was dead, and called the new system bad. Nothing was changed on the machine. Now each request to a computer has a connection of its own. Seen again and tested here with stand-in computers; the update is still to be run again.
+
 ## 2026-12-29: everything built since December 27 is live on gofarther.dev
 
 - Live: Mates' new Permissions page, Vault and Storage under More, the order card with coupons, the new Schedule with alerts, Mates' Pages, new skills, and every fix from the real AI tests.
