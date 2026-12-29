@@ -197,6 +197,17 @@ test("AP11 a turn saved in the background leaves the box ready: it went on sayin
   } finally { R.stop(); }
 });
 
+test("AP11b the box says that work is being saved to a branch only in a chat that has a repository", skip, async () => {
+  const R = await world(); try {
+    R.answer = async () => say("Hello back.");
+    const o = await openPage(await browser(), R), { p } = o; let bare = false;
+    await p.click('[data-cl-repo="ana/shop"]'); await o.send("first"); await o.see("Hello back."); await p.waitForFunction(() => { const S = window.CoderView._state; return !S.running && !S.sending; });
+    const project = await p.evaluate(() => window.CoderView._state.project), says = (w) => p.waitForFunction((x) => (document.querySelector("#cdIn").placeholder || "").startsWith(x), w, { timeout: 15000 });
+    o.over = async (m, u) => (/\/stream\?/.test(u) ? { status: 404, body: {} } : /\/state\?/.test(u) ? { body: { ending: true, running: true, events: [], next: 9, project: { ...project, ...(bare ? { repo: "", noRepo: true } : {}), turn: 2 } } } : null);
+    await o.send("second"); await says("Saving to the branch…"); bare = true; await says("Saving your work…"); assert.deepEqual(o.errors, []);
+  } finally { R.stop(); }
+});
+
 test("AP12 what is said of a message that had to wait goes when the message goes out; it stayed under the box", skip, async () => {
   const R = await world(); try {
     R.answer = async (q) => (/first/.test(words(q)) && q.messages.at(-1).role !== "tool" ? run("sleep 3; echo slept") : say("Hello back."));
