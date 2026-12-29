@@ -5228,7 +5228,8 @@
       // A JOB THAT JUST ENDED, LOADED AS SAVED (live, group 2, 2026-11-17: the Undo under an answer was missing after a few
       // jobs in one open chat: the saved chat holds the save's own lines, so its places no longer matched the page's, and
       // the button looks its message up by place). The page takes the saved chat, as a job saved elsewhere does.
-      const justEnded = !GLOOPY && S.running && !r.data.running, wasOn = S.running;
+      const wasOn = S.running;
+      const justEnded = !GLOOPY && S.running && !r.data.running;
       if (GLOOPY && S.running && !r.data.running) S.sched = null;
       S.running = !!r.data.running;
       // THE SCHEDULED PROMPT SHOWS AT ONCE (live test 2026-12-02: after /proactive or /loop made one, "1 running task" came
