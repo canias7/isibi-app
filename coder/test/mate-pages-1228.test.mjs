@@ -136,3 +136,9 @@ test("PM12 a team seat's Mate pages go by the team's rules, as Coder's do: a sea
   for (const kind of ["artifact-page", "gloopy-page"]) assert.notEqual((await handleCoder(new Request("https://x/api/coder/" + kind + "/" + at + "/" + OLD + "?t=9999999999999.x"), { ...ENV, CODER_BUCKET: b }, {}, { authUser: async () => null })).status, 200, kind);
   b.m.delete(shutKey(at)); assert.equal((await view(b, links[0], "")).status, 200);
 });
+
+test("PM9 a page's saved documents: what the AI is told of their shape is what the page gets (live test 2026-12-29: a page read row.note, and its list stayed empty)", async () => {
+  const { runQuery } = await import("../src/coder-artifact-db.mjs"), { readFileSync: read } = await import("node:fs");
+  const rows = runQuery({ first: { note: "milk" } }, {}); assert.deepEqual(rows, [{ id: "first", data: { note: "milk" } }]);
+  for (const words of [ARTIFACT_TOOL.function.description, MATE_PAGE_TOOL.function.description, read(new URL("../container/coder-page-skills.mjs", import.meta.url), "utf8")]) assert.match(words, /list`? answers an array of \{ id, data, updated_at \}, with the fields inside `?data`?: row\.data\.note, never row\.note/);
+});

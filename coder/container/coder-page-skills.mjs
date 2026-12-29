@@ -80,7 +80,7 @@ A page declares a capability in the artifact tool's publish call: capabilities: 
 
 ## db: the page's shared database
 - Every viewer sees the same documents; at most 1,000 documents and 1 MB, 64 KB a document.
-- In the page: window.claude.db.get(collection, doc), .list(collection), .set(collection, doc, data), .update(collection, doc, data) (merges), .delete(collection, doc); each answers a promise. Names are letters, digits, . - _ (up to 64).
+- In the page: window.claude.db.get(collection, doc), .list(collection), .set(collection, doc, data), .update(collection, doc, data) (merges), .delete(collection, doc); each answers a promise. get answers the document's own fields ({ note: ... }), or null when it isn't there; list answers an array of { id, data, updated_at }, with the fields inside data: row.data.note, never row.note. Names are letters, digits, . - _ (up to 64).
 - Use it for records people add or change: a tracker, a sign-up sheet, a checklist, votes, a document edited in place.
 - Check window.claude && window.claude.db before using it; the first frame renders before the store answers, so design an empty state that says what will appear and how to add the first entry, then fill it from the store.
 - Keep records out of the page source. Coder reads and writes the same documents with the artifact tool's database calls.
