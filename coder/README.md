@@ -4125,6 +4125,22 @@ Gmail and Microsoft 365 never ask. A read-only call that would ask is not starte
 a connector" (Permissions, Connectors; tool choice `connFileAsk`, on unless "off") turns it off. Files:
 `container/coder-connfile.mjs`, the call path in `container/coder-agent.mjs`; tests `test/connfile-1219.test.mjs`.
 
+## "Sign in to Notion again": a sign-in that ended before a run that needs it (2026-12-29)
+
+`src/signin-ended.mjs`, from the Worker's own clock (`signInsMinute` in `worker.js`, every 5 minutes, also while the computer that
+runs the cloud chats is off; nothing while cloud chats are off). No AI call. Up to 30 minutes before a cloud schedule runs (a Mate's
+or Coder's), or when an alert looks, a connector it needs whose sign-in has ended gives one notification and a card in that chat
+(`public/signin-again.js`; `GET/POST /connectors/ended`). **What a schedule needs:** an alert, the connector it looks at; a task with
+a list of connectors, those; anything else, the connectors its own runs called with success in the last 45 days (kept by `noteUse`
+with the words the schedule had: other words start over); with none known, a connector its name or its words name, where a name that
+is an everyday word ("Linear", "Make") counts only with its capital and not as a sentence's first word. Missing one is better than a
+wrong message. **Whether it ended:** the connector says so (`status: "auth"`), or its sign-in runs out before the run and the service
+refuses to renew it (`signInHolds`, tried at most once in 25 minutes for each sign-in); a service that is down has refused nothing.
+With several accounts ticked and none known to be used, only when all have ended. One message for each ended sign-in, naming what runs
+first, kept in `coder/<uid>/signin-ended.json`, written conditionally, so two ticks send one. **Not now** is until midnight by the
+person's clock. The card is worked out again at each ask, so signing in anywhere takes it away. Not covered: schedules that run on
+the person's own computer, and a sign-in that only lacks a permission. Tests: `test/signin-ended-1229.test.mjs`.
+
 ## Connectors on this computer (2026-12-09)
 
 Local chats run MCP servers from `~/.coder.json` (scope "local": under `projects.<folder>.mcpServers`; scope "user": its own

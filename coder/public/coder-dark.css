@@ -335,6 +335,10 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-pageview-x { color: #979797 }
 .cd-pageview-save { border: 1px solid #4b4b4b; background: #262626; color: #ededed }
 .cd-pageview-frame { background: #262626 }
+#gfApp .cd-sia > small { color: #9f9f9f }
+#gfApp .cd-sia > p { color: #ebebeb }
+#gfApp .cd-sia > .cd-sia-note { color: #9f9f9f }
+#gfApp .cd-sia > .cd-sia-err { color: #d96e68 }
 .cd-attach { color: #9f9f9f }
 .cd-attach:hover { background: #303030; color: #ebebeb }
 .cd-attach-menu { background: #262626; border: 1px solid #404040; box-shadow: 0 6px 24px rgba(21, 21, 21, 0.12) }

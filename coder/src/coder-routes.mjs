@@ -344,6 +344,7 @@ import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.
 import { chatTimers } from "./coder-chat-timers.mjs";
 import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules, cloudTasksStopped, openTriggers } from "./coder-schedules.mjs";
 import { hello } from "./gloopy-hello.mjs";
+import { endedCard, notNow, noteUse } from "./signin-ended.mjs";
 import { cardHolds, readSchedules, changeSchedules, schedulesForTurn, addSchedule, addFromTurn, runsLeft, countRun, queueEvent, setPaused, pauseAll, editSchedule, logRun, endRun, endRunCounted, testText, chatOf, LATE_MS } from "./gloopy-schedules.mjs";
 import { placePurchase, unplacePurchase, donePurchase, yesPurchase, readPurchases, purchasesRoute, servePic } from "./gloopy-purchases.mjs";
 import { walletList, walletStart, walletBack, walletForget, walletFromApp, walletFinish, WALLET_COOKIE } from "./gloopy-wallets.mjs";
@@ -2434,6 +2435,13 @@ export async function handleCoder(request, env, ctx, deps) {
       try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }); logoLater(uid, d.id, { icons: d.icons || [] }); }
       catch (e) { return json({ error: "The sign-in did not finish. Try again.", ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
       return json({ ok: true, for: done.side, id: done.id, name: done.name });
+    }
+    // "SIGN IN TO NOTION AGAIN" (signin-ended.mjs): the card a chat has for a sign-in that ended and that a schedule or an alert needs, and its Not now.
+    if (cid === "ended" && parts.length === 2) {
+      if (request.method === "GET") { const chat = String(url.searchParams.get("chat") || ""); return json({ ok: true, card: chat ? await endedCard(env, uid, chat) : null }); }
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
+      await notNow(env, uid, String(b.id || ""), typeof b.tz === "string" ? b.tz : ""); return json({ ok: true });
     }
     if (cid && !/^c[a-z0-9]{6,20}$/.test(cid)) return json({ error: "no such connector" }, 404);
     // (`/<id>/accounts/<account>`: one of a connector's accounts, 2026-12-27.)
@@ -6059,6 +6067,7 @@ async function answerCard(g, action, body, meta, p) {
       const stop = which ? await stoppedNow(bucket, uid, meta, which) : null;
       const r = stop ? stop : which ? await callTool(env, bucket, uid, which.id, which.tool, clean ? p.connector.clean : p.connector.args, { fetchFn: g.fetchFn || fetch, side: "mates", one: oneOf(which) }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
         : { text: "error: that connector tool is not there any more (it was removed, or turned off)", isError: true };
+      if (which && !stop && r && !r.isError) await noteUse(env, bucket, uid, id, meta, which, clean ? p.connector.clean : p.connector.args, oneOf(which)); // (a schedule's own run: signin-ended.mjs)
       if (money) await sendWent(g, p, !(r && r.isError), String((r && r.text) || ""));
       // (The marks around it can't be closed early by what the answer says.)
       const said0 = String((r && r.text) || ""), mail = isMail({ tool: p.connector.tool, connector: which && which.name }, said0) ? codesMode(await readPermissions(bucket, uid)) : "", hid = mail ? blankCodes(said0, mail) : { text: said0, n: 0 };

@@ -16,6 +16,7 @@ import { connectorsHere } from "./team-shared.mjs";
 import { bucketBlocked } from "./coder-account-scope.mjs";
 import { seal, unseal, keyBytes } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
+import { noteUse } from "./signin-ended.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 import { insideAddress, steadyFetch, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
@@ -163,6 +164,8 @@ function viewOf(c, side) {
 }
 /** The same connector with one of its accounts: that one's sign-in, and its name in the connector's. */
 const withOne = (c, aid) => { const a = (c.every || []).find((x) => x.id === aid); return a ? { ...c, ...Object.fromEntries(SIGN.map((k) => [k, a[k]])), aid, name: c.name + " · " + a.name } : c; };
+/** Every ticked account of a connector as a connector of its own, signed in or not, under the connector's own name; `account`: which, when it has several. */
+export const accountsOf = (c) => (c.every ? c.every.filter((a) => a.on).map((a) => ({ ...withOne(c, a.id), name: c.name, account: a.name })) : [{ ...c, aid: c.aid || c.id, account: "" }]);
 /** Each ticked account of a connector that is signed in, as a connector of its own; the connector itself when it has only one. */
 const eachAccount = (c) => (c.accounts ? c.accounts.filter((a) => a.status !== "auth").map((a) => withOne(c, a.id)) : [c]);
 /** An account's sign-in goes when no side has it any more. */
@@ -1637,6 +1640,19 @@ async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
   }
 }
 
+/**
+ * WILL THIS SIGN-IN STILL BE GOOD AT `until`? (signin-ended.mjs, before a schedule runs; `c` one of accountsOf.) One that runs out before then is
+ * renewed now; one that ran out and can't be renewed is shown to its service, which says. → "ended", marked as a call would, when it was refused;
+ * "" for anything else, a service that is down included: it refused nothing. `go`: asked just before anything is sent; false, nothing is.
+ */
+export async function signInHolds(env, bucket, uid, c, { until, go = async () => true, fetchFn = fetch, now = Date.now() }) {
+  if (!c || !c.box || c.auth !== "oauth") return "";
+  let o; try { o = (await unseal(env, c.box)).oauth; } catch { return ""; } // (this site's own key is missing: known at its next call)
+  if (!o || !o.expires || o.expires - until > 60_000 || (!o.refresh && o.expires > now) || !(await go())) return "";
+  try { if (o.refresh) await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true }); else await withToken(env, bucket, uid, c, { fetchFn, now }, (token) => listTools(c.url, token, { fetchFn })); return ""; }
+  catch (e) { if (!(e instanceof NeedsSignIn) || e.scope) return ""; await signInOver(bucket, uid, c); return "ended"; }
+}
+
 // ── THE CONNECTION'S PROTOCOL, KEPT WITH THE CONNECTOR (round 6 follow-up; coder-mcp-era.mjs) ─────────────────────────
 
 /** What a connector's last connection found: "modern" (MCP 2026-07-28), "legacy" (2025-11-25 and before), "sse" (the older transport). */
@@ -2530,8 +2546,10 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   const roots = rootPaths(body.roots);
   // (The chat's headersHelper output, sent by Coder's machine: authentication-style names only, container/coder-mcphelper.mjs.)
   const extraHeaders = helperHeadersIn(body.headers);
-  if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(withBlocks));
-  return answer(withBlocks(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}) })));
+  // (A schedule's own run: that it uses this connector is kept, for the day its sign-in ends. signin-ended.mjs.)
+  const used = async (r) => { if (cloud && r && !r.isError) await noteUse(env, bucket, uid, id, meta, which, body.args, oneOf(which), now); return r; };
+  if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(used).then(withBlocks));
+  return answer(withBlocks(await used(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}) }))));
 }
 
 // Spaces, dashes and underscores are ignored: Coder has written "lt13_deepwiki" and "lt13-deepwiki" for "LT13 DeepWiki".

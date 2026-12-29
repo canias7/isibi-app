@@ -969,11 +969,16 @@
   // the server's GitHub App sign-in (GET /github/start), opened in this window. In the desktop app GitHub's sign-in pages stay in
   // the window (desktop/links.js GITHUB_INSIDE) and its return comes back here with ?github=connected.
   /** To a sign-in page: in this window, or, in the phone app, on top of it (phone-app.js). */
-  const outSignIn = (url) => { if (window.gfPhone) window.gfPhone.signIn(url); else window.location.href = url; };
+  const outSignIn = (url) => { if (window.SigninAgain) window.SigninAgain.forget(); if (window.gfPhone) window.gfPhone.signIn(url); else window.location.href = url; };
   // A CONNECTOR'S SIGN-IN IN THE DESKTOP APP (2026-12-26): its page opens in the computer's browser, and comes back to the app by the app's own
   // link, as the phone app's does. An app from before has no `connectorBack`. Finished here, signed in; then the page it was begun on says so.
   const SIGN_BACK = typeof window !== 'undefined' && window.gofartherDesktop && typeof window.gofartherDesktop.connectorBack === 'function' ? window.gofartherDesktop.connectorBack : null;
+  // THE CARD OF A SIGN-IN THAT ENDED (2026-12-29, signin-again.js): in a Mate's cloud chat and a cloud chat of Coder's.
+  const SIA = window.SigninAgain && !PANE ? window.SigninAgain.make({ S, call, esc, draw: () => draw(), signIn: (url) => outSignIn(url), mates: GLOOPY, chat: () => { const p = S.project; return S.phase === 'chat' && p && p.id && !p.ended && p.where !== 'local' && !/^local-/.test(p.id) && (GLOOPY ? !S.glOff : !isPrivateId(p.id)) ? p.id : ''; } }) : null;
   async function signedBack(q) {
+    // (Begun on a card: back in its chat, which the page may have left meanwhile.)
+    const card = SIA && (await window.SigninAgain.back(q));
+    if (card) { const want = card.mates ? 'assistant' : 'coder'; if (window.gfOne && window.gfOne.place() !== want) { window.gfOne.to(want); await new Promise((d) => setTimeout(d, 300)); } const V = card.mates ? window.GloopyView : window.CoderView; if (V && V.toChat) V.toChat(card.chat); return; }
     const r = q && q.connector === 'finish' ? await call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q.code || '', state: q.state || '', iss: q.iss || '' }) }) : { status: 0 };
     const ok = r.status === 200, bad = (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || '', mates = ok || bad ? r.data.for === 'mates' : !!q && q.for === 'mates', want = mates ? 'assistant' : 'coder';
     if (window.gfOne && window.gfOne.place() !== want) { window.gfOne.to(want); await new Promise((d) => setTimeout(d, 300)); }
@@ -5223,7 +5228,7 @@
       // A JOB THAT JUST ENDED, LOADED AS SAVED (live, group 2, 2026-11-17: the Undo under an answer was missing after a few
       // jobs in one open chat: the saved chat holds the save's own lines, so its places no longer matched the page's, and
       // the button looks its message up by place). The page takes the saved chat, as a job saved elsewhere does.
-      const justEnded = !GLOOPY && S.running && !r.data.running;
+      const justEnded = !GLOOPY && S.running && !r.data.running, wasOn = S.running;
       if (GLOOPY && S.running && !r.data.running) S.sched = null;
       S.running = !!r.data.running;
       // THE SCHEDULED PROMPT SHOWS AT ONCE (live test 2026-12-02: after /proactive or /loop made one, "1 running task" came
@@ -5231,6 +5236,7 @@
       // job's end asks again.
       if (!GLOOPY && fresh.some(schedStep)) setTimeout(() => { if (S.project && S.project.id === id) loadChatSched(id); }, SCHED_LOOK_MS);
       if (justEnded) loadChatSched(id);
+      if (wasOn && !S.running && SIA) SIA.look();
       if (GLOOPY && !S.running && S.mvDue === id) { S.mvDue = ''; reloadChat(id); }
       // THE ANSWER IS SHOWN, THE TURN IS BEING SAVED (2026-11-15: the box was freed only ~4 s after the answer, once the commit,
       // push and checks were done): the box is free now (S.ending); a message sent meanwhile waits in line and goes out
@@ -19382,7 +19388,7 @@
         openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>' + (S.openFailed && S.openKept ? '' : 'Check your connection, then try again. ') + 'Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and ' + (S.project && S.project.readOnly ? 'keeps its work there: you can only read this repository. Download it from See changes.</p>' : 'saves its work to its own branch. Ask it for a pull request when you’re ready.</p>')) +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML() + cprHTML()) + '</div>' +
+        '<div class="cd-thread cd-av-on">' + stepsHTML() + (SIA ? SIA.html() : '') + (GLOOPY ? '' : lprThreadHTML() + cprHTML()) + '</div>' +
       '</div>' +
       planOrErrorHTML() + lsNoticeHTML() +
       composerHTML() + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : '') + (S.nlPending ? trustHTML() : '')); // ("Trust this folder?" shows over a first message too)
@@ -21227,6 +21233,8 @@
       draw();
     },
     drawSide,
+    /** That chat, with nothing over it (back from a sign-in in the desktop app). */
+    toChat: (id) => { if (PAGE.cur) PAGE.close(); if (S.project && S.project.id === id) return draw(); return GLS() ? GL.openOne(id) : openProject(id, true); },
     /** The Connectors page. `keep`: left as it is when it is the one that shows. */
     connectors: (keep, note) => { const p = PAGE.cur && PAGE.cur.page; if (!(keep && p && p.querySelector(GLOOPY ? '.mcx:not([data-coder])' : '.mcx[data-coder]'))) showConnectors(note); },
     // Whether Gloopy waits for you, for its tab's mark (the page asks when it opens, and on coming back to it).

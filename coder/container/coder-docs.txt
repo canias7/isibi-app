@@ -1077,6 +1077,8 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Press a task to see it, run it now, turn it on or off, change it, make a copy of it or delete it. Recents has its runs. A run that waits for you says "Needs your answer".
 
+- If a connector that a cloud task or alert needs has signed you out, a notification about half an hour before the run says so (an alert: the next time it looks), with a Sign in card in the chat of its last run.
+
 - You can have 50 tasks and alerts in the cloud together.
 
 - Each run is a cloud chat you can open from the task. When the cloud computer is busy, the run waits and starts by itself.
@@ -1310,6 +1312,8 @@ The icons in the bar at the top left of the desktop app switch between its two p
 - Schedule has two parts. Tasks is a week with what your Mates do at set times; the arrows go to other weeks. Alerts is what they watch for you.
 
 - New makes one: which Mate, what to do, and how often. Press a task or an alert to see it, turn it on or off, change it or delete it. Recents has the last times; press one to open that Mate’s chat.
+
+- If a connector has signed you out and a task or an alert needs it, you hear about it first: a notification about half an hour before the task runs (an alert: the next time it looks), and a card in that Mate’s chat. Sign in opens the connector’s own sign-in and brings you back to the chat. Not now puts it away for the rest of the day.
 
 - On a phone, choose a day to see its tasks.
 

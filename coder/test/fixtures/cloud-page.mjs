@@ -42,8 +42,8 @@ export async function world({ connected = true } = {}) {
 
 /** The page, on the website or the phone. `o.over(method, path, body)` may answer a call itself: { status, body }. `session`: the real
  *  auth.js, signed in with this kept session, in place of the stand-in. `init`: a script run before the page's own. */
-export async function openPage(b, R, { phone = false, dark = false, at = "/", session = null, init = null, over = null } = {}) {
-  const ctx = await b.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 820 }, isMobile: phone, hasTouch: phone, serviceWorkers: "block", colorScheme: dark ? "dark" : "light", permissions: ["clipboard-read", "clipboard-write"], ...(phone ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 GoFartherMobile/1.0" } : {}) });
+export async function openPage(b, R, { phone = false, dark = false, at = "/", session = null, init = null, over = null, scale = 1 } = {}) {
+  const ctx = await b.newContext({ deviceScaleFactor: scale, viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 820 }, isMobile: phone, hasTouch: phone, serviceWorkers: "block", colorScheme: dark ? "dark" : "light", permissions: ["clipboard-read", "clipboard-write"], ...(phone ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 GoFartherMobile/1.0" } : {}) });
   if (dark) await ctx.addInitScript(() => localStorage.setItem("gf_theme", "dark"));
   if (session) await ctx.addInitScript((s) => localStorage.setItem("gf_session_v1", s), JSON.stringify(session));
   if (init) await ctx.addInitScript(init);

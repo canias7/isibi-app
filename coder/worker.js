@@ -18,6 +18,7 @@ import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder
 import { handlePreview, previewLabel } from "./src/coder-apppreview.mjs";
 import { hostAwayMinute } from "./src/host-away.mjs";
 import { sweepSignInRecords } from "./src/signin-records.mjs";
+import { endedTick, EVERY_MIN } from "./src/signin-ended.mjs";
 import { coderCloudOf } from "./src/coder-cloud.mjs";
 import { handleGit, GIT_PATH } from "./src/coder-git.mjs";
 import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
@@ -108,11 +109,23 @@ export async function alertsMinute(env, ctx, { fetchFn = fetch, now = Date.now()
   return alertsClock(env, { coder, fetchFn, ctx, mates: open(mate), coders: open(cloud), github: (event, p, delivery) => alertsOnGithub(env, { coder, fetchFn, mate, cloud, ctx }, event, p, delivery) }, now);
 }
 
+/**
+ * A SIGN-IN THAT ENDED, SAID BEFORE THE SCHEDULE THAT NEEDS IT RUNS (2026-12-29; src/signin-ended.mjs): every EVERY_MIN minutes, whether the
+ * computer that runs the cloud chats is on or not. Nothing at all while cloud chats are off. No AI call.
+ */
+export async function signInsMinute(env, { fetchFn = fetch, now = Date.now() } = {}) {
+  if (!env || env.CODER_ON !== "on" || !env.CODER_BUCKET || new Date(now).getUTCMinutes() % EVERY_MIN) return null;
+  const mate = gloopyCloudOf(env, { fetchFn }), cloud = coderCloudOf(env, { fetchFn }), open = (c) => (c ? (x) => c.allowed({ email: x.email }) : null);
+  return mate || cloud ? endedTick(env, { mates: open(mate), coders: open(cloud), fetchFn }, now) : null;
+}
+
 export default {
   // THE ALERTS' TIMER (wrangler.jsonc, "crons"): theirs alone. The older every-minute work stays stopped (`cloudPaused`, above).
   async scheduled(event, env, ctx) {
     await everyMinute(env, ctx, { cloudPaused: true });
     await alertsMinute(env, ctx).catch((e) => console.log("alerts: " + String((e && e.message) || e).slice(0, 300)));
+    // (And every five minutes the sign-ins that ended and that a schedule needs soon: src/signin-ended.mjs.)
+    await signInsMinute(env, { now: Number(event && event.scheduledTime) || Date.now() }).catch((e) => console.log("sign-in ended: " + String((e && e.message) || e).slice(0, 300)));
     // (And an email to Coder's makers when the cloud's computer has gone quiet: src/host-away.mjs; nothing where that email isn't set up.)
     await hostAwayMinute(env).catch((e) => console.log("host away: " + String((e && e.message) || e).slice(0, 300)));
     // (And every ten minutes the sign-ins nobody came back for: src/signin-records.mjs.)

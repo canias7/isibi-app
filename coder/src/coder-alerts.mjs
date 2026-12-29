@@ -29,6 +29,7 @@ import { queueStart, branchKey } from "./coder-mentions.mjs";
 import { readNews } from "./coder-push.mjs";
 import { gate } from "./plan-meter.mjs";
 import { placeShut } from "./team-place.mjs";
+import { alertEnded } from "./signin-ended.mjs";
 import { getJson } from "./coder-store.mjs";
 
 export const JOBS_PER_DAY = 20, INSTRUCTIONS_MAX = 4000, NAME_MAX = 80, RUNS_KEPT = 20, PICKS_MAX = 20;
@@ -213,6 +214,7 @@ export async function lookAtOne(env, c, { coder, fetchFn = fetch, ctx, now = Dat
   x.next = now + x.minutes * MIN; out.looked = 1;
   const r = await look(env, uid, c.item, { email, fetchFn, ctx, now }).catch(() => ({ trouble: "It could not be looked at." })), ev = await seen(env, x, r, now);
   if (!(await finishLook(env, c, x, whereCoder, { news: ev, now }))) { if (ev && ev.job) await giveBack(env, x.id, "job", ev.job); return out; }
+  if (/^Connect .* again in Plugins/.test(r.trouble || "")) await alertEnded(env, uid, SIDE, x, { fetchFn, now });
   if (ev) { out.found = 1; await goOnWith(env, { ...ev, uid, email }, { coder, fetchFn, ctx, now }); }
   return out;
 }
