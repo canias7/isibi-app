@@ -15,7 +15,7 @@ const inTeam = "(()=>{let A;Object.defineProperty(window,'Auth',{configurable:tr
 async function open(o = {}) {
   const x = await site(await browser(), { width: 393, height: 852, ua: IOS_UA, start: "/gloopy", ready: false, ...o, api: phoneApi({ groups: GROUPS, ...o.api }).api }), p = x.page; p.setDefaultTimeout(15000);
   await p.waitForSelector("#gfGloopyApp #cdIn");
-  const box = (s) => p.locator(s).first().boundingBox(), on = (want) => p.waitForFunction((w) => window.gfPhoneUI.listOpen() === w, want);
+  const box = async (s) => { await p.waitForFunction(() => !document.querySelector(".phm-run")); return p.locator(s).first().boundingBox(); }, /* (once the screen has stopped moving: phone-motion.js) */ on = (want) => p.waitForFunction((w) => window.gfPhoneUI.listOpen() === w, want);
   return { p, box, on, x, side: async () => { await p.click("#gfGloopyApp #cdMenu"); await on(true); await p.waitForTimeout(360); }, end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
 }
 /** A finger drawn from one point to another. */

@@ -59,7 +59,7 @@ test("PV1b in a chat with a Mate and in a group the places' tabs stay at the bot
     // The keyboard: the window gets low while the box is written in. The tabs give way, the box sits right over it; put away, they are back.
     await p.tap(box); await p.setViewportSize({ width, height: height - 290 }); await p.waitForFunction((s) => getComputedStyle(document.querySelector(s)).visibility === "hidden", coder); await p.waitForTimeout(100); const k = await lay(); assert.ok(k.tab === null && k.h - k.form < 24 && k.log <= k.top + 1, tag + " " + JSON.stringify(k));
     await p.evaluate(() => document.activeElement.blur()); await p.setViewportSize({ width, height }); await p.waitForFunction((s) => getComputedStyle(document.querySelector(s)).visibility === "visible", coder);
-    assert.equal(await p.getAttribute(mates, "aria-current"), "page"); await p.tap(coder); await p.waitForSelector("#gfApp .ph-home, #gfApp.ph-home, #gfApp #cdForm"); assert.equal(await p.isVisible("#gfGloopyApp"), false); assert.equal(await x.listed(), false);
+    assert.equal(await p.getAttribute(mates, "aria-current"), "page"); await p.tap(coder); await p.waitForSelector("#gfApp .ph-home, #gfApp.ph-home, #gfApp #cdForm"); await p.waitForSelector("#gfGloopyApp", { state: "hidden" }); /* (it fades for a moment: phone-motion.js) */ assert.equal(await x.listed(), false);
     await p.tap(mates); await p.waitForSelector(inside); assert.match(await title(), new RegExp("^" + name), tag + ": the chat is still open"); assert.equal(await x.listed(), false);
     await x.end();
   }

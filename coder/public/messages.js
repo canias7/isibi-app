@@ -296,7 +296,7 @@
     if (!c) return void set(m, '<div class="ms-empty">' + svg(A.team ? I.hash : I.people, 30) + (!A.team ? '<h2>' + esc(A.error || 'Messages are for teams') + '</h2><p>' + (A.error ? 'What you wrote stays with the people you wrote to.' : 'When you are in a team, its people can write to each other here.') + '</p>' : !A.loaded ? '' : '<p>Pick a chat to read it.</p>') + '</div>');
     const o = c.kind === 'dm' ? P(other(c)) : null;
     set($('.ms-who'), chatFace(c) + '<span class="ms-rt"><b>' + esc(titleOf(c)) + '</b><span>' + esc(headSub(c)) + '</span></span>');
-    const stick = atEnd(); if (set($('.ms-log'), logHTML(c)) && stick) toEnd(); drawState(); drawBox(); drawTyping();
+    const stick = atEnd(); if (set($('.ms-log'), logHTML(c))) { if (stick) toEnd(); if (window.gfMotion) window.gfMotion.said(root, c.id, $('.ms-log')); } drawState(); drawBox(); drawTyping();
     const t = $('#msIn'), no = !works() || (o && !o.in); t.disabled = no; $('.ms-box').classList.toggle('is-off', no); t.placeholder = !works() ? 'This team is read only until its admin pays' : o && !o.in ? o.name + ' is not in this team any more' : 'Message, or @ one of your Mates';
   }
   function drawState() { const el = $('.ms-state'); if (el) set(el, !L.up && L.tries > 1 && A.loaded ? '<span class="ms-off">' + (navigator.onLine === false ? 'You are offline. What you write is sent when you are back.' : 'Connecting…') + '</span>' : ''); }
@@ -541,7 +541,7 @@
     root.addEventListener('pointerleave', hideBar);
     // (A phone: hold it for the menu, or pull it to the right to reply.)
     let hold = 0, at = null, held = false; const stop = () => { clearTimeout(hold); if (at) at.el.style.transform = ''; at = null; };
-    root.addEventListener('pointerdown', (e) => { held = false; if (e.pointerType !== 'touch') return; const el = e.target.closest('.ms-main [data-m]'); if (!el || !msgOf(el)) return; at = { x: e.clientX, y: e.clientY, el, dx: 0 }; hold = setTimeout(() => { held = true; stop(); try { navigator.vibrate && navigator.vibrate(8); } catch (z) { /* none */ } openMenu(el); }, HOLD_MS); });
+    root.addEventListener('pointerdown', (e) => { held = false; if (e.pointerType !== 'touch') return; const el = e.target.closest('.ms-main [data-m]'); if (!el || !msgOf(el)) return; at = { x: e.clientX, y: e.clientY, el, dx: 0 }; hold = setTimeout(() => { held = true; stop(); if (window.gfHaptic) window.gfHaptic('light'); openMenu(el); }, HOLD_MS); });
     root.addEventListener('pointermove', (e) => { if (!at) return; const dx = e.clientX - at.x, dy = e.clientY - at.y; if (Math.hypot(dx, dy) > 9) clearTimeout(hold); if (Math.abs(dy) > 24 && Math.abs(dy) > dx) return stop(); at.dx = dx; if (dx > 12 && works()) at.el.style.transform = 'translateX(' + Math.min(64, dx) + 'px)'; });
     root.addEventListener('pointerup', () => { const p = at; stop(); if (p && p.dx > 56) { const m = msgOf(p.el); if (m) replyTo(m); } }); root.addEventListener('pointercancel', stop);
     root.addEventListener('contextmenu', (e) => { if (touch() && e.target.closest('[data-m]')) e.preventDefault(); });
