@@ -220,7 +220,7 @@
     const t = e.touches[0]; at0 = [t.clientX, t.clientY]; held = 0;
     const r = listOpen() && e.target.closest ? e.target.closest('.gf-item[data-chat], .gls-bot[data-gl], .ph-main[data-gl]') : null;
     edge = window.gfPhone && window.gfPhone.platform === 'ios' && t.clientX < 24 && (mine || !listOpen()) && !shut ? [t.clientX, t.clientY] : null;
-    if (r && !(e.target.closest && e.target.closest('input, .gf-rowmenu'))) hold = setTimeout(() => rowMenu(r), 500);
+    if (r && !(e.target.closest && e.target.closest('input, .gf-rowmenu'))) { hold = setTimeout(() => rowMenu(r), 500); const row = e.target; row.addEventListener('touchend', (x) => { if (held && !row.isConnected && x.cancelable) x.preventDefault(); }, { once: true, passive: false }); } // (the list drawn again under the finger: the lift is heard by the row alone, and would press beside the panel)
   }, { passive: true });
   D.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (!at0 || Math.hypot(t.clientX - at0[0], t.clientY - at0[1]) > 10) clearTimeout(hold); }, { passive: true });
   D.addEventListener('touchcancel', () => { clearTimeout(hold); }, { passive: true });

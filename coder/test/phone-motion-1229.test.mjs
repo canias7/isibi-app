@@ -89,7 +89,8 @@ test("PM4 the iPhone's app: a pull from the left edge follows the finger; let go
 });
 
 test("PM5 a sheet comes up, follows the finger down, springs back from a small pull and closes with a long one", skip, async (t) => {
-  const x = await phone(t), { p } = x; await x.list(); const r = await p.locator('#gfRecents [data-gl="gloopy-rosa"]').boundingBox(); await x.touch("touchStart", r.x + 60, r.y + 20); await p.waitForSelector(".ph-sheet"); assert.equal(await p.$eval(".ph-sheet", (e) => getComputedStyle(e).animationName), "phm-up"); await x.touch("touchEnd"); await p.waitForTimeout(450);
+  const x = await phone(t), { p } = x; await x.list(); const r = await p.locator('#gfRecents [data-gl="gloopy-rosa"]').boundingBox(); await x.touch("touchStart", r.x + 60, r.y + 20); await p.waitForSelector(".ph-sheet"); assert.equal(await p.$eval(".ph-sheet", (e) => getComputedStyle(e).animationName), "phm-up");
+  await p.evaluate(() => { const e = document.querySelector('#gfRecents [data-gl="gloopy-rosa"]'); e.replaceWith(e.cloneNode(true)); }); await x.touch("touchEnd"); await p.waitForTimeout(450); assert.equal(await p.locator(".ph-sheet").count(), 1, "the list drawn again under the finger: the lift closes nothing");
   const top = () => p.$eval(".ph-sheet", (e) => Math.round(e.getBoundingClientRect().top)), at = await top(), pull = async (dy) => { await x.touch("touchStart", 195, at + 12); for (let i = 4; i <= dy; i += 6) { await x.touch("touchMove", 195, at + 12 + i); await p.waitForTimeout(10); } await p.waitForTimeout(140); };
   await pull(46); const m = await top(); assert.ok(m > at + 25 && m <= at + 47, at + " to " + m); await x.touch("touchEnd"); await p.waitForTimeout(400); assert.equal(await top(), at, "back in its place"); await pull(150); await x.touch("touchEnd"); await p.waitForSelector(".ph-sheet", { state: "detached" }); assert.deepEqual(x.s.errors, []);
 });
