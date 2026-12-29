@@ -26,6 +26,7 @@ import { codeCountKeyOf, sendCountKeyOf, mfaCountKeyOf } from "./coder-auth.mjs"
 import { unseal, cancelGithub, githubReady } from "./coder-github.mjs";
 import { signInsHeld } from "./coder-mcp.mjs";
 import { cancelLetGo } from "./connector-signout.mjs";
+import { openDone } from "./signin-records.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const JSON_TYPE = { httpMetadata: { contentType: "application/json" } };
@@ -108,7 +109,8 @@ export async function planFor(env, bucket, uid, email = "") {
       if (byName.has(k) || k.slice(top.length).includes(uid)) { remove.add(k); continue; }
       if (reads >= READS_MAX) continue;
       reads++;
-      const rec = await readJson(bucket, k);
+      // (A finished sign-in is sealed.)
+      const raw = await readJson(bucket, k), rec = dir === "oauth" ? await openDone(env, raw) : raw;
       if (names(rec, uid)) { remove.add(k); continue; }
       const w = without(rec, uid);
       if (w === null) remove.add(k); else if (w !== undefined) rewrite[k] = w;

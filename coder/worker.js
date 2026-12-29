@@ -17,6 +17,7 @@ import { handleEgress, EGRESS_PATH } from "./src/coder-egress.mjs";
 import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder-live.mjs";
 import { handlePreview, previewLabel } from "./src/coder-apppreview.mjs";
 import { hostAwayMinute } from "./src/host-away.mjs";
+import { sweepSignInRecords } from "./src/signin-records.mjs";
 import { coderCloudOf } from "./src/coder-cloud.mjs";
 import { handleGit, GIT_PATH } from "./src/coder-git.mjs";
 import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
@@ -114,6 +115,8 @@ export default {
     await alertsMinute(env, ctx).catch((e) => console.log("alerts: " + String((e && e.message) || e).slice(0, 300)));
     // (And an email to Coder's makers when the cloud's computer has gone quiet: src/host-away.mjs; nothing where that email isn't set up.)
     await hostAwayMinute(env).catch((e) => console.log("host away: " + String((e && e.message) || e).slice(0, 300)));
+    // (And every ten minutes the sign-ins nobody came back for: src/signin-records.mjs.)
+    await sweepSignInRecords(env, Number(event && event.scheduledTime) || Date.now()).catch((e) => console.log("sign-in records: " + String((e && e.name) || "error")));
   },
   async fetch(request, env, ctx) {
     // NOTHING LEAVES THIS WORKER AS CLOUDFLARE'S OWN ERROR PAGE (2026-12-22): an address with a broken "%", storage that fails

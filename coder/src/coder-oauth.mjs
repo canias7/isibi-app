@@ -18,11 +18,11 @@ import { FONT, FONT_FACE } from "./page-font.mjs";
 import { proofFor, sessionIdOf } from "./coder-auth.mjs";
 import { accountDeleted, DELETED_WORDS, accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 import { sessionOf } from "./coder-signin.mjs";
+import { FLOW_MS, DONE_MS, flowKey, doneKey, keepDone, openDone } from "./signin-records.mjs";
 
 export const PROVIDERS = ["apple", "google", "github"];
 export const PROVIDER_NAMES = { apple: "Apple", google: "Google", github: "GitHub" };
-export const FLOW_MS = 10 * 60 * 1000;
-export const DONE_MS = 3 * 60 * 1000;
+export { FLOW_MS, DONE_MS };
 export const DESKTOP_SCHEME = "gofarther";
 const ID = /^[A-Za-z0-9_-]{43}$/;
 
@@ -73,7 +73,7 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     if (!(await providersOn(env, fetchFn))[provider]) return back("off");
     const state = randomId();
     const verifier = randomId() + randomId();
-    await bucket.put("coder/oauth/flow/" + state + ".json", JSON.stringify({ h, provider, desktop, verifier, x: now + FLOW_MS }), { httpMetadata: { contentType: "application/json" } });
+    await bucket.put(flowKey(state), JSON.stringify({ h, provider, desktop, verifier, x: now + FLOW_MS }), { httpMetadata: { contentType: "application/json" } });
     const redirectTo = url.origin + "/api/auth/oauth/callback?s=" + state;
     const q = new URLSearchParams({ provider, redirect_to: redirectTo, code_challenge: await sha256(verifier), code_challenge_method: "s256" });
     return go(env.SUPABASE_URL + "/auth/v1/authorize?" + q.toString());
@@ -84,7 +84,7 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     const code = url.searchParams.get("code") || "";
     let flow = null;
     if (ready && ID.test(state)) {
-      const key = "coder/oauth/flow/" + state + ".json";
+      const key = flowKey(state);
       const o = await bucket.get(key);
       if (o) { try { flow = JSON.parse(await o.text()); } catch { flow = null; } await bucket.delete(key); if (flow && flow.sso) flow = null; } // used once
     }
@@ -104,7 +104,7 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     const proof = s ? await proofFor(env, sessionIdOf(s.access_token)) : "";
     if (!s || !proof) return fail(flow.desktop);
     const id = randomId();
-    await bucket.put("coder/oauth/done/" + id + ".json", JSON.stringify({ h: flow.h, session: s, proof, x: now + DONE_MS }), { httpMetadata: { contentType: "application/json" } });
+    if (!(await keepDone(env, id, { h: flow.h, session: s, proof }, now))) return fail(flow.desktop);
     if (flow.desktop) {
       const link = DESKTOP_SCHEME + "://signin?id=" + id;
       const res = notePage("Signed in", "Go back to the Go Farther app. If it didn't open, press the button.", link);
@@ -119,10 +119,10 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     const id = typeof body.id === "string" ? body.id : "";
     const k = typeof body.k === "string" ? body.k : "";
     if (!ready || !ID.test(id) || !/^[A-Za-z0-9_-]{43}$/.test(k)) return json({ error: "Sign-in didn't finish. Try again." }, 400);
-    const key = "coder/oauth/done/" + id + ".json";
+    const key = doneKey(id);
     const o = await bucket.get(key);
     let d = null;
-    if (o) { try { d = JSON.parse(await o.text()); } catch { d = null; } }
+    if (o) { try { d = await openDone(env, JSON.parse(await o.text())); } catch { d = null; } }
     if (!d || !(now < d.x)) { if (o) await bucket.delete(key); return json({ error: "Sign-in didn't finish. Try again." }, 401); }
     if (d.h !== (await sha256(k))) return json({ error: "Sign-in didn't finish. Try again." }, 401);
     await bucket.delete(key); // once
