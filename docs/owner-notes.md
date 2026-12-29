@@ -9,9 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: two small fixes after the update
+
+- A checkout with no place for a card: a Mate says so and gives the page's link. It no longer looks for a way to pay in the page's code, its cookies or its own computer.
+- Coder's box says "Saving to the branch…" only in a chat that has a repository; in any other it says "Saving your work…".
+
 ## 2026-12-29: the cloud machine's update stopped at its own check, and why
 
-The update builds the new system and tries it with two practice computers, one after the other, before it puts anything in place. The second one was up so fast that the check used a connection left from the first, which was dead, and called the new system bad. Nothing was changed on the machine. Now each request to a computer has a connection of its own. Seen again and tested here with stand-in computers; the update is still to be run again.
+The update builds the new system and tries it with two practice computers, one after the other, before it puts anything in place. The second one was up so fast that the check used a connection left from the first, which was dead, and called the new system bad. Nothing was changed on the machine. Now each request to a computer has a connection of its own. Seen again and tested here with stand-in computers; then the update was run again and went through all five steps.
 
 ## 2026-12-29: everything built since December 27 is live on gofarther.dev
 
