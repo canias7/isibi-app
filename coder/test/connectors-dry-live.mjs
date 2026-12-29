@@ -370,7 +370,7 @@ const SCEN = [
     const c = await open({ servers: { mine: { spec: { tools: ["echo"] } } }, project: { theirs: { spec: { tools: ["echo"] } }, mine: { spec: { tools: ["look"] } } }, env: NOSEARCH });
     const t = await c.turn([["mcp__theirs__echo", {}], ["mcp__mine__echo", { q: 1 }], [WAIT, { servers: ["theirs"] }]]);
     ok("its tools are not there", !t.tools().some((n) => n.startsWith("mcp__theirs__")) && !/echo: /.test(t.out(0)), t.out(0));
-    ok("nor those of one that shares a name with the person's own: the folder's settings win, and they wait for the yes", !t.tools().some((n) => n.startsWith("mcp__mine__")) && !/echo: |looked: /.test(t.out(1)), t.out(1));
+    ok("nor those of one that shares a name with the person's own, whose own goes on until the yes (2026-12-29)", t.tools().filter((n) => n.startsWith("mcp__mine")).join() === "mcp__mine__echo" && /echo: 1/.test(t.out(1)), t.tools().filter((n) => n.startsWith("mcp__mine")).join() + " " + t.out(1));
     ok("a wait for it says it needs the person's yes, at once", /theirs: needs-approval/.test(t.out(2)) && t.ms < 15_000, t.ms + " ms " + t.out(2));
   } },
   { id: "rename", what: "rename_chat: its one parameter at every limit", run: async (open, ok) => {
