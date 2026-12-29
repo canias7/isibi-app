@@ -21178,11 +21178,11 @@
         // (A link to one row of the Permissions page, data-pm-go="<row id>": the page opens with that row's group open. 2026-12-17.)
         if (!GLOOPY) document.addEventListener('click', (e) => { const a = e.target && e.target.closest && e.target.closest('[data-pm-go]'); if (!a || !S.root || !S.root.isConnected || !S.root.getClientRects().length || (PAGE.cur && PAGE.cur.page.contains(a))) return; e.preventDefault(); showSetTools(a.dataset.pmGo); });
         // Back from a connector's sign-in: the list opens with how it went.
-        const back = new URLSearchParams(location.search).get('connector'); const backAs = new URLSearchParams(location.search).get('account') || '';
+        const q1 = new URLSearchParams(location.search), back = q1.get('connector'), backAid = q1.get('aid') || '';
         // (Started in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
         if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 ? 'Signed in: the connector is ready.' : (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || 'The sign-in did not finish. Try again.')); }
         // (One begun in Mates comes back to theirs: mate-connectors.js took it off the address already.)
-        else if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : window.MateConnectors.wrongOne({ how: back, account: backAs }) || 'The sign-in did not finish. Try again.'); }
+        else if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); const id = q1.get('id'), MC = window.MateConnectors; if (backAid && MC.wrongOne({ how: back })) call('/connectors').catch(() => null).then((r) => { const c = ((r && r.data && r.data.connectors) || []).find((x) => x.id === id); showConnectors(MC.wrongOne({ how: back, account: MC.accountOf(c, backAid) })); }); else showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : MC.wrongOne({ how: back }) || 'The sign-in did not finish. Try again.'); }
       }
       if (SIGN_BACK && !window.gfSignBack) { window.gfSignBack = true; SIGN_BACK((q) => signedBack(q)); }
       const q = new URLSearchParams(location.search);

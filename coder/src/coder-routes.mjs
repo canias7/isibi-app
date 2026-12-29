@@ -2246,7 +2246,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return Response.redirect(back + "?connector=failed" + whose, 302); }
     let id = "";
     try { const d = await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce, iss: url.searchParams.get("iss") || "", fetchFn }); id = d.id; logoLater(d.uid, d.id, { icons: d.icons || [] }); }
-    catch (e) { return Response.redirect(back + "?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.account ? "&account=" + encodeURIComponent(e.account) : "") : "failed") + whose, 302); }
+    // (Which account it was goes by its id: the page has its name in the list.)
+    catch (e) { return Response.redirect(back + "?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed") + whose, 302); }
     return Response.redirect(back + "?connector=connected" + (whose ? whose + "&id=" + id : ""), 302);
   }
 

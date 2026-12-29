@@ -357,3 +357,15 @@ test("CB24 a refusal keeps the server's own words, uncut, without the key that w
   const e = await M.listTools(U, "k-1234567890abc", { fetchFn: async () => new Response(JSON.stringify({ message: words + " key k-1234567890abc" }), { status: 402, headers: { "content-type": "application/json" } }) }).then(() => null, (x) => x);
   assert.match(e.message, /^the MCP server answered 402: Your plan does not include API access\./); assert.ok(e.message.length > 400); assert.doesNotMatch(e.message, /k-1234567890abc/); assert.equal(e.status, 402);
 });
+
+test("CB25 back from a sign-in with the account that is here already: the address has its id alone, and the list its name", async () => {
+  const w = web({ need: true }), { b, env, id } = await signedIn(w, { side: "mates" });
+  await M.changeConnector(b, UID, id, (c) => { c.as = "ana@shop.test"; }, "mates");
+  // The service gives the same token again: the same account.
+  const kept = await unseal(env, (await M.readConnectors(b, UID, "mates"))[0].box); w.urls[AS + "/token"] = () => J({ access_token: kept.oauth.access, refresh_token: "r", expires_in: 3600 });
+  const go = await M.signInAccount(env, b, UID, id, { side: "mates", nonce: NONCE, fetchFn: w.fetchFn }), state = new URL(go.signIn).searchParams.get("state");
+  const real = globalThis.fetch; globalThis.fetch = w.fetchFn; let to = "";
+  try { const r = await handleCoder(new Request("https://acme-app.example/api/coder/connectors/callback?code=k&state=" + state, { headers: { cookie: M.STATE_COOKIE + "=" + encodeURIComponent(NONCE) } }), env, { waitUntil() {} }, { fetchFn: w.fetchFn }); to = r.headers.get("location"); } finally { globalThis.fetch = real; }
+  const q = new URL(to).searchParams; assert.equal(q.get("connector"), "same"); assert.equal(q.get("id"), id); assert.equal(q.get("aid"), id); assert.ok(!/ana|shop\.test|%40/.test(new URL(to).search), to);
+  const c = (await M.readConnectors(b, UID, "mates"))[0]; assert.equal(M.connectorOut(c, UID, Date.now(), "mates").as, "ana@shop.test");
+});

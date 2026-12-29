@@ -396,7 +396,7 @@ export const canHaveMore = (c) => !!c && c.auth === "oauth";
 export const mateMode = (c, t) => { const p = unsetPerm(c, t) ? "allow" : permOf(c, t); return p !== "block" && asksAlways(c, t) ? "ask" : p; };
 export function connectorOut(c, uid = "", now = Date.now(), side = "coder") {
   const k = catalogEntryOf(c.url), mates = side === "mates";
-  return { id: c.id, name: c.name, url: c.url, ...(canHaveMore(c) ? { more: !c.every || c.every.length < ACCOUNTS_MAX } : {}), ...(c.every ? { accounts: c.every.map((a) => ({ id: a.id, name: a.name, status: a.status, error: a.error || "", on: a.on })) } : {}), ...(c.noneOn ? { noneOn: true } : {}), ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...(c.fromPlugin ? { fromPlugin: true } : {}), ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!(c.noneOn ? c.offSet : c.disabled), ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: mates ? mateMode(c, t) : permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always || (mates && asksAlways(c, t)) ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  return { id: c.id, name: c.name, url: c.url, ...(canHaveMore(c) ? { more: !c.every || c.every.length < ACCOUNTS_MAX } : {}), ...(c.every ? { accounts: c.every.map((a) => ({ id: a.id, name: a.name, status: a.status, error: a.error || "", on: a.on })) } : c.as ? { as: c.as } : {}), ...(c.noneOn ? { noneOn: true } : {}), ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...(c.fromPlugin ? { fromPlugin: true } : {}), ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!(c.noneOn ? c.offSet : c.disabled), ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: mates ? mateMode(c, t) : permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always || (mates && asksAlways(c, t)) ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -1496,11 +1496,13 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   // WHICH ACCOUNT IT IS (2026-12-27), where the service says: one that is here already is not kept twice, and with several, signing one in again
   // as somebody else is refused, or what was set up for the one would go on with the other. Either way everything stays as it was.
   const others = have.filter((a) => a !== was && a.auth === "oauth" && a.box), me = await whoSigned(j, p.where, p.client, { fetchFn, ask: have.length > 1 || p.add === true }), names = {};
-  const wrong = (why, a) => { throw Object.assign(new Error(why === "same" ? "that is the account you already have here" : "that is a different account from the one signed in before"), { why, side, id: all.id, name: all.name, account: a.name || "" }); };
+  const wrong = (why, a) => { throw Object.assign(new Error(why === "same" ? "that is the account you already have here" : "that is a different account from the one signed in before"), { why, side, id: all.id, name: all.name, account: a.name || "", aid: a.id }); };
+  // (A name just learnt is kept, also when the sign-in is not: the page says it from its list.)
+  const learn = (x) => { for (const [k, name] of Object.entries(names)) { const a = accountIn(x, k); if (a && !a.as) a.as = name; } };
   for (const a of others) {
     const o = await unseal(env, a.box).then((b) => b.oauth || {}).catch(() => ({})), them = !o.who && o.access && (!a.as || me.who) ? await whoSigned({ access_token: o.access, scope: o.scopes }, p.where, p.client, { fetchFn, ask: true }) : { who: o.who || "", name: "" };
     if (them.name && !a.as) names[a.id] = them.name;
-    if (o.access === String(j.access_token) || (me.who && them.who === me.who)) wrong("same", { name: a.as || them.name });
+    if (o.access === String(j.access_token) || (me.who && them.who === me.who)) { if (Object.keys(names).length) await changeConnector(bucket, p.uid, all.id, learn).catch(() => {}); wrong("same", { id: a.id, name: a.as || them.name }); }
   }
   if (was && have.length > 1 && me.who && was.box) { const o = await unseal(env, was.box).then((b) => b.oauth || {}).catch(() => ({})); if (o.who && o.who !== me.who) wrong("other", was); }
   const c = all.every && was ? { ...all, aid } : p.add ? { ...all, aid: "" } : all;
@@ -1513,7 +1515,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   let saved = null;
   try {
     saved = await changeConnector(bucket, p.uid, c.id, (x) => {
-      for (const [k, name] of Object.entries(names)) { const a = accountIn(x, k); if (a && !a.as) a.as = name; }
+      learn(x);
       if (p.add) {
         // (Onto the accounts as they are now: two begun at once can't pass the most.)
         const here = accountsFor(x, side);

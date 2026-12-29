@@ -23,11 +23,13 @@
   try {
     const q = new URLSearchParams(location.search), how = q.get('connector');
     if (how && q.get('for') === 'mates') {
-      come = { how, id: q.get('id') || '', account: q.get('account') || '', code: q.get('code') || '', state: q.get('state') || '', iss: q.get('iss') || '' };
+      come = { how, id: q.get('id') || '', aid: q.get('aid') || '', code: q.get('code') || '', state: q.get('state') || '', iss: q.get('iss') || '' };
       history.replaceState(null, '', '/gloopy/plugins/connectors');
     }
   } catch (e) { /* the page opens as it is */ }
 
+  /** The name of an account a sign-in came back with, by its id, from its connector in the list (`c`). */
+  const accountOf = (c, aid) => (c && aid && (((c.accounts || []).find((a) => a.id === aid) || {}).name || c.as)) || '';
   /** A sign-in that ended with another account than was meant: what is said ("" for any other end). `x`: { how or why, account }. */
   const wrongOne = (x, name) => { const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + (x.account ? '. Sign in as ' + x.account : '') + ', or press “+ Add another account”.' : ''; };
 
@@ -230,7 +232,7 @@
       let name = x.name || '', ok = x.how === 'connected', id = x.id || '', t = FAILED;
       if (V.form) V.form.drop(); if (V.id) { V.id = ''; top(); } V.busy = ''; V.tab = 'yours'; V.q = '';
       if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || why(r, FAILED); }
-      V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + ' is connected.' : wrongOne(x, (c && c.name) || name) || t);
+      V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + ' is connected.' : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
     }
 
     // ── PRESSES ──
@@ -283,5 +285,5 @@
     const me = { word: 'Your connectors', root, open, back, end, at: () => V.id, cameBack, say: (t) => { V.note = t; draw(); } }; if (!side) now = me; return me;
   }
   let now = null;
-  window.MateConnectors = { make, wrongOne, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; } };
+  window.MateConnectors = { make, wrongOne, accountOf, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; } };
 })();
