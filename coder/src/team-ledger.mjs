@@ -4,7 +4,7 @@
 //
 // A PERSON'S PLACE IN A TEAM IS AN ACCOUNT OF ITS OWN (src/team-place.mjs): `place`, an id no sign-in ever has. It is made once for
 // a person and kept, so somebody who comes back finds their work there.
-import { TEAM, KINDS, SOLD, atLeast, counts, isPremium, seatCents, teamCents } from "./team-config.mjs";
+import { TEAM, KINDS, SOLD, atLeast, counts, covers, isPremium, seatCents, teamCents } from "./team-config.mjs";
 import { PLAN, seatBy, seatMonthOf } from "./plan-config.mjs";
 import { LATE_NEWS_MS, addMonths } from "./plan-ledger.mjs";
 import { SECURE_OPS, canon, gate, leave, handBar } from "./team-secure.mjs";
@@ -452,8 +452,11 @@ export function applyBill(s, { seq, customer, sub, packs = [] }, now) {
   roll(s, now);
   return { ok: true };
 }
-/** A page to pay on about to be made: for the team, or a pack for a person. The same rules as an account's own (tryBuy). */
-export function buy(s, { by, kind, every = "", uid = "", cents = 0, back = "", until }, now) {
+/**
+ * A page to pay on about to be made: for the team, or a pack for a person. The same rules as an account's own (tryBuy; `form` too, and `n`: that
+ * page looked at again). `picked`: the seats somebody chose to buy, more than those needed now; never fewer.
+ */
+export function buy(s, { by, kind, every = "", uid = "", cents = 0, back = "", form = false, n: again = 0, picked = null, until }, now) {
   const me = who(s, by), b = s.bill, key = (every || uid + ":" + cents) + (back ? ":" + back : "");
   if (!can(me, "bill")) return no("role");
   b.tries = b.tries.filter((t) => t.until > now);
@@ -465,20 +468,32 @@ export function buy(s, { by, kind, every = "", uid = "", cents = 0, back = "", u
     if (!s.more.on) return no("off");
     if (!TEAM.give.includes(cents)) return no("amount");
   }
-  const seatsNow = want(s), size = JSON.stringify(seatsNow), same = b.tries.find((t) => t.kind === kind && t.key === key && t.seats === size && now - t.at < 15_000);
+  const seatsNow = picked || want(s), size = JSON.stringify(seatsNow);
+  if (!covers(seatsNow, want(s))) return no("seats");
+  const same = b.tries.find((t) => (again ? t.n === again : !form && !t.form && t.kind === kind && t.key === key && t.seats === size && now - t.at < 15_000));
   if (same) return { ok: true, n: same.n, until: same.until, seats: seatsNow };
   b.tries = b.tries.filter((t) => !(t.kind === kind && (kind === "team" || t.uid === uid)));
   if (kind === "pack") { const x = teamPacks(s, now); if (x.all + cents > s.more.cap || (x.each[uid] || 0) + cents > s.more.each) return no("cap"); }
   b.buyN += 1;
-  b.tries.push({ n: b.buyN, kind, key, uid, cents, seats: size, at: now, until, session: "" });
+  b.tries.push({ n: b.buyN, kind, key, uid, cents, seats: size, ...(form ? { form: true } : {}), at: now, until, session: "" });
   return { ok: true, n: b.buyN, until, seats: seatsNow };
+}
+/** The team's page open now on our own address, by its session: may it be for these seats? `done`: it is now (the payment service has them), so the try says so. */
+export function retry(s, { by, session, every, picked, done = false }, now) {
+  if (!can(who(s, by), "bill")) return no("role");
+  if (!["new", "ended"].includes(teamState(s, now))) return no("have");
+  const t = s.bill.tries.find((x) => x.form && x.kind === "team" && session && x.session === session && x.until > now);
+  if (!t) return no("old");
+  if (!covers(picked, want(s))) return no("seats");
+  if (done) { t.key = every; t.seats = JSON.stringify(picked); }
+  return { ok: true };
 }
 export function bought(s, { n: k, session }) { const b = s.bill, t = b.tries.find((x) => x.n === k); if (t) { if (session) t.session = session; else b.tries = b.tries.filter((x) => x !== t); } return { ok: true }; }
 
 const OPS = {
   make, member, open: placeOpen, invite, again, cancel, look, accept, remove, freed, kind: setKind,
   // (What another kind of seat would take, with nothing changed.)
-  look_kind: (s, a, now) => setKind(structuredClone(s), { ...a, left: 0 }, now), hand, set: setTeam, agree, chat: openChat, seat: openSeat, did, view, seats, apply: applyBill, buy, bought,
+  look_kind: (s, a, now) => setKind(structuredClone(s), { ...a, left: 0 }, now), hand, set: setTeam, agree, chat: openChat, seat: openSeat, did, view, seats, apply: applyBill, buy, bought, retry,
   // "ASK FOR MORE": the Owner is told once a day at most (`tell`), and the person sees what came of it.
   ask: (s, { uid }, now) => { const p = who(s, uid), o = ownerOf(s); if (!p || p === o) return no("gone"); const a = s.asks[uid], tell = !a || now - a.at >= TEAM.askMs || (!!a.answer && a.answer !== "wait"); if (tell) s.asks[uid] = { at: now }; return { ok: true, tell, ask: s.asks[uid], owner: o.email, name: nameOf(p), team: s.name }; },
   wait: (s, { by, uid, until }, now) => { const p = who(s, uid); if (!can(who(s, by), "run")) return no("role"); if (!p || !asking(s, p, now)) return no("gone"); told(s, p, "wait", now); s.asks[uid].until = until > now && until < 8.64e15 ? when(until) : 0; return { ok: true }; },

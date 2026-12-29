@@ -8,6 +8,7 @@ import { isAppPath } from "../src/coder-page.mjs";
 import { team } from "../src/team-ledger.mjs";
 import { account } from "../src/plan-ledger.mjs";
 import { world } from "./team-fakes.mjs";
+import { headersOf } from "./pay-page-kit.mjs";
 
 let chromium = null;
 for (const from of [import.meta.url, "/home/user/isibi-app/coder/desktop/package.json"]) if (!chromium) try { chromium = createRequire(from)("playwright").chromium; } catch { chromium = null; }
@@ -61,7 +62,8 @@ export async function open(w, person, { where = "web", dark = false, at = "/", t
     }
     const file = path.join(PUB, isAppPath(u.pathname) ? "index.html" : u.pathname);
     if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
-    return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
+    // (With payment on our own page, the page gets its real safety headers.)
+    return route.fulfill({ ...(w.env.STRIPE_PUBLISHABLE_KEY && isAppPath(u.pathname) ? { headers: { ...(await headersOf(w.env, q.url(), ua)), "content-type": "text/html" } } : {}), contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
   await ctx.route(/^https:\/\/(checkout|billing)\.stripe\.com\//, (route) => route.fulfill({ contentType: "text/html", body: "PAY HERE" }));
   await ctx.route(/^(?!https:\/\/(gofarther\.test|checkout\.stripe\.com|billing\.stripe\.com)|data:|blob:).*/, (route) => route.abort());
@@ -70,6 +72,6 @@ export async function open(w, person, { where = "web", dark = false, at = "/", t
   await p.goto(HOME + at, { waitUntil: "domcontentloaded" });
   const see = (t, sel = "body") => p.waitForFunction(([x, s]) => { const e = document.querySelector(s); return e && e.innerText.replace(/\s+/g, " ").includes(x); }, [t, sel], { timeout: 15000 }).catch(async () => { throw new Error("never saw: " + t + "\n" + p.url() + "\n" + (await p.innerText("body")).slice(-1500) + "\n" + errors.join("\n")); });
   const text = async (sel = ".tm-page") => (await p.innerText(sel)).replace(/\s+/g, " ");
-  const wide = () => p.evaluate(() => { const W = document.documentElement.clientWidth; return [...document.querySelectorAll(".tm-page *, .tm-win *, .tm-menu *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > W + 1) && !e.closest(".tm-tabs"); }).map((e) => e.className + ":" + e.textContent.slice(0, 30)); });
+  const wide = () => p.evaluate(() => { const W = document.documentElement.clientWidth; return [...document.querySelectorAll(".tm-page *, .tm-win *, .tm-menu *, .pay-page *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > W + 1) && !e.closest(".tm-tabs"); }).map((e) => e.className + ":" + e.textContent.slice(0, 30)); });
   return { ctx, p, errors, calls, ctl, see, text, wide };
 }

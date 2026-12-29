@@ -40,6 +40,12 @@ export const isPremium = (kind) => kind !== "standard" && KINDS.includes(kind);
 export const ONE = Object.freeze(counts((k) => PRICE.start[k] || 0));
 /** The seats a bill is for: those people sit in (`c`), and never fewer than the smallest team's. */
 export const atLeast = (c) => (KINDS.reduce((a, k) => a + c[k], 0) > 1 ? c : { ...c, standard: c.standard + ONE.standard });
+/** The seats somebody picked to buy, from what the browser sent: every kind counted, or null. (`ONE` at least of each, and `TEAM.max` people in all.) */
+export function picked(x) {
+  if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).some((k) => !SOLD.includes(k)) || SOLD.some((k) => !Number.isInteger(x[k]))) return null;
+  const c = counts((k) => x[k] || 0);
+  return SOLD.every((k) => c[k] >= ONE[k]) && KINDS.reduce((a, k) => a + c[k], 0) <= TEAM.max ? c : null;
+}
 export const covers = (have, need) => KINDS.every((k) => need[k] <= have[k]);
 /** What a team with these seats pays, in cents before tax: a month, or a year. */
 export const teamCents = (c, every = "month") => priceFor(KINDS.reduce((a, k) => a + (c[k] || 0) * seatBy(k).cents, 0), every);

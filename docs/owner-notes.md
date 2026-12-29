@@ -27,6 +27,18 @@ Not live yet.
   up. The page itself no longer scrolls on a computer; only the chat does.
 - Tests: `coder/test/mates-size-1229.test.mjs`.
 
+## 2026-12-29: our own payment page
+
+Not live yet. Buying a plan or a team on the website now happens on our own page and address, in our look, with Stripe's card form inside it. The card is typed into Stripe's part and never reaches us.
+
+- **Team:** Yearly or Monthly, how many Standard and Premium seats, the form, and a card that adds it all up as you press. At least 1 Premium (the admin's) and 1 Standard ($150), at most 100 people. No emails there: people are invited after paying and take the seats already paid for. Seats nobody uses are not on the next bill.
+- **Pro, Max, Ultra, Ultra Max:** the same page without the seats.
+- Tax says "From your address" until Stripe knows it.
+- **Still on Stripe's page:** buying from the desktop app (its browser may not be signed in), packs, changing a plan, and paying again for a team that ended. The phone apps still sell nothing.
+- **To switch it on for test.gofarther.dev:** put Stripe's test publishable key (`pk_test_…`) in the GitHub secret `CODER_TEST_STRIPE_PUBLISHABLE_KEY`, then deploy the test copy. Without it, everything stays on Stripe's page as now.
+- **Before real money:** the live key (`STRIPE_PUBLISHABLE_KEY`), gofarther.dev added once at Stripe for Apple Pay and Google Pay, and an answer from Stripe on whether this form works while Stripe is the seller. Until then live stays on Stripe's page.
+- Tried with a pretend Stripe only. The real form still has to be tried with a test card.
+
 ## 2026-12-29: plans with fake money on the test copy
 
 On test.gofarther.dev only; gofarther.dev stays free with plans off.

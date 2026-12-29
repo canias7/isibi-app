@@ -1,5 +1,5 @@
-// PAYING FOR A PLAN, WITH STRIPE (2026-12-25; docs.stripe.com). Cards are typed on Stripe's own pages only: a checkout page and
-// a customer page (invoices, card). This server asks for those pages, and learns what was paid by asking Stripe.
+// PAYING FOR A PLAN, WITH STRIPE (2026-12-25; docs.stripe.com). Cards are typed on Stripe's own pages or in Stripe's own form only: a
+// checkout page (or our page with its form: pay-form.mjs) and a customer page (invoices, card). This server asks for those pages, and learns what was paid by asking Stripe.
 //
 // ONE RULE KEEPS IT RIGHT: news from Stripe (a webhook) is never believed for what it says, only for who it is about. Whatever
 // the news, the customer's whole truth is read again (`truth`) and put in the account's record under a number taken before the
@@ -7,11 +7,12 @@
 import { PLAN, PLANS, TEAM, EVERY, canSell, pricesOf, priceOf, planBy, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { teamNews } from "./team-stripe.mjs";
+import { endsAt, formOf, reline } from "./pay-form.mjs";
 
 const API = "https://api.stripe.com/v1", VERSION = "2026-04-22.dahlia";
 const word = (env, k) => String((env && env[k]) || "").trim();
 /** Stripe as the seller of record (it works out, collects and pays sales tax, and answers disputes): on unless told "off". */
-const managed = (env) => word(env, "STRIPE_MANAGED").toLowerCase() !== "off";
+export const managed = (env) => word(env, "STRIPE_MANAGED").toLowerCase() !== "off";
 /** Who sells and works out the tax, for a page to pay on. */
 // (Address and tax number: Managed Payments asks for them by itself, and takes none of these settings.)
 export const payWay = (env) => (managed(env) ? { managed_payments: { enabled: true } } : { billing_address_collection: "required", tax_id_collection: { enabled: true }, customer_update: { address: "auto", name: "auto" }, ...(word(env, "STRIPE_TAX").toLowerCase() === "on" ? { automatic_tax: { enabled: true } } : {}) });
@@ -158,15 +159,15 @@ export async function onePage(env, customer, meta, mine, o) {
   return why;
 }
 const priceId = (env, plan, every) => pricesOf(env)[plan + "_" + every];
-/** A page to pay on: { url } or { why }. `kind`: "plan" (with `plan` and `every`: "month" or "year") or "pack". `app`: asked from the desktop app (it comes back to a small page). */
-export async function checkout(env, uid, { kind, plan, every, email, app, origin }, { fetchFn = fetch, now = Date.now() } = {}) {
+/** A page to pay on: { url }, { form } or { why }. `kind`: "plan" (with `plan` and `every`: "month" or "year") or "pack". `app`: asked from the desktop app (it comes back to a small page). `form`: a plan, on our own page (pay-form.mjs says when). */
+export async function checkout(env, uid, { kind, plan, every, email, app, form = false, origin }, { fetchFn = fetch, now = Date.now() } = {}) {
   const o = { fetchFn }, pack = kind === "pack", what = (pack ? "" : plan + "-" + every) + (app ? ":app" : ""), price = pack ? pricesOf(env).pack : priceId(env, plan, every);
   if (!(await priceRight(env, price, pack ? PLAN.packCents : priceOf(plan, every), pack ? "" : every, o))) return { why: "price" };
   const customer = await customerFor(env, uid, email, o);
   // (`what` tells the app's page from the website's: each comes back to its own place, so they are not the same page.)
   // (What was paid a moment ago on another device is known before anything is offered again.)
   await reconcile(env, uid, o);
-  const t = await account(env, uid, "buy", { kind: pack ? "pack" : "plan", what, until: now + CHECKOUT_MS }, now);
+  const t = await account(env, uid, "buy", { kind: pack ? "pack" : "plan", what, form, until: now + CHECKOUT_MS }, now);
   if (!t.ok) return { why: t.why };
   const meta = { uid, kind: pack ? "pack" : "plan", n: t.n };
   // ONE PAGE TO PAY ON: those opened before for the same thing are closed first. One that can't be was paid just now: read again,
@@ -183,16 +184,31 @@ export async function checkout(env, uid, { kind, plan, every, email, app, origin
     const s = await stripe(env, "POST", "/checkout/sessions", {
       mode: pack ? "payment" : "subscription", customer, client_reference_id: uid, metadata: meta,
       line_items: { 0: { price, quantity: 1 } }, expires_at: Math.floor(t.until / 1000),
-      success_url: app ? origin + "/plan-done" : origin + "/plans?paid=" + (pack ? "pack" : "plan"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/settings/plan" : "/plans"),
+      ...endsAt(form, app ? origin + "/plan-done" : origin + "/plans?paid=" + (pack ? "pack" : "plan"), app ? origin + "/plan-done?back=1" : origin + (pack ? "/settings/plan" : "/plans")),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { uid, plan } } }),
       ...payWay(env),
     }, { ...o, once: "checkout-" + uid + "-" + t.n });
     const other = await onePage(env, customer, meta, s, o);
     if (other) { await account(env, uid, "bought", { n: t.n }); return { why: other }; }
     await account(env, uid, "bought", { n: t.n, session: s.id });
+    if (form) return { form: formOf(env, s, t.until) };
     if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url))) throw new StripeError(200, "no page");
     return { url: s.url };
   } catch (e) { if ([400, 402, 404].includes(e.status) && !/^idempotency/.test(e.code)) await account(env, uid, "bought", { n: t.n }); throw e; }
+}
+
+/**
+ * THE MONTH OR THE YEAR CHANGED on our own page while it is open: { ok } or { why }. `session` comes from the browser, so it counts only when it
+ * is the page this account has open now (the ledger's try); the price is looked up here.
+ */
+export async function recheckout(env, uid, { session, every }, { fetchFn = fetch, now = Date.now() } = {}) {
+  const o = { fetchFn }, t = await account(env, uid, "retry", { session }, now);
+  if (!t.ok) return { why: t.why };
+  const price = priceId(env, t.plan, every);
+  if (!(await priceRight(env, price, priceOf(t.plan, every), every, o))) return { why: "price" };
+  if (!(await reline(env, session, [{ price, quantity: 1 }], o))) { await reconcile(env, uid, o); const x = await account(env, uid, "retry", { session }, now); return { why: x.ok ? "old" : x.why }; }
+  await account(env, uid, "retry", { session, every }, now);
+  return { ok: true };
 }
 
 /**

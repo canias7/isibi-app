@@ -14,8 +14,8 @@ import { dirname, join } from "node:path";
 export const COPIES = Object.freeze({
   test: Object.freeze({ name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test",
     // MEMBERSHIPS WITH STRIPE'S FAKE MONEY (2026-12-29): on here only, once the deploy has Stripe's test key (stripe-test-setup.mjs; without it
-    // "on" does what "count" does). Nobody is on the free list here, so every account sees the plans. Stripe is not the seller: that needs its own set-up.
-    vars: Object.freeze({ CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off" }) }),
+    // "on" does what "count" does). Nobody is on the free list here, so every account sees the plans (and can buy a team). Stripe is not the seller: that needs its own set-up.
+    vars: Object.freeze({ CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off", CODER_TEAMS: "on" }) }),
   jessica: Object.freeze({ name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica" }),
 });
 /** The first copy, test.gofarther.dev. */

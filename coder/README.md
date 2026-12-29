@@ -5424,14 +5424,31 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 - **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
   This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
   `everyone`) and those in `CODER_FREE_USERS`.
-- **Payment:** on Stripe's own pages; no card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
+- **Payment** of a plan: on our own page (below) or Stripe's; packs, a changed plan, cards and invoices: always on Stripe's pages. No card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
   is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 14 days'
   grace, with at most $5 of use; a full refund ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
 - **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
   3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
 
+**Our own payment page** (2026-12-29; `src/pay-form.mjs`, `public/pay.js`, `public/pay.css`). On the website a plan is paid for at `/plans/pay` and a team at
+`/team/new`, on a page of ours that holds [Stripe's embedded form](https://docs.stripe.com/payments/checkout/form) (a Checkout Session with `ui_mode: "form"`). The card is
+typed into Stripe's frame and never touches our code.
+
+- **Which way** is decided in one place, `payForm(env)`: our page needs `STRIPE_PUBLISHABLE_KEY` (public by nature; `pk_test_…` with a test secret key, `pk_live_…` with a live one)
+  and `STRIPE_MANAGED=off`. Else Stripe's hosted page is used, as before. **Managed Payments with this form is not clear in Stripe's documents** (its guide names only the
+  hosted and the embedded page): ask Stripe, or try it in test mode, before going live with it, then change `payForm`.
+- **Always Stripe's hosted page:** the desktop app (it opens the computer's browser, which may not be signed in to Go Farther), packs, and an ended team paid for again. The phone apps have no buying.
+- **The page only sends what was chosen** (month or year, and how many seats). The server checks it, sets the lines at Stripe (`/plan/recheckout`, `/team/recheckout`, only for
+  that account's own newest open page) and the page shows the tax and the total Stripe answers. While the two differ the form is held still, and Pay waits.
+  What is granted comes only from what Stripe says was paid.
+- **One page to pay on**, as before: a second tab closes the first one's form, which says so and can be loaded again. A page is good for half an hour.
+- **Safety headers:** Stripe's addresses are let in only on those two addresses (`paysHere`), so going there is a real page load (`gfPay.fits`).
+- **Seats bought** are paid for at once; people invited afterwards take them for nothing more, and those nobody sits in are not on the next bill (`settleSeats`).
+- Tests: `test/pay-form-1229.test.mjs`, `test/pay-page-1229.test.mjs` (with a stand-in for Stripe's script).
+
 **Trying it with fake money** (2026-12-29): test.gofarther.dev has plans on (`COPIES.test.vars` in `test-copy.mjs`), and with Stripe's test key in the GitHub secret
 `CODER_TEST_STRIPE_SECRET_KEY` its deploy makes the products, the prices and the address for Stripe's news by itself (`stripe-test-setup.mjs`; it refuses a live key).
+With the test mode's publishable key (`pk_test_…`) in `CODER_TEST_STRIPE_PUBLISHABLE_KEY` as well, people pay on our own page there; the deploy also tells Stripe the address, for Apple Pay and Google Pay.
 Nobody is on the free list there, and Stripe is not the seller (`STRIPE_MANAGED=off`). Pay with [Stripe's test card](https://docs.stripe.com/testing) 4242 4242 4242 4242.
 
 **Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
@@ -5441,7 +5458,8 @@ tried again for two weeks (Billing > Revenue recovery > Retries); the email befo
 `https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
 `pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, ultramax_month=…, ultramax_year=…, pack=price_…`; a team adds `team_standard_month`,
-`team_standard_year`, `team_premium_month`, `team_premium_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
+`team_standard_year`, `team_premium_month`, `team_premium_year`); for our own payment page, the live publishable key in `STRIPE_PUBLISHABLE_KEY`, and `gofarther.dev` added once at Stripe
+(Settings > Payment method domains) so that Apple Pay and Google Pay show; the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
 
 
@@ -5477,7 +5495,8 @@ can look by then than the screen said, they are asked again). A team is paid for
 `src/team-logo.mjs`: a PNG, JPEG or WebP of at most 200 KB, for the people in the team).
 
 **Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
-are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. Seats are paid for when somebody joins; fewer count from the next renewal.
+are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. A new team chooses its seats on the payment page (Memberships, "Our own payment page"): one Premium and one Standard at least, 100 in all
+at most, checked by `picked` in `src/team-config.mjs`. Who joins takes a paid seat that is free, else one more is paid for then; fewer count from the next renewal.
 "Give more once" is a paid pack for one person and one month, inside the monthly most the admin set for the team and for each person.
 
 **What the team can use.** The admin's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
