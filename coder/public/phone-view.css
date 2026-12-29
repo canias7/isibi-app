@@ -229,7 +229,7 @@ html.ph .cd-set-page .cd-gset .cd-gset-nav { padding-right: 34px; -webkit-mask-i
 /* (The black figures in the dark: a line you can see.) */
 html.ph[data-theme="dark"] [data-tint="black"] .gg-body { stroke: #b0b0b0; stroke-width: .7; }
 /* (Signing in with the keyboard up: the page goes under the clock and the battery; a band of its own colour stands there.) */
-html.ph .gf-gate.signing::after { content: ''; position: fixed; z-index: 3; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top, 0px) + 18px); background: linear-gradient(var(--ph-top) calc(100% - 18px), transparent); pointer-events: none; }
+html.ph .gf-gate.signing .gf-card::before { content: ''; position: fixed; z-index: 3; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top, 0px) + 18px); background: linear-gradient(var(--ph-top) calc(100% - 18px), transparent); pointer-events: none; }
 /* (An order's picture is lower on a low screen, so Pay and Cancel are in view with it.) */
 @media (max-height: 820px) { html.ph #gfGloopyApp .mso-pic { height: 112px; } }
 
