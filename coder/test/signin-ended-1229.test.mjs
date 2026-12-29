@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as M from "../src/coder-mcp.mjs";
 import * as S from "../src/signin-ended.mjs";
@@ -139,8 +140,9 @@ test("SE7 a Mate's run that calls a connector's tool through the real way in is 
   const meta = { id: MAIN, kind: "gloopy", turn: 3, run: { id: "sabcdefgh0" } }; await x.chat(MAIN, meta);
   const { tools, map } = M.toolsFor(await M.connectorsNow(x.bucket, UID, "mates")); assert.ok(tools.length); await M.keepJobTools(x.bucket, UID, MAIN, 3, map);
   const key = Object.keys(map)[0]; 
-  const r = await M.mcpCallFor(x.env, x.bucket, UID, MAIN, "3", meta, { tool: key, args: {} }, { fetchFn: x.w.fetchFn, now: T, cloud: true }); const said = await r.json();
+  const r = await M.mcpCallFor(x.env, x.bucket, UID, MAIN, "3", meta, { tool: key, args: {} }, { fetchFn: x.w.fetchFn, now: T, cloud: true, used: S.noteUse }); const said = await r.json();
   if (said.isError || said.error) assert.fail(JSON.stringify(said)); assert.deepEqual(Object.keys(x.bucket.read(S.endedKey(UID)).uses), ["schedule:sabcdefgh0"]);
+  assert.match(readFileSync(new URL("../worker.js", import.meta.url), "utf8"), /handleMcp\(request, env, \{ used: noteUse \}\)/, "and the site hands it over");
 });
 
 test("SE8 several schedules, one message, and it names the first; that one deleted, the card is the next one's, with no second notification", async () => {

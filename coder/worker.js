@@ -18,7 +18,7 @@ import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder
 import { handlePreview, previewLabel } from "./src/coder-apppreview.mjs";
 import { hostAwayMinute } from "./src/host-away.mjs";
 import { sweepSignInRecords } from "./src/signin-records.mjs";
-import { endedTick, EVERY_MIN } from "./src/signin-ended.mjs";
+import { endedTick, noteUse, EVERY_MIN } from "./src/signin-ended.mjs";
 import { coderCloudOf } from "./src/coder-cloud.mjs";
 import { handleGit, GIT_PATH } from "./src/coder-git.mjs";
 import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
@@ -185,7 +185,7 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === MCP_PATH) {
       // YOUR CONNECTORS' SIGN-INS STAY HERE (2026-11-10): the machine's connector tool calls, with its job's pass.
       // (A LOCAL CHAT'S, 2026-12-02: from the desktop app's runner, with the person's sign-in and the app's credential.)
-      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalMcp(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleMcp(request, env);
+      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalMcp(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleMcp(request, env, { used: noteUse });
     } else if (url.pathname === ENV_PATH) {
       // WHAT A CHAT'S RUNNER ASKS CODER'S SERVER (src/coder-envapi.mjs): a cloud job's, with its job's pass.
       // (A LOCAL CHAT'S, 2026-12-04: from the desktop app's runner, with the person's sign-in and the app's credential: pages.)

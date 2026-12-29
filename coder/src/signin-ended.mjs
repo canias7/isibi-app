@@ -77,7 +77,7 @@ export function named(c, text) {
 export const wordsMark = (s) => { let h = 5381; for (const ch of String(s || "")) h = (Math.imul(h, 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
 const noted = new Map(); // (so a run that calls one connector fifty times reads and writes once)
 /**
- * A JOB'S CALL TO A CONNECTOR WENT WELL (coder-mcp.mjs mcpCallFor, and a Mate's card): when the job is a schedule's own run, the schedule is
+ * A JOB'S CALL TO A CONNECTOR WENT WELL (worker.js, for coder-mcp.mjs mcpCallFor; and a Mate's card): when the job is a schedule's own run, the schedule is
  * known to use that connector, and which account of it. Never thrown, and never in the way of the call.
  */
 export async function noteUse(env, bucket, uid, chat, meta, which, args, one, now = Date.now()) {

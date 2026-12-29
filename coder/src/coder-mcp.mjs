@@ -16,7 +16,6 @@ import { connectorsHere } from "./team-shared.mjs";
 import { bucketBlocked } from "./coder-account-scope.mjs";
 import { seal, unseal, keyBytes } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
-import { noteUse } from "./signin-ended.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 import { insideAddress, steadyFetch, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
@@ -2493,7 +2492,8 @@ export function helperHeadersIn(h) {
   for (const [k, v] of Object.entries(h).slice(0, 20)) if (/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$/.test(k) && !HELPER_DROPPED.test(k) && typeof v === "string" && v.length <= 8192 && !/[\r\n\0]/.test(v)) out[k.toLowerCase()] = v;
   return Object.keys(out).length ? out : null;
 }
-export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(), pollMs = 0 } = {}) {
+/** `used` (signin-ended.mjs noteUse): told of each call that went well. */
+export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(), pollMs = 0, used = null } = {}) {
   if (request.method !== "POST") return answer({ error: "method" }, 405);
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return answer({ error: "storage is not available" }, 503);
@@ -2509,7 +2509,7 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
   if (!meta || String(meta.turn) !== turn) return answer({ error: "that chat has moved on" }, 403);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
-  return mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn, now, pollMs, cloud: true });
+  return mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn, now, pollMs, cloud: true, used });
 }
 
 /**
@@ -2517,7 +2517,7 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
  * chat's runner on the person's computer (src/coder-local.mjs handleLocalMcp, the desktop app's credential). An answer to a
  * connector's question, an mcp_tool hook's call, or a tool call to one of the chat's connectors.
  */
-export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now(), pollMs = 0, cloud = false } = {}) {
+export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now(), pollMs = 0, cloud = false, used = null } = {}) {
   // THE OWNER'S ANSWER TO A CONNECTOR'S QUESTION (MCP elicitation, src/coder-elicit.mjs): kept for the call that waits on it.
   if (body && body.answer && typeof body.answer === "object") { const k = await keepAnswer(bucket, uid, id, body.answer); return answer(k, k.error ? 400 : 200); }
   // AN MCP_TOOL HOOK'S CALL (fix round 4, CL4): { hook: { server, tool, args, timeoutMs } }, only to a connector this chat
@@ -2547,9 +2547,9 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   // (The chat's headersHelper output, sent by Coder's machine: authentication-style names only, container/coder-mcphelper.mjs.)
   const extraHeaders = helperHeadersIn(body.headers);
   // (A schedule's own run: that it uses this connector is kept, for the day its sign-in ends. signin-ended.mjs.)
-  const used = async (r) => { if (cloud && r && !r.isError) await noteUse(env, bucket, uid, id, meta, which, body.args, oneOf(which), now); return r; };
-  if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(used).then(withBlocks));
-  return answer(withBlocks(await used(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}) }))));
+  const went = async (r) => { if (used && r && !r.isError) await used(env, bucket, uid, id, meta, which, body.args, oneOf(which), now); return r; };
+  if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));
+  return answer(withBlocks(await went(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}) }))));
 }
 
 // Spaces, dashes and underscores are ignored: Coder has written "lt13_deepwiki" and "lt13-deepwiki" for "LT13 DeepWiki".
