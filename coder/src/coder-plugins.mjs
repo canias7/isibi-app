@@ -26,6 +26,7 @@ import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, auto
 import { isPrivateChat } from "../container/coder-private.mjs";
 import { isKept } from "./coder-kept.mjs";
 import { fitConnectors } from "./coder-connector-fit.mjs";
+import { lettingGo, behind } from "./connector-signout.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 import { LINK_MARKET } from "./plugin-github.mjs";
@@ -1024,7 +1025,9 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
  * { name } (a catalog skill) saves, and with edit: { name, rev } changes one (saveSkill); DELETE /owner-skills/<name> removes. null when the path is not one of these.
  */
 export async function handlePluginRoutes(request, bucket, uid, parts, opts = {}) {
-  try { return await pluginRoutes(request, bucket, uid, parts, opts); }
+  // (A plugin that goes, or an update without one of its connectors, takes that one's sign-in along: cancelled at the service too.)
+  const run = () => pluginRoutes(request, bucket, uid, parts, opts);
+  try { return await (parts[0] === "plugins" && request.method !== "GET" && bucket ? lettingGo(opts.env, bucket, uid, run, { ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}), later: behind(opts.ctx) }) : run()); }
   catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
 }
 async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env = null, ctx = null } = {}) {

@@ -39,6 +39,7 @@ export { unreadNote };
 import { isBranch } from "../container/coder-branch.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
+import { lettingGo, behind } from "./connector-signout.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { groupRoutes, groupTold, movePerson, keepHands, handsLeft, mateGone } from "./mate-groups.mjs";
 import { shareRoutes, dropLink } from "./mate-share.mjs";
@@ -381,7 +382,7 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { whyNotConnected } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
@@ -2241,9 +2242,10 @@ export async function handleCoder(request, env, ctx, deps) {
     // (`for=mates`: it goes back to the Mates' page, where it was begun. 2026-12-26.)
     const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "";
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
-    if (url.searchParams.get("error")) return Response.redirect(back + "?connector=failed" + whose, 302);
+    let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : ""; } catch { /* not one of ours */ }
+    if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return Response.redirect(back + "?connector=failed" + whose, 302); }
     let id = "";
-    try { const d = await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", iss: url.searchParams.get("iss") || "", fetchFn }); id = d.id; logoLater(d.uid, d.id, { icons: d.icons || [] }); }
+    try { const d = await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce, iss: url.searchParams.get("iss") || "", fetchFn }); id = d.id; logoLater(d.uid, d.id, { icons: d.icons || [] }); }
     catch (e) { return Response.redirect(back + "?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.account ? "&account=" + encodeURIComponent(e.account) : "") : "failed") + whose, 302); }
     return Response.redirect(back + "?connector=connected" + (whose ? whose + "&id=" + id : ""), 302);
   }
@@ -2289,7 +2291,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) {
     // (Asked from a team's place, or by a team's owner: nothing is deleted. A member's teams keep what was made in them.)
     if (user.place) return json({ error: "Go to your Personal place to delete your account." }, 409);
-    const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn, teams: { may: () => mayLeaveAll(env, bucket, user), draft: (o) => dropDraft(env, bucket, user, o), leave: () => leaveAll(env, bucket, user) } });
+    const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn, later: behind(ctx), teams: { may: () => mayLeaveAll(env, bucket, user), draft: (o) => dropDraft(env, bucket, user, o), leave: () => leaveAll(env, bucket, user) } });
     // (Its Gloopy's computer goes too, at the host's next tick; asked for even while the switch is off, for when it is on.)
     // (More than once when the storage fails for a moment: nobody can ask again for an account that is gone.)
     if (gone.status === 200 && env.GLOOPY_HOST_URL) for (let i = 0; i < 5; i++) try { await putJson(bucket, ERASE_PREFIX + uid + ".json", { at: Date.now() }); break; } catch (e) { console.log("a deleted account's computers are not written down yet: " + String((e && e.message) || e).slice(0, 120)); await new Promise((ok) => setTimeout(ok, 100 * 2 ** i)); }
@@ -2418,7 +2420,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (In a team: what it shares comes first in the list, and what its Owner has off can't be added or switched on.)
     const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), at = (u) => String(u).replace(/\/+$/, ""), has = new Set(own.map((c) => at(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(at(k.url))).map(off)]; };
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
-    if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }, side); return json({ ok: true, allOff: b2.allOff === true }); }
+    if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } if (typeof b2.allOff !== "boolean") return json({ error: "On or off?" }, 400); await writeConnectorSettings(bucket, uid, { allOff: b2.allOff }, side); return json({ ok: true, allOff: b2.allOff === true }); }
     if (!cid && request.method === "GET") {
       const mine = await readConnectors(bucket, uid, side), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
       if (soon.length) ctx.waitUntil(lookUnlooked(bucket, uid, soon, { fetchFn, now })); // (logos never looked for, after the answer: it says they are coming)
@@ -2435,13 +2437,14 @@ export async function handleCoder(request, env, ctx, deps) {
     // (`/<id>/accounts/<account>`: one of a connector's accounts, 2026-12-27.)
     const accounts = !!cid && parts[2] === "accounts", aid = accounts ? parts[3] || "" : "";
     if (accounts && (parts.length > (parts[4] === "use" ? 5 : 4) || (aid && !/^[ac][a-z0-9]{6,20}$/.test(aid)))) return json({ error: "no such account" }, 404);
-    if (accounts && request.method === "DELETE") return aid && (await removeAccount(bucket, uid, cid, aid, side)) ? json({ ok: true }) : json({ error: "no such account" }, 404);
-    if (cid && request.method === "DELETE") return (await removeConnector(bucket, uid, cid, side)) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
+    if (accounts && request.method === "DELETE") return aid && (await lettingGo(env, bucket, uid, () => removeAccount(bucket, uid, cid, aid, side), { fetchFn, later: behind(ctx) })) ? json({ ok: true }) : json({ error: "no such account" }, 404);
+    if (cid && parts.length === 2 && request.method === "DELETE") return (await lettingGo(env, bucket, uid, () => removeConnector(bucket, uid, cid, side), { fetchFn, later: behind(ctx) })) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A WHOLE CONNECTOR SWITCHED OFF OR ON (Claude's "disabled"), or its tool changes marked seen.
+    if (parts.length > 2 && !accounts && !(parts.length === 3 && ["state", "perms"].includes(parts[2]))) return json({ error: "not found" }, 404);
     // (Ticked or not: whether it is used.)
-    if (accounts && parts[4]) { if (!aid || !(await tickAccount(bucket, uid, cid, aid, side, body.on === true))) return json({ error: "no such account" }, 404); return json({ ok: true, connector: out((await readConnectors(bucket, uid, side)).find((c) => c.id === cid)) }); }
+    if (accounts && parts[4]) { if (typeof body.on !== "boolean") return json({ error: "On or off?" }, 400); if (!aid || !(await tickAccount(bucket, uid, cid, aid, side, body.on))) return json({ error: "no such account" }, 404); return json({ ok: true, connector: out((await readConnectors(bucket, uid, side)).find((c) => c.id === cid)) }); }
     if (shared && (body.disabled === false || !parts[2] || accounts)) {
       const at = cid ? ((await readConnectors(bucket, uid, side)).find((x) => x.id === cid) || {}).url : String(body.url || "");
       if (at && connectorOff(shared, at, !!catalogEntryOf(at))) return json({ error: TEAM_OFF, teamOff: "connector" }, 403);
@@ -2464,6 +2467,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!accounts) logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
     const res = json({ ok: true, connector: out(r.connector), ...(r.signIn ? { signIn: r.signIn, ...(r.tell ? { tell: true } : {}) } : {}) });
     if (r.signIn) {
+      if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(sweepSignIns(bucket).catch(() => 0)); // (those begun before and never finished)
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
       res.headers.append("set-cookie", MCP_COOKIE + "=" + nonce + "; Path=/api/coder/connectors; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
     }

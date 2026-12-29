@@ -18,7 +18,7 @@ import { seal, unseal } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
-import { blockedHost } from "./coder-marketplace.mjs";
+import { insideAddress, steadyFetch, textUpTo, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
 import { serverIcons, findLogo, sameSite, logoAddress, keepLogo, dropLogo, sumOf } from "./connector-logo.mjs";
 import { isAppNonce } from "./coder-appback.mjs";
 import { ACCOUNTS_MAX, cleanAccountName, accountArg, withAccountArg } from "../container/connector-accounts.mjs";
@@ -287,6 +287,8 @@ export async function setPerms(bucket, uid, id, { tool = "", tools = [], group =
   // (A TOOL ITS MAKER MARKED ALWAYS-ASK, anthropic/requiresUserInteraction, like placing a trade: never Always allow, the
   // owner 2026-12-15 (Permissions page, Connectors: greyed out). Asked for that one alone, nothing changes; in a group, it
   // is left as it is.)
+  // (One it no longer has, or no group there is: said, not taken for saved. 2026-12-29.)
+  if (tool ? !(c.tools || []).some((t) => t.name === tool) : !tools.length && !["all", "read", "write"].includes(group)) return false;
   if (tool && perm === "allow" && (c.tools || []).some((t) => t.name === tool && t.always)) return false;
   for (const t of c.tools || []) if (t.name === tool || tools.includes(t.name) || group === "all" || (group === "read" && t.readOnly) || (group === "write" && !t.readOnly)) { if (perm === "allow" && t.always) continue; perms[t.name] = perm; }
   mine.perms = perms;
@@ -403,11 +405,7 @@ export function cleanUrl(raw) {
   u.hash = "";
   return u.href;
 }
-/** An address only a person's own network has (their computer, their office): this site can't reach it. */
-export function insideAddress(url) {
-  let h; try { h = new URL(url).hostname.replace(/\.$/, ""); } catch { return false; }
-  return blockedHost(h) || !/[.:]/.test(h) || /\.(?:local|localdomain|lan|home\.arpa|intranet)$/.test(h);
-}
+export { insideAddress };
 const INSIDE_WHY = "that address is on a private network, which this site can't reach: use the server's public https:// address";
 /** The same MCP server, written two ways? (case of scheme and host, a default port, a trailing slash) */
 export function sameServer(a, b) {
@@ -666,10 +664,11 @@ async function readEvents(res, id, { onChunk, signal, onMessage, resume = null, 
  * again is marked `dropEra` (dropsVerdict), and an earlier-revision dial whose handshake failed (not for a sign-in, not out of
  * time) `redial`: Claude Code's "retrying this dial with a wire probe" (mcpSession).
  */
-async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, requestMs = 0, totalMs = 0, talk: talk0 = null, wait = null, probeMs = PROBE_TIMEOUT_MS, era: prior = "" } = {}) {
+async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleMs = 0, requestMs = 0, totalMs = 0, talk: talk0 = null, wait = null, probeMs = PROBE_TIMEOUT_MS, era: prior = "" } = {}) {
   // (`version`: the protocol version the server answered `initialize` with, sent in every later request's header; on a
   // 2026-07-28 session, that revision, in each request's envelope too.)
   let session = "", id = 0, version = "", modern = false;
+  const fetchFn = (u, init) => steadyFetch(fetchAny, u, init); // (a redirect never takes the sign-in elsewhere)
   // (The server's own requests and notices on a request's stream, MCP elicitation: src/coder-elicit.mjs. With no `talk`, a
   // question is cancelled: no one can be asked.)
   const talk = talk0 || serverTalk();
@@ -700,6 +699,8 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
     if (extra && typeof extra === "object") for (const [k, v] of Object.entries(extra)) if (!(k in headers)) headers[k] = v;
     return headers;
   };
+  // (The Mcp-Param-* ones are the 2026-07-28 revision's alone. The chat's own went with neither on an earlier session until 2026-12-29.)
+  const plain = (extra) => (extra ? Object.fromEntries(Object.entries(extra).filter(([k]) => !/^mcp-param-/i.test(k))) : null);
   /** The session's own GET (its stream, or a request's stream taken up again): event stream only, from `lastId` on. */
   const getHeaders = (lastId = "") => { const h = headersNow(); delete h["content-type"]; h.accept = "text/event-stream"; if (lastId) h["last-event-id"] = lastId; return h; };
   /** An answer of Coder's to a request of the server's: POSTed as the transport says, with the session. */
@@ -725,10 +726,11 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
     // Code's: "pendingElicitations" keep a call from being idle.)
     let idle, why = "", held = 0, over = false;
     const arm = () => { clearTimeout(idle); if (held > 0 || heldAll > 0 || over) return; idle = setTimeout(() => { why = "idle"; ctl.abort(); }, ms); };
-    const total = call ? setTimeout(() => { why = "total"; ctl.abort(); }, deadline ? Math.max(1, deadline - Date.now()) : totalMs || CALL_TOTAL_MS) : null;
+    // (Anything else has WHOLE_TIMES its idle time in all: one that sent a little for ever was read for ever. 2026-12-29.)
+    const total = setTimeout(() => { why = "total"; ctl.abort(); }, !call ? ms * WHOLE_TIMES : deadline ? Math.max(1, deadline - Date.now()) : totalMs || CALL_TOTAL_MS);
     // (Out of time with the question still open: Claude Code's words for it, and not a passing failure to try again.)
-    const said = () => why === "total" ? "the MCP server's tool call went on for over " + Math.round(CALL_TOTAL_MS / 60000) + " minutes" : "the MCP server said nothing for " + Math.round(ms / 1000) + " seconds";
-    const lost = () => why === "total" && talk.open() > 0 ? Object.assign(new Error(talk.timedOut(totalMs || CALL_TOTAL_MS)), { timedOut: true }) : Object.assign(transient(new Error(said())), { first: method === "initialize", timedOut: true });
+    const said = () => why === "total" && !call ? "the MCP server's answer did not end in " + Math.round(ms * WHOLE_TIMES / 1000) + " seconds" : why === "total" ? "the MCP server's tool call went on for over " + Math.round(CALL_TOTAL_MS / 60000) + " minutes" : "the MCP server said nothing for " + Math.round(ms / 1000) + " seconds";
+    const lost = () => why === "total" && !call ? Object.assign(new Error(said()), { first: method === "initialize", timedOut: true }) : why === "total" && talk.open() > 0 ? Object.assign(new Error(talk.timedOut(totalMs || CALL_TOTAL_MS)), { timedOut: true }) : Object.assign(transient(new Error(said())), { first: method === "initialize", timedOut: true });
     const withSession = !!session && method !== "initialize";
     // (GIVEN UP FOR TIME, TOLD TO THE SERVER: "the sender SHOULD issue a cancellation notification", so it can stop too; not on a
     // 2026-07-28 session, where closing the request says it, nor for `initialize`. At most two seconds. 2026-12-26.)
@@ -740,7 +742,7 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
     arm();
     try { res = await fetchFn(url, { method: "POST", headers, body: JSON.stringify(msg), signal: ctl.signal }); }
     // (A network error as Claude Code counts it, `network`: netError; one of Coder's own time limits is not one: `timedOut`.)
-    catch (e) { done(); if (why) await tellCancelled(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}) }); }
+    catch (e) { done(); if (e && e.moved) throw Object.assign(e, { first: method === "initialize" }); if (why) await tellCancelled(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}) }); }
     // (Claude Code: a server "needs auth" on 401 Unauthorized or 403 Forbidden.)
     if (res.status === 401 || res.status === 403) { done(); throw new NeedsSignIn(res.headers.get("www-authenticate")); }
     // (MCP 2026-07-28: a 400 whose body is the JSON-RPC error for this request is its answer, as Claude Code's transport reads
@@ -761,7 +763,7 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
       const body = await bodyStart(res, ctl.signal);
       done();
       const words = wordsOf(body);
-      const e = Object.assign(new Error("the MCP server answered " + res.status + (words ? ": " + errText(words) : "")), { status: res.status, first: method === "initialize", ...(body ? { body: body.slice(0, 16_384) } : {}) });
+      const e = Object.assign(new Error(answered(res, words)), { status: res.status, ...busyOf(res), first: method === "initialize", ...(body ? { body: body.slice(0, 16_384) } : {}) });
       throw mark(res.status >= 500 ? transient(e) : e, method, withSession);
     }
     // (No session on a 2026-07-28 one: its revision has none.)
@@ -884,7 +886,7 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
     try {
       for (const [method, params, extra] of steps) {
         deadline = method === "tools/call" ? Date.now() + (totalMs || CALL_TOTAL_MS) : 0;
-        const send = (p) => post(method, method === "tools/call" ? { ...p, _meta: { progressToken: "gf-" + id } } : p, false, modern && method === "tools/call" ? extra || null : null);
+        const send = (p) => post(method, method === "tools/call" ? { ...p, _meta: { progressToken: "gf-" + id } } : p, false, method === "tools/call" ? (modern ? extra : plain(extra)) || null : null);
         let r = await send(params);
         if (modern) r = await settle(method, params, r, send);
         out.push(r);
@@ -908,6 +910,27 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
  * `dropEra` (one of the older transport's connection, not a server's answer, is too).
  */
 export async function mcpSession(url, token, steps, opts = {}) {
+  const go = async () => {
+    try { const out = await dial(url, token, steps, opts); return Object.assign(out.map((x) => hideIn(x, token)), { init: hideIn(out.init, token), era: out.era }); }
+    catch (e) { if (e && typeof e === "object") for (const k of ["message", "body", "header"]) if (typeof e[k] === "string") e[k] = hideIn(e[k], token); throw e; }
+  };
+  // ASKED TOO OFTEN (429, 2026-12-29): waited for once, when the server wants no more than BUSY_WAIT_MS and nothing that may have changed
+  // something was sent: its lists, or a tool that only reads or may be repeated (`repeatable`). Else it is said, with when to try again.
+  try { return await go(); }
+  catch (e) {
+    const ms = e && e.status === 429 ? (e.retryMs === null ? BUSY_MS : e.retryMs) : Infinity;
+    if (ms > BUSY_WAIT_MS || (!opts.repeatable && !e.first && steps.some(([m]) => m === "tools/call"))) throw e;
+    await (opts.wait || ((n) => new Promise((ok) => setTimeout(ok, n))))(Math.max(ms, 250));
+    return go();
+  }
+}
+/** The longest wait for a server that is asked too often, and the wait when it doesn't say how long. */
+export const BUSY_WAIT_MS = 5000, BUSY_MS = 1500;
+/** A request that is no tool call ends at this many times its idle time, however much still comes. */
+const WHOLE_TIMES = 3;
+const busyOf = (res) => (res.status === 429 ? { retryMs: retryAfterMs(res) } : {});
+const answered = (res, words) => "the MCP server answered " + res.status + (words ? ": " + errText(words) : "") + (res.status === 429 ? busyWords(retryAfterMs(res)) : "");
+async function dial(url, token, steps, opts) {
   if (/\/sse\/?$/.test(new URL(url).pathname)) return sseSession(url, token, steps, opts);
   let prior = opts.era === "modern" || opts.era === "legacy" ? opts.era : "", dropped = false;
   if (opts.era === "sse") {
@@ -940,8 +963,8 @@ export async function mcpSession(url, token, steps, opts = {}) {
  * THE OLDER SSE TRANSPORT (MCP 2024-11-05): a GET opens an event stream whose first event, "endpoint", says where to POST
  * messages; the answers come back on the stream.
  */
-export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 0, requestMs = 0, totalMs = 0, talk: talk0 = null } = {}) {
-  const auth = token ? { authorization: "Bearer " + token } : {};
+export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch, idleMs = 0, requestMs = 0, totalMs = 0, talk: talk0 = null } = {}) {
+  const auth = token ? { authorization: "Bearer " + token } : {}, fetchFn = (u, init) => steadyFetch(fetchAny, u, init);
   // (The version the server answered, in the header of every message after `initialize`, as Claude Code's SSE transport.)
   let version = "";
   const sent = () => ({ "content-type": "application/json", ...(version ? { "mcp-protocol-version": version } : {}), ...auth });
@@ -954,9 +977,9 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
   const askMs = requestMs || REQUEST_TIMEOUT_MS;
   // (The connection and each message have the time a request has: a server that took one and never answered was waited for without end. 2026-12-26.)
   try { res = await within(fetchFn(url, { method: "GET", headers: { accept: "text/event-stream", ...auth }, signal: ctl.signal }), askMs); }
-  catch (e) { ctl.abort(); if (e && e.timedOut) throw e; throw new Error("the MCP server could not be reached"); }
+  catch (e) { ctl.abort(); if (e && (e.timedOut || e.moved)) throw e; throw new Error("the MCP server could not be reached"); }
   if (res.status === 401 || res.status === 403) throw new NeedsSignIn(res.headers.get("www-authenticate"));
-  if (!res.ok || !res.body) { const w = res.ok ? "" : wordsOf(await bodyStart(res, AbortSignal.timeout(askMs))); throw new Error("the MCP server answered " + res.status + (w ? ": " + errText(w) : "")); }
+  if (!res.ok || !res.body) { const w = res.ok ? "" : wordsOf(await bodyStart(res, AbortSignal.timeout(askMs))); throw Object.assign(new Error(answered(res, w)), { status: res.status, ...busyOf(res), first: true }); }
   const reader = res.body.getReader(), dec = new TextDecoder();
   const cutter = eventCutter(), blocks = [];
   /** The next event (type and data) from the stream. */
@@ -989,7 +1012,7 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
       const msg = { jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id: ++id }) };
       const r = await within(fetchFn(endpoint.href, { method: "POST", headers: sent(), body: JSON.stringify(msg), signal: ctl.signal }), method === "tools/call" ? totalMs || CALL_TOTAL_MS : askMs);
       if (r.status === 401 || r.status === 403) throw new NeedsSignIn(r.headers.get("www-authenticate"));
-      if (!r.ok) { const w = wordsOf(await bodyStart(r, AbortSignal.timeout(askMs))); throw new Error("the MCP server answered " + r.status + (w ? ": " + errText(w) : "")); }
+      if (!r.ok) { const w = wordsOf(await bodyStart(r, AbortSignal.timeout(askMs))); throw Object.assign(new Error(answered(r, w)), { status: r.status, ...busyOf(r), first: method === "initialize" }); }
       if (notify) return null;
       const call = method === "tools/call";
       const ms = call ? idleMs || CALL_TIMEOUT_MS : askMs;
@@ -999,7 +1022,7 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
       const failed = new Promise((_, no) => { fail = no; });
       failed.catch(() => {});
       const arm = () => { clearTimeout(timer); if (held > 0 || over) return; timer = setTimeout(() => fail(new Error("the MCP server did not answer within " + Math.round(ms / 1000) + " seconds")), ms); };
-      const total = call ? setTimeout(() => fail(new Error(talk.open() > 0 ? talk.timedOut(totalMs || CALL_TOTAL_MS) : "the MCP server's tool call went on for over " + Math.round(CALL_TOTAL_MS / 60000) + " minutes")), totalMs || CALL_TOTAL_MS) : null;
+      const total = !call ? setTimeout(() => fail(Object.assign(new Error("the MCP server's answer did not end in " + Math.round(ms * WHOLE_TIMES / 1000) + " seconds"), { timedOut: true })), ms * WHOLE_TIMES) : setTimeout(() => fail(new Error(talk.open() > 0 ? talk.timedOut(totalMs || CALL_TOTAL_MS) : "the MCP server's tool call went on for over " + Math.round(CALL_TOTAL_MS / 60000) + " minutes")), totalMs || CALL_TOTAL_MS);
       const ctx = { during: method, reply, hold: () => { held++; clearTimeout(timer); }, release: () => { held = Math.max(0, held - 1); arm(); } };
       const wait = async () => {
         for (;;) {
@@ -1067,11 +1090,13 @@ export function cleanSchema(raw) {
  * found; `.era`, that verdict, is kept with the connector for its calls.
  */
 export const LIST_PAGES_MAX = 100;
+/** The most characters one connector's tools take on the list, names, descriptions and inputs together. */
+export const TOOLS_SIZE_MAX = 4_000_000;
 /** The most prompts kept for one connector (a name or an address too long to keep whole is left out, never kept without its end). */
 export const PROMPTS_KEPT = 200;
 export async function listTools(url, token, opts = {}) {
   const tools = [], cursors = new Set(), seenNames = new Set();
-  let cursor, instructions = "", firstInit = null, era = "";
+  let cursor, instructions = "", firstInit = null, era = "", size = 0;
   const wait = opts.wait || ((ms) => new Promise((r) => setTimeout(r, ms)));
   for (let page = 0; page < LIST_PAGES_MAX; page++) {
     // (Claude Code: discovery requests such as tools/list "retry up to three times".)
@@ -1090,7 +1115,8 @@ export async function listTools(url, token, opts = {}) {
     if (page === 0 && got.init && typeof got.init.instructions === "string") instructions = got.init.instructions.slice(0, INSTRUCTIONS_MAX);
     for (const t of r.tools) {
       // (A name listed again, by a server whose pages repeat, is the same tool.)
-      if (!t || typeof t.name !== "string" || !t.name.trim() || seenNames.has(t.name.slice(0, 100))) continue;
+      // (Nor one whose name can't be a setting's: what the person chose for it could not be kept.)
+      if (!t || typeof t.name !== "string" || !t.name.trim() || t.name === "__proto__" || seenNames.has(t.name.slice(0, 100))) continue;
       seenNames.add(t.name.slice(0, 100));
       const schema = cleanSchema(t.inputSchema);
       if (!schema) continue;
@@ -1109,6 +1135,8 @@ export async function listTools(url, token, opts = {}) {
         // (Its own search hint, scored by tool search as Claude Code scores it: its MCP tools' searchHint. 2026-11-14.)
         ...(typeof meta["anthropic/searchHint"] === "string" && meta["anthropic/searchHint"] ? { searchHint: meta["anthropic/searchHint"].slice(0, 4096) } : {}),
         ...(Number.isFinite(maxChars) && maxChars > 0 ? { maxChars: Math.min(Math.floor(maxChars), RESULT_FILE_CEILING) } : {}) });
+      // (It is kept in the person's one list of connectors, read for every page and every call: 2026-12-29.)
+      if ((size += JSON.stringify(tools[tools.length - 1]).length) > TOOLS_SIZE_MAX) throw new Error("the MCP server's list of tools is too large to keep");
     }
     cursor = r && r.nextCursor;
     if (!cursor || cursors.has(String(cursor))) break;
@@ -1131,6 +1159,11 @@ export async function listTools(url, token, opts = {}) {
       const steps = [...(caps.prompts ? [["prompts/list", {}]] : []), ...(caps.resources ? [["resources/list", {}]] : [])];
       const got = await mcpSession(url, token, steps, { ...opts, era });
       let k = 0;
+      if (caps.prompts) {
+        // (Every page, as its tools: one with more than a page of prompts lost the rest. 2026-12-29.)
+        const p = got[0] || {}, seen = new Set(); if (!Array.isArray(p.prompts)) p.prompts = [];
+        for (let next = p.nextCursor; next && !seen.has(String(next)) && seen.size < LIST_PAGES_MAX && p.prompts.length < PROMPTS_KEPT;) { seen.add(String(next)); const [r] = await mcpSession(url, token, [["prompts/list", { cursor: next }]], { ...opts, era }).catch(() => [null]); p.prompts.push(...(r && Array.isArray(r.prompts) ? r.prompts : [])); next = r && r.nextCursor; }
+      }
       if (caps.prompts) list.prompts = ((got[k++] || {}).prompts || []).filter((x) => x && typeof x.name === "string" && x.name.length <= 200).slice(0, PROMPTS_KEPT).map((x) => ({ name: x.name, description: String(x.description || "").slice(0, 500), arguments: (Array.isArray(x.arguments) ? x.arguments : []).filter((a) => a && typeof a.name === "string").slice(0, 10).map((a) => ({ name: a.name.slice(0, 64), required: a.required === true })) }));
       if (caps.resources) list.resources = ((got[k++] || {}).resources || []).filter((x) => x && typeof x.uri === "string" && x.uri.length <= 2000).slice(0, 100).map((x) => ({ uri: x.uri, name: String(x.name || "").slice(0, 100), mimeType: String(x.mimeType || "").slice(0, 60) }));
     } catch { /* tools still work without them */ }
@@ -1205,9 +1238,12 @@ export const withBlocks = (r) => (r && Array.isArray(r.content) ? { ...r, conten
 
 /** How long a sign-in server has for each thing asked of it: its settings, then a registration or a token. */
 export const META_MS = 10_000, SIGNIN_MS = 30_000;
-const getMeta = async (u, fetchFn, ms = META_MS) => {
-  try { const r = await fetchFn(u, { headers: { accept: "application/json", "mcp-protocol-version": MCP_VERSION }, signal: AbortSignal.timeout(ms) }); return r.ok ? await r.json() : null; } catch { return null; }
+// (`from`: the connector's address. One the settings name inside a network is never asked: steadyFetch.)
+const getMeta = async (u, fetchFn, ms = META_MS, from = u) => {
+  try { const r = await steadyFetch(fetchFn, u, { method: "GET", headers: { accept: "application/json", "mcp-protocol-version": MCP_VERSION }, signal: AbortSignal.timeout(ms) }, { from }); return r.ok ? await jsonUpTo(r) : null; } catch { return null; }
 };
+/** An address a sign-in's settings gave, for what is sent there with the sign-in in it: https, and not inside a network. */
+const signInPlace = (u) => /^https:\/\//i.test(String(u || "")) && !insideAddress(String(u));
 /** RFC 8414 / 9728's well-known address for an issuer or resource with a path: the path goes after the well-known part. */
 const wellKnown = (base, name) => { const u = new URL(base); const path = u.pathname.replace(/\/+$/, ""); return u.origin + "/.well-known/" + name + (path && path !== "/" ? path : ""); };
 
@@ -1225,16 +1261,16 @@ export function scopeWhy(c, needed) {
 export const cleanScopes = (raw) => String(raw || "").split(/\s+/).filter((x) => /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/.test(x)).slice(0, 50).join(" ");
 export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned = "", had = "", signInMs = META_MS } = {}) {
   const m = /resource_metadata=(?:"([^"]+)"|([^\s",]+))/i.exec(String(wwwAuth || ""));
-  let prm = m ? await getMeta(m[1] || m[2], fetchFn, signInMs) : null;
-  if (!prm) prm = await getMeta(wellKnown(url, "oauth-protected-resource"), fetchFn, signInMs);
-  if (!prm) prm = await getMeta(new URL(url).origin + "/.well-known/oauth-protected-resource", fetchFn, signInMs);
+  let prm = m ? await getMeta(m[1] || m[2], fetchFn, signInMs, url) : null;
+  if (!prm) prm = await getMeta(wellKnown(url, "oauth-protected-resource"), fetchFn, signInMs, url);
+  if (!prm) prm = await getMeta(new URL(url).origin + "/.well-known/oauth-protected-resource", fetchFn, signInMs, url);
   const issuer = prm && Array.isArray(prm.authorization_servers) && prm.authorization_servers[0] ? String(prm.authorization_servers[0]) : new URL(url).origin;
   if (!URL.canParse(issuer)) throw new Error("this MCP server's sign-in could not be found; it may need a key instead");
-  let as = await getMeta(wellKnown(issuer, "oauth-authorization-server"), fetchFn, signInMs);
-  if (!as) as = await getMeta(wellKnown(issuer, "openid-configuration"), fetchFn, signInMs);
+  let as = await getMeta(wellKnown(issuer, "oauth-authorization-server"), fetchFn, signInMs, url);
+  if (!as) as = await getMeta(wellKnown(issuer, "openid-configuration"), fetchFn, signInMs, url);
   // (OpenID Connect's own place, for an issuer with a path: after the path. 2026-12-26.)
-  if (!as && new URL(issuer).pathname.length > 1) as = await getMeta(issuer.replace(/\/+$/, "") + "/.well-known/openid-configuration", fetchFn, signInMs);
-  if (!as) as = await getMeta(new URL(issuer).origin + "/.well-known/oauth-authorization-server", fetchFn, signInMs);
+  if (!as && new URL(issuer).pathname.length > 1) as = await getMeta(issuer.replace(/\/+$/, "") + "/.well-known/openid-configuration", fetchFn, signInMs, url);
+  if (!as) as = await getMeta(new URL(issuer).origin + "/.well-known/oauth-authorization-server", fetchFn, signInMs, url);
   if (!as || !as.authorization_endpoint || !as.token_endpoint) throw new Error("this MCP server's sign-in could not be found; it may need a key instead");
   // (Claude Code: "If the authorization server advertises offline_access in scopes_supported, Claude Code appends it", so a
   // refresh token comes back and the connector stays signed in.)
@@ -1242,6 +1278,7 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   const scopes = pin ? pin.split(" ") : askedScopes(prm && Array.isArray(prm.scopes_supported) ? prm.scopes_supported.map(String) : [], wwwAuth, had);
   if (Array.isArray(as.scopes_supported) && as.scopes_supported.includes("offline_access") && scopes.length && !scopes.includes("offline_access")) scopes.push("offline_access");
   // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
+  if (insideAddress(String(as.token_endpoint))) throw new Error("this MCP server's token address is on a private network, so Go Farther will not sign in to it");
   if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");
   if (!/^https:\/\//i.test(String(as.authorization_endpoint))) throw new Error("this MCP server's sign-in page is not an https address, so Go Farther will not open it");
   // (MCP: no sign-in with a server whose settings say it has no S256.)
@@ -1249,7 +1286,7 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   // (THE SIGN-IN IS FOR THIS SERVER: MCP's `resource` "MUST identify the MCP server that the client intends to use the token with".
   // One on another company's site is not it, so this server's own address is asked for. 2026-12-26.)
   const named = prm && typeof prm.resource === "string" ? prm.resource : "", resource = named && (sameSite(named, url) || catalogEntryOf(url)) ? named : url;
-  return { resource, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" "), issuer: as.issuer ? String(as.issuer) : issuer, issParam: as.authorization_response_iss_parameter_supported === true, ...(Array.isArray(as.prompt_values_supported) ? { prompts: as.prompt_values_supported.map(String).slice(0, 20) } : {}), ...(/^https:\/\//i.test(String(as.userinfo_endpoint || "")) ? { userinfo: String(as.userinfo_endpoint) } : {}), ...(Array.isArray(as.token_endpoint_auth_methods_supported) && as.token_endpoint_auth_methods_supported.includes("client_secret_post") && !as.token_endpoint_auth_methods_supported.includes("client_secret_basic") ? { postOnly: true } : {}) };
+  return { resource, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" "), issuer: as.issuer ? String(as.issuer) : issuer, issParam: as.authorization_response_iss_parameter_supported === true, ...(Array.isArray(as.prompt_values_supported) ? { prompts: as.prompt_values_supported.map(String).slice(0, 20) } : {}), ...(signInPlace(as.userinfo_endpoint) ? { userinfo: String(as.userinfo_endpoint) } : {}), revoke: signInPlace(as.revocation_endpoint) ? String(as.revocation_endpoint) : "", ...(Array.isArray(as.token_endpoint_auth_methods_supported) && as.token_endpoint_auth_methods_supported.includes("client_secret_post") && !as.token_endpoint_auth_methods_supported.includes("client_secret_basic") ? { postOnly: true } : {}) };
 }
 
 /** RFC 9207: the sign-in's answer must name its issuer when it names one (and must name it when the server promised to). */
@@ -1288,9 +1325,10 @@ export async function register(where, redirect, { fetchFn = fetch, env = null } 
   if (where.cimd && env) return { id: clientDocUrl(env), secret: "" };
   if (!where.register) throw new Error("this MCP server's sign-in does not let new apps register; it may need a key instead");
   let r;
-  try { r = await fetchFn(where.register, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: CLIENT.name, redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(SIGNIN_MS) }); }
+  if (insideAddress(where.register)) throw new Error("the sign-in server could not be reached");
+  try { r = await fetchFn(where.register, { method: "POST", redirect: "manual", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: CLIENT.name, redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(SIGNIN_MS) }); }
   catch { throw new Error("the sign-in server could not be reached"); }
-  const j = r.ok ? await r.json().catch(() => null) : null;
+  const j = r.ok ? await jsonUpTo(r) : null;
   if (!j || !j.client_id) throw new Error("the sign-in server did not register Go Farther (" + r.status + ")");
   return { id: String(j.client_id), secret: j.client_secret ? String(j.client_secret) : "", ...(j.client_secret && /^client_secret_(post|basic)$/.test(j.token_endpoint_auth_method) ? { post: j.token_endpoint_auth_method === "client_secret_post" } : {}) };
 }
@@ -1336,21 +1374,51 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   return u.href;
 }
 
-async function tokenCall(endpoint, form, client, fetchFn) {
-  if (!form.resource) delete form.resource; // (a sign-in that takes none: `noResource`)
+/** Who is asking, on a call to the sign-in server: put in `form`, or the headers given back. */
+function clientSays(form, client) {
   const headers = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
   // (`post`: the sign-in server takes the secret in the form only; else Basic, its two parts form-encoded, RFC 6749 §2.3.1. 2026-12-26.)
   const part = (x) => encodeURIComponent(x).replace(/%20/g, "+");
   if (client.secret && !client.post) headers.authorization = "Basic " + btoa(part(client.id) + ":" + part(client.secret));
   else { form.client_id = client.id; if (client.secret) form.client_secret = client.secret; }
+  return headers;
+}
+async function tokenCall(endpoint, form, client, fetchFn) {
+  if (!form.resource) delete form.resource; // (a sign-in that takes none: `noResource`)
+  const headers = clientSays(form, client);
   let r;
   if (!/^https:\/\//i.test(String(endpoint))) throw new Error("the sign-in server's token address is not https");
   // (No redirects on a token call: the code and secrets go only where the server's settings said.)
   try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw new Error("the sign-in server could not be reached"); }
   if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw new Error("the sign-in server answered with a redirect, which Go Farther does not follow");
-  const j = await r.json().catch(() => null);
+  const j = await jsonUpTo(r);
   if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) });
   return j;
+}
+/**
+ * A SIGN-IN CANCELLED AT THE SERVICE (RFC 7009, 2026-12-29), for one no side has any more: the refresh token first, then the access
+ * token, where its settings give an address for it (`revoke`). Never thrown, and never sent on to another address. → true when it was taken.
+ */
+export const CANCEL_MS = 10_000;
+export async function cancelSignIn(o, { fetchFn = fetch, ms = CANCEL_MS } = {}) {
+  let done = false;
+  if (!o || !signInPlace(o.revoke) || !o.client) return done;
+  for (const [hint, token] of [["refresh_token", o.refresh], ["access_token", o.access]]) {
+    if (!token) continue;
+    try {
+      const form = { token, token_type_hint: hint }, headers = clientSays(form, o.client);
+      const r = await fetchFn(o.revoke, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(ms) });
+      if (r.ok) done = true;
+      try { if (r.body) await r.body.cancel(); } catch { /* read */ }
+    } catch { /* it is gone from here all the same */ }
+  }
+  return done;
+}
+/** Every sign-in a person's connectors hold, both sides' lists together: "<connector>/<account>" → { url, box }. */
+export async function signInsHeld(bucket, uid) {
+  const held = new Map();
+  for (const c of [...(await rawList(bucket, listKey(uid))), ...(await rawList(bucket, matesKey(uid)))]) for (const a of [{ id: c.id, auth: c.auth, box: c.box }, ...(c.accounts || [])]) if (a.auth === "oauth" && a.box) held.set(c.id + "/" + a.id, { url: c.url, box: a.box });
+  return held;
 }
 const tokenRecord = (j, now, old = {}) => ({ access: String(j.access_token), refresh: j.refresh_token ? String(j.refresh_token) : old.refresh || "", expires: Number(j.expires_in) > 0 ? now + Number(j.expires_in) * 1000 : 0 });
 
@@ -1371,19 +1439,31 @@ async function whoSigned(j, where, client, { fetchFn, ask = false }) {
   if (ask && where.userinfo && /(?:^|\s)openid(?:\s|$)/.test(String(j.scope || where.scopes || ""))) {
     try {
       const r = await fetchFn(where.userinfo, { redirect: "manual", headers: { authorization: "Bearer " + String(j.access_token), accept: "application/json" }, signal: AbortSignal.timeout(META_MS) });
-      const u = r.ok ? await r.json().catch(() => null) : null;
+      const u = r.ok ? await jsonUpTo(r) : null;
       if (u) return await told(u);
     } catch { /* it doesn't say */ }
   }
   return told(null);
 }
+/** SIGN-INS BEGUN AND NEVER FINISHED, taken away once they have ended (2026-12-29): each held what its return needs. → how many. */
+export async function sweepSignIns(bucket, now = Date.now()) {
+  const old = [];
+  for (let cursor, n = 0; n < 10; n++) {
+    const page = await bucket.list({ prefix: "connectors/pending/", ...(cursor ? { cursor } : {}) });
+    for (const o of page.objects || []) if (o.uploaded && now - new Date(o.uploaded).getTime() > 2 * PENDING_MS) old.push(o.key);
+    if (!page.truncated || !(cursor = page.cursor)) break;
+  }
+  for (let i = 0; i < old.length; i += 1000) await bucket.delete(old.slice(i, i + 1000));
+  return old.length;
+}
+/** One given up on its own page (the person pressed Cancel there): it can't be finished any more. Only from the browser that began it. */
+export async function dropSignIn(env, bucket, state, nonce) { const b = await signInNow(env, bucket, state); if (b.nonce && b.nonce === nonce) await bucket.delete(pendingKey(state)).catch(() => {}); }
 /** The random value a sign-in was started with ("" when there is none), and whose it is, without using the sign-in up. */
 export async function signInNow(env, bucket, state) {
   if (!/^[\w-]{20,64}$/.test(String(state || ""))) return { nonce: "", side: "coder" };
   const raw = await getJson(bucket, pendingKey(state), null);
   try { const p = (raw && raw.box && (await unseal(env, raw.box))) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side) }; } catch { return { nonce: "", side: "coder" }; }
 }
-export const signInNonce = async (env, bucket, state) => (await signInNow(env, bucket, state)).nonce;
 /** The sign-in's return: the code for a token. Gives { uid, id, side, name } of the connector now signed in, or throws. */
 // (`appFor`, 2026-12-25: the signed-in account finishing it in the phone app, whose browser sheet has no cookie of ours: only a
 // sign-in the app itself started, and only for the account that started it.)
@@ -1398,9 +1478,9 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   if (appFor ? !isAppNonce(p.nonce) || p.uid !== appFor : !p.nonce || p.nonce !== nonce) throw new Error("finish the sign-in in the browser that started it");
   if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");
   const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, p.client, fetchFn);
-  // (Its side let go of it meanwhile: not signed in for the other.)
-  const side = sideFrom(p.side), all = (await readConnectors(bucket, p.uid, side)).find((x) => x.id === p.id);
-  if (!all) throw new Error("that connector was removed");
+  // (Its side let go of it meanwhile: not signed in for the other. What the service just gave is given back: nobody has it.)
+  const side = sideFrom(p.side), all = (await readConnectors(bucket, p.uid, side)).find((x) => x.id === p.id), back = () => cancelSignIn({ ...tokenRecord(j, now), client: p.client, revoke: p.where.revoke }, { fetchFn, ms: 3000 });
+  if (!all) { await back(); throw new Error("that connector was removed"); }
   const have = all.every || [{ id: all.aid || all.id, ...signOf(all), name: all.only || all.as || "" }], aid = p.add ? "" : p.aid || all.id, was = have.find((a) => a.id === aid);
   if (!p.add && !was) throw new Error("that account was removed");
   // WHICH ACCOUNT IT IS (2026-12-27), where the service says: one that is here already is not kept twice, and with several, signing one in again
@@ -1415,7 +1495,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   if (was && have.length > 1 && me.who && was.box) { const o = await unseal(env, was.box).then((b) => b.oauth || {}).catch(() => ({})); if (o.who && o.who !== me.who) wrong("other", was); }
   const c = all.every && was ? { ...all, aid } : p.add ? { ...all, aid: "" } : all;
   c.auth = "oauth"; if (me.name) c.as = me.name; else if (p.add) delete c.as;
-  c.box = await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource, ...(p.where.scopes ? { scopes: p.where.scopes } : {}), ...(me.who ? { who: me.who } : {}) } });
+  c.box = await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource, ...(typeof p.where.revoke === "string" ? { revoke: p.where.revoke } : {}), ...(p.where.scopes ? { scopes: p.where.scopes } : {}), ...(me.who ? { who: me.who } : {}) } });
   c.status = "ok"; c.error = "";
   try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
   // (Each sign-in's outcome for the chat's Notification hooks, Claude Code's auth_success, or auth_storage_failure when the
@@ -1437,7 +1517,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
     });
   }
   catch (e) { if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_storage_failure", connector: c.name, at: now }).catch(() => {}); throw e; }
-  if (!saved) throw new Error("that connector was removed");
+  if (!saved) { if (![...(await signInsHeld(bucket, p.uid)).keys()].some((k) => k.startsWith(c.id + "/"))) await back(); throw new Error("that connector was removed"); }
   // (For Coder's Notification hooks; a Mate has none.)
   if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
   return { uid: p.uid, id: c.id, side, name: c.name, ...(c.tools && c.tools.icons && c.tools.icons.length ? { icons: c.tools.icons } : {}) };
@@ -1453,6 +1533,10 @@ export async function authNotesOf(bucket, uid) { const v = await getJson(bucket,
 /** A connector's token now (refreshed when it ends within a minute), or "" for none. Saves a refreshed one. */
 // (One refresh at a time for each connector in this Worker: a second caller waits for the first's answer. 2026-12-09.)
 const refreshingTokens = new Map();
+/** How long another copy of this server is given to save the sign-in it has just renewed, before this one is taken to have ended. */
+const RENEWED_MS = 600;
+/** Its sign-in was refused: said on its record, unless it holds another one by now (renewed, or signed in again meanwhile). `needScope`: what it needs more. */
+const signInOver = (bucket, uid, c, needScope = "") => changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || !sameBox(x, c)) return false; x.status = "auth"; if (needScope) x.needScope = needScope.slice(0, 2000); return undefined; });
 export async function tokenOf(env, bucket, uid, c, opts = {}) {
   const k = uid + "\n" + (c && c.id) + "\n" + ((c && c.aid) || "");
   if (refreshingTokens.has(k)) return refreshingTokens.get(k);
@@ -1486,8 +1570,9 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
   try { j = await tokenCall(cur.endpoint, { grant_type: "refresh_token", refresh_token: cur.refresh, resource: cur.resource }, cur.client, fetchFn); }
   catch (e) {
     if (e && e.refused) {
-      // (Spent by another copy of this server at the same moment: what that one saved. Else the sign-in has ended.)
-      const n = await newer();
+      // (Spent by another copy of this server at the same moment: what that one saved, or is just saving. Else the sign-in has ended.)
+      let n = await newer();
+      if (!n || n.access === cur.access) { await new Promise((ok) => setTimeout(ok, RENEWED_MS)); n = await newer(); }
       if (n && n.access !== cur.access && (!n.expires || n.expires > now)) return n.access;
       throw Object.assign(new NeedsSignIn(""), { ended: true });
     }
@@ -1498,7 +1583,7 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
   const next = { ...cur, ...tokenRecord(j, now, cur) };
   const box = await seal(env, { oauth: next });
   // (Not over a sign-in made meanwhile: that one is the newer.)
-  const kept = await changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || (x.box && x.box.ct !== c.box.ct)) return false; x.box = box; return undefined; });
+  const kept = await changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || (x.box && x.box.ct !== c.box.ct)) return false; x.box = box; if (x.status === "auth" && !x.needScope) x.status = "ok"; return undefined; });
   if (!kept) { const n = await newer(); if (n) return n.access; }
   c.box = box;
   return next.access;
@@ -1924,19 +2009,14 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
   // (No task asked for: Claude Code's cloud sessions run no MCP tasks, on either revision. Round 6. On a 2026-07-28 session
   // its Mcp-Param-* headers go with it: paramHeaders.)
   // (On the connection Coder keeps for the connector, with no probe: keptSession; after a refreshed sign-in, a new one.)
-  // (THE SIGN-IN NEVER COMES BACK, 2026-12-26: a server that repeats the key it was sent, in an answer or an error, has it hidden.)
-  let token = "";
-  const hide = (s) => (token && token.length >= 8 ? String(s).split(token).join("[hidden]") : s);
+  // (THE SIGN-IN NEVER COMES BACK, 2026-12-26: a server that repeats the key it was sent, in an answer or an error, has it hidden: mcpSession.)
   const once = async (force, anew = force) => {
-    token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force });
+    const token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force });
     const ph = Array.isArray(meta.headers) && meta.headers.length ? paramHeaders(meta.headers, argv) : null;
     // (The chat's headersHelper output, container/coder-mcphelper.mjs, with the call; a parameter header of the server's wins.)
     const hdrs = extraHeaders || ph ? { ...(extraHeaders || {}), ...(ph || {}) } : null;
-    const [r] = await keptSession(bucket, uid, c, token, [["tools/call", { name: tool, arguments: argv }, hdrs]], { fetchFn, ...(wait ? { wait } : {}), ...(probeMs ? { probeMs } : {}), talk }, { fresh: anew });
-    if (r && Array.isArray(r.content)) for (const p of r.content) { if (p && typeof p.text === "string") p.text = hide(p.text); if (p && p.resource && typeof p.resource.text === "string") p.resource.text = hide(p.resource.text); }
-    const out = resultText(r);
-    out.text = hide(out.text);
-    return out;
+    const [r] = await keptSession(bucket, uid, c, token, [["tools/call", { name: tool, arguments: argv }, hdrs]], { fetchFn, ...(wait ? { wait } : {}), ...(probeMs ? { probeMs } : {}), talk, repeatable: !!(meta.readOnly || meta.idempotent) }, { fresh: anew });
+    return resultText(r);
   };
   // CLAUDE CODE'S SESSION RECOVERY (round 6, follow-up 2; 2.1.325, its MCP tool's call): a call refused because the server no
   // longer knows its session did not run (coder-mcp-era.mjs sessionExpired), so Claude Code connects again and sends it once
@@ -1976,11 +2056,11 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     }
     if (e instanceof NeedsSignIn) {
       // (`needScope`: what the server said it needs, so Reconnect opens a sign-in that asks for it, though the list still works. 2026-12-26.)
-      await changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x) return false; x.status = "auth"; if (e.scope) x.needScope = e.header.slice(0, 2000); return undefined; });
+      await signInOver(bucket, uid, c, e.scope ? e.header : "");
       return { text: "error: the " + c.name + " connector " + (e.scope ? (c.scopes && e.needed && !e.needed.split(/\s+/).every((x) => c.scopes.split(" ").includes(x)) ? scopeWhy(c, e.needed) : "needs more permissions for that: the owner reconnects it (Connectors, " + c.name + ", Reconnect) to give them") : "needs the owner to sign in again (Settings, Connectors)"), isError: true };
     }
     if (e && e.sessionExpired) return { text: "error: " + sessionExpiredWords(c.name), isError: true };
-    return { text: "error: " + errText(hide(e.message || e)), isError: true };
+    return { text: "error: " + errText(e.message || e), isError: true };
   }
 }
 
@@ -2034,7 +2114,7 @@ export async function hookCall(env, bucket, uid, id, turn, meta, h, { fetchFn = 
     try { return await once(false); }
     catch (e) { if (e instanceof NeedsSignIn && !e.ended && c.auth === "oauth") return await once(true); throw e; }
   } catch (e) {
-    if (e instanceof NeedsSignIn) { await changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x) return false; x.status = "auth"; return undefined; }); return { ok: false, body: "", error: "the " + c.name + " connector needs the owner to sign in again (Settings, Connectors)" }; }
+    if (e instanceof NeedsSignIn) { await signInOver(bucket, uid, c); return { ok: false, body: "", error: "the " + c.name + " connector needs the owner to sign in again (Settings, Connectors)" }; }
     const msg = String((e && e.message) || e);
     if (/answer is too large/.test(msg)) return { ok: false, body: "", withheld: true, error: hookTooLarge(server, tool) };
     if (e && e.transient && /went on for over|said nothing for/.test(msg)) return { ok: false, body: "", aborted: true };
