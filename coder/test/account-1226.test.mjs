@@ -74,6 +74,8 @@ test("a team's admin on a computer: seats, Add a seat, a long list scrolls; the 
   await p.click("#gfEmail"); await o.see("Add a seat", "#acCard"); await o.see("Mia", "#acCard");
   assert.deepEqual(await words(p, "#acCard [role=tab]"), ["Business", "Personal"]); const rows = await words(p, "#acCard .ac-who"); assert.equal(rows.length, 5); assert.match(rows[0], /Ana Premium \(Admin\)/); assert.equal(rows.filter((x) => /Standard$/.test(x)).length, 2);
   assert.equal(await p.locator("#acCard .ac-who[aria-current] .ac-now").count(), 1); assert.doesNotMatch(await p.innerText("#acCard"), /This month|%/);
+  // (The Personal row's letter is the shown name's first one, not the email's.)
+  await p.evaluate(() => { window.Auth.name = () => "Zoe"; }); await p.click("#acCard #acTab_own"); assert.deepEqual(await p.evaluate(() => [document.querySelector("#acCard .ac-who .ac-face").textContent, document.querySelector("#acCard .ac-who b").textContent]), ["Z", "Zoe"]); await p.click("#acCard #acTab_team"); await o.see("Mia", "#acCard");
   const before = o.calls.length; await p.locator("#acCard .ac-who", { hasText: "Mia" }).click(); await p.waitForSelector("#gfSeat"); assert.equal(await p.locator("#acCard").count(), 0); await p.click("#gfSeat .gs-back"); assert.equal(await p.locator("#gfSeat").count(), 0); assert.deepEqual(o.calls.slice(before).filter(([m]) => m !== "GET"), []);
   o.ctl.map = (path, m) => (m === "GET" && path === "/api/coder/team/" + t.id ? { body: { id: t.id, name: "Sunny Shop", people: Array.from({ length: 40 }, (_, i) => ({ uid: "u" + i, name: "Person " + i, role: "member", kind: "standard" })) } } : null);
   await p.keyboard.press("Escape"); await p.reload(); await planned(o); await p.click("#gfEmail"); await o.see("Person 39", "#acCard");
