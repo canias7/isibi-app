@@ -165,12 +165,6 @@ async function takeCall(env, bucket, uid, now, email = "") {
   return ok;
 }
 
-/**
- * THE VOICE'S SCREEN HELPER (2026-12-19; desktop/screen-agent.js): the desktop app's own process makes its calls on this route,
- * as this pseudo chat (it has no chat record). The same checks otherwise: signed in, the desktop credential, no Origin, the
- * model list and the day's count.
- */
-export const VOICE_SCREEN_CHAT = "voice-screen";
 /** `POST /api/coder/model` from a local chat's runner (X-Coder-Desktop): one AI call, with the server's key added here. */
 export async function handleLocalModel(request, env, deps, { fetchFn = fetch, now = Date.now(), ctx } = {}) {
   if (request.method !== "POST") return err("method", 405);
@@ -189,7 +183,7 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
     if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
     if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
     // (A PRIVATE CHAT, 2026-12-19, has no record here: the desktop app's credential is all it shows. coder-private.mjs.)
-    if (chat !== VOICE_SCREEN_CHAT && !isPrivateChat(chat)) {
+    if (!isPrivateChat(chat)) {
       const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
       if (!meta || meta.where !== "local") return err("not a local chat", 403);
     }
@@ -211,7 +205,7 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   // (Trying again can't help before tomorrow: marked so, else the runner took it for a busy moment and the turn seemed to hang. 2026-12-24.)
   if (!left) { const no = err(DAY_USED, 429); no.headers.set("x-should-retry", "false"); return no; }
   let r;
-  const send = metered(env, uid, { fetchFn, turn: chat, who: chat === VOICE_SCREEN_CHAT ? "voice" : /^gloopy/.test(chat) ? "mate" : "coder", email: who.user.email, ctx });
+  const send = metered(env, uid, { fetchFn, turn: chat, who: /^gloopy/.test(chat) ? "mate" : "coder", email: who.user.email, ctx });
   try { r = await send(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
   catch { return err("xAI could not be reached", 502); }
   const pass = {};

@@ -1,5 +1,5 @@
 // THE EMPTY MATE SCREEN AND THE ONE MENU (2026-12-25): its figure, a line that changes and the box; the round buttons and the places'
-// tabs, the same on the website, Mac, Windows and a phone; where an account opens; Screen control greyed out on the website
+// tabs, the same on the website, Mac, Windows and a phone; where an account opens
 // (a team's Messages tab: messages-page.test.mjs). The real page in a real browser; the server is a stand-in, no AI call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -73,7 +73,7 @@ test("HS4 a long name: on a phone the greeting drops it when it does not fit on 
 test("HS5 the side menu: one row of the tabs in order and + at its end, no round menu button, the pages, Your Mates, the person; nothing moves when Coder is opened, which has no second +", skip, async () => {
   const x = await at({ start: "/gloopy" }), { p } = x; await home(p);
   const tabs = () => p.$$eval(".gf-rail .gf-tab", (l) => l.filter((b) => b.checkVisibility()).map((b) => [b.getAttribute("aria-label"), Math.round(b.getBoundingClientRect().left), Math.round(b.getBoundingClientRect().top), b.innerText.trim(), b.getAttribute("aria-current")]));
-  const a = await tabs(); assert.deepEqual(a.map((t) => t[0]), ["Mates", "Screen control: only in the desktop apps", "Coder"]); assert.ok(a.every((t) => t[3] === "" && t[2] === 16)); assert.equal(a[0][4], "page");
+  const a = await tabs(); assert.deepEqual(a.map((t) => t[0]), ["Mates", "Coder"]); assert.ok(a.every((t) => t[3] === "" && t[2] === 16)); assert.equal(a[0][4], "page");
   assert.deepEqual(await p.$$eval(".gls-nv button", (l) => l.map((b) => b.innerText.trim())), ["Schedule", "Plugins", "Permissions", "More"]); assert.equal(await p.innerText(".gf-rec"), "Your Mates"); assert.equal(await p.locator("#gfSideWrap input:visible").count(), 0, "no search");
   await p.click("#glsNew"); assert.deepEqual(await p.$$eval('[data-new] b, [data-new]', (l) => l.map((b) => b.dataset.new).filter(Boolean)), ["mate", "group"]); await p.keyboard.press("Escape");
   await p.click('.gf-tab[data-agent="coder"]'); await p.waitForSelector("#cdSideNew:visible"); const c = await tabs(); assert.deepEqual(c.map((t) => [t[1], t[2]]), a.map((t) => [t[1], t[2]])); assert.equal(await p.locator("#gfTopRight button:visible").count(), 0); assert.equal(await p.innerText(".gf-rec"), "Recents");
@@ -84,18 +84,6 @@ test("HS6 a narrow and a short window: the menu slides over and goes back, nothi
     const x = await at({ start: "/gloopy", width, height }), { p } = x; await home(p); const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []], width + "x" + height);
     const hi = await x.box(".gls-hi"), form = await x.box("#gfGloopyApp #cdForm"); assert.ok(hi.y >= 0 && form.y >= hi.y + hi.height && form.y + form.height <= height, width + "x" + height); await x.end();
   }
-});
-
-test("HS7 Screen control on the website: greyed out, reached by the keys, says it is only in the desktop apps on hover, focus and press, and opens nothing; not on a phone", skip, async () => {
-  for (const dark of [false, true]) {
-    const x = await at({ start: "/gloopy", dark }), { p } = x, t = "#gfTabScreen", SAY = "Screen control: only in the desktop apps"; await home(p);
-    assert.deepEqual(await p.$eval(t, (e) => [e.getAttribute("aria-disabled"), e.disabled, e.getAttribute("aria-label"), e.tabIndex]), ["true", false, SAY, 0]);
-    const look = (s) => p.$eval(s, (e) => [Number(getComputedStyle(e.firstElementChild).opacity), getComputedStyle(e).backgroundColor]), off = await look(t), plain = await look('.gf-tab[data-agent="coder"]'); assert.ok(off[0] < plain[0] - 0.1, off[0] + " against " + plain[0]);
-    await p.hover(t); await p.waitForFunction((s) => [...document.querySelectorAll(".cd-tipbox")].some((e) => e.textContent.trim() === s && e.classList.contains("show")), SAY); assert.deepEqual(await look(t), off, "no hover look"); await p.mouse.move(700, 700);
-    const url = p.url(); await p.focus(t); await p.keyboard.press("Enter"); await p.waitForFunction((s) => (document.querySelector('.gf-tabtip[role="status"]') || {}).textContent === s, SAY); await p.click(t, { force: true }); assert.equal(await p.locator(".gf-tabtip").count(), 1);
-    assert.equal(p.url(), url); assert.equal(await p.getAttribute('.gf-tab[data-agent="gloopy"]', "aria-current"), "page"); assert.equal(await p.isVisible(HOME), true); await p.waitForSelector(".gf-tabtip", { state: "detached" }); await x.end();
-  }
-  const y = await at({ ...PHONE, start: "/gloopy" }); await home(y.p); assert.equal(await y.p.isVisible("#gfTabScreen"), false); await y.end();
 });
 
 test("HS8 where an account opens: the first time on Mates when they are on for it, else on Coder; then where it was last; an address that names a place wins; another account starts afresh", skip, async () => {

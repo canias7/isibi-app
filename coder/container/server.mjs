@@ -8463,7 +8463,6 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       ];
     };
     // (A local chat's memory as it is on its disk, not the page's copy: memStart.)
-    // (No computer control in a chat since 2026-12-19, the owner: the screen is the voice's only, desktop/computer-tools.js.)
     const context = contextFor(notes, LOCAL ? (memOn && memStart && typeof memStart.load === "string" ? memStart.load : "") : typeof body.memory === "string" ? body.memory : "", later);
     // Gloopy's own context instead (given to runCoder below): its notes about the owner, today's date, its work folder,
     // its machine and its network.

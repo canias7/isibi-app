@@ -12,13 +12,13 @@ const SESSION_KEY = 'gf_session_v1';
 const AGAIN_KEY = 'gf_signin_again';
 
 const Auth = (() => {
-  // IN THE DESKTOP APP, ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19: "the sign in will be through the voice, not through
-  // Coder"): the app signs in from its voice view and hands this page the same session (desktop/preload.js `account`). Here
+  // IN THE DESKTOP APP, ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19): the app
+  // signs in and hands this page the same session (desktop/preload.js `account`). Here
   // the page keeps it in memory only, never in this browser's storage, asks the app for a renewal (only the app renews), and
   // signs out through the app, which signs out everywhere. An older app without it: the page signs in itself, as before.
   const DESK = (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.account) || null;
-  // THE APP'S THREE-PLACE LAYOUT (2026-12-23): signing in is this page's own card again; the app does each step (desktop/main.js
-  // SIGNIN) and hands back the session through DESK.onChange, which loads the page signed in. An app without it: its voice view's card.
+  // (Since 2026-12-23 signing in is this page's own card: the app does each step (desktop/main.js SIGNIN) and hands back the
+  // session through DESK.onChange, which loads the page signed in. An older app without it has a card of its own.)
   const ONE = (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.one) || null;
   const APP = DESK && ONE && typeof ONE.signin === 'function' ? ONE : null;
   let appWaits = false, appNote = ''; // (two-factor's code is needed; what the card says once)
@@ -101,7 +101,7 @@ const Auth = (() => {
   }
 
   /** The email as it is sent: trimmed and lower case, or "" when it isn't one. The same rule, letter for letter, as the
-   *  Worker's (coder/src/coder-email.mjs) and the desktop card's (coder/desktop/voice-signin.js), 2026-12-19. */
+   *  Worker's (coder/src/coder-email.mjs) and the desktop app's (coder/desktop/signin-rules.js), 2026-12-19. */
   // EMAIL-RULE-START
   function cleanEmail(s) {
     const e = String(s == null ? "" : s).trim().toLowerCase();
@@ -114,7 +114,7 @@ const Auth = (() => {
   }
   // EMAIL-RULE-END
   /** Supabase's sign-in errors in plain words, "" for anything else. The same function, letter for letter, as the Worker's
-   *  (coder/src/coder-signin-words.mjs) and the desktop card's (coder/desktop/voice-signin.js), 2026-12-20: the Worker
+   *  (coder/src/coder-signin-words.mjs) and the desktop app's (coder/desktop/signin-rules.js), 2026-12-20: the Worker
    *  already says them plainly; this is the website's safety net for an answer from an older Worker. */
   // SIGNIN-WORDS-START
   function plainSigninError(raw) {
@@ -352,7 +352,7 @@ const Auth = (() => {
   // (L-server-16: an old token is renewed first, so the logout really ends the session; the answer is read and tried
   // again once. Answers false when the server did not confirm, so the page can say so.)
   async function signOut() {
-    // (In the desktop app: signed out everywhere, by the app; its voice view shows its sign-in card again.)
+    // (In the desktop app: signed out everywhere, by the app.)
     if (DESK) { let r = true; try { r = await DESK.signOut(); } catch (e) { r = false; } session = null; appWaits = false; return r !== false; }
     let token = null;
     try { token = await accessToken(); } catch (e) { token = session && session.access_token; }

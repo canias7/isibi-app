@@ -86,7 +86,7 @@ export async function desk(c, answer) {
   return { runner, seen, turns, log, alive, hold, runners, end: async () => { for (const r of runners.values()) await Promise.resolve(r).then((x) => x.close()).catch(() => {}); } };
 }
 
-// (`one`: the desktop app's new layout, off by default, one-view.js.)
+// (`one`: the desktop app, one-view.js.)
 const bridge = (c, one = false) => `(() => {
   window.__copied = [];
   try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { if (window.__noClip) throw new Error('no'); window.__copied.push(t); }, readText: async () => '' } }); } catch (e) {}

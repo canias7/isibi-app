@@ -1,8 +1,5 @@
-// WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"). Since 2026-12-20 (owner: "the release
-// notes gotta go in the control center not coder") the box after an update is the desktop app's voice view's
-// (coder/desktop/test/whatsnew-voice-1220.test.mjs): Coder's page never draws it, even if a bridge still offered pending().
-// Since 2026-12-20 Coder's page has no /changelog or /release-notes either: every version's notes are the voice view's All
-// updates (What's new › See all updates). Release notes live only in the control center.
+// WHAT'S NEW AFTER AN UPDATE (2026-12-15): Coder's page draws no box for it, even if an older app's bridge still offers pending(), and
+// has no /changelog or /release-notes (2026-12-20).
 // The page harness is repo-chip-x-1214's, trimmed. WHATSNEW_SHOT=<dir> saves the light-theme screenshots.
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -151,7 +151,7 @@
     PATHS.pconnectors = '/plugins/connectors';
     // THE SETTINGS SCREEN (2026-12-11; one list for the whole app since 2026-12-26, account.js): a full page in place of the app, its own list at
     // the left on a computer, each page at /settings/<name>. A phone has the list as a page of its own (`set`). Each: name, address, the one it is under.
-    // (THE DESKTOP APP BEFORE THE NEW LAYOUT has the profile, two-step sign-in and the deletions in its voice view: 2026-12-19.)
+    // (A DESKTOP APP FROM BEFORE 2026-12-23 has the profile, two-step sign-in and the deletions in its voice view: 2026-12-19.)
     const NO_PROFILE = typeof window !== 'undefined' && !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice);
     const SETS = {
       set: ['Settings', '', ''], 'set-team': ['Team', 'team', 'set'], plan: ['Plan and usage', 'plan', 'set'], general: ['General', 'general', 'set'], help: ['Help', 'help', 'set'],
@@ -374,8 +374,6 @@
       S.suggestOff = !!(r.data.prefs && r.data.prefs.suggestOff === true);
       // (The plan card's clear-context choice, the reference app's showClearContextOnPlanAccept: off unless turned on.)
       S.planClearPref = !!(r.data.prefs && r.data.prefs.showClearContextOnPlanAccept === true);
-      // (Computer control's setting, kept with the account, handed to the desktop app that enforces it. 2026-12-17.)
-      if (r.data.prefs && r.data.prefs.computer && typeof cuPush === 'function') cuPush(r.data.prefs.computer);
     }
   }
   // NO QUESTION AUTO-CONTINUE (2026-12-21, tool-by-tool O-AY1): a question card stays open until it is answered, as in the
@@ -3296,7 +3294,7 @@
     const tfLook = async () => { tf.now = await TFA.status().catch(() => ({ error: tfOops })); };
     const acct = document.createElement('div'); acct.className = 'cd-set-card cd-set-rows cd-set-acct';
     const rows = () => {
-      if (window.gfOne) return window.gfOne.profile(box, at === 'two-step' ? 'tf' : 'del'); // (the new layout: the app does them, one-view.js)
+      if (window.gfOne) return window.gfOne.profile(box, at === 'two-step' ? 'tf' : 'del'); // (the app does them, one-view.js)
       if (at === 'two-step') { if (!TFA) { acct.innerHTML = '<p class="cd-set-fact">This isn’t available here.</p>'; } else { tfDraw(); acct.append(tf.el); tfLook().then(() => { tfDraw(); tfStart(); }); } }
       else { deleteDraw(); acct.append(del.el); }
       box.append(acct);
@@ -4007,10 +4005,7 @@
     if ($('cdNotifyDev')) $('cdNotifyDev').onchange = async (e) => { await notifyHere(st, e.currentTarget.checked); paint(); };
   }
   // APPEARANCE, A SECTION OF GENERAL (2026-12-13): the theme row, saved on this device.
-  // (MOVED TO THE VOICE VIEW in the desktop app, owner 2026-12-20: "the language and the colors ... in the settings in command
-  //  center". An app new enough to have that Settings panel (gofartherDesktop.voice.look) shows no Theme row and no Dictation
-  //  language row here; the website in a browser keeps both.)
-  // (In the new layout they are here again, one-view.js: this Settings is the one place for them in Coder's window.)
+  // (A desktop app from between 2026-12-20 and 2026-12-23 has its own Theme and Dictation language, and shows no row for them here.)
   const lookInApp = () => !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice && typeof window.gofartherDesktop.voice.look === 'function');
   function appearRowsHTML() {
     if (lookInApp()) return '';
@@ -9251,8 +9246,7 @@
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
   const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Write a feedback report (add what went wrong)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used', ['cost', 'stats']], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
-  // (No /changelog or /release-notes since 2026-12-20, owner: "the release notes gotta go in the control center not coder":
-  //  every update's notes are in the desktop app's voice view, What's new › See all updates.)
+  // (No /changelog or /release-notes since 2026-12-20.)
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/security-scan': 'Scan this whole folder for security risks, read-only, and report them by severity (add an area to focus on)', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -11624,10 +11618,6 @@
     // "Remove it" tells Coder to take the secret out and try again. No "always": it asks every time.)
     if (e.tool === 'secret_scan' && secretNone(e)) return [['yes', 'Continue'], ['no', 'Don\u2019t ' + String(e.action || 'commit')]];
     if (e.tool === 'secret_scan') return [['yes', 'It\u2019s fine, continue'], ['no', 'Remove it']];
-    // (COMPUTER CONTROL'S LIMITED QUESTION, owner 2026-12-17: "Coder wants to use Excel. Allow?" Both allows are for this chat
-    // only and never change the Limited list: Allow once lasts until this turn ends. Since 2026-12-19 a chat never uses the
-    // screen, so no new card of this kind comes: kept only so older chats' cards still read right in their history.)
-    if (e.tool === 'computer_app') return e.shell ? [['yes', 'Allow this step'], ['no', 'Deny']] : [['yes', 'Allow once'], ['always', 'Always in this chat'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     // (A FILE FROM THIS COMPUTER TO A CONNECTOR, the first to that connector, 2026-12-19: Send or Don't send.)
     if (e.tool === 'connector_file') return [['yes', 'Send'], ['no', 'Don\u2019t send']];
@@ -11836,7 +11826,6 @@
     // (A FILE FROM THIS COMPUTER TO A CONNECTOR, 2026-12-19: the connector and the file, grey "from your computer"; then the
     // question, "Send `report.pdf` to Linear?".)
     if (e.tool === 'connector_file') { const fs0 = Array.isArray(e.files) ? e.files.filter((x) => typeof x === 'string') : []; return { icon: PL_ICON.plug, verb: e.app || 'Connector', obj: fs0.length === 1 ? fs0[0] : fs0.length + ' files', file: true, wf: true, br: true, count: 'from your computer', ask: e.what || '', detail: [] }; }
-    if (e.tool === 'computer_app') return { icon: MONITOR_IC, verb: 'Computer control', obj: e.app || '', file: true, wf: true, br: true, count: 'on your screen', ask: (e.shell || e.manual) && e.what ? e.what : 'Coder wants to use ' + (e.app || 'this app') + '. Allow?', detail: (e.shell || e.manual) && e.why ? [e.why] : [] };
     // (The secret card: "Possible secret in this commit", how many places, a short question, then each place: the file and
     // line, the kind of secret and the value masked, its first 4 characters then ••••. The value itself never reaches the page.)
     if (e.tool === 'secret_scan' && secretNone(e)) return { icon: SECRET_IC, verb: 'This change is too large to check fully for keys', obj: '', file: true, count: '', ask: secretLeft(e) + ' ' + String(e.action || 'commit').replace(/^./, (x) => x.toUpperCase()) + ' it anyway?', detail: [] };
@@ -11895,7 +11884,7 @@
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
-  const BROWSER_CARDS = ['gloopy', 'browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'exit_worktree', 'computer_app', 'connector_file'];
+  const BROWSER_CARDS = ['gloopy', 'browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'exit_worktree', 'connector_file'];
   const PL_WORDS = { allowFolder: 'Always allow this folder', yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -11912,8 +11901,6 @@
     if (c === 'yes' && e.tool === 'sandbox_host') return '<span class="cd-perm-ok">Allowed for this chat</span>' + said;
     if (c === 'yes' && e.tool === 'connector_file') return '<span class="cd-perm-ok">Sent</span> · ' + esc(e.app || '') + ' won\u2019t ask again on this computer' + said;
     if (c === 'no' && e.tool === 'connector_file') return '<span class="cd-perm-no cd-perm-rej">Not sent</span>' + said;
-    if (c === 'yes' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed once</span> · ' + esc(e.app || '') + ' for this message';
-    if (c === 'always' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed for this chat</span> · ' + esc(e.app || '');
     if (e.tool === 'browser_password' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Yes</span> \u00b7 this one time' + said : '<span class="cd-perm-no cd-perm-rej">Not typed</span>' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
@@ -13161,7 +13148,7 @@
     const tip = busy ? 'Transcribing…' : voiceSet().enabled ? 'Dictate (or ' + (voiceSet().mode === 'tap' ? 'tap' : 'hold') + ' Space)' : 'Dictate';
     return '<button type="button" class="cd-mic cd-vbtn' + (busy ? ' is-busy' : '') + '" id="cdMic" aria-label="' + (busy ? 'Transcribing' : 'Dictate') + '" aria-pressed="false" data-tip="' + tip + '"' + (busy ? ' disabled' : '') + '>' + MIC_SVG + '</button>';
   }
-  // CODER'S VOICE IN THE MESSAGE BOX (2026-12-22; the desktop app's new layout, on since 2026-12-23: one-view.js draws and runs it).
+  // CODER'S VOICE IN THE MESSAGE BOX (2026-12-22; the desktop app: one-view.js draws and runs it).
   // While it is on, the box's row is +, the wave, the word, mute, Stop while Coder works, Send once there is text, and ✕. The
   // dictation button isn't there then, and neither starts while the other records.
   const cvOn = () => !GLOOPY && !PANE && !!window.gfOne && window.gfOne.voice.on();
@@ -13742,7 +13729,7 @@
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" data-tip="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
         '<input type="file" id="cdFile" multiple hidden>' +
-        // (Voice mode here too in the new layout: its start_chat begins a chat from this screen.)
+        // (Voice mode here too: its start_chat begins a chat from this screen.)
         (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + '' + '>' + ICON.send + '</button>', false)
         : micHTML() + (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + '' + '>' + ICON.send + '</button>'))) +
       '</form>' + voiceLine() +
@@ -17031,7 +17018,6 @@
       if (box.isConnected) paint();
     };
   }
-  // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER moved to the voice view's Profile panel, owner 2026-12-20: desktop/voice-panels.js.)
   // ── VOICE MODE (owner, 2026-12-17; desktop/voice.js): the desktop app's voice. ONE CHAT AT A TIME (owner, 2026-12-17): it
   // talks in the chat picked above the wave, or New chat. The page holds the chats, so the voice's tools come here
   // (DESKTOP_VOICE.onCmd) and are done as the phone's commands are (rcApply's ways), always on the picked chat, with that chat's
@@ -17351,13 +17337,9 @@
   async function vmDo(c) {
     const a = (c && c.args) || {};
     const op = String((c && c.op) || '');
-    // (The screen helper's model calls, 2026-12-19 (desktop/screen-agent.js): the sign-in goes to the desktop app's own process,
-    //  as a local chat's start sends it; never to the voice window.)
-    if (op === 'auth') return authPair();
-    // (THE VOICE VIEW'S PROFILE, 2026-12-19: changed there (desktop/voice-profile.js), the sidebar's name and picture are read
-    //  again; Settings > Profile is not in the desktop app any more.)
-    // (The voice view's Settings, 2026-12-20: this page's own theme and dictation language, until one is chosen there.)
+    // (This page's own theme and dictation language, until one is chosen in Settings: desktop/look.js.)
     if (op === 'look') return { theme: window.gfTheme ? window.gfTheme.get() : 'light', language: voiceSet().language };
+    // (A desktop app from before 2026-12-23 changes the profile itself: the sidebar's name and picture are read again.)
     if (op === 'profileReload') { if (window.gfProfile) await window.gfProfile.load(true).catch(() => null); return { ok: true }; }
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
@@ -17408,16 +17390,10 @@
     // opened in the last 5 seconds stays: its late asks come right after a chat is opened.)
     if (op === 'show' && !open && S.navAt && S.navAt > (Number(a.at) > 0 ? Number(a.at) : Date.now() - 5000)) return { ok: true, moved: true };
     if (op === 'show') { if (!open) await openProject(id, true); return { ok: true, ...(open ? { already: true } : {}) }; }
-    if (op === 'open') {
-      if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
-      if (window.gfOne) window.gfOne.coder();
-      if (!open) await openProject(id);
-      return { ok: true };
-    }
     return { error: 'Unknown request.' };
   }
-  // THE THEME AND THE DICTATION LANGUAGE FROM THE VOICE VIEW'S SETTINGS (owner, 2026-12-20; desktop/look.js): what was chosen
-  // there is taken when the page opens, and each change at once, so this window turns dark or light and Space dictation uses
+  // THE THEME AND THE DICTATION LANGUAGE KEPT BY THE APP TOO (2026-12-20; desktop/look.js): what was chosen
+  // is taken when the page opens, and each change at once, so this window turns dark or light and Space dictation uses
   // the language. Saved the page's usual way (gf_theme, gf_voice), so the two agree after a restart.
   function lookApply(v) {
     if (!v || typeof v !== 'object') return;
@@ -17433,13 +17409,11 @@
     DESKTOP_VOICE.onCmd((c) => { Promise.resolve().then(() => vmDo(c)).then((v) => DESKTOP_VOICE.reply(c.id, v), (er) => DESKTOP_VOICE.reply(c.id, { error: String((er && er.message) || er).slice(0, 200) })).catch(() => {}); });
     setInterval(vmWatch, 2000);
   }
-  // THE SETTINGS' VOICE MODE SECTION (desktop app only): Always connected (a switch). (2026-12-19: the voice view is the app, up
-  // as soon as Go Farther opens, so there is no on/off and no voice key any more: no Double Shift, no shortcut to record.)
+  // THE SETTINGS' VOICE MODE SECTION (desktop app only): its voice, speed, volume and Always connected (a switch).
   function vmodeSetHTML() {
     if (GLOOPY || !DESKTOP_VOICE) return '';
     const s = VM.st || {};
-    // (THE NEW LAYOUT: its voice, speed and volume here too, the same ones as in Screen control's Voice panel.)
-    const one = window.gfOne && Array.isArray(s.voices) ? '<label class="cd-set-row"><span><b>Voice</b><br>For Coder’s voice and Screen control’s.</span><select id="cdSetVmVoice" aria-label="Voice">' + s.voices.map((v) => '<option value="' + esc(v.id) + '"' + (v.id === s.voice ? ' selected' : '') + '>' + esc(v.name) + '</option>').join('') + '</select></label>' +
+    const one = window.gfOne && Array.isArray(s.voices) ? '<label class="cd-set-row"><span><b>Voice</b><br>For Coder’s voice.</span><select id="cdSetVmVoice" aria-label="Voice">' + s.voices.map((v) => '<option value="' + esc(v.id) + '"' + (v.id === s.voice ? ' selected' : '') + '>' + esc(v.name) + '</option>').join('') + '</select></label>' +
       '<label class="cd-set-row"><span><b>Speaking speed</b><br><span id="cdSetVmSpeedV">' + Number(s.speed).toFixed(1) + '</span></span><input type="range" class="cd-set-range" id="cdSetVmSpeed" aria-label="Speaking speed" min="' + s.speeds[0] + '" max="' + s.speeds[1] + '" step="0.1" value="' + s.speed + '"></label>' +
       '<label class="cd-set-row"><span><b>Volume</b><br><span id="cdSetVmVolumeV">' + s.volume + '%</span></span><input type="range" class="cd-set-range" id="cdSetVmVolume" aria-label="Volume" min="0" max="100" step="1" value="' + s.volume + '"></label>' : '';
     return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' + one +
@@ -17448,7 +17422,7 @@
   }
   function vmodeSetWire(box, paint) {
     if (GLOOPY || !DESKTOP_VOICE) return;
-    if (window.gfOne && !box.vmFresh) { box.vmFresh = true; VM.loaded = false; } // (changed in Screen control meanwhile)
+    if (window.gfOne && !box.vmFresh) { box.vmFresh = true; VM.loaded = false; } // (changed in the message box meanwhile)
     if (!VM.loaded) DESKTOP_VOICE.settings().then((v) => { VM.loaded = true; VM.st = v; if (box.isConnected) paint(); }, () => { VM.loaded = true; });
     const save = async (patch) => { try { const v = await DESKTOP_VOICE.save(patch); VM.st = v; VM.err = (v && v.error) || ''; } catch (er) { VM.err = 'It could not be changed. Try again.'; } if (box.isConnected) paint(); };
     const $ = (id) => box.querySelector('#' + id);
@@ -17459,19 +17433,6 @@
       $(id).onchange = (e) => save({ [k]: Number(e.currentTarget.value) });
     }
   }
-  // ── COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js): the voice can use the screen, mouse and keyboard in the
-  // person's apps, as the account's setting allows: None, Limited (a list of apps) or Full, and the blocked apps. Kept with the
-  // account (prefs.computer), handed to the desktop app, which enforces it. MOVED TO THE VOICE VIEW (owner, 2026-12-20): it is
-  // changed only in the voice view's Screen control panel; Coder's Settings no longer shows it. The page still hands the
-  // account's setting to the app at load, and keeps the voice view's changes with the account.
-  const DESKTOP_COMPUTER = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.computer ? window.gofartherDesktop.computer : null;
-  /** The account's computer setting, handed to the desktop app (on load). */
-  function cuPush(c) { if (DESKTOP_COMPUTER && c && typeof c === 'object') DESKTOP_COMPUTER.save(c).catch(() => {}); }
-  // (Changed in the voice view's Screen control panel, 2026-12-19: kept with the account too, so the next load hands it back.)
-  if (DESKTOP_COMPUTER && typeof DESKTOP_COMPUTER.onChanged === 'function') DESKTOP_COMPUTER.onChanged((v) => {
-    if (GLOOPY || !v || typeof v !== 'object') return;
-    call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { computer: { mode: v.mode, apps: Array.isArray(v.apps) ? v.apps : [], blocked: Array.isArray(v.blocked) ? v.blocked : [], v: v.v } } }) }).catch(() => {});
-  });
   /** A card the phone can answer: permission and plan cards (their choices as this page draws them) and questions. */
   // (`held`: the turn is held open after Coder answered (turnHeld): only its helpers' cards still wait. A late card (a helper's,
   // after the turn ended) waits whatever the turn. Live test 2026-12-20.)
@@ -21127,8 +21088,6 @@
     mount(el, side) {
       const first = !S.root;
       S.root = el;
-      // (What's new after the app updated is shown in the desktop app's voice view, not here: owner 2026-12-20, "the release
-      //  notes gotta go in the control center not coder". coder/desktop/voice-overlay.js.)
       if (side) S.side = side;
       pressRepair();
       if (!GLOOPY) splitInit();

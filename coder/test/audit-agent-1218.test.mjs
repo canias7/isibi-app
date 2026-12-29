@@ -5,9 +5,6 @@
 //  AA-git*    git show / cat-file / log / blame / diff: the path in `rev:path`, after `--`, and plain words.
 //  AA-dir*    du, readlink and realpath: their paths are checked against the working folders, as ls's are.
 //  AA-req*    a big tool request's file is the owner's only (0600).
-//  AA-cc*     computer control and the chat's mode. (Changed 2026-12-19: only the voice uses the screen. A chat has no screen
-//             tools, so a chat's "type" or "click" is never done, whatever its mode; the desktop app's gate is kept in
-//             computer-run.js and checked here on its own.)
 // No model calls: every model answer is a stub.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,14 +12,9 @@ import http from "node:http";
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRequire } from "node:module";
 const P = await import("../container/coder-perms.mjs");
 const B = await import("../container/coder-bashcheck.mjs");
-const CK = await import("../container/coder-checker.mjs");
 const A = await import("../container/coder-agent.mjs");
-const require = createRequire(import.meta.url);
-const C = require("../desktop/computer.js");
-const R = require("../desktop/computer-run.js");
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 
 function folder() {
@@ -147,82 +139,4 @@ test("AA-req1 a big tool request's file is written readable by its owner only (0
     assert.ok(existsSync(out), "the hook ran: " + JSON.stringify(st.events.filter((e) => !["skills", "startup"].includes(e.type))).slice(0, 1500));
     assert.equal(readFileSync(out, "utf8"), "file 600", "its input is the request file, 0600");
   } finally { srv.close(); }
-});
-
-// ── COMPUTER CONTROL AND THE CHAT'S MODE ──
-test("AA-cc1 which steps act (changed 2026-12-19: the chat's side of this list is gone with its screen tools)", () => {
-  assert.equal(existsSync(new URL("../container/coder-computer.mjs", import.meta.url)), false);
-  for (const s of ["look", "list_elements", "scroll", "show_on_screen"]) assert.ok(!C.ACTING_STEPS.includes(s), s);
-});
-
-function rig({ mode = "full", apps = [], front = { name: "Notes" } } = {}) {
-  const did = [];
-  const native = {
-    frontApp: async () => front, appAt: async () => front, windows: async () => [],
-    click: async (...a) => { did.push(["click", ...a]); }, type: async (t) => { did.push(["type", t]); }, key: async (...a) => { did.push(["key", ...a]); },
-    scroll: async (...a) => { did.push(["scroll", ...a]); }, drag: async (...a) => { did.push(["drag", ...a]); }, openApp: async (n) => { did.push(["open", n]); }, elements: async () => ({ elements: [] }),
-  };
-  const capture = async () => ({ type: "jpeg", data: "AAAA", width: 1372, height: 887, bounds: { x: 0, y: 0, width: 1728, height: 1117 } });
-  const overlay = { show: () => {}, hide: () => {}, countdown: async () => true, cancelCountdown: () => {}, draw: () => {} };
-  const comp = R.makeComputer({ settings: () => ({ mode, apps }), native, capture, overlay, isSelf: () => false, selfRects: () => [], sleep: async () => {}, settleMs: 0, riskyMs: 0 });
-  return { comp, did };
-}
-
-test("AA-cc2 the desktop app's gate: Manual holds a step until the app is allowed this turn; Auto holds every step until it is passed; looking is never held", async () => {
-  const { comp, did } = rig();
-  let r = await comp.act("c", "type", { text: "hi" }, { gate: "manual", passed: [] });
-  assert.equal(r.ok, false); assert.deepEqual(r.gate, { app: "Notes", step: "type" }); assert.equal(did.length, 0);
-  assert.equal((await comp.act("c", "type", { text: "hi" }, { gate: "manual", passed: ["Notes"] })).ok, true, "passed for this step");
-  comp.grant("c", "Notes", "once");
-  assert.equal((await comp.act("c", "key", { keys: "cmd+s" }, { gate: "manual", passed: [] })).ok, true, "allowed for the turn");
-  comp.endTurn("c");
-  assert.ok((await comp.act("c", "type", { text: "x" }, { gate: "manual", passed: [] })).gate, "asked again next turn");
-  comp.grant("c", "Notes", "once");
-  assert.ok((await comp.act("c", "type", { text: "x" }, { gate: "auto", passed: [] })).gate, "Auto: every step, whatever was granted");
-  assert.equal((await comp.act("c", "look", {}, { gate: "auto", passed: [] })).ok, true);
-  assert.equal((await comp.act("c", "type", { text: "y" })).ok, true, "no gate asked for: as before");
-  // (Changed 2026-12-19: main.js no longer passes a chat's gate on; it refuses a chat's step: AA-cc5.)
-  assert.match(read("desktop/main.js"), /const CHAT_SCREEN_REFUSED = "Screen control is only for the voice\.";/);
-});
-
-// (AA-cc3 and AA-cc4 tested the chat's computerCall, its Manual card and the safety check's line for a screen step: gone with
-//  the chats' screen tools, 2026-12-19. What is left: the safety check has no screen step's line any more.)
-test("AA-cc4 the safety check has no line of its own for a screen step any more (changed 2026-12-19)", () => {
-  assert.doesNotMatch(read("container/coder-checker.mjs"), /name === "computer"\) return "computer: "/);
-  assert.match(CK.actionShown("computer", { step: "type", app: "Terminal", text: "x" }), /^computer: \{/, "only the generic line, as for any tool");
-});
-
-async function turnWith(mode, { block = false, gate = true } = {}) {
-  const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
-  const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
-  const steps = [say("", [call("type", { text: "hello" }, "t1")]), say("", [call("click", { x: 1, y: 1 }, "t2")]), say("done")];
-  let n = 0;
-  const events = [], acts = [], checks = [];
-  const granted = new Set();
-  const hub = { mode: "frames", gate, act: async (name, args, label, more) => { acts.push([name, more]); if (more && more.gate && !more.passed.includes("Notes") && (more.gate === "auto" || !granted.has("Notes"))) return { ok: false, gate: { app: "Notes", step: name } }; return { ok: true, text: "Done: " + name }; }, grant: async (app) => { granted.add(app); } };
-  const r = await A.runCoder({
-    send: async (req) => {
-      if (/safety checker/i.test(String((req.messages[0] || {}).content || ""))) { checks.push(JSON.stringify(req.messages)); return say(block ? '{"decision":"block","rule":"R1","reason":"types into another app"}' : '{"decision":"allow"}'); }
-      return steps[Math.min(n++, steps.length - 1)];
-    },
-    exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), here: () => "/w", root: "/w", chatId: "aa", where: (p) => p,
-    ask: async () => ({ choice: "yes" }), computer: hub, mode: () => mode,
-  }, { text: "go", mode, messages: [], local: { folder: "/w", home: "/h", platform: "darwin" }, checker: true });
-  return { r, events, acts, checks, cards: events.filter((e) => e.type === "permission" || (e.tool === "computer_app" && e.what)) };
-}
-
-// (Changed 2026-12-19: only the voice uses the screen. A chat's "type" and "click" are no tools of its, in any mode: nothing
-//  is asked, checked or done, even with a desktop app's computer handed in.)
-test("AA-cc5 a chat's screen steps are never done, in Manual, Auto or Bypass permissions: no card, no check, no step", async () => {
-  for (const mode of ["default", "auto", "bypassPermissions"]) {
-    const t = await turnWith(mode);
-    assert.equal(t.r.status, "done", mode);
-    assert.equal(t.acts.length, 0, mode + ": the desktop app was never asked");
-    assert.equal(t.events.filter((e) => e && e.tool === "computer_app").length, 0, mode);
-    assert.equal(t.events.filter((e) => e && e.tool === "computer").length, 0, mode);
-    assert.equal(t.checks.length, 0, mode);
-    const said = t.r.messages.filter((m) => m.role === "tool").map((m) => String(m.content));
-    assert.equal(said.length, 2, mode);
-    for (const m of said) assert.doesNotMatch(m, /^Done/, mode + ": " + m);
-  }
 });

@@ -19,7 +19,7 @@ test("settings: the account pop-up, More and Plugins' drop-down are gone", () =>
   // (A new More, holding Permissions, came back to the sidebar on 2026-12-17 at the owner's word: perm-sidebar-1217.)
   assert.doesNotMatch(js, /SIDE_PLUGINS|sidePlugins|gf-sinfo/);
   // (Delete account, 2026-12-24: there was no way to delete one when this was written; the server has had one since 2026-12-19, and the
-  // Privacy page sends people to it. In an app window from before the new layout the voice view's own Profile has it: as-a-person-1224 AP15.)
+  // Privacy page sends people to it. In an older app window its own Profile has it: as-a-person-1224 AP15.)
   assert.match(js, /'delete-account': \['Delete account', 'delete-account', 'general'\]/);
   // (Connectors left Settings on 2026-12-12: only the Plugins page's Connectors tab.)
   // (Memory and GitHub left Settings on 2026-12-13: Memory is in the sidebar, GitHub on Plugins > Connectors.)

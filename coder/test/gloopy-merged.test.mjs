@@ -118,7 +118,7 @@ test("GM4 one page, two views (Coder's and Mate's): the mode and connectors chip
     assert.match(ui, new RegExp("window\\.addEventListener\\('" + ev + "', \\(\\) => \\{ " + shown + " " + fn + "\\(\\); \\}\\);"), ev);
   }
   // (Settings: Gloopy's own in Gloopy's tab, Coder's in Coder's: owner, 2026-11-13, "fix 2".)
-  // (changed 2026-12-19: in the desktop app Settings opens on General; Profile is the voice view's.)
+  // (changed 2026-12-19: in the desktop app Settings opens on General.)
   // (2026-12-26: one Settings for the whole app, opened once by the page's own part; Mate settings and Notifications are rows of its General.)
   for (const [ev, k] of [["gf:settings", "set"], ["gf:notify", "notifications"]]) assert.equal(ui.split("window.addEventListener('" + ev + "', () => P.open('" + k + "'));").length, 2, ev);
   assert.match(ui, /if \(back && !GLOOPY\) \{ history\.replaceState/, "a connector's sign-in comes back to Coder's view");

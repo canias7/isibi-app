@@ -50,7 +50,7 @@
   let busy = false;
 
   // WHICH AGENT: the address says (/gloopy), Coder otherwise.
-  // (In the desktop app's new layout its place says, not the address: one-view.js, 2026-12-24.)
+  // (In the desktop app its place says, not the address: one-view.js, 2026-12-24.)
   let placed = '';
   const agentNow = () => placed || (/^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder');
   // (With something unsaved on the page that would close, the person is asked first: they may stay.)
@@ -128,12 +128,6 @@
     // CODER'S LOGO, </_ (the owner, 2026-12-12; the typewriter before), in place of the laptop emoji.
     if (window.coderLogoHTML) $('gfTabCoder').innerHTML = window.gloopyHTML(25, 'coder');
     document.querySelectorAll('.gf-tab[data-agent]').forEach((t) => t.addEventListener('click', () => { opened = true; pick(t.dataset.agent, true); }));
-    // (Screen control is the desktop apps': its tab is there, faint, and says so.)
-    let tip = 0; $('gfTabScreen').addEventListener('click', (e) => {
-      const at = e.currentTarget.getBoundingClientRect(), old = document.querySelector('.gf-tabtip'), t = document.createElement('span'); if (old) old.remove();
-      t.className = 'gf-tabtip'; t.setAttribute('role', 'status'); document.body.append(t); t.textContent = e.currentTarget.getAttribute('aria-label');
-      t.style.top = at.bottom + 8 + 'px'; t.style.left = Math.max(8, at.left + at.width / 2 - t.offsetWidth / 2) + 'px'; clearTimeout(tip); tip = setTimeout(() => t.remove(), 3500);
-    });
     // THE PROFILE AND SETTINGS (2026-12-26): the name and the picture open one card over them, the gear Settings, a full page: account.js.
     const openSettings = (e) => { e.stopPropagation(); if (e.currentTarget !== $('gfGear') && window.gfAccount && window.gfAccount.card($('gfEmail'))) return; if (window.gfPhoneUI && window.gfPhoneUI.on()) window.gfPhoneUI.arm(); else window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:settings')); };
     $('gfGear').addEventListener('click', openSettings);

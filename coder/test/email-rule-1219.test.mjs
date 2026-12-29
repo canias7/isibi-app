@@ -1,6 +1,6 @@
 // THE EMAIL RULE, IN ALL THREE PLACES (2026-12-19, found live on the test copy: the desktop card said "We sent a 6-digit
 // code to a@b..com" and the Worker took it). One rule (coder/src/coder-email.mjs): the same function, letter for letter,
-// in the Worker, the desktop card (coder/desktop/voice-signin.js) and the website (coder/public/auth.js); one table of
+// in the Worker, the desktop app (coder/desktop/signin-rules.js) and the website (coder/public/auth.js); one table of
 // good and bad addresses run through each. The Worker refuses a bad one with a 400 before Supabase is asked.
 //   ER-1 the three copies are the same text
 //   ER-2 the table through the rule itself, the desktop's and the website's copies
@@ -17,7 +17,7 @@ import { handleSignin } from "../src/coder-signin.mjs";
 
 const require = createRequire(import.meta.url);
 const HERE = (p) => new URL("../" + p, import.meta.url);
-const SI = require("../desktop/voice-signin.js");
+const SI = require("../desktop/signin-rules.js");
 
 // [typed, what is sent]
 export const GOOD = [
@@ -46,7 +46,7 @@ export const BAD = [
 test("ER-1 one rule: the Worker's, the desktop card's and the website's cleanEmail are the same text", () => {
   const body = (src) => { const i = src.indexOf("// EMAIL-RULE-START"), j = src.indexOf("// EMAIL-RULE-END"); assert.ok(i >= 0 && j > i); return src.slice(i, j).split("\n").map((l) => l.trim()).join("\n"); };
   const worker = body(readFileSync(HERE("src/coder-email.mjs"), "utf8"));
-  assert.equal(body(readFileSync(HERE("desktop/voice-signin.js"), "utf8")), worker, "the desktop card");
+  assert.equal(body(readFileSync(HERE("desktop/signin-rules.js"), "utf8")), worker, "the desktop app");
   assert.equal(body(readFileSync(HERE("public/auth.js"), "utf8")), worker, "the website");
   assert.doesNotMatch(readFileSync(HERE("src/coder-signin.mjs"), "utf8"), /\[\^\\s@\]/, "the old loose rule is gone");
 });

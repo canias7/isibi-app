@@ -1,6 +1,6 @@
 // THE EMAIL RULE (2026-12-19, found live on the test copy: "a@b..com" was sent a code). One rule in three places: this
-// file is the Worker's (coder-signin.mjs), and the same function, letter for letter, is in the desktop app's sign-in card
-// (coder/desktop/voice-signin.js) and the website's sign-in (coder/public/auth.js); coder/test/email-rule-1219.test.mjs
+// file is the Worker's (coder-signin.mjs), and the same function, letter for letter, is in the desktop app
+// (coder/desktop/signin-rules.js) and the website's sign-in (coder/public/auth.js); coder/test/email-rule-1219.test.mjs
 // checks the three are the same text and runs one table of good and bad addresses through each.
 //   • the name before @: letters (any language), digits and !#$%&'*+/=?^_`{|}~- , with dots between, never first, last
 //     or two together; at most 64 characters;

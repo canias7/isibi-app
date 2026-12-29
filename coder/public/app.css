@@ -62,23 +62,19 @@ html:not(.ph) #gfSideBtn { display: none; }
 html:not(.ph) .gf-sidetop { position: absolute; z-index: 1; top: 16px; right: 16px; height: 44px; padding: 0; }
 .gf-rail { flex: none; display: flex; gap: 6px; padding: 16px 68px 10px 16px; }
 /* (On a computer the tabs are one grey bar, the picked one white in it, with the round + outside: 2026-12-26. One look for Mates, Coder and #.) */
-html:not(.ph) .gf-rail { gap: 0; width: 188px; margin: 16px 0 10px 16px; padding: 0; border-radius: 24px; background: #e9e9e9; }
-html:not(.ph) .gf-tab:not(.gf-tab-off, .on):hover { background: #dedede; }
+html:not(.ph) .gf-rail { gap: 0; width: fit-content; max-width: 188px; margin: 16px 0 10px 16px; padding: 0; border-radius: 24px; background: #e9e9e9; }
+html:not(.ph) .gf-tab { flex: 0 1 62.67px; width: 62.67px; }
+html:not(.ph) .gf-tab:not(.on):hover { background: #dedede; }
 html:not(.ph) .gf-tab.on { background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0, 0, .14); }
 @media (--gf-dark) { html:not(.ph) .gf-tab.on { background: #525252; } }
 .gf-tab { position: relative; flex: 1 1 0; min-width: 0; height: 44px; border: 0; background: none; border-radius: 24px; display: grid; place-items: center; cursor: pointer; padding: 0; color: #151515; }
 .gf-tab[hidden] { display: none; }
 .gf-tab > * { opacity: .55; }
-.gf-tab:not(.gf-tab-off):hover { background: #efefef; }
+.gf-tab:hover { background: #efefef; }
 .gf-tab.on { background: #e9e9e9; }
 .gf-tab.on > *, .gf-tab.needs-you > * { opacity: 1; }
 .gf-tab > svg { width: 23px; height: 23px; }
 .gf-tab:focus-visible, .gf-rb:focus-visible { outline: 2px solid #151515; outline-offset: 2px; }
-/* (Screen control on the website: there, but the desktop apps' only.) */
-.gf-tab-off, .gf-tab-off:hover { background: none; cursor: default; }
-.gf-tab-off > * { opacity: .22; }
-.gf-desktop .gf-tab-off, .ph .gf-tab-off { display: none; }
-.gf-tabtip { position: fixed; z-index: 90; box-sizing: border-box; max-width: calc(100vw - 16px); padding: 8px 12px; border-radius: 12px; background: #151515; color: #ffffff; font: 13px/1.35 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .gf-av { width: 25px; height: 25px; flex: none; display: grid; place-items: center; }
 .gf-col { flex: 1; display: flex; flex-direction: column; padding: 8px 8px 10px; min-height: 0; overflow-y: auto; } /* (a very short window scrolls the column, not the page: 2026-12-10, Repositories back) */
 .gf-colbrand { display: none; }
@@ -300,7 +296,7 @@ html:not(.ph) .gf-tab.on { background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0,
 .gf-chatctx-item:hover, .gf-chatctx-item:focus-visible, .gf-chatctx-item[aria-expanded="true"] { background: #f1f1f1; outline: none; }
 .gf-chatctx-arrow { color: #6c6c6c; font-size: 15px; line-height: 1; }
 .gf-chatctx-sub { position: absolute; left: calc(100% + 2px); top: 0; }
-/* IN THE DESKTOP APP, SIGNED OUT (stage 2, 2026-12-19): the sign-in is in Go Farther's voice view; the page only waits. */
+/* IN THE DESKTOP APP, SIGNED OUT (stage 2, 2026-12-19): an app from before 2026-12-23 signs in in its own window; the page only waits. */
 .gf-gate.gf-appwait > :not(#gfAppWait) { display: none !important; }
 .gf-gate.gf-appwait { display: grid !important; place-items: center; padding: 24px; }
 .gf-appwait-msg { text-align: center; color: #545454; max-width: 320px; }

@@ -12,7 +12,7 @@
 // THE PHONE APPS are told the plan and its use only: no price, no page to pay on, nothing that points to one. The app stores'
 // rules allow an account's plan from the web to work there, not selling it (README.md, "Memberships").
 import { FONT, FONT_FACE } from "./page-font.mjs";
-import { PLAN, PLANS, EVERY, TEAM, seatBy, teamStart, canSellTeams, givesNow, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
+import { PLAN, PLANS, EVERY, TEAM, seatBy, teamStart, canSellTeams, GIVES, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { stopWords } from "./plan-meter.mjs";
 import { checkout, change, stay, portal, renew, reconcile, webhook } from "./plan-stripe.mjs";
@@ -57,7 +57,7 @@ async function viewOf(env, user, phone) {
   const now = mine && ["active", "ending", "past_due"].includes(view.state) ? { plan: mine.id, every: view.every } : null, both = (f) => Object.fromEntries(EVERY.map((e) => [e, f(e)]));
   return { late, out: { ...out,
     plans: PLANS.map((p) => ({ id: p.id, name: p.name, head: p.head, about: p.about, ...(p.best ? { best: true } : {}), use: p.use || p.times + "x the usage of " + PLANS[0].name, price: both((e) => money(priceOf(p.id, e))), ...(now ? { move: both((e) => moveOf(now, { plan: p.id, every: e })) } : {}) })),
-    gives: givesNow(), save: yearSave(),
+    gives: GIVES, save: yearSave(),
     team: { open: canSellTeams(env), price: both((e) => money(teamStart(e))), seats: TEAM.seats.map((x) => ({ id: x.id, name: x.name, price: both((e) => money(priceFor(x.cents, e))) })), kinds: kindsOf(both), most: TEAM.maxPeople, ...(now && canSellTeams(env) ? { note: teamNote(planBy(now.plan).name) } : {}), ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
     pack: { price: money(PLAN.packCents), share: Math.round((packOf() / monthOf(mine ? mine.id : PLANS[0].id)) * 100), cents: PLAN.packCents, max: PLAN.packCapMax }, bills: view.customer } };
 }

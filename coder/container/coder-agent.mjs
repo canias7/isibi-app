@@ -2109,8 +2109,6 @@ export const CODER_TOOLS = Object.freeze([
   ...CRON_TOOLS,
   // (The Schedule page's tasks, from a local chat: coder-schedtasks.mjs, 2026-12-15. Held back until tool_search loads them.)
   ...SCHED_TASK_TOOLS,
-  // (No computer control here since 2026-12-19, the owner: "Computer use (the screen) belongs to the voice only". A chat
-  // has no screen tools; the voice uses the screen, desktop/computer-tools.js, and can give work to the chats.)
   // (Another chat in split view, from a local chat: coder-splitview.mjs, 2026-12-15. Held back until tool_search loads it.)
   OPEN_IN_SPLIT_VIEW_TOOL,
   // CLAUDE CODE'S ReportFindings (upfront, as in Claude Code), EnterWorktree and ExitWorktree (no

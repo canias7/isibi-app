@@ -1,6 +1,5 @@
 // FOUND BY THE OWNER'S "TEST IT ALL YOURSELF, ONE BY ONE" RUN (2026-11-08), each fixed and kept fixed here.
 // (Changed 2026-12-19: only the voice uses the screen. A chat has no screen tools, so none are left out below.)
-const CU_NAMES = Object.freeze([]);
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -39,7 +38,7 @@ test("CD202 a job started from GitHub is not offered the tools that never work t
     const offered = [...names(seen[0].tools), ...seen[0].messages.filter((m) => m.toolsAnnounced).flatMap((m) => m.toolsAnnounced.added)].filter((n) => n !== "tool_search" && n !== "exit_plan_mode");
     // (Not grep or glob since batch 5: Claude Code on Linux leaves them out of the chat's tools. Not open_in_split_view
     // since 2026-12-15: only a local chat's main conversation has it, and this job is not a local chat.)
-    assert.deepEqual(offered.sort(), names(tools).filter((n) => n !== "grep" && n !== "glob" && n !== "open_in_split_view" && n !== "subagent_handback" && !CU_NAMES.includes(n)).sort()); // (Nor subagent_handback: helpers only since 2026-12-21, HL3.) (Nor computer control's: a local chat's only, with it on in Settings. 2026-12-17.)
+    assert.deepEqual(offered.sort(), names(tools).filter((n) => n !== "grep" && n !== "glob" && n !== "open_in_split_view" && n !== "subagent_handback").sort()); // (Nor subagent_handback: helpers only since 2026-12-21, HL3.)
     assert.equal(seen[0].messages[0].content.includes(GITHUB_NOTE), note);
   }
   assert.match(GITHUB_NOTE, /undoing a job, asking for a key, changing the environment, posting review comments as the owner, and turning auto-fix on or off[\s\S]*say at once[\s\S]*gofarther\.dev[\s\S]*do not ask questions about it first/);
@@ -1488,7 +1487,6 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   // (And "Your other chats", the owner's decisions of 2026-12-14 on messages between chats: chatmsg2-1214.)
   // (And "Scheduled tasks", 2026-12-15: sched-1215.)
   // (And "Voice mode", the owner's one-chat-at-a-time design of 2026-12-17: voicechat-1217.)
-  // (And "Computer control", its rules and numbers for people, 2026-12-19: computer-rules-1219.)
   // (And "Private chats", 2026-12-19: private-chat-1219.)
   // (And "Keyboard and accessibility", 2026-12-22: keyboard-access-1222.)
   // (And "/security-scan", "Read only" and "Data on this computer", 2026-12-19.)

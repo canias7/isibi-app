@@ -32,16 +32,14 @@ const box = (p, s) => p.$eval(s, (e) => { const r = e.getBoundingClientRect(); r
 const css = (p, s, k) => p.$eval(s, (e, k) => getComputedStyle(e)[k], k);
 const run = (name, f) => test(name, { ...skip, timeout: 240_000 }, async () => { const b = await chromium.launch(); try { await f(b); } finally { await b.close(); } });
 
-run("1. on the website the tabs are one grey bar with the + outside it, the same in Coder; Screen control is a cursor, for the desktop apps only", async (b) => {
+run("1. on the website the tabs are one grey bar with the + outside it, the same in Coder", async (b) => {
   const x = await open(b), { p } = x;
-  assert.deepEqual(await box(p, ".gf-rail"), [16, 16, 188, 44]); assert.equal(await css(p, ".gf-rail", "backgroundColor"), "rgb(233, 233, 233)");
+  assert.deepEqual(await box(p, ".gf-rail"), [16, 16, 125, 44]); assert.equal(await css(p, ".gf-rail", "backgroundColor"), "rgb(233, 233, 233)");
   assert.equal(await css(p, ".gf-tab.on", "backgroundColor"), "rgb(255, 255, 255)"); assert.notEqual(await css(p, ".gf-tab.on", "boxShadow"), "none");
-  const w = await p.$$eval(".gf-tab", (l) => l.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().width))); assert.ok(w.length === 3 && Math.max(...w) - Math.min(...w) <= 1, w.join());
+  const w = await p.$$eval(".gf-tab", (l) => l.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().width))); assert.deepEqual(w, [63, 63]);
   assert.deepEqual(await box(p, "#glsNew"), [217, 17, 42, 42]);
-  assert.equal(await p.$eval("#gfTabScreen path", (e) => e.getAttribute("d")), "M5 3.5l14.2 7.1-6.1 2-2.3 6.2z"); assert.equal(await p.getAttribute("#gfTabScreen", "aria-disabled"), "true");
-  assert.match(await p.getAttribute("#gfTabScreen", "aria-label"), /only in the desktop apps/);
   await p.click('.gf-tab[data-agent="coder"]'); await p.waitForTimeout(300);
-  assert.deepEqual(await box(p, ".gf-rail"), [16, 16, 188, 44]); assert.equal(await css(p, '.gf-tab[data-agent="coder"]', "backgroundColor"), "rgb(255, 255, 255)");
+  assert.deepEqual(await box(p, ".gf-rail"), [16, 16, 125, 44]); assert.equal(await css(p, '.gf-tab[data-agent="coder"]', "backgroundColor"), "rgb(255, 255, 255)");
   assert.deepEqual(x.errors, []); await x.ctx.close();
   // Dark: the picked one is lighter than the bar.
   const d = await open(b, { dark: true }); const lum = async (s) => Number((await css(d.p, s, "backgroundColor")).match(/\d+/)[0]);
@@ -50,9 +48,8 @@ run("1. on the website the tabs are one grey bar with the + outside it, the same
 
 run("2. in the desktop app the bar is the same one, and the picked place is white in it", async (b) => {
   const x = await oneSite(b, { dark: false, gloopy: {}, platform: "darwin", width: 1280, height: 800 }), { p } = x;
-  assert.deepEqual(await box(p, ".gf-places"), [16, 16, 188, 44]); assert.equal(await css(p, ".gf-places", "backgroundColor"), "rgb(233, 233, 233)");
+  assert.deepEqual(await box(p, ".gf-places"), [16, 16, 125, 44]); assert.equal(await css(p, ".gf-places", "backgroundColor"), "rgb(233, 233, 233)");
   assert.equal(await css(p, ".gf-place[aria-current]", "backgroundColor"), "rgb(255, 255, 255)");
-  assert.equal(await p.$eval('.gf-place[data-place="screen"] path', (e) => e.getAttribute("d")), "M5 3.5l14.2 7.1-6.1 2-2.3 6.2z");
   await x.ctx.close();
 });
 

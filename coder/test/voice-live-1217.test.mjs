@@ -84,14 +84,14 @@ test("VL6 the page: the voice's tools done as the phone's commands are; settings
   // stores them, voicechat-1217.test.mjs), and the voice never changes the message box (no 'setPick' any more, 2026-12-17).
   assert.match(js, /function vmPick\(\) \{[\s\S]{0,400}S\.pick[\s\S]{0,200}nlModeNow\(\)/);
   assert.ok(!js.includes("op === 'setPick'"));
-  // (changed 2026-12-19: the voice view is the app) only Always connected is left: no on/off, no voice key.
+  // Only Always connected is left: no on/off, no voice key.
   const html = js.slice(js.indexOf("function vmodeSetHTML"), js.indexOf("function vmodeSetWire"));
   const boxes = html.match(/type="checkbox"[^>]*>/g) || [];
   assert.equal(boxes.length, 1);
   for (const b of boxes) assert.match(b, /class="cd-switch" role="switch"/);
   assert.doesNotMatch(html, /Double Shift|Hold a key to talk/); assert.match(html, /Always connected/);
   assert.doesNotMatch(html, /Claude|Anthropic/);
-  assert.match(js, /only\('voice'\) \? '<div class=\"cd-set-genpart\">' \+ voiceSetHTML\(\) \+ vmodeSetHTML\(\) \+ '<\/div>'/); // (Computer control was between them, 2026-12-17; moved to the voice view 2026-12-20: computer-1217.test.mjs CC6)
+  assert.match(js, /only\('voice'\) \? '<div class=\"cd-set-genpart\">' \+ voiceSetHTML\(\) \+ vmodeSetHTML\(\) \+ '<\/div>'/);
   // What the voice model sends is its own wording, not typed by the person: a "!" in it never runs as a shell command.
   const send = js.slice(js.indexOf("if (op === 'send') {"), js.indexOf("if (op === 'send') {") + 1600);
   assert.ok(send.includes("localSend(text, { auto: true, voicePick: turn, voice: true })") && send.includes("ltBgTurn(id, { text, ...turn, voice: true })"));

@@ -36,10 +36,7 @@ export const PLANS = Object.freeze([
   { id: "ultramax", name: "Ultra Max", cents: 50000, times: 25, head: "For the biggest projects", about: "When you run many things at once." },
 ].map(Object.freeze));
 /** What every plan gives, the same for all, in the order its card lists it ([the name in bold, the rest]). Only what is really there. */
-export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["Mates", "do tasks for you"], ["Screen control", "uses your computer"]]);
-/** Screen control's line is shown only once screen control itself is on for people who pay: then, and only then, this is true. */
-export const SCREEN_CONTROL_SHOWN = false;
-export const givesNow = () => GIVES.filter(([name]) => SCREEN_CONTROL_SHOWN || name !== "Screen control");
+export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["Mates", "do tasks for you"]]);
 /**
  * THE TEAM PLAN. Its seats, the smallest first: Standard holds the use of Pro, Premium that of Max. `cents`: a month for one person; `times`:
  * the use, as so many times the first personal plan's. `owner`: the seat of whoever makes the team, its admin. `start`: the seats the smallest

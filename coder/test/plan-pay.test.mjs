@@ -153,7 +153,7 @@ test("cancelling or deleting with a change waiting: the change goes too; a cance
   assert.equal((await t.me("/change", plan("max"))).data.why, "same"); await t.me("/change", PRO); await closePlan(t.env, "u1", { fetchFn: t.S.fetch }); assert.equal(t.S.subs[0].status, "canceled");
   const u = setup(); assert.equal((await u.me("/change", PRO)).data.why, "none"); assert.equal((await u.me("/stay", {})).status, 409); await buy(u); u.S.renew(false); await u.news(u.S.subs[0]); assert.equal((await u.me("/change", plan("max"))).data.why, "have"); assert.equal((await u.me("/change", plan("max"), { ua: "x GoFartherApp/1" })).status, 403);
 });
-test("the page is told the same list for every plan, and Screen control only once it is on", async () => {
+test("the page is told the same list for every plan", async () => {
   const v = (await setup().me("")).data; assert.deepEqual(v.gives.map((g) => g[0]), ["Coder", "Mates"]); assert.deepEqual(v.plans.map((p) => p.use), ["Usage for everyday work", "5x the usage of Pro", "10x the usage of Pro", "25x the usage of Pro"]); assert.equal(v.save, 17); assert.deepEqual(v.team, { open: false, price: { month: "$150", year: "$1,500" }, seats: [{ id: "standard", name: "Standard", price: { month: "$25", year: "$250" } }, { id: "premium", name: "Premium", price: { month: "$125", year: "$1,250" } }], kinds: [{ name: "Standard", price: { month: "$25", year: "$250" }, use: "the usage of Pro" }, { name: "Premium", price: { month: "$125", year: "$1,250" }, use: "the usage of Max" }], most: 100 });
 });
 

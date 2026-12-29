@@ -1,10 +1,9 @@
-// THE PROFILE MOVES TO THE VOICE VIEW (owner, 2026-12-19, voice first stage 3): in the desktop app, Settings has no Profile any
-// more (it opens on General; /settings/profile leads there); the voice view's Profile panel changes the name and photo with
-// the app's own sign-in (desktop/voice-profile.js) and the page reads its profile again after. The website keeps Settings >
-// Profile as it was.
+// THE PROFILE WITH A DESKTOP APP FROM BEFORE 2026-12-23, which has the profile in a window of its own: this page's Settings has no
+// Profile there (it opens on General; /settings/profile leads there), and reads the profile again when that app says it was
+// changed. The website has Settings > Profile.
 //   VP1  the website: Settings lists Profile and General and opens on Profile
-//   VP2  the desktop app: Settings lists General only and opens on it; /settings/profile opens General
-//   VP3  the desktop app: a change made in the voice view's Profile is read again by the page (the voice bridge's profileReload)
+//   VP2  that app: Settings lists General only and opens on it; /settings/profile opens General
+//   VP3  that app: a change made there is read again by the page (the voice bridge's profileReload)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -67,14 +66,14 @@ test("VP1 the website: Settings opens on General, with Two-step sign-in and Dele
   } finally { await browser.close(); }
 });
 
-test("VP2 the desktop app: Settings has no Profile and opens on General; /settings/profile and /settings open General", skip, async () => {
+test("VP2 an older desktop app: Settings has no Profile and opens on General; /settings/profile and /settings open General", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, { desktop: true });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:settings")));
     await page.waitForSelector(".cd-set-page");
     assert.deepEqual(await items(page), ["General", "Help"]);
-    assert.equal(await page.locator('.ac-row[data-ac="two-step"], .ac-row[data-ac="delete-account"], .ac-row[data-ac="out"]').count(), 0, "those are in the voice view's own Profile");
+    assert.equal(await page.locator('.ac-row[data-ac="two-step"], .ac-row[data-ac="delete-account"], .ac-row[data-ac="out"]').count(), 0, "those are in that app's own window");
     assert.equal(new URL(page.url()).pathname, "/settings/general");
     assert.equal(await page.locator(".cd-set-profile").count(), 0, "no Profile section");
     for (const at of ["/settings/profile", "/settings"]) {
@@ -88,13 +87,13 @@ test("VP2 the desktop app: Settings has no Profile and opens on General; /settin
   } finally { await browser.close(); }
 });
 
-test("VP3 the desktop app: a change made in the voice view's Profile is read again here (profileReload), so the sidebar shows it", skip, async () => {
+test("VP3 an older desktop app: a change made in its own Profile is read again here (profileReload), so the sidebar shows it", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors, store, replies } = await open(browser, { desktop: true });
     await page.waitForFunction(() => typeof window.__cmd === "function");
     await page.waitForFunction(() => window.gfProfile && window.gfProfile.get().name === "Ana");
-    store.name = "Ana Maria"; // (changed in the voice view, through the app: voice-profile.js)
+    store.name = "Ana Maria"; // (changed in the app)
     await page.evaluate(() => window.__cmd({ id: "v1", op: "profileReload", args: {} }));
     for (let i = 0; i < 100 && !("v1" in replies); i++) await new Promise((r) => setTimeout(r, 100));
     assert.deepEqual(replies.v1, { ok: true });

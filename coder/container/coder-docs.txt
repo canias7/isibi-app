@@ -1177,7 +1177,7 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 - Coder can read files, search them and list them, and explain what it finds. It can still ask you questions and keep its task list.
 
-- It can't run commands, edit or write files, fetch web pages or search the web, use the browser or your screen, start helpers, or call connectors. Those tools aren't offered, and a call to one is refused.
+- It can't run commands, edit or write files, fetch web pages or search the web, use the browser, start helpers, or call connectors. Those tools aren't offered, and a call to one is refused.
 
 - Nothing of the folder's own runs: not its hooks, its connectors, its plugins, or skills with commands in them. Your own commands with ! don't run either, and Bypass permissions is off.
 
@@ -1301,9 +1301,9 @@ What you can do with one Mate or several.
 
 - People you share the page with see the last saved numbers and no buttons.
 
-## The app's three places, and the voice
+## The app's two places, and the voice
 
-The icons in the bar at the top left of the desktop app switch between its places: Mates, Screen control (the arrow) and Coder. Mates opens on your latest chat. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
+The icons in the bar at the top left of the desktop app switch between its two places: Mates and Coder. Mates opens on your latest chat. You can talk with Coder and with a Mate: you talk, it does the work and answers out loud. The voice is Grok Voice.
 
 ### Your Mates’ schedule
 
@@ -1351,11 +1351,9 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - What it bought is in the Vault, under Purchases. If the connection drops while an order is being placed, Mate buys nothing more from that shop until it is known how it ended.
 
-### The three places
+### The two places
 
-- The app opens on Coder: a normal window with your chats. Going to another place only hides it: its chats keep working and still notify you.
-
-- Screen control is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the ✕ at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.
+- The app opens on Coder: a normal window with your chats. Going to Mates only hides it: its chats keep working and still notify you.
 
 - Mate is your own assistant: it does tasks for you on the web, in your connected apps and on its own computer in the cloud. What it asks about first is up to you: see What a Mate may do.
 
@@ -1381,7 +1379,7 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - Press the round voice button in the message box to talk. The box shows a wave and what the voice is doing, with buttons for its options, mute and ✕ to end it. It stays quiet until you talk.
 
-- Its options are Voice (with ▶ to hear each one), Speed and Volume. They are in Settings, General, Voice too, and the two voices share them.
+- Its options are Voice (with ▶ to hear each one), Speed and Volume. They are in Settings, General, Voice too.
 
 - It talks in the chat open on your screen, and also from New chat. Open another chat and it goes along; or say "switch to the login fix" and that chat opens. When you switch, the voice reads that chat's recent messages so it knows where things are.
 
@@ -1411,26 +1409,6 @@ The icons in the bar at the top left of the desktop app switch between its place
 
 - One talk at a time. It ends by itself after ten quiet minutes with no work going on, after an hour, when a phone call takes the microphone, when the computer is locked, or after two minutes with the phone app in the background.
 
-### Screen control's voice
-
-- A wave shows at the bottom of the screen. The round buttons left of it are Transcript and the microphone; right of it are the screen helper's model (Grok 4.7) and effort (Low, Medium, High or Extra high).
-
-- The menu on the left holds, from the top, the eye, Voice and Screen control. Your profile, the theme and the language are in Coder’s Settings. Point at an icon to see its options, click it to keep them, and Esc closes them. Grab the menu to drag it anywhere. The eye hides everything but itself while you keep talking; click it to bring everything back.
-
-- In that menu, Screen control has App access, three switches, only one on: None, Limited (the default: only the apps on its list; others are asked about first) or Full (any app except the never-these ones). Point at Limited or Full to see that list as a row of app icons: scroll it with the mouse wheel, point at an icon to see its name and a ✕ to remove it, and press + to add one of the apps on your computer (search them, the open ones first) or Choose from the Applications folder… (on Windows, Choose a program…). Permissions shows what your Mac lets Go Farther use (Screen Recording, Accessibility, Microphone), each with Open System Settings; on Windows, the microphone. Every change is saved at once.
-
-- It only works on the screen and looks things up. For code and files, use Coder's voice.
-
-### The screen helper
-
-- The voice passes work on and tells you how it went. It doesn't click anything itself. When you ask it to do something on the screen (open an app, click through a few buttons, fill something in), it hands the task to the screen helper: a model that can see the screen (Grok 4.7) and works in your apps one small step at a time, looking after each step.
-
-- The voice tells you briefly how it's going ("Opening Figma now") and what came of it. Say "stop" and the voice stops the task. It stops by itself after 40 steps or 10 minutes and tells you.
-
-- It follows every rule of computer control: only the apps App access allows, never the blocked ones, the question before it uses a new app (the voice asks you out loud; your spoken answer counts), the 3-second countdown before anything that sends or deletes, your mouse pausing it, and Esc twice stopping it. It never types passwords or card numbers; it asks you to. When it isn't sure, it stops and the voice asks you.
-
-- It runs on Grok 4.7 at Medium effort unless you choose another at the bottom right. This is separate from your chats' own model and effort.
-
 ### When another chat needs you
 
 - While you talk with Coder's voice, a chat elsewhere that waits for your answer is said once: "chat needs you." Open it, or tell the voice to switch to it. Chats that finish or fail elsewhere stay quiet.
@@ -1448,48 +1426,6 @@ The icons in the bar at the top left of the desktop app switch between its place
 - Nothing of your talk is added to the chat. The chat holds only the voice's messages to Coder and Coder's answers.
 
 - If you start again within 30 minutes, the voice picks up where it left off.
-
-## Computer control
-
-In the desktop app, only Screen control's voice can see your screen and use the mouse and keyboard in your apps. Coder's chats never use the screen: they work with files, commands, connectors and the Browser pane. While the voice uses the computer, a glowing border and a tag show it. App access and Permissions are in Screen control's own menu on the left, its model and effort at the bottom right.
-
-### Which apps
-
-- App access is exactly one of None (off), Limited (the default: the apps you list; any other asks first) or Full (any app but the blocked ones).
-
-- The blocked list (password managers, banking, payment, investing and crypto apps such as Robinhood, Coinbase and MetaMask, and Keychain Access) is never used, on Limited or Full. Remove one to allow it; one you removed isn't added back.
-
-- Go Farther's own window is never used.
-
-- open_app opens an installed app by its name only, never a file, a script or a web address.
-
-### When you are asked
-
-- "Coder wants to use Excel. Allow?", asked out loud: once is for this time; always lasts until you leave Screen control. Neither changes your Limited list.
-
-- Terminals and script runners (Terminal, PowerShell, Windows Terminal, WSL, Shortcuts and the like) ask before every typed text and key press, even on Full, and show what would be typed. So do Windows Explorer's Run box and address bar, and Windows Search. Allowing the voice to open or click in a terminal never lets it type there without asking.
-
-- On a Mac, the menu bar, the Dock and the menu bar icons ask first, even on Full.
-
-- The Windows key isn't pressed, nor ⌘Space on a Mac.
-
-- You answer out loud; the voice's yes counts only after you spoke.
-
-### Taking over and stopping
-
-- Click anywhere and you take over at once: the voice pauses until you say to go on, out loud or with Resume on the tag. Just moving the mouse, scrolling or typing doesn’t pause it.
-
-- Before a step that sends a message or deletes for good, including pressing Return in an app that isn't a terminal, a 3-second countdown with a Stop shows. If another app comes to the front meanwhile, nothing is sent.
-
-- Press Esc twice (within 0.8 seconds) or Stop on the tag to stop it. After a stop the voice doesn't use the computer until you say to go on: press Resume, or speak to the voice.
-
-### Limits
-
-- When the voice does nothing on the computer for 2 minutes it lets go of it; a step waits its turn at most 10 minutes.
-
-- Typing is at most 4,000 characters at once. Looking waits at most 30 seconds for the screen to change. The buttons list holds at most 300 items. Each step has 15 seconds.
-
-- If the list of windows can't be read, no picture of the screen is taken, so blocked apps never show.
 
 ## Keyboard and accessibility
 
@@ -1543,7 +1479,7 @@ In the desktop app, Settings, General, Coder settings has Delete data on this co
 
 - Coder's chats on this computer: their history, each project's memory, undo snapshots, plans, task lists and background output (in ~/.coder/projects), and the chats' debug logs (~/.coder/debug).
 
-- The app's saved settings: the folders and repositories you trusted, saved environments, scheduled tasks (and their prompts in ~/.coder/scheduled-tasks), Keep computer awake, computer control and screen-control settings, the files chats sent, the window's place, the activity log and the app's logs.
+- The app's saved settings: the folders and repositories you trusted, saved environments, scheduled tasks (and their prompts in ~/.coder/scheduled-tasks), Keep computer awake, the files chats sent, the window's place, the activity log and the app's logs.
 
 - The voice's settings, its talk and past talks, and the words it learned to hear.
 

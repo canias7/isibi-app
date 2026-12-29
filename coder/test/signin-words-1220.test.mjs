@@ -21,7 +21,7 @@ import { DELETED_WORDS } from "../src/coder-account-scope.mjs";
 
 const require = createRequire(import.meta.url);
 const HERE = (p) => new URL("../" + p, import.meta.url);
-const SI = require("../desktop/voice-signin.js");
+const SI = require("../desktop/signin-rules.js");
 
 const between = (file) => {
   const s = readFileSync(HERE(file), "utf8");
@@ -57,9 +57,9 @@ const OWN = [WRONG_CODE, "Enter a valid email.", "Enter the code from the email.
   "Too many tries with the code. Wait 2 minutes, then start again.", "Too many tries at once. Try again in a minute.", "Sign-in could not be reached. Try again.", "Sign-in did not finish. Try again.",
   "sign-in is not set up", "The code could not be sent. Try again in a minute.", DELETED_WORDS, ...Object.values(WORDS).filter((w) => typeof w === "string"), WORDS.many(15), "Something went wrong. Try again.", "Coder is not open to this account yet."];
 
-test("SW-1 one function, letter for letter, in the Worker, the desktop card and the website", () => {
+test("SW-1 one function, letter for letter, in the Worker, the desktop app and the website", () => {
   const w = between("src/coder-signin-words.mjs");
-  assert.equal(between("desktop/voice-signin.js"), w, "the desktop card's copy");
+  assert.equal(between("desktop/signin-rules.js"), w, "the desktop app's copy");
   assert.equal(between("public/auth.js"), w, "the website's copy");
   assert.equal(typeof SI.plainSigninError, "function");
 });

@@ -1,4 +1,4 @@
-// The page in the desktop app's NEW LAYOUT (one-view.js), for its tests and its pictures: the real files of public/, a made-up
+// The page in the desktop app (one-view.js), for its tests and its pictures: the real files of public/, a made-up
 // account, made-up chats and a stand-in for the app's bridge. No network and no model. `on: false` is today's app.
 import { readFileSync, existsSync, statSync } from "node:fs";
 import path from "node:path";
@@ -44,7 +44,7 @@ export const EVENTS = [
 export async function oneSite(browser, { on = true, dark = true, width = 1440, height = 900, scale = 1, open = "", place = "", update = false, platform = "darwin", gloopy = null, tz = undefined, web = !on && width <= 760, ua = "", touch = false, init = "" } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", timezoneId: tz, ...(ua ? { userAgent: ua } : {}), ...(touch ? { hasTouch: true, isMobile: true } : {}), colorScheme: dark ? "dark" : "light" });
   await ctx.addInitScript((d) => { try { if (d && !localStorage.getItem("gf_theme")) localStorage.setItem("gf_theme", "dark"); } catch { /* none */ } }, dark);
-  // (`web`: the website or the phone app, with no desktop app around it; a phone's width without the app's new layout is one.)
+  // (`web`: the website or the phone app, with no desktop app around it; a phone's width without the app is one.)
   if (!web) await ctx.addInitScript(bridge({ on, place, update, platform }));
   // (An account's first opening is on Mates, 2026-12-25; these start where they were last, in Coder.)
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("gf_last_place")) localStorage.setItem("gf_last_place", "coder"); } catch { /* none */ } });

@@ -2,7 +2,7 @@
 // Supabase's own "Token has expired or is invalid"). Supabase's sign-in errors are never shown as Supabase words them: this
 // turns each one Coder knows into plain words, and "" for anything else (the Worker then says its own fallback). One
 // function in three places, like the email rule: this file is the Worker's (coder-signin.mjs, coder-twofactor.mjs), and the
-// same function, letter for letter, is in the desktop app's sign-in card (coder/desktop/voice-signin.js) and the website's
+// same function, letter for letter, is in the desktop app (coder/desktop/signin-rules.js) and the website's
 // sign-in (coder/public/auth.js), as a safety net for an answer from an older Worker. coder/test/signin-words-1220.test.mjs
 // checks the three are the same text.
 // Supabase answers a wrong code and a code that has run out the same way (error_code "otp_expired", "Token has expired or is

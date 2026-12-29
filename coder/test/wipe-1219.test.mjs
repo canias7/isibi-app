@@ -1,6 +1,5 @@
-// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (owner, 2026-12-19; desktop/wipe.js) was Settings, General's last item in the
-// desktop app. MOVED TO THE VOICE VIEW (owner, 2026-12-20): it is the Profile panel's "Delete data on this computer" now
-// (desktop/test/wipe-voice-1220.test.mjs), and Coder's General no longer has a "Data on this computer" section, in the desktop
+// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; desktop/wipe.js): it is in Settings, Profile, in the desktop app
+// (one-view-1222). Coder's General has no "Data on this computer" section, in the desktop
 // app (even with the old bridge there) or on the website. WIPE_SHOT=<dir> saves General's bottom (deviceScaleFactor 1).
 import { test } from "node:test";
 import assert from "node:assert/strict";

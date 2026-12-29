@@ -142,7 +142,7 @@ test("FC13: memory's switches from the environment and the person's own file, ov
   assert.equal(instructionsOn(personOwn({ env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } }).launch), false, "the instruction files' switch, left out the same way");
 });
 
-test("FC13: the Memory page and the voice view go by the same switches", within((top, p) => {
+test("FC13: the Memory page and Coder's voice go by the same switches", within((top, p) => {
   mkdirSync(p.dir, { recursive: true });
   const m = (env = {}) => D.makeMemory({ home: p.home, isTrusted: () => true, env }), forced = (env) => m(env).list(p.dir).forced;
   put(join(D.memoryDir(p.home, p.dir), "MEMORY.md"), "- [A](a.md) — a\n");
