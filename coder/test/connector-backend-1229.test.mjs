@@ -351,3 +351,9 @@ test("CB23 a plugin removed, an account deleted and a team's place erased cancel
   const { blockedKey } = await import("../src/coder-account-scope.mjs");
   assert.equal(await ends(async ({ b, env }) => { b.m.set(blockedKey(UID), { v: "{}", tag: '"b"' }); await caller(b, env, w)("GET", "connectors"); assert.equal(raw(b).length, 1); }), 0);
 });
+
+test("CB24 a refusal keeps the server's own words, uncut, without the key that was sent", async () => {
+  const words = "Your plan does not include API access. " + "Details: ".repeat(60);
+  const e = await M.listTools(U, "k-1234567890abc", { fetchFn: async () => new Response(JSON.stringify({ message: words + " key k-1234567890abc" }), { status: 402, headers: { "content-type": "application/json" } }) }).then(() => null, (x) => x);
+  assert.match(e.message, /^the MCP server answered 402: Your plan does not include API access\./); assert.ok(e.message.length > 400); assert.doesNotMatch(e.message, /k-1234567890abc/); assert.equal(e.status, 402);
+});

@@ -768,7 +768,7 @@ async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleM
       const body = await bodyStart(res, ctl.signal);
       done();
       const words = wordsOf(body);
-      const e = Object.assign(new Error(answered(res, words)), { status: res.status, ...busyOf(res), first: method === "initialize", ...(body ? { body: body.slice(0, 16_384) } : {}) });
+      const e = answered(res, words, { first: method === "initialize", ...(body ? { body: body.slice(0, 16_384) } : {}) });
       throw mark(res.status >= 500 ? transient(e) : e, method, withSession);
     }
     // (No session on a 2026-07-28 one: its revision has none.)
@@ -934,7 +934,12 @@ export const BUSY_WAIT_MS = 5000, BUSY_MS = 1500;
 /** A request that is no tool call ends at this many times its idle time, however much still comes. */
 const WHOLE_TIMES = 3;
 const busyOf = (res) => (res.status === 429 ? { retryMs: retryAfterMs(res) } : {});
-const answered = (res, words) => "the MCP server answered " + res.status + (words ? ": " + errText(words) : "") + (res.status === 429 ? busyWords(retryAfterMs(res)) : "");
+/** A server's refusal as an error: its own words, how long to wait when it is busy, and `more`. */
+function answered(res, words, more) {
+  const e = new Error("the MCP server answered " + res.status + (words ? ": " + errText(words) : ""));
+  if (res.status === 429) e.message += busyWords(retryAfterMs(res));
+  return Object.assign(e, { status: res.status, ...busyOf(res), ...more });
+}
 async function dial(url, token, steps, opts) {
   if (/\/sse\/?$/.test(new URL(url).pathname)) return sseSession(url, token, steps, opts);
   let prior = opts.era === "modern" || opts.era === "legacy" ? opts.era : "", dropped = false;
@@ -984,7 +989,7 @@ export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch,
   try { res = await within(fetchFn(url, { method: "GET", headers: { accept: "text/event-stream", ...auth }, signal: ctl.signal }), askMs); }
   catch (e) { ctl.abort(); if (e && (e.timedOut || e.moved)) throw e; throw new Error("the MCP server could not be reached"); }
   if (res.status === 401 || res.status === 403) throw new NeedsSignIn(res.headers.get("www-authenticate"));
-  if (!res.ok || !res.body) { const w = res.ok ? "" : wordsOf(await bodyStart(res, AbortSignal.timeout(askMs))); throw Object.assign(new Error(answered(res, w)), { status: res.status, ...busyOf(res), first: true }); }
+  if (!res.ok || !res.body) { const w = res.ok ? "" : wordsOf(await bodyStart(res, AbortSignal.timeout(askMs))); throw answered(res, w, { first: true }); }
   const reader = res.body.getReader(), dec = new TextDecoder();
   const cutter = eventCutter(), blocks = [];
   /** The next event (type and data) from the stream. */
@@ -1017,7 +1022,7 @@ export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch,
       const msg = { jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id: ++id }) };
       const r = await within(fetchFn(endpoint.href, { method: "POST", headers: sent(), body: JSON.stringify(msg), signal: ctl.signal }), method === "tools/call" ? totalMs || CALL_TOTAL_MS : askMs);
       if (r.status === 401 || r.status === 403) throw new NeedsSignIn(r.headers.get("www-authenticate"));
-      if (!r.ok) { const w = wordsOf(await bodyStart(r, AbortSignal.timeout(askMs))); throw Object.assign(new Error(answered(r, w)), { status: r.status, ...busyOf(r), first: method === "initialize" }); }
+      if (!r.ok) { const w = wordsOf(await bodyStart(r, AbortSignal.timeout(askMs))); throw answered(r, w, { first: method === "initialize" }); }
       if (notify) return null;
       const call = method === "tools/call";
       const ms = call ? idleMs || CALL_TIMEOUT_MS : askMs;

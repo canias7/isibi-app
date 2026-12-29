@@ -138,9 +138,7 @@ test("CX3 a web server's failure keeps its own words: local connectors and the a
   assert.doesNotMatch(s.error, /k-1234567890abc/);
   // The Worker's side (src/coder-mcp.mjs): its "answered N" carries the server's words, and errors are no longer cut short.
   const web = readFileSync(new URL("../src/coder-mcp.mjs", import.meta.url), "utf8");
-  const { listTools } = await import("../src/coder-mcp.mjs");
-  const e = await listTools("https://f.example/mcp", "k-1234567890abc", { fetchFn: fakeServer({ status: 402, body: JSON.stringify({ message: words + " key k-1234567890abc" }) }) }).then(() => null, (x) => x);
-  assert.match(e.message, /^the MCP server answered 402: Your plan does not include API access\./); assert.ok(e.message.length > 400, "not cut"); assert.doesNotMatch(e.message, /k-1234567890abc/);
+  assert.match(web, /new Error\("the MCP server answered " \+ res\.status \+ \(words \? ": " \+ errText\(words\) : ""\)\)/);
   assert.doesNotMatch(web, /return \{ text: "error: " \+ String\(e\.message \|\| e\)\.slice\(0, 300\), isError: true \};/);
   const agentmcp = readFileSync(new URL("../container/coder-agentmcp.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(agentmcp, /\.slice\(0, 200\) \}; \}|why\.slice\(0, 300\)/);
