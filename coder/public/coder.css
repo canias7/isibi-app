@@ -865,6 +865,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-pl-d i { font-style: normal; color: #6c6c6c; }
 /* (A card whose grey lines go one under the other, with no dots between: the sandbox's "Allow this site?". 2026-12-05.) */
 .cd-pl-d.cd-pl-stack { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; }
+.cd-pl-stack > .cd-pl-tog { align-self: flex-start; margin-left: 0; }
 .cd-pl-tog { border: 0; background: none; padding: 0; margin-left: 4px; font: 500 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; text-decoration: underline; text-decoration-color: #d6d6d6; text-underline-offset: 3px; cursor: pointer; }
 .cd-pl-tog:hover, .cd-pl-tog:focus-visible { text-decoration-color: #1e1e1e; outline: none; }
 .cd-pl-more { margin-top: 8px; }

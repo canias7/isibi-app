@@ -11768,7 +11768,7 @@
     gh: ICON.gh,
   };
   // (GitHub's own tools, and a connector of GitHub's: its mark.)
-  const plIsGitHub = (e) => /^GitHub · /.test(PERM_TITLE[e.tool] || '') || (e.tool === 'connector' && /github/i.test(String(e.what || '') + ' ' + String(e.hookTool || '')));
+  const plIsGitHub = (e) => /^GitHub · /.test(PERM_TITLE[e.tool] || '') || (e.tool === 'connector' && (/^mcp__(?:plugin_)?github(?:_[a-z0-9-]+)?__/i.test(String(e.hookTool || '')) || /^Use GitHub\b/.test(String(e.what || ''))));
   // What the line says: its icon, its verb, its object (bold), its grey detail.
   // (A path on a card with the home folder as ~, as the desktop's folder names: /Users/ana/Desktop/notes.txt → ~/Desktop/notes.txt.)
   function permHome(f) { return String(f || '').replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/, '~'); }
@@ -11874,7 +11874,7 @@
     const gh = plIsGitHub(e);
     if (e.tool === 'connector') {
       const dn = typeof e.displayName === 'string' ? e.displayName.trim() : '';
-      return { icon: gh ? PL_ICON.gh : PL_ICON.plug, verb: dn || 'Use connector', obj: dn ? '' : after(e.what), detail: [dn ? e.what : '', why].filter(Boolean), gh };
+      return { icon: gh ? PL_ICON.gh : PL_ICON.plug, verb: dn || 'Use connector', obj: dn ? '' : after(e.what), detail: [dn ? e.what : '', why].filter(Boolean), gh, ...(typeof e.input === 'string' && e.input ? { more: 'what it sends' } : {}) };
     }
     const title = String(PERM_TITLE[e.tool] || 'Coder asks').replace(/^GitHub · /, '');
     // (A NEW SCHEDULED TASK'S CARD, 2026-12-15: the task's name in the line, then when it runs and what it does; it read
@@ -12188,6 +12188,8 @@
     // A file a rule of the owner's asks about (Read(…) on a read or a search): its path.
     else if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) body = '<pre class="cd-perm-pre">' + esc(e.path || '') + '</pre>';
     else if ((e.tool === 'workflow' || e.tool === 'repl') && typeof e.script === 'string' && e.script) body = '<pre class="cd-perm-pre cd-wf-raw">' + esc(e.script) + '</pre>';
+    // (What a connector's tool would be given, 2026-12-29: every character that would go can be seen.)
+    else if (e.tool === 'connector' && typeof e.input === 'string' && e.input) body = '<pre class="cd-perm-pre">' + seeAll(e.input) + '</pre>';
     else body = '<p class="cd-perm-desc">' + esc(e.what || '') + '</p>' +
       // (A publish that declares capabilities lists each with what it lets the page do: pages round 2.)
       (plan || GLOOPY ? permCapsHTML(e) : '');

@@ -12,9 +12,11 @@
 // the browser's address when its redirect to this computer fails.)
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { renameSync } from "node:fs";
+import { join } from "node:path";
 import { askedScopes } from "./coder-mcperr.mjs";
+import { sameSite } from "./mcp-site.mjs";
+import { readObj, writeWhole, inTurn, oneAtATime } from "./keep-json.mjs";
 
 export const SIGNIN_MS = 5 * 60 * 1000;
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -25,16 +27,27 @@ const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").repl
 const secretKey = (ep) => "client-secret " + ep;
 export function authStore(home) {
   const file = home ? join(home, ".coder", "mcp-auth.json") : "";
-  const read = () => { try { if (!file || !existsSync(file)) return {}; const j = JSON.parse(readFileSync(file, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch { return {}; } };
-  const write = (j) => { if (!file) return; mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); const tmp = file + ".tmp-" + process.pid; writeFileSync(tmp, JSON.stringify(j, null, 2), { mode: 0o600 }); renameSync(tmp, file); };
+  const read = () => (file && readObj(file)) || {};
+  // (Changed in turn with the other chats' runners; a file that can't be read is put aside as <name>.damaged, never written over. 2026-12-29.)
+  const change = (fn) => {
+    if (!file) return false;
+    return inTurn(file, () => {
+      let j = readObj(file);
+      if (!j) { try { renameSync(file, file + ".damaged"); } catch { /* the write says why */ } j = {}; }
+      if (fn(j) === false) return false;
+      writeWhole(file, JSON.stringify(j, null, 2));
+      return true;
+    });
+  };
+  const own = (j, k) => (Object.hasOwn(j, k) && j[k] && typeof j[k] === "object" ? j[k] : null);
   return {
     file,
-    get: (ep) => { const r = read()[ep]; return r && typeof r === "object" ? r : null; },
-    set: (ep, rec) => { const j = read(); j[ep] = rec; write(j); },
-    clear: (ep) => { const j = read(); if (!(ep in j)) return false; delete j[ep]; write(j); return true; },
-    getSecret: (ep) => { const r = read()[secretKey(ep)]; return r && typeof r.client_secret === "string" ? r.client_secret : ""; },
-    setSecret: (ep, secret) => { const j = read(); if (secret) j[secretKey(ep)] = { client_secret: String(secret) }; else delete j[secretKey(ep)]; write(j); },
-    clearSecret: (ep) => { const j = read(); if (!(secretKey(ep) in j)) return false; delete j[secretKey(ep)]; write(j); return true; },
+    get: (ep) => own(read(), ep),
+    set: (ep, rec) => { change((j) => { j[ep] = rec; }); },
+    clear: (ep) => change((j) => { if (!(ep in j)) return false; delete j[ep]; }),
+    getSecret: (ep) => { const r = own(read(), secretKey(ep)); return r && typeof r.client_secret === "string" ? r.client_secret : ""; },
+    setSecret: (ep, secret) => { change((j) => { if (secret) j[secretKey(ep)] = { client_secret: String(secret) }; else if (secretKey(ep) in j) delete j[secretKey(ep)]; else return false; }); },
+    clearSecret: (ep) => change((j) => { if (!(secretKey(ep) in j)) return false; delete j[secretKey(ep)]; }),
   };
 }
 
@@ -95,6 +108,11 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
   const listed = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === "string" && s) : []);
   const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : askedScopes(listed(prm && prm.scopes_supported), wwwAuth, had);
   if (scopes.length && listed(meta.scopes_supported).includes("offline_access") && !scopes.includes("offline_access")) scopes.push("offline_access");
+  // (MCP: no sign-in with a server whose settings say it has no S256.)
+  if (Array.isArray(meta.code_challenge_methods_supported) && !meta.code_challenge_methods_supported.includes("S256")) throw new Error("this MCP server's sign-in does not support PKCE (S256), so Go Farther will not sign in to it");
+  // (The sign-in is for this server: a `resource` on another company's site is not it, so this server's own address is asked for,
+  // as the Worker's discover does, src/coder-mcp.mjs. 2026-12-29.)
+  const named = prm && typeof prm.resource === "string" ? prm.resource : "";
   return {
     authorize: String(meta.authorization_endpoint || iu.origin + "/authorize"),
     token: String(meta.token_endpoint || iu.origin + "/token"),
@@ -104,7 +122,7 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
     issuer: typeof meta.issuer === "string" && meta.issuer ? meta.issuer : issuer,
     issParam: meta.authorization_response_iss_parameter_supported === true,
     scopes,
-    resource: String((prm && prm.resource) || serverUrl),
+    resource: named && sameSite(named, serverUrl) ? named : String(serverUrl),
     authMethods: listed(meta.token_endpoint_auth_methods_supported),
     // (Client ID Metadata Documents: the server reads Go Farther's client document by its address, so nothing is registered.)
     cimd: meta.client_id_metadata_document_supported === true,
@@ -189,7 +207,7 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   let clientId = typeof o.clientId === "string" ? o.clientId.trim() : "", clientSecret = "", authMethod = "";
   if (clientId) { clientSecret = (store && typeof store.getSecret === "function" && store.getSecret(endpoint)) || ""; authMethod = clientSecret ? authMethodOf(ep.authMethods) : ""; }
   else if (ep.cimd && /^https:\/\//i.test(String(clientDocUrl || ""))) clientId = String(clientDocUrl); // (no secret: the document says "none")
-  if (!clientId && !(o.clientId && String(o.clientId).trim()) && ep.register) {
+  if (!clientId && !(o.clientId && String(o.clientId).trim()) && ep.register && safeAuthUrl(ep.register)) {
     try {
       const r = await fetchFn(ep.register, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: "Go Farther Coder" + (name ? " (" + name + ")" : ""), redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(10_000) });
       const j = r.ok ? await r.json().catch(() => null) : null;
@@ -264,20 +282,29 @@ const refreshing = new Map();
  * refreshed whatever its time; "" when there is no refresh token or the refresh is refused.
  */
 export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now(), { force = false } = {}) {
-  const rec = store && store.get(endpoint);
+  let rec = store && store.get(endpoint);
   if (!rec || !rec.access_token) return "";
   if (!force && (!rec.expires_at || rec.expires_at - 60_000 > now)) return rec.access_token;
   if (!rec.refresh_token || !rec.token_endpoint) return force ? "" : rec.access_token;
   // (One run for both kinds of caller, so the refresh token is spent once. 2026-12-26.)
   const key = (store.file || "") + "\n" + endpoint;
   if (refreshing.has(key)) return refreshing.get(key);
-  const run = (async () => {
+  const renew = async () => {
+    // (Two chats at once, each its own program: the second takes what the first was given. A renewal's token works once. 2026-12-29.)
+    const was = rec.access_token; rec = store.get(endpoint);
+    if (!rec || !rec.access_token) return "";
+    if (rec.access_token !== was) return rec.access_token;
     const tok = await tokenCall(fetchFn, rec.token_endpoint, { grant_type: "refresh_token", refresh_token: rec.refresh_token, ...(rec.resource ? { resource: rec.resource } : {}) }, rec);
     // (Refused because another chat on this computer spent it first: the token that one saved.)
     if (!tok.access_token) { const now2 = store.get(endpoint); if (now2 && now2.access_token && now2.access_token !== rec.access_token) return now2.access_token; return force ? "" : rec.access_token; }
+    // (Cleared, or signed in again, while this was on its way: that stays as it is. 2026-12-29.)
+    const cur = store.get(endpoint);
+    if (!cur) return "";
+    if (cur.at !== rec.at) return cur.access_token || "";
     store.set(endpoint, { ...rec, access_token: tok.access_token, refresh_token: tok.refresh_token || rec.refresh_token, expires_at: tok.expires_in ? now + Number(tok.expires_in) * 1000 : 0 });
     return tok.access_token;
-  })();
+  };
+  const run = store.file ? oneAtATime(store.file + "." + createHash("sha256").update(endpoint).digest("hex").slice(0, 12), renew) : renew();
   refreshing.set(key, run);
   try { return await run; } finally { refreshing.delete(key); }
 }

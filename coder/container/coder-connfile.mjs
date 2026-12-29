@@ -15,10 +15,7 @@ import { readFileSync, writeFileSync, mkdirSync, statSync, renameSync } from "no
 import { join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The Permissions page's key for the switch (in the tool choices, like guardAll): "off" turns the asking off. */
-export const CONN_FILE_ASK = "connFileAsk";
-/** Claude Code's three connectors that "use their own file tools instead": never asked about. */
-export const OWN_FILE_TOOLS = Object.freeze(["Google Drive", "Gmail", "Microsoft 365"]);
+// Claude Code's three connectors that "use their own file tools instead" are never asked about.
 const OWN_RE = /^(?:google[\s_-]*drive|gmail|microsoft[\s_-]*365)$/i;
 /** Whether a connector (by its name as shown, or its server's key) is one of those three. */
 export const ownFileTools = (...names) => names.some((n) => typeof n === "string" && OWN_RE.test(n.trim()));
