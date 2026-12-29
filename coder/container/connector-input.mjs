@@ -31,3 +31,10 @@ export function fitInput(args, max, write, hide) {
   let t = write(args); for (const c of CUTS) { if (t.length <= max) break; t = write(cutInput(args, c, once)); }
   return t;
 }
+/** For a Mate's card, which shows its first lines: whom it goes to first, and a long letter last, so nobody is only found by scrolling past it. */
+export function whoFirst(args) {
+  const all = args && typeof args === "object" && !Array.isArray(args) ? Object.entries(args) : [], long = (x) => (typeof x === "string" ? x.length : (JSON.stringify(x) || "").length) > 200;
+  if (!all.some(([, x]) => long(x))) return args;
+  const place = ([k, x]) => (isWho(keyOf(k)) ? 0 : long(x) ? 2 : 1);
+  return Object.fromEntries(all.map((e, i) => [place(e), i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]));
+}

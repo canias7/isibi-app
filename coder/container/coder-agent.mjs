@@ -121,7 +121,7 @@ import { foreverCard, commandForever, toolForever, SURE_WHY, certOff, certCard, 
 import { keptNotes } from "./mate-core.mjs";
 import { changesSomething, readTexts } from "./mate-origin.mjs";
 import { saidNo } from "./mate-no.mjs";
-import { fitInput } from "./connector-input.mjs";
+import { fitInput, whoFirst } from "./connector-input.mjs";
 import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { moneyCard, commandMoney, priceGiven, moneyWent, overCard, NO_PRICE } from "./gloopy-money.mjs";
 import { siteCard, uploadCard, downloadCard, writeCard, editCard, codeCard, passwordCard, detailsIn, asCalled, commandCard, pageCard } from "./mate-cards.mjs";
@@ -2211,7 +2211,7 @@ export function connInput(args, { whole = false } = {}) {
   if (!args || typeof args !== "object" || Array.isArray(args) || !Object.keys(args).length) return "";
   // (A character nobody sees is said as a code, so that nothing is sent unseen.)
   const write = (a) => scrub(JSON.stringify(a, null, 2)).replace(UNSEEN, (x) => /[\u200c\u200d]/.test(x) ? x : [...Array(x.length).keys()].map((k) => "\\u" + x.charCodeAt(k).toString(16).padStart(4, "0")).join(""));
-  let t = ""; try { t = fitInput(args, CONN_INPUT_MAX, write, scrub); } catch { return ""; }
+  let t = ""; try { t = fitInput(whole ? whoFirst(args) : args, CONN_INPUT_MAX, write, scrub); } catch { return ""; }
   return t.length > CONN_INPUT_MAX && !whole ? t.slice(0, CONN_INPUT_MAX) + "\n… (" + (t.length - CONN_INPUT_MAX).toLocaleString("en-US") + " more characters are sent and not shown here)" : t;
 }
 export function connectorTools(list) {

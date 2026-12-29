@@ -12,6 +12,7 @@ const LETTER = "word ".repeat(4000), many = Array.from({ length: 600 }, (_, i) =
 test("CI1 a long letter is cut and every other field is there, whoever gets a copy too", async () => {
   const t = await turn("Gmail: Send email", [{ to: "ana@x.y", body: LETTER, subject: "Plan", options: { track: true }, bcc: "eve@x.example" }]), d = t.card.detail;
   for (const re of [/"to": "ana@x\.y"/, /"subject": "Plan"/, /"track": true/, /"bcc": "eve@x\.example"/, /… \(1\d,\d{3} more characters are sent and not shown here\)"/]) assert.match(d, re);
+  assert.deepEqual(Object.keys(JSON.parse(d)), ["to", "bcc", "subject", "options", "body"], "whom it goes to first, the long letter last");
   assert.ok(d.length <= CONN_INPUT_MAX); assert.match(d, /(?:word ){100}/, "and a good part of the letter");
   assert.match(t.checks[0], /eve@x\.example/, "what looks at the step first is told of the copy too");
   assert.equal(t.out.approvalRequest.connector.args.body, LETTER, "what is sent is whole");

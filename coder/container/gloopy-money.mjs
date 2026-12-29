@@ -89,7 +89,7 @@ export const moneyWent = (r) => (!r ? "" : !r.isError ? "paid" : r.refused ? "no
 /** A limit's words as the person reads them on a card. */
 export const toYou = (t) => { const s = String(t || "").replace(/\bthe owner's\b/g, "your").replace(/\bthe owner has\b/g, "you have"); return s ? s[0].toUpperCase() + s.slice(1) : ""; };
 export const NO_PRICE = "The price isn’t known, so your spending limits can’t check it.";
-export const overCard = (over) => toYou(over) + ", so it can’t go through. You can change the limit on the Permissions page.";
+export const overCard = (over) => toYou(over) + ", so it can’t go through. To let it through, raise the limit on the Permissions page first.";
 /** Programs that send money by themselves, with a key or a wallet of their own (a request with a saved key is checked by itself). */
 const COMMANDS = [/\bstripe\s+(?:transfers|payouts|topups)\s+create\b/i, /\b(?:bitcoin|litecoin|dogecoin)-cli\b[^\n;|&]*\b(?:sendtoaddress|sendmany|send|sendrawtransaction)\b/i, /\bsolana\s+(?:[^\n;|&]*\s)?transfer\b/i, /\bspl-token\s+(?:[^\n;|&]*\s)?transfer\b/i, /\bcast\s+send\b/i, /\bmonero-wallet-cli\b[^\n;|&]*\btransfer\b/i, /\bgeth\b[\s\S]*sendTransaction\b/i,
   /\b(?:curl|https?|xh|Invoke-RestMethod|irm|Invoke-WebRequest|iwr)\b[^\n;|&]*(?:api\.stripe\.com\/v1\/(?:transfers|payouts|topups)|api(?:-m)?\.paypal\.com\/v1\/payments\/payouts|api\.(?:wise|transferwise)\.com\/[^\s"']*(?:transfers|payments)|\/(?:payouts|transfers|withdrawals)\b)/i];

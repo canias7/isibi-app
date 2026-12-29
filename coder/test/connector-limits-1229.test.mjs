@@ -34,7 +34,7 @@ test("CL3 no price in the call: asked on a card though everything is on Always a
 });
 test("CL4 a tool on Ask: its card says when it is over the limit; within it, as before", async () => {
   const k = await book(); let t = await run(k, { total: "$500" }, { ...buy("$500"), perm: "ask" });
-  assert.match(t.card.why, /^Your Permissions page says to ask first\. \$500\.00 is over your limit of \$50\.00 for one purchase, so it can’t go through\. You can change the limit on the Permissions page\.$/);
+  assert.match(t.card.why, /^Your Permissions page says to ask first\. \$500\.00 is over your limit of \$50\.00 for one purchase, so it can’t go through\. To let it through, raise the limit on the Permissions page first\.$/);
   t = await run(k, { total: "$20" }, { ...buy("$20"), perm: "ask" }); assert.equal(t.card.why, "Your Permissions page says to ask first."); assert.ok(t.out.approvalRequest.purchase);
 });
 test("CL5 an answer that never came counts as maybe bought, and nothing more is bought there until it is settled; a plain no doesn't count", async () => {

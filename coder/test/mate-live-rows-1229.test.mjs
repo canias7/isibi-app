@@ -27,7 +27,7 @@ test("LR1 a row on Never: the window says so in place of Run, and a press does n
 });
 test("LR2 the spending limits: over them the window says it and it doesn't go; within them it goes, is listed and counts; with no price it says so first", async () => {
   const r = await page({}, { each: 5000, month: 10_000 }), w = await r.window();
-  assert.equal(w.pay, "Uses Wallet: Send money. $500.00 is over your limit of $50.00 for one purchase, so it can’t go through. You can change the limit on the Permissions page."); assert.match(w.order, /over your limit of \$50\.00/); assert.match(w.cart, /The price isn’t known, so your spending limits can’t check it\.$/); assert.equal(w.small, "Uses Wallet: Send money.");
+  assert.equal(w.pay, "Uses Wallet: Send money. $500.00 is over your limit of $50.00 for one purchase, so it can’t go through. To let it through, raise the limit on the Permissions page first."); assert.match(w.order, /over your limit of \$50\.00/); assert.match(w.cart, /The price isn’t known, so your spending limits can’t check it\.$/); assert.equal(w.small, "Uses Wallet: Send money.");
   for (const b of ["pay", "order"]) { const x = await r.run(b); assert.equal(x[0], 403); assert.match(x[1], /^\$500\.00 is over your limit of \$50\.00 for one purchase/); assert.equal(x[2], 0); }
   assert.deepEqual(await r.run("small"), [200, "Done.", 1]); assert.deepEqual(await r.run("cart"), [200, "Done.", 1]); assert.deepEqual((await r.bought()).sort(), [["Place order", "", "paid"], ["To Ana", "$5.00", "paid"]]);
 });
