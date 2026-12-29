@@ -246,3 +246,18 @@ html.ph .gf-gate.signing .gf-card::before { content: ''; position: fixed; z-inde
   .ph-sheet { animation: ph-up .2s ease-out; } .ph-pop { transform-origin: 24px 24px; animation: ph-pop .16s ease-out; } @keyframes ph-pop { from { transform: scale(.6); opacity: 0; } } .ph-veil { animation: ph-fade .2s ease-out; }
   @keyframes ph-up { from { transform: translateY(60%); } } @keyframes ph-fade { from { background: transparent; } }
 }
+/* SMALLER ON A PHONE TOO (2026-12-29): the text 15, the chat box's round buttons 34 and the ones at the top 38; each is still pressed on 44 or more.
+   The chat box's own letters stay 16: an iPhone zooms the page in on anything smaller. */
+html.ph .gf-rb, html.ph #gfGloopyApp.gls .gls-head > .gf-rb, html.ph #gfGloopyApp .mg-head > .gf-rb { width: 38px; height: 38px; }
+html.ph #gfGloopyApp.gls .gls-head > .gls-pc { width: 38px; } html.ph .gf-rb svg, html.ph #gfGloopyApp.gls .gls-head > .gls-pc svg { width: 20px; height: 20px; }
+html.ph .gf-rb, html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send, .cd-stop) { position: relative; inset: auto; }
+html.ph .gf-rb::after, html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send, .cd-stop)::after { content: ''; position: absolute; inset: -5px -4px; }
+html.ph #gfGloopyApp.gls .gls-head > .gls-chip { height: 40px; padding: 0 16px 0 9px; font-size: 15px; } html.ph #gfGloopyApp.gls .gls-chip > .gls-g { width: 25px; display: grid; place-items: center; } html.ph #gfGloopyApp.gls .gls-chip > .gls-g svg { width: auto; height: auto; max-width: 25px; max-height: 25px; }
+html.ph .ph-mini { height: 42px; padding: 0 15px 0 6px; } html.ph .ph-mini img { width: 42px; height: 30px; border-radius: 15px; } html.ph .ph-mini b { font-size: 14.5px; } html.ph .ph-mini > small { font-size: 13.5px; } html.ph #gfGloopyApp.gls .gls-head + .ph-mini-w + .cd-log { padding-top: 122px; scroll-padding-top: 122px; }
+html.ph #gfGloopyApp.gls.gls :is(.cd-ai, .cd-user > .cd-bubble) { padding: 8px 14px; border-radius: 19px; font-size: 15px; }
+html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose { min-height: 50px; padding: 7px 8px; border-radius: 26px; }
+html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send, .cd-stop) { width: 34px; height: 34px; }
+html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode) svg { width: 18px; height: 18px; }
+html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > textarea { font-size: 16px !important; }
+html.ph .gls-bot.ph-row { padding: 7px 10px; } html.ph .gls-bot .ph-l b { font-size: 16px; } html.ph .gls-bot .ph-m { font-size: 14px; } html.ph .gls-bot .ph-av { width: 28px; }
+html.ph #glsFind input { min-height: 42px; font-size: 16px; } html.ph .gls-top .ph-logo, html.ph:not(.gf-msg) body.gls-side .ph-logo { font-size: 24px; } html.ph .ph-logo svg { width: 22px; height: 22px; }

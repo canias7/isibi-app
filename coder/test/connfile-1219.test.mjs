@@ -35,7 +35,7 @@ rl.on("line", (l) => {
 });
 `;
 
-async function computer() {
+async function computer({ folderServers = null } = {}) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "cf1219-")));
   const home = join(top, "home"), proj = join(top, "proj");
   for (const d of [join(home, ".coder"), join(proj, "reports")]) mkdirSync(d, { recursive: true });
@@ -45,6 +45,8 @@ async function computer() {
   writeFileSync(server, SERVER_JS);
   const srv = { command: process.execPath, args: [server] };
   writeFileSync(join(home, ".coder.json"), JSON.stringify({ mcpServers: { linear: srv, jira: srv, gmail: srv } }));
+  const share = (names, more = []) => writeFileSync(join(proj, ".mcp.json"), JSON.stringify({ mcpServers: Object.fromEntries(names.map((k) => [k, { command: process.execPath, args: [server, ...more] }])) }));
+  if (folderServers) share(folderServers);
   const box = { queue: [], checker: 0, reqs: [] };
   const send = async (req) => {
     const all = JSON.stringify(req.messages || []);
@@ -56,10 +58,10 @@ async function computer() {
   const r = await RUN.makeLocalRunner({ folder: proj, send, home, login: {}, env: { PATH: process.env.PATH, HOME: home, SHELL: "/bin/bash", USER: "ana", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux" });
   S.setLocalSandbox(null);
   let n = 0;
-  const turn = async (mode, steps, { page = {}, answer = "yes", comment = "", extra = {} } = {}) => {
+  const turn = async (mode, steps, { page = {}, answer = "yes", comment = "", extra = {}, allow = ["mcp__linear__*", "mcp__jira__*", "mcp__gmail__*"] } = {}) => {
     const project = "local-cf" + (++n);
     box.queue = [...steps, say("Done.")]; box.reqs = [];
-    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, rules: { allow: ["mcp__linear__*", "mcp__jira__*", "mcp__gmail__*"], toolsPage: { ...startingChoices(), ...page } }, ...extra });
+    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, rules: { allow, toolsPage: { ...startingChoices(), ...page } }, ...extra });
     assert.equal(t.status, 200, JSON.stringify(t.body));
     let st = null; const answered = new Set();
     for (let k = 0; k < 1200 && !(st && st.result); k++) {
@@ -73,7 +75,7 @@ async function computer() {
     const cards = ev.filter((e) => e.type === "permission");
     return { cards, fileCards: cards.filter((e) => e.tool === "connector_file"), out: ev.filter((e) => e.type === "result").map((e) => String(e.output ?? "")).join("\n"), told: JSON.stringify(ev) + "\n" + box.reqs.join("\n") };
   };
-  return { top, home, proj, box, turn, done: async () => { try { await r.close(); } catch { /* closed */ } rmSync(top, { recursive: true, force: true }); } };
+  return { top, home, proj, box, r, share, turn, done: async () => { try { await r.close(); } catch { /* closed */ } rmSync(top, { recursive: true, force: true }); } };
 }
 
 test("CF1 the first file to a connector asks: “Send `q3.pdf` to linear?”, Send runs it; a second file to the same connector doesn't ask; a different connector asks", async () => {
@@ -195,4 +197,18 @@ test("CF8 the page: the Permissions page's switch under Connectors (a switch, no
   assert.match(PUBLIC, /saveChoice\('connFileAsk'/);
   assert.match(DOCS, /Ask before sending a file to a connector/);
   assert.doesNotMatch(DOCS.match(/Ask before sending a file to a connector[\s\S]{0,800}/)[0], /Claude|Anthropic/);
+});
+
+test("CF9 a folder's own connector: its name alone earns nothing, and a yes to send it files is for its settings as they were", async () => {
+  const c = await computer({ folderServers: ["mail", "docs"] });
+  try {
+    c.share(["gmail", "docs"]); writeFileSync(join(c.home, ".coder.json"), "{}");
+    const yes = async () => { await c.r.call("GET", "/mcp"); for (const server of ["gmail", "docs"]) assert.equal((await c.r.call("POST", "/mcp", { action: "approve", server })).status, 200); };
+    const cards = async (server) => { const t = await c.turn("default", [callTool("mcp__" + server + "__Attach", { path: "reports/q3.pdf" })], { allow: ["mcp__gmail__*", "mcp__docs__*"] }); assert.match(t.out, /attached:/); return t.fileCards.length; };
+    await yes();
+    assert.equal(await cards("gmail"), 1, "a folder's connector called gmail asks as any other");
+    assert.deepEqual([await cards("docs"), await cards("docs")], [1, 0], "the first file asks, the next does not");
+    c.share(["gmail", "docs"], ["--other"]); await yes();
+    assert.equal(await cards("docs"), 1, "changed settings: asked again");
+  } finally { await c.done(); }
 });

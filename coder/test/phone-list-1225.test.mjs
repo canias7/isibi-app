@@ -112,7 +112,7 @@ test("PV5 the live picture: small at the top while it uses its computer, single 
   const x = await phone(), { p, st } = x;
   // (The latest chat, Travel, opened by itself: another one first.)
   await p.tap('[data-gl="gloopy-money"]'); await x.at(false); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true); await p.waitForTimeout(300); st.looks.length = 0; await p.waitForTimeout(3200); assert.equal(st.looks.length, 0, "no look from the list");
-  await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); const h = await p.evaluate(() => [document.querySelector("#cdMini").getBoundingClientRect().height, document.querySelector(".ph-scr")]); assert.deepEqual(h, [50, null]);
+  await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); const h = await p.evaluate(() => [document.querySelector("#cdMini").getBoundingClientRect().height, document.querySelector(".ph-scr")]); assert.deepEqual(h, [42, null]);
   await p.waitForTimeout(6500); const gaps = st.looks.slice(1).map((l, i) => l.at - st.looks[i].at); assert.ok(st.looks.length >= 2 && gaps.every((g) => g >= 2300), "looks " + gaps); assert.ok(st.looks.every((l) => !l.stream));
   const still = async (why) => { await p.waitForTimeout(400); const n = st.looks.length; await p.waitForTimeout(3200); assert.equal(st.looks.length, n, why); };
   await p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); }); await still("hidden");

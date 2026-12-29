@@ -2200,12 +2200,23 @@ export function promptAttachments(images, files) {
   ];
   return list.length ? { attachments: list } : {};
 }
+const UNSEEN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff0-\ufffb]|\udb40[\udc00-\udfff]/g;
+/** A name another program gave, as one plain line: no line breaks, and none of the characters that hide text or turn it round. 2026-12-29. */
+export const plainName = (s) => String(s || "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\s]+/g, " ").replace(UNSEEN, "").trim();
+/** What a connector's tool would be given, as its card shows it: one value a line, secrets hidden; "" for nothing. 2026-12-29. */
+export const CONN_INPUT_MAX = 8000; // (Twice this, as text in a record, still fits a helper's late card: LATE_CARD_MAX in src/coder-routes.mjs.)
+export function connInput(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args) || !Object.keys(args).length) return "";
+  let t = ""; try { t = scrub(JSON.stringify(args, null, 2)); } catch { return ""; }
+  t = t.replace(UNSEEN, (x) => /[\u200c\u200d]/.test(x) ? x : [...Array(x.length).keys()].map((k) => "\\u" + x.charCodeAt(k).toString(16).padStart(4, "0")).join("")); // (Said as a code, so that nothing is sent unseen.)
+  return t.length > CONN_INPUT_MAX ? t.slice(0, CONN_INPUT_MAX) + "\n… (" + (t.length - CONN_INPUT_MAX).toLocaleString("en-US") + " more characters are sent and not shown here)" : t;
+}
 export function connectorTools(list) {
   // (A local chat's own server's tool keeps its case, mcp__<server>__<Tool>: local-mcp.mjs, 2026-12-15.)
   return (Array.isArray(list) ? list : []).filter((t) => t && typeof t.name === "string" && /^mcp__[A-Za-z0-9_-]{1,59}$/.test(t.name))
     // (perm "mode": a local chat's own MCP server's tool, which asks as Coder's other tools do, by the chat's mode and its allow
     // rules: local-mcp.mjs, 2026-12-02.)
-    .filter((t) => t.perm !== "block").map((t) => ({ name: t.name, label: String(t.label || t.name).slice(0, 120), readOnly: t.readOnly === true, always: t.always === true, alwaysLoad: t.alwaysLoad === true, perm: t.perm === "allow" || t.perm === "ask" || t.perm === "mode" ? t.perm : t.readOnly === true ? "allow" : "ask",
+    .filter((t) => t.perm !== "block").map((t) => ({ name: t.name, label: (plainName(t.label) || t.name).slice(0, 120), readOnly: t.readOnly === true, always: t.always === true, alwaysLoad: t.alwaysLoad === true, perm: t.perm === "allow" || t.perm === "ask" || t.perm === "mode" ? t.perm : t.readOnly === true ? "allow" : "ask",
       maxChars: Number.isInteger(t.maxChars) && t.maxChars > 0 ? Math.min(t.maxChars, CONNECTOR_FILE_CEILING) : 0,
       // (Claude Code: descriptions up to 4,096 characters at the start, 16,384 when found by tool search, or the number its
       // CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH says: the job cuts them, asFn; kept here up to the Worker's own ceiling.)
@@ -2219,6 +2230,8 @@ export function connectorTools(list) {
       ...(t.failed === true ? { failed: true } : {}),
       // (This computer's own server: its name and where its settings came from, for its hooks' mcp_server. 2026-12-22.)
       ...(t.mcpFrom && typeof t.mcpFrom === "object" && typeof t.mcpFrom.name === "string" ? { mcpFrom: { name: t.mcpFrom.name.slice(0, 200), source: String(t.mcpFrom.source || "").slice(0, 20) } } : {}),
+      // (A folder's own connector: a yes to send it files is for its settings as they were, not for its name. 2026-12-29.)
+      ...(typeof t.fileKey === "string" && t.fileKey ? { fileKey: t.fileKey.slice(0, 200) } : {}),
       parameters: t.parameters && typeof t.parameters === "object" && !Array.isArray(t.parameters) && t.parameters.type === "object" ? t.parameters : { type: "object", properties: {} } }));
 }
 /**
@@ -4042,12 +4055,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // switch "Ask before sending a file to a connector" (on unless turned off) turns the asking off. Local chats only.
   const connFilesOn = () => isLocal && (!offered || localGloopy) && !(ownRules.toolChoices && ownRules.toolChoices.connFileAsk === false);
   const connFileName = (t) => String((t && t.label) || "").split(":")[0].trim() || "the connector";
-  const connFileKey = (t, name) => String((t && (t.server || t.connector)) || (mcpParts(name) || {}).server || name);
+  const connFileKey = (t, name) => String((t && (t.fileKey || t.server || t.connector)) || (mcpParts(name) || {}).server || name);
   const connFilesOk = new Set();
   /** The local files call `c` would send to connector tool `t` that need the person's OK first ([] when none does). */
   const connFilesToAsk = (c, t) => {
     if (!connFilesOn() || !t || !c || !c.args || typeof c.args !== "object") return [];
-    if (ownFileTools(connFileName(t), t.server, t.connector)) return [];
+    if (!t.fileKey && ownFileTools(connFileName(t), t.server, t.connector)) return [];
     // (Mate: by its own page. A file of its folder, or of a folder always allowed, goes; the rest is "Files outside its folder".)
     if (localGloopy) return perms.t_outside === "allow" ? [] : localFilesIn(c.args, { full: (p) => toolFullPath(deps, p) }).filter((f) => { let to = ""; try { to = realPath(f.full) || ""; } catch { to = ""; } return !workdirs.some((d) => [f.full, to || f.full].every((p) => { const a = winShown(p, workdirs), b = winShown(d, workdirs); return a === b || a.startsWith(b.replace(/[\\/]+$/, "") + "/") || a.startsWith(b.replace(/[\\/]+$/, "") + "\\"); })); });
     const key = connFileKey(t, c.name);
@@ -4504,7 +4517,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     let hookInput = null;
     const hooksRun = hooked && !noSurface ? cardHooks(card, HOOK_DENIED_CARD).then((h) => {
       if (!hookYesIgnored(card, h)) return h;
-      if (h.answer.updatedInput && card.tool !== "browser_password") { hookInput = h.answer.updatedInput; emit({ type: "note", text: "A PermissionRequest hook changed this call's input. If you allow it, it runs with the changed input.", hook: "PermissionRequest" }); }
+      if (h.answer.updatedInput && card.tool !== "browser_password") { hookInput = h.answer.updatedInput; emit({ type: "note", text: "A PermissionRequest hook changed this call's input. If you allow it, it runs with the changed input.", hook: "PermissionRequest" }); if (card.tool === "connector" && connInput(hookInput)) emit({ type: "note", text: "What it would send now: " + connInput(hookInput).slice(0, 2000), hook: "PermissionRequest" }); }
       return null;
     }) : null;
     // (A card with its own time limit, Auto's question for a dangerous removal, waits until then: card.blockAt. Any other
@@ -8354,7 +8367,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const mcpCall = (c, signal = null) => {
       const q = asksOf(c), t = toolOfCall(mcpByName.get(c.name), c.args);
       // (An account's connector: which one is meant, and whether it runs without asking, so what the person changed since the job began counts at once: coder-mcp.mjs stoppedNow.)
-      const o = { ...(q ? { ask: q } : {}), ...(signal ? { signal } : {}), ...(t && t.server ? { server: t.server, ...(t.perm === "allow" && !t.always ? { free: true } : {}) } : {}) };
+      const o = { ...(q ? { ask: q } : {}), ...(signal ? { signal } : {}), ...(t && t.server ? { server: t.server, ...((t.perm === "allow" || (t.perm === "mode" && !c.asked)) && !t.always ? { free: true } : {}) } : {}) };
       if (taskOk) { const s = taskSig(c.id); o.onTask = (info) => { s.info = info; s.res(info); }; }
       return Object.keys(o).length ? deps.mcp(c.name, c.args || {}, o) : deps.mcp(c.name, c.args || {});
     };
@@ -13238,7 +13251,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
             reply("asked the owner on a card (" + (t.always ? "this connector's server asks for their OK every time" : bits ? SURE_WHY[bits.sure.kind] : byPage ? "their Permissions page says to ask first" : "this connector tool is set to Ask on their Permissions page") + "). Your turn ends here; the next message says what they decided, with the tool's answer if they allowed it, so don't call it again.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-            emit({ type: "approval", id, step, site: app, url: "", why: t.always && !bits ? "This connector's server asks for your approval every time." : byPage || bits ? pageWhy : PAGE_ASKS, detail: secret.length && !cleaned ? "" : scrub(JSON.stringify(sentArgs(t, cleaned || args), null, 2)).slice(0, 1500), request: true, kind: "connector", ...(t.always || byPage || bits ? { every: true } : {}), ...(bits || {}) });
+            emit({ type: "approval", id, step, site: app, url: "", why: t.always && !bits ? "This connector's server asks for your approval every time." : byPage || bits ? pageWhy : PAGE_ASKS, detail: secret.length && !cleaned ? "" : (connInput(sentArgs(t, cleaned || args)) || "{}"), request: true, kind: "connector", ...(t.always || byPage || bits ? { every: true } : {}), ...(bits || {}) });
             approvalRequest = { id, kind: "connector", step, site: app, url: "", connector: { tool: c.name, args, ...(cleaned && bits.sure.clean ? { clean: cleaned } : {}), ...(t.always || byPage || bits ? { every: true } : {}) }, ...sureOf(bits), ...(sending ? { purchase: sending.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner to allow: " + step });
           }
@@ -13282,7 +13295,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (Its display name, Claude Code's display_name for an MCP tool's permission request: round 6, toolDisplayName.)
         // (A tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers its card; one on Needs
         // approval: an allow with a changed input does not, hookYesIgnored.)
-        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: localGloopy && !hereWhy ? (t.always ? "This plugin asks for your OK every time." : PAGE_ASKS) : askWhy, ...(hereSure ? { sure: hereSure, strict: true, ...(secretHere.length ? {} : { detail: scrub(JSON.stringify(c.args || {}, null, 2)).slice(0, 1500) }) } : {}), ...(localGloopy && !t.always && !hereSure ? (herePerm || (!hereWhy && t.perm === "ask" && t.server) ? { perm: herePerm || "plugin:" + t.server + ":" + t.tool } : {}) : {}), ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
+        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: localGloopy && !hereWhy ? (t.always ? "This plugin asks for your OK every time." : PAGE_ASKS) : askWhy, ...(hereSure ? { sure: hereSure, strict: true, ...(secretHere.length ? {} : { detail: connInput(c.args) || "{}" }) } : {}), ...(localGloopy && !t.always && !hereSure ? (herePerm || (!hereWhy && t.perm === "ask" && t.server) ? { perm: herePerm || "plugin:" + t.server + ":" + t.tool } : {}) : {}), ...(localGloopy || hereSure || !connInput(c.args) ? {} : { input: connInput(sentArgs(tool, c.args)) }), ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
         // (Where no one can answer, its PermissionRequest hooks decide first, and it is refused only when none does: noOneHooks,
         // fix round 4, D5. Whatever asks, Needs approval too since follow-up 2.)
         const noOneAsks = !canAsk() && !!askWhy;
@@ -13302,7 +13315,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (a.choice === "clean" && secretHere.length) { const less = structuredClone(c.args); let bad = ""; for (const f of secretHere) if (!(await f.put(less, f.clean))) bad = f.name; if (bad) { reply("error: a copy of " + bad + " without its secret parts could not be made, so nothing was sent. Tell the owner."); continue; } c.args = less; }
           // (A PermissionRequest hook's allow with a changed input: the call goes with it.)
           if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
+          c.asked = true;
         }
+        if (askedByRule) c.asked = true;
         // A FILE FROM THIS COMPUTER, THE FIRST TO THIS CONNECTOR (connFilesToAsk): "Send `<file>` to <connector>?", Send or
         // Don't send, in every mode (not answered by Bypass, nor by a hook's allow). Where no one can answer (a scheduled run,
         // a machine with no card, dontAsk) it is refused, as Claude Code's dontAsk fails it. Send: remembered on this computer.
