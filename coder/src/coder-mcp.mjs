@@ -16,7 +16,7 @@ import { connectorsHere } from "./team-shared.mjs";
 import { bucketBlocked } from "./coder-account-scope.mjs";
 import { seal, unseal, keyBytes } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
-import { readJson, updateJson } from "./coder-store.mjs";
+import { readJson, updateJson, StoreError } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 import { insideAddress, steadyFetch, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
 import { serverIcons, findLogo, sameSite, logoAddress, keepLogo, dropLogo, sumOf } from "./connector-logo.mjs";
@@ -1414,6 +1414,8 @@ function clientSays(form, client) {
   else { form.client_id = client.id; if (client.secret) form.client_secret = client.secret; }
   return headers;
 }
+/** What a sign-in server calls a sign-in that is over, or an app it no longer knows. Any other word (too busy, a trouble of its own) passes. */
+const ENDED = /^(?:invalid_grant|invalid_client|unauthorized_client|incorrect_client_credentials|(?:invalid|bad|expired|revoked)_(?:refresh_)?token|(?:refresh_)?token_(?:expired|revoked|invalid)|invalid_auth|account_inactive)$/i;
 async function tokenCall(endpoint, form, client, fetchFn) {
   if (!form.resource) delete form.resource; // (a sign-in that takes none: `noResource`)
   const headers = clientSays(form, client);
@@ -1423,7 +1425,8 @@ async function tokenCall(endpoint, form, client, fetchFn) {
   try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw new Error("the sign-in server could not be reached"); }
   if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw new Error("the sign-in server answered with a redirect, which Go Farther does not follow");
   const j = await jsonUpTo(r);
-  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) });
+  // (Some services, GitHub and Slack among them, say no with an ordinary answer, 200: `ENDED`.)
+  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) || (r.ok && !!j && ENDED.test(String(j.error || ""))) });
   return j;
 }
 /**
@@ -1566,21 +1569,54 @@ export async function authNotesOf(bucket, uid) { const v = await getJson(bucket,
 /** A connector's token now (refreshed when it ends within a minute), or "" for none. Saves a refreshed one. */
 // (One refresh at a time for each connector in this Worker: a second caller waits for the first's answer. 2026-12-09.)
 const refreshingTokens = new Map();
-/** How long another copy of this server is given to save the sign-in it has just renewed, before this one is taken to have ended. */
+/** How long a sign-in made at the same moment is given to be saved, before a refused one is taken to have ended. */
 const RENEWED_MS = 600;
 /** What is said while this site's key for the kept sign-ins is missing. */
 export const NO_KEY = "the kept sign-ins can't be opened right now: nothing is lost, try again later";
 /** Its sign-in was refused: said on its record, unless it holds another one by now (renewed, or signed in again meanwhile). `needScope`: what it needs more. */
 const signInOver = (bucket, uid, c, needScope = "") => changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || !sameBox(x, c)) return false; x.status = "auth"; if (needScope) x.needScope = needScope.slice(0, 2000); return undefined; });
+const renewKey = (uid, c) => uid + "\n" + (c && c.id) + "\n" + ((c && c.aid) || "");
 export async function tokenOf(env, bucket, uid, c, opts = {}) {
-  const k = uid + "\n" + (c && c.id) + "\n" + ((c && c.aid) || "");
+  const k = renewKey(uid, c);
   if (refreshingTokens.has(k)) return refreshingTokens.get(k);
   const run = tokenOfOnce(env, bucket, uid, c, opts);
   refreshingTokens.set(k, run);
   try { return await run; } finally { refreshingTokens.delete(k); }
 }
+/**
+ * ONE RENEWAL AT A TIME, ACROSS EVERY COPY OF THIS SERVER (2026-12-29). Some services end a sign-in for good when its renewal is used twice, and
+ * several copies can want one at the same moment. So a copy first writes down that it renews (connectors/<uid>/renewing-<account>.json, only if
+ * nobody has: a conditional write), and takes that away when the new sign-in is saved. The others wait, then use the new one. A copy that died
+ * leaves a claim that runs out by itself: CLAIM_MS, longer than a sign-in server has for its answer.
+ * → { free() } once it is this one's turn, or null when `done()`, asked after each wait, says there is nothing left to renew. Throws when the storage
+ * can't be asked: a renewal that could not be saved is not begun.
+ */
+export const CLAIM_MS = SIGNIN_MS + 15_000;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+async function claimRenewal(bucket, uid, c, done) {
+  const key = "connectors/" + uid + "/renewing-" + (c.aid || c.id) + ".json", by = rand(12), end = Date.now() + 3 * CLAIM_MS;
+  for (let n = 0, bad = 0; ; n++) {
+    let got = null, until = 0;
+    try { got = await updateJson(bucket, key, (v) => (v && Number(v.until) > Date.now() ? undefined : { by, until: (until = Date.now() + CLAIM_MS) }), { tries: 1, pause: 0 }); }
+    catch (e) { if (!(e instanceof StoreError) || (e.code !== "busy" && ++bad > 3)) throw e; }
+    // (Taken away only while it is surely still this copy's own: past its end it may be another's.)
+    if (got && got.wrote) return { free: async () => { if (until - Date.now() > 5000 && typeof bucket.delete === "function") await bucket.delete(key).catch(() => {}); } };
+    if (Date.now() > end) throw new Error("the sign-in is still being renewed; try again in a minute");
+    await pause(Math.min(1000, 100 + 50 * n));
+    if (await done()) return null;
+  }
+}
+/** Renewed sign-ins the storage would not take, kept here until it does: { from: the one each came from, box, turn: its claim, held meanwhile }. */
+const unsaved = new Map();
+const SAVE_WAITS = [150, 400, 1000];
+/** A renewed sign-in saved in the place of the one it came from (`from`), not over one made meanwhile (that one is the newer: null). */
+const saveRenewed = (bucket, uid, c, from, box) => changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || (x.box && x.box.ct !== from)) return false; x.box = box; if (x.status === "auth" && !x.needScope) x.status = "ok"; return undefined; });
 async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.now(), force = false } = {}) {
   if (!c.box) return "";
+  // (One renewed here a moment ago that could not be saved then: used, and saved now if that works.)
+  const mine = renewKey(uid, c), held = unsaved.get(mine);
+  if (held && held.from !== c.box.ct) unsaved.delete(mine);
+  else if (held) { const kept = await saveRenewed(bucket, uid, c, held.from, held.box).catch(() => undefined); if (kept !== undefined) { unsaved.delete(mine); await held.turn.free(); } if (kept !== null) c.box = held.box; }
   let s;
   // (NOT OPENED, 2026-12-29: with this site's own key missing for a while nothing is asked, and nothing is marked, so all is as it was once
   // it is back. Kept with another key, it is no sign-in any more: said so, not tried without one.)
@@ -1600,31 +1636,41 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
     if (n) c.box = mine.box;
     return n;
   };
-  const saved = await newer();
-  if (saved && saved.access !== o.access && good(saved)) return saved.access;
-  const cur = saved || o;
+  let cur = o;
+  const began = Date.now(), look = async () => { const n = await newer(); if (n) cur = n; return cur.access !== o.access; };
+  if (await look() && good(cur)) return cur.access;
   if (!cur.refresh) return force ? "" : cur.access;
-  let j;
-  try { j = await tokenCall(cur.endpoint, { grant_type: "refresh_token", refresh_token: cur.refresh, resource: cur.resource }, cur.client, fetchFn); }
-  catch (e) {
-    if (e && e.refused) {
-      // (Spent by another copy of this server at the same moment: what that one saved, or is just saving. Else the sign-in has ended.)
-      let n = await newer();
-      if (!n || n.access === cur.access) { await new Promise((ok) => setTimeout(ok, RENEWED_MS)); n = await newer(); }
-      if (n && n.access !== cur.access && (!n.expires || n.expires > now)) return n.access;
-      throw Object.assign(new NeedsSignIn(""), { ended: true });
+  // (Another copy's, just made, is good even when it lasts only a moment.)
+  const made = async () => await look() && (!cur.expires || cur.expires > now + Date.now() - began);
+  let turn = null;
+  try { turn = await claimRenewal(bucket, uid, c, made); }
+  catch (e) { if (!force && cur.expires > now) return cur.access; throw e; }
+  if (!turn) return cur.access;
+  let over = true;
+  try {
+    // (Renewed between that reading and this turn.)
+    if (await made()) return cur.access;
+    let j;
+    try { j = await tokenCall(cur.endpoint, { grant_type: "refresh_token", refresh_token: cur.refresh, resource: cur.resource }, cur.client, fetchFn); }
+    catch (e) {
+      if (e && e.refused) {
+        // (Signed in again at the same moment: that one. Else the sign-in has ended.)
+        if (!(await made())) { await pause(RENEWED_MS); if (!(await made())) throw Object.assign(new NeedsSignIn(""), { ended: true }); }
+        return cur.access;
+      }
+      // (A bad moment of the sign-in server's, with the token still good for a little.)
+      if (!force && cur.expires > now) return cur.access;
+      throw e;
     }
-    // (A bad moment of the sign-in server's, with the token still good for a little.)
-    if (!force && cur.expires > now) return cur.access;
-    throw e;
-  }
-  const next = { ...cur, ...tokenRecord(j, now, cur) };
-  const box = await seal(env, { oauth: next });
-  // (Not over a sign-in made meanwhile: that one is the newer.)
-  const kept = await changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || (x.box && x.box.ct !== c.box.ct)) return false; x.box = box; if (x.status === "auth" && !x.needScope) x.status = "ok"; return undefined; });
-  if (!kept) { const n = await newer(); if (n) return n.access; }
-  c.box = box;
-  return next.access;
+    const next = { ...cur, ...tokenRecord(j, now, cur) }, box = await seal(env, { oauth: next }), from = c.box.ct;
+    // (The old one is spent, so a save that fails is tried again; and if it goes on failing the new one is used all the same, and saved later: `unsaved`.)
+    for (let i = 0; ; i++) {
+      try { if (!(await saveRenewed(bucket, uid, c, from, box)) && await newer().then((n) => n && (cur = n))) return cur.access; break; }
+      catch { if (i < SAVE_WAITS.length) { await pause(SAVE_WAITS[i]); continue; } unsaved.set(mine, { from, box, turn }); over = false; break; }
+    }
+    c.box = box;
+    return next.access;
+  } finally { if (over) await turn.free(); }
 }
 /** `fn(token, again)` with a connector's token; one turned away is refreshed and tried once more, as for a tool's call. */
 async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
