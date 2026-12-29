@@ -81,3 +81,32 @@ T("CPS9 what an app says of itself is shown as words, never as a part of the pag
   await p.waitForSelector('[data-row="chost00001"]'); await p.click('[data-row="chost00001"] button'); await until(async () => /onerror/.test((await p.locator(".mcx-tn").first().textContent()) || ""), "its tools"); await p.hover(".mcx-tn .cx-info"); await p.locator(".mcx-m li input").last().evaluate((e) => e.click()); await wait(300);
   assert.equal(await p.evaluate(() => window.__ran || 0), 0); assert.equal(await p.locator('.mcx img[src="x"], .mcx-tn b, .mcx script').count(), 0); assert.deepEqual(x.errors, []); await x.end();
 });
+
+T("CPS10 far down a long tool list: a save that fails is said where the person is, the next press takes it away, and nothing moves under the hand, also when its tools changed meanwhile", async () => {
+  const list = (n) => Array.from({ length: n }, (_, i) => ({ name: "tool_" + i, title: "Tool number " + i, description: "Does " + i, inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }));
+  const x = await connectors({ have: [rec("cbig000001", "Neon", { tools: list(120).map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, readOnly: true })) })], w: net({ tools: list(121) }) }), { p } = x;
+  const spot = () => p.evaluate(() => document.querySelector('[data-cx-tool="tool_60"]').getBoundingClientRect().top), said = () => p.evaluate(() => { const n = document.querySelector(".mcx .cx-note"), r = n.getBoundingClientRect(), h = document.querySelector(".mks-top").getBoundingClientRect(); return [n.textContent, !n.hidden && r.top >= h.bottom - 1 && r.bottom < innerHeight]; });
+  await p.waitForSelector(".mcx-row[data-row]"); x.slow = 900; await x.row("Neon").locator("button").click(); await p.waitForSelector(".mcx-m li"); await p.evaluate(() => document.querySelector('[data-cx-tool="tool_60"]').scrollIntoView({ block: "center" })); const at = await spot();
+  await until(async () => /tools changed since/.test(await p.innerText(".mcx-m")), "the check when it opens"); x.slow = 0; assert.ok(Math.abs((await spot()) - at) < 2, "the tool stays where it was");
+  x.answer = (k) => (/perms/.test(k) ? [500, { error: "Storage is busy." }] : null); const press = (v) => p.locator('[data-cx-tool="tool_60"] input[value="' + v + '"]').evaluate((e) => e.click()); await press("deny"); await until(async () => (await said())[0] === "Storage is busy.", "said"); assert.deepEqual(await said(), ["Storage is busy.", true]); assert.ok(Math.abs((await spot()) - at) < 2);
+  x.answer = null; await press("deny"); await until(async () => (await said())[0] === "", "gone with the next press"); assert.ok(Math.abs((await spot()) - at) < 2); await x.end();
+});
+
+T("CPS11 Disconnect with a slow server: the button says it is working and can't be pressed again; one that fails says so and can be pressed again", async () => {
+  for (const [who, gh] of PLACES) {
+    const x = await connectors({ gh, have: HAVE() }), { p } = x, yes = () => p.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click(), b = p.locator('[data-cx="disconnect"]'); await p.waitForSelector(".mcx-row[data-row]"); await manage(x, "Airtable"); await wait(300); x.asked.length = 0;
+    x.answer = (k) => (/^DELETE/.test(k) ? [500, { error: "Storage is busy." }] : null); await b.click(); await yes(); await until(async () => (await note(p)) === "Storage is busy.", who + ": said"); assert.equal(await b.innerText(), "Disconnect"); assert.ok(await b.isEnabled());
+    x.answer = null; x.slow = 700; await b.click(); await yes(); await until(async () => (await b.innerText()) === "Disconnecting…", who + ": working"); assert.ok(await b.isDisabled()); await until(async () => (await note(p)) === "Airtable is disconnected.", "gone"); x.slow = 0;
+    assert.equal(x.asked.filter((k) => /^DELETE/.test(k)).length, 2); assert.deepEqual(x.errors, []); await x.end();
+  }
+});
+
+T("CPS12 a group folded stays folded when the page is drawn again; Mark as seen that isn't saved brings the box back; an account that waits for its sign-in starts it from its own row", async () => {
+  const two = rec("cnotion001", "Notion", { auth: "oauth", as: "ana@gmail.com", accounts: ["coder", "mates"].map((side) => ({ id: "asunnyshop1", side, n: 2, at: 2, as: "ana@sunnyshop.com", auth: "oauth", status: "auth" })) }), changed = { added: ["search"], changed: [], removed: [] };
+  for (const [who, gh] of PLACES) {
+    const x = await connectors({ gh, have: [rec("cairtab001", "Airtable", { changes: changed }), two], w: net({ signIn: ["mcp.notion.com"] }) }), { p } = x; await p.waitForSelector(".mcx-row[data-row]");
+    await manage(x, "Airtable"); await wait(300); const box = () => p.locator('.mcx-m :text("tools changed")').count(); assert.equal(await box(), 1); x.answer = (k) => (/^GET \/connectors|\/state/.test(k) ? [500, { error: "Storage is busy." }] : null); await p.click('[data-cx="seen"]'); await until(async () => (await note(p)) === "Storage is busy.", who + ": said"); assert.equal(await box(), 1, who); x.answer = null; await p.goBack();
+    await manage(x, "Airtable"); await p.click('[data-cx="fold"][data-g="read"]'); const shut = () => p.locator('.mcx-g[data-g="read"].is-shut').count(); assert.equal(await shut(), 1); assert.equal(await p.getAttribute('[data-cx="fold"][data-g="read"]', "aria-expanded"), "false"); await p.click(".mcx .mks-sw"); await wait(200); await p.click(".mcx .mks-sw"); await wait(300); assert.equal(await shut(), 1, who); await p.goBack();
+    await manage(x, "Notion"); let to = ""; await x.ctx.route("https://auth.example.com/**", (e) => { to = e.request().url(); return e.fulfill({ status: 204, body: "" }); }); await p.click('[data-cx="asign"][data-id="asunnyshop1"]'); await until(async () => { const b = p.locator(".mks-veil [data-yes]"); if (await b.count()) await b.click(); return to; }, who + ": its sign-in"); assert.deepEqual(x.errors, []); await x.end();
+  }
+});

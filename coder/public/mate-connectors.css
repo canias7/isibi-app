@@ -2,7 +2,7 @@
    buttons are the connectors' own (coder.css .cx-…); the switch and the boxes are mate-skills.css's, and so are the colours. */
 .mcx { color: var(--mks-t); font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .mcx > .cx-alloff { margin: 0; } .mcx > .cx-alloff[hidden], .mcx .cx-note[hidden] { display: none; } .mcx > .cx-alloff[hidden] + .cx-bar { margin-top: 0; }
-.mcx .cx-note { overflow-wrap: anywhere; } .mcx .cx-search input { appearance: none; -webkit-appearance: none; } .mcx .cx-search input::-webkit-search-cancel-button { display: none; }
+.mcx .cx-note { overflow-wrap: anywhere; } .mcx .cx-note.is-far { position: sticky; z-index: 6; box-shadow: 0 10px 30px rgba(0, 0, 0, .16); } .mcx .cx-search input { appearance: none; -webkit-appearance: none; } .mcx .cx-search input::-webkit-search-cancel-button { display: none; }
 .mcx .cx-search:focus-within { border-color: var(--mks-t); } .mcx :is(button, select, .cx-info):focus-visible { outline: 2px solid var(--mks-t); outline-offset: 2px; }
 
 /* ── The lists: the values under their titles ── */

@@ -106,16 +106,17 @@
     const addHTML = (c) => (c.more && (c.accounts || c.status !== 'auth') ? '<button type="button" class="cx-btn" data-cx="another"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id + '+' ? 'Opening…' : '+ Add another account') + '</button>' : '');
     // (THE TICK: this account is used. Without it, it stays connected and nothing uses it.)
     const tickHTML = (a) => '<label class="mcx-tick"><input type="checkbox" data-cx-use="' + esc(a.id) + '" aria-label="Use ' + esc(a.name) + '"' + (a.on ? ' checked' : '') + '></label>';
+    const goes = (id) => (V.gone === id ? ' disabled>Disconnecting…' : '>Disconnect'); // (asked for, and the answer not here yet)
     const accountHTML = (c, a) => {
       const [k, t, tip] = a.status === 'ok' ? ['ok', 'Connected'] : a.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working', a.error];
       return '<li><span class="mcx-an" dir="auto">' + esc(a.name) + '</span>' + tickHTML(a) + '<span class="mcx-st is-' + k + '"' + (tip ? ' data-tip="' + esc(say1(tip)) + '"' : '') + '>' + t + '</span>' + (a.status === 'ok' ? '' : '<button type="button" class="cx-btn' + (a.status === 'auth' ? ' cx-btn-dark' : '') + '" data-cx="asign" data-id="' + esc(a.id) + '" aria-label="' + (a.status === 'auth' ? 'Sign in' : 'Reconnect') + ': ' + esc(a.name) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === a.id ? 'Opening…' : a.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
-        '<button type="button" class="cx-btn mcx-dis" data-cx="adrop" data-id="' + esc(a.id) + '" aria-label="Disconnect ' + esc(a.name) + '">Disconnect</button></li>';
+        '<button type="button" class="cx-btn mcx-dis" data-cx="adrop" data-id="' + esc(a.id) + '" aria-label="Disconnect ' + esc(a.name) + '"' + goes(a.id) + '</button></li>';
     };
     const accountsHTML = (c) => (c.accounts ? '<div class="mcx-ah"><h2>Accounts</h2>' + addHTML(c) + '</div><ul class="mcx-as">' + c.accounts.map((a) => accountHTML(c, a)).join('') + '</ul>' + (c.noneOn ? '<p class="mcx-p mcx-nouse" role="status">No account is ticked, so ' + esc(nameOf(c)) + ' isn’t used. Tick one to use it.</p>' : '') : '');
     function manageHTML(c) {
       const off = !!(c.disabled || c.teamOff), ch = c.changes, dim = off ? ' inert' : '';
       return '<div class="mcx-m' + (off ? ' is-off' : '') + '"><div class="mcx-hd"><div class="mcx-who">' + badgeOf(c) + '<h1 dir="auto" tabindex="-1">' + esc(nameOf(c)) + '</h1></div>' +
-        (c.bare ? '' : '<button type="button" class="mks-sw" role="switch" data-cx="flip" aria-checked="' + !off + '" aria-label="' + esc(nameOf(c)) + '"' + (c.teamOff ? ' disabled' : '') + '><span>' + (off ? 'Off' : 'On') + '</span></button>' + (c.accounts ? '' : '<button type="button" class="cx-btn mcx-dis" data-cx="disconnect">Disconnect</button>')) + '</div>' + noteHTML() + S.note(c) +
+        (c.bare ? '' : '<button type="button" class="mks-sw" role="switch" data-cx="flip" aria-checked="' + !off + '" aria-label="' + esc(nameOf(c)) + '"' + (c.teamOff ? ' disabled' : '') + '><span>' + (off ? 'Off' : 'On') + '</span></button>' + (c.accounts ? '' : '<button type="button" class="cx-btn mcx-dis" data-cx="disconnect"' + goes(c.id) + '</button>')) + '</div>' + noteHTML() + S.note(c) +
         '<div class="mcx-dim"' + dim + '>' + (c.about ? '<p class="mcx-p">' + esc(c.about) + '</p>' : '') + (!c.accounts && addHTML(c) ? '<div class="mcx-one">' + addHTML(c) + '</div>' : '') +
         (c.teamOff ? '<p class="mcx-p">Turned off by your team’s admin.</p>' : !off && c.status !== 'ok' && !c.accounts ? '<p class="mcx-p mcx-bad"><span class="mcx-st is-warn">' + (c.status === 'auth' ? 'Needs sign-in' : 'Not working' + (c.error ? ': ' + esc(c.error) : '')) + '</span>' + btn(c) + '</p>' : '') +
         (c.custom ? '<div class="cx-warnbox"><b>' + (c.fromPlugin ? 'From GitHub' : 'Custom connector') + '.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make ' + S.me + ' do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
@@ -128,14 +129,22 @@
     // (Drawn again, the keyboard stays where it was.)
     const AT = ['data-cx-use', 'data-cx', 'data-cx-tab', 'data-cx-all', 'data-id', 'data-url', 'data-g', 'data-v'];
     const mark = (e) => { if (!e || !root.contains(e)) return ''; if (e.matches('.cx-search input')) return '.cx-search input'; const t = e.closest('[data-cx-tool]'); return t ? '[data-cx-tool="' + CSS.escape(t.dataset.cxTool) + '"] input:checked' : AT.filter((a) => e.hasAttribute(a)).map((a) => '[' + a + '="' + CSS.escape(e.getAttribute(a)) + '"]').join(''); };
-    function draw() {
+    // (And the tool being looked at stays where it is, when something comes or goes above it.)
+    function still(f) {
+      const p = root.closest('.cd-page'), y = p ? p.getBoundingClientRect().top : 0, li = p && p.scrollTop > 0 && V.id ? [...root.querySelectorAll('[data-cx-tool]')].find((e) => e.getBoundingClientRect().top >= y) : null, at = li && li.getBoundingClientRect().top; f();
+      const n = li && V.id && root.querySelector('[data-cx-tool="' + CSS.escape(li.dataset.cxTool) + '"]'), d = n ? n.getBoundingClientRect().top - at : 0; if (Math.abs(d) >= 1) p.scrollTop += d;
+    }
+    const draw = () => still(drawn);
+    function drawn() {
       if (!V.id) V.group = '';
       const f = mark(D.activeElement), i = D.activeElement && D.activeElement.selectionStart, c = V.id && V.list ? one(V.id) : null;
       if (V.id && V.list && !c) { V.id = ''; unstep(0); top(); }
       root.innerHTML = V.id ? (c ? S.page(c) || manageHTML(c) : '<div class="mcx-none">' + (V.err ? esc(V.err) + '<br><button type="button" class="cx-btn" data-cx="again">Try again</button>' : 'Loading…') + '</div>') : listHTML();
       const n = f && $(f); if (n) { n.focus({ preventScroll: true }); if (n.type === 'search' && typeof i === 'number') try { n.setSelectionRange(i, i); } catch (e) { /* none */ } }
     }
-    function tell(t) { V.note = t || ''; const n = $('.cx-note'); if (n) { n.textContent = V.note; n.hidden = !V.note; } else draw(); }
+    function tell(t) { V.note = t || ''; const n = $('.cx-note'); if (n) still(() => { n.textContent = V.note; n.hidden = !V.note; n.classList.remove('is-far'); }); else draw(); }
+    /** What was not saved is said where the person is: scrolled down the tools, over them. */
+    const near = () => { const n = $('.cx-note'), p = root.closest('.cd-page'), h = p && p.querySelector('.mks-top'); if (!n || !p || n.hidden) return; const y = p.getBoundingClientRect().top, t = Math.max(0, h ? h.getBoundingClientRect().bottom - y : 0); if (n.getBoundingClientRect().top < y + t) { n.style.top = t + 8 + 'px'; n.classList.add('is-far'); } };
 
     // ── READING ──
     let reading = null;
@@ -169,22 +178,22 @@
 
     // ── SAVING ── one after the other; the answer of the last one is what shows. One that failed: the page as the server has it, or as it was before (`undo`) when that can't be read either. (One with its own calls has no `id` here: as it was at once, then as it is read.)
     let line = Promise.resolve(), waiting = 0;
-    const save = (path, body, id, or, undo) => { V.saves++; waiting++; const go = async () => { const r = await (typeof path === 'function' ? path() : call(path, body)); waiting--; V.saves++; if (!alive()) return r; const ok = r && r.status === 200; if (ok && !waiting && r.data.connector && one(id)) put(r.data.connector); if (!ok) { V.note = why(r, or || 'Not saved. Try again.'); if (undo && !id && !waiting) undo(); if (!(await read()) && undo && id && !waiting) undo(); draw(); } return ok ? r : null; }; return (line = line.then(go, go)); };
+    const save = (path, body, id, or, undo) => { V.saves++; waiting++; const go = async () => { const r = await (typeof path === 'function' ? path() : call(path, body)); waiting--; V.saves++; if (!alive()) return r; const ok = r && r.status === 200; if (ok && !waiting && r.data.connector && one(id)) put(r.data.connector); if (!ok) { V.note = why(r, or || 'Not saved. Try again.'); if (undo && !id && !waiting) undo(); if (!(await read()) && undo && id && !waiting) undo(); draw(); near(); } return ok ? r : null; }; return (line = line.then(go, go)); };
     const groups = (c) => { for (const [g, label, is] of GROUPS) { const s = $('.mcx-sb[data-g="' + g + '"]'); if (s) { const f = s.parentNode.contains(D.activeElement); s.parentNode.outerHTML = selHTML(g, label, c.tools.filter(is)); if (f) $('.mcx-sb[data-g="' + g + '"]').focus({ preventScroll: true }); } } };
-    const choose = (c, body) => { const p = body.perm, set = [], was = c.tools.map((t) => ({ ...t })), undo = () => { const x = one(c.id); if (x) x.tools = was; }; for (const t of c.tools) if (body.tool ? t.name === body.tool : (body.group === 'read') === !!t.readOnly) { t.perm = p === 'deny' ? 'block' : p; delete t.unset; set.push(t); } V.group = ''; groups(c); if (c.via) save(() => c.via.perm(set), null, '', '', undo); else save('/' + encodeURIComponent(c.id) + '/perms', { ...body, perm: p === 'deny' ? 'block' : p }, c.id, '', undo); };
+    const choose = (c, body) => { const p = body.perm, set = [], was = c.tools.map((t) => ({ ...t })), undo = () => { const x = one(c.id); if (x) x.tools = was; }; for (const t of c.tools) if (body.tool ? t.name === body.tool : (body.group === 'read') === !!t.readOnly) { t.perm = p === 'deny' ? 'block' : p; delete t.unset; set.push(t); } V.group = ''; groups(c); if (V.note) tell(''); if (c.via) save(() => c.via.perm(set), null, '', '', undo); else save('/' + encodeURIComponent(c.id) + '/perms', { ...body, perm: p === 'deny' ? 'block' : p }, c.id, '', undo); };
     async function flip(c) { const off = !c.disabled, st = c.status; c.disabled = off; c.status = off ? 'disabled' : 'ok'; V.note = ''; draw(); if (await save(c.via ? () => c.via.state(off) : '/' + encodeURIComponent(c.id) + '/state', { disabled: off }, c.via ? '' : c.id, '', () => { const x = one(c.id); if (x) { x.disabled = !off; x.status = st; } })) { if (!waiting) draw(); if (!off) look(c.id); } }
     async function disconnect(c) {
-      const name = nameOf(c); if (!(await ui.ask('Disconnect ' + name + '?', S.who + ' won’t be able to use it anymore. Nothing in your ' + name + ' is deleted. You can connect it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
-      await line; V.saves++; const r = await (c.via ? c.via.drop() : call('/' + encodeURIComponent(c.id), undefined, 'DELETE')); V.saves++; if (!alive()) return;
-      if (!r || (r.status !== 200 && r.status !== 404)) return tell(why(r, name + ' could not be disconnected. Try again.'));
+      const name = nameOf(c); if (V.gone || !(await ui.ask('Disconnect ' + name + '?', S.who + ' won’t be able to use it anymore. Nothing in your ' + name + ' is deleted. You can connect it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
+      V.gone = c.id; draw(); await line; V.saves++; const r = await (c.via ? c.via.drop() : call('/' + encodeURIComponent(c.id), undefined, 'DELETE')); V.saves++; V.gone = ''; if (!alive()) return;
+      if (!r || (r.status !== 200 && r.status !== 404)) { V.note = why(r, name + ' could not be disconnected. Try again.'); return draw(); }
       V.list = V.list.filter((y) => y.id !== c.id); V.note = name + ' is disconnected.'; if (V.id === c.id) leave(); draw();
     }
     const use = (c, a, on) => { const undo = () => { const x = one(c.id), y = x && (x.accounts || []).find((z) => z.id === a.id); if (y) y.on = !on; }; a.on = on; c.noneOn = !c.accounts.some((y) => y.on); V.note = ''; draw(); save('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id) + '/use', { on }, c.id, '', undo).then(() => { if (alive() && !waiting) draw(); }); };
     /** One of its accounts disconnected; the others stay. */
     async function dropAccount(c, a) {
-      if (!(await ui.ask('Disconnect ' + a.name + '?', S.who + ' won’t be able to use this ' + nameOf(c) + ' account anymore. Nothing in it is deleted. You can add it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
-      await line; V.saves++; const r = await call('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id), undefined, 'DELETE'); V.saves++; if (!alive()) return;
-      if (!r || (r.status !== 200 && r.status !== 404)) return tell(why(r, a.name + ' could not be disconnected. Try again.'));
+      if (V.gone || !(await ui.ask('Disconnect ' + a.name + '?', S.who + ' won’t be able to use this ' + nameOf(c) + ' account anymore. Nothing in it is deleted. You can add it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
+      V.gone = a.id; draw(); await line; V.saves++; const r = await call('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id), undefined, 'DELETE'); V.saves++; V.gone = ''; if (!alive()) return;
+      if (!r || (r.status !== 200 && r.status !== 404)) { V.note = why(r, a.name + ' could not be disconnected. Try again.'); return draw(); }
       V.note = a.name + ' is disconnected.'; await read();
     }
     /** To the sign-in of another account, or of one it has (`a`). Where the service can't be asked to let them choose, that is said first. */
@@ -259,7 +268,7 @@
       else if (k === 'group') { const g = b.dataset.g, was = V.group; shutMenu(true); if (was !== g) { V.group = g; groups(c); W.gfPerm.menuUp($('.mcx-menu')); } }
       else if (k === 'pick') { const g = b.dataset.g, p = b.dataset.v; if (!p || b.getAttribute('aria-checked') === 'true') return shutMenu(true); choose(c, { group: g, perm: p }); for (const r of root.querySelectorAll('section[data-g="' + g + '"] input[value="' + p + '"]')) r.checked = true; }
       else if (k === 'fold') { const g = b.dataset.g, on = V.shut[g] = !V.shut[g]; b.setAttribute('aria-expanded', String(!on)); b.closest('.mcx-g').classList.toggle('is-shut', on); }
-      else if (k === 'seen') { delete c.changes; draw(); save('/' + encodeURIComponent(c.id) + '/state', { seen: true }, c.id); }
+      else if (k === 'seen') { const ch = c.changes; delete c.changes; draw(); save('/' + encodeURIComponent(c.id) + '/state', { seen: true }, c.id, '', () => { const x = one(c.id); if (x) x.changes = ch; }); }
     });
     root.addEventListener('change', async (e) => {
       const t = e.target, c = V.id && V.list ? one(V.id) : null, f = t.closest('[data-cx-tool]'); if (S.picked(t, c)) return;
