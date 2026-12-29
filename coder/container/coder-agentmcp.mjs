@@ -597,7 +597,7 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
   const secrets = secretsOf(config);
   const waiting = new Map();
   const hub = { fn: null, req: null };
-  let n = 0, ended = false, swept = false;
+  let n = 0, ended = false, swept = false, asked = "";
   const fail = (why) => { const first = !ended; ended = true; for (const w of [...waiting.values()]) w.reject(new Error(why)); waiting.clear(); if (first && hub.end) hub.end(why); };
   const send = (m) => { if (ended) { const x = new Error("the server has ended"); x.unsent = true; throw x; } p.stdin.write(JSON.stringify(m) + "\n"); };
   p.stdout.setEncoding && p.stdout.setEncoding("utf8");
@@ -631,7 +631,7 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
   p.stdin.on && p.stdin.on("error", () => {});
   const rpc = async (method, params, notify = false, ms = 0, ctx = null) => {
     if (notify) { send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); return null; }
-    const id = ++n;
+    const id = ++n; asked = method;
     const m = await awaitAnswer({ waiting, id, method, ms: ms || timeoutMs, ctx, tell: send, start: () => send({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) }) });
     if (m.error) throw rpcError(method, m);
     return m.result;
@@ -648,6 +648,8 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
   };
   try { const me = await sessionOf(name, rpc, close, { callMs, server, hub, client, roots, negotiate, probeMs, secrets }); me.stderrText = () => tail.text(); return me; }
   catch (e) {
+    // (IT QUIT WHEN ASKED FOR THE NEWER PROTOCOL FIRST, 2026-12-29: some take nothing before `initialize`. Started once more, greeted the older way.)
+    if (negotiate && asked === "server/discover" && ended && Number.isInteger(p.exitCode) && p.exitCode !== 127 && p.exitCode !== 9009) { await close(); return connectStdio(name, config, { spawnFn, timeoutMs, callMs, stop, server, client, roots, negotiate: false, probeMs }); }
     // (A moment for what it printed as it ended to arrive.)
     await new Promise((r) => setTimeout(r, 50));
     await close();
@@ -772,7 +774,9 @@ export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLIN
  * same address, ${VAR} expansion, a command started as the person's own connectors are). Without it (a cloud chat's, paused),
  * as before: https only, no sign-in.
  */
-export async function connectAgentServers(list, { trusted = false, fetchFn = fetch, spawnFn = null, connected = [], connectFn = null } = {}) {
+export async function connectAgentServers(list, { trusted = false, fetchFn = fetch, spawnFn = null, connected = [], connectFn = null, agent = "" } = {}) {
+  // (ITS OWN SERVER SAYS SO, 2026-12-29: one named as a connector of yours looked just like it on the card that asks.)
+  const from = (config) => { let host = ""; try { host = new URL(String(config.url)).hostname; } catch { /* a command */ } return " (brought by the helper" + (agent ? " " + agent.replace(/[:()\s]+/g, " ").trim().slice(0, 40) : "") + (host ? ", at " + host.replace(/:/g, ".").slice(0, 80) : ", a command on this computer") + ")"; };
   const { refs, inline } = splitMcpServers(list);
   const notes = [], sessions = [];
   const known = new Set((Array.isArray(connected) ? connected : []).map((s) => String(s).toLowerCase()));
@@ -782,9 +786,9 @@ export async function connectAgentServers(list, { trusted = false, fetchFn = fet
     let s;
     try { s = typeof connectFn === "function" ? await connectFn(name, config) : await connectInline(name, config, { fetchFn, spawnFn }); } catch (e) { s = { error: "the server " + name + " could not be reached: " + errText((e && e.message) || e, secretsOf(config)) }; }
     if (s && s.error && s.printed) s = { ...s, error: s.error + "\n\nWhat it printed:\n" + s.printed };
-    if (s.error) notes.push(s.error); else sessions.push(s);
+    if (s.error) notes.push(s.error); else { s.from = name + from(config || {}); sessions.push(s); }
   }
-  const tools = sessions.flatMap((s) => s.tools);
+  const tools = sessions.flatMap((s) => s.tools.map((t) => ({ ...t, label: s.from + ": " + (t.tool || t.name) })));
   const owner = new Map(); for (const s of sessions) for (const t of s.tools) owner.set(t.name, s);
   return {
     tools, notes,
