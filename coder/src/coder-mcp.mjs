@@ -174,9 +174,9 @@ export function partSettings(c) { if (c.mates === undefined || c.mates === null)
 const rawList = async (bucket, key) => goodList((await readJson(bucket, key, [])).value);
 /** One side's records, `from` their list in the bucket. */
 async function sideList(bucket, uid, side) {
-  const base = (await rawList(bucket, listKey(uid))).map((c) => viewOf(partOf(c, side, side), side)).filter(Boolean);
+  const [shared, own] = await Promise.all([rawList(bucket, listKey(uid)), side === "mates" ? rawList(bucket, matesKey(uid)) : []]);
+  const base = shared.map((c) => viewOf(partOf(c, side, side), side)).filter(Boolean);
   if (side !== "mates") return base;
-  const own = await rawList(bucket, matesKey(uid));
   return [...base, ...own.filter((c) => !base.some((x) => x.id === c.id)).map((c) => viewOf(partOf(c, "coder", "mates"), "mates"))];
 }
 /**
@@ -363,7 +363,7 @@ export const settingsKeyOf = (uid) => "connectors/" + uid + "-settings.json";
  * all" is never taken for off because storage had a bad moment. 2026-12-26.) */
 export const matesSettingsKey = (uid) => "connectors/" + uid + "/mates-settings.json";
 export async function readConnectorSettings(bucket, uid, side = "coder") {
-  const own = side === "mates" ? (await readJson(bucket, matesSettingsKey(uid), null)).value : null, v = own || (await readJson(bucket, settingsKeyOf(uid), {})).value;
+  const [own, both] = await Promise.all([side === "mates" ? readJson(bucket, matesSettingsKey(uid), null) : { value: null }, readJson(bucket, settingsKeyOf(uid), {})]), v = own.value || both.value;
   return { allOff: v && v.allOff === true };
 }
 export async function writeConnectorSettings(bucket, uid, v, side = "coder") {

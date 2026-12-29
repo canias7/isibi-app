@@ -627,11 +627,7 @@
 /* CONNECTORS (MCP, 2026-11-10; the look of the reference app's connectors page, 2026-11-11): a page over the app. */
 .cx { position: fixed; inset: 0; z-index: 90; background: #fbfbfb; overflow-y: auto; font-family: "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; }
 .cx-in { max-width: 860px; margin: 0 auto; padding: 28px 24px 60px; }
-.cx-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.cx-h { font-size: 22px; font-weight: 600; }
-.cx-x { border: 0; background: none; color: #6a6a6a; cursor: pointer; padding: 6px; border-radius: 8px; display: flex; }
-.cx-x:hover, .cx-backb:hover { background: #f0f0f0; }
-.cx-sub, .cx-desc { font-size: 14px; color: #6a6a6a; line-height: 1.5; margin: 8px 0 0; }
+.cx-desc { font-size: 14px; color: #6a6a6a; line-height: 1.5; margin: 8px 0 0; }
 .cx-bar { display: flex; align-items: center; gap: 10px; margin: 20px 0 14px; flex-wrap: wrap; }
 .cx-seg { display: flex; background: var(--seg); border-radius: 99px; padding: 3px; }
 .cx-seg button { font: inherit; font-size: 14px; border: 0; background: none; padding: 6px 14px; border-radius: 99px; cursor: pointer; color: var(--seg-tx); }
@@ -644,74 +640,14 @@
 .cx-btn-dark, .cx-add { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
 .cx-btn-dark:hover, .cx-add:hover { background: #323232; }
 .cx-note { margin: 0 0 12px; font-size: 13px; background: #f1f1f1; border-radius: 9px; padding: 8px 12px; }
-.cx-table { border-top: 1px solid #e8e8e8; }
-.cx-row { display: grid; grid-template-columns: 1fr 140px 150px; align-items: center; gap: 12px; padding: 12px 6px; border-bottom: 1px solid #e8e8e8; }
-.cx-head { font-size: 13px; color: #6c6c6c; font-weight: 500; padding: 10px 6px; }
-.cx-click { cursor: pointer; border-radius: 0; }
-.cx-click:hover, .cx-click:focus-visible { background: #f4f4f4; outline: none; }
-.cx-name { display: flex; align-items: center; gap: 12px; font-size: 15px; min-width: 0; }
-.cx-name > span:last-child { min-width: 0; display: flex; flex-direction: column; }
-.cx-about { font-size: 12.5px; color: #6c6c6c; margin-top: 2px; }
 .cx-badge { flex: none; width: 30px; height: 30px; border-radius: 8px; display: inline-flex !important; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex-direction: row !important; }
-.cx-tcol { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #6a6a6a; }
-.cx-pill { font-size: 11px; border: 1px solid #d6d6d6; border-radius: 999px; padding: 1px 7px; color: #6a6a6a; }
-.cx-scol { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
-.cx-ok { color: #1e1e1e; display: flex; }
-.cx-warn { display: flex; }
-.cx-group-h { font-size: 12px; font-weight: 600; color: #6c6c6c; text-transform: uppercase; letter-spacing: .04em; padding: 16px 6px 6px; border-bottom: 1px solid #e8e8e8; }
 /* DISCOVER, ONE CARD PER COMPANY (2026-12-15): group chips with counts, a company's parts to tick. */
-.cx-chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 12px; scrollbar-width: thin; }
-.cx-chip { flex: none; font: inherit; font-size: 13px; border: 1px solid #e8e8e8; background: #fff; color: #4a4a4a; border-radius: 999px; padding: 4px 11px; cursor: pointer; white-space: nowrap; }
-.cx-chip span { color: #6c6c6c; margin-left: 2px; }
-.cx-chip:hover { background: #f4f4f4; }
-.cx-chip.on { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
-.cx-chip.on span { color: #d6d6d6; }
-.cx-gn { font-weight: 500; color: #6c6c6c; margin-left: 4px; }
-.cx-nparts { font-size: 11px; border: 1px solid #d6d6d6; border-radius: 999px; padding: 1px 7px; color: #6a6a6a; margin-left: 8px; vertical-align: 1px; }
-.cx-card-open { background: #f4f4f4; }
-.cx-partbox { padding: 6px 6px 12px 48px; border-bottom: 1px solid #e8e8e8; background: #fbfbfb; }
-.cx-part { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; font-size: 14px; cursor: pointer; }
-.cx-part input { margin: 3px 0 0; accent-color: #1e1e1e; flex: none; }
-.cx-part > span { display: flex; flex-direction: column; min-width: 0; }
-.cx-ptop { display: flex; align-items: center; flex-wrap: wrap; }
-.cx-part b { font-weight: 500; }
-.cx-part .cx-pill { margin-left: 6px; }
-.cx-part-got { cursor: default; color: #6c6c6c; }
-.cx-partgo { display: flex; align-items: center; gap: 8px; padding-top: 8px; flex-wrap: wrap; }
-.cx-partgo .cx-about { flex: 1 1 200px; margin: 0; }
-.cx-empty { padding: 24px 6px; font-size: 14px; color: #6c6c6c; }
-.cx-backb { font: inherit; font-size: 14px; font-weight: 500; border: 0; background: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-left: -8px; border-radius: 8px; color: #1e1e1e; }
-.cx-dhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
-.cx-dname { font-size: 20px; font-weight: 600; }
 .cx-dacts { display: flex; gap: 8px; }
 .cx-url { font-size: 12.5px; color: #6c6c6c; margin: 6px 0 0; overflow-wrap: anywhere; }
-.cx-bad { color: #b42318; }
 .cx-ph { font-size: 16px; font-weight: 600; margin-top: 26px; }
 .cx-group { margin-top: 16px; }
 /* THE BUILT-IN GITHUB CONNECTOR (2026-11-24, approved mockup): its row and its panel of tools. */
 .cx-ghmark { color: #232323; background: transparent; }
-.cx-ghstat { flex-direction: column; align-items: flex-start; gap: 0; }
-.cx-conn { color: #17663a; font-size: 14px; }
-.cx-ghpanel { margin-top: 4px; }
-.cx-ghpanel .cx-desc code, .cx-ghcode { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #555; }
-.cx-ghcode { display: block; margin-top: 2px; }
-.cx-ghtools { border: 1px solid #e8e8e8; border-radius: 12px; background: #fff; padding: 4px 16px; margin-top: 10px; }
-.cx-ghtools .cd-tl-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 10px 0; }
-.cx-ghtools .cd-tl-row + .cd-tl-row { border-top: 1px solid #f2f2f2; }
-.cx-ghtools .cd-tl-t { min-width: 0; }
-.cx-ghtools .cd-tl-t b { font-weight: 500; display: block; font-size: 14px; color: #1f1f1f; overflow-wrap: anywhere; }
-.cx-ghtools .cd-ti { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; box-sizing: border-box; border: 1.5px solid #959595; border-radius: 50%; color: #676767; font-size: 10px; font-weight: 700; margin-left: 7px; position: relative; cursor: default; vertical-align: 1px; outline: none; }
-.cx-ghtools .cd-ti:focus-visible { box-shadow: 0 0 0 2px #2783f2; }
-.cx-ghtools .cd-ti-tip { display: none; position: absolute; left: 22px; top: -6px; width: 280px; max-width: calc(100vw - 120px); background: #1f1f1f; color: #fff; font-weight: 400; font-size: 12.5px; line-height: 1.45; padding: 9px 11px; border-radius: 8px; z-index: 5; box-shadow: 0 6px 20px rgba(0,0,0,.2); white-space: normal; text-align: left; }
-.cx-ghtools .cd-ti:focus-visible .cd-ti-tip, .cx-ghtools .cd-ti.show .cd-ti-tip { display: block; }
-@media (hover: hover) { .cx-ghtools .cd-ti:hover .cd-ti-tip { display: block; } }
-.cx-ghtools .cd-tl-pick { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: #333; white-space: nowrap; }
-.cx-ghtools .cd-tl-pick select { font: inherit; font-size: 13.5px; color: inherit; border: 0; background: transparent; cursor: pointer; padding: 4px 2px; border-radius: 6px; text-align: right; }
-.cx-ghtools .cd-tl-pick select:hover { background: #f3f3f3; }
-.cx-ghtools .cd-tl-pick.is-ask { color: #b45309; }
-.cx-ghtools .cd-tl-pick.is-deny { color: #b91c1c; }
-.cx-ghtools .cd-tl-pick select option { color: #1f1f1f; }
-@media (max-width: 640px) { .cx-ghtools .cd-tl-row { gap: 10px; position: relative; } .cx-ghtools .cd-ti { position: static; } .cx-ghtools .cd-ti-tip { left: 0; right: 0; top: 34px; width: auto; max-width: none; } }
 .cx-ghead { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; }
 .cx-gtoggle { font: inherit; font-size: 14px; font-weight: 600; border: 0; background: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0; color: #1e1e1e; }
 .cx-chev { display: flex; transition: transform .15s; }
@@ -728,22 +664,17 @@
 .cx-alloff b { color: #1e1e1e; font-weight: 600; }
 /* THE SKILLS PAGE, LIKE CONNECTORS (owner, 2026-12-05): the same rows; each skill's line on one line ending in "…" when cut; a
    small grey tag for where it comes from; the read-only detail view. */
-.sk .cx-row { grid-template-columns: minmax(0, 1fr) 150px minmax(28px, auto); }
-.sk .cx-name > span:last-child { overflow: hidden; }
 .sk .sk-n { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk .sk-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk .sk-ic { background: #f0f0f0; color: #6a6a6a; }
 .sk-tag { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #6a6a6a; background: #f1f1f1; border: 1px solid #e8e8e8; border-radius: 999px; padding: 1px 8px; }
 .sk .sk-go { color: #6c6c6c; justify-content: flex-end; }
-.sk .cx-dname { flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
-.sk .cx-dname .sk-tag { font-size: 12px; font-weight: 400; }
 .sk .cx-desc code { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: #f1f1f1; border-radius: 5px; padding: 1px 5px; }
 .sk .sk-where { overflow-wrap: anywhere; font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
 .sk-text { margin: 10px 0 0; max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55; color: #3c3c3c; background: #fff; border: 1px solid #e8e8e8; border-radius: 10px; padding: 12px 14px; }
-.sk-text:focus-visible, .sk .cx-click:focus-visible, .sk .cx-seg button:focus-visible { outline: 2px solid #2783f2; outline-offset: -2px; }
-@media (max-width: 600px) { .sk .cx-row { grid-template-columns: minmax(0, 1fr) auto; } .sk .cx-tcol, .sk .cx-head .cx-tcol { display: flex; } .sk .sk-go { display: none; } .sk-tag { max-width: 120px; } }
+.sk-text:focus-visible, .sk .cx-seg button:focus-visible { outline: 2px solid #2783f2; outline-offset: -2px; }
+@media (max-width: 600px) { .sk .sk-go { display: none; } .sk-tag { max-width: 120px; } }
 .cx-alloff input { margin-top: 3px; }
-.cx-pill-warn { border-color: #f0c36d; color: #92400e; background: #fff8e6; margin-left: 6px; }
 .cx-warnbox { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: #78350f; background: #fff8e6; border: 1px solid #f3dca5; border-radius: 10px; padding: 10px 12px; }
 .cx-warnbox code { font-size: 12px; background: #fdecc4; border-radius: 4px; padding: 0 4px; }
 .cx-warnbox .cx-btn { margin-top: 8px; }
@@ -760,9 +691,6 @@
 .cx-switch input:checked + span { background: #1e1e1e; }
 .cx-switch input:checked + span::after { transform: translateX(16px); }
 .cx-switch input:disabled + span { opacity: .5; cursor: default; }
-.cx-adv { margin-top: 12px; font-size: 13px; color: #545454; }
-.cx-adv summary { cursor: pointer; color: #1e1e1e; font-weight: 500; }
-.cx-adv p { margin: 8px 0 6px; line-height: 1.45; }
 .cx-cb { display: block; font-size: 12px; background: #f1f1f1; border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere; color: #1e1e1e; }
 .cx-plist { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: #545454; }
 .cx-plist li { margin-bottom: 6px; overflow-wrap: anywhere; }
@@ -770,14 +698,9 @@
 .cx-addbox .cx-addnote { margin-top: 8px; font-size: 13px; color: #b42318; }
 @media (max-width: 600px) {
   .cx-in { padding: 18px 16px 48px; }
-  .cx-row { grid-template-columns: 1fr auto; }
-  .cx-tcol { display: none; }
-  .cx-head .cx-tcol { display: none; }
-  .cx-scol { justify-content: flex-end; }
-  .cx-about { display: none; }
-  .cx-partbox { padding-left: 6px; }
-  .cx-part .cx-about { display: block; }
-}
+      
+      
+  }
 
 /* ITS BACKGROUND COMMANDS STILL RUNNING (tool 4, part 2), above the message box, each with a Stop. */
 @keyframes cd-bg-pulse { 50% { opacity: .35; } }
@@ -2949,15 +2872,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-mcp-head .cd-mcp-add { margin-left: auto; margin-right: 10px; }
 /* THE CONNECTORS PAGE'S ONE LIST AND ITS + ADD (owner-approved mockup, 2026-12-14): Connector | Type | Status with fixed widths,
    the headers over their values; + Add opens a small menu; the two Add pop-ups with one field, a grey trust line and Advanced. */
-#gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) 120px 250px; }
-#gfApp .cx-one .cx-head .cx-name { font-size: 13px; }
-#gfApp .cx-one .cx-head .cx-tcol, #gfApp .cx-one .cx-head .cx-scol { justify-content: flex-start; text-align: left; }
-#gfApp .cx-one .cx-scol, #gfApp .cx-one .cx-ghstat { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; }
-#gfApp .cx-one .cx-scol .cx-btn { margin-left: auto; flex: none; }
-#gfApp .cx-one .cx-scol .pgx-st { min-width: 0; line-height: 1.3; white-space: normal; overflow: visible; text-overflow: clip; } /* a long status (Connected, tools didn’t load) wraps in the column; its button stays inside */
-#gfApp .cx-one .cx-tcol .cx-type { color: #6a6a6a; }
-#gfApp .cx-one .cx-scol .cx-as { font-size: 14px; margin-top: 0; color: #6c6c6c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#gfApp .cx-one .cx-lmnote { padding: 12px 6px; }
+/* a long status (Connected, tools didn’t load) wraps in the column; its button stays inside */
 #gfApp .cx-addwrap, #gfGloopyApp .cx-addwrap { position: relative; display: inline-flex; flex: none; }
 #gfApp .cx-addwrap .cx-addmenu, #gfGloopyApp .cx-addwrap .cx-addmenu { top: calc(100% + 6px); bottom: auto; right: 0; width: 320px; }
 #gfApp .cx-addmenu .cd-mdd-row { padding: 9px 10px; }
@@ -2965,12 +2880,11 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-addmenu .cd-mdd-row:focus-visible { outline: none; background: #f2f2f2; }
 #gfApp .cx-addmenu .cd-mdd-row[disabled] { cursor: default; opacity: .55; }
 #gfApp .cx-addmenu .cd-mdd-row[disabled]:hover { background: transparent; }
-:is(#gfApp, #gfGloopyApp) .cx-addweb, :is(#gfApp, #gfGloopyApp) .cx-lmadd { max-width: 460px; width: 100%; padding: 22px 24px 18px; }
-:is(#gfApp, #gfGloopyApp) .cx-addweb .cd-sure-title, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-title { font-size: 17px; margin-bottom: 6px; }
-:is(#gfApp, #gfGloopyApp) .cx-addweb .cd-sure-text, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-text { margin-bottom: 4px; }
-:is(#gfApp, #gfGloopyApp) .cx-addweb .cx-lab, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lab { font-size: 13px; color: #1e1e1e; font-weight: 500; margin: 16px 0 6px; }
-:is(#gfApp, #gfGloopyApp) .cx-addweb .cd-sure-in, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
-:is(#gfApp, #gfGloopyApp) .cx-addweb .cx-adv2 .cd-sure-in + .cd-sure-in { margin-top: 8px; }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd { max-width: 460px; width: 100%; padding: 22px 24px 18px; }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-title { font-size: 17px; margin-bottom: 6px; }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-text { margin-bottom: 4px; }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lab { font-size: 13px; color: #1e1e1e; font-weight: 500; margin: 16px 0 6px; }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lmseg { display: inline-flex; margin-top: 14px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lmseg button { font-size: 13px; padding: 5px 12px; }
 :is(#gfApp, #gfGloopyApp) .cx-trust { margin-top: 12px; font-size: 12.5px; line-height: 1.45; color: #6c6c6c; }
@@ -2981,14 +2895,14 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, #gfGloopyApp) .cx-adv2[open] summary svg { transform: rotate(90deg); }
 :is(#gfApp, #gfGloopyApp) .cx-adv2 p { margin: 6px 0; line-height: 1.45; }
 :is(#gfApp, #gfGloopyApp) .cx-adv2 .cx-when { margin-top: 12px; }
-:is(#gfApp, #gfGloopyApp) .cx-addweb .cd-sure-row, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-row { margin-top: 20px; }
-:is(#gfApp, #gfGloopyApp) .cx-addweb .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-row .cx-btn-dark { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-row { margin-top: 20px; }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-row .cx-btn-dark { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
 /* A LOCAL CONNECTOR'S OWN OAUTH CLIENT AND SIGN-IN PORT, AND ITS SIGN-IN POP-UP WITH THE PASTE BOX (2026-12-15): the Add
    pop-up's look. */
 :is(#gfApp, #gfGloopyApp) .cx-lmadd, :is(#gfApp, #gfGloopyApp) .cx-lmsign { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lm-oauth .cd-sure-in + .cd-sure-in { margin-top: 8px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lm-oauth .cx-cb { margin: 6px 0 8px; }
-:is(#gfApp, #gfGloopyApp) .cx-addweb .cx-scopehelp, :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-scopehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #6c6c6c; }
+:is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-scopehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #6c6c6c; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lm-porthelp, :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-lm-pastehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #6c6c6c; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign, :is(#gfApp, #gfGloopyApp) .cx-lmsecret { max-width: 460px; width: 100%; padding: 22px 24px 18px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-title, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-title { font-size: 17px; margin-bottom: 6px; }
@@ -2998,9 +2912,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-linkb { border: 0; background: none; padding: 0; font: inherit; color: #1e1e1e; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row { margin-top: 20px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
-@media (max-width: 600px) { #gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) auto auto; } #gfApp .cx-one .cx-scol { justify-content: flex-end; } #gfApp .cx-one .cx-scol .cx-as { display: none; } }
 /* (A PHONE'S WIDTH, 2026-12-22: a long status and its button left a name one letter wide. The name has its own line, its type and status under it.) */
-@media (max-width: 600px) { #gfApp .cx-one .cx-row:not(.cx-head):has(.pgx-st) { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; } #gfApp .cx-one .cx-row:not(.cx-head):has(.pgx-st) .cx-name { grid-column: 1 / -1; overflow-wrap: anywhere; } #gfApp .cx-one .cx-row:not(.cx-head):has(.pgx-st) .cx-tcol { padding-left: 42px; } }
 /* /usage and folded no-op loop wake-ups (2026-12-09) */
 #gfApp .cd-usage-list { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.6; }
 #gfApp .cd-usage-list b { font-weight: 600; margin-right: 8px; }
@@ -3203,7 +3115,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .gf-kind-github .cd-pr-ic { width: 13px; height: 13px; }
 /* THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the sidebar gives way to the settings' own left menu; the picked
    section under a big title in the middle. (The page's frame and its colours: account.css, 2026-12-26.) The existing pages sit in it as they are, without their own title. */
-#gfApp .cd-set-body .cd-in-page > .cd-sure-box > .cd-sure-title:first-child, #gfApp .cd-set-body .cd-mem-h1, #gfApp .cd-set-body .cd-set-ghpart > .cd-set-head:first-child, #gfApp .cd-set-body .cx-top > .cx-h, #gfApp .cd-set-body .cd-tl-x, #gfApp .cd-set-body .cx-x { display: none; }
+#gfApp .cd-set-body .cd-in-page > .cd-sure-box > .cd-sure-title:first-child, #gfApp .cd-set-body .cd-mem-h1, #gfApp .cd-set-body .cd-set-ghpart > .cd-set-head:first-child, #gfApp .cd-set-body .cd-tl-x { display: none; }
 #gfApp .cd-set-body .cd-in-page > .cd-sure-box.cd-tools > .cd-sure-title { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
 #gfApp .cd-set-sub { font-size: 18px; font-weight: 600; margin: 36px 0 8px; color: #1e1e1e; }
 #gfApp .cd-set-card { background: #f5f5f5; border-radius: 20px; margin-bottom: 16px; }
@@ -3736,7 +3648,6 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, body) .cd-sign-save > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-auto > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-here > input.cd-switch[type="checkbox"] { margin-right: 6px; }
 /* The last tick boxes (2026-12-15, owner: "on and off switch better"): a connector's parts, imports and the feedback report's
    "Add the conversation". A question's answers are not switches (owner, 2026-12-15: "the questions dont need switches"): round markers, below. */
-#gfApp .cx-part > input.cd-switch[type="checkbox"] { margin-top: 1px; }
 #gfApp .cd-fbcard-tr > input.cd-switch[type="checkbox"] { margin-right: 2px; }
 /* ROUND MARKERS ON A QUESTION WITH SEVERAL ANSWERS (owner, 2026-12-15, showing the single-answer card: "bro like this"): the
    multi-answer card looks like the single-answer one. Its tick boxes are drawn as the same round marker as the radio (a grey

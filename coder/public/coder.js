@@ -1005,7 +1005,7 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { awayAt = Date.now(); return; } if (awayAt && Date.now() - awayAt > 10000) backNow(); awayAt = 0; });
   }
   // (The browser sheet was closed before a sign-in finished: GitHub's or a connector's page here goes back to how it was.)
-  if (window.gfPhone) window.addEventListener('gf:signin-closed', () => { if (!S.root || !S.root.getClientRects().length) return; S.ghAt = 0; if (PAGE.cur && /connectors/.test(PAGE.cur.hash)) showConnectors(''); else if (S.phase === 'pick') { S.github = null; S.repos = null; draw(); } });
+  if (window.gfPhone) window.addEventListener('gf:signin-closed', () => { if (!S.root || !S.root.getClientRects().length) return; S.ghAt = 0; if (PAGE.cur && /connectors/.test(PAGE.cur.hash)) return; /* (it hears of it itself, and stays where it is) */ if (S.phase === 'pick') { S.github = null; S.repos = null; draw(); } });
 
   // THE SIDEBAR'S CHATS, ASKED FOR AGAIN (the frontend audit of 2026-11-24: a chat's new title, and the end of a job in a chat
   // that was not open, showed only after a reload): their titles and states are taken in, without reordering or redrawing
@@ -1155,7 +1155,7 @@
     if (GLOOPY) return Promise.resolve(ghKnown());
     if (!force && !ghStale()) return Promise.resolve(true);
     if (S.ghAsk) return S.ghAsk;
-    S.ghAsk = call('/github').then((g) => {
+    S.ghAsk = call('/github', { limit: 30000 }).then((g) => {
       if (g && g.status === 200 && g.data) { const was = !!(S.github && S.github.connected); S.github = g.data; S.ghAt = Date.now(); S.ghFail = false; if (was !== !!g.data.connected) drawSide(); return true; }
       S.ghFail = true; return ghKnown();
     }, () => { S.ghFail = true; return ghKnown(); }).finally(() => { S.ghAsk = null; });
@@ -1349,6 +1349,7 @@
     S.cards = Array.isArray(g.data.cards) ? g.data.cards : [];
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
     const n = S.openSeq || 0, to = S.many ? await GL.load(g.data) : g.data.gloopy.id; if (picked(n)) return desktopRouteSync();
+    S.keepPageOnce = !!PAGE.cur; // (a page opened meanwhile stays, the chat under it)
     const opened = to ? openProject(to, true) : Promise.resolve(GL.none()); // (none yet: how to make the first one)
     opened.then(() => desktopRouteSync()).catch(() => {});
     return opened;
@@ -3882,13 +3883,14 @@
   // /logos; a connector without one keeps its letter.
   // (Since 2026-12-15 every company in Discover has its logo: the catalog's `logo`, src/coder-catalog.mjs, also given with an
   // added connector whose address is a catalog one. The names below are for the rest, as before.)
-  const CX_LOGOS = ['neon', 'supabase', 'cloudflare', 'railway', 'resend', 'sentry', 'linear', 'notion', 'robinhood', 'stripe', 'clerk', 'render', 'redis'];
+  const CX_LOGOS = ['neon', 'supabase', 'cloudflare', 'railway', 'resend', 'sentry', 'linear', 'notion', 'robinhood', 'stripe', 'clerk'];
   const cxLogo = (name) => { const w = String(name || '').trim().toLowerCase().split(/\s+/)[0]; return CX_LOGOS.includes(w) ? w + '.svg' : ''; };
   // (A CUSTOM CONNECTOR'S OWN LOGO, 2026-12-26: our copy of the one the server found, src/connector-logo.mjs. `own`: a custom one
   // never gets a company's logo for being called like it. One that can't be shown gives way to the letter.)
   const cxOwn = (logo) => /^\/api\/coder\/connector-logo\/[\w-]{1,80}\/[\w-]{32}$/.test(String(logo || ''));
   const cxBadge = (name, logo, own) => { const lg = cxOwn(logo) ? logo : /^[a-z0-9-]+\.(svg|png)$/.test(String(logo || '')) ? '/logos/' + logo : !own && cxLogo(name) ? '/logos/' + cxLogo(name) : ''; if (lg && !CX_BROKEN.has(lg)) return '<span class="cx-badge cx-logo" data-n="' + esc(name) + '"><img src="' + lg + '" alt="" width="18" height="18" loading="lazy"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(n.trim().charAt(0).toUpperCase() || '?') + '</span>'; };
   document.addEventListener('error', (e) => { const i = e.target, b = i && i.tagName === 'IMG' && i.isConnected ? i.closest('.cx-badge.cx-logo') : null; if (!b) return; CX_BROKEN.add(i.getAttribute('src')); b.outerHTML = cxBadge(b.dataset.n || '', '', true); }, true);
+  window.addEventListener('online', () => CX_BROKEN.clear()); // (one that failed with no internet)
   // THE BUILT-IN GITHUB CONNECTOR (the owner, 2026-11-24, approved mockup): Coder's GitHub tools as a connector, "github",
   // the way the reference app gets GitHub through its GitHub MCP server. Its row is there once GitHub is signed in; its tools'
   // choices are kept with the Tools page's (/tool-choices, ids "github:<tool>"; container/coder-toolchoices.mjs GITHUB_ROWS).
@@ -3904,7 +3906,7 @@
     return u.protocol + '//' + (u.username ? u.username + (u.password ? ':' + u.password : '') + '@' : '') + u.hostname.toLowerCase() + (u.port && u.port !== def ? ':' + u.port : '') + u.pathname.replace(/\/+$/, '') + u.search;
   }
   /** The Connectors page: the Plugins page's Connectors tab, Coder's (coder-connectors.js) or the Mates' (mate-connectors.js). `note`: said on it. */
-  function showConnectors(note) { if (window.CoderPluginsUI && window.CoderPluginsUI.hub) window.CoderPluginsUI.hub(GLOOPY ? { gloopy: true } : skillsPage(), 'connectors', null, note); }
+  function showConnectors(note) { if (note && !GLOOPY && window.MateConnectors && window.MateConnectors.told(note)) return; if (window.CoderPluginsUI && window.CoderPluginsUI.hub) window.CoderPluginsUI.hub(GLOOPY ? { gloopy: true } : skillsPage(), 'connectors', null, note); }
   // THIS CHAT'S CONNECTORS (the reference app: "enable connectors for individual conversations", and "disable any tools that aren't
   // relevant to the current conversation"): each connector on or off here, each of its tools too; from the next message on.
   // NOTIFICATIONS, A SECTION OF GENERAL (owner's design "1", 2026-12-13): no page of their own any more. Anything that opened
@@ -21180,7 +21182,7 @@
         // Back from a connector's sign-in: the list opens with how it went.
         const back = new URLSearchParams(location.search).get('connector'); const backAs = new URLSearchParams(location.search).get('account') || '';
         // (Started in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
-        if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 ? 'Signed in: the connector is ready.' : (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || 'The sign-in did not finish. Try again.')); }
+        if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); showConnectors('Finishing the sign-in…'); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 ? 'Signed in: the connector is ready.' : (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || 'The sign-in did not finish. Try again.')); }
         // (One begun in Mates comes back to theirs: mate-connectors.js took it off the address already.)
         else if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : window.MateConnectors.wrongOne({ how: back, account: backAs }) || 'The sign-in did not finish. Try again.'); }
       }
@@ -21206,8 +21208,10 @@
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
       if (first) {
         const h = PAGE.hash();
-        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : S.phase === 'pick' || (S.phase === 'chat' && ((!!S.project && !S.opening && (S.events || []).length > 0) || n > 30)); /* (the chat's own steps first, for up to 3 seconds: the Skills page opened before them never showed the folder's skills, 2026-12-23) */ if ((ready && (!PAGE.cur || PAGE.cur.wait) && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
-        return load();
+        // (CONNECTORS NEED NOTHING OF THE CHAT, 2026-12-29: that page opens at once, and the chat loads under it. Mates': once it is known that they are on.)
+        const own = () => /^p?connectors$/.test(h) && (!GLOOPY || (S.glCloud === true && GLS() && S.phase !== 'error'));
+        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = own() || (GLOOPY ? S.phase === 'chat' || !!S.project : S.phase === 'pick' || (S.phase === 'chat' && ((!!S.project && !S.opening && (S.events || []).length > 0) || n > 30))); /* (the chat's own steps first, for up to 3 seconds: the Skills page opened before them never showed the folder's skills, 2026-12-23) */ if ((ready && (!PAGE.cur || PAGE.cur.wait) && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
+        const loading = load(); if (h && own() && !PAGE.cur) routeTo(h); return loading;
       }
       draw();
     },
