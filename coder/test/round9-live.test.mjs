@@ -33,7 +33,7 @@ async function openPage(browser, { failA = false, events = [] } = {}) {
           await new Promise((r) => setTimeout(r, 3000));
           if (failA) return route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "Server error" }) });
         }
-        return route.fulfill({ contentType: "application/json", body: JSON.stringify({ project: { ...proj(msg[1]), status: "running", turn: 1 } }) });
+        return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, project: { ...proj(msg[1]), status: "running", turn: 1 } }) });
       }
       const one = u.pathname.match(/^\/api\/coder\/projects\/(\w+)$/);
       let body = {};

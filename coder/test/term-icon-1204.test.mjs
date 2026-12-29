@@ -34,7 +34,7 @@ test("TI1 the page's code: the Terminal button is the >_ icon with its name and 
   // The bar is shorter now, so its three-dots menu opens further left, where a minimized terminal can float: the menu is on top
   // (in the browser: LD2 of local-desk-1202 clicks "Show side panel" there).
   assert.ok(css.includes("#gfApp .cd-head .cd-desk-menu { z-index: 45; }"));
-  assert.match(css, /body:has\(#gfApp\) \.cd-tp \{ position: fixed; z-index: 40;/);
+  assert.match(css, /body:not\(#gf0\) \.cd-tp \{ position: fixed; z-index: 40;/);
 });
 
 let chromium = null;

@@ -28,7 +28,7 @@ function bgHTMLWith(list, wfs = [], extra = {}) {
   assert.ok(start > 0 && end > start);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // eslint-disable-next-line no-new-func
-  const f = new Function("S", "esc", "bgOutHTML", "WFS", "const wfLatest = () => ({ view: new Map(WFS.map((v) => [v.runId, v])) });\n" + page.slice(start, end) + "\nreturn bgHTML();");
+  const f = new Function("S", "esc", "bgOutHTML", "WFS", "const GLS = () => false, wfLatest = () => ({ view: new Map(WFS.map((v) => [v.runId, v])) });\n" + page.slice(start, end) + "\nreturn bgHTML();");
   return f({ project: { id: "p1" }, background: list, ...extra }, esc, () => "", wfs);
 }
 

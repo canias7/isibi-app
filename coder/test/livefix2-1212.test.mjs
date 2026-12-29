@@ -32,7 +32,7 @@ test("LF1 source: one box for every pane; sizes under 1 KB in bytes; the Files f
   assert.match(JS, /const b = deskPaneBox\(r\);/, "Changes and Files use it");
   assert.match(JS, /left: box\.left \+ 'px', top: box\.top \+ 'px', width: box\.width/, "the Terminal and the Browser too");
   assert.match(CSS, /#gfApp\.has-pane \.cd \{ padding-right: var\(--pane-w, 0px\);/);
-  assert.match(CSS, /body:has\(#gfApp\) \.cd-tp\.is-float, #gfApp \.cd-bw\.cd-bw-local\.is-dock, #gfApp \.cd-sp \{ background: #ffffff; border: 1px solid #eaeaea; border-radius: 14px; box-shadow: 0 8px 28px rgba\(0,0,0,\.08\);/);
+  assert.match(CSS, /body:not\(#gf0\) \.cd-tp\.is-float, #gfApp \.cd-bw\.cd-bw-local\.is-dock, #gfApp \.cd-sp \{ background: #ffffff; border: 1px solid #eaeaea; border-radius: 14px; box-shadow: 0 8px 28px rgba\(0,0,0,\.08\);/);
   const sizeWords = new Function("return " + JS.match(/const sizeWords = (\(n\) => \{[^\n]*\});/)[1])();
   assert.deepEqual([0, 29, 1023, 1024, 2458, 10239, 10240, 52000, 1048576 * 2.5].map(sizeWords), ["0 B", "29 B", "1023 B", "1 KB", "2.4 KB", "10 KB", "10 KB", "51 KB", "2.5 MB"]);
   const deskHome = new Function("return " + JS.match(/const deskHome = (\(f\) => [^\n]*);/)[1])();
