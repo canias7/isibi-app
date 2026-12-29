@@ -49,7 +49,8 @@ test("CN4 a team's connector is one server at /sse and at /mcp: shared, off, and
   } finally { w.end(); }
 });
 
-test("CN5 the guide says what is there: how many connectors, and where one is turned off", () => {
+test("CN5 the guide says what is there: how many connectors, where one is turned off, and what a Mate's card offers", () => {
   const g = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8"), n = M.CATALOG.length;
   const said = Number((/Discover<\/b> lists about (\d+) ready ones/.exec(g) || [])[1]); assert.ok(Math.abs(said - n) <= 10, said + " said, " + n + " there"); assert.ok(!/connectors button by the message box/.test(g));
+  const mate = g.slice(g.indexOf('id="conn-gloopy"'), g.indexOf('id="conn-more"')); assert.match(mate, /<b>Allow<\/b>, for that one time, or <b>Not now<\/b>/); assert.doesNotMatch(mate, /Always allow|Needs approval|Allow once|Deny/);
 });
