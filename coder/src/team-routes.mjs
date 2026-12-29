@@ -26,7 +26,7 @@ import { TEAM, SOLD, ONE, picked, isPremium, teamsOn, teamsSold, teamCents, seat
 import { account } from "./plan-ledger.mjs";
 import { can, team, cleanEmail, cleanTeamName } from "./team-ledger.mjs";
 import { memberNow, newPlace, newTeamId, TEAM_ID, PlaceStop, stopAnswer } from "./team-place.mjs";
-import { readShared, offHere, setSharedPerm, setPart, changeShared, shutKey, PARTS } from "./team-shared.mjs";
+import { readShared, offHere, setSharedPerm, setPart, changeShared, shutKey, PARTS, oneServer } from "./team-shared.mjs";
 import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
 import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
@@ -431,10 +431,10 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
   }
   // (The rows a person's own page has; one that is not there any more, only while the team still has it on Ask or Never, so it can be put back.)
   async function sharedOut(id, boss) {
-    const s = await readShared(bucket, id), own = (k) => onPage(k) && !LOCKED_ROWS.includes(k), shown = ({ key }) => own(key) || Boolean(s.perms[key]), row = ({ key, label, hint }) => ({ key, label, hint, mode: s.perms[key] || "allow", ...(own(key) ? {} : { back: true }) }), off = new Set(s.off.connectors);
+    const s = await readShared(bucket, id), own = (k) => onPage(k) && !LOCKED_ROWS.includes(k), shown = ({ key }) => own(key) || Boolean(s.perms[key]), row = ({ key, label, hint }) => ({ key, label, hint, mode: s.perms[key] || "allow", ...(own(key) ? {} : { back: true }) }), off = new Set(s.off.connectors.map(oneServer));
     // (`parts` and `apps`: what the team can use. Messages is listed once there are any: CODER_MESSAGES.)
-    const parts = PARTS.filter((p) => (p.key !== "messages" || env.CODER_MESSAGES === "on") && (p.key !== "computer" || screenOffered(env))).map((p) => ({ ...p, on: s.off[p.key] !== true })), known = new Set(CATALOG.map((k) => k.url));
-    const apps = [...s.connectors.filter((c) => !known.has(c.url)).map((c) => ({ name: c.name, url: c.url, on: !off.has(c.url) })), ...CATALOG.map((k) => ({ name: k.name, url: k.url, on: !off.has(k.url) }))];
+    const parts = PARTS.filter((p) => (p.key !== "messages" || env.CODER_MESSAGES === "on") && (p.key !== "computer" || screenOffered(env))).map((p) => ({ ...p, on: s.off[p.key] !== true })), known = new Set(CATALOG.map((k) => oneServer(k.url)));
+    const apps = [...s.connectors.filter((c) => !known.has(oneServer(c.url))).map((c) => ({ name: c.name, url: c.url, on: !off.has(oneServer(c.url)) })), ...CATALOG.map((k) => ({ name: k.name, url: k.url, on: !off.has(oneServer(k.url)) }))];
     return { ok: true, can: boss, parts, apps, perms: FIRST_ROWS.filter(shown).map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first && shown(t)).map(row), connectors: s.connectors.map(({ name, url, on, by }) => ({ name, url, on: on !== false, by: by || "" })), skills: s.skills.map((x) => ({ name: x.name, description: x.description, on: x.on !== false, by: x.by || "", ...(boss ? { body: x.body } : {}) })) };
   }
   /** One chat of the person's own work in the team, and the name of the next: the page puts them in one file. */

@@ -32,11 +32,10 @@ export const PARTS = [
 export const TEAM_OFF = "Turned off by your team’s admin.";
 const NONE = Object.freeze({ connectors: [] });
 export const offHere = async (bucket, uid) => (isPlace(uid) ? (await readShared(bucket, teamOf(uid))).off : NONE);
-const sameAt = (a, b) => { const k = (x) => String(x || "").toLowerCase().replace(/\/+$/, ""); return k(a) === k(b); };
 /** One server, however its address is written: what follows a ?, doubled slashes, coded letters and its older or newer way in (/mcp, /sse) are the same one. 2026-12-29. */
-const oneServer = (u) => { try { const x = new URL(String(u)); let p = x.pathname; try { p = decodeURIComponent(p); } catch { /* as it is */ } return (x.hostname.replace(/\.$/, "") + ":" + x.port + p.replace(/\/{2,}/g, "/").replace(/\/+$/, "").replace(/\/(?:mcp|sse)$/i, "")).toLowerCase(); } catch { return String(u || "").toLowerCase(); } };
+export const oneServer = (u) => { try { const x = new URL(String(u)); let p = x.pathname; try { p = decodeURIComponent(p); } catch { /* as it is */ } return (x.hostname.replace(/\.$/, "") + ":" + x.port + p.replace(/\/{2,}/g, "/").replace(/\/+$/, "").replace(/\/(?:mcp|sse)$/i, "")).toLowerCase(); } catch { return String(u || "").toLowerCase(); } };
 /** Whether a connector of this address is off here: by itself, or as one that is neither in the list (`listed`) nor the team's. */
-export const connectorOff = (s, url, listed) => s.off.connectors.some((x) => oneServer(x) === oneServer(url)) || (s.off.custom === true && !listed && !s.connectors.some((c) => c.on !== false && sameAt(c.url, url)));
+export const connectorOff = (s, url, listed) => s.off.connectors.some((x) => oneServer(x) === oneServer(url)) || (s.off.custom === true && !listed && !s.connectors.some((c) => c.on !== false && oneServer(c.url) === oneServer(url)));
 /** A place's connectors as they may be used: one the team has off reads as off, whatever its person chose. Nothing is saved. */
 export async function connectorsHere(bucket, uid, list, listed) {
   if (!isPlace(uid) || !list.length) return list;

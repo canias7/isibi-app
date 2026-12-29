@@ -382,7 +382,7 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics, dropJobTools } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { whyNotConnected } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
@@ -2237,15 +2237,21 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "connectors" && parts[1] === "client.json" && request.method === "GET") return new Response(JSON.stringify(clientDoc(env)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
   if (parts[0] === "connectors" && parts[1] === "callback") {
     const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
-    const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(MCP_COOKIE + "="));
+    // (This sign-in's own cookie; the one name they all had, for one begun before 2026-12-29.)
+    const jar = String(request.headers.get("cookie") || "").split(/;\s*/), cookie = [cookieFor(url.searchParams.get("state")), MCP_COOKIE].map((n) => jar.find((c) => c.startsWith(n + "="))).find(Boolean);
     // (Started in the phone app: finished there, as GitHub's above.)
     // (`for=mates`: it goes back to the Mates' page, where it was begun. 2026-12-26.)
     const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "";
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
-    let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : ""; } catch { /* not one of ours */ }
+    let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
     if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return Response.redirect(back + "?connector=failed" + whose, 302); }
     let id = "";
-    try { const d = await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce, iss: url.searchParams.get("iss") || "", fetchFn }); id = d.id; logoLater(d.uid, d.id, { icons: d.icons || [] }); }
+    try {
+      // (Finished also when the page is closed meanwhile.)
+      const work = finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce, iss: url.searchParams.get("iss") || "", fetchFn }); if (behind(ctx)) behind(ctx)(work.catch(() => {}));
+      // (`done`: this page loaded again, after it was connected.)
+      const d = await work.catch((e) => { if (e && e.done) return e.done; throw e; }); id = d.id; logoLater(d.uid, d.id, { icons: d.icons || [] });
+    }
     // (Which account it was goes by its id: the page has its name in the list.)
     catch (e) { return Response.redirect(back + "?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed") + whose, 302); }
     return Response.redirect(back + "?connector=connected" + (whose ? whose + "&id=" + id : ""), 302);
@@ -2418,6 +2424,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // (`?for=mates`: the Mates' own; without it, Coder's. Each side has its list, its on and off and its permissions: coder-mcp.mjs SIDES. 2026-12-26.)
   if (parts[0] === "connectors") {
     const side = sideFrom(url.searchParams.get("for")), out = (c, now = Date.now()) => connectorOut(c, uid, now, side);
+    // (One alone, after a change: the name it is typed by comes from the whole list. Read only when it has something to type.)
+    const outOne = async (c) => out((c.prompts || []).length || (c.resources || []).length ? { ...c, typed: ((await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || {}).typed } : c);
     const cid = parts[1] || "", shared = await sharedFor(bucket, uid);
     // (In a team: what it shares comes first in the list, and what its Owner has off can't be added or switched on.)
     const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), at = (u) => String(u).replace(/\/+$/, ""), has = new Set(own.map((c) => at(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(at(k.url))).map(off)]; };
@@ -2431,7 +2439,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}, done = null; try { b = (await request.json()) || {}; } catch { b = {}; }
-      try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }); logoLater(uid, d.id, { icons: d.icons || [] }); }
+      try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }).catch((e) => { if (e && e.done) return e.done; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
       catch (e) { return json({ error: "The sign-in did not finish. Try again.", ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
       return json({ ok: true, for: done.side, id: done.id, name: done.name });
     }
@@ -2453,11 +2461,11 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (cid && parts[2] === "state") {
       const c = await setConnectorState(bucket, uid, cid, { disabled: typeof body.disabled === "boolean" ? body.disabled : undefined, seen: body.seen === true, side });
-      return c ? json({ ok: true, connector: out(c) }) : json({ error: "no such connector" }, 404);
+      return c ? json({ ok: true, connector: await outOne(c) }) : json({ error: "no such connector" }, 404);
     }
     if (cid && parts[2] === "perms") {
       const c = await setPerms(bucket, uid, cid, { tool: String(body.tool || ""), group: String(body.group || ""), perm: body.perm, side });
-      return c ? json({ ok: true, connector: out(c) }) : json({ error: "not changed" }, 400);
+      return c ? json({ ok: true, connector: await outOne(c) }) : json({ error: "not changed" }, 400);
     }
     // (A desktop app that can take it back by its own link says so for its connectors alone: GitHub's pages stay in its window. 2026-12-26.)
     const nonce = (request.headers.get("x-gf-app") === "desktop" ? APP_NONCE : fromApp(request)) + newNonce();
@@ -2467,11 +2475,11 @@ export async function handleCoder(request, env, ctx, deps) {
     catch (e) { if (e instanceof StoreError) throw e; if (e && (e.noKey || /CODER_TOKEN_KEY/.test(String(e.message)))) return json({ error: "Sign-ins can’t be opened or kept right now. Nothing is lost. Try again later." }, 503); return json({ error: side === "mates" ? whyNotConnected(e, { again: !!cid }) : String((e && e.message) || e).slice(0, 300) }, 400); }
     if (cid && !accounts && r.connector.every) r.connector = (await checkAccounts(env, bucket, uid, cid, { side, fetchFn })) || r.connector;
     if (!accounts) logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
-    const res = json({ ok: true, connector: out(r.connector), ...(r.signIn ? { signIn: r.signIn, ...(r.tell ? { tell: true } : {}) } : {}) });
+    const res = json({ ok: true, connector: await outOne(r.connector), ...(r.signIn ? { signIn: r.signIn, ...(r.tell ? { tell: true } : {}) } : {}) });
     if (r.signIn) {
       if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(sweepSignIns(bucket).catch(() => 0)); // (those begun before and never finished)
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
-      res.headers.append("set-cookie", MCP_COOKIE + "=" + nonce + "; Path=/api/coder/connectors; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
+      res.headers.append("set-cookie", cookieFor(new URL(r.signIn).searchParams.get("state")) + "=" + nonce + "; Path=/api/coder/connectors; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
     }
     return res;
   }
