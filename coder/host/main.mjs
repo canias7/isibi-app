@@ -28,7 +28,7 @@ import { containerDriver } from "./driver-container.mjs";
 import { microvmDriver } from "./driver-microvm.mjs";
 import { backupAll, restore } from "./backup.mjs";
 import { look, bootCheck, printed, freeMemoryMb, windowsFreeGb, gb } from "./check.mjs";
-import { setupSteps, limitRules, homeAddress, homeRules, NFT } from "./net.mjs";
+import { setupSteps, limitRules, homeAddress, putHome } from "./net.mjs";
 import { startNoted, healthOf } from "./health.mjs";
 import { run, readUpTo } from "./run.mjs";
 import { secretOk } from "../src/gloopy-link.mjs";
@@ -140,7 +140,7 @@ async function main([cmd, ...rest]) {
   if (cmd === "home") {
     const a = homeAddress(await myAddress(config.workerUrl));
     if (!a) throw new Error("the home's address could not be told; the one before stays refused");
-    await run(...NFT, { input: homeRules(a) });
+    if (await putHome(a, { run, limits: limitRules(config) })) log("THE NETWORK RULES WERE GONE: loaded again");
     return log("the home's own address is refused to the computers");
   }
   if (cmd === "check") {

@@ -92,6 +92,16 @@ const num4 = (a) => a.split(".").reduce((n, x) => n * 256 + Number(x), 0);
 const inside = (a, cidr) => { const [b, bits] = cidr.split("/"), size = 2 ** (32 - Number(bits)); return Math.floor(num4(a) / size) === Math.floor(num4(b) / size); };
 /** The home's address put in the rules, in place of the one before. */
 export const homeRules = (address) => "flush set inet gloopy home\nadd element inet gloopy home { " + address + " }\n";
+/**
+ * The home's address put in, every ten minutes. When the rules themselves are gone from this machine (another program that reloads
+ * its firewall empties everybody's), all of them are loaded again with it. → true when they were. (2026-12-29)
+ */
+export async function putHome(address, { run, limits = limitRules(), nft = NFT } = {}) {
+  try { await run(...nft, { input: homeRules(address) }); return false; } catch { /* no such table: the rules are gone */ }
+  await run(...nft, { input: rules() + homeRules(address) });
+  await run(...nft, { input: limits }).catch(() => {});
+  return true;
+}
 export const rulesId = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
 /**

@@ -13,7 +13,7 @@ import { makePool, HELD_MOST_MS } from "../host/pool.mjs";
 import { memoryStore } from "../host/store.mjs";
 import { makeServer, BODY_MAX, ACCOUNT_OPEN } from "../host/server.mjs";
 import { readUpTo, untilWell } from "../host/run.mjs";
-import { rules, limitRules, homeAddress, homeRules, setupSteps, rulesId, NFT } from "../host/net.mjs";
+import { rules, limitRules, homeAddress, homeRules, putHome, setupSteps, rulesId, NFT } from "../host/net.mjs";
 import { bootCalls, linkLimits, readPlain, putPlain, microvmDriver } from "../host/driver-microvm.mjs";
 import { look } from "../host/check.mjs";
 import { askBusy, myAddress } from "../host/main.mjs";
@@ -144,6 +144,17 @@ test("the rules, for real: out to the internet; not the home, private addresses,
     ip netns exec $N node "$1/serve.cjs" & P=$!; sleep 1
     ip netns exec $G node "$1/try.cjs" 8.8.4.4:80 9.8.7.6:80 192.168.1.1:80 8.8.4.4:445 8.8.4.4:25 10.201.1.1:80`, "sh", dir], { encoding: "utf8", timeout: 30_000 });
   assert.equal(r.status, 0, r.stderr); const [to, open] = JSON.parse(r.stdout); assert.deepEqual(to, [1, 0, 0, 0, 0, 0]); assert.ok(open > 0 && open <= 30, "open at once: " + open);
+});
+
+test("the rules gone from this machine while the host runs come back with the home's address, for real; there already, only the address is put in", { skip: !nets() && "needs root, ip and nft" }, async () => {
+  const ns = "gr" + process.pid, asked = [], nft = ["ip", ["netns", "exec", ns, "sh", "-c", "cat | nft -f -"]];
+  const run = async (c, a, o) => { asked.push(o.input.length); const r = spawnSync(c, a, { input: o.input, encoding: "utf8" }); if (r.status) throw new Error(r.stderr); };
+  const now = () => spawnSync("ip", ["netns", "exec", ns, "nft", "list", "ruleset"], { encoding: "utf8" }).stdout;
+  spawnSync("ip", ["netns", "add", ns]);
+  try {
+    assert.equal(await putHome("9.8.7.6", { run, nft }), true); assert.match(now(), /set home[^}]*\{ 9\.8\.7\.6 \}/); assert.match(now(), /tcp dport 25 counter/); assert.match(now(), /table inet gloopy_limits/);
+    asked.length = 0; assert.equal(await putHome("9.8.7.7", { run, nft }), false); assert.equal(asked.length, 1); assert.match(now(), /\{ 9\.8\.7\.7 \}/); assert.doesNotMatch(now(), /9\.8\.7\.6/);
+  } finally { spawnSync("ip", ["netns", "del", ns]); }
 });
 
 test("what the services may touch: not Windows' disks or programs, the inside's words don't fill the journal, and a computer can't make computers", async () => {
