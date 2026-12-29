@@ -1,0 +1,138 @@
+// SETTINGS > BILLING (2026-12-29): the person's own card, backup card and invoices, read from Stripe when the page asks. Only a card's brand,
+// last four digits and expiry ever leave here, and none of that is kept: the account's record holds Stripe's ids and what became of a backup
+// try. The customer is always the one in the account's own record, never one a request names.
+//
+// THE BACKUP CARD is used once for a renewal the main card was declined for (`tryBackup`, called from the webhook). Not while Stripe is the
+// seller of record (STRIPE_MANAGED): there an invoice can't be paid with another card than its own (docs.stripe.com/payments/managed-payments),
+// so the page has no backup card then.
+import { account } from "./plan-ledger.mjs";
+import { planBy } from "./plan-config.mjs";
+import { stripe, all, managed, idOf, byPrice, openPage, onStripe, reconcile, stopsAt, StripeError, CHECKOUT_MS } from "./plan-stripe.mjs";
+
+const PM = /^pm_\w{1,80}$|^card_\w{1,80}$/, KIND = "backup", ROWS = 40;
+/** Stripe keeps the answer to a repeated request at least a day: a try whose answer never came is repeated for less than that, then left. */
+export const TRY_AGAIN_MS = 20 * 3_600_000;
+const byStripe = (env, s) => managed(env) || !!(s && s.managed_payments && s.managed_payments.enabled);
+/** What the page may know of a way to pay. */
+const face = (p) => { if (!p || typeof p !== "object") return null; const c = p.card || {}; return p.type === "card" || p.card ? { brand: String(c.brand || "card").slice(0, 20), last4: /^\d{4}$/.test(String(c.last4)) ? String(c.last4) : "", month: Number(c.exp_month) || 0, year: Number(c.exp_year) || 0 } : { brand: String(p.type || "").replace(/_/g, " ").slice(0, 30), last4: "", month: 0, year: 0 }; };
+
+/** The ways to pay of one customer: { main, backup, spare, sub, own, theirs }. `main`: the subscription's own, else the customer's. */
+async function cards(env, customer, subId, o) {
+  const [c, s] = await Promise.all([
+    stripe(env, "GET", "/customers/" + customer, { expand: { 0: "invoice_settings.default_payment_method" } }, o),
+    subId ? stripe(env, "GET", "/subscriptions/" + subId, { expand: { 0: "default_payment_method", 1: "latest_invoice" } }, o).catch((e) => { if (e.status === 404) return null; throw e; }) : null,
+  ]);
+  const sub = s && idOf(s.customer) === customer ? s : null, own = (sub && sub.default_payment_method) || null, theirs = (c.invoice_settings && c.invoice_settings.default_payment_method) || null, main = own || theirs;
+  if (byStripe(env, sub)) return { main, own, theirs, sub, backup: null, spare: [] };
+  // (Which card is the backup: the newest one saved on a page this server made for that, still kept by this customer, and not the main one.)
+  const [saved, has] = await Promise.all([all(env, "/checkout/sessions", { customer, status: "complete", expand: { 0: "data.setup_intent" } }, o), all(env, "/customers/" + customer + "/payment_methods", { type: "card" }, o)]);
+  const ids = saved.filter((x) => x.mode === "setup" && x.metadata && x.metadata.kind === KIND).sort((a, b) => b.created - a.created).map((x) => idOf(x.setup_intent && x.setup_intent.payment_method));
+  const spare = ids.map((id) => has.find((p) => p.id === id && idOf(p.customer) === customer)).filter((p) => p && p.id !== idOf(own) && p.id !== idOf(theirs));
+  return { main, own, theirs, sub, backup: spare[0] || null, spare };
+}
+
+const link = (u) => (onStripe(u) ? String(u) : "");
+/** Invoices and packs, newest first: { at, what, cents, status, url, file }. */
+async function invoices(env, customer, o) {
+  const [bills, pages] = await Promise.all([stripe(env, "GET", "/invoices", { customer, limit: ROWS }, o), stripe(env, "GET", "/checkout/sessions", { customer, limit: 100, expand: { 0: "data.payment_intent.latest_charge" } }, o)]);
+  const rows = (bills.data || []).filter((i) => i.status !== "draft" && idOf(i.customer) === customer).map((i) => {
+    const lines = (i.lines && i.lines.data) || [], l = lines.filter((x) => x.amount > 0).at(-1) || lines[0] || {}, p = byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price));
+    const file = link(i.invoice_pdf), at = (i.status_transitions && i.status_transitions.finalized_at) || i.created;
+    return { at: at * 1000, what: p ? planBy(p.plan).name + " plan" : "Plan", cents: Number(i.total) || 0, status: i.status === "paid" ? "" : i.status === "void" ? "Cancelled" : "Not paid", url: file || link(i.hosted_invoice_url), file: file ? "PDF" : "View" };
+  });
+  // (A pack is paid once and makes no invoice at Stripe: it has a receipt.)
+  for (const s of pages.data || []) {
+    if (s.mode !== "payment" || !(s.metadata && s.metadata.kind === "pack") || s.payment_status !== "paid" || idOf(s.customer) !== customer) continue;
+    const c = (s.payment_intent && s.payment_intent.latest_charge) || {}, back = Number(c.amount_refunded) > 0;
+    rows.push({ at: (c.created || s.created) * 1000, what: "Extra usage", cents: Number(s.amount_total ?? c.amount) || 0, status: back ? (c.refunded ? "Refunded" : "Partly refunded") : "", url: link(c.receipt_url), file: "Receipt" });
+  }
+  return { rows: rows.sort((a, b) => b.at - a.at).slice(0, ROWS), more: !!(bills.has_more || pages.has_more) };
+}
+
+/**
+ * What the Billing page shows: { card, backup, canBackup, tried, invoices, moreInvoices }. A part Stripe didn't answer for is `false`, and the
+ * others still show. `fresh`: just back from Stripe's page, so a card changed there is made the plan's.
+ */
+export async function billing(env, uid, { fresh = false, fetchFn = fetch } = {}) {
+  const o = { fetchFn }, who = await account(env, uid, "who"), { customer, sub } = who;
+  if (!customer) return { card: null, backup: null, canBackup: false, invoices: [], moreInvoices: false };
+  if (fresh) await sameCard(env, uid, o).catch((e) => console.log("billing card: " + String(e.message).slice(0, 120)));
+  const or = (p) => p.catch((e) => { console.log("billing: " + String(e.message).slice(0, 120)); return false; });
+  const [c, i] = await Promise.all([or(cards(env, customer, sub && sub.id, o)), or(invoices(env, customer, o))]);
+  const last = Object.values(who.backups || {}).filter((x) => x.state !== "try" && sub && x.at > sub.start - 86_400_000).sort((a, b) => b.at - a.at)[0];
+  const can = !!c && !byStripe(env, c.sub);
+  return { card: c && face(c.main), backup: c && face(c.backup), canBackup: can, ...(can && last ? { tried: { at: last.at, paid: last.state === "paid" } } : {}), invoices: i && i.rows, moreInvoices: !!i && i.more };
+}
+
+const back = (origin, app) => (app ? origin + "/plan-done" : origin + "/settings/billing?card=1");
+/** Stripe's page to change the main card. */
+export async function cardPage(env, uid, { origin, app }, { fetchFn = fetch } = {}) {
+  const { customer } = await account(env, uid, "who");
+  if (!customer) return { why: "none" };
+  const s = await openPage(env, "bills", { customer, return_url: app ? origin + "/plan-done?back=1" : origin + "/settings/billing", flow_data: { type: "payment_method_update", after_completion: { type: "redirect", redirect: { return_url: back(origin, app) } } } }, { fetchFn });
+  return onStripe(s.url) ? { url: s.url } : { why: "none" };
+}
+/**
+ * A CARD CHANGED ON STRIPE'S PAGE becomes the customer's, but a plan bought here has a card of its own, and would go on with the old one: the
+ * newer of the two is made the plan's. (With Stripe as the seller its own page does this, and it can't be done from here.)
+ */
+export async function sameCard(env, uid, o) {
+  const { customer, sub } = await account(env, uid, "who");
+  if (managed(env) || !customer || !sub || sub.status === "ended") return false;
+  const c = await cards(env, customer, sub.id, o);
+  if (byStripe(env, c.sub) || !c.sub || !["active", "trialing", "past_due", "unpaid"].includes(c.sub.status) || !c.own || !c.theirs || idOf(c.own) === idOf(c.theirs) || !(c.theirs.created > c.own.created) || idOf(c.theirs.customer) !== customer) return false;
+  await stripe(env, "POST", "/subscriptions/" + c.sub.id, { default_payment_method: idOf(c.theirs) }, o);
+  return true;
+}
+
+/** Stripe's page to save a backup card: nothing is paid there. */
+export async function backupPage(env, uid, { origin, app }, { fetchFn = fetch, now = Date.now() } = {}) {
+  const o = { fetchFn }, { customer, sub } = await account(env, uid, "who");
+  if (!customer || managed(env)) return { why: "none" };
+  if (sub && byStripe(env, await stripe(env, "GET", "/subscriptions/" + sub.id, null, o).catch((e) => { if (e.status === 404) return null; throw e; }))) return { why: "none" };
+  // (A newer version of Stripe's API names the first setting `allowed_payment_method_types`, and then asks for a currency too.)
+  const s = await stripe(env, "POST", "/checkout/sessions", { mode: "setup", customer, client_reference_id: uid, payment_method_types: { 0: "card" }, metadata: { uid, kind: KIND }, expires_at: Math.floor((now + CHECKOUT_MS) / 1000), success_url: back(origin, app), cancel_url: app ? origin + "/plan-done?back=1" : origin + "/settings/billing" }, o);
+  return onStripe(s.url) ? { url: s.url } : { why: "none" };
+}
+/** The backup card taken off the customer at Stripe (and any older one saved as such). Never the card that pays for the plan. */
+export async function dropBackup(env, uid, { fetchFn = fetch } = {}) {
+  const o = { fetchFn }, { customer, sub } = await account(env, uid, "who");
+  if (!customer) return { why: "none" };
+  for (const p of (await cards(env, customer, sub && sub.id, o)).spare) await stripe(env, "POST", "/payment_methods/" + p.id + "/detach", {}, o).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
+  return { ok: true };
+}
+
+/**
+ * A RENEWAL THE MAIN CARD WAS DECLINED FOR, tried once with the backup card. Called on every piece of Stripe's news about the customer, after
+ * the account was read again, and safe however often and in whatever order that comes:
+ *  - everything is asked of Stripe now: the plan past due, not cancelled, not disputed or refunded; its last invoice a renewal, tried, unpaid;
+ *  - the account's record takes one try for each invoice before anything is asked for, with the card it is for;
+ *  - the request carries the invoice's own mark, so the same request sent again is the same payment; Stripe takes no second one for a paid invoice.
+ * No clear answer: this throws, Stripe sends its news again, and the same request is repeated. → "paid", "no", or "" (nothing to do)
+ */
+export async function tryBackup(env, uid, customer, { fetchFn = fetch, now = Date.now() } = {}) {
+  if (managed(env)) return "";
+  const o = { fetchFn }, { sub, backups = {} } = await account(env, uid, "who");
+  const pay = async (invoice, pm) => {
+    let state = "no";
+    try { const r = await stripe(env, "POST", "/invoices/" + invoice + "/pay", { payment_method: pm, off_session: true }, { ...o, once: "backup-" + invoice }); state = r.status === "paid" ? "paid" : "no"; }
+    catch (e) { if (!(e instanceof StripeError) || ![400, 402, 404].includes(e.status)) throw e; }
+    await account(env, uid, "backup", { invoice, state }, now);
+    if (state === "paid") await reconcile(env, uid, o);
+    return state;
+  };
+  // (An answer that never came, for an invoice that is paid now: asked for again only to know whether it was this card.)
+  for (const [id, x] of Object.entries(backups)) if (x.state === "try") {
+    if (now - x.at > TRY_AGAIN_MS) { await account(env, uid, "backup", { invoice: id, state: "no" }, now); continue; }
+    if ((await stripe(env, "GET", "/invoices/" + id, null, o)).status === "paid") return pay(id, x.pm);
+  }
+  if (!sub || sub.status !== "past_due") return "";
+  const c = await cards(env, customer, sub.id, o), s = c.sub, inv = s && s.latest_invoice;
+  if (!s || s.status !== "past_due" || stopsAt(s) || byStripe(env, s) || !inv || typeof inv !== "object") return "";
+  if (inv.status !== "open" || inv.billing_reason !== "subscription_cycle" || !inv.attempted || !(inv.amount_remaining > 0) || idOf(inv.customer) !== customer) return "";
+  const had = backups[inv.id], pm = had ? had.pm : c.backup && c.backup.id;
+  if ((had && had.state !== "try") || !PM.test(String(pm))) return "";
+  if (!c.spare.some((p) => p.id === pm)) { if (had) await account(env, uid, "backup", { invoice: inv.id, state: "no" }, now); return ""; }
+  const mine = await account(env, uid, "backup", { invoice: inv.id, pm }, now);
+  return mine.ok ? pay(inv.id, mine.pm) : "";
+}

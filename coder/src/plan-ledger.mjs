@@ -19,7 +19,7 @@ const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))
 /** (A payment service can be late with its news of a new month: the plan goes on this long past the end it last told us.) */
 export const LATE_NEWS_MS = 2 * DAY_MS;
 
-export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0 });
+export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0, backups: {} });
 
 /** Is a paid plan running now, and as what: "active", "ending" (cancelled, runs to its end), "past_due" in its days of grace; else "". */
 export function running(s, now) {
@@ -249,9 +249,10 @@ export function setMore(s, { on, cap } = {}) {
 }
 /**
  * A CHECKOUT ABOUT TO BE MADE. Two taps get the same number, so the payment service gives both the same page (plan-stripe.mjs
- * closes any earlier one first). `kind`: "plan" or "pack"; `what`: which plan, and by the month or the year.
+ * closes any earlier one first). `kind`: "plan" or "pack"; `what`: which plan, and by the month or the year. `form`: on our own page, where
+ * the month or year can still change (`retry`): each opening of it is a page of its own, so two tabs never pay on one that the other changes.
  */
-export function tryBuy(s, { kind, what = "", until } = {}, now) {
+export function tryBuy(s, { kind, what = "", form = false, until } = {}, now) {
   s.tries = s.tries.filter((t) => t.until > now);
   const on = running(s, now);
   if (kind === "plan" && (on || (s.sub && (s.sub.status === "disputed" || s.sub.status === "past_due")))) return { ok: false, why: "have" };
@@ -259,13 +260,22 @@ export function tryBuy(s, { kind, what = "", until } = {}, now) {
     if (!on || on === "past_due") return { ok: false, why: "plan" };
     if (!s.more.on) return { ok: false, why: "off" };
   }
-  const same = s.tries.find((t) => t.kind === kind && (t.what || "") === what && now - t.at < 15_000);
+  const same = !form && s.tries.find((t) => t.kind === kind && !t.form && (t.what || "") === what && now - t.at < 15_000);
   if (same) return { ok: true, n: same.n, until: same.until };
   s.tries = s.tries.filter((t) => t.kind !== kind);
   if (kind === "pack" && spentOnPacks(s, now) + PLAN.packCents > s.more.cap) return { ok: false, why: "cap" };
   s.buyN += 1;
-  s.tries.push({ n: s.buyN, kind, what, at: now, until, session: "" });
+  s.tries.push({ n: s.buyN, kind, what, ...(form ? { form: true } : {}), at: now, until, session: "" });
   return { ok: true, n: s.buyN, until };
+}
+/** The page open now on our own address, by its session: { ok, plan }, else why not. `every`: what it was changed to (once the payment service has it). */
+export function retry(s, { session, every } = {}, now) {
+  if (running(s, now) || (s.sub && ["disputed", "past_due"].includes(s.sub.status))) return { ok: false, why: "have" };
+  const t = s.tries.find((x) => x.form && x.kind === "plan" && session && x.session === session && x.until > now);
+  if (!t) return { ok: false, why: "old" };
+  const plan = t.what.split("-")[0];
+  if (every) t.what = plan + "-" + every;
+  return { ok: true, plan };
 }
 export function tried(s, { n: k, session } = {}) { const t = s.tries.find((x) => x.n === k); if (t) { if (session) t.session = session; else s.tries = s.tries.filter((x) => x !== t); } return { ok: true }; }
 
@@ -327,6 +337,20 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
 /** The seat given up: what was left of this month's use, which goes to whoever sits there next. */
 export function leave(s, a, now) { sweep(s, now); roll(s, now); const left = s.month && running(s, now) ? Math.max(0, s.month.max - s.month.used) : 0; if (s.month) s.month.max -= left; return { ok: true, left }; }
 
+/**
+ * ONE TRY WITH THE BACKUP CARD FOR EACH INVOICE (plan-billing.mjs), written down before it is made: { invoice, pm } takes it, and answers with the
+ * card it was taken for (the same again while its answer isn't known); { invoice, state } says how it ended: "paid" or "no". For good.
+ */
+export function backup(s, { invoice, pm = "", state = "" } = {}, now) {
+  const x = s.backups[invoice];
+  if (state) { if (x && x.state === "try") x.state = state === "paid" ? "paid" : "no"; return { ok: !!x }; }
+  if (x) return { ok: x.state === "try", pm: x.pm };
+  if (!invoice || !pm) return { ok: false };
+  s.backups[invoice] = { at: now, pm: String(pm), state: "try" };
+  for (const k of Object.keys(s.backups).slice(0, -24)) delete s.backups[k];
+  return { ok: true, pm: String(pm) };
+}
+
 const OPS = {
   give: (s, a, now) => give(s, a, now),
   open: (s, a, now) => open(s, a, now),
@@ -339,7 +363,9 @@ const OPS = {
   more: (s, a) => setMore(s, a),
   buy: (s, a, now) => tryBuy(s, a, now),
   bought: (s, a) => tried(s, a),
-  who: (s) => ({ ok: true, customer: s.customer, sub: s.sub }),
+  retry: (s, a, now) => retry(s, a, now),
+  who: (s) => ({ ok: true, customer: s.customer, sub: s.sub, backups: s.backups }),
+  backup: (s, a, now) => backup(s, a, now),
   customer: (s, a) => { if (!s.customer || (a.was && a.was === s.customer)) s.customer = String(a.id || ""); return { ok: true, customer: s.customer }; },
   seq: (s) => ({ ok: true, seq: (s.seq += 1), customer: s.customer }),
   apply: (s, a, now) => apply(s, a, now),

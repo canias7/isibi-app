@@ -350,7 +350,7 @@
       if (U) return '<div class="cd-head gls-head"><button type="button" class="gf-rb ph-bk" id="cdMenu"' + back() + '</button>' + (p ? '<button type="button" class="ph-who gls-chip" data-gl-edit aria-label="' + esc(nowName()) + ': change its name, look or job">' + fig(30, faceOf(p)) + '<span><b>' + esc(nowName()) + '</b>' + say + '</span></button>' + laptop(p) : '') + '</div>';
       return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Your Mates">☰</button>' +
         (p ? '<div class="gls-chip">' + fig(28, faceOf(p)) + '<span><button type="button" class="gls-me" data-gl-edit data-tip="Name, icon, color and job" aria-label="' + esc(nowName()) + ': change its name, icon, color or job"><b>' + esc(nowName()) + '</b></button>' + say + '</span></div>' : '') + (S.project && !isLocal(p) && window.gfTeam ? window.gfTeam.label(S.project) : '') +
-        (p ? laptop(p) : '') + '</div>';
+        (p && window.gfUse ? window.gfUse.html('head') : '') + (p ? laptop(p) : '') + '</div>';
     }
     /** While it works: three dots in a bubble, and beside them the step that runs now, if one does. (`h`: coder.js's own line.) */
     const dots = (h, step) => (/>Waiting for you</.test(h) ? '' : h.replace('cd-status"', 'cd-status gls-dots' + (step ? '' : ' is-bare') + '"').replace('<span class="cd-spin" aria-hidden="true"></span>', '<span class="mg-dotsb" aria-hidden="true"><i></i><i></i><i></i></span>'));
@@ -685,6 +685,6 @@
     }
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { home, first, menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, dots, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
+    return { home, first, bare: () => home() || first(), menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, dots, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
   };
 })();

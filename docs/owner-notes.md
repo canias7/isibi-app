@@ -27,6 +27,57 @@ the whole screen, its menu, App access, the screen helper, and the clicking and 
 - Nothing is lost: the old code is in the history, and `docs/future-changes.md` says where, for building it again on live video.
 - The Mac and Windows test buttons no longer have its tests; the Mac button starts on "places" now.
 
+## 2026-12-29: Go Farther's arrow in the last places that missed it
+
+- Search engines are now told the site's name and logo, and there is a bigger tab icon for them (they take only 48 pixels or more). `/favicon.ico` is a real icon now. Search engines change what they show when they next read the site, which can take days or weeks.
+- The Docs page has the arrow instead of Coder's mark. Privacy, Terms, Download and the small pages after signing in to a connector or paying have it in the browser's tab.
+- The website's tab, the link picture and the phone app had it already. The desktop app's own icon changes with its next version. Coder keeps `</_` inside the app.
+- Not live yet.
+
+## 2026-12-29: Mates smaller on a computer, and two looks fixed
+
+Not live yet.
+
+- **Mates' sizes:** on a computer the text is 15 and the round buttons are 32, close to Coder's (they were 16 and 42). The message box, the
+  rows on the left and the name at the top are a little lower too. Phones keep the bigger ones.
+- **"Loading…" in a Mate's chat:** a round ring and the word in the middle, as in Coder. It was a thin squashed line in the corner.
+- **Empty grey under the app:** something hidden in a long chat could make the page taller than the window, so scrolling slid the whole app
+  up. The page itself no longer scrolls on a computer; only the chat does.
+- Tests: `coder/test/mates-size-1229.test.mjs`.
+
+## 2026-12-29: our own payment page
+
+Not live yet. Buying a plan or a team on the website now happens on our own page and address, in our look, with Stripe's card form inside it. The card is typed into Stripe's part and never reaches us.
+
+- **Team:** Yearly or Monthly, how many Standard and Premium seats, the form, and a card that adds it all up as you press. At least 1 Premium (the admin's) and 1 Standard ($150), at most 100 people. No emails there: people are invited after paying and take the seats already paid for. Seats nobody uses are not on the next bill.
+- **Pro, Max, Ultra, Ultra Max:** the same page without the seats.
+- Tax says "From your address" until Stripe knows it.
+- **Still on Stripe's page:** buying from the desktop app (its browser may not be signed in), packs, changing a plan, and paying again for a team that ended. The phone apps still sell nothing.
+- **To switch it on for test.gofarther.dev:** put Stripe's test publishable key (`pk_test_…`) in the GitHub secret `CODER_TEST_STRIPE_PUBLISHABLE_KEY`, then deploy the test copy. Without it, everything stays on Stripe's page as now.
+- **Before real money:** the live key (`STRIPE_PUBLISHABLE_KEY`), gofarther.dev added once at Stripe for Apple Pay and Google Pay, and an answer from Stripe on whether this form works while Stripe is the seller. Until then live stays on Stripe's page.
+- Tried with a pretend Stripe only. The real form still has to be tried with a test card.
+
+## 2026-12-29: a Billing tab in Settings, and usage at the top right
+
+Not live yet. Both show only where plans are on.
+
+- **Settings has two tabs in place of "Plan and usage":** Billing and Usage. Old links still work.
+- **Billing is one box with five rows** that open in place, one at a time: Plan, Payment method, Extra usage, Invoices and Cancel plan. A payment problem is said above the box.
+- **Payment method** shows the card in use and changes it on Stripe's page. **Invoices** lists what was paid, with a PDF; extra usage has a receipt.
+- **Backup card:** when a renewal is declined, the backup is tried once, and the page says so. It works only while Go Farther is the seller. With Stripe as the seller, as gofarther.dev is set up now, Stripe does not allow it, so the row is hidden.
+- **Usage** has the month's bars, and "Buy more usage" opens Billing on Extra usage.
+- The iPhone and Android apps have no Billing tab and no prices, as before.
+- **On a computer, usage is at the top right of the window:** a thin bar and its percent, in Coder and in Mates, and on the other pages. Pressing it shows Mates and Coder apart. In a narrow window the bar goes first, then the number. It is no longer in the card over your name. Phones are as they were.
+- Before plans go on for real, Stripe's news needs one more event ticked: `customer.updated` (`coder/README.md`, "Setting it up").
+
+## 2026-12-29: plans with fake money on the test copy
+
+On test.gofarther.dev only; gofarther.dev stays free with plans off.
+
+- The test copy has plans on, with Stripe in test mode: pay with Stripe's test card 4242 4242 4242 4242 and no real money moves.
+- Its deploy makes the plans, the prices and the address for Stripe's news at Stripe by itself, from the same numbers the app uses. It refuses a real (live) key.
+- Every account sees the plans there, also those that are never limited on gofarther.dev.
+
 ## 2026-12-29: every connector's sign-in checked, four mended
 
 Not live yet. All 226 connectors in Discover were tried the way Connect does it, up to the company's own sign-in page (nobody was signed in). Every address still answers.

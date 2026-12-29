@@ -84,7 +84,7 @@ test("GP4 the computer icon: closed until clicked; the whole screen at the right
     });
     await p.click(sq("assistant")); await p.waitForSelector("#cdPc"); await p.waitForTimeout(500);
     assert.equal(await p.locator("#cdScr").count(), 0, "closed by itself"); assert.equal(looks.length, 0, "and nothing is asked of the computer"); assert.equal(await p.locator("#cdWeb").count(), 0, "no round button beside it");
-    const icon = await p.locator("#cdPc").boundingBox(); assert.ok(icon.x > 1440 - 70 && icon.y < 50, "at the top right"); assert.equal(icon.width, 42);
+    const icon = await p.locator("#cdPc").boundingBox(); assert.ok(icon.x > 1440 - 70 && icon.y < 50, "at the top right"); assert.equal(icon.width, 32);
     await p.click("#cdPc"); await p.waitForSelector("#cdScr #cdWebImg"); await p.waitForFunction(() => document.getElementById("cdWebImg").naturalWidth === 1600);
     assert.match(looks[0], /view=screen/); assert.match(await p.innerText("#cdScr"), /^Mate’s computer\s+Live[\s\S]*Take control$/);
     const panel = await p.locator("#cdScr").boundingBox(), pic = await p.locator(".cd-scr-pic").boundingBox(), take = await p.locator("#cdWebTake").boundingBox();

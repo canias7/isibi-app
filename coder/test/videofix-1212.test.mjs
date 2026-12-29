@@ -76,7 +76,7 @@ test("V6 the Files root is the repository's name", () => {
 });
 
 test("V7 the right-hand group is pushed right by a spacer", () => {
-  assert.match(PAGE, /'<span class="cd-head-sp" aria-hidden="true"><\/span>' \+\n\s*envPillHTML\(p\)/);
+  assert.match(PAGE, /'<span class="cd-head-sp" aria-hidden="true"><\/span>' \+[^\n]*\n\s*envPillHTML\(p\)/);
   assert.match(CSS, /\.cd-head > \.cd-head-sp \{ flex: 1 1 auto;[^}]*margin-left: auto; \}/);
 });
 

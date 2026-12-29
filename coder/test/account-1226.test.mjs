@@ -67,26 +67,26 @@ test("a phone, with plans and teams off: the name, the gear, the photo and Edit 
   }
 });
 
-test("a team's admin on a computer: seats, Add a seat, the month's use at the bottom, and a long list scrolls over it", skip, async () => {
+test("a team's admin on a computer: seats, Add a seat, a long list scrolls; the month's use is not in it but at the top right of the window", skip, async () => {
   const { w, ana, t, spend } = await shop(); await spend("ana", 0.32);
   const o = await open(w, ana, { team: t, height: 800 }), { p } = o; await planned(o);
   assert.equal((await p.innerText("#tmMe")).trim(), "Sunny Shop", "only the team's name under the person's"); assert.equal(await p.locator("#gfTeamNav, #tmSide").count(), 0, "no Team in the sidebar");
   await p.click("#gfEmail"); await o.see("Add a seat", "#acCard"); await o.see("Mia", "#acCard");
   assert.deepEqual(await words(p, "#acCard [role=tab]"), ["Business", "Personal"]); const rows = await words(p, "#acCard .ac-who"); assert.equal(rows.length, 5); assert.match(rows[0], /Ana Premium \(Admin\)/); assert.equal(rows.filter((x) => /Standard$/.test(x)).length, 2);
-  assert.equal(await p.locator("#acCard .ac-who[aria-current] .ac-now").count(), 1); assert.match((await p.innerText("#acCard .ac-foot")).replace(/\s+/g, " "), /This month 32% Resets \w+ \d+/);
+  assert.equal(await p.locator("#acCard .ac-who[aria-current] .ac-now").count(), 1); assert.doesNotMatch(await p.innerText("#acCard"), /This month|%/);
   const before = o.calls.length; await p.locator("#acCard .ac-who", { hasText: "Mia" }).click(); await p.waitForSelector("#gfSeat"); assert.equal(await p.locator("#acCard").count(), 0); await p.click("#gfSeat .gs-back"); assert.equal(await p.locator("#gfSeat").count(), 0); assert.deepEqual(o.calls.slice(before).filter(([m]) => m !== "GET"), []);
   o.ctl.map = (path, m) => (m === "GET" && path === "/api/coder/team/" + t.id ? { body: { id: t.id, name: "Sunny Shop", people: Array.from({ length: 40 }, (_, i) => ({ uid: "u" + i, name: "Person " + i, role: "member", kind: "standard" })) } } : null);
   await p.keyboard.press("Escape"); await p.reload(); await planned(o); await p.click("#gfEmail"); await o.see("Person 39", "#acCard");
-  const g = await p.evaluate(() => { const c = document.getElementById("acCard").getBoundingClientRect(), b = document.querySelector("#acCard .ac-body"), f = document.querySelector("#acCard .ac-foot").getBoundingClientRect(); return { top: c.top, scrolls: b.scrollHeight > b.clientHeight + 50, foot: c.bottom - f.bottom }; });
-  assert.ok(g.top >= 0 && g.scrolls && g.foot < 20, JSON.stringify(g)); assert.deepEqual(o.errors, []); await o.ctx.close();
+  const g = await p.evaluate(() => { const c = document.getElementById("acCard").getBoundingClientRect(), b = document.querySelector("#acCard .ac-body"); return { top: c.top, scrolls: b.scrollHeight > b.clientHeight + 50, end: c.bottom - b.getBoundingClientRect().bottom }; });
+  assert.ok(g.top >= 0 && g.scrolls && g.end >= 0 && g.end < 20, JSON.stringify(g)); assert.deepEqual(o.errors, []); await o.ctx.close();
 });
 
 test("Mates' and Coder's own parts of the month are under it, as the server counts them; without them only the whole", skip, async () => {
   const { w, ana, t, spend } = await shop(); await spend("ana", 0.32); const o = await open(w, ana, { team: t }), { p } = o; await planned(o);
-  await p.click("#gfEmail"); await p.waitForSelector("#acCard .ac-part"); assert.deepEqual(await words(p, "#acCard .ac-part"), ["Mates 0%", "Coder 32%"]); await p.click('#acCard [data-tab="own"]'); assert.equal(await p.locator("#acCard .ac-foot").count(), 0, "the team's use is not shown under Personal"); await p.click('#acCard [data-tab="team"]'); assert.equal(await p.locator("#acCard .ac-foot").count(), 1); assert.doesNotMatch(await p.innerText("#acCard"), /week|today/i);
+  const use = async () => { await p.waitForSelector("[data-ut]:visible"); await p.click("[data-ut]:visible"); await p.waitForSelector("#utPop"); }; await use(); assert.deepEqual(await words(p, "#utPop .ac-part"), ["Mates 0%", "Coder 32%"]); assert.match((await p.innerText("#utPop")).replace(/\s+/g, " "), /This month 32% Resets on \w+ \d+/); assert.doesNotMatch(await p.innerText("#utPop"), /week|today/i);
   await p.keyboard.press("Escape"); await p.evaluate(() => window.CoderPage.open("plan")); await settled(p); assert.doesNotMatch(await p.innerText(".cd-set-main"), /this week|today/i);
   const base = await p.evaluate(async () => (await fetch("/api/coder/plan", { headers: { authorization: "Bearer " + (await window.Auth.accessToken()), "x-coder-proof": window.Auth.proof() } })).json()); assert.ok(base.ok && base.month && base.split, "the plan's own answer");
-  o.ctl.map = (path) => (path === "/api/coder/plan" ? { body: { ...base, split: undefined } } : null); await p.goto("https://gofarther.test/"); await planned(o); await p.click("#gfEmail"); await p.waitForSelector("#acCard .ac-foot"); assert.equal(await p.locator("#acCard .ac-part").count(), 0); await o.ctx.close();
+  o.ctl.map = (path) => (path === "/api/coder/plan" ? { body: { ...base, split: undefined } } : null); await p.goto("https://gofarther.test/"); await planned(o); await use(); assert.equal(await p.locator("#utPop .ac-part").count(), 0); await o.ctx.close();
 });
 
 test("a teammate's row opens their place, read only: for the admin, and for a Premium seat only while the admin's switch is on", skip, async () => {
@@ -114,7 +114,7 @@ test("the admin adds the first people with Add a seat, and gets the links that c
 
 test("Settings, Team: the admin's list leads to each part; a Standard seat has no Team and sees only its own row", skip, async () => {
   const { w, ana, mia, t } = await shop(), o = await open(w, ana, { team: t, at: "/settings/team" }), { p } = o; await o.see("Transfer ownership");
-  assert.deepEqual((await words(p, ".cd-set-item")).slice(0, 3), ["Team", "Plan and usage", "General"]);
+  assert.deepEqual((await words(p, ".cd-set-item")).slice(0, 4), ["Team", "Billing", "Usage", "General"]);
   for (const [name, see, key] of [["People", "Leo", "team-people"], ["Shared with the team", "Skills", "team-shared"], ["Team permissions", "What Mate may do", "team-perms"], ["Sign-in and security", "Who can view people’s work", "team-security"], ["Activity log", "Who opened which chat", "team-log"]]) {
     await p.locator(".ac-row", { hasText: name }).click(); await p.waitForFunction((k) => window.CoderPage.cur.hash === k, key); await o.see(see, ".cd-set-main"); assert.deepEqual(await words(p, ".cd-set-item.on"), ["Team"]);
     await p.click(".cd-set-up"); await o.see("Transfer ownership");

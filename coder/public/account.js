@@ -22,7 +22,7 @@
     help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.5a2.4 2.4 0 1 1 3.5 2.2c-.8.4-1.2.9-1.2 1.8M12 16.5v.01"/>', out: '<path d="M14 4H6v16h8M10 12h10M16.5 8.5L20 12l-3.5 3.5"/>',
     share: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 13.5v6M13.5 16.5h6"/>', sw: '<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="2.6"/>',
     lock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', log: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', hand: '<path d="M4 8.5h15M15.5 5l3.5 3.5L15.5 12M20 15.5H5M8.5 12L5 15.5 8.5 19"/>',
-    card: '<path d="M3.5 6h17v12h-17zM3.5 10h17"/>', doc: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/>', plus: '<path d="M12 5v14M5 12h14"/>', bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5h4"/>',
+    star: '<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.6 9z"/>', card: '<path d="M3.5 6h17v12h-17zM3.5 10h17"/>', doc: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/>', plus: '<path d="M12 5v14M5 12h14"/>', bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5h4"/>',
     sun: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor"/>', wave: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/>', code: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 6l-3 12"/>', set: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/>',
     key: '<circle cx="8.5" cy="12" r="4"/><path d="M12.5 12H21M18 12v3.5"/>', shield: '<path d="M12 3.2l7 2.6v5.4c0 4.6-3 7.8-7 9.6-4-1.8-7-5-7-9.6V5.8z"/>', msg: '<path d="M4.5 5.5h15v10.5h-8.5L7 19.5V16H4.5z"/>', warn: '<path d="M12 4.5L21 19.5H3zM12 10v4.5M12 17v.01"/>',
     book: '<path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>', eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
@@ -49,7 +49,7 @@
   const version = () => { const m = /GoFarther(?:Desktop|App)\/(\d[\w.]*)/.exec(UA); return m ? 'Version ' + m[1] : ''; };
   const oldApp = !window.gfOne && !!(desk && desk.voice), lookElsewhere = oldApp && typeof desk.voice.look === 'function';
   const PAGES = {
-    set: () => group([boss() ? ['set-team', 'team', 'Team'] : null, plans() ? ['plan', 'use', 'Plan and usage'] : null]) + group([['general', 'gear', 'General']]) + group([['help', 'help', 'Help']]) + (oldApp ? '' : group([['out', 'out', 'Sign out', '', { plain: 1 }]])),
+    set: () => group([boss() ? ['set-team', 'team', 'Team'] : null, plans() && window.gfPlan.sells && window.gfPlan.sells() ? ['billing', 'card', 'Billing'] : null, plans() ? ['plan', 'use', 'Usage'] : null]) + group([['general', 'gear', 'General']]) + group([['help', 'help', 'Help']]) + (oldApp ? '' : group([['out', 'out', 'Sign out', '', { plain: 1 }]])),
     general: () => { const m = T() && T().mine(); return group([['notifications', 'bell', 'Notifications', vals.bell], lookElsewhere ? null : ['appearance', 'sun', 'Appearance', theme()], ['voice', 'wave', 'Voice']]) + group([hasMates() || vals.mates ? ['mate-settings', 'set', 'Mate settings'] : null, ['settings', 'code', 'Coder settings']]) +
       group([oldApp ? null : ['two-step', 'key', 'Two-step sign-in', vals.two], m && !m.stop && m.role !== 'owner' ? ['team-you', 'eye', 'You and this team'] : null, ['privacy', 'shield', 'Privacy Policy', '', { href: '/privacy' }], ['terms', 'doc', 'Terms of Service', '', { href: '/terms' }]]) + (oldApp ? '' : group([['delete-account', 'bin', 'Delete account']])); },
     help: () => group([['guide', 'book', 'Guide', '', { href: '/docs' }], window.GfNews ? ['news', 'log', 'What’s new'] : null]) + group([SUPPORT_ADDRESS ? ['support', 'msg', 'Contact support', '', { href: 'mailto:' + SUPPORT_ADDRESS }] : null, ['report', 'warn', 'Report a problem']]) + (version() ? '<p class="ac-ver">' + esc(version()) + '</p>' : ''),
@@ -134,8 +134,6 @@
   }
   const arrows = (e, o) => { const l = [...o.box.querySelectorAll('[data-tab]')], i = l.indexOf(D.activeElement); if (i < 0 || !/^Arrow(Left|Right)$/.test(e.key)) return; e.preventDefault(); l[1 - i].click(); };
 
-  /** The tab open is a place one is not in now: the use shown is this place's, so not under that one. */
-  const elsewhere = () => { const t = T(), at = t && t.here(), L = list(); return !!t && (tab === 'own' ? !!at : tab === 'team' ? !at && !!(L && L.teams.length) : false); };
   // ── THE CARD, on a computer ── over the name at the bottom left; a click beside it or Escape closes it.
   let open = null;
   function card(from) {
@@ -144,7 +142,7 @@
     const o = { box, close() { if (open !== o) return; open = null; box.remove(); D.removeEventListener('mousedown', off, true); D.removeEventListener('keydown', key, true); if (foot) foot.classList.remove('is-open'); if (from) { from.setAttribute('aria-expanded', 'false'); if (box.contains(D.activeElement) || D.activeElement === D.body) from.focus({ preventScroll: true }); } },
       draw() {
         const P = me(), m = T() && T().mine(), sw = switchHTML(), f = D.activeElement, k = f && box.contains(f) ? f.dataset.sw || f.dataset.tab || f.dataset.ac : '', y = (box.querySelector('.ac-body') || {}).scrollTop || 0;
-        const h = '<div class="ac-top">' + (window.gfProfile ? window.gfProfile.avatarHTML('ac-pic') : plain(P.name)) + '<span class="ac-two"><b>' + esc(P.name) + '</b><small>' + esc(P.email) + '</small></span><button type="button" class="ac-edit" data-ac="' + (m && !m.stop ? 'mine' : 'profile') + '">Edit profile</button></div>' + sw + (now() && !elsewhere() ? '<div class="ac-foot">' + meter(null) + '</div>' : '');
+        const h = '<div class="ac-top">' + (window.gfProfile ? window.gfProfile.avatarHTML('ac-pic') : plain(P.name)) + '<span class="ac-two"><b>' + esc(P.name) + '</b><small>' + esc(P.email) + '</small></span><button type="button" class="ac-edit" data-ac="' + (m && !m.stop ? 'mine' : 'profile') + '">Edit profile</button></div>' + sw; // (The month's use is at the top right of the window: usage-bar.js, 2026-12-29.)
         if (box._h === h) return; box._h = h; box.innerHTML = h; const b = box.querySelector('.ac-body'); if (b) b.scrollTop = y; if (T()) T().faces(box); if (k) { const x = [...box.querySelectorAll('button')].find((z) => (z.dataset.sw || z.dataset.tab || z.dataset.ac) === k); if (x) x.focus({ preventScroll: true }); }
       } };
     const off = (e) => { if (!box.contains(e.target) && !(e.target.closest && e.target.closest('#gfEmail, #gfMeAv, .tm-over'))) o.close(); };
@@ -172,7 +170,7 @@
   ['gf:plan', 'gf-profile', 'resize'].forEach((n) => window.addEventListener(n, look));
 
   const api = window.gfAccount = {
-    show, card, sheet, meter, row, group, icon, look, chair: CHAIR, close: () => { if (open) open.close(); },
+    show, card, sheet, meter, now, row, group, icon, look, chair: CHAIR, close: () => { if (open) open.close(); },
     team: () => { if (!boss()) return null; const id = T().here(); ask(id); return seen(id); },
     openSeat,
   };

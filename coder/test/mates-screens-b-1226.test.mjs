@@ -68,7 +68,7 @@ test("SB5 a chat on a computer: the pill with its figure, name and state, its co
   for (const dark of [false, true]) {
     const x = await chat({ ...PC, dark, api: rosa(ASK, false, { pending: "k1" }) }), { p, box } = x;
     const pill = await box(".gls-chip"), pc = await box("#cdPc"), app = await box("#gfGloopyApp"), form = await box("#gfGloopyApp #cdForm");
-    assert.deepEqual([pill.x - app.x, pill.y, pill.height].map(Math.round), [20, 16, 50]); assert.deepEqual([app.x + app.width - pc.x - pc.width, pc.y, pc.width, pc.height].map(Math.round), [20, 20, 42, 42]); assert.deepEqual([form.width, form.height].map(Math.round), [720, 62]);
+    assert.deepEqual([pill.x - app.x, pill.y, pill.height].map(Math.round), [20, 16, 42]); assert.deepEqual([app.x + app.width - pc.x - pc.width, pc.y, pc.width, pc.height].map(Math.round), [20, 21, 32, 32]); assert.deepEqual([form.width, form.height].map(Math.round), [720, 50]);
     assert.equal(await p.$eval(".gls-head", (e) => getComputedStyle(e).borderBottomWidth), "0px"); assert.equal(await p.innerText(".gls-chip small"), "Waiting for you"); assert.equal(await p.$eval(".gls-chip svg", (e) => e.dataset.tint), "pink");
     assert.equal(await p.getAttribute("#gfGloopyApp #cdIn", "placeholder"), "Ask Rosa"); assert.equal(await p.innerText("#gfGloopyApp .gls-wh"), "Cloud");
     // What waits for an answer: a bubble like the others, with two round buttons, no card.

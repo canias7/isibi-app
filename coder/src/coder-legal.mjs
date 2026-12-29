@@ -14,7 +14,7 @@ const CONTACT = "Contact: see the support email on gofarther.dev";
 function page(title, body, updated) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} - Go Farther</title>
+<title>${title} - Go Farther</title><link rel="icon" href="/icons/icon-192.png">
 <style>${FONT_FACE}body{margin:0;background:#fbfbfb;color:#1e1e1e;font:16px/1.6 ${FONT}}
 main{max-width:680px;margin:0 auto;padding:40px 16px 64px}h1{font-size:28px;font-weight:600;margin:0 0 4px}
 h2{font-size:18px;font-weight:600;margin:28px 0 6px}p,li{color:#3c3c3c}.upd{color:#727272;font-size:14px;margin:0 0 24px}
@@ -93,13 +93,13 @@ const PAGES = { privacy: PRIVACY, terms: TERMS };
  */
 const PAID = {
   privacy: `<h2 id="payment">Payment</h2>
-<p>If you buy a plan, you pay on a page run by Stripe. Your card number goes to Stripe and never reaches us. We send Stripe your email address and an account number, and get back what you bought, when it renews and whether it was paid. We keep that, and how much of your plan you have used, while you have an account. We don't keep what you typed as part of this count. Stripe keeps its own records of payments as the law requires; see <a href="https://stripe.com/privacy">Stripe's privacy policy</a>.</p>
+<p>If you buy a plan, you type your card into Stripe's own form, on our payment page or on a page run by Stripe. Your card number goes to Stripe and never reaches us. Stripe's form also looks at your browser and computer, to tell real payments from fraud. We send Stripe your email address and an account number, and get back what you bought, when it renews and whether it was paid. We keep that, and how much of your plan you have used, while you have an account. We don't keep what you typed as part of this count. Stripe keeps its own records of payments as the law requires; see <a href="https://stripe.com/privacy">Stripe's privacy policy</a>.</p>
 `,
   terms: `<h2 id="plans">Plans and payment</h2>
-<p>The plans for one person are ${PLANS.map((p) => p.name + " (" + money(p.cents) + " a month, or " + money(priceOf(p.id, "year")) + " a year)").join(", ").replace(/, (?=[^,]*$)/, " and ")}, plus tax where it applies. They have the same features; the amount of use is different. The use is given each month, also when you pay by the year. It is shown in Settings, under Plan and usage. When it is used up, new work waits until it starts again, or until you buy more. We never charge you for going over.</p>
+<p>The plans for one person are ${PLANS.map((p) => p.name + " (" + money(p.cents) + " a month, or " + money(priceOf(p.id, "year")) + " a year)").join(", ").replace(/, (?=[^,]*$)/, " and ")}, plus tax where it applies. They have the same features; the amount of use is different. The use is given each month, also when you pay by the year. It is shown in Settings, under Usage. When it is used up, new work waits until it starts again, or until you buy more. We never charge you for going over.</p>
 <p><b>Renewal.</b> A plan renews by itself, every month or every year as you chose, and your card is charged its full price plus tax each time, until you cancel. A yearly plan is paid for the whole year at once: ${YEAR_PAYS} months' price for 12 months. You get an email well before a yearly plan renews, with the date, the price and how to cancel.</p>
 <p><b>Changing your plan.</b> When you go to a bigger plan, or from paying monthly to yearly, it starts at once: you are shown what it costs first, and what is left of your old plan is taken off it. When you go to a smaller plan, or from yearly to monthly, it starts when what you have paid for ends.</p>
-<p><b>Cancelling.</b> You can cancel any time in Settings, under Plan and usage, with no call and no questions. The plan then runs to the end of the month or the year you paid for and doesn't renew. Cancelling doesn't by itself pay back what you paid; see Refunds. Deleting your account cancels it at once.</p>
+<p><b>Cancelling.</b> You can cancel any time in Settings, under Billing (in the phone app: under Usage), with no call and no questions. The plan then runs to the end of the month or the year you paid for and doesn't renew. Cancelling doesn't by itself pay back what you paid; see Refunds. Deleting your account cancels it at once.</p>
 <p><b>Packs.</b> A pack is ${money(PLAN.packCents)} plus tax, paid once. Packs are off until you turn on "Buy more", and never go over the monthly limit you set. A pack is used after the plan's own amount and doesn't run out with the month.</p>
 <p><b>Fourteen days to change your mind.</b> If you live in the European Economic Area, the United Kingdom or Switzerland, you can cancel a plan or a pack within 14 days of buying it, without giving a reason, and get your money back. Write to us and say so. By using it in those 14 days you ask us to start at once, and we may keep a fair part of the price for what you used.</p>
 <p><b>Refunds.</b> If something went wrong, write to us within 14 days of a payment and we'll look at it fairly. Where the law gives you a right to a refund, you have it. For a yearly plan this counts from the day the year was paid, at the start and at each renewal. When a payment for a plan is refunded in full, the plan ends.</p>
@@ -152,7 +152,7 @@ export function handleLegal(request, pathname, { plans = false, teams = false, m
   const html = plans || teams || messages ? paid(LEGAL_PATHS[pathname], plans, teams, messages) : PAGES[LEGAL_PATHS[pathname]];
   return new Response(request.method === "HEAD" ? null : html, { status: 200, headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
-    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "x-content-type-options": "nosniff",
   } });
 }

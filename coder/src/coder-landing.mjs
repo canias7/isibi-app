@@ -41,6 +41,8 @@ export async function landingFile(request, env) {
   if (res.status !== 200 && res.status !== 304) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   const out = new Headers(res.headers);
   out.set("content-type", TYPES[ext]);
+  // (The font may be used by Stripe's form on our payment page, which is a frame of another site: a font needs that said.)
+  if (ext === "woff2") out.set("access-control-allow-origin", "*");
   out.set("cache-control", url.searchParams.get("v") ? "public, max-age=31536000, immutable" : "public, max-age=86400");
   out.set("accept-ranges", "bytes");
   if (!range || (!range[1] && !range[2])) return new Response(res.body, { status: res.status, headers: out });

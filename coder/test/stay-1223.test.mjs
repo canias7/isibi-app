@@ -187,7 +187,7 @@ test("ST5 the desktop app: the voice opening never sends the page to a chat, and
   // (voiceSetTarget itself, with stand-ins: what it asks the page to show.)
   const i = MAIN.indexOf("async function voiceSetTarget("), src = MAIN.slice(i, MAIN.indexOf("\n}\n", i) + 2), shown = [];
   const set = new Function("shown", "let voiceTarget = { chat: '' }, voiceChats = [{ chat: 'chat-a', title: 'A' }, { chat: 'chat-b', title: 'B' }], voiceOpen = true, voiceAlertNow = ''; const ok = async () => null, voiceRecent = ok, voicePage = { ask: ok }, voiceFollow = { follow: async (c, when) => { shown.push([c, when]); } }, VL = { cleanTitle: (t) => t, historyItems: () => [], switchUpdate: () => null, RECENT_MAX: 9 }, voiceReports = { setTarget() {}, take: () => [], size: () => 0 }, lastFolder = () => '', voicePickView = (x) => x, voicePickFor = ok, voiceAlert = () => null, voiceContext = () => '', voiceTerms = () => [], voicePlace = () => 'screen', toVoice = () => {}, voiceWithChats = () => false; " + src + "; return voiceSetTarget;")(shown);
-  const show = MAIN.slice(MAIN.indexOf("function voiceShow() {")), opts = /voiceSetTarget\(voiceOpenChat[^\n]*?: ""(, (\{[^}]*\}))?\)\)\.catch/.exec(show);
-  await set("chat-a", opts[2] ? new Function("return " + opts[2])() : {}); assert.deepEqual(shown, [], "the voice opening");
+  const open = /^async function coderVoiceTarget\(.*$/m.exec(MAIN)[0];
+  await new Function("voiceSetTarget", "voiceOpenChat", open + "; return coderVoiceTarget;")(set, "chat-a")(); assert.deepEqual(shown, [], "the voice opening");
   await set("chat-b", { at: 5 }); assert.deepEqual(shown, [["chat-b", 5]], "the person asking the voice for another chat still works");
 });
