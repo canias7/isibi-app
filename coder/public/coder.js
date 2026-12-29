@@ -12139,7 +12139,7 @@
     return S.permInline[0].html;
   }
   /** Whether a page (Settings, Pages, Schedule, Plugins, Memory) is open over the chat: its waiting card takes no keys then. */
-  const pageOverChat = () => !!document.querySelector('.cd-page:not([data-phm])');
+  const pageOverChat = () => !!document.querySelector('.cd-page');
   function permCardHTML(e) {
     const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
     const ans = lateAns || (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);

@@ -19,7 +19,9 @@
   // ── HAPTICS ── the app's own when the app that is installed has it (from the build with @capacitor/haptics on; an older one stays silent);
   // on the website the browser's, where there is one (an iPhone's has none).
   const inApp = /GoFartherApp\//.test(navigator.userAgent);
+  let ticked = -1e9; // (an answered card: its tick is felt, and not the message its answer becomes)
   function haptic(kind) {
+    if (kind !== 'light') ticked = performance.now();
     try {
       if (inApp) {
         const C = W.Capacitor || {}, H = C.Plugins && C.Plugins.Haptics; if (!H || (C.isPluginAvailable && !C.isPluginAvailable('Haptics'))) return;
@@ -40,37 +42,45 @@
   D.addEventListener('scroll', (e) => { const t = e.target; if (t.nodeType === 1 && on()) { if (t.scrollTop > 0) scrolled.set(t, t.scrollTop); else scrolled.delete(t); } }, { capture: true, passive: true });
   const pathTo = (root, n) => { const p = []; for (; n && n !== root; n = n.parentNode) p.unshift([...n.parentNode.childNodes].indexOf(n)); return n ? p : null; };
   const follow = (root, p) => p.reduce((n, i) => n && n.childNodes[i], root);
-  function mute(g, ids) {
-    g.inert = true; g.setAttribute('aria-hidden', 'true'); g.dataset.phm = '';
-    for (const e of [g, ...g.querySelectorAll('[id], [role], [aria-live], [autofocus], iframe, video, audio')]) { if (!ids) e.removeAttribute('id'); e.removeAttribute('role'); e.removeAttribute('aria-live'); e.removeAttribute('aria-modal'); e.removeAttribute('autofocus'); if (/^(IFRAME|VIDEO|AUDIO)$/.test(e.tagName)) { e.removeAttribute('src'); e.removeAttribute('srcdoc'); } }
-    return g;
+  // (THEIR OWN SMALL PAGE: a closed shadow tree with the page's own style sheets and, for each picture, an <html> and a <body> with the classes of
+  // the moment, so a picture looks the same and nothing on the page finds it: no second #cdMenu, no second dialog.)
+  let room = null, looks = ['', ''];
+  function theatre() {
+    if (room) return room.left ? null : room; const h = D.createElement('div'), root = h.attachShadow({ mode: 'closed' }); h.className = 'phm-stage'; h.inert = true; h.setAttribute('aria-hidden', 'true'); room = { root, left: 1 }; const r = room, one = () => { r.left--; };
+    for (const l of D.querySelectorAll('link[rel="stylesheet"], head style')) { if (l.href && new URL(l.href).origin !== location.origin) continue; const c = l.cloneNode(true); c.removeAttribute('id'); if (l.href) { r.left++; c.onload = c.onerror = one; } root.append(c); }
+    one(); D.body.append(h); return null;
   }
+  /** A picture's own page: { el, in } (`in`: where it goes). `shell`: inside the app's shell; `now`: with the classes of now, not of the screen before. */
+  function scene(shell, now) {
+    const t = theatre(); if (!t) return null; const h = D.createElement('html'), b = D.createElement('body'), s = shell && $('gfShell'); [h.className, b.className] = now ? [R.className, D.body.className] : looks; h.classList.add('phm-room'); if (R.dataset.theme) h.dataset.theme = R.dataset.theme; h.append(b);
+    if (!s) return { el: h, in: b }; const c = s.cloneNode(false); c.classList.remove('phm-run'); b.append(c); return { el: h, in: c };
+  }
+  const still = (g) => { g.querySelectorAll('iframe, video, audio').forEach((e) => { e.removeAttribute('src'); e.removeAttribute('srcdoc'); }); return g; };
   /** `n` copied, with the places its boxes were scrolled to: { el, put() } (`put` once it is on the page). */
   function copy(n) {
     const el = n.cloneNode(true), at = [];
     for (const [s, top] of scrolled) { if (n.contains(s)) { const p = pathTo(n, s); if (p) at.push([follow(el, p), top]); } else if (!s.isConnected) scrolled.delete(s); }
     return { el, put: () => at.forEach(([e, top]) => { if (e) e.scrollTop = top; }) };
   }
-  /** A page's picture, in a box that has its app's name, so its looks are the same. (An app draws itself again whenever it likes: not in there.) */
-  function pageCopy(c) {
-    const g = D.createElement('div'), n = copy(c.page); g.className = c.where.className + ' phm-ghost'; g.dataset.phm = '';
+  /** A page's picture, in its app. `now`: it is there still. */
+  function pageCopy(c, now) {
+    const at = scene(true, now); if (!at) return null; const g = c.where.cloneNode(false), n = copy(c.page); g.hidden = false; g.removeAttribute('style'); g.classList.remove('phm-keep'); g.classList.add('phm-ghost');
     // (What closes a page may take its inside out first: it is put back into the picture.)
-    const at = c.body === c.page ? n.el : follow(n.el, pathTo(c.page, c.body) || []);
-    const more = []; if (at) for (const w of [c.wrap, ...(c.extra || []).map((x) => x.wrap)]) if (w && !c.page.contains(w)) { const x = copy(w); at.append(x.el); more.push(x); }
-    mute(n.el); g.append(n.el); g.id = c.where.id; g.inert = true; g.setAttribute('aria-hidden', 'true');
-    return { el: g, put: () => { n.put(); more.forEach((x) => x.put()); } };
+    const to = c.body === c.page ? n.el : follow(n.el, pathTo(c.page, c.body) || []), more = [];
+    if (to) for (const w of [c.wrap, ...(c.extra || []).map((x) => x.wrap)]) if (w && !c.page.contains(w)) { const x = copy(w); to.append(x.el); more.push(x); }
+    n.el.style.zIndex = 'auto'; g.append(still(n.el)); at.in.append(g); return { root: at.el, el: g, put: () => { n.put(); more.forEach((x) => x.put()); } };
   }
   /** The list as it shows, before another place's is drawn into the same one: only the rows in sight. */
   function listCopy() {
-    const L = $('gfSideWrap'), g = D.createElement('div'), H = innerHeight; if (!L) return null; g.className = 'phm-ghost phm-list'; g.dataset.phm = '';
+    const L = $('gfSideWrap'), g = D.createElement('div'), H = innerHeight, at = L && scene(true, true); if (!at) return null; g.className = 'phm-ghost phm-list';
     const one = (e) => {
       const r = e.getBoundingClientRect(); if (!r.height || !r.width || r.bottom < 0 || r.top > H) return r.top <= H;
       if (e.children.length > 12 && r.height > H) { for (const k of e.children) if (!one(k)) break; return true; }
-      const c = copy(e).el, cs = getComputedStyle(e); if (cs.visibility === 'hidden') return true; if (e.matches('.gf-sidetop')) [...e.children].forEach((k, i) => { c.children[i].style.setProperty('display', getComputedStyle(k).display, 'important'); });
+      const c = copy(e).el, cs = getComputedStyle(e); if (cs.visibility === 'hidden') return true;
       c.style.cssText += ';position:absolute;box-sizing:border-box;margin:0;transform:none;display:' + cs.display + ' !important;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px'; g.append(c); return true;
     };
     const top = L.querySelector('.gf-sidetop'), col = $('gfRecents') && $('gfRecents').parentNode; if (top) one(top); if (col) for (const k of col.children) if (k.id === 'gfRecents') { for (const x of k.children) if (!one(x)) break; } else one(k);
-    mute(g, true); return { el: g, put: () => {} };
+    at.in.append(g); return { root: at.el, el: g, put: () => {} };
   }
 
   // ── WHAT SHOWS ── { tab, kind: list | chat | page | you, depth, el, app, c }
@@ -96,7 +106,7 @@
   function begin() { end(); const s = $('gfShell'); s.classList.add('phm-run'); run = { anims: [], kept: [], ghosts: [], t: 0, done: null }; run.t = setTimeout(end, 900); return run; }
   const move = (els, frames, o) => [].concat(els).forEach((e) => { if (e) run.anims.push(e.animate(frames, { easing: EASE, ...o })); });
   const keep = (e) => { e.classList.add('phm-keep'); run.kept.push(e); return e; };
-  const add = (g) => { $('gfShell').append(g.el); g.put(); run.ghosts.push(g.el); return g.el; };
+  const add = (g) => { theatre().root.append(g.root); g.put(); run.ghosts.push(g.root); return g.el; };
   let dimmer = null; const dim = () => { if (!dimmer) { dimmer = D.createElement('div'); dimmer.className = 'phm-dim'; dimmer.setAttribute('aria-hidden', 'true'); } if (!dimmer.isConnected) $('gfShell').append(dimmer); return dimmer; };
   /** The two screens beside each other: `top` over `low`, from one place to another (0: there; 1: out at the right). */
   function slide(top, low, a, b, o) {
@@ -108,14 +118,14 @@
   let early = null; const leaves = () => { if (on() && !silent && fresh(4000) && !(drag && drag.held)) { early = $('gfSideWrap'); early.classList.add('phm-keep'); wake(); } };
   const wake = () => { if (!raf) raf = requestAnimationFrame(changed); };
   function changed() {
-    raf = 0; const pre = early; early = null; if (pre) queueMicrotask(() => { if (!run || !run.kept.includes(pre)) pre.classList.remove('phm-keep'); }); const was = cur, now = cur = snap(), g = ghost, off = gone; ghost = null; gone = []; pill();
+    raf = 0; const pre = early; early = null; if (pre) queueMicrotask(() => { if (!run || !run.kept.includes(pre)) pre.classList.remove('phm-keep'); }); const was = cur, now = cur = snap(), g = ghost, off = gone; ghost = null; gone = []; pill(); const before = looks; looks = [R.className, D.body.className];
     if (now && now.kind === 'list') place();
     if (!was || !now) { under = []; return end(); }
     const same = was.tab === now.tab && was.kind === now.kind && was.depth === now.depth && was.el === now.el; if (same) return;
     if (drag && drag.on && !drag.held) { drag = null; end(); } // (the page changed by itself under the finger)
     if (drag && drag.held) { drag.held = false; drag = null; silent = false; trim(now); end(); return heed(was, now); }
     if (silent || !on() || D.hidden || !fresh(4000)) { silent = false; under = []; end(); return heed(was, now); }
-    const other = was.tab !== now.tab, page = was.kind === 'page' && (g || (off.includes(was.el) && pageCopy(was.c)));
+    const other = was.tab !== now.tab, page = was.kind === 'page' && (g || (off.includes(was.el) && (looks = before, pageCopy(was.c)))); looks = [R.className, D.body.className];
     begin();
     // (Beside a page of the same app what moves is the inside of the app, not the app that holds them both.)
     const apart = !other && was.app === now.app, old = page ? add(page) : other && was.kind === 'list' && g ? add(g) : was.kind === 'chat' && now.kind === 'page' && apart ? inside(was.app) : was.kind === 'page' ? null : keep(was.el);
@@ -125,7 +135,7 @@
       if (old) move(old, [{ zIndex: 56, opacity: 1 }, { zIndex: 56, opacity: 1 }], t); move(next, [{ opacity: 0, zIndex: 58, ...(list || !s ? {} : { transform: 'translate3d(' + s + 'px,0,0)' }) }, { opacity: 1, zIndex: 58, ...(list || !s ? {} : { transform: 'none' }) }], t);
       if (list) move($('gfRecents'), [{ transform: 'translate3d(' + s + 'px,0,0)' }, { transform: 'none' }], t);
       if (other) under = [];
-    } else if (now.depth > was.depth) { slide(next, old, 1, 0, { duration: SLIDE }); if (page) { const p = page; under.push({ depth: was.depth, ghost: p }); } } else { slide(old, next, 0, 1, { duration: SLIDE }); trim(now); }
+    } else if (now.depth > was.depth) { slide(next, old, 1, 0, { duration: SLIDE }); if (page) under.push({ depth: was.depth, ghost: page }); } else { slide(old, next, 0, 1, { duration: SLIDE }); trim(now); }
     const mine = run; mine.anims[0].onfinish = () => { if (run === mine) end(); }; mine.done = () => heed(was, now);
   }
   const trim = (now) => { under = now.kind === 'page' ? under.filter((x) => x.depth < now.depth) : []; };
@@ -137,7 +147,7 @@
   /** mate-skills.js, before it draws: how deep in its own page it is about to be (a skill, a connector, a plugin opened in it). */
   function step(page, depth) {
     const was = steps.get(page); steps.set(page, depth); if (was === undefined || was === depth || !cur || cur.el !== page) return;
-    if (on() && !silent && fresh(4000) && !raf) { end(); ghost = pageCopy(cur.c); } wake();
+    if (on() && !silent && fresh(4000) && !raf) { end(); ghost = pageCopy(cur.c, true); } wake();
   }
 
   // ── EACH PLACE'S LIST KEEPS WHERE IT WAS ── they are drawn into the same boxes.
@@ -182,7 +192,7 @@
   // ── THE PULL FROM THE LEFT EDGE ── in the iPhone's app, which has none of its own; Safari's and Android's are the system's.
   let drag = null, took = false;
   const OVER = '.ph-veil, .gls-veil, .mks-veil, .plus-veil, .tm-over, .mg-veil, .mg-new, .gf-ph-ask, .mg-menu, .gls-menu, .ms-menu, .cd-sure:not(.cd-in-page), #cdPageView, #cdPhX, #cdPcMin, #cfPane, #ctPane, #cvPane, .cd-peek, .cd-mdd, .cd-chatmore, .mcx-menu';
-  const seen = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[data-phm]');
+  const seen = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   function lift() {
     const now = cur = snap(), P = W.CoderPage; if (!now || !on() || now.kind === 'list' || !now.depth && now.kind === 'chat' || (P && P.unsaved && P.unsaved()) || [...D.querySelectorAll(OVER)].some(seen)) return false;
     const last = under[under.length - 1], lead = now.kind === 'page' ? (last && last.depth < now.depth ? 'copy' : now.depth !== 2 ? '' : U.leads()) : now.kind === 'you' ? '' : 'list'; if (now.kind === 'page' && !lead) return false;
@@ -215,20 +225,20 @@
 
   // ── SHEETS, MENUS AND POP-UPS ── each leaves the way it came; a sheet from the bottom follows the finger down.
   const LAYER = '.ph-veil, .gf-ph-ask, .plus-veil, .gls-veil, .mks-veil, .tm-over, .mg-veil, .cd-sure, .mg-menu, .gls-menu, .ms-menu, .mg-new', SHEET = '.ph-sheet, .gf-ph-ask > :first-child', POP = '.ph-pop, .plus-menu, .mg-menu, .gls-menu, .ms-menu, .mg-new';
-  function leave(n, next) {
-    const c = copy(n), g = mute(c.el), k = D.createElement('div'); k.dataset.phm = ''; if (next && next.parentNode === D.body) next.before(g); else D.body.append(g); c.put(); g.classList.add('phm-ghost');
+  function leave(n) {
+    const at = scene(false, true); if (!at) return; const c = copy(n), g = still(c.el), root = at.el; at.in.append(g); theatre().root.append(root); c.put(); g.classList.add('phm-ghost');
     const box = g.matches(POP) ? g : g.firstElementChild || g, sheet = box.matches(SHEET), pop = box.matches(POP), t = { duration: sheet ? 240 : 140, easing: sheet ? EASE : 'ease-in', fill: 'forwards' };
     const a = box.animate(sheet ? [{ transform: 'translate3d(0,100%,0)' }] : pop ? [{ scale: 0.92, opacity: 0 }] : [{ scale: 0.97, opacity: 0 }], t); if (box !== g) g.animate([{ opacity: 0 }], { duration: t.duration, easing: 'ease-out', fill: 'forwards' });
-    a.onfinish = () => g.remove(); setTimeout(() => g.remove(), 600);
+    a.onfinish = () => root.remove(); setTimeout(() => root.remove(), 600);
   }
   function layers(list) {
-    const out = [], came = []; let next = null;
-    for (const m of list) { for (const n of m.removedNodes) if (n.nodeType === 1 && n.matches(LAYER) && !('phm' in n.dataset) && !n.isConnected) { out.push(n); next = m.nextSibling; } for (const n of m.addedNodes) if (n.nodeType === 1 && n.isConnected && n.matches(LAYER) && !('phm' in n.dataset)) came.push(n); }
+    const out = [], came = [];
+    for (const m of list) { for (const n of m.removedNodes) if (n.nodeType === 1 && n.matches(LAYER) && !n.isConnected) out.push(n); for (const n of m.addedNodes) if (n.nodeType === 1 && n.isConnected && n.matches(LAYER)) came.push(n); }
     came.forEach((n) => { const s = n.querySelector(SHEET); if (s) pullDown(n, s); });
     if (!on() || !fresh(4000)) return;
     for (const n of out) {
       const again = came.find((x) => x.className === n.className); // (drawn again: it neither leaves nor comes)
-      if (again) again.getAnimations({ subtree: true }).forEach((a) => { if (/^(ph|phm|plus|gls|mg)-/.test(a.animationName || '')) a.finish(); }); else if (!n.phmGone) leave(n, next);
+      if (again) again.getAnimations({ subtree: true }).forEach((a) => { if (/^(ph|phm|plus|gls|mg)-/.test(a.animationName || '')) a.finish(); }); else if (!n.phmGone) leave(n);
     }
   }
   function pullDown(v, box) {
@@ -254,7 +264,7 @@
     // (The first message of a new chat: the chat gets its name with it.)
     const first = !w.n && n && n < 3 && !!tail[0].matches(MINE) && fresh(3000); if (first && w.key !== key) now.stop = undefined; if (w.key !== key && !first) return now; const k = n - w.n; if (k < 1 || k > 3 || (!w.n && !first)) return now;
     let own = false; for (const e of tail.slice(-k)) { if (w.sig.has(sign(e))) continue; own = own || e.matches('.cd-user, .is-me'); if (on()) e.animate([{ opacity: 0, transform: 'translate3d(0,14px,0)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE }); }
-    if (own && fresh(3000)) haptic('light'); return now;
+    if (own && fresh(3000) && performance.now() - ticked > 3000) haptic('light'); return now;
   }
   /** After a chat of Coder's or a Mate's is drawn: its messages, and Send that turned into Stop or back. */
   function drawn(root, key) {
@@ -300,5 +310,7 @@
   W.addEventListener('gf:ph', () => { end(); under = []; wake(); }); if (calm.addEventListener) calm.addEventListener('change', () => { end(); wake(); });
   D.addEventListener('visibilitychange', () => { if (D.hidden) end(); });
   W.gfMotion = { on, step, leaves, drawn, said, haptic, took: () => took };
+  // (The pictures' page is made once there is nothing else to do; its style sheets are the ones that are here already.)
+  const soon = () => (W.requestIdleCallback || ((f) => setTimeout(f, 800)))(() => { if (on()) theatre(); }, { timeout: 3000 }); if (D.readyState === 'complete') soon(); else W.addEventListener('load', soon); W.addEventListener('gf:ph', soon);
   if (D.body) start(); else D.addEventListener('DOMContentLoaded', start);
 })();
