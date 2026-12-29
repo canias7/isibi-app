@@ -468,6 +468,11 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   // (Its mode, 2026-12-27: Auto only where the person has it on, and never where a stranger may have written what starts it. One that never said it: Manual.)
   const envAsk = { ...(due.env ? { envId: due.env } : {}), ...(due.mode ? { mode: due.mode, modePicked: true } : {}) }, autoAsk = deps.cloud ? { auto: "schedule" } : {};
   // GITHUB TICKED AND NO REPOSITORY PICKED (2026-12-27): the event's own, or the one its words name among the person's (coder-repo-pick.mjs).
+  // ITS CONNECTORS (routines.md, "Remove any the task doesn't need"): a new chat it opens has only the task's on. (One that can't be held to them
+  // now is not started, and its history says so: it went on with every connector. 2026-12-29.)
+  const held = !due.chat && Array.isArray(due.connectors), notHeld = async (more = {}) => { log("failed", { ...more, why: "its connectors could not be limited to the ones picked for it, so it was not started" }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; };
+  const off = held ? await threeTimes(() => connectorsBut(bucket, rec.uid, due.connectors)) : [];
+  if (!off) return notHeld();
   const got = due.chat || due.repo || due.gh !== true ? { repo: due.repo || "", note: "" } : given && given.repo ? { repo: given.repo, note: "" } : await repoForRun(env, { uid: rec.uid, email: rec.email }, due.prompt, { fetchFn: deps.fetchFn || fetch, now });
   const made = due.chat ? { status: 200, data: { project: { id: due.chat } } } : await call("projects", got.repo ? { repo: got.repo, ...envAsk, ...autoAsk } : { noRepo: true, scheduled: true, ...envAsk, ...autoAsk }).catch(() => ({ status: 0, data: {} }));
   if (due.chat && !(await getJson(bucket, ["coder", rec.uid, due.chat, "meta.json"].join("/"), null))) { log("failed", { why: "its chat " + due.chat + " is gone" }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
@@ -486,8 +491,7 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   }
   const chat = made.status === 200 && made.data && made.data.project ? String(made.data.project.id || "") : "";
   if (!chat) { log("failed", { why: String((made.data && made.data.error) || "the chat could not be opened").slice(0, 200) }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
-  // ITS CONNECTORS (routines.md, "Remove any the task doesn't need"): a new chat it opens has only the task's on.
-  if (!due.chat && Array.isArray(due.connectors)) await limitChatConnectors(bucket, rec.uid, chat, due.connectors).catch(() => {});
+  if (held && !(await threeTimes(() => limitChatConnectors(bucket, rec.uid, chat, due.connectors, off).then(() => true)))) return notHeld({ chat });
   // (Its notification, for one that says whether it has any: as an alert's, alert-tell.mjs. One from before says nothing, and keeps what every chat tells.)
   const al = typeof due.notifyOn === "boolean" ? { alert: { id: "r" + crypto.randomUUID().replace(/-/g, "").slice(0, 16), name: due.name, on: due.notifyOn, words: due.notify || "", asked: due.prompt } } : {};
   const said = { text: cronRunText("trigger", due, via === "schedule" ? "" : { via: viaWords, text: (given && given.text) || "" }) + (got.note ? "\n\n(" + got.note + ")" : "") + (al.alert ? "\n\n(The app sends the owner's notification about this run by itself. Don't use notify for it.)" : ""), effort: due.effort || L.effort, ...(due.model ? { model: due.model } : {}), ...al };
@@ -505,12 +509,18 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   return sent.status === 200 ? chat : null;
 }
 
-/** A new chat's connectors limited to a task's list (by name, or id): the others go in the chat's own connectorsOff. */
-export async function limitChatConnectors(bucket, uid, chat, names) {
-  const k = ["coder", uid, chat, "meta.json"].join("/"), meta = await getJson(bucket, k, null);
-  if (!meta) return;
+/** `f`'s answer, tried three times; null when it never came. */
+const threeTimes = async (f) => { for (let i = 0; i < 3; i++) { if (i) await new Promise((ok) => setTimeout(ok, 300 * i)); try { return await f(); } catch { /* once more */ } } return null; };
+/** The account's connectors that are not in a task's list (by name, or id): their ids. */
+async function connectorsBut(bucket, uid, names) {
   const want = new Set((names || []).map((n) => String(n).toLowerCase()));
-  meta.connectorsOff = (await readConnectors(bucket, uid)).filter((c) => c && !want.has(String(c.name || "").toLowerCase()) && !want.has(String(c.id).toLowerCase())).map((c) => c.id);
+  return (await readConnectors(bucket, uid)).filter((c) => c && !want.has(String(c.name || "").toLowerCase()) && !want.has(String(c.id).toLowerCase())).map((c) => c.id);
+}
+/** A new chat's connectors limited to a task's list: the others go in the chat's own connectorsOff. Throws when it could not be done. */
+export async function limitChatConnectors(bucket, uid, chat, names, off = null) {
+  const k = ["coder", uid, chat, "meta.json"].join("/"), but = off || (await connectorsBut(bucket, uid, names)), meta = await getJson(bucket, k, null);
+  if (!meta) throw new Error("the chat's record could not be read");
+  meta.connectorsOff = but;
   await putJson(bucket, k, meta);
 }
 

@@ -3,7 +3,7 @@
 // Coder's connectors, by looking at one of its lists that only reads (the same looking as the Mates', lookOwn), every 15 minutes to once
 // a day. What the reading says is checked here against fixed lists. When it happens, a cloud chat starts with their instructions.
 //
-// Kept in the alerts' database (alerts-db.mjs, side "coder"); without it none can be made. One: { id, name, words, picks: "all" | [ids, "github"],
+// Kept in the alerts' database (alerts-db.mjs, side "coder"); without it none can be made. One: { id, name, words, picks: "all" | [ids, "github"], names?: { id: its name },
 // repo, mode, minutes, model, effort, notifyOn, notify, off, at, kind: "github" | "app", …, runs, checked, trouble, rest }.
 //   github: events, also (seen only for the notification's words), condition, repos: ["*"] or names.
 //   app: connector, and what lookOwn keeps (tool, args, seen, ids, met, metNotify).
@@ -112,6 +112,22 @@ async function readInto(env, uid, x, how) {
   if (!repos.length && !(await seeInstalls(env, uid, how.fetchFn))) return no("GitHub didn’t answer. Try again in a minute.");
   return Object.assign(x, { kind: "github", events: r.events, also: x.notify ? r.also : [], condition: r.condition, repos: repos.length ? [...new Set(repos)] : ["*"], next: how.now + DAY });
 }
+/**
+ * ITS TICKED CONNECTORS AS THEY ARE NOW (2026-12-29): each pick is kept with its connector's name, so one disconnected and connected again (which has a
+ * new id) is still ticked. Onto `x`; → whether anything changed.
+ */
+function picksNow(x, cs) {
+  if (!Array.isArray(x.picks)) { const had = !!x.names; delete x.names; return had; }
+  const was = JSON.stringify([x.picks, x.names || {}]), names = {};
+  x.picks = [...new Set(x.picks.map((p) => {
+    if (p === "github") return p;
+    const known = (x.names && x.names[p]) || (p === x.connector && x.app) || "", c = cs.find((k) => k.id === p) || (known && cs.find((k) => lower(k.name) === lower(known)));
+    if (c || known) names[c ? c.id : p] = c ? c.name : known;
+    return c ? c.id : p;
+  }))];
+  if (Object.keys(names).length) x.names = names; else delete x.names;
+  return JSON.stringify([x.picks, x.names || {}]) !== was;
+}
 const asked = (x) => JSON.stringify([x.words, x.picks, x.repo || "", x.notify || ""]);
 /**
  * Asked by the Schedule page: { createAlert } or { alert: id, update | enabled | remove }. `room`: how many more tasks and alerts fit.
@@ -129,8 +145,9 @@ export async function alertAsk(env, { uid, email }, b, { fetchFn = fetch, now = 
   const v = was ? b.update : b.createAlert; if (!v || typeof v !== "object" || Array.isArray(v)) return no("Say what to change.");
   const full = () => ({ status: 409, error: "You have " + most + " tasks and alerts together, the most there can be. Remove one first." });
   if (!was && all.length + tasks >= most) return full();
-  const x = was ? structuredClone(was) : { id: "a" + crypto.randomUUID().replace(/-/g, "").slice(0, 14), at: now, runs: [] };
   how.cs = await connectorsNow(env.CODER_BUCKET, uid, SIDE).catch(() => []);
+  if (was) picksNow(was, how.cs);
+  const x = was ? structuredClone(was) : { id: "a" + crypto.randomUUID().replace(/-/g, "").slice(0, 14), at: now, runs: [] };
   try {
     if (!was || v.instructions !== undefined) { x.words = words(v.instructions); if (!x.words) throw new Error("Say when it starts, and what to do then."); if (x.words.length > INSTRUCTIONS_MAX) throw new Error("The instructions are " + n1(x.words.length) + " characters, over the " + n1(INSTRUCTIONS_MAX) + " they can have."); }
     if (!was || v.connectors !== undefined) {
@@ -141,6 +158,7 @@ export async function alertAsk(env, { uid, email }, b, { fetchFn = fetch, now = 
         if (!x.picks.length) throw new Error("Tick a connector first."); if (x.picks.includes("")) throw new Error("A ticked connector isn’t there any more. Look at the list again."); if (x.picks.length > PICKS_MAX) throw new Error("At most " + PICKS_MAX + " connectors can be ticked, or all of them.");
       }
     }
+    picksNow(x, how.cs);
     if (v.repo !== undefined) { const repo = String(v.repo || "").trim(); if (repo && !/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repo)) throw new Error("repo: owner/name of a GitHub repository"); if (repo) x.repo = repo; else delete x.repo; }
     if (x.picks !== "all" && !x.picks.includes("github")) delete x.repo;
     plainFields(x, v);
@@ -172,6 +190,7 @@ export async function alertsView(env, uid, cloud) {
   const ready = !!cloud && !!alertsDb(env), [cs, devices] = await Promise.all([alertConnectors(env, uid), devicesOf(env, uid)]);
   let l = null; if (ready) l = await mine(env, uid).catch(() => null);
   const asks = l && l.length ? new Set((await readNews(env.CODER_BUCKET, uid)).asks) : new Set(), now = Date.now();
+  for (const x of l || []) picksNow(x, cs);
   return { alerts: (l || []).map((x) => shown(x, cs, asks, now)), alerts_ready: ready && !!l, alert_connectors: cs, devices };
 }
 const EV = new Map(EVENTS.map((e) => [e[0], e[1]]));
@@ -209,9 +228,11 @@ function newRun(x, n, now) {
 export async function lookAtOne(env, c, { coder, fetchFn = fetch, ctx, now = Date.now() }) {
   const { uid, email } = c, x = structuredClone(c.item), out = { looked: 0, found: 0 };
   if (x.off) { await finishLook(env, c, x, whereCoder, { now }); return out; }
+  // (An alert from before its connectors' names were kept gets them here.)
+  if (Array.isArray(x.picks)) picksNow(x, await connectorsNow(env.CODER_BUCKET, uid, SIDE).catch(() => []));
   if (x.kind === "github") { x.next = now + DAY; if (!(await githubWhy(env, uid))) await seeInstalls(env, uid, fetchFn); await finishLook(env, c, x, whereCoder, { now }); return out; }
   x.next = now + x.minutes * MIN; out.looked = 1;
-  const r = await look(env, uid, c.item, { email, fetchFn, ctx, now }).catch(() => ({ trouble: "It could not be looked at." })), ev = await seen(env, x, r, now);
+  const r = await look(env, uid, { ...c.item, picks: x.picks }, { email, fetchFn, ctx, now }).catch(() => ({ trouble: "It could not be looked at." })), ev = await seen(env, x, r, now);
   if (!(await finishLook(env, c, x, whereCoder, { news: ev, now }))) { if (ev && ev.job) await giveBack(env, x.id, "job", ev.job); return out; }
   if (ev) { out.found = 1; await goOnWith(env, { ...ev, uid, email }, { coder, fetchFn, ctx, now }); }
   return out;
@@ -346,7 +367,11 @@ async function begin(env, { uid, email }, x, n, al, { coder, fetchFn, ctx, now, 
   if (res.status !== 200 || !d.project) return { why: String(d.error || "Its chat could not be opened.") };
   const chat = d.project.id;
   if (d.project.alert && d.project.alert.id === n.id) return { chat };
-  if (x.picks !== "all") await limitChatConnectors(bucket, uid, chat, x.picks);
+  if (x.picks !== "all") {
+    const all = await connectorsNow(bucket, uid, SIDE);
+    if (picksNow(x, all)) await change(env, uid, email, (l) => { const y = l.find((q) => q.id === x.id); return y ? picksNow(y, all) && undefined : false; }, { now });
+    await limitChatConnectors(bucket, uid, chat, x.picks);
+  }
   await onRun(env, uid, email, x.id, n.id, { chat }); await toTell(chat);
   await queueStart(bucket, { uid, email, id: chat, repo: got.repo, number: null, login: "", installation: null, ackId: null, title: x.name },
     { text: startText(x, n, got.note), effort: x.effort || "low", ...(x.model ? { model: x.model } : {}), alert: al, ...(n.kind === "gh" && n.stranger ? { fromGithub: true, long: true, shown: "Alert: " + x.name } : {}) }, now, n.id);
