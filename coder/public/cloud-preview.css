@@ -1,42 +1,42 @@
 /* A CLOUD CHAT'S PREVIEW PANE (2026-12-25; cloud-preview.js): the local panes' float and head (.cd-tp in coder.css), with an address, the
    ports when there are several, and the app itself. */
-body:has(#gfApp) .cv-pane { top: 62px; right: 10px; bottom: 10px; width: min(max(340px, 40vw), 720px); }
-body:has(#gfApp) .cv-url { flex: 1; min-width: 0; margin: 0; }
-body:has(#gfApp) .cv-url input { width: 100%; box-sizing: border-box; height: 30px; padding: 0 11px; border: 0; border-radius: 8px; background: #f3f3f3; color: #1e1e1e; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-overflow: ellipsis; }
-body:has(#gfApp) .cv-url input:focus-visible { outline: 2px solid #858585; outline-offset: 0; }
-body:has(#gfApp) .cv-pane .cv-size.on { background: #e9e9e9; }
-body:has(#gfApp) .cv-ports { display: flex; gap: 4px; padding: 6px 12px; overflow-x: auto; border-bottom: 1px solid #eeeeee; }
-body:has(#gfApp) .cv-ports[hidden] { display: none; }
-body:has(#gfApp) .cv-ports button { flex: none; padding: 4px 9px; border: 0; border-radius: 7px; background: transparent; color: #6c6c6c; font: 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
-body:has(#gfApp) .cv-ports button[aria-selected="true"] { background: #f1f1f1; color: #1e1e1e; }
-body:has(#gfApp) .cv-body { flex: 1; min-height: 0; display: flex; justify-content: center; }
-body:has(#gfApp) .cv-body iframe { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; }
-body:has(#gfApp) .cv-body.is-phone { padding: 14px; background: #f3f3f3; align-items: center; }
-body:has(#gfApp) .cv-body.is-phone iframe { flex: 0 1 390px; max-height: 844px; border-radius: 18px; box-shadow: 0 0 0 1px #d4d4d4; }
-body:has(#gfApp) .cv-say { align-self: center; max-width: 300px; padding: 20px; text-align: center; color: #6c6c6c; font: 13.5px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
-body:has(#gfApp) .cv-say b { color: #1e1e1e; font-weight: 500; }
-body:has(#gfApp) .cv-say p { margin: 4px 0 12px; }
-body:has(#gfApp) .cv-say button { padding: 5px 12px; border: 1px solid #d4d4d4; border-radius: 8px; background: transparent; color: #1e1e1e; font: inherit; cursor: pointer; }
+body:not(#gf0) .cv-pane { top: 62px; right: 10px; bottom: 10px; width: min(max(340px, 40vw), 720px); }
+body:not(#gf0) .cv-url { flex: 1; min-width: 0; margin: 0; }
+body:not(#gf0) .cv-url input { width: 100%; box-sizing: border-box; height: 30px; padding: 0 11px; border: 0; border-radius: 8px; background: #f3f3f3; color: #1e1e1e; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-overflow: ellipsis; }
+body:not(#gf0) .cv-url input:focus-visible { outline: 2px solid #858585; outline-offset: 0; }
+body:not(#gf0) .cv-pane .cv-size.on { background: #e9e9e9; }
+body:not(#gf0) .cv-ports { display: flex; gap: 4px; padding: 6px 12px; overflow-x: auto; border-bottom: 1px solid #eeeeee; }
+body:not(#gf0) .cv-ports[hidden] { display: none; }
+body:not(#gf0) .cv-ports button { flex: none; padding: 4px 9px; border: 0; border-radius: 7px; background: transparent; color: #6c6c6c; font: 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
+body:not(#gf0) .cv-ports button[aria-selected="true"] { background: #f1f1f1; color: #1e1e1e; }
+body:not(#gf0) .cv-body { flex: 1; min-height: 0; display: flex; justify-content: center; }
+body:not(#gf0) .cv-body iframe { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; }
+body:not(#gf0) .cv-body.is-phone { padding: 14px; background: #f3f3f3; align-items: center; }
+body:not(#gf0) .cv-body.is-phone iframe { flex: 0 1 390px; max-height: 844px; border-radius: 18px; box-shadow: 0 0 0 1px #d4d4d4; }
+body:not(#gf0) .cv-say { align-self: center; max-width: 300px; padding: 20px; text-align: center; color: #6c6c6c; font: 13.5px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+body:not(#gf0) .cv-say b { color: #1e1e1e; font-weight: 500; }
+body:not(#gf0) .cv-say p { margin: 4px 0 12px; }
+body:not(#gf0) .cv-say button { padding: 5px 12px; border: 1px solid #d4d4d4; border-radius: 8px; background: transparent; color: #1e1e1e; font: inherit; cursor: pointer; }
 #gfApp .cd-title-menu .cv-item { display: none; }
-html[data-theme="dark"] body:has(#gfApp) .cv-url input { background: #2c2c2c; color: #f0f0f0; }
-html[data-theme="dark"] body:has(#gfApp) .cv-pane .cv-size.on, html[data-theme="dark"] body:has(#gfApp) .cv-ports button[aria-selected="true"] { background: #323232; color: #f0f0f0; }
-html[data-theme="dark"] body:has(#gfApp) .cv-ports { border-color: #323232; }
-html[data-theme="dark"] body:has(#gfApp) :is(.cv-ports button, .cv-say) { color: #a4a4a4; }
-html[data-theme="dark"] body:has(#gfApp) .cv-body.is-phone { background: #1b1b1b; }
-html[data-theme="dark"] body:has(#gfApp) .cv-body.is-phone iframe { box-shadow: 0 0 0 1px #474747; }
-html[data-theme="dark"] body:has(#gfApp) .cv-say :is(b, button) { color: #f0f0f0; border-color: #4b4b4b; }
+html[data-theme="dark"] body:not(#gf0) .cv-url input { background: #2c2c2c; color: #f0f0f0; }
+html[data-theme="dark"] body:not(#gf0) .cv-pane .cv-size.on, html[data-theme="dark"] body:not(#gf0) .cv-ports button[aria-selected="true"] { background: #323232; color: #f0f0f0; }
+html[data-theme="dark"] body:not(#gf0) .cv-ports { border-color: #323232; }
+html[data-theme="dark"] body:not(#gf0) :is(.cv-ports button, .cv-say) { color: #a4a4a4; }
+html[data-theme="dark"] body:not(#gf0) .cv-body.is-phone { background: #1b1b1b; }
+html[data-theme="dark"] body:not(#gf0) .cv-body.is-phone iframe { box-shadow: 0 0 0 1px #474747; }
+html[data-theme="dark"] body:not(#gf0) .cv-say :is(b, button) { color: #f0f0f0; border-color: #4b4b4b; }
 @media (min-width: 901px) {
   #gfApp.has-cv .cd { padding-right: calc(min(max(340px, 40vw), 720px) + 20px); box-sizing: border-box; }
   #gfApp.has-cv .cd > .cd-head { margin-right: calc(-1 * (min(max(340px, 40vw), 720px) + 20px)); }
 }
-@media (max-width: 900px) { body:has(#gfApp) .cv-pane { z-index: 90; width: min(560px, calc(100vw - 20px)); } }
+@media (max-width: 900px) { body:not(#gf0) .cv-pane { z-index: 90; width: min(560px, calc(100vw - 20px)); } }
 @media (max-width: 640px) {
   #gfApp .cd-head .cd-hbtn.cd-term-btn.cv-btn { display: none; }
   #gfApp .cd-title-menu .cv-item { display: block; }
-  body:has(#gfApp) .cd-tp.cv-pane { inset: 0; width: auto; border: 0; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  body:has(#gfApp) .cv-pane .cv-size { display: none; }
-  body:has(#gfApp) .cv-pane .cd-tp-ib { width: 40px; height: 40px; }
-  body:has(#gfApp) .cv-url input { height: 40px; font-size: 16px; }
-  body:has(#gfApp) .cv-body.is-phone { padding: 0; }
-  body:has(#gfApp) .cv-body.is-phone iframe { flex: 1; max-height: none; border-radius: 0; box-shadow: none; }
+  body:not(#gf0) .cd-tp.cv-pane { inset: 0; width: auto; border: 0; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  body:not(#gf0) .cv-pane .cv-size { display: none; }
+  body:not(#gf0) .cv-pane .cd-tp-ib { width: 40px; height: 40px; }
+  body:not(#gf0) .cv-url input { height: 40px; font-size: 16px; }
+  body:not(#gf0) .cv-body.is-phone { padding: 0; }
+  body:not(#gf0) .cv-body.is-phone iframe { flex: 1; max-height: none; border-radius: 0; box-shadow: none; }
 }

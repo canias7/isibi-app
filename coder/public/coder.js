@@ -5560,6 +5560,13 @@
     S.draftTimer = setTimeout(tick, DRAFT_DRAW_MS);
     return true;
   }
+  // (AN ANSWER THAT IS THERE ALREADY is not worked out again at each redraw, 2026-12-29: a long chat has dozens, and only the last one is new.)
+  const PROSE = new Map();
+  function proseKept(t) {
+    let h = typeof t === 'string' ? PROSE.get(t) : undefined;
+    if (h === undefined) { h = prose(t); if (typeof t === 'string') { if (PROSE.size > 400) PROSE.clear(); PROSE.set(t, h); } }
+    return h;
+  }
   function prose(t) {
     t = String(t == null ? '' : t).replace(/(^|\n)[ \t]*<next-prompt>[^\n]*?<\/next-prompt>\s*$/i, ''); // (an old saved suggestion, a complete tag on the last line, never shows)
     // (CODE BLOCKS, LINE BY LINE, 2026-12-22: cut at every ``` before, whatever stood after it, so a ```c++ block began with "++", a
@@ -6741,7 +6748,7 @@
       else if (e.type === 'user' && (ups = userPastes(spokenText(GLOOPY && window.MateShop ? window.MateShop.words(cardWords(e.text)) : e.text), e.pastes), true)) userPut(out, e, i, '<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       // (An answer with no words, 2026-12-25: said so, never an empty bubble.)
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
-      else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
+      else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + proseKept(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
       else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
@@ -11120,7 +11127,8 @@
     const list = bgOnce([...live, ...fin]);
     const running = bgTree(list.filter((b) => !b.ended));
     // (THE LINK IS ALWAYS THERE IN A CHAT, owner 2026-12-15: "0 running tasks" too; it counts only what runs in this chat.)
-    let h = S.project ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
+    // (Not with a Mate, which shows it only while something runs: it was put in and taken out again at every redraw. 2026-12-29.)
+    let h = S.project && (running.length || !GLS()) ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
       const inner = S.bgPanel.tr ? bgTrHTML() : bgWinHTML(list);
       // (It slides up on a phone only as it opens, not at each redraw.)
@@ -19455,6 +19463,7 @@
   if (typeof EventTarget !== 'undefined' && EventTarget.prototype.__cdMorphWrapped) EventTarget.prototype.__cdMorphWrapped.push((el, t, f, o) => { if (el && el.nodeType === 1 && S.root && el !== S.root && S.root.contains(el)) MORPH_LISTENERS.push([el, t, f, o]); });
   const morphKey = (n) => (n.nodeType === 1 ? n.tagName + '#' + (n.id || '') + '.' + ((n.getAttribute('class') || '').split(/\s+/)[0] || '') : '#' + n.nodeType);
   const morphLeft = (n) => morphKeep.some((k) => k === n || (k.contains && k.contains(n)));
+  const MORPH_BOXES = 'input, textarea, select, details';
   function morphInto(root, html, kept) {
     morphKeep = kept || [];
     const keep = [];
@@ -19500,9 +19509,15 @@
   function morphNode(a, b) {
     if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
     if (morphLeft(a)) return;
+    // (THE SAME AS IT WAS, 2026-12-29: a long chat's messages are nearly all unchanged from one draw to the next, and each one's every
+    // attribute was compared again, which a phone feels. The browser compares them whole; a box to write in is always gone through, since what is
+    // in it now is not in its markup.)
+    if (!morphKeep.length || !morphKeep.some((k) => a.contains(k))) if (a.isEqualNode(b) && !a.matches(MORPH_BOXES) && !a.querySelector(MORPH_BOXES)) return;
     // (Coder's typing logo, kept while it types: its line goes on, so the delay its new markup carries is not laid over it.)
     const logoRuns = a.classList && a.classList.contains('cl-logo') && a.getAttribute('class') === b.getAttribute('class');
-    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(logoRuns && at.name === 'style')) a.removeAttribute(at.name);
+    // (And the message box keeps the height its words gave it: wire measures it again only when something about it changed. 2026-12-29.)
+    const boxKept = a.id === 'cdIn' && GROWN.has(a) ? ['style', 'data-grow-w'] : [];
+    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(logoRuns && at.name === 'style') && !boxKept.includes(at.name)) a.removeAttribute(at.name);
     for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value && !(logoRuns && at.name === 'style')) a.setAttribute(at.name, at.value);
     const tag = a.tagName;
     // (A box being typed in that is not the message box keeps what is typed, as its redraw always did: draw's typingAt.)
@@ -19696,10 +19711,13 @@
     S.listSeen = seen;
   }
   if (typeof window !== 'undefined') window.addEventListener('resize', () => { const l = S.root && S.root.isConnected ? S.root.querySelector(LIST_SEL) : null; if (l) { S.listSeen = ''; listFit(S.root, l.scrollTop); } });
+  // (What the box was measured with: the same again is the same height. Measuring makes the browser lay the whole chat out twice over. 2026-12-29.)
+  const GROWN = new WeakMap(), grownAs = (t) => t.clientWidth + '|' + t.className + '|' + (t.parentNode ? t.parentNode.className : '') + '|' + t.placeholder + '|' + (document.fonts ? document.fonts.status : '') + '|' + t.value;
+  function growOnce(t) { if (GROWN.get(t) !== grownAs(t)) grow(t); }
   function grow(t) {
     // (Measured at its smallest first, the box moves the chat over it for a moment: a chat at its newest words is put back there. 2026-12-28.)
     const l = S.root && S.root.querySelector('#cdLog'), end = !!l && l.scrollHeight - l.scrollTop - l.clientHeight < 80;
-    t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; if (end) l.scrollTop = l.scrollHeight;
+    t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; GROWN.set(t, grownAs(t)); if (end) l.scrollTop = l.scrollHeight;
   }
 
   // (A NODE KEPT THROUGH THE REDRAW KEEPS THE LISTENERS IT WAS GIVEN, audit 2026-12-12: the side pane is kept, and every
@@ -20677,11 +20695,11 @@
     const form = root.querySelector('#cdForm');
     const input = root.querySelector('#cdIn');
     if (input) {
-      grow(input);
+      growOnce(input);
       // (THE BOX FITS ITS PLACEHOLDER WHEN IT GETS NARROWER, as in split view: live fix 1215, where at about 450px the empty box's
       // placeholder wrapped onto a second line the box had no room for, and it showed scroll arrows. Grown again on a width change.)
       if (typeof ResizeObserver === 'function') {
-        if (!S.inRO) S.inRO = new ResizeObserver((list) => { for (const x of list) { const t = x.target, w = Math.round(x.contentRect.width); if (t.isConnected && String(w) !== t.dataset.growW) { t.dataset.growW = String(w); requestAnimationFrame(() => { if (t.isConnected) grow(t); }); } } });
+        if (!S.inRO) S.inRO = new ResizeObserver((list) => { for (const x of list) { const t = x.target, w = Math.round(x.contentRect.width); if (t.isConnected && String(w) !== t.dataset.growW) { t.dataset.growW = String(w); requestAnimationFrame(() => { if (t.isConnected) growOnce(t); }); } } });
         S.inRO.disconnect(); input.dataset.growW = String(Math.round(input.clientWidth)); S.inRO.observe(input);
       }
       input.addEventListener('input', async () => {

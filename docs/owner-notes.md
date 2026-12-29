@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: The phone app is smoother
+
+- Measured at a phone's size with the processor slowed down six times, in a long chat. Every new step made the phone work out the look of the whole chat again; now only what is new is touched.
+- The longest freeze while Coder works went from about 0.27 to 0.12 seconds, and with a Mate from 0.25 to 0.10. While words are being written: from 0.20 to 0.09 (Coder) and 0.23 to 0.12 (Mates). Opening a long Coder chat: from 0.46 to 0.30.
+- The Mates' little figures and Coder's logo stand still while they are covered or the list is closed, which saves battery. The ones in sight still move.
+- Nothing looks or works differently. Not live yet.
+
 ## 2026-12-29: Go Farther's arrow in the last places that missed it
 
 - Search engines are now told the site's name and logo, and there is a bigger tab icon for them (they take only 48 pixels or more). `/favicon.ico` is a real icon now. Search engines change what they show when they next read the site, which can take days or weeks.
