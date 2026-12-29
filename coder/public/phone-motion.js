@@ -224,7 +224,7 @@
   D.addEventListener('touchend', release, { passive: true }); D.addEventListener('touchcancel', release, { passive: true });
 
   // ── SHEETS, MENUS AND POP-UPS ── each leaves the way it came; a sheet from the bottom follows the finger down.
-  const LAYER = '.ph-veil, .gf-ph-ask, .plus-veil, .gls-veil, .mks-veil, .tm-over, .mg-veil, .cd-sure, .mg-menu, .gls-menu, .ms-menu, .mg-new', SHEET = '.ph-sheet, .gf-ph-ask > :first-child', POP = '.ph-pop, .plus-menu, .mg-menu, .gls-menu, .ms-menu, .mg-new';
+  const LAYER = '.ph-veil, .gf-ph-ask, .plus-veil, .gls-veil, .mks-veil, .tm-over, .mg-veil, .cd-sure, .mg-menu, .gls-menu, .ms-menu, .mg-new', SHEET = '.ph-sheet, .gf-ph-ask > :first-child, .mks-veil.is-new > .mks-box', POP = '.ph-pop, .plus-menu, .mg-menu, .gls-menu, .ms-menu, .mg-new';
   function leave(n) {
     const at = scene(false, true); if (!at) return; const c = copy(n), g = still(c.el), root = at.el; at.in.append(g); theatre().root.append(root); c.put(); g.classList.add('phm-ghost');
     const box = g.matches(POP) ? g : g.firstElementChild || g, sheet = box.matches(SHEET), pop = box.matches(POP), t = { duration: sheet ? 240 : 140, easing: sheet ? EASE : 'ease-in', fill: 'forwards' };
@@ -249,7 +249,7 @@
     const done = (e) => {
       if (!live || !d) return; live = false; const h = box.offsetHeight || 1, go = e.type === 'touchend' && (d > Math.min(110, h * 0.4) || (vel > 0.5 && d > 14)); touched = performance.now();
       const a = box.animate([{ transform: 'translate3d(0,' + d + 'px,0)' }, { transform: go ? 'translate3d(0,100%,0)' : 'none' }], { duration: go ? Math.max(90, 220 * (1 - d / h)) : 240, easing: EASE, fill: go ? 'forwards' : 'none' }); box.style.transform = box.style.transition = '';
-      if (go) { v.animate([{ opacity: 0 }], { duration: 160, fill: 'forwards' }); a.onfinish = () => { v.phmGone = true; if (v.isConnected) v.click(); if (v.isConnected) { a.cancel(); v.getAnimations().forEach((x) => x.cancel()); v.phmGone = false; } }; }
+      if (go) { v.animate([{ opacity: 0 }], { duration: 160, fill: 'forwards' }); a.onfinish = () => { v.phmGone = true; if (v.isConnected) { v.dispatchEvent(new PointerEvent('pointerdown')); v.click(); } /* (as a tap beside it) */ if (v.isConnected) { a.cancel(); v.getAnimations().forEach((x) => x.cancel()); v.phmGone = false; } }; }
     };
     v.addEventListener('touchend', done, { passive: true }); v.addEventListener('touchcancel', done, { passive: true });
   }

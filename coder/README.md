@@ -3706,6 +3706,20 @@ window of a computer that is off (`S.web.rest`) takes no look at all. Groups of 
 create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `test/phone-list-1225.test.mjs`,
 `test/phone-nav-1226.test.mjs`.
 
+**How it moves on a phone** (2026-12-29): `public/phone-motion.js` and `phone-motion.css`, only at a phone's width (`html.ph`); the computer
+layout has none of it. It looks at the page after it changed (one look a frame, `changed`) and moves the new screen over the old: a tab
+fades across in 200 ms while the highlight glides to it, a step deeper slides in from the right in 340 ms and Back turns it round. The page's own classes are
+always the truth: every move is an animation on top (transform and opacity, nothing filled in after), and the next press ends the one that runs.
+- A screen the page takes away is a picture for that moment, in a closed shadow tree with the page's style sheets (`theatre`, `scene`): nothing on
+  the page finds it. A page that changes its inside itself (a skill in Plugins) calls `gfMotion.step(page, depth)` before it draws.
+- The pull from the left edge follows the finger in the iPhone's app only. Android's app and the browsers have their own.
+- New messages rise once (`said`: the last one to three, in the chat that was open already); a list's rows glide when one comes or goes.
+- Vibrations: `window.gfHaptic('light' | 'success' | 'warning')`: the app's `@capacitor/haptics` when the installed app has it, `navigator.vibrate` on the
+  website, else nothing.
+- With reduced motion on nothing moves; the vibrations stay. A row of a long list that is out of sight is not drawn (`content-visibility`).
+
+Tests: `test/phone-motion-1229.test.mjs`.
+
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
 person's list of MCP servers (the gear's menu, Connectors: Yours, Discover, a page

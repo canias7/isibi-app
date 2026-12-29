@@ -185,6 +185,7 @@ button.ms-row:hover { background: var(--ms-hov); }
 
 /* MENUS, WINDOWS, NOTICES */
 .ms-menu { position: fixed; z-index: 90; min-width: 200px; max-width: calc(100vw - 16px); padding: 6px; border: 1px solid var(--ms-ln); border-radius: 14px; background: var(--ms-box); box-shadow: 0 12px 34px rgba(0, 0, 0, .18); }
+@media (prefers-reduced-motion: no-preference) { html.ph .ms-menu { animation: phm-pop .24s cubic-bezier(.2, .9, .25, 1); } } /* (phone-motion.css) */
 .ms-menu > button { width: 100%; display: flex; align-items: center; gap: 11px; padding: 8px 10px; border: 0; border-radius: 9px; background: none; text-align: left; font-size: 14.5px; }
 .ms-menu > button:is(:hover, :focus-visible) { background: var(--ms-hov); outline: none; }
 .ms-menu .is-bad, .ms-btn.is-bad { color: var(--ms-bad) !important; }
