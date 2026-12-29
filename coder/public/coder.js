@@ -3883,7 +3883,7 @@
   // /logos; a connector without one keeps its letter.
   // (Since 2026-12-15 every company in Discover has its logo: the catalog's `logo`, src/coder-catalog.mjs, also given with an
   // added connector whose address is a catalog one. The names below are for the rest, as before.)
-  const CX_LOGOS = ['neon', 'supabase', 'cloudflare', 'railway', 'resend', 'sentry', 'linear', 'notion', 'robinhood', 'stripe', 'clerk'];
+  const CX_LOGOS = ['neon', 'supabase', 'cloudflare', 'railway', 'resend', 'sentry', 'linear', 'notion', 'robinhood', 'stripe', 'clerk', 'render', 'redis'];
   const cxLogo = (name) => { const w = String(name || '').trim().toLowerCase().split(/\s+/)[0]; return CX_LOGOS.includes(w) ? w + '.svg' : ''; };
   // (A CUSTOM CONNECTOR'S OWN LOGO, 2026-12-26: our copy of the one the server found, src/connector-logo.mjs. `own`: a custom one
   // never gets a company's logo for being called like it. One that can't be shown gives way to the letter.)
@@ -9765,7 +9765,7 @@
     box.querySelector('.cd-sure-no').onclick = end;
     box.querySelector('[data-again]').onclick = () => mcpOpenSignIn(url);
     wrap.onclick = (e) => { if (e.target === wrap) end(); };
-    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
+    mcpEsc(wrap, box, end);
     // (Read again every few seconds while it is open, up to five minutes: signed in, it closes.)
     let n = 0;
     const tick = async () => {
@@ -9843,6 +9843,15 @@
     const n = (pick || prog).replace(/^(mcp-server-|server-|mcp-)/i, '').replace(/(-mcp-server|-mcp|-server)$/i, '');
     return clean(n || pick || prog);
   }
+  /** Escape shuts one of these windows and never the page under it: also when nothing in it has the keyboard (its button greyed while it works, a press beside a field). */
+  function mcpEsc(wrap, box, end) {
+    const key = (e) => {
+      if (!wrap.isConnected) return window.removeEventListener('keydown', key, true);
+      const l = document.querySelectorAll('.cd-sure'); if (e.key !== 'Escape' || e.isComposing || l[l.length - 1] !== wrap) return;
+      if (box.contains(e.target) || e.target === document.body || e.target === document.documentElement) { e.preventDefault(); e.stopPropagation(); end(); }
+    };
+    window.addEventListener('keydown', key, true);
+  }
   /** "Add local connector" (owner-approved mockup, 2026-12-14): Web address or Command, one field; name, keys and save for under
    * Advanced. The name, left empty, comes from the address's host or the command's package. `done(servers, said)` once saved. */
   function mcpAddForm(p, done) {
@@ -9880,7 +9889,7 @@
     const end = () => wrap.remove();
     box.querySelector('.cd-sure-no').onclick = end;
     wrap.onclick = (e) => { if (e.target === wrap) end(); };
-    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
+    mcpEsc(wrap, box, end);
     field().focus();
     box.onsubmit = async (e) => {
       e.preventDefault();
@@ -9903,7 +9912,7 @@
       if (kind === 'web') { const cid = box.querySelector('#lmCid').value.trim(), sec = box.querySelector('#lmCsec').value, port = box.querySelector('#lmPort').value.trim(), sc = box.querySelector('#lmScopes').value.trim(); if (cid) own.clientId = cid; if (sec) own.clientSecret = sec; if (port) own.callbackPort = port; if (sc) own.scopes = sc; }
       const body = { action: 'add', name, kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: value, ...own } : mcpSplitCommand(value)) };
       const x = await mcpAsk(p, 'POST', body);
-      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return; }
+      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; if (!box.contains(document.activeElement)) btn.focus(); return; }
       end();
       const s = (x.body.servers || []).find((y) => y.name === body.name);
       done(x.body.servers || null, body.name + ' was added' + (s ? ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() : '') + '.');
