@@ -88,7 +88,7 @@
     });
   }
   var DEVICE_WORDS = { camera: 'your camera', microphone: 'your microphone', location: 'your location', screen: 'your screen', motion: 'your device’s motion sensors' };
-  var mcpDenied = false, mcpAsking = {}, mcpEach = {}, mcpNo = {};
+  var mcpDenied = false, mcpAsking = {}, mcpNo = {};
   // CONNECTOR ANSWERS CACHED IN THIS BROWSER (2026-12-02; artifacts.md: "Responses are cached in the viewer's browser, so a
   // reopened page renders from the cached responses immediately, then updates with fresh results"). Filed per page and per
   // viewer (info.viewer.key, a one-way name from the server), never in an address; signed-out viewers make no calls, so
@@ -112,6 +112,7 @@
     if (!k) return;
     try { var raw = JSON.stringify({ q: mcpQ(args), v: v, at: Date.now() }); if (raw.length <= MCP_CACHE_MAX) localStorage.setItem(k, raw); } catch (e) {}
   }
+  var mcpEach = {}; // the tools that always ask
   // (A connector call with a cached answer: that answer goes back at once, and the fresh one follows as an update.)
   async function capCallCached(cap, op, args, onFresh) {
     if (cap !== 'mcp' || op !== 'call' || !args || typeof args !== 'object') return capCall(cap, op, args);
