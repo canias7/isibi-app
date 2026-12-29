@@ -334,6 +334,9 @@ test("GC9 (2026-12-25) Mate's Permissions page lists each connected plugin with 
   assert.deepEqual(of(await set("list_issues", "allow")), ["allow", "ask"]); assert.deepEqual(of(await set("create_issue", "ask")), ["allow", "ask"]); assert.deepEqual(of(await set("list_issues", "deny")), ["deny", "ask"]);
   for (const bad of [["nope", "ask"], ["create_issue", "sometimes"], ["create_issue", "ask", "other"]]) assert.equal((await set(...bad)).status, 400, bad.join());
   assert.equal((await readConnectors(bucket, "u1", "mates"))[0].perms.list_issues, "block", "the same choice the Mates' connector page has");
+  // The connector's own page and the Permissions page say the same, whichever of them it was changed on.
+  { const both = async () => { const cs = (await go("connectors?for=mates")).d.connectors[0].tools, ps = (await go(P)).d.plugins[0].tools; assert.deepEqual(cs.map((t) => [t.name, t.perm === "block" ? "deny" : t.perm]), ps.map((t) => [t.name, t.mode])); return ps.map((t) => t.mode).join(); };
+    assert.equal(await both(), "deny,ask"); await go("connectors/" + p.id + "/perms?for=mates", { group: "all", perm: "allow" }); assert.equal(await both(), "allow,allow"); await set("list_issues", "deny"); await go("connectors/" + p.id + "/perms?for=mates", { tool: "create_issue", perm: "ask" }); assert.equal(await both(), "deny,ask"); }
   // Its next turn: Never isn't given to it, Ask shows its card and calls nothing.
   const turn = async () => { assert.equal((await go("projects/" + GLOOPY_ID + "/message", { text: "go" })).status, 200); return turns.at(-1).connectors; };
   let sent = await turn(); assert.deepEqual(sent.map((t) => [t.tool, t.perm]), [["create_issue", "ask"]]);
