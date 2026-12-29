@@ -147,7 +147,7 @@ export async function callApp(env, uid, c, t, args, { fetchFn, now, side = "mate
     if (!r) return { trouble: name + " could not be reached." };
     if (r.isError && /^error: that account of the .* was disconnected/.test(r.text)) return { trouble: "The " + c.name + " account it looks at was disconnected. Name another one in it, or none to look in every ticked one." };
     if (r.isError && /^error: that account of the .* isn't ticked/.test(r.text)) return { trouble: name + " isn’t ticked in Plugins." };
-    return r.isError ? { trouble: /sign.?in|unauthori|expired|reconnect/i.test(r.text) ? "Connect " + name + " again in Plugins." : name + " didn't answer the way it should." } : { r, part: { id: a.id === c.id ? "" : a.id, name: a.name, text: r.text } };
+    return r.isError ? { trouble: r.signIn ? "Connect " + name + " again in Plugins." : r.more ? name + " needs more access for this. Press Reconnect on its page in Plugins." : name + " didn't answer the way it should." } : { r, part: { id: a.id === c.id ? "" : a.id, name: a.name, text: r.text } };
   }));
   const bad = got.find((x) => x.trouble); if (bad) return bad;
   // (Email: each account's text without the sign-in codes.)
@@ -249,8 +249,10 @@ function seen(x, r, now) {
   delete x.trouble; delete x.fails; Object.assign(x, r.set || {});
   return r.news ? hit(x, r.news, now) : null;
 }
-/** One that can't be looked at any more until the person does something (a tool set to Ask, its app to connect or sign in to again): said once in its Mate's chat, not only on the Schedule page. */
-const sayAsks = async (env, uid, w, r, now) => { if ((r.asks || /^Connect /.test(r.trouble || "")) && w.trouble !== r.trouble && !isLocalChat(w.chat)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
+/** One that can't be looked at any more until the person does something (a tool set to Ask, its app to connect, turn on, tick or sign in to again), or
+ * whose app or page has failed FAILS_SAID looks in a row: said once in its Mate's chat, not only on the Schedule page. */
+const FAILS_SAID = 3, STOPPED = /^Connect |^No account of |is turned off|isn’t ticked|was disconnected|needs more access/;
+const sayAsks = async (env, uid, w, r, now) => { if (r.trouble && !isLocalChat(w.chat) && (r.asks || STOPPED.test(r.trouble) ? w.trouble !== r.trouble : (Number(w.fails) || 0) + 1 === FAILS_SAID)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
 const pageIn = (w, r) => (!r.trouble && r.page && (r.news || w.when) ? r.page : null);
 
 // ── EVERY MINUTE ──

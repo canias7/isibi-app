@@ -18,7 +18,7 @@ import { cacheKeyFor, MODEL_BODY_MAX, modelCallBody } from "./coder-model-gate.m
 import { goalAfter } from "../container/coder-goal.mjs";
 import { chatKind } from "../container/chat-kind.mjs";
 import { hiddenByLocal } from "../container/mcp-endpoint.mjs";
-import { jobConnectors, mcpCallFor, readConnectors, refreshChanged, readConnectorSettings, toolsFor, jobToolsKey, sideOfChat, mateMeta } from "./coder-mcp.mjs";
+import { jobConnectors, mcpCallFor, readConnectors, refreshChanged, refreshTools, readConnectorSettings, toolsFor, jobToolsKey, sideOfChat, mateMeta } from "./coder-mcp.mjs";
 import { isPrivateChat, privateMeta } from "../container/coder-private.mjs";
 import { skillsForMate, skillFile, countUses } from "./mate-skills.mjs";
 import { coderSkillFile } from "./coder-skills-page.mjs";
@@ -253,6 +253,9 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   // connectors are left out of this chat's list, as the rest of those plugins is.)
   if (body && body.list === true) {
     await refreshChanged(env, bucket, uid, { fetchFn, now, side: sideOfChat(meta) }).catch(() => 0);
+    // (Lists older than an hour are read again behind the answer, for the next message, as for a cloud chat: one on the computer never saw an
+    // app's new tools. 2026-12-29.)
+    if (deps.ctx && typeof deps.ctx.waitUntil === "function") deps.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn, now, side: sideOfChat(meta) }).catch(() => {}));
     // (ONE CONNECTOR, TWO PLACES, 2026-12-11: `hideUrls`, this computer's web servers that are on; a web connector at the same
     // URL is left out of this chat and named in connectorsHidden, as Claude Code hides a claude.ai connector a local server
     // duplicates.)

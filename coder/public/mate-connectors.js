@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = document, W = window, DESK = W.gofartherDesktop || null;
-  const FAILED = 'The sign-in did not finish. Try again.';
+  const FAILED = 'The sign-in did not finish. Try again.', UNREAD = 'Signed in, but its tools could not be read. Press Reconnect in a minute.';
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const svg = (d, n) => '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const FIND = svg('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', 16), DOWN = svg('<path d="M6 9l6 6 6-6"/>', 14);
@@ -31,7 +31,7 @@
   /** The name of an account a sign-in came back with, by its id, from its connector in the list (`c`). */
   const accountOf = (c, aid) => (c && aid && (((c.accounts || []).find((a) => a.id === aid) || {}).name || c.as)) || '';
   /** A sign-in that ended with another account than was meant: what is said ("" for any other end). `x`: { how or why, account }. */
-  const wrongOne = (x, name) => { const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + (x.account ? '. Sign in as ' + x.account : '') + ', or press “+ Add another account”.' : ''; };
+  const wrongOne = (x, name) => { const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'unread' || x.unread ? UNREAD : x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + (x.account ? '. Sign in as ' + x.account : '') + ', or press “+ Add another account”.' : ''; };
 
   // WHAT THE TWO LISTS DO DIFFERENTLY. `items()`: rows that are not in the account's list (GitHub, a connector on this computer), before the others; each
   // looks like one of the list, and has `via` for its own calls: { perm(tools), state(off), drop(), sign() }, each answering as call does. `page(c)`:
@@ -56,7 +56,9 @@
     const permOf = (t) => (t.perm === 'block' ? 'deny' : t.perm);
 
     // ── THE LISTS ──
-    const words = (c) => c.words || (c.status !== 'disabled' && !c.teamOff && S.hidden(c)) || (c.teamOff ? ['off', 'Turned off by your team’s admin'] : c.noneOn && !c.disabled ? ['off', 'No account ticked'] : c.status === 'disabled' ? ['off', 'Off'] : c.status === 'ok' ? (c.changes ? ['warn', 'Tools changed'] : (c.accounts || []).some((a) => a.on && a.status === 'auth') ? ['warn', 'Needs sign-in'] : ['ok', 'Connected']) : c.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working']);
+    // (One of its tools wants a permission this sign-in wasn't given: it stays connected, and Reconnect opens a sign-in that asks for it. 2026-12-29.)
+    const MORE = 'One of its tools needs a permission you haven’t given it. Press Reconnect to give it.';
+    const words = (c) => c.words || (c.status !== 'disabled' && !c.teamOff && S.hidden(c)) || (c.teamOff ? ['off', 'Turned off by your team’s admin'] : c.noneOn && !c.disabled ? ['off', 'No account ticked'] : c.status === 'disabled' ? ['off', 'Off'] : c.status === 'ok' ? (c.changes ? ['warn', 'Tools changed'] : (c.accounts || []).some((a) => a.on && a.status === 'auth') ? ['warn', 'Needs sign-in'] : c.needsMore || (c.accounts || []).some((a) => a.on && a.needsMore) ? ['warn', 'Needs more access', MORE] : ['ok', 'Connected']) : c.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working']);
     const status = (c) => { const [k, t, tip] = words(c), say = tip || (c.status === 'error' && c.error ? say1(c.error) : ''); return '<span class="mcx-st is-' + k + '"' + (say ? ' data-tip="' + esc(say) + '"' : '') + '>' + t + '</span>'; };
     const btn = (c) => c.btn || (c.teamOff ? '' : /^(auth|error)$/.test(c.status) && !c.accounts ? '<button type="button" class="cx-btn' + (c.status === 'auth' ? ' cx-btn-dark' : '') + '" data-cx="sign" data-id="' + esc(c.id) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id ? 'Opening…' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>' : '<button type="button" class="cx-btn" data-cx="open" data-id="' + esc(c.id) + '" aria-label="Manage ' + esc(nameOf(c)) + '">Manage</button>');
     const badge = (n, logo, own) => X.badge(n, logo, own), badgeOf = (c) => c.mark || badge(nameOf(c), c.logo, c.custom);
@@ -110,8 +112,8 @@
     const tickHTML = (a) => '<label class="mcx-tick"><input type="checkbox" data-cx-use="' + esc(a.id) + '" aria-label="Use ' + esc(a.name) + '"' + (a.on ? ' checked' : '') + '></label>';
     const goes = (id) => (V.gone === id ? ' disabled>Disconnecting…' : '>Disconnect'); // (asked for, and the answer not here yet)
     const accountHTML = (c, a) => {
-      const [k, t, tip] = a.status === 'ok' ? ['ok', 'Connected'] : a.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working', a.error];
-      return '<li><span class="mcx-an" dir="auto">' + esc(a.name) + '</span>' + tickHTML(a) + '<span class="mcx-st is-' + k + '"' + (tip ? ' data-tip="' + esc(say1(tip)) + '"' : '') + '>' + t + '</span>' + (a.status === 'ok' ? '' : '<button type="button" class="cx-btn' + (a.status === 'auth' ? ' cx-btn-dark' : '') + '" data-cx="asign" data-id="' + esc(a.id) + '" aria-label="' + (a.status === 'auth' ? 'Sign in' : 'Reconnect') + ': ' + esc(a.name) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === a.id ? 'Opening…' : a.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
+      const [k, t, tip] = a.status === 'ok' && a.needsMore ? ['warn', 'Needs more access', MORE] : a.status === 'ok' ? ['ok', 'Connected'] : a.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working', a.error];
+      return '<li><span class="mcx-an" dir="auto">' + esc(a.name) + '</span>' + tickHTML(a) + '<span class="mcx-st is-' + k + '"' + (tip ? ' data-tip="' + esc(say1(tip)) + '"' : '') + '>' + t + '</span>' + (a.status === 'ok' && !a.needsMore ? '' : '<button type="button" class="cx-btn' + (a.status === 'auth' ? ' cx-btn-dark' : '') + '" data-cx="asign" data-id="' + esc(a.id) + '" aria-label="' + (a.status === 'auth' ? 'Sign in' : 'Reconnect') + ': ' + esc(a.name) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === a.id ? 'Opening…' : a.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
         '<button type="button" class="cx-btn mcx-dis" data-cx="adrop" data-id="' + esc(a.id) + '" aria-label="Disconnect ' + esc(a.name) + '"' + goes(a.id) + '</button></li>';
     };
     const accountsHTML = (c) => (c.accounts ? '<div class="mcx-ah"><h2>Accounts</h2>' + addHTML(c) + '</div><ul class="mcx-as">' + c.accounts.map((a) => accountHTML(c, a)).join('') + '</ul>' + (c.noneOn ? '<p class="mcx-p mcx-nouse" role="status">No account is ticked, so ' + esc(nameOf(c)) + ' isn’t used. Tick one to use it.</p>' : '') : '');
@@ -120,7 +122,7 @@
       return '<div class="mcx-m' + (off ? ' is-off' : '') + '"><div class="mcx-hd"><div class="mcx-who">' + badgeOf(c) + '<h1 dir="auto" tabindex="-1">' + esc(nameOf(c)) + '</h1></div>' +
         (c.bare ? '' : '<button type="button" class="mks-sw" role="switch" data-cx="flip" aria-checked="' + !off + '" aria-label="' + esc(nameOf(c)) + '"' + (c.teamOff ? ' disabled' : '') + '><span>' + (off ? 'Off' : 'On') + '</span></button>' + (c.accounts ? '' : '<button type="button" class="cx-btn mcx-dis" data-cx="disconnect"' + goes(c.id) + '</button>')) + '</div>' + noteHTML() + S.note(c) +
         '<div class="mcx-dim"' + dim + '>' + (c.about ? '<p class="mcx-p">' + esc(c.about) + '</p>' : '') + (!c.accounts && addHTML(c) ? '<div class="mcx-one">' + addHTML(c) + '</div>' : '') +
-        (c.teamOff ? '<p class="mcx-p">Turned off by your team’s admin.</p>' : !off && c.status !== 'ok' && !c.accounts ? '<p class="mcx-p mcx-bad"><span class="mcx-st is-warn">' + (c.status === 'auth' ? 'Needs sign-in' : 'Not working' + (c.error ? ': ' + esc(c.error) : '')) + '</span>' + btn(c) + '</p>' : '') +
+        (c.teamOff ? '<p class="mcx-p">Turned off by your team’s admin.</p>' : !off && c.status !== 'ok' && !c.accounts ? '<p class="mcx-p mcx-bad"><span class="mcx-st is-warn">' + (c.status === 'auth' ? 'Needs sign-in' : 'Not working' + (c.error ? ': ' + esc(c.error) : '')) + '</span>' + btn(c) + '</p>' : !off && c.needsMore ? '<p class="mcx-p mcx-bad"><span class="mcx-st is-warn">' + MORE + '</span><button type="button" class="cx-btn" data-cx="sign" data-id="' + esc(c.id) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id ? 'Opening…' : 'Reconnect') + '</button></p>' : '') +
         (c.custom ? '<div class="cx-warnbox"><b>' + (c.fromPlugin ? 'From GitHub' : 'Custom connector') + '.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make ' + S.me + ' do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
         (ch ? '<div class="cx-warnbox"><b>Its tools changed since you last looked.</b>' + [['New', ch.added], ['Changed', ch.changed], ['Removed', ch.removed]].map(([w, l]) => (l && l.length ? '<br>' + w + ': ' + codes(l) : '')).join('') + '<br><button type="button" class="cx-btn" data-cx="seen">Mark as seen</button></div>' : '') +
         accountsHTML(c) + (c.tools.length ? '<h2>Tool permissions</h2>' + GROUPS.map((g) => groupHTML(c, g)).join('') : '<p class="mcx-p">No tools yet: ' + (c.status === 'ok' ? 'this connector offers none.' : c.status === 'auth' ? 'sign in to see them.' : 'reconnect it to see them.') + '</p>') +
@@ -243,10 +245,10 @@
     const toList = () => { if (V.form) { V.form.drop(); unstep(0); } if (V.id) leave(); V.busy = ''; V.tab = 'yours'; V.q = ''; };
     /** `x`: { how: connected | finish | failed, id, code, state, iss } from the address, or what coder.js signedBack finished: { how, name }. */
     async function cameBack(x) {
-      let name = x.name || '', ok = x.how === 'connected', id = x.id || '', t = FAILED;
+      let name = x.name || '', ok = x.how === 'connected' || x.how === 'unread', id = x.id || '', t = FAILED;
       toList();
       if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }, '', true); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || why(r, FAILED); }
-      V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + ' is connected.' : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
+      V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? (x.how === 'unread' || (c && c.status === 'error') ? ((c && c.name) || name || 'The connector') + ' is signed in, but its tools could not be read. Press Reconnect in a minute.' : ((c && c.name) || name || 'The connector') + ' is connected.') : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
     }
 
     // ── PRESSES ──
