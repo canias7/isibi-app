@@ -36,6 +36,7 @@ test("pictures and videos are made only through the counted fetch", () => {
   const calls = readdirSync(SRC).filter((f) => f.endsWith(".mjs") && f !== "gloopy-media.mjs").flatMap((f) => read(f).split("\n").filter((l) => /\bmakeMedia\(/.test(l)));
   assert.equal(calls.length, 2); for (const l of calls) assert.match(l, /fetchFn: metered\(env, uid, \{ fetchFn: .*who: "media"/);
 });
+// (admin-door.mjs only says the plan's name to the admin: nothing there is allowed or refused by it.)
 test("no feature depends on which plan somebody has: only the plan's own files and the team's seats and bill ask", () => {
-  for (const f of readdirSync(SRC).filter((x) => x.endsWith(".mjs") && !x.startsWith("plan-") && !/^team-(?:config|ledger|routes|secure-routes)\.mjs$/.test(x) && x !== "coder-legal.mjs")) assert.doesNotMatch(read(f), /import \{[^}]*\b(planBy|monthOf|seatBy)\b[^}]*\} from "\.\/plan-config|\bsub\.plan\b/, f);
+  for (const f of readdirSync(SRC).filter((x) => x.endsWith(".mjs") && !x.startsWith("plan-") && !/^team-(?:config|ledger|routes|secure-routes)\.mjs$/.test(x) && x !== "coder-legal.mjs" && x !== "admin-door.mjs")) assert.doesNotMatch(read(f), /import \{[^}]*\b(planBy|monthOf|seatBy)\b[^}]*\} from "\.\/plan-config|\bsub\.plan\b/, f);
 });
