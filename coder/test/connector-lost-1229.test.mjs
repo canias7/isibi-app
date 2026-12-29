@@ -92,3 +92,21 @@ test("LA5 the account's connectors: the line to our server lost after the call w
   assert.equal(times(await go(page(200, '{"t":"elicit"}\n', "application/x-ndjson"), { ask: { elicit: async () => null, withdraw() {} } })), 1, "a stream that ended early");
   for (const [how, f] of Object.entries({ "never left": fails("ENOTFOUND"), refused: fails("ECONNREFUSED"), "our server's own no": page(403, '{"error":"that tool is off"}'), "our server's trouble before the call": page(503, '{"error":"try again in a moment"}') })) assert.equal(times(await go(f)), 0, how);
 });
+
+test("LA6 the account's connectors: the app's own answer lost after our server sent the call", async () => {
+  const M = await import("../src/coder-mcp.mjs"), UID = "11111111-1111-4111-9111-111111111111", m = new Map(); let n = 0, way = null;
+  const bucket = { get: async (k) => { const o = m.get(k); return o ? { httpEtag: o.tag, text: async () => o.v } : null; }, put: async (k, v) => { m.set(k, { v: String(v), tag: '"' + ++n + '"' }); return {}; }, delete: async (k) => { for (const x of [k].flat()) m.delete(x); }, list: async ({ prefix }) => ({ objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })) }) };
+  const env = { CODER_BUCKET: bucket, CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_PUBLIC_URL: "https://coder.acme-app.example", APP_ORIGIN: "https://acme-app.example" };
+  const J = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
+  const fetchFn = async (url, init = {}) => {
+    if (init.method !== "POST") return new Response("", { status: 405 });
+    const q = JSON.parse(init.body); if (q.id === undefined) return new Response(null, { status: 202 });
+    if (q.method === "tools/call") return way(q);
+    return J({ jsonrpc: "2.0", id: q.id, ...(q.method === "initialize" ? { result: { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "a", version: "1" } } } : q.method === "tools/list" ? { result: { tools: [{ name: "send", inputSchema: { type: "object", properties: {} } }] } } : { error: { code: -32601, message: "no" } }) });
+  };
+  const made = await M.addConnector(env, bucket, UID, { name: "Mail", url: "https://mcp.mail.example/mcp", nonce: "n-1234567890abcdef", fetchFn }), id = made.connector.id;
+  const go = async (f) => { way = f; const o = await M.callTool(env, bucket, UID, id, "send", {}, { fetchFn, wait: async () => {} }); assert.equal(o.isError, true); return o.text; };
+  const fails = (code) => () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code } }); };
+  for (const [how, f] of Object.entries({ reset: fails("ECONNRESET"), "504": () => new Response("Gateway timeout", { status: 504 }), "ended with no answer": () => new Response(": hi\n\n", { headers: { "content-type": "text/event-stream" } }) })) { const t = await go(f); assert.equal(times(t), 1, how + ": " + t); }
+  for (const [how, f] of Object.entries({ refused: fails("ECONNREFUSED"), "the app's no": (q) => J({ jsonrpc: "2.0", id: q.id, error: { code: -32602, message: "no such person" } }), "400": () => J({ message: "bad" }, 400) })) { const t = await go(f); assert.equal(times(t), 0, how + ": " + t); }
+});

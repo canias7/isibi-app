@@ -30,7 +30,7 @@ import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./c
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
 // (When a connector fails, 2026-12-15: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a tool name over Grok's 64 characters left out, never cut. container/coder-mcperr.mjs.)
-import { askedScopes, cutNote, mayHaveRun, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errText, wordsOf, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
+import { askedScopes, cutNote, mayHaveRun, neverLeft, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errText, wordsOf, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
 import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, METHOD_NOT_FOUND, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
@@ -768,7 +768,7 @@ async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleM
     arm();
     try { res = await fetchFn(url, { method: "POST", headers, body: JSON.stringify(msg), signal: ctl.signal }); }
     // (A network error as Claude Code counts it, `network`: netError; one of Coder's own time limits is not one: `timedOut`.)
-    catch (e) { done(); if (e && e.moved) throw Object.assign(e, { first: method === "initialize" }); if (why) await tellCancelled(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}) }); }
+    catch (e) { done(); if (e && e.moved) throw Object.assign(e, { first: method === "initialize" }); if (why) await tellCancelled(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}), ...(!why && neverLeft(e) ? { unsent: true } : {}) }); }
     // (Claude Code: a server "needs auth" on 401 Unauthorized or 403 Forbidden.)
     if (res.status === 401 || res.status === 403) { done(); throw new NeedsSignIn(res.headers.get("www-authenticate")); }
     // (MCP 2026-07-28: a 400 whose body is the JSON-RPC error for this request is its answer, as Claude Code's transport reads
@@ -2100,7 +2100,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     }
     if (e && e.sessionExpired) return { text: "error: " + sessionExpiredWords(c.name), isError: true };
     // (The call had gone and its answer was lost: it may have run. 2026-12-29.)
-    const text = "error: " + errText(e.message || e), lost = e && !e.first && (e.transient || e.timedOut || e.network || /gave no answer/.test(String(e.message)));
+    const text = "error: " + errText(e.message || e), lost = e && !e.first && !e.unsent && (e.transient || e.timedOut || e.network || /gave no answer/.test(String(e.message)));
     return { text: lost ? mayHaveRun(text) : text, isError: true };
   }
 }

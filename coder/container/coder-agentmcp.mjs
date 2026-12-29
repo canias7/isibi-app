@@ -787,7 +787,7 @@ export async function connectAgentServers(list, { trusted = false, fetchFn = fet
   const owner = new Map(); for (const s of sessions) for (const t of s.tools) owner.set(t.name, s);
   return {
     tools, notes,
-    call: tools.length ? (name, args) => owner.get(name).call(name, args) : null,
+    call: tools.length ? (name, args, opts = null) => owner.get(name).call(name, args, opts) : null,
     has: (name) => owner.has(name),
     close: async () => { for (const s of sessions) await s.close(); },
   };

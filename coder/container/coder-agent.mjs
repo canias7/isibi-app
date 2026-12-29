@@ -7186,7 +7186,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // comes first, now or later. A project's only once its settings are trusted: spawnOne.)
         const loose = agentDef && !agentDef.plugin && ["acceptEdits", "auto"].includes(subMode) && agentDef.permissionMode === subMode && !(subMode === "auto" && autoOff === true) && (repoTrusted === true || agentDef.ownTrust === true) ? subMode : "";
         const subOwnMode = subModeNow ? { mode: () => subModeNow, setMode: (x) => { subModeNow = String(x || "default"); } } : loose ? { mode: () => { const m = modeNow(); return m === "default" ? loose : m; } } : null;
-        const subMcp = inl && inl.call ? (name, args, o) => (inl.has(name) ? inl.call(name, args) : typeof deps.mcp === "function" ? deps.mcp(name, args, o) : Promise.resolve({ text: "error: no such connector tool", isError: true })) : deps.mcp;
+        const subMcp = inl && inl.call ? (name, args, o) => (inl.has(name) ? inl.call(name, args, o && o.signal ? { signal: o.signal } : null) : typeof deps.mcp === "function" ? deps.mcp(name, args, o) : Promise.resolve({ text: "error: no such connector tool", isError: true })) : deps.mcp;
         // ITS OWN BACKGROUND COMMANDS AND MONITORS (recheck 1201; tools-reference: "A command that a foreground subagent
         // started stops when that subagent's run ends, whether it finished, failed, or was interrupted"; Monitor: "When you
         // stop a subagent that started monitors, for example from /tasks, those monitors stop with it"): the ones it started
@@ -8386,8 +8386,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // to come back, and tells the server. Looked for every STOP_POLL_MS while it runs; not for an MCP task gone to the background.)
     const mcpRun = (c) => {
       const failed = (e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true });
-      // (Mate's too, 2026-12-26: its Stop waited for the app's answer. A helper's as before.)
-      if (helperRun || typeof deps.stopped !== "function") return Promise.resolve().then(() => mcpCall(c)).catch(failed);
+      // (Mate's too, 2026-12-26: its Stop waited for the app's answer. And a helper's, 2026-12-29: Stop left the chat busy until the app answered.)
+      if (typeof deps.stopped !== "function") return Promise.resolve().then(() => mcpCall(c)).catch(failed);
       const ctl = new AbortController();
       let over = false, timer = null;
       const ran = Promise.resolve().then(() => mcpCall(c, ctl.signal)).catch(failed).finally(() => { over = true; clearTimeout(timer); });
@@ -13372,7 +13372,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         }
         r = later.x;
         if (sending) await buying.sent(sending.id, !(r && r.isError));
-        if (offered && !helperRun && r && r.isError && r.text === INTERRUPTED && (await stopped())) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look before doing it again"); }
+        if (offered && r && r.isError && r.text === INTERRUPTED && (await stopped())) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, "stopped by the owner while it ran: it may have been done all the same, so look before doing it again"); }
         // (Its content blocks for the PostToolUse hooks, Coder's own chats: mcpBlocks.)
         if (!offered) { const blocks = mcpBlocks(r, scrub); if (blocks) toolFacts.set(c.id, blocks); }
         // (The owner's Stop while it ran, in Coder's own runs: as for a page fetch. Round 5.)
