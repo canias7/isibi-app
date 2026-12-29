@@ -17,7 +17,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **An order:** its picture is lower on a shorter phone, so your message, the order, Pay and Cancel are in view together.
 - **Dark mode:** the black Mates have a line around them that you can see.
 - **Also:** the menu of two lines no longer lets the words under it through; the row of names in Mate settings fades at the edge; Memory's open file is not titled bigger than the page; signing in with the keyboard up no longer runs under the clock; small buttons take a press a little around them.
-- The computer's view is the same as before. Not live yet.
+- The computer's view is the same as before. Live since December 29.
+- Also fixed: in the account card inside a team, the Personal picture's letter is now the first one of the name beside it. (On the test copy; on gofarther.dev with teams.)
 
 ## 2026-12-29: Messages sent while it works, fixed on the phone
 
@@ -25,14 +26,14 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - With a Mate, a waiting message was as black as one already read. It is grey and dashed until the Mate reads it, as in Coder.
 - Taking back a long waiting message in Coder left most of the screen empty. Fixed. (On a computer too.)
 - The ✕ is as big as a finger now, and the picture stands beside the message, not beside the word Queued.
-- Not live yet.
+- Live since December 29.
 
 ## 2026-12-29: The phone app is smoother
 
 - Measured at a phone's size with the processor slowed down six times, in a long chat. Every new step made the phone work out the look of the whole chat again; now only what is new is touched.
 - The longest freeze while Coder works went from about 0.27 to 0.12 seconds, and with a Mate from 0.25 to 0.10. While words are being written: from 0.20 to 0.09 (Coder) and 0.23 to 0.12 (Mates). Opening a long Coder chat: from 0.46 to 0.30.
 - The Mates' little figures and Coder's logo stand still while they are covered or the list is closed, which saves battery. The ones in sight still move.
-- Nothing looks or works differently. Not live yet.
+- Nothing looks or works differently. Live since December 29.
 
 ## 2026-12-29: Screen control taken out, with its voice
 
