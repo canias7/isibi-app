@@ -4340,7 +4340,7 @@ All on commit `e37c76bce`; each Mac and Windows log shows it was the one checked
   - `both`, macos-latest (run 50999725922): TextEdit opened but showed no window within about 15 seconds. The cause was not found.
   - `limits`, macos-15 (run 51013532925): **Stop on the tag, clicked within moments of reaching it, was taken as the person's own click.** The tag
     lets clicks through until the mouse is over it, and on that slow Mac the click came before that had changed. The risky step was not done and
-    screen control paused, but did not stop. Not fixed: screen control is on hold.
+    screen control paused, but did not stop. Not fixed; screen control was removed on 2026-12-29.
 - **After the fixes** the four parts ran again. One check failed once and passed on its second run: CD200, that what a stopped command had started
   is gone. It was gone: the process had ended, and the test counted it as running until the machine's first process collected it (up to 0.3
   seconds, seen twice in 30 tries under load). The test now asks whether it still runs; 42 of 42 tries under load pass.

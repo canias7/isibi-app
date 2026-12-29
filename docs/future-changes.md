@@ -3,19 +3,20 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
-## Screen control on a live-video model (owner, 2026-12-21)
+## Screen control on a live-video model
 
-**Status:** on hold. Screen control waits; the owner plans to move it to an OpenAI model later (like ChatGPT's Skydive:
-one model that hears the voice and watches a live video of the screen while it acts).
+**Status:** removed on 2026-12-29. Screen control (the third place, the voice that worked the person's own screen, and everything only it used) is
+out of the code. It is in git history at commit 57885a400. To be rebuilt later on a live-video model: one that hears the voice and watches a
+live video of the screen while it acts.
 
-- Why: Grok takes still pictures only, so the screen helper works step by step (act, look, think) and is slow; it got lost
-  in an app's sidebar for minutes in the owner's test. The app already watches the screen like a video (3 times a second,
-  computer-feed.js) and has a "live-video" slot for a model that takes a stream; no model we use has it yet.
-- Found in testing on 2026-12-21 and left for then: spoken "still clicking" chatter (Skydive shows short text on the
-  screen instead), no way to add to a running task, "what do you see" refused while a task waits, the helper's report
-  mixed into the person's words in the transcript, the voice reading its own guidance aloud, a "menu bar" permission
-  question, starting before the person finished, app names misheard ("Cloud" for "Claude").
-- Done before the hold: click to take over (not mouse moves), the Effort row, the Full crash fix, the Dock icon.
+- Why not as it was: the model it used takes still pictures only, so it worked step by step (act, look, think) and was slow; it got lost in an
+  app's sidebar for minutes in a real test.
+- To do better next time, found in testing on 2026-12-21: spoken "still clicking" chatter (short text on the screen instead), no way to add to a
+  running task, "what do you see" refused while a task waits, the helper's report mixed into the person's words in the talk, the voice reading its
+  own guidance aloud, a "menu bar" permission question, starting before the person finished, app names misheard.
+- What was decided and built about apps, safety and typing is under "Computer control" below, for the rebuild.
+- In the old code, worth taking back: `coder/desktop/computer*.js` (the safety rules and the takeover), `computer-mac.jxa` and `computer-win.ps1`
+  (each system's helper), `computer-feed.js` (the live picture), and their live tests for a real Mac and Windows.
 
 ## SSO (single sign-on) for teams (owner, 2026-12-20)
 
@@ -69,7 +70,7 @@ one model that hears the voice and watches a live video of the screen while it a
 
 **Status:** not built; kept for later (owner, 2026-12-19: "No rn, note it for the future").
 
-- Name the AI provider (xAI, Grok), and say that the voice (audio) and screen control (pictures of the screen) go to it.
+- Name the AI provider (xAI, Grok), and say that the voice (audio) goes to it.
 - Say who else gets what: Supabase (sign-in), Cloudflare (storage).
 - Say how long chats' records, settings and account data are kept, and whether xAI trains on what is sent (check
   xAI's current terms first).
@@ -87,7 +88,7 @@ one model that hears the voice and watches a live video of the screen while it a
 
 ## Computer control (owner, 2026-12-17)
 
-**Status:** built on the branch `helper-computer-1217` (2026-12-17, made from `helper-voice-1217`), not merged or deployed. It needs a real test on a Mac and on Windows (the clicks, keys and button lists go through each system's own helper), then a live test with Grok. See owner-notes 2026-12-17 "Computer control". The owner wants it for Coder's chats and for the voice command center.
+**Status:** was built, and removed on 2026-12-29 with Screen control (see the first entry; git history, commit 57885a400). Kept here for the rebuild.
 
 - **Like Claude Code's computer use** (docs read first): the last resort after connectors, terminal commands and the
   Browser pane; for native apps, settings panels and tools with no API. Browsers view only, terminals and code editors
@@ -151,9 +152,6 @@ one model that hears the voice and watches a live video of the screen while it a
   (Open Interpreter and Agent S paste for this reason). Keys stay for shortcuts and as the fallback for a field that refuses
   paste. The field is read back after (as browser-use and Microsoft UFO do) and the model is told plainly when it shows
   something else. An optional clear empties the field first. Built on `helper-ccpaste-1218`.
-- Still to decide: nothing; ready to build when the owner says.
-- (old list of open items, now settled):, the glowing border while it works, one chat at
-  a time.
 
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
 
@@ -162,9 +160,8 @@ the model stay quiet on speech not meant for it; Grok Voice has no such feature.
 clearly isn't for it (TV, someone talking to another person) and ask briefly when unsure. The mic mute button and the mic's
 noise suppression and echo cancellation are already in.
 
-**Status:** built on the branch `helper-voice-1217` (2026-12-17); the owner's one-chat-at-a-time design built on
-`helper-voicechat-1217` (2026-12-17). Not merged or deployed; needs a live paid test with the owner. See owner-notes
-2026-12-17 "Voice mode from anywhere" and "Voice mode talks in one chat at a time".
+**Status:** built, then removed on 2026-12-29 with Screen control: the voice drawn over the whole screen is gone (git history, commit 57885a400).
+Talking with Coder stays, in its message box (Voice mode), on the same engine and with the one-chat-at-a-time rules below.
 
 - A person with the desktop app presses a shortcut anywhere on the computer (a key combination such as Option+Space; a single
   key like Command or Fn alone needs a low-level key hook and, on a Mac, Input Monitoring permission). The app keeps running in

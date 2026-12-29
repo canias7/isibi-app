@@ -1,33 +1,32 @@
-# The desktop app, and the new layout on real Windows
+# The desktop app on real Windows
+
+**Since 2026-12-29** the app has one layout with two places, Mates and Coder: Screen control and the layout before it were removed, and the rows
+about them here went too. The runs below are from before that.
 
 Checked on 2026-12-22 with a made-up account and nothing on the network: no paid model or voice call. "Before" means a test showed it wrong
-on the old code. Tests: `coder/desktop/test/desk-app-1222.test.mjs` (DA; the app's own main.js in a real Electron, in both looks),
+on the old code. Tests: `coder/desktop/test/desk-app-1222.test.mjs` (DA; the app's own main.js in a real Electron),
 `coder/test/one-view-1222.test.mjs` (O), `coder/desktop/test/window-state-1211.test.mjs` (WS), and `coder/desktop/test/one-view-live.mjs`
 (PLACES; a real mouse and keyboard and pictures of the whole screen). On real Windows: the Windows test button's suite `places`
 (scenarios `all`, `places`, `app`, or one test's name); on a real Mac: the same suite of the Mac button.
 
 Runs: Windows, PLACES all 59 checks (run 51142899190) and DA 19 of 19 (run 51140480363); with quitting (DA13 to DA16), DA 26 of 26 (run 51160060124). Mac (run 51140628408), PLACES all passed and DA 16
 of 17: the one was the test's own mistake (a Mac picks the word you right-click, so Copy shows beside Copy link), put right after and not run
-on a Mac again; the shortcuts with real keys (DA3) are pressed on Windows and Linux only. Linux: all of DA, but Ctrl+Q after a reload in the
-look of today, where the test desktop loses the keys; on Windows it works.
+on a Mac again; the shortcuts with real keys (DA3) are pressed on Windows and Linux only. Linux: all of DA.
 
-## The new layout (off by default)
+## The window and its two places
 
 | What | Expected | Result | Test |
 |---|---|---|---|
-| The switch off | Today's app, nothing changed | Works | existing V5, O8; DA in the look of today |
-| Another account signs in | Coder opens; Screen control stays closed | Fixed. Before, on Windows, signing out quit the whole app | DA11 |
-| The computer sleeps or is locked in Screen control, or with Coder's voice on | It is left as by its ✕; no microphone on, also after waking | Fixed. Before: it stayed on | DA10 |
-| The voice view crashes | Screen control stops, Coder comes back, it opens again | Fixed. Before: a dead window stayed over the screen | DA7 |
+| Another account signs in | Coder opens, with no voice | Fixed. Before, on Windows, signing out quit the whole app | DA11 |
+| The computer sleeps or is locked with Coder's voice on | It ends; no microphone on, also after waking | Fixed. Before: it stayed on | DA10 |
+| Coder's voice crashes | It goes off in the message box, and starts again | Works | DA7 |
 | Coder's page crashes with its voice on | The microphone goes off | Fixed | by the code; the crash itself DA6 |
 | The window closed with a dictation going on (Mac, or kept in the tray) | The dictation ends, its words kept | Fixed. Before: it went on listening | O11 |
-| From a dictation to Screen control | The voice starts only once the dictation let go of the microphone | Fixed. Before: both at once for a moment | O11 |
-| The window opens on Windows | No keyboard ring on the first icon | Fixed. Before: a ring round the Assistant's icon | O12, PLACES |
-| Each voice's tools; one voice at a time; leaving by icon, ✕, closing, signing out | Only its own; stopped each time | Works | existing V3b, V4, V6; DA11 |
-| The icons at 100 and 150 percent: normal, dragged, snapped, maximized, smallest, full screen | At the same place on the screen in all three places | Works | PLACES |
+| The window opens on Windows | No keyboard ring on the first icon | Fixed. Before: a ring round the first icon | O12, PLACES |
+| Coder's voice: its tools; going to Mates, closing, signing out | Only its own; stopped each time | Works | V3b, V6; DA11 |
+| The icons at 100 and 150 percent: normal, dragged, snapped, maximized, smallest, full screen | At the same place on the screen in both | Works | PLACES |
 | Dragged by its title bar, snapped with the Windows key, a double click on the title bar, minimized, Alt+F4, its taskbar button | As any Windows app | Works | PLACES |
 | Snapped to a half on a screen under 1920 points wide (1920x1080 at 150 percent is 1280) | A half | The window is never narrower than 960, so it covers more than its half | PLACES (a choice) |
-| Screen control on Windows | | The app has no taskbar button while it is open: its icons, the ✕, the tray, or opening the app again bring it back | by the code (a choice) |
 
 ## Starting, and the window
 
@@ -60,14 +59,13 @@ work. Also tested in `coder/desktop/test/quit-ask-1222.test.mjs` (QA) and, with 
 | What | Expected | Result | Test |
 |---|---|---|---|
 | The menu's Quit, Ctrl+Q, Alt+F4, the window's ✕ where it quits, the tray's Quit, the system's (the Dock) | Asked, before anything is stopped | New | DA13, DA16 |
-| Today's look: the voice view's ✕, and Coder's own ✕ and Close Coder, which stop Coder's work | Asked too | New | DA13 |
 | Restart to update; "Quit and stop the helper" | Asked before the installer starts, or the helper is removed | New | QA4; by the code |
 | Two chats or more | "2 chats are still working. Quit anyway?" | New | DA13, QA1 |
 | Quit pressed again while it is open | The same question, never a second one | New | DA13, QA2 |
 | Keep working | Nothing was stopped; the window stays as it was | New | DA13, DA16 |
 | What counts | A turn, a background command, a helper, a workflow, a scheduled task that is running | New | QW1, QW2 |
 | What doesn't | A chat that is idle or only waits for an answer or approval; closing that only hides the window | No question | DA14, QW1, QW2 |
-| The window hidden or minimized | The question on its own, or over the voice view, where it is seen | New | DA13, DA16 |
+| The window hidden or minimized | The question on its own, where it is seen | New | DA13, DA16 |
 | The work ends while it is open | It goes and the app quits | New | DA15, DA16, QA3 |
 | A chat, or the page, answers nobody | A second at most, then what the app last knew of the chat; Quit quits | New | DA15, QW2 |
 | The computer shuts down, restarts or logs out, or the system ends the app, also with the question open | Not held up | Works; on a Mac the app could stop a shutdown even before this, by saying goodbye to Remote Control first (by the code) | DA15, DA16 |

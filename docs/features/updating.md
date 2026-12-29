@@ -49,7 +49,7 @@ Chats: from 0.1.89 while the installed app stays 0.1.89 or the site is still the
 | Signed in | Stays signed in on Windows. This Linux has no keychain, so it asks at each start, as before |
 | The app killed seven times during its first start | Nothing lost |
 | A chat's own file cut in half, or with half a line at its end | That chat stays listed and says it could not be read; the file is not written over; every other chat is whole |
-| The new layout switched on over old data, then off | Nothing lost. Its window opens where Coder's was |
+| The app's one window, the first time over old data | Nothing lost. It opens where Coder's window was |
 
 ## Found and fixed
 
@@ -61,7 +61,7 @@ Chats: from 0.1.89 while the installed app stays 0.1.89 or the site is still the
 | The list of scheduled tasks or folders half written | Read as empty, and the next change wrote over it | Written whole; a damaged one is kept beside the new one as `.damaged` | UPD3, UPD4 |
 | The record of who uses this computer half written | The computer counted as one person's, so another account's chats could go | It still counts as shared | AC12 |
 | A new chat or scheduled task with the Worktree switch on, on Windows | Never started: "The worktree could not be made" (0.1.89 too) | Starts | UPD6, LIVE `update` |
-| The window in the new layout, the first time | Opened at the usual size in the middle, at the normal zoom | Opens where Coder's window was, with its zoom. A small window gets the usual size on the same spot | WS-carry, LIVE `layout` |
+| The window, the first time | Opened at the usual size in the middle, at the normal zoom | Opens where Coder's window was, with its zoom. A small window gets the usual size on the same spot | WS-carry, LIVE `layout` |
 | A chat put in Plan, or a folder in Manual, shortly before the app was killed or crashed | Came back in Auto, and the next message changed files unasked | Kept on the disk at once (`kept-modes.json`) | KS3, LIVE `update`, `next` |
 
 ## A chat you opened stays open
@@ -81,8 +81,8 @@ On the old code, LIVE `stay` (`UPD_ONLY=stay UPD_SEED=4711`) shows it 3 times in
 | The page loaded again, or crashed | Back on the newest chat; words typed in other chats were lost | The same chat, or New chat, with the words in every chat. Pictures and files in the box are not kept | ST4, LIVE `stay` |
 | The window made too narrow for split view | The second chat closed, even while you wrote in it | The chat you are in stays | SP2 |
 
-Looked at and right already: notifications and links (only when clicked), scheduled tasks and screen control (never switch), the start (only until you
-press something), Keep chats for (never the open chat), and an app update (it starts again on the newest chat). The new layout has the same code and passes `stay` too.
+Looked at and right already: notifications and links (only when clicked), scheduled tasks (never switch), the start (only until you
+press something), Keep chats for (never the open chat), and an app update (it starts again on the newest chat).
 
 ## Limits
 

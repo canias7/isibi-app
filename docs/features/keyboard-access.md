@@ -59,7 +59,6 @@ used only for testing, and walked through with Tab. The code is in `coder/public
 | Contrast themes (Windows) | Switches, chosen rows, menus and the keyboard's place can be told | Fixed. Before: an on switch looked like an off one | KA11 |
 | Less motion | Nothing moves, spins or glides | Fixed. Before: only some things stopped | KA12 |
 | Small buttons under a finger | At least 24 pixels | Fixed: 11 kinds take a press a little around them. Nothing looks different | crawl |
-| The three place icons in Screen control, over white, black and busy pages | Can be seen | Fixed | VP1 |
 
 ## Not tested, and choices
 

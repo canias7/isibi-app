@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Screen control taken out, with its voice
+
+Not live yet. The desktop app no longer works your screen. The middle icon (the arrow) is gone, and so is everything behind it: the voice over
+the whole screen, its menu, App access, the screen helper, and the clicking and typing on your Mac or Windows.
+
+- **The switch at the top has two icons now, Mates and Coder,** the same size and look, in a shorter pill, in the app, on the website and on the phone.
+- **What stays as it was:** talking with Coder (Voice mode in the message box, with Voice, Speed and Volume in Settings), talking with a Mate, dictation,
+  and a Mate's own computer, which you can still watch and take over.
+- **The old look from before the icons is gone too,** since it was that same voice screen. The app has one look.
+- **An app you installed before this keeps opening.** Once the site is updated its arrow icon isn't shown any more. The rest goes with the app's next update.
+- What an older version left on the computer (its settings and talks) is not used, and "Delete data on this computer" still deletes it.
+- The app no longer asks a Mac for permission to control other apps.
+- The "What's new" box after an update went as well: it was only ever shown on that screen.
+- Nothing is lost: the old code is in the history, and `docs/future-changes.md` says where, for building it again on live video.
+- The Mac and Windows test buttons no longer have its tests; the Mac button starts on "places" now.
+
 ## 2026-12-29: every connector's sign-in checked, four mended
 
 Not live yet. All 226 connectors in Discover were tried the way Connect does it, up to the company's own sign-in page (nobody was signed in). Every address still answers.

@@ -1781,7 +1781,6 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `autoMode`: the owner's rules for Auto mode's checker (none by default);
 - `denyInstead`: refuse a step that would ask, instead of asking (off);
 - `autoOff`: Auto mode turned off (off);
-- `computer`: Computer control (2026-12-17; the voice's only since 2026-12-19): `{ mode, apps, blocked, v }`, mode exactly one of `none`, `limited` (the default, and what any other value reads as: the apps listed; any other asks first) or `full`; `blocked` starts with password managers, banking, payment, investing and crypto apps (Robinhood, Coinbase, Kraken, Binance, eToro, Webull, Interactive Brokers, Fidelity, Schwab, E*TRADE, thinkorswim, Ledger Live, Exodus, MetaMask…) and Keychain Access. `v` is the defaults a saved list has seen: one saved before 2 gets the investing and crypto apps added once, and one removed after that stays removed (`computerPref`, `desktop/computer.js` `cleanSettings`). The desktop app enforces it (`desktop/computer*.js`); the screen is seen through a live feed, never screenshots (`desktop/computer-feed.js`). The `type` step pastes (2026-12-18): the helper (`desktop/computer-mac.jxa`, `desktop/computer-win.ps1`) saves the person's clipboard (on a Mac every type of every item, as data; on Windows every format, with its text as a second copy), puts the text on it, presses cmd+v / ctrl+v, waits until the field shows it, and puts the clipboard back unless something else was copied meanwhile. Keystrokes stay for `key`, and are the fallback when the clipboard can't be used or the focused field was readable and didn't change (a field that refuses paste). A newline at the end of the text is a real Return after the paste. `clear: true` selects all and deletes first. Then the focused field is read back (AXValue on a Mac, UI Automation's ValuePattern or TextPattern on Windows, never a password field); when it doesn't hold the text, the step's answer says "the field now shows: …" (`computer.js` `typedCheck`). Why: keystrokes went through the Mac's auto-capitalization ("hello" became "Hello"), and smart quotes and autocorrect would change code. Tests: `desktop/test/ccpaste-1218.test.mjs`; live on real machines: the Mac and Windows test buttons.
 - `keepChats`, `keepChatsAsked`: Keep chats for (2026-12-19): `7`, `30` (default), `90` or `365` days, or `"forever"`; `keepChatsAsked` is set once the first-time notice is answered. See "Keep chats for: chats deleted after a time" above (`src/coder-retention.mjs`).
 - `suggestOff`: prompt suggestions turned off (off, so suggestions are on).
 - `codeMode`: Code Mode, the repl tool for local chats (off by default; `CODER_EXPERIMENTAL_CODE_MODE` on the computer decides over it).
@@ -5041,83 +5040,57 @@ not touched by it.
 - Off without `XAI_API_KEY`, or with the variable `MATE_VOICE` set to `off`.
 - Tests: `test/mate-voice-1225.test.mjs`, `test/mate-voice-page-1225.test.mjs`, with a stand-in for the voice (`test/fixtures/fake-voice.mjs`).
 
-## Voice mode: one chat at a time (desktop app, 2026-12-17)
+## The desktop app's window and its two places (2026-12-22)
 
-The voice view (`desktop/voice.html`, `voice-overlay.js`) is the desktop app (2026-12-19): it opens when Go Farther starts and
-stays up (no voice key: double Shift, the fallback shortcut and Esc twice are gone); its ✕ at the top right quits the app
-(`voice:quit`). It holds a line to xAI's realtime voice pinned to `grok-voice-3.0` (the Worker issues a short-lived secret,
-`src/coder-voice-live.mjs`; no key leaves the server).
+The desktop app is one normal window (`desktop/main.js`, `createWindow` and the `one…` functions; its place is kept in `window.json`). It opens on
+Coder. The page draws two square icons above its sidebar, Mates and Coder (`public/one-view.js`, `one-view.css`), in the app, on the website and
+on the phone; in the app the page asks for the places, sign-in, updates and settings through the preload's `gofartherDesktop.one`.
 
-- **Coder is a window inside it** (2026-12-19, `desktop/coder-window.js`, `coder-bar.html`): a frameless window, about 420×320
-  at the bottom right, with the app's own bar on top ("Coder", – □ ✕; the page is its own view under the bar, so its layout is
-  untouched). Its place and size are kept in `coder-window.json`. – hides it (Coder keeps working; the voice view shows Coder's
-  logo with a soft green glow); ✕ closes it (the window is destroyed and the chats' runners, terminals and servers stop, as
-  when quitting; the logo glows soft red). A click on the logo opens Coder where the logo is; the logo can be dragged first.
-  While Coder is off, the voice's tools that need it answer "Coder is off. Ask the person if they want it opened.", and
-  `open_coder` opens it after the person's yes. The tray or menu bar icon has Open Go Farther, Open Coder and Quit Go Farther.
-- **Quitting while Coder works asks first** (2026-12-22, `desktop/quit-ask.js`; both looks): "Coder is still working. Quit anyway?".
+- Settings has Profile (name, photo, plan, sign out, two-factor, both deletions), General (with Theme, dictation Language, and Voice, Speed and
+  Volume), Permissions and Activity. App updates are in the sidebar.
+- Closing the window: on Windows it quits; on a Mac the app stays in the Dock; with Remote Control kept running it goes to the tray. The tray or
+  menu bar icon has Open Go Farther, Open Coder and Quit Go Farther.
+- **Quitting while Coder works asks first** (2026-12-22, `desktop/quit-ask.js`): "Coder is still working. Quit anyway?".
   main.js holds "before-quit" for it (`quitHeld`: what quitting cleans up goes through `onQuitting`), and asks before the update's
-  installer and Coder's own ✕. `local.js working()` asks each runner (`/bgstate` `working`, server.mjs `workingOf`), a second at
+  installer. `local.js working()` asks each runner (`/bgstate` `working`, server.mjs `workingOf`), a second at
   most, else its last answers count. A shutdown, a signal and Delete data on this computer never ask.
-- **One sign-in for the whole app** (stage 2, 2026-12-19: "the sign in will be through the voice, not through Coder";
-  `desktop/account.js`, `voice-signin.js`, `voice-card.js`). In the new layout (2026-12-23) the card is the page's own, in the app's window (`public/app.js`, `auth.js` `appSignin`, main.js `SIGNIN`), and the app opens on Coder after it; the rest of this line is the layout before. Signed out, the voice view shows a dark card (Google, GitHub, or
-  an email and its 6-digit code) and nothing listens or connects; Coder's window isn't made. The main process does every step
+- **One sign-in for the whole app** (`desktop/account.js`, main.js `SIGNIN`): the card is the page's own, in the app's window (`public/app.js`,
+  `auth.js` `appSignin`), and the app opens on Coder after it. The main process does every step
   with the Worker's own sign-in routes (`/api/auth/signin`, `verify`, `oauth/start?from=desktop` in the computer's browser and
   back through `gofarther://signin?id=…`, `oauth/claim` with the secret kept in the main process, `refresh`, `logout`) and keeps
   the session sealed with Electron `safeStorage` in `userData/account.bin` (memory only when the system can't encrypt; never
-  in the clear, never logged). Only the main process renews it. The voice's token (`/api/coder/voice/session`), its spoken
-  lines and samples, and the screen helper's model calls use this session directly, so the voice works while Coder is closed.
-  Coder's page gets the session through its preload (`gofartherDesktop.account`: `get`, `refresh`, `signOut`, `onChange`;
-  no renewal token), keeps it in memory only, and shows no sign-in of its own in the app (it waits; an older app without
-  the bridge still signs in on the page). Signing out anywhere signs out everywhere: Coder's window and work go, the card comes
-  back. After signing in the voice says and shows nothing (no greeting since 2026-12-20, owner: "i dont want it"); it talks
-  only after the person does.
-- **The panels are little floating tabs** (stage 3, 2026-12-19; `desktop/voice-panels.js`, `voice-panels.css`; the owner's
-  rule: every option in the voice view is an icon in the left menu whose panel opens beside it as separate rounded tabs,
-  never a big window). The menu: the eye, Voice, Screen control, the update icon when there is one, then Profile. Pointing
-  shows a panel, a click keeps it, leaving closes it after a short grace, Esc closes it; a tab with › opens its own column or
-  box beside it (`S.sub`, then `S.sub2`, then the + list, `S.picker`), each placed by `fitPanel` beside the one before, level
-  with its open tab (`data-anchor`, moved by `data-dy`), flipped left or moved up to stay on the screen. Screen control's
-  panel: the Screen control switch (`data-screen`: the voice uses the screen; off and dimmed with App access None); Model (the
-  screen helper's, `voice:screenHelper` / `voice:setScreenHelper`: Grok 4.7, then Low, Medium, High, Extra high); App access
-  (None, Limited, Full as switches, one on; a change saved at once with `voice:computerSave`, then the voice's tools read
-  again; Limited's apps and Full's never-these apps as one row of real icons (`voice:computerIcon`), scrolled by the wheel,
-  ✕ to remove, + for the computer's apps (`voice:computerApps`, the open ones first, a search) or the system's picker
-  (`voice:computerPickApp`, `computer-apps.js` `pickAppOptions` / `appNameOfPath`)); Permissions (the Mac's Screen
-  Recording and Accessibility from `voice:computerSettings`, the microphone from the overlay's own; `voice:computerOpenSettings`
-  opens the system's pane). Profile's panel (`desktop/voice-profile.js`, with the app's own sign-in, so it works while Coder
-  is closed): the picture, name and email; Name (`voice:profileSetName`), Photo (`voice:profileSetPhoto`, made 256×256 JPEG
-  under 60 KB with `nativeImage` as the page's profile.js does; `voice:profileRemovePhoto`), Plan, Sign out (stage 2's
-  `account:signOut`). After a change Coder's page reads its profile again (the bridge's `profileReload`).
-- **Updates** (2026-12-19) are Go Farther's: an update icon in the voice view's menu, only while one is available,
-  downloading or ready; its panel has Download (Download from the website on an unsigned Mac), the percent, then Restart to
-  update (`voice:updateInstall`, `updater.js`). The page no longer gets an update bridge, so its update item stays hidden.
+  in the clear, never logged). Only the main process renews it. Coder's voice uses it directly. The page gets it through its preload
+  (`gofartherDesktop.account`: `get`, `refresh`, `signOut`, `onChange`; no renewal token) and keeps it in memory only. Signing out anywhere signs
+  out everywhere.
+- Screen control, the third place (the voice view that worked the person's own screen), was removed on 2026-12-29 with the layout from before the
+  places. It is in git history at commit 57885a400. The page still loads in an older app that has it; the icon is not drawn there.
+- Tests: `test/one-view-1222.test.mjs` (the page) and `desktop/test/one-view-1222.test.mjs` (the real app in Electron); on a real Mac and
+  real Windows, the test buttons' suite `places` (`desktop/test/one-view-live.mjs`, then `desk-app-1222.test.mjs`, the whole app at its limits; free).
 
-- **One chat at a time** (owner's decisions, 2026-12-17). The voice talks in its *target*: the chat open on screen when the
-  bubble opens, or "New chat". Everything said goes to that chat (`send_to_chat`), and only that chat's answers and approvals
+## Coder's voice: one chat at a time (desktop app, 2026-12-17)
+
+The Voice mode button in Coder's message box. Its engine (`desktop/voice.html`, `voice-overlay.js`) runs in a window that is never shown;
+`voice:live` sends the wave, the state and the words to the page, which draws them (`public/one-view.js`). It holds a line to xAI's realtime
+voice pinned to `grok-voice-3.0` (the Worker issues a short-lived secret, `src/coder-voice-live.mjs`; no key leaves the server). Going to
+Mates, sleep, a locked screen, a crash of the engine and signing out all end it (`main.js` `oneAsleep`, `voiceCrashed`), and it never listens
+while dictation records.
+
+- **One chat at a time** (owner's decisions, 2026-12-17). The voice talks in its *target*: the chat open on screen, or "New chat",
+  and it follows the person to another. Everything said goes to that chat (`send_to_chat`), and only that chat's answers and approvals
   are read out. `start_chat` works only in New chat and then makes the new chat the target. Tools that act on a chat
-  (`send_to_chat`, `stop_chat2`, `answer_approval`, `approve_plan`, `open_coder`) always act on the target,
+  (`send_to_chat`, `stop_chat2`, `answer_approval`, `approve_plan`) always act on the target,
   never a named one (`desktop/voice-tools.js`); acting on another chat means switching first (`switch_chat`, the app matches
   the spoken title). Read-only tools: `list_chats`, `read_chat2`.
-- **The middleman** (owner, 2026-12-20). The voice does two jobs only: it passes work to Coder and reports back, and it passes
-  screen work to the screen Model (`do_on_screen`, `desktop/screen-agent.js`) and reports back. It reads no files and does no
-  screen steps itself (its own file reads, git looks and the eleven screen steps went; "open an app" is `do_on_screen`).
-  Its 16 tools (`VT.voiceToolNames()`): `start_chat`, `send_to_chat`, `switch_chat`, `stop_updates`, `stop_chat2`,
-  `list_chats`, `read_chat2`, `answer_approval`, `approve_plan`, `open_coder`, `change_settings`, `do_on_screen`,
-  `answer_screen_task`, `stop_screen_task`, and xAI's `web_search` and `x_search`. `answer_screen_task` (owner, 2026-12-20)
-  is the person's answer to the screen helper in one call: `allow` once / always / deny for an app's "Allow?", `answer` for
-  its own question, or nothing for "go on" after they took the mouse (it was `allow_app` + `continue_screen_task`, `continue_screen_task`
-  with an answer, and `resume_computer` + `continue_screen_task`; the old names are refused).
+- **The middleman** (2026-12-20). The voice passes work to Coder and reports back. It reads no files itself.
+  Its 12 tools (`VT.toolNames()`, and xAI's own two): `start_chat`, `send_to_chat`, `switch_chat`, `stop_updates`, `stop_chat2`,
+  `list_chats`, `read_chat2`, `answer_approval`, `approve_plan`, `change_settings`, and `web_search` and `x_search`.
   Renaming the chat and remembering or recalling things are Coder's own tools (owner, 2026-12-20): the voice asks Coder in
   the chat it is talking in, and Coder uses its `rename_chat` and its memory; the new title reaches "Talking in" through the
   page's chat event (its watch sends a chat again when the title changes). `web_search` and `x_search` stay for quick facts,
   with the rules of Coder's own `web_search` as one instructions line: go by today's date (given with the instructions), say
-  only what was found, and name the source in words, never a link. `open_coder` is also the old `open_chat` (a chat picked and Coder open: the page shows
-  it); `stop_updates` with a chat is the old `mute_chat`. While screen control can't be used, only `do_on_screen` stays, and
-  it answers why. The instructions are kept under 4,000 characters (`INSTRUCTIONS_MAX` in `voice-logic.js`). Tests:
+  only what was found, and name the source in words, never a link. `stop_updates` with a chat is the old `mute_chat`. The instructions are kept under 4,000 characters (`INSTRUCTIONS_MAX` in `voice-logic.js`). Tests:
   `desktop/test/voicemiddle-1220.test.mjs`.
-- **The picker:** the pill above the wave, "Talking in <chat> ▾", opens New chat (⌘N / Ctrl+N), then Recent: the 5 most recent
-  local chats (⌘1–⌘5) with ✓ on the target and dim "working" / "needs you" (`pickerRows` in `voice-logic.js`). On a switch the
+- **Switching:** on a switch (the person's click, or `switch_chat`) the
   app sends `session.update` with the new instructions and keyterms, and the chat's last 12 messages as
   `conversation.item.create` items, all `role: "user"` `input_text`, Coder's marked "(Coder's earlier answer in this chat, for
   you to know, not to read out)" (`historyItems`), from the page's `history` op.
@@ -5125,9 +5098,9 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   instructions tell the voice to talk like a person on a call (contractions, no headings, lists, markdown or "Coder says", the
   person's language) and to retell, not read. It never announces status ("Coder finished its turn" and the like) and leads with
   the result like a coworker ("Done.", "Got it,", "Okay, so", varied); no backticks, asterisks or code formatting, file names
-  as plain words (owner, 2026-12-17). Its own words are kept and shown in the Transcript as plain text: `plainSpeech` in
+  as plain words (owner, 2026-12-17). Its own words are kept and shown as plain text: `plainSpeech` in
   `voice-logic.js` strips backticks, code fences, bold and italic markers, headings, bullets and links (file names like
-  `a.md`, `.git`, `__init__.py` stay), in `remember` (`voice-overlay.js`) and `transcriptLines`. When the picked chat's turn ends, needs an approval or a plan, or fails, the app
+  `a.md`, `.git`, `__init__.py` stay), in `remember` (`voice-overlay.js`). When the picked chat's turn ends, needs an approval or a plan, or fails, the app
   sends Coder's report (what was asked and the whole answer, cut at 2,000 characters, or the problem or the card) as the
   `instructions` of a `response.create`, inside "CODER'S REPORT … END OF CODER'S REPORT" markers, with a label, not a sentence, for what happened ("STATUS: done",
   "stopped", "waiting for approval", "plan ready", "problem"; another chat adds `| CHAT: "<title>"`), and how to say it:
@@ -5143,9 +5116,8 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
 - **Settings per chat:** the model, effort and mode pills are the target chat's own, kept by the app in
   `userData/voice-picks.json` (`makePicks` in `voice.js`; the first time, from the page's `pickOf`); New chat has its own. They go
   with each voice turn (`voicePick` on `localSend`, `ltBgTurn`'s model/effort/mode) and never change the message box.
-- **Other chats:** only "needs you" is announced: a line above the bubble, "<chat> needs you · Switch ⌘N" with an amber dot
-  (`alertLine`), and the voice says it once as an xAI `force_message` item (no `response.create`). Finished or failed chats
-  elsewhere stay quiet. "Stop telling me about X" calls `stop_updates` with X (the app's `mute_chat`); the app keeps X muted until the bubble closes
+- **Other chats:** only "needs you" is announced: the voice says it once as an xAI `force_message` item (no `response.create`). Finished or failed chats
+  elsewhere stay quiet. "Stop telling me about X" calls `stop_updates` with X (the app's `mute_chat`); the app keeps X muted until the voice closes
   (`makeReports` in `voice.js`).
 - **The voice's own message, like another chat's** (owner, 2026-12-17: "when the ai is done talking the ai talks to the chat
   ... it shows the ai from both sides", as messaging another session does). `send_to_chat` and `start_chat` send the chat the
@@ -5159,16 +5131,14 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   (`vmAsked` counts the voice's message as what was asked).
 - **Sidebar and the record:** the target's sidebar row shows "Voice chat in progress" (page op `target`). The talk itself is
   never written into the chat (owner, 2026-12-17: "keep the transcript but that doesn't go into the actual chat"): the chat
-  holds only the voice's messages to Coder and Coder's own answers. The Transcript
-  pill shows the talk in the bubble; the lines stay in the voice's own store on the computer (`userData/voice-transcript.json`,
-  `makeTranscriptStore`), and on close only a short summary is added to past talks (`voice-past.json`) for the next
+  holds only the voice's messages to Coder and Coder's own answers. The lines stay in the voice's own store on the computer (`userData/voice-transcript-coder.json`,
+  `makeTranscriptStore`), and on close only a short summary is added to past talks (`voice-past-coder.json`) for the next
   connection. There is no page op `card` any more; a `local-save` with `note: true` (from an app not yet updated) writes
   nothing, and a `voicechat` event an earlier build saved is not shown.
-- **Keyterms** (2026-12-19, `voice-terms.js`): a short base list always first (Go Farther, Coder, chat, voice, Screen control
+- **Keyterms** (2026-12-19, `voice-terms.js`): a short base list always first (Go Farther, Coder, chat, voice
   and common coding words), then the chat talked in and its folder, then terms learned per person and kept only on the
   computer (`userData/voice-terms.json`, each with a count and last-used time): chat titles, folder and repo names, file names
-  of the open chat's folder (top level and recently changed files, at most 30), computer control's Limited apps and the apps
-  it opened, names/CamelCase/identifiers said in at least 2 of the person's lines, and corrections ("no, I said X", "not Y, X",
+  of the open chat's folder (top level and recently changed files, at most 30), names/CamelCase/identifiers said in at least 2 of the person's lines, and corrections ("no, I said X", "not Y, X",
   boosted). Ranked by `log2(1+count) + 3·0.5^(age in weeks) + boost`; titles and folders count once a day. Rebuilt on each
   connection and chat switch (`voiceTerms` in `main.js`).
 - **The person's own words to Coder** (2026-12-19): with `send_to_chat` and `start_chat` the overlay passes what the person
@@ -5186,7 +5156,7 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   made by itself on `speech_started` (live frames 2026-12-20: `response.done` "cancelled" 40 ms later, and our own cancel got
   "Cancellation failed: no active response found"), so `response.cancel` (with its `response_id`) is only a fallback, sent
   `CANCEL_WAIT_MS` (400 ms) later and only if that same answer is still between `response.created` and `response.done`. Later audio deltas of that item or that cancelled
-  response are dropped. Its Transcript line is cut to about the share heard, ending in "…" (`cutTranscript`); if xAI sends
+  response are dropped. Its line in the talk is cut to about the share heard, ending in "…" (`cutTranscript`); if xAI sends
   `conversation.item.truncated` with the words, those are kept. Nothing extra is sent when nothing was playing or the item id
   isn't known. A `force_message` line ("<chat> needs you.") is never cancelled or cut (its response is the one xAI makes right
   after we send it, or an item of type `force_message`); its playback still stops when the person talks, as before. An
@@ -5213,142 +5183,28 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   clearly, character by character where it helps ("P R four-two-one", "error five-oh-three"), ordinary numbers natural, code
   never read out (summed up, "it's on screen"). `SAY_AS` in `voice-logic.js` is sent as xAI's `session.replace` on each
   connection: spoken substitutions (npm "N P M", JSON "jay-son", SQL "sequel", README "read me", .md "dot M D" ...); the
-  Transcript keeps the written words. xAI matches keys case-insensitively, whole words only, longest key first; no size
+  talk keeps the written words. xAI matches keys case-insensitively, whole words only, longest key first; no size
   limit is documented.
-- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`, `voiceidle-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs`;
+- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
-
-## The new layout: one app, three places (desktop app, 2026-12-22, on since 2026-12-23)
-
-Three square icons, always in the same place on the screen: Assistant (coming soon), Screen control and Coder. The switch is read
-once, in `desktop/one-view.js`, and is on unless one of these turns it off:
-
-- the environment variable `GOFARTHER_ONE_VIEW=0` (`1` turns it on, whatever the file says), or
-- the file `one-view.json` in the app's data folder with `{"on": false}`; then start the app again.
-
-Off, the app is as the sections above describe (the voice view is the app), and a browser or the phone app never has it. On:
-
-- **Coder** opens first: a normal window (`main.js`, `createWindow` and the `one…` functions; its place is kept in `window.json`).
-  The page draws the icons above its sidebar (`public/one-view.js`, `one-view.css`; the page knows from the preload's
-  `gofartherDesktop.one`). There is no More: Permissions is in Settings, with Profile (name, photo, plan, sign out, two-factor,
-  both deletions), General (with Theme, dictation Language, and Voice, Speed and Volume) and Activity. App updates are in the sidebar.
-- **Screen control** is the voice view without Coder in it. Being there is what turns it on; leaving it (another icon, the ✕, a
-  chat's notification) stops a screen task, lets go of the computer and ends the voice. The screen helper's Model and Effort are at the
-  bottom right; its panel keeps App access and Permissions. The window is hidden meanwhile; its chats keep working and notifying.
-- **Assistant** is the same window; its sidebar has only the profile and Settings, as Coder's.
-- **The icons' place** (`one-view.js` `squaresAt`): the page tells the app where they are in the window, and the voice view draws its own
-  at the same point of the same screen. They move only when the window is so low or so far right that they would cover the voice
-  view's own controls. A window filling the screen leaves that for Screen control and fills it again on the way back. The window's
-  title bar follows the page's light or dark.
-- **Two voices on one engine** (`voice-overlay.js`), each with its own tools (`voice-tools.js` `PLACE_TOOLS`), rules
-  (`voice-logic.js` `PLACE_INSTRUCTIONS`) and kept talk (`voice-transcript-screen.json`, `-coder.json`). Coder's starts from the
-  message box's Voice mode button; the engine's window is never shown and `voice:live` sends the wave, state and words to the page.
-  It talks in the chat open on screen and follows the person to another. One voice at a time, and never while dictation records.
-- Closing the window: on Windows it quits; on a Mac the app stays in the Dock; with Remote Control kept running it goes to the tray.
-- Tests: `test/one-view-1222.test.mjs` (the page) and `desktop/test/one-view-1222.test.mjs` (the real app in Electron); on a real Mac and
-  real Windows, the test buttons' suite `places` (`desktop/test/one-view-live.mjs`, then `desk-app-1222.test.mjs`, the whole app at its limits; free).
-- Sleep or a locked screen, a crashed voice view and signing out all leave Screen control as its ✕ does (`main.js` `oneAsleep`, `voiceCrashed`).
-
-## Computer control: its rules and numbers (desktop app, 2026-12-19)
-
-ONLY THE VOICE USES THE SCREEN (owner, 2026-12-19: "Computer use (the screen) belongs to the voice only"). Coder's chats have
-no screen tools (the agent's `look`, `click`, `type`… and their "Coder wants to use Excel. Allow?" card are gone from
-`container/`), and `desktop/main.js` `computerForChat` refuses any step, answer or watch a chat's runner still asks for
-("Screen control is only for the voice."). The voice can give work to the chats. Its Screen control panel (voice-preload.js)
-reads and changes App access (`voice:computerSettings`, `voice:computerSave`: a patch, the page told to keep it with the
-account) and lists the computer's apps with their real icons (`voice:computerApps`, `voice:computerIcon`;
-`desktop/computer-apps.js`: the Mac's .app bundles in /Applications, /System/Applications, their Utilities and ~/Applications,
-or Windows' Start menu shortcuts; icons by Electron's `app.getFileIcon`, as data: URLs, kept). Only the voice overlay may ask.
-The "chats" below are the holders `computer-run.js` still takes (the voice, and named callers in the tests).
-
-The steps go through `desktop/computer-run.js` (the rules in `desktop/computer.js`, the system helpers `desktop/computer-mac.jxa`
-and `desktop/computer-win.ps1`, the person's answers for it, `allow_app` and `resume_computer`, `desktop/computer-tools.js`, reached through the voice's `answer_screen_task`). Tests: `desktop/test/computer-rules-1219.test.mjs`;
-on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test/computer-rules-live.mjs`).
-
-- Computer control holder idle: a chat or the voice that does nothing on the computer for 2 minutes (`IDLE_MS`) lets the next
-  in line go, by a timer. A click that comes with the hand-over is not taken as the person taking over.
-- Computer control taking over (2026-12-21): the person's click, any mouse button, pauses it at once (`makeTakeover` in
-  `desktop/computer.js`; main.js listens to `mousedown` and Esc only). Moving the mouse, scrolling and typing don't pause it
-  (Claude Code's computer use pauses on none of them; its Esc stops). The app's own clicks and drags, during the step and 350 ms
-  after it ends, are not counted. Tests: `desktop/test/click-takeover-1221.test.mjs`; live, the limits suite.
-- Computer control waiting in line: at most 10 minutes (`WAIT_MS`), then that step is not done.
-- Computer control countdown: 3 seconds (`RISKY_PAUSE_MS`) with a Stop before a step that sends or deletes: the model marks it,
-  a button named Send, Delete and the like, a key press of Return, cmd+Return or ctrl+Return in an app that isn't a terminal,
-  or a typed text ending with a newline. After the countdown the app there is looked at again; if it changed, or may no longer
-  be used, nothing is sent ("The app in front changed during the countdown; nothing was sent.").
-- Computer control stop: Esc pressed twice within 0.8 s (`ESC_GAP_MS`) or the tag's Stop. After a stop nobody gets
-  the computer, the chats waiting in line included, until the person says to go on: a new message in a chat, Resume on the tag,
-  or speaking to the voice again.
-- Computer control typing: at most 4,000 characters a step (`TYPE_MAX`), by paste. A stop or the person's hand on the mouse
-  just before the paste stops it; a paste already under way can't be taken back.
-- Computer control look: waits at most 30 seconds for the screen to change (`WAIT_MAX_S`).
-- Computer control buttons list: at most 300 elements (`list_elements`).
-- Computer control system helper: 15 seconds a step (`STEP_MS` in `desktop/computer-native.js`), then the step fails.
-- Computer control terminals (Terminal, PowerShell, Windows Terminal, WSL, bash, Shortcuts and the rest, `SHELL_APPS`): each
-  typed text or key press is asked about. An Allow given to a question about opening or clicking in one never covers a typed
-  text; the app remembers which step asked. Windows Explorer (the Run box, the address bar), Search and Start ask the same for
-  typed text (`TYPE_ASK_APPS`). The Windows key isn't pressed on Windows, nor cmd+space on a Mac. An editor's built-in
-  terminal (VS Code's) can't be told apart from the editor and is not covered.
-- Computer control names: the Limited list and the answers match an app's own names, never its window's title; the blocked
-  list matches the title too. `open_app` takes an installed app's name only: no path, file ending (.bat, .ps1, .app,
-  .command…), web address or scheme.
-- Computer control on a Mac: a point on the menu bar, the Dock or a menu bar icon is that part, not the app behind it, and
-  asks first even on Full (`SYSTEM_PARTS`); blocked apps' windows are covered on every layer.
-- Computer control frames: when the window list can't be read, no frame goes out (blocked apps couldn't be covered).
-- Computer control bringing an app back: when Go Farther is in front, a typed step brings back the running app a step last
-  acted in (by its pid; checked again first), never opens an app by a name; cleared when the turn ends.
-- Computer control and the voice: an allow and a "go on" (`answer_screen_task`, which calls `makeVoiceComputer`'s `allow_app`
-  and `resume_computer`) count only when the person spoke after the question or the pause. The overlay sends `heardAt` (when
-  it last heard the person finish speaking, ms on this computer's clock) with each `voice:tool` call; main.js hands it to the
-  screen helper's `tool` as `personSpokeAt`, and the helper to `makeVoiceComputer`. The voice's stop ends when the person speaks
-  to it again, or with Resume on the tag.
-
-## The voice's screen helper (desktop app, 2026-12-19)
-
-The voice (Grok Voice) doesn't see the screen. For a task on the screen it calls `do_on_screen(task)`, and
-`desktop/screen-agent.js` runs a helper agent in the app's main process on Grok 4.7, which takes pictures:
-
-- Its steps (look, list_elements, click, double_click, right_click, type, key, scroll, drag, open_app, wait) go through the same
-  `makeComputer` controller, as the caller `"voice"` (the voice itself has no steps since 2026-12-20): App access, the blocked apps, the terminal rule,
-  the countdown, the mouse pause, Esc twice and the tag apply unchanged. Each look's frame goes to the model as an image (the two
-  newest are kept in its talk). It ends with `finish(summary)`, or stops to `ask_person(question)`.
-- Its model calls go to the Worker's local route, `POST /api/coder/model`, with the page's sign-in (the voice bridge's `auth`
-  ask, `authPair()` in `public/coder.js`) and the desktop credential (`local.js`), as the pseudo chat `voice-screen`
-  (`VOICE_SCREEN_CHAT` in `src/coder-local.mjs`: it skips only the chat-record check; the model list, the day's count and the
-  rest stay). `reasoning.effort` is the setting's effort.
-- Limits: 40 steps (`STEP_MAX`) and 10 minutes of its own running time (`TIME_MAX_MS`); then it stops and says so. One task at
-  a time. `stop_screen_task` (or quitting the app, or computer control set to None) stops it, cutting off a model call.
-- Stops for the person: an "Allow?" (it returns `{ needs: "allow", app, question }`; the voice asks out loud, and
-  `answer_screen_task({ allow })` counts the answer with the `heardAt` proof and does the same step again), its own question
-  (`answer_screen_task({ answer })`, counted only when the person spoke after it), or the person taking the mouse
-  (`answer_screen_task({})` ends the pause and carries on). One call each since 2026-12-20.
-- Its news reaches the voice through `toVoice("voice:report", …)` as reports of kind `"screen"` (`screen`: progress, needs,
-  done, failed, stopped, limit; progress at most every 12 s); `voice-logic.js` `retell` turns them into the voice's
-  instructions. Coder's own reports are unchanged.
-- Its setting, `{ model: "grok-4.7", effort: "medium" }` by default (efforts low, medium, high, xhigh), is kept in
-  `screen-helper.json` in the app's data folder, read and saved by the voice window only (`voice:screenHelper`,
-  `voice:setScreenHelper`; `voiceApp.screenHelper()` / `setScreenHelper()` in `voice-preload.js`), for the Model tab of Screen
-  control's panel (not built yet).
-- Tests: `desktop/test/screen-agent-1219.test.mjs` (fakes for the model and the system helper; any real fetch fails),
-  `test/voice-screen-1219.test.mjs` (the Worker's side).
 
 ## Deleting all local data (desktop app, 2026-12-19)
 
-The voice view's Profile panel has "Delete data on this computer", a soft-red tab between Sign out and Delete account
-(desktop app only; `desktop/voice-panels.js`; moved there from Coder's Settings, General on 2026-12-20). It copies the reference CLI's `purge --all`: that deletes, on this computer only, transcripts and auto
+Settings, Profile has "Delete data on this computer" (desktop app only). It copies the reference CLI's `purge --all`: that deletes, on this computer only, transcripts and auto
 memory (`projects/`), the per-session `tasks/`, `debug/` and `file-history/`, the prompt history and the projects' entries in
 its config (trust, history, MCP servers); it keeps the login, the user's settings file, instructions, skills, plugins,
 subagent memory and everything in the projects, and lists what it could not delete instead of reporting success.
 
-- The voice view: a floating box with the owner's words, a "Type DELETE to confirm" field and a red Delete that is on only
-  when the field says `DELETE`. It calls `voiceApp.wipe("DELETE")` (`desktop/voice-preload.js`, the voice window only).
-- The app: `ipcMain.handle("voice:wipe", voiceOnly(...))` in `desktop/main.js` (the voice window's guard) checks the
+- The page: a box with a "Type DELETE to confirm" field and a red Delete that is on only
+  when the field says `DELETE`. It calls the bridge's `one.wipe("DELETE")` (`desktop/preload.js`).
+- The app: `ipcMain.handle("one:wipe", oneOnly(...))` in `desktop/main.js` (Go Farther's own page only) checks the
   word again, writes `wipe-pending.json` in userData, then relaunches. At the next start, before any store, chat, task or
   window exists (and only in the instance that holds the single-instance lock), `desktop/wipe.js` `runPending` deletes and
   removes the note; once ready a dialog says what was deleted and lists what wasn't.
 - Deleted: in userData `local-folders.json`, `local-repos.json`, `local-worktrees.json`, `local-envs.json`,
-  `scheduled-tasks.json`, `session-crons.json`, `keep-awake.json`, `computer.json`, `screen-helper.json`, `voice.json`, `voice-transcript.json`,
-  `voice-past.json`, `voice-picks.json`, `voice-terms.json`, `sent-files.json`, `coder-window.json`, the activity log
+  `scheduled-tasks.json`, `session-crons.json`, `keep-awake.json`, `voice.json`, `voice-transcript-coder.json`,
+  `voice-past-coder.json`, `voice-picks.json`, `voice-terms.json`, `sent-files.json`, `window.json`, what older versions left (`computer.json`, `screen-helper.json`,
+  `voice-transcript-screen.json`, `coder-window.json`, `one-view.json`), the activity log
   (`activity.json`, `activity.jsonl` or `activity/`) and `logs/` (and a Mac's `~/Library/Logs/Go Farther`); in `~/.coder`
   `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/` and `scheduled-tasks/`.
 - Kept: `account.bin`, `desktop-install.json` and the browser storage (the sign-in), `agent/`, `remote.json` and the launcher
