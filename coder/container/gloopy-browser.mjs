@@ -428,6 +428,18 @@ export function chromeName(version, arch = process.arch) {
   };
 }
 
+/**
+ * NOTHING TYPED INTO A PAGE STAYS ON THE DISK (2026-12-29): a browser with a window writes its open tabs down, with what is typed in
+ * their fields, to open them again after a crash. Never used here (each start opens its own page), so what is there is taken away
+ * and a plain file stands where the folder would be made: the browser goes on without it.
+ */
+export async function noTabRecord(profile) {
+  const own = join(profile, "Default");
+  await mkdir(own, { recursive: true, mode: 0o700 });
+  await rm(join(own, "Sessions"), { recursive: true, force: true });
+  await writeFile(join(own, "Sessions"), "", { mode: 0o400 });
+}
+
 /** THE BROWSER ITSELF, kept running (node gloopy-browser.mjs serve <dir>): answers POST /act on <dir>/ctl.sock. */
 export async function serve(dir) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -452,6 +464,7 @@ export async function serve(dir) {
   // ON GLOOPY'S SCREEN (2026-12-24, gloopy-screen.mjs): on a machine with one, it is an ordinary window there; the page keeps the
   // same size, and everything here goes on driving it by its page, never by the window.
   const headed = process.env.GLOOPY_HEADED === "1";
+  await noTabRecord(join(dir, "profile"));
   const ctx = await chromium.launchPersistentContext(join(dir, "profile"), { headless: !headed, args: [...(headed ? ["--window-position=150,10", "--no-first-run", "--disable-gpu"] : []), ...(evalOn ? [] : ["--enable-features=WebMCP"])], viewport: VIEW, acceptDownloads: true, downloadsPath: dlDir, ...(zone ? { timezoneId: zone } : {}), ...(proxy ? { proxy } : {}), ...(name ? { userAgent: name.userAgent, extraHTTPHeaders: { "sec-ch-ua": name.secChUa } } : {}) });
   // A new tab's first page runs before its brands can be set (see watch): there, and only while they still say
   // "HeadlessChrome", the page reads Chrome's own list too.
