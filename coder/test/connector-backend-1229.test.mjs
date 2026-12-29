@@ -330,3 +330,24 @@ test("CB21 a job's calls stop at once when its account is blocked, and in a team
   assert.match((await M.callTool(env, b, place, c.id, "look", {}, { fetchFn: w.fetchFn })).text, /switched off/); assert.match((await M.stoppedNow(b, place, {}, { id: c.id, tool: "look" })).text, /the team has/);
   assert.equal(M.toolsFor(await M.readConnectors(b, place)).tools.length, 0); assert.equal(w.count("tools/call"), n);
 });
+
+test("CB22 GitHub's Disconnect cancels its sign-in at GitHub too, and is done whatever GitHub says", async () => {
+  const { saveConnection } = await import("../src/coder-github.mjs");
+  for (const bad of [false, true]) {
+    const b = store(), env = { ...envOf(b), GITHUB_APP_CLIENT_ID: "app1", GITHUB_APP_CLIENT_SECRET: "pretend", GITHUB_APP_SLUG: "pretend" }, seen = [];
+    await saveConnection(env, b, UID, { access: "hub-token", refresh: "hub-refresh", expires: 0 }, "octo");
+    const go = caller(b, env, { fetchFn: async (u, i = {}) => { seen.push([i.method, String(u), i.body]); if (bad) throw new Error("down"); return new Response(null, { status: 204 }); } });
+    assert.deepEqual(await go("POST", "github/disconnect", {}), { status: 200, data: { ok: true } });
+    assert.ok(!b.m.has("coder/" + UID + "/github.json")); assert.deepEqual(seen, [["DELETE", "https://api.github.com/applications/app1/token", '{"access_token":"hub-token"}']]);
+  }
+});
+
+test("CB23 a plugin removed, an account deleted and a team's place erased cancel their connectors' sign-ins too; a blocked account's stay", async () => {
+  const w = web({ need: true }), ends = async (fn) => { const x = await signedIn(w); w.cancelled = []; await fn(x); return w.cancelled.length; };
+  assert.equal(await ends(async ({ b, env, id }) => { await M.changeConnector(b, UID, id, (c) => { c.fromPlugin = "tool@shop"; }); b.m.set("coder/" + UID + "/plugins.json", { v: JSON.stringify([{ name: "tool", marketplace: "shop", version: "1" }]), tag: '"p"' }); const r = await caller(b, env, w)("DELETE", "plugins/tool%40shop"); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(raw(b).length, 0); }), 2);
+  assert.equal(await ends(async ({ b, env }) => { const r = await caller(b, env, w)("POST", "account/delete", { confirm: "DELETE" }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.ok(!b.m.has(M.listKey(UID))); }), 2);
+  const T = await import("../src/team-place.mjs"), { erasePlace } = await import("../src/team-routes.mjs");
+  assert.equal(await ends(async ({ b, env }) => { const place = T.newPlace(T.newTeamId()); b.m.set(M.listKey(place), b.m.get(M.listKey(UID))); await erasePlace(env, b, place, Date.now(), { fetchFn: w.fetchFn }); assert.ok(!b.m.has(M.listKey(place))); assert.ok(b.m.has(M.listKey(UID))); }), 2);
+  const { blockedKey } = await import("../src/coder-account-scope.mjs");
+  assert.equal(await ends(async ({ b, env }) => { b.m.set(blockedKey(UID), { v: "{}", tag: '"b"' }); await caller(b, env, w)("GET", "connectors"); assert.equal(raw(b).length, 1); }), 0);
+});

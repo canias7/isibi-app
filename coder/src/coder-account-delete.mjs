@@ -23,7 +23,7 @@ import { closePlan } from "./plan-stripe.mjs";
 import { PERSON_DIRS, SHARED_RECORD, CONNECTOR_KEY, ACCOUNT_ID, deletedKey } from "./coder-account-scope.mjs";
 import { personKey } from "./coder-artifact-share.mjs";
 import { codeCountKeyOf, sendCountKeyOf, mfaCountKeyOf } from "./coder-auth.mjs";
-import { unseal } from "./coder-github.mjs";
+import { unseal, cancelGithub, githubReady } from "./coder-github.mjs";
 import { signInsHeld } from "./coder-mcp.mjs";
 import { cancelLetGo } from "./connector-signout.mjs";
 
@@ -180,7 +180,7 @@ export async function accountDeleteRoute(request, env, bucket, user, { fetchFn =
   catch { return json({ error: "Your plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
   const late = teams ? await teams.leave() : null;
   if (late) return json({ error: late }, 409);
-  const p = await planFor(env, bucket, uid, user.email), signedIn = await signInsHeld(bucket, uid).catch(() => new Map());
+  const p = await planFor(env, bucket, uid, user.email), signedIn = await signInsHeld(bucket, uid).catch(() => new Map()), hub = await readJson(bucket, "coder/" + uid + "/github.json");
   for (const [k, v] of Object.entries(p.rewrite)) { try { await bucket.put(k, JSON.stringify(v), JSON_TYPE); } catch { /* left: a second ask tries again */ } }
   let failed = await removeAll(bucket, p.remove);
   if (failed) failed = await removeAll(bucket, p.remove); // (once more: deleting a key that is already gone is fine)
@@ -190,7 +190,7 @@ export async function accountDeleteRoute(request, env, bucket, user, { fetchFn =
   // The mark: from now on this account is refused everywhere (coder-account-scope.mjs accountDeleted).
   await bucket.put(deletedKey(uid), JSON.stringify({ at: now }), JSON_TYPE);
   // (Its connectors' sign-ins, gone from here: cancelled at their services too, without waiting for them. 2026-12-29.)
-  { const out = cancelLetGo(env, signedIn, new Map(), { fetchFn }); if (later) later(out); }
+  { const out = Promise.all([cancelLetGo(env, signedIn, new Map(), { fetchFn }), hub && hub.box && githubReady(env) ? cancelGithub(env, hub, fetchFn) : false]); if (later) later(out); }
   // (Anything the app wrote while this ran: its own keys once more, now that nothing more can be written.)
   await ownKeys(bucket, uid).then((keys) => removeAll(bucket, keys)).catch(() => 0);
   await eraseAlerts(env, uid).catch(() => 0);

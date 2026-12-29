@@ -3731,7 +3731,8 @@ Allow, Ask and Never. Every read and every call names its `side`; the routes tak
 the machine's calls go by whose chat the pass is for. A connector of the other side is "no such connector", also by a guessed id or name.
 - `connectors/<uid>.json` is Coder's list. A record in it that was there before this is also the Mates' (`mates` absent: the same settings;
   `{ disabled, perms, changes }`: their own; `false`: Coder's only), with one sealed sign-in under both, which goes when the last side
-  disconnects. `connectors/<uid>/mates.json` has what was connected in Mates, `connectors/<uid>/mates-settings.json` their Turn off all.
+  disconnects, and is then cancelled at its service as well, behind the answer (`src/connector-signout.mjs`; RFC 7009, where the service's
+  settings give an address for it). `connectors/<uid>/mates.json` has what was connected in Mates, `connectors/<uid>/mates-settings.json` their Turn off all.
   Nothing is moved: the old shape is read as it is, and the new one written when the person changes something.
 - GitHub and what a plugin of Coder's adds are Coder's only.
 - A sign-in begun in Mates comes back to theirs: `/?connector=…&for=mates` (`mate-connectors.js` reads it), and in the apps

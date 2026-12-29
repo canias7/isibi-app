@@ -387,7 +387,7 @@ import { whyNotConnected } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
-import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, setGithubOff, githubOffNow, GITHUB_OFF, gh, ghRead, branchNames, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, seal, unseal } from "./coder-github.mjs";
+import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, cancelGithub, userToken, setGithubOff, githubOffNow, GITHUB_OFF, gh, ghRead, branchNames, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, seal, unseal } from "./coder-github.mjs";
 /** What a press on an order card says in the chat: "Pay €72.00", "Book for €72.00", "Book it". */
 const payWords = (p) => (!p.book ? "Pay " + p.order : p.order === "Free" ? "Book it" : "Book for " + p.order);
 
@@ -2377,6 +2377,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const before = await getJson(bucket, "coder/" + uid + "/github.json", null);
       if (before && before.login) await dropLogin(bucket, uid, before.login);
       await forgetConnection(bucket, uid);
+      if (before && before.box) { const out = cancelGithub(env, before, fetchFn), after = behind(ctx); if (after) after(out); }
       return json({ ok: true });
     }
     // (GET /github/pulls?repo=owner/name: each branch's pull request status, with the person's own connection. 2026-12-11.)
