@@ -183,6 +183,8 @@ const STATE = ["status", "state", "assignee", "assignees", "assignments", "prior
 const first = (o, keys) => keys.map((k) => o[k]).find((v) => v !== undefined && v !== null && v !== "");
 const when = (v) => { const n = typeof v === "number" || /^\d{10,13}$/.test(String(v)) ? Number(v) * (Number(v) < 1e11 ? 1000 : 1) : typeof v === "string" ? Date.parse(v) : NaN; return Number.isFinite(n) ? n : 0; };
 function hash(s) { let a = 0x811c9dc5, b = 0x1000193; for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 16777619); b = Math.imul(b ^ s.charCodeAt(i), 2246822519); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }
+/** How far off such a date can be, in ms: one with no time of day, or a time that doesn't say its zone, is not one moment. */
+const vague = (v) => { const s = typeof v === "string" ? v.trim() : ""; return !s || /^\d{10,13}$/.test(s) || /\d:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[ap]\.?m\.?\s*)?(?:z|gmt|utc|[a-z]{3,4}|[+-]\d{2}:?\d{2})\b/i.test(s) ? 0 : (/\d:\d{2}/.test(s) ? 14 : 38) * 3600_000; };
 /** The things an app's answer lists: [{ id, state, made, text }]. JSON when it is that; else each line that names one. */
 export function itemsOf(answer, full = false) {
   const s = String(answer || ""); let j;
@@ -199,7 +201,7 @@ export function itemsOf(answer, full = false) {
     // (A mail thread is its newest message: a reply in an old one is new.)
     if (best) return best.slice(0, 200).map((x) => {
       const m = Array.isArray(x.messages) ? x.messages.filter((y) => y && typeof y === "object" && first(y, ID) !== undefined).sort((p, q) => when(first(p, MADE)) - when(first(q, MADE))).at(-1) : null;
-      return { id: one(first(x, ID), 120) + (m ? " " + one(first(m, ID), 80) : ""), state: hash(JSON.stringify(STATE.map((k) => x[k] ?? null))), made: when(first(m || x, MADE)), text: one(JSON.stringify(m ? { ...x, messages: [m] } : x), 1500), ...(full ? { full: JSON.stringify(m ? { ...x, messages: [m] } : x).slice(0, 20_000) } : {}) };
+      return { id: one(first(x, ID), 120) + (m ? " " + one(first(m, ID), 80) : ""), state: hash(JSON.stringify(STATE.map((k) => x[k] ?? null))), made: when(first(m || x, MADE)), ...(vague(first(m || x, MADE)) ? { off: vague(first(m || x, MADE)) } : {}), text: one(JSON.stringify(m ? { ...x, messages: [m] } : x), 1500), ...(full ? { full: JSON.stringify(m ? { ...x, messages: [m] } : x).slice(0, 20_000) } : {}) };
     });
     // (A list that is there and empty: nothing, not its brackets as words.)
     return [];
@@ -244,12 +246,14 @@ export function itemFits(w, item) {
  */
 export function newItems(w, items, seen) {
   const now = {}, news = [];
+  // (`off`: a date that isn't one moment tells nothing near the time the watch began: its place in the list does then. 2026-12-29.)
+  const tells = (x) => x.made && !(x.off && Math.abs(x.made - w.at) <= x.off);
   const lastKnown = seen ? items.findLastIndex((x) => Object.hasOwn(seen, x.id)) : -1;
   items.forEach((x, i) => {
     now[x.id] = x.state;
     if (!seen || !itemFits(w, x)) return;
     const known = Object.hasOwn(seen, x.id);
-    if (known ? w.on.includes("changed") && seen[x.id] !== x.state : x.made ? x.made >= w.at - 60_000 : !(lastKnown >= 0 && i > lastKnown && items.length >= 10)) news.push(x);
+    if (known ? w.on.includes("changed") && seen[x.id] !== x.state : tells(x) ? x.made >= w.at - 60_000 : !(lastKnown >= 0 && i > lastKnown && items.length >= 10)) news.push(x);
   });
   const keep = { ...(seen || {}) }; for (const k of Object.keys(now)) { delete keep[k]; keep[k] = now[k]; }
   return { news, seen: Object.fromEntries(Object.entries(keep).slice(-SEEN_MAX)) };
