@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: The connectors, checked through and fixed
+
+The code of the connectors was read and tried from end to end, for Mates and for Coder, against pretend apps. Not live yet.
+
+- **Asking.** In Mates every tool starts on Ask, also the ones that only read. What was chosen before stays. What runs with nobody there (alerts,
+  numbers on live pages, helpers, sign-in codes from email) says which tool to put on Always allow. In Coder, a tool that asks keeps asking until
+  the person changes it, even if the app later says it only reads.
+- **The page.** It opens without waiting for the chat behind it. A save that fails is said where you are, also far down a long list. Disconnect
+  shows it is working. A server that never answers no longer blocks the page, and the list and logos come back by themselves with the internet.
+  In Mates, + Add opens the custom connector window straight away; the local option is gone. Escape in "Add local connector" closes that window only.
+- **Apps and sign-ins.** Disconnect also signs you out at the app itself. A busy app is waited for a moment; one that never stops answering is cut
+  off. What you send stays with the app you connected. A connector the team turned off stays off however its address is written. Unfinished
+  sign-ins are cleared, what is kept for a moment during a sign-in is locked, and the account's name is no longer in the page's address.
+- **In the chat.** The card that asks has "Show what it sends", and Mates' cards say when more is sent than they show. Never and Ask count at once, in
+  a chat already working too. If a folder's connector changes its settings after a yes, Coder asks again.
+- **On this computer.** A connector closes fully with its chat, and two chats can use one sign-in at the same moment without signing out.
+- **Alerts.** One goes on by itself when its app is disconnected and connected again, and new things with only a date are no longer missed on the first day.
+- Tests: `connectors-page-steady-1229`, `connector-backend-1229`, `connector-card-1229`, `connector-computer-1229`, `connector-back-page-1229`,
+  `keeps-asking-1229`, `signin-records-1229`, and additions to the older connector tests.
+
 ## 2026-12-29: Mates smaller on phones too
 
 - The text is 15 (it was 16.5), the chat box's round buttons are 34 (they were 40) and the ones at the top 38 (they were 46). The name at the
