@@ -120,6 +120,7 @@ import { installs, installCard, manifests, toldToInstall } from "./install-sourc
 import { foreverCard, commandForever, toolForever, SURE_WHY, certOff, certCard, certLine } from "./mate-sure.mjs";
 import { keptNotes } from "./mate-core.mjs";
 import { changesSomething, readTexts } from "./mate-origin.mjs";
+import { saidNo } from "./mate-no.mjs";
 import { siteCallOf, callTrouble, stricterFor, givenWords, toolTitle, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { moneyCard, commandMoney } from "./gloopy-money.mjs";
 import { siteCard, uploadCard, downloadCard, writeCard, editCard, codeCard, passwordCard, detailsIn, asCalled, commandCard, pageCard } from "./mate-cards.mjs";
@@ -8377,7 +8378,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (`hooked`: its own PreToolUse hooks ran at its group's start and let it go on. Round 5.)
     // (Nor, since round 6's follow-up 2, one set to Needs approval in Auto: it asks there too, as Claude Code's ask overrides
     // auto mode; nor, since follow-up 3, one a PreToolUse hook allowed: its allow does not skip that ask.)
-    const quietWith = (c, exact, hooked = false) => { const t = c.args !== null && mcpByName.get(c.name); return !!t && t.readOnly && !t.always && t.perm === "allow" && !(offered && (kindLook(t, c.args) || filesInInput(c.args).length)) && !(offered && denied.has(("Use " + toolOfCall(t, c.args).label).slice(0, 300))) && !github && !(hooked ? false : exact ? preHooked(c, c.args || {}) : hookList.length) && !toolDenied(c.name) && !wholeRule(ownRules, "ask", c.name) && !pickedFor(picked.ask, c.name) && !(emailMark && refusedNow(c.name, c.args, emailMark)); };
+    const quietWith = (c, exact, hooked = false) => { const t = c.args !== null && mcpByName.get(c.name); return !!t && t.readOnly && !t.always && t.perm === "allow" && !(offered && (kindLook(t, c.args) || filesInInput(c.args).length)) && !(offered && saidNo(denied, ("Use " + toolOfCall(t, c.args).label).slice(0, 300), sentArgs(t, c.args))) && !github && !(hooked ? false : exact ? preHooked(c, c.args || {}) : hookList.length) && !toolDenied(c.name) && !wholeRule(ownRules, "ask", c.name) && !pickedFor(picked.ask, c.name) && !(emailMark && refusedNow(c.name, c.args, emailMark)); };
     const quiet = (c) => quietWith(c, false);
     // (A connector's call, as its turn makes it below, or its group's start.)
     // (Through mcpCall: a connector's questions for the owner come as cards, also for a call started early. Round 3.)
@@ -11240,7 +11241,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // THE OWNER'S CONNECTORS FOR HELPERS (owner, 2026-11-13: "fix 3"; Claude Code's subagents get the session's MCP tools):
         // only those set to Always allow, and not one the owner just said no to, as a helper can't ask the owner on a card
         // (Claude Code's background subagents deny what isn't allowed beforehand). One its server asks about every time stays out.
-        const helperConn = typeof deps.mcp === "function" ? mcpTools.filter((x) => x.perm === "allow" && !x.always && !denied.has(("Use " + x.label).slice(0, 300))) : [];
+        const helperConn = typeof deps.mcp === "function" ? mcpTools.filter((x) => x.perm === "allow" && !x.always && !saidNo(denied, ("Use " + x.label).slice(0, 300))) : [];
         const runs = await Promise.all(list.map((t, k) => {
           const tag = "h" + (first + k + 1) + "-";
           // Only a helper's steps reach the chat, under its name (a pause of its monitor too); its own opening, words and
@@ -13221,7 +13222,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (Not a subagent's: Claude Code's subagent asks on the chat's own permission card and waits for the answer. 2026-11-28.)
         if (offered && !subagent && !localGloopy) {
           const step = ("Use " + t.label).slice(0, 300);
-          if (denied.has(step)) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) }); emit({ type: "result", id: c.id, code: 1, output: noAgain(step) }); reply(noAgain(step)); continue; }
+          // (A no is for whoever and whatever that call was about: another one for somebody else is asked about. mate-no.mjs, 2026-12-29.)
+          if (saidNo(denied, step, sentArgs(t, c.args))) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) }); emit({ type: "result", id: c.id, code: 1, output: noAgain(step) }); reply(noAgain(step)); continue; }
           // A TOOL ON ALWAYS ALLOW (2026-12-25) that would send, buy, delete…: the row for that kind says the same as anywhere
           // else. One that changes something is looked at with every row on Always allow too, to stop what the person did not order (kindLook).
           let byPage = "", pageWhy = "", bits = null, seen = {};

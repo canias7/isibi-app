@@ -349,6 +349,7 @@ import { placePurchase, unplacePurchase, donePurchase, yesPurchase, readPurchase
 import { walletList, walletStart, walletBack, walletForget, walletFromApp, walletFinish, WALLET_COOKIE } from "./gloopy-wallets.mjs";
 import { findersOn } from "./gloopy-search.mjs";
 import { moneyText, orderStep, askedWords } from "../container/gloopy-shop.mjs";
+import { noTo } from "../container/mate-no.mjs";
 import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile, fileOf, filesForTurn, fileDownload, fileViewAddress, serveFileView, PREVIEW_TYPES, extOf, canPreview } from "./gloopy-files.mjs";
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
 import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, countCall, hookAddress, hookKey, callHasKey, webhooksForTurn, callData, eventText, howOf } from "./gloopy-webhooks.mjs";
@@ -6271,7 +6272,7 @@ async function answerCard(g, action, body, meta, p) {
   // A handoff done says where the browser is now, so the plainer "the owner used your browser" note is not needed too.
   // A step the owner said no to is not tried or asked about again until their own next message (the docs, 2026-11-10).
   const saidNo = action === "approve" && body.decision !== "once" && body.decision !== "always";
-  const answered = (cur) => ({ ...cur, ...(cur.pending && cur.pending.id !== p.id ? {} : { pending: null, waiting: null }), note, grant, ...(action === "handoff" && body.skip !== true ? { used: false } : {}), ...(saidNo ? { denied: [...(Array.isArray(cur.denied) ? cur.denied : []), String(p.step || ""), p.purchase && p.order ? orderStep({ kind: p.book ? "book" : "buy", total: p.order === "Free" ? "" : p.order }, String(p.site || "")) : ""].filter(Boolean).slice(-20) } : {}), at: Date.now() });
+  const answered = (cur) => ({ ...cur, ...(cur.pending && cur.pending.id !== p.id ? {} : { pending: null, waiting: null }), note, grant, ...(action === "handoff" && body.skip !== true ? { used: false } : {}), ...(saidNo ? { denied: [...(Array.isArray(cur.denied) ? cur.denied : []), p.connector ? noTo(p.step, p.connector.args) : String(p.step || ""), p.purchase && p.order ? orderStep({ kind: p.book ? "book" : "buy", total: p.order === "Free" ? "" : p.order }, String(p.site || "")) : ""].filter(Boolean).slice(-20) } : {}), at: Date.now() });
   // (On the chat as it is now: a name or a setting changed while this went on stays.)
   const { next } = await changeMeta(bucket, g.metaKey, answered);
   if (!next) return json({ error: STORE_TROUBLE, retry: true }, 503);
