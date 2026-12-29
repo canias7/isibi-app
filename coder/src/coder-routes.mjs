@@ -2424,9 +2424,9 @@ export async function handleCoder(request, env, ctx, deps) {
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
     if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } if (typeof b2.allOff !== "boolean") return json({ error: "On or off?" }, 400); await writeConnectorSettings(bucket, uid, { allOff: b2.allOff }, side); return json({ ok: true, allOff: b2.allOff === true }); }
     if (!cid && request.method === "GET") {
-      const mine = await readConnectors(bucket, uid, side), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
+      const [mine, { allOff }] = await Promise.all([readConnectors(bucket, uid, side), readConnectorSettings(bucket, uid, side)]), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
       if (soon.length) ctx.waitUntil(lookUnlooked(bucket, uid, soon, { fetchFn, now })); // (logos never looked for, after the answer: it says they are coming)
-      return json({ ok: true, for: side, allOff: (await readConnectorSettings(bucket, uid, side)).allOff, connectors: mine.map((c) => out(soon.includes(c.id) ? { ...c, logoAsk: now } : c, now)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+      return json({ ok: true, for: side, allOff, connectors: mine.map((c) => out(soon.includes(c.id) ? { ...c, logoAsk: now } : c, now)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
     }
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
@@ -2694,7 +2694,11 @@ export async function handleCoder(request, env, ctx, deps) {
     const chats = await gloopyChats(bucket, uid);
     if (url.searchParams.get("brief") === "1") { const w = g.pending || g.waiting ? null : chats.find((c) => c.status !== "running" && (c.pending || c.waiting)); if (w) g = w; }
     if (url.searchParams.get("brief") === "1") return json({ ok: true, gloopy: { id: g.id, status: g.status, waiting: g.waiting || null, pending: g.pending ? { kind: g.pending.kind } : null } });
-    return json({ ok: true, gloopy: g, chats: chats.map(gloopyEntry), events: await withReacts(bucket, uid, g, await getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), [])), rules: await readRules(bucket, uid), sites: await readSites(bucket, uid), logins: loginList(await readLogins(env, bucket, uid)), cards: cardList(await readCards(env, bucket, uid)), contacts: contactList(await readContacts(env, bucket, uid)), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), files: filesForTurn(await readFiles(bucket, uid)), keys: secretList((await readEnvData(env, bucket, uid, GLOOPY_ENV)).secrets).map((x) => ({ id: x.id, name: x.name, host: x.host, hosts: x.hosts })), browser: !!gcloud, screen: !!gcloud, schedules: schedulesForTurn(await readSchedules(bucket, uid)), permissions: await readPermissions(bucket, uid), permissionList: FIRST_ROWS.map(({ key, label, hint }) => ({ key, label, hint })), pages: (await matePages(bucket, uid)).map(pageEntry) });
+    // (Read side by side, 2026-12-29: one after the other, the Mates' pages waited for a dozen reads.)
+    const [events, rules, sites, logins, cards, contacts, webhooks, files, envs, schedules, permissions, pages] = await Promise.all([
+      getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), []).then((l) => withReacts(bucket, uid, g, l)), readRules(bucket, uid), readSites(bucket, uid), readLogins(env, bucket, uid), readCards(env, bucket, uid), readContacts(env, bucket, uid),
+      readWebhooks(bucket, uid), readFiles(bucket, uid), readEnvData(env, bucket, uid, GLOOPY_ENV), readSchedules(bucket, uid), readPermissions(bucket, uid), matePages(bucket, uid)]);
+    return json({ ok: true, gloopy: g, chats: chats.map(gloopyEntry), events, rules, sites, logins: loginList(logins), cards: cardList(cards), contacts: contactList(contacts), webhooks: webhooksForTurn(env, webhooks), files: filesForTurn(files), keys: secretList(envs.secrets).map((x) => ({ id: x.id, name: x.name, host: x.host, hosts: x.hosts })), browser: !!gcloud, screen: !!gcloud, schedules: schedulesForTurn(schedules), permissions, permissionList: FIRST_ROWS.map(({ key, label, hint }) => ({ key, label, hint })), pages: pages.map(pageEntry) });
   }
 
   // THE CODER CHATS IT STARTED (src/gloopy-coder.mjs), for their bubbles: GET ?chats=<id>,<id> → each { title, state }.

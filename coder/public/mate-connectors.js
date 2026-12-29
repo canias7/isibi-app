@@ -44,14 +44,15 @@
   const typeOf = (c) => c.type || (c.fromPlugin ? 'From GitHub' : c.custom ? 'Custom' : 'Web');
 
   function make({ X, ui, step, unstep, top, alive, note, side }) {
-    const call = (path, body, method) => X.call('/connectors' + path + S.q, body === undefined && !method ? undefined : { method: method || 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).catch(() => null);
+    // (No answer in time is a failure that is said, and the next press goes on. One that opens a tool's server, `slow`, may take longer.)
+    const call = (path, body, method, slow) => X.call('/connectors' + path + S.q, { limit: slow ? 180000 : 30000, ...(body === undefined && !method ? {} : { method: method || 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }) }) }).catch(() => null);
     const why = (r, or) => ui.why(r, or), say1 = (t) => { t = String(t); return t.charAt(0).toUpperCase() + t.slice(1); };
     // (One that came with a plugin is called plugin:<plugin>:<name> on the server; its own name is what is read here.)
     const nameOf = (c) => (c.fromPlugin && /^plugin:[^:]*:./.test(c.name) ? c.name.replace(/^plugin:[^:]*:/, '') : c.name);
     const V = { list: null, cat: [], allOff: false, tab: 'yours', q: '', id: '', note: note || '', err: '', busy: '', menu: false, group: '', shut: {}, form: null, saves: 0, last: 0, y: 0 };
     const root = D.createElement('div'); root.className = 'mcx'; if (side) root.dataset.coder = '';
     const S = { ...MATES, ...(side ? side({ V, X, ui, root, alive, draw: () => draw(), tell: (t) => tell(t), noteHTML: () => noteHTML(), shutMenu: (b) => shutMenu(b), again: () => read(), leave: () => leave(), save: (f, or) => save(f, null, '', or) }) : {}) };
-    const $ = (s) => root.querySelector(s), own = (id) => (V.list || []).find((c) => c.id === id) || null, one = (id) => S.items().find((c) => c.id === id) || own(id), put = (c) => { V.list = V.list.map((y) => (y.id === c.id ? c : y)); };
+    const $ = (s) => root.querySelector(s), own = (id) => (V.list || []).find((c) => c.id === id) || null, one = (id) => S.items().find((c) => c.id === id) || own(id), put = (c) => { V.raw = ''; V.list = V.list.map((y) => (y.id === c.id ? c : y)); };
     const permOf = (t) => (t.perm === 'block' ? 'deny' : t.perm);
 
     // ── THE LISTS ──
@@ -107,16 +108,17 @@
     const addHTML = (c) => (c.more && (c.accounts || c.status !== 'auth') ? '<button type="button" class="cx-btn" data-cx="another"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id + '+' ? 'Opening…' : '+ Add another account') + '</button>' : '');
     // (THE TICK: this account is used. Without it, it stays connected and nothing uses it.)
     const tickHTML = (a) => '<label class="mcx-tick"><input type="checkbox" data-cx-use="' + esc(a.id) + '" aria-label="Use ' + esc(a.name) + '"' + (a.on ? ' checked' : '') + '></label>';
+    const goes = (id) => (V.gone === id ? ' disabled>Disconnecting…' : '>Disconnect'); // (asked for, and the answer not here yet)
     const accountHTML = (c, a) => {
       const [k, t, tip] = a.status === 'ok' ? ['ok', 'Connected'] : a.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working', a.error];
       return '<li><span class="mcx-an" dir="auto">' + esc(a.name) + '</span>' + tickHTML(a) + '<span class="mcx-st is-' + k + '"' + (tip ? ' data-tip="' + esc(say1(tip)) + '"' : '') + '>' + t + '</span>' + (a.status === 'ok' ? '' : '<button type="button" class="cx-btn' + (a.status === 'auth' ? ' cx-btn-dark' : '') + '" data-cx="asign" data-id="' + esc(a.id) + '" aria-label="' + (a.status === 'auth' ? 'Sign in' : 'Reconnect') + ': ' + esc(a.name) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === a.id ? 'Opening…' : a.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
-        '<button type="button" class="cx-btn mcx-dis" data-cx="adrop" data-id="' + esc(a.id) + '" aria-label="Disconnect ' + esc(a.name) + '">Disconnect</button></li>';
+        '<button type="button" class="cx-btn mcx-dis" data-cx="adrop" data-id="' + esc(a.id) + '" aria-label="Disconnect ' + esc(a.name) + '"' + goes(a.id) + '</button></li>';
     };
     const accountsHTML = (c) => (c.accounts ? '<div class="mcx-ah"><h2>Accounts</h2>' + addHTML(c) + '</div><ul class="mcx-as">' + c.accounts.map((a) => accountHTML(c, a)).join('') + '</ul>' + (c.noneOn ? '<p class="mcx-p mcx-nouse" role="status">No account is ticked, so ' + esc(nameOf(c)) + ' isn’t used. Tick one to use it.</p>' : '') : '');
     function manageHTML(c) {
       const off = !!(c.disabled || c.teamOff), ch = c.changes, dim = off ? ' inert' : '';
       return '<div class="mcx-m' + (off ? ' is-off' : '') + '"><div class="mcx-hd"><div class="mcx-who">' + badgeOf(c) + '<h1 dir="auto" tabindex="-1">' + esc(nameOf(c)) + '</h1></div>' +
-        (c.bare ? '' : '<button type="button" class="mks-sw" role="switch" data-cx="flip" aria-checked="' + !off + '" aria-label="' + esc(nameOf(c)) + '"' + (c.teamOff ? ' disabled' : '') + '><span>' + (off ? 'Off' : 'On') + '</span></button>' + (c.accounts ? '' : '<button type="button" class="cx-btn mcx-dis" data-cx="disconnect">Disconnect</button>')) + '</div>' + noteHTML() + S.note(c) +
+        (c.bare ? '' : '<button type="button" class="mks-sw" role="switch" data-cx="flip" aria-checked="' + !off + '" aria-label="' + esc(nameOf(c)) + '"' + (c.teamOff ? ' disabled' : '') + '><span>' + (off ? 'Off' : 'On') + '</span></button>' + (c.accounts ? '' : '<button type="button" class="cx-btn mcx-dis" data-cx="disconnect"' + goes(c.id) + '</button>')) + '</div>' + noteHTML() + S.note(c) +
         '<div class="mcx-dim"' + dim + '>' + (c.about ? '<p class="mcx-p">' + esc(c.about) + '</p>' : '') + (!c.accounts && addHTML(c) ? '<div class="mcx-one">' + addHTML(c) + '</div>' : '') +
         (c.teamOff ? '<p class="mcx-p">Turned off by your team’s admin.</p>' : !off && c.status !== 'ok' && !c.accounts ? '<p class="mcx-p mcx-bad"><span class="mcx-st is-warn">' + (c.status === 'auth' ? 'Needs sign-in' : 'Not working' + (c.error ? ': ' + esc(c.error) : '')) + '</span>' + btn(c) + '</p>' : '') +
         (c.custom ? '<div class="cx-warnbox"><b>' + (c.fromPlugin ? 'From GitHub' : 'Custom connector') + '.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make ' + S.me + ' do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
@@ -129,14 +131,22 @@
     // (Drawn again, the keyboard stays where it was.)
     const AT = ['data-cx-use', 'data-cx', 'data-cx-tab', 'data-cx-all', 'data-id', 'data-url', 'data-g', 'data-v'];
     const mark = (e) => { if (!e || !root.contains(e)) return ''; if (e.matches('.cx-search input')) return '.cx-search input'; const t = e.closest('[data-cx-tool]'); return t ? '[data-cx-tool="' + CSS.escape(t.dataset.cxTool) + '"] input:checked' : AT.filter((a) => e.hasAttribute(a)).map((a) => '[' + a + '="' + CSS.escape(e.getAttribute(a)) + '"]').join(''); };
-    function draw() {
+    // (And the tool being looked at stays where it is, when something comes or goes above it.)
+    function still(f) {
+      const p = root.closest('.cd-page'), y = p ? p.getBoundingClientRect().top : 0, li = p && p.scrollTop > 0 && V.id ? [...root.querySelectorAll('[data-cx-tool]')].find((e) => e.getBoundingClientRect().top >= y) : null, at = li && li.getBoundingClientRect().top; f();
+      const n = li && V.id && root.querySelector('[data-cx-tool="' + CSS.escape(li.dataset.cxTool) + '"]'), d = n ? n.getBoundingClientRect().top - at : 0; if (Math.abs(d) >= 1) p.scrollTop += d;
+    }
+    const draw = () => still(drawn);
+    function drawn() {
       if (!V.id) V.group = '';
       const f = mark(D.activeElement), i = D.activeElement && D.activeElement.selectionStart, c = V.id && V.list ? one(V.id) : null;
       if (V.id && V.list && !c) { V.id = ''; unstep(0); top(); }
       root.innerHTML = V.id ? (c ? S.page(c) || manageHTML(c) : '<div class="mcx-none">' + (V.err ? esc(V.err) + '<br><button type="button" class="cx-btn" data-cx="again">Try again</button>' : 'Loading…') + '</div>') : listHTML();
       const n = f && $(f); if (n) { n.focus({ preventScroll: true }); if (n.type === 'search' && typeof i === 'number') try { n.setSelectionRange(i, i); } catch (e) { /* none */ } }
     }
-    function tell(t) { V.note = t || ''; const n = $('.cx-note'); if (n) { n.textContent = V.note; n.hidden = !V.note; } else draw(); }
+    function tell(t) { V.note = t || ''; const n = $('.cx-note'); if (n) still(() => { n.textContent = V.note; n.hidden = !V.note; n.classList.remove('is-far'); }); else draw(); }
+    /** What was not saved is said where the person is: scrolled down the tools, over them. */
+    const near = () => { const n = $('.cx-note'), p = root.closest('.cd-page'), h = p && p.querySelector('.mks-top'); if (!n || !p || n.hidden) return; const y = p.getBoundingClientRect().top, t = Math.max(0, h ? h.getBoundingClientRect().bottom - y : 0); if (n.getBoundingClientRect().top < y + t) { n.style.top = t + 8 + 'px'; n.classList.add('is-far'); } };
 
     // ── READING ──
     let reading = null;
@@ -144,6 +154,9 @@
       let r, n; do { n = V.saves; r = await call(''); } while (V.saves !== n && r && r.status === 200 && alive()); // (something was saved meanwhile: that answer is an old one)
       reading = null; if (!alive()) return false; V.last = Date.now();
       if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.connectors)) { V.err = why(r, 'Your connectors could not be loaded.'); if (!V.list) draw(); return false; }
+      // (The same as shows: nothing is drawn again under the person's hand. The opened one gone, taken off somewhere else: said.)
+      const raw = JSON.stringify(r.data) + V.saves, was = V.id && own(V.id); if (V.list && raw === V.raw) return true; V.raw = raw;
+      if (was && !r.data.connectors.some((c) => c.id === V.id)) V.note = nameOf(was) + ' is no longer connected.';
       V.err = ''; V.list = r.data.connectors; V.cb = r.data.callback || ''; V.allOff = r.data.allOff === true; V.cat = Array.isArray(r.data.catalog) ? r.data.catalog.slice() : []; draw(); logoSoon(); return true;
     })());
     // (A custom connector's logo is found a few seconds after it is added: looked for a few times, and put in its place.)
@@ -160,35 +173,35 @@
     const looking = new Set();
     async function look(id) {
       const c = own(id); if (!c || c.disabled || c.teamOff || c.status === 'auth' || looking.has(id)) return; looking.add(id);
-      const n = V.saves, r = await call('/' + encodeURIComponent(id), {}); looking.delete(id); if (!alive() || !V.list) return;
+      const n = V.saves, r = await call('/' + encodeURIComponent(id), {}, '', true); looking.delete(id); if (!alive() || !V.list) return;
       if (r && r.status === 404) return read(); if (!r || r.status !== 200 || !r.data.connector) return;
       if (V.saves !== n) return read(); if (own(id) && JSON.stringify(one(id)) !== JSON.stringify(r.data.connector)) { put(r.data.connector); if (!V.id || V.id === id) draw(); }
     }
 
     // ── SAVING ── one after the other; the answer of the last one is what shows. One that failed: the page as the server has it, or as it was before (`undo`) when that can't be read either. (One with its own calls has no `id` here: as it was at once, then as it is read.)
     let line = Promise.resolve(), waiting = 0;
-    const save = (path, body, id, or, undo) => { V.saves++; waiting++; const go = async () => { const r = await (typeof path === 'function' ? path() : call(path, body)); waiting--; V.saves++; if (!alive()) return r; const ok = r && r.status === 200; if (ok && !waiting && r.data.connector && one(id)) put(r.data.connector); if (!ok) { V.note = why(r, or || 'Not saved. Try again.'); if (undo && !id && !waiting) undo(); if (!(await read()) && undo && id && !waiting) undo(); draw(); } return ok ? r : null; }; return (line = line.then(go, go)); };
+    const save = (path, body, id, or, undo) => { V.saves++; waiting++; const go = async () => { const r = await (typeof path === 'function' ? path() : call(path, body)); waiting--; V.saves++; if (!alive()) return r; const ok = r && r.status === 200; if (ok && !waiting && r.data.connector && one(id)) put(r.data.connector); if (!ok) { V.note = why(r, or || 'Not saved. Try again.'); if (undo && !id && !waiting) undo(); if (!(await read()) && undo && id && !waiting) undo(); draw(); near(); } return ok ? r : null; }; return (line = line.then(go, go)); };
     const groups = (c) => { for (const [g, label, is] of GROUPS) { const s = $('.mcx-sb[data-g="' + g + '"]'); if (s) { const f = s.parentNode.contains(D.activeElement); s.parentNode.outerHTML = selHTML(g, label, c.tools.filter(is)); if (f) $('.mcx-sb[data-g="' + g + '"]').focus({ preventScroll: true }); } } };
-    const choose = (c, body) => { const p = body.perm, set = [], was = c.tools.map((t) => ({ ...t })), undo = () => { const x = one(c.id); if (x) x.tools = was; }; for (const t of c.tools) if (body.tool ? t.name === body.tool : (body.group === 'read') === !!t.readOnly) { t.perm = p === 'deny' ? 'block' : p; set.push(t); } V.group = ''; groups(c); if (c.via) save(() => c.via.perm(set), null, '', '', undo); else save('/' + encodeURIComponent(c.id) + '/perms', { ...body, perm: p === 'deny' ? 'block' : p }, c.id, '', undo); };
+    const choose = (c, body) => { const p = body.perm, set = [], was = c.tools.map((t) => ({ ...t })), undo = () => { const x = one(c.id); if (x) x.tools = was; }; for (const t of c.tools) if (body.tool ? t.name === body.tool : (body.group === 'read') === !!t.readOnly) { t.perm = p === 'deny' ? 'block' : p; set.push(t); } V.group = ''; groups(c); if (V.note) tell(''); if (c.via) save(() => c.via.perm(set), null, '', '', undo); else save('/' + encodeURIComponent(c.id) + '/perms', { ...body, perm: p === 'deny' ? 'block' : p }, c.id, '', undo); };
     async function flip(c) { const off = !c.disabled, st = c.status; c.disabled = off; c.status = off ? 'disabled' : 'ok'; V.note = ''; draw(); if (await save(c.via ? () => c.via.state(off) : '/' + encodeURIComponent(c.id) + '/state', { disabled: off }, c.via ? '' : c.id, '', () => { const x = one(c.id); if (x) { x.disabled = !off; x.status = st; } })) { if (!waiting) draw(); if (!off) look(c.id); } }
     async function disconnect(c) {
-      const name = nameOf(c); if (!(await ui.ask('Disconnect ' + name + '?', S.who + ' won’t be able to use it anymore. Nothing in your ' + name + ' is deleted. You can connect it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
-      await line; V.saves++; const r = await (c.via ? c.via.drop() : call('/' + encodeURIComponent(c.id), undefined, 'DELETE')); V.saves++; if (!alive()) return;
-      if (!r || (r.status !== 200 && r.status !== 404)) return tell(why(r, name + ' could not be disconnected. Try again.'));
+      const name = nameOf(c); if (V.gone || !(await ui.ask('Disconnect ' + name + '?', S.who + ' won’t be able to use it anymore. Nothing in your ' + name + ' is deleted. You can connect it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
+      V.gone = c.id; draw(); await line; V.saves++; const r = await (c.via ? c.via.drop() : call('/' + encodeURIComponent(c.id), undefined, 'DELETE')); V.saves++; V.gone = ''; if (!alive()) return;
+      if (!r || (r.status !== 200 && r.status !== 404)) { V.note = why(r, name + ' could not be disconnected. Try again.'); return draw(); }
       V.list = V.list.filter((y) => y.id !== c.id); V.note = name + ' is disconnected.'; if (V.id === c.id) leave(); draw();
     }
     const use = (c, a, on) => { const undo = () => { const x = one(c.id), y = x && (x.accounts || []).find((z) => z.id === a.id); if (y) y.on = !on; }; a.on = on; c.noneOn = !c.accounts.some((y) => y.on); V.note = ''; draw(); save('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id) + '/use', { on }, c.id, '', undo).then(() => { if (alive() && !waiting) draw(); }); };
     /** One of its accounts disconnected; the others stay. */
     async function dropAccount(c, a) {
-      if (!(await ui.ask('Disconnect ' + a.name + '?', S.who + ' won’t be able to use this ' + nameOf(c) + ' account anymore. Nothing in it is deleted. You can add it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
-      await line; V.saves++; const r = await call('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id), undefined, 'DELETE'); V.saves++; if (!alive()) return;
-      if (!r || (r.status !== 200 && r.status !== 404)) return tell(why(r, a.name + ' could not be disconnected. Try again.'));
+      if (V.gone || !(await ui.ask('Disconnect ' + a.name + '?', S.who + ' won’t be able to use this ' + nameOf(c) + ' account anymore. Nothing in it is deleted. You can add it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
+      V.gone = a.id; draw(); await line; V.saves++; const r = await call('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id), undefined, 'DELETE'); V.saves++; V.gone = ''; if (!alive()) return;
+      if (!r || (r.status !== 200 && r.status !== 404)) { V.note = why(r, a.name + ' could not be disconnected. Try again.'); return draw(); }
       V.note = a.name + ' is disconnected.'; await read();
     }
     /** To the sign-in of another account, or of one it has (`a`). Where the service can't be asked to let them choose, that is said first. */
     async function signAccount(c, a) {
       if (V.busy) return; V.busy = a ? a.id : c.id + '+'; V.note = ''; draw(); V.saves++;
-      const r = await call('/' + encodeURIComponent(c.id) + '/accounts' + (a ? '/' + encodeURIComponent(a.id) : ''), {}); V.saves++; if (!alive()) return;
+      const r = await call('/' + encodeURIComponent(c.id) + '/accounts' + (a ? '/' + encodeURIComponent(a.id) : ''), {}, '', true); V.saves++; if (!alive()) return;
       if (!r || r.status !== 200 || !r.data.signIn) { V.busy = ''; V.note = why(r, 'Its sign-in couldn’t be opened. Try again in a minute.'); if (r && r.status === 404) await read(); return draw(); }
       if (r.data.tell && !(await ui.ask(a ? 'Sign in as ' + a.name : 'Add another ' + nameOf(c) + ' account', nameOf(c) + ' opens next. If it opens with ' + (a ? 'another account' : 'the account you already have') + ', sign out or switch account there first.', 'Continue'))) { V.busy = ''; if (alive()) draw(); return; }
       if (alive()) done(r);
@@ -204,7 +217,7 @@
       if (V.id) { V.note = c.status === 'ok' ? '' : V.note; return draw(); }
       V.tab = 'yours'; V.q = ''; V.note = c.status === 'ok' ? nameOf(c) + ' is connected.' : S.later && c.status === 'auth' ? nameOf(c) + ' is added. Sign in when you need it.' : nameOf(c) + ': ' + (c.error || 'not working'); draw(); logoSoon();
     }
-    async function connect(key, path, body, or, via) { if (V.busy) return; V.busy = key; V.note = ''; draw(); V.saves++; const r = await (via ? via() : call(path, body)); V.saves++; if (via && r && r.status === 200) return; V.busy = ''; if (!alive()) return; if (!r || r.status !== 200) { V.note = why(r, or); if (r && r.status === 404) await read(); return draw(); } done(r); }
+    async function connect(key, path, body, or, via) { if (V.busy) return; const at = mark(D.activeElement), again = () => { draw(); const b = at && $(at), n = D.activeElement; if (b && (!n || n === D.body || root.contains(n) && !n.matches('input'))) b.focus({ preventScroll: true }); }; V.busy = key; V.note = ''; draw(); V.saves++; const r = await (via ? via() : call(path, body, '', true)); V.saves++; if (via && r && r.status === 200) return; V.busy = ''; if (!alive()) return; if (!r || r.status !== 200) { V.note = why(r, or); if (!r || !r.status || r.status === 404) await read(); return again(); } done(r); }
     /** ADD CUSTOM CONNECTOR: a name, its address, Continue. What went wrong is said in the window, with what was typed kept. */
     function form() {
       if (V.form) return; let busy = false;
@@ -217,7 +230,7 @@
       q('[data-no]').onclick = shut; L.box.addEventListener('input', () => { err.hidden = true; url.removeAttribute('aria-invalid'); });
       q('form').onsubmit = async (e) => {
         e.preventDefault(); if (busy) return; const u = url.value.trim(); if (!u) { oops('Type its web address.'); return url.focus(); }
-        busy = true; err.hidden = true; go.disabled = true; go.textContent = 'Connecting…'; V.saves++; const mine = V.form, r = await call('', { name: q('#mcxName').value.trim(), url: u, ...S.body(L.box) }); V.saves++;
+        busy = true; err.hidden = true; go.disabled = true; go.textContent = 'Connecting…'; V.saves++; const mine = V.form, r = await call('', { name: q('#mcxName').value.trim(), url: u, ...S.body(L.box) }, '', true); V.saves++;
         if (!alive()) return; if (V.form !== mine) { if (r && r.status === 200) { V.saves++; read(); } return; } // (closed meanwhile: what was made is in the list)
         if (!r || r.status !== 200) { oops(why(r, 'It could not be connected. Try again.')); return; }
         if (r.data.signIn && !W.gfPhone && !DESK) { go.textContent = 'Opening its sign-in…'; return done(r, true); }
@@ -227,11 +240,12 @@
     }
 
     // ── BACK FROM THE TOOL'S SIGN-IN ──
+    const toList = () => { if (V.form) { V.form.drop(); unstep(0); } if (V.id) leave(); V.busy = ''; V.tab = 'yours'; V.q = ''; };
     /** `x`: { how: connected | finish | failed, id, code, state, iss } from the address, or what coder.js signedBack finished: { how, name }. */
     async function cameBack(x) {
       let name = x.name || '', ok = x.how === 'connected', id = x.id || '', t = FAILED;
-      if (V.form) V.form.drop(); if (V.id) { V.id = ''; top(); } V.busy = ''; V.tab = 'yours'; V.q = '';
-      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || why(r, FAILED); }
+      toList();
+      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }, '', true); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || why(r, FAILED); }
       V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + ' is connected.' : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
     }
 
@@ -256,11 +270,11 @@
       else if (k === 'group') { const g = b.dataset.g, was = V.group; shutMenu(true); if (was !== g) { V.group = g; groups(c); W.gfPerm.menuUp($('.mcx-menu')); } }
       else if (k === 'pick') { const g = b.dataset.g, p = b.dataset.v; if (!p || b.getAttribute('aria-checked') === 'true') return shutMenu(true); choose(c, { group: g, perm: p }); for (const r of root.querySelectorAll('section[data-g="' + g + '"] input[value="' + p + '"]')) r.checked = true; }
       else if (k === 'fold') { const g = b.dataset.g, on = V.shut[g] = !V.shut[g]; b.setAttribute('aria-expanded', String(!on)); b.closest('.mcx-g').classList.toggle('is-shut', on); }
-      else if (k === 'seen') { delete c.changes; draw(); save('/' + encodeURIComponent(c.id) + '/state', { seen: true }, c.id); }
+      else if (k === 'seen') { const ch = c.changes; delete c.changes; draw(); save('/' + encodeURIComponent(c.id) + '/state', { seen: true }, c.id, '', () => { const x = one(c.id); if (x) x.changes = ch; }); }
     });
     root.addEventListener('change', async (e) => {
       const t = e.target, c = V.id && V.list ? one(V.id) : null, f = t.closest('[data-cx-tool]'); if (S.picked(t, c)) return;
-      if (t.hasAttribute('data-cx-all')) { const on = t.checked; V.allOff = on; if (await save('/settings', { allOff: on }, '')) S.read(), tell(on ? 'All connectors are off.' : 'Connectors are back on.'); return; }
+      if (t.hasAttribute('data-cx-all')) { const on = t.checked; V.allOff = on; const ok = await save('/settings', { allOff: on }, '', '', () => { V.allOff = !on; }); if (!alive() || waiting) return; if (ok) { if (V.allOff !== on) { V.allOff = on; draw(); } S.read(); tell(on ? 'All connectors are off.' : 'Connectors are back on.'); } else draw(); return; }
       if (c && t.hasAttribute('data-cx-use')) { const a = (c.accounts || []).find((y) => y.id === t.dataset.cxUse); if (a) use(c, a, t.checked); return; }
       if (c && f) choose(c, { tool: f.dataset.cxTool, perm: t.value });
     });
@@ -277,13 +291,15 @@
     // (Out of the menu; this window in front again, after a sign-in in the browser say, or a change made in another window; and the page
     // shown again by the browser's Back from a sign-in page.)
     const outside = (e) => { if ((V.menu || V.group) && !(e.target.closest && e.target.closest('.cx-addwrap, .mcx-sel'))) shutMenu(); };
+    const online = () => { if (!root.isConnected) return; V.raw = ''; if (V.list) draw(); else { V.err = ''; draw(); } read(); };
     const again = () => { if (root.isConnected && V.list && !waiting && !V.busy && Date.now() - V.last > 5000) read(); }, shown = (e) => { if (e.persisted) { if (V.form) { V.form.drop(); unstep(0); } V.busy = V.note = ''; draw(); read(); } }, closed = () => { V.busy = ''; tell(''); read(); };
-    D.addEventListener('pointerdown', outside, true); W.addEventListener('focus', again); W.addEventListener('pageshow', shown); W.addEventListener('gf:signin-closed', closed);
-    const end = () => { D.removeEventListener('pointerdown', outside, true); W.removeEventListener('focus', again); W.removeEventListener('pageshow', shown); W.removeEventListener('gf:signin-closed', closed); if (V.form) V.form.drop(); S.end(); if (now === me) now = null; };
+    D.addEventListener('pointerdown', outside, true); W.addEventListener('focus', again); W.addEventListener('pageshow', shown); W.addEventListener('gf:signin-closed', closed); W.addEventListener('online', online);
+    const end = () => { D.removeEventListener('pointerdown', outside, true); W.removeEventListener('focus', again); W.removeEventListener('pageshow', shown); W.removeEventListener('gf:signin-closed', closed); W.removeEventListener('online', online); if (V.form) V.form.drop(); S.end(); if (now === me) now = null; if (nowCoder === me) nowCoder = null; };
 
     draw(); const x = side ? null : come; if (!side) come = null; if (x) cameBack(x); else read().then((ok) => { if (ok && V.id) look(V.id); });
-    const me = { word: 'Your connectors', root, open, back, end, at: () => V.id, cameBack, say: (t) => { V.note = t; draw(); } }; if (!side) now = me; return me;
+    const me = { word: 'Your connectors', root, open, back, end, at: () => V.id, cameBack, say: (t) => { V.note = t; draw(); }, told: (t) => { toList(); V.note = t; draw(); read(); } }; if (side) nowCoder = me; else now = me; return me;
   }
-  let now = null;
-  window.MateConnectors = { make, wrongOne, accountOf, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; } };
+  let now = null, nowCoder = null;
+  window.MateConnectors = { make, wrongOne, accountOf, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; },
+    /** What came of a sign-in, said on Coder's page as it is open; false when it isn't. */ told: (t) => { if (!nowCoder || !nowCoder.root.isConnected) return false; nowCoder.told(t); return true; } };
 })();

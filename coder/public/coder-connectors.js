@@ -19,12 +19,12 @@
       const { V, alive, draw } = A;
 
       // ── GITHUB ── its sign-in, its on and off (/github/state), and its tools' choices (/tool-choices, ids "github:<tool>").
-      let asking = null, last = null;
+      let asking = null, last = null, same = '';
       const hub = { id: 'github', name: 'GitHub', url: 'github', about: ABOUT, tools: [], status: 'ok', disabled: false, bare: true, words: ['off', 'Loading…'], btn: ' ',
         mark: '<span class="cx-badge cx-ghmark">' + gh.mark(26) + '</span>', via: {
           // (Several at once: one after the other, each on the choices as they are then.)
-          perm: async (tools) => { let r = null; for (const t of tools) { r = await X.call('/tool-choices', { method: 'POST', body: JSON.stringify({ id: t.name, value: t.perm === 'block' ? 'deny' : t.perm }) }).catch(() => null); if (!r || r.status !== 200) return r; } return r && { status: 200, data: {} }; },
-          state: async (off) => { const r = await X.call('/github/state', { method: 'POST', body: JSON.stringify({ off }) }).catch(() => null); if (r && r.status === 200) gh.read(); return r; },
+          perm: async (tools) => { let r = null; for (const t of tools) { r = await X.call('/tool-choices', { limit: 30000, method: 'POST', body: JSON.stringify({ id: t.name, value: t.perm === 'block' ? 'deny' : t.perm }) }).catch(() => null); if (!r || r.status !== 200) return r; } return r && { status: 200, data: {} }; },
+          state: async (off) => { const r = await X.call('/github/state', { limit: 30000, method: 'POST', body: JSON.stringify({ off }) }).catch(() => null); if (r && r.status === 200) gh.read(); return r; },
           drop: async () => { const r = await gh.disconnect(); if (r && r.status === 200) take({ connected: false }, null); return r; },
           sign: async () => { if (last) return gh.connect(); await readHub(); V.busy = ''; if (alive()) draw(); return { status: 200 }; },
         } };
@@ -36,10 +36,11 @@
         if (!on) hub.tools = []; else if (t) hub.tools = t.github.map((r) => { const p = (t.choices || {})[r.id] || r.def; return { name: r.id, title: r.name, description: r.tip, readOnly: READS.test(r.id), perm: p === 'deny' ? 'block' : p }; });
       }
       const readHub = () => (asking = asking || (async () => {
-        let n, g, t; do { n = V.saves; [g, t] = await Promise.all([gh.read().catch(() => null), X.call('/tool-choices').catch(() => null)]); } while (V.saves !== n && alive());
+        let n, g, t; do { n = V.saves; [g, t] = await Promise.all([gh.read().catch(() => null), X.call('/tool-choices', { limit: 30000 }).catch(() => null)]); } while (V.saves !== n && alive());
         asking = null; if (!alive()) return; const ok = t && t.status === 200 && t.data && Array.isArray(t.data.github);
         // (One that failed later leaves what shows.)
-        if (!g && last) return; take(g, ok ? t.data : null); if (g && g.connected && !ok && !hub.tools.length && V.id === 'github') V.note = 'Its tools could not be loaded. Try again.'; draw();
+        if (!g && last) return; const now = JSON.stringify([g, ok && t.data, V.saves]); if (now === same && !hub.words) return; same = now; // (as it shows already: not drawn again)
+        take(g, ok ? t.data : null); if (g && g.connected && !ok && !hub.tools.length && V.id === 'github') V.note = 'Its tools could not be loaded. Try again.'; draw();
       })());
 
       // ── THE CONNECTORS ON THIS COMPUTER ── read from the open chat's folder (or the latest chat's here), through its runner: container/local-mcp.mjs.
@@ -59,7 +60,7 @@
       async function readLocal() {
         if (!desk) return; if (!L.p) L.p = lm.target();
         // (The page opened at its own address reads the chats and this computer a moment later: looked for again.)
-        if (!L.p) { if (L.tries++ < 10) setTimeout(() => { if (alive()) readLocal(); }, 500); return; }
+        if (!L.p) { if (L.tries++ < 60) setTimeout(() => { if (alive()) readLocal(); }, 500); return; }
         const x = await lm.ask(L.p, 'GET'); if (!alive()) return;
         if (x && x.status === 200 && took(x)) L.err = ''; else if (!L.servers) L.err = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.';
         draw();

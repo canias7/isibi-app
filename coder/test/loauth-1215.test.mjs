@@ -609,6 +609,21 @@ test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in 
   } finally { await mcp.close(); c.done(); }
 });
 
+test("LO19 Escape shuts these two windows and never the page under them, also when nothing in the window has the keyboard", skip, async () => {
+  const c = computer(); addSrv(c);
+  const mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, fetchFn: world().fetchFn }), run = runnerFor(mcp);
+  try {
+    await withBrowser(async (browser) => {
+      const { p, errors } = await site(browser, run.handler); await openChat(p); await toConnectors(p); await p.waitForSelector('.mcx-row[data-row^="local:"] [data-cx="l-signin"]', { timeout: 15000 });
+      for (const [win, open] of [[".cx-lmadd", async () => { await p.click(".cx-add"); await p.click('.cx-addmenu [data-cx="local"]'); }], [".cx-lmsign", () => p.click('.mcx-row[data-row^="local:"] [data-cx="l-signin"]')]]) for (const away of [false, true]) {
+        await open(); await p.waitForSelector(win); if (away) await p.evaluate(() => document.activeElement.blur()); await p.keyboard.press("Escape"); await sleep(200);
+        assert.equal(await p.locator(win).count(), 0, win + (away ? ", away" : "")); assert.equal(await p.locator(".mcx-row[data-row^='local:']").count(), 1, "the page stays"); assert.equal(await p.evaluate(() => location.pathname), "/plugins/connectors");
+      }
+      assert.deepEqual(errors, []);
+    });
+  } finally { await mcp.close(); c.done(); }
+});
+
 test("LO11 the sign-in pop-up: the browser's address pasted when its redirect fails (a wrong one said in the pop-up), then signed in", skip, async () => {
   const c = computer();
   const w = world();
