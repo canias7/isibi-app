@@ -12,7 +12,10 @@ import { dirname, join } from "node:path";
  * and jessica.gofarther.dev (made for the connectors work).
  */
 export const COPIES = Object.freeze({
-  test: Object.freeze({ name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test" }),
+  test: Object.freeze({ name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test",
+    // MEMBERSHIPS WITH STRIPE'S FAKE MONEY (2026-12-29): on here only, once the deploy has Stripe's test key (stripe-test-setup.mjs; without it
+    // "on" does what "count" does). Nobody is on the free list here, so every account sees the plans. Stripe is not the seller: that needs its own set-up.
+    vars: Object.freeze({ CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off" }) }),
   jessica: Object.freeze({ name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica" }),
 });
 /** The first copy, test.gofarther.dev. */
@@ -63,7 +66,7 @@ export function testConfig(live, copy = TEST) {
   c.name = TEST.name;
   c.routes = [{ pattern: TEST.host, custom_domain: true }];
   delete c.route;
-  c.vars = { ...(c.vars || {}), APP_ORIGIN: url, CODER_PUBLIC_URL: url };
+  c.vars = { ...(c.vars || {}), ...(TEST.vars || {}), APP_ORIGIN: url, CODER_PUBLIC_URL: url };
   c.r2_buckets = (Array.isArray(c.r2_buckets) ? c.r2_buckets : []).map((b) => (b && b.binding === "CODER_BUCKET" ? { ...b, bucket_name: TEST.bucket } : b));
   if (!c.r2_buckets.some((b) => b && b.binding === "CODER_BUCKET")) throw new Error("the live settings have no CODER_BUCKET");
   // Nothing of the live Worker's own left: its name, addresses or storage (its machines are the Worker's own).

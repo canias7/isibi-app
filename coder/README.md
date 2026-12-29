@@ -5430,6 +5430,10 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 - **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
   3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
 
+**Trying it with fake money** (2026-12-29): test.gofarther.dev has plans on (`COPIES.test.vars` in `test-copy.mjs`), and with Stripe's test key in the GitHub secret
+`CODER_TEST_STRIPE_SECRET_KEY` its deploy makes the products, the prices and the address for Stripe's news by itself (`stripe-test-setup.mjs`; it refuses a live key).
+Nobody is on the free list there, and Stripe is not the seller (`STRIPE_MANAGED=off`). Pay with [Stripe's test card](https://docs.stripe.com/testing) 4242 4242 4242 4242.
+
 **Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
 seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); four products,
 Pro, Max, Ultra and Ultra Max, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments

@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: plans with fake money on the test copy
+
+On test.gofarther.dev only; gofarther.dev stays free with plans off.
+
+- The test copy has plans on, with Stripe in test mode: pay with Stripe's test card 4242 4242 4242 4242 and no real money moves.
+- Its deploy makes the plans, the prices and the address for Stripe's news at Stripe by itself, from the same numbers the app uses. It refuses a real (live) key.
+- Every account sees the plans there, also those that are never limited on gofarther.dev.
+
 ## 2026-12-29: every connector's sign-in checked, four mended
 
 Not live yet. All 226 connectors in Discover were tried the way Connect does it, up to the company's own sign-in page (nobody was signed in). Every address still answers.

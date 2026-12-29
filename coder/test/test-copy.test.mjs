@@ -18,7 +18,7 @@ test("TC1 (2026-11-10) wrangler.jsonc read as JSON: comments go, never a // or /
 
 test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: its own name, address, storage and machines, the page and its machines told its address; everything else as live; nothing of the live Worker's own, nor of the other copy's", () => {
   assert.deepEqual(COPIES, {
-    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test" },
+    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test", vars: { CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off" } },
     jessica: { name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica" },
   });
   assert.equal(TEST, COPIES.test);
@@ -31,7 +31,7 @@ test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: i
     assert.deepEqual(c.r2_buckets, [{ binding: "CODER_BUCKET", bucket_name: k.bucket }], which);
     assert.deepEqual([c.vars.APP_ORIGIN, c.vars.CODER_PUBLIC_URL], ["https://" + k.host, "https://" + k.host], which);
     assert.equal(JSON.stringify(c).includes("FLY"), false, "no Fly.io settings (2026-12-03)");
-    assert.deepEqual(rest(c), rest(LIVE), which);
+    assert.deepEqual(rest(c), rest({ ...LIVE, vars: { ...LIVE.vars, ...(k.vars || {}) } }), which);
   }
   // With no copy named: test.gofarther.dev. The two copies share nothing of each other's.
   assert.equal(testConfig(LIVE).name, "gofarther-coder-test");
@@ -39,6 +39,8 @@ test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: i
   // Only the two copies: anything else is refused.
   assert.throws(() => testConfig(LIVE, { name: "gofarther-coder", host: "gofarther.dev", bucket: "gofarther-coder" }), /not one of the test copies/);
   const c = testConfig(LIVE, COPIES.jessica);
+  // Plans with fake money: on test.gofarther.dev only (2026-12-29).
+  assert.deepEqual([testConfig(LIVE).vars.CODER_PLANS, c.vars.CODER_PLANS, LIVE.vars.CODER_PLANS], ["on", "off", "off"]);
   // The live settings are not changed by it.
   assert.equal(LIVE.name, "gofarther-coder");
   assert.equal(LIVE.r2_buckets[0].bucket_name, "gofarther-coder");
@@ -69,12 +71,12 @@ test("TC3 (2026-11-10; two copies since 2026-11-13) the deploy button: test and 
   assert.match(FLOW, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n\s+env:\n/);
   // The test copy's steps: each wrangler command names wrangler.test.json.
   const testSteps = FLOW.split(/\n      - name: /).filter((x) => /^"Test copy:/.test(x));
-  assert.equal(testSteps.length, 3);
+  assert.equal(testSteps.length, 4);
   for (const step of testSteps) {
     assert.match(step, /\n\s+if: env\.TARGET == 'test'/);
     for (const line of step.split("\n").filter((l) => /wrangler@/.test(l))) assert.match(line, /--config wrangler\.test\.json/, line);
   }
-  assert.match(testSteps[2], /npx --yes wrangler@4\.107\.0 secret bulk "\$f" --config wrangler\.test\.json\n\s+rm -f "\$f"/);
+  assert.match(testSteps[3], /npx --yes wrangler@4\.107\.0 secret bulk "\$f" --config wrangler\.test\.json\n\s+rm -f "\$f"/);
   // Nothing else in the deploy calls wrangler on the live Worker for a test (the bucket step names its own bucket).
   assert.match(FLOW, /r2 bucket create "\$BUCKET"/);
   assert.match(FLOW, /curl -fsS "\$SITE\/health"/);
