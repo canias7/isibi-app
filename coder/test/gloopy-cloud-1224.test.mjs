@@ -329,3 +329,14 @@ test("GLC a computer that doesn't say which start an end is of: by when it began
   assert.ok(ofThisTurn(end({ start: "tnew", started: at - 90_000 }), meta).result);
   assert.ok(ofThisTurn(end({ start: "told" }), { ...meta, status: "idle" }).result, "only while a message runs");
 });
+test("somebody the cloud is closed to while their job runs: their computer sleeps at the next tick, nobody else's does, and it is all there when they are let back in", async () => {
+  for (const list of ["GLOOPY_USERS", "CODER_USERS"]) {
+    const r = await rig(), was = r.env[list];
+    try {
+      await r.go("gloopy"); await r.go("gloopy", { user: "u2" }); r.hold = () => true; await r.send(GLOOPY_ID, "a long job"); await r.gate(); const theirs = async () => { await r.pool.get("u2").then((x) => x.end()); await r.bucket.put("coder/running-jobs/u2__gloopy-main__1.json", JSON.stringify({ uid: "u2", email: "two@x.y", id: GLOOPY_ID, turn: 1, at: Date.now() })); }; await theirs();
+      await r.tick(); assert.ok(!r.driverLog.some((x) => x.startsWith("sleep")), "still open to them: nothing changes");
+      r.env[list] = "two@x.y"; await theirs(); await r.tick(); assert.ok(r.driverLog.includes("sleep u1"), list + " " + r.driverLog); assert.ok(!r.driverLog.includes("sleep u2")); assert.ok(!r.driverLog.some((x) => /remove|reset/.test(x)));
+      r.env[list] = was; await r.crash({ whole: true }); /* (what ran on it is gone) */ await r.settle(); assert.match(JSON.stringify(r.events(GLOOPY_ID)), /a long job/, "the chat is kept"); assert.equal((await r.send(GLOOPY_ID, "again")).status, 200); await r.until(GLOOPY_ID);
+    } finally { r.open(); r.stop(); }
+  }
+});
