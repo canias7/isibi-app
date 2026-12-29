@@ -133,8 +133,10 @@ test("PM10 a computer: no highlight, no vibration, nothing of this moves and no 
   await p.click(tab("coder")); await p.waitForTimeout(300); await p.click(tab("gloopy")); await p.waitForTimeout(300); await p.click('[data-gl="gloopy-rosa"]'); await p.waitForTimeout(300);
   assert.deepEqual(await p.evaluate(() => [window.__n, window.__buzz.length, document.querySelectorAll(".phm-pill, .phm-stage, .phm-keep, .phm-dim").length, document.documentElement.classList.contains("phm"), getComputedStyle(document.querySelector(".gls-bot")).contentVisibility]), [0, 0, 0, false, "visible"]);
   // Without this file and its styles, every box is where it is with them.
-  const boxes = () => p.evaluate(() => [...document.querySelectorAll("#gfShell *")].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return [e.tagName, r.x, r.y, r.width, r.height, c.color, c.backgroundColor, c.touchAction].join(" "); }).join("\n"));
-  const a = await boxes(); await p.evaluate(() => document.querySelector('link[href="/phone-motion.css"]').remove()); assert.equal(await boxes(), a); assert.deepEqual(x.s.errors, []);
+  const [a, b] = await p.evaluate(() => { // (both in one go: the figures on the page move by themselves)
+    const boxes = () => [...document.querySelectorAll("#gfShell *")].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return [e.tagName, r.x, r.y, r.width, r.height, c.color, c.backgroundColor, c.touchAction].join(" "); }).join("\n");
+    const l = boxes(); document.querySelector('link[href="/phone-motion.css"]').remove(); return [l, boxes()];
+  }); assert.equal(b, a); assert.deepEqual(x.s.errors, []);
 });
 
 test("PM13 what leaves is a picture nothing on the page finds, in the look of the moment, dark once dark is on, and gone after", skip, async (t) => {
@@ -149,7 +151,7 @@ test("PM14 Allow, Ask, Never: the chosen glides and is felt once, and what was c
   const x = await phone(t), { p, st } = x; await x.list(); await p.tap("#gfSideBtn"); await p.tap('.ph-pop [data-go="permissions"]'); await p.waitForSelector(".gls-perm"); await x.rest(); await p.evaluate(() => { window.__th = 0; new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => { if (n.className === "phm-thumb") window.__th++; }))).observe(document.body, { subtree: true, childList: true }); });
   const label = p.locator('.gls-perm label:has([value="ask"]:not(:checked))').first(), name = await label.locator("input").getAttribute("name"); await label.scrollIntoViewIfNeeded(); const felt = (await x.felt()).length; await label.tap(); await p.waitForTimeout(700);
   assert.deepEqual(st.perms, { [name]: "ask" }); assert.equal(await p.evaluate(() => window.__th), 1, "it glided"); assert.equal(await p.locator(".phm-thumb, .phm-turn").count(), 0); assert.equal(await p.locator('[name="' + name + '"][value="ask"]').isChecked(), true); assert.equal((await x.felt()).length, felt + 1);
-  await p.goBack(); await x.rest(); await p.waitForTimeout(200); const n = await p.evaluate(async () => { const l = [...document.querySelectorAll("#gfRecents [data-gl]")]; l[1].remove(); await new Promise((r) => requestAnimationFrame(r)); return l.slice(2).filter((e) => e.getAnimations().some((a) => a.constructor.name === "Animation")).length; }); assert.ok(n > 0, "the ones under it glide"); assert.deepEqual(x.s.errors, []);
+  await p.goBack(); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); await x.rest(); await p.waitForTimeout(700); const n = await p.evaluate(async () => { const l = [...document.querySelectorAll("#gfRecents [data-gl]")]; l[1].remove(); await new Promise((r) => requestAnimationFrame(r)); return l.slice(2).filter((e) => e.getAnimations().some((a) => a.constructor.name === "Animation")).length; }); assert.ok(n > 0, "the ones under it glide"); assert.deepEqual(x.s.errors, []);
 });
 
 test("PM11 each place's list keeps where it was scrolled to", skip, async (t) => {
