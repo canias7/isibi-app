@@ -1,0 +1,33 @@
+// WHAT AN APP'S TOOL WOULD BE GIVEN, SHORT ENOUGH FOR A CARD (2026-12-29): every field is there, a long value is cut and says how much more is
+// sent, a long list says how many more, and whoever it goes to is never cut. A long letter could push a hidden copy at its end off the card.
+import { EMAIL, keyOf, isWho, isLetter } from "./mate-no.mjs";
+
+const n = (x) => x.toLocaleString("en-US"), FIELDS = 200, NAMED = 10, SCAN = 1_000_000;
+/** From the longest a value and a list may be, to the shortest. */
+export const CUTS = Object.freeze([[4000, 200], [2000, 100], [1000, 50], [400, 20], [150, 10], [60, 5]]);
+const addresses = (t) => (t.includes("@") ? [...new Set(t.slice(0, SCAN).match(EMAIL) || [])] : []);
+const hasWho = (v, deep = 0) => (deep > 8 ? true : typeof v === "string" ? v.length < 1000 && addresses(v).length > 0 : !!v && typeof v === "object" && Object.entries(v).some(([k, x]) => (!Array.isArray(v) && isWho(keyOf(k))) || (!isLetter(keyOf(k)) && hasWho(x, deep + 1))));
+/** `args` with every value at most `size` characters and every list at most `count` things. `hide`: takes the secrets out of a value. */
+export function cutInput(args, [size, count], hide = (t) => t) {
+  const cut = (v, who, deep) => {
+    if (typeof v === "string") {
+      const s = hide(v); if (who || s.length <= size) return s;
+      const rest = s.slice(size), at = addresses(s.slice(Math.max(0, size - 200))).filter((a) => !s.slice(0, size).includes(a));
+      return s.slice(0, size) + "… (" + n(rest.length) + " more characters are sent and not shown here" + (at.length ? "; addresses in them: " + at.slice(0, NAMED).join(", ") + (at.length > NAMED ? " and " + n(at.length - NAMED) + " more" : "") : "") + ")";
+    }
+    if (!v || typeof v !== "object" || deep > 30) return v;
+    if (Array.isArray(v)) {
+      const keep = v.filter((x, i) => who || i < count || hasWho(x)), less = v.length - keep.length;
+      return [...keep.map((x) => cut(x, who, deep + 1)), ...(less ? ["… (" + n(less) + " more " + (less === 1 ? "is" : "are") + " sent and not shown here)"] : [])];
+    }
+    const all = Object.entries(v), kept = all.filter(([k, x], i) => who || i < FIELDS || isWho(keyOf(k)) || hasWho(x)), less = all.length - kept.length;
+    return Object.fromEntries([...kept.map(([k, x]) => [k, cut(x, !isLetter(keyOf(k)) && (who || isWho(keyOf(k))), deep + 1)]), ...(less ? [["…", n(less) + " more fields are sent and not shown here"]] : [])]);
+  };
+  return cut(args, false, 0);
+}
+/** The first text of `args` that fits `max`, else the shortest. `write(args)`: the text. */
+export function fitInput(args, max, write, hide) {
+  const had = new Map(), once = hide && ((v) => { if (!had.has(v)) had.set(v, hide(v)); return had.get(v); });
+  let t = write(args); for (const c of CUTS) { if (t.length <= max) break; t = write(cutInput(args, c, once)); }
+  return t;
+}

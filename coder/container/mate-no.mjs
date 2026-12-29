@@ -12,13 +12,15 @@ const PEOPLE = new RegExp("(?:^|_)(?:members?|users?|people|persons?|contacts?|c
 const PLACES = /(?:^|_)(?:channels?|chats?|rooms?|groups?|conversations?|audiences?|segments?|lists?|subreddit|threads?)(?:_(?:ids?|names?|keys?))?$/;
 const HOLDS = /(?:^|_)(?:calendars?|workspaces?|teams?|projects?|repos?|repository|owner|organi[sz]ation|org|folders?|databases?|sites?|stores?|mailbox|labels?|parent|boards?|drive|bucket|zone|region)(?:_(?:ids?|names?|keys?|slug))?$/;
 const THINGS = /(?:^|_)(?:ids?|uuid|uri|urls?|links?|href|paths?|slug|sha|sku|(?:issue|pull|pr|ticket|order|invoice|row|page|item|record)_?(?:number|no|key)|number|key|files?|file_?names?|documents?|docs?|events?|issues?|tasks?|tickets?|records?|orders?|products?|invoices?|drafts?|messages?|branch|domain)$/;
-const EMAIL = /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+export const EMAIL = /[\p{L}\p{N}._%+'-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){1,8}/gu;
 /** (The person's own place, which is in every call: it tells nothing apart.) */
 const OWN = new Set(["me", "self", "primary", "default", "inbox"]);
 const TIERS = ["to", "people", "places", "things", "holds"], VALUES = 60, VALUE = 200, KEPT = 4000;
 
 const fold = (t) => String(t == null ? "" : t).normalize("NFKD").replace(/[\u0300-\u036f]|[\p{Cf}]/gu, "").toLowerCase().trim();
-const keyOf = (k) => fold(String(k).replace(/([\p{Ll}\d])(?=\p{Lu})/gu, "$1_")).replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "");
+export const keyOf = (k) => fold(String(k).replace(/([\p{Ll}\d])(?=\p{Lu})/gu, "$1_")).replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "");
+/** Whether a field says whom it goes to, or is the letter itself. `key`: as keyOf gives it. */
+export const isWho = (key) => TO.test(key) || PEOPLE.test(key), isLetter = (key) => LONG.test(key);
 const words = (t) => fold(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 /** An email address as the one inbox it reaches: no "+something", and none of the dots Gmail doesn't count. */
 function inbox(a) {
