@@ -16,7 +16,7 @@ import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { askedScopes } from "./coder-mcperr.mjs";
 import { sameSite } from "./mcp-site.mjs";
-import { readObj, writeWhole, inTurn } from "./keep-json.mjs";
+import { readObj, writeWhole, inTurn, oneAtATime } from "./keep-json.mjs";
 
 export const SIGNIN_MS = 5 * 60 * 1000;
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -282,14 +282,18 @@ const refreshing = new Map();
  * refreshed whatever its time; "" when there is no refresh token or the refresh is refused.
  */
 export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now(), { force = false } = {}) {
-  const rec = store && store.get(endpoint);
+  let rec = store && store.get(endpoint);
   if (!rec || !rec.access_token) return "";
   if (!force && (!rec.expires_at || rec.expires_at - 60_000 > now)) return rec.access_token;
   if (!rec.refresh_token || !rec.token_endpoint) return force ? "" : rec.access_token;
   // (One run for both kinds of caller, so the refresh token is spent once. 2026-12-26.)
   const key = (store.file || "") + "\n" + endpoint;
   if (refreshing.has(key)) return refreshing.get(key);
-  const run = (async () => {
+  const renew = async () => {
+    // (Two chats at once, each its own program: the second takes what the first was given. A renewal's token works once. 2026-12-29.)
+    const was = rec.access_token; rec = store.get(endpoint);
+    if (!rec || !rec.access_token) return "";
+    if (rec.access_token !== was) return rec.access_token;
     const tok = await tokenCall(fetchFn, rec.token_endpoint, { grant_type: "refresh_token", refresh_token: rec.refresh_token, ...(rec.resource ? { resource: rec.resource } : {}) }, rec);
     // (Refused because another chat on this computer spent it first: the token that one saved.)
     if (!tok.access_token) { const now2 = store.get(endpoint); if (now2 && now2.access_token && now2.access_token !== rec.access_token) return now2.access_token; return force ? "" : rec.access_token; }
@@ -299,7 +303,8 @@ export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now(
     if (cur.at !== rec.at) return cur.access_token || "";
     store.set(endpoint, { ...rec, access_token: tok.access_token, refresh_token: tok.refresh_token || rec.refresh_token, expires_at: tok.expires_in ? now + Number(tok.expires_in) * 1000 : 0 });
     return tok.access_token;
-  })();
+  };
+  const run = store.file ? oneAtATime(store.file + "." + createHash("sha256").update(endpoint).digest("hex").slice(0, 12), renew) : renew();
   refreshing.set(key, run);
   try { return await run; } finally { refreshing.delete(key); }
 }

@@ -915,6 +915,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       // tool whose server is still connecting waits up to 10 seconds for it before "No such tool available".)
       for (let held = false; ; held = true) {
         for (const r of live.values()) {
+          // (`server`: the one the chat means. A web connector may have a tool of the same name as one of this computer's on Never. 2026-12-29.)
+          if (opts && opts.server && opts.server !== r.row.key) continue;
           const t = r.tools.find((x) => x.name === name);
           if (t && permOf(r, t) === "block") return { text: "error: " + r.row.name + ": " + t.tool + " is set to Never on the Connectors page", isError: true };
           if (t && opts && opts.free === true && permOf(r, t) === "ask") return { text: "not done: the owner just set this tool to Ask on the Connectors page. Call it again if it is still needed: they are asked first.", isError: true, nowAsk: true };
@@ -929,7 +931,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       // (A tool of one of this computer's servers that is no longer there: which server, and why. 2026-12-22.)
       const own = [...live.values()].filter((r) => name.startsWith("mcp__" + r.row.key + "__")).sort((a, b) => b.row.key.length - a.row.key.length)[0];
       const acctHas = (Array.isArray(acct.connectors) ? acct.connectors : []).some((t) => t && t.name === name);
-      if (own && !acctHas) return { text: own.session ? "error: No such tool available: " + name + ". The server " + own.row.name + " no longer offers it." : "error: MCP server \"" + own.row.name + "\" is not connected" + (own.error ? ": " + errText(own.error) : "."), isError: true };
+      if (own && (!acctHas || (opts && opts.server === own.row.key))) return { text: own.session ? "error: No such tool available: " + name + ". The server " + own.row.name + " no longer offers it." : "error: MCP server \"" + own.row.name + "\" is not connected" + (own.error ? ": " + errText(own.error) : "."), isError: true };
       if (only && !acctHas) return { text: "error: No such tool available: " + name + ". It " + NOT_PICKED + ".", isError: true };
       if (account && typeof account.call === "function") return account.call(name, args, opts);
       return { text: "error: No such tool available: " + name, isError: true };

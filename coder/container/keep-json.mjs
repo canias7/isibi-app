@@ -52,3 +52,20 @@ export function inTurn(file, fn) {
   }
   try { return fn(); } finally { if (held) try { unlinkSync(lock); } catch { /* gone */ } }
 }
+
+/**
+ * The same for something that waits (a sign-in's renewal): `fn()` once no other runner is at `name`. One left by a program that
+ * stopped is passed over after `oldMs`; after that long `fn` runs all the same. 2026-12-29.
+ */
+export async function oneAtATime(name, fn, { oldMs = 20_000 } = {}) {
+  const lock = name + ".lock", until = Date.now() + oldMs;
+  let held = false;
+  for (;;) {
+    try { closeSync(openSync(lock, "wx", 0o600)); held = true; break; } catch (e) {
+      if (!e || e.code !== "EEXIST" || Date.now() > until) break;
+      try { if (Date.now() - statSync(lock).mtimeMs > oldMs) { unlinkSync(lock); continue; } } catch { continue; }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  try { return await fn(); } finally { if (held) try { unlinkSync(lock); } catch { /* gone */ } }
+}

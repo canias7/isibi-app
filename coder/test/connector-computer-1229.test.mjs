@@ -206,3 +206,36 @@ test("CC12 the older kind of web server is spoken to at its own site only", asyn
   assert.match((await go("https://else.example/m")).error, /elsewhere/); assert.deepEqual(sent, []);
   await go("/m?id=1"); assert.equal(sent[0], "https://s.example/m?id=1");
 });
+
+test("CC13 a web connector and one of this computer's with the same name: each keeps its own choice, and a call never lands on the other", async () => {
+  const c = box(); writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: { s: withServer(c) } }));
+  const sent = [];
+  const web = { list: async () => ({ connectors: ["look", "send"].map((t) => ({ name: "mcp__s__" + t, tool: t, label: "S: " + t, server: "web-1", connector: "S", perm: "ask" })) }), call: async (name) => { sent.push(name); return { text: "from the web", isError: false }; } };
+  const m = make(c, { account: web });
+  try {
+    await m.sync(); if (typeof m.loadAccount === "function") await m.loadAccount();
+    await m.act({ action: "tool", server: "s", tool: "send", perm: "block" });
+    assert.deepEqual(m.tools().map((t) => [t.tool, t.server]), [["look", "s"], ["send", "web-1"]]);
+    assert.equal((await m.call("mcp__s__send", {}, { server: "web-1" })).text, "from the web");
+    assert.match((await m.call("mcp__s__send", {}, { server: "s" })).text, /set to Never/);
+    process.kill(Number(readFileSync(join(c.home, "pids.txt"), "utf8").trim().split("\n").pop()), "SIGKILL");
+    for (let i = 0; i < 80 && m.has("mcp__s__look"); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.match((await m.call("mcp__s__look", {}, { server: "s" })).text, /not connected/);
+    assert.deepEqual(sent, ["mcp__s__send"]);
+  } finally { await m.close(); }
+});
+
+test("CC14 two chats, each its own program, renew one sign-in at the same moment: the server is asked once and both go on", async () => {
+  const home = box().home, code = join(home, "chat.mjs");
+  authStore(home).set("e", { access_token: "old", refresh_token: "R1", expires_at: 1, token_endpoint: "https://auth.acme.example/t", client_id: "c", at: 1 });
+  writeFileSync(code, `import { authStore, tokenFor } from ${JSON.stringify(new URL("../container/local-mcp-oauth.mjs", import.meta.url).href)};
+import { appendFileSync } from "node:fs";
+const f = async () => { appendFileSync(${JSON.stringify(join(home, "asked.txt"))}, "x"); await new Promise((r) => setTimeout(r, 400)); return new Response(JSON.stringify({ access_token: "new", refresh_token: "R2", expires_in: 3600 }), { headers: { "content-type": "application/json" } }); };
+await new Promise((r) => setTimeout(r, Number(process.argv[2]) - Date.now()));
+console.log(await tokenFor("e", authStore(${JSON.stringify(home)}), f));`);
+  const at = String(Date.now() + 1200);
+  const said = await Promise.all([1, 2].map(() => new Promise((ok) => { const p = spawn(process.execPath, [code, at]); let o = ""; p.stdout.on("data", (d) => { o += d; }); p.on("close", () => ok(o.trim())); })));
+  assert.deepEqual(said, ["new", "new"]);
+  assert.equal(readFileSync(join(home, "asked.txt"), "utf8"), "x");
+  assert.deepEqual(readdirSync(join(home, ".coder")).filter((n) => n.endsWith(".lock")), []);
+});

@@ -2200,12 +2200,21 @@ export function promptAttachments(images, files) {
   ];
   return list.length ? { attachments: list } : {};
 }
+/** A name another program gave, as one plain line: no line breaks, and none of the characters that hide text or turn it round. 2026-12-29. */
+export const plainName = (s) => String(s || "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\s]+/g, " ").replace(/[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff0-\ufffb]|\udb40[\udc00-\udfff]/g, "").trim();
+/** What a connector's tool would be given, as its card shows it: one value a line, secrets hidden; "" for nothing. 2026-12-29. */
+export const CONN_INPUT_MAX = 8000; // (Twice this, as text in a record, still fits a helper's late card: LATE_CARD_MAX in src/coder-routes.mjs.)
+export function connInput(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args) || !Object.keys(args).length) return "";
+  let t = ""; try { t = scrub(JSON.stringify(args, null, 2)); } catch { return ""; }
+  return t.length > CONN_INPUT_MAX ? t.slice(0, CONN_INPUT_MAX) + "\n… (" + (t.length - CONN_INPUT_MAX).toLocaleString("en-US") + " more characters are sent and not shown here)" : t;
+}
 export function connectorTools(list) {
   // (A local chat's own server's tool keeps its case, mcp__<server>__<Tool>: local-mcp.mjs, 2026-12-15.)
   return (Array.isArray(list) ? list : []).filter((t) => t && typeof t.name === "string" && /^mcp__[A-Za-z0-9_-]{1,59}$/.test(t.name))
     // (perm "mode": a local chat's own MCP server's tool, which asks as Coder's other tools do, by the chat's mode and its allow
     // rules: local-mcp.mjs, 2026-12-02.)
-    .filter((t) => t.perm !== "block").map((t) => ({ name: t.name, label: String(t.label || t.name).slice(0, 120), readOnly: t.readOnly === true, ...(t.unset === true ? { unset: true } : {}), always: t.always === true, alwaysLoad: t.alwaysLoad === true, perm: t.perm === "allow" || t.perm === "ask" || t.perm === "mode" ? t.perm : t.readOnly === true ? "allow" : "ask",
+    .filter((t) => t.perm !== "block").map((t) => ({ name: t.name, label: (plainName(t.label) || t.name).slice(0, 120), readOnly: t.readOnly === true, ...(t.unset === true ? { unset: true } : {}), always: t.always === true, alwaysLoad: t.alwaysLoad === true, perm: t.perm === "allow" || t.perm === "ask" || t.perm === "mode" ? t.perm : t.readOnly === true ? "allow" : "ask",
       maxChars: Number.isInteger(t.maxChars) && t.maxChars > 0 ? Math.min(t.maxChars, CONNECTOR_FILE_CEILING) : 0,
       // (Claude Code: descriptions up to 4,096 characters at the start, 16,384 when found by tool search, or the number its
       // CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH says: the job cuts them, asFn; kept here up to the Worker's own ceiling.)
@@ -4504,7 +4513,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     let hookInput = null;
     const hooksRun = hooked && !noSurface ? cardHooks(card, HOOK_DENIED_CARD).then((h) => {
       if (!hookYesIgnored(card, h)) return h;
-      if (h.answer.updatedInput && card.tool !== "browser_password") { hookInput = h.answer.updatedInput; emit({ type: "note", text: "A PermissionRequest hook changed this call's input. If you allow it, it runs with the changed input.", hook: "PermissionRequest" }); }
+      if (h.answer.updatedInput && card.tool !== "browser_password") { hookInput = h.answer.updatedInput; emit({ type: "note", text: "A PermissionRequest hook changed this call's input. If you allow it, it runs with the changed input.", hook: "PermissionRequest" }); if (card.tool === "connector" && connInput(hookInput)) emit({ type: "note", text: "What it would send now: " + connInput(hookInput).slice(0, 2000), hook: "PermissionRequest" }); }
       return null;
     }) : null;
     // (A card with its own time limit, Auto's question for a dangerous removal, waits until then: card.blockAt. Any other
@@ -13276,7 +13285,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (Its display name, Claude Code's display_name for an MCP tool's permission request: round 6, toolDisplayName.)
         // (A tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers its card; one on Needs
         // approval: an allow with a changed input does not, hookYesIgnored.)
-        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: localGloopy && !hereWhy ? (t.always ? "This plugin asks for your OK every time." : PAGE_ASKS) : askWhy, ...(hereSure ? { sure: hereSure, strict: true, ...(secretHere.length ? {} : { detail: scrub(JSON.stringify(c.args || {}, null, 2)).slice(0, 1500) }) } : {}), ...(localGloopy && !t.always && !hereSure ? (herePerm || (!hereWhy && t.perm === "ask" && t.server) ? { perm: herePerm || "plugin:" + t.server + ":" + t.tool } : {}) : {}), ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
+        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: localGloopy && !hereWhy ? (t.always ? "This plugin asks for your OK every time." : PAGE_ASKS) : askWhy, ...(hereSure ? { sure: hereSure, strict: true, ...(secretHere.length ? {} : { detail: scrub(JSON.stringify(c.args || {}, null, 2)).slice(0, 1500) }) } : {}), ...(localGloopy && !t.always && !hereSure ? (herePerm || (!hereWhy && t.perm === "ask" && t.server) ? { perm: herePerm || "plugin:" + t.server + ":" + t.tool } : {}) : {}), ...(localGloopy || hereSure || !connInput(c.args) ? {} : { input: connInput(sentArgs(tool, c.args)) }), ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
         // (Where no one can answer, its PermissionRequest hooks decide first, and it is refused only when none does: noOneHooks,
         // fix round 4, D5. Whatever asks, Needs approval too since follow-up 2.)
         const noOneAsks = !canAsk() && !!askWhy;
