@@ -233,15 +233,15 @@ test("GC5 (2026-11-13) the Worker: Mate's turn gets the owner's connectors for t
   await send(r.said, { card: true });
   assert.equal(lastTurn().messages.at(-1).content, r.project.note);
   assert.equal(lastTurn().messages.at(-1).appNote, true);
-  // 3. Always allow: the call, and the tool set to Always allow on the Connectors page (the next turn has it so).
+  // 3. Always allow, from an older page or app: this once, and nothing is saved. That is set on the Connectors page alone (2026-12-29).
   await endOnCard("ap2", { tool: "mcp__fake__create_issue", args: { title: "Second" } });
   r = await card({ id: "ap2", decision: "always" });
-  assert.equal(r.said, "Always allow: " + STEP);
+  assert.equal(r.said, "Allowed: " + STEP);
   assert.deepEqual(s.calls().at(-1), { name: "create_issue", arguments: { title: "Second" } });
-  assert.match(r.project.note, /^\(Note from Mate's app, not the owner: the owner allowed \(from now on, too\): Use Fake: create_issue\./);
-  assert.equal(await permOfTool("create_issue"), "allow");
+  assert.match(r.project.note, /^\(Note from Mate's app, not the owner: the owner allowed \(this once\): Use Fake: create_issue\./);
+  assert.equal(await permOfTool("create_issue"), "(as it came)", "no setting changed");
   await send(r.said, { card: true });
-  assert.deepEqual(lastTurn().connectors.map((x) => [x.name, x.perm]), [["mcp__fake__list_issues", "ask"], ["mcp__fake__create_issue", "allow"]]);
+  assert.deepEqual(lastTurn().connectors.map((x) => [x.name, x.perm]), [["mcp__fake__list_issues", "ask"], ["mcp__fake__create_issue", "ask"]]);
   // A tool its server asks about every time: Always allow on its card (the page shows none) is taken as once.
   await endOnCard("ap3", { tool: "mcp__fake__create_issue", args: { title: "Third" }, every: true });
   await (await import("../src/coder-mcp.mjs")).setPerms(bucket, "u1", (await readConnectors(bucket, "u1", "mates"))[0].id, { tool: "create_issue", perm: "ask", side: "mates" });
@@ -367,7 +367,7 @@ test("GC9 (2026-12-25) Mate's Permissions page lists each connected plugin with 
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("GC7 (2026-11-13) in a real browser: Mate's card for a connector tool says what it would use, where and what it sends, with Deny, Always allow (that tool's setting) and Allow once; one its server asks about every time has no Always allow", async (t) => {
+test("GC7 (2026-11-13) in a real browser: Mate's card for a connector tool says what it would use, where and what it sends, with Deny and Allow, never Always allow (that is set on the Connectors page alone); one its server asks about every time says so", async (t) => {
   const { hasBrowser } = await import("../container/gloopy-browser.mjs");
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
   const { chromium } = createRequire(import.meta.url)("playwright");
@@ -427,15 +427,15 @@ test("GC7 (2026-11-13) in a real browser: Mate's card for a connector tool says 
     assert.match(text, /On Linear/);
     assert.match(text, /You set this connector tool to Needs approval\./);
     assert.match(text, /What it sends \{ "title": "Login button broken", "team": "WEB" \}/);
-    assert.deepEqual(await buttons(), [["Deny", "deny", ""], ["Always allow", "always", "Set this tool to Always allow, on the Connectors page"], ["Allow once", "once", ""]]);
+    assert.deepEqual(await buttons(), [["Deny", "deny", ""], ["Allow", "once", ""]]);
     if (SHOTS) await page.locator(G + ".cd-approve").screenshot({ path: SHOTS + "-card.png" });
     if (SHOTS) await page.screenshot({ path: SHOTS + "-chat.png" });
-    // Always allow sends that answer for this card.
-    await page.click(G + '.cd-approve [data-approve="always"]');
+    // Allow sends that answer for this card.
+    await page.click(G + '.cd-approve [data-approve="once"]');
     await page.waitForTimeout(500);
     const [a, ...more] = posted.filter((x) => x.path.endsWith("/approve")); assert.equal(more.length, 0);
     // (`go`: the server goes on with the next turn itself, 2026-12-29.)
-    assert.deepEqual([a.path, a.body.id, a.body.decision, typeof a.body.go], ["/api/coder/projects/g1/approve", "ap9", "always", "object"]);
+    assert.deepEqual([a.path, a.body.id, a.body.decision, typeof a.body.go], ["/api/coder/projects/g1/approve", "ap9", "once", "object"]);
     // A tool its server asks about every time: Deny or Allow, nothing to make a setting of.
     every = true;
     await open();

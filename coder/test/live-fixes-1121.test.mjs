@@ -135,7 +135,7 @@ test("LF-D1 sending empties the box on the page as well as the draft, before the
   assert.equal(S.draft, "");
   assert.equal(box.value, "");
   const send = src.slice(src.indexOf("async function send(text, opts) {"), src.indexOf("function startPoll()"));
-  const a = send.indexOf("S.sending = true; S.error = ''; boxEmpty();"), b = send.indexOf("const r = await call('/projects/'");
+  const a = send.indexOf("S.sending = true; S.error = ''; if (own) boxEmpty();"), b = send.indexOf("const r = await call('/projects/'");
   assert.ok(a > 0 && b > a, "emptied before the call");
   // (One that waits in line too, at once since 2026-12-29: what is typed while it is on its way is typed in an empty box, and stays. phone-looks-1229.)
   const c = send.indexOf("if (!line) boxEmpty();"), d = send.indexOf("const q = await call('/projects/'"); assert.ok(c > 0 && d > c, "emptied before the call, waiting in line");
