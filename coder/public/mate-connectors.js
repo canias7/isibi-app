@@ -35,9 +35,9 @@
   // looks like one of the list, and has `via` for its own calls: { perm(tools), state(off), drop(), sign() }, each answering as call does. `page(c)`:
   // its own opened page. `read()`: read with the list, drawn when it is there.
   const MATES = {
-    q: '?for=mates', free: true, who: 'Your Mates', me: 'Mate', mine: 'your Mate', lead: 'Connect your Mates to a tool',
+    q: '?for=mates', who: 'Your Mates', me: 'Mate', mine: 'your Mate', lead: 'Connect your Mates to a tool',
     items: () => [], page: () => '', read: () => {}, hidden: () => null, note: () => '', switches: () => '', foot: () => '', press: () => false, picked: () => false,
-    local: () => (DESK ? 'Coming soon' : 'Only in the desktop app'), more: () => '', body: () => ({}), end: () => {},
+    local: null, more: () => '', body: () => ({}), end: () => {},
   };
   const typeOf = (c) => c.type || (c.fromPlugin ? 'From GitHub' : c.custom ? 'Custom' : 'Web');
 
@@ -50,8 +50,7 @@
     const root = D.createElement('div'); root.className = 'mcx'; if (side) root.dataset.coder = '';
     const S = { ...MATES, ...(side ? side({ V, X, ui, root, alive, draw: () => draw(), tell: (t) => tell(t), noteHTML: () => noteHTML(), shutMenu: (b) => shutMenu(b), again: () => read(), leave: () => leave(), save: (f, or) => save(f, null, '', or) }) : {}) };
     const $ = (s) => root.querySelector(s), own = (id) => (V.list || []).find((c) => c.id === id) || null, one = (id) => S.items().find((c) => c.id === id) || own(id), put = (c) => { V.list = V.list.map((y) => (y.id === c.id ? c : y)); };
-    // (One nobody chose for is on Allow for the Mates; `unset` is how a server from before says so.)
-    const permOf = (t) => { const p = S.free && t.unset && t.perm !== 'block' ? 'allow' : t.perm; return p === 'block' ? 'deny' : p; };
+    const permOf = (t) => (t.perm === 'block' ? 'deny' : t.perm);
 
     // ── THE LISTS ──
     const words = (c) => c.words || (c.status !== 'disabled' && !c.teamOff && S.hidden(c)) || (c.teamOff ? ['off', 'Turned off by your team’s admin'] : c.noneOn && !c.disabled ? ['off', 'No account ticked'] : c.status === 'disabled' ? ['off', 'Off'] : c.status === 'ok' ? (c.changes ? ['warn', 'Tools changed'] : (c.accounts || []).some((a) => a.on && a.status === 'auth') ? ['warn', 'Needs sign-in'] : ['ok', 'Connected']) : c.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working']);
@@ -82,13 +81,14 @@
       const have = new Map(V.list.map((c) => [X.urlKey(c.url), c]));
       return '<div class="mcx-row mcx-head"><div>Connector</div><div>Type</div>' + (yo ? '<div>Status</div>' : '') + '<div></div></div>' + l.map(yo ? yoursRow : (k) => foundRow(k, have)).join('') + (yo ? S.foot() : '');
     }
-    // (THE + ADD MENU: on a phone there is none, the window opens at once. A local connector isn't built for the Mates yet.)
-    const menuHTML = () => { const no = S.local(), item = (k, b, s, off) => '<button type="button" role="menuitem" class="cd-mdd-row" data-cx="' + k + '"' + (off ? ' disabled aria-disabled="true"' : '') + '><span><b>' + b + '</b><small>' + s + '</small></span></button>'; return '<div class="cd-mdd cx-addmenu" role="menu" aria-label="Add a connector">' + item('custom', 'Custom connector', 'A tool on the internet that isn’t in Discover') + item('local', 'Local connector', no || 'A program or address on this computer', !!no) + '</div>'; };
+    // (THE + ADD MENU, where there are two kinds to add: `local()` of the other list says why the second can't be, or ''. The Mates have the one kind, and on a phone
+    // there is no menu: the window opens at once.)
+    const kinds = () => !!S.local && !phone(), menuHTML = () => { const no = S.local(), item = (k, b, s, off) => '<button type="button" role="menuitem" class="cd-mdd-row" data-cx="' + k + '"' + (off ? ' disabled aria-disabled="true"' : '') + '><span><b>' + b + '</b><small>' + s + '</small></span></button>'; return '<div class="cd-mdd cx-addmenu" role="menu" aria-label="Add a connector">' + item('custom', 'Custom connector', 'A tool on the internet that isn’t in Discover') + item('local', 'Local connector', no || 'A program or address on this computer', !!no) + '</div>'; };
     const noteHTML = () => '<div class="cx-note" role="status"' + (V.note ? '' : ' hidden') + '>' + esc(V.note) + '</div>';
     const listHTML = () => '<label class="cx-alloff"' + (V.list && (V.list.length || S.items().length) ? '' : ' hidden') + '><input type="checkbox" class="cd-switch" role="switch" data-cx-all' + (V.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b></span></label>' + S.switches() +
       '<div class="cx-bar"><div class="cx-seg" role="tablist" aria-label="Connectors">' + [['yours', 'Yours'], ['discover', 'Discover']].map(([k, n]) => '<button type="button" role="tab" data-cx-tab="' + k + '" aria-selected="' + (V.tab === k) + '"' + (V.tab === k ? ' class="on"' : ' tabindex="-1"') + '>' + n + '</button>').join('') + '</div>' +
       '<label class="cx-search">' + FIND + '<input type="search" aria-label="Search connectors" placeholder="Search" value="' + esc(V.q) + '" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="200"></label>' +
-      '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-cx="add"' + (phone() ? '' : ' aria-haspopup="menu" aria-expanded="' + V.menu + '"') + '>+ Add</button>' + (V.menu ? menuHTML() : '') + '</span></div>' + noteHTML() + '<div class="mcx-t' + (V.tab === 'yours' ? '' : ' is-found') + '">' + rowsHTML() + '</div>';
+      '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-cx="add"' + (!kinds() ? '' : ' aria-haspopup="menu" aria-expanded="' + V.menu + '"') + '>+ Add</button>' + (V.menu ? menuHTML() : '') + '</span></div>' + noteHTML() + '<div class="mcx-t' + (V.tab === 'yours' ? '' : ' is-found') + '">' + rowsHTML() + '</div>';
     const drawRows = () => { const t = $('.mcx-t'); if (t) t.innerHTML = rowsHTML(); else draw(); };
 
     // ── MANAGE ──
@@ -167,7 +167,7 @@
     let line = Promise.resolve(), waiting = 0;
     const save = (path, body, id, or, undo) => { V.saves++; waiting++; const go = async () => { const r = await (typeof path === 'function' ? path() : call(path, body)); waiting--; V.saves++; if (!alive()) return r; const ok = r && r.status === 200; if (ok && !waiting && r.data.connector && one(id)) put(r.data.connector); if (!ok) { V.note = why(r, or || 'Not saved. Try again.'); if (undo && !id && !waiting) undo(); if (!(await read()) && undo && id && !waiting) undo(); draw(); } return ok ? r : null; }; return (line = line.then(go, go)); };
     const groups = (c) => { for (const [g, label, is] of GROUPS) { const s = $('.mcx-sb[data-g="' + g + '"]'); if (s) { const f = s.parentNode.contains(D.activeElement); s.parentNode.outerHTML = selHTML(g, label, c.tools.filter(is)); if (f) $('.mcx-sb[data-g="' + g + '"]').focus({ preventScroll: true }); } } };
-    const choose = (c, body) => { const p = body.perm, set = [], was = c.tools.map((t) => ({ ...t })), undo = () => { const x = one(c.id); if (x) x.tools = was; }; for (const t of c.tools) if (body.tool ? t.name === body.tool : (body.group === 'read') === !!t.readOnly) { t.perm = p === 'deny' ? 'block' : p; delete t.unset; set.push(t); } V.group = ''; groups(c); if (c.via) save(() => c.via.perm(set), null, '', '', undo); else save('/' + encodeURIComponent(c.id) + '/perms', { ...body, perm: p === 'deny' ? 'block' : p }, c.id, '', undo); };
+    const choose = (c, body) => { const p = body.perm, set = [], was = c.tools.map((t) => ({ ...t })), undo = () => { const x = one(c.id); if (x) x.tools = was; }; for (const t of c.tools) if (body.tool ? t.name === body.tool : (body.group === 'read') === !!t.readOnly) { t.perm = p === 'deny' ? 'block' : p; set.push(t); } V.group = ''; groups(c); if (c.via) save(() => c.via.perm(set), null, '', '', undo); else save('/' + encodeURIComponent(c.id) + '/perms', { ...body, perm: p === 'deny' ? 'block' : p }, c.id, '', undo); };
     async function flip(c) { const off = !c.disabled, st = c.status; c.disabled = off; c.status = off ? 'disabled' : 'ok'; V.note = ''; draw(); if (await save(c.via ? () => c.via.state(off) : '/' + encodeURIComponent(c.id) + '/state', { disabled: off }, c.via ? '' : c.id, '', () => { const x = one(c.id); if (x) { x.disabled = !off; x.status = st; } })) { if (!waiting) draw(); if (!off) look(c.id); } }
     async function disconnect(c) {
       const name = nameOf(c); if (!(await ui.ask('Disconnect ' + name + '?', S.who + ' won’t be able to use it anymore. Nothing in your ' + name + ' is deleted. You can connect it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
@@ -247,7 +247,7 @@
       if (b.dataset.cxTab) { if (b.dataset.cxTab !== V.tab) { V.tab = b.dataset.cxTab; V.note = ''; V.menu = false; draw(); $('[data-cx-tab="' + V.tab + '"]').focus({ preventScroll: true }); } return; }
       const k = b.dataset.cx, id = b.dataset.id;
       if (S.press(k, b, c)) return; if (k === 'open') open(id); else if (k === 'again') { V.err = ''; draw(); read(); } else if (k === 'custom') { shutMenu(true); form(); }
-      else if (k === 'add') { if (phone()) return form(); if (V.menu) return shutMenu(true); V.menu = true; b.setAttribute('aria-expanded', 'true'); b.insertAdjacentHTML('afterend', menuHTML()); $('.cx-addmenu [role=menuitem]').focus({ preventScroll: true }); }
+      else if (k === 'add') { if (!kinds()) return form(); if (V.menu) return shutMenu(true); V.menu = true; b.setAttribute('aria-expanded', 'true'); b.insertAdjacentHTML('afterend', menuHTML()); $('.cx-addmenu [role=menuitem]').focus({ preventScroll: true }); }
       else if (k === 'connect') { const x = V.cat.find((y) => y.url === b.dataset.url); if (x) connect(x.url, '', { name: x.name, url: x.url }, x.title + ' could not be connected. Try again.'); }
       else if (k === 'sign') { const x = one(id); if (x) connect(id, '/' + encodeURIComponent(id), {}, nameOf(x) + ' could not be connected. Try again.', x.via && x.via.sign); }
       else if (!c) return; else if (k === 'flip') flip(c); else if (k === 'disconnect') disconnect(c); else if (k === 'another') signAccount(c); else if (k === 'asign' || k === 'adrop') { const a = (c.accounts || []).find((y) => y.id === id); if (a) (k === 'asign' ? signAccount : dropAccount)(c, a); }

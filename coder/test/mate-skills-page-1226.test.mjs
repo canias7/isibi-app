@@ -146,17 +146,9 @@ T("MS22 pressed fast: a file closed and the pencil at once, saved and Back at on
   await p.evaluate(async () => { const c = (s) => document.querySelector(s).click(); c('[data-id="f5"]'); c(".is-file [data-x]"); c('[data-mks="edit"]'); c('[data-mks="unedit"]'); c('[data-id="f5"]'); c(".is-file [data-x]"); c('[data-mks="edit"]'); }); await p.waitForTimeout(200); assert.equal(await p.isVisible("#mks-text"), true);
   await p.goBack(); await p.waitForSelector('[data-mks="edit"]'); await p.goBack(); await p.waitForSelector(".mks-row"); assert.equal(await p.evaluate(() => history.state), null); await p.goForward(); await p.waitForSelector(".mks-tx"); await fine(x);
 });
-T("MS23 Connectors, + Add: its menu opens under the button and is whole on the screen, on a computer and in a narrow window (a phone has no menu: MS24)", async () => {
-  for (const phone of [false, true]) {
-    const x = await open(), { p } = x; if (phone) await p.setViewportSize({ width: 780, height: 600 }); await p.click('[data-mks-top="connectors"]'); await p.waitForSelector("#gfGloopyApp .cx-add"); await p.click("#gfGloopyApp .cx-add"); await p.waitForSelector("#gfGloopyApp .cx-addmenu");
-    const m = await p.$eval("#gfGloopyApp .cx-addmenu", (e) => { const r = e.getBoundingClientRect(), b = document.querySelector("#gfGloopyApp .cx-add").getBoundingClientRect(); return [r.top >= b.bottom, r.left >= 0, r.right <= innerWidth, r.bottom <= innerHeight]; });
-    assert.deepEqual(m, [true, true, true, true], phone ? "narrow" : "computer"); await fine(x);
-  }
-});
-T("MS24 Connectors, + Add, Custom connector: its window opens over Mates, whole on the screen, speaks of Mates, and Cancel closes it", async () => {
+T("MS24 Connectors, + Add: its window opens over Mates, whole on the screen, speaks of Mates, and Cancel closes it", async () => {
   for (const phone of [false, true]) {
     const x = await open({ phone }), { p } = x; await p.click('[data-mks-top="connectors"]'); await p.waitForSelector("#gfGloopyApp .cx-add"); await p.click("#gfGloopyApp .cx-add");
-    if (!phone) { assert.deepEqual(await p.$$eval("#gfGloopyApp .cx-addmenu [data-cx]", (l) => l.map((e) => e.dataset.cx)), ["custom", "local"], "the two kinds, no Import"); await p.click("#gfGloopyApp [data-cx=custom]"); }
     await p.waitForSelector(".mcx-add .mks-box", { state: "visible" });
     const m = await p.$eval(".mcx-add .mks-box", (e) => { const r = e.getBoundingClientRect(); return [r.top >= 0, r.left >= 0, r.right <= innerWidth, r.bottom <= innerHeight, /your Mates/.test(e.textContent), /Coder/.test(e.textContent)]; });
     assert.deepEqual(m, [true, true, true, true, true, false], phone ? "phone" : "computer");

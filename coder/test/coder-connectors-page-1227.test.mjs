@@ -68,6 +68,7 @@ T("CCP6 Turn off all connectors turns GitHub off for Coder too, says it, and lea
 
 T("CCP7 + Add on the website: Custom connector, and Local connector greyed with Only in the desktop app; on a phone it opens Custom at once", async () => {
   const x = await connectors({ gh: "on" }), { p } = x; await p.click('[data-cx="add"]'); assert.equal((await p.innerText(".cx-addmenu")).replace(/\s+/g, " ").trim(), "Custom connector A tool on the internet that isn’t in Discover Local connector Only in the desktop app"); assert.ok(await p.$eval('.cx-addmenu [data-cx="local"]', (e) => e.disabled || e.getAttribute("aria-disabled") === "true"));
+  assert.deepEqual(await p.$eval(".cx-addmenu", (e) => { const r = e.getBoundingClientRect(), b = document.querySelector('[data-cx="add"]').getBoundingClientRect(); return [r.top >= b.bottom, r.left >= 0, r.right <= innerWidth, r.bottom <= innerHeight]; }), [true, true, true, true], "under its button, whole on the screen");
   await p.keyboard.press("Escape"); assert.equal(await p.locator(".cx-addmenu").count(), 0); assert.ok(await p.isVisible(G)); await end(x);
   const y = await connectors({ gh: "on", phone: true }); await y.p.click('[data-cx="add"]'); await y.p.waitForSelector(".mcx-add"); assert.equal(await y.p.locator(".cx-addmenu").count(), 0); await y.p.keyboard.press("Escape"); assert.equal(await y.p.locator(".mcx-add").count(), 0); await end(y);
 });

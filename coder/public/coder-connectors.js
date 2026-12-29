@@ -128,7 +128,7 @@
       }
 
       return {
-        q: '', free: false, later: true, who: 'Coder', me: 'Coder', mine: 'Coder', lead: 'Connect Coder to a tool',
+        q: '', later: true, who: 'Coder', me: 'Coder', mine: 'Coder', lead: 'Connect Coder to a tool',
         items: () => [hub, ...rows().map(item)], page, read: () => { readHub(); readLocal(); },
         hidden: (c) => (over(c) ? ['off', 'Hidden', 'A connector on this computer points at the same address, so chats here use that one.'] : null),
         note: (c) => { const x = !c.disabled && over(c); return x ? '<div class="cx-note"><b>Hidden: using the one on this computer.</b> ' + esc(x.name) + ' on this computer points at the same address, so chats here use that one. To use this web connector instead, turn the one on this computer off. <button type="button" class="cx-btn" data-cx="l-unhide" data-g="' + esc(x.name) + '">Turn off the one on this computer</button></div>' : ''; },

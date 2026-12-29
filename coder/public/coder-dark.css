@@ -885,7 +885,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfGloopyApp .cd-vmode { background: #e0e0e0; color: #212121 }
 #gfGloopyApp .cd-compose.has-text .cd-vmode { background: #313131; color: #ebebeb }
 #gfGloopyApp .cd-vmode-tip { background: #e0e0e0; color: #212121 }
-#gfGloopyApp .cx-addmenu .cd-mdd-row:focus-visible { background: #313131 }
 #gfGloopyApp .cd-bgwait { color: #9f9f9f }
 #gfGloopyApp .cd-bgwait.is-done { color: #9d9d9d }
 #gfGloopyApp .cd-uav { background: #383838; color: #ebebeb }
