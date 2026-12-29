@@ -135,6 +135,14 @@ test("PM10 a computer: no highlight, no vibration, nothing of this moves and no 
   const a = await boxes(); await p.evaluate(() => document.querySelector('link[href="/phone-motion.css"]').remove()); assert.equal(await boxes(), a); assert.deepEqual(x.s.errors, []);
 });
 
+test("PM13 what leaves is a picture nothing on the page finds, in the look of the moment, dark once dark is on, and gone after", skip, async (t) => {
+  const x = await phone(t, { init: "{ const a = Element.prototype.attachShadow; Element.prototype.attachShadow = function (o) { const r = a.call(this, o); if (this.className === 'phm-stage' || !this.className) window.__room = r; return r; }; }" }), { p } = x; await x.list(); await p.waitForFunction(() => window.__room, null, { timeout: 8000 }); await p.waitForTimeout(500);
+  const seen = async (act) => { await p.evaluate(() => { const my = window.__s = []; const go = () => { if (window.__s !== my) return; const d = window.__room.querySelector('link[href="/coder-dark.css"]'), g = window.__room.querySelector(".cd-page"); if (g) my.push([getComputedStyle(g).backgroundColor, d.media, document.querySelectorAll(".cd-page").length, document.querySelectorAll('[id="phTitle"]').length]); requestAnimationFrame(go); }; requestAnimationFrame(go); }); await act(); await x.rest(); await p.waitForTimeout(100); const s = await p.evaluate(() => { const l = window.__s; window.__s = null; return l; }); assert.ok(s.length > 1, "a picture"); assert.equal(await p.evaluate(() => window.__room.querySelectorAll("html").length), 0, "gone"); return s; };
+  await p.tap(tab("you")); await x.rest(); const back = async () => { await p.tap("#phYou .ph-gear"); await x.rest(); return seen(() => p.tap(".cd-set-back")); };
+  const l = await back(); assert.ok(l.every((s) => s[2] === 0 && s[3] <= 1)); await p.evaluate(() => window.gfTheme.set("dark")); await p.waitForTimeout(400);
+  const d = await back(), on = await p.evaluate(() => document.querySelector("#gfDarkCss").media); assert.notEqual(on, "not all", "the page went dark"); assert.equal(d[0][1], on); assert.notEqual(d[0][0], l[0][0]); assert.deepEqual(x.s.errors, []);
+});
+
 test("PM11 each place's list keeps where it was scrolled to", skip, async (t) => {
   const many = () => [...MATES(), ...Array.from({ length: 40 }, (_, i) => ({ id: "gloopy-m" + i, name: "Helper " + i, look: { shape: "cat" }, status: "idle", at: Date.now() - (i + 40) * 36e5, last: "Done" }))];
   const x = await phone(t, { mates: many }), { p } = x; await x.list(); await p.evaluate(() => { document.querySelector("#gfRecents").scrollTop = 700; }); await p.waitForTimeout(200); const was = await p.evaluate(() => document.querySelector("#gfRecents").scrollTop); assert.ok(was > 600);

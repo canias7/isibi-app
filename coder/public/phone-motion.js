@@ -43,11 +43,11 @@
   const pathTo = (root, n) => { const p = []; for (; n && n !== root; n = n.parentNode) p.unshift([...n.parentNode.childNodes].indexOf(n)); return n ? p : null; };
   const follow = (root, p) => p.reduce((n, i) => n && n.childNodes[i], root);
   // (THEIR OWN SMALL PAGE: a closed shadow tree with the page's own style sheets and, for each picture, an <html> and a <body> with the classes of
-  // the moment, so a picture looks the same and nothing on the page finds it: no second #cdMenu, no second dialog.)
+  // the moment, so a picture looks the same and nothing on the page finds it: no second #cdMenu, no second dialog. The dark sheet is on in it when it is on in the page.)
   let room = null, looks = ['', ''];
   function theatre() {
-    if (room) return room.left ? null : room; const h = D.createElement('div'), root = h.attachShadow({ mode: 'closed' }); h.className = 'phm-stage'; h.inert = true; h.setAttribute('aria-hidden', 'true'); room = { root, left: 1 }; const r = room, one = () => { r.left--; };
-    for (const l of D.querySelectorAll('link[rel="stylesheet"], head style')) { if (l.href && new URL(l.href).origin !== location.origin) continue; const c = l.cloneNode(true); c.removeAttribute('id'); if (l.href) { r.left++; c.onload = c.onerror = one; } root.append(c); }
+    if (room) { for (const [l, c] of room.links) if (c.media !== l.media) c.media = l.media; return room.left ? null : room; } const h = D.createElement('div'), root = h.attachShadow({ mode: 'closed' }); h.className = 'phm-stage'; h.inert = true; h.setAttribute('aria-hidden', 'true'); room = { root, left: 1, links: [] }; const r = room, one = () => { r.left--; };
+    for (const l of D.querySelectorAll('link[rel="stylesheet"], head style')) { if (l.href && new URL(l.href).origin !== location.origin) continue; const c = l.cloneNode(true); c.removeAttribute('id'); if (l.href) { r.left++; c.onload = c.onerror = one; room.links.push([l, c]); } root.append(c); }
     one(); D.body.append(h); return null;
   }
   /** A picture's own page: { el, in } (`in`: where it goes). `shell`: inside the app's shell; `now`: with the classes of now, not of the screen before. */
