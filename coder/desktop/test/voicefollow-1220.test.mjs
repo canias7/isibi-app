@@ -1,10 +1,8 @@
-// FOUR FIXES FROM A LIVE VOICE → CODER TEST (owner-approved, 2026-12-20):
+// THREE FIXES FROM A LIVE VOICE → CODER TEST (2026-12-20):
 //   VF-title   a voice chat's title comes from the request only, never the "(The person's own words, as heard: …)" footnote,
-//              with a typed chat's short-title rule; titles that already have the fragment are shown clean (list, chip, head)
-//   VF-follow  when the voice starts a chat or "Talking in" changes, Coder's page goes to that chat; a minimized Coder stays
-//              minimized; while Coder is off nothing opens, and it opens on that chat the next time
-//   VF-tag     the "using your computer" tag and blue edge go when a step ends, every way: done, failed, thrown, refused, asked,
-//              stopped (Esc), the line closing, the app quitting
+//              with a typed chat's short-title rule; titles that already have the fragment are shown clean (list, head, voice)
+//   VF-follow  when the voice starts a chat or "Talking in" changes, the page goes to that chat; a minimized window
+//              stays minimized; while it is closed nothing opens, and it opens on that chat the next time
 //   VF-now     a one-line "what Coder is doing now" from the chat's events, no model call, first in read_chat2; never said unasked
 // No network, no paid call, no Electron: the page's functions are taken from coder.js and run with stand-ins.
 import test from "node:test";
@@ -14,9 +12,6 @@ import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 const CW = require("../coder-window.js");
 const L = require("../voice-logic.js");
-const R = require("../computer-run.js");
-const TT = require("../computer-tools.js");
-const SA = require("../screen-agent.js");
 const src = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const PAGE = readFileSync(new URL("../../public/coder.js", import.meta.url), "utf8");
 const MAIN = src("main.js");
@@ -56,7 +51,7 @@ test("VF-title1 the title comes from the request only, with a typed chat's short
   assert.doesNotMatch(PAGE, /title: p\.title \|\| text\.slice\(0, 80\)/);
 });
 
-test("VF-title2 old titles with the footnote's fragment are shown clean: the list, the head, the voice's chip and menu", () => {
+test("VF-title2 old titles with the footnote's fragment are shown clean: the list, the head, the voice", () => {
   const old = (REQ + "\n\n(The person's own words, as heard: make a notes file").slice(0, 80).replace(/\s+/g, " ");
   assert.match(old, /\(The person's$/);
   const page = PAGE_FNS.cleanTitle(old);
@@ -68,15 +63,13 @@ test("VF-title2 old titles with the footnote's fragment are shown clean: the lis
   assert.match(PAGE, /title: String\(cleanTitle\(p\.title\) \|\| p\.name \|\| 'Untitled chat'\)/);
   // The voice's side.
   assert.equal(L.cleanTitle(old), "Create a file called notes.txt that contains the text \"buy milk\"");
-  assert.equal(L.pillTitle({ chat: "c1", title: old }), "Create a file called notes.txt that contains the text \"buy milk\"");
-  assert.equal(L.pickerRows([{ chat: "c1", title: old, status: "idle" }], "c1")[1].title, L.cleanTitle(old));
   assert.match(L.targetText({ chat: "c1", title: old }, null), /^You are talking in the chat "Create a file called notes\.txt that contains the text "buy milk"" \[c1\]/);
   assert.match(MAIN, /title: VL\.cleanTitle\(row\.title\) \|\| "Untitled chat"/);
   assert.match(MAIN, /title: VL\.cleanTitle\(c\.title \|\| ""\)/);
 });
 
 // ── VF-follow ──
-/** Coder's window as a stand-in: open, minimized (hidden, Coder working) or off (gone). */
+/** The window as a stand-in: open, minimized or off (closed). */
 function fakeCoder(state = "open") {
   const w = { state, shown: [], pageChat: "", raised: 0 };
   const follow = CW.makeChatFollow({
@@ -99,19 +92,19 @@ test("VF-follow1 the voice starts a chat or switches Talking in: Coder's page go
   assert.match(MAIN, /const voiceFollow = CW\.makeChatFollow\(\{ live: pageReady, show: \(chat, at\) => voicePage\.ask\("show", \{ chat, at \}\) \}\);/);
   assert.match(PAGE, /if \(op === 'show'\) \{ if \(!open\) await openProject\(id, true\); return \{ ok: true, \.\.\.\(open \? \{ already: true \} : \{\}\) \}; \}/);
 });
-test("VF-follow2 a minimized Coder switches behind the scenes and stays minimized", async () => {
+test("VF-follow2 a minimized window switches behind the scenes and stays minimized", async () => {
   const { w, follow } = fakeCoder("min");
   assert.equal(await follow.follow("chatA"), true);
   assert.equal(w.pageChat, "chatA");
   assert.equal(w.state, "min", "still minimized");
   assert.equal(w.raised, 0);
-  // (The page's show op never brings the window up, as the open_chat op's DESKTOP_VOICE.show does.)
-  const showOp = PAGE.slice(PAGE.indexOf("if (op === 'show')"), PAGE.indexOf("if (op === 'open')"));
+  // (The page's show op never brings the window up.)
+  const showOp = PAGE.slice(PAGE.indexOf("if (op === 'show')"), PAGE.indexOf('\n', PAGE.indexOf("if (op === 'show')")));
   assert.doesNotMatch(showOp, /DESKTOP_VOICE\.show|showWin|focus/);
   const fn = MAIN.slice(MAIN.indexOf("const voiceFollow"), MAIN.indexOf("\n", MAIN.indexOf("const voiceFollow")));
   assert.doesNotMatch(fn, /coderOpen|showWin|\.show\(\)|restore/);
 });
-test("VF-follow3 Coder off (✕): nothing opens; the logo's click opens it on that chat", async () => {
+test("VF-follow3 the window closed: nothing opens; opened again, it is on that chat", async () => {
   const { w, follow } = fakeCoder("off");
   assert.equal(await follow.follow("chatA"), false);
   assert.deepEqual(w.shown, [], "nothing pops open");
@@ -119,7 +112,7 @@ test("VF-follow3 Coder off (✕): nothing opens; the logo's click opens it on th
   assert.equal(await follow.follow("chatB"), false);
   assert.equal(follow.pending(), "chatB", "the newest chat is kept");
   assert.equal(await follow.ready(), false, "still off");
-  // The logo is clicked: the window is made, the page comes up and sends its news.
+  // Opened again: the window is made, the page comes up and sends its news.
   w.state = "open";
   assert.equal(await follow.ready(), true);
   assert.deepEqual(w.shown, ["chatB"]);
@@ -141,89 +134,6 @@ test("VF-follow4 a page that isn't ready yet (its chats not loaded) is tried aga
   assert.equal(f.pending(), "", "given up");
   assert.ok(asks <= CW.FOLLOW_TRIES + 3);
   assert.match(MAIN, /function pageReady\(\) \{ return !!win && !win\.isDestroyed\(\) && isAppRoute\(win\.webContents\.getURL\(\)\); \}/);
-});
-
-// ── VF-tag ──
-function rig({ mode = "full", front = { name: "Notes", pid: 7 }, native: more = {} } = {}) {
-  const seen = [];
-  let t = 100_000;
-  const native = {
-    frontApp: async () => front, appAt: async () => front, windows: async () => [],
-    click: async () => {}, type: async () => ({}), key: async () => {}, scroll: async () => {}, drag: async () => {}, openApp: async () => {},
-    elements: async () => ({ elements: [] }), ...more,
-  };
-  const capture = async () => ({ type: "jpeg", data: "AAAA", width: 100, height: 100, bounds: { x: 0, y: 0, width: 100, height: 100 } });
-  const overlay = { on: false, show() { this.on = true; seen.push("show"); }, hide() { this.on = false; seen.push("hide"); }, countdown: async () => true, cancelCountdown() {}, draw() {} };
-  const comp = R.makeComputer({ settings: () => ({ mode, apps: mode === "limited" ? [] : [] }), native, capture, overlay, isSelf: (a) => /go farther/i.test(a && a.name), now: () => t, sleep: async () => {}, settleMs: 0, riskyMs: 0 });
-  const voice = TT.makeVoiceComputer(comp, { now: () => t });
-  return { comp, voice, overlay, seen, tick: (ms) => { t += ms; return t; }, now: () => t };
-}
-// (2026-12-20, the middleman: the voice has no screen steps of its own; its tag comes only from the screen Model's steps,
-//  which hold the computer and let go themselves (VF-tag3).)
-test("VF-tag1 the voice takes no step itself: a step name is no tool, and the computer is never taken", async () => {
-  const r = rig();
-  for (const n of ["look2", "click2", "type2", "open_app2"]) assert.match(JSON.parse(await r.voice(n, { x: 10, y: 10, text: "x", name: "Notes" })).error, /no tool named/, n);
-  assert.equal(r.comp.holder(), null);
-  assert.equal(r.overlay.on, false);
-  assert.deepEqual(r.seen, [], "never shown");
-});
-test("VF-tag2 a step the screen Model holds: Esc (stop) takes the tag away; a pause is kept after it lets go", async () => {
-  // Esc twice while a step holds the computer (the screen helper's way).
-  let r = rig();
-  await r.comp.act("voice", "look", {});
-  assert.equal(r.overlay.on, true);
-  r.comp.escape(r.tick(10)); r.comp.escape(r.tick(100));
-  assert.equal(r.overlay.on, false, "Esc");
-  // A pause (the person took the mouse) is kept after the step lets go: the next step is still refused.
-  r = rig();
-  await r.comp.act("voice", "look", {});
-  r.tick(400); r.comp.mouse(10, 10, r.now()); assert.equal(r.comp.mouse(NaN, NaN, r.tick(50), true), true);
-  assert.equal(r.comp.letGo("voice"), true);
-  assert.equal(r.overlay.on, false);
-  assert.ok(r.comp.paused("voice"), "still paused");
-  assert.match((await r.comp.act("voice", "look", {})).error, /Paused/);
-  r.comp.letGo("voice");
-  assert.equal(r.overlay.on, false);
-});
-test("VF-tag3 the screen helper lets go when it waits for the person or ends, stopped included", async () => {
-  const r = rig({ mode: "limited", front: { name: "Notes", pid: 7 } });
-  let n = 0;
-  const callModel = async () => (++n === 1 ? { output: [{ type: "function_call", call_id: "c1", name: "type", arguments: "{\"text\":\"hi\"}" }] } : { output: [{ type: "message", content: [{ type: "output_text", text: "done" }] }] });
-  const a = SA.makeScreenAgent({ comp: r.comp, voice: r.voice, callModel, settings: () => ({ model: "grok-4.7", effort: "high" }), report: () => {}, now: r.now });
-  const w = await a.runTask({ task: "type hi in Notes" });
-  assert.equal(w.state, "waiting", "asked to use Notes");
-  assert.equal(r.overlay.on, false, "waiting for the person: no tag");
-  assert.equal(a.stop(), true);
-  assert.equal(r.overlay.on, false);
-  // A task that ends after holding the computer (stopped by stop_screen_task mid-run).
-  const r2 = rig();
-  let a2 = null;
-  const cm2 = async () => { if (r2.comp.holder()) a2.stop(); return { output: [{ type: "function_call", call_id: "c" + Math.random(), name: "wait", arguments: "{\"seconds\":1}" }] }; };
-  a2 = SA.makeScreenAgent({ comp: r2.comp, voice: r2.voice, callModel: cm2, settings: () => ({ model: "grok-4.7", effort: "high" }), report: () => {}, now: r2.now });
-  const e2 = await a2.runTask({ task: "wait" });
-  assert.equal(e2.state, "stopped");
-  assert.equal(r2.comp.holder(), null);
-  assert.equal(r2.overlay.on, false, "stopped by stop_screen_task: the tag goes too");
-});
-test("VF-tag4 the line closing and the app quitting let go; the voice's steps let go unless the screen helper runs", () => {
-  assert.match(MAIN, /ipcMain\.on\("voice:lineClosed", \(e\) => \{ if \(fromVoice\(e\)\) voiceLetGo\(\); \}\);/);
-  assert.match(MAIN, /function voiceLetGo\(\) \{ if \(compCtl && !screenRunning\(\)\) \{ try \{ compCtl\.letGo\("voice"\);/);
-  assert.match(MAIN, /onQuitting\(\(\) => \{\n  if \(screenAgentCtl\) screenAgentCtl\.stop\(\);\n[^\n]*\n  try \{ if \(compCtl\) \{ compCtl\.letGo\("voice"\);[^\n]*compOverlay\.hide\(\);/);
-  assert.match(src("voice-preload.js"), /lineClosed: \(\) => ipcRenderer\.send\("voice:lineClosed"\),/);
-  const ov = src("voice-overlay.js");
-  assert.match(ov, /function lineClosed\(\) \{ try \{ if \(app && typeof app\.lineClosed === "function"\) app\.lineClosed\(\);/);
-  assert.match(ov, /ws\.onclose = \(\) => \{ if \(W\.ws === ws\) \{[^\n]*W\.line\.dropped\(\);[^\n]*lineClosed\(\); \} \};/, "dropped");
-  assert.match(ov, /function hangUp\(\) \{[^\n]*if \(ws\) lineClosed\(\); \}/, "hung up");
-  assert.match(ov, /W\.line\.lost\(\); S\.aiBusy = false;\n    try \{ if \(ws\) ws\.close\(\); \} catch \(e\) \{ \/\* gone \*\/ \}\n    lineClosed\(\);/, "lost");
-  // (2026-12-20: the voice's own answers never act or let go: the screen Model's task keeps its hold.)
-  let gone = 0, acted = 0;
-  const comp = { act: async () => { acted++; return { ok: true, text: "ok" }; }, letGo: () => { gone++; return true; } };
-  return (async () => {
-    await TT.makeVoiceComputer(comp)("resume_computer", {});
-    await TT.makeVoiceComputer(comp)("look2", {});
-    assert.equal(gone, 0);
-    assert.equal(acted, 0);
-  })();
 });
 
 // ── VF-now ──

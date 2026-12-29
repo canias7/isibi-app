@@ -106,7 +106,7 @@ const scratchFor = (chat, platform = process.platform) => (platform !== "win32" 
 // answered by the Schedule page's tasks (scheduled.js fromChat); `folder` is the chat's own.
 // `gloopy` (2026-12-24, gloopy-home.js and a little more; main.js): { on(), is(folder), ready(folder), allowed(), allow(dir), guard() }. A chat
 // in Gloopy's folder is Gloopy's, said by this process and never by the page.
-function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, onComputer = null, onSched = null, onSent = null, holdScript = null, gloopy = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
+function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, onSched = null, onSent = null, holdScript = null, gloopy = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
   // (The app's own variables, for each runner: named apart from start()'s `env`, the saved environment's id. 2026-12-03.)
   const procEnv = env;
   const runners = new Map();
@@ -213,12 +213,11 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       env: runnerEnv({ ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}), ...(rgPath ? { CODER_RIPGREP_PATH: String(rgPath) } : {}), ...(gitNow.kind === "bundled" ? { CODER_GIT_BUNDLED: "1" } : {}), ...toolsEnv(typeof tools === "function" ? tools() : tools) }, gitNow),
     });
     const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo, folder, readOnly, gloopy: gl };
-    // (Its hold on the computer and its answers about apps go with it: computer-run.js forget. Its helpers' browser tabs too: nobody is
+    // (Its helpers' browser tabs go with it: nobody is
     // left to use them, browser-pane.js endHelpers. Once, when it is stopped or ends: one that ended late, after the chat was started
     // again, closed the new one's tabs. 2026-12-26.)
     r.putAway = () => {
       if (r.away) return; r.away = true;
-      if (typeof onComputer === "function") Promise.resolve().then(() => onComputer({ chat, folder, op: "forget", args: {} })).catch(() => {});
       if (typeof onBrowser === "function") Promise.resolve().then(() => onBrowser({ chat, folder, op: "endHelpers", args: {}, lane: 0 })).catch(() => {});
     };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
@@ -238,7 +237,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       if (!m || typeof m !== "object") return;
       // (One that was stopped may take a moment to end: nothing of the app's is done for it any more. After a switch of place the
       //  browser, the tasks and the sent files here are another place's. 2026-12-25.)
-      if (runners.get(chat) !== r && ["browser", "computer", "peer", "sent", "gloopyAllow", "wake"].includes(m.type)) return;
+      if (runners.get(chat) !== r && ["browser", "peer", "sent", "gloopyAllow", "wake"].includes(m.type)) return;
       // (A runner whose code can't limit the network (an older copy) never runs a Limited or None chat: said, and ended.)
       if (m.type === "ready" && network && m.net !== network.mode) { started(); const why = "This copy of Coder can't limit network access, which this chat's environment asks for. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
       // (A runner whose code can't keep a chat read only (an older copy) never runs one: said, and ended. 2026-12-19.)
@@ -257,12 +256,6 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
         const answer = (x) => { try { child.send({ type: "browserReply", id: m.id, ...x }); } catch { /* gone */ } };
         if (typeof onBrowser !== "function") answer({ ok: false, error: "there is no Browser pane" });
         else Promise.resolve().then(() => onBrowser({ chat, folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, lane: Number(m.lane) || 0, ...(typeof m.helper === "string" && m.helper ? { helper: m.helper.slice(0, 80) } : {}) })).then((value) => answer({ ok: true, value }), (e) => answer({ ok: false, error: String((e && e.message) || e).slice(0, 2000) }));
-      }
-      // (COMPUTER CONTROL, 2026-12-17: this chat's screen steps, done by the app (computer-run.js); never through the network.)
-      else if (m.type === "computer" && Number.isInteger(m.id)) {
-        const answer = (x) => { try { child.send({ type: "computerReply", id: m.id, ...x }); } catch { /* gone */ } };
-        if (typeof onComputer !== "function") answer({ ok: false, error: "This copy of the app has no computer control. Update the app." });
-        else Promise.resolve().then(() => onComputer({ chat, folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, push: (frame) => { try { child.send({ type: "computerFrame", frame }); } catch { /* gone */ } } })).then((value) => answer({ ok: true, value }), (e) => answer({ ok: false, error: String((e && e.message) || e).slice(0, 2000) }));
       }
       // (THE OWNER'S OTHER CHATS, 2026-12-11: this chat lists them or messages one; passed on here, never through the network.)
       else if (m.type === "peer" && Number.isInteger(m.id)) { Promise.resolve().then(() => peer(chat, String(m.op || ""), m.args && typeof m.args === "object" ? m.args : {})).then((value) => { try { child.send({ type: "peerReply", id: m.id, value }); } catch { /* gone */ } }, () => { try { child.send({ type: "peerReply", id: m.id, value: null }); } catch { /* gone */ } }); }

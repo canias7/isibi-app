@@ -82,7 +82,7 @@ const CASES = {
     const w = win();
     await pick("Toggle Full Screen"); await wait(900); o.full = w.isFullScreen(); await pick("Toggle Full Screen"); await wait(900); o.unfull = !w.isFullScreen();
     // The window put away: the menu brings back only what is asked for.
-    if (process.env.GOFARTHER_ONE_VIEW === "1") { await click(p, "#gfPlaces [data-place=screen]"); await until(() => !w.isVisible(), "the window hidden"); } else { await pick("Minimize Coder").catch(() => js(p, "0")); if (w.isVisible()) w.hide(); }
+    w.hide();
     await wait(400); await pick("Toggle Full Screen"); await wait(900); o.awayFull = [w.isVisible(), w.isFullScreen()]; if (w.isFullScreen()) { w.setFullScreen(false); await wait(500); }
     await pick("New chat"); await wait(700); o.awayNew = [w.isVisible(), !!(await js(p, "!!document.querySelector('#cdNlForm')")), !!(h.over() && h.over().isVisible())];
     // The tray.
@@ -106,12 +106,12 @@ const CASES = {
 
   /** Opened again while it is open: a real second process, with the window away, and with a link. */
   async second(o, h) {
-    const { wait, win, app, over } = h, one = process.env.GOFARTHER_ONE_VIEW === "1"; const p = await ready(h), w = win(), ud = app.getPath("userData");
+    const { wait, win, app } = h, p = await ready(h), w = win(), ud = app.getPath("userData");
     const again = (...more) => new Promise((ok) => { const t = Date.now(), c = require("child_process").spawn(process.execPath, [...process.argv.slice(1).filter((a) => !a.startsWith("gofarther:")), ...more], { env: { ...process.env, DESK_APP_CASE: "nothing" }, stdio: ["ignore", "pipe", "ignore"] }); let out = ""; c.stdout.on("data", (d) => { out += d; }); const k = setTimeout(() => c.kill(), 20000); c.on("exit", (code) => { clearTimeout(k); ok({ code, ms: Date.now() - t, out: out.slice(0, 200) }); }); });
     const files = () => fs.readdirSync(ud).filter((f) => /\.json$/.test(f)).map((f) => [f, fs.statSync(path.join(ud, f)).mtimeMs]).join();
     await wait(1500); const before = files();
     w.minimize(); await wait(500); o.first = await again(); await wait(500); o.up = [w.isVisible(), w.isMinimized()]; o.untouched = files() === before;
-    w.hide(); await wait(300); await again(); await wait(500); o.shown = one ? w.isVisible() : over().isVisible();
+    w.hide(); await wait(300); await again(); await wait(500); o.shown = w.isVisible();
     const at = []; p.on("did-start-navigation", (e) => at.push(e.url)); await again("gofarther://signin?id=" + "b".repeat(43)); await wait(500); o.link = at.filter((u) => /#gf_oauth=b{43}$/.test(u)).length; o.windows = require("electron").BaseWindow.getAllWindows().length;
     const three = await Promise.all([again(), again(), again()]); o.three = three.map((x) => x.code);
   },
@@ -163,48 +163,37 @@ const CASES = {
     server.mode = ""; pick(); o.back = !!(await until(() => js(any(), "!!document.querySelector('.gf-item[data-chat=c1]')"), "Coder", 12000).catch(() => null));
   },
 
-  /** The voice view crashes: nothing is left over the screen, and what it was doing stops. */
+  /** Coder's voice crashes: the message box is as before it, and it starts again. */
   async voicecrash(o, h) {
-    const { js, until, wait, click, win, over } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", p = await ready(h);
-    const on = () => until(() => over() && over().isVisible() && js(over().webContents, "document.body.classList.contains('on')"), "the voice view").catch(async (e) => { const v = over(); throw new Error(e.message + " " + JSON.stringify([o, !!v, v && v.isVisible(), v && v.webContents.isCrashed(), v && v.webContents.isLoading(), BrowserWindow.getAllWindows().map((x) => [x.webContents.getURL().slice(-12), x.isVisible()]), v && await js(v.webContents, "document.body.className").catch(String), await js(p, "document.documentElement.dataset.place + ' ' + document.activeElement.outerHTML.slice(0, 80)")])); });
-    if (one) {
-      await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the button"); await wait(2500);
-      await click(p, "#cdVoiceMode"); await until(() => js(p, "!!document.querySelector('.is-cvoice')"), "Coder's voice");
-      await until(() => js(over().webContents, "window.__lines.now().mics === 1"), "the microphone"); over().webContents.forcefullyCrashRenderer(); await wait(1500); o.coderVoice = await js(p, "!!document.querySelector('.is-cvoice')");
-      await click(p, "#gfPlaces [data-place=screen]");
-    }
-    await on(); const v = over(); v.webContents.forcefullyCrashRenderer(); await wait(3000);
-    o.crashed = v.isDestroyed() ? "gone" : v.webContents.isCrashed(); o.after = { window: win().isVisible(), voice: !!(over() && over().isVisible()) };
-    if (one) await click(p, "#gfPlaces [data-place=screen]");
-    await on(); o.again = true;
+    const { js, until, wait, click, win, over } = h, p = await ready(h), on = () => js(p, "!!document.querySelector('.is-cvoice')");
+    await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the button"); await wait(2500);
+    const start = async () => { await click(p, "#cdVoiceMode"); await until(on, "Coder's voice"); await until(() => js(over().webContents, "window.__lines.now().mics === 1"), "the microphone"); };
+    await start(); const v = over(); v.webContents.forcefullyCrashRenderer(); await wait(3000);
+    o.crashed = v.isDestroyed() ? "gone" : v.webContents.isCrashed(); o.after = { window: win().isVisible(), voice: !!(over() && over().isVisible()), on: await on() };
+    await start(); o.again = true;
   },
 
-  /** The computer sleeps, or is locked, in the new layout: Screen control and a voice are off when it wakes. */
+  /** The computer sleeps, or is locked: Coder's voice is off, also when it wakes. */
   async sleep(o, h) {
-    const { js, until, wait, click, win, over } = h, { powerMonitor } = require("electron"), p = await ready(h), mics = () => js(over().webContents, "window.__lines.now().mics");
+    const { js, until, wait, click, win, over } = h, { powerMonitor } = require("electron"), p = await ready(h), mics = () => js(over().webContents, "window.__lines.now().mics"), on = () => js(p, "!!document.querySelector('.is-cvoice')");
+    await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the button"); await wait(2500);
     for (const [ev, back] of [["suspend", "resume"], ["lock-screen", "unlock-screen"]]) {
-      await click(p, "#gfPlaces [data-place=screen]");
-      // (On GitHub's Windows machines the made-up click in the window's first half second can be lost, 2026-12-23: pressed once more, and said.)
-      if (!(await until(async () => over() && over().isVisible(), "the voice view", 6000).catch(() => null))) { console.log("the first press of Screen control was lost, before " + ev); await click(p, "#gfPlaces [data-place=screen]"); }
-      await until(async () => over() && over().isVisible() && (await mics()) === 1, "Screen control's microphone").catch(async (e) => { throw new Error(e.message + " before " + ev + " " + JSON.stringify([o, !!over(), over() && over().isVisible(), over() ? await mics().catch(String) : "", await js(p, "document.documentElement.dataset.place"), over() && await js(over().webContents, "document.body.className + ' | ' + document.body.innerText.slice(0, 300)").catch(String)])); });
-      powerMonitor.emit(ev); await wait(600); const s = o[ev] = { mics: await mics(), voice: over().isVisible(), window: win().isVisible(), place: await js(p, "document.documentElement.dataset.place") };
-      powerMonitor.emit(back); await wait(400); s.woke = [await mics(), over().isVisible()]; if (s.voice) { await click(over().webContents, "#places [data-place=coder]"); await wait(600); }
+      await click(p, "#cdVoiceMode"); await until(async () => over() && (await mics()) === 1, "Coder's voice, before " + ev);
+      powerMonitor.emit(ev); await wait(600); const s = o[ev] = { mics: await mics(), on: await on(), window: win().isVisible(), place: await js(p, "document.documentElement.dataset.place") };
+      powerMonitor.emit(back); await wait(400); s.woke = [await mics(), await on()];
     }
-    await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the button"); await wait(2500); await click(p, "#cdVoiceMode"); await until(async () => (await mics()) === 1, "Coder's voice");
-    powerMonitor.emit("suspend"); await wait(600); o.coderVoice = [await mics(), await js(p, "!!document.querySelector('.is-cvoice')")];
   },
 
-  /** Another account signs in, in the new layout: Coder opens, and Screen control doesn't (its name read at once, or slowly). */
+  /** Another account signs in: Coder opens, and no voice. */
   async account(o, h) {
-    const { until, wait, win, over, acct, js } = h; await ready(h); o.after = [];
-    for (const [next, slow] of [["u2", 0], ["u3", 700]]) {
+    const { wait, win, over, acct, js } = h; await ready(h); o.after = [];
+    for (const next of ["u2", "u3"]) {
       acct.in = false; acct.changed("out"); await wait(700); o.out = [!!(win() && win().isVisible()), !!(over() && over().isVisible())];
-      Object.assign(acct, { next, slow }); js(h.page(), "window.gofartherDesktop.one.signin('verify', { code: '123456' }); 0").catch(() => {}); await wait(3500);
+      acct.next = next; js(h.page(), "window.gofartherDesktop.one.signin('verify', { code: '123456' }); 0").catch(() => {}); await wait(3500);
       o.after.push({ window: !!(win() && win().isVisible()), voice: !!(over() && over().isVisible()), mics: over() ? await js(over().webContents, "window.__lines ? window.__lines.now().mics : 0") : 0 });
     }
   },
-
-  /** SIGNING IN AND OUT IN THE NEW LAYOUT (2026-12-23): the white card in the window, never the voice view; every way in and out. */
+  /** SIGNING IN AND OUT (2026-12-23): the white card in the window; every way in and out. */
   async signin(o, h) {
     const { until, wait, win, over, js, click, seen, app, shot } = h, F = signinServer.flags;
     const p = await until(h.page, "the page"); await until(() => win() && win().isVisible(), "the window");
@@ -233,8 +222,7 @@ const CASES = {
     F.mfa = true; await email(); await card("Two-factor authentication"); o.mfa = await now(); await shot("signin-mfa", p); await js(p, "document.querySelector('#gfMfaOut').click()"); await card("Sign in to meet your Mates");
     await email(); await card("Two-factor authentication"); await click(p, ".gf-cb"); for (const c of "000000") p.sendInputEvent({ type: "char", keyCode: c }); await said(/didn't work/);
     for (const c of "654321") p.sendInputEvent({ type: "char", keyCode: c }); await coder(); o.mfaIn = await now();
-    // Out from Screen control's own Profile (the voice view): it closes, the window shows the card.
-    F.mfa = false; await click(p, "#gfPlaces [data-place=screen]"); await until(() => over() && over().isVisible(), "Screen control"); await wait(800); js(over().webContents, "window.voiceApp.account.signOut(); 0").catch(() => {}); await card("Sign in to meet your Mates"); await until(() => win().isVisible(), "the window"); await wait(300); o.outScreen = await now();
+    F.mfa = false; await click(p, "#gfGear"); await until(() => js(p, "!!document.querySelector('#cdSetOut')"), "Settings"); await js(p, "document.querySelector('#cdSetOut').click()"); await card("Sign in to meet your Mates"); await wait(300);
     // Google: the computer's browser, then back through the app's link; one that didn't finish says so; one with two-factor asks.
     const google = async (id) => { const n = seen.out.length; await click(p, ".gf-prov[data-provider=google]"); await until(() => seen.out.length > n, "the browser"); await said(/Finish signing in in your browser/); win().hide(); app.emit("second-instance", {}, ["app", "gofarther://signin?id=" + id.repeat(43)]); };
     await google("f"); await said(/didn't finish/); o.badBack = await now(); o.browser = seen.out.at(-1).replace(/h=[^&]+/, "h=");
@@ -243,17 +231,6 @@ const CASES = {
     // The session ends elsewhere; the account is deleted.
     F.ended = true; js(p, "window.gofartherDesktop.account.refresh('" + F.token + "'); 0"); await card("Sign in to meet your Mates"); F.ended = false; o.ended = await now();
     await email(); await coder(); js(p, "window.gofartherDesktop.one.deleteAccount('DELETE'); 0").catch(() => {}); await card("Sign in to meet your Mates"); await said(/was deleted/); o.deleted = await now();
-  },
-
-  /** The same app with a page from before that card: the voice view's card comes, signs in, and Coder opens; again after signing out. */
-  async "signin-old"(o, h) {
-    const { until, wait, win, over, js } = h, p = await until(h.page, "the page"); o.rounds = [];
-    for (let i = 0; i < 2; i++) {
-      const v = await until(() => over() && over().isVisible() && over(), "the card, round " + i); await until(() => js(v.webContents, "!!document.getElementById('siMail')"), "its email box");
-      js(v.webContents, "voiceApp.account.sendCode('sam@example.com').then(() => voiceApp.account.verify('123456')); 0").catch(() => {});
-      await until(() => js(p, "!!document.querySelector('#cdNlForm, #cdForm, .gls-start')").catch(() => false), "Coder, round " + i); await wait(3500);
-      o.rounds.push([win().isVisible(), !!(over() && over().isVisible())]); js(p, "window.Auth.signOut(); 0").catch(() => {});
-    }
   },
 
   /** What the window's place and size are when it opens (the files are written before the start). */
@@ -287,14 +264,13 @@ const CASES = {
 
   /** PERSONAL AND A TEAM (2026-12-25): jobs on this computer are asked about before a switch ends them; the page that is left is refused. */
   async "signin-place"(o, h) {
-    const { until, js, wait, over, seen, shot, win } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", F = signinServer.flags, T = JSON.stringify({ id: PLACE.id, name: "Sunny Shop" }); let p = null;
-    if (one) js(await until(h.page, "the page"), "gofartherDesktop.one.signin('sendCode', { email: 'sam@example.com' }).then(() => gofartherDesktop.one.signin('verify', { code: '123456' })); 0").catch(() => {});
-    else { const v = await until(() => over() && over().isVisible() && over(), "the card"); await until(() => js(v.webContents, "!!document.getElementById('siMail')"), "its box"); js(v.webContents, "voiceApp.account.sendCode('sam@example.com').then(() => voiceApp.account.verify('123456')); 0").catch(() => {}); }
+    const { until, js, wait, seen, shot, win } = h, T = JSON.stringify({ id: PLACE.id, name: "Sunny Shop" }); let p = null;
+    js(await until(h.page, "the page"), "gofartherDesktop.one.signin('sendCode', { email: 'sam@example.com' }).then(() => gofartherDesktop.one.signin('verify', { code: '123456' })); 0").catch(() => {});
     const up = () => until(async () => { p = h.page(); return js(p, "!!(window.gfTeam && window.Auth && window.Auth.isSignedIn() && document.querySelector('#cdNlForm, #cdForm, .gls-start') && (window.__up = 1))"); }, "Coder"), at = () => js(p, "gofartherDesktop.account.get().then((s) => s.user.id)"), runs = () => seen.local.running().sort();
     await up(); if (process.env.ONE_VIEW_THEME) await js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"); await wait(1500); const Q = await quitChats(h), ask = () => js(p, "window.__said = null; window.gfTeam.go(" + T + ").then((x) => { window.__said = x; }); 0"), win1 = () => js(p, "(document.querySelector('.tm-win') || { innerText: '' }).innerText.replace(/\\s+/g, ' ')"), press = (w) => js(p, "[...document.querySelectorAll('.tm-win button')].find((b) => b.textContent === '" + w + "').click(); 0");
     const left = () => until(() => js(h.page(), "!window.__old").then((x) => x === true), "the page again");
     // Two at work, one of them only waiting for an answer, and one idle: asked; Stay changes nothing.
-    await Q.chat("local-aa", { working: true }); await Q.chat("local-bb", { running: true }); await Q.chat("local-cc", {}); await ask(); await until(win1, "the question"); o.asked = await win1(); win().show(); await shot("switch-jobs" + (one ? "" : "-today"), p);
+    await Q.chat("local-aa", { working: true }); await Q.chat("local-bb", { running: true }); await Q.chat("local-cc", {}); await ask(); await until(win1, "the question"); o.asked = await win1(); win().show(); await shot("switch-jobs", p);
     await press("Stay"); await until(() => js(p, "window.__said !== null"), "the answer"); o.stay = [await js(p, "window.__said"), await at(), runs()];
     // Switch: the runners end, the app is in the team, the page is loaded again.
     await js(p, "window.__old = 1"); await ask(); await until(win1, "the question again"); await press("Switch").catch(() => {}); await left(); await up(); o.went = [await at(), runs()];
@@ -304,16 +280,16 @@ const CASES = {
   },
   /** Quitting while a chat works: every way asks, once, and Keep working changes nothing; then Quit. */
   async quit(o, h) {
-    const { seen, wait, until, win, app, over, js } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", Q = await quitChats(h); await ready(h);
+    const { seen, wait, until, win, app } = h, Q = await quitChats(h); await ready(h);
     const { Menu } = require("electron"), items = (m) => m.items.flatMap((i) => (i.submenu ? items(i.submenu) : [i])), pick = (m, l) => items(m).find((i) => i.label === l).click();
     let answer = 0; seen.answer = async () => { await wait(300); return answer; };
     await Q.chat("local-aa", { working: true });
     const ways = { menu: () => (process.platform === "darwin" ? app.quit() : pick(Menu.getApplicationMenu(), "Quit")), tray: () => pick(seen.tray.menu, "Quit Go Farther"), system: () => app.quit(), twice: () => { app.quit(); app.quit(); setTimeout(() => app.quit(), 150); },
-      ...(one && process.platform === "darwin" ? {} : { close: () => win().close() }), ...(one ? {} : { menuClose: () => pick(Menu.getApplicationMenu(), "Close Coder"), voice: () => js(over().webContents, "window.voiceApp.quit()") }) };
+      ...(process.platform === "darwin" ? {} : { close: () => win().close() }) };
     o.ways = {};
     for (const [k, go] of Object.entries(ways)) { seen.boxes.length = 0; await go(); await until(() => seen.boxes.length, "the question, " + k, 5000); await wait(900); o.ways[k] = [seen.boxes.length, seen.boxes[0].message, seen.boxes[0].buttons.join(), seen.boxes[0].defaultId, seen.boxes[0].cancelId, !!win() && win().isVisible(), seen.local.running().length, seen.on === win()]; }
     await Q.chat("local-bb", { working: true }); await Q.chat("local-cc", { working: false }); seen.boxes.length = 0; app.quit(); await until(() => seen.boxes.length, "the question for two"); o.two = seen.boxes[0].message; await wait(500);
-    win().hide(); await wait(300); seen.boxes.length = 0; app.quit(); await until(() => seen.boxes.length, "the question, hidden"); await wait(500); o.hidden = [seen.boxes.length, seen.on ? (seen.on === over() ? "voice view" : "window") : "alone", win().isVisible()];
+    win().hide(); await wait(300); seen.boxes.length = 0; app.quit(); await until(() => seen.boxes.length, "the question, hidden"); await wait(500); o.hidden = [seen.boxes.length, seen.on ? "window" : "alone", win().isVisible()];
     win().show(); win().minimize(); await wait(600); seen.boxes.length = 0; app.quit(); await until(() => seen.boxes.length, "the question, minimized"); await wait(500); o.min = [seen.boxes.length, seen.on === win()];
     seen.boxes.length = 0; answer = 1; o.quit = false; app.once("will-quit", () => { o.quit = true; o.boxes = seen.boxes.length; h.done(o); }); app.quit(); await wait(8000);
   },
@@ -338,7 +314,7 @@ const CASES = {
   /** The system's own question, with real keys and a picture (QUIT_SHOT): Escape and Enter keep working, the work's end takes it away. */
   async quitreal(o, h) {
     const { seen, wait, until, app, win, sh } = h, W = process.platform === "win32" ? require("./win-desk.js") : null, Q = await quitChats(h), p = await ready(h), shot = process.env.QUIT_SHOT;
-    const pic = async (n) => { if (!shot) return; const f = path.join(shot, n + (process.env.GOFARTHER_ONE_VIEW === "1" ? "" : "-today") + ".png"); if (W) await W.picture(f); else if (process.platform === "linux") await sh("import", ["-window", "root", f]); };
+    const pic = async (n) => { if (!shot) return; const f = path.join(shot, n + ".png"); if (W) await W.picture(f); else if (process.platform === "linux") await sh("import", ["-window", "root", f]); };
     const press = async (k) => { if (W) await W.keys(k); else await sh("xdotool", ["key", { esc: "Escape", enter: "Return", "ctrl+q": "ctrl+q", "alt+f4": "alt+F4" }[k]]); };
     seen.real = true; const box = async (n) => { seen.boxes.length = 0; await until(() => seen.boxes.length, "the question " + n, 9000); await wait(1500); };
     await js2(p, process.env.QUIT_DARK ? "window.gfTheme && window.gfTheme.set('dark'); 0" : "0"); await Q.chat("local-aa", { working: true }); await Q.chat("local-bb", { working: true }); await wait(500);

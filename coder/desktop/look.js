@@ -1,11 +1,9 @@
-// GO FARTHER'S OWN SETTINGS IN THE VOICE VIEW (owner, 2026-12-20: "2 things to move to the command center instead of coder, the
-// language and the colors, meaning the dark and light thing ... in the settings in command center"). The voice view's menu has a
-// Settings icon (a gear) whose tabs are Appearance (Light, Dark) and Language (the dictation languages). Both are the very
-// settings Coder's page used: the theme (app.js window.gfTheme, saved in the page as gf_theme) and the dictation language
-// (coder-voice.js, saved in the page as gf_voice.language). This file keeps the app's copy of the two and decides the answers;
-// main.js asks Coder's page (op "look") and tells it (the voice:look message) when they change.
+// LIGHT OR DARK, AND THE DICTATION LANGUAGE (2026-12-20): chosen in Settings, Appearance and Language. They are the page's own
+// settings: the theme (app.js window.gfTheme, saved in the page as gf_theme) and the dictation language (coder-voice.js, saved in
+// the page as gf_voice.language). This file keeps the app's copy of the two and decides the answers; main.js asks the page (op
+// "look") and tells it (the voice:look message) when they change.
 //   - The app's copy (look.json) wins once something was chosen here; until then the page's own values are shown.
-//   - Changed while Coder's window is closed, the page takes them when it opens next (preload voice.look()).
+//   - Changed while the window is closed, the page takes them when it opens next (preload voice.look()).
 // No Electron in this file, so the tests run it.
 "use strict";
 

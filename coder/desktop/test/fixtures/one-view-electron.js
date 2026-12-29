@@ -1,4 +1,4 @@
-// ONE APP, THREE PLACES, IN A REAL ELECTRON (2026-12-22; one-view-1222.test). Run by the test as Electron's main script: the
+// ONE WINDOW, TWO PLACES, IN A REAL ELECTRON (2026-12-22; one-view-1222.test). Run by the test as Electron's main script: the
 // app's own main.js, whole, with a made-up signed-in account, the page served from coder/public and nothing on the network
 // (every request that is not the page is refused). Prints one JSON line of what it saw.
 "use strict";
@@ -26,7 +26,7 @@ const USER = { id: "u1", email: "sam@example.com", name: "Sam" };
 const acct = { in: process.env.DESK_APP_OUT !== "1" }; // (signed in, or not)
 const account = new Proxy({
   signedIn: () => acct.in, view: () => ({ signedIn: acct.in, email: USER.email, name: USER.name }), oauthWaiting: () => false,
-  pageSession: () => ({ access_token: "t", expires_at: 4e9, user: USER, proof: "p" }), accessToken: async () => "t", loadName: async () => { if (acct.slow) await wait(acct.slow); return null; },
+  pageSession: () => ({ access_token: "t", expires_at: 4e9, user: USER, proof: "p" }), accessToken: async () => "t",
   verify: async () => { acct.in = true; USER.id = acct.next || USER.id; acct.changed("in"); return { ok: true }; },
   // (A made-up voice token: the line itself is the stand-in FAKE_LINE below. No real voice call.)
   call: async (p) => (String(p).endsWith("/voice/session") ? { token: "made-up", url: "wss://api.x.ai/v1/realtime?model=none", model: "none" } : { ok: false }),
@@ -45,10 +45,8 @@ const answer = (req) => {
   if (server.mode === "500") return new Response("<h1>Internal error</h1>", { status: 500, headers: { "content-type": "text/html" } });
   const u = new URL(req.url), json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   if (u.hostname !== "gofarther.dev") return json({}, 503);
-  // (The case "signin-old": the page of a site not updated yet, which has no sign-in card in this app.)
   // (An account's first opening is on Mates, 2026-12-25; the cases use Coder's chats, so they start where they were last: there.)
   const COD = CASE ? "try { if (!localStorage.getItem('gf_last_place')) localStorage.setItem('gf_last_place', 'coder'); } catch (e) { /* none */ }\n" : "", js1 = (s) => new Response(COD + s, { headers: { "content-type": "text/javascript; charset=utf-8" } }), auth = () => fs.readFileSync(path.join(PUB, "auth.js"), "utf8");
-  if (u.pathname === "/auth.js" && CASE === "signin-old") return js1(auth().replace("typeof ONE.signin === 'function'", "false"));
   if (u.pathname === "/auth.js") return js1(OUT ? auth() : AUTH);
   if (u.pathname.startsWith("/api/")) {
     if (server.mode === "api-off") return Response.error(); // (the page is there, Coder's server is not)
@@ -78,7 +76,7 @@ const toCoder = async (p) => { await until(() => js(p, "document.documentElement
 const TITLE = "Go Farther", win = () => BaseWindow.getAllWindows().find((x) => x.getTitle() === TITLE && !x.isDestroyed() && !(x instanceof BrowserWindow));
 const rect = (wc, s) => js(wc, "(() => { const b = document.querySelector(" + JSON.stringify(s) + ").getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })()");
 
-/** The voice server's stand-in, in the voice view's page before it opens a line: it keeps what is sent and says what the test scripts. */
+/** The voice server's stand-in, in the voice's window before it opens a line: it keeps what is sent and says what the test scripts. */
 const FAKE_LINE = `(() => {
   if (window.__lines) return; const G = window.__lines = { all: [], mics: 0 };
   window.WebSocket = class { constructor(url) { this.url = url; this.sent = []; this.readyState = 0; G.all.push(this); setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); } send(s) { const m = JSON.parse(s); if (m.type !== "input_audio_buffer.append") this.sent.push(m); } close() { this.readyState = 3; } };
@@ -89,7 +87,7 @@ const FAKE_LINE = `(() => {
   G.now = () => { const w = G.all[G.all.length - 1] || { sent: [], readyState: 0 }; const u = w.sent.filter((m) => m.type === "session.update" && m.session.instructions), first = u.find((m) => m.session.tools); return { lines: G.all.length, open: G.all.filter((x) => x.readyState === 1).length, mics: G.mics, tools: first ? first.session.tools.map((t) => t.name || t.type) : [], instructions: u.length ? u[u.length - 1].session.instructions : "", asked: w.sent.filter((m) => m.type === "response.create" || m.type === "force_message").length, out: w.sent.filter((m) => m.type === "conversation.item.create" && m.item && m.item.type === "function_call_output").map((m) => m.item.output) }; };
 })()`;
 if (process.env.ONE_VIEW_VOICE || CASE) app.on("browser-window-created", (_e, w) => w.webContents.on("dom-ready", () => { if (w.webContents.getURL().endsWith("voice.html")) js(w.webContents, FAKE_LINE).catch(() => {}); }));
-/** Coder's voice and Screen control's, one after the other, with the stand-in line. */
+/** Coder's voice, with the stand-in line. */
 async function voices(o) {
   const p = await until(page, "the page"); if (process.env.ONE_VIEW_THEME) await until(() => js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"), "the theme"); await toCoder(p); await until(() => win() && win().isVisible(), "the window");
   const now = () => js(over().webContents, "window.__lines.now()"), text = (s) => js(p, "(document.querySelector(" + JSON.stringify(s) + ") || {}).innerText || ''");
@@ -118,18 +116,16 @@ async function voices(o) {
   await click(p, "#gfCvOpt"); await until(() => js(p, "!!document.querySelector('[data-cv-sub=voice]')"), "the options"); await click(p, "[data-cv-sub=voice]"); await js(p, "document.querySelector('[data-cv-set=voice][data-v=rex]').click()");
   await until(() => js(v.webContents, "window.__lines.all.at(-1).sent.some((m) => m.type === 'session.update' && m.session.voice === 'rex' && !m.session.tools)"), "the voice changing"); o.live = true;
   await shot("voice-options", p); await js(p, "document.querySelector('#cdIn').click()");
-  // Screen control: Coder's voice ends, its own starts.
-  await click(p, "#gfPlaces [data-place=screen]"); await until(async () => v.isVisible() && (await now()).mics === 1, "Screen control's voice"); await wait(500);
-  o.between = await now(); o.pageOff = await js(p, "!document.querySelector('.is-cvoice')");
-  await js(v.webContents, "window.__lines.talk()"); await until(async () => (await now()).lines > o.between.lines && (await now()).tools.length > 0, "Screen control's line", 6000).catch(async (e) => { throw new Error(e.message + " " + JSON.stringify(o.between) + JSON.stringify(await js(v.webContents, "({ open: window.VoiceOverlay.S.open, place: window.VoiceOverlay.S.place, muted: window.VoiceOverlay.S.muted, tools: window.VoiceOverlay.S.tools.length, note: window.VoiceOverlay.S.note, lines: window.__lines.all.map((x) => [x.url, x.readyState, x.sent.map((m) => m.type)]) })"))); });
-  o.screen = await now(); o.screenVoice = await js(v.webContents, "window.VoiceOverlay.S.settings.voice"); o.screenHistory = await js(v.webContents, "window.VoiceOverlay.S.history.length");
-  await click(v.webContents, "[data-quit]"); await until(() => win().isVisible() && !v.isVisible(), "Coder again"); await until(async () => (await now()).mics === 0, "the microphone off"); o.after = await now();
+  // Mates: Coder's voice ends.
+  o.voice = await js(v.webContents, "window.VoiceOverlay.S.settings.voice");
+  await click(p, "#gfPlaces [data-place=assistant]"); await until(async () => (await now()).mics === 0, "the microphone off"); await wait(300); o.after = await now(); o.pageOff = await js(p, "!document.querySelector('.is-cvoice')");
+  await click(p, "#gfPlaces [data-place=coder]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "Coder again");
   // Closing the page's voice with its own button.
   await click(p, "#cdVoiceMode"); await until(async () => (await now()).mics === 1, "the voice again"); await click(p, "#gfCvEnd"); await until(async () => (await now()).mics === 0, "it ending"); o.ended = await js(p, "!!document.querySelector('#cdVoiceMode')");
 }
 
 /** WHERE THE ICONS ARE, IN EVERY STATE OF THE WINDOW: as it starts, moved, small, on a second screen, filling the screen; and the
- *  window dragged by its own title bar with a real mouse. In each state: Coder, Assistant, Screen control, Coder again. */
+ *  window dragged by its own title bar with a real mouse. In each state: Coder, Mates, Coder again. */
 const { execFile } = require("child_process");
 const sh = (c, a) => new Promise((ok) => execFile(c, a, { timeout: 20000 }, (e, out, err) => ok({ ok: !e, out: String(out || "").trim(), err: String(err || (e && e.message) || "").trim() })));
 const jxa = (s) => sh("osascript", ["-l", "JavaScript", "-e", s]);
@@ -153,9 +149,7 @@ async function moves(o) {
   const round = async (name) => {
     await wait(700); const s = { name, full: w.isFullScreen(), bounds: w.getBounds(), content: w.getContentBounds(), coder: await here() }; o.at = name; await pic(name + "-coder");
     await click(p, "#gfPlaces [data-place=assistant]"); await wait(300); s.assistant = await here(); await pic(name + "-assistant");
-    await click(p, "#gfPlaces [data-place=screen]"); const v = await until(over, "the voice view"); await until(() => v.isVisible() && !w.isVisible(), "Screen control, " + name); await until(() => js(v.webContents, "!document.getElementById('places').hidden && document.body.classList.contains('on')"), "its icons"); await wait(1200);
-    const r = await rect(v.webContents, "#places [data-place=assistant]"), b = v.getBounds(); s.screen = [b.x + r[0], b.y + r[1]]; s.voice = b; await pic(name + "-screen");
-    await click(v.webContents, "#places [data-place=coder]"); await until(() => w.isVisible() && !v.isVisible(), "Coder again, " + name); if (s.full) await until(() => w.isFullScreen(), "full screen again"); await wait(MAC && s.full ? 2500 : 700); s.back = await here(); s.after = w.getContentBounds(); o.states.push(s);
+    await click(p, "#gfPlaces [data-place=coder]"); await until(() => js(p, "document.documentElement.dataset.place === 'coder'"), "Coder again, " + name); await wait(500); s.back = await here(); s.after = w.getContentBounds(); o.states.push(s);
   };
   if (process.env.ONE_VIEW_THEME) await js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'); 0");
   const area = screen.getPrimaryDisplay().workArea; o.area = area;
@@ -188,14 +182,6 @@ async function moves(o) {
     if (CASE) { await require("./desk-app-cases.js").run(CASE, o, { app, page, over, js, until, click, wait, done, rect, shot, sh, server, acct, seen, win: () => BaseWindow.getAllWindows().find((x) => !x.isDestroyed() && !(x instanceof BrowserWindow)) }); return done(o); }
     if (process.env.ONE_VIEW_MOVES) { o.all = 1; await moves(o); return done(o); }
     if (process.env.ONE_VIEW_VOICE) { await voices(o); return done(o); }
-    if (process.env.GOFARTHER_ONE_VIEW !== "1") {
-      const v = await until(over, "the voice view"); await until(() => js(v.webContents, "!!window.VoiceOverlay"), "its page"); await wait(1500);
-      const c = BaseWindow.getAllWindows().find((x) => x.getTitle() === "Coder");
-      o.width = c && c.getBounds().width; o.area = screen.getPrimaryDisplay().workArea.width; o.voice = v.isVisible();
-      o.places = await js(v.webContents, "document.getElementById('places').hidden"); o.rail = await js(v.webContents, "[...document.querySelectorAll('#left [data-pill], #right [data-pill]')].map((b) => b.dataset.pill)");
-      o.pageOne = await js(await until(page, "Coder's page"), "!!(window.gofartherDesktop && window.gofartherDesktop.one)");
-      await shot("off", v.webContents); return done(o);
-    }
     const p = await until(page, "the page");
     o.first = await toCoder(p);
     const theme = process.env.ONE_VIEW_THEME; if (theme) await js(p, "window.gfTheme.set('" + theme + "'); 0");
@@ -207,31 +193,11 @@ async function moves(o) {
     await click(p, "#cdIn"); for (const k of "hello") p.sendInputEvent({ type: "char", keyCode: k }); await wait(300);
     o.typed = await js(p, "document.querySelector('#cdIn').value");
     await shot("coder", p);
-    // Where the squares are, on the screen.
-    const c = w.getContentBounds(), z = p.getZoomFactor(), at = async (wc, sel, from, k) => { const r = await rect(wc, sel); return [from.x + r[0] * k, from.y + r[1] * k].map(Math.round); };
-    o.at = { page: await at(p, "#gfPlaces [data-place=screen]", c, z) };
-    // Screen control.
-    await click(p, "#gfPlaces [data-place=screen]"); const v = await until(over, "the voice view");
-    await until(() => js(v.webContents, "!!document.querySelector('#places [data-place=screen][aria-current]') && document.body.classList.contains('on')"), "Screen control");
-    await until(() => of().voice && !of().window, "the places changing"); await wait(800);
-    o.screen = of();
-    o.at.voice = await at(v.webContents, "#places [data-place=screen]", v.getBounds(), 1);
-    o.pills = await js(v.webContents, "[...document.querySelectorAll('#left [data-pill], #right [data-pill]')].map((b) => b.dataset.pill + ': ' + b.textContent.trim())");
-    o.logo = await js(v.webContents, "[...document.querySelectorAll('#coder, [data-coder]')].filter((e) => e.getClientRects().length).length");
-    o.tools = await js(v.webContents, "window.voiceApp.state().then((s) => [s.place, s.tools.map((t) => t.name || t.type)])");
-    await shot("screen", v.webContents);
-    await click(v.webContents, "#rail [data-rail=screen]"); await wait(400);
-    o.rail = await js(v.webContents, "[...document.querySelectorAll('#rail [data-rail]')].map((b) => b.dataset.rail)");
-    o.tabs = await js(v.webContents, "[...document.querySelectorAll('#rail [data-panel=screen] [data-sub]')].map((b) => b.textContent.trim().split('\\n')[0])");
-    await shot("screen-open", v.webContents);
-    // Back with the ✕ (the voice hangs up), then the Assistant.
-    await click(v.webContents, "[data-quit]"); await until(() => of().window && !of().voice, "back to Coder"); await wait(600);
-    o.back = { ...of(), typed: await js(p, "document.querySelector('#cdIn').value"), open: await js(v.webContents, "document.body.classList.contains('on')") };
+    o.icons = await js(p, "[...document.querySelectorAll('#gfPlaces [data-place]')].filter((b) => b.getClientRects().length).map((b) => b.dataset.place)");
+    // Mates, and Coder again.
     await click(p, "#gfPlaces [data-place=assistant]"); await until(() => js(p, "!!document.querySelector('#gfGloopyApp :is(#cdForm, .gls-start)')"), "Mate's screens"); o.soon = await js(p, "document.getElementById('gfGloopyApp').innerText"); o.assistant = of(); await shot("assistant", p);
-    // From the Assistant to Screen control and, with Coder's square there, to Coder.
-    await click(p, "#gfPlaces [data-place=screen]"); await until(() => of().voice && !of().window, "Screen control again"); await until(() => js(v.webContents, "document.body.classList.contains('on')"), "it drawn"); await wait(300);
-    await click(v.webContents, "#places [data-place=coder]"); await until(() => of().window && !of().voice, "Coder again"); await wait(300);
-    o.coder = { ...of(), shown: await js(p, "document.documentElement.dataset.place") };
+    await click(p, "#gfPlaces [data-place=coder]"); await until(() => js(p, "document.documentElement.dataset.place === 'coder'"), "Coder again"); await wait(300);
+    o.coder = { ...of(), shown: await js(p, "document.documentElement.dataset.place"), typed: await js(p, "document.querySelector('#cdIn').value") };
     // A window moved and sized is remembered; the close button quits as a normal window does (here as on Windows).
     w.setBounds({ x: 60, y: 40, width: 1100, height: 700 }); await wait(700);
     app.once("before-quit", () => { o.closed = true; done(o); });

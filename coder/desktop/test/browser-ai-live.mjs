@@ -8,7 +8,7 @@
 // Two real halves, joined as the desktop app joins them: Coder's local runner and agent loop (container/coder-local.mjs
 // makeLocalRunner with makePaneHub over paneAsker), and in a real Electron the app's own browser-pane.js and desk.js
 // (fixtures/browser-host-electron.js), on test sites served on this computer. No page comes from the internet: every host name
-// but localhost is mapped to the test server. Computer control of the person's own desktop is not touched.
+// but localhost is mapped to the test server.
 //   BROWSERAI_DRY=1   no AI call: a scripted model makes each scenario's calls exactly as written (free; `npm test` through
 //                     coder/test/browser-limits-1222 and -b-1222.test.mjs, and the test buttons' suite "browser-dry")
 //   otherwise         real Grok 4.7 at effort Low, told to make the same calls (PAID; suite "browser-ai", the owner's approval each

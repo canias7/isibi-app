@@ -1,7 +1,6 @@
-// ONE SIGN-IN FOR THE WHOLE APP (owner, 2026-12-19: "the sign in will be through the voice, not through Coder"; voice first,
-// stage 2). The main process holds the signed-in session: the voice view's card signs in through here (email and the 6-digit
-// code, or Google / GitHub in the computer's browser), the voice asks Coder's Worker for its own voice token with it, and
-// Coder's page is handed the same session (preload.js `account`), so there is no second sign-in inside Coder.
+// ONE SIGN-IN FOR THE WHOLE APP (2026-12-19). The main process holds the signed-in session: the page's sign-in card signs in
+// through here (main.js SIGNIN: email and the 6-digit code, or Google, GitHub or Apple in the computer's browser), the voice asks
+// Coder's Worker for its own voice token with it, and the page is handed the same session (preload.js `account`).
 //
 // The same Worker routes as the page's sign-in (coder/src/coder-signin.mjs, coder-oauth.mjs); the rate limits stay the
 // Worker's. The session is kept on this computer encrypted with the system's own keychain (Electron safeStorage), in the app's
@@ -12,7 +11,7 @@
 
 const crypto = require("node:crypto");
 const nodePath = require("node:path");
-const SI = require("./voice-signin");
+const SI = require("./signin-rules");
 const { writeWhole } = require("./keep-file.js");
 
 const NET = "Sign-in could not be reached. Check your connection.";
@@ -29,14 +28,14 @@ function sidOf(token) {
 const trustText = (sid, uid, at) => "go-farther-trust-v1\n" + sid + "\n" + uid + "\n" + at;
 
 /** What the Worker hands back ({ session, proof }) as kept here: the tokens, when they end, who it is, the proof. */
-function fromWorker(d, name) {
+function fromWorker(d) {
   const s = d && d.session;
   if (!s || typeof s.access_token !== "string") return null;
   const u = s.user || {};
   return usable({
     access_token: s.access_token, refresh_token: String(s.refresh_token || ""), expires_at: Number(s.expires_at) || 0,
     user: { id: String(u.id || ""), email: String(u.email || ""), ...(u.name ? { name: String(u.name).slice(0, 80) } : {}) },
-    proof: String((d && d.proof) || ""), ...(name ? { name } : {}),
+    proof: String((d && d.proof) || ""),
     // (Signed in through a company: that opens one team, and the app is in it from the start.)
     ...(d.place && /^[0-9a-f]{12}$/.test(d.place.id) && /^[0-9a-f-]{36}$/.test(String(d.place.uid || "")) ? { place: { id: d.place.id, uid: d.place.uid } } : {}),
   });
@@ -130,7 +129,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
         if (session === s) return { error: "Sign-in could not be checked. Try again in a minute." };
         r = await ask();
       }
-      const n = fromWorker(r, s.name);
+      const n = fromWorker(r);
       if (!n) return { error: "Sign-in didn't finish. Try again." };
       if (d && typeof r.trust === "string" && r.trust) { d.trust[n.user.id] = r.trust; saveDevice(d); }
       set(n, "in");
@@ -193,7 +192,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
 
   // ── THE EMAIL AND ITS CODE ──
   /** A code is emailed (a new email's first code also makes its account). */
-  // (`company`: the page knows the step where an address's company signs its people in, 2026-12-25; the voice view's card asks for a code.)
+  // (`company`: the page knows the step where an address's company signs its people in, 2026-12-25.)
   async function sendCode(email, company = false) {
     const e = SI.cleanEmail(email);
     if (!e) return { error: "Enter a valid email." };
@@ -204,9 +203,6 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
       return { ok: true, email: e };
     } catch (err) { return fail(err); }
   }
-  const resend = () => (pending ? sendCode(pending.email) : Promise.resolve({ error: "Enter your email first." }));
-  /** Use another email: the code step is dropped. */
-  function back() { pending = null; return { ok: true }; }
   /** The emailed code → signed in. */
   async function verify(code) {
     if (!pending) return { error: "Enter your email first.", restart: true };
@@ -225,8 +221,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
   // The same as the page's (auth.js oauthStart): a secret kept here, only its SHA-256 sent to the start; the finished sign-in
   // comes back through gofarther://signin?id=… and is taken only with the secret, so a link from anywhere else signs nobody in.
   function oauthStart(provider) {
-    // (Apple: on the page's card, on a Mac; the voice view's card has Google and GitHub.)
-    if (provider !== "apple" && !SI.PROVIDERS.includes(provider)) return { error: "That sign-in isn't offered." };
+    if (!SI.PROVIDERS.includes(provider)) return { error: "That sign-in isn't offered." };
     const k = b64url(random(32));
     oauth = { k, provider, x: now() + OAUTH_MS };
     const h = b64url(crypto.createHash("sha256").update(k).digest());
@@ -242,7 +237,6 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
       return { url: String(d.url || "") };
     } catch (err) { return fail(err); }
   }
-  function oauthCancel() { oauth = null; return { ok: true }; }
   const oauthWaiting = () => !!oauth && now() < oauth.x;
   async function oauthClaim(id) {
     const o = oauth; oauth = null;
@@ -267,7 +261,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
       try {
         const d = await post("/api/auth/refresh", { refresh_token: s.refresh_token, proof: s.proof });
         if (session !== s) return session; // (signed out meanwhile)
-        const n = fromWorker(d, s.name);
+        const n = fromWorker(d);
         set(n && s.mfa ? { ...n, mfa: true } : n);
       } catch (e) { if (e.ended && session === s) set(null); }
       return session;
@@ -281,7 +275,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     return session ? session.access_token : null;
   }
   /**
-   * A call to Coder's Worker with the session (the voice's token, its spoken lines, the profile's name). A refused token is
+   * A call to Coder's Worker with the session (the voice's token, a voice's sample). A refused token is
    * renewed once and the call tried again. → the Worker's answer, or { error, status? }.
    */
   async function call(path, body, { method = "POST", own = false } = {}) {
@@ -333,16 +327,6 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     set({ ...rest, place: to }, "place");
     return { ok: true };
   }
-  /** The person's name: the profile's own (Settings, Profile), else the one the provider gave. Kept with the session. */
-  async function loadName() {
-    if (!session) return "";
-    const uid = uidOf(session);
-    const d = await call("/api/coder/profile", null, { method: "GET" }).catch(() => null);
-    if (!session || uidOf(session) !== uid) return ""; // (another account by now: its name is its own)
-    const n = String((d && !d.error && d.name) || (session && session.user && session.user.name) || "").trim().slice(0, 80);
-    if (session && n && session.name !== n) { session = { ...session, name: n }; persist(); }
-    return n;
-  }
   /** Signed out everywhere: the Worker ends the session (tried twice); this computer forgets it at once. → false when the
    *  Worker didn't confirm. */
   async function signOut() {
@@ -378,9 +362,9 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     return { ok: true };
   }
 
-  // ── TWO-FACTOR IN THE PROFILE (the voice view's Profile, Two-factor) ──
+  // ── TWO-FACTOR IN THE PROFILE (Settings, Profile, Two-factor) ──
   /** A session the Worker hands back after a code (turned on or off): kept, with its name. */
-  function took(d) { const n = d && !d.error ? fromWorker(d, session && session.name) : null; if (n) set(n, "renewed"); return n; }
+  function took(d) { const n = d && !d.error ? fromWorker(d) : null; if (n) set(n, "renewed"); return n; }
   const twoFactor = {
     /** → { on } or { error }. */
     async status() { const d = await call("/api/auth/mfa/status", {}); return d.error ? { error: d.error } : { on: d.on === true }; },
@@ -407,14 +391,14 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
 
   const ready = () => !!session && !session.mfa;
   return {
-    sendCode, resend, back, verify, oauthStart, ssoStart, oauthCancel, oauthWaiting, oauthClaim, refresh, accessToken, call, loadName, signOut, deleteAccount,
+    sendCode, verify, oauthStart, ssoStart, oauthWaiting, oauthClaim, refresh, accessToken, call, signOut, deleteAccount,
     mfaVerify, needCode, checkCode, twoFactor, setPlace,
     signedIn: ready,
     /** Signed in, waiting for the two-factor code. */
     mfaPending: () => !!session && !!session.mfa,
     pendingEmail: () => (pending ? pending.email : ""),
-    /** For the voice view: who is signed in, never a token (waiting for the two-factor code: `mfa`, and the app stays out). */
-    view: () => (ready() ? { signedIn: true, email: session.user.email, name: session.name || session.user.name || "", first: SI.firstName(session.name || session.user.name || "") } : session ? { signedIn: false, mfa: true, email: session.user.email } : { signedIn: false }),
+    /** For the sign-in card and the voice: who is signed in, never a token (waiting for the two-factor code: `mfa`, and the app stays out). */
+    view: () => (ready() ? { signedIn: true, email: session.user.email, name: session.user.name || "" } : session ? { signedIn: false, mfa: true, email: session.user.email } : { signedIn: false }),
     /** For Coder's page: what it needs to call Coder (no renewal token: only this process renews). None until the code. */
     pageSession: () => (ready() ? { access_token: session.access_token, expires_at: session.expires_at, user: { ...session.user, ...(session.place ? { id: session.place.uid } : {}) }, proof: wire(session), ...(session.place ? { place: { id: session.place.id, uid: session.place.uid, person: session.user.id } } : {}) } : null),
   };

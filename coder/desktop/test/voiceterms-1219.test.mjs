@@ -19,7 +19,7 @@ const tmp = () => mkdtempSync(join(tmpdir(), "vterms-"));
 const DAY = 86400000;
 
 test("KT-base the base list is always sent, first, with the app's names and the common coding words", () => {
-  for (const w of ["Go Farther", "Coder", "chat", "voice", "Screen control", "commit", "branch", "repo", "repository", "pull request", "deploy", "npm", "API", "TypeScript", "JavaScript", "React", "Python", "terminal", "localhost", "GitHub", "README", "JSON"]) assert.ok(T.BASE_TERMS.includes(w), w);
+  for (const w of ["Go Farther", "Coder", "chat", "voice", "commit", "branch", "repo", "repository", "pull request", "deploy", "npm", "API", "TypeScript", "JavaScript", "React", "Python", "terminal", "localhost", "GitHub", "README", "JSON"]) assert.ok(T.BASE_TERMS.includes(w), w);
   assert.ok(T.BASE_TERMS.length <= 25, "kept short");
   const s = T.makeTermStore(join(tmp(), "voice-terms.json"));
   const got = L.keyterms(s.pick());
@@ -118,21 +118,17 @@ test("KT-files the open chat's folder gives its top-level names and recently cha
   assert.deepEqual(T.folderFiles(join(d, "nope")), []);
 });
 
-test("KT-main the app learns titles, folders, files, App access's apps and the transcript, and sends them on connect and switch", () => {
+test("KT-main the app learns titles, folders, files and the transcript, and sends them on connect and switch", () => {
   const m = read("main.js");
   assert.match(m, /VTR\.makeTermStore\(path\.join\(app\.getPath\("userData"\), "voice-terms\.json"\)\)/);
   assert.match(m, /st\.seen\(voiceChats\.map\(\(c\) => c\.title\), "chat"\)/);
-  assert.match(m, /st\.seen\(compSet\(\)\.get\(\)\.apps, "app"\)/);
   assert.match(m, /st\.seen\(VTR\.folderFiles\(here\), "file"\)/);
   assert.match(m, /st\.scan\(voiceTx\(\)\.get\(\)\)/);
   assert.match(m, /return VL\.keyterms\(st\.pick\(now\)\)/);
   // On each connection (state, token) and each switch.
-  assert.match(m, /alert: voiceAlert\(\), terms: voiceTerms\(\), note: voiceNote/);
+  assert.match(m, /target: voiceTarget, terms: voiceTerms\(\) \}/);
   assert.match(m, /resume: o\.resume === true \}\), terms: voiceTerms\(\) \}/);
-  assert.match(m, /VL\.switchUpdate\(\{ target: voiceTarget, pick, context: voiceContext\(null, \{ resume: true \}\), terms: voiceTerms\(\), place: voicePlace\(\) \}\)/);
-  // (Changed 2026-12-20: the voice opens no app itself (the screen Model does, through do_on_screen), so apps are learned from
-  //  App access's list above; nothing is learned from a tool call's arguments.)
-  assert.doesNotMatch(m, /voiceAppUsed/);
+  assert.match(m, /VL\.switchUpdate\(\{ target: voiceTarget, pick, context: voiceContext\(null, \{ resume: true \}\), terms: voiceTerms\(\) \}\)/);
   assert.ok(JSON.parse(read("package.json")).build.files.includes("voice-terms.js"), "packaged");
   // The keyterms reach xAI in the session.update and the switch update.
   const terms = T.makeTermStore(join(tmp(), "v.json")); terms.message("No, I said cherries.");
@@ -178,7 +174,7 @@ test("EW-tools send_to_chat and start_chat carry the person's words to the page;
   assert.match(got.at(-1)[1].request, /^Start a todo app\n\n\(The person's own words, as heard: start a to-do app in React\)$/);
   // main passes the overlay's words on; the preload carries them; the overlay sends them with these two tools only.
   assert.match(read("main.js"), /voiceTools\.run\(String\(o\.name \|\| ""\), String\(o\.args \|\| "\{\}"\), \{ words: String\(\(o && o\.words\) \|\| ""\)/);
-  assert.match(read("voice-preload.js"), /tool: \(name, args, heardAt, words\) =>/);
+  assert.match(read("voice-preload.js"), /tool: \(name, args, words\) =>/);
   const o = read("voice-overlay.js");
   assert.match(o, /const SENDS = new Set\(\["send_to_chat", "start_chat"\]\)/);
   assert.match(o, /L\.personWords\(S\.history, \{ chat: sendsTo, since: Math\.max\(S\.sentAt\[sendsTo\] \|\| 0, S\.openedAt \|\| 0\) \}\)/);
@@ -207,12 +203,11 @@ test("EW-overlay the overlay hands the person's words since the last send with s
       const log = { tools: [], sent: [] }; window.__log = log; const noop = () => {};
       window.voiceApp = {
         state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: false }, tools: [], pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Fruit" } }),
-        set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+        live: noop, onMute: noop, onRetitle: noop, onPlaySample: noop,
         token: async () => ({ token: "fake", url: "wss://api.x.ai/v1/realtime?model=x", context: "" }),
-        tool: async (name, args, heardAt, words) => { log.tools.push([name, args, words]); return JSON.stringify({ ok: true }); },
-        tts: async () => null, sample: async () => null, history: async () => [], saveHistory: async () => true, reports: async () => [],
+        tool: async (name, args, words) => { log.tools.push([name, args, words]); return JSON.stringify({ ok: true }); },
+        sample: async () => null, history: async () => [], saveHistory: async () => true, reports: async () => [],
         onOpen: (f) => { window.__open = f; }, onClosing: (f) => { window.__closing = f; }, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop,
-        chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
       };
       class FakeWS { constructor() { this.readyState = 0; window.__ws = this; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); } send(s) { log.sent.push(JSON.parse(s)); } close() { this.readyState = 3; } }
       window.WebSocket = FakeWS;

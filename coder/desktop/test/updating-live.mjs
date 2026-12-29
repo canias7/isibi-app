@@ -17,7 +17,7 @@
 //   stay     (made by the new app alone) once a chat was opened nothing moves the person to another one: signing in, a reload, a crash,
 //            the voice starting, someone else signing in between, at times taken from a printed seed (UPD_SEED); UPD_ROUNDS rounds. UPD_STAY=old: the old app
 //            (which doesn't come back from a crash, so none there) on the new site
-//   layout   the new layout switched on for the first time, then off again
+//   layout   the new app opens where the old one's window was
 // A scripted model, a made-up sign-in service, nothing else reachable: no AI call, nothing published or installed.
 //   UPD_NOW    a commit to take as the new version (this folder's code)
 //   UPD_FROM   the older version's commit or tag (50e842cf7, the released 0.1.89)      UPD_ONLY   parts, comma-separated
@@ -198,11 +198,11 @@ const targets = async () => (await (await realFetch("http://127.0.0.1:" + port +
 async function tabOf(test, ms = 90000) { const t = await until(async () => (await targets()).find((x) => x.webSocketDebuggerUrl && test(x)), ms, 400); if (!t) throw new Error("no such window, only " + (await targets()).map((x) => x.type + " " + x.url.slice(0, 90)).join(", ") + "; the app said: " + appLog.slice(-1500)); return Tab.open(t.webSocketDebuggerUrl); }
 const isCoder = (x) => /^https:\/\/gofarther\.dev\//.test(x.url) && x.type !== "iframe" && !/\/page\//.test(x.url), isVoice = (x) => /voice\.html/.test(x.url);
 let RUNNING = null;
-async function startApp(t, more = {}) {
+async function startApp(t) {
   RUNNING = t;
   port = 20000 + Math.floor(Math.random() * 20000); appLog = "";
   const e = {}; for (const [k, v] of Object.entries(process.env)) if (!/TOKEN|SECRET|PASSWORD|_KEY$|^ACTIONS_|PROXY$|_proxy$|^(CLAUDE|CODER|ANTHROPIC)/i.test(k)) e[k] = v;
-  Object.assign(e, { HOME: home, USERPROFILE: home, HTTPS_PROXY: PROXY, HTTP_PROXY: PROXY, NO_PROXY: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1", NODE_EXTRA_CA_CERTS: join(certs, "ca.crt"), CODER_ENABLE_PROMPT_SUGGESTION: "false", GOFARTHER_AGENT_OTA: "1", ...more });
+  Object.assign(e, { HOME: home, USERPROFILE: home, HTTPS_PROXY: PROXY, HTTP_PROXY: PROXY, NO_PROXY: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1", NODE_EXTRA_CA_CERTS: join(certs, "ca.crt"), CODER_ENABLE_PROMPT_SUGGESTION: "false", GOFARTHER_AGENT_OTA: "1" });
   delete e.ELECTRON_RUN_AS_NODE; delete e.GOFARTHER_HOME;
   if (WIN) { e.APPDATA = join(home, "AppData", "Roaming"); e.LOCALAPPDATA = join(home, "AppData", "Local"); mkdirSync(e.APPDATA, { recursive: true }); mkdirSync(e.LOCALAPPDATA, { recursive: true }); }
   app = spawn(EXE, [t.desktop, "--no-sandbox", "--password-store=basic", "--use-mock-keychain", "--ignore-certificate-errors", "--proxy-server=" + PROXY, "--remote-debugging-port=" + port, "--user-data-dir=" + ud], { cwd: t.desktop, env: e, stdio: ["ignore", "pipe", "pipe"], detached: !WIN });
@@ -217,8 +217,8 @@ async function signIn(who) { for (const k of store.keys()) if (k.startsWith("cod
   }
   const s = await until(async () => { const r = await signInApp({ targets, tabOf, email: who.email }); return r && r.b && r.b.ok ? r : null; }, 20000, 1000); if (!s) throw new Error("not signed in"); }
 /** The app of version `t` opened over the data folder → { p, stayed }: Coder's page in it, and whether it was still signed in. */
-async function openApp(t, { who = ANA, more = {} } = {}) {
-  await startApp(t, more); pageErrors = [];
+async function openApp(t, { who = ANA } = {}) {
+  await startApp(t); pageErrors = [];
   if (!(await until(async () => (await targets()).some((x) => isCoder(x) || isVoice(x)), 90000, 400))) throw new Error("the app did not open; it said: " + appLog.slice(-1500));
   await sleep(2000);
   let stayed = !!(await targets()).find(isCoder);
@@ -296,7 +296,7 @@ async function look(p, set = chats) {
 /** The memory files on this computer that hold the line written in 0.1.89. */
 function memFiles() { const out = [], go = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const f = join(d, e.name); if (e.isDirectory()) go(f); else if (e.isFile() && e.name === "MEMORY.md" && readFileSync(f, "utf8").includes("MEMORY-LINE")) out.push(f); } }; go(join(home, ".coder")); return out; }
 const PLUGIN = { name: "" }, modeOf = (p) => p.run("return (document.querySelector('#cdPlanSw') || { innerText: '' }).innerText.trim();");
-/** What changed on purpose since versions older than the released one: the sign-in moved from the page to the app, Screen control's list of apps it never opens grew, and "how long a question waits" went (all before the released one). */
+/** What changed on purpose since versions older than the released one: the sign-in moved from the page to the app, and "how long a question waits" went (all before the released one). */
 const OLDER = !existsSync(join(old.desktop, "account.js"));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** `now` has everything `was` had. */
@@ -459,12 +459,12 @@ async function killedStarts(t) {
 /** Once a person opened a chat, it stays on screen until they press something. */
 async function stay() {
   const seed = Number(process.env.UPD_SEED) || (Date.now() % 1000000); let x = seed; const rnd = (n) => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor((x / 2147483648) * n); };
-  const t = process.env.UPD_STAY === "old" ? old : now, one = t === now && process.env.UPD_LAYOUT !== "old", more = one ? {} : { GOFARTHER_ONE_VIEW: "0" }, rounds = Number(process.env.UPD_ROUNDS) || 12;
-  log("  seed " + seed + ", " + rounds + " rounds, " + (one ? "the new layout" : "the look of today") + ", the " + t.name + " app"); SITE = now;
-  let { p } = await openApp(t, { more }); await p.run("await window.gofartherDesktop.local.trust(" + JSON.stringify(proj) + ");");
+  const t = process.env.UPD_STAY === "old" ? old : now, rounds = Number(process.env.UPD_ROUNDS) || 12;
+  log("  seed " + seed + ", " + rounds + " rounds, the " + t.name + " app"); SITE = now;
+  let { p } = await openApp(t); await p.run("await window.gofartherDesktop.local.trust(" + JSON.stringify(proj) + ");");
   const ids = []; for (const n of ["Stay one", "Stay two", "Stay three", "Stay four"]) { ids.push(await newChat(p, n)); await idle(p); }
   const bad = [], lost = [];
-  const leave = async () => { if (one) await (await tabOf(isCoder)).run("setTimeout(() => window.Auth.signOut(), 0);"); else await (await tabOf(isVoice)).run("await voiceApp.account.signOut();").catch(() => {}); await until(() => signedOut({ targets, tabOf }), 20000); };
+  const leave = async () => { if (t === now) await (await tabOf(isCoder)).run("setTimeout(() => window.Auth.signOut(), 0);"); else await (await tabOf(isVoice)).run("await voiceApp.account.signOut();").catch(() => {}); await until(() => signedOut({ targets, tabOf }), 20000); };
   for (let r = 0; r < rounds; r++) {
     const how = r % 4 === 3 && t === now ? "crash" : ["someone else, then again", "sign in again", "someone else, then again", "reload"][rnd(4)], first = rnd(2500); process.stdout.write("  " + r + " " + how + ", " + first + " ms\n");
     if (how === "someone else, then again") { for (const who of [BEN, ANA]) { await leave(); await signIn(who); if (who === BEN) await coderPage(); } }
@@ -623,14 +623,12 @@ try {
       check("damaged, new to next: each of the four is listed and says it could not be read", !said.length, said.join(" | ")); await p.shot("damaged-chat");
       const over = Object.keys(left).filter((f) => !existsSync(f) || readFileSync(f).toString("base64") !== left[f]); check("damaged, new to next: and what is left of its file is not written over", !over.length, over.join(", "));
     });
-    await part("layout", "the new layout on for the first time, then off", async () => {
+    await part("layout", "the new app where the old one's window was", async () => {
       restore(made); SITE = now; writeFileSync(join(ud, "coder-window.json"), JSON.stringify({ x: 90, y: 60, width: 1120, height: 660, maximized: false, zoomOffset: 0.2 })); // (as Coder's small window leaves it; never wider than the screen)
-      const snap = oldSnap(), few = {}; let { p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "1" } }); const at = await p.run("return [window.outerWidth, innerWidth, screenX, screenY, screen.availWidth];");
-      check("layout: the window opens at Coder's old place and zoom", Math.abs(at[1] * 1.2 - Math.min(1120, at[4])) < 24 && (Math.abs(at[2] - 90) < 24 || (90 + 1120 > at[4] && at[2] >= 0 && at[2] < 90)) && Math.abs(at[3] - 60) < 60, at.join(", ")); check("layout: the new layout is on", await p.run("return !!(window.gofartherDesktop && window.gofartherDesktop.one);"));
+      const snap = oldSnap(), few = {}; let { p } = await openApp(now); const at = await p.run("return [window.outerWidth, innerWidth, screenX, screenY, screen.availWidth];");
+      check("layout: the window opens at Coder's old place and zoom", Math.abs(at[1] * 1.2 - Math.min(1120, at[4])) < 24 && (Math.abs(at[2] - 90) < 24 || (90 + 1120 > at[4] && at[2] >= 0 && at[2] < 90)) && Math.abs(at[3] - 60) < 60, at.join(", "));
       await firstStart("layout", p); compare("layout", was, await look(p, {}), { old: true }); await p.shot("layout"); await oldChats("layout", p, snap);
-      await makeChats("layout", p, few, renamed(p), { few: true }); const mine = await look(p, few); await goOn("layout", p, "LAYOUT", { set: few }); await everyPage("layout", p); await quitApp();
-      // (The new layout's voice settings also carry its lists of voices and speeds: compared with the old app's again.)
-      ({ p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "0" } })); check("layout, off again: it is off", !(await p.run("return !!(window.gofartherDesktop && window.gofartherDesktop.one);"))); compare("layout, off again", { ...mine, voice: was.voice }, await look(p, few)); await oldChats("layout, off again", p, snap, { files: false });
+      await makeChats("layout", p, few, renamed(p), { few: true }); await goOn("layout", p, "LAYOUT", { set: few }); await everyPage("layout", p); await quitApp();
     });
   }
 } finally {

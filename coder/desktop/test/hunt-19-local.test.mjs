@@ -14,17 +14,17 @@ function room(t, more = {}) {
   t.after(() => rmSync(d, { recursive: true, force: true }));
   const spawn = () => { const c = new EventEmitter(); Object.assign(c, { pid: 0, connected: true, sent: [], stdout: new EventEmitter(), stderr: new EventEmitter(), send: (m) => { c.sent.push(m); if (m.type === "init") setImmediate(() => c.emit("message", { type: "ready", folder: m.folder, shell: "sh" })); }, end: () => { c.connected = false; c.emit("exit", 0, null); } }); kids.push(c); return c; };
   const local = makeLocal({ server: "https://gofarther.dev", script: "x.mjs", folders: { isTrusted: () => true }, installFile: join(d, "i.json"), platform: "linux", spawn, gitChoice: () => null, fetchFn: async () => { if (server.fail) throw new Error("offline"); return new Response(JSON.stringify({ credential: server.credential }), { status: server.status }); },
-    onComputer: (o) => { asked.push([o.op, o.chat, kids.length]); }, onBrowser: (o) => { asked.push([o.op, o.chat, kids.length]); }, ...more });
+    onBrowser: (o) => { asked.push([o.op, o.chat, kids.length]); }, ...more });
   return { d, kids, asked, server, local };
 }
 
 test("H19 a chat's old runner that ends late takes nothing from the new one", async (t) => {
   const r = room(t); await r.local.signin({ token: "t", proof: "p" });
   await r.local.start({ chat: "loc-aaa1", folder: r.d }); r.local.stop({ chat: "loc-aaa1" }); await tick();
-  assert.deepEqual(r.asked, [["forget", "loc-aaa1", 1], ["endHelpers", "loc-aaa1", 1]], "put away when it is stopped");
+  assert.deepEqual(r.asked, [["endHelpers", "loc-aaa1", 1]], "put away when it is stopped");
   await r.local.start({ chat: "loc-aaa1", folder: r.d }); r.kids[0].end(); await tick();
-  assert.equal(r.asked.length, 2, "the new runner's hold on the computer and its helpers' tabs stay"); assert.deepEqual(r.local.running(), ["loc-aaa1"]);
-  r.kids[1].end(); await tick(); assert.equal(r.asked.length, 4, "one that ends by itself puts its own away"); assert.deepEqual(r.local.running(), []);
+  assert.equal(r.asked.length, 1, "the new runner's helpers' tabs stay"); assert.deepEqual(r.local.running(), ["loc-aaa1"]);
+  r.kids[1].end(); await tick(); assert.equal(r.asked.length, 2, "one that ends by itself puts its own away"); assert.deepEqual(r.local.running(), []);
 });
 
 test("H19 Coder's server failing for a moment does not take the desktop sign-in away; being refused does, and so does signing out", async (t) => {

@@ -54,12 +54,11 @@ function fakes() {
   const noop = () => {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: true }, tools: [], pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Tabs test" } }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+    live: noop, onMute: noop, onRetitle: noop, onPlaySample: noop,
     token: async () => ({ token: "fake-secret", url: "wss://api.x.ai/v1/realtime?model=grok-voice-3.0", context: "x" }),
-    tool: async () => "{}", tts: async () => null, sample: async () => null,
+    tool: async () => "{}", sample: async () => null,
     history: async () => [], saveHistory: async (h) => { log.saved.push(h); return true; }, reports: async () => [],
     onOpen: (f) => { window.__open = f; }, onClosing: noop, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop,
-    chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
   };
   class FakeWS {
     constructor() { this.readyState = 0; window.__ws = this; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }

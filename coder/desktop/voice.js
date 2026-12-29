@@ -1,28 +1,20 @@
-// VOICE MODE FROM ANYWHERE ON THE COMPUTER (owner, 2026-12-17; docs/future-changes.md, the approved plan).
-// THE VOICE VIEW IS THE APP (owner, 2026-12-19): it opens when Go Farther starts and stays up; its ✕ quits Go Farther (the voice
-// key, double Shift and Esc twice are gone). A black sound wave above the Dock with the screen going
-// dark from the bottom, and they talk. The voice doesn't write code: it hands work to Coder's local chats, watches them and
-// reports back out loud.
-//
-// This file is the main process's part:
+// CODER'S VOICE, THE MAIN PROCESS'S PART (2026-12-17). The voice doesn't write code: it hands work to Coder's local chats, watches
+// them and reports back out loud.
 //   - The settings (userData/voice.json): the voice, speed, volume, the voice model, "Always connected".
-//   - The overlay window (voice.html): transparent, frameless, on top of everything, on the screen with the mouse, clicks going
-//     through it except on its controls, never taking the focus from the app in front.
-//   - The bridge to the page, which holds the chats: tool calls, the short-lived voice token, and the chats' states.
-//   - ONE CHAT AT A TIME (owner, 2026-12-17): the voice talks in the picked chat (or New chat). Its right-side pills are that
-//     chat's own model, effort and mode, kept here per chat (`picks`), never the message box's or another chat's. The picked
-//     chat's answers, approvals and failures are retold in the voice's own words; another chat is only announced when it needs the person, unless
-//     the person muted it (until the bubble closes).
-// The xAI key never comes to this computer: the page asks Coder's Worker for a token that works for one connection only
-// (src/coder-voice-live.mjs), and that is handed to the overlay.
+//   - The engine's window (voice.html), never shown: the page draws the voice in its message box.
+//   - The bridge to the page, which holds the chats: tool calls and the chats' states.
+//   - ONE CHAT AT A TIME (owner, 2026-12-17): the voice talks in the picked chat (or New chat). The model, effort and mode it uses are
+//     that chat's own, kept here per chat (`picks`), never the message box's or another chat's. The picked
+//     chat's answers, approvals and failures are retold in the voice's own words; another chat is only announced when it needs the
+//     person, unless the person muted it (until the voice closes).
+// The xAI key never comes to this computer: Coder's Worker gives a token that works for one connection only
+// (src/coder-voice-live.mjs), and that is handed to the engine.
 "use strict";
 
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("./voice-logic");
-const { panelOptions } = require("./float");
 
-// (No on/off and no key since 2026-12-19: the voice view is the app.)
 const DEFAULTS = Object.freeze({ voice: L.DEFAULT_VOICE, voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false });
 /** At most this many chats keep their own voice settings (the oldest drop). */
 const PICKS_MAX = 60;
@@ -69,7 +61,7 @@ function mergePick(cur, a, models, { autoOff = false } = {}) {
 /** Whether `a` asks for any setting (start_chat's optional mode, model and effort). */
 const asksPick = (a) => !!a && typeof a === "object" && ["model", "effort", "mode"].some((k) => typeof a[k] === "string" && a[k].trim() !== "");
 /**
- * THE PILLS ARE THE PICKED CHAT'S OWN (owner, 2026-12-17): each chat's model, effort and mode as the voice uses them, and
+ * THE SETTINGS ARE THE PICKED CHAT'S OWN (owner, 2026-12-17): each chat's model, effort and mode as the voice uses them, and
  * New chat's (what the next chat the voice starts will use). Kept on this computer (userData/voice-picks.json). Nothing here
  * is the message box's, so typing and talking never change each other's settings.
  */
@@ -141,7 +133,7 @@ function makePageBridge({ post, ms = PAGE_MS, unref = true }) {
  * chat's state on change ({ chat, title, status: "working"|"waiting"|"idle"|"failed", card?, why?, open? }).
  *   - The picked chat (`setTarget`): its approvals and plans ("needs"), its answer when a turn ends ("answer") and its
  *     failure ("failed") are retold in the voice's own words.
- *   - Any other chat: only "needs you" ("alert"), said once, and never for a chat the person muted (`mute`, until the bubble
+ *   - Any other chat: only "needs you" ("alert"), said once, and never for a chat the person muted (`mute`, until the voice
  *     closes: `unmuteAll`). Finished and failed in other chats stay quiet.
  *   - `board()`: every chat for the status board (voice-board.js), with whether its ending was told yet (`unseen`).
  *   - `take()`: the waiting news, emptied. `alerts()`: the other chats waiting for the person now (not muted).
@@ -220,7 +212,7 @@ function makeReports({ now = () => Date.now() } = {}) {
 
 /**
  * THE TALK, KEPT ON THIS COMPUTER (the Transcript, owner 2026-12-17): the last VoiceLogic.TRANSCRIPT_MAX lines in
- * userData/voice-transcript.json, so it is there after the bubble closes and the next connection's summary has it.
+ * userData/voice-transcript.json, so it is there after the voice closes and the next connection's summary has it.
  * Never sent anywhere but in that summary to the voice model.
  */
 function makeTranscriptStore(file, fsx = fs) {
@@ -252,23 +244,7 @@ function makePastTalks(file, fsx = fs) {
   };
 }
 
-/** Where the overlay goes: the whole screen the mouse is on (its bounds, Dock and taskbar included). */
-function overlayBounds(screen) {
-  const pt = screen.getCursorScreenPoint();
-  const d = screen.getDisplayNearestPoint(pt);
-  return { ...d.bounds };
-}
+/** The engine's window: never shown, so all it needs is to go on working while hidden, and a session of its own (the microphone). */
+const windowOptions = (preload) => ({ show: false, skipTaskbar: true, title: "Go Farther voice", webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload, partition: "persist:gofarther-voice", spellcheck: false } });
 
-/** The overlay window's options. */
-function overlayOptions(bounds, preload, platform = process.platform) {
-  return {
-    ...bounds,
-    // (A panel on a Mac, 2026-12-21, float.js: over full-screen apps without hiding Go Farther's Dock icon.)
-    ...panelOptions(platform),
-    show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false,
-    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, focusable: true, title: "Go Farther voice",
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload, partition: "persist:gofarther-voice", spellcheck: false },
-  };
-}
-
-module.exports = { DEFAULTS, cleanSettings, makeSettings, cleanPick, mergePick, asksPick, makePicks, PICKS_MAX, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, countFile, cardFile, overlayBounds, overlayOptions, PAGE_MS, REPORTS_MAX };
+module.exports = { DEFAULTS, cleanSettings, makeSettings, cleanPick, mergePick, asksPick, makePicks, PICKS_MAX, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, countFile, cardFile, windowOptions, PAGE_MS, REPORTS_MAX };

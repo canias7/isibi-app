@@ -92,11 +92,7 @@
       "gloopy-signins.js",
       "context-menu.js",
       "quit-ask.js",
-      "voice-places.js",
       "coder-window.js",
-      "coder-bar.html",
-      "coder-bar.js",
-      "coder-bar-preload.js",
       "links.js",
       "route.js",
       "preload.js",
@@ -132,40 +128,20 @@
       "updater.js",
       "plugin-sync.js",
       "connector-secrets.js",
-      "whats-new.js",
       "voice.js",
       "voice-tools.js",
       "voice-board.js",
       "voice-terms.js",
       "voice-logic.js",
-      "voice-signin.js",
-      "voice-card.js",
+      "signin-rules.js",
       "account.js",
       "voice-preload.js",
       "voice.html",
       "voice-overlay.js",
-      "voice-panels.js",
-      "voice-panels.css",
-      "voice-profile.js",
       "voice-worklet.js",
-      "computer.js",
-      "computer-run.js",
-      "computer-native.js",
-      "computer-shot.js",
-      "computer-feed.js",
-      "computer-tools.js",
-      "computer-apps.js",
-      "screen-agent.js",
-      "computer-overlay.html",
-      "computer-overlay.js",
-      "computer-preload.js",
-      "computer-mac.jxa",
-      "computer-win.ps1",
-      "hook-hub.js",
       "float.js",
       "wipe.js",
       "look.js",
-      "release-notes/*.md",
       "package.json"
     ],
     "mac": {
@@ -186,11 +162,10 @@
       ],
       "artifactName": "GoFarther-mac.${ext}",
       "identity": "-",
-      "x64ArchFiles": "{**/node_modules/node-pty/prebuilds/**,**/node_modules/uiohook-napi/prebuilds/**,**/ripgrep/**,**/uv/**}",
+      "x64ArchFiles": "{**/node_modules/node-pty/prebuilds/**,**/ripgrep/**,**/uv/**}",
       "hardenedRuntime": false,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Go Farther uses the microphone only while you dictate a message or talk in voice mode.",
-        "NSAppleEventsUsageDescription": "Go Farther uses System Events only while computer control, turned on in Settings, works in your apps."
+        "NSMicrophoneUsageDescription": "Go Farther uses the microphone only while you dictate a message or talk in voice mode."
       }
     },
     "dmg": {
@@ -232,17 +207,13 @@
     ],
     "npmRebuild": true,
     "asarUnpack": [
-      "node_modules/node-pty/**",
-      "node_modules/uiohook-napi/**",
-      "computer-mac.jxa",
-      "computer-win.ps1"
+      "node_modules/node-pty/**"
     ]
   },
   "dependencies": {
     "@xterm/addon-fit": "0.10.0",
     "@xterm/xterm": "5.5.0",
     "electron-updater": "6.8.11",
-    "node-pty": "1.1.0",
-    "uiohook-napi": "1.5.5"
+    "node-pty": "1.1.0"
   }
 }

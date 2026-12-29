@@ -35,7 +35,7 @@ test("VNO-1 the retell's guidance is only in the instructions, marked; the item 
     assert.equal(it.item.content.length, 1);
     const text = it.item.content[0].text;
     assert.doesNotMatch(text, GUIDANCE, "no guidance in the content: " + text);
-    assert.match(text, /^(CODER'S|SCREEN HELPER'S) REPORT\nSTATUS: /);
+    assert.match(text, /^CODER'S REPORT\nSTATUS: /);
   }
   // The live test's words are gone from what is sent; the facts are in the item, not the instructions.
   const ins = L.retell(ANSWER), text = L.retellItem(ANSWER).item.content[0].text;
@@ -118,12 +118,11 @@ function fakes() {
   const noop = () => {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: false }, tools: [], pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Create a file" } }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+    live: noop, onMute: noop, onRetitle: noop, onPlaySample: noop,
     token: async () => ({ token: "fake-secret", url: "wss://api.x.ai/v1/realtime?model=grok-voice-3.0", context: "x" }),
-    tool: async (name) => { log.tools.push(name); return JSON.stringify({ ok: true }); }, tts: async () => null, sample: async () => null,
+    tool: async (name) => { log.tools.push(name); return JSON.stringify({ ok: true }); }, sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [],
     onOpen: (f) => { window.__open = f; }, onClosing: noop, onPick: noop, onReport: (f) => { window.__report = f; }, onSettings: noop, onTarget: noop, onAlert: noop,
-    chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
   };
   class FakeWS {
     constructor() { this.readyState = 0; window.__ws = this; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }
@@ -155,7 +154,7 @@ test("VNO-ov the overlay sends the report as a plain item, then response.create 
     await p.addInitScript(fakes);
     await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
     await until(p, () => !!(window.VoiceOverlay && window.__open));
-    await p.evaluate(() => { window.__open(); window.VoiceOverlay.S.still = true; });
+    await p.evaluate(() => { window.__open(); });
     await until(p, () => window.VoiceOverlay.S.open);
     await p.evaluate(() => { if (!window.__ctx) new window.AudioContext(); });
     await p.evaluate((r) => window.__report(r), ANSWER);

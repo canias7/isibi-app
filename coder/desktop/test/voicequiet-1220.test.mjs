@@ -31,7 +31,7 @@ test("VQ-1 the session: xAI's idle timer (its proactive check-in) is off on ever
 
 test("VQ-2 the instructions: never speak first or fill a silence; after answering, wait quietly; no check-in line left", () => {
   assert.match(L.INSTRUCTIONS, /Never speak first and never fill a silence\./);
-  assert.match(L.INSTRUCTIONS, /Talk only when the person has just spoken to you, or when you are given Coder's report, the screen Model's report or a question to ask them\./);
+  assert.match(L.INSTRUCTIONS, /Talk only when the person has just spoken to you, or when you are given Coder's report or a question to ask them\./);
   assert.match(L.INSTRUCTIONS, /Then wait quietly for as long as the silence lasts: don't check in or ask if they are still there\./);
   assert.doesNotMatch(L.INSTRUCTIONS, /prompted to check in|Anything else\?|Still there\?/);
   assert.doesNotMatch(L.INSTRUCTIONS, /Claude|Anthropic/);
@@ -56,12 +56,11 @@ function fakes() {
   const noop = () => {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: true }, tools: [], pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Tabs test" } }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+    live: noop, onMute: noop, onRetitle: noop, onPlaySample: noop,
     token: async () => ({ token: "fake-secret", url: "wss://api.x.ai/v1/realtime?model=grok-voice-3.0", context: "x" }),
-    tool: async (name) => { log.tools.push(name); return JSON.stringify({ ok: true }); }, tts: async () => null, sample: async () => null,
+    tool: async (name) => { log.tools.push(name); return JSON.stringify({ ok: true }); }, sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [],
     onOpen: (f) => { window.__open = f; }, onClosing: noop, onPick: noop, onReport: (f) => { window.__report = f; }, onSettings: noop, onTarget: noop, onAlert: noop,
-    chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
   };
   class FakeWS {
     constructor() { this.readyState = 0; window.__ws = this; log.opened = (log.opened || 0) + 1; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }
@@ -90,7 +89,7 @@ async function page(b) {
   await p.addInitScript(fakes);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await until(p, () => !!(window.VoiceOverlay && window.__open));
-  await p.evaluate(() => { window.__open(); window.VoiceOverlay.S.still = true; });
+  await p.evaluate(() => { window.__open(); });
   await until(p, () => window.VoiceOverlay.S.open);
   // (The AudioContext normally comes with the microphone; the tests' stand-in, so audio can "play".)
   await p.evaluate(() => { if (!window.__ctx) new window.AudioContext(); });

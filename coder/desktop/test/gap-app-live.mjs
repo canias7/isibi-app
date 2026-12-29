@@ -184,17 +184,24 @@ class Tab {
 let port = 0;
 const targets = async () => (await (await realFetch("http://127.0.0.1:" + port + "/json/list")).json());
 async function tabOf(test, ms = 90000) { const t = await until(async () => (await targets()).find((x) => x.webSocketDebuggerUrl && test(x)), ms, 400); if (!t) throw new Error("no such window; the app said: " + appLog.slice(-1500)); return Tab.open(t.webSocketDebuggerUrl); }
+/** Asked of the app's main process, which the page can't do: the app's window put away (hidden, as a Mac does when it is closed), and
+ *  whether it is on the screen. (Coder's voice has a window that is never shown.) */
+async function mainSays(code) {
+  const [m] = await (await realFetch("http://127.0.0.1:" + (port + 20000) + "/json/list")).json(), t = await Tab.open(m.webSocketDebuggerUrl);
+  const r = await t.run("const { BaseWindow } = process.mainModule.require('electron'); return " + code); t.ws.close(); return r;
+}
+const putAway = () => mainSays("BaseWindow.getAllWindows().filter((w) => w.isVisible()).map((w) => w.hide()).length;"), onScreen = () => mainSays("BaseWindow.getAllWindows().some((w) => w.isVisible());");
 async function openApp() {
   port = 20000 + Math.floor(Math.random() * 20000); appLog = "";
   const e = {}; for (const [k, v] of Object.entries(process.env)) if (!/TOKEN|SECRET|PASSWORD|_KEY$|^ACTIONS_|PROXY$|_proxy$/i.test(k)) e[k] = v;
   Object.assign(e, { HOME: home, USERPROFILE: home, HTTPS_PROXY: PROXY, HTTP_PROXY: PROXY, NO_PROXY: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1", NODE_EXTRA_CA_CERTS: join(certs, "ca.crt"), CODER_ENABLE_PROMPT_SUGGESTION: "false" });
   delete e.ELECTRON_RUN_AS_NODE; delete e.GOFARTHER_HOME;
   if (WIN) { e.APPDATA = join(home, "AppData", "Roaming"); e.LOCALAPPDATA = join(home, "AppData", "Local"); mkdirSync(e.APPDATA, { recursive: true }); mkdirSync(e.LOCALAPPDATA, { recursive: true }); }
-  app = spawn(EXE, [DESKTOP, "--no-sandbox", "--password-store=basic", "--use-mock-keychain", "--ignore-certificate-errors", "--proxy-server=" + PROXY, "--remote-debugging-port=" + port, "--user-data-dir=" + ud], { cwd: DESKTOP, env: e, stdio: ["ignore", "pipe", "pipe"] });
+  app = spawn(EXE, [DESKTOP, "--no-sandbox", "--password-store=basic", "--use-mock-keychain", "--ignore-certificate-errors", "--proxy-server=" + PROXY, "--remote-debugging-port=" + port, "--inspect=127.0.0.1:" + (port + 20000), "--user-data-dir=" + ud], { cwd: DESKTOP, env: e, stdio: ["ignore", "pipe", "pipe"] });
   const a = app; a.on("exit", (c) => { a.ended = true; log("  (the app ended" + (c === null ? "" : ", code " + c) + ")"); });
   for (const s of [app.stdout, app.stderr]) s.on("data", (d) => { appLog = (appLog + d).slice(-20000); });
   const isCoder = (x) => /^https:\/\/gofarther\.dev\//.test(x.url) && x.type !== "iframe" && !/\/page\//.test(x.url);
-  const first = await until(async () => { const t = await targets(); return t.find(isCoder) || t.find((x) => /voice\.html/.test(x.url)); }, 90000, 400);
+  const first = await until(async () => { const t = await targets(); return t.find(isCoder); }, 90000, 400);
   if (!first) throw new Error("the app did not open; it said: " + appLog.slice(-1500));
   // (Signed out: the card signs in, email and code, as a person's would.)
   await sleep(1500);
@@ -401,17 +408,15 @@ try {
     await sleep(1500); await p.click("#gfGear");
     const covered = await until(async () => (await told()).slice(before).find((x) => /needs your approval/.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
     check("Settings over the chat: its approval is told by the system", covered && (covered.how === "shown" || covered.how === SHOWN) && covered.tag === id && /mkdir told/.test(covered.b), JSON.stringify(covered || (await told())));
-    // (Put away by going to Screen control, which hides the window; the page knows which of the app's places is in front.)
-    const way = async () => (await p.run("return await window.gofartherDesktop.one.place();")).place, putAway = () => p.click("#gfPlaces [data-place=screen]");
     await putAway();
-    const away = await until(async () => (await way()) === "screen" || null, 8000);
+    const away = await until(async () => (await onScreen()) === false || null, 8000);
     await p.run("window.__told.filter((x) => /needs your approval/.test(x.t)).pop().n.onclick();");
     const back = await until(() => p.run("return !document.querySelector('.cd-set-page') && !!document.querySelector('[data-perm-choice=\"yes\"]');"), 20000);
-    check("clicking it brings the put-away window back and shows the chat with its card", away && back && (await until(async () => (await way()) === "coder" || null, 8000)), "put away: " + !!away + ", now " + (await way())); await p.shot("told-clicked");
+    check("clicking it brings the put-away window back and shows the chat with its card", away && back && (await until(onScreen, 8000)), "put away: " + !!away + ", its card: " + !!back + ", on the screen: " + (await onScreen())); await p.shot("told-clicked");
     const n2 = (await told()).length; await card(); await p.click("#cdSideNew"); await sleep(800); await putAway();
     const fin = await until(async () => (await told()).slice(n2).find((x) => x.tag === id && /^Coder finished · /.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
     check("the window put away: the finish is told, once", fin && (fin.how === "shown" || fin.how === SHOWN) && (await sleep(2500), (await told()).slice(n2).filter((x) => x.tag === id).length === 1), JSON.stringify((await told()).slice(n2)));
-    writeFileSync(rules, had); await p.run("await window.gofartherDesktop.one.go('coder');"); await until(async () => (await way()) === "coder" || null, 8000);
+    writeFileSync(rules, had); await p.run("window.__told.pop().n.onclick();"); await until(onScreen, 8000);
     // Keep computer awake: what the system itself lists.
     // (Windows files this hold under EXECUTION, not SYSTEM: its documentation for PowerSetRequest says that one implies the
     // other on computers with ordinary sleep.)
@@ -421,7 +426,7 @@ try {
     const sys = async (want, what) => { if (!MAC && !WIN) return; const ok = await until(() => mine() === want || null, 8000); check(what, ok, ok ? "" : lists().slice(0, 600)); };
     const at = () => p.run("return window.gofartherDesktop.awake.get();");
     check("Keep computer awake starts off", (await at()).on === false); await sys(false, "the system lists no hold of the app's");
-    await p.click("#gfGear"); await p.click('.cd-set-item[data-set="settings"]'); await p.click("#cdSetAwake");
+    await p.click("#gfGear"); await p.click('.cd-set-item[data-set="general"]'); await p.click('.ac-row[data-ac="settings"]'); await p.click("#cdSetAwake");
     check("turned on: the hold is taken, no error under it", await until(async () => { const v = await at(); return v.on && v.holding; }, 8000) && !(await p.run("return !!document.querySelector('.cd-set-err');")), JSON.stringify(await at()));
     await sys(true, "the system lists it as kept awake by the app"); await p.shot("told-awake");
     const exe = app; await quitApp(p); check("the app quit", exe.ended); await sys(false, "quitting lets the computer sleep again");

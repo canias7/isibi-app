@@ -136,24 +136,16 @@ test("AC8 a call made for the first account is never repeated, and never signs o
   }
 });
 
-test("AC9 the first account's name never lands on the second", async () => {
-  let go; const held = new Promise((r) => { go = r; }); let first = true;
-  const { acc, signIn } = make(async (path, body) => base(path, body) || (path === "/api/coder/profile" ? (first ? (first = false, await held, [200, { name: "Ana" }]) : [200, { name: "Ben" }]) : [200, {}]));
-  await signIn("ana"); const n = acc.loadName(); await new Promise((r) => setTimeout(r, 20));
-  await acc.signOut(); await signIn("ben"); go(); assert.equal(await n, "");
-  assert.notEqual(acc.view().name, "Ana"); assert.equal(await acc.loadName(), "Ben");
-});
-
 test("AC10 the app: the change happens before anything of the new account opens, and the credential is let go at sign-out", () => {
   const main = fs.readFileSync(new URL("../main.js", import.meta.url), "utf8");
   assert.match(main, /function accountChanged\(kind\) \{\n  if \(kind === "in" \|\| kind === "mfa"\) \{ ownDataFor\(\);/);
-  assert.match(main, /ownDataFor\(\);\n[^\n]*\n  if \(ONE \|\| account\(\)\.signedIn\(\)\) createWindow\(\);/);
+  assert.match(main, /ownDataFor\(\);\n[^\n]*\n  createWindow\(\);/);
   for (const v of ["voiceTxStore", "voicePastStore", "voicePicksStore", "voiceTermStore", "sentStore", "sessionCronStore", "retainCtl", "sched"]) assert.match(main, new RegExp("\\b" + v + " = null;"), v);
   const files = [...main.matchAll(/getPath\("userData"\), "([\w-]+\.json)"/g)].map((m) => m[1]);
-  // (The voice's talk and past talks: one name with the new layout off, one for each of its two voices with it on; voiceFile.)
-  assert.match(main, /const voiceFile = \(n, p\) => path\.join\(app\.getPath\("userData"\), n \+ \(p \? "-" \+ p : ""\) \+ "\.json"\);/);
-  for (const n of ["voice-transcript", "voice-past"]) { assert.ok(main.includes('voiceFile("' + n + '", p)'), n); for (const p of ["", "-screen", "-coder"]) { assert.ok(OWN_FILES.includes(n + p + ".json"), n + p); files.push(n + p + ".json"); } }
+  // (The voice's talk and past talks: voiceFile. The other two names of each are what older versions of the app kept.)
+  assert.match(main, /const voiceFile = \(n\) => path\.join\(app\.getPath\("userData"\), n \+ "-coder\.json"\);/);
+  for (const n of ["voice-transcript", "voice-past"]) { assert.ok(main.includes('voiceFile("' + n + '")'), n); for (const p of ["", "-screen", "-coder"]) { assert.ok(OWN_FILES.includes(n + p + ".json"), n + p); files.push(n + p + ".json"); } }
   for (const f of OWN_FILES) assert.ok(files.includes(f.replace(/\.damaged$/, "")), f); // (and one put aside as damaged)
-  assert.match(main, /coderStop\(\{ keep: ONE \}\);\n  if \(localRun\) localRun\.signedOut\(\);/);
+  assert.match(main, /coderStop\(\);\n  if \(localRun\) localRun\.signedOut\(\);/);
   assert.ok(JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).build.files.includes("account-data.js"));
 });

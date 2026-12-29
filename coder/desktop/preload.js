@@ -38,7 +38,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   personCheck: () => ipcRenderer.invoke("person:check"),
   // A CONNECTOR'S SIGN-IN, back from the computer's browser (2026-12-26; main.js signinBack): what the app's link said, for the page to finish.
   connectorBack: (fn) => { if (typeof fn === "function") ipcRenderer.on("connector:back", (_e, q) => fn(q && typeof q === "object" ? JSON.parse(JSON.stringify(q)) : {})); },
-  // ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19; account.js): the app signs in from the voice view and hands this page
+  // ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19; account.js): the app signs in and hands this page
   // the same session; the page asks here for a renewal (only the app renews) and to sign out (everywhere), and is told of
   // every change. No renewal token is ever handed to the page.
   account: {
@@ -51,40 +51,34 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     mfa: () => ipcRenderer.invoke("account:pageMfa"),
     onChange: (fn) => { if (typeof fn === "function") ipcRenderer.on("account:changed", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
   },
-  // (UPDATES moved to the voice view's menu, owner 2026-12-19: they belong to Go Farther, not Coder. With no `update` here the
-  //  page's own update item, update-item.js, stays hidden in the app.)
-  // (WHAT'S NEW AND ALL UPDATES live only in the voice view since 2026-12-20, owner: "the release notes gotta go in the control
-  //  center not coder"; the page gets nothing of them: no /changelog.)
-  // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER moved to the voice view, 2026-12-20: voice-preload.js wipe.)
-  // THE NEW LAYOUT (2026-12-22, on since 2026-12-23; one-view.js): only when the app opened this page with it on. The three places, the
-  // one Settings place's Appearance, Language, two-factor and deletions, and updates back in the sidebar (update-item.js).
-  ...(Array.isArray(process.argv) && process.argv.includes("--gf-one-view") ? {
-    one: {
-      // (SIGNING IN from this page's own card, 2026-12-23: the app does each step and keeps the session; never a token here.)
-      signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), company: !!o && o.company === true, code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
-      onSignin: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:signin", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {})); },
-      place: (start) => ipcRenderer.invoke("one:place", start ? { start: String(start) } : undefined),
-      go: (to) => ipcRenderer.invoke("one:go", String(to || "")),
-      onPlace: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:place", (_e, p, top) => fn(String(p || ""), Number(top) || 0)); },
-      // (Coder's voice: start, stop, mute, sample (a voice's id); and its state, { on, word, muted, bars, who, text, note }, as it changes.)
-      voice: (op, on) => ipcRenderer.invoke("one:voice", { op: String(op || ""), on: typeof on === "string" ? on : on === true }),
-      onQuiet: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:quiet", () => fn()); },
-      onVoice: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:voice", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : { on: false })); },
-      squares: (o) => ipcRenderer.invoke("one:squares", { x: Number(o && o.x), y: Number(o && o.y), w: Number(o && o.w) || 0, dark: !!o && o.dark === true }),
-      setLook: (o) => ipcRenderer.invoke("one:setLook", { ...(o && o.theme !== undefined ? { theme: String(o.theme) } : {}), ...(o && o.language !== undefined ? { language: String(o.language) } : {}) }),
-      twoFactor: () => ipcRenderer.invoke("one:twoFactor"),
-      twoFactorEnroll: () => ipcRenderer.invoke("one:twoFactorEnroll"),
-      twoFactorEnable: (factorId, code) => ipcRenderer.invoke("one:twoFactorEnable", { factorId: String(factorId || ""), code: String(code || "") }),
-      twoFactorDisable: (code) => ipcRenderer.invoke("one:twoFactorDisable", { code: String(code || "") }),
-      deleteAccount: (confirm) => ipcRenderer.invoke("one:deleteAccount", { confirm: String(confirm || "") }),
-      wipe: (confirm) => ipcRenderer.invoke("one:wipe", { confirm: String(confirm || "") }),
-    },
-    update: {
-      status: () => ipcRenderer.invoke("one:update"),
-      install: () => ipcRenderer.invoke("one:updateInstall"),
-      onStatus: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:update", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
-    },
-  } : {}),
+  // THE WINDOW'S PAGE (2026-12-22; one-view.js): its two places, Coder's voice, Settings' Appearance, Language, two-factor and
+  // deletions, and updates in the sidebar (update-item.js). (What's new and all updates: the page gets nothing of them.)
+  one: {
+    // (SIGNING IN from this page's own card, 2026-12-23: the app does each step and keeps the session; never a token here.)
+    signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), company: !!o && o.company === true, code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
+    onSignin: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:signin", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {})); },
+    place: (start) => ipcRenderer.invoke("one:place", start ? { start: String(start) } : undefined),
+    go: (to) => ipcRenderer.invoke("one:go", String(to || "")),
+    onPlace: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:place", (_e, p, top) => fn(String(p || ""), Number(top) || 0)); },
+    // (Coder's voice: start, stop, mute, sample (a voice's id); and its state, { on, word, muted, bars, who, text, note }, as it changes.)
+    voice: (op, on) => ipcRenderer.invoke("one:voice", { op: String(op || ""), on: typeof on === "string" ? on : on === true }),
+    onQuiet: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:quiet", () => fn()); },
+    onVoice: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:voice", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : { on: false })); },
+    // (The page's colours now, for the window's own title bar.)
+    squares: (o) => ipcRenderer.invoke("one:squares", { dark: !!o && o.dark === true }),
+    setLook: (o) => ipcRenderer.invoke("one:setLook", { ...(o && o.theme !== undefined ? { theme: String(o.theme) } : {}), ...(o && o.language !== undefined ? { language: String(o.language) } : {}) }),
+    twoFactor: () => ipcRenderer.invoke("one:twoFactor"),
+    twoFactorEnroll: () => ipcRenderer.invoke("one:twoFactorEnroll"),
+    twoFactorEnable: (factorId, code) => ipcRenderer.invoke("one:twoFactorEnable", { factorId: String(factorId || ""), code: String(code || "") }),
+    twoFactorDisable: (code) => ipcRenderer.invoke("one:twoFactorDisable", { code: String(code || "") }),
+    deleteAccount: (confirm) => ipcRenderer.invoke("one:deleteAccount", { confirm: String(confirm || "") }),
+    wipe: (confirm) => ipcRenderer.invoke("one:wipe", { confirm: String(confirm || "") }),
+  },
+  update: {
+    status: () => ipcRenderer.invoke("one:update"),
+    install: () => ipcRenderer.invoke("one:updateInstall"),
+    onStatus: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:update", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
+  },
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
   remote: {
@@ -254,20 +248,10 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     reply: (id, value) => ipcRenderer.invoke("voice:reply", { id: String(id || ""), value: JSON.parse(JSON.stringify(value === undefined ? null : value)) }),
     event: (o) => ipcRenderer.invoke("voice:event", JSON.parse(JSON.stringify(o || {}))),
     onCmd: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, c) => fn(JSON.parse(JSON.stringify(c))); ipcRenderer.on("voice:cmd", h); return () => ipcRenderer.removeListener("voice:cmd", h); },
-    // (THE THEME AND THE DICTATION LANGUAGE, chosen in the voice view's Settings since 2026-12-20 (look.js): what was chosen
+    // (THE THEME AND THE DICTATION LANGUAGE, chosen in Settings (look.js): what was chosen
     //  there, { theme?, language? }, and each change as it is made.)
     look: () => ipcRenderer.invoke("voice:pageLook"),
     onLook: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, v) => fn(JSON.parse(JSON.stringify(v || {}))); ipcRenderer.on("voice:look", h); return () => ipcRenderer.removeListener("voice:look", h); },
-  },
-  // COMPUTER CONTROL (2026-12-17; computer.js): Settings, General's section (None, Limited, Full, the apps and the blocked
-  // apps, kept with the account and handed to the app, which enforces it), and the Mac's two permissions.
-  computer: {
-    settings: () => ipcRenderer.invoke("computer:settings"),
-    save: (o) => ipcRenderer.invoke("computer:save", JSON.parse(JSON.stringify(o || {}))),
-    askAccess: () => ipcRenderer.invoke("computer:askAccess"),
-    openSettings: (which) => ipcRenderer.invoke("computer:openSettings", which === "screen" ? "screen" : "access"),
-    // (Changed in the voice view's Screen control panel, 2026-12-19: the page keeps it with the account.)
-    onChanged: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, v) => fn(JSON.parse(JSON.stringify(v || {}))); ipcRenderer.on("computer:changed", h); return () => ipcRenderer.removeListener("computer:changed", h); },
   },
   scheduled: {
     // (What a task can be given besides what every version keeps: an app from before says none of it, and the page then doesn't offer it.)

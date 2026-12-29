@@ -9,7 +9,6 @@ const L = require("../voice-logic.js");
 
 test("VSAY-1 the instructions: codes and versions character by character, ordinary numbers natural, never code read out", () => {
   assert.match(L.INSTRUCTIONS, /character by character/);
-  assert.match(L.INSTRUCTIONS, /P R four-two-one/);
   assert.match(L.INSTRUCTIONS, /error five-oh-three/);
   // (2026-12-20: shortened; one example of each kind is enough.)
   assert.match(L.INSTRUCTIONS, /keep ordinary numbers natural/);

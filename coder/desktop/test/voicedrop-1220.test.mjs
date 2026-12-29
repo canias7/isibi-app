@@ -55,18 +55,16 @@ function fakes(opt) {
   const log = { sent: [], closed: 0, opened: 0, tokens: 0, sources: 0 };
   window.__log = log;
   window.__online = true;
-  window.requestAnimationFrame = () => 0; // (no wave drawing: long stretches of the fake clock stay quick)
   window.__tokenOk = true;
   Object.defineProperty(navigator, "onLine", { configurable: true, get: () => window.__online });
   const noop = () => {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: !!opt.always }, tools: [], pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Count test" } }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+    live: noop, onMute: noop, onRetitle: noop, onPlaySample: noop,
     token: async () => { log.tokens++; return window.__tokenOk ? { token: "fake-secret", url: "wss://api.x.ai/v1/realtime?model=grok-voice-3.0", context: "x" } : null; },
-    tool: async () => JSON.stringify({ ok: true }), tts: async () => null, sample: async () => null,
+    tool: async () => JSON.stringify({ ok: true }), sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [],
     onOpen: (f) => { window.__open = f; }, onClosing: noop, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop,
-    chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
   };
   class FakeWS {
     constructor() { this.readyState = 0; window.__ws = this; log.opened++; setTimeout(() => { if (this.readyState === 0) { this.readyState = 1; this.onopen && this.onopen(); } }, 10); }
@@ -88,7 +86,7 @@ function fakes(opt) {
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { throw new Error("no mic in tests"); };
   window.__ev = (m) => window.__ws.onmessage({ data: JSON.stringify(m) });
   window.__net = (on) => { window.__online = on; window.dispatchEvent(new Event(on ? "online" : "offline")); };
-  window.__note = () => document.getElementById("note").textContent;
+  window.__note = () => window.VoiceOverlay.S.note;
   // The person's turn: speech, the commit and its words, and the answer starting (and, if `done`, finishing).
   window.__turn = (text, id, done) => {
     window.__ev({ type: "input_audio_buffer.speech_started" }); window.__ev({ type: "input_audio_buffer.speech_stopped" });
@@ -104,7 +102,7 @@ async function page(b, opt = {}) {
   await p.addInitScript(fakes, opt);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await until(p, () => !!(window.VoiceOverlay && window.__open));
-  await p.evaluate(() => { window.__open(); window.VoiceOverlay.S.still = true; });
+  await p.evaluate(() => { window.__open(); });
   await until(p, () => window.VoiceOverlay.S.open);
   await p.evaluate(() => { if (!window.__ctx) new window.AudioContext(); });
   await p.clock.runFor(500);

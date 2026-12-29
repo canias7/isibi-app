@@ -5,9 +5,9 @@
 //
 // What this deletes, all on this computer only (nothing on Coder's server, and not the account):
 //   - in the app's data folder (userData): the trusted folders and repositories, the worktrees chats took, the saved local
-//     environments, the scheduled tasks, the chats' timed prompts, Keep computer awake, the computer-control and screen-helper settings, the voice's
-//     settings, talk, past talks, picks and saved words (voice-terms.json), the files chats sent, Coder's window place, the
-//     activity log, and the app's logs;
+//     environments, the scheduled tasks, the chats' timed prompts, Keep computer awake, the voice's
+//     settings, talk, past talks, picks and saved words (voice-terms.json), the files chats sent, the window's place, the
+//     activity log, the app's logs, and what older versions of the app left (OLD, below);
 //   - in Coder's own home folder (~/.coder): projects/ (each project's memory, undo snapshots, plans, task lists and
 //     background output: the reference app's projects/, tasks/ and file-history/), debug/ (the chats' debug logs) and
 //     scheduled-tasks/ (the scheduled tasks' prompts).
@@ -41,24 +41,25 @@ const USER_DATA = [
   ["waiting-messages.json", "messages that waited"],
   ["kept-modes.json", "the modes chosen last"],
   ["keep-awake.json", "Keep computer awake"],
-  ["computer.json", "computer control settings"],
-  ["screen-helper.json", "screen-control settings"],
   ["voice.json", "voice settings"],
-  ["voice-transcript.json", "voice talk"],
-  ["voice-past.json", "voice's past talks"],
-  ["voice-transcript-screen.json", "voice talk (Screen control's, the new layout)"], ["voice-past-screen.json", "its past talks"],
-  ["voice-transcript-coder.json", "voice talk (Coder's, the new layout)"], ["voice-past-coder.json", "its past talks"],
+  ["voice-transcript-coder.json", "voice talk"], ["voice-past-coder.json", "voice's past talks"],
   ["voice-picks.json", "voice's picks"],
   ["voice-terms.json", "voice's saved words"],
   ["voice-memory.json", "folders' memory switches, for the voice"],
   ["sent-files.json", "files chats sent"],
   ["chat-retention.json", "which chats' files to keep"],
   ["accounts", "the same for other accounts used on this computer"],
-  ["coder-window.json", "Coder's window place"], ["window.json", "its place in the new layout"],
+  ["window.json", "the window's place"],
   ["activity.json", "activity log"],
   ["activity.jsonl", "activity log"],
   ["activity", "activity log"],
   ["logs", "logs"],
+  // (OLD: what versions before 2026-12-29 kept, for controlling the computer's screen and an older layout.)
+  ["computer.json", "old computer control settings"],
+  ["screen-helper.json", "old screen control settings"],
+  ["voice-transcript.json", "old voice talk"], ["voice-past.json", "old voice talks"],
+  ["voice-transcript-screen.json", "old voice talk"], ["voice-past-screen.json", "old voice talks"],
+  ["coder-window.json", "the window's old place"], ["one-view.json", "an old layout setting"],
 ];
 const CODER_HOME = [
   ["projects", "this computer's chats, their memory, undo snapshots, plans and background output"],
@@ -70,7 +71,7 @@ const KEPT = [
   "the sign-in (account.bin, desktop-install.json with its copy, and the browser storage)",
   "the list of sites Mate's browser is signed in to, as those sign-ins stay (gloopy-signins.json), and whether the app keeps running or starts when you log in (background.json)",
   "the agent's code (agent/)",
-  "light or dark, the last version you saw What's new for, and which account's data is here (look.json, whats-new.json, account-data.json)",
+  "light or dark, the last version an older app showed What's new for, and which account's data is here (look.json, whats-new.json, account-data.json)",
   "Remote Control's settings and the phone helper",
   "~/.coder's CODER.md, settings.json, rules, skills, commands, agents, workflows, output styles, plugins, connector sign-ins and helpers' memory",
   "project files: a project's own .coder/ and CODER.md, ~/.coder/chats, ~/.coder/repos, ~/.coder/worktrees",

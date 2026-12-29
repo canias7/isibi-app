@@ -1,7 +1,6 @@
-// VOICE MODE TALKS IN ONE CHAT AT A TIME (owner, 2026-12-17, like Grok Bot's voice chat): the chat picker above the wave, the
-// picked chat's own settings, history seeding on a switch, another chat's "needs you" said once with force_message, mutes until
-// the bubble closes, resumption within 30 minutes, keyterms, the pinned model, and the talk kept out of the chat (the voice's
-// own message goes in instead). No network, no paid call:
+// VOICE MODE TALKS IN ONE CHAT AT A TIME (2026-12-17): the picked chat's own settings, history seeding on a switch, another chat's
+// "needs you" said once with force_message, mutes until the voice closes, resumption within 30 minutes, keyterms, the pinned model,
+// and the talk kept out of the chat (the voice's own message goes in instead). No network, no paid call:
 // the voice model's line is a stand-in in the browser test.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -19,19 +18,6 @@ const read = (f) => readFileSync(join(here, "..", f), "utf8");
 const pw = (() => { for (const p of [join(here, "..", ".."), "/opt/node22/lib/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })();
 
 const CHATS = [{ chat: "c1", title: "Tabs test", status: "idle" }, { chat: "c2", title: "Login bug fix", status: "working" }, { chat: "c3", title: "Audit", status: "waiting" }, { chat: "c4", title: "Pricing page", status: "idle" }, { chat: "c5", title: "Peer retest", status: "idle" }, { chat: "c6", title: "Old one", status: "idle" }];
-
-test("VC-1 the picker's menu: New chat ⌘N, a divider, Recent, the 5 newest with ⌘1–⌘5, a tick on the picked one, a dim state", () => {
-  const rows = L.pickerRows(CHATS, "c1");
-  assert.deepEqual(rows.map((r) => [r.title, r.key]), [["New chat", "N"], ["Tabs test", "1"], ["Login bug fix", "2"], ["Audit", "3"], ["Pricing page", "4"], ["Peer retest", "5"]]);
-  assert.deepEqual(rows.filter((r) => r.on).map((r) => r.chat), ["c1"]);
-  assert.equal(rows[2].state, "working"); assert.equal(rows[3].state, "needs you"); assert.equal(rows[4].state, "");
-  assert.equal(L.pickerRows(CHATS, "")[0].on, true, "New chat when none is picked");
-  assert.equal(L.recentKey(CHATS, "c3"), 3); assert.equal(L.recentKey(CHATS, "c6"), 0, "only the 5 newest have a key");
-  assert.equal(L.pillTitle({ chat: "c1", title: "Tabs test" }), "Tabs test"); assert.equal(L.pillTitle({ chat: "" }), "New chat");
-  assert.deepEqual(L.alertLine({ chat: "c3", title: "Audit", key: 3 }), { text: "Audit needs you", go: "Switch \u23183" });
-  assert.deepEqual(L.alertLine({ chat: "c3", title: "Audit", key: 3 }, false), { text: "Audit needs you", go: "Switch Ctrl+3" });
-  assert.equal(L.alertLine({ chat: "c6", title: "Old one", key: 0 }).go, "Switch");
-});
 
 test("VC-2 xAI's features: the pinned model, keyterms (100 at most, 50 characters each), resumption, history items, force_message", () => {
   assert.deepEqual(L.VOICE_MODELS.map((m) => m.id), ["grok-voice-3.0"]);
@@ -74,7 +60,7 @@ test("VC-3 the instructions: one chat at a time, switch first, approvals spoken,
 });
 
 test("VC-4 the tools: acting tools take no chat (always the picked one); start_chat only in New chat; switch and mute are the app's", async () => {
-  for (const n of ["send_to_chat", "stop_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings"]) {
+  for (const n of ["send_to_chat", "stop_chat2", "answer_approval", "approve_plan", "change_settings"]) {
     const d = T.TOOL_DEFS.find((t) => t.name === n);
     assert.ok(!("chat" in d.parameters.properties), n + " names no chat");
   }
@@ -132,8 +118,7 @@ test("VC-6 the pills are the picked chat's own: kept per chat and for New chat, 
   assert.equal(L.cleanHistory([{ who: "ai", text: "x", chat: "c1" }])[0].chat, "c1", "each line keeps the chat it was said in");
 });
 
-test("VC-7 the voice is always there; no key, so no Accessibility question for it; settings text", () => {
-  // (changed 2026-12-19: the voice view is the app) no on/off and no Double Shift, so no Accessibility question for a key.
+test("VC-7 no key, so no Accessibility question for it; settings text", () => {
   assert.equal("enabled" in V.DEFAULTS, false);
   assert.equal(V.cleanSettings({ voiceModel: "grok-voice-latest" }).voiceModel, "grok-voice-3.0", "an old alias setting moves to the pinned model");
   const main = read("main.js"), ov = read("voice-overlay.js");
@@ -143,42 +128,27 @@ test("VC-7 the voice is always there; no key, so no Accessibility question for i
 
 test("VC-8 main.js: the picked chat at open, switches, the sidebar, no Voice chat item, alerts, mutes, picks", () => {
   const main = read("main.js"), pre = read("voice-preload.js");
-  assert.match(main, /voiceSetTarget\(voiceOpenChat && voiceChats\.some\(\(c\) => c\.chat === voiceOpenChat\) \? voiceOpenChat : "", \{ fromPage: true \}\)/, "the open chat, or New chat");
+  assert.match(main, /async function coderVoiceTarget\(o = \{\}\) \{ const r = await voiceSetTarget\(voiceOpenChat, \{ fromPage: true, \.\.\.o \}\); return r && r\.error \? voiceSetTarget\("", \{ fromPage: true, \.\.\.o \}\) : r; \}/, "the open chat, or New chat");
   assert.match(main, /voicePage\.ask\("history", \{ chat: voiceTarget\.chat \}\)/, "history seeding");
   assert.match(main, /voicePage\.ask\("target", \{ chat: voiceOpen \? voiceTarget\.chat : "" \}\)/, "the sidebar's Voice chat in progress");
   assert.doesNotMatch(main, /voicePage\.ask\("card"|voiceCard/, "the talk is not written into the chat on close");
-  // (changed 2026-12-19: the voice view is the app) the bubble no longer closes, so mutes are not undone on a close (voiceReports.unmuteAll).
   assert.match(main, /voicePicks\(\)\.adopt\(r\.chat\)/);
   assert.match(main, /if \(op === "start" \|\| op === "send" \|\| op === "answer" \|\| op === "plan"\) a = \{ \.\.\.a, pick:/, "the chat's own settings go with each act");
-  for (const ch of ["voice:chats", "voice:switch", "voice:setPick"]) assert.match(main, new RegExp('"' + ch + '", voiceOnly'), ch); // (changed 2026-12-19: the voice view is the app) no voice:accessAnswer
-  for (const k of ["chats:", "switchTo:", "onTarget:", "onAlert:"]) assert.ok(pre.includes(k), k);
+  for (const k of ["onPick:", "onTarget:", "onAlert:"]) assert.ok(pre.includes(k), k);
   assert.doesNotMatch(main, /voiceReports\.track|voiceBundle/, "no more reporting on every chat the voice touched");
-});
-
-test("VC-9 voice.html: the picker pill, its menu and the needs-you line match the approved mockup's look", () => {
-  const html = read("voice.html");
-  assert.match(html, /<div class="cp" id="cp" data-hit><\/div>/);
-  assert.match(html, /\.cp\{position:fixed;right:60px;bottom:168px\}/); // (above the chat's own controls, bottom right, since 2026-12-19)
-  assert.match(html, /\.cm\{[^}]*width:308px/);
-  assert.match(html, /\.al i\{width:7px;height:7px;border-radius:50%;background:#f5b040/);
-  assert.match(html, /border:1px solid rgba\(255,190,90,\.45\)/);
-  assert.match(html, /\.tx\{position:fixed;left:50%;bottom:284px;/, "the transcript sits above the picker");
 });
 
 // ── THE OVERLAY IN CHROMIUM ──
 function fakes(chats) {
-  const log = { sent: [], urls: [], switched: [], tokens: [] };
+  const log = { sent: [], urls: [], tokens: [] };
   window.__log = log;
   const noop = () => {};
   const subs = {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: true }, tools: [], pick: { models: [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high"] }], model: "grok-4.7", effort: "high", mode: "plan" }, target: { chat: "c1", title: "Tabs test" }, chats, alert: null, terms: ["Coder", "Tabs test"], mac: true }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+    live: noop, onMute: noop, onRetitle: noop, onPlaySample: noop,
     token: async (h, resume) => { log.tokens.push(resume); return { token: "fake", url: "wss://api.x.ai/v1/realtime?model=grok-voice-3.0", context: "BOARD", terms: ["Coder", "Tabs test", "Audit"] }; },
-    tool: async () => "{}", tts: async () => null, sample: async () => null, history: async () => [], saveHistory: async () => true, reports: async () => [],
-    chats: async () => ({ chats }),
-    switchTo: async (chat) => { log.switched.push(chat); return {}; },
-    accessAnswer: async () => ({}),
+    tool: async () => "{}", sample: async () => null, history: async () => [], saveHistory: async () => true, reports: async () => [],
     onOpen: (f) => { window.__open = f; }, onClosing: (f) => { window.__closing = f; }, onPick: noop, onReport: noop, onSettings: noop,
     onTarget: (f) => { subs.target = f; window.__target = f; }, onAlert: (f) => { window.__alert = f; },
   };
@@ -191,7 +161,7 @@ function fakes(chats) {
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { throw new Error("no mic in tests"); };
 }
 
-test("VC-ov the overlay: the pill and menu, ⌘ keys switch, a switch sends instructions and the chat's messages, the alert is said once with force_message, resumption", { skip: !pw && "playwright not installed" }, async () => {
+test("VC-ov the engine: a switch sends instructions and the chat's messages, the alert is said once with force_message, resumption", { skip: !pw && "playwright not installed" }, async () => {
   const { chromium } = require(pw);
   let b;
   try { b = await chromium.launch(); } catch (e) { return; }
@@ -208,31 +178,20 @@ test("VC-ov the overlay: the pill and menu, ⌘ keys switch, a switch sends inst
     assert.deepEqual(first.sent[0].session.audio.input.transcription.keyterms, ["Coder", "Tabs test", "Audit"]);
     assert.deepEqual(first.sent[0].session.resumption, { enabled: true });
     assert.equal(first.tokens[0], false, "no talk to resume yet");
-    assert.match(await p.innerText("#cp"), /Talking in\s+Tabs test/);
-    // The menu.
-    await p.click("[data-picker]");
-    const menu = await p.innerText("#cm");
-    assert.match(menu, /New chat\s+⌘N[\s\S]*Recent[\s\S]*✓\s*Tabs test\s+⌘1[\s\S]*Login bug fix\s*working\s*⌘2[\s\S]*Audit\s*needs you\s*⌘3/);
-    await p.click('[data-switch="c4"]');
-    await p.keyboard.press("Meta+N");
-    await p.keyboard.press("Meta+2");
-    assert.deepEqual(await p.evaluate(() => window.__log.switched), ["c4", "", "c2"]);
+    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.target.title), "Tabs test");
     // A switch arrives from the app: new instructions and keyterms, then the chat's messages, no response.create.
     const n0 = await p.evaluate(() => window.__log.sent.length);
     await p.evaluate(() => window.__target({ target: { chat: "c3", title: "Audit" }, chats: [], alert: null, pick: { model: "grok-4.7", effort: "low", mode: "manual" }, update: { type: "session.update", session: { instructions: "NEW", audio: { input: { transcription: { keyterms: ["Coder", "Audit"] } } } } }, items: [{ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "seed" }] } }] }));
     const after = (await p.evaluate(() => window.__log.sent)).slice(n0);
     assert.deepEqual(after.map((m) => m.type), ["session.update", "conversation.item.create"]);
-    assert.match(await p.innerText("#cp"), /Talking in\s+Audit/);
-    assert.match(await p.innerText("#right"), /Low/, "the right side shows the picked chat's own settings");
-    // Another chat needs the person: the line above the bubble, said once, exactly, with force_message and no response.create.
+    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.target.title), "Audit");
+    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.pick.effort), "low", "the picked chat's own settings");
+    // Another chat needs the person: said once, exactly, with force_message and no response.create.
     const n1 = await p.evaluate(() => window.__log.sent.length);
     await p.evaluate(() => { window.__alert({ chat: "c2", title: "Login bug fix", key: 2 }); window.__alert({ chat: "c2", title: "Login bug fix", key: 2 }); });
     // (Besides it, only xAI's idle timer turned off: that line is the quiet stretch's one prompt, voiceidle-1218.)
     const said = (await p.evaluate(() => window.__log.sent)).slice(n1).filter((m) => !(m.type === "session.update" && m.session.turn_detection));
     assert.deepEqual(said, [{ type: "conversation.item.create", item: { type: "force_message", role: "assistant", interruptible: true, content: [{ type: "output_text", text: "Login bug fix needs you." }] } }]);
-    assert.match(await p.innerText("#al"), /Login bug fix needs you\s*Switch ⌘2/);
-    await p.click("#al .go");
-    assert.equal(await p.evaluate(() => window.__log.switched.at(-1)), "c2");
     // xAI's conversation id is kept; the next line within 30 minutes resumes it.
     await p.evaluate(() => window.__ws.onmessage({ data: JSON.stringify({ type: "conversation.created", conversation: { id: "conv_9" } }) }));
     await p.evaluate(() => window.__ws.close());
@@ -250,7 +209,7 @@ test("VC-10 the instructions: talk like a person, retell Coder's report in 1–3
   //  only when the person asks: its own description.)
   const I = L.INSTRUCTIONS;
   assert.match(I, /Talk like a person on a call: short, plain, in the person's language; no markdown, code marks or labels; file names as plain words/);
-  assert.match(I, /Reports \(CODER'S REPORT, SCREEN HELPER'S REPORT\) are material, not words to read out/);
+  assert.match(I, /Reports \(CODER'S REPORT\) are material, not words to read out/);
   assert.match(I, /retell them in one to three short sentences, result first, no paths or lists unless asked\./);
   assert.match(I, /For errors and plans, say the gist, then ask what to do\./);
   assert.match(JSON.stringify(T.TOOL_DEFS.find((t) => t.name === "read_chat2")), /whole: true gives the whole last answer, only when the person asks for it/);
@@ -295,15 +254,11 @@ test("VC-11 Coder's report goes to the voice as marked material to retell (respo
   assert.equal(got[0].title, "Deploy"); assert.equal(got[0].why, "protected branch"); assert.equal(got[0].kind, "failed");
 });
 
-test("VC-12 the talk stays in the bubble (owner, 2026-12-17): the Transcript is the voice's own; closing adds only the past-talks summary", () => {
-  const main = read("main.js"), ov = read("voice-overlay.js");
-  // (changed 2026-12-19: the voice view is the app) the voice closes only when Go Farther quits: the summary is kept then.
+test("VC-12 the talk stays with the voice (2026-12-17): the transcript is its own; closing adds only the past-talks summary", () => {
+  const main = read("main.js");
   const close = main.slice(main.indexOf("// (QUITTING: the talk's short summary"), main.indexOf("const fromVoice ="));
   assert.match(close, /voicePast\(\)\.add\(VB\.pastSummary\(/, "the summary for later talks, in the voice's own store");
   assert.doesNotMatch(close, /voicePage\.ask\("(card|send)"/, "nothing of the talk goes to the page");
-  // The Transcript pill and its view are as they were.
-  assert.match(ov, /data-transcript data-tip="Transcript" aria-label="Transcript" aria-pressed="' \+ !!S\.transcript \+ '">' \+ TX_IC/);
-  assert.match(ov, /L\.transcriptLines\(S\.history, S\.settings\.voice\)/);
   const dir = mkdtempSync(join(tmpdir(), "vtx-"));
   const s = V.makeTranscriptStore(join(dir, "t.json"));
   s.save([{ who: "person", text: "Run the tests", at: 1, chat: "c1" }, { who: "ai", text: "On it.", at: 2, chat: "c1" }]);

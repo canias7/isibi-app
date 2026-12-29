@@ -14,8 +14,6 @@ const V = require("../voice.js");
 const B = require("../voice-board.js");
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
-// ── THE KEY ── (changed 2026-12-19: the voice view is the app) no voice key any more: double Shift, the fallback and recorded shortcuts went with voice-key.js (V-key1–3).
-
 // ── THE PAID LINE ──
 test("V-line1 connects when the person talks, hangs up after the quiet time, the wave stays", () => {
   assert.equal(L.QUIET_MS, 10_000);
@@ -80,22 +78,9 @@ test("V-line5 the wave: bell-shaped, moves with the voice, flat when muted; PCM 
 });
 
 // ── THE TRANSCRIPT ──
-test("V-tr1 the transcript: the AI's lines on the left under the voice's name, the person's on the right as You, no tool steps", () => {
+test("V-tr1 the transcript: the last 200 lines, kept on this computer", () => {
   const h = [{ who: "ai", text: "Hey, what do you need?" }, { who: "person", text: "Fix the sign-in bug" }, { who: "tool", text: "start_chat {}" }, { who: "ai", text: " On it. " }];
-  assert.deepEqual(L.transcriptLines(h, "luna"), [
-    { side: "ai", name: "Luna", text: "Hey, what do you need?" },
-    { side: "me", name: "You", text: "Fix the sign-in bug" },
-    { side: "ai", name: "Luna", text: "On it." },
-  ]);
   assert.equal(L.cleanHistory(Array.from({ length: 300 }, (_, i) => ({ who: "person", text: "x" + i }))).length, 200);
-  const html = read("voice.html"), js = read("voice-overlay.js");
-  // The owner's look: the higher darkness, the white wave, the white pill, no box behind the lines.
-  assert.match(html, /rgba\(0,0,0,\.97\) 0,rgba\(0,0,0,\.92\) 25%,rgba\(0,0,0,\.75\) 45%,rgba\(0,0,0,\.35\) 60%,rgba\(0,0,0,0\) 72%/);
-  assert.match(html, /body\.tr \.wave i\{background:#e9e9e9/);
-  assert.match(html, /\.pill\.is-white\{background:rgba\(255,255,255,\.9\);color:#111/);
-  assert.doesNotMatch(html.match(/\.tx\{[^}]*\}/)[0], /background/);
-  assert.match(js, /data-transcript data-tip="Transcript"/); assert.match(js, /S\.transcript = false/, "closed by default each time");
-  // Kept after the bubble closes, on this computer.
   const d = mkdtempSync(join(tmpdir(), "vt-"));
   const st = V.makeTranscriptStore(join(d, "t.json"));
   st.save(h); assert.equal(V.makeTranscriptStore(join(d, "t.json")).get().length, 4);
@@ -119,10 +104,9 @@ test("V-tools1 the naming rule: a voice tool never has the name of one of Coder'
   for (const n of ["stop_chat", "read_chat", "rename_chat"]) assert.ok(coder.has(n), "Coder has " + n);
   for (const n of T.toolNames()) assert.ok(!coder.has(n), n + " clashes with a Coder tool");
   // (One chat at a time, 2026-12-17: switch_chat and mute_chat added; the acting tools take no chat. voicechat-1217.test.mjs.)
-  // (open_coder: changed 2026-12-19: the voice view is the app, voicefirst-1219.test.mjs.)
-  // (2026-12-20, the middleman: no file reads or git looks; mute_chat is stop_updates with a chat; open_chat is open_coder.
+  // (2026-12-20, the middleman: no file reads or git looks; mute_chat is stop_updates with a chat;
   //  voicemiddle-1220.test.mjs.)
-  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "stop_updates", "stop_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings"]);
+  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "stop_updates", "stop_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "change_settings"]);
   assert.deepEqual(T.XAI_TOOLS, [{ type: "web_search" }, { type: "x_search" }]);
   for (const t of T.TOOL_DEFS) { assert.equal(t.type, "function"); assert.equal(t.parameters.type, "object"); assert.ok(t.description.length > 10); }
   // Nothing that edits, writes, runs commands or pushes.
@@ -131,7 +115,7 @@ test("V-tools1 the naming rule: a voice tool never has the name of one of Coder'
 
 test("V-tools2 the voice reads no files and looks at no git itself (2026-12-20: that is Coder's)", async () => {
   for (const n of ["Read2", "Grep2", "Glob2", "git_info"]) {
-    assert.ok(!T.voiceToolNames().includes(n), n);
+    assert.ok(!T.toolNames().includes(n), n);
     assert.match(JSON.parse(await T.makeVoiceTools({}).run(n, "{}")).error, /no tool named/, n);
   }
   assert.equal(T.makeLooks, undefined);
@@ -239,7 +223,7 @@ test("V-board4 context: older talk squeezed, the last exchanges kept, a past tal
 test("V-app1 settings: defaults, only known values, a bad shortcut refused", () => {
   const d = mkdtempSync(join(tmpdir(), "vs-"));
   const s = V.makeSettings(join(d, "v.json"));
-  // (changed 2026-12-19: the voice view is the app) no on/off and no key.
+  // (No on/off and no key.)
   assert.deepEqual(s.get(), { voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false });
   s.set({ voice: "luna", speed: 3, volume: -4, alwaysConnected: true, evil: 1 });
   const again = V.makeSettings(join(d, "v.json")).get();
@@ -257,49 +241,33 @@ test("V-app2 the page bridge: answers, no page, no answer", async () => {
   assert.equal(await V.makePageBridge({ post: () => false }).ask("list"), null);
   assert.equal(b.reply("nope", 1), false);
 });
-test("V-app3 main.js: the overlay, the key, the tray, the page's routes; preloads; packaging of the key hook", () => {
+test("V-app3 main.js: the voice's window, never shown; the page's routes; preloads; packaging", () => {
   const main = read("main.js"), pre = read("preload.js"), vpre = read("voice-preload.js"), pkg = JSON.parse(read("package.json"));
-  // (changed 2026-12-19: the voice view is the app) the tray is always there, with Open Coder and Quit Go Farther; no voice key.
-  assert.match(main, /\{ label: "Open Coder", click: \(\) => showWin\(\) \}/);
-  assert.match(main, /quitItems\("Quit Go Farther"\)/);
-  assert.doesNotMatch(main, /voiceKeeps|voiceKeyLabel|voice-key/);
-  assert.match(main, /showInactive\(\)/, "never takes the focus");
-  assert.match(main, /setIgnoreMouseEvents\(true, \{ forward: true \}\)/, "clicks go through");
-  assert.match(main, /permission === "media" && w === wc/, "the overlay's microphone only");
+  assert.equal(V.windowOptions("p").show, false);
+  assert.doesNotMatch(main, /voiceWin\.show|showInactive\(|setIgnoreMouseEvents/);
+  assert.match(main, /permission === "media" && w === wc/, "the voice's window's microphone only");
   for (const ch of ["voice:state", "voice:token", "voice:tool", "voice:sample", "voice:history", "voice:saveHistory"]) assert.match(main, new RegExp('"' + ch + '", voiceOnly|"' + ch + '", \\(e'), ch);
-  for (const ch of ["voice:settings", "voice:setSettings", "voice:reply", "voice:event"]) // (changed 2026-12-19: the voice view is the app) no voice:toggle
-  assert.match(main, new RegExp('"' + ch + '", allowed'), ch);
+  for (const ch of ["voice:settings", "voice:setSettings", "voice:reply", "voice:event"]) assert.match(main, new RegExp('"' + ch + '", allowed'), ch);
   assert.match(pre, /voice: \{[\s\S]*onCmd/);
   assert.match(vpre, /exposeInMainWorld\("voiceApp"/);
-  assert.equal(pkg.dependencies["uiohook-napi"], "1.5.5");
-  assert.ok(pkg.build.asarUnpack.includes("node_modules/uiohook-napi/**"));
-  assert.match(pkg.build.mac.x64ArchFiles, /uiohook-napi\/prebuilds/);
   for (const f of ["voice.js", "voice-tools.js", "voice-board.js", "voice-logic.js", "voice-preload.js", "voice.html", "voice-overlay.js", "voice-worklet.js"]) assert.ok(pkg.build.files.includes(f), f);
   assert.match(pkg.build.mac.extendInfo.NSMicrophoneUsageDescription, /voice mode/);
-  // The overlay connects only to the voice line, straight or through our own server (counted, once plans are on), and loads only its own scripts.
+  // It connects only to the voice line, straight or through our own server (counted, once plans are on), and loads only its own scripts.
   assert.match(read("voice.html"), /connect-src wss:\/\/api\.x\.ai wss:\/\/coder\.gofarther\.dev wss:\/\/test\.gofarther\.dev wss:\/\/jessica\.gofarther\.dev; /);
   for (const f of ["voice.html", "voice-overlay.js", "voice-logic.js", "voice-tools.js", "voice-board.js"]) assert.doesNotMatch(read(f), /Claude|Anthropic/, f);
 });
 
-test("V-notes the next version's release notes tell of voice mode, with no assistant names or emojis", () => {
-  const { checkNotes, loadNotes, NOTES_DIR } = require("../whats-new.js");
-  assert.equal(checkNotes(NOTES_DIR, "0.1.66"), null);
-  const n = loadNotes(NOTES_DIR).find((x) => x.version === "0.1.66");
-  assert.ok(n.new.some((t) => /Voice mode/.test(t)));
-  for (const t of [...n.new, ...n.fixed]) assert.doesNotMatch(t, /Claude|Anthropic|\p{Extended_Pictographic}/u);
-});
-
-test("V-card approvals in voice are spoken, never shown: Yes (once), No, or No with what to do instead; no always-allow (owner, 2026-12-17)", () => {
+test("V-card approvals in voice are asked out loud, their card on screen too: Yes (once), No, or No with what to do instead; no always-allow (owner, 2026-12-17)", () => {
   const def = T.TOOL_DEFS.find((t) => t.name === "answer_approval");
   assert.deepEqual(def.parameters.properties.choice.enum, ["allow_once", "deny", "deny_with_instruction"]);
   assert.ok(def.parameters.properties.instruction, "the words for deny_with_instruction");
   // Said briefly in the voice's own words, the command only when asked.
-  assert.match(L.INSTRUCTIONS, /nothing is shown on screen/);
+  assert.match(L.INSTRUCTIONS, /A chat waiting for approval shows its card on screen and is asked out loud too\./);
   assert.match(L.INSTRUCTIONS, /never the request word for word/);
   assert.match(L.INSTRUCTIONS, /give the exact command or path only if the person asks/);
   assert.match(L.INSTRUCTIONS, /yes is allow_once, no is deny, anything else is deny_with_instruction with their words/);
   assert.match(L.INSTRUCTIONS, /there is no always-allow by voice/);
-  // No card on the overlay, and no way for it to answer one by click.
+  // The voice's window has no card of its own, and no way to answer one by click.
   const ov = read("voice-overlay.js"), html = read("voice.html"), pre = read("voice-preload.js"), main = read("main.js");
   assert.doesNotMatch(ov, /data-card|drawCards|onCards|answerCard/);
   assert.doesNotMatch(html, /id="cards"|\.card\{/);

@@ -24,8 +24,8 @@ test("H17-P3 the voice's sound: speed 0.7 to 1.5, volume 0 to 100, a voice there
   for (const v of ["", "Eve", 5, "nobody", null]) assert.equal(V.cleanSettings({ voice: v }).voice, "eve"); assert.equal(V.cleanSettings({ alwaysConnected: "yes" }).alwaysConnected, false);
 });
 test("H17-P4 every tool with nothing, the wrong kind of thing and far too much: an answer in JSON each time, never a crash", async () => {
-  const seen = [], t = VT.makeVoiceTools({ page: async (op, a) => { seen.push([op, a]); return { ok: true }; }, match: async (q) => VB.matchChat(CHATS, q), screen: async () => JSON.stringify({ ok: true }), target: () => "d", app: async () => ({ ok: true }) });
-  for (const n of [...VT.toolNames(), "do_on_screen", "answer_screen_task", "stop_screen_task", "nothing", "", null, "__proto__"]) for (const a of ["", "{", "[]", "null", "5", "{}", undefined, { chat: 5, text: 5, request: [], choice: {}, accept: "yes" }, JSON.stringify({ text: "x".repeat(200_000), chat: "x".repeat(200_000) })]) { const out = await t.run(n, a); assert.equal(typeof JSON.parse(out), "object", n + " " + String(a).slice(0, 20)); assert.ok(out.length <= 12_000); }
+  const seen = [], t = VT.makeVoiceTools({ page: async (op, a) => { seen.push([op, a]); return { ok: true }; }, match: async (q) => VB.matchChat(CHATS, q), target: () => "d", app: async () => ({ ok: true }) });
+  for (const n of [...VT.toolNames(), "nothing", "", null, "__proto__"]) for (const a of ["", "{", "[]", "null", "5", "{}", undefined, { chat: 5, text: 5, request: [], choice: {}, accept: "yes" }, JSON.stringify({ text: "x".repeat(200_000), chat: "x".repeat(200_000) })]) { const out = await t.run(n, a); assert.equal(typeof JSON.parse(out), "object", n + " " + String(a).slice(0, 20)); assert.ok(out.length <= 12_000); }
 });
 test("H17-P5 a long answer read out: what is too long is cut at a word's place, says so, and is still an answer the voice can read", async () => {
   const make = (r) => VT.makeVoiceTools({ page: async () => r, target: () => "d" });

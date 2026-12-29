@@ -24,9 +24,9 @@ function windowBounds(st, areas) {
 }
 
 /**
- * THE NEW LAYOUT'S FIRST WINDOW, FROM THE ONE BEFORE IT (2026-12-22): `st` is what the new layout saved itself (it has `zoomOffset`),
+ * THE APP'S FIRST WINDOW, FROM THE ONE OLDER VERSIONS HAD (2026-12-22): `st` is what this one saved itself (it has `zoomOffset`),
  * `was` what Coder's own small window saved. Without the first, the window opens where Coder's was: that size when it is big enough
- * for this layout, else the usual size around the same middle, on the same screen; filling the screen when it did. The zoom: the
+ * for the app, else the usual size around the same middle, on the same screen; filling the screen when it did. The zoom: the
  * small window's page was drawn smaller by itself (`auto`, its zoom without the person's steps), so steps made to read it are only
  * kept as far as they went past the full size; made smaller, or in a window at the full size, they are kept as they were.
  */

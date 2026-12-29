@@ -1,10 +1,6 @@
-// VOICE MODE, TWO FIXES FROM A LIVE TEST (owner-approved, 2026-12-20).
-//   1. The voice's app question is asked in Go Farther's name: opening an app not on the Limited list said "Coder wants
-//      to use Calculator. Allow?". The voice is Go Farther's screen control, so it says "Go Farther wants to use Calculator.
-//      Allow?"; a chat's own question keeps "Coder wants…".
-//   2. The voice no longer hangs up while waiting on its own question: after a tool result with `ask` or `needs` (or a Coder
-//      approval read out), the line stays up ANSWER_WAIT_MS of quiet instead of QUIET_MS, then closes saying nothing more.
-// No network, no paid call: the computer, the WebSocket, the audio and the clock are stand-ins.
+// THE VOICE WAITS ON ITS OWN QUESTION (2026-12-20): after a tool result with `ask` or `needs` (or a Coder approval read out), the
+// line stays up ANSWER_WAIT_MS of quiet instead of QUIET_MS, then closes saying nothing more.
+// No network, no paid call: the WebSocket, the audio and the clock are stand-ins.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -13,55 +9,20 @@ import { join, dirname } from "node:path";
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const L = require("../voice-logic.js");
-const C = require("../computer.js");
-const TT = require("../computer-tools.js");
-const { makeComputer } = require("../computer-run.js");
 const pw = (() => { for (const p of [join(here, "..", ".."), "/opt/node22/lib/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })();
-
-const limited = { mode: "limited", apps: ["Notes"], blocked: [] };
-
-test("VW-1 the ask is in Go Farther's name for the voice, Coder's for a chat", () => {
-  for (const [who, name] of [["voice", "Go Farther"], ["c1", "Coder"], ["", "Coder"]]) {
-    assert.equal(C.decide({ settings: limited, app: { name: "Calculator" }, who }).why, name + " wants to use Calculator. Allow?");
-    assert.match(C.decide({ settings: limited, app: { name: "Terminal" }, step: "type", who }).why, new RegExp("^" + name + " wants to type into Terminal\\."));
-    assert.match(C.decide({ settings: limited, app: { name: "Terminal" }, who }).why, new RegExp("^" + name + " wants to use Terminal\\."));
-  }
-  // (2026-12-20: the person's answer is answer_screen_task, screen-agent.js.)
-  const allow = require("../screen-agent.js").SCREEN_TOOL_DEFS.find((t) => t.name === "answer_screen_task");
-  assert.match(allow.description, /Go Farther wants to use Excel\. Allow\?/);
-  assert.doesNotMatch(allow.description, /Coder wants/);
-});
-
-test("VW-2 opening an app for the voice (the screen Model's step, caller voice): the question says Go Farther wants to use the app", async () => {
-  let front = { name: "Finder" };
-  const native = {
-    available: () => ({ ok: true }), frontApp: async () => front, appAt: async () => front,
-    openApp: async (n) => { front = { name: n }; return { ok: true }; },
-    screenshot: async () => ({ png: Buffer.alloc(0), width: 1280, height: 800, bounds: { x: 0, y: 0, width: 1280, height: 800 } }),
-    click: async () => {}, type: async () => {}, key: async () => {}, move: async () => {}, scroll: async () => {}, drag: async () => {},
-  };
-  let comp;
-  try { comp = makeComputer({ native, settings: () => limited, isSelf: () => false, sleep: async () => {}, overlay: { show() {}, hide() {} } }); }
-  catch (e) { assert.fail("makeComputer: " + e.message); }
-  // (2026-12-20: the voice has no open_app2; the screen Model opens apps as the caller "voice".)
-  const r = await comp.act("voice", "open_app", { name: "Calculator" });
-  const ask = typeof r.ask === "string" ? r.ask : r.ask && r.ask.question;
-  assert.equal(ask, "Go Farther wants to use Calculator. Allow?", JSON.stringify(r));
-  assert.ok(L.awaitsAnswer({ ask }), "the voice now waits on that question");
-});
 
 test("VW-3 the waiting rules: ask / needs / a waiting step wait ANSWER_WAIT_MS; anything else QUIET_MS", () => {
   assert.equal(L.ANSWER_WAIT_MS, 120_000);
   assert.ok(L.ANSWER_WAIT_MS > L.QUIET_MS);
   assert.equal(L.quietFor(true), L.ANSWER_WAIT_MS);
   assert.equal(L.quietFor(false), L.QUIET_MS);
-  assert.equal(L.awaitsAnswer(JSON.stringify({ ok: false, ask: "Go Farther wants to use Calculator. Allow?" })), true);
+  assert.equal(L.awaitsAnswer(JSON.stringify({ ok: false, ask: "Which one? These match: Tabs test; Tabs layout" })), true);
   assert.equal(L.awaitsAnswer({ needs: "a folder" }), true);
   assert.equal(L.awaitsAnswer({ waitingOn: { pid: "p1" } }), true);
   assert.equal(L.awaitsAnswer(JSON.stringify({ ok: true })), false);
   assert.equal(L.awaitsAnswer("not json"), false);
   assert.equal(L.awaitsAnswer(null), false);
-  assert.deepEqual(L.ANSWER_TOOLS, ["answer_screen_task", "answer_approval", "approve_plan"]);
+  assert.deepEqual(L.ANSWER_TOOLS, ["answer_approval", "approve_plan"]);
   // The line itself, with a fake clock: the longer quiet keeps it up past QUIET_MS, then closes it.
   for (const [awaiting, closesAt] of [[true, L.ANSWER_WAIT_MS], [false, L.QUIET_MS]]) {
     const line = L.makeLine();
@@ -81,16 +42,15 @@ async function until(p, fn, arg, tries = 400) { for (let i = 0; i < tries; i++) 
 function fakes() {
   const log = { sent: [], closed: 0, tools: [], sources: 0 };
   window.__log = log;
-  window.__toolOut = { do_on_screen: JSON.stringify({ ok: false, ask: "Go Farther wants to use Calculator. Allow?", text: "Not done yet: Go Farther wants to use Calculator. Allow?" }) };
+  window.__toolOut = { switch_chat: JSON.stringify({ ask: "Which one? These match: Tabs test; Tabs layout" }) };
   const noop = () => {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: false }, tools: [], pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Tabs test" } }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+    live: noop, onMute: noop, onRetitle: noop, onPlaySample: noop,
     token: async () => ({ token: "fake-secret", url: "wss://api.x.ai/v1/realtime?model=grok-voice-3.0", context: "x" }),
-    tool: async (name) => { log.tools.push(name); return window.__toolOut[name] || JSON.stringify({ ok: true }); }, tts: async () => null, sample: async () => null,
+    tool: async (name) => { log.tools.push(name); return window.__toolOut[name] || JSON.stringify({ ok: true }); }, sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [],
     onOpen: (f) => { window.__open = f; }, onClosing: noop, onPick: noop, onReport: (f) => { window.__report = f; }, onSettings: noop, onTarget: noop, onAlert: noop,
-    chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
   };
   class FakeWS {
     constructor() { this.readyState = 0; window.__ws = this; log.opened = (log.opened || 0) + 1; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }
@@ -117,7 +77,7 @@ async function page(b) {
   await p.addInitScript(fakes);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await until(p, () => !!(window.VoiceOverlay && window.__open));
-  await p.evaluate(() => { window.__open(); window.VoiceOverlay.S.still = true; });
+  await p.evaluate(() => { window.__open(); });
   await until(p, () => window.VoiceOverlay.S.open);
   await p.evaluate(() => { if (!window.__ctx) new window.AudioContext(); });
   // (A finished report connects the line; the voice retells it.)
@@ -133,7 +93,7 @@ async function callTool(p, name) {
   await p.evaluate((n) => window.__ev({ type: "response.function_call_arguments.done", name: n, call_id: "k-" + n, arguments: "{}" }), name);
   await p.evaluate(() => window.__ev({ type: "response.done", response: { id: "rt" } }));
   await until(p, () => window.__log.sent.some((m) => m.type === "response.create" && !m.response));
-  await p.evaluate(() => { window.__ev({ type: "response.created", response: { id: "rq" } }); window.__ev({ type: "response.output_audio_transcript.done", item_id: "iq", response_id: "rq", transcript: "Calculator wants to open. Allow?" }); window.__ev({ type: "response.done", response: { id: "rq" } }); });
+  await p.evaluate(() => { window.__ev({ type: "response.created", response: { id: "rq" } }); window.__ev({ type: "response.output_audio_transcript.done", item_id: "iq", response_id: "rq", transcript: "Which one, Tabs test or Tabs layout?" }); window.__ev({ type: "response.done", response: { id: "rq" } }); });
 }
 
 test("VW-ov1 a pending ask keeps the line open past QUIET_MS, then closes after ANSWER_WAIT_MS with no response.create", { skip: !pw && "playwright not installed" }, async () => {
@@ -142,7 +102,7 @@ test("VW-ov1 a pending ask keeps the line open past QUIET_MS, then closes after 
   try { b = await chromium.launch(); } catch (e) { return; } // (no browser on this machine)
   try {
     const p = await page(b);
-    await callTool(p, "do_on_screen");
+    await callTool(p, "switch_chat");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), true, "the voice waits on its question");
     const n = await p.evaluate(() => window.__log.sent.length);
     await p.clock.runFor(L.QUIET_MS + 5_000);
@@ -154,7 +114,7 @@ test("VW-ov1 a pending ask keeps the line open past QUIET_MS, then closes after 
     const after = await p.evaluate((k) => window.__log.sent.slice(k), n);
     assert.ok(!after.some((m) => m.type === "response.create"), "nothing extra said while waiting: " + JSON.stringify(after.map((m) => m.type)));
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), false, "the wait is over once closed");
-    assert.ok((await p.evaluate(() => window.VoiceOverlay.S.history.map((h) => h.text))).some((t) => /Allow\?/.test(t)), "the question stays in the history for the next connection");
+    assert.ok((await p.evaluate(() => window.VoiceOverlay.S.history.map((h) => h.text))).some((t) => /Which one/.test(t)), "the question stays in the history for the next connection");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.open), true, "the bubble stays");
   } finally { await b.close(); }
 });
@@ -179,9 +139,9 @@ test("VW-ov2 no pending ask: the line closes at QUIET_MS as before; the person s
     await p.evaluate(() => window.__ev({ type: "input_audio_buffer.speech_started" }));
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), false, "the person spoke");
     // An ask, then the answer tool: the wait ends.
-    await callTool(p, "do_on_screen");
+    await callTool(p, "switch_chat");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), true);
-    await callTool(p, "allow_app");
-    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), false, "allow_app answered it");
+    await callTool(p, "answer_approval");
+    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), false, "answer_approval answered it");
   } finally { await b.close(); }
 });

@@ -1,5 +1,5 @@
 // SIGNING THE REAL APP IN AND OUT, for the live scripts (gap-app-live, tools-app-live, gap-terminal, updating-live). Since 2026-12-23
-// the new layout's card is in the window's own page; older versions, and the layout before, have it in the voice view.
+// the card is in the window's own page; versions of the app before that have it in a window of their own (voice.html).
 const page = (x) => /^https:\/\/gofarther\.dev\//.test(x.url) && x.type !== "iframe" && !/\/page\//.test(x.url), voice = (x) => /voice\.html/.test(x.url);
 const HAS = "return !!(window.gofartherDesktop && gofartherDesktop.one && gofartherDesktop.one.signin && window.Auth && window.Auth.appSignin);";
 const CARD = "const f = document.getElementById('gfForm'); return !!f && f.getClientRects().length > 0;";

@@ -17,18 +17,16 @@ function fakes(opt) {
   const log = { sent: [], closed: 0, opened: 0, tokens: 0, sources: 0 };
   window.__log = log;
   window.__online = true;
-  window.requestAnimationFrame = () => 0; // (no wave drawing: long stretches of the fake clock stay quick)
   window.__tokenOk = true;
   Object.defineProperty(navigator, "onLine", { configurable: true, get: () => window.__online });
   const noop = () => {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: !!opt.always }, tools: [], pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Count test" } }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+    live: noop, onRetitle: noop, onPlaySample: noop,
     token: async () => { log.tokens++; return window.__tokenOk ? { token: "fake-secret", url: "wss://api.x.ai/v1/realtime?model=grok-voice-3.0", context: "x" } : { error: window.__why || "Voice couldn't connect. Try again." }; },
-    tool: async () => JSON.stringify({ ok: true }), tts: async () => null, sample: async () => null,
+    tool: async () => JSON.stringify({ ok: true }), sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [],
     onOpen: (f) => { window.__open = f; }, onClosing: (f) => { window.__closing = f; }, onPick: noop, onReport: (f) => { window.__report = f; }, onMute: (f) => { window.__mute = f; }, onSettings: noop, onTarget: noop, onAlert: noop,
-    chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
   };
   class FakeWS {
     constructor() { this.readyState = 0; window.__ws = this; log.opened++; setTimeout(() => { if (this.readyState === 0 && !window.__stuck) { this.readyState = 1; this.onopen && this.onopen(); } }, 10); }
@@ -50,7 +48,7 @@ function fakes(opt) {
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { throw new Error("no mic in tests"); };
   window.__ev = (m) => window.__ws.onmessage({ data: JSON.stringify(m) });
   window.__net = (on) => { window.__online = on; window.dispatchEvent(new Event(on ? "online" : "offline")); };
-  window.__note = () => document.getElementById("note").textContent;
+  window.__note = () => window.VoiceOverlay.S.note;
   // The person's turn: speech, the commit and its words, and the answer starting (and, if `done`, finishing).
   window.__turn = (text, id, done) => {
     window.__ev({ type: "input_audio_buffer.speech_started" }); window.__ev({ type: "input_audio_buffer.speech_stopped" });
@@ -66,7 +64,7 @@ async function page(b, opt = {}) {
   await p.addInitScript(fakes, opt);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await until(p, () => !!(window.VoiceOverlay && window.__open));
-  await p.evaluate(() => { window.__open(); window.VoiceOverlay.S.still = true; });
+  await p.evaluate(() => { window.__open(); });
   await until(p, () => window.VoiceOverlay.S.open);
   await p.evaluate(() => { if (!window.__ctx) new window.AudioContext(); });
   await p.clock.runFor(500);
@@ -107,10 +105,10 @@ run("H17-d3 the line drops while Coder's answer is being told: it is told again 
 });
 run("H17-d4 muted in the middle of a sentence: a moment of silence goes after it, so what was said is answered", {}, async (p) => {
   await talk(p, 600); await until(p, () => window.__log.opened === 1 && window.__ws.readyState === 1); await p.evaluate(() => window.__ev({ type: "input_audio_buffer.speech_started" })); await talk(p, 200);
-  const n = await p.evaluate(() => window.__log.sent.length); await p.evaluate(() => (window.VoiceOverlay.S.place = "coder", window.__mute({ on: true })));
+  const n = await p.evaluate(() => window.__log.sent.length); await p.evaluate(() => window.__mute({ on: true }));
   const s = (await p.evaluate((k) => window.__log.sent.slice(k), n)).filter((m) => m.type === "input_audio_buffer.append");
   assert.ok(s.reduce((t, m) => t + Buffer.from(m.audio, "base64").length, 0) >= 48000 * 0.8, "about a second"); assert.ok(s.every((m) => /^A*=*$/.test(m.audio)), "only silence");
-  const k = await p.evaluate(() => window.__log.sent.length); await p.evaluate(() => { (window.VoiceOverlay.S.place = "coder", window.__mute({ on: true })); }); assert.equal(await p.evaluate(() => window.__log.sent.length), k, "once");
+  const k = await p.evaluate(() => window.__log.sent.length); await p.evaluate(() => { window.__mute({ on: true }); }); assert.equal(await p.evaluate(() => window.__log.sent.length), k, "once");
 });
 run("H17-d5 the microphone unplugged: another one takes over; with none, it says so, and goes on once one is connected", {}, async (p) => {
   await p.evaluate(() => { const mk = () => { const t = { readyState: "live", enabled: true, stop() { this.readyState = "ended"; } }; window.__track = t; return { getTracks: () => [t], getAudioTracks: () => [t] }; };

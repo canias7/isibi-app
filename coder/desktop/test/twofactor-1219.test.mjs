@@ -1,4 +1,4 @@
-// TWO-FACTOR IN THE DESKTOP APP (owner, 2026-12-19; mock-ups p1 and p3). Fakes only, no network, no AI call.
+// TWO-FACTOR IN THE DESKTOP APP (2026-12-19). Fakes only, no network, no AI call.
 //   2F-1  account.js: after the email code (or Google / GitHub) an account with two-factor waits for its code: signed out for the
 //         app (no Coder, no page session, no voice), the card's view says `mfa`; a wrong code plainly; the right one signs in.
 //   2F-2  Trust this computer for 30 days: the key pair sealed in device.bin (never in the clear, kept after signing out); only
@@ -7,10 +7,6 @@
 //   2F-3  Coder's Worker says "two-factor code needed" later: a trusted computer gets a new pass and tries again; otherwise the
 //         app goes back to the code step. Profile's Two-factor: status, enroll, turn on (the new session kept), turn off.
 //   2F-4  The app's wiring: guarded IPC, the bridges, the page's check.
-//   2F-5  The card's step (playwright): title, line, six boxes, the switch on, Verify, Cancel and sign out, Contact us; sent on
-//         the sixth digit; pasting; a wrong code; the switch off; Cancel and sign out; shown after the email code.
-//   2F-6  Profile → Two-factor (playwright): the tab between Plan and Sign out with Off ›; its box (QR, key, six boxes, Turn on);
-//         turned on → On ›; its box offers Turn off, which asks a current code first.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, existsSync, rmSync } from "node:fs";
@@ -18,7 +14,7 @@ import * as nodefs from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { createHash, createPublicKey, verify as nodeVerify } from "node:crypto";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -86,7 +82,7 @@ test("2F-1 after the email code an account with two-factor waits for its code: s
   assert.equal(a.signedIn(), false);
   assert.deepEqual(await a.mfaVerify("123 456", false), { ok: true });
   assert.equal(a.signedIn(), true);
-  assert.equal(a.view().first, "Chris");
+  assert.equal(a.view().name, "Chris Smith");
   assert.deepEqual(changes, ["mfa", "in"]);
   assert.equal(w.calls.at(-1).body.trust, undefined, "the switch off: no key sent");
   assert.equal(existsSync(join(dir, "device.bin")), false, "no key made either");
@@ -189,202 +185,14 @@ test("2F-3 the Worker asks for the code later: a trusted computer tries again wi
   rmSync(dir, { recursive: true, force: true }); rmSync(b.dir, { recursive: true, force: true });
 });
 
-test("2F-4 the app's wiring: guarded IPC, the bridges, the page's check, Contact us", () => {
-  const main = read("main.js"), vp = read("voice-preload.js"), pre = read("preload.js");
-  for (const ch of ["account:mfaVerify", "account:mfaCancel"]) assert.match(main, new RegExp('ipcMain\\.handle\\("' + ch + '", accountOnly\\('), ch);
-  assert.match(main, /ipcMain\.handle\("account:mfaVerify", accountOnly\(signsIn\(/, "a right code opens Coder");
-  for (const ch of ["voice:twoFactor", "voice:twoFactorEnroll", "voice:twoFactorEnable", "voice:twoFactorDisable"]) assert.match(main, new RegExp('ipcMain\\.handle\\("' + ch + '", voiceOnly\\('), ch);
+test("2F-4 the app's wiring: guarded IPC, the bridge, the page's check, Contact us", () => {
+  const main = read("main.js"), pre = read("preload.js");
+  assert.match(main, /mfaVerify: signsIn\(\(o\) => account\(\)\.mfaVerify\(/, "a right code opens Coder");
+  for (const ch of ["one:signin", "one:twoFactor", "one:twoFactorEnroll", "one:twoFactorEnable", "one:twoFactorDisable"]) assert.match(main, new RegExp('ipcMain\\.handle\\("' + ch + '", oneOnly\\('), ch);
   assert.match(main, /ipcMain\.handle\("account:pageMfa", allowed\(\(\) => account\(\)\.checkCode\(\)\)\)/);
-  assert.match(main, /if \(kind === "mfa"\) \{ coderSignedOut\(\); toVoice\("voice:account", account\(\)\.view\(\)\); \}/, "Coder goes; the card asks");
-  assert.match(main, /if \(r\.ok && !r\.mfa\) await accountIn\(\);/, "Google / GitHub: Coder opens only after the code");
-  assert.match(main, /which === "contact"\) shell\.openExternal\(HOME \+ SI\.CONTACT_PATH\)/);
-  assert.match(vp, /mfaVerify: \(code, trust\) => ipcRenderer\.invoke\("account:mfaVerify"/);
-  assert.match(vp, /twoFactorEnable: \(factorId, code\) => ipcRenderer\.invoke\("voice:twoFactorEnable"/);
+  assert.match(main, /if \(kind === "mfa"\) coderSignedOut\(\);/, "the work here stops; the card asks");
+  assert.match(main, /if \(r\.ok && !r\.mfa\) accountIn\(\);/, "Google / GitHub: Coder opens only after the code");
+  assert.match(pre, /twoFactorEnable: \(factorId, code\) => ipcRenderer\.invoke\("one:twoFactorEnable"/);
   assert.match(pre, /mfa: \(\) => ipcRenderer\.invoke\("account:pageMfa"\)/);
-  assert.equal(require("../voice-signin.js").CONTACT_PATH, "privacy#contact");
-  assert.match(readFileSync(join(here, "..", "..", "src", "coder-legal.mjs"), "utf8"), /<h2 id="contact">Contact<\/h2>/, "the same contact as the Privacy page");
-});
-
-// ── IN A BROWSER ──
-const pw = (() => { for (const p of [join(here, "..", ".."), "/opt/node22/lib/node_modules", "/opt/node-tools/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })();
-const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed" }, async () => {
-  const { chromium } = require(pw);
-  let b;
-  try { b = await chromium.launch(); } catch { return; }
-  try { await fn(b); } finally { await b.close(); }
-});
-const cardFakes = (start) => {
-  const noop = () => {};
-  const L = window.__log = { mfa: [], cancel: 0, legal: [], verify: [] };
-  const subs = {};
-  window.__emit = (k, v) => subs[k] && subs[k](v);
-  window.voiceApp = {
-    state: async () => ({ settings: { voice: "ara", speed: 1, volume: 80 }, tools: [], pick: { model: "grok", effort: "medium", mode: "auto" }, target: { chat: "", title: "" }, account: start }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, token: async () => null, tool: async () => "{}", sample: async () => null, tts: async () => null,
-    history: async () => [], saveHistory: async () => true, reports: async () => [],
-    onOpen: (f) => { subs.open = f; }, onClosing: noop, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop, chats: async () => ({ chats: [] }), switchTo: async () => ({}),
-    quit: noop, coderOpen: noop, coderLogo: noop, updateInstall: async () => ({}), onCoder: noop, onUpdate: noop, onAccount: (f) => { subs.account = f; },
-    account: {
-      sendCode: async (e) => ({ ok: true, email: e }),
-      verify: async (c) => { L.verify.push(c); return { ok: true, mfa: true }; },
-      mfaVerify: async (c, t) => { L.mfa.push([c, t]); return c === "123456" ? { ok: true } : { error: "That code didn't work. Enter the newest code from your authenticator app." }; },
-      mfaCancel: async () => { L.cancel++; return true; },
-      signOut: async () => true, legal: (w) => L.legal.push(w), focus: noop, back: async () => ({ ok: true }), resend: async () => ({ ok: true }), oauth: async () => ({}), cancel: async () => ({}),
-    },
-  };
-  window.WebSocket = class { send() {} close() {} };
-  if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { throw new Error("no microphone"); };
-};
-async function openCard(b, start) {
-  const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-  await p.addInitScript(cardFakes, start);
-  await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
-  await p.waitForFunction(() => !!window.VoiceCard && !!window.__emit);
-  await p.evaluate(() => window.__emit("open", {}));
-  await p.waitForSelector("#sicard:not([hidden])");
-  return p;
-}
-const card = (p) => p.evaluate(() => { const c = document.getElementById("sicard"); return { step: c.dataset.step, h1: c.querySelector("h1").textContent, sub: c.querySelector(".sub").textContent, err: (c.querySelector(".err") || {}).textContent || "", buttons: [...c.querySelectorAll("button")].map((x) => x.textContent.trim()), boxes: c.querySelectorAll("[data-cb]").length, trust: c.querySelector("[data-si-trust]") && c.querySelector("[data-si-trust]").getAttribute("aria-checked"), lost: (c.querySelector(".lost") || {}).textContent || "" }; });
-
-withPw("2F-5 the card's two-factor step: as the mock-up; sent on the sixth digit; pasting; a wrong code; the switch; Cancel and sign out; after the email code", async (b) => {
-  const p = await openCard(b, { signedIn: false, mfa: true, email: "chris@example.com" });
-  let c = await card(p);
-  assert.equal(c.step, "mfa");
-  assert.equal(c.h1, "Two-factor authentication");
-  assert.equal(c.sub, "Enter the 6-digit code from your authenticator app.");
-  assert.equal(c.boxes, 6);
-  assert.equal(c.trust, "true", "Trust this computer: on by default");
-  assert.equal(await p.locator("#sicard .tr").innerText(), "Trust this computer for 30 days");
-  assert.deepEqual(c.buttons, ["Verify", "Cancel and sign out"]);
-  assert.equal(c.lost, "Lost your phone? Contact us");
-  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#sicard [data-si-trust]")).backgroundColor), "rgb(242, 242, 242)", "the switch light when on (mock-up)");
-  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#sicard .cb")).fontSize), "22px");
-  assert.deepEqual(await p.evaluate(() => ["#rail", "#cp"].map((s) => getComputedStyle(document.querySelector(s)).visibility)), ["hidden", "hidden"], "nothing else until the code");
-  // A wrong code, typed: sent on the sixth digit, said plainly, the boxes cleared.
-  await p.click("#sicard [data-cb='0']");
-  await p.keyboard.type("111111");
-  await p.waitForFunction(() => document.querySelector("#sicard .err").textContent);
-  c = await card(p);
-  assert.equal(c.err, "That code didn't work. Enter the newest code from your authenticator app.");
-  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#sicard [data-cb]")].map((x) => x.value)), ["", "", "", "", "", ""]);
-  // The switch off, then a pasted code.
-  await p.click("#sicard [data-si-trust]");
-  assert.equal((await card(p)).trust, "false");
-  await p.click("#sicard [data-cb='0']");
-  await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text", "123 456"); document.querySelector("#sicard [data-cb='0']").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
-  await p.waitForFunction(() => window.__log.mfa.length === 2);
-  assert.deepEqual(await p.evaluate(() => window.__log.mfa), [["111111", true], ["123456", false]]);
-  await p.evaluate(() => window.__emit("account", { signedIn: true, email: "chris@example.com" }));
-  await p.waitForFunction(() => document.getElementById("sicard").hidden);
-  // Contact us, and Cancel and sign out.
-  await p.evaluate(() => window.__emit("account", { signedIn: false, mfa: true, email: "chris@example.com" }));
-  await p.waitForSelector("#sicard:not([hidden])");
-  assert.equal((await card(p)).step, "mfa", "asked again later: the code step");
-  assert.equal((await card(p)).trust, "true", "the switch on again");
-  await p.click("#sicard [data-si-legal=contact]");
-  assert.deepEqual(await p.evaluate(() => window.__log.legal), ["contact"]);
-  await p.click("#sicard [data-si=mfacancel]");
-  await p.waitForFunction(() => document.getElementById("sicard").dataset.step === "start");
-  assert.equal(await p.evaluate(() => window.__log.cancel), 1);
-  // After the email code, for an account with two-factor: its step on the same card.
-  await p.fill("#siMail", "chris@example.com");
-  await p.click("#sicard [data-si-go]");
-  await p.waitForFunction(() => document.getElementById("sicard").dataset.step === "code");
-  await p.click("#sicard [data-cb='0']");
-  await p.keyboard.type("482913");
-  await p.waitForFunction(() => document.getElementById("sicard").dataset.step === "mfa");
-  assert.equal((await card(p)).h1, "Two-factor authentication");
-  await p.close();
-});
-
-const profFakes = ([qr, on]) => {
-  const noop = () => {};
-  window.__log = [];
-  let tf = { on };
-  const prof = { name: "chris", email: "chris@example.com", photo: "", plan: "Free while testing", letter: "C" };
-  window.voiceApp = {
-    state: async () => ({ tools: [] }), set: async () => ({}), setPick: async () => ({}), interactive: noop, token: async () => null, tool: async () => "{}", tts: async () => null, sample: async () => null,
-    history: async () => [], saveHistory: async () => true, reports: async () => [], onOpen: noop, onClosing: noop, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop, chats: async () => ({ chats: [] }), switchTo: async () => ({}),
-    computerSettings: async () => ({ mode: "limited", apps: [], blocked: [], platform: "darwin" }), computerSave: async (o) => o, screenHelper: async () => null,
-    profile: async () => prof,
-    twoFactor: async () => tf,
-    twoFactorEnroll: async () => { window.__log.push(["enroll"]); return { factorId: "f1", qr, secret: "JBSWY3DPEHPK3PXP" }; },
-    twoFactorEnable: async (id, code) => { window.__log.push(["enable", id, code]); if (code !== "123456") return { error: "That code didn't work. Enter the newest code from your authenticator app." }; tf = { on: true }; return { ok: true, on: true }; },
-    twoFactorDisable: async (code) => { window.__log.push(["disable", code]); if (code !== "123456") return { error: "That code didn't work. Enter the newest code from your authenticator app." }; tf = { on: false }; return { ok: true, on: false }; },
-    account: { signOut: async () => true },
-  };
-  window.WebSocket = class { send() {} close() {} };
-};
-const QR_SVG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="1" height="1"/></svg>');
-async function openProfile(b, on) {
-  const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-  await p.addInitScript(profFakes, [QR_SVG, on]);
-  const errors = []; p.on("pageerror", (e) => errors.push(String(e))); p.errors = errors;
-  await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
-  await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate(() => window.VoiceOverlay.show({ tools: [], pick: { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low"] }] }, target: { chat: "c1", title: "x" }, settings: { voice: "ara", speed: 1, volume: 80 }, mic: "allowed" }));
-  await p.waitForTimeout(150);
-  await p.click("[data-rail=profile]");
-  await p.waitForSelector('.rp[data-panel="profile"] [data-twofa]');
-  return p;
-}
-const ptabs = (p) => p.evaluate(() => [...document.querySelectorAll('.rp[data-panel="profile"] > .tab')].map((t) => t.innerText.replace(/\s+/g, " ").trim()));
-
-withPw("2F-6 Profile → Two-factor: the tab between Plan and Sign out; Off ›: the setup box; turned on → On ›; Turn off asks a current code first", async (b) => {
-  const p = await openProfile(b, false);
-  assert.deepEqual(await ptabs(p), ["Name chris ›", "Photo ›", "Plan Free while testing", "Two-factor Off ›", "Sign out", "Delete ›"]);
-  await p.click("[data-twofa]");
-  await p.waitForSelector('.rp[data-panel="twofa"] .qr img');
-  const box = () => p.evaluate(() => { const x = document.querySelector('.rp[data-panel="twofa"]'); return { dt: x.querySelector(".dt").textContent, dx: x.querySelector(".dx").textContent, key: (x.querySelector(".key") || {}).textContent || "", boxes: x.querySelectorAll("[data-tfcb]").length, buttons: [...x.querySelectorAll("button")].map((y) => y.textContent.trim()), err: (x.querySelector(".err") || {}).textContent || "", qr: (x.querySelector(".qr img") || {}).src || "" }; });
-  let x = await box();
-  assert.equal(x.dt, "Turn on two-factor");
-  assert.equal(x.dx, "Scan with your authenticator app, then enter the code it shows.");
-  assert.equal(x.qr, QR_SVG, "the QR code Supabase made");
-  assert.equal(x.key, "Can\u2019t scan? JBSW Y3DP EHPK 3PXP");
-  assert.equal(x.boxes, 6);
-  assert.deepEqual(x.buttons, ["Turn on"]);
-  assert.equal(await p.evaluate(() => document.querySelector("[data-twofa]").classList.contains("on")), true, "its tab white while open");
-  // A wrong code, typed; then a pasted right one and Turn on.
-  await p.click("[data-tfcb='0']");
-  await p.keyboard.type("000000");
-  await p.click("[data-tfgo]");
-  await p.waitForFunction(() => document.querySelector('.rp[data-panel="twofa"] .err'));
-  x = await box();
-  assert.equal(x.err, "That code didn't work. Enter the newest code from your authenticator app.");
-  await p.click("[data-tfgo]");
-  assert.equal((await box()).err, "Enter the 6-digit code from your authenticator app.", "not sent empty");
-  await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text", "123456"); document.querySelector("[data-tfcb='0']").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
-  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("[data-tfcb]")].map((i) => i.value)), ["1", "2", "3", "4", "5", "6"]);
-  await p.keyboard.press("Enter");
-  await p.waitForFunction(() => /On/.test(document.querySelector("[data-twofa]").innerText));
-  assert.deepEqual((await p.evaluate(() => window.__log)).filter((l) => l[0] === "enable"), [["enable", "f1", "000000"], ["enable", "f1", "123456"]]);
-  assert.equal((await ptabs(p))[3], "Two-factor On ›");
-  x = await box();
-  assert.equal(x.dt, "Two-factor is on");
-  assert.deepEqual(x.buttons, ["Turn off"]);
-  assert.equal(x.boxes, 0, "no code asked until Turn off");
-  await p.click("[data-tfoff]");
-  x = await box();
-  assert.equal(x.dt, "Turn off two-factor");
-  assert.equal(x.dx, "Enter the current code from your authenticator app to turn it off.");
-  assert.deepEqual(x.buttons, ["Cancel", "Turn off"]);
-  await p.click("[data-tfgo]");
-  assert.equal((await box()).err, "Enter the 6-digit code from your authenticator app.");
-  assert.equal((await p.evaluate(() => window.__log)).some((l) => l[0] === "disable"), false, "nothing turned off without a code");
-  await p.click("[data-tfcb='0']");
-  await p.keyboard.type("123456");
-  await p.click("[data-tfgo]");
-  await p.waitForFunction(() => /Off/.test(document.querySelector("[data-twofa]").innerText));
-  assert.deepEqual((await p.evaluate(() => window.__log)).filter((l) => l[0] === "disable"), [["disable", "123456"]]);
-  assert.deepEqual(p.errors, []);
-  await p.close();
-  // Opened with it on: On ›, and Cancel goes back without asking anything.
-  const q = await openProfile(b, true);
-  assert.equal((await ptabs(q))[3], "Two-factor On ›");
-  await q.click("[data-twofa]");
-  await q.click("[data-tfoff]");
-  await q.click("[data-tfno]");
-  assert.equal(await q.evaluate(() => document.querySelector('.rp[data-panel="twofa"] .dt').textContent), "Two-factor is on");
-  assert.equal(await q.evaluate(() => window.__log.length), 0, "no enroll while on");
-  await q.close();
+  assert.match(readFileSync(join(here, "..", "..", "src", "coder-legal.mjs"), "utf8"), /<h2 id="contact">Contact<\/h2>/, "what the card's Contact us opens");
 });

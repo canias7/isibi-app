@@ -1,6 +1,6 @@
 // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (owner, 2026-12-19; the reference app's `purge --all`): wipe.js, in a temp
 // userData and a temp home only. What goes, what stays (the sign-in, your own instructions and settings, every project file and
-// a project's own .coder/), never through a link, only with DELETE, only from the voice view (2026-12-20; it was Coder's page), and done at the next start
+// a project's own .coder/), never through a link, only with DELETE, only from the app's own page, and done at the next start
 // before anything else runs.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -51,7 +51,7 @@ test("WP1 every listed thing is deleted; the sign-in, the agent, your own ~/.cod
     for (const k of ["account.bin", "desktop-install.json", "remote.json", "launcher.json", "whats-new.json", "agent/agent.mjs", "Local Storage/leveldb/000003.log", "Cookies"]) assert.equal(readFileSync(join(w.userData, k), "utf8"), "keep", "kept: " + k);
     for (const f of w.kept) assert.equal(readFileSync(f, "utf8"), "keep", "kept: " + f);
     for (const f of w.projFiles) assert.equal(readFileSync(f, "utf8"), "mine", "project file untouched: " + f);
-    assert.ok(res.deleted.some((d) => d.what === "voice's saved words") && res.deleted.some((d) => d.what === "screen-control settings"));
+    assert.ok(res.deleted.some((d) => d.what === "voice's saved words") && ["computer.json", "screen-helper.json", "voice-transcript.json", "voice-transcript-screen.json", "voice-past-screen.json", "coder-window.json", "one-view.json"].every((n) => res.deleted.some((d) => d.path === join(w.userData, n))), "and what older versions left");
   } finally { rmSync(w.root, { recursive: true, force: true }); }
 });
 
@@ -109,21 +109,18 @@ test("WP5 only the word DELETE, exactly", () => {
   assert.equal(W.confirmed(null), false); assert.equal(W.confirmed("DELETE"), false);
 });
 
-// (Changed 2026-12-20: asked for in the voice view's Profile panel, not Coder's Settings; voice:wipe for the voice window only.
-//  The voice side: wipe-voice-1220.test.mjs.)
-test("WP6 main.js: the IPC is the voice window's only, checks DELETE, leaves the note and restarts; the start deletes before anything else", () => {
+test("WP6 main.js: the IPC is the app's page's only, checks DELETE, leaves the note and restarts; the start deletes before anything else", () => {
   const m = src("main.js");
-  assert.match(m, /ipcMain\.handle\("voice:wipe", voiceOnly\(wipeAsk\)\);/);
+  assert.match(m, /ipcMain\.handle\("one:wipe", oneOnly\(wipeAsk\)\);/);
   assert.match(m, /const wipeAsk = \(o\) => \{\n\s+if \(!W\.confirmed\(o\)\) return \{ ok: false/);
-  assert.doesNotMatch(m, /"wipe:run"/, "no longer asked from Coder's page");
   assert.match(m, /W\.markPending\(app\.getPath\("userData"\)\)/);
   assert.match(m, /setTimeout\(\(\) => \{ quitting = true; app\.relaunch\(\); app\.quit\(\); \}, 300\)/);
   const run = m.indexOf("W.runPending("), firstReady = m.indexOf("app.whenReady("), firstStore = m.search(/makeFolders\(\{|makeLocal\(\{|makeScheduled\(\{/);
   assert.ok(run > 0 && run < firstReady && run < firstStore, "the wipe runs at load, before the app is ready and before any store");
   assert.match(m, /if \(app\.hasSingleInstanceLock\(\)\) \{[^]*?W\.runPending\(\{ userData: app\.getPath\("userData"\), home: os\.homedir\(\)/);
-  // The bridge: the voice window's preload only, passing only the typed word; Coder's page has none.
-  assert.doesNotMatch(src("preload.js"), /wipe: \{|"wipe:run"/);
-  assert.match(src("voice-preload.js"), /wipe: \(confirm\) => ipcRenderer\.invoke\("voice:wipe", \{ confirm: String\(confirm \|\| ""\)\.slice\(0, 20\) \}\),/);
+  // The bridge passes only the typed word; the voice's window has none.
+  assert.match(src("preload.js"), /wipe: \(confirm\) => ipcRenderer\.invoke\("one:wipe", \{ confirm: String\(confirm \|\| ""\) \}\),/);
+  assert.doesNotMatch(src("voice-preload.js"), /wipe/);
   assert.ok(JSON.parse(src("package.json")).build.files.includes("wipe.js"), "packaged");
 });
 

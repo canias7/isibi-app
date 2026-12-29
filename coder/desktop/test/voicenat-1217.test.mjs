@@ -18,7 +18,7 @@ const SAID = "Coder finished its turn. This folder has six items: a couple of hi
 test("VN-1 the instructions forbid status words, ask for a varied coworker opener and no code marks", () => {
   const t = L.instructionsFor({});
   // (2026-12-20: shortened with the rest of the instructions.)
-  assert.match(t, /Never announce status \("Coder finished its turn"\); lead with the result, and vary it\./);
+  assert.match(t, /Never announce status; lead with the result, and vary it\./);
   assert.match(t, /no markdown, code marks or labels; file names as plain words\./);
   const r = L.retell({ kind: "answer", answer: "Six items." });
   assert.match(r, /no backticks or asterisks/);
@@ -60,11 +60,7 @@ test("VN-3 plainSpeech turns the live example into plain text and keeps file nam
   assert.equal(L.plainSpeech(null), "");
 });
 
-test("VN-4 the voice's lines are kept and shown as plain text; the person's are untouched", () => {
-  const lines = L.transcriptLines([{ who: "ai", text: SAID }, { who: "person", text: "what's in `here`?" }]);
-  assert.doesNotMatch(lines[0].text, /`/);
-  assert.match(lines[0].text, /like \.coder and \.git, plus a\.md, b\.txt/);
-  assert.equal(lines[1].text, "what's in `here`?");
+test("VN-4 the voice's lines are kept as plain text", () => {
   const ov = read("voice-overlay.js");
   assert.match(ov, /who === "ai" \? L\.plainSpeech\(text\) : String\(text \|\| ""\)/, "remember() cleans the voice's own words before they are kept");
 });

@@ -60,10 +60,9 @@ test("U4 wiring: menu item, bridge only for the app's page, GitHub releases, fil
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
   const pre = readFileSync(new URL("../preload.js", import.meta.url), "utf8");
   assert.match(main, /label: "Check for Updates…"/);
-  // (changed 2026-12-19: the voice view is the app) updates belong to Go Farther: the voice view's menu has them; the page gets no update bridge.
-  assert.match(main, /ipcMain\.handle\("voice:updateInstall", voiceOnly\(/);
-  assert.match(main, /const sendStatus = \(s\) => \{ toVoice\("voice:update", s\); if \(ONE && /);
-  assert.doesNotMatch(pre, /"update:status"|"update:install"/); { const b = /\.\.\.\(Array\.isArray\(process\.argv\) && process\.argv\.includes\("--gf-one-view"\) \? \{([^]*?)\n  \} : \{\}\),/.exec(pre); assert.ok(b && b[1].includes("\n    update: {"), "only in the new layout: inside its own block"); }
+  assert.match(main, /ipcMain\.handle\("one:updateInstall", oneOnly\(/);
+  assert.match(main, /const sendStatus = \(s\) => \{ if \(pageReady\(\)\) win\.webContents\.send\("one:update", s\); \};/);
+  assert.match(pre, /\n  update: \{\n    status: \(\) => ipcRenderer\.invoke\("one:update"\),\n    install: \(\) => ipcRenderer\.invoke\("one:updateInstall"\),/);
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.deepEqual(pkg.build.publish, [{ provider: "github", owner: "canias7", repo: "isibi-app", releaseType: "release" }]);
   assert.ok(pkg.build.mac.target.some((t) => t.target === "zip"), "the Mac updater reads a zip");

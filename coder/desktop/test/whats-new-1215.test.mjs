@@ -1,92 +1,24 @@
-// What's new after an update (owner, 2026-12-15; whats-new.js): version compare, first install, over-the-air agent
-// updates never show it, the notes loading, and the publish's missing-notes check.
+// The release notes (2026-12-15; whats-new.js): what counts as a note, and the publish's missing-notes check.
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { compareVersions, parseNotes, loadNotes, checkNotes, makeWhatsNew, NOTES_DIR } = require("../whats-new.js");
+const { parseNotes, checkNotes, NOTES_DIR } = require("../whats-new.js");
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
-function notesDir(files = { "0.1.51.md": "Fixed: Stop works\n", "0.1.52.md": "# 0.1.52\n\nFixed: Faster answers\nFixed: Commands ask\nNew: This card\nsome other line\n" }) {
+function notesDir(files) {
   const d = mkdtempSync(join(tmpdir(), "wn-notes-"));
   for (const [n, t] of Object.entries(files)) writeFileSync(join(d, n), t);
   return d;
 }
-const dataFile = () => join(mkdtempSync(join(tmpdir(), "wn-data-")), "whats-new.json");
-
-test("WN1 versions compare as numbers, not text", () => {
-  assert.equal(compareVersions("0.1.9", "0.1.52"), -1);
-  assert.equal(compareVersions("0.1.52", "0.1.51"), 1);
-  assert.equal(compareVersions("0.2.0", "0.1.99"), 1);
-  assert.equal(compareVersions("0.1.52", "0.1.52"), 0);
-  assert.equal(compareVersions("junk", "0.0.0"), 0);
-});
-
-test("WN2 the notes: only Fixed: and New: lines, grouped; every version newest first", () => {
+test("WN2 the notes: only Fixed: and New: lines, grouped", () => {
   assert.deepEqual(parseNotes("Fixed: a\n- New: b\nnew:c\nNot: d\n  fixed :  e  "), { fixed: ["a", "e"], new: ["b", "c"] });
-  const d = notesDir({ "0.1.9.md": "New: nine\n", "0.1.52.md": "Fixed: x\n", "0.1.10.md": "Fixed: ten\n", "readme.txt": "Fixed: no", "0.1.11.md": "nothing here\n" });
-  assert.deepEqual(loadNotes(d).map((x) => x.version), ["0.1.52", "0.1.10", "0.1.9"]);
-  assert.deepEqual(loadNotes(join(d, "missing")), []);
-});
-
-test("WN3 first install: no card, the version is saved", () => {
-  const f = dataFile();
-  const w = makeWhatsNew({ file: f, version: "0.1.52", dir: notesDir() });
-  assert.equal(w.pending(), null);
-  assert.deepEqual(JSON.parse(readFileSync(f, "utf8")), { lastVersionSeen: "0.1.52" });
-});
-
-test("WN4 the version went up: pending (auto, the voice view opens it once) until shown (Got it); never again", () => {
-  const f = dataFile(), dir = notesDir();
-  writeFileSync(f, JSON.stringify({ lastVersionSeen: "0.1.51" }));
-  const w = makeWhatsNew({ file: f, version: "0.1.52", dir });
-  assert.deepEqual(w.pending(), { version: "0.1.52", fixed: ["Faster answers", "Commands ask"], new: ["This card"], auto: true });
-  assert.equal(JSON.parse(readFileSync(f, "utf8")).lastVersionSeen, "0.1.51", "not saved until it is shown");
-  w.shown();
-  assert.equal(JSON.parse(readFileSync(f, "utf8")).lastVersionSeen, "0.1.52");
-  assert.equal(w.pending(), null, "a reload of the page in the same launch does not show it again");
-  assert.equal(makeWhatsNew({ file: f, version: "0.1.52", dir }).pending(), null, "nor the next launch");
-});
-
-test("WN5 not shown when the version is the same or went down; a build with no notes just saves", () => {
-  const dir = notesDir();
-  const same = dataFile(); writeFileSync(same, JSON.stringify({ lastVersionSeen: "0.1.52" }));
-  assert.equal(makeWhatsNew({ file: same, version: "0.1.52", dir }).pending(), null);
-  const down = dataFile(); writeFileSync(down, JSON.stringify({ lastVersionSeen: "0.1.60" }));
-  assert.equal(makeWhatsNew({ file: down, version: "0.1.52", dir }).pending(), null);
-  assert.equal(JSON.parse(readFileSync(down, "utf8")).lastVersionSeen, "0.1.52");
-  const none = dataFile(); writeFileSync(none, JSON.stringify({ lastVersionSeen: "0.1.40" }));
-  assert.equal(makeWhatsNew({ file: none, version: "0.1.53", dir }).pending(), null);
-  assert.equal(JSON.parse(readFileSync(none, "utf8")).lastVersionSeen, "0.1.53");
-  // package.json's own 0.1.0 (an unbuilt app) after a real version: lower, no card.
-  const dev = dataFile(); writeFileSync(dev, JSON.stringify({ lastVersionSeen: "0.1.52" }));
-  assert.equal(makeWhatsNew({ file: dev, version: "0.1.0", dir }).pending(), null);
-});
-
-test("WN6 over-the-air agent updates never show it: the app's own version decides, and agent-ota has nothing to do with it", () => {
-  const f = dataFile(), dir = notesDir();
-  writeFileSync(f, JSON.stringify({ lastVersionSeen: "0.1.52" }));
-  // The agent's versions live in <userData>/agent (agent-ota.js); a new one there changes nothing here.
-  const agent = join(f, "..", "agent"); mkdirSync(join(agent, "v-2026-12-15"), { recursive: true });
-  writeFileSync(join(agent, "current.json"), JSON.stringify({ version: "2026-12-15.1" }));
-  assert.equal(makeWhatsNew({ file: f, version: "0.1.52", dir }).pending(), null);
-  const main = read("main.js");
-  assert.match(main, /makeWhatsNew\(\{ file: path\.join\(app\.getPath\("userData"\), "whats-new\.json"\), version: app\.getVersion\(\), dir: NOTES_DIR \}\)/);
-  assert.doesNotMatch(read("agent-ota.js"), /whats-new|whatsNew|news:/);
-  assert.doesNotMatch(read("whats-new.js"), /require\("\.\/agent-ota/);
-});
-
-test("WN7 all(): the running version and every bundled version newest first", () => {
-  const w = makeWhatsNew({ file: dataFile(), version: "0.1.52", dir: notesDir() });
-  const a = w.all();
-  assert.equal(a.version, "0.1.52");
-  assert.deepEqual(a.versions.map((x) => x.version), ["0.1.52", "0.1.51"]);
 });
 
 test("WN8 the publish's check: a missing or empty notes file stops it with a clear message", () => {
@@ -104,18 +36,13 @@ test("WN8 the publish's check: a missing or empty notes file stops it with a cle
   assert.match(yml.slice(step, step + 200), /if: \$\{\{ inputs\.publish \}\}\n\s+run: node whats-new\.js --check "0\.1\.\$\{\{ github\.run_number \}\}"/);
 });
 
-test("WN9 the build bundles the notes, the repository's notes are well formed, and the page gets them only through the bridge", () => {
+test("WN9 the repository's notes are well formed; the app doesn't carry them", () => {
   const files = JSON.parse(read("package.json")).build.files;
-  assert.ok(files.includes("whats-new.js") && files.includes("release-notes/*.md"));
+  assert.ok(!files.some((f) => /whats-new|release-notes/.test(f)));
   const all = readdirSync(NOTES_DIR).filter((n) => n.endsWith(".md"));
-  assert.ok(all.length >= 1);
+  assert.ok(all.includes("0.1.65.md"));
   for (const n of all) assert.equal(checkNotes(NOTES_DIR, n.slice(0, -3)), null, n);
-  assert.ok(existsSync(join(NOTES_DIR, "0.1.65.md")));
-  const n52 = loadNotes(NOTES_DIR).find((x) => x.version === "0.1.65");
-  assert.ok(n52.fixed.length + n52.new.length >= 1 && n52.fixed.length + n52.new.length <= 6);
-  for (const t of [...n52.fixed, ...n52.new]) assert.doesNotMatch(t, /Claude|Anthropic|\p{Extended_Pictographic}/u);
-  // (Since 2026-12-20 the page gets nothing of them, no /changelog: What's new and All updates are the voice view's,
-  //  whatsnew-voice-1220.test.mjs.)
-  assert.doesNotMatch(read("preload.js"), /whatsNew|news:all/);
-  assert.doesNotMatch(read("main.js"), /"news:all"/);
+  const n65 = parseNotes(readFileSync(join(NOTES_DIR, "0.1.65.md"), "utf8"));
+  assert.ok(n65.fixed.length + n65.new.length >= 1 && n65.fixed.length + n65.new.length <= 6);
+  for (const t of [...n65.fixed, ...n65.new]) assert.doesNotMatch(t, /Claude|Anthropic|\p{Extended_Pictographic}/u);
 });

@@ -11,7 +11,7 @@ import { jobsOf, suitesOf } from "./fixtures/test-buttons.mjs";
 test("CA1 a chat saved in the app is in files only this person can read, and opens after a restart with Coder's server away", { skip, timeout: 200000 * SLOW }, () => {
   const m = madeUp("chat-app"), { home, ud } = m, folder = join(m.top, "shop"); mkdirSync(folder);
   const start = (more, label) => {
-    const o = runApp({ main: "one-view-electron.js", mark: "ONE-RESULT", home, ud, label, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"], env: { GOFARTHER_ONE_VIEW: "0", DESK_APP_CASE: "chats", CHATS_FOLDER: folder, ...(LIVE ? { ONE_VIEW_SLOW: String(SLOW) } : {}), ...more } });
+    const o = runApp({ main: "one-view-electron.js", mark: "ONE-RESULT", home, ud, label, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"], env: { DESK_APP_CASE: "chats", CHATS_FOLDER: folder, ...(LIVE ? { ONE_VIEW_SLOW: String(SLOW) } : {}), ...more } });
     assert.equal(o.error, undefined, o.error + " " + (o.at || "")); return o;
   };
   try {

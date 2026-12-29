@@ -4,8 +4,7 @@
 //   - A short base list, always first: the app's own names and common coding words.
 //   - Learned terms, per person, kept only on this computer (the app's userData, voice-terms.json), each with a count and the
 //     time it was last used: the chats' titles, folder and repository names, file names in the open chat's folder (its top level
-//     and its recently changed files, not the whole tree), the apps on computer control's Limited list and the apps it used,
-//     words that come back in the person's own words (names, CamelCase, identifiers, in at least 2 of their messages), and
+//     and its recently changed files, not the whole tree), words that come back in the person's own words (names, CamelCase, identifiers, in at least 2 of their messages), and
 //     corrections ("no, I said X", "not Y, X"), which count extra.
 //   - The best are picked by a score (how often + how recently), the base list first, deduped without regard to case.
 // Nothing here goes on the network.
@@ -16,7 +15,7 @@ const path = require("node:path");
 
 const MAX = 100, LEN = 50;
 /** Always sent, first (kept short: names and the coding words the voice hears most). */
-const BASE_TERMS = Object.freeze(["Go Farther", "Coder", "chat", "voice", "Screen control", "commit", "branch", "repo", "repository", "pull request", "deploy", "npm", "API", "TypeScript", "JavaScript", "React", "Python", "terminal", "localhost", "GitHub", "README", "JSON"]);
+const BASE_TERMS = Object.freeze(["Go Farther", "Coder", "chat", "voice", "commit", "branch", "repo", "repository", "pull request", "deploy", "npm", "API", "TypeScript", "JavaScript", "React", "Python", "terminal", "localhost", "GitHub", "README", "JSON"]);
 const DAY = 24 * 60 * 60 * 1000;
 const STORE_MAX = 400, CAND_MAX = 400, MSG_TERM_AT = 2, FIX_BOOST = 3, FILES_MAX = 30;
 
@@ -131,7 +130,7 @@ function makeTermStore(file, { now = () => Date.now(), fsx = fs } = {}) {
     return true;
   }
   return {
-    /** Terms the app knows of now (titles, folders, files, apps): each counted at most once a day. */
+    /** Terms the app knows of now (titles, folders, files): each counted at most once a day. */
     seen(list, src = "") { let ch = false; for (const t of Array.isArray(list) ? list : []) ch = bump(t, src, { daily: true }) || ch; if (ch) save(); },
     /** One of the person's messages: corrections at once (boosted), other notable words once they are in MSG_TERM_AT messages. */
     message(text, at = now()) {

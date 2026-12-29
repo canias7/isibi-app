@@ -24,14 +24,12 @@ test("WS4: nothing saved: the default; the least width keeps the sidebar", () =>
   assert.equal(windowBounds({}, A).width, 1280);
   assert.ok(MIN_W >= 900);
   const src = readFileSync(new URL("../main.js", import.meta.url), "utf8");
-  // (changed 2026-12-19: the voice view is the app; Coder's window is small and placed by coder-window.js coderBounds,
-  //  voicefirst-1219.test.mjs. windowBounds is no longer used by main.js.)
-  assert.match(src, /CW\.coderBounds\(st, workAreas\(\)\)/);
+  assert.match(src, /new BaseWindow\(\{ \.\.\.windowBounds\(st, workAreas\(\)\), /);
   assert.doesNotMatch(src, /minWidth: 380/);
   assert.match(readFileSync(new URL("../package.json", import.meta.url), "utf8"), /"window-state\.js"/);
 });
 
-test("WS-carry the new layout's first window opens where Coder's small one was, with its zoom; later its own is used (2026-12-23)", () => {
+test("WS-carry the first window after an app from before 2026-12-23 opens where Coder's small one was, with its zoom; later its own is used (2026-12-23)", () => {
   const { carriedState } = require("../window-state.js"), S = [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: 1920, y: 0, width: 1600, height: 900 }];
   const auto = (w, max) => (max || w >= 1100 ? 1 : 0.5), go = (st, was) => { const s = carriedState(st, was, S, auto); return { ...windowBounds(s, S), max: !!s.maximized, zoom: s.zoomOffset }; };
   const big = { x: 40, y: 50, width: 1200, height: 700, maximized: false, zoomOffset: 0.2 };

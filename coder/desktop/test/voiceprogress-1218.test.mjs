@@ -72,13 +72,12 @@ function fakes() {
   const noop = () => {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: true }, tools: [], pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Tabs test" } }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+    live: noop, onMute: (f) => { window.__mute = f; }, onRetitle: noop, onPlaySample: noop,
     token: async () => ({ token: "fake-secret", url: "wss://api.x.ai/v1/realtime?model=grok-voice-3.0", context: "x" }),
     tool: async (name) => { log.tools.push(name); return name === "read_chat2" ? JSON.stringify({ chat: "c1", status: log.status, recentSteps: ["bash: x"], lastStep: log.step }) : JSON.stringify({ ok: true }); },
-    tts: async () => null, sample: async () => null,
+    sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [],
     onOpen: (f) => { window.__open = f; }, onClosing: noop, onPick: noop, onReport: (f) => { window.__report = f; }, onSettings: noop, onTarget: noop, onAlert: noop,
-    chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
   };
   class FakeWS {
     constructor() { this.readyState = 0; window.__ws = this; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }
@@ -100,7 +99,7 @@ test("VPROG-ov the overlay: first update at 30 s from the step, skipped while so
     await p.addInitScript(fakes);
     await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
     await until(p, () => !!(window.VoiceOverlay && window.__open));
-    await p.evaluate(() => { window.__open(); window.VoiceOverlay.S.still = true; }); // (no wave drawing: the fake clock runs minutes)
+    await p.evaluate(() => { window.__open(); });
     await p.clock.runFor(500);
     await until(p, () => window.__log.sent.length > 0);
     const said = () => p.evaluate(() => window.__log.sent.filter((m) => m.type === "conversation.item.create" && m.item && m.item.type === "force_message").map((m) => m.item.content[0].text));
@@ -154,7 +153,7 @@ test("VPROG-ov the overlay: first update at 30 s from the step, skipped while so
     assert.ok(!(await p.evaluate(() => window.__log.tools)).includes("stop_updates"), "stop_updates is the overlay's own");
     // Mute ends them too.
     await hand(5);
-    await p.evaluate(() => document.querySelector("#left [data-mute]").click());
+    await p.evaluate(() => window.__mute({ on: true }));
     await jump(p, 61_000);
     assert.equal((await said()).length, 4, "mute ends them");
   } finally { await b.close(); }

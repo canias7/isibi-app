@@ -16,13 +16,12 @@ function fakes() {
   const noop = () => {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: false }, tools: [{ type: "function", name: "list_chats", description: "x", parameters: { type: "object", properties: {} } }], pick: { model: "grok", effort: "medium", mode: "manual" } }),
-    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
+    live: noop, onMute: noop, onRetitle: noop, onPlaySample: noop,
     token: async () => { log.tokens++; return { token: "fake-secret", url: "wss://api.x.ai/v1/realtime?model=grok-voice-3.0", context: "Status board: Tabs test needs you." }; },
     tool: async (name, args) => { log.tools.push([name, args]); return JSON.stringify({ chats: [{ title: "Tabs test", status: "waiting" }] }); },
-    tts: async () => null, sample: async () => null,
+    sample: async () => null,
     history: async () => [], saveHistory: async (h) => { log.saved.push(h); return true; }, reports: async () => [],
     onOpen: (f) => { window.__open = f; }, onClosing: (f) => { window.__closing = f; }, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop,
-    chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
   };
   class FakeWS {
     constructor(url, protocols) { this.readyState = 0; log.urls.push(url); log.protocols.push(protocols); window.__ws = this; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }
@@ -87,13 +86,6 @@ test("V-ov1 the overlay connects only when the person talks, sends the session f
     assert.ok(out >= 0 && create > out, "the tool's answer goes back before response.create");
     assert.equal(after.sent[out].item.call_id, "call_1");
     assert.equal(after.sent.filter((m) => m.type === "response.create").length, 1, "one response.create for one round of calls");
-    // The transcript: shown when asked, the person on the right, the AI with its voice's name.
-    await p.click("#left [data-transcript]"); // (at the bottom, left of the wave, since 2026-12-19)
-    const tx = await p.evaluate(() => ({ white: document.body.classList.contains("tr"), text: document.getElementById("tx").innerText }));
-    assert.ok(tx.white, "the wave turns white over the darkness");
-    assert.match(tx.text, /What's waiting\?/);
-    assert.match(tx.text, /Tabs test is waiting for you\./);
-    assert.doesNotMatch(tx.text, /list_chats/, "tool calls are not in the transcript");
     // Closing hangs up and keeps the transcript on the computer.
     await p.evaluate(() => window.__closing());
     const end = await p.evaluate(() => window.__log);

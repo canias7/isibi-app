@@ -1,25 +1,17 @@
-// FIVE FIXES FROM LIVE VOICE AND SCREEN-CONTROL TESTS (owner-approved, 2026-12-20):
+// TWO FIXES FROM LIVE VOICE TESTS (2026-12-20):
 //   VS-A  a mode asked for before a new chat: start_chat takes mode, model and effort; New chat's own settings are kept for the
 //         next start_chat; change_settings says which chat it changed
 //   VS-B  a stopped turn: its report says STATUS: stopped with what was really done (from the chat's steps); stop_chat2's answer
 //         says what was done before the stop, or "nothing yet"; the voice never guesses
-//   VS-C  App access None: do_on_screen stays and refuses with the Screen control wording (changed 2026-12-20: the voice's own
-//         open_app2 is gone; opening an app is do_on_screen); the voice never suggests a way around it; open_coder only opens
-//         Coder's window
-//   VS-D  no outdated place names ("Settings, Computer control" …); the never-these list's wording
-//   VS-E  a computer screen control doesn't run on: refused at once, before the helper starts and before any "Allow?"
 // No network, no paid call, no Electron: fakes only, and the page's functions taken from coder.js.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 const V = require("../voice.js");
 const L = require("../voice-logic.js");
 const VT = require("../voice-tools.js");
-const C = require("../computer.js");
-const TT = require("../computer-tools.js");
-const SA = require("../screen-agent.js");
 const src = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const PAGE = readFileSync(new URL("../../public/coder.js", import.meta.url), "utf8");
 const MAIN = src("main.js");
@@ -139,70 +131,7 @@ test("VS-B3 stop_chat2's answer says what was done before the stop, or nothing y
   assert.deepEqual(JSON.parse(await tools.run("stop_chat2", "{}")), { ok: true, note: "It wasn't working on anything." });
   assert.match(JSON.parse(await tools.run("stop_chat2", "{}")).done_before_stop, /^not known yet: check with read_chat2/);
   assert.match(VT.TOOL_DEFS.find((t) => t.name === "stop_chat2").description, /done_before_stop/);
-  assert.match(L.INSTRUCTIONS, /Never guess what Coder or the screen Model did: say only what a tool's answer or report states \(after stop_chat2, its done_before_stop\)/);
+  assert.match(L.INSTRUCTIONS, /Never guess what Coder did: say only what a tool's answer or report states \(after stop_chat2, its done_before_stop\)/);
   // (2026-12-20, live: after an approval the voice checked read_chat2 twice by itself; it waits for the report now.)
   assert.match(L.INSTRUCTIONS, /wait quietly for its report: it comes by itself\. Call read_chat2 only when the person asks\./);
-});
-
-// ── VS-C ──
-test("VS-C1 App access None: do_on_screen alone stays and refuses at once with the Screen control wording", async () => {
-  const why = VT.screenRefusal({ mode: "none", supported: true });
-  assert.equal(why, "App access is set to None. You can change it in Screen control → App access.");
-  assert.equal(VT.screenRefusal({ mode: "limited", supported: true }), "");
-  const defs = VT.voiceToolDefs(why).map((t) => t.name).filter(Boolean);
-  assert.deepEqual(VT.screenOffDefs(why).map((t) => t.name), ["do_on_screen"], "the tool the person's words point to is there");
-  for (const n of ["answer_screen_task", "allow_app", "resume_computer", "continue_screen_task", "stop_screen_task", "open_app2"]) assert.ok(!defs.includes(n), n + " stays out");
-  for (const d of VT.screenOffDefs(why)) assert.match(d.description, /^Screen control can't be used now \(App access is set to None\. You can change it in Screen control → App access\.\)\. Calling this only answers why/);
-  // With screen control usable, all of them.
-  const on = VT.voiceToolDefs("").map((t) => t.name);
-  for (const n of SA.SCREEN_TOOL_NAMES) assert.ok(on.includes(n), n);
-  // The calls: refused at once, nothing reaches computer control or the screen helper.
-  const calls = [];
-  const tools = VT.makeVoiceTools({ page: async () => null, computer: async (n) => { calls.push(n); return "{}"; }, screen: async (n) => { calls.push(n); return "{}"; }, screenGate: () => why });
-  for (const n of ["do_on_screen", "answer_screen_task"]) assert.deepEqual(JSON.parse(await tools.run(n, '{"name":"Calculator","task":"open it"}')), { ok: false, error: why });
-  for (const n of ["open_app2", "click2"]) assert.match(JSON.parse(await tools.run(n, '{"name":"Calculator"}')).error, /no tool named/);
-  assert.deepEqual(calls, []);
-});
-
-test("VS-C2 the voice never works around App access, and open_coder only opens Coder's window", () => {
-  assert.match(L.INSTRUCTIONS, /Never work around App access or screen control: never ask Coder, a command or open_coder to open or use an app, never suggest it, and don't offer to retry\./);
-  assert.match(L.INSTRUCTIONS, /When do_on_screen refuses, say its reason as given and stop there\./);
-  assert.match(VT.TOOL_DEFS.find((t) => t.name === "open_coder").description, /^Bring Go Farther's own Coder window to the front, on the chat you are talking in\..*It opens nothing else: never use it to open another app \(that is do_on_screen\)\.$/);
-});
-
-// ── VS-D ──
-test("VS-D1 no outdated place for the settings remains; the never-these list's refusal names Screen control → App access", () => {
-  const OLD = /Settings, Computer control|Computer control settings|Blocked apps|blocked apps list|Settings, General, Computer control/;
-  const files = [
-    ...readdirSync(new URL("../", import.meta.url)).filter((f) => /\.(js|html|jxa|ps1)$/.test(f)).map((f) => ["desktop/" + f, src(f)]),
-    ...readdirSync(new URL("../../public/", import.meta.url)).filter((f) => /\.(js|html)$/.test(f)).map((f) => ["public/" + f, readFileSync(new URL("../../public/" + f, import.meta.url), "utf8")]),
-  ];
-  for (const [name, text] of files) {
-    // (Comments may tell the history; what a person or the voice is told may not.)
-    const said = text.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\s\/\/ .*$/, "")).join("\n");
-    const m = OLD.exec(said);
-    assert.equal(m, null, name + ": " + (m && said.slice(Math.max(0, m.index - 60), m.index + 60)));
-  }
-  const d = C.decide({ settings: { mode: "full" }, app: { name: "Keychain Access" } });
-  assert.equal(d.verdict, "blocked");
-  assert.equal(d.why, "Keychain Access is on the never-these list (Screen control → App access), so Go Farther never uses it.");
-  assert.equal(C.decide({ settings: { mode: "none" }, app: { name: "Notes" } }).why, "App access is set to None. You can change it in Screen control → App access.");
-});
-
-// ── VS-E ──
-test("VS-E1 a computer screen control doesn't run on: refused at once, before the helper starts and before any Allow? is asked", async () => {
-  const why = VT.screenRefusal({ mode: "limited", supported: false });
-  assert.equal(why, "Screen control works on Mac and Windows only.");
-  assert.equal(VT.screenRefusal({ mode: "none", supported: false }), why, "the computer first: no setting changes it");
-  // A real voice computer, on a computer with no helper (computer-native's unsupported): with the gate nothing is asked.
-  const asked = [], started = [];
-  const native = { supported: false, frontApp: async () => { throw new Error("computer control works on Mac and Windows only"); } };
-  const comp = { act: async (who, name, a) => { asked.push(name); return { ask: { app: "Calculator", question: "Go Farther wants to use Calculator. Allow?" } }; }, letGo: () => true };
-  const tools = VT.makeVoiceTools({ page: async () => null, computer: (n, a) => TT.makeVoiceComputer(comp)(n, a), screen: async (n, a) => { started.push(n); return JSON.stringify({ ok: true, started: true }); }, screenGate: () => VT.screenRefusal({ mode: "limited", supported: native.supported }) });
-  assert.deepEqual(JSON.parse(await tools.run("answer_screen_task", '{"app":"Calculator","allow":"once"}')), { ok: false, error: why });
-  assert.deepEqual(JSON.parse(await tools.run("do_on_screen", '{"task":"Open TextEdit and type hello world"}')), { ok: false, error: why });
-  assert.deepEqual(asked, [], "no Allow? before the refusal");
-  assert.deepEqual(started, [], "the screen helper never started");
-  // And the voice's tool list says it up front.
-  assert.match(VT.voiceToolDefs(why).find((t) => t.name === "do_on_screen").description, /^Screen control can't be used now \(Screen control works on Mac and Windows only\.\)/);
 });
