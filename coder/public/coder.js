@@ -14619,13 +14619,16 @@
     const t = String(text || '').trim();
     const v = filled || { title: t.split('\n')[0].slice(0, 120), area: '', details: t }, st = { transcript: false, scope: 'chat' };
     let err = '';
+    const wire = () => {
+      const tr = box.querySelector('[data-fb-tr]'); if (tr) tr.onchange = () => { st.transcript = tr.checked; box.querySelector('[data-fb-scope]').disabled = !tr.checked; };
+      const sc = box.querySelector('[data-fb-scope]'); if (sc) sc.onchange = () => { st.scope = sc.value; };
+    };
     const paint = () => {
       box.innerHTML = '<div class="cd-fbq-h"><b>Write a feedback report</b><span>It goes to ' + (GLOOPY ? 'Go Farther' : 'Coder') + '’s makers</span></div><div class="cd-fbcard-form">' + fbFieldsHTML('w', v) + (S.project ? fbHistoryHTML('w', st) : '') + '</div>' +
         (err ? '<div class="cd-fbcard-err" role="alert">' + esc(err) + '</div>' : '') +
         '<div class="cd-fbq-foot"><button type="button" class="cd-btn-2" data-fbw-cancel>Cancel</button><button type="button" class="cd-btn" data-fbw-send>Send</button></div>';
       box.querySelectorAll('[data-fb-f]').forEach((el) => { el.oninput = () => { v[el.dataset.fbF.split(':')[1]] = el.value; }; });
-      const tr = box.querySelector('[data-fb-tr]'); if (tr) tr.onchange = () => { st.transcript = tr.checked; box.querySelector('[data-fb-scope]').disabled = !tr.checked; };
-      const sc = box.querySelector('[data-fb-scope]'); if (sc) sc.onchange = () => { st.scope = sc.value; };
+      wire();
       box.querySelector('[data-fbw-cancel]').onclick = close;
       box.querySelector('[data-fbw-send]').onclick = async (ev) => {
         if (!v.title.trim() || !v.details.trim()) { err = 'Give a title and the details.'; return paint(); }
@@ -14637,6 +14640,15 @@
     };
     paint();
     const f = box.querySelector(v.title ? '[data-fb-f="w:details"]' : '[data-fb-f="w:title"]'); if (f) f.focus();
+    // (Opened while the chat was still loading: the conversation's switch joins once the chat is there, and nothing typed moves.)
+    if (!S.project) {
+      const late = setInterval(() => {
+        if (!box.isConnected) return clearInterval(late);
+        if (!S.project) return;
+        clearInterval(late);
+        if (!box.querySelector('[data-fb-tr]')) { box.querySelector('.cd-fbcard-form').insertAdjacentHTML('beforeend', fbHistoryHTML('w', st)); wire(); }
+      }, 200);
+    }
   }
   // (EVERY SEND FROM HERE CAME FROM THE MESSAGE BOX, 2026-12-13: inside this function `localSend` is localSendBox, which marks
   // the send `box`. Only such a send empties the box and takes its pictures and files; a message sent for you, a queued one,

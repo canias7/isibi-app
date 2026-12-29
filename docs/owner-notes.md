@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: The report form, opened very early
+
+Opening the report form (`/bug`, `/feedback`) while its chat was still loading left out the switch "Add the
+conversation to the report". The switch now joins as soon as the chat is there, and what was typed stays. Test: `feedback-page-1222`.
+
 ## 2026-12-29: The cloud computers, checked point by point
 
 Under way. The PC's part goes live with its next `sudo gloopy-host update`.

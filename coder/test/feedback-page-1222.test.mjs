@@ -28,7 +28,7 @@ const memBucket = () => {
 const authJs = (who) => "window.Auth = { isSignedIn: () => true, accessToken: async () => '" + who + "', proof: () => 'p', email: () => '" + who + "@example.com', end: () => {}, justEnded: () => false, refresh: async () => '" + who + "', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}), onChange: () => {}, init: async () => {} };";
 
 /** A person's page over the Worker: { page, sent(), posts, errors, fail }. `fail`: what the next feedback send gets instead. */
-async function open(browser, bucket, { who = "ana", path = "/", bridge = "", chat = true } = {}) {
+async function open(browser, bucket, { who = "ana", path = "/", bridge = "", chat = true, slow = 0 } = {}) {
   const env = { CODER_ON: "on", CODER_USERS: "ana@example.com,bea@example.com", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), XAI_API_KEY: "k", CODER_BUCKET: bucket, APP_ORIGIN: "https://gofarther.test" };
   const authUser = async (r) => ({ ana: ME, bea: THEM }[String(r.headers.get("authorization") || "").replace(/^Bearer /, "")] || null);
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 860 }, serviceWorkers: "block", ...(bridge ? { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/130 GoFartherDesktop/1.0" } : {}) });
@@ -42,6 +42,7 @@ async function open(browser, bucket, { who = "ana", path = "/", bridge = "", cha
     if (u.pathname.startsWith("/api/")) {
       // (Only whether GitHub is connected is made up: this test has no GitHub App, and the page waits for it.)
       if (/\/api\/coder\/github(\/repos)?$/.test(u.pathname)) return route.fulfill({ contentType: "application/json", body: '{"connected":true,"login":"ana","repos":[]}' });
+      if (slow && u.pathname.includes(CHAT)) await new Promise((r) => setTimeout(r, slow)); // (a chat that is slow to open)
       if (/\/feedback\//.test(u.pathname) && q.method() === "POST") o.posts.push([u.pathname.replace("/api/coder", ""), JSON.parse(q.postData() || "{}")]);
       if (o.fail && /\/feedback\/write$/.test(u.pathname)) { const f = o.fail; if (f === "offline") return route.abort(); return route.fulfill({ status: f, contentType: "application/json", body: '{"error":"storage is not available"}' }); }
       const r = await ROUTES.handleCoder(new Request(u.href, { method: q.method(), headers: { authorization: "Bearer " + who, "content-type": "application/json", "user-agent": "TestBrowser/1.0" }, ...(["GET", "HEAD"].includes(q.method()) ? {} : { body: q.postData() || "{}" }) }), env, { waitUntil: () => {} }, { authUser, container: () => null, dropMachine: async () => {}, cloudPaused: true, fetchFn: async () => new Response("{}", { status: 404 }) });
@@ -121,6 +122,15 @@ test("FO1222 the page: the report form, failed sends, old draft cards, a shared 
       check("report: it says a key was hidden", /A key in what you wrote was hidden/.test(said), said);
       check("report: a conversation asked for that is empty: it says none went", /No conversation went with it/.test(said) && a.sent()[0].transcript === undefined, said);
       await a.shot("feedback-1222-report-sent", ".cd-localnote"); check("report: no page errors", a.errors.length === 0, a.errors.join("; ")); await a.ctx.close();
+    }
+    // ── The form opened while the chat still loads: the conversation's switch joins when the chat is there, and what was typed stays ──
+    {
+      const { bucket } = await chatWith(0), a = await open(browser, bucket, { bridge: bridgeFor([]), slow: 2500 });
+      await a.openChat("#cdIn"); await a.slash("/bug Slow start"); await a.page.waitForSelector('[data-fb-f="w:details"]');
+      check("slow chat: the form opens before the chat is there", await a.page.locator('[data-fb-tr="w"]').count() === 0);
+      await a.page.fill('[data-fb-f="w:details"]', "Typed early"); await a.page.waitForSelector('[data-fb-tr="w"]', { state: "attached", timeout: 15000 });
+      check("slow chat: the switch joins, once, and the words stay", await a.page.locator('[data-fb-tr="w"]').count() === 1 && await a.page.inputValue('[data-fb-f="w:details"]') === "Typed early");
+      await a.page.locator('[data-fb-tr="w"]').check({ force: true }); check("slow chat: the switch works", await a.page.locator(".cd-fbq [data-fb-scope]").isEnabled()); await a.ctx.close();
     }
     // ── The guide's card in the chat: its project, Stop sharing, and the same after a reload ──
     {
