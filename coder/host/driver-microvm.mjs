@@ -229,6 +229,8 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
       for (const f of readdirSync(dir)) if (/^(name|settings\.img|snap\.json)\.[0-9a-f]{12}$/.test(f)) rmSync(join(dir, f), { force: true });
     },
     async remove(m) { if (!m.slot || (nameIn(m.slot) && nameIn(m.slot) !== m.name)) return; const dir = dirOf(m.slot); dropSnap(dir); for (const f of ["disk.ext4", "settings.img", "name"]) rmSync(join(dir, f), { force: true }); },
+    /** The time, told to one that is awake (its clock is its own: pool.mjs sameTime). */
+    async clock(m) { await inside(m, "/clock", { now: Date.now() }); },
     /** Which of these addresses can be opened from inside (the self-check). */
     async probe(m, to) { const r = await fetchFn(insideOf(m.slot) + "/probe", { method: "POST", redirect: "manual", headers: { "x-coder-key": m.key, connection: "close" }, body: JSON.stringify({ to }), signal: AbortSignal.timeout(30_000) }); return JSON.parse(String((await readUpTo(r.body, 65536)) || "[]")); },
     async copyOut(m, stream) { await pipe("tar", ["-C", dirOf(m.slot), "--sparse", "-cf", "-", "disk.ext4"], { to: stream }); },

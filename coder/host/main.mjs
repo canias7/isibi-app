@@ -116,6 +116,12 @@ export const myAddress = (site) => new Promise((ok, fail) => {
   const r = (site.startsWith("https:") ? https : http).get(site + "/cdn-cgi/trace", { family: 4, timeout: 10_000 }, (res) => { let s = ""; res.on("data", (d) => { if (s.length < 10_000) s += d; }); res.on("end", () => ok(res.statusCode === 200 ? s : "")); res.on("error", fail); });
   r.on("timeout", () => r.destroy(new Error("no answer in time"))); r.on("error", fail);
 });
+/** How far this machine's clock is from Cloudflare's (seconds, more is behind), when that is enough to be put right; else 0. `text`: what it said. */
+export function clockOff(text, now = Date.now()) {
+  const ts = Number((/^ts=(\d{10}(?:\.\d+)?)$/m.exec(String(text)) || [])[1]);
+  const off = ts > 1.7e9 ? ts - now / 1000 : 0;
+  return Math.abs(off) >= 20 ? Math.round(off) : 0;
+}
 export const command = (config, name, body) => new Promise((ok, fail) => {
   const r = http.request({ socketPath: join(config.runDir, "host.sock"), path: "/" + name, method: "POST" }, (res) => { let s = ""; res.on("data", (d) => { s += d; }); res.on("end", () => ok(JSON.parse(s))); });
   r.on("error", (e) => fail(new Error(e.code === "EACCES" ? "run this as the host's own user: sudo -u gloopy gloopy-host " + name : "the host is not running (sudo systemctl start gloopy-host)")));
@@ -138,7 +144,10 @@ async function main([cmd, ...rest]) {
     return log("network rules loaded");
   }
   if (cmd === "home") {
-    const a = homeAddress(await myAddress(config.workerUrl));
+    const said = await myAddress(config.workerUrl), off = clockOff(said);
+    // (2026-12-29: behind by a minute after the PC slept, every request between the website and this machine is refused.)
+    if (off) await run("date", ["-u", "-s", "@" + Math.round(Date.now() / 1000 + off)]).then(() => log("this machine's clock was " + Math.abs(off) + " s " + (off > 0 ? "behind" : "ahead") + ": put right"), (e) => log("this machine's clock is " + Math.abs(off) + " s off and could not be set: " + e.message));
+    const a = homeAddress(said);
     if (!a) throw new Error("the home's address could not be told; the one before stays refused");
     if (await putHome(a, { run, limits: limitRules(config) })) log("THE NETWORK RULES WERE GONE: loaded again");
     return log("the home's own address is refused to the computers");

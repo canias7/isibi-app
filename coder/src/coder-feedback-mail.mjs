@@ -78,11 +78,11 @@ async function takeWaiting(bucket, day) {
 const dropWaiting = (bucket, day) => updateJson(bucket, TOTAL_KEY, (v) => { const c = today(v, day); return c.waiting ? { ...c, waiting: false } : undefined; }, { fallback: {}, tries: 12 }).catch(() => {});
 
 /** Sent within the time, or thrown: `code` is the service's own (never its message, which can hold an address). */
-async function send(setup, mail, ms) {
+async function send(setup, mail, ms, name = "Coder feedback") {
   let timer;
   try {
     await Promise.race([
-      (async () => setup.binding.send({ to: setup.to, from: { email: setup.from, name: "Coder feedback" }, ...mail }))(),
+      (async () => setup.binding.send({ to: setup.to, from: { email: setup.from, name }, ...mail }))(),
       new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("slow"), { code: "no answer in time", slow: true })), ms); }),
     ]);
   } catch (e) {
@@ -90,6 +90,9 @@ async function send(setup, mail, ms) {
     throw Object.assign(new Error("not sent"), { why: typeof c === "string" && /^[\w ]{1,60}$/.test(c) ? c : "failed", slow: !!(e && e.slow) });
   } finally { clearTimeout(timer); }
 }
+
+/** The same way for another email to Coder's makers (host-away.mjs). */
+export const sendWithin = (setup, mail, { ms = SEND_TIMEOUT_MS, name } = {}) => send(setup, mail, ms, name);
 
 /**
  * Tells Coder's makers about a report that is already kept. Never throws. → "sent", "not set up", "over the limit" or "failed".

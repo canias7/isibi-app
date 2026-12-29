@@ -17,6 +17,8 @@ import { egressPass } from "./coder-egress.mjs";
 export const WATCH_PREFIX = "coder/running-jobs/";
 /** A job may work for 45 minutes after a setup of up to 5; after 2 hours it is no longer kept awake. */
 export const WATCH_MAX_MS = 2 * 60 * 60 * 1000;
+/** One that got no answer since then stays on the list this long at most. */
+export const WATCH_LAST_MS = 7 * 24 * 60 * 60 * 1000;
 /** Asking for the state from past the end: the answer carries no steps, only whether it still runs. */
 const PAST_END = 1_000_000_000;
 /** How many jobs are asked about at once. */
@@ -55,8 +57,11 @@ export async function runWatchedJobs(env, deps, now = Date.now()) {
   const one = async (key) => {
     const job = await readJson(bucket, key);
     if (typeof deps.only === "function" && !deps.only(job || {})) return;
-    // A broken record, or a job past its time: no longer kept awake.
-    if (!job || typeof job.uid !== "string" || typeof job.id !== "string" || !(now - Number(job.at) < WATCH_MAX_MS)) { await bucket.delete(key); ended++; return; }
+    // A broken record, or a job nobody could look at for days: off the list.
+    if (!job || typeof job.uid !== "string" || typeof job.id !== "string" || !(now - Number(job.at) < WATCH_LAST_MS)) { await bucket.delete(key); ended++; return; }
+    // PAST ITS TIME: one more answer, then it is no longer kept awake (2026-12-29: the computer was off for longer than that in the
+    // middle of a job; the look is what ends the job in the chat, or its schedules and waiting messages would never go on).
+    const late = !(now - Number(job.at) < WATCH_MAX_MS);
     const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + encodeURIComponent(job.id) + "/state?since=" + PAST_END), { id: job.uid, email: job.email }).catch(() => null);
     const st = res ? await res.json().catch(() => null) : null;
     checked++;
@@ -65,7 +70,7 @@ export async function runWatchedJobs(env, deps, now = Date.now()) {
     const project = st.project && typeof st.project === "object" ? st.project : null;
     // Still working on this message: kept on the list. A later message has its own record.
     const going = (st.running === true || (project && project.status === "running")) && !(project && Number(project.turn) > job.turn);
-    if (going) return;
+    if (going && !late) return;
     await bucket.delete(key);
     ended++;
   };

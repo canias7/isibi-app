@@ -14,6 +14,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 Under way. The PC's part goes live with its next `sudo gloopy-host update`.
 
 - **Files and copies:** a computer whose disk has a damaged first page is repaired with its files, not made new. Deleting files or a chat gives the room back to the PC. Nightly copies start as soon as a folder on another disk is set (at 4:00), and `health` says so when there are none. The check also tries the copies' key. A deleted account's computers are asked for again if the first try fails.
+- **Off, asleep or no line:** a message is done once, also when the line drops at the moment the computer takes it. After hours off in the middle of a job, the chat says so and its schedules go on. While no computer is free, a repeating task waits once. An email can tell when the PC has been off for 15 minutes and when it is back (it needs the feedback email set up). `health` names a computer that does not start. Clocks are put right by themselves. `keep-running.ps1 -Pause` turns the cloud off for a while. Updates bring Ubuntu's newest fixes.
+- **Fair turns:** somebody with several Coder chats at work can no longer keep a computer for ever while others wait. A kept place is not lost when the website is slow to hear of it. When the cloud is closed to somebody, their computer sleeps within about a minute, files kept. A setup script that leaves a program running no longer holds the chat for five minutes. A website can't fill Mate's browser with tabs (24 at most).
+- **The commands' network** comes up again after the service was restarted (the "sealed network room" message). The host's network rules come back by themselves when another program emptied them.
 - **When the PC breaks, is lost or is stolen:** what to do, step by step, in `coder/host/RECOVERY.md`.
 
 ## 2026-12-29: Small ugly places on the phone, fixed

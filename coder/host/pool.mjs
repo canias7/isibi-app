@@ -39,13 +39,15 @@ export const BUSY_MS = 5000;
 export const HELD_MOST_MS = HOLD_MAX_MS + bgHoldFor(BG_MAX_CAP_MS);
 /** So much more taken on this machine's disk since it woke, with the disk nearly full, and it is stopped (keepDisk). */
 export const GREW_GB = 1;
+/** The clock here moved this much more, or less, than time passed: it was set, or this machine slept (sameTime). */
+export const CLOCK_JUMP_MS = 2000;
 /** A system a computer did not start with is tried again with it after this long. */
 export const RETRY_IMAGE_MS = 24 * 60 * 60 * 1000;
 /** A place kept for somebody the website could not be told of yet (its tick is still busy) is kept no longer than this. */
 export const UNTOLD_MS = 10 * 60_000;
 const within = (p, ms, late) => { let t; return Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(late), ms); })]).finally(() => clearTimeout(t)); };
 
-export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Date.now, log = () => {}, onRoom = () => {}, onEnded = () => {}, pass = "" }) {
+export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Date.now, steady = () => performance.now(), log = () => {}, onRoom = () => {}, onEnded = () => {}, pass = "" }) {
   const { data } = store;
   // whose (store.mjs partsOf) → { state: waking | awake | sleeping | held, memoryMb, url, lastUsed, inflight, done }
   const lives = new Map();
@@ -225,7 +227,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
         if (!rec.made) { await driver.create(rec); rec.made = true; save(); }
         const r = await startIt(rec);
         live.url = r.url; live.state = "awake"; live.lastUsed = live.asked = now(); live.diskAt = usedGb(rec);
-        rec.awake = true; save(); places.backWell(rec);
+        rec.awake = true; delete rec.failed; save(); places.backWell(rec);
         log(rec.name + " awake in " + (now() - t0) + " ms" + (r.how ? " (" + r.how + ")" : ""));
         // (Whoever asked stopped waiting for it: the Worker is told it is up.)
         if (live.left) { try { onRoom([id]); } catch { /* the tick */ } }
@@ -233,6 +235,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       } catch (e) {
         log(rec.name + " did not start: " + e.message);
         await driver.kill(rec).catch(() => {});
+        // (Kept until it starts well, 2026-12-29: `gloopy-host health` said "all is well" while one person's computer never started.)
+        rec.failed = { at: now(), first: (rec.failed && rec.failed.first) || now(), times: ((rec.failed && rec.failed.times) || 0) + 1, why: String(e.message).slice(0, 200) };
         lives.delete(id); rec.awake = false; save();
         serveLine();
         return { ok: false, why: "error", say: String(e.message).slice(0, 300) };
@@ -330,8 +334,19 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     data.machines[grew.id].tookDisk = true;
     await alone(grew.id, () => {}, { force: true, off: "close" });
   }
+  // THE TIME INSIDE (2026-12-29). A computer's clock is its own: this machine sleeping, or its clock put right, does not move it. So
+  // when the clock here went another way than time did, each awake computer is told the time again.
+  let clockAt = now(), steadyAt = steady();
+  const tellTime = () => Promise.all([...lives].filter(([, l]) => l.state === "awake").map(([id]) => Promise.resolve(driver.clock(data.machines[id])).catch((e) => log(data.machines[id].name + " was not told the time: " + e.message))));
+  async function sameTime() {
+    const off = now() - clockAt - (steady() - steadyAt);
+    clockAt = now(); steadyAt = steady();
+    if (Math.abs(off) < CLOCK_JUMP_MS || !driver.clock) return;
+    log("the clock here moved by " + Math.round(off / 1000) + " s: the awake computers are told the time"); await tellTime();
+  }
   async function look() {
     if (dirty) save();
+    await sameTime();
     await keepDisk();
     for (const [id, live] of [...lives]) {
       if (live.state !== "awake") continue;
@@ -454,6 +469,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     for (const name of running) { log(name + " is not in the records: stopped"); await driver.kill({ name }).catch(() => {}); }
     data.line = data.line.filter((x) => sizeOf(x.id)); // (a kind no longer in the settings)
     for (const x of data.line) { delete x.until; delete x.untold; }
+    if (driver.clock) await tellTime(); // (it may have moved while this program was off)
     await places.start();
     disks.look();
     save();
@@ -486,7 +502,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     get limitMb() { return limit; },
     /** Who may start right now (kept places, and those awake): told to the Worker with each tick. */
     ready: () => [...new Set([...kept().map((x) => { if (x.untold) { x.until = now() + config.reserveSeconds * 1000; delete x.untold; } return x.id; }), ...[...lives].filter(([, l]) => l.state === "awake").map(([a]) => a)])],
-    status: () => ({ totalMemoryMb: limit, ...(limit < config.totalMemoryMb ? { wantedMemoryMb: config.totalMemoryMb } : {}), usedMemoryMb: usedMb(), awake: [...lives.values()].filter((l) => l.state === "awake").length, waiting: data.line.filter((x) => !x.until).length, places: places.count(), ...(disks.waits().length ? { goneCopies: disks.waits() } : {}), line: data.line.filter((x) => !x.until).map((x) => ({ id: x.id, minutes: Math.round((now() - x.at) / 60_000), waitsFor: places.has(x.id) ? "memory" : "a place" })), ...(data.badImages && data.badImages[driver.image()] ? { newestSystemBad: data.badImages[driver.image()] } : {}), recordsUnsaved: dirty, computers: Object.values(data.machines).map((m) => ({ name: m.name, id: m.id, kind: m.kind, memoryMb: m.memoryMb, state: lives.has(m.id) ? lives.get(m.id).state : m.away && !m.made ? "away" : "asleep", ...(m.heldBack ? { heldBack: m.heldBack.why } : {}),
+    status: () => ({ totalMemoryMb: limit, ...(limit < config.totalMemoryMb ? { wantedMemoryMb: config.totalMemoryMb } : {}), usedMemoryMb: usedMb(), awake: [...lives.values()].filter((l) => l.state === "awake").length, waiting: data.line.filter((x) => !x.until).length, places: places.count(), ...(disks.waits().length ? { goneCopies: disks.waits() } : {}), line: data.line.filter((x) => !x.until).map((x) => ({ id: x.id, minutes: Math.round((now() - x.at) / 60_000), waitsFor: places.has(x.id) ? "memory" : "a place" })), ...(data.badImages && data.badImages[driver.image()] ? { newestSystemBad: data.badImages[driver.image()] } : {}), recordsUnsaved: dirty, computers: Object.values(data.machines).map((m) => ({ name: m.name, id: m.id, kind: m.kind, memoryMb: m.memoryMb, state: lives.has(m.id) ? lives.get(m.id).state : m.away && !m.made ? "away" : "asleep", ...(m.heldBack ? { heldBack: m.heldBack.why } : {}), ...(m.failed ? { failed: m.failed } : {}),
       // (`image`: the system it last started with, and whether a newer one waits for its next start. `code`: see noteCode; as it was last seen, when asleep.)
       image: String(m.image || "").replace(/^sha256:/, "").slice(0, 16) || "none yet", ...(m.image && m.image !== driver.image() ? { newerImage: true } : {}), ...(m.code ? { code: lives.has(m.id) ? m.code : { ...m.code, running: undefined } } : {}) })) }),
   };

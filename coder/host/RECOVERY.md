@@ -41,7 +41,8 @@ Do these first, in this order. None needs the PC.
 
 ## A planned stop
 
-`sudo gloopy-host status` shows who is working. Tell people the day before, wait until nobody works, then stop it. Messages sent meanwhile wait.
+`sudo gloopy-host status` shows who is working. Tell people the day before, wait until nobody works, then pause it (`keep-running.ps1 -Pause`, `README.md`
+step 1). Messages sent meanwhile wait.
 
 ## Try it once
 

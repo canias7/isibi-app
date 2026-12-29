@@ -1561,7 +1561,8 @@ any more, and starting or continuing a cloud chat, or opening Gloopy, answers
 route, local chats and their Recents, and the settings pages work as before;
 no every-minute run does cloud work (code review on the server was stopped on 2026-12-05,
 below, and the Worker had no timer until 2026-12-27). The timer is the alerts' alone
-("What the alerts share", below): `"triggers": { "crons": ["* * * * *"] }` in `wrangler.jsonc`;
+("What the alerts share", below), with one look beside them: an email when the cloud's computer has gone
+quiet (`src/host-away.mjs`, since 2026-12-29; nothing where the feedback email isn't set up): `"triggers": { "crons": ["* * * * *"] }` in `wrangler.jsonc`;
 the empty list stops it (`test/no-cron-1205.test.mjs`). `container/` stays: the desktop
 app's local runner uses it. `.github/workflows/delete-cloud-chats.yml` lists, or
 deletes on DELETE, the cloud chats' stored records. What follows describes the

@@ -92,7 +92,8 @@ powershell -ExecutionPolicy Bypass -File $env:TEMP\keep-running.ps1
 
 It makes one task in Windows' Task Scheduler that starts Ubuntu when you sign in and looks every five minutes that it is on, and sets the PC never to
 sleep while plugged in. `-Remove` at the end of the second line takes the task away. After a Windows restart everything comes back by itself once
-somebody signs in to Windows. (By hand instead: a task at log on that runs `wsl.exe -d Ubuntu-24.04 --exec sleep infinity`.)
+somebody signs in to Windows. `-Pause` there turns the cloud off, to play a game say: first look with `sudo gloopy-host status` that nobody is working, for a
+job that runs then ends as at a power cut. Messages wait until the second line, without `-Pause`, turns it on again. (By hand instead: a task at log on that runs `wsl.exe -d Ubuntu-24.04 --exec sleep infinity`.)
 
 ### 2. Programs
 
@@ -232,6 +233,10 @@ The rest is seldom needed:
 **After a power cut or a restart** nothing needs to be typed. The host starts again, takes over the computers that still run, puts right what was half
 written, and `health` says why it started and how long it was off. A nightly backup that was missed is made as soon as the PC is on again.
 
+**You get an email when it is off.** When this machine has not been heard for 15 minutes, the website sends one email, and one when it is
+back (at most six a day), to the address the feedback reports go to: `coder/README.md`, "An email for each feedback report". Where that
+is not set up nothing is sent. What is wrong while the machine is on is in `health`.
+
 **When the disk gets full:** below 60 GB free no new computer is made; below 10 GB none is started, and those that run go on. `health` says so.
 Everything goes on by itself once there is room.
 
@@ -350,6 +355,8 @@ Windows' disk that grows and does not shrink by itself. When `health` says that 
   uses. It is built on this machine by `image/build-kernel.sh`, from a source with a fixed checksum. Firecracker's own ready-made
   test kernel has no TUN device: with it, Full internet reaches websites only. Firecracker is version 1.19.0,
   supported until June 2027 (`image/firecracker.sh` holds the version and its checksums; look for a newer one before then).
+  The programs in the computers get their fixes with `sudo gloopy-host update`: Ubuntu's newest image is asked for each time, and
+  everything on it is built again when there is one. So run it about once a month, also when nothing else is new.
   From an older install `check` says "The computers' kernel: NO" until the update above (it builds the kernel once: about 10 minutes on 8 cores).
   A sleeping computer keeps the kernel it had until `sudo gloopy-host update <account>`.
 - The walls between one account's chats need parts of the kernel (user and network namespaces, cgroups). `check --boot` tries them. The walls between accounts don't need them: each account has a computer of its own.

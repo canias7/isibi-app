@@ -7541,6 +7541,11 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // THE SAME START TWICE (live test, 2026-11-12): a request from Coder's Worker can reach this machine again when its
     // first answer was lost on the way (it is then sent once more); the turn already running is that start's own.
     const start = typeof body.start === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.start) ? body.start : "";
+    // THE SAME MESSAGE, SENT AGAIN BY ANOTHER START (2026-12-29): the first start's answer never reached Coder's Worker, which then
+    // keeps the message and sends it again. Its job works here, or is done and not fetched yet: this start takes it over, and the
+    // message is never done twice.
+    const mid = typeof body.mid === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.mid) ? body.mid : "";
+    if (cur && start && mid && cur.mid === mid && !cur.stop && (cur.running || (cur.result && !cur.claimed))) { cur.start = start; return [200, { ok: true, again: true }]; }
     if (cur && cur.running) return start && cur.start === start ? [200, { ok: true, again: true }] : [409, { error: "busy" }];
     // (The last turn's suggestion still on its way: dropped, its request cut, so it never delays this turn or shows after it.)
     suggestDrop(cur);
@@ -7559,6 +7564,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // (`mode`: the chat's permission mode, which the owner may change while it runs, /mode; `answers`: the owner's answers
     // to its cards, /answer; `asking`: the card a step waits on.)
     const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: modeIn(gloopy && body.mode === undefined ? "auto" : body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
+    if (mid) t.mid = mid;
     if (gloopy) t.gloopy = true;
     if (gloopy || gHere) t.mate = true;
     t.fgMarks = new Set();
