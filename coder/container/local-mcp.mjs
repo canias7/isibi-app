@@ -805,7 +805,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       // (ONE CONNECTOR, TWO PLACES, 2026-12-11: this computer's web servers that are on go with the ask, so a web connector at
       // the same URL is left out of the chat and named in connectorsHidden: the computer's wins, as in Claude Code.)
       // (Only one that works, or is on its way, takes the web one's place; when that changed since the list was had, it is had again. 2026-12-29.)
-      if (withAccount || !acctLoaded || (hidden !== null && hidden !== JSON.stringify(hideNow()))) await this.refreshAccount();
+      if (withAccount || !acctLoaded) await this.refreshAccount();
+      else if (hidden !== null && hidden !== JSON.stringify(hideNow())) await this.refreshAccount();
       return this.status();
     },
     /** The account's connectors fetched from the Worker again; while it is on its way, the list already loaded stays in use. */
