@@ -1332,6 +1332,11 @@ stays Never, a helper is refused, and a scheduled run waits on the card.
   accounts: Zelle, Venmo, a bank transfer, a wire, crypto, a payout, a wallet's top-up or withdrawal; a shop or a bill stays Buy or pay. The check gives who, how much and from where
   (`money`), and `container/gloopy-money.mjs` lets it go on Always allow only when the person's own words hold both who and how much (`gaveBoth`). Each one is written down as a purchase of
   kind `send` before it goes (`moneyStep`), so the spending limits count it, and the same sent again asks. Tests: `mate-money-1227`.
+- **Buying through a connected app** (2026-12-29, `buyStep`; `op: "start"` with `app: true` in `src/gloopy-purchases.mjs`): the same list and limits. The price is the check's, and only
+  when the call itself holds it (`priceGiven`); unknown with a limit on, it asks. Over a limit it isn't placed; a tool that asks shows its card, which says so, and Allow looks again.
+  An answer that doesn't say how it went stays to be settled (`moneyWent`). Tests: `connector-limits-1229`.
+- **A connector's card** shows every field, long values shortened, whom it goes to always whole (`container/connector-input.mjs`), and the kind of step (`cat`), so buying or deleting is
+  never answered by voice. A No covers that person or thing, not every call of the tool (`container/mate-no.mjs`). Tests: `connector-input-1229`, `mate-no-1229`, `mate-origin-1229`.
 
 - **A site's certificate not checked** (2026-12-28; `certOff`, `certCard`, tests `mate-left-1228`): `curl -k`, `git -c http.sslVerify=false`, `NODE_TLS_REJECT_UNAUTHORIZED=0` and the like,
   in a command, a script in it or one the chat wrote. Not for localhost. A scheduled run or a helper doesn't do it and says so.
@@ -1380,6 +1385,9 @@ whole-screen tool.
   Not on a Mate's computer of the person's own. Tests: `mate-pages-1228`, `mate-pages-view-1228` (in a browser).
 - **Live pages** (on top of the shared page): `container/mate-live.mjs`, `src/mate-live.mjs`, `public/mate-live.js`. The page's own code gets the saved values and can ask for a
   button by name; the window around it, never the page, talks to the server and shows Run or Cancel. Only the owner's window can.
+- **A live page's button** (2026-12-29) is held to the rows on Never and to the spending limits (`stepOf` in `src/mate-live.mjs`, by the app's own words, without AI); its Run is
+  the answer to Ask. Sign-in codes are hidden in values from email. **Work handed over** waits while its Mate works or waits for the person (30 days at most), a day more once it is
+  free and can't begin; what is let go is said in both chats (`sendHands`). Tests: `mate-live-rows-1229`, `mate-hand-wait-1229`.
 - Tests: `mate-groups-1225`, `mate-groups-page-1225`, `mate-share-1225`, `mate-live-1225`, `mate-here-1225`.
 
 **Mate's pictures and videos** (2026-12-25; `container/gloopy-media.mjs`, `src/gloopy-media.mjs`, `public/gloopy-made.js`): the tools `create_image` and
