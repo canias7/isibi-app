@@ -56,7 +56,7 @@ test("V4 a waiting ask keeps the steps line live", () => {
   assert.match(PAGE, /stateOf\(e, i\) === 'wait' \|\| wfGoing\(e\)\)/);
   assert.doesNotMatch(PAGE, /lastFlush && S\.events\.some\(\(x, k\) => k > lastUser && \(x\.type === 'permission'/);
   assert.match(PAGE, /const held = !cur && lastFlush \?/);
-  assert.match(PAGE, /S\.running && !waiting \? '<button type="button" class="cd-bgmove"/);
+  assert.match(PAGE, /const may = S\.running && \(e\.tool === 'agent' \? e\.movable === true : !e\.tool && !e\.noBg && !waiting\);/);
 });
 
 test("V5 the files card's diff shows 10 lines, then Show all and Show less", () => {

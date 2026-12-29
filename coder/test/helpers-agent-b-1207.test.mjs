@@ -221,7 +221,11 @@ test("AB10 browser: a helper Coder waits for shows Run in background; clicking i
   try {
     const { page, posts, errors } = await openChat(browser, { project, events });
     const btn = page.locator('[data-bg-agent="call-1"]');
-    await btn.waitFor();
+    // (Since 2026-12-29 it stands at the foot of the opened step; closed, Ctrl+B still presses it.)
+    await btn.waitFor({ state: "attached" }); assert.equal(await btn.isVisible(), false);
+    await page.keyboard.press("Control+b"); await page.waitForFunction(() => document.querySelector('[data-bg-agent="call-1"]').disabled);
+    assert.equal(posts.filter((p) => p.includes('"agent":"call-1"')).length, 1, "Ctrl+B on the closed line"); posts.length = 0;
+    await page.click(".cd-sf-livetog"); await btn.waitFor();
     assert.equal(await btn.textContent(), "Run in background");
     await shot(page, "helper-run-in-background");
     await btn.click();

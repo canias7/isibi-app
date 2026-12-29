@@ -6466,13 +6466,14 @@
     const k = 'sf' + String((grp && grp.length ? grp[0][0].id || grp[0][1] : e.id) || ''), open = k !== 'sf' && vOpen(k);
     const done = open && grp && results ? grp.filter(([x]) => x !== e && results[x.id]) : [];
     const runCmd = String(e.command || '').replace(/^“[^”]*” · /, '');
+    // (RUN IN BACKGROUND STANDS AT THE FOOT OF THE OPENED STEP, right, with Running on the left: the owner, 2026-12-29. Closed, the line is
+    // only its words; the button is there unseen, for Ctrl+B. A helper Coder waits for has it too: 2026-12-07, AB10.)
+    const may = S.running && (e.tool === 'agent' ? e.movable === true : !e.tool && !e.noBg && !waiting);
+    const move = may ? '<button type="button" class="cd-bgmove"' + (open ? '' : ' hidden') + ' data-bg-move="1"' + (e.tool === 'agent' ? ' data-bg-agent="' + esc(e.id) + '"' : '') + ' data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '';
     const box = open ? '<div class="cd-sf-box cd-sf-livebox">' + done.map(([x, i]) => stepFoldRow(x, results[x.id], !!(results[x.id] && (results[x.id].code > 0 || results[x.id].ran === false)), k + ':' + String(x.id || i))).join('') +
-      '<div class="cd-sf-row is-running" data-sf-running="1"><div class="cd-sf-rh"><span class="cd-sf-sh">' + esc(label) + '</span> <span class="cd-sf-runw">Running</span></div>' +
-      (!e.tool && runCmd ? '<div class="cd-sf-out"><div class="cd-sf-c">$ ' + esc(runCmd) + '</div></div>' : '') + '</div></div>' : '';
-    return '<div class="cd-sf-live' + (open ? ' is-open' : '') + '" role="status"><button type="button" class="cd-sf-livetog" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' +
-      (!e.tool && !e.noBg && S.running && !waiting ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
-      // (A helper Coder waits for keeps its Run in background on the one line too, as before the fold: 2026-12-07, AB10.)
-      (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>' + box;
+      '<div class="cd-sf-row is-running" data-sf-running="1"><div class="cd-sf-rh"><span class="cd-sf-sh">' + esc(label) + '</span></div>' +
+      (!e.tool && runCmd ? '<div class="cd-sf-out"><div class="cd-sf-c">$ ' + esc(runCmd) + '</div></div>' : '') + '<div class="cd-sf-foot"><span class="cd-sf-runw">Running</span>' + move + '</div></div></div>' : '';
+    return '<div class="cd-sf-live' + (open ? ' is-open' : '') + '" role="status"><button type="button" class="cd-sf-livetog" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' + (open ? '' : move) + '</div>' + box;
   }
   function stepFoldHTML(steps, results, kindOf, isBad) {
     const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = vOpen(k);

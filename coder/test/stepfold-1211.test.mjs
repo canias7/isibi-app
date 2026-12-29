@@ -279,7 +279,8 @@ test("SF12 the live steps line opens while it works (owner, 2026-12-12): the ste
     // a line, so at 800px the opened box no longer fit and the chat, at its bottom, followed it. With the same room as
     // before, the line stays where it is as it opens.)
     const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live .cd-sf-livetog", 840);
-    assert.equal(await p.locator(".cd-sf-live .cd-bgmove").count(), 1, "Run in background is still there");
+    // (Closed, the line is only its words since 2026-12-29; the button is there unseen, for Ctrl+B.)
+    assert.deepEqual([await p.locator(".cd-sf-live .cd-bgmove").count(), await p.locator(".cd-bgmove:visible").count()], [1, 0]);
     const top0 = await p.locator(".cd-sf-live").evaluate((el) => el.getBoundingClientRect().top);
     await p.click(".cd-sf-livetog");
     await p.waitForSelector(".cd-sf-livebox [data-sf-running]");
@@ -287,7 +288,9 @@ test("SF12 the live steps line opens while it works (owner, 2026-12-12): the ste
     const rows = await Promise.all((await p.locator(".cd-sf-livebox .cd-sf-rh").all()).map(txt));
     assert.equal(rows.length, 2, JSON.stringify(rows));
     assert.match(rows[0], /^Listed all files in folder|ls -la|Listing all files/i);
-    assert.match(rows[1], /^Counting lines in each file Running$/);
+    assert.match(rows[1], /^Counting lines in each file$/);
+    assert.match(await txt(p.locator(".cd-sf-livebox .cd-sf-foot")), /^Running\s*Run in background$/); assert.equal(await p.locator(".cd-bgmove").count(), 1, "once, at the foot of the opened step");
+    const [foot, cmd, btn] = await Promise.all([".cd-sf-foot", "[data-sf-running] .cd-sf-out", ".cd-sf-foot .cd-bgmove"].map((s) => p.locator(s).boundingBox())); assert.ok(btn.y >= cmd.y + cmd.height && Math.abs(btn.x + btn.width - foot.x - foot.width) < 2, "under the command, on the right");
     assert.match(await txt(p.locator(".cd-sf-livebox [data-sf-running] .cd-sf-c")), /^\$ wc -l \*$/);
     assert.equal(await p.locator(".cd-sf-live").evaluate((el) => el.getBoundingClientRect().top), top0, "the line did not move");
     // It stays open while the timer ticks (redraws) and when the line finishes.
