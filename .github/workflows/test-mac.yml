@@ -1,18 +1,9 @@
-# THE MAC TEST BUTTON (2026-12-18). Coder's computer control on a real Mac screen: the real computer-mac.jxa, run by the app's
-# own code the way main.js runs it (computer-native.js → osascript, computer-shot.js and computer-feed.js on Electron's
-# desktopCapturer), driven by coder/desktop/test/mac-computer-live.mjs on TextEdit. The Mac twin of the Windows button's
-# "Computer control on a real Windows screen" job.
+# THE MAC TEST BUTTON (2026-12-18). The desktop app and Coder's tools on a real Mac: the Mac twin of the Windows button
+# (test-windows.yml).
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing and changes nothing outside the runner. Only the suites "screen-ai", "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai", "helpers-ai", "feedback-ai", "plugins-ai" and "browser-ai" make AI calls (paid, real Grok;
+# It deploys nothing and changes nothing outside the runner. Only the suites "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai", "helpers-ai", "feedback-ai", "plugins-ai" and "browser-ai" make AI calls (paid, real Grok;
 # 2026-12-20, 2026-12-21).
-#
-# Steps: the macOS version, the screen's size and scale (Retina or not); the permissions (Accessibility, Screen Recording,
-# Automation) for the processes involved, and an attempt to grant them in the runner's own TCC databases (GitHub's Mac images
-# allow it; if a database can't be written, the step says so and the checks that need it fail, never a faked pass); then
-# TextEdit: opened with a new document, its elements listed, clicks, typing (by paste, with the Mac's text substitutions on), cmd+a, the text read back (cmd+c, pbpaste),
-# scroll, drag, frames before and after typing, closed with "Don't Save" / "Delete". The frames and the log are kept as the
-# run's artifact "computer-control-mac-<runner>".
 name: Test on Mac
 
 on:
@@ -23,11 +14,11 @@ on:
         required: true
         default: "main"
       suite:
-        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs), icons (the apps' icons for Screen control's App access, test/app-icons-live.mjs), or places (the new layout's three icons and its window, test/one-view-live.mjs), dock (the Dock icon stays while the voice view and computer control's border float over everything, test/dock-icon-live.mjs); files-ai (read, write, edit, grep, glob and notebook_edit at their limits on real Grok calls, coder/test/files-ai-live.mjs) or files-dry (the same with a scripted model, no AI call); web-ai (web_search and web_fetch at their limits on real Grok calls and real searches, coder/test/web-ai-live.mjs) or web-dry (the same with a scripted model, no AI call); tasks-ai (task_create, task_get, task_list, task_update and todo_write at their limits on real Grok calls, coder/test/tasks-ai-live.mjs) or tasks-dry, plugins-ai, plugins-dry (the same with a scripted model, no AI call); askyou-ai (ask_user, request_secret, notify and send_user_file at their limits on real Grok calls, coder/test/askyou-ai-live.mjs) or askyou-dry (the same with a scripted model, no AI call); pages-ai (artifact, page_comments and page_data at their limits on real Grok calls, against Coder's Worker's own handler on storage of its own, coder/test/pages-ai-live.mjs) or pages-dry (the same with a scripted model, no AI call); screen-ai, bash-ai, files-ai, web-ai, tasks-ai, askyou-ai and pages-ai are PAID, the owner's approval each time Or plan-ai: plan mode, enter_plan_mode and exit_plan_mode at their limits on real Grok calls (coder/test/plan-ai-live.mjs; PAID, the owner's approval each time), or plan-dry: the same with a scripted model, no AI call. Or connectors-dry: the connector tools with stand-in connectors and a scripted model, no AI call.; own-dry (chats kept on this computer and local Gloopy in the real app, a scripted model, no AI call; test/chat-store-1224.test.mjs, gloopy-home-1224.test.mjs, chat-store-app-1224.test.mjs, gloopy-app-1224.test.mjs and mate-local-1225.test.mjs)"
+        description: "places (the app's window and its two icons, and the desktop app at its limits, test/one-view-live.mjs and test/desk-app-1222.test.mjs), bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs); files-ai (read, write, edit, grep, glob and notebook_edit at their limits on real Grok calls, coder/test/files-ai-live.mjs) or files-dry (the same with a scripted model, no AI call); web-ai (web_search and web_fetch at their limits on real Grok calls and real searches, coder/test/web-ai-live.mjs) or web-dry (the same with a scripted model, no AI call); tasks-ai (task_create, task_get, task_list, task_update and todo_write at their limits on real Grok calls, coder/test/tasks-ai-live.mjs) or tasks-dry, plugins-ai, plugins-dry (the same with a scripted model, no AI call); askyou-ai (ask_user, request_secret, notify and send_user_file at their limits on real Grok calls, coder/test/askyou-ai-live.mjs) or askyou-dry (the same with a scripted model, no AI call); pages-ai (artifact, page_comments and page_data at their limits on real Grok calls, against Coder's Worker's own handler on storage of its own, coder/test/pages-ai-live.mjs) or pages-dry (the same with a scripted model, no AI call); screen-ai, bash-ai, files-ai, web-ai, tasks-ai, askyou-ai and pages-ai are PAID, the owner's approval each time Or plan-ai: plan mode, enter_plan_mode and exit_plan_mode at their limits on real Grok calls (coder/test/plan-ai-live.mjs; PAID, the owner's approval each time), or plan-dry: the same with a scripted model, no AI call. Or connectors-dry: the connector tools with stand-in connectors and a scripted model, no AI call.; own-dry (chats kept on this computer and local Gloopy in the real app, a scripted model, no AI call; test/chat-store-1224.test.mjs, gloopy-home-1224.test.mjs, chat-store-app-1224.test.mjs, gloopy-app-1224.test.mjs and mate-local-1225.test.mjs)"
         required: false
-        default: "basic"
+        default: "places"
         type: choice
-        options: [basic, limits, both, rules, places, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, updating-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry, connectors-dry, own-dry]
+        options: [places, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, updating-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry, connectors-dry, own-dry]
       scenarios:
         description: "github-ai, github-dry, bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, connectors-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
@@ -37,20 +28,18 @@ permissions:
   contents: read
 
 jobs:
-  computer:
-    name: "Computer control on a real Mac screen (${{ matrix.os }}, ${{ matrix.tcc }})"
-    if: ${{ inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'updating-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'connectors-dry' && inputs.suite != 'own-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'params-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
+  # THE APP'S WINDOW AND THE DESKTOP APP AT ITS LIMITS ON A REAL MAC (2026-12-22): the app's own main.js in Electron with a made-up
+  # account and nothing on the network. The two icons stay put and clear of the Mac's window buttons, and the window moves by its
+  # top. No AI call.
+  places:
+    name: "The app's window and the desktop app on a real Mac (${{ matrix.os }})"
+    if: ${{ inputs.suite == 'places' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # (macos-14 is retired on GitHub: "not supported", 2026-12-18.)
-        # tcc: "granted" adds our rows to the TCC databases; "as-the-image-comes" leaves the image's own (to see if they suffice).
-        # (screen-ai makes paid model calls, so it runs on one Mac only, 2026-12-20.)
-        os: ${{ fromJSON(inputs.suite == 'screen-ai' && '["macos-latest"]' || '["macos-latest","macos-15"]') }}
-        tcc: [granted]
-        include: ${{ fromJSON(inputs.suite == 'screen-ai' && '[]' || '[{"os":"macos-15","tcc":"as-the-image-comes"}]') }}
+        os: [macos-latest, macos-15]
     defaults:
       run:
         shell: bash
@@ -63,149 +52,25 @@ jobs:
         with:
           node-version: "22"
       - name: Install
-        run: |
-          npm ci --no-audit --no-fund
-          npx --no-install electron --version || true
-      - name: This Mac and its screen
-        run: |
-          sw_vers; uname -m; whoami
-          echo "--- SIP"; csrutil status || true
-          echo "--- displays"; system_profiler SPDisplaysDataType 2>/dev/null | sed -n '/Displays:/,$p' || true
-          echo "--- this shell's parents (TCC asks the responsible process)"
-          p=$$; while [ "$p" -gt 1 ] 2>/dev/null; do ps -o pid=,ppid=,comm= -p "$p"; p=$(ps -o ppid= -p "$p" | tr -d ' '); done
-          exit 0
-      # (Grants Accessibility, Screen Recording, event posting and Automation of System Events and TextEdit to Electron,
-      # osascript, node and the shells, in the system's and the user's TCC database. GitHub's images run with SIP set so these
-      # databases can be written; if one can't, it is said plainly.)
-      - name: Permissions (TCC)
-        continue-on-error: true
+        run: npm ci --no-audit --no-fund
+      - name: The app's two icons and its window
         env:
-          TCC_MODE: ${{ matrix.tcc }}
-        run: |
-          ELECTRON="$PWD/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
-          NODE="$(command -v node)"
-          SYS="/Library/Application Support/com.apple.TCC/TCC.db"
-          USR="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
-          echo "electron: $ELECTRON ($(test -x "$ELECTRON" && echo present || echo MISSING))"
-          echo "node: $NODE"
-          dump() { echo "--- $1: rows for our services"; sudo sqlite3 "$2" "select service, client, client_type, auth_value, indirect_object_identifier from access where service in ('kTCCServiceAccessibility','kTCCServiceScreenCapture','kTCCServicePostEvent','kTCCServiceAppleEvents') order by service, client;" 2>&1 || echo "can't read $2"; }
-          dump system "$SYS"; dump user "$USR"
-          echo "--- access table columns (system)"; sudo sqlite3 "$SYS" "select group_concat(name, ',') from pragma_table_info('access');" 2>&1 || true
-          if [ "$TCC_MODE" != "granted" ]; then echo "TCC left as the image comes (no rows added)"; dump system "$SYS"; dump user "$USR"; exit 0; fi
-          now=$(date +%s)
-          grant() { # db service client client_type [indirect bundle]
-            local ind="${5:-UNUSED}" indt="NULL"; [ "$ind" != "UNUSED" ] && indt=0
-            if sudo sqlite3 "$1" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags, last_modified) values ('$2', '$3', $4, 2, 4, 1, $indt, '$ind', 0, $now);" 2>/tmp/tccerr; then echo "granted $2 → $3${5:+ → $5} in $(basename "$(dirname "$(dirname "$1")")")"; else echo "COULD NOT grant $2 → $3 in $1: $(cat /tmp/tccerr)"; fi
-          }
-          for db in "$SYS" "$USR"; do
-            for svc in kTCCServiceAccessibility kTCCServiceScreenCapture kTCCServicePostEvent kTCCServiceListenEvent; do
-              for c in "$ELECTRON" /usr/bin/osascript "$NODE" /bin/bash /bin/zsh /bin/sh /usr/libexec/sshd-keygen-wrapper; do grant "$db" $svc "$c" 1; done
-              grant "$db" $svc com.github.Electron 0
-            done
-            for target in com.apple.systemevents com.apple.TextEdit com.apple.calculator com.apple.keychainaccess com.apple.Terminal; do
-              for c in "$ELECTRON" /usr/bin/osascript "$NODE" /bin/bash /usr/libexec/sshd-keygen-wrapper; do grant "$db" kTCCServiceAppleEvents "$c" 1 $target; done
-              grant "$db" kTCCServiceAppleEvents com.github.Electron 0 $target
-            done
-          done
-          sudo killall tccd 2>/dev/null; killall tccd 2>/dev/null; sleep 2
-          dump system "$SYS"; dump user "$USR"
-          echo "--- osascript from this shell"
-          osascript -l JavaScript -e 'ObjC.import("ApplicationServices"); ObjC.import("CoreGraphics"); ObjC.bindFunction("CGPreflightScreenCaptureAccess", ["bool", []]); JSON.stringify({ ax: $.AXIsProcessTrusted(), screen: $.CGPreflightScreenCaptureAccess() })' || true
-          osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true' || echo "System Events: not allowed"
-          exit 0
-      # (TextEdit opens a new plain-text document, not the Open panel, and forgets its last windows. The Mac's text
-      # substitutions are left ON, and TextEdit's smart quotes and dashes turned on, on purpose (2026-12-18): typing is by
-      # paste now, and the test proves the text reads back exactly as given with them on. Before, keystrokes made "hello"
-      # into "Hello" and the step turned them off.)
-      - name: TextEdit set to open a new document
-        run: |
-          defaults write com.apple.TextEdit SmartQuotes -bool true; defaults write com.apple.TextEdit SmartDashes -bool true
-          defaults write com.apple.TextEdit NSShowAppCentricOpenPanelInsteadOfUntitledFile -bool false
-          defaults write com.apple.TextEdit RichText -int 0
-          defaults write com.apple.TextEdit ApplePersistenceIgnoreState -bool true
-          for k in NSAutomaticCapitalizationEnabled NSAutomaticQuoteSubstitutionEnabled NSAutomaticDashSubstitutionEnabled; do echo "$k: $(defaults read -g $k 2>/dev/null || echo 'not set (on by default)')"; done
-          pkill -x TextEdit || true
-          exit 0
-      - name: Computer control on TextEdit
-        if: ${{ inputs.suite == 'basic' || inputs.suite == 'both' }}
-        env:
-          MACCC_OUT: ${{ runner.temp }}/maccc
-        run: node test/mac-computer-live.mjs
-      # (THE LIMITS SUITE, 2026-12-18: every action and safety rule at its limits, through the app's own safety layer, its real
-      # overlay window and its key and mouse watcher; a fixture app it starts; frames and the overlay's look kept in ui/.)
-      - name: Computer control at its limits
-        if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
-        env:
-          CCLIM_OUT: ${{ runner.temp }}/maccc/limits
-        run: node test/computer-limits-live.mjs
-      # (The page's computer-control card and settings, drawn by the page's own code in Chromium on this Mac, for their look.)
-      # (THE RULES SUITE, 2026-12-19: how each safety rule behaves on this real screen; one line "RESULT <n> ..." per check.)
-      - name: Computer control's rules
-        if: ${{ !cancelled() && inputs.suite == 'rules' }}
-        env:
-          CCRULES_OUT: ${{ runner.temp }}/maccc/rules
-        run: node test/computer-rules-live.mjs
-      # (THE SCREEN MODEL ON REAL GROK CALLS, 2026-12-20: the voice's do_on_screen hand-off end to end, test/screen-ai-live.mjs.
-      #  Paid: a few small tasks. The key goes in as an environment variable only; nothing prints it.)
-      - name: The voice's screen Model on this Mac (real Grok calls)
-        if: ${{ !cancelled() && inputs.suite == 'screen-ai' }}
-        env:
-          SCREENAI_OUT: ${{ runner.temp }}/maccc/screen-ai
-          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
-        run: node test/screen-ai-live.mjs
-      # (THE APPS' ICONS, 2026-12-21: the owner's app crashed and restarted on opening App access's Full box, whose icons 0.1.84
-      #  made with Electron's app.getFileIcon all at once. The old way is run for evidence, the new one (child processes) must live.)
-      - name: The apps' icons (App access, Full)
-        if: ${{ !cancelled() && inputs.suite == 'icons' }}
-        env:
-          APPICONS_OUT: ${{ runner.temp }}/maccc/icons
-        run: |
-          node --test test/app-icons-1221.test.mjs
-          node test/app-icons-live.mjs
-      # (THE DOCK ICON, 2026-12-21: the owner's Mac app had no Dock icon while open. The 0.1.84 way is run for evidence; the fix
-      #  (float.js) and the real app (main.js) must stay Foreground, on all Spaces and over an app in full screen.)
-      - name: The Dock icon stays (voice view and computer control's border)
-        if: ${{ !cancelled() && inputs.suite == 'dock' }}
-        env:
-          DOCK_OUT: ${{ runner.temp }}/maccc/dock
-        run: |
-          node --test test/dock-icon-1221.test.mjs
-          node test/dock-icon-live.mjs
-      # (THE NEW LAYOUT, 2026-12-22: the three icons stay put and clear of the Mac's window buttons; the window moves by its top.)
-      - name: The new layout's three icons and its window
-        if: ${{ !cancelled() && inputs.suite == 'places' }}
-        env:
-          PLACES_OUT: ${{ runner.temp }}/maccc/places
+          PLACES_OUT: ${{ runner.temp }}/places
           PLACES_PRINT: "1"
         run: |
           node --test --test-reporter=spec test/one-view-1222.test.mjs
           node test/one-view-live.mjs
-      - name: The desktop app at its limits, in both looks (its keys are pressed on Windows and Linux only)
-        if: ${{ !cancelled() && inputs.suite == 'places' }}
+      - name: The desktop app at its limits (its keys are pressed on Windows and Linux only)
+        if: ${{ !cancelled() }}
         env:
           DESK_APP_LIVE: "1"
         run: node --test --test-concurrency=1 --test-reporter=spec "--test-name-pattern=DA(1|2|4|5|6|7|8|9|10|11|12) " test/desk-app-1222.test.mjs
-      - name: The page's card and settings (screenshots)
-        if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
-        continue-on-error: true
-        working-directory: coder
-        env:
-          COMPUTER_SHOTS: ${{ runner.temp }}/maccc/limits/ui/page
-        run: |
-          mkdir -p "$COMPUTER_SHOTS"
-          npm install --no-save --no-audit --no-fund playwright@1.63.0
-          npx playwright install chromium
-          node --test --test-name-pattern="CC6|CC7" test/computer-1217.test.mjs
-      - name: A screenshot at the end (screencapture)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: screencapture -x "${{ runner.temp }}/maccc/screen-end.png" && echo saved || echo "screencapture failed"
-      - name: Keep the frames and the log
+      - name: Keep the pictures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: computer-control-mac-${{ matrix.os }}-${{ matrix.tcc }}
-          path: ${{ runner.temp }}/maccc
+          name: places-mac-${{ matrix.os }}
+          path: ${{ runner.temp }}/places
           if-no-files-found: warn
 
   # THE BASH TOOL AT ITS LIMITS ON A REAL MAC, WITH REAL GROK (2026-12-21; the owner: "run it on mac and windows too"). Coder's

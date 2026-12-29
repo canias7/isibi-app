@@ -33,9 +33,6 @@ test("BASHAI-1 the Mac button: the suite, its own job on one Mac, the key on its
   const step = job.slice(job.indexOf("- name: The bash tool at its limits (real Grok calls)"), job.indexOf("- name: Keep the log"));
   assert.match(step, /XAI_API_KEY: \$\{\{ secrets\.XAI_API_KEY \}\}/);
   assert.doesNotMatch(step, /echo|printenv/);
-  // (Computer control never runs in a bash-ai press; its jobs are as they were otherwise.)
-  assert.match(jobsOf(y).get("computer"), /name: "Computer control on a real Mac screen/);
-  skipsToolSuites(y, "computer", ["screen-ai"]);
 });
 
 test("BASHAI-2 the Windows button: the suite, Git Bash and no Git Bash, the key on its one step only", () => {
@@ -50,10 +47,8 @@ test("BASHAI-2 the Windows button: the suite, Git Bash and no Git Bash, the key 
   assert.equal(job.split("secrets.").length - 1, 1);
   const step = job.slice(job.indexOf("- name: The tool at its limits (real Grok calls)"), job.indexOf("- name: Keep the log"));
   assert.doesNotMatch(step, /echo|printenv|Write-Output/);
-  // (The shells' job, the unit tests and computer control skip a bash-ai press.)
+  // (The shells' job and the unit tests skip a bash-ai press.)
   for (const job of ["shells", "desktop"]) skipsToolSuites(y, job);
-  assert.match(jobsOf(y).get("computer"), /name: "Computer control on a real Windows screen"/);
-  skipsToolSuites(y, "computer", ["screen-ai"]);
 });
 
 test("BASHAI-3 the driver: the app's own runner, the Worker's call shaping, the key kept out, a spending cap, nothing risky for real", () => {

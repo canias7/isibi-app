@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 
 /** The suites the button offers, in order. */
-export const suitesOf = (y) => (/\n +options: \[(basic,[^\]]*)\]/.exec(y) || ["", ""])[1].split(",").map((s) => s.trim()).filter(Boolean);
+export const suitesOf = (y) => (/\n +options: \[((?:basic|places),[^\]]*)\]/.exec(y) || ["", ""])[1].split(",").map((s) => s.trim()).filter(Boolean);
 /** Each job's own text, by its name. */
 export function jobsOf(y) {
   const body = y.slice(y.indexOf("\njobs:") + 6), at = [...body.matchAll(/\n {2}([a-z]+):\n/g)];
