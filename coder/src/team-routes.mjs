@@ -5,6 +5,8 @@
 //   GET  /team                        { on, teams: [the person's] }; ?paid=1: just back from paying, so Stripe is asked first
 //   POST /team                        { every } a new team: { url } to pay on; its admin names it after paying ({ name, emails } may come with it). IT IS MADE BY BEING PAID FOR: until then it is
 //                                     a draft nobody sees, and a payment stopped half-way leaves nothing (src/team-ledger.mjs, `draft`)
+//                                     (from our own page: { every, seats: { standard, premium }, form: true } → { form } what Stripe's form there needs, or { url }: src/pay-form.mjs)
+//   POST /team/recheckout             { session, every, seats } that page's seats, or its month or year, changed
 //   GET  /team/<id>                   everything the team's pages show this person
 //   GET  /team/<id>/usage             each person's use (the Owner; a Premium seat what it may read)
 //   GET  /team/<id>/person?uid=       one person's chats: titles and times (the Owner; a Premium seat what it may read)
@@ -19,8 +21,8 @@
 import { restAlerts, eraseAlerts } from "./alerts-db.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { teamPaid } from "./plan-stripe.mjs";
-import { freeEmail, plansOn, PLAN, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
-import { TEAM, SOLD, ONE, isPremium, teamsOn, teamsSold, teamCents, seatCents } from "./team-config.mjs";
+import { freeEmail, plansOn, PLAN, PLANS, EVERY, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
+import { TEAM, SOLD, ONE, picked, isPremium, teamsOn, teamsSold, teamCents, seatCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { can, team, cleanEmail, cleanTeamName } from "./team-ledger.mjs";
 import { memberNow, newPlace, newTeamId, TEAM_ID, PlaceStop, stopAnswer } from "./team-place.mjs";
@@ -29,8 +31,9 @@ import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
 import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
 import { closeSecurity, resetOf } from "./team-secure-routes.mjs";
-import { closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, teamBills, teamCheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
-import { isPhoneApp } from "./plan-routes.mjs";
+import { closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, teamBills, teamCheckout, teamRecheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
+import { isPhoneApp, SESSION } from "./plan-routes.mjs";
+import { payForm } from "./pay-form.mjs";
 import { planFor } from "./coder-account-delete.mjs";
 import { ERASE_PREFIX } from "./gloopy-cloud.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
@@ -59,6 +62,7 @@ const WHY = {
   unpaid: ["This team is read only until its admin pays.", 409], full: ["This team is full.", 409], day: ["Too many invites today. Try again tomorrow.", 429], seat: ["There is no free seat of that kind. Your team’s admin can add one.", 409],
   premium: ["Give them a Premium seat first, then hand the team over.", 409], owner: ["Hand the team over to somebody else first.", 409], fixed: ["The admin’s seat is always Premium.", 409], amount: ["Pick one of the amounts.", 400], cap: ["That is over a limit set for packs.", 400], have: ["This team is paid for already, or a payment is being sorted out.", 409], plan: ["Packs are for a team with a running plan.", 409],
   off: ["That is switched off.", 409], price: ["Teams can’t be bought just now. Nothing was charged.", 409], none: ["There is nothing to change here.", 409], inside: ["They are in this team already.", 409], newer: ["Another payment page was opened a moment ago. Pay there, or try again here.", 409], card: ["The card was refused, so nothing was changed. Check the card under Billing.", 402], busy: ["Another change is being made just now. Try again in a moment.", 409],
+  seats: ["A team has at least " + SOLD.map((k) => ONE[k] + " " + seatBy(k).name).join(" and ") + " seat, and at most " + TEAM.max + " people.", 400],
   old: ["That was asked anew. Read it again, then say that you agree.", 409], reader: ["You can’t read this person’s chats.", 403], before: ["This chat is from before they agreed, so it stays closed.", 403], local: ["This chat is on their own computer. Its words are never sent here.", 403],
 };
 const refuse = (why, more = {}) => json({ error: (WHY[why] || WHY.gone)[0], why, ...more }, (WHY[why] || WHY.gone)[1]);
@@ -108,12 +112,20 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (list.includes(cleanEmail(user.email))) return json({ error: "Take your own email out of the invites. You are in the team already.", why: "email" }, 400);
       if (list.some((e) => !e)) return refuse("email");
       if (!SOLD.includes(seat)) return refuse("kind");
+      if (b.seats !== undefined && !picked(b.seats)) return refuse("seats");
       // (One draft for each person: stopped before paying and begun again, it is the same one.)
       const was = (await listOf(bucket, user.id)).draft, id = TEAM_ID.test(was) ? was : newTeamId();
       await rememberPerson(bucket, user);
       const no = await mayGo(env, bucket, { uid: user.id, email: user.email }, id, now);
       if (no) return oneTeam(no);
       try { return await create(id, list, seat); } finally { await arrived(bucket, { uid: user.id, email: user.email }, id); }
+    }
+    if (parts[0] === "recheckout" && parts.length === 1 && m === "POST") {
+      const mine = (await listOf(bucket, user.id)).draft, seats = picked(b.seats);
+      if (phone || !sold) return json({ error: "A team can’t be made here just now." }, 403);
+      if (!seats || !EVERY.includes(b.every)) return refuse("seats");
+      const r = !SESSION.test(b.session) || !TEAM_ID.test(mine) ? { why: "old" } : await teamRecheckout(env, mine, { by: user.id, session: b.session, every: b.every, picked: seats }, { fetchFn, now });
+      return r.ok ? json({ ok: true }) : r.why === "old" ? json({ error: "This payment form can’t be used any more: it was open for a long time, or another one was opened. Nothing was charged on it.", why: "old" }, 409) : refuse(r.why);
     }
     if ((parts[0] === "invite" || parts[0] === "join") && parts.length === 1 && m === "POST") return await invited(parts[0] === "join");
     const id = parts[0], what = parts[1] || "";
@@ -337,8 +349,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (!r.ok) return refuse(r.why);
     await draftIs(bucket, user.id, id);
     if (free) return json({ ok: true, made: await began(false) });
-    const c = await teamCheckout(env, id, { by: user.id, kind: "team", every: b.every === "year" ? "year" : "month", email: user.email, app: b.app === true, origin: originOf(env) }, { fetchFn, now });
-    return c.url ? json({ ok: true, url: c.url }) : refuse(c.why);
+    const c = await teamCheckout(env, id, { by: user.id, kind: "team", every: b.every === "year" ? "year" : "month", email: user.email, app: b.app === true, picked: b.seats === undefined ? null : picked(b.seats), form: b.form === true && b.app !== true && !!payForm(env), origin: originOf(env) }, { fetchFn, now });
+    return c.form ? json({ ok: true, form: c.form }) : c.url ? json({ ok: true, url: c.url }) : refuse(c.why);
   }
   async function mailed(id, r, email, secret) {
     const link = inviteUrl(env, id, secret);
@@ -381,7 +393,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
   }
   function pricesOut() {
     const x = (k) => both((e) => seatCents(k, e));
-    return { start: both((e) => teamCents(ONE, e)), startCents: teamCents(ONE), seats: PRICE.seats.map((s) => ({ id: s.id, name: s.name, cents: s.cents, price: x(s.id), premium: isPremium(s.id), times: Math.round((s.times / PRICE.seats[0].times) * 10) / 10 })), more: Math.floor(seatBy("premium").times / seatBy("standard").times), yearPays: priceFor(1, "year"), save: yearSave(), max: TEAM.max };
+    return { start: both((e) => teamCents(ONE, e)), startCents: teamCents(ONE), seats: PRICE.seats.map((s) => ({ id: s.id, name: s.name, cents: s.cents, price: x(s.id), premium: isPremium(s.id), times: Math.round((s.times / PRICE.seats[0].times) * 10) / 10, year: seatCents(s.id, "year"), least: ONE[s.id], use: s === PRICE.seats[0] ? PLANS[0].head : s.times / PRICE.seats[0].times + "x the usage of " + PRICE.seats[0].name + "." })), gives: PRICE.gives, strong: PRICE.strong, ...(payForm(env) && sold ? { form: true } : {}), more: Math.floor(seatBy("premium").times / seatBy("standard").times), yearPays: priceFor(1, "year"), save: yearSave(), max: TEAM.max };
   }
   async function shown(id, by) {
     const v = await team(env, id, "view", { by }, now), boss = !!v.log, owner = !!v.bill;

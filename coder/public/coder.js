@@ -142,7 +142,7 @@
     P.mark = () => { const on = P.row() || []; document.querySelectorAll('.gls-nv > button, .gls-nv .gf-more-nav, .gf-nav').forEach((b) => { if (on.includes(b.id)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); };
     // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
-    const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions', vault: '/vault', storage: '/storage' };
+    const PATHS = { plans: '/plans', 'plans-pay': '/plans/pay', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions', vault: '/vault', storage: '/storage' };
     ['', '/people', '/person', '/usage', '/shared', '/billing', '/new', '/you', '-invite'].forEach((k) => { PATHS['team' + k.replace('/', '-')] = '/team' + k; }); // (a team's pages: team-pages.js, 2026-12-25)
     PATHS.messages = '/messages'; // (the team's Messages: messages.js, 2026-12-25)
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
@@ -20774,6 +20774,7 @@
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     if (/^team/.test(h) && window.gfTeam) return window.gfTeam.show(h);
+    if (h === 'plans-pay' && window.gfPlan) { window.gfPlan.pay(); return true; }
     if (PAGE.isSet(h) && PAGE.hash() !== h) { PAGE.open(h); return true; } // (a page of Settings asked for from another page: its address first)
     const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), vault: () => GL.vault(), storage: () => GL.storage(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), 'mate-settings': () => showGloopySettings(), plans: () => window.gfPlan.show('plans'), connectors: () => showConnectors() } : {
       tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, ...Object.fromEntries(['settings', 'notifications', 'appearance', 'voice'].map((k) => [k, () => showSettings(k)])), ...Object.fromEntries(['profile', 'two-step', 'delete-account'].map((k) => [k, () => showProfile(k)])),

@@ -6,7 +6,7 @@ import { setUp, sold, EVENTS, NEWS_URL } from "../stripe-test-setup.mjs";
 import { PRICE_NAMES, teamPriceNames, canSell, canSellTeams, pricesOf } from "../src/plan-config.mjs";
 
 function fake() {
-  const S = { products: [], prices: [], webhook_endpoints: [], asked: [] };
+  const S = { products: [], prices: [], webhook_endpoints: [], payment_method_domains: [], asked: [] };
   let n = 0;
   const nest = (q) => { const o = {}; for (const [k, v] of new URLSearchParams(q)) { const path = k.replaceAll("]", "").split("["); let at = o; path.forEach((x, i) => { at = at[x] = i === path.length - 1 ? v : at[x] || {}; }); } return o; };
   S.fetch = async (url, init) => {
@@ -14,6 +14,8 @@ function fake() {
     S.asked.push(m + " " + kind);
     if (m === "GET") return Response.json({ data: S[kind], has_more: false });
     if (m === "DELETE") { S[kind] = S[kind].filter((x) => x.id !== id); return Response.json({ id, deleted: true }); }
+    if (S.refuse === kind) return Response.json({ error: { code: "no" } }, { status: 400 });
+    if (id) { const x = S[kind].find((y) => y.id === id); x.enabled = nest(init.body).enabled === "true"; return Response.json(x); }
     const b = nest(init.body), x = { id: kind.slice(0, 5) + "_" + ++n, active: true, ...b };
     if (kind === "prices") {
       x.id = "price_" + n; x.unit_amount = Number(b.unit_amount);
@@ -51,6 +53,13 @@ test("ST3 a price that is no longer plan-config's gets a new one; somebody else'
   assert.equal(b.made, 1);
   assert.notEqual(pricesOf({ STRIPE_PRICES: b.prices }).pro_month, pricesOf({ STRIPE_PRICES: a.prices }).pro_month);
   assert.ok(S.webhook_endpoints.some((x) => x.id === "theirs"));
+});
+
+test("ST5 the address for Apple Pay and Google Pay: told once, switched on again if it was off, and a refusal stops nothing", async () => {
+  const S = fake(), a = await setUp("sk_test_x", { fetchFn: S.fetch }); await setUp("sk_test_x", { fetchFn: S.fetch });
+  assert.equal(a.wallets, true); assert.deepEqual(S.payment_method_domains.map((x) => x.domain_name), ["test.gofarther.dev"]);
+  S.payment_method_domains[0].enabled = false; assert.equal((await setUp("sk_test_x", { fetchFn: S.fetch })).wallets, true); assert.equal(S.payment_method_domains[0].enabled, true);
+  const T = fake(); T.refuse = "payment_method_domains"; const b = await setUp("sk_test_x", { fetchFn: T.fetch }); assert.equal(b.wallets, false); assert.match(b.secret, /^whsec_/);
 });
 
 test("ST4 the deploy runs it for test.gofarther.dev only, with the test key only", () => {

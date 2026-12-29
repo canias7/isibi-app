@@ -48,7 +48,7 @@
   // (Back from the payment page, a browser may show this page as it was left: its buttons work again.)
   window.addEventListener('pageshow', (e) => { if (e.persisted && st.busy) { st.busy = ''; draw(); load(true); } });
 
-  // ── BUYING ── On the website the payment page takes this tab's place and comes back to /plans?paid=…; from the desktop app it opens
+  // ── BUYING ── On the website a plan is paid for on our own page (`pay`, pay.js) or, as packs are, on Stripe's; either takes this tab's place and comes back to /plans?paid=…; from the desktop app it opens
   // in the computer's browser, and this looks for the plan until it is there.
   async function act(what, path, body) {
     if (st.busy) return; st.busy = what; st.err = ''; draw();
@@ -194,7 +194,7 @@
   const DO = {
     // (Straight to paying for it; its name and logo are asked for after. window.gfTeam.)
     team: () => { if (window.gfTeam) window.gfTeam.create({ every: ev(), go: true }); },
-    again: () => load(), get: (id) => act('get:' + id, '/checkout', { kind: 'plan', plan: id, every: ev(), app: !!D }), up: (id) => act('up:' + id, '/change', { plan: id, every: ev(), app: !!D }),
+    again: () => load(), get: (id) => (v && v.form && !D && window.gfPay ? window.gfPay.go('/plans/pay?plan=' + id + '&every=' + ev()) : act('get:' + id, '/checkout', { kind: 'plan', plan: id, every: ev(), app: !!D })), up: (id) => act('up:' + id, '/change', { plan: id, every: ev(), app: !!D }),
     down: (id) => { st.move = id; st.err = ''; st.every = ev(); draw(); }, nomove: () => { st.move = null; st.err = ''; draw(); }, move: () => act('move', '/change', { plan: st.move, every: ev(), app: !!D }), stay: () => act('stay', '/stay', {}),
     side: (x) => { st.side = x; st.err = ''; draw(); }, every: (x) => { st.every = x; st.err = ''; draw(); }, pack: () => act('pack', '/checkout', { kind: 'pack', app: !!D }), portal: () => act('portal', '/portal', {}),
     cancel: () => act('cancel', '/cancel', {}), resume: () => act('resume', '/resume', {}), sure: () => { st.sure = true; st.err = ''; draw(); }, keep: () => { st.sure = false; draw(); },
@@ -224,6 +224,20 @@
     page = mine; draw(); load();
   }
 
+  /** OUR OWN PAYMENT PAGE for a plan: /plans/pay?plan=pro&every=month. Nothing to buy there (a plan already, a team's place, the apps): the Plans page. */
+  async function pay() {
+    if (!mount || !window.gfPay) return;
+    const P = window.gfPay, q = new URLSearchParams(location.search), away = () => location.replace('/plans');
+    if (D || inApp()) return away();
+    const p = P.page(mount, 'plans-pay', '/plans'); p.say('Loading…'); await load(); if (!p.on()) return;
+    if (!v) return p.say(failed || 'Go Farther could not be reached.', ['Try again', pay]);
+    const x = v.on && v.form && !seat() && v.state !== 'free' && !running() && v.plans.find((y) => y.id === q.get('plan')); if (!x) return away();
+    if (!P.fits('/plans/pay')) return P.go('/plans/pay' + location.search);
+    P.fill(p, { title: 'Go Farther ' + x.name, gives: v.gives.map((g) => '<b>' + esc(g[0]) + '</b> ' + esc(g[1])).concat('<b>' + esc(x.use) + '</b>'), save: v.save, every: q.get('every'), plan: { name: x.name, cents: x.cents }, done: '/plans?paid=plan',
+      start: (w, form) => call('/checkout', { kind: 'plan', plan: x.id, every: w.every, form }), change: (w, session) => call('/recheckout', { session, every: w.every }),
+      refused: (d) => { if (d.why !== 'have') return false; location.assign('/plans'); return true; } }); // (paid in another tab)
+  }
+
   // ── THE NOTICE ABOVE THE BOX ── At the notice's share (80%), once for each month; when it is used up, until it starts again.
   const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const x = v.month; return x.used >= v.notice && !(packs() > 0) ? { key: 'month' + x.resetsAt, words: 'You’ve used ' + x.used + '% of this month’s ' + (seat() ? 'seat' : 'plan') + '. It starts again on ' + day(x.resetsAt) + '.' } : null; };
   const line = (words, a, x) => '<div class="pl-strip" role="status"><span>' + esc(words) + '</span>' + a + (x ? '<button type="button" class="pl-x" data-pl="close" aria-label="Close">×</button>' : '') + '</div>';
@@ -245,7 +259,7 @@
 
   window.gfPlan = {
     use(c, m) { ask = c; mount = m; stale(); },
-    on: () => !!(v && v.on), show, strip, month, look: () => draw(),
+    on: () => !!(v && v.on), show, pay, strip, month, look: () => draw(),
     /** The plan in use, in a word or two, for the Profile page; '' while plans are off. */
     name: () => (!v || !v.on ? '' : v.state === 'free' ? 'Free' : seat() ? seat().seat + ' seat' : v.plan && running() ? v.plan.name : 'No plan'),
     refused(d) {

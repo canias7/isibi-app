@@ -14,6 +14,7 @@ import { EVERY, PLAN, pricesOf } from "./plan-config.mjs";
 import { KINDS, SOLD, counts, covers, seatCents, teamCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
+import { endsAt, formOf, reline } from "./pay-form.mjs";
 import { stripe, StripeError, CHECKOUT_MS, all, onePage, pageSetUp, payWay, priceRight, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
 
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
@@ -155,11 +156,12 @@ async function customerOf(env, id, email, o) {
   const c = await stripe(env, "POST", "/customers", { email: email || undefined, name: w.name || undefined, metadata: { team: id } }, { ...o, once: "team-customer-" + id + (had ? "-" + had : "") });
   return (await team(env, id, "customer", { id: c.id, was: had })).customer;
 }
-/** A page to pay on: { url } or { why }. `kind`: "team" (`every`: "month" or "year") or "pack" (`uid`: for whom). */
-export async function teamCheckout(env, id, { by, kind, every = "month", uid = "", cents = 0, email, app, origin, again = false }, { fetchFn = fetch, now = Date.now() } = {}) {
+const linesOf = (env, seats, every) => { const P = pricesOf(env); return KINDS.filter((k) => seats[k] > 0).map((k) => ({ price: P["team_" + k + "_" + every], quantity: seats[k] })); };
+/** A page to pay on: { url }, { form } or { why }. `kind`: "team" (`every`: "month" or "year"; `picked`: the seats chosen, none: the smallest) or "pack" (`uid`: for whom). `form`: on our own page (pay-form.mjs). */
+export async function teamCheckout(env, id, { by, kind, every = "month", uid = "", cents = 0, email, app, origin, again = false, picked = null, form = false }, { fetchFn = fetch, now = Date.now() } = {}) {
   const o = { fetchFn }, P = pricesOf(env), pack = kind === "pack";
   if (!(pack ? await priceRight(env, P.pack, PLAN.packCents, "", o) : await pricesRight(env, every, o))) return { why: "price" };
-  const customer = await customerOf(env, id, email, o), ask = (until) => team(env, id, "buy", { by, kind, every: pack ? "" : every, uid, cents: pack ? cents : 0, back: (app ? "app" : "") + (again ? "again" : ""), until }, now);
+  const customer = await customerOf(env, id, email, o), ask = (until, n = 0) => team(env, id, "buy", { form, n, picked: pack ? null : picked, by, kind, every: pack ? "" : every, uid, cents: pack ? cents : 0, back: (app ? "app" : "") + (again ? "again" : ""), until }, now);
   await reconcileTeam(env, id, o);
   const t = await ask(now + CHECKOUT_MS);
   if (!t.ok) return { why: t.why };
@@ -167,21 +169,30 @@ export async function teamCheckout(env, id, { by, kind, every = "month", uid = "
   // (One page to pay on, as an account's: those opened before for the same thing are closed first; one that can't be was just paid.)
   let closed = true;
   for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) if (s.metadata && s.metadata.kind === meta.kind && (s.metadata.person || "") === (meta.person || "") && s.metadata.n !== String(t.n)) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, o).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; closed = false; });
-  if (!closed) { await reconcileTeam(env, id, o); const again = await ask(t.until); if (!again.ok) return { why: again.why }; }
+  if (!closed) { await reconcileTeam(env, id, o); const again = await ask(t.until, form ? t.n : 0); if (!again.ok) return { why: again.why }; if (form && again.n !== t.n) { await team(env, id, "bought", { n: again.n }); return { why: "newer" }; } }
   try {
     const s = await stripe(env, "POST", "/checkout/sessions", {
       mode: pack ? "payment" : "subscription", customer, client_reference_id: id, metadata: meta,
-      line_items: pack ? [{ price: P.pack, quantity: cents / PLAN.packCents }] : KINDS.filter((k) => t.seats[k] > 0).map((k) => ({ price: P["team_" + k + "_" + every], quantity: t.seats[k] })),
+      line_items: pack ? [{ price: P.pack, quantity: cents / PLAN.packCents }] : linesOf(env, t.seats, every),
       expires_at: Math.floor(t.until / 1000),
-      success_url: app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : again ? "/team/billing" : "/team/new?paid=1"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : again ? "/team/billing" : "/plans?for=business"),
+      ...endsAt(form, app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : again ? "/team/billing" : "/team/new?paid=1"), app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : again ? "/team/billing" : "/plans?for=business")),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { team: id, plan: "team" } } }),
       ...payWay(env),
     }, { ...o, once: "team-checkout-" + id + "-" + t.n });
     const other = await onePage(env, customer, meta, s, o);
     if (other) { await team(env, id, "bought", { n: t.n }); return { why: other }; }
     await team(env, id, "bought", { n: t.n, session: s.id });
-    return { url: stripePage(s.url) };
+    return form ? { form: formOf(env, s, t.until) } : { url: stripePage(s.url) };
   } catch (e) { if ([400, 402, 404].includes(e.status) && !/^idempotency/.test(e.code)) await team(env, id, "bought", { n: t.n }); throw e; }
+}
+/** The seats, or the month or year, changed on our own page while it is open: { ok } or { why }. `session` counts only when it is the page this team has open now. */
+export async function teamRecheckout(env, id, { by, session, every, picked }, { fetchFn = fetch, now = Date.now() } = {}) {
+  const o = { fetchFn }, ask = (done) => team(env, id, "retry", { by, session, every, picked, done }, now), t = await ask(false);
+  if (!t.ok) return { why: t.why };
+  if (!(await pricesRight(env, every, o))) return { why: "price" };
+  if (!(await reline(env, session, linesOf(env, picked, every), o))) { await reconcileTeam(env, id, o); const x = await ask(false); return { why: x.ok ? "old" : x.why }; }
+  await ask(true);
+  return { ok: true };
 }
 export async function teamPortal(env, id, { origin }, { fetchFn = fetch } = {}) {
   const { customer } = await team(env, id, "who");

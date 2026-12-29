@@ -3,7 +3,8 @@
 // prices (from src/plan-config.mjs, so they are never different), and the address Stripe sends its news to. Nothing is copied by hand.
 //
 // ONLY A TEST KEY: a live key is refused before anything is asked of Stripe, so no real money can move here. What is there already is
-// used again; a price that changed in plan-config.mjs gets a new one. The news' signing secret is told only when its address is
+// used again; a price that changed in plan-config.mjs gets a new one. The address people pay on is told to Stripe too: Apple Pay and Google Pay
+// show in the form on our own payment page only at an address it knows. The news' signing secret is told only when its address is
 // made, so each deploy makes the address anew and takes the old one of ours away.
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -28,7 +29,7 @@ export const sold = () => [
 
 const right = (p, w) => p.active !== false && p.currency === "usd" && p.unit_amount === w.cents && p.tax_behavior === "exclusive" && (w.every ? !!p.recurring && p.recurring.interval === w.every && (p.recurring.interval_count || 1) === 1 : !p.recurring);
 
-/** → { prices: STRIPE_PRICES in one line, secret: STRIPE_WEBHOOK_SECRET, made: how many prices were new } */
+/** → { prices: STRIPE_PRICES in one line, secret: STRIPE_WEBHOOK_SECRET, made: how many prices were new, wallets: Stripe knows the address for Apple Pay and Google Pay } */
 export async function setUp(key, { fetchFn = fetch } = {}) {
   if (!/^(sk|rk)_test_\w+$/.test(String(key || ""))) throw new Error("this is not a Stripe test key (it must begin with sk_test_): nothing was done");
   const env = { STRIPE_SECRET_KEY: key }, o = { fetchFn }, line = [];
@@ -51,7 +52,13 @@ export async function setUp(key, { fetchFn = fetch } = {}) {
   const news = await stripe(env, "POST", "/webhook_endpoints", { url: NEWS_URL, enabled_events: Object.fromEntries(EVENTS.map((e, i) => [i, e])), api_version: "2026-04-22.dahlia", metadata: { made_by: MARK } }, o);
   if (!/^whsec_\w+$/.test(String(news.secret))) throw new Error("Stripe gave no signing secret");
   for (const x of before) await stripe(env, "DELETE", "/webhook_endpoints/" + x.id, null, o);
-  return { prices: line.join(","), secret: news.secret, made };
+  // (Without it the page takes cards all the same, so a refusal here stops nothing.)
+  let wallets = false;
+  try {
+    const name = new URL(NEWS_URL).hostname, known = (await all(env, "/payment_method_domains", { domain_name: name }, o)).find((x) => x.domain_name === name) || await stripe(env, "POST", "/payment_method_domains", { domain_name: name }, o);
+    wallets = (known.enabled === false ? await stripe(env, "POST", "/payment_method_domains/" + known.id, { enabled: true }, o) : known).enabled !== false;
+  } catch (e) { /* said by the caller */ }
+  return { prices: line.join(","), secret: news.secret, made, wallets };
 }
 
 // `node stripe-test-setup.mjs`: the key in STRIPE_SECRET_KEY; what was made goes to the deploy's next steps, never to the log.
@@ -61,5 +68,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log("::add-mask::" + r.secret);
     appendFileSync(process.env.GITHUB_ENV, "MADE_STRIPE_WEBHOOK_SECRET=" + r.secret + "\nMADE_STRIPE_PRICES=" + r.prices + "\n");
     console.log("Stripe's test side is ready: " + r.prices.split(",").length + " prices (" + r.made + " new) and the address for its news.");
+    if (!r.wallets) console.log("::warning::Stripe was not told the address for Apple Pay and Google Pay; cards work without it.");
   } catch (e) { console.log("::error::Setting up Stripe's test side: " + String((e && e.message) || e).slice(0, 200)); process.exit(1); }
 }

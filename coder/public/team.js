@@ -218,9 +218,12 @@
   T.emails = (t) => [...new Set(String(t || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
   T.leave = (url) => { if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(url || '')) return 'That page could not be opened.'; if (D) window.open(url, '_blank', 'noopener'); else location.assign(url); return ''; };
   const F = { every: 'month', go: false };
-  T.create = (o = {}) => { if (o.every) F.every = o.every; F.go = o.go === true; T.show('team-new'); };
+  /** A team is paid for on our own page (pay.js), which is what /team/new is then: on the website, for somebody who may make one and pays for it. */
+  const ours = () => !!(window.gfPay && !D && T.list && T.list.make && !T.list.free && T.list.prices && T.list.prices.form), OURS = () => '/team/new?every=' + F.every;
+  T.create = (o = {}) => { if (o.every) F.every = o.every; F.go = o.go === true; if (ours() && !window.gfPay.fits('/team/new')) return window.gfPay.go(OURS()); T.show('team-new'); };
   function newPage() {
     const q = new URLSearchParams(location.search), st = { busy: false, err: '', wait: q.get('paid') === '1' ? 'back' : '', until: Date.now() + 90000, team: null };
+    if (/^(month|year)$/.test(q.get('every') || '')) F.every = q.get('every');
     if (q.has('paid')) try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* stays */ }
     const L = () => T.list, before = new Set(((L() && L().teams) || []).map((t) => t.id));
     const done = async (team) => { keepLinks(team); st.team = team; p.draw(); const bad = await go(team); if (bad) { st.err = bad; p.draw(); } };
@@ -245,7 +248,7 @@
         (D && !Au().canTeam ? '<p class="tm-err" role="alert">Update Go Farther to use teams on this computer.</p>' : '') + (st.err ? '<p class="tm-err" role="alert">' + esc(st.err) + '</p>' : '') + '<div class="tm-btns"><button type="submit" class="tm-btn is-main"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'One moment…' : L().free ? 'Create the team' : 'Continue to payment') + '</button></div></form>';
     }, (box) => {
       const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
-      on('tmTry', () => done(st.team)); on('tmLook', () => { st.wait = 'back'; st.until = Date.now() + 60000; p.draw(); look(); }); on('tmForm', () => { st.wait = ''; p.draw(); }); on('tmAgain', () => T.load().then(() => p.on() && p.draw()));
+      on('tmTry', () => done(st.team)); on('tmLook', () => { st.wait = 'back'; st.until = Date.now() + 60000; p.draw(); look(); }); on('tmForm', () => { st.wait = ''; if (ours()) form(); else p.draw(); }); on('tmAgain', () => T.load().then(() => p.on() && p.draw()));
       box.querySelectorAll('[data-every]').forEach((b) => { b.onclick = () => { F.every = b.dataset.every; p.draw(); }; });
       if ($('tmNew')) $('tmNew').onsubmit = (e) => { e.preventDefault(); pay(); };
     });
@@ -256,7 +259,15 @@
       if (r.status === 200) { st.err = T.leave(r.data.url); if (!st.err && D) { st.wait = 'browser'; st.until = Date.now() + 30 * 60000; setTimeout(look, 3000); } } else st.err = why(r);
       p.draw();
     }
-    const begin = () => { if (F.go && T.list && T.list.make && T.list.prices && !st.wait) { F.go = false; pay(); } };
+    /** The payment page, in this one's place. */
+    function form() {
+      const P = window.gfPay, x = L().prices; if (!P.fits('/team/new')) return P.go(OURS());
+      P.fill(P.page(T.mount, 'team-new', '/plans?for=business'), { title: 'Go Farther Team', gives: x.gives.map((g) => (g === x.strong ? '<b>' + esc(g) + '</b>' : esc(g))), save: x.save, every: F.every, most: x.max, first: 'You invite your people after paying.', done: '/team/new?paid=1',
+        seats: x.seats.map((s) => ({ ...s, use: s.use + (s.premium ? ' The first one is yours, as admin.' : '') })),
+        start: (w, form) => call('', { every: w.every, seats: w.seats, form }), change: (w, session) => call('/recheckout', { session, ...w }),
+        refused: (d) => { if (d.why !== 'made' && d.why !== 'have') return false; location.assign('/team/new?paid=1'); return true; } });
+    }
+    const begin = () => { if (!st.wait && ours()) return form(); if (F.go && T.list && T.list.make && T.list.prices && !st.wait) { F.go = false; pay(); } };
     // (Teams switched off: this page is not one of the app's. Home, as /team goes.)
     const none = () => { if (!p.on() || !T.list || T.list.on) return false; if (window.CoderPage) window.CoderPage.close(true); else p.close(); if (location.pathname !== '/') history.replaceState(null, '', '/'); return true; };
     if (st.wait) look(); if (!none()) { if (T.list) begin(); else T.load().then(() => none() || (p.on() && (p.draw(), begin()))); }
