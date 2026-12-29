@@ -13,6 +13,7 @@
 // Its sign-in is OAuth 2.1 with PKCE, the server found from the MCP server's protected-resource metadata (RFC 9728), and
 // Coder registered as a client on the fly (RFC 7591).
 import { connectorsHere } from "./team-shared.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
@@ -1406,7 +1407,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   if (typeof bucket.delete === "function") await bucket.delete(pendingKey(state)).catch(() => {});
   if (!raw || !raw.box) throw new Error("that sign-in has ended; try again");
   const p = await unseal(env, raw.box);
-  if (!p || p.until < now) throw new Error("that sign-in has ended; try again");
+  if (!p || p.until < now || (await bucketBlocked(bucket, p.uid))) throw new Error("that sign-in has ended; try again");
   // The browser that started it (its cookie), so a sign-in link made by someone else cannot attach your account to theirs.
   if (appFor ? !isAppNonce(p.nonce) || p.uid !== appFor : !p.nonce || p.nonce !== nonce) throw new Error("finish the sign-in in the browser that started it");
   if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");

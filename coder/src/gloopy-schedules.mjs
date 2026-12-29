@@ -192,16 +192,27 @@ export function pauseAll(data, paused, now = Date.now()) {
   if (paused) { if (!data.paused) { data.paused = true; data.pausedAt = now; } return []; }
   if (!data.paused) return [];
   delete data.paused; delete data.pausedAt;
+  for (const it of data.items) if (!it.event) it.since = now;
+  return passOver(data, "Mate was paused", now);
+}
+/** What came due meanwhile is not run late: said in the history, and each goes on from its next time after `now`. Answers their names. */
+function passOver(data, why, now) {
   const skipped = [];
   for (const it of [...data.items]) {
-    if (!it.event) it.since = now;
     if (it.paused || it.next > now) continue;
     skipped.push(it.name);
-    logRun(data, it, "skipped", "Mate was paused", now);
+    logRun(data, it, "skipped", why, now);
     const n = Number.isFinite(it.once) ? null : nextRun(it, now);
     if (n === null) data.items = data.items.filter((x) => x !== it); else it.next = n;
   }
   return skipped;
+}
+/** A blocked account is about to be opened again (admin-door.mjs): what came due while it was blocked does not all start at once. */
+export async function skipMissed(bucket, uid, now = Date.now()) {
+  const rec = await getJson(bucket, dueKey(uid), null);
+  if (!rec || !(Number(rec.next) <= now)) return 0;
+  const { out } = await changeSchedules(bucket, uid, rec.email, (d) => (d.paused ? false : passOver(d, "The account was blocked", now)));
+  return Array.isArray(out) ? out.length : 0;
 }
 
 /**

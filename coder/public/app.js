@@ -285,7 +285,7 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     step = 1; openSignin();
     if (h.has('gf_oauth_off')) { say(offText(h.get('gf_oauth_off'))); return true; }
-    if (h.has('gf_oauth_error')) { say('Sign-in didn\u2019t finish. Try again, or use email.'); return true; }
+    if (h.has('gf_oauth_error')) { say(h.get('gf_oauth_error') === 'blocked' ? 'This account is blocked. If you think that is a mistake, write to us.' : 'Sign-in didn\u2019t finish. Try again, or use email.'); return true; }
     busy = true; draw();
     try { await window.Auth.oauthClaim(h.get('gf_oauth')); busy = false; if (mfaWait()) mfaStep(); else showApp(); }
     catch (err) { busy = false; draw(); say((err && err.message) || 'Sign-in didn\u2019t finish. Try again.'); }

@@ -18,7 +18,7 @@
 import { proofFor, sessionIdOf, companyOf, takeCount } from "./coder-auth.mjs";
 import { DESKTOP_SCHEME, FLOW_MS, DONE_MS, notePage, sha256 } from "./coder-oauth.mjs";
 import { sessionOf } from "./coder-signin.mjs";
-import { accountDeleted } from "./coder-account-scope.mjs";
+import { accountDeleted, accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 import { cleanEmail } from "./coder-email.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { teamsOn, teamsSold } from "./team-config.mjs";
@@ -48,6 +48,7 @@ export const SSO_WORDS = {
   other: "This company account is not the one your team knows you by. Ask your team’s admin to let the new one in.",
   removed: "You are not in this team any more. Ask your team’s admin to invite you again.",
   invite: "You are not in this team yet. Ask your team’s admin to invite you.",
+  blocked: BLOCKED_WORDS,
   one: ONE_TEAM,
   busy: ONE_BUSY,
   seat: "Your team has no free place, and one could not be added. Ask your team’s admin.",
@@ -176,6 +177,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
   try {
     const me = await whoCame(env, s.access_token, f.provider, fetchFn);
     if (!me) return back(f.test ? "test" : "failed");
+    for (const uid of new Set([me.uid, f.link && f.link.uid])) if (await accountBlocked(env, uid)) return back("blocked");
     if (f.test) {
       const t = await team(env, f.team, "sso.tested", { uid: f.link.uid, provider: f.provider, ver: f.ver, email: me.email }, now);
       return back(t.why === "domain" ? "testdomain" : t.why === "old" ? "testold" : "test", t.ok);

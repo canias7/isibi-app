@@ -2,7 +2,8 @@
   // CODER'S WORKER: gofarther.dev and its own storage (no cloud machines since 2026-12-03).
   // Deployed by the "deploy coder" button (.github/workflows/deploy-coder.yml).
   "name": "gofarther-coder",
-  "main": "worker.js",
+  // (worker.js, and beside it the admin site's door, which has no internet address: entry.js.)
+  "main": "entry.js",
   "compatibility_date": "2026-07-02",
   // Its addresses. Its bucket keeps only chats and GitHub connections; the
   // code itself lives in GitHub.

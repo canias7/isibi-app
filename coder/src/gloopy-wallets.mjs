@@ -6,6 +6,7 @@
 //   Shop Pay  https://shop.dev/docs/sign-in and /docs/spend-requests                    SHOP_PAY_CLIENT_ID, SHOP_PAY_CLIENT_SECRET
 // Each is off until its keys are set, and says so. (1Password fills logins only, never cards, and is a closed preview: not here.)
 import { getJson, updateJson } from "./coder-store.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 import { seal, unseal, newNonce } from "./coder-github.mjs";
 import { APP_NONCE, isAppNonce } from "./coder-appback.mjs";
 import { shopCall } from "./gloopy-search.mjs";
@@ -53,7 +54,7 @@ export async function walletFinish(env, bucket, uid, { code, state } = {}, o = {
 export async function walletBack(env, bucket, url, cookie, { fetchFn = fetch, now = Date.now() } = {}) {
   try {
     const raw = String(url.searchParams.get("state") || ""), s = await unseal(env, JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))))), code = String(url.searchParams.get("code") || "");
-    if (s.for !== "wallet" || !walletReady(env, s.id) || !(s.until > now) || !code || !cookie || s.nonce !== cookie) return "";
+    if (s.for !== "wallet" || !walletReady(env, s.id) || !(s.until > now) || !code || !cookie || s.nonce !== cookie || (await bucketBlocked(bucket, s.uid))) return "";
     const r = await post(env, s.id, WALLETS[s.id].token, { grant_type: "authorization_code", code, redirect_uri: redirectOf(env), code_verifier: s.verifier }, fetchFn), t = r.ok ? await r.json() : null;
     if (!t || !t.access_token || (s.id === "link" && typeof t.scope === "string" && !t.scope.includes("payment_methods.agentic"))) return "";
     const box = await seal(env, tokens(t, now));

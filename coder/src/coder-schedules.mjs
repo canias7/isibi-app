@@ -15,6 +15,7 @@
 // the account, past which the action fails until the hour resets.
 
 import { readCloudLine } from "./coder-cloud.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 import { placeShut } from "./team-place.mjs";
 import { ghEventMatches, ghFiltersMatch, ghSourceOf } from "../container/coder-schedule.mjs";
 import { readConnectors } from "./coder-mcp.mjs";
@@ -354,6 +355,38 @@ export async function runCoderCrons(env, deps, now = Date.now()) {
   return out;
 }
 
+/**
+ * A BLOCKED ACCOUNT IS ABOUT TO BE OPENED AGAIN (2026-12-29, admin-door.mjs): what came due while it was blocked does not all start at once. A repeating
+ * one goes on from its next time; one meant to run once is over, and its history or chat says so; a loop's wake-up comes, a few minutes apart.
+ */
+export async function skipMissed(bucket, uid, now = Date.now()) {
+  const why = "The account was blocked"; let n = 0, loops = 0;
+  const rec = await getJson(bucket, trigDueKey(uid), null);
+  if (rec && Number(rec.next) <= now) {
+    const t = await readTriggers(bucket, uid);
+    for (const it of t.items) {
+      if (!it.enabled || !Number.isFinite(it.next) || it.next > now) continue;
+      n++; it.runs = [...(it.runs || []), { at: now, result: "skipped", via: "schedule", why }].slice(-50); delete it.held;
+      if (Number.isFinite(it.once)) { it.enabled = false; it.next = null; } else it.next = triggerNext(it, now);
+    }
+    await writeTriggers(bucket, uid, rec.email, t);
+  }
+  for (const key of await listKeys(bucket, CRON_DUE + uid + "/")) {
+    const r = await getJson(bucket, key, null);
+    if (!r || !CHAT.test(String(r.chat || "")) || !(Number(r.next) <= now)) continue;
+    const d = await readCrons(bucket, uid, r.chat), late = d.items.filter((c) => (c.fire ?? c.next) <= now);
+    for (const c of late) {
+      const next = nextCron(c.cron, Math.max(now, c.next), c.tz), over = !c.recurring || next === null || (Number.isFinite(c.expires) && now >= c.expires);
+      n++;
+      if (over) { d.items = d.items.filter((x) => x !== c); await note(bucket, uid, r.chat, "Skipped scheduled task " + c.id + ": the account was blocked.", now); }
+      else { delete c.fire; c.next = next; Object.assign(c, cleanCron(c) || {}); }
+    }
+    if (d.wake && d.wake.at <= now) { n++; d.wake = { ...d.wake, at: now + 5 * 60_000 * ++loops }; }
+    await writeCrons(bucket, uid, r.email, r.chat, d);
+  }
+  return n;
+}
+
 /** A run's own id, the same each time it is sent: a tick cut off after its start and before its note never starts it twice (2026-12-29). */
 const runMid = (due) => ("run-" + (due.kind === "wake" ? "wake" : String(due.it.id || "")).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30) + "-" + Number(due.at).toString(36)).slice(0, 64);
 
@@ -517,7 +550,9 @@ export async function triggerHookCall(request, env, deps, hook, now = Date.now()
   const no = (status, message) => reply({ error: { message } }, status);
   if (!HOOK_RX.test(String(hook || ""))) return no(404, "There is no scheduled task at this address.");
   const rec = await getJson(bucket, TRIGGER_HOOKS + hook + ".json", null);
-  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid) || (await placeShut(env, rec.uid))) return no(404, "There is no scheduled task at this address.");
+  const shut = rec && typeof rec.uid === "string" && /^[\w-]{1,100}$/.test(rec.uid) ? await placeShut(env, rec.uid) : true;
+  // (Not 404 for a blocked account: whoever calls would take the address for gone, and it works again once the account is opened.)
+  if (shut) return shut === "blocked" ? no(403, "This scheduled task is not taking calls right now.") : no(404, "There is no scheduled task at this address.");
   // (`deps.cloud`: the task's account must still be one the cloud is open to.)
   if (deps.cloud && !deps.cloud.allowed({ email: rec.email })) return cloudTasksStopped();
   // (Read only as far as its limit: nobody has shown the token yet.)
@@ -761,6 +796,8 @@ export async function githubTriggerEvent(env, deps, event, p, now = Date.now()) 
     if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid)) continue;
     // (On the owner's host: only accounts the cloud is open to, and only a repository their own login was seen to see. Kept in the list either way.)
     if (deps.cloud && !(deps.allowed(rec.email) && rec.checked === true)) { keep.push(rec); continue; }
+    // (A blocked account's runs nothing, and stays in the list for when it is opened again.)
+    if (await bucketBlocked(bucket, rec.uid)) { keep.push(rec); continue; }
     const t = await triggersFor(bucket, rec.uid, rec.email, deps);
     const it = t.items.find((x) => x.id === rec.trigger);
     const h = it && it.hooks.find((x) => x.id === rec.hook && x.source === "github");

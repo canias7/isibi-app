@@ -25,7 +25,7 @@
 // CODER_BUCKET, so without the bucket nobody can sign in (fail closed).
 import { openToEmail } from "./coder-open.mjs";
 import { companyDoor, afterCode } from "./team-sso.mjs";
-import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
+import { accountDeleted, DELETED_WORDS, accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 import { cleanEmail } from "./coder-email.mjs";
 import { plainSigninError, supabaseErrorText } from "./coder-signin-words.mjs";
 import { makeTicket, readTicket, proofFor, proofOk, proofReady, sessionIdOf, takeCodeTry, takeSendTry, takeIpTry, takeAllTry, clearCodeCount } from "./coder-auth.mjs";
@@ -136,6 +136,8 @@ export async function handleSignin(request, env, { fetchFn = fetch, remember } =
       if (!s) return json({ error: why(r.d, WRONG_CODE) }, r.status === 429 ? 429 : 401);
       // (An account deleted from the app can't sign in again: no proof for it. 2026-12-19.)
       if (await accountDeleted(env, s.user.id)) return json({ error: DELETED_WORDS, deleted: true }, 403);
+      // (A blocked one can't either, and is told so. 2026-12-29. Storage that can't be read: nobody comes in just now.)
+      if (await accountBlocked(env, s.user.id)) return json({ error: BLOCKED_WORDS, blocked: true }, 403);
       // THE PROOF that this session was made through the code step here.
       const proof = await proofFor(env, sessionIdOf(s.access_token));
       if (!proof) return json({ error: "Sign-in did not finish. Try again." }, 502);
@@ -155,6 +157,7 @@ export async function handleSignin(request, env, { fetchFn = fetch, remember } =
       const ended = r.status >= 400 && r.status < 500 && r.status !== 429;
       if (!s) return json(ended ? { error: "the session ended", ended: true } : { error: "The session could not be renewed. Try again in a minute.", ended: false }, ended ? 401 : 502);
       if (await accountDeleted(env, s.user.id)) return json({ error: "the session ended", ended: true }, 401);
+      if (await accountBlocked(env, s.user.id)) return json({ error: BLOCKED_WORDS, ended: true, blocked: true }, 401);
       // THE PROOF CARRIES OVER (the audit, 2026-11-06): Supabase keeps a session's
       // id when it refreshes it, so a proof valid for the new token is handed back;
       // any other is left out (and the page signs in again).

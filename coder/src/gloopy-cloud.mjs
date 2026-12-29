@@ -15,6 +15,7 @@
 // THE TICK: the host calls POST /api/coder/gloopy-host every minute, and at once when a computer gets free. The Worker has no
 // timer of its own for this, so with the host off nothing runs, and nothing is lost: what waits, waits.
 import { eraseDue } from "./team-routes.mjs";
+import { blockedAccounts } from "./coder-account-scope.mjs";
 import { watchTick } from "./gloopy-watches.mjs";
 import { hostLink, waitingLine, flushChat, openTo, bodyUpTo, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { updateJson } from "./coder-store.mjs";
@@ -81,13 +82,16 @@ export async function moveLine(bucket, coder, user) {
  * write, so a request sent again (or two at once) does nothing. Only of accounts on each product's list. `cloud`: Gloopy's
  * host, `coderCloud`: Coder's (`more`: its way to GitHub, { fetchFn, installToken }); the same host, either may be null (its switch is off), and then its part is left alone.
  */
-export async function hostTick(request, env, bucket, { cloud = null, coderCloud = null }, coder, now = Date.now(), more = {}) {
-  const link = cloud || coderCloud;
+export async function hostTick(request, env, bucket, { cloud: mates = null, coderCloud: coders = null }, coder, now = Date.now(), more = {}) {
+  const link = mates || coders;
   // (Anybody can call this address: no more is read than a tick can have. 2026-12-24.)
   const body = await bodyUpTo(request, 100_000);
   if (!body) return json({ error: "too large" }, 413);
   const c = await link.check(request, body);
   if (!c.ok) return json({ error: "not allowed", why: c.why === "clock" ? "clock" : "signature" }, 401);
+  // THE BLOCKED ACCOUNTS (2026-12-29), read once for the whole minute: nothing of theirs starts, whatever a list says. Read before the tick is taken: with
+  // storage away nothing begins, and the next minute's tick does it all.
+  const blocked = await blockedAccounts(env), open = (c) => c && { ...c, allowed: (x) => !blocked.has(x && x.uid) && c.allowed(x) }, cloud = open(mates), coderCloud = open(coders);
   let taken = false, back = 0;
   await updateJson(bucket, TICK_KEY, (d) => {
     const last = Number(d && d.at) || 0;
@@ -100,14 +104,14 @@ export async function hostTick(request, env, bucket, { cloud = null, coderCloud 
   const out = { ok: true };
   // The accounts that are gone: their computers go too, before anything else (whatever the list says).
   await some(await keysUnder(bucket, ERASE_PREFIX), async ({ key }) => { const uid = key.slice(ERASE_PREFIX.length).replace(/\.json$/, ""); const r = await link.erase(uid); if (r.ok) await bucket.delete(key); });
-  await restShut(env, bucket, { cloud, coderCloud }, now).catch((e) => console.log("rest: " + String((e && e.message) || e).slice(0, 120)));
-  const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now, { ...more, coders: coderCloud ? (x) => coderCloud.allowed({ email: x.email }) : null }) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now, more) : null]);
+  await restShut(env, bucket, { cloud: mates, coderCloud: coders, blocked }, now).catch((e) => console.log("rest: " + String((e && e.message) || e).slice(0, 120)));
+  const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now, { ...more, coders: coderCloud ? (x) => coderCloud.allowed(x) : null }) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now, more) : null]);
   // (What Gloopy handed to Coder: after both, so a job that just ended is told in the same minute.)
-  if (cloud && coderCloud) out.handed = await handedTick(bucket, coder, { only: (x) => cloud.allowed({ email: x.email }) && coderCloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
+  if (cloud && coderCloud) out.handed = await handedTick(bucket, coder, { only: (x) => cloud.allowed(x) && coderCloud.allowed(x), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
   // (Deleted teams whose days are over: team-routes.mjs.)
   await eraseDue(env, now, more).catch((e) => console.log("team erase: " + String(e.message).slice(0, 120)));
   // (And its calls and meetings: the ones that are over are told, gloopy-lines.mjs.)
-  out.lines = await linesTick({ env, bucket, fetchFn: more.fetchFn || fetch }, coder, { only: (x) => !!cloud && cloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
+  out.lines = await linesTick({ env, bucket, fetchFn: more.fetchFn || fetch }, coder, { only: (x) => !!cloud && cloud.allowed(x), blocked, free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
   return json({ ...out, ...g, ...(k ? { coder: k } : {}) }, 200);
 }
 /**
@@ -115,11 +119,13 @@ export async function hostTick(request, env, bucket, { cloud = null, coderCloud 
  * still works for them is not left to run out. Their computer sleeps at once; the job ends, and their files are there if they are let back in.
  * Known by the jobs and background commands written down, so an account with nothing running costs nothing.
  */
-export async function restShut(env, bucket, { cloud = null, coderCloud = null }, now = Date.now()) {
+export async function restShut(env, bucket, { cloud = null, coderCloud = null, blocked = new Set() }, now = Date.now()) {
   const todo = new Map();
   await some([...(await keysUnder(bucket, WATCH_PREFIX)), ...(await keysUnder(bucket, BG_PREFIX))], async ({ key }) => {
     const d = await readJson(bucket, key), link = d && (GLOOPY_CHAT_ID.test(String(d.id)) ? cloud : coderCloud);
     if (!link || typeof d.uid !== "string" || !d.uid || !d.email) return;
+    // (A blocked one's record stays: with the account opened again the chat says how its job ended.)
+    if (blocked.has(d.uid)) { if (now - Number(d.at) <= bgWatchFor(BG_MAX_CAP_MS)) todo.set((link === cloud ? "m " : "c ") + d.uid, () => link.renew(d.uid, "rest")); return; }
     if (openToEmail(env, d.email) && link.allowed({ email: d.email }) && !(isPlace(d.uid) && (await placeShut(env, d.uid)))) return;
     if (now - Number(d.at) > bgWatchFor(BG_MAX_CAP_MS)) return void (await bucket.delete(key));
     todo.set((link === cloud ? "m " : "c ") + d.uid, () => link.renew(d.uid, "rest"));
@@ -128,7 +134,7 @@ export async function restShut(env, bucket, { cloud = null, coderCloud = null },
   return todo.size;
 }
 async function gloopyTick(env, bucket, cloud, coder, back, now, more = {}) {
-  const mine = (x) => !!x && typeof x.uid === "string" && openToEmail(env, x.email) && cloud.allowed({ email: x.email });
+  const mine = (x) => !!x && typeof x.uid === "string" && openToEmail(env, x.email) && cloud.allowed(x);
   const out = {};
   // The jobs that ended are saved, tab open or not.
   out.jobs = await runWatchedJobs(env, { coder, only: (job) => GLOOPY_CHAT_ID.test(String(job.id)) && mine(job) }, now);

@@ -14,7 +14,7 @@
 // allows 15 challenges and verifications a minute. A right code clears the count. "Trust this computer for 30 days" is explained
 // in coder-auth.mjs (makeTrust, makePass): a trust bound to the computer's own key, worth nothing on another machine.
 import { openToEmail } from "./coder-open.mjs";
-import { accountDeleted } from "./coder-account-scope.mjs";
+import { accountDeleted, accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 import { PROOF_HEADER, proofOk, proofFor, proofParts, sessionIdOf, aalOf, verifiedTotp, makeTrust, readTrust, makePass, readPass, trustText, keyHashOf, deviceSigOk, takeMfaTry, clearMfaCount, TRUST_SKEW_MS } from "./coder-auth.mjs";
 import { sessionOf } from "./coder-signin.mjs";
 import { secondStepOff } from "./team-secure-routes.mjs";
@@ -75,6 +75,8 @@ export async function handleMfa(request, env, { fetchFn = fetch, now = Date.now(
     const sid = sessionIdOf(token);
     if (!sid || !(await proofOk(env, sid, proof))) return json({ error: WORDS.signin, signin: true }, 401);
     if (await accountDeleted(env, u.id)) return json({ error: WORDS.signin, signin: true }, 401);
+    // (A blocked one, 2026-12-29. 409 for a trusted computer: at a 403 the app forgets the trust, which is good again once the account is opened.)
+    if (await accountBlocked(env, u.id)) return json({ error: BLOCKED_WORDS, blocked: true }, action === "trust" ? 409 : 403);
     if (!allowed(env, u.email)) return json({ error: "Coder is not open to this account yet." }, 403);
     const two = verifiedTotp(u);
     const aal = aalOf(token);

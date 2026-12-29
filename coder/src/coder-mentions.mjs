@@ -13,6 +13,7 @@
 //   4. Every minute (the Worker's cron) unfinished jobs are checked; when one
 //      ends, the "On it" comment is replaced by what Coder did, with links.
 import { githubForMate } from "./gloopy-watches.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 import { githubForAlerts, coderOver } from "./coder-alerts.mjs";
 import { AlertsDown } from "./alerts-db.mjs";
 import { keepDelivery } from "./alerts-clock.mjs";
@@ -131,6 +132,8 @@ async function accountForLoginScan(bucket, login) {
   return accountForHit(bucket, login, hit);
 }
 async function accountForHit(bucket, login, hit) {
+  // (A blocked account starts nothing from GitHub, 2026-12-29.)
+  if (await bucketBlocked(bucket, hit.uid)) return null;
   // The account must still be connected to THAT login (the audit: an old login kept pointing here).
   const conn = await getJson(bucket, "coder/" + hit.uid + "/github.json");
   if (!conn || String(conn.login || "").toLowerCase() !== String(login).toLowerCase()) return null;
@@ -574,7 +577,7 @@ export async function startAutofix(env, deps, f, now = Date.now()) {
   if (!owner) return { ok: false, why: "not a Coder branch" };
   const prof = await getJson(bucket, profileKey(owner.uid));
   const gh = await getJson(bucket, "coder/" + owner.uid + "/github.json");
-  if (!prof || !mayUse(env, deps, prof.email)) return { ok: false, why: "not allowed" };
+  if (!prof || !mayUse(env, deps, prof.email) || (await bucketBlocked(bucket, owner.uid))) return { ok: false, why: "not allowed" };
   // (GITHUB OFF, OR AUTO-FIX ON NEVER, 2026-12-27: nothing starts by itself, in a chat where it was turned on before too.)
   if (await githubToolNo(bucket, owner.uid, "auto_fix")) return { ok: false, why: "auto-fix off" };
   // WHOSE REVIEW COUNTS (the owner's decision, 2026-12-22): the owner's own and a teammate's who can push there, by GitHub's own

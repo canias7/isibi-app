@@ -24,9 +24,9 @@
 // per 15 minutes, 20 per internet address an hour, 100 in all an hour) and code
 // checks (5 per email per 15 minutes).
 
-import { accountDeleted } from "./coder-account-scope.mjs";
+import { accountDeleted, accountBlocked } from "./coder-account-scope.mjs";
 
-import { splitPlace, isPlace, enterPlace, placeShut, PlaceStop } from "./team-place.mjs";
+import { splitPlace, isPlace, enterPlace, placeShut, PlaceStop, seenClear } from "./team-place.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -268,7 +268,12 @@ export async function authUser(request, env, { fetchFn = fetch, own = false } = 
   const proof = request.headers.get(PROOF_HEADER) || "";
   if (!(await proofOk(env, sessionIdOf(token), proof))) return { signin: true };
   // A DELETED ACCOUNT (2026-12-19, coder-account-delete.mjs): its token may live on for up to an hour; it is refused at once.
-  if (await accountDeleted(env, u.id)) return { signin: true, deleted: true };
+  // A BLOCKED ONE (2026-12-29, admin-door.mjs): refused the same, with its own words. (Both marks read at once; storage that can't be read: nobody is
+  // let in and nobody is signed out.)
+  const [gone, blocked] = await Promise.all([accountDeleted(env, u.id), accountBlocked(env, u.id).catch(() => null)]);
+  if (gone) return { signin: true, deleted: true };
+  if (blocked === null) return { down: true };
+  if (blocked) throw new PlaceStop("blocked");
   // TWO-FACTOR (2026-12-19, coder-twofactor.mjs): an account with an authenticator app turned on needs a session that went
   // through its code (Supabase's aal2), or this computer's trust for 30 days (a pass for this very session). Otherwise
   // `{ mfa: true }`: the app asks for the code.
@@ -277,7 +282,7 @@ export async function authUser(request, env, { fetchFn = fetch, own = false } = 
   if (isPlace(u.id)) return null;
   const company = companyOf(u, token);
   // (A company account's address is only what a company said: the team knows its people's own, enterPlace. Never this one.)
-  const user = { id: u.id, email: typeof u.email === "string" && !company ? u.email : "" };
+  const user = seenClear({ id: u.id, email: typeof u.email === "string" && !company ? u.email : "" });
   // HOW THEY SIGNED IN (2026-12-25, team-secure.mjs): for the teams that ask. Not listed with the user, so it is never passed on.
   Object.defineProperty(user, "how", { value: { sid: sessionIdOf(token), two: verifiedTotp(u).length > 0, sso: company } });
   // IN A TEAM'S PLACE (2026-12-25, team-place.mjs): the team is asked whether this person is in it now. Not in it: PlaceStop is

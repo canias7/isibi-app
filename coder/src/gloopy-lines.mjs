@@ -24,6 +24,7 @@
 // Each call and meeting has a key of its own in the addresses given to the services; what comes to them is also checked by the service's
 // own signature. A local Mate's are asked for, followed and told by its page; once told, they are kept on that computer and gone here.
 import { permsHere } from "./team-shared.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { lineStart, lineDue, lineOver, lineDropped } from "./plan-lines.mjs";
 import { readJson, keysUnder, some, openTo, bodyUpTo, reply as json } from "./host-cloud.mjs";
@@ -234,7 +235,7 @@ const partsOf = (parts) => { const [, uid, mate, id, key] = parts.map((s) => { t
 const notTold = (e) => console.warn("mate line: not told now (" + String((e && e.message) || e).slice(0, 160) + ")");
 const refused = () => json({ error: "not allowed" }, 403);
 /** The record a service's address names, its key right; or null. */
-const byKey = async (bucket, parts) => { const x = partsOf(parts), r = x && (await readRec(bucket, x)); return r && sameText(r.key, x.key) ? r : null; };
+const byKey = async (bucket, parts) => { const x = partsOf(parts), r = x && (await readRec(bucket, x)); return r && sameText(r.key, x.key) && !(await bucketBlocked(bucket, x.uid)) ? r : null; };
 const later = (ctx, p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p); return p; };
 
 /** GET phone-line/…: the sound of a call somebody answered, as a WebSocket from the phone service; once for each call. */
@@ -312,7 +313,7 @@ export async function tellMate(L, coder, x, free = () => true, now = Date.now())
   await patch(L.bucket, r, { told: true }); await forgetOpen(L.bucket, r.uid, r.id); return true;
 }
 /** EVERY MINUTE, FROM THE HOST'S TICK, with every tab closed. */
-export async function linesTick(L, coder, { only = () => true, free = () => true } = {}, now = Date.now()) {
+export async function linesTick(L, coder, { only = () => true, free = () => true, blocked = new Set() } = {}, now = Date.now()) {
   const out = { told: 0 };
   await some(await keysUnder(L.bucket, LINES_PREFIX), async ({ key }) => {
     const d = await readJson(L.bucket, key); if (!d || typeof d.uid !== "string" || !Array.isArray(d.open) || !d.open.length) { if (!d || d.day !== today(now)) await L.bucket.delete(key); return; }
@@ -322,6 +323,8 @@ export async function linesTick(L, coder, { only = () => true, free = () => true
       if (!r) { await endGone(L, o); await forgetOpen(L.bucket, d.uid, o.id); continue; }
       if (now - r.at > KEEP_OPEN_MS && !(r.joinAt > now - KEEP_OPEN_MS)) { await forgetOpen(L.bucket, d.uid, o.id); continue; }
       if (r.told) { await forgetOpen(L.bucket, d.uid, o.id); continue; }
+      // (A blocked account's call or meeting that still goes on is ended, and told once the account is opened again.)
+      if (blocked.has(d.uid)) { await endGone(L, o); continue; }
       if (r.here) { await lookAt(L, x, now, 20_000); continue; }
       if (only(d) && (await tellMate(L, coder, x, free, now))) out.told++;
     }

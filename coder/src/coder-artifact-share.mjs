@@ -22,6 +22,7 @@ export const SHARE_MAX = 50, WATCHERS_MAX = 20, NOTICES_MAX = 20;
 // (EVERY CHANGE CHECKED AGAINST THE FILE AS IT IS NOW, 2026-12-22, coder-store.mjs updateJson: two invites, or an invite and an
 // invite link, saved at the same moment each wrote the whole file from what they had read, so the later one undid the other.)
 import { isPlace } from "./team-place.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 import { emailsOf, openToEmail } from "./coder-open.mjs";
 import { isKept, keepPageLine } from "./coder-kept.mjs";
 import { updateJson } from "./coder-store.mjs";
@@ -43,17 +44,26 @@ export const nameOf = (email) => words(String(email || "").split("@")[0], 40) ||
 const allowedEmails = (env) => emailsOf(env && env.CODER_USERS).filter((x) => x.includes("@"));
 
 const seenPeople = new WeakMap();
-/** Remembers a signed-in Coder account (once per Worker instance), so it can be invited. */
-export async function rememberPerson(bucket, user) {
+/** How often one Worker instance looks again, and how old "last here" may get before it is written anew. */
+const LOOK_MS = 6 * 60 * 60 * 1000, SEEN_MS = 24 * 60 * 60 * 1000;
+/**
+ * Remembers a signed-in Coder account, so it can be invited. With the file, in its metadata, for the admin site's list (admin-door.mjs, 2026-12-29):
+ * whose it is, when it was first here (the file's own time, for one from before) and last (written at most once a day).
+ */
+export async function rememberPerson(bucket, user, now = Date.now()) {
   const email = user && typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
-  if (!seenPeople.has(bucket)) seenPeople.set(bucket, new Set());
+  if (!seenPeople.has(bucket)) seenPeople.set(bucket, new Map());
   const seen = seenPeople.get(bucket);
   // (An email is found as the person themselves, never as their place in a team.)
-  if (!email || !user || isPlace(user.id) || !UID.test(String(user.id || "")) || seen.has(user.id + email)) return;
-  const key = await personKey(email);
-  const had = await getJson(bucket, key, null);
-  if (!had || had.uid !== user.id) await putJson(bucket, key, { uid: user.id, email, name: nameOf(email) });
-  seen.add(user.id + email);
+  if (!email || !user || isPlace(user.id) || !UID.test(String(user.id || "")) || now - (seen.get(user.id + email) ?? -Infinity) < LOOK_MS) return;
+  const key = await personKey(email), o = await bucket.get(key), m = (o && o.customMetadata) || null;
+  let had = null; if (o) try { had = JSON.parse(await o.text()); } catch { /* written anew */ }
+  const same = !!had && had.uid === user.id;
+  if (!same || (m && !(m.uid === user.id && now - Number(m.seen) < SEEN_MS))) {
+    const first = same ? Number(m && m.first) || Number(new Date(o.uploaded || now)) || now : now;
+    await bucket.put(key, JSON.stringify({ uid: user.id, email, name: nameOf(email) }), { httpMetadata: { contentType: "application/json" }, customMetadata: { uid: user.id, email: encodeURIComponent(email), first: String(first), seen: String(now) } });
+  }
+  seen.set(user.id + email, now);
 }
 /** An invitee by email or username: -> { uid, email, name } | { error }. Only accounts Coder is open to that have signed in; by username, only the emails
  *  written on CODER_USERS (anybody could make an account with the same name before the @). */
@@ -160,6 +170,7 @@ export async function findInvite(bucket, token) {
   if (!INVITE_ID.test(String(token || ""))) return null;
   const v = await getJson(bucket, inviteKey(token), null);
   if (!v || !UID.test(String(v.owner || "")) || !ROLES.includes(v.role)) return null;
+  if (await bucketBlocked(bucket, v.owner)) return null;
   if (!(await readInvites(bucket, v.owner, v.id)).some((x) => x.token === token)) return null;
   return v;
 }

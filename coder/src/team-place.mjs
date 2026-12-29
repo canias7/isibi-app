@@ -13,6 +13,7 @@
 // placeStop in handleCoder, placeShut wherever a pass or a signed address is made or checked.
 import { team } from "./team-ledger.mjs";
 import { teamsOn, freeEmail } from "./plan-config.mjs";
+import { accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 
 export const PLACE = /^([0-9a-f]{8})-([0-9a-f]{4})-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const TEAM_ID = /^[0-9a-f]{12}$/;
@@ -42,6 +43,7 @@ export const PLACE_WORDS = Object.freeze({
   sso: "This team is opened with your company’s sign-in. Sign in there to go on.",
   ssooff: "Your company’s sign-in is switched off for this team. Sign in with a code sent to your email instead.",
   mfa: "This team asks everyone for two-step sign-in. Set it up to open the team. Your Personal place stays open.",
+  blocked: BLOCKED_WORDS,
   personal: "You came in through your company, which opens your team only. For your Personal place, sign in with a code sent to your email.",
 });
 /** Why a call for a team's place is refused. Thrown where the caller expects a person, and answered in one place (worker.js wentWrong). */
@@ -49,7 +51,7 @@ export class PlaceStop extends Error {
   constructor(why, person = null) { super("place " + why); this.name = "PlaceStop"; this.why = Object.hasOwn(PLACE_WORDS, why) ? why : "gone"; this.person = person; }
 }
 /** (Not 401: this is no sign-out.) */
-export const stopAnswer = (e) => new Response(JSON.stringify({ error: PLACE_WORDS[e.why], place: e.why, ...(e.person ? { team: e.person.team, teamName: e.person.teamName, owner: e.person.owner, ...(e.why === "agree" ? { ver: e.person.askVer, readers: e.person.readers } : {}) } : {}) }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+export const stopAnswer = (e) => new Response(JSON.stringify({ error: PLACE_WORDS[e.why], place: e.why, ...(e.why === "blocked" ? { blocked: true } : {}), ...(e.person ? { team: e.person.team, teamName: e.person.teamName, owner: e.person.owner, ...(e.why === "agree" ? { ver: e.person.askVer, readers: e.person.readers } : {}) } : {}) }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 /** What a team may know of the session that asks (coder-auth.mjs puts it on the user, team-secure.mjs gate() reads it). Unknown: nothing passed. */
 export async function sessionFacts(user) {
@@ -70,8 +72,21 @@ export async function memberNow(env, teamId, who, how = null) {
   if (!TEAM_ID.test(String(teamId || ""))) throw new PlaceStop("gone");
   const { person, stop } = await team(env, teamId, "member", { ...who, how: how ? await sessionFacts(how.user) : null });
   if (!person || person.team !== teamId || teamOf(person.place) !== teamId) throw new PlaceStop("gone");
+  // (A blocked person's place is as blocked as they are, whichever account of theirs they come with. 2026-12-29.)
+  if (await anyBlocked(env, [person.uid, person.place], how && how.user)) throw new PlaceStop("blocked");
   if (stop) throw new PlaceStop(stop, person);
   return person;
+}
+
+// (authUser asks whether the account is blocked, then handleCoder asks of everything that comes in, a schedule's and a webhook's too: the same
+// person of the same call is not read twice.)
+const CLEAR_MS = 5000, clearAt = new WeakMap();
+export const seenClear = (user, now = Date.now()) => { clearAt.set(user, now); return user; };
+const isClear = (user, uid) => !!user && user.id === uid && Date.now() - (clearAt.get(user) || 0) < CLEAR_MS;
+/** Is any of these accounts blocked? */
+async function anyBlocked(env, uids, user = null) {
+  const ask = uids.filter((u) => !isClear(user, u));
+  return (await Promise.all(ask.map((u) => accountBlocked(env, u)))).some(Boolean);
 }
 
 /** The signed-in person in one of their teams' places: the user everything below works with. Throws PlaceStop when they are not in it. */
@@ -83,11 +98,13 @@ export async function enterPlace(env, user, teamId, request = null) {
 /** What may still be done in a place where nothing new may be written: stopping what runs, and taking a copy. */
 const STILL = (parts) => parts[0] === "projects" && parts.length === 3 && (parts[2] === "stop" || parts[2] === "seen");
 /**
- * ASKED FOR EVERY CALL IN A PLACE, whoever makes it: a person, a schedule, a webhook, GitHub, the host. Null: go on. Otherwise the
+ * ASKED FOR EVERY CALL, whoever makes it: a person, a schedule, a webhook, GitHub, the host. Null: go on. Otherwise the
  * PlaceStop to answer with. Also puts the team's word on `user` when only the id was known.
  */
 export async function placeStop(env, user, method, parts) {
-  if (!user || !isPlace(user.id)) return null;
+  if (!user) return null;
+  // (Their own Personal place: only whether they are blocked.)
+  if (!isPlace(user.id)) return (await anyBlocked(env, [user.id], user)) ? new PlaceStop("blocked") : null;
   // (Asked again though authUser may just have: a schedule's call is made long after its person was looked at.)
   let person;
   try { person = await memberNow(env, teamOf(user.id), { place: user.id }); } catch (e) { if (e instanceof PlaceStop) return e; throw e; }
@@ -98,8 +115,12 @@ export async function placeStop(env, user, method, parts) {
 }
 /** May new work be written here? Null, or why not. */
 export const mayWrite = (person) => (!person.works ? new PlaceStop("unpaid", person) : !person.agreed ? new PlaceStop("agree", person) : null);
-/** Whether what was signed for this place earlier is worth nothing now. An account that is not a place: never, and nobody is asked. */
+/**
+ * Whether what was signed for this account earlier is worth nothing now: "blocked" for a blocked one (nothing kept for it may be cleared away: it
+ * can be opened again), true for a place that is shut, else false. One small read more than before.
+ */
 export async function placeShut(env, uid, { shared = false } = {}) {
+  if (await accountBlocked(env, uid)) return "blocked";
   if (!isPlace(uid)) return false;
   if (!teamsOn(env)) return true;
   return !(await team(env, teamOf(uid), "open", { place: uid, shared })).open;

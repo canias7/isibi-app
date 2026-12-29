@@ -16,7 +16,7 @@
 // Who may use Coder (CODER_USERS) is checked on every Coder call, as for the email code.
 import { FONT, FONT_FACE } from "./page-font.mjs";
 import { proofFor, sessionIdOf } from "./coder-auth.mjs";
-import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
+import { accountDeleted, DELETED_WORDS, accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 import { sessionOf } from "./coder-signin.mjs";
 
 export const PROVIDERS = ["apple", "google", "github"];
@@ -97,6 +97,10 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     } catch { s = null; }
     // (An account deleted from the app can't sign in again, with Google or GitHub either. 2026-12-19.)
     if (s && (await accountDeleted(env, s.user.id))) return flow.desktop ? notePage(DELETED_WORDS, "It can't be signed in to again.") : go("/#gf_oauth_error=1");
+    // (Nor a blocked one, 2026-12-29. Storage that can't be read: not finished.)
+    const blocked = s ? await accountBlocked(env, s.user.id).catch(() => null) : false;
+    if (blocked) return flow.desktop ? notePage("This account is blocked", BLOCKED_WORDS.slice(BLOCKED_WORDS.indexOf(". ") + 2)) : go("/#gf_oauth_error=blocked");
+    if (blocked === null) return fail(flow.desktop);
     const proof = s ? await proofFor(env, sessionIdOf(s.access_token)) : "";
     if (!s || !proof) return fail(flow.desktop);
     const id = randomId();
@@ -122,6 +126,7 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     if (!d || !(now < d.x)) { if (o) await bucket.delete(key); return json({ error: "Sign-in didn't finish. Try again." }, 401); }
     if (d.h !== (await sha256(k))) return json({ error: "Sign-in didn't finish. Try again." }, 401);
     await bucket.delete(key); // once
+    if (await accountBlocked(env, d.session && d.session.user && d.session.user.id)) return json({ error: BLOCKED_WORDS, blocked: true }, 403);
     return json({ ok: true, session: d.session, proof: d.proof, ...(d.team ? { team: d.team, place: d.place } : {}) });
   }
   return json({ error: "not found" }, 404);

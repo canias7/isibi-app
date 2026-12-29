@@ -24,6 +24,7 @@
 //   coder/github-once/<key>.json           news already taken, kept ONCE_DAYS
 //   coder/github-reviews-again/<key>.json  a review that could not start, and when it is tried again
 import { fixOf, fixSet, openedByRepo } from "./coder-prfix.mjs";
+import { bucketBlocked } from "./coder-account-scope.mjs";
 import { profileKey, installationToken, appJwt, branchKey, startAutofix, startMention, readAutofix, readMention, queueStart, seenKeyOf, watchAutofix, fixEnded, reviewFix, commentFix, checkFix, WATCH_PREFIX, AUTOFIX_MAX, UNTRUSTED, accountForLogin } from "./coder-mentions.mjs";
 import { readReviewEvent, CHECK_NAME } from "./coder-review.mjs";
 import { readPullRequestDiff } from "./coder-envapi.mjs";
@@ -176,7 +177,7 @@ async function accountsFor(env, deps, repo, kind) {
   const idx = await getJson(bucket, repoIndexKey(repo), null);
   for (const uid of (idx && Array.isArray(idx.uids) ? idx.uids : []).slice(-INDEX_MAX)) {
     const prof = await getJson(bucket, profileKey(uid), null).catch(() => null);
-    if (!prof || !deps.allowed(prof.email)) continue;
+    if (!prof || !deps.allowed(prof.email) || (await bucketBlocked(bucket, uid))) continue;
     const s = stateOf(await getJson(bucket, ghAutoKey(uid), null));
     if (!on(s[kind], repo)) continue;
     const conn = await getJson(bucket, "coder/" + uid + "/github.json", null).catch(() => null);
@@ -212,7 +213,7 @@ async function watchByRepo(env, deps, p, now) {
   const owner = await getJson(bucket, branchKey(repo, pr.head.ref), null);
   if (!owner) return false;
   const prof = await getJson(bucket, profileKey(owner.uid), null);
-  if (!prof || !deps.allowed(prof.email)) return false;
+  if (!prof || !deps.allowed(prof.email) || (await bucketBlocked(bucket, owner.uid))) return false;
   return !!(await watchedByRepo(bucket, owner, repo, { number: pr.number, url: String(pr.html_url || "") }, now, true));
 }
 /**
@@ -255,7 +256,7 @@ export async function autofixLooks(env, deps, now = Date.now()) {
       if (!w || !w.uid || !w.id) { await bucket.delete(key); continue; }
       if (now - (Number(w.lookedAt) || 0) < LOOK_MS && w.soon !== true) continue;
       const prof = await getJson(bucket, profileKey(w.uid), null);
-      if (!prof || !deps.allowed(prof.email)) continue;
+      if (!prof || !deps.allowed(prof.email) || (await bucketBlocked(bucket, w.uid))) continue;
       const meta = await getJson(bucket, metaKey(w.uid, w.id), null);
       const fix = fixOf(meta, w.repo);
       if (!fix || !fix.on || !fix.pr || Number(fix.pr.number) !== Number(w.pr)) { await bucket.delete(key); continue; }

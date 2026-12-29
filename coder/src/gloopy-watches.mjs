@@ -308,7 +308,9 @@ export async function watchTick(env, { coder, fetchFn = fetch, only, coders = nu
     if (!rec || typeof rec.uid !== "string") { await bucket.delete(key).catch(() => {}); return; }
     if (!(Number(rec.next) <= now) || !only(rec)) return;
     // (A team's place its person left: nothing is looked at for it any more.)
-    if (await placeShut(env, rec.uid)) { await bucket.delete(key).catch(() => {}); return; }
+    // (A blocked account's stays, for when it is opened again.)
+    const shut = await placeShut(env, rec.uid);
+    if (shut) { if (shut !== "blocked") await bucket.delete(key).catch(() => {}); return; }
     const r = await lookAll(env, rec, { coder, fetchFn, now, ctx, mine: (w) => !isLocalChat(w.chat) }).catch((e) => { console.log("mate watch failed: " + String((e && e.message) || e).slice(0, 200)); return null; });
     if (r) { out.looked += r.looked; out.found += r.found; }
   });
@@ -356,7 +358,8 @@ export async function githubForMate(env, { coder, fetchFn = fetch, allowed, deli
   for (const x of (Array.isArray(idx) ? idx : []).slice(0, 200)) if (!who.has(x.uid)) who.set(x.uid, x.email);
   for (const [uid, email] of who) {
     const rec = { uid, email };
-    if (await placeShut(env, uid)) continue;
+    const shut = await placeShut(env, uid);
+    if (shut) { if (shut === "blocked") keep.push(rec); continue; }
     const l = (await readWatches(env, uid, now)).filter((w) => w.kind === "github" && live(w) && same(w.repo, repo));
     if (l.length) keep.push(rec); else continue;
     if ((await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null)))[PERM] === "deny") continue;
