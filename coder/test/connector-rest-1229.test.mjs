@@ -108,7 +108,7 @@ test("CR8 a live page follows its app over a disconnect and connect with the sam
   set(app("cshop00002", "Ana@x.y")); let [calls, bad] = await press(next()); assert.deepEqual([calls, bad], [[["cshop00002", "cshop00002", undefined]], ""]);
   for (const other of [app("cshop00003", "leo@x.y"), app("cshop00003", ""), app("cshop00003", "ana@x.y", { url: "https://other.example/mcp" })]) { set(other); [calls, bad] = await press(next()); assert.equal(calls.length, 0); assert.match(bad, gone); }
   // Among several accounts of the new one: hers.
-  set(app("cshop00004", "leo@x.y", { accounts: [{ id: "aana00001", side: "coder", n: 2, at: 1, auth: "oauth", status: "ok", as: "ana@x.y", box: { iv: "a", ct: "a" } }] })); [calls, bad] = await press(next()); assert.ok(!calls.length || calls[0][1] === "aana00001");
+  set(app("cshop00004", "leo@x.y", { accounts: [{ id: "aana00001", side: "mates", n: 2, at: 1, auth: "oauth", status: "ok", as: "ana@x.y", box: { iv: "a", ct: "a" } }] })); [calls, bad] = await press(next()); assert.deepEqual(calls.map((q) => [q[0], q[1]]), [["cshop00004", "aana00001"]]);
   // Whose it was is not known: never followed.
   set(app("cshop00001", "")); await keep(); set(app("cshop00002", "ana@x.y")); [calls, bad] = await press(next()); assert.equal(calls.length, 0); assert.match(bad, gone);
 });
