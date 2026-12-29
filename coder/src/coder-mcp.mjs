@@ -163,6 +163,8 @@ function viewOf(c, side) {
 }
 /** The same connector with one of its accounts: that one's sign-in, and its name in the connector's. */
 const withOne = (c, aid) => { const a = (c.every || []).find((x) => x.id === aid); return a ? { ...c, ...Object.fromEntries(SIGN.map((k) => [k, a[k]])), aid, name: c.name + " · " + a.name } : c; };
+/** Every ticked account of a connector as a connector of its own, signed in or not, under the connector's own name; `account`: which, when it has several. */
+export const accountsOf = (c) => (c.every ? c.every.filter((a) => a.on).map((a) => ({ ...withOne(c, a.id), name: c.name, account: a.name })) : [{ ...c, aid: c.aid || c.id, account: "" }]);
 /** Each ticked account of a connector that is signed in, as a connector of its own; the connector itself when it has only one. */
 const eachAccount = (c) => (c.accounts ? c.accounts.filter((a) => a.status !== "auth").map((a) => withOne(c, a.id)) : [c]);
 /** An account's sign-in goes when no side has it any more. */
@@ -1637,6 +1639,19 @@ async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
   }
 }
 
+/**
+ * WILL THIS SIGN-IN STILL BE GOOD AT `until`? (signin-ended.mjs, before a schedule runs; `c` one of accountsOf.) One that runs out before then is
+ * renewed now; one that ran out and can't be renewed is shown to its service, which says. → "ended", marked as a call would, when it was refused;
+ * "" for anything else, a service that is down included: it refused nothing. `go`: asked just before anything is sent; false, nothing is.
+ */
+export async function signInHolds(env, bucket, uid, c, { until, go = async () => true, fetchFn = fetch, now = Date.now() }) {
+  if (!c || !c.box || c.auth !== "oauth") return "";
+  let o; try { o = (await unseal(env, c.box)).oauth; } catch { return ""; } // (this site's own key is missing: known at its next call)
+  if (!o || !o.expires || o.expires - until > 60_000 || (!o.refresh && o.expires > now) || !(await go())) return "";
+  try { if (o.refresh) await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true }); else await withToken(env, bucket, uid, c, { fetchFn, now }, (token) => listTools(c.url, token, { fetchFn })); return ""; }
+  catch (e) { if (!(e instanceof NeedsSignIn) || e.scope) return ""; await signInOver(bucket, uid, c); return "ended"; }
+}
+
 // ── THE CONNECTION'S PROTOCOL, KEPT WITH THE CONNECTOR (round 6 follow-up; coder-mcp-era.mjs) ─────────────────────────
 
 /** What a connector's last connection found: "modern" (MCP 2026-07-28), "legacy" (2025-11-25 and before), "sse" (the older transport). */
@@ -2477,7 +2492,8 @@ export function helperHeadersIn(h) {
   for (const [k, v] of Object.entries(h).slice(0, 20)) if (/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$/.test(k) && !HELPER_DROPPED.test(k) && typeof v === "string" && v.length <= 8192 && !/[\r\n\0]/.test(v)) out[k.toLowerCase()] = v;
   return Object.keys(out).length ? out : null;
 }
-export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(), pollMs = 0 } = {}) {
+/** `used` (signin-ended.mjs noteUse): told of each call that went well. */
+export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(), pollMs = 0, used = null } = {}) {
   if (request.method !== "POST") return answer({ error: "method" }, 405);
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return answer({ error: "storage is not available" }, 503);
@@ -2493,7 +2509,7 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
   if (!meta || String(meta.turn) !== turn) return answer({ error: "that chat has moved on" }, 403);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
-  return mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn, now, pollMs, cloud: true });
+  return mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn, now, pollMs, cloud: true, used });
 }
 
 /**
@@ -2501,7 +2517,7 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
  * chat's runner on the person's computer (src/coder-local.mjs handleLocalMcp, the desktop app's credential). An answer to a
  * connector's question, an mcp_tool hook's call, or a tool call to one of the chat's connectors.
  */
-export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now(), pollMs = 0, cloud = false } = {}) {
+export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now(), pollMs = 0, cloud = false, used = null } = {}) {
   // THE OWNER'S ANSWER TO A CONNECTOR'S QUESTION (MCP elicitation, src/coder-elicit.mjs): kept for the call that waits on it.
   if (body && body.answer && typeof body.answer === "object") { const k = await keepAnswer(bucket, uid, id, body.answer); return answer(k, k.error ? 400 : 200); }
   // AN MCP_TOOL HOOK'S CALL (fix round 4, CL4): { hook: { server, tool, args, timeoutMs } }, only to a connector this chat
@@ -2530,8 +2546,10 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   const roots = rootPaths(body.roots);
   // (The chat's headersHelper output, sent by Coder's machine: authentication-style names only, container/coder-mcphelper.mjs.)
   const extraHeaders = helperHeadersIn(body.headers);
-  if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(withBlocks));
-  return answer(withBlocks(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}) })));
+  // (A schedule's own run: that it uses this connector is kept, for the day its sign-in ends. signin-ended.mjs.)
+  const went = async (r) => { if (used && r && !r.isError) await used(env, bucket, uid, id, meta, which, body.args, oneOf(which), now); return r; };
+  if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));
+  return answer(withBlocks(await went(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}) }))));
 }
 
 // Spaces, dashes and underscores are ignored: Coder has written "lt13_deepwiki" and "lt13-deepwiki" for "LT13 DeepWiki".

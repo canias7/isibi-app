@@ -26,6 +26,7 @@ import { keysUnder, some } from "./host-cloud.mjs";
 import { seesRepo } from "./coder-ghcloud.mjs";
 import { isOwnText } from "./coder-github.mjs";
 import { alertsClock } from "./alerts-clock.mjs";
+import { alertEnded } from "./signin-ended.mjs";
 import { codesMode, blankCodes, isMail } from "../container/gloopy-codes.mjs";
 
 export const watchesKey = (uid) => ["coder", uid, "gloopy", "watches.json"].join("/");
@@ -250,7 +251,8 @@ function seen(x, r, now) {
   return r.news ? hit(x, r.news, now) : null;
 }
 /** One that can't be looked at any more until the person does something (a tool set to Ask, its app to connect or sign in to again): said once in its Mate's chat, not only on the Schedule page. */
-const sayAsks = async (env, uid, w, r, now) => { if ((r.asks || /^Connect /.test(r.trouble || "")) && w.trouble !== r.trouble && !isLocalChat(w.chat)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
+// (A sign-in that ended has a card of its own there instead, and one notification: signin-ended.mjs.)
+const sayAsks = async (env, uid, w, r, now, fetchFn) => { if (/^Connect .* again in Plugins/.test(r.trouble || "") && !isLocalChat(w.chat) && (await alertEnded(env, uid, "mates", w, { fetchFn, now, chat: chatOf(w) }))) return; if ((r.asks || /^Connect /.test(r.trouble || "")) && w.trouble !== r.trouble && !isLocalChat(w.chat)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
 const pageIn = (w, r) => (!r.trouble && r.page && (r.news || w.when) ? r.page : null);
 
 // ── EVERY MINUTE ──
@@ -283,7 +285,7 @@ async function lookAll(env, { uid, email }, { coder, fetchFn, now, mine, ctx }) 
     // (What is seen, and that it happened, is kept before its job starts, so a start cut off half-way can't start it twice.)
     let ev = null, still = false;
     await change(env, uid, email, (l) => { ev = null; const x = l.find((y) => y.id === w.id); still = !!x && going(x) && x.rev === w.rev; if (x && r.reads) x.reads = r.reads; if (!still) return !!(x && r.reads); ev = seen(x, r, now); }, now, { more: () => ({ pages: still && pageIn(w, r) ? { [w.id]: r.page } : {} }) });
-    if (still) await sayAsks(env, uid, w, r, now);
+    if (still) await sayAsks(env, uid, w, r, now, fetchFn);
     if (ev) { out.found++; await after(env, { uid, email, coder, fetchFn }, ev, now); }
   });
   return out;
@@ -299,7 +301,7 @@ export async function lookAtMine(env, c, { coder, fetchFn = fetch, now, ctx, off
   if (off === undefined ? await isOff(env, uid) : off) { await finishLook(env, c, x, whereMates, { now }); return out; }
   out.looked = 1;
   const r = await look(env, bucket, uid, w, { fetchFn, now, email, ctx }).catch(() => ({ trouble: "It could not be looked at." })), ev = seen(x, r, now);
-  if (await finishLook(env, c, x, whereMates, { page: pageIn(w, r), news: ev, now })) { await sayAsks(env, uid, w, r, now); if (ev) { out.found = 1; await after(env, { uid, email, coder, fetchFn }, ev, now); } }
+  if (await finishLook(env, c, x, whereMates, { page: pageIn(w, r), news: ev, now })) { await sayAsks(env, uid, w, r, now, fetchFn); if (ev) { out.found = 1; await after(env, { uid, email, coder, fetchFn }, ev, now); } }
   return out;
 }
 /** From the host's tick: every person with a look due (`only(rec)`: accounts the cloud is open to). */

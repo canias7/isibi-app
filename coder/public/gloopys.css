@@ -147,6 +147,7 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls .cd-secret > .cd-secret-icon { display: none; }
 #gfGloopyApp.gls .cd-secret .cd-secret-t { display: block; margin: 0; font: 700 16px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); overflow-wrap: anywhere; }
 #gfGloopyApp.gls .cd-secret > p { margin: 0; font: inherit; color: var(--gl-tx); }
+#gfGloopyApp.gls .cd-sia > p { margin: 4px 0 12px; font-size: 14px; } #gfGloopyApp.gls .cd-sia > .cd-sia-note { color: var(--gl-dm); } #gfGloopyApp.gls .cd-sia > .cd-sia-err { color: var(--gl-bad); }
 #gfGloopyApp.gls .cd-secret > small, #gfGloopyApp.gls .cd-secret .cd-card-until { display: block; font-size: 13.5px; color: var(--gl-dm); }
 #gfGloopyApp.gls .cd-secret code { background: none; padding: 0; font: inherit; color: inherit; border: 0; }
 #gfGloopyApp.gls .cd-secret .cd-secret-btns { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin: 13px 0 0; padding: 0; border: 0; }

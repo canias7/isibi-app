@@ -16,7 +16,7 @@ test("GC1 the page's code: one connectGithub (GET /github/start, then GitHub in 
   assert.match(PAGE, /const ghStart = async \(\) => \{ const r = await call\('\/github\/start'\)\.catch\(\(\) => null\); if \(r && r\.status === 200 && r\.data && r\.data\.url\) \{ outSignIn\(r\.data\.url\); return \{ status: 200 \}; \}/);
   assert.match(PAGE, /const r = await ghStart\(\); if \(r\.status === 200\) return true;/);
   // (In the phone app a sign-in opens in the phone's own browser sheet, 2026-12-24; everywhere else in this window.)
-  assert.match(PAGE, /const outSignIn = \(url\) => \{ if \(window\.gfPhone\) window\.gfPhone\.signIn\(url\); else window\.location\.href = url; \};/);
+  assert.match(PAGE, /const outSignIn = \(url\) => \{ if \(window\.SigninAgain\) window\.SigninAgain\.forget\(\); if \(window\.gfPhone\) window\.gfPhone\.signIn\(url\); else window\.location\.href = url; \};/);
   // (Settings' Connect and Disconnect moved to the Connectors page: owner, 2026-12-11, gh-ui-1211.)
   assert.ok(!/id="cdSetGhOn"/.test(PAGE) && !/id="cdSetGhOff"/.test(PAGE));
   // (GitHub's row on the Connectors page starts it too, 2026-12-27.)
