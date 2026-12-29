@@ -11,11 +11,11 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-29: Run in background stands inside the opened step
 
-Not live yet. While a command or a helper runs, its line is only its words and the time. Opened, "Running" is under the command on the left and "Run in background" on the right, as plain words with no pill around it. Ctrl+B works open or closed. The word "Running" no longer shows twice on the same line.
+Live on gofarther.dev since 04:41 UTC. While a command or a helper runs, its line is only its words and the time. Opened, "Running" is under the command on the left and "Run in background" on the right, as plain words with no pill around it. Ctrl+B works open or closed. The word "Running" no longer shows twice on the same line.
 
 ## 2026-12-29: six Mate tools that were only partly tried, now tried to the end with real AI
 
-Not live yet. All six work: wake-ups (five waiting at most, seven days ahead at most), changing part of a page's saved text, public and shared pages, handing the browser over for a step, giving Coder a job on a GitHub repository, and saying "I couldn't do it" when a site is signed out. Four things were found and fixed:
+Live on gofarther.dev since 04:41 UTC. All six work: wake-ups (five waiting at most, seven days ahead at most), changing part of a page's saved text, public and shared pages, handing the browser over for a step, giving Coder a job on a GitHub repository, and saying "I couldn't do it" when a site is signed out. Four things were found and fixed:
 
 - **A page's list stayed empty.** The AI was never told what a saved item looks like, so a page could read it wrongly. Now it is told. Coder's pages too.
 - **Taking over the browser:** the small page window lay on top of it. It closes now.
