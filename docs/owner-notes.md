@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Go Farther's arrow in the last places that missed it
+
+- Search engines are now told the site's name and logo, and there is a bigger tab icon for them (they take only 48 pixels or more). `/favicon.ico` is a real icon now. Search engines change what they show when they next read the site, which can take days or weeks.
+- The Docs page has the arrow instead of Coder's mark. Privacy, Terms, Download and the small pages after signing in to a connector or paying have it in the browser's tab.
+- The website's tab, the link picture and the phone app had it already. The desktop app's own icon changes with its next version. Coder keeps `</_` inside the app.
+- Not live yet.
+
 ## 2026-12-29: Mates smaller on a computer, and two looks fixed
 
 Not live yet.

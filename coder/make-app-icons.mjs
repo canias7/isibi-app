@@ -14,6 +14,7 @@ const DENSE = [["mdpi", 1], ["hdpi", 1.5], ["xhdpi", 2], ["xxhdpi", 3], ["xxxhdp
 /** Every file: its size, and what is in it. `clear`: with see-through parts. */
 export const FILES = [
   { f: "public/icons/favicon-32.png", w: 32, svg: mark({ size: 58 }), clear: true },
+  { f: "public/icons/favicon-96.png", w: 96, svg: mark({ size: 54 }), clear: true },
   { f: "public/icons/apple-touch-icon.png", w: 180, svg: mark({ r: 0 }) },
   { f: "public/icons/icon-192.png", w: 192, svg: mark(), clear: true },
   { f: "public/icons/icon-512.png", w: 512, svg: mark(), clear: true },
@@ -44,10 +45,20 @@ if (import.meta.url === "file://" + process.argv[1]) {
     // (Without see-through parts the file is plain RGB: Apple refuses an app icon that has them.)
     writeFileSync(here(x.f), await p.screenshot({ omitBackground: !!x.clear }));
   }
+  // /favicon.ico, asked for by browsers and search engines on a page that names no icon: 16, 32 and 48 in one file.
+  const ico = [];
+  for (const w of [16, 32, 48]) {
+    await p.setViewportSize({ width: w, height: w });
+    await p.setContent(`<style>html,body{margin:0;background:transparent}body>svg{display:block;width:${w}px;height:${w}px}</style>${mark({ size: 58 })}`);
+    ico.push({ w, png: await p.screenshot({ omitBackground: true }) });
+  }
+  const head = Buffer.alloc(6 + 16 * ico.length); head.writeUInt16LE(1, 2); head.writeUInt16LE(ico.length, 4);
+  ico.reduce((at, { w, png }, i) => { const o = 6 + 16 * i; head[o] = head[o + 1] = w; head.writeUInt16LE(1, o + 4); head.writeUInt16LE(32, o + 6); head.writeUInt32LE(png.length, o + 8); head.writeUInt32LE(at, o + 12); return at + png.length; }, head.length);
+  writeFileSync(here("public/favicon.ico"), Buffer.concat([head, ...ico.map((x) => x.png)]));
   // The Galaxy Store's wide picture: the arrow beside the name.
   await p.setViewportSize({ width: 1200, height: 675 });
   const font = readFileSync(here("public/landing/dm-sans.woff2")).toString("base64");
   await p.setContent(`<style>@font-face{font-family:D;font-weight:100 1000;src:url(data:font/woff2;base64,${font})}body{margin:0;height:675px;background:${TILE};display:flex;align-items:center;justify-content:center;gap:56px;color:#fff;font-family:D,Inter,sans-serif}i{display:block;width:150px;height:150px}b{display:block;font-size:92px;font-weight:650;letter-spacing:-.045em;line-height:1.1}span{font-size:34px;color:#c9c9c9}</style><i>${mark({ size: 88, tile: "" })}</i><div><b>Go Farther</b><span>AI that does your tasks and codes</span></div>`);
   await p.evaluate(() => document.fonts.ready); writeFileSync(here("mobile/store/hero-1200x675.png"), await p.screenshot());
-  await b.close(); console.log(FILES.length + 1 + " pictures drawn");
+  await b.close(); console.log(FILES.length + 2 + " pictures drawn");
 }

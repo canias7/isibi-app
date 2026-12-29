@@ -100,7 +100,7 @@ async function serveFile(request, bucket, version, file) {
 
 const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download Go Farther</title><link rel="stylesheet" href="/app.css">
+<title>Download Go Farther</title><link rel="icon" href="/icons/icon-192.png"><link rel="stylesheet" href="/app.css">
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fbfbfb;color:#1e1e1e;font-family:${FONT}}
 main{text-align:center;padding:24px 16px}h1{font-size:28px;font-weight:600;margin:0 0 8px}p{color:#727272;margin:0 0 24px}.dl-apps{align-items:center;flex-direction:column}.dl-app span{display:inline}
 @media (prefers-color-scheme:dark){body{background:#1b1b1b;color:#f6f6f6}p{color:#a4a4a4}main .dl-app,main .dl-app:hover{background:#f3f3f3;border-color:#f3f3f3;color:#151515}}</style></head>
@@ -122,7 +122,7 @@ export async function handleDesktopDownload(request, env) {
     const phone = /GoFartherApp\//.test(request.headers.get("user-agent") || "");
     return new Response(request.method === "HEAD" ? null : phone ? PHONE_PAGE : PAGE, { status: 200, headers: {
       "content-type": "text/html; charset=utf-8", "cache-control": phone ? "private, no-store" : "public, max-age=300", "vary": "User-Agent",
-      "content-security-policy": "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "x-content-type-options": "nosniff" } });
   }
   const bucket = env && env.CODER_BUCKET;

@@ -38,7 +38,7 @@ export function sourcePage(manifest = MANIFEST) {
   const total = manifest.sources.reduce((n, s) => n + s.size, 0);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Source code for Git in Go Farther for Windows</title>
+<title>Source code for Git in Go Farther for Windows</title><link rel="icon" href="/icons/icon-192.png">
 <style>${FONT_FACE}body{margin:0;background:#fbfbfb;color:#1e1e1e;font:15px/1.5 ${FONT}}main{max-width:1100px;margin:0 auto;padding:32px 16px}
 h1{font-size:24px;margin:0 0 8px}h2{font-size:18px;margin:28px 0 8px}p{margin:0 0 12px}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{text-align:left;vertical-align:top;border-top:1px solid #e8e8e8;padding:8px 6px}td.n{white-space:nowrap}code{font-size:11px;word-break:break-all}
@@ -68,7 +68,7 @@ ${rows}
 
 const HTML_HEADERS = {
   "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
 };
 

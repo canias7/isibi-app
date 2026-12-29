@@ -14,7 +14,7 @@ const CONTACT = "Contact: see the support email on gofarther.dev";
 function page(title, body, updated) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} - Go Farther</title>
+<title>${title} - Go Farther</title><link rel="icon" href="/icons/icon-192.png">
 <style>${FONT_FACE}body{margin:0;background:#fbfbfb;color:#1e1e1e;font:16px/1.6 ${FONT}}
 main{max-width:680px;margin:0 auto;padding:40px 16px 64px}h1{font-size:28px;font-weight:600;margin:0 0 4px}
 h2{font-size:18px;font-weight:600;margin:28px 0 6px}p,li{color:#3c3c3c}.upd{color:#727272;font-size:14px;margin:0 0 24px}
@@ -152,7 +152,7 @@ export function handleLegal(request, pathname, { plans = false, teams = false, m
   const html = plans || teams || messages ? paid(LEGAL_PATHS[pathname], plans, teams, messages) : PAGES[LEGAL_PATHS[pathname]];
   return new Response(request.method === "HEAD" ? null : html, { status: 200, headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
-    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "x-content-type-options": "nosniff",
   } });
 }
