@@ -26,15 +26,15 @@
 import { urlKey } from "./mcp-endpoint.mjs";
 import { parseJson, readObj, writeWhole, inTurn } from "./keep-json.mjs";
 import { createHash } from "node:crypto";
-import { readFileSync, statSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { spawn as nodeSpawn, spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { connectInline, lostError, RESOURCES_LISTED, RESPONSE_MAX } from "./coder-agentmcp.mjs";
 import { negotiateOn, probeMsFor, taskEndLine } from "./coder-mcp-client.mjs";
 import { errText, secretsOf, cutNote, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX } from "./coder-mcperr.mjs";
 import { programToStart } from "./coder-winprog.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN } from "./local-mcp-manage.mjs";
-import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear, insufficientScopeOf } from "./local-mcp-oauth.mjs";
+import { authStore as makeAuthStore, startSignIn, tokenFor, signInsOf, insufficientScopeOf } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
 import { chooseTools, connectorEnv, missingCommand, missingMessage, notFound } from "./local-tools.mjs";
 import { connectorProcessEnv, helperProcessEnv, hideSecretsOn } from "./connector-secret-env.mjs";
@@ -382,9 +382,41 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // (Own entries only: a server or tool called "constructor" is no setting of anyone's. 2026-12-22, CN15.)
   const permOf = (r, t) => { const m = Object.hasOwn(perms, r.row.name) ? perms[r.row.name] : null; return m && Object.hasOwn(m, t.tool) ? m[t.tool] : ""; };
   let acct = { connectors: [] }, acctLoaded = false;
+  // (WHOSE SIGN-IN, 2026-12-29: a connector is its name and where it is saved, a folder's own by that folder: local-mcp-oauth.mjs signInsOf.)
+  const idOf = (scope, name, place = folder) => JSON.stringify([scope, scope === "user" || scope === "plugin" ? "" : place, name]);
+  const isWeb = (r) => r.type === "http" || r.type === "sse";
+  const whoOf = (row) => ({ id: idOf(row.scope, row.name), ep: endpointOf(row.config), config: row.config });
+  const clientOf = (config) => String((config && config.oauth && config.oauth.clientId) || "").trim();
+  /** The other connectors on this computer at that address: every folder's that ~/.coder.json has, this folder's, the plugins', and another folder's copy of the same shared one. */
+  function othersAt(who, secret) {
+    const cj = (home && readJson(join(home, ".coder.json"))) || {}, at = new Map();
+    const add = (scope, name, config, place) => { if (config && typeof config === "object" && !Array.isArray(config) && typeOf(config) !== "stdio") { const c = expandConfig(config, env).config; if (endpointOf(c) === who.ep) at.set(idOf(scope, name, place), c); } };
+    for (const [name, x] of Object.entries(obj(cj.mcpServers))) add("user", name, x);
+    for (const [dir, p] of Object.entries(obj(cj.projects))) for (const [name, x] of Object.entries(obj(obj(p).mcpServers))) add("local", name, x, dir);
+    for (const r of known) if (r.scope === "plugin" ? r.status !== "skipped" : r.scope === "project" && (r.status === "ready" || r.status === "disabled")) add(r.scope, r.name, r.config);
+    at.delete(who.id);
+    const mine = known.find((r) => r.scope === "project" && idOf(r.scope, r.name) === who.id);
+    if (mine && choicesFile) { const top = dirname(dirname(choicesFile)); try { for (const d of readdirSync(top)) { const f = join(top, d, "mcp-choices.json"); if (f !== choicesFile && Object.values(readChoices(f).approvedAs).includes(mine.mark)) at.set(f, mine.config); } } catch { /* none */ } }
+    if (!secret) return at.size;
+    const ids = [...at.values()].map(clientOf).filter(Boolean);
+    return !ids.length ? 0 : ids.every((x) => x === clientOf(who.config)) ? "same" : ids.length;
+  }
+  const signIns = signInsOf(auths, othersAt);
+  /** An earlier version's sign-ins, each made its connector's own while it is still plain whose it is. */
+  const claimSignIns = () => { for (const r of known) if (isWeb(r) && (r.status === "ready" || r.status === "disabled")) { const who = whoOf(r); signIns.key(who); if (clientOf(r.config)) signIns.secret(who); } };
+  /** A helper's own server: the sign-in of the connector here at the same address, the one of its name first, else the only one signed in. */
+  function helperKey(row) {
+    const ep = endpointOf(row.config), at = known.filter((r) => isWeb(r) && (r.status === "ready" || r.status === "disabled") && endpointOf(r.config) === ep);
+    if (!at.length) { const old = auths.get(ep); return old && !old.for && !old.shared ? ep : ""; }
+    const named = at.find((r) => r.name === row.name || r.key === row.key);
+    const keys = (named ? [named] : at).map((r) => signIns.key(whoOf(r))).filter(Boolean);
+    return keys.length === 1 ? keys[0] : "";
+  }
+  const signInKey = (row) => (row.scope === "agent" ? helperKey(row) : signIns.key(whoOf(row)));
   // (Everything about a connector goes through these two: what isn't picked is never started, listed, called or named to the chat.)
   let only = null;
-  const servers = (o) => readServers(o).filter((r) => !only || only.local(r.name));
+  let known = []; // every connector of this folder's chat, picked or not
+  const servers = (o) => { known = readServers(o); return known.filter((r) => !only || only.local(r.name)); };
   const ofAcct = (t) => String((t && (t.connector || t.name)) || t || "");
   const picked = (a) => { if (!only || !a) return a; const keep = (l, f) => (Array.isArray(l) ? l.filter((x) => only.account(f(x))) : l); return { ...a, connectors: keep(a.connectors, (t) => (t && t.connector) || String((t && t.label) || "").split(":")[0]), ...Object.fromEntries(["connectorNotes", "connectorsFailed", "connectorsLeftOut", "connectorsWaiting", "connectorSkills", "connectorsWithResources", "connectorsHidden"].filter((k) => Array.isArray(a[k])).map((k) => [k, keep(a[k], ofAcct)])), connectorsGone: undefined }; };
   const NOT_PICKED = "is not one of the connectors this task may use";
@@ -450,7 +482,6 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   const withBearer = (h, tok) => { const out = {}; for (const [k, v] of Object.entries(obj(h))) if (k.toLowerCase() !== "authorization") out[k] = v; if (tok) out.Authorization = "Bearer " + tok; return out; };
   function fetchFor(row) {
     if (!(row.type === "http" || row.type === "sse")) return fetchFn;
-    const ep = endpointOf(row.config);
     return async (url, init = {}) => {
       const seen = seenOf(row.key);
       const note = (res) => {
@@ -464,7 +495,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const h0 = obj(init.headers);
       if (hasAuthIn(h0)) return note(await fetchFn(url, init));
       const send = (tok) => fetchFn(url, { ...init, headers: withBearer(h0, tok) });
-      const tok = await tokenFor(ep, auths, fetchFn, now()).catch(() => "");
+      const ep = signInKey(row);
+      const tok = ep ? await tokenFor(ep, auths, fetchFn, now()).catch(() => "") : "";
       let res = note(await send(tok));
       if (res.status !== 401 || !tok) return res;
       try { if (res.body && typeof res.body.cancel === "function") await res.body.cancel(); } catch { /* read or gone */ }
@@ -521,7 +553,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     }
     // (A web server signed in from the Connectors page or /mcp: its token as the Authorization header, unless its
     // configuration sets one itself; put on each request by fetchFor, so a refreshed token does not reconnect it. 2026-12-15.)
-    if ((row.type === "http" || row.type === "sse") && !hasAuthHeader(row.config) && auths.get(endpointOf(row.config))) row = { ...row, signedIn: true };
+    if ((row.type === "http" || row.type === "sse") && !hasAuthHeader(row.config) && signInKey(row)) row = { ...row, signedIn: true };
     // (The signature is the configuration as written, so a helper's fresh output alone does not reconnect.)
     const sig = JSON.stringify([row.type, row.config, row.timeout]);
     const base = row;
@@ -563,6 +595,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const seen = seenOf(row.key);
         if (rec.auth && seen.scope) rec.error = morePermsWhy(row, seen.scope.scope);
         else if (rec.auth && row.signedIn && seen.expired) rec.error = signAgainWhy(row.name);
+        else if (rec.auth && isWeb(row) && signIns.unsure(whoOf(row))) rec.error = "Sign in again: more than one connector on this computer uses this address, and the sign-in saved here did not say which one it was for. Each has its own from now on.";
         return;
       }
       rec.session = s;
@@ -712,6 +745,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       rows = accountOnly ? [] : noteShown(servers({ home, folder, env, plugins: pl, choices: ch, trusted: trust }));
       // (A yes from before `approvedAs` counts for what is there now.)
       const older = rows.filter((x) => x.scope === "project" && x.status === "ready" && ch.approved.includes(x.name) && !Object.hasOwn(ch.approvedAs, x.name));
+      if (!accountOnly) claimSignIns();
       if (older.length) changeChoices(choicesFile, (c) => { for (const x of older) if (c.approved.includes(x.name) && !Object.hasOwn(c.approvedAs, x.name)) c.approvedAs[x.name] = x.mark; });
       const want = new Set(rows.filter((r) => r.status === "ready").map((r) => r.key));
       for (const k of [...live.keys()]) if (!want.has(k)) await closeKey(k);
@@ -997,7 +1031,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
           prompts: l && l.session && Array.isArray(l.session.prompts) ? l.session.prompts.slice(0, 500).map((x) => ({ name: x.name, description: x.description, command: "/" + r.key + ":" + x.name })) : [],
           ...(l && l.session && l.session.toolsFailed ? { toolsFailed: errText(l.session.toolsFailed) } : {}),
           ...(l && l.session && Array.isArray(l.session.skipped) && l.session.skipped.length ? { skipped: l.session.skipped.slice(0, 50) } : {}),
-          signedIn: web && !!auths.get(endpointOf(r.config)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope),
+          signedIn: web && r.status !== "pending" && r.status !== "rejected" && !!signIns.key(whoOf(r)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope),
           ...(web && r.config.oauth && r.config.oauth.clientId ? { ownClient: true } : {}), ...(web && r.config.oauth && typeof r.config.oauth.scopes === "string" && r.config.oauth.scopes.trim() ? { scopes: r.config.oauth.scopes.trim() } : {}), ...(web && r.config.oauth && Number(r.config.oauth.callbackPort) > 0 ? { callbackPort: Number(r.config.oauth.callbackPort) } : {}) };
       });
       // (The account's connectors from Coder's Settings, each by its tools' server, below the computer's own servers.)
@@ -1031,9 +1065,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (secret && !(ck.config.oauth && ck.config.oauth.clientId)) return { ok: false, why: "A client secret goes with its Client ID: type the Client ID too." };
         const scope = String(p.scope || "local");
         const n = String(p.name).trim();
+        servers({ home, folder, env, plugins: typeof plugins === "function" ? plugins() : plugins, choices: choices(), trusted: trust }); claimSignIns();
         const w = addServer({ home, folder, scope, name: n, config: ck.config });
         if (!w.ok) return w;
-        if (ck.config.oauth && ck.config.oauth.clientId) { try { auths.setSecret(endpointOf(expandConfig(ck.config, env).config), secret); } catch (e) { return { ok: false, why: "It was saved, but its client secret could not be: " + String((e && e.message) || e) }; } }
+        if (ck.config.oauth && ck.config.oauth.clientId) { try { signIns.setSecret(whoOf({ scope, name: n, config: expandConfig(ck.config, env).config }), secret); } catch (e) { return { ok: false, why: "It was saved, but its client secret could not be: " + String((e && e.message) || e) }; } }
         if (scope === "project") changeChoices(choicesFile, (c) => { c.rejected = c.rejected.filter((y) => y !== n); if (!c.approved.includes(n)) c.approved.push(n); c.approvedAs[n] = settingsMark(ck.config); });
         let timer = null;
         const synced = this.sync().catch(() => null);
@@ -1074,8 +1109,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const w = removeServer({ home, folder, scope: r.scope, name: r.name });
         if (!w.ok) return w;
         edit = (c) => { for (const k of ["approved", "rejected", "disabled", "enabled"]) c[k] = drop(c[k], r.name); delete c.approvedAs[r.name]; delete c.tools[r.name]; };
-        await revokeAndClear(endpointOf(r.config), auths, fetchFn).catch(() => auths.clear(endpointOf(r.config)));
-        try { auths.clearSecret(endpointOf(r.config)); } catch { /* the file is gone */ }
+        if (isWeb(r)) { await signIns.forget(whoOf(r), fetchFn); try { signIns.clearSecret(whoOf(r)); } catch { /* the file is gone */ } }
         await closeKey(r.key);
       } else if (a === "tool") {
         // (One tool's Ask, Always allow or Never; tool "*" every tool of the server.)
@@ -1097,7 +1131,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         // (Pressed again: the one that was waiting ends, so its port is free. 2026-12-26.)
         const old = signing.get(r.name);
         if (old && old.cancel) { signing.delete(r.name); old.cancel(); await old.after; }
-        try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: auths, fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null, wwwAuth: seenOf(r.key).www, clientDocUrl }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+        try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: signIns.storeOf(whoOf(r)), fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null, wwwAuth: seenOf(r.key).www, clientDocUrl }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (!s || s.error) return { ok: false, why: (s && s.error) || "The sign-in could not be started." };
         const job = { paste: typeof s.paste === "function" ? s.paste : null, cancel: typeof s.cancel === "function" ? s.cancel : null, after: null };
         signing.set(r.name, job);
@@ -1114,7 +1148,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         return { ok: true };
       } else if (a === "signout") {
         // (Clear sign-in.)
-        for (const r of named) { await revokeAndClear(endpointOf(r.config), auths, fetchFn).catch(() => auths.clear(endpointOf(r.config))); await closeKey(r.key); }
+        for (const r of named) { if (isWeb(r)) await signIns.forget(whoOf(r), fetchFn); await closeKey(r.key); }
       } else return { ok: false, why: "Unknown action " + a };
       const kept = !edit || changeChoices(choicesFile, edit);
       await this.sync();
@@ -1164,7 +1198,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       try { s = await connectInline(name, row.config, { fetchFn: fetchFor({ ...row, key: "agent_" + row.key }), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key, ...ownOpts() }); }
       catch (e) { s = { error: String((e && e.message) || e) }; }
       if (s.error && type === "stdio") s = { ...s, error: startError(s.error, String(row.config.command || "")) };
-      else if (s.error && authError(s.error)) s = { ...s, error: s.error + " (sign in to " + String(row.config.url || "") + " on the Connectors page, or in /mcp, with a connector at the same address)" };
+      else if (s.error && authError(s.error)) s = { ...s, error: s.error + " (sign in to " + String(row.config.url || "") + " on the Connectors page, or in /mcp, with a connector at the same address; when more than one is signed in there, give this server the name of the one to use)" };
       return s;
     },
     async close() { for (const job of signing.values()) { try { if (job && job.cancel) job.cancel(); } catch { /* ended */ } } for (const k of [...live.keys()]) await closeKey(k); },

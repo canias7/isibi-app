@@ -23,7 +23,10 @@ const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").repl
 
 /** The sign-ins file: get(endpoint), set(endpoint, rec), clear(endpoint); and a connector's own client secret (Claude Code:
  * "stored securely in your system keychain (macOS) or a credentials file, not in your config"): getSecret, setSecret,
- * clearSecret. The secret stays through Clear sign-in and goes with Remove. */
+ * clearSecret. The secret stays through Clear sign-in and goes with Remove.
+ * (WHOSE IT IS, 2026-12-29: two connectors may be the same app at one address, each with an account of its own. A sign-in or secret at the
+ * address alone says whose it is in `for` (signInsOf below); another connector's there is kept at the address with its name after it.
+ * `mark(ep, patch)` adds that to one saved by an earlier version, `markSecret` the same for a secret, `secretRec` the whole record.) */
 const secretKey = (ep) => "client-secret " + ep;
 export function authStore(home) {
   const file = home ? join(home, ".coder", "mcp-auth.json") : "";
@@ -46,8 +49,62 @@ export function authStore(home) {
     set: (ep, rec) => { change((j) => { j[ep] = rec; }); },
     clear: (ep) => change((j) => { if (!(ep in j)) return false; delete j[ep]; }),
     getSecret: (ep) => { const r = own(read(), secretKey(ep)); return r && typeof r.client_secret === "string" ? r.client_secret : ""; },
-    setSecret: (ep, secret) => { change((j) => { if (secret) j[secretKey(ep)] = { client_secret: String(secret) }; else if (secretKey(ep) in j) delete j[secretKey(ep)]; else return false; }); },
+    mark: (ep, patch) => change((j) => { const r = own(j, ep); if (!r || r.for || r.shared) return false; j[ep] = { ...r, ...patch }; }),
+    markSecret: (ep, patch) => change((j) => { const r = own(j, secretKey(ep)); if (!r || r.for || r.shared) return false; j[secretKey(ep)] = { ...r, ...patch }; }),
+    secretRec: (ep) => own(read(), secretKey(ep)),
+    setSecret: (ep, secret, more = {}) => { change((j) => { if (secret) j[secretKey(ep)] = { client_secret: String(secret), ...more }; else if (secretKey(ep) in j) delete j[secretKey(ep)]; else return false; }); },
     clearSecret: (ep) => change((j) => { if (!(secretKey(ep) in j)) return false; delete j[secretKey(ep)]; }),
+  };
+}
+
+/**
+ * EACH CONNECTOR'S OWN SIGN-IN (2026-12-29). Until then a sign-in was kept by the server's address alone, so an app added twice, one for
+ * work and one for home, used whichever account signed in last. `who` is the connector, { id, ep }: `id` its name and where it is saved,
+ * `ep` its address (local-mcp.mjs). `others(who, secret)`: how many other connectors on this computer are at that address (`secret`: with
+ * an OAuth client of their own), or "same" when all of those have this one's client.
+ * One saved by an earlier version goes on when it can only be this connector's; when it may be another's, nobody gets it (`shared`) and
+ * each is asked to sign in again. It stays at its old place, where a chat still open with the earlier version looks for it.
+ */
+export function signInsOf(auths, others) {
+  const at = (who) => who.ep + " " + who.id;
+  const mark = (fn, ep, patch) => { if (typeof fn === "function") try { fn(ep, patch); } catch { /* asked again the next time */ } };
+  /** Where this connector's sign-in is saved, or "" when it has none. */
+  const key = (who) => {
+    if (auths.get(at(who))) return at(who);
+    const old = auths.get(who.ep);
+    if (!old || old.shared) return "";
+    if (old.for) return old.for === who.id ? who.ep : "";
+    if (others(who, false)) { mark(auths.mark, who.ep, { shared: true }); return ""; }
+    mark(auths.mark, who.ep, { for: who.id });
+    return who.ep;
+  };
+  const secretKeyOf = (who) => {
+    if (typeof auths.secretRec !== "function") return who.ep;
+    if (auths.secretRec(at(who))) return at(who);
+    const old = auths.secretRec(who.ep);
+    if (!old || old.shared) return "";
+    if (old.for) return old.for === who.id ? who.ep : "";
+    const n = others(who, true);
+    if (n === "same") return who.ep;
+    mark(auths.markSecret, who.ep, n ? { shared: true } : { for: who.id });
+    return n ? "" : who.ep;
+  };
+  const get = (who) => { const k = key(who); return k ? auths.get(k) : null; };
+  const set = (who, rec) => { const old = auths.get(who.ep); auths.set(auths.get(at(who)) || (old && !old.shared && old.for !== who.id) ? at(who) : who.ep, { ...rec, for: who.id }); };
+  const secret = (who) => { const k = secretKeyOf(who); return (k && typeof auths.getSecret === "function" && auths.getSecret(k)) || ""; };
+  return {
+    key, get, secret,
+    /** Whether an earlier sign-in at its address may be another connector's, so it must sign in again. */
+    unsure: (who) => { if (key(who)) return false; const old = auths.get(who.ep); return !!(old && old.shared); },
+    /** The store a new sign-in of this connector is given: it is saved as this one's, wherever its address was already used. */
+    storeOf: (who) => ({ ...auths, get: () => get(who), set: (_ep, rec) => set(who, rec), clear: () => { const k = key(who); return k ? auths.clear(k) : false; }, getSecret: () => secret(who) }),
+    setSecret: (who, value) => { const old = auths.secretRec(who.ep), own = auths.secretRec(at(who)); if (value) auths.setSecret(own || (old && !old.shared && old.for !== who.id) ? at(who) : who.ep, value, { for: who.id }); else { const k = secretKeyOf(who); if (k) auths.clearSecret(k); } },
+    clearSecret: (who) => { const old = auths.secretRec(who.ep), k = secretKeyOf(who); if (k && !(k === who.ep && old && !old.for && others(who, true))) auths.clearSecret(k); else if (old && old.shared) auths.clearSecret(who.ep); },
+    /** Forgets its sign-in, and one nobody can say whose it is. */
+    forget: async (who, fetchFn) => {
+      const old = auths.get(who.ep), k = key(who) || (old && old.shared ? who.ep : "");
+      if (k) await revokeAndClear(k, auths, fetchFn).catch(() => auths.clear(k));
+    },
   };
 }
 
@@ -301,7 +358,7 @@ export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now(
     const cur = store.get(endpoint);
     if (!cur) return "";
     if (cur.at !== rec.at) return cur.access_token || "";
-    store.set(endpoint, { ...rec, access_token: tok.access_token, refresh_token: tok.refresh_token || rec.refresh_token, expires_at: tok.expires_in ? now + Number(tok.expires_in) * 1000 : 0 });
+    store.set(endpoint, { ...cur, access_token: tok.access_token, refresh_token: tok.refresh_token || rec.refresh_token, expires_at: tok.expires_in ? now + Number(tok.expires_in) * 1000 : 0 });
     return tok.access_token;
   };
   const run = store.file ? oneAtATime(store.file + "." + createHash("sha256").update(endpoint).digest("hex").slice(0, 12), renew) : renew();
