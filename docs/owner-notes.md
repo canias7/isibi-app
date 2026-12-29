@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: "Sign in to Notion again"
+
+When a connector has signed you out and a schedule or an alert needs it, you now hear about it before the run (for Mates, and for Coder's cloud schedules).
+
+- About half an hour before (for an alert: the next time it looks), your phone says "Sign in to Notion again. Notion signed you out. Your 8:00 AM summary needs it.", and the same card is in that chat.
+- **Sign in** opens Notion's own sign-in and brings you back to the chat. **Not now** puts it away for the day.
+- One message, however many schedules need it, and none if nothing needs that app. It uses no AI.
+- Schedules that run on your own computer don't have it yet.
+
 ## 2026-12-29: The tests know the phone's motion and its smaller buttons
 
 A run of all of Coder's tests had failures. All were tests that had not followed today's changes; nothing in the app was broken, and nothing in it changed.
