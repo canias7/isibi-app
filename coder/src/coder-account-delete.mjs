@@ -109,7 +109,7 @@ export async function planFor(env, bucket, uid, email = "") {
       if (byName.has(k) || k.slice(top.length).includes(uid)) { remove.add(k); continue; }
       if (reads >= READS_MAX) continue;
       reads++;
-      // (A finished sign-in is sealed.)
+      // (A sign-in begun or finished is sealed.)
       const raw = await readJson(bucket, k), rec = dir === "oauth" ? await openDone(env, raw) : raw;
       if (names(rec, uid)) { remove.add(k); continue; }
       const w = without(rec, uid);

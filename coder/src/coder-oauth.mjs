@@ -18,7 +18,7 @@ import { FONT, FONT_FACE } from "./page-font.mjs";
 import { proofFor, sessionIdOf } from "./coder-auth.mjs";
 import { accountDeleted, DELETED_WORDS, accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 import { sessionOf } from "./coder-signin.mjs";
-import { FLOW_MS, DONE_MS, flowKey, doneKey, keepDone, openDone } from "./signin-records.mjs";
+import { FLOW_MS, DONE_MS, doneKey, keepDone, keepFlow, openDone, takeFlow } from "./signin-records.mjs";
 
 export const PROVIDERS = ["apple", "google", "github"];
 export const PROVIDER_NAMES = { apple: "Apple", google: "Google", github: "GitHub" };
@@ -73,7 +73,7 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     if (!(await providersOn(env, fetchFn))[provider]) return back("off");
     const state = randomId();
     const verifier = randomId() + randomId();
-    await bucket.put(flowKey(state), JSON.stringify({ h, provider, desktop, verifier, x: now + FLOW_MS }), { httpMetadata: { contentType: "application/json" } });
+    if (!(await keepFlow(env, state, { h, provider, desktop, verifier }, now))) return back("bad");
     const redirectTo = url.origin + "/api/auth/oauth/callback?s=" + state;
     const q = new URLSearchParams({ provider, redirect_to: redirectTo, code_challenge: await sha256(verifier), code_challenge_method: "s256" });
     return go(env.SUPABASE_URL + "/auth/v1/authorize?" + q.toString());
@@ -84,9 +84,8 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     const code = url.searchParams.get("code") || "";
     let flow = null;
     if (ready && ID.test(state)) {
-      const key = flowKey(state);
-      const o = await bucket.get(key);
-      if (o) { try { flow = JSON.parse(await o.text()); } catch { flow = null; } await bucket.delete(key); if (flow && flow.sso) flow = null; } // used once
+      flow = await takeFlow(env, state); // used once
+      if (flow && flow.sso) flow = null;
     }
     const fail = (desk) => desk ? notePage("Sign-in didn't finish", "Go back to the app and try again.") : go("/#gf_oauth_error=1");
     if (!flow || !(now < flow.x) || !code || code.length > 512) return fail(flow && flow.desktop);
