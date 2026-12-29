@@ -33,8 +33,10 @@ export const TEAM_OFF = "Turned off by your team’s admin.";
 const NONE = Object.freeze({ connectors: [] });
 export const offHere = async (bucket, uid) => (isPlace(uid) ? (await readShared(bucket, teamOf(uid))).off : NONE);
 const sameAt = (a, b) => { const k = (x) => String(x || "").toLowerCase().replace(/\/+$/, ""); return k(a) === k(b); };
+/** One server, however its address is written: what follows a ?, doubled slashes, coded letters and its older or newer way in (/mcp, /sse) are the same one. 2026-12-29. */
+const oneServer = (u) => { try { const x = new URL(String(u)); let p = x.pathname; try { p = decodeURIComponent(p); } catch { /* as it is */ } return (x.hostname.replace(/\.$/, "") + ":" + x.port + p.replace(/\/{2,}/g, "/").replace(/\/+$/, "").replace(/\/(?:mcp|sse)$/i, "")).toLowerCase(); } catch { return String(u || "").toLowerCase(); } };
 /** Whether a connector of this address is off here: by itself, or as one that is neither in the list (`listed`) nor the team's. */
-export const connectorOff = (s, url, listed) => s.off.connectors.some((x) => sameAt(x, url)) || (s.off.custom === true && !listed && !s.connectors.some((c) => c.on !== false && sameAt(c.url, url)));
+export const connectorOff = (s, url, listed) => s.off.connectors.some((x) => oneServer(x) === oneServer(url)) || (s.off.custom === true && !listed && !s.connectors.some((c) => c.on !== false && sameAt(c.url, url)));
 /** A place's connectors as they may be used: one the team has off reads as off, whatever its person chose. Nothing is saved. */
 export async function connectorsHere(bucket, uid, list, listed) {
   if (!isPlace(uid) || !list.length) return list;
@@ -49,7 +51,7 @@ export async function partStop(bucket, uid, method, parts) {
 }
 export async function setPart(bucket, teamId, { key, url, on }) {
   if (typeof on !== "boolean" || !(url ? /^https:\/\/\S{3,492}$/.test(String(url)) : PARTS.some((p) => p.key === key))) return null;
-  return changeShared(bucket, teamId, (d) => { const off = { connectors: [], ...(d.off || {}) }; if (url) { off.connectors = off.connectors.filter((x) => !sameAt(x, url)); if (!on && off.connectors.length < 500) off.connectors.push(String(url)); } else if (on) delete off[key]; else off[key] = true; return { ...d, off }; });
+  return changeShared(bucket, teamId, (d) => { const off = { connectors: [], ...(d.off || {}) }; if (url) { off.connectors = off.connectors.filter((x) => oneServer(x) !== oneServer(url)); if (!on && off.connectors.length < 500) off.connectors.push(String(url)); } else if (on) delete off[key]; else off[key] = true; return { ...d, off }; });
 }
 export const sharedFor = async (bucket, uid) => (isPlace(uid) ? readShared(bucket, teamOf(uid)) : null);
 /** The team's rows as they count: Send money goes by a Never on Buy or pay until the admin chooses for it (2026-12-27). */

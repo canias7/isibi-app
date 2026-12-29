@@ -1297,7 +1297,7 @@ test("EL27 (round 6 follow-up) one probe a connection, as Claude Code probes whe
   // A connector read before this keeps no verdict: its first call probes and keeps what it found; the next doesn't.
   const list = await M.readConnectors(b, "u1");
   delete list[0].era;
-  await M.writeConnectors(b, "u1", list);
+  await M.changeConnectors(b, "u1", () => list);
   await M.callTool(env, b, "u1", a.connector.id, "t", {}, { fetchFn: s.fetchFn });
   await M.callTool(env, b, "u1", a.connector.id, "t", {}, { fetchFn: s.fetchFn });
   assert.deepEqual([s.take(), await verdict(b)], [["server/discover", "tools/call", "tools/call"], "modern"]);
@@ -1336,12 +1336,12 @@ test("EL29 (round 6 follow-up) the hourly re-read keeps the protocol only of the
   // Alpha's list is over an hour old; while it is read again, a call on Beta drops Beta's verdict.
   const list = await M.readConnectors(b, "u1");
   list.find((x) => x.id === a.connector.id).toolsAt = 0;
-  await M.writeConnectors(b, "u1", list);
+  await M.changeConnectors(b, "u1", () => list);
   sa.hook = async ({ msg }) => {
     if (msg.method !== "server/discover") return null;
     const now = await M.readConnectors(b, "u1");
     delete now.find((x) => x.id === c2.connector.id).era;
-    await M.writeConnectors(b, "u1", now);
+    await M.changeConnectors(b, "u1", () => now);
     return null;
   };
   ka.take(); kb.take();
@@ -1402,7 +1402,7 @@ test("EL28 (round 6 follow-up) when the kept verdict goes, as Claude Code drops 
   const list = await M.readConnectors(b, "u1");
   list[0].auth = "oauth";
   list[0].box = await seal(env, { oauth: { access: "old", refresh: "r1", expires: Date.now() + 3_600_000, client: { id: "c1", secret: "" }, endpoint: "https://auth.example.com/token", resource: MCP_URL } });
-  await M.writeConnectors(b, "u1", list);
+  await M.changeConnectors(b, "u1", () => list);
   st.auth = "fresh";
   s.take();
   assert.deepEqual(await M.callTool(env, b, "u1", a.connector.id, "t", {}, { fetchFn: s.fetchFn }), { text: "ok modern", isError: false });

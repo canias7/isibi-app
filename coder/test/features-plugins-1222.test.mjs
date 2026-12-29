@@ -134,7 +134,7 @@ test("FP7 an update changes the plugin's connectors too, keeps the switch, the s
   await P.addMarketplace(b, U, "acme/m", { fetchFn: g.fetchFn });
   await P.installFromMarketplace(b, U, "kit", "m", { fetchFn: g.fetchFn });
   await P.setPluginFavorite(b, U, "kit@m", true); await P.setPluginConfig(ENV, b, U, "kit@m", { R: "eu" }); await P.setPluginEnabled(b, U, "kit@m", false);
-  const conns = await MCP.readConnectors(b, U); conns.find((c) => c.name.endsWith(":a")).status = "on"; await MCP.writeConnectors(b, U, conns);
+  const conns = await MCP.readConnectors(b, U); conns.find((c) => c.name.endsWith(":a")).status = "on"; await MCP.changeConnectors(b, U, () => conns);
   ver("2.0.0", { a: web("https://a.acme.dev/mcp"), b: web("https://b2.acme.dev/mcp"), d: web("https://d.acme.dev/mcp") });
   assert.equal((await P.updatePlugin(b, U, "kit@m", { fetchFn: g.fetchFn })).updated, true);
   const now = await MCP.readConnectors(b, U);
@@ -143,7 +143,7 @@ test("FP7 an update changes the plugin's connectors too, keeps the switch, the s
   assert.deepEqual([p.enabled, p.favorite, p.config.R, p.version], [false, true, "eu", "2.0.0"]);
   // No room: 20 connectors is the most.
   const b2 = bucket();
-  await MCP.writeConnectors(b2, U, Array.from({ length: MCP.CONNECTORS_MAX - 1 }, (_, i) => ({ id: "x" + i, name: "x" + i, url: "https://x" + i + ".dev/mcp" })));
+  await MCP.changeConnectors(b2, U, () => Array.from({ length: MCP.CONNECTORS_MAX - 1 }, (_, i) => ({ id: "x" + i, name: "x" + i, url: "https://x" + i + ".dev/mcp" })));
   await P.addMarketplace(b2, U, "acme/m", { fetchFn: g.fetchFn });
   const r = await P.installFromMarketplace(b2, U, "kit", "m", { fetchFn: g.fetchFn });
   assert.equal(r.added.length, 1); assert.deepEqual(r.connectorsLeft, ["plugin:kit:b", "plugin:kit:d"]);

@@ -242,7 +242,7 @@ export async function installPlugin(bucket, uid, name, { now = Date.now(), catal
     const url = k && cleanUrl(k.url);
     if (!url || conns.some((x) => sameServer(x.url, url))) continue;
     if (conns.length >= CONNECTORS_MAX) { connLeft.push(k.name); continue; }
-    conns.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(36)).join("").slice(0, 9), name: k.name, url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: p.name, mates: false });
+    conns.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36)).join("").slice(0, 9), name: k.name, url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: p.name, mates: false });
     added.push(k.name);
   } return added.length ? conns : false; });
   let full = false;
@@ -345,7 +345,7 @@ function serverConnectors(p, id, now) {
   const out = [], local = [];
   for (const [k, v] of Object.entries(p.mcpServers || {})) {
     const url = typeof v.url === "string" && !String(v.url).includes("${") ? cleanUrl(v.url) : null;
-    if (url) out.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(36)).join("").slice(0, 9), name: clip("plugin:" + nsOf(p) + ":" + k, 60), url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: id });
+    if (url) out.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36)).join("").slice(0, 9), name: clip("plugin:" + nsOf(p) + ":" + k, 60), url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: id });
     else local.push(k);
   }
   return { out, local };

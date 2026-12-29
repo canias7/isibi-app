@@ -3,13 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mcpToolsProblem } from "../src/coder-artifacts.mjs";
-import { listKey, connectorSlug, sameConnector } from "../src/coder-mcp.mjs";
+import { listKey, slug, sameConnector } from "../src/coder-mcp.mjs";
 import { readFileSync } from "node:fs";
 
 const memBucket = () => { const m = new Map(); return { async get(k) { return m.has(k) ? { text: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, String(v)); } }; };
 
 test("MS1 the slug is the one Coder's tool names use", () => {
-  assert.equal(connectorSlug("LT13 DeepWiki"), "lt13_deepwiki");
+  assert.equal(slug("LT13 DeepWiki"), "lt13_deepwiki");
   assert.ok(sameConnector("lt13_deepwiki", "LT13 DeepWiki"));
   assert.ok(sameConnector("DeepWiki", "deepwiki"));
   assert.ok(sameConnector("lt13-deepwiki", "LT13 DeepWiki"));

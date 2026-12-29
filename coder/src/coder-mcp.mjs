@@ -18,12 +18,12 @@ import { seal, unseal, keyBytes } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
-import { insideAddress, steadyFetch, textUpTo, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
+import { insideAddress, steadyFetch, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
 import { serverIcons, findLogo, sameSite, logoAddress, keepLogo, dropLogo, sumOf } from "./connector-logo.mjs";
 import { isAppNonce } from "./coder-appback.mjs";
 import { ACCOUNTS_MAX, cleanAccountName, accountArg, withAccountArg } from "../container/connector-accounts.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
-import { CLIENT_CAPS, rootsResult, rootPaths, checkElicitRequest } from "../container/coder-elicit.mjs";
+import { CLIENT_CAPS, rootPaths } from "../container/coder-elicit.mjs";
 import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./coder-elicit.mjs";
 // (MCP 2026-07-28, as Claude Code 2.1.325 speaks it: its probe, envelope, headers and results. Round 6.)
 // (Skills over MCP, the io.modelcontextprotocol/skills extension: listed, verified and loaded. 2026-11-29.)
@@ -184,7 +184,6 @@ async function sideList(bucket, uid, side) {
  * showed none, and adding one at that moment wrote a list with only the new one, every other connector and its sign-in gone.
  */
 export const readConnectors = async (bucket, uid, side = "coder") => connectorsHere(bucket, uid, await sideList(bucket, uid, side), (url) => !!catalogEntryOf(url)); // (in a team, less what its owner has off)
-export const writeConnectors = (bucket, uid, list) => putJson(bucket, listKey(uid), list.slice(0, CONNECTORS_MAX));
 /**
  * THE LIST CHANGED AS IT IS AT THE MOMENT OF WRITING (2026-12-22): `fn(list)` changes the list it is given, or gives a new one;
  * `false` leaves it alone. Before, each change wrote back the list it had read a moment (or a server's slow answer) earlier:
@@ -253,7 +252,7 @@ export const PERMS = ["allow", "ask", "block"];
 export const permOf = (c, t) => { const p = c && c.perms && c.perms[t.name]; return PERMS.includes(p) ? p : t.readOnly ? "allow" : "ask"; };
 
 /** A tool its maker marked always-ask, or one of a connector that moves real money and isn't read-only: asks every time. */
-export const asksAlways = (c, t) => !!t.always || (!t.readOnly && CATALOG.some((k) => k.askWrites && k.url === c.url));
+export const asksAlways = (c, t) => !!t.always || (!t.readOnly && CATALOG.some((k) => k.askWrites && sameServer(k.url, c.url)));
 /** Whether the owner never chose for this tool (for Mate it is then on Always allow: gloopy-permissions.mjs). */
 export const unsetPerm = (c, t) => !PERMS.includes(c && c.perms && c.perms[t.name]);
 
@@ -2506,9 +2505,6 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   return answer(withBlocks(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}) })));
 }
 
-/** A connector's name as Coder's tool names spell it (container/coder-agentmcp.mjs slug): "LT13 DeepWiki" -> "lt13_deepwiki".
- * Pages name connectors either way, so names are compared in this form (live test 13, 2026-12-01). */
-export const connectorSlug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "x";
 // Spaces, dashes and underscores are ignored: Coder has written "lt13_deepwiki" and "lt13-deepwiki" for "LT13 DeepWiki".
 const loose = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 export const sameConnector = (a, b) => loose(a) !== "" && loose(a) === loose(b);

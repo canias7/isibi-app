@@ -206,7 +206,7 @@ test("F4H4 the Worker's side of an mcp_tool hook: only a connector this chat has
   const r = await M.addConnector(env, b, "u1", { name: "Linear", url: "https://mcp.example.com/mcp", key: "good", fetchFn: s.fetchFn });
   const list = await M.readConnectors(b, "u1");
   list[0].perms = { wipe: "block" };
-  await M.writeConnectors(b, "u1", list);
+  await M.changeConnectors(b, "u1", () => list);
   const { map } = M.toolsFor(await M.readConnectors(b, "u1"));
   await M.keepJobTools(b, "u1", "chat-1", 4, map);
   const meta = { turn: 4, toolsOff: [r.connector.id + ":list_issues"] };
@@ -458,7 +458,7 @@ test("R6R4 (round 6, pinned) an mcp_tool hook, the owner's (Settings) or a repos
   const r = await M.addConnector(env, b, "u1", { name: "Linear", url: "https://mcp.example.com/mcp", key: "good", fetchFn: s.fetchFn });
   const list = await M.readConnectors(b, "u1");
   list[0].perms = { create_issue: "ask", list_issues: "allow", wipe: "block" };
-  await M.writeConnectors(b, "u1", list);
+  await M.changeConnectors(b, "u1", () => list);
   const mine = await M.readConnectors(b, "u1");
   assert.deepEqual(mine[0].tools.map((t) => [t.name, M.permOf(mine[0], t), !!t.always]), [["list_issues", "allow", false], ["create_issue", "ask", false], ["wipe", "block", false], ["trade", "ask", true]]);
   const { map } = M.toolsFor(mine);

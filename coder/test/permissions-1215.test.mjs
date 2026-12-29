@@ -206,8 +206,8 @@ test("PM9 password and key folders: Never refuses a command or a read there; Ask
 test("PM10 connectors: one choice per tool; a tool its maker marks always-ask can't be Always allow", async () => {
   const kv = new Map();
   const bucket = { get: async (k) => (kv.has(k) ? { text: async () => kv.get(k) } : null), put: async (k, v) => { kv.set(k, String(v)); } };
-  const { writeConnectors } = await import("../src/coder-mcp.mjs");
-  await writeConnectors(bucket, "u1", [{ id: "k1", name: "Broker", url: "https://broker.test/mcp", tools: [{ name: "quote", readOnly: true }, { name: "trade", always: true }], perms: {} }]);
+  const { changeConnectors } = await import("../src/coder-mcp.mjs");
+  await changeConnectors(bucket, "u1", () => [{ id: "k1", name: "Broker", url: "https://broker.test/mcp", tools: [{ name: "quote", readOnly: true }, { name: "trade", always: true }], perms: {} }]);
   assert.equal(await setPerms(bucket, "u1", "k1", { tool: "trade", perm: "allow" }), null);
   const all = await setPerms(bucket, "u1", "k1", { group: "all", perm: "allow" });
   assert.equal(all.perms.quote, "allow");

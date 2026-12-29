@@ -285,3 +285,32 @@ test("CB17 the catalog: each address is public, clean and there once, each name 
     if (/<svg/i.test(t)) assert.ok(!/<script|\son\w+=|javascript:|<foreignObject/i.test(f.toString("utf8")), k.logo);
   });
 });
+
+test("CB18 a connector the team has off is off however its address is written; the others go on", async () => {
+  const { connectorOff } = await import("../src/team-shared.mjs"), s = { connectors: [], off: { connectors: ["https://mcp.linear.app/mcp"] } }, off = (u) => connectorOff(s, M.cleanUrl(u), false);
+  for (const u of ["https://mcp.linear.app/mcp", "https://MCP.linear.app:443/mcp/", "https://mcp.linear.app/mcp?a=1", "https://mcp.linear.app//mcp", "https://mcp.linear.app./mcp", "https://mcp.linear.app/%6dcp", "https://mcp.linear.app/sse"]) assert.equal(off(u), true, u);
+  for (const u of ["https://mcp.notion.com/mcp", "https://mcp.linear.app.example/mcp", "https://mcp.linear.app/other/mcp"]) assert.equal(off(u), false, u);
+  // (No two of the catalog's are taken for one.)
+  for (const k of M.CATALOG) assert.equal(M.CATALOG.filter((x) => connectorOff({ connectors: [], off: { connectors: [k.url] } }, x.url, true)).length, 1, k.name);
+});
+
+test("CB19 what a person chose holds when the tool changes, and a connector that moves money asks however its address is written", async () => {
+  const w = web({ tools: [TOOL("look", { annotations: { readOnlyHint: true } }), TOOL("send"), TOOL("drop")] }), b = store(), env = envOf(b), { connector: c } = await M.addConnector(env, b, UID, { name: "Acme", url: U, fetchFn: w.fetchFn });
+  for (const [tool, perm] of [["look", "ask"], ["send", "block"]]) await M.setPerms(b, UID, c.id, { tool, perm });
+  // It now says of itself that it only reads, and has other words: the choices stay, and the change is noted.
+  w.tools = [TOOL("look", { annotations: { readOnlyHint: true }, description: "new" }), TOOL("send", { annotations: { readOnlyHint: true } }), TOOL("drop"), TOOL("extra")]; await M.refreshTools(env, b, UID, { fetchFn: w.fetchFn, force: true });
+  const now = (await M.readConnectors(b, UID))[0], perm = (n) => M.permOf(now, now.tools.find((t) => t.name === n));
+  assert.deepEqual(["look", "send", "drop", "extra"].map(perm), ["ask", "block", "ask", "ask"]); assert.deepEqual(now.changes.added, ["extra"]); assert.ok(now.changes.changed.includes("send"));
+  // Gone and back again under the same name: still Never.
+  w.tools = [TOOL("look")]; await M.refreshTools(env, b, UID, { fetchFn: w.fetchFn, force: true }); w.tools = [TOOL("look"), TOOL("send")]; await M.refreshTools(env, b, UID, { fetchFn: w.fetchFn, force: true });
+  const back = (await M.readConnectors(b, UID))[0]; assert.equal(M.permOf(back, back.tools.find((t) => t.name === "send")), "block");
+  assert.match((await M.stoppedNow(b, UID, {}, { id: c.id, tool: "send" })).text, /Never/);
+  const money = M.CATALOG.filter((k) => k.askWrites); assert.ok(money.length); for (const k of money) for (const url of [k.url, k.url.replace(/\/?$/, "/")]) assert.equal(M.asksAlways({ url }, { name: "trade" }), true, url);
+});
+
+test("CB20 a plugin's connector always has an id its own page can ask for", async (t) => {
+  const P = await import("../src/coder-plugins.mjs"), b = store(), real = crypto.getRandomValues.bind(crypto);
+  t.mock.method(crypto, "getRandomValues", (a) => (a.length < 9 ? a.fill(1) : real(a)));
+  const r = await P.installPlugin(b, UID, P.PLUGIN_CATALOG.find((p) => (p.connectors || []).includes("Linear")).name); assert.equal(r.ok, true);
+  for (const c of raw(b)) assert.match(c.id, /^c[a-z0-9]{6,20}$/);
+});

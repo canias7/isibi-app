@@ -96,12 +96,6 @@ export function stderrTail(keep = STDERR_KEEP) {
   };
 }
 
-/** A failure with what the server printed on its error output: "<why>\n\nWhat it printed:\n<tail>" (redacted). */
-export function withPrinted(why, printed, values = []) {
-  const p = String(printed || "").trim();
-  return p ? why + "\n\nWhat it printed:\n" + redact(p, values) : why;
-}
-
 /**
  * A TOOL NAME TOO LONG FOR THE MODEL (Claude Code: "leaves an MCP tool out of the tools it sends to Claude when its full name
  * is over 128 characters", errors.md "MCP tool name over 128 characters"; the server's other tools keep working). Grok's own
