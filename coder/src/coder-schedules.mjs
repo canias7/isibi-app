@@ -353,6 +353,9 @@ export async function runCoderCrons(env, deps, now = Date.now()) {
   return out;
 }
 
+/** A run's own id, the same each time it is sent: a tick cut off after its start and before its note never starts it twice (2026-12-29). */
+const runMid = (due) => ("run-" + (due.kind === "wake" ? "wake" : String(due.it.id || "")).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30) + "-" + Number(due.at).toString(36)).slice(0, 64);
+
 async function runCronDue(env, bucket, deps, rec, L, now) {
   const d = await readCrons(bucket, rec.uid, rec.chat);
   const cands = [...d.items.filter((c) => (c.fire ?? c.next) <= now).map((c) => ({ kind: "cron", it: c, at: c.fire ?? c.next })), ...(d.wake && d.wake.at <= now ? [{ kind: "wake", it: d.wake, at: d.wake.at }] : [])].sort((a, b) => a.at - b.at);
@@ -382,7 +385,9 @@ async function runCronDue(env, bucket, deps, rec, L, now) {
   // one to its first time after now). CRON_LATE_MS is only for a run that could not start.
   const busy = meta.status === "running" || meta.status === "starting" || !!meta.parked;
   if (busy) return "waiting";
-  const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + rec.chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: cronRunText(due.kind, due.it), effort: L.effort }) }), { id: rec.uid, email: rec.email }).catch(() => null);
+  // (ON THE OWNER'S HOST, 2026-12-29: a run before it still waits in this chat for a machine. One goes out then, not one for each time.)
+  if (deps.cloud) { const q = await getJson(bucket, ["coder", rec.uid, rec.chat, "queue.json"].join("/"), []); if (Array.isArray(q) && q.length) return "waiting"; }
+  const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + rec.chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: cronRunText(due.kind, due.it), effort: L.effort, mid: runMid(due) }) }), { id: rec.uid, email: rec.email }).catch(() => null);
   if (res && res.status === 200) { d.runs++; if (due.kind === "wake") d.loopRun = { ...due.it }; else delete d.loopRun; delete d.held; onward(); await writeCrons(bucket, rec.uid, rec.email, rec.chat, d); return "started"; }
   // THE PLAN'S LIMIT (2026-12-25, plan-meter.mjs): it waits, said once, and runs once when there is room again.
   if (res && res.status === 402) {

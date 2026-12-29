@@ -95,11 +95,11 @@ test("CD113 the watch list never keeps a machine awake for nothing: an ended, re
   const W = await import("../src/coder-watch.mjs");
   const { uid, id, bucket, env, machine, go, coder } = await setup();
   await go("projects/" + id + "/message", { method: "POST", body: JSON.stringify({ text: "make it" }) });
-  // Over 2 hours (a job works 45 minutes at most): dropped without asking.
+  // Over 2 hours (a job works 45 minutes at most): asked once more (2026-12-29: that look ends a job whose machine was off for hours),
+  // and dropped whatever the machine says.
   const now = Date.now();
   machine.seen.length = 0;
-  assert.deepEqual(await W.runWatchedJobs(env, { coder }, now + W.WATCH_MAX_MS + 1000), { checked: 0, ended: 1 });
-  assert.deepEqual(machine.seen, []);
+  assert.deepEqual(await W.runWatchedJobs(env, { coder }, now + W.WATCH_MAX_MS + 1000), { checked: 1, ended: 1 });
   assert.equal([...bucket.m.keys()].filter((k) => k.startsWith(W.WATCH_PREFIX)).length, 0);
   // A record of an earlier message of a chat that has moved on: dropped (the new message has its own).
   await W.watchJob(bucket, { uid, email: "me@x.y", id, turn: 0 });

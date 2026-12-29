@@ -7562,7 +7562,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // MARKED RUNNING FIRST, so two requests at once cannot both start.
     // (`mode`: the chat's permission mode, which the owner may change while it runs, /mode; `answers`: the owner's answers
     // to its cards, /answer; `asking`: the card a step waits on.)
-    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: modeIn(gloopy && body.mode === undefined ? "auto" : body.mode), answers: new Map(), asking: "", writes: { check: null }, start, mid };
+    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: modeIn(gloopy && body.mode === undefined ? "auto" : body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
+    if (mid) t.mid = mid;
     if (gloopy) t.gloopy = true;
     if (gloopy || gHere) t.mate = true;
     t.fgMarks = new Set();
