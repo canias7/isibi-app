@@ -41,10 +41,10 @@ export const ALLOW = Object.fromEntries(ALL_KEYS.map((k) => [k, "allow"]));
 export const call = (name, args, id = "k1") => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls) => ({ message: { role: "assistant", content, ...(calls ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 /** One turn of a Mate that makes `calls` of the app tool `label` ("Gmail: Send email"); `verdict`: what the check says of each. */
-export async function turn(label, calls, { verdict = { decision: "allow", kind: "send", why: "It sends." }, text = "go", perm = "ask", ...input } = {}) {
+export async function turn(label, calls, { verdict = { decision: "allow", kind: "send", why: "It sends." }, text = "go", perm = "ask", deps = {}, ...input } = {}) {
   const events = [], ran = [], checks = []; let i = 0;
   const steps = [say("", calls.map((a, n) => call("mcp__c1__x", a, "k" + (n + 1)))), say("ok")];
-  const out = await runCoder({ send: async (q) => { if ((q.tools || []).length) return steps[Math.min(i++, 1)]; checks.push(String(q.messages.at(-1).content)); return say(JSON.stringify(verdict)); }, exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), mcp: async (n, a) => { ran.push(a); return { text: "done", isError: false }; } },
+  const out = await runCoder({ send: async (q) => { if ((q.tools || []).length) return steps[Math.min(i++, 1)]; checks.push(String(q.messages.at(-1).content)); return say(JSON.stringify(verdict)); }, exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), mcp: async (n, a) => { ran.push(a); return deps.mcp ? deps.mcp(n, a) : { text: "done", isError: false }; }, ...(deps.shop ? { shop: deps.shop } : {}), ...(deps.ask ? { ask: deps.ask } : {}) },
     { text, system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: ALLOW, connectors: connectorTools([{ name: "mcp__c1__x", label, description: "", perm, parameters: { type: "object", properties: {} } }]), ...input });
   return { out, events, ran, checks, card: events.find((e) => e.type === "approval"), told: (id = "k1") => String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content) };
 }
