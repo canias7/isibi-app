@@ -260,7 +260,7 @@
       const from = P.cur && P.cur.set ? P.cur.hash : ret;
       P.close(true); ret = from;
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
-      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back">' + (PH() ? PH_BACK() : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>' + (from ? 'Back' : 'Back to chat')) + '</button></div>';
+      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back">' + (PH() ? PH_BACK() : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>' + (from ? 'Back' : 'Back to chat')) + '</button>' + (hash !== 'plans' && window.gfUse && !PH() ? window.gfUse.html('page') : '') + '</div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const where = host(); page.append(wrap); where.append(page);
@@ -7573,6 +7573,7 @@
   const coderFig = (h) => (typeof window.coderLogoHTML === 'function' ? window.coderLogoHTML(h) : '');
   const PC_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
   const scrOn = () => !!(S.screenOK && S.web && !S.web.card);
+  const useAt = (kind) => (window.gfUse && !PHU() ? window.gfUse.html(kind) : '');
   function gloopyHeadHTML() {
     if (GLS()) return GL.head() + miniHTML() + (S.view ? viewHTML() : '');
     return '<div class="cd-head">' +
@@ -7583,7 +7584,7 @@
       // WHAT GLOOPY MAY DO (the owner, 2026-11-10: "all of it"): its settings, your rules and your sites, in one place.
       (S.project ? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' + ICON.sliders + 'Settings</button>' : '') +
       // GLOOPY'S COMPUTER (2026-12-24): a small icon at the far right, as Coder's own; its panel opens only on a click.
-      (S.project && S.screenOK ? '<span class="cd-head-sp" aria-hidden="true"></span><button type="button" class="cd-hbtn cd-term-btn cd-pc-btn' + (scrOn() ? ' is-sel' : '') + '" id="cdPc" aria-label="' + meH() + '’s computer" data-tip="' + meH() + '’s computer" aria-pressed="' + scrOn() + '">' + PC_IC + '</button>' : '') +
+      (S.project ? '<span class="cd-head-sp" aria-hidden="true"></span>' + useAt('head') : '') + (S.project && S.screenOK ? '<button type="button" class="cd-hbtn cd-term-btn cd-pc-btn' + (scrOn() ? ' is-sel' : '') + '" id="cdPc" aria-label="' + meH() + '’s computer" data-tip="' + meH() + '’s computer" aria-pressed="' + scrOn() + '">' + PC_IC + '</button>' : '') +
     '</div>' + (S.view ? viewHTML() : '');
   }
   // A PICTURE SHOWN INLINE UNDER ITS FILE CARD (SendUserFile's display "render", 2026-11-24; the reference app's render opens the file
@@ -8426,7 +8427,7 @@
       // (THE RIGHT-HAND GROUP AT THE FAR RIGHT, whatever comes first in it, the owner's approved flow video, 2026-12-12: a
       // spacer takes the room between, so >_, Changes, the globe, the folder and Open in stay right even with no Remote
       // Control switch. Only Share sits by the title.)
-      '<span class="cd-head-sp" aria-hidden="true"></span>' +
+      '<span class="cd-head-sp" aria-hidden="true"></span>' + (p ? useAt('head') : '') + // (the month's use, just left of the buttons: 2026-12-29)
       envPillHTML(p) +
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
       (p && REMOTE_SHOWN && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" data-tip="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
@@ -18691,6 +18692,8 @@
   function deskBrowserCovered(pane, r) {
     if (PAGE.cur || S.phase !== 'chat') return true;
     for (const m of document.querySelectorAll('[aria-modal="true"]')) if (!pane.contains(m) && m.getClientRects().length) return true;
+    // (The month's use, opened from the bar over the pane: it is small, so none of the five points below need be under it. 2026-12-29.)
+    const u = document.getElementById('utPop'), b = u && r && u.getBoundingClientRect(); if (b && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) return true;
     if (!r || !(r.width > 0 && r.height > 0) || typeof document.elementFromPoint !== 'function') return false;
     for (const [fx, fy] of [[0.5, 0.5], [0.15, 0.1], [0.85, 0.1], [0.15, 0.9], [0.85, 0.9]]) {
       const x = r.left + r.width * fx, y = r.top + r.height * fy;
@@ -19587,7 +19590,7 @@
     // (A window or a preview opened over this chat stays open while the chat redraws under it, 2026-12-25; it goes with the chat.)
     const overAt = S.phase + ' ' + ((S.project && S.project.id) || ''), overs = overAt === S.overAt ? root.querySelectorAll(':scope > .cd-sure, :scope > #cdPeek, :scope > #gfsShare') : []; S.overAt = overAt;
     const kept = [...overs, spKeep, cfKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? root.querySelector(':scope > .mg') : keyHintKept(root)].filter(Boolean);
-    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + (MV ? withVoice(bodyHTML) : bodyHTML()) + rp + '</div>' +
+    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + (S.phase === 'pick' || (S.phase === 'chat' && GLS() && GL.bare()) ? useAt('corner') : '') + (MV ? withVoice(bodyHTML) : bodyHTML()) + rp + '</div>' +
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
     for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));

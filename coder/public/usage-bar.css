@@ -1,0 +1,33 @@
+/* THE MONTH'S USE AT THE TOP RIGHT, ON A COMPUTER (2026-12-29; usage-bar.js). Its place in a bar is as wide as all of it and gives way after the chat's
+   name has (flex-shrink): with no room for the bar only "38%" stays, and with no room for that, nothing. The colours are account.css's. */
+.ut { display: none; }
+html:not(.ph):not(.gf-pane):not(.mv-full) .ut:not(:empty) { display: flex; }
+.ut { box-sizing: border-box; align-items: center; justify-content: flex-end; width: 148px; min-width: 0; height: 30px; container-type: inline-size; }
+.ut-b { display: flex; align-items: center; gap: 9px; height: 30px; margin: 0; padding: 0 9px; border: 0; border-radius: 9px; background: none; color: var(--ac-tx); font: 500 13.5px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.ut-b:is(:hover, [aria-expanded="true"]) { background: var(--ac-pill); }
+.ut .ut-b:focus-visible { outline: 2px solid var(--ac-tx); outline-offset: -2px; }
+.ut-bar { display: block; width: 84px; height: 6px; border-radius: 4px; background: var(--ac-tr); overflow: hidden; }
+.ut-bar i { display: block; height: 100%; border-radius: 4px; background: var(--ac-dk); } .ut-b.is-full .ut-bar i { background: var(--ac-bad); }
+@container (max-width: 145px) { .ut-bar { display: none; } .ut-b { padding: 0 6px; } }
+@container (max-width: 49px) { .ut-b { display: none; } }
+
+/* A chat's bar: the name shortens first, all the way; then this. */
+.gf-app .cd-head > .ut.is-head { flex: 0 1 148px; }
+.gf-app .cd-head:has(> .ut) > .cd-title-bar { flex-shrink: 9999; } .gf-app .cd-head:has(> .ut) > .cd-branch { flex-shrink: 9999; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head > .ut.is-head { flex: 0 1 148px; min-width: 0; }
+/* Mate's bar floats over its chat: in line with its round computer button, on a ground of its own as that is. */
+#gfGloopyApp.gls .gls-head > .ut { margin: 10px 0 0 auto; } #gfGloopyApp.gls .gls-head > .ut + .gls-pc { margin-left: 0; } #gfGloopyApp .mg-head > .ut { flex: 0 1 148px; margin: 8px 0 0 auto; }
+#gfGloopyApp.gls :is(.gls-head, .mg-head) > .gls-chip { flex-shrink: 9999; min-width: 96px; }
+#gfGloopyApp :is(.gls-head, .mg-head) .ut-b:not(:hover, [aria-expanded="true"]) { background: var(--gl-hm); }
+/* A page's bar, and a page that has none. */
+.cd-page-bar > .ut.is-page { flex: 0 1 148px; margin-left: auto; } .cd-page-bar > .cd-page-back { flex: none; }
+.cd > .ut.is-corner { position: relative; z-index: 3; flex: none; align-self: flex-end; margin: 12px 15px -42px; }
+@media (max-height: 720px) { #gfApp .cd:has(> .ut.is-corner:not(:empty)) > .cd-nl { padding-top: 48px; } }
+/* (The tabs in the middle of Plugins' and Schedule's bars, and at the right in a narrower window: it stays clear of them.) */
+.cd-page-bar:has(> .mks-top:not([hidden])) > .ut.is-page { max-width: calc(50% - 125px); } .cd-page-bar:has(> .mks-top.is-3:not([hidden])) > .ut.is-page { max-width: calc(50% - 165px); }
+@media (max-width: 1000px) { .cd-page-bar:has(> .mks-top.is-3:not([hidden])) > .ut.is-page { max-width: none; margin-right: 305px; } }
+
+/* The panel. */
+.ut-pop { position: fixed; z-index: 60; box-sizing: border-box; width: 270px; max-width: calc(100vw - 24px); padding: 18px; border-radius: 22px; background: var(--ac-bg); color: var(--ac-tx); box-shadow: var(--ac-sh); font: 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; outline: 0; }
+.ut-go { display: block; margin: 13px 0 0; padding: 0; border: 0; background: none; color: var(--ac-tx); font: 500 13.5px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ut-pop .ut-go:focus-visible { outline: 2px solid var(--ac-tx); outline-offset: 3px; border-radius: 4px; }
