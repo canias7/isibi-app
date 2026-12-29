@@ -5616,6 +5616,7 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `FEEDBACK_EMAIL_TO` | optional (2026-12-22), live only: where the email about each feedback report goes (see "An email for each feedback report") |
 | `FEEDBACK_EMAIL_FROM` | optional (2026-12-22), live only: the address that email is sent from, on a domain set up in Cloudflare's Email Sending |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICES` | optional (2026-12-25), live only: selling plans (see "Memberships"); the test copies take `CODER_TEST_STRIPE_SECRET_KEY`, `CODER_TEST_STRIPE_WEBHOOK_SECRET` and `CODER_TEST_STRIPE_PRICES`, and never the live ones |
+| `STRIPE_PUBLISHABLE_KEY` | optional (2026-12-29), public by nature: with it people pay on our own page, without it on Stripe's; test.gofarther.dev takes `CODER_TEST_STRIPE_PUBLISHABLE_KEY` |
 | `APNS_KEY_ID`, `APNS_KEY_P8`, `APPLE_TEAM_ID` | optional (2026-12-25), live only: notifications in the iPhone app; `APPLE_TEAM_ID` is sent only beside the key (see `coder/mobile/README.md`) |
 | `FCM_SERVICE_ACCOUNT` | optional (2026-12-25), live only: notifications in the Android app (see `coder/mobile/README.md`) |
 
