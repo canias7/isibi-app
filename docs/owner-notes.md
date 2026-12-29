@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: The phone moves like a modern app
+
+- On the phone apps and the website on a phone: the tab highlight glides, screens slide in and back, panels can be dragged down, buttons react the
+  moment they are touched, and new messages rise in. In the iPhone app the swipe back follows the finger. The computer layout is unchanged.
+- Small vibrations for tabs, sending, holding a row, switches and answered cards. Inside the phone apps these need the next app build; everything
+  else comes with a deploy. With "Reduce motion" on, nothing moves.
+- Approved on a before and after video. Not live, and not tried on a real phone yet. Tests: `coder/test/phone-motion-1229.test.mjs`.
+
 ## 2026-12-29: The connectors, checked through and fixed
 
 The code of the connectors was read and tried from end to end, for Mates and for Coder, against pretend apps. Not live yet.
