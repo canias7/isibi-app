@@ -307,7 +307,8 @@ jobs:
         if: env.TARGET == 'test' && env.COPY == 'test'
         env:
           STRIPE_SECRET_KEY: ${{ secrets.CODER_TEST_STRIPE_SECRET_KEY }}
-        run: if [ -n "$STRIPE_SECRET_KEY" ]; then node stripe-test-setup.mjs; else echo "No Stripe test key: plans stay off here."; fi
+        run: |
+          if [ -n "$STRIPE_SECRET_KEY" ]; then node stripe-test-setup.mjs; else echo "No Stripe test key, so plans stay off here."; fi
       - name: "Test copy: its keys (on the test copy only)"
         if: env.TARGET == 'test'
         env:

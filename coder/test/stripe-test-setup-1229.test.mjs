@@ -57,5 +57,7 @@ test("ST4 the deploy runs it for test.gofarther.dev only, with the test key only
   const f = readFileSync(new URL("../../.github/workflows/deploy-coder.yml", import.meta.url), "utf8"), step = f.split(/\n      - name: /).filter((x) => x.includes("node stripe-test-setup.mjs"));
   assert.equal(step.length, 1);
   assert.match(step[0], /if: env\.TARGET == 'test' && env\.COPY == 'test'\n/);
+  // (A command on the "run:" line itself may hold no ": ", or GitHub can't read the file at all.)
+  for (const l of f.split("\n")) { const m = /^\s*(?:- )?run: (?![|>"'])(.*)$/.exec(l); if (m) assert.doesNotMatch(m[1], /: |\s#/, l); }
   assert.match(step[0], /STRIPE_SECRET_KEY: \$\{\{ secrets\.CODER_TEST_STRIPE_SECRET_KEY \}\}/);
 });
