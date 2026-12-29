@@ -242,3 +242,46 @@ test("a nightly copy is not written into the empty folder of a disk that is not 
   const to = temp(), r = await two(); await nightly(r, to); for (const f of readdirSync(to)) rmSync(join(to, f)); r.store.data.copyDisks[0].apart = true;
   await assert.rejects(nightly(r, to), /is not connected/); assert.deepEqual(readdirSync(to), []); r.store.data.copyDisks[0].apart = false; assert.equal((await nightly(r, to)).copies.length, 2, "one on this machine's own disk that was emptied goes on");
 });
+
+// ── FAIR TURNS, MANY AT ONCE (2026-12-29) ──
+test("several chats whose jobs overlap: once the turn is over the next job waits in line, the running ones go on, and the other account gets its computer", async () => {
+  const r = rig({ maxComputers: 4 }), ends = []; let other = 0;
+  r.busy["x:coder"] = { working: 1, workingMs: 1 }; const job = (a) => r.use(a, { job: true, waitMs: 500 });
+  assert.equal((await job("x:coder")).ok, true); ends.push(r.t + 20 * MIN);
+  for (let m = 1; m <= 120 && !other; m++) {
+    r.t += MIN; const n = ends.filter((e) => e > r.t).length; r.busy["x:coder"] = n ? { working: n, workingMs: 1 } : { working: 0 };
+    if (m % 10 === 0) { const a = await job("x:coder"); if (a.ok) ends.push(r.t + 20 * MIN); else { assert.equal(a.why, "full"); if (n) assert.equal((await r.use("x:coder")).ok, true, "what already runs is still reached"); } }
+    if ((await r.use("y:coder", { waitMs: 0 })).ok) other = m;
+    await r.sweep();
+  }
+  assert.ok(other >= 30 && other <= 60, "after minutes: " + other);
+});
+test("a computer that says it works for ever gives its memory up once its turn is long over", async () => {
+  const r = rig({ maxComputers: 4 }); r.busy["x:coder"] = { working: 1, workingMs: 1 }; assert.equal((await r.use("x:coder", { job: true })).ok, true); let got = 0;
+  for (let m = 5; m <= 26 * 60 && !got; m += 5) { r.t += 5 * MIN; await r.use("x:coder", { waitMs: 0 }); if ((await r.use("y:coder", { waitMs: 0 })).ok) got = m; await r.sweep(); }
+  assert.ok(got > 30 && got <= 5 * 60, "after minutes: " + got);
+});
+test("a place kept for somebody waits for the website to be told, ten minutes at most, and then two minutes more", async () => {
+  const start = async () => { const r = rig({ maxComputers: 4 }); await r.use("x:coder"); assert.equal((await r.use("y:coder")).why, "full"); r.t++; assert.equal((await r.use("z:coder")).why, "full"); r.t += 11 * MIN; await r.sweep(); await r.sweep(); assert.deepEqual(r.room, ["y:coder"]); return r; };
+  let r = await start(); r.t += 4 * MIN; await r.sweep(); assert.deepEqual(r.room, ["y:coder"], "a slow tick costs nobody their place");
+  assert.ok(r.pool.ready().includes("y:coder")); r.t += MIN; assert.equal((await r.use("y:coder")).ok, true);
+  r = await start(); r.pool.ready(); r.t += 3 * MIN; await r.sweep(); assert.deepEqual(r.room, ["y:coder", "z:coder"], "told, and did not come");
+  r = await start(); r.t += 11 * MIN; await r.sweep(); assert.deepEqual(r.room, ["y:coder", "z:coder"], "never told: not kept for ever");
+});
+test("36 accounts in the same minute, some working for ever, some deleted, one that never starts: everybody gets a turn, nothing starts twice, every place and all memory is given back", async () => {
+  const r = rig({ maxComputers: 10 }, { t: 1_800_000_000_000 }), m = r.m, start = m.driver.start; let twice = 0, seed = 7;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
+  m.driver.start = async (x, o) => { if (m.on.has(x.name)) twice++; if (x.account === "p4") throw new Error("does not start"); return start(x, o); };
+  const ids = Array.from({ length: 36 }, (_, i) => "p" + i + (i % 3 ? "" : ":coder")), stuck = new Set(["p1", "p6:coder"]), gone = new Set(), until = {}, jobs = {};
+  const left = () => ids.filter((a) => a !== "p4" && !gone.has(a) && (jobs[a] || 0) < (stuck.has(a) ? 1 : 2));
+  let next = 0, t = 0;
+  for (; t < 48 * 60 && (left().length || t < 210); t += 2) {
+    r.t += 2 * MIN; if (t === 30 || t === 200) { const a = t === 30 ? "p10" : "p13"; gone.add(a); assert.equal((await r.pool.eraseAccount(a)).ok, true); }
+    if (t >= next) { next = t + (rnd(6) ? 2 : 4); r.pool.ready(); for (const a of ids) { if (gone.has(a) || until[a] > r.t || (stuck.has(a) && jobs[a]) || jobs[a] >= 2) continue; const g = await r.use(a, { waitMs: 50, job: true }); if (g.ok) { jobs[a] = (jobs[a] || 0) + 1; until[a] = r.t + (5 + rnd(40)) * MIN; } } }
+    for (const a of ids) r.busy[a] = (stuck.has(a) && jobs[a]) || until[a] > r.t ? WORKING : { working: 0 };
+    await r.pool.sweep(); await pause(0); assert.ok(r.pool.status().usedMemoryMb <= r.config.totalMemoryMb);
+  }
+  assert.deepEqual(left(), [], "nobody is left without a turn"); assert.equal(twice, 0);
+  for (const a of ids) r.busy[a] = { working: 0 }; for (let i = 0; i < 60; i++) { r.t += 5 * MIN; await r.pool.sweep(); await pause(0); }
+  assert.equal(r.pool.status().usedMemoryMb, 0); assert.equal(m.on.size, 0); assert.deepEqual(r.pool.status().line, []);
+});

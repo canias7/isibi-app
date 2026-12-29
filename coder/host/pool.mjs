@@ -11,7 +11,8 @@
 // unused for longest first. A freed place is kept for the first in line for two minutes, and `onRoom` tells the Worker.
 //
 // EVERYBODY GETS A TURN (2026-12-25). While somebody waits, a computer that has been awake for `turnMinutes` goes to sleep as soon as
-// its job is done, and takes its place at the end of the line: the next job of whoever has it waits like everybody's.
+// its job is done, and takes its place at the end of the line: the next job of whoever has it waits like everybody's. That holds while
+// another job of its own still runs too (2026-12-29): several chats whose jobs overlap would never be done.
 //
 // PLACES (places.mjs, 2026-12-25): only maxComputers have a disk ready here. When one more is needed, the one unused for
 // longest is put away as a checked, encrypted copy, and comes back whole on its next use.
@@ -40,6 +41,8 @@ export const HELD_MOST_MS = HOLD_MAX_MS + bgHoldFor(BG_MAX_CAP_MS);
 export const GREW_GB = 1;
 /** A system a computer did not start with is tried again with it after this long. */
 export const RETRY_IMAGE_MS = 24 * 60 * 60 * 1000;
+/** A place kept for somebody the website could not be told of yet (its tick is still busy) is kept no longer than this. */
+export const UNTOLD_MS = 10 * 60_000;
 const within = (p, ms, late) => { let t; return Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(late), ms); })]).finally(() => clearTimeout(t)); };
 
 export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Date.now, log = () => {}, onRoom = () => {}, onEnded = () => {}, pass = "" }) {
@@ -62,18 +65,21 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   const leaveLine = (id) => { const n = data.line.length; data.line = data.line.filter((x) => x.id !== id); if (data.line.length !== n) save(); };
   /** It waits for memory: it has a disk here, and nothing is being done with it. (One that waits for a place holds nobody up.) */
   const forMemory = (x) => !x.until && places.has(x.id) && !lives.has(x.id);
+  // (THE TWO MINUTES BEGIN WHEN THE WEBSITE IS TOLD, 2026-12-29: `ready`, with the next tick. One tick that took longer, many computers being
+  // started in it, and the place was gone before its owner could come, who was then behind everybody.)
+  const keptStill = (x, t) => x.until > t || (x.untold > 0 && t - x.untold < UNTOLD_MS);
   /** Free places go to the first in line. Answers who got one. */
   function serveLine() {
     const got = [];
     const t = now();
     const was = data.line.length;
-    data.line = data.line.filter((x) => (x.until ? x.until > t : t - x.asked < LINE_MAX_MS));
+    data.line = data.line.filter((x) => (x.until ? keptStill(x, t) : t - x.asked < LINE_MAX_MS));
     places.give();
     for (const x of data.line) {
       if (!forMemory(x)) continue;
       // (A big one first in line is never passed by small ones that would fit: it could wait for ever.)
       if (usedMb() + sizeOf(x.id).memoryMb > limit) break;
-      x.until = t + config.reserveSeconds * 1000;
+      x.until = t + config.reserveSeconds * 1000; x.untold = t;
       got.push(x.id);
     }
     if (got.length || data.line.length !== was) save();
@@ -83,7 +89,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   /** May this computer start now? (No wait inside: checked and taken in one step.) */
   function admit(id) {
     const mine = data.line.find((x) => x.id === id);
-    if (mine && mine.until > now()) return true;
+    if (mine && mine.until && keptStill(mine, now())) return true;
     if (data.line.some((x) => forMemory(x) && x.id !== id && (!mine || x.at < mine.at))) return false; // (somebody is before it)
     return usedMb() + sizeOf(id).memoryMb <= limit;
   }
@@ -99,9 +105,12 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   const waits = (id, why) => { if (!data.line.some((x) => x.id === id)) joinLine(id); return { ok: false, why, ...inLine(id) }; };
 
   // ── TURNS ──
-  const turnOver = (id, live) => now() - live.since >= config.turnMinutes * 60_000 && data.line.some((x) => x.id !== id && forMemory(x));
-  /** Its work still holds it. (A command left running in the background only so long after its turn: a new one could be started each time.) */
-  const holds = (st, live, over) => { const h = holdDecision(st); return h.hold && !(over && h.why === "background" && now() - live.since >= config.turnMinutes * 60_000 + BG_HOLD_MS); };
+  const turnOver = (id, live) => { const over = now() - live.since >= config.turnMinutes * 60_000 && data.line.some((x) => x.id !== id && forMemory(x)); if (!over) live.overAt = 0; else live.overAt ||= now(); return over; };
+  /**
+   * Its work still holds it. (A command left running in the background only so long after its turn: a new one could be started each time.
+   * And nothing longer than a job may take, since no new job starts once the turn is over: what it says then is not so.)
+   */
+  const holds = (st, live, over) => { const h = holdDecision(st); return h.hold && !(over && ((h.why === "background" && now() - live.since >= config.turnMinutes * 60_000 + BG_HOLD_MS) || (live.overAt > 0 && now() - live.overAt >= BG_HOLD_MS))); };
   /** Asked for something new when its turn is over: once no job runs, it sleeps and joins the end of the line. */
   async function endTurn(id, live) {
     if (live.inflight || !turnOver(id, live)) return false;
@@ -235,9 +244,10 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
    * THE COMPUTER, AWAKE: { ok: true, url, key, end() } (call `end` when the request is over), or { ok: false, why }:
    * "full" (with `place` in line, `of` how many, `turn` when it had its turn) · "starting" · "back" (it was put away, and is on its
    * way back) · "disk" · "accounts" (no place for its disk now, with `place` in line) · "not-allowed" · "error" (`say`).
-   * `begun`: part of something already let in (a job right after it was asked for), so a turn does not end between the two.
+   * `begun`: part of something already let in (a job right after it was asked for), so a turn does not end between the two. `job`: asked
+   * for a new job: with its turn over it waits in line, also while an earlier job still runs.
    */
-  async function get(id, { waitMs = config.startSeconds * 1000, begun = false } = {}) {
+  async function get(id, { waitMs = config.startSeconds * 1000, begun = false, job = false } = {}) {
     const refused = sizeOf(id) ? driver.refuse(partsOf(id).account) : "this host has no such kind of computer";
     if (refused) return { ok: false, why: "not-allowed", say: refused };
     if (sizeOf(id).memoryMb > limit) return { ok: false, why: "error", say: "this machine does not have enough free memory for one such computer" };
@@ -248,6 +258,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       if (live && live.state === "awake") {
         if (!begun && (await endTurn(id, live))) continue;
         if (live.state !== "awake" || lives.get(id) !== live) continue;
+        if (job && turnOver(id, live)) { joinLine(id, { turn: true }); return { ok: false, why: "full", ...inLine(id) }; }
+        if (job) leaveLine(id); // (nobody waits any more: neither does it)
         live.inflight++; live.lastUsed = live.asked = now(); live.nudged = false;
         const rec = data.machines[id];
         rec.usedAt = now(); rec.quiet = "";
@@ -378,6 +390,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
    * computer with its work folder and its browser's sign-ins kept, everything else gone.
    */
   const renew = (id, how) => (Object.hasOwn(HOW, how) ? alone(id, async (rec) => { delete rec.heldBack; if (rec.slot) await driver.renew(rec, how); else rec.renewLater = how; }, HOW[how]) : Promise.resolve({ ok: false, why: "error", say: "no such thing to do" }));
+  /** Asleep now, whatever runs: nobody may use it for the moment (the website's list). Every file on it stays; what ran ends. */
+  const rest = async (id) => (lives.has(id) ? alone(id, () => {}, { force: true }) : { ok: true });
   /** A computer that is not wanted any more: it, its disk and its place in line. */
   async function erase(id) {
     leaveLine(id);
@@ -439,7 +453,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     // (One this host has no record of is nobody's.)
     for (const name of running) { log(name + " is not in the records: stopped"); await driver.kill({ name }).catch(() => {}); }
     data.line = data.line.filter((x) => sizeOf(x.id)); // (a kind no longer in the settings)
-    for (const x of data.line) delete x.until;
+    for (const x of data.line) { delete x.until; delete x.untold; }
     await places.start();
     disks.look();
     save();
@@ -464,14 +478,14 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
 
   return {
     lend, places, disks, eraseAccount,
-    get, peek, sweep, start, renew, erase, alone, putBack, toSleep, serveLine, makeRoom,
+    get, peek, sweep, start, renew, rest, erase, alone, putBack, toSleep, serveLine, makeRoom,
     look: (id) => { const l = lives.get(id), m = data.machines[id]; return { state: l ? (l.back ? "back" : l.state) : !m ? "none" : m.away && !m.made ? "away" : "asleep", ...inLine(id), ...(placeOf(id) ? { why: places.has(id) ? "full" : "accounts" } : {}), ...spaceOf(m), ...(data.machines[id] && data.machines[id].image && data.machines[id].image !== driver.image() ? { old: true } : {}) }; },
     ids: () => Object.keys(data.machines),
     /** An account's computers, of every kind. */
     idsOf: (who) => Object.values(data.machines).filter((m) => m.account === who).map((m) => m.id),
     get limitMb() { return limit; },
     /** Who may start right now (kept places, and those awake): told to the Worker with each tick. */
-    ready: () => [...new Set([...kept().map((x) => x.id), ...[...lives].filter(([, l]) => l.state === "awake").map(([a]) => a)])],
+    ready: () => [...new Set([...kept().map((x) => { if (x.untold) { x.until = now() + config.reserveSeconds * 1000; delete x.untold; } return x.id; }), ...[...lives].filter(([, l]) => l.state === "awake").map(([a]) => a)])],
     status: () => ({ totalMemoryMb: limit, ...(limit < config.totalMemoryMb ? { wantedMemoryMb: config.totalMemoryMb } : {}), usedMemoryMb: usedMb(), awake: [...lives.values()].filter((l) => l.state === "awake").length, waiting: data.line.filter((x) => !x.until).length, places: places.count(), ...(disks.waits().length ? { goneCopies: disks.waits() } : {}), line: data.line.filter((x) => !x.until).map((x) => ({ id: x.id, minutes: Math.round((now() - x.at) / 60_000), waitsFor: places.has(x.id) ? "memory" : "a place" })), ...(data.badImages && data.badImages[driver.image()] ? { newestSystemBad: data.badImages[driver.image()] } : {}), recordsUnsaved: dirty, computers: Object.values(data.machines).map((m) => ({ name: m.name, id: m.id, kind: m.kind, memoryMb: m.memoryMb, state: lives.has(m.id) ? lives.get(m.id).state : m.away && !m.made ? "away" : "asleep", ...(m.heldBack ? { heldBack: m.heldBack.why } : {}),
       // (`image`: the system it last started with, and whether a newer one waits for its next start. `code`: see noteCode; as it was last seen, when asleep.)
       image: String(m.image || "").replace(/^sha256:/, "").slice(0, 16) || "none yet", ...(m.image && m.image !== driver.image() ? { newerImage: true } : {}), ...(m.code ? { code: lives.has(m.id) ? m.code : { ...m.code, running: undefined } } : {}) })) }),

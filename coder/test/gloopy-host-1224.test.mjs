@@ -148,7 +148,7 @@ test("a place nobody comes for goes to the next after two minutes", async () => 
   await r.use("a"); r.busy.a = { working: 1, workingMs: 1 };
   await r.use("b"); r.t += 1; await r.use("c");
   r.busy.a = null; r.t += 61_000; await r.pool.sweep(); assert.deepEqual(r.room, ["b"]);
-  assert.equal((await r.use("c")).ok, false);
+  assert.equal((await r.use("c")).ok, false); assert.ok(r.pool.ready().includes("b"), "the website is told, and the two minutes begin (2026-12-29)");
   r.t += 121_000; r.pool.serveLine(); assert.deepEqual(r.room, ["b", "c"]); assert.equal((await r.use("c")).ok, true);
 });
 test("twenty asking at the same instant never go over the memory", async () => {
