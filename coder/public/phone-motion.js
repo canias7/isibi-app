@@ -159,7 +159,7 @@
     if (cur && b.getAttribute('aria-current') !== 'page') { if (e.isTrusted) haptic('light'); tops[whose()] = boxes().map((x) => x.scrollTop); shows = whose(); if (on() && cur.kind === 'list' && !raf && b.id !== 'gfTabYou') { end(); ghost = listCopy(); wake(); } }
   }, true);
 
-  // ── THE TABS' HIGHLIGHT ── one, that glides; where the tabs are is measured only when their row changes size.
+  // ── THE TABS' HIGHLIGHT ── one, that glides; where the tabs are is measured when their row changes size, or one of them comes or goes.
   let hi = null, spots = null, lit = null;
   function pill() {
     const r = D.querySelector('.gf-shell > .gf-rail'); R.classList.toggle('phm', on() && !!r); if (!r || !on()) { if (hi) hi.remove(); hi = lit = null; return; }
@@ -300,7 +300,7 @@
   }, true);
 
   // ── WHAT IS LOOKED AT ── a few names of the page's outermost boxes, never the inside of a chat.
-  const watch = new MutationObserver((l) => { for (const m of l) if (m.type === 'childList') for (const n of m.removedNodes) if (cur && n === cur.el) gone.push(n); wake(); });
+  const watch = new MutationObserver((l) => { for (const m of l) if (m.type === 'childList') for (const n of m.removedNodes) if (cur && n === cur.el) gone.push(n); if (l.some((m) => m.attributeName === 'hidden' && m.target.classList.contains('gf-tab'))) spots = null; wake(); });
   function start() {
     const s = $('gfShell'); watch.observe(D.body, { attributes: true, attributeFilter: ['class'] }); watch.observe(R, { attributes: true, attributeFilter: ['class'] }); if (!s) return;
     watch.observe(s, { attributes: true, attributeFilter: ['hidden'] }); const app = (a) => { watch.observe(a, { attributes: true, attributeFilter: ['hidden'], childList: true }); };

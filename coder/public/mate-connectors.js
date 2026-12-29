@@ -31,7 +31,7 @@
   /** The name of an account a sign-in came back with, by its id, from its connector in the list (`c`). */
   const accountOf = (c, aid) => (c && aid && (((c.accounts || []).find((a) => a.id === aid) || {}).name || c.as)) || '';
   /** A sign-in that ended with another account than was meant: what is said ("" for any other end). `x`: { how or why, account }. */
-  const wrongOne = (x, name) => { const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + (x.account ? '. Sign in as ' + x.account : '') + ', or press “+ Add another account”.' : ''; };
+  const wrongOne = (x, name) => { const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + (x.account ? '. Sign in as ' + x.account : '') + ', or open ' + (name || 'the connector') + ' and press “+ Add another account”.' : ''; };
 
   // WHAT THE TWO LISTS DO DIFFERENTLY. `items()`: rows that are not in the account's list (GitHub, a connector on this computer), before the others; each
   // looks like one of the list, and has `via` for its own calls: { perm(tools), state(off), drop(), sign() }, each answering as call does. `page(c)`:
@@ -103,9 +103,9 @@
       const l = c.tools.filter(is); if (!l.length) return ''; const shut = !!V.shut[g] && !phone();
       return '<section class="mcx-g gfp-card' + (shut ? ' is-shut' : '') + '" data-g="' + g + '"><div class="mcx-gh"><button type="button" class="mcx-gt" data-cx="fold" data-g="' + g + '" aria-expanded="' + !shut + '">' + DOWN + '<b>' + label + '</b><span class="mcx-c">' + l.length + '</span></button><h3>' + label + '</h3>' + selHTML(g, label, l) + '</div><ul>' + l.map((t) => toolHTML(t, c.tools.indexOf(t))).join('') + '</ul></section>';
     }
-    const codes = (l) => l.map((n) => '<code>' + esc(n) + '</code>').join(', ');
+    const FEW = 5, codes = (l) => { const few = l.length > FEW + 1 ? l.slice(0, FEW) : l; return few.map((n) => '<code>' + esc(n) + '</code>').join(', ') + (l.length > few.length ? ' and ' + (l.length - few.length) + ' more' : ''); };
     // SEVERAL ACCOUNTS OF ONE CONNECTOR (2026-12-27): with one, only the button to add another; from two on they are listed, each with its own Disconnect.
-    const addHTML = (c) => (c.more && (c.accounts || c.status !== 'auth') ? '<button type="button" class="cx-btn" data-cx="another"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id + '+' ? 'Opening…' : '+ Add another account') + '</button>' : '');
+    const addHTML = (c) => (c.more && (c.accounts || c.as || c.status !== 'auth') ? '<button type="button" class="cx-btn" data-cx="another"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id + '+' ? 'Opening…' : '+ Add another account') + '</button>' : '');
     // (THE TICK: this account is used. Without it, it stays connected and nothing uses it.)
     const tickHTML = (a) => '<label class="mcx-tick"><input type="checkbox" data-cx-use="' + esc(a.id) + '" aria-label="Use ' + esc(a.name) + '"' + (a.on ? ' checked' : '') + '></label>';
     const goes = (id) => (V.gone === id ? ' disabled>Disconnecting…' : '>Disconnect'); // (asked for, and the answer not here yet)
@@ -119,7 +119,7 @@
       const off = !!(c.disabled || c.teamOff), ch = c.changes, dim = off ? ' inert' : '';
       return '<div class="mcx-m' + (off ? ' is-off' : '') + '"><div class="mcx-hd"><div class="mcx-who">' + badgeOf(c) + '<h1 dir="auto" tabindex="-1">' + esc(nameOf(c)) + '</h1></div>' +
         (c.bare ? '' : '<button type="button" class="mks-sw" role="switch" data-cx="flip" aria-checked="' + !off + '" aria-label="' + esc(nameOf(c)) + '"' + (c.teamOff ? ' disabled' : '') + '><span>' + (off ? 'Off' : 'On') + '</span></button>' + (c.accounts ? '' : '<button type="button" class="cx-btn mcx-dis" data-cx="disconnect"' + goes(c.id) + '</button>')) + '</div>' + noteHTML() + S.note(c) +
-        '<div class="mcx-dim"' + dim + '>' + (c.about ? '<p class="mcx-p">' + esc(c.about) + '</p>' : '') + (!c.accounts && addHTML(c) ? '<div class="mcx-one">' + addHTML(c) + '</div>' : '') +
+        '<div class="mcx-dim"' + dim + '>' + (c.about ? '<p class="mcx-p">' + esc(c.about) + '</p>' : '') + (!c.accounts && c.as ? '<p class="mcx-p mcx-as1">Account: <b dir="auto">' + esc(c.as) + '</b></p>' : '') + (!c.accounts && addHTML(c) ? '<div class="mcx-one">' + addHTML(c) + '</div>' : '') +
         (c.teamOff ? '<p class="mcx-p">Turned off by your team’s admin.</p>' : !off && c.status !== 'ok' && !c.accounts ? '<p class="mcx-p mcx-bad"><span class="mcx-st is-warn">' + (c.status === 'auth' ? 'Needs sign-in' : 'Not working' + (c.error ? ': ' + esc(c.error) : '')) + '</span>' + btn(c) + '</p>' : '') +
         (c.custom ? '<div class="cx-warnbox"><b>' + (c.fromPlugin ? 'From GitHub' : 'Custom connector') + '.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make ' + S.me + ' do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
         (ch ? '<div class="cx-warnbox"><b>Its tools changed since you last looked.</b>' + [['New', ch.added], ['Changed', ch.changed], ['Removed', ch.removed]].map(([w, l]) => (l && l.length ? '<br>' + w + ': ' + codes(l) : '')).join('') + '<br><button type="button" class="cx-btn" data-cx="seen">Mark as seen</button></div>' : '') +
@@ -169,11 +169,11 @@
         logoSoon(n + 1);
       }, [2000, 3000, 5000, 8000][n]);
     };
-    // CHECKED BY ITSELF when it is opened, the page as it is meanwhile. (Not one that is off, or that waits for its sign-in.)
+    // CHECKED BY ITSELF when it is opened, the page as it is meanwhile. (Not one that is off, or that waits for its sign-in. `later`: a look, so no sign-in is begun when it turns out to need one.)
     const looking = new Set();
     async function look(id) {
       const c = own(id); if (!c || c.disabled || c.teamOff || c.status === 'auth' || looking.has(id)) return; looking.add(id);
-      const n = V.saves, r = await call('/' + encodeURIComponent(id), {}, '', true); looking.delete(id); if (!alive() || !V.list) return;
+      const n = V.saves, r = await call('/' + encodeURIComponent(id), { later: true }, '', true); looking.delete(id); if (!alive() || !V.list) return;
       if (r && r.status === 404) return read(); if (!r || r.status !== 200 || !r.data.connector) return;
       if (V.saves !== n) return read(); if (own(id) && JSON.stringify(one(id)) !== JSON.stringify(r.data.connector)) { put(r.data.connector); if (!V.id || V.id === id) draw(); }
     }
@@ -243,10 +243,10 @@
     const toList = () => { if (V.form) { V.form.drop(); unstep(0); } if (V.id) leave(); V.busy = ''; V.tab = 'yours'; V.q = ''; };
     /** `x`: { how: connected | finish | failed, id, code, state, iss } from the address, or what coder.js signedBack finished: { how, name }. */
     async function cameBack(x) {
-      let name = x.name || '', ok = x.how === 'connected', id = x.id || '', t = FAILED;
+      let name = x.name || '', ok = x.how === 'connected', id = x.id || '', t = FAILED, is = ' is connected.';
       toList();
-      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }, '', true); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || why(r, FAILED); }
-      V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + ' is connected.' : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
+      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }, '', true); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; if (r.data.again) is = ' was connected already.'; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || why(r, FAILED); }
+      V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + is : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
     }
 
     // ── PRESSES ──

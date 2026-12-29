@@ -16,7 +16,7 @@ import { connectorsHere } from "./team-shared.mjs";
 import { bucketBlocked } from "./coder-account-scope.mjs";
 import { seal, unseal, keyBytes } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
-import { readJson, updateJson } from "./coder-store.mjs";
+import { readJson, updateJson, StoreError } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 import { insideAddress, steadyFetch, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
 import { serverIcons, findLogo, sameSite, logoAddress, keepLogo, dropLogo, sumOf } from "./connector-logo.mjs";
@@ -81,7 +81,11 @@ export const PIC_B64_MAX = 7_000_000; // (both as a connector of this computer h
 export const CALLBACK_PATH = "/api/coder/connectors/callback";
 export const MCP_PATH = "/api/coder/mcp";
 export const STATE_COOKIE = "gf_mcs";
+/** Each sign-in's own cookie (2026-12-29), so that two begun in one browser don't take each other's: STATE_COOKIE alone is one begun before that. */
+export const cookieFor = (state) => STATE_COOKIE + "_" + String(state || "").replace(/[^\w-]/g, "").slice(0, 16);
 const PENDING_MS = 15 * 60 * 1000;
+/** How long what came of a sign-in is remembered, for its return page loaded again. */
+const DONE_MS = 10 * 60 * 1000;
 const CLIENT = { name: "Go Farther", version: "1.0.0" };
 
 const enc = new TextEncoder();
@@ -90,7 +94,7 @@ const rand = (n = 24) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 
 /** The platform's list, not Coder's: Gloopy reads the same one. */
 export const listKey = (uid) => "connectors/" + uid + ".json";
-const pendingKey = (state) => "connectors/pending/" + state + ".json";
+const pendingKey = (state) => "connectors/pending/" + state + ".json", doneKey = (state) => "connectors/pending/" + state + ".done.json";
 
 // ── THE LIST ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -186,7 +190,7 @@ async function sideList(bucket, uid, side) {
  * A person's connectors. A list that could not be read throws (2026-12-22): it was taken for "no connectors", so the page
  * showed none, and adding one at that moment wrote a list with only the new one, every other connector and its sign-in gone.
  */
-export const readConnectors = async (bucket, uid, side = "coder") => connectorsHere(bucket, uid, await sideList(bucket, uid, side), (url) => !!catalogEntryOf(url)); // (in a team, less what its owner has off)
+export const readConnectors = async (bucket, uid, side = "coder") => typedNames(await connectorsHere(bucket, uid, await sideList(bucket, uid, side), (url) => !!catalogEntryOf(url))); // (in a team, less what its owner has off)
 /**
  * THE LIST CHANGED AS IT IS AT THE MOMENT OF WRITING (2026-12-22): `fn(list)` changes the list it is given, or gives a new one;
  * `false` leaves it alone. Before, each change wrote back the list it had read a moment (or a server's slow answer) earlier:
@@ -379,6 +383,8 @@ const aboutOf = (url) => { const k = catalogEntryOf(url); return k ? k.about : "
  * TOOL CHANGES (Claude's custom connector warning: "Monitor changes in tool behavior: Server developers may update tool
  * behavior unexpectedly"): what was added, removed or changed since the owner last looked, kept until they mark it seen.
  */
+// (Kept to be counted: the page shows a few of each and says how many more there are. 50 were kept, and nothing said there were others. 2026-12-29.)
+export const CHANGES_MAX = 1000;
 export function toolChanges(before, after, kept = null) {
   const b = new Map((before || []).map((t) => [t.name, t])), a = new Map((after || []).map((t) => [t.name, t]));
   const sig = (t) => JSON.stringify([t.description, t.inputSchema, !!t.readOnly]);
@@ -386,7 +392,7 @@ export function toolChanges(before, after, kept = null) {
   const added = [...new Set([...prev.added.filter((n) => a.has(n)), ...[...a.keys()].filter((n) => !b.has(n))])];
   const removed = [...new Set([...prev.removed.filter((n) => !a.has(n)), ...[...b.keys()].filter((n) => !a.has(n))])];
   const changed = [...new Set([...prev.changed.filter((n) => a.has(n) && !added.includes(n)), ...[...a.keys()].filter((n) => b.has(n) && sig(b.get(n)) !== sig(a.get(n)))])];
-  return { added: added.slice(0, 50), removed: removed.slice(0, 50), changed: changed.slice(0, 50) };
+  return { added: added.slice(0, CHANGES_MAX), removed: removed.slice(0, CHANGES_MAX), changed: changed.slice(0, CHANGES_MAX) };
 }
 /** The owner's own connector settings: allOff turns every connector off for every chat (Claude Code: a deny rule "mcp__*"). */
 export const settingsKeyOf = (uid) => "connectors/" + uid + "-settings.json";
@@ -419,7 +425,7 @@ export const canHaveMore = (c) => !!c && c.auth === "oauth";
 // (`side`: each tool as that side has it, the Mates' as their Permissions page says: mateMode.)
 export function connectorOut(c, uid = "", now = Date.now(), side = "coder") {
   const k = catalogEntryOf(c.url), mates = side === "mates";
-  return { id: c.id, name: c.name, url: c.url, ...(canHaveMore(c) ? { more: !c.every || c.every.length < ACCOUNTS_MAX } : {}), ...(c.every ? { accounts: c.every.map((a) => ({ id: a.id, name: a.name, status: a.status, error: a.error || "", on: a.on })) } : c.as ? { as: c.as } : {}), ...(c.noneOn ? { noneOn: true } : {}), ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...(c.fromPlugin ? { fromPlugin: true } : {}), ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!(c.noneOn ? c.offSet : c.disabled), ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: mates ? mateMode(c, t) : permOf(c, t), ...(t.always || (mates && asksAlways(c, t)) ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  return { id: c.id, name: c.name, url: c.url, ...(canHaveMore(c) ? { more: !c.every || c.every.length < ACCOUNTS_MAX } : {}), ...(c.every ? { accounts: c.every.map((a) => ({ id: a.id, name: a.name, status: a.status, error: a.error || "", on: a.on })) } : c.as ? { as: c.as } : {}), ...(c.noneOn ? { noneOn: true } : {}), ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...(c.fromPlugin ? { fromPlugin: true } : {}), ...badgeOf(uid, c), ...(!k && !c.logoLook && !badgeOf(uid, c).logo && now - Math.max(Number(c.at) || 0, Number(c.logoAsk) || 0) < LOGO_SOON_MS ? { logoSoon: true } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!(c.noneOn ? c.offSet : c.disabled), ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: mates ? mateMode(c, t) : permOf(c, t), ...(t.always || (mates && asksAlways(c, t)) ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + typedOf(c) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + typedOf(c) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -451,6 +457,19 @@ export function cleanName(raw, url) {
 /** "Linear" + "create_issue" → "mcp__linear__create_issue": letters, digits, _ and -, at most 64 (xAI's limit). */
 /** A connector's name as it is typed: in tool names, /prompt commands and @resources ("My Notion" → "my_notion"). */
 export const slug = (s, n = 20) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, n) || "x";
+/**
+ * TWO CONNECTORS WITH ONE TYPED NAME (2026-12-29): names in Arabic, Hebrew or Japanese letters are all "x" when they are typed, so @x: was the first
+ * one's, whichever was meant. The first keeps it, the next are numbered: x, x2, x3, on the list as it is (`typed`, only where it differs), and
+ * what is typed is looked up by the same name (typedOf).
+ */
+export const typedOf = (c) => c.typed || slug(c.name);
+const numbered = (n, k) => (slug(n) === "x" ? "x" + k : slug(n + k).endsWith(String(k)) ? n + k : slug(n).slice(0, 20 - String(k).length) + k);
+export function typedNames(list) {
+  const first = new Set(), again = []; list.forEach((c, i) => { const n = slug(c.name); if (first.has(n)) again.push(i); else first.add(n); });
+  if (!again.length) return list;
+  const out = [...list]; for (const i of again) { let k = 2, n; do { n = slug(numbered(list[i].name, k++)); } while (first.has(n)); first.add(n); out[i] = { ...list[i], typed: n }; }
+  return out;
+}
 export function toolName(connectorName, tool) {
   return fullToolName(connectorName, tool).slice(0, 64);
 }
@@ -478,7 +497,6 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false, side =
   const used = new Set();
   // (The number goes inside the 20 characters a connector's name has here: after a longer name it was cut off again, every
   // number gave the same taken name, and this never ended. 2026-12-26.)
-  const numbered = (n, k) => (slug(n + k).endsWith(String(k)) ? n + k : slug(n).slice(0, 20 - String(k).length) + k);
   const nameFor = (c, t) => { let name = toolName(c.name, t.name); for (let k = 2; used.has(name); k++) name = toolName(numbered(c.name, k), t.name); used.add(name); return name; };
   for (const c of list) {
     if (!Array.isArray(c.tools)) continue;
@@ -1199,16 +1217,20 @@ export async function listTools(url, token, opts = {}) {
       }
       if (caps.prompts) list.prompts = ((got[k++] || {}).prompts || []).filter((x) => x && typeof x.name === "string" && x.name.length <= 200).slice(0, PROMPTS_KEPT).map((x) => ({ name: x.name, description: String(x.description || "").slice(0, 500), arguments: (Array.isArray(x.arguments) ? x.arguments : []).filter((a) => a && typeof a.name === "string").slice(0, 10).map((a) => ({ name: a.name.slice(0, 64), required: a.required === true })) }));
       if (caps.resources) list.resources = ((got[k++] || {}).resources || []).filter((x) => x && typeof x.uri === "string" && x.uri.length <= 2000).slice(0, 100).map((x) => ({ uri: x.uri, name: String(x.name || "").slice(0, 100), mimeType: String(x.mimeType || "").slice(0, 60) }));
-    } catch { /* tools still work without them */ }
+    } catch (e) {
+      // (Tools still work without them. Not read for the moment: null, and the ones it had are kept. 2026-12-29.)
+      if (!e || e.rpcCode !== METHOD_NOT_FOUND) { if (caps.prompts) list.prompts = null; if (caps.resources) list.resources = null; }
+    }
   }
   // ITS SKILLS (Claude Code's "Use skills from MCP servers"; the Skills extension): only from a server that declares
   // io.modelcontextprotocol/skills, with skills/list, up to 100 a server; each entry checked (cleanEntry) and given its
   // version, its manifest hashed. No file is read here: the extension's "Hosts MUST NOT retrieve files ahead of need".
   list.skills = hasSkillsExt(caps) ? await listSkills(url, token, { ...opts, era }) : [];
+  if (list.skills.failed) list.skills = null;
   return list;
 }
 
-/** A server's skills/list, every page (at most SKILL_PAGES_MAX): its checked entries with their versions; [] when it fails. */
+/** A server's skills/list, every page (at most SKILL_PAGES_MAX): its checked entries with their versions; [] when it fails (`failed`, for a passing failure). */
 export async function listSkills(url, token, opts = {}) {
   const out = [], names = new Set(), cursors = new Set();
   let cursor = null;
@@ -1226,7 +1248,7 @@ export async function listSkills(url, token, opts = {}) {
       if (!cursor || cursors.has(cursor)) break;
       cursors.add(cursor);
     }
-  } catch { /* tools still work without them */ }
+  } catch (e) { if (!out.length && (!e || e.rpcCode !== METHOD_NOT_FOUND)) out.failed = true; }
   return out;
 }
 
@@ -1272,9 +1294,11 @@ export const withBlocks = (r) => (r && Array.isArray(r.content) ? { ...r, conten
 /** How long a sign-in server has for each thing asked of it: its settings, then a registration or a token. */
 export const META_MS = 10_000, SIGNIN_MS = 30_000;
 // (`from`: the connector's address. One the settings name inside a network is never asked: steadyFetch.)
-const getMeta = async (u, fetchFn, ms = META_MS, from = u) => {
-  try { const r = await steadyFetch(fetchFn, u, { method: "GET", headers: { accept: "application/json", "mcp-protocol-version": MCP_VERSION }, signal: AbortSignal.timeout(ms) }, { from }); return r.ok ? await jsonUpTo(r) : null; } catch { return null; }
+// (`busy`: told when it gave no answer, or said it can't answer now: that is not the same as having none. 2026-12-29.)
+const getMeta = async (u, fetchFn, ms = META_MS, from = u, busy = () => {}) => {
+  try { const r = await steadyFetch(fetchFn, u, { method: "GET", headers: { accept: "application/json", "mcp-protocol-version": MCP_VERSION }, signal: AbortSignal.timeout(ms) }, { from }); if (r.status === 429 || r.status >= 500) busy(); return r.ok ? await jsonUpTo(r) : null; } catch (e) { if (!e || !e.moved) busy(); return null; }
 };
+const NOT_FOUND = "this MCP server's sign-in could not be found; it may need a key instead", NOT_NOW = "this MCP server's sign-in could not be found right now, because its sign-in server could not be reached; try again in a few minutes";
 /** An address a sign-in's settings gave, for what is sent there with the sign-in in it: https, and not inside a network. */
 const signInPlace = (u) => /^https:\/\//i.test(String(u || "")) && !insideAddress(String(u));
 /** RFC 8414 / 9728's well-known address for an issuer or resource with a path: the path goes after the well-known part. */
@@ -1294,17 +1318,20 @@ export function scopeWhy(c, needed) {
 export const cleanScopes = (raw) => String(raw || "").split(/\s+/).filter((x) => /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/.test(x)).slice(0, 50).join(" ");
 export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned = "", had = "", signInMs = META_MS } = {}) {
   const m = /resource_metadata=(?:"([^"]+)"|([^\s",]+))/i.exec(String(wwwAuth || ""));
-  let prm = m ? await getMeta(m[1] || m[2], fetchFn, signInMs, url) : null;
-  if (!prm) prm = await getMeta(wellKnown(url, "oauth-protected-resource"), fetchFn, signInMs, url);
-  if (!prm) prm = await getMeta(new URL(url).origin + "/.well-known/oauth-protected-resource", fetchFn, signInMs, url);
+  let busy = false; const meta = (u) => getMeta(u, fetchFn, signInMs, url, () => { busy = busy || /^https?:/i.test(u); });
+  let prm = m ? await meta(m[1] || m[2]) : null;
+  if (!prm) prm = await meta(wellKnown(url, "oauth-protected-resource"));
+  if (!prm) prm = await meta(new URL(url).origin + "/.well-known/oauth-protected-resource");
   const issuer = prm && Array.isArray(prm.authorization_servers) && prm.authorization_servers[0] ? String(prm.authorization_servers[0]) : new URL(url).origin;
-  if (!URL.canParse(issuer)) throw new Error("this MCP server's sign-in could not be found; it may need a key instead");
-  let as = await getMeta(wellKnown(issuer, "oauth-authorization-server"), fetchFn, signInMs, url);
-  if (!as) as = await getMeta(wellKnown(issuer, "openid-configuration"), fetchFn, signInMs, url);
+  if (!URL.canParse(issuer)) throw new Error(NOT_FOUND);
+  let as = await meta(wellKnown(issuer, "oauth-authorization-server"));
+  if (!as) as = await meta(wellKnown(issuer, "openid-configuration"));
   // (OpenID Connect's own place, for an issuer with a path: after the path. 2026-12-26.)
-  if (!as && new URL(issuer).pathname.length > 1) as = await getMeta(issuer.replace(/\/+$/, "") + "/.well-known/openid-configuration", fetchFn, signInMs, url);
-  if (!as) as = await getMeta(new URL(issuer).origin + "/.well-known/oauth-authorization-server", fetchFn, signInMs, url);
-  if (!as || !as.authorization_endpoint || !as.token_endpoint) throw new Error("this MCP server's sign-in could not be found; it may need a key instead");
+  if (!as && new URL(issuer).pathname.length > 1) as = await meta(issuer.replace(/\/+$/, "") + "/.well-known/openid-configuration");
+  if (!as) as = await meta(new URL(issuer).origin + "/.well-known/oauth-authorization-server");
+  if (!as && busy) throw new Error(NOT_NOW);
+  // (`none`: it has no settings at all, neither its own nor a sign-in server's.)
+  if (!as || !as.authorization_endpoint || !as.token_endpoint) throw Object.assign(new Error(NOT_FOUND), { none: !as && !prm });
   // (Claude Code: "If the authorization server advertises offline_access in scopes_supported, Claude Code appends it", so a
   // refresh token comes back and the connector stays signed in.)
   const pin = cleanScopes(pinned);
@@ -1320,6 +1347,16 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   // One on another company's site is not it, so this server's own address is asked for. 2026-12-26.)
   const named = prm && typeof prm.resource === "string" ? prm.resource : "", resource = named && (sameSite(named, url) || catalogEntryOf(url)) ? named : url;
   return { resource, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" "), issuer: as.issuer ? String(as.issuer) : issuer, issParam: as.authorization_response_iss_parameter_supported === true, ...(Array.isArray(as.prompt_values_supported) ? { prompts: as.prompt_values_supported.map(String).slice(0, 20) } : {}), ...(signInPlace(as.userinfo_endpoint) ? { userinfo: String(as.userinfo_endpoint) } : {}), revoke: signInPlace(as.revocation_endpoint) ? String(as.revocation_endpoint) : "", ...(Array.isArray(as.token_endpoint_auth_methods_supported) && as.token_endpoint_auth_methods_supported.includes("client_secret_post") && !as.token_endpoint_auth_methods_supported.includes("client_secret_basic") ? { postOnly: true } : {}) };
+}
+
+/**
+ * NO SETTINGS AT ALL (2026-12-29): an app that follows MCP's rules of 2025-03-26 has its sign-in at three set places of its own address. `guess`:
+ * whether it is really there shows when Go Farther registers, and if not it has none.
+ */
+function olderSignIn(url, pinned) {
+  const home = new URL(url).origin;
+  if (!/^https:/i.test(home)) return null;
+  return { guess: true, resource: url, authorize: home + "/authorize", token: home + "/token", register: home + "/register", cimd: false, scopes: cleanScopes(pinned), issuer: home, issParam: false, revoke: "" };
 }
 
 /** RFC 9207: the sign-in's answer must name its issuer when it names one (and must name it when the server promised to). */
@@ -1361,7 +1398,9 @@ export async function register(where, redirect, { fetchFn = fetch, env = null } 
   if (insideAddress(where.register)) throw new Error("the sign-in server could not be reached");
   try { r = await fetchFn(where.register, { method: "POST", redirect: "manual", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: CLIENT.name, redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(SIGNIN_MS) }); }
   catch { throw new Error("the sign-in server could not be reached"); }
+  if (r.status === 429 || r.status >= 500) throw new Error(NOT_NOW);
   const j = r.ok ? await jsonUpTo(r) : null;
+  if (where.guess && (!j || !j.client_id)) throw new Error(NOT_FOUND);
   if (!j || !j.client_id) throw new Error("the sign-in server did not register Go Farther (" + r.status + ")");
   return { id: String(j.client_id), secret: j.client_secret ? String(j.client_secret) : "", ...(j.client_secret && /^client_secret_(post|basic)$/.test(j.token_endpoint_auth_method) ? { post: j.token_endpoint_auth_method === "client_secret_post" } : {}) };
 }
@@ -1373,12 +1412,12 @@ export async function pkce() {
 }
 
 /** Starts a sign-in: keeps what the callback needs (sealed), and gives the address to send the person to. */
-// (`add`: for another account of it, kept only once it is signed in. `choose`: it has others, so the service is asked to let the person choose,
+// (`add`: for another account of it, kept only once it is signed in. `choose`: it has others, or is known to be somebody's, so the service is asked to let the person choose,
 // where its settings say it can: OpenID Connect's `prompt`. Where they don't, `said.tell`: the page says to switch accounts there first. 2026-12-27.)
-export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce, side = "coder", add = false, choose = add || !!connector.every, said = {}, fetchFn = fetch, now = Date.now() }) {
+export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce, side = "coder", add = false, choose = add || !!connector.every || !!connector.as, said = {}, fetchFn = fetch, now = Date.now() }) {
   let had = "";
   if (connector.auth === "oauth" && connector.box) { try { had = String((await unseal(env, connector.box)).oauth.scopes || ""); } catch { had = ""; } }
-  const where = await discover(connector.url, wwwAuth, { fetchFn, scopes: connector.scopes || "", had });
+  const where = await discover(connector.url, wwwAuth, { fetchFn, scopes: connector.scopes || "", had }).catch((e) => { const o = e && e.none ? olderSignIn(connector.url, connector.scopes) : null; if (!o) throw e; return o; });
   // (Two ways a service's sign-in says one thing and takes another, found by trying each one: see `registers` and `noResource` in coder-catalog.mjs.)
   const known = catalogEntryOf(connector.url) || {};
   if (known.registers && where.register) where.cimd = false;
@@ -1416,6 +1455,8 @@ function clientSays(form, client) {
   else { form.client_id = client.id; if (client.secret) form.client_secret = client.secret; }
   return headers;
 }
+/** What a sign-in server calls a sign-in that is over, or an app it no longer knows. Any other word (too busy, a trouble of its own) passes. */
+const ENDED = /^(?:invalid_grant|invalid_client|unauthorized_client|incorrect_client_credentials|(?:invalid|bad|expired|revoked)_(?:refresh_)?token|(?:refresh_)?token_(?:expired|revoked|invalid)|invalid_auth|account_inactive)$/i;
 async function tokenCall(endpoint, form, client, fetchFn) {
   if (!form.resource) delete form.resource; // (a sign-in that takes none: `noResource`)
   const headers = clientSays(form, client);
@@ -1425,7 +1466,8 @@ async function tokenCall(endpoint, form, client, fetchFn) {
   try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw new Error("the sign-in server could not be reached"); }
   if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw new Error("the sign-in server answered with a redirect, which Go Farther does not follow");
   const j = await jsonUpTo(r);
-  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) });
+  // (Some services, GitHub and Slack among them, say no with an ordinary answer, 200: `ENDED`.)
+  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) || (r.ok && !!j && ENDED.test(String(j.error || ""))) });
   return j;
 }
 /**
@@ -1489,26 +1531,54 @@ export async function sweepSignIns(bucket, now = Date.now()) {
   for (let i = 0; i < old.length; i += 1000) await bucket.delete(old.slice(i, i + 1000));
   return old.length;
 }
+/**
+ * A SIGN-IN IS USED ONCE, AND WHAT CAME OF IT IS REMEMBERED FOR A WHILE (2026-12-29): connectors/pending/<state>.done.json, sealed, with no code
+ * and nothing secret in it, only whose it was, its side, and `how`: "" while it is being finished, then connected, same, other or failed. Whoever
+ * writes it first (it must not be there yet) has the sign-in; the return page loaded again is told what came of it, and does nothing.
+ */
+const doneRec = async (env, p, how, now, more = {}) => ({ box: await seal(env, { uid: p.uid, id: p.id, side: p.side, nonce: p.nonce, until: now + DONE_MS, how, ...more }) });
+async function useUp(env, bucket, state, p, how, now) {
+  const rec = await doneRec(env, p, how, now), { wrote } = await updateJson(bucket, doneKey(state), (v) => (v ? undefined : rec));
+  if (typeof bucket.delete === "function") await bucket.delete(pendingKey(state)).catch(() => {});
+  return wrote;
+}
+/** What is kept of a sign-in: { p, done }, `done` once it was used; null when nothing is. */
+async function signInKept(env, bucket, state) {
+  if (!/^[\w-]{20,64}$/.test(String(state || ""))) return null;
+  for (const done of [true, false]) { const raw = await getJson(bucket, (done ? doneKey : pendingKey)(state), null); if (raw && raw.box) { const p = await unseal(env, raw.box); return p ? { p, done } : null; } }
+  return null;
+}
 /** One given up on its own page (the person pressed Cancel there): it can't be finished any more. Only from the browser that began it. */
-export async function dropSignIn(env, bucket, state, nonce) { const b = await signInNow(env, bucket, state); if (b.nonce && b.nonce === nonce) await bucket.delete(pendingKey(state)).catch(() => {}); }
+export async function dropSignIn(env, bucket, state, nonce, now = Date.now()) {
+  const kept = await signInKept(env, bucket, state).catch(() => null); if (kept && !kept.done && kept.p.nonce && kept.p.nonce === nonce) await useUp(env, bucket, state, kept.p, "failed", now).catch(() => {});
+}
 /** The random value a sign-in was started with ("" when there is none), and whose it is, without using the sign-in up. */
 export async function signInNow(env, bucket, state) {
-  if (!/^[\w-]{20,64}$/.test(String(state || ""))) return { nonce: "", side: "coder" };
-  const raw = await getJson(bucket, pendingKey(state), null);
-  try { const p = (raw && raw.box && (await unseal(env, raw.box))) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side) }; } catch { return { nonce: "", side: "coder" }; }
+  const { p = {} } = (await signInKept(env, bucket, state).catch(() => null)) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side) };
 }
-/** The sign-in's return: the code for a token. Gives { uid, id, side, name } of the connector now signed in, or throws. */
+/** The sign-in's return: the code for a token. Gives { uid, id, side, name } of the connector now signed in, or throws (`done`: it was signed in already, the same). */
 // (`appFor`, 2026-12-25: the signed-in account finishing it in the phone app, whose browser sheet has no cookie of ours: only a
 // sign-in the app itself started, and only for the account that started it.)
 export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", appFor = "", fetchFn = fetch, now = Date.now() }) {
   if (!/^[\w-]{20,64}$/.test(String(state || "")) || !code) throw new Error("not a sign-in");
-  const raw = await getJson(bucket, pendingKey(state), null);
-  if (typeof bucket.delete === "function") await bucket.delete(pendingKey(state)).catch(() => {});
-  if (!raw || !raw.box) throw new Error("that sign-in has ended; try again");
-  const p = await unseal(env, raw.box);
-  if (!p || p.until < now || (await bucketBlocked(bucket, p.uid))) throw new Error("that sign-in has ended; try again");
+  const ended = (more = {}) => Object.assign(new Error("that sign-in has ended; try again"), more);
+  let kept = await signInKept(env, bucket, state);
+  if (!kept || kept.p.until < now || (await bucketBlocked(bucket, kept.p.uid))) throw ended();
+  const p = kept.p;
   // The browser that started it (its cookie), so a sign-in link made by someone else cannot attach your account to theirs.
-  if (appFor ? !isAppNonce(p.nonce) || p.uid !== appFor : !p.nonce || p.nonce !== nonce) throw new Error("finish the sign-in in the browser that started it");
+  if (appFor ? !isAppNonce(p.nonce) || p.uid !== appFor : !p.nonce || p.nonce !== nonce) { if (!kept.done) await useUp(env, bucket, state, p, "failed", now).catch(() => {}); throw new Error("finish the sign-in in the browser that started it"); }
+  if (kept.done || !(await useUp(env, bucket, state, p, "", now))) {
+    // (Loaded again: what came of the first is waited for, and said. `done`: it was connected.)
+    for (const end = Date.now() + SIGNIN_MS + META_MS; !kept.done || !kept.p.how; kept = await signInKept(env, bucket, state)) { if (Date.now() > end) throw ended(); await pause(kept.done ? 400 : 50); }
+    const { uid, id, side, name = "", how, account = "", aid = "" } = kept.p;
+    throw ended(how === "connected" ? { done: { uid, id, side: sideFrom(side), name } } : how === "failed" ? {} : { why: how, side: sideFrom(side), id, name, account, aid });
+  }
+  const told = async (how, more) => { await putJson(bucket, doneKey(state), await doneRec(env, p, how, now, more)).catch(() => {}); };
+  try { return await signInDone(env, bucket, p, { code, iss, told, fetchFn, now }); }
+  catch (e) { await told(e && e.why ? e.why : "failed", e && e.why ? { name: e.name, account: e.account, aid: e.aid } : {}); throw e; }
+}
+/** The one time a sign-in is finished: `p` is what its start kept. `told(how, more)`: what came of it, for the return page loaded again. */
+async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
   if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");
   const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, p.client, fetchFn);
   // (Its side let go of it meanwhile: not signed in for the other. What the service just gave is given back: nobody has it.)
@@ -1516,9 +1586,10 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   if (!all) { await back(); throw new Error("that connector was removed"); }
   const have = all.every || [{ id: all.aid || all.id, ...signOf(all), name: all.only || all.as || "" }], aid = p.add ? "" : p.aid || all.id, was = have.find((a) => a.id === aid);
   if (!p.add && !was) throw new Error("that account was removed");
-  // WHICH ACCOUNT IT IS (2026-12-27), where the service says: one that is here already is not kept twice, and with several, signing one in again
-  // as somebody else is refused, or what was set up for the one would go on with the other. Either way everything stays as it was.
-  const others = have.filter((a) => a !== was && a.auth === "oauth" && a.box), me = await whoSigned(j, p.where, p.client, { fetchFn, ask: have.length > 1 || p.add === true }), names = {};
+  // WHICH ACCOUNT IT IS (2026-12-27), where the service says: one that is here already is not kept twice, and signing one in again as somebody
+  // else is refused (with one account too, 2026-12-29), or what was set up for the one would go on with the other. Either way everything stays
+  // as it was. Where the service doesn't say, it goes on as it is.
+  const others = have.filter((a) => a !== was && a.auth === "oauth" && a.box), me = await whoSigned(j, p.where, p.client, { fetchFn, ask: true }), names = {};
   const wrong = (why, a) => { throw Object.assign(new Error(why === "same" ? "that is the account you already have here" : "that is a different account from the one signed in before"), { why, side, id: all.id, name: all.name, account: a.name || "", aid: a.id }); };
   // (A name just learnt is kept, also when the sign-in is not: the page says it from its list.)
   const learn = (x) => { for (const [k, name] of Object.entries(names)) { const a = accountIn(x, k); if (a && !a.as) a.as = name; } };
@@ -1527,12 +1598,13 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
     if (them.name && !a.as) names[a.id] = them.name;
     if (o.access === String(j.access_token) || (me.who && them.who === me.who)) { if (Object.keys(names).length) await changeConnector(bucket, p.uid, all.id, learn).catch(() => {}); wrong("same", { id: a.id, name: a.as || them.name }); }
   }
-  if (was && have.length > 1 && me.who && was.box) { const o = await unseal(env, was.box).then((b) => b.oauth || {}).catch(() => ({})); if (o.who && o.who !== me.who) wrong("other", was); }
+  if (was && me.who && was.box) {
+    const o = await unseal(env, was.box).then((b) => b.oauth || {}).catch(() => ({})), old = o.who || (o.access && o.expires > now ? (await whoSigned({ access_token: o.access, scope: o.scopes }, p.where, p.client, { fetchFn, ask: true })).who : "");
+    if (old && old !== me.who) wrong("other", was);
+  }
   const c = all.every && was ? { ...all, aid } : p.add ? { ...all, aid: "" } : all;
   c.auth = "oauth"; if (me.name) c.as = me.name; else if (p.add) delete c.as;
   c.box = await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource, ...(typeof p.where.revoke === "string" ? { revoke: p.where.revoke } : {}), ...(p.where.scopes ? { scopes: p.where.scopes } : {}), ...(me.who ? { who: me.who } : {}) } });
-  c.status = "ok"; c.error = "";
-  try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
   // (Each sign-in's outcome for the chat's Notification hooks, Claude Code's auth_success, or auth_storage_failure when the
   // credentials could not be saved: noteAuth, read with the next message. 2026-11-27.)
   let saved = null;
@@ -1546,15 +1618,20 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
         const n = Math.max(Number(x.accountN) || 1, ...here.map((a) => a.n || 1)) + 1, a = { id: "a" + rand(9).replace(/[^A-Za-z0-9]/g, "x").toLowerCase(), side, n, at: now };
         x.accountN = n; x.accounts = [...(x.accounts || []), a]; c.aid = a.id;
       }
-      if (!accountIn(x, c.aid)) return false;
-      putFound(x, c, ["auth", "box", ...(c.as ? ["as"] : [])]); delete accountIn(x, c.aid).needScope;
+      const at = accountIn(x, c.aid); if (!at) return false;
+      Object.assign(at, { auth: "oauth", box: c.box, status: "ok", error: "", ...(c.as ? { as: c.as } : {}) }); delete at.needScope;
       return undefined;
     });
   }
   catch (e) { if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_storage_failure", connector: c.name, at: now }).catch(() => {}); throw e; }
   if (!saved) { if (![...(await signInsHeld(bucket, p.uid)).keys()].some((k) => k.startsWith(c.id + "/"))) await back(); throw new Error("that connector was removed"); }
+  await told("connected", { name: c.name });
   // (For Coder's Notification hooks; a Mate has none.)
   if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
+  // ITS TOOLS, once the sign-in is safe (2026-12-29): a slow service, or a page closed meanwhile, no longer loses it. Not read, they are at the next look.
+  c.status = "ok"; c.error = "";
+  try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
+  await changeConnector(bucket, p.uid, c.id, (x) => { const at = accountIn(x, c.aid); if (!at || (c.status !== "ok" && !sameBox(at, c))) return false; putFound(x, c); return undefined; }).catch(() => null);
   return { uid: p.uid, id: c.id, side, name: c.name, ...(c.tools && c.tools.icons && c.tools.icons.length ? { icons: c.tools.icons } : {}) };
 }
 /** The owner's recent sign-in outcomes (the newest 10), for Notification hooks (coder-hookfacts.mjs). */
@@ -1568,21 +1645,54 @@ export async function authNotesOf(bucket, uid) { const v = await getJson(bucket,
 /** A connector's token now (refreshed when it ends within a minute), or "" for none. Saves a refreshed one. */
 // (One refresh at a time for each connector in this Worker: a second caller waits for the first's answer. 2026-12-09.)
 const refreshingTokens = new Map();
-/** How long another copy of this server is given to save the sign-in it has just renewed, before this one is taken to have ended. */
+/** How long a sign-in made at the same moment is given to be saved, before a refused one is taken to have ended. */
 const RENEWED_MS = 600;
 /** What is said while this site's key for the kept sign-ins is missing. */
 export const NO_KEY = "the kept sign-ins can't be opened right now: nothing is lost, try again later";
 /** Its sign-in was refused: said on its record, unless it holds another one by now (renewed, or signed in again meanwhile). `needScope`: what it needs more. */
 const signInOver = (bucket, uid, c, needScope = "") => changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || !sameBox(x, c)) return false; x.status = "auth"; if (needScope) x.needScope = needScope.slice(0, 2000); return undefined; });
+const renewKey = (uid, c) => uid + "\n" + (c && c.id) + "\n" + ((c && c.aid) || "");
 export async function tokenOf(env, bucket, uid, c, opts = {}) {
-  const k = uid + "\n" + (c && c.id) + "\n" + ((c && c.aid) || "");
+  const k = renewKey(uid, c);
   if (refreshingTokens.has(k)) return refreshingTokens.get(k);
   const run = tokenOfOnce(env, bucket, uid, c, opts);
   refreshingTokens.set(k, run);
   try { return await run; } finally { refreshingTokens.delete(k); }
 }
+/**
+ * ONE RENEWAL AT A TIME, ACROSS EVERY COPY OF THIS SERVER (2026-12-29). Some services end a sign-in for good when its renewal is used twice, and
+ * several copies can want one at the same moment. So a copy first writes down that it renews (connectors/<uid>/renewing-<account>.json, only if
+ * nobody has: a conditional write), and takes that away when the new sign-in is saved. The others wait, then use the new one. A copy that died
+ * leaves a claim that runs out by itself: CLAIM_MS, longer than a sign-in server has for its answer.
+ * → { free() } once it is this one's turn, or null when `done()`, asked after each wait, says there is nothing left to renew. Throws when the storage
+ * can't be asked: a renewal that could not be saved is not begun.
+ */
+export const CLAIM_MS = SIGNIN_MS + 15_000;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+async function claimRenewal(bucket, uid, c, done) {
+  const key = "connectors/" + uid + "/renewing-" + (c.aid || c.id) + ".json", by = rand(12), end = Date.now() + 3 * CLAIM_MS;
+  for (let n = 0, bad = 0; ; n++) {
+    let got = null, until = 0;
+    try { got = await updateJson(bucket, key, (v) => (v && Number(v.until) > Date.now() ? undefined : { by, until: (until = Date.now() + CLAIM_MS) }), { tries: 1, pause: 0 }); }
+    catch (e) { if (!(e instanceof StoreError) || (e.code !== "busy" && ++bad > 3)) throw e; }
+    // (Taken away only while it is surely still this copy's own: past its end it may be another's.)
+    if (got && got.wrote) return { free: async () => { if (until - Date.now() > 5000 && typeof bucket.delete === "function") await bucket.delete(key).catch(() => {}); } };
+    if (Date.now() > end) throw new Error("the sign-in is still being renewed; try again in a minute");
+    await pause(Math.min(1000, 100 + 50 * n));
+    if (await done()) return null;
+  }
+}
+/** Renewed sign-ins the storage would not take, kept here until it does: { from: the one each came from, box, turn: its claim, held meanwhile }. */
+const unsaved = new Map();
+const SAVE_WAITS = [150, 400, 1000];
+/** A renewed sign-in saved in the place of the one it came from (`from`), not over one made meanwhile (that one is the newer: null). */
+const saveRenewed = (bucket, uid, c, from, box) => changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || (x.box && x.box.ct !== from)) return false; x.box = box; if (x.status === "auth" && !x.needScope) x.status = "ok"; return undefined; });
 async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.now(), force = false } = {}) {
   if (!c.box) return "";
+  // (One renewed here a moment ago that could not be saved then: used, and saved now if that works.)
+  const mine = renewKey(uid, c), held = unsaved.get(mine);
+  if (held && held.from !== c.box.ct) unsaved.delete(mine);
+  else if (held) { const kept = await saveRenewed(bucket, uid, c, held.from, held.box).catch(() => undefined); if (kept !== undefined) { unsaved.delete(mine); await held.turn.free(); } if (kept !== null) c.box = held.box; }
   let s;
   // (NOT OPENED, 2026-12-29: with this site's own key missing for a while nothing is asked, and nothing is marked, so all is as it was once
   // it is back. Kept with another key, it is no sign-in any more: said so, not tried without one.)
@@ -1602,31 +1712,41 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
     if (n) c.box = mine.box;
     return n;
   };
-  const saved = await newer();
-  if (saved && saved.access !== o.access && good(saved)) return saved.access;
-  const cur = saved || o;
+  let cur = o;
+  const began = Date.now(), look = async () => { const n = await newer(); if (n) cur = n; return cur.access !== o.access; };
+  if (await look() && good(cur)) return cur.access;
   if (!cur.refresh) return force ? "" : cur.access;
-  let j;
-  try { j = await tokenCall(cur.endpoint, { grant_type: "refresh_token", refresh_token: cur.refresh, resource: cur.resource }, cur.client, fetchFn); }
-  catch (e) {
-    if (e && e.refused) {
-      // (Spent by another copy of this server at the same moment: what that one saved, or is just saving. Else the sign-in has ended.)
-      let n = await newer();
-      if (!n || n.access === cur.access) { await new Promise((ok) => setTimeout(ok, RENEWED_MS)); n = await newer(); }
-      if (n && n.access !== cur.access && (!n.expires || n.expires > now)) return n.access;
-      throw Object.assign(new NeedsSignIn(""), { ended: true });
+  // (Another copy's, just made, is good even when it lasts only a moment.)
+  const made = async () => await look() && (!cur.expires || cur.expires > now + Date.now() - began);
+  let turn = null;
+  try { turn = await claimRenewal(bucket, uid, c, made); }
+  catch (e) { if (!force && cur.expires > now) return cur.access; throw e; }
+  if (!turn) return cur.access;
+  let over = true;
+  try {
+    // (Renewed between that reading and this turn.)
+    if (await made()) return cur.access;
+    let j;
+    try { j = await tokenCall(cur.endpoint, { grant_type: "refresh_token", refresh_token: cur.refresh, resource: cur.resource }, cur.client, fetchFn); }
+    catch (e) {
+      if (e && e.refused) {
+        // (Signed in again at the same moment: that one. Else the sign-in has ended.)
+        if (!(await made())) { await pause(RENEWED_MS); if (!(await made())) throw Object.assign(new NeedsSignIn(""), { ended: true }); }
+        return cur.access;
+      }
+      // (A bad moment of the sign-in server's, with the token still good for a little.)
+      if (!force && cur.expires > now) return cur.access;
+      throw e;
     }
-    // (A bad moment of the sign-in server's, with the token still good for a little.)
-    if (!force && cur.expires > now) return cur.access;
-    throw e;
-  }
-  const next = { ...cur, ...tokenRecord(j, now, cur) };
-  const box = await seal(env, { oauth: next });
-  // (Not over a sign-in made meanwhile: that one is the newer.)
-  const kept = await changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || (x.box && x.box.ct !== c.box.ct)) return false; x.box = box; if (x.status === "auth" && !x.needScope) x.status = "ok"; return undefined; });
-  if (!kept) { const n = await newer(); if (n) return n.access; }
-  c.box = box;
-  return next.access;
+    const next = { ...cur, ...tokenRecord(j, now, cur) }, box = await seal(env, { oauth: next }), from = c.box.ct;
+    // (The old one is spent, so a save that fails is tried again; and if it goes on failing the new one is used all the same, and saved later: `unsaved`.)
+    for (let i = 0; ; i++) {
+      try { if (!(await saveRenewed(bucket, uid, c, from, box)) && await newer().then((n) => n && (cur = n))) return cur.access; break; }
+      catch { if (i < SAVE_WAITS.length) { await pause(SAVE_WAITS[i]); continue; } unsaved.set(mine, { from, box, turn }); over = false; break; }
+    }
+    c.box = box;
+    return next.access;
+  } finally { if (over) await turn.free(); }
 }
 /** `fn(token, again)` with a connector's token; one turned away is refreshed and tried once more, as for a tool's call. */
 async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
@@ -1795,7 +1915,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   let token = "";
   try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch (e) { if (e && e.noKey) throw e; token = ""; }
   try {
-    try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); }
+    try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); }
     catch (e) {
       // (Claude Code: on a 401 with a refresh token it refreshes and tries once more.)
       if (!(e instanceof NeedsSignIn) || c.auth !== "oauth") throw e;
@@ -1805,7 +1925,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
       const again = await readConnectors(bucket, uid, side);
       const mine = again.find((x) => x.id === c.id);
       if (mine && mine.aid === c.aid) c.box = mine.box;
-      c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era);
+      c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era);
     }
     c.status = "ok"; c.error = "";
     await save();
@@ -1960,7 +2080,7 @@ export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Da
     // again in its next session: its tools are back for the next job once it answers. 2026-11-14.)
     const failed = c.status === "error" && !c.disabled;
     if (!failed && (c.status !== "ok" || (!force && now - (Number(c.toolsAt) || 0) < TOOLS_FRESH_MS))) continue;
-    try { const before = c.tools; c.tools = await withToken(env, bucket, uid, c, { fetchFn, now }, (token) => listTools(c.url, token, { fetchFn })); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); reread.add(c.id); if (failed) { c.status = "ok"; c.error = ""; } changed = true; }
+    try { const before = c.tools; c.tools = await withToken(env, bucket, uid, c, { fetchFn, now }, (token) => listTools(c.url, token, { fetchFn })); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); reread.add(c.id); if (failed) { c.status = "ok"; c.error = ""; } changed = true; }
     catch (e) { if (e instanceof NeedsSignIn) { c.status = "auth"; out.add(c.id); changed = true; } }
   }
   if (changed) {
@@ -2230,9 +2350,9 @@ export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fe
   if (!typed && !said.length) return { text: t };
   // (Only those on for this chat: one turned off was still asked. 2026-12-26.)
   const mine = await chatConnectors(bucket, uid, meta), list = mine.all.filter((c) => c.status === "ok" && mine.on(c));
-  const find = (name) => list.find((c) => slug(c.name) === String(name).toLowerCase());
+  const find = (name) => list.find((c) => typedOf(c) === String(name).toLowerCase());
   const mentions = said.map((m) => ({ m, c: find(m[1]) })).filter((x) => x.c);
-  const cmd = typed ? promptNamed(t, list.map((c) => slug(c.name)), (k, p) => ((find(k) || {}).prompts || []).some((x) => x.name === p)) : null;
+  const cmd = typed ? promptNamed(t, list.map((c) => typedOf(c)), (k, p) => ((find(k) || {}).prompts || []).some((x) => x.name === p)) : null;
   const session = async (c, steps) => withToken(env, bucket, uid, c, { fetchFn, now }, (token, again) => keptSession(bucket, uid, c, token, steps, { fetchFn }, { fresh: again }));
   if (cmd) {
     const c = find(cmd.server), name = cmd.prompt;
@@ -2242,12 +2362,12 @@ export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fe
       const args = {};
       p.arguments.forEach((a, i) => { if (i < words.length) args[a.name] = i === p.arguments.length - 1 ? words.slice(i).join(" ") : words[i]; });
       const missing = p.arguments.filter((a) => a.required && !(a.name in args)).map((a) => a.name);
-      if (missing.length) return { error: "/" + slug(c.name) + ":" + p.name + " needs: " + missing.join(", ") };
+      if (missing.length) return { error: "/" + typedOf(c) + ":" + p.name + " needs: " + missing.join(", ") };
       try {
         const [r] = await session(c, [["prompts/get", { name: p.name, arguments: args }]]);
         const said = (r && Array.isArray(r.messages) ? r.messages : []).map((m) => m && m.content && m.content.type === "text" ? String(m.content.text || "") : m && m.content && m.content.type === "resource" && m.content.resource ? String(m.content.resource.text || "") : "").filter(Boolean).join("\n\n");
         if (!said) return { error: "the " + c.name + " connector's prompt " + p.name + " came back empty" };
-        return { text: "(The " + c.name + " connector's prompt /" + slug(c.name) + ":" + p.name + ")\n\n" + cutNote(said, RESOURCE_MAX) };
+        return { text: "(The " + c.name + " connector's prompt /" + typedOf(c) + ":" + p.name + ")\n\n" + cutNote(said, RESOURCE_MAX) };
       } catch (e) { return { error: "the " + c.name + " connector's prompt could not be had: " + String(e.message || e).slice(0, 200) }; }
     }
   }
@@ -2287,7 +2407,7 @@ async function chatConnectors(bucket, uid, meta) {
   const off = Array.isArray(meta && meta.connectorsOff) ? meta.connectorsOff : [];
   return { side, all: await readConnectors(bucket, uid, side), on: (c) => !allOff && !c.disabled && !off.includes(c.id) };
 }
-const serverMatch = (c, name) => { const n = String(name || "").trim(); return !!n && (c.name === n || slug(c.name) === n.toLowerCase()); };
+const serverMatch = (c, name) => { const n = String(name || "").trim(); return !!n && (c.name === n || typedOf(c) === n.toLowerCase()); };
 
 /**
  * A JOB'S RESOURCE CALL (the machine, through Coder's server with the job's pass; never from GitHub): `{ op: "list", server? }`

@@ -3757,6 +3757,11 @@ the machine's calls go by whose chat the pass is for. A connector of the other s
 - A sign-in begun in Mates comes back to theirs: `/?connector=…&for=mates` (`mate-connectors.js` reads it), and in the apps
   `gofarther://back?connector=…&for=mates`. The desktop app, from the version whose preload has `connectorBack`, sends `x-gf-app: desktop`
   with the connectors' calls and hands the link to its page (`desktop/links.js` `connectorBackOf`, `signedBack` in `coder.js`).
+- Each sign-in begun has a cookie of its own (`cookieFor`) and works once. What came of it is kept for ten minutes
+  (`connectors/pending/<state>.done.json`), so its return page loaded again says the same. The sign-in is saved before the tools are read.
+- A sign-in is renewed by one copy of the Worker at a time: it first writes `connectors/<uid>/renewing-<account>.json`, only if none is there
+  (`claimRenewal`; it runs out by itself), and the others use what it saved. A renewed one the storage would not take is used and saved later.
+- Two connectors whose names are typed the same are numbered (`typedNames`: `@x:`, `@x2:`), worked out from the list, never kept.
 - Mates never ask for a client ID or a secret: a server that gives no codes itself is refused (`CANT_LINK` in `src/mate-connectors.mjs`) and
   leaves nothing behind.
 
