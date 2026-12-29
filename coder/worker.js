@@ -16,6 +16,7 @@ import { handleOAuth, isOAuthPath } from "./src/coder-oauth.mjs";
 import { handleEgress, EGRESS_PATH } from "./src/coder-egress.mjs";
 import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder-live.mjs";
 import { handlePreview, previewLabel } from "./src/coder-apppreview.mjs";
+import { hostAwayMinute } from "./src/host-away.mjs";
 import { coderCloudOf } from "./src/coder-cloud.mjs";
 import { handleGit, GIT_PATH } from "./src/coder-git.mjs";
 import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
@@ -111,6 +112,8 @@ export default {
   async scheduled(event, env, ctx) {
     await everyMinute(env, ctx, { cloudPaused: true });
     await alertsMinute(env, ctx).catch((e) => console.log("alerts: " + String((e && e.message) || e).slice(0, 300)));
+    // (And an email to Coder's makers when the cloud's computer has gone quiet: src/host-away.mjs; nothing where that email isn't set up.)
+    await hostAwayMinute(env).catch((e) => console.log("host away: " + String((e && e.message) || e).slice(0, 300)));
   },
   async fetch(request, env, ctx) {
     // NOTHING LEAVES THIS WORKER AS CLOUDFLARE'S OWN ERROR PAGE (2026-12-22): an address with a broken "%", storage that fails

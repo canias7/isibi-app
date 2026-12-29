@@ -14,7 +14,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-CapabilityBoundingSet=CAP_NET_ADMIN
+# (The clock too: put right when it is 20 seconds off or more, as after the PC slept.)
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_TIME
 InaccessiblePaths=-/run/WSL
 # (Windows' files stay out of sight, but for the one file that says where names are looked up: on WSL /etc/resolv.conf leads there.)
 TemporaryFileSystem=/mnt

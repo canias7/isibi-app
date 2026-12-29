@@ -8,6 +8,9 @@ case "$kind" in full) base=full ;; small) base=core ;; *) echo "say full or smal
 image=${GLOOPY_IMAGE:-gloopy-computer:latest}
 # (Ubuntu's docker.io comes without it, and the build stopped half way, at the first COPY --chmod.)
 docker buildx version >/dev/null 2>&1 || { echo "Docker's builder is missing: sudo apt install -y docker-buildx" >&2; exit 1; }
+# (Ubuntu renews its image about each month. Asked for first, so a new one builds the programs on it again, with their fixes: Docker
+# would go on using what it built before for as long as our own recipe stays the same.)
+docker pull -q ubuntu:24.04 >/dev/null || echo "Ubuntu's newest image could not be fetched: built on the one from before."
 docker build --build-arg CODER_IMAGE="$base" -t gofarther-computer-base:latest "$here/../../container"
 # (The commit of this code and its date, in ms. Under sudo the folder is another user's, which git refuses unless told.)
 code() { git -c safe.directory='*' -C "$here" log -1 --abbrev=12 --format="$1" 2>/dev/null || true; }

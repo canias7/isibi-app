@@ -31,6 +31,8 @@ export function healthOf({ config, status, checks = [], freeGb = null, windowsGb
   const on = !status.away, link = status.link || {}, list = status.computers || [], st = (s) => list.filter((c) => c.state === s).length;
   if (on && !link.lastOk && link.failed) wrong.push("The website does not answer this machine (" + link.why + "). Until it does, no waiting message goes out.");
   else if (on && link.lastOk && now - link.lastOk > 10 * 60_000) wrong.push("The website has not answered for " + span(now - link.lastOk) + (link.why ? " (" + link.why + ")" : "") + ".");
+  // (One person's computer that does not start: said here with what helps, for the others go on as if nothing was.)
+  for (const c of list.filter((x) => x.failed && x.state === "asleep").slice(0, 5)) wrong.push("One person's computer does not start (" + c.id + ", " + many(c.failed.times, "time") + " since " + span(now - c.failed.first) + " ago: " + c.failed.why + "). Everybody else is fine, and its files are kept. Type: sudo gloopy-host recover " + c.id);
   if (status.newestSystemBad) wrong.push("The newest system does not start (" + status.newestSystemBad + "). Every computer keeps the one before, so nobody is affected.");
   if (status.recordsUnsaved) wrong.push("The records can't be written: the disk is full. Make room, and it goes on by itself.");
   if (on && status.started && status.started.crashes > 2) wrong.push("The host stopped without warning " + status.started.crashes + " times today (journalctl -u gloopy-host -p err).");
