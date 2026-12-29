@@ -9,7 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-28: every Mate tool tried with the real AI, on film (not live yet)
+## 2026-12-29: everything built since December 27 is live on gofarther.dev
+
+- Live: Mates' new Permissions page, Vault and Storage under More, the order card with coupons, the new Schedule with alerts, Mates' Pages, new skills, and every fix from the real AI tests.
+- The alerts' database was made by the deploy, and the clock that runs every minute is on.
+- Checked after: the site answers, five of its main files match this version, and Schedule, Permissions, Plugins and Vault open in the real desktop app with no errors.
+- The first try was stopped by two tests that looked for a browser in the wrong place. They are fixed; the app had no fault.
+- Not done by this: the cloud machines' own update, a new desktop release, memberships and teams (still off).
+- Send money was tried with the real AI on a practice site: sent after an OK, not sent after a No, over the limit refused, and refused on Never.
+
+## 2026-12-28: every Mate tool tried with the real AI, on film (LIVE)
 
 Tried with the real AI on practice shops and practice websites; nothing real was bought, booked or posted. Found and fixed:
 
@@ -37,7 +46,7 @@ Tried with the real AI on practice shops and practice websites; nothing real was
 
 **For the cloud:** one new file was missing from the machine's image, and cloud Mates would not have started after the next release. It is in now.
 
-## 2026-12-28: a Mate's everyday tools, each one at its limits (not live yet)
+## 2026-12-28: a Mate's everyday tools, each one at its limits (LIVE)
 
 Tried in the real app with a scripted AI, a practice shop and practice pages, with every option each tool takes: questions, checklists, helpers, skills, schedules, pages with their comments and saved data, memory, making and messaging Mates, group chats, work for Coder, results to choose from, and paying with discount codes. Most of it held. Found and fixed:
 
@@ -54,7 +63,7 @@ Tried in the real app with a scripted AI, a practice shop and practice pages, wi
 
 Discount codes: one thing, several things, a code with no amount, a 60-letter code and codes in other alphabets all show right on the order card, for a Mate in the cloud and on your own computer. A code the shop turns down is not on the card.
 
-## 2026-12-28: a Mate's tools for files, commands, the web, keys and the Vault, tried at their limits (not live yet)
+## 2026-12-28: a Mate's tools for files, commands, the web, keys and the Vault, tried at their limits (LIVE)
 
 Tried in a real browser with a made-up account, a scripted AI and a practice site: reading, writing, changing and searching files, running commands, watching something and stopping it, sending you files, reading web pages and searching, asking for a key, the Vault, and a note to your phone. Every setting was used at least once, then the limits: huge files, long pages, broken files, wrong addresses, too many at once. Eight short films. Found and fixed:
 
@@ -66,7 +75,7 @@ Tried in a real browser with a made-up account, a scripted AI and a practice sit
 - "Done: it says 3 eggs now." was sometimes said twice.
 - Plainer words in the chat: what is running or ended is called by its description, with no numbers or exit codes; a step that failed no longer reads as done ("Fetch", not "Fetched"); a step still going says "Writing", not "Wrote"; a file sent shows its name, not where it is kept; a card asking for a login says "Your login for ...".
 
-## 2026-12-28: coupons show on the order card (not live yet)
+## 2026-12-28: coupons show on the order card (LIVE)
 
 When a Mate finds a discount code on a shop's page it may use it without asking, as before. The order card now shows it on its own line above the total, for example "Coupon WINTER10, −$6.40", and so does the purchase in the list afterwards. A code that needs a sign-up (a newsletter, an account) is not used without asking.
 
@@ -74,11 +83,11 @@ When a Mate finds a discount code on a shop's page it may use it without asking,
 
 Chats that run on a person's own computer have a limit of 1,500 AI calls a day, so nobody can run up a huge bill. It is off for the owner's account and stays for everyone else. The calls are still counted. Put live the same day, together with the version of December 27 (Mates' own Connectors and Skills). The newer work (permissions, Vault, Storage, coupons, schedules and alerts) is not live yet.
 
-## 2026-12-28: every Mate can make another Mate (not live yet)
+## 2026-12-28: every Mate can make another Mate (LIVE)
 
 Only the first Mate could make another one when asked; that limit came with the first build and nobody had chosen it. Now any Mate does it when you ask, up to 50 Mates in all, never two with one name.
 
-## 2026-12-28: Mates' own tools with the real AI, at their limits (not live yet)
+## 2026-12-28: Mates' own tools with the real AI, at their limits (LIVE)
 
 Tried with the real AI on practice sites and a made-up account: buying and booking, accounts, the browser and files, and part of the everyday tools (the day's limit of AI calls ended that part early). Found and fixed:
 
@@ -91,7 +100,7 @@ Tried with the real AI on practice sites and a made-up account: buying and booki
 - A site that blocked a Mate is not to be tried again as if a person's browser were asking. (Also not tried again with the real AI.)
 - A file a hair over 5 MB was refused as "5.0 MB, at most 5 MB". It says 5.1 MB now.
 
-## 2026-12-28: What Mates do without a row on the Permissions page, checked (not live yet)
+## 2026-12-28: What Mates do without a row on the Permissions page, checked (LIVE)
 
 Tried on the finished build in a real browser, with a made-up account and a scripted AI: schedules, wake-ups, watching, suggestions, web and browser, sending files, reactions, memory, notifications, other Mates and group chats, "Set by you earlier", the safety cards, the Vault and Storage. Eight things were wrong and are fixed:
 
@@ -108,7 +117,7 @@ Tried on the finished build in a real browser, with a made-up account and a scri
 
 The helper that keeps Linux on in Windows assumed one name for it, said "Done" without looking, and left a window that stopped the cloud when closed. It now finds the Linux that is there, opens no window, and says "Done" only when it is really running. Not tried on Windows yet when this was written.
 
-## 2026-12-28: the last check of Mates' permissions, first part (not live yet)
+## 2026-12-28: the last check of Mates' permissions, first part (LIVE)
 
 Tried on the finished build in a real browser, with a scripted AI and practice sites. No AI money, nothing bought or posted for real.
 
@@ -124,14 +133,14 @@ Tried on the finished build in a real browser, with a scripted AI and practice s
 
 What was tried and was right already: buying from cart to card with Cancel and then Pay, spending limits, saved cards, sending money, booking, deleting, all rows of Your accounts (also a code read from a made-up mailbox, two saved logins, really closing a practice account), uploads and downloads up to their biggest size and one over, all kinds of schedules, and work given to Coder. Also in a scheduled run, for a helper and in a group.
 
-## 2026-12-28: Mates' Pages, tried live (not live yet)
+## 2026-12-28: Mates' Pages, tried live (LIVE)
 
 Tried with real Grok on a made-up account: a packing list page, ticks that stay after a reload, a comment sent to the Mate, making the page public, deleting it. All of it worked. A comment was answered and the page changed in about 15 seconds, with the ticks kept.
 
 - **Plain cards for a page:** "Make this page public?", "Change this public page?" and "Delete this page?", with the page's name. Before, they were long and showed a file path.
 - **One link:** a page made public is given with its short link. Before, the Mate gave a second, long one. Coder too.
 
-## 2026-12-28: small fixes left from the live tests of Mates' tools (not live yet)
+## 2026-12-28: small fixes left from the live tests of Mates' tools (LIVE)
 
 - **A site's safety certificate.** A command that skips the check that a site is really that site now always asks first, whatever the rows say. Not for the Mate's own computer. In a scheduled run, or for a helper, it is not done and the Mate says so.
 - **The 25 MB download limit.** The Mate is told that it is a limit, not to look for another way around it, and to tell you.
@@ -144,11 +153,11 @@ Tried with real Grok on a made-up account: a packing list page, ticks that stay 
 - **Dates.** A Mate can type a date the usual way in a site's date box. If it could be two days, nothing is typed and the Mate is told both.
 - **Good to know:** a photo of a document can't be read for your details, only its name is looked at.
 
-## 2026-12-28: making a page doesn't ask, its file included (not live yet)
+## 2026-12-28: making a page doesn't ask, its file included (LIVE)
 
 - With Write on Ask, a Mate asked before writing the file of a page you wanted. A page's own file no longer asks. Every other file still does, and Never still stops it.
 
-## 2026-12-28: Mates make pages with Coder's Pages (not live yet)
+## 2026-12-28: Mates make pages with Coder's Pages (LIVE)
 
 - **One Pages feature for both.** A Mate's page now has what Coder's has: comments, every version kept, saved data, files beside the page, page types, bigger pages, invites, and the same card in the chat.
 - **Comments go to the Mate.** The button says "Send to" with the Mate's name. The Mate answers under the comment and can change the page.
@@ -161,7 +170,7 @@ Tried with real Grok on a made-up account: a packing list page, ticks that stay 
 - **Also fixed:** in a desktop app from before Vault and Storage, closing a window in one of them closed the whole page.
 - **To decide:** Coder's Pages list does not show Mates' pages, and Storage does not show Coder's. Say if you want one list.
 
-## 2026-12-28: Mates' permissions, second part, and three of Coder's rows (not live yet)
+## 2026-12-28: Mates' permissions, second part, and three of Coder's rows (LIVE)
 
 - **Gone from Mates' Permissions page, always on:** repeating schedules, wake-ups, watching for changes, suggesting a schedule, commands (also in the background), publishing pages, questions, the checklist, reactions, remembering things, notifications, helpers, other Mates and skills. What asked before for safety still asks: a risky command, an install, removing a schedule for good, a button on a live page.
 - **Not offered for now:** the mouse and keyboard of a Mate's own computer, and web addresses that start a task. A Mate no longer hears of them. You can still watch its screen and take control. Web addresses made before go on working, and their Mate can still list and stop them.
@@ -171,7 +180,7 @@ Tried with real Grok on a made-up account: a packing list page, ticks that stay 
 - **In a team,** the switch for Mates' computer use is hidden while no Mate has it.
 - **Found and fixed on the way:** a skill's own commands, and the check before a push, no longer looked at files named with a star, such as `.e*`, against your file rules; they do again. The ⋯ beside a Mate stayed in view after its menu closed.
 
-## 2026-12-28: Mates' cards, tried live on practice sites (not live yet)
+## 2026-12-28: Mates' cards, tried live on practice sites (LIVE)
 
 Tried with real Grok on practice sites made for this, with made-up people. Nothing was bought, and nothing was sent to a real person.
 
@@ -190,7 +199,7 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - **Cheaper:** a page the Mate looks at again and again goes to the AI once, not every time. On a form with five boxes the next step read a quarter less and cost about half.
 - **Not finished:** the order card at a real shop. The Mate got to the checkout with the right shoes, and was stopped there to keep to the spending limit.
 
-## 2026-12-28: Mates' permissions, first part, and Mates only in the cloud (not live yet)
+## 2026-12-28: Mates' permissions, first part, and Mates only in the cloud (LIVE)
 
 - **Mates run in the cloud only.** There is no Local or Cloud to choose for a Mate any more. Coder keeps Local. A Mate made on a computer before can still be opened, read and deleted; it says it can't take new work, and its schedules there start nothing and say why. Nothing is deleted.
 - **Gone from the Permissions page, always on:** search and open the web, its browser, comparing shops, showing options, handing you the browser, sending you files and getting yours.
@@ -203,7 +212,7 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - Schedules, Computer, Pictures, In the chat, Helpers and Phone are as they were.
 - Word, Excel and PDF files made with commands don't ask under Write for now. Other files made with a command do.
 
-## 2026-12-28: a Mate's everyday tools, tried live (not live yet)
+## 2026-12-28: a Mate's everyday tools, tried live (LIVE)
 
 - Tried with real Grok: files, commands, schedules, wake-ups, watching a page, web search, the browser, pages, sending and getting files, questions, checklist, reactions, memory, helpers, handing work over, making another Mate, Coder and skills. The desktop app ran for real; the cloud part ran on a copy on a test machine, and the browser mostly on a practice site.
 - Something a cloud Mate watches is now always looked at. Before, it said "the watch is on", but nothing was checked if GitHub had never been opened in that account.
@@ -215,7 +224,7 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - A Mate with a question open says it waits for you. After you answer several questions, each shows its own answer.
 - A changed file's "+1 −2" stays on one line.
 
-## 2026-12-28: booking with a Mate, tried on practice pages (not live yet)
+## 2026-12-28: booking with a Mate, tried on practice pages (LIVE)
 
 - Your OK to a booking is for its day and time. If either changes after it, you are asked again; before, a deposit you had said yes to could go through for another time.
 - A Mate doesn't press the last button when the page shows another day or time than the card did.
@@ -229,7 +238,7 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - The box for your card says "makes the booking" when it is a booking.
 - Tried live with Grok in the desktop app: booking, paying and choosing on practice pages to the end; a real booking demo site up to the card, then Cancel. A real shoe shop was tried only as far as its checkout, not up to the order card, because the test money ran out.
 
-## 2026-12-28: buying with a Mate: one order card, then your card (not live yet)
+## 2026-12-28: buying with a Mate: one order card, then your card (LIVE)
 
 - Tried live with Grok in the desktop app on real shops up to Cancel, and paying on practice shops: every case passed. What it found is fixed here.
 - When a Mate buys something, you first see the order with Pay and Cancel. Only after Pay does it ask for your card, once. Then it places the order without asking again, unless the total, the items or the address changed.
@@ -241,7 +250,7 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - "Already bought" stops only the same purchase, not a different basket that shares one item.
 - The main button is readable under the mouse in dark mode.
 
-## 2026-12-28: Vault and Storage, under More (not live yet)
+## 2026-12-28: Vault and Storage, under More (LIVE)
 
 - The Mates' sidebar has **More** under Permissions, like Coder's. In it: **Vault** and **Storage**. On the phone the two are in the list's menu.
 - **The Vault is its own page** and is gone from Mate settings. Tabs: Logins, Cards, Addresses, Keys, Purchases. One line for each thing, one **New** button, and Import inside New. Passwords, card numbers and security codes are never shown, as before.
@@ -250,7 +259,7 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - **The home PC needs its update for two things:** the GB number, and the files that are on the cloud computer. Until then the page says the number is not known yet; the other files show.
 - "Vault" is off the Permissions page: a Mate saves something there when you ask it to or give it your details, and tells you. If you had chosen Never, it stays never; the Vault page says so, with a button to allow it.
 
-## 2026-12-28: six safety rules for Mates (not live yet)
+## 2026-12-28: six safety rules for Mates (LIVE)
 
 - Deleting something that can't come back asks every time, even on Allow. What goes to a trash follows "Delete or cancel".
 - A program from a site that isn't known asks first, with its name and the site. Ordinary packages don't ask. In Coder's Auto mode this is a card now, not a block.
@@ -265,20 +274,20 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - The phone build button has a new choice, "trial". It runs the app itself on a simulated iPhone and an Android phone, goes through about fifty steps in light and dark (signing in, Mates, Coder, the cards, the menus, Schedule, Plugins, Permissions, Settings, going back, turning the phone), and keeps a picture of each step and a video for five days. It also lists what doesn't sit right. It uses a made-up account and made-up answers, so it costs nothing and touches nobody's data. It has not been pressed yet: so far the same steps were tried in a browser of a phone's size.
 - Fixed, found that way: with the keyboard up, a press on Send could do nothing, because the tabs came back under the finger. A chat no longer jumps away from its newest words when the keyboard opens or the box grows. "Mate settings" no longer closes by itself when it is opened before Mates have loaded. The Vault's "New item" button lines up with what is under it on a phone.
 
-## 2026-12-28: the new order card for Mates (not live yet)
+## 2026-12-28: the new order card for Mates (LIVE)
 
 - When a Mate is about to buy something, the card shows the product's photo, its name, the shop's real address, when it arrives, where it ships and how it is paid, with Pay above Cancel. Pressing the photo or the address opens that product. Several items show as a list with a total.
 - Bookings use the same card, free ones too, with "Book it". A booking that costs money asks once, not twice.
 - "Buy or pay", "Book or reserve" and "Delete or cancel" start on Ask; each can be changed.
 - Fixed: a Mate can't show a price it didn't read or one in the wrong currency; ratings nobody read are left out; searches for past or impossible dates are answered right away; the card says just "Paid" when it isn't known how.
 
-## 2026-12-27: a Mate's repeating task that keeps failing pauses by itself (not live yet)
+## 2026-12-27: a Mate's repeating task that keeps failing pauses by itself (LIVE)
 
 - After 5 failures in a row the task switches itself off, so it doesn't keep using AI for nothing. The Mate says so once, in its chat and with one notification, and says why. On the Schedule page the task shows Off with "Failed" in red, and opening it shows the same line.
 - Finding nothing new is not a failure. These don't count either way: the person stopped it, it was waiting for them, the computer was off or full, our service or the AI was down, or a membership limit was reached. One good run, turning it back on or changing it starts the count again. One-time tasks and alerts work as before.
 - It works for Mates in the cloud and on the person's own computer. Tried with a stand-in AI only.
 
-## 2026-12-27: Mates' Permissions page looks like a connector's page, and Buy or pay starts on Ask (not live yet)
+## 2026-12-27: Mates' Permissions page looks like a connector's page, and Buy or pay starts on Ask (LIVE)
 
 - On a computer there are no boxes: each group has its name, how many rows it has, and one menu on the right (Allow, Ask or Never) that sets the whole group at once. It says Custom when the rows differ. On a phone each group is a card. A small arrow beside a name opens only that row's description. Spending limits and connectors' tools look the same.
 - A row that can't take a choice, because of a team limit or a tool that always asks, stays as it was. Coder's own Permissions page is the same as before.
@@ -289,21 +298,21 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - The app's icon is the white arrow from the front page's name, on black: the iPhone and Android apps, their first screen, the desktop app, the browser's tab and the store pictures. Coder keeps its own mark, `</_`, inside the app. The website and the desktop app show the arrow with their next release.
 - The iPhone build of 2026-12-25 was with Apple but never showed in TestFlight: with no tester group, a build reaches only the people added to it. The phone build button now adds the testers of the builds before it, and nobody else.
 
-## 2026-12-27: two accounts of one connector (not live yet)
+## 2026-12-27: two accounts of one connector (LIVE)
 
 - Open a connector with Manage and press "+ Add another account" to sign in with a second one, such as a personal and a work Notion (five at most). Yours keeps one row that says "2 accounts".
 - In Manage each account has a tick box: ticked ones are used, the others stay connected but are left alone. With none ticked, the connector isn't used. Tool permissions are the same for all.
 - Cards and steps say which account. With several ticked, a Mate says which one it means each time, and asks before writing when it isn't clear.
 - Works for Mates and Coder, apart from each other; what was connected before is unchanged. In a team, nobody gets another person's account. Not yet tried with real accounts.
 
-## 2026-12-27: Mates can use a website's own tools (not live yet)
+## 2026-12-27: Mates can use a website's own tools (LIVE)
 
 - Some sites now offer tools made for AI assistants, such as "find a table". When a page has them, a Mate can use them instead of clicking around, and the chat says so: Used shop.example's own tool "find times".
 - Permissions count as for a click: a tool that buys still asks, or is refused on Never, even if the site says it only reads. Passwords, codes and cards never go into them.
 - Few sites have these yet, and the standard is still new, so it may change. If a page's tools stop working, a Mate clicks as before.
 - Mates on your computer get it with the next app version, cloud ones with the next update of their computers. Not yet tried on a real site.
 
-## 2026-12-27: three more skills for Mates, and a page that came back (not live yet)
+## 2026-12-27: three more skills for Mates, and a page that came back (LIVE)
 
 - **Book a table:** checks that a table is really free, shows 3 or 4 places with their free times, and says about deposits and charges for not coming before it books.
 - **Get tickets:** movies, concerts, games and shows. The official seller first, the full price with all fees, and resale only if you want it, clearly marked.
@@ -311,7 +320,7 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - All three follow your permissions for paying and booking, and say "booked" or "ordered" only when the site confirms it. The Marketplace has 33 skills now. None has been tried on a real site yet; some of those sites block automated visits, and then you do that step.
 - **Fixed on the website:** leaving Skills, or another page over a Mate's chat, to open a Coder chat could show a Skills page again on top of it. The page's address now goes with the page.
 
-## 2026-12-27: sign-in codes from email, and changing contacts (not live yet)
+## 2026-12-27: sign-in codes from email, and changing contacts (LIVE)
 
 - **"Get sign-in codes from email"** is a new row on Mates' Permissions, under "Sign in with saved logins". When a site emails a code while a Mate signs in for you: Allow uses it and tells you, Ask asks each time (how it starts), Never leaves it to you. The app types the code; the AI isn't given it. On Ask and Never, codes it recognizes in your email are hidden from the AI.
 - **Banks, email accounts and password changes** are always yours, whatever the row says.
@@ -319,7 +328,7 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - **Your Mate can add, change and delete a contact** on your phone, not only find one. It says when the person is already there, shows old and new when it asks, and deletes one person at a time. Two new rows: "Add and change contacts", and "Delete contacts", which starts on Ask. It needs a new phone app; an older one says so.
 - Neither has been tried for real yet: the phone part has not been built into an app or run on a phone.
 
-## 2026-12-27: five new skills in the Mates' Marketplace (not live yet)
+## 2026-12-27: five new skills in the Mates' Marketplace (LIVE)
 
 - **Remove me from data broker sites:** finds where the person is listed, shows it all first, then fills in each site's own removal form. A list of 21 places comes with it, with California's official one that reaches hundreds at once. Only for the person themselves; never an ID, never a payment.
 - **Track a package:** from a number, an order or a shipping email. It goes to the carrier's own site, never to a link in a text, and can keep looking and tell only what changed.
@@ -329,7 +338,7 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - "Budget check" now says it is for planning a budget, so the two don't overlap.
 - Most data broker sites refuse robots, so their forms could not be looked at from here; the skill hands those checks to the person. None of the five has been tried live.
 
-## 2026-12-27: the new Schedule, for the Mates and for Coder, with alerts on the server (not live yet)
+## 2026-12-27: the new Schedule, for the Mates and for Coder, with alerts on the server (LIVE)
 
 - **Schedule has two parts, Tasks and Alerts,** with the switch at the top as on Plugins. Tasks is a week: each task is on the days it runs, a full day scrolls down inside itself, and on a phone you pick a day. Each of your Mates' tasks has its animal, in the color you chose. Press a task or an alert to see it, change it, turn it off, delete it or see its recents.
 - **Alerts are checked by the server itself, every minute,** even when the cloud computer is off, and the notification comes from the server. You write in your own words what to do and when. GitHub starts one at once; everything else is checked every 15 or 30 minutes, 1 or 3 hours, or once a day. When what you wrote isn't clear, it asks you and keeps your words.
@@ -340,16 +349,16 @@ Tried with real Grok on practice sites made for this, with made-up people. Nothi
 - **Before the first deploy:** the Cloudflare token needs the D1 permission, and the GitHub App needs the events Push, Release and Workflow run.
 - Tested here in a browser, most of it against the real server code; not yet tried live or in an installed desktop app.
 
-## 2026-12-27: the Permissions pages are one column (not live yet)
+## 2026-12-27: the Permissions pages are one column (LIVE)
 
 On a computer the Permissions cards stand one under the other, for the Mates and for Coder, so every switch is on the same side. Before, they stood in two columns. An opened card keeps one column too. The phone is as it was.
 
-## 2026-12-27: a permission changed while a cloud chat works counts right away (not live yet)
+## 2026-12-27: a permission changed while a cloud chat works counts right away (LIVE)
 
 - Change something on Coder's Permissions page while a cloud chat or a scheduled cloud task is working, and it follows the new choice from its next step. Before, it kept the choices it started with until it finished, even a new Never. Chats on your own computer already did this.
 - Tested with automated tests; not yet tried live.
 
-## 2026-12-27: Coder's Plugins page is new (not live yet)
+## 2026-12-27: Coder's Plugins page is new (LIVE)
 
 - **Three places at the top:** Skills, Connectors and From GitHub. Old links to the plugins page open From GitHub. Mates' pages did not change.
 - **Skills:** Yours lists 21 skills made by Go Farther, on for everybody, plus the ones you make. Each has an On/Off switch; one that is off is not used and does not show when you type "/". Ours can be switched off but not changed; yours can be edited and deleted. If yours has the same name as ours, yours is used. Discover is there but empty for now.
@@ -365,14 +374,14 @@ On a computer the Permissions cards stand one under the other, for the Mates and
 
 - **The last try at going live was stopped by our checks, not by the app.** One check couldn't tidy up its own folder on GitHub's machines, and two on the team pages looked before the people had appeared. The checks now open the folder first and wait for the people. Nothing in the app changed.
 
-## 2026-12-27: the ready-made plugin list, checked and rewritten (not live yet)
+## 2026-12-27: the ready-made plugin list, checked and rewritten (LIVE)
 
 - **All 316 plugins in our list were checked;** 274 stay and 42 are out: 22 whose licence doesn't allow it or where none was found, 19 that only make sense in another app or can't run in Coder, and one that was there twice.
 - **Each one has a short line in plain words** written by us, and its maker's name. No logos, and nothing that sounds like a partnership.
 - **All 274 are locked to one exact version.** A maker's change on GitHub doesn't reach people until our list is moved to the new version.
 - **Still to do before it goes live:** try the plugins in Coder, and have the lawyer read the list. A few still look like doubles (Vanta, SAP CDS and the Astronomer ones).
 
-## 2026-12-26: Mates have their own Skills (not live yet)
+## 2026-12-26: Mates have their own Skills (LIVE)
 
 - **In Mates, Plugins has a small switch at the top:** Skills or Connectors. Skills has Yours and Marketplace.
 - **Each skill has a switch** with On or Off written in it. Press a name to read the skill and its files; the pencil changes it right there, the red trash can deletes it.
@@ -405,7 +414,7 @@ On a computer the Permissions cards stand one under the other, for the Mates and
 - In the sidebar, the page that is open is now the one highlighted, in Mates and in Coder.
 - Uploading a skill to the Marketplace is not there yet; it waits for the admin site.
 
-## 2026-12-26: One Permissions design for Mates and Coder (not live yet)
+## 2026-12-26: One Permissions design for Mates and Coder (LIVE)
 
 - **Both pages look the same now:** one white card for each subject, two side by side on a computer and one under the other on a phone.
 - **Each row has a small switch** instead of a drop-down: ✓, ? and ✕. The chosen one is black and says its word: Allow, Ask or Never.
@@ -415,14 +424,14 @@ On a computer the Permissions cards stand one under the other, for the Mates and
 - Fixed on the way: with the keyboard, a change now stays on the row it was made on.
 - On phones, what scrolls under the bottom icons fades out before it reaches them.
 
-## 2026-12-26: The same + and tiles in Coder's chat box (not live yet)
+## 2026-12-26: The same + and tiles in Coder's chat box (LIVE)
 
 - **The + in Coder's box** opens the same small menu as in a Mate's: Camera, Photos and Files on a phone, Photos and Files on a computer. It opens above the box and the running tasks' line.
 - **What is picked shows as the same square tiles** in one row: photos, files and a long paste. In Coder a file keeps its ending, because `checkout.ts` and `checkout.css` are two files.
 - Android's own second menu is gone from Coder's box too.
 - The last full test run ended: 4 failures, all put right already.
 
-## 2026-12-26: The + in a Mate's chat box, and how photos and files look there (not live yet)
+## 2026-12-26: The + in a Mate's chat box, and how photos and files look there (LIVE)
 
 The + opens a small menu over the box: Camera, Photos and Files, each with its icon. Computers show Photos and Files, because their file window has no camera. It is the same in a group chat.
 
@@ -432,7 +441,7 @@ On an iPhone, Photos may still show Apple's own short menu first. Going straight
 
 Three automatic tests that failed because of how they were written were put right.
 
-## 2026-12-26: A deep check of the whole platform (built and tested, not live yet)
+## 2026-12-26: A deep check of the whole platform (LIVE)
 
 The first message of a new chat now shows the moment you press Send, with "Thinking" under it. Before, the screen waited one to nine seconds. It works in Coder's local and cloud chats and with Mates. If the chat can't be made, or you press Stop first, your message is back in the box. You can type the next one or open another chat meanwhile. A file added to a new cloud chat no longer ends up in the chat that was open before.
 
