@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Connectors: sign-ins that last, and clearer words
+
+- A connector's sign-in no longer ends by itself when two chats use it at the same moment, or when saving it fails once.
+- You can sign in to two apps at the same time, and loading the page again after a sign-in does no harm.
+- Signing in again with a different account changes nothing: it tells you, and you can add that account beside the first. A connector's page shows whose account it is.
+- When an app is only having a bad minute, it says to try again in a few minutes.
+- Connectors named in Arabic, Hebrew or Japanese no longer get mixed up when you type them.
+- On the phone, long tool names stay in their box, and the highlight at the bottom sits under the right button.
+- In a team, a connector you share works whichever of its two addresses a person uses.
+- The guide says what a Mate's card offers: Allow, for that one time, or Not now. A tool is set to run without asking only on the connector's page.
+
 ## 2026-12-29: "Sign in to Notion again"
 
 When a connector has signed you out and a schedule or an alert needs it, you now hear about it before the run (for Mates, and for Coder's cloud schedules).
