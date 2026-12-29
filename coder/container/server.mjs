@@ -238,6 +238,7 @@ export async function saveEarlier(file, project, box) {
 export const BODY_MAX = 48 * 1024 * 1024;
 // THE SETUP SCRIPT (like Claude Code's): about five minutes at most. On a chat's machine it runs once (the job's setup step).
 export const SETUP_MAX_S = 300;
+export const SETUP_QUIET_MS = 10_000;
 let bgCount = 0;
 
 /**
@@ -8339,7 +8340,9 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           const left = Math.max(10, SETUP_MAX_S - Math.round((Date.now() - t0) / 1000));
           // (The owner's Stop ends it: it is one of the turn's own commands.)
           const smark = newMark(); t.fgMarks.add(smark);
-          const u = await execIn(scriptInRepo ? dir : root, userPart, left, { bgDir, kill: true, home, room: t.room, box: t.box, extraEnv: { GOFARTHER_CODER: "1", ...(LOCAL ? {} : REMOTE_MARK), ...(net.limited ? proxyEnv : {}) }, taskMark: smark, onStart: (pid) => fgStarted(t, pid, { mark: smark }) });
+          // (A program it leaves on with its output open, `redis-server &`, held the chat here to the time limit, as a failure, 2026-12-29:
+          // 10 seconds after the script's own end is enough, as for a hook, and the program stays on.)
+          const u = await execIn(scriptInRepo ? dir : root, userPart, left, { bgDir, kill: true, home, room: t.room, box: t.box, extraEnv: { GOFARTHER_CODER: "1", ...(LOCAL ? {} : REMOTE_MARK), ...(net.limited ? proxyEnv : {}) }, taskMark: smark, onStart: (pid) => fgStarted(t, pid, { mark: smark }), quietMs: SETUP_QUIET_MS });
           t.fgMarks.delete(smark);
           r = { code: u.code, timedOut: !!u.timedOut, output: (r.output ? r.output + "\n" : "") + String(u.output || "") };
         }

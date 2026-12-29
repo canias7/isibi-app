@@ -1871,6 +1871,13 @@ async function envMachine(turns) {
   return { run, seen, close };
 }
 
+test("a setup script that leaves a program running, its output open, ends ten seconds after itself and well, not at the time limit as a failure", { timeout: 60000 }, async () => {
+  const m = await envMachine([say("Done.", [])]);
+  try {
+    const at = Date.now(), s = await m.run({ setup: { script: "echo ready; sleep 45 &" } }), out = s.events.find((e) => e.type === "result" && /ready/.test(e.output || ""));
+    assert.equal(out.code, 0); assert.ok(!out.timedOut); assert.ok(Date.now() - at < 30_000, "ms: " + (Date.now() - at)); assert.doesNotMatch(JSON.stringify(m.seen[0].messages), /THE SETUP SCRIPT FAILED/);
+  } finally { await m.close(); }
+});
 test("CD67 (owner '1', like Claude Code) the setup script cannot read the owner's variables; a failed setup is told to Coder, which proposes a fix", async () => {
   const m = await envMachine([say("Done.", [])]);
   try {
