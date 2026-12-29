@@ -13,10 +13,10 @@ html:not(.ph):not(.gf-pane):not(.mv-full) .ut:not(:empty) { display: flex; }
 
 /* A chat's bar: the name shortens first, all the way; then this. */
 .gf-app .cd-head > .ut.is-head { flex: 0 1 148px; }
-.gf-app .cd-head:has(> .ut) > .cd-title-bar { flex-shrink: 9999; } .gf-app .cd-head:has(> .ut) > .cd-branch { flex-shrink: 9999; }
+.gf-app .cd-head:has(> .ut:not(:empty)) > .cd-title-bar { flex-shrink: 9999; } .gf-app .cd-head:has(> .ut:not(:empty)) > .cd-branch { flex-shrink: 9999; }
 .gf-shell.gf-split > #gfApp .cd > .cd-head > .ut.is-head { flex: 0 1 148px; min-width: 0; }
 /* Mate's bar floats over its chat: in line with its round computer button, on a ground of its own as that is. */
-#gfGloopyApp.gls .gls-head > .ut { margin: 6px 0 0 auto; } #gfGloopyApp.gls .gls-head > .ut + .gls-pc { margin-left: 0; } #gfGloopyApp .mg-head > .ut { flex: 0 1 148px; margin: 8px 0 0 auto; }
+#gfGloopyApp.gls .gls-head > .ut { margin: 6px 0 0 auto; } html:not(.mv-full) #gfGloopyApp.gls .gls-head > .ut:not(:empty) + .gls-pc { margin-left: 0; } #gfGloopyApp .mg-head > .ut { flex: 0 1 148px; margin: 8px 0 0 auto; }
 #gfGloopyApp.gls :is(.gls-head, .mg-head) > .gls-chip { flex-shrink: 9999; min-width: 96px; }
 #gfGloopyApp :is(.gls-head, .mg-head) .ut-b:not(:hover, [aria-expanded="true"]) { background: var(--gl-hm); }
 /* A page's bar, and a page that has none. */
