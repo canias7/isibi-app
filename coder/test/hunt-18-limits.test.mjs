@@ -95,7 +95,7 @@ test("the commands: no name, a wrong name, no file, not a copy, words for number
   for (const c of ["update", "recover", "reset"]) for (const id of [undefined, "", "nobody", 5, "__proto__", "constructor"]) assert.equal((await command(config, c, { id })).why, "none", c + " " + id);
   for (const id of [undefined, "nobody"]) assert.equal((await command(config, "sleep", { id })).ok, false);
   assert.match((await command(config, "backup", {})).error, /say where/); assert.match((await command(config, "backup", { to: dir })).error, /outside/); assert.match((await command(config, "nothing", {})).error, /no such command/); assert.match((await command(config, "constructor", {})).error, /no such command/);
-  for (const file of [undefined, "", 5]) assert.match((await command(config, "restore", { file })).error, /say which copy/); assert.match((await command(config, "restore", { file: join(dir, "none") })).error, /ENOENT|no such/);
+  for (const file of [undefined, "", 5]) assert.match((await command(config, "restore", { file })).error, /say which copy/); assert.match((await command(config, "restore", { file: join(dir, "none") })).error, /there is no file .*none/);
   const f = join(dir, "x.glbak"); for (const s of ["", "GLBAK1\n", "hello ".repeat(20)]) { writeFileSync(f, s); assert.match((await command(config, "restore", { file: f })).error, /cut short|not a copy/); }
   for (const mb of ["x", -1, null]) assert.equal((await command(config, "lend", { mb })).ok, true); assert.equal((await command(config, "lend", { mb: 1e9 })).ok, false);
 });
