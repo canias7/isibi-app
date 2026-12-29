@@ -325,9 +325,9 @@ export function suggestConnectors(query, owned = [], catalog = CATALOG) {
   const words = String(query || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !SUGGEST_FILLER.has(w));
   if (!words.length) return { owned: owned.map((c) => c.id), catalog: [], generic: true };
   const stem = (w) => w.replace(/(ies|es|s)$/, "");
-  // (By whole words, or the start of one: "box" is not Mapbox, nor "hi" beehiiv. "click up" is ClickUp. 2026-12-29.)
+  // (By whole words, or the start or end of one: "box" is not Mapbox, nor "hi" beehiiv. "click up" is ClickUp. 2026-12-29.)
   const wordsOf = (name) => String(name || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const hits = (name) => { const ws = wordsOf(name); return words.filter((w, i) => ws.some((x) => x === w || x === stem(w) || (w.length > 3 && x.startsWith(w)) || x === w + (words[i + 1] || "") || x === (words[i - 1] || "") + w)); };
+  const hits = (name) => { const ws = wordsOf(name); return words.filter((w, i) => ws.some((x) => x === w || x === stem(w) || (w.length > 3 && (x.startsWith(w) || x.endsWith(w))) || x === w + (words[i + 1] || "") || x === (words[i - 1] || "") + w)); };
   const score = (name, text) => {
     const n = String(name || "").toLowerCase(), t = String(text || "").toLowerCase(), hit = hits(name);
     return words.reduce((sum, w) => sum + (n.split(/[^a-z0-9]+/).includes(w) || n === w ? 10 : hit.includes(w) ? 5 : 0) + (stem(w).length > 2 && t.split(/[^a-z0-9]+/).some((x) => x.startsWith(stem(w))) ? 1 : 0), 0) + (n.split(/[^a-z0-9]+/).filter(Boolean).slice(0, words.length).join(" ") === words.join(" ") ? 5 : 0);

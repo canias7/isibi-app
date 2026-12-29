@@ -314,3 +314,19 @@ test("CB20 a plugin's connector always has an id its own page can ask for", asyn
   const r = await P.installPlugin(b, UID, P.PLUGIN_CATALOG.find((p) => (p.connectors || []).includes("Linear")).name); assert.equal(r.ok, true);
   for (const c of raw(b)) assert.match(c.id, /^c[a-z0-9]{6,20}$/);
 });
+
+test("CB21 a job's calls stop at once when its account is blocked, and in a team that has the connector off, whatever its person chose", async () => {
+  const { modelPass } = await import("../src/coder-model-gate.mjs"), S = await import("../src/coder-account-scope.mjs"), T = await import("../src/team-place.mjs"), { sharedKeyOf } = await import("../src/team-shared.mjs");
+  const w = web(), b = store(), env = envOf(b), put = (k, v) => b.m.set(k, { v: JSON.stringify(v), tag: '"x"' }), { connector: c } = await M.addConnector(env, b, UID, { name: "Acme", url: U, fetchFn: w.fetchFn });
+  await M.setPerms(b, UID, c.id, { tool: "look", perm: "allow" }); put("coder/" + UID + "/chat1/meta.json", { turn: 1 }); await M.jobConnectors(b, UID, "chat1", 1, { turn: 1 }, false);
+  const chat = UID + "/chat1", until = String(Date.now() + 60_000), pass = await modelPass(env, chat, "1", until); assert.ok(pass);
+  const call = async () => { const r = await M.handleMcp(new Request("https://acme-app.example/x", { method: "POST", headers: { "x-coder-chat": chat, "x-coder-turn": "1", "x-coder-until": until, "x-coder-model": pass }, body: JSON.stringify({ tool: "mcp__acme__look", args: {} }) }), env, { fetchFn: w.fetchFn }); return [r.status, w.count("tools/call")]; };
+  assert.deepEqual(await call(), [200, 1]);
+  put(S.blockedKey(UID), { at: 1 }); assert.deepEqual(await call(), [403, 1]); b.m.delete(S.blockedKey(UID));
+  assert.deepEqual(await call(), [200, 2], "and go on once it is no longer blocked");
+  const place = T.newPlace(T.newTeamId()); put(M.listKey(place), [{ ...raw(b)[0], perms: { look: "allow" } }]);
+  assert.equal((await M.callTool(env, b, place, c.id, "look", {}, { fetchFn: w.fetchFn })).isError, false);
+  put(sharedKeyOf(T.teamOf(place)), { off: { connectors: [U] } }); const n = w.count("tools/call");
+  assert.match((await M.callTool(env, b, place, c.id, "look", {}, { fetchFn: w.fetchFn })).text, /switched off/); assert.match((await M.stoppedNow(b, place, {}, { id: c.id, tool: "look" })).text, /the team has/);
+  assert.equal(M.toolsFor(await M.readConnectors(b, place)).tools.length, 0); assert.equal(w.count("tools/call"), n);
+});
