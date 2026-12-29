@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Live: the admin site's door, the disk room and the report form
+
+On gofarther.dev since the evening (UTC). Looked at in the browser afterwards: Coder opens, the report form has its conversation switch, and the
+Connectors page loads. The computer that runs the cloud takes the disk part with its next `sudo gloopy-host update`. The admin site itself is not online yet.
+
 ## 2026-12-29: The cloud's room is counted right on a Windows PC
 
 The cloud's Linux keeps its files in one big file on Windows' disk. It counted the room by its own number, which can be far more than Windows has
