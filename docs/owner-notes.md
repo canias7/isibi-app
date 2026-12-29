@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Mates smaller on phones too
+
+- The text is 15 (it was 16.5), the chat box's round buttons are 34 (they were 40) and the ones at the top 38 (they were 46). The name at the
+  top, the box itself, the list of Mates and the small "computer" button are smaller too.
+- Each round button still answers a finger that lands a little outside it. The letters typed in the box stay 16, because an iPhone zooms the
+  page in on anything smaller.
+- Tests: `coder/test/mates-size-1229.test.mjs`.
+
 ## 2026-12-29: The four apps kept as "later" are gone from the code
 
 Render, Postmark, Aikido and Redis could never be connected and were in a list that nothing showed. The list and two unused logos are deleted.

@@ -17,13 +17,18 @@ async function open(o = {}) {
   return { ...x, p, at, end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
 }
 const G = "#gfGloopyApp ";
-test("SZ1 on a computer: the text is 15, the round buttons 32; on a phone they stay big enough for a finger", skip, async () => {
+test("SZ1 on a computer: the text is 15, the round buttons 32; on a phone 15, 34 and 38, and still easy to press", skip, async () => {
   const c = await open();
   for (const s of [G + ".cd-ai", G + ".cd-user > .cd-bubble", G + ".cd-compose textarea", ".gls-nv button", ".gls-bot"]) assert.equal((await c.at(s))[2], "15px", s);
   for (const s of [G + ".cd-attach", G + ".gls-head .gls-pc", ".gf-sidetop .gf-rb"]) assert.deepEqual((await c.at(s)).slice(0, 2), [32, 32], s);
   assert.equal((await c.at(G + ".cd-compose"))[1], 50); await c.end();
   const f = await open({ width: 390, height: 844, touch: true });
-  assert.ok((await f.at(G + ".cd-attach"))[0] >= 40); assert.equal((await f.at(G + ".cd-ai"))[2], "16.5px"); await f.end();
+  for (const s of [G + ".cd-ai", G + ".cd-user > .cd-bubble"]) assert.equal((await f.at(s))[2], "15px", s);
+  assert.equal((await f.at(G + ".cd-compose textarea"))[2], "16px", "smaller, and an iPhone zooms the page in"); assert.equal((await f.at(G + ".cd-compose"))[1], 50);
+  for (const s of [G + ".cd-attach", G + ".cd-mic", G + ".cd-vmode"]) assert.deepEqual((await f.at(s)).slice(0, 2), [34, 34], s); assert.deepEqual((await f.at(G + ".gls-head .gls-pc")).slice(0, 2), [38, 38]);
+  // A finger that lands 4 px outside a round button still presses it.
+  const near = await f.p.evaluate((l) => l.map((q) => { const e = [...document.querySelectorAll(q)].find((y) => y.getBoundingClientRect().width), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom + 3)); }), [G + ".cd-attach", G + ".cd-mic", G + ".cd-vmode", G + ".gls-head .gls-pc"]);
+  assert.deepEqual(near, [true, true, true, true]); await f.end();
 });
 test("SZ2 a chat that is loading: a round ring and the word, in the middle", skip, async () => {
   const { p, end } = await open();
