@@ -6255,7 +6255,7 @@ test("GL121 (2026-11-12) the hand-off card shows Mate's browser live, as Grok Bo
   run({ webOK: false, web: null, running: false, project: { pending: { kind: "handoff", id: "ho1" } } });
   run({ webOK: true, web: null, running: true, project: { pending: { kind: "handoff", id: "ho1" } } });
   assert.deepEqual(did, [["open", false, true], ["close"]], "opened once for the card, closed once answered; never the view you opened, never while Mate works");
-  assert.ok(ui.includes("    if (GLOOPY) setTimeout(hoSync, 0);\n  }"), "checked after each drawing");
+  assert.match(ui, /\n    if \(GLOOPY\) setTimeout\(hoSync, 0\);\n(?:    if \(window\.gfMotion\) [^\n]*\n)?  \}\n/, "checked after each drawing: at the end of it, before only what moves on a phone");
   assert.match(css, /\.cd-ho-screen\{[^}]*aspect-ratio:16\/10/);
 });
 

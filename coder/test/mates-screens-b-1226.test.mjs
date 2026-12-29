@@ -2,7 +2,7 @@
 // server, no AI call. New Mate and its colours: mates-screens-1226.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { site, chromium, skip as noPw, misfits } from "./phone-site.mjs";
+import { site, chromium, skip as noPw, misfits, settled } from "./phone-site.mjs";
 import { phoneApi, GROUPS, MATES } from "./fixtures/phone-list.mjs";
 import { IOS_UA } from "./fixtures/phone-shell.mjs";
 
@@ -15,9 +15,11 @@ const inTeam = "(()=>{let A;Object.defineProperty(window,'Auth',{configurable:tr
 async function open(o = {}) {
   const x = await site(await browser(), { width: 393, height: 852, ua: IOS_UA, start: "/gloopy", ready: false, ...o, api: phoneApi({ groups: GROUPS, ...o.api }).api }), p = x.page; p.setDefaultTimeout(15000);
   await p.waitForSelector("#gfGloopyApp #cdIn");
-  const box = async (s) => { await p.waitForFunction(() => !document.querySelector(".phm-run")); return p.locator(s).first().boundingBox(); }, /* (once the screen has stopped moving: phone-motion.js) */ on = (want) => p.waitForFunction((w) => window.gfPhoneUI.listOpen() === w, want);
+  const box = async (s) => { await settled(p); return p.locator(s).first().boundingBox(); }, /* (once the screen has stopped moving: phone-motion.js) */ on = (want) => p.waitForFunction((w) => window.gfPhoneUI.listOpen() === w, want);
   return { p, box, on, x, side: async () => { await p.click("#gfGloopyApp #cdMenu"); await on(true); await p.waitForTimeout(360); }, end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
 }
+/** The round buttons at the top are drawn 38 wide (2026-12-29) and still answer a finger on 44: a point just inside that, above, below and at the sides. */
+const wider = (p, l) => p.evaluate((q) => q.map((s) => { const e = [...document.querySelectorAll(s)].find((y) => y.getClientRects().length), r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return [[0, 21], [0, -21], [r.width / 2 + 2, 0], [-r.width / 2 - 2, 0]].every(([a, b]) => e.contains(document.elementFromPoint(x + a, y + b))); }), l);
 /** A finger drawn from one point to another. */
 const swipe = async (x, a, b) => { const c = await x.x.ctx.newCDPSession(x.p); await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: a[0], y: a[1] }] }); await c.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: b[0], y: b[1] }] }); await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
 
@@ -33,7 +35,8 @@ test("SB1 the phone's list is a whole page over the chat, with the tabs on it; w
 test("SB2 what is in it, as drawn: the two lines, the name and +, the main Mate left of the search, the list, the tabs at the bottom; the main Mate opens its chat", skip, async () => {
   const x = await open(), { p, box } = x; await x.side();
   const logo = await box(".ph-logo"), plus = await box("#phAdd"), main = await box("#glsMain"), find = await box("#glsFind label"), row = await box(".gls-bot"), two = await box("#gfSideBtn"), tab = await box("#gfTabYou");
-  assert.ok(Math.round(two.x) === 16 && Math.round(two.width) === 46 && two.y === plus.y && Math.abs(logo.x + logo.width / 2 - 196.5) < 4 && Math.round(plus.x + plus.width) === 377 && Math.round(plus.width) === 46 && Math.abs(plus.y + 23 - logo.y - logo.height / 2) < 4);
+  assert.ok(Math.round(two.x) === 16 && Math.round(two.width) === 38 && two.y === plus.y && Math.abs(logo.x + logo.width / 2 - 196.5) < 4 && Math.round(plus.x + plus.width) === 377 && Math.round(plus.width) === 38 && Math.abs(plus.y + 19 - logo.y - logo.height / 2) < 4);
+  assert.deepEqual(await wider(p, ["#gfSideBtn", "#phAdd"]), [true, true]);
   assert.ok(main.x + main.width <= find.x && find.y > plus.y && Math.round(find.height) === 52 && row.y > find.y + 52 && row.y - find.y - 52 < 24 && tab.y > row.y && tab.y + tab.height <= 852);
   assert.equal(await p.$eval("#glsMain svg", (e) => e.dataset.tint), "black"); assert.equal(await p.locator('.gls-bot[data-gl="gloopy-main"]').count(), 0, "not twice");
   const t = await p.innerText("#gfSideWrap"); for (const w of ["Schedule", "Plugins", "Permissions", "Team", "Settings", "Your Mates", "Show more"]) assert.ok(!t.includes(w), w);
@@ -82,7 +85,8 @@ test("SB5 a chat on a computer: the pill with its figure, name and state, its co
 test("SB6 a chat on a phone: the arrow with its count, the pill in the middle between it and its laptop; the messages go under it; a long name is cut", skip, async () => {
   for (const [width, height, name] of [[393, 852, "Rosa"], [320, 568, "A name forty characters long, exactly so"]]) {
     const x = await chat({ width, height, api: rosa(ASK, false, { pending: "k1", name }) }), { p, box } = x;
-    const m = await box("#gfGloopyApp #cdMenu"), c = await box(".gls-chip"), d = await box("#gfGloopyApp :is(#cdPc, .gls-nopc)"); assert.deepEqual([m.x, m.height, c.height, width - d.x - d.width].map(Math.round), [16, 46, 46, 16]); assert.ok(m.width >= 46 && m.width <= 90); assert.ok(Math.abs(c.x + c.width / 2 - (m.x + m.width + d.x) / 2) <= 1 && c.x > m.x + m.width && c.x + c.width < d.x);
+    const m = await box("#gfGloopyApp #cdMenu"), c = await box(".gls-chip"), d = await box("#gfGloopyApp :is(#cdPc, .gls-nopc)"); assert.deepEqual([m.x, m.height, c.height, width - d.x - d.width].map(Math.round), [16, 38, 40, 16]); assert.ok(m.width >= 38 && m.width <= 90); assert.ok(Math.abs(c.x + c.width / 2 - (m.x + m.width + d.x) / 2) <= 1 && c.x > m.x + m.width && c.x + c.width < d.x);
+    assert.deepEqual(await wider(p, ["#gfGloopyApp #cdMenu", "#gfGloopyApp :is(#cdPc, .gls-nopc)"]), [true, true]);
     assert.match(await p.getAttribute("#gfGloopyApp #cdMenu", "aria-label"), /^Back/); assert.equal((await box("#gfGloopyApp #cdLog")).y, 0, "the messages scroll behind the pill"); assert.ok((await box("#gfGloopyApp .gls-time")).y >= 60, "and start under it");
     assert.deepEqual(await p.$$eval("#gfGloopyApp .gls-nm", (l) => l.map((e) => e.textContent)), ["Ana", name]); assert.equal(await p.locator("#gfGloopyApp .gls-aav").count(), 0);
     const f = await misfits(p); assert.deepEqual([f.wide, f.out, f.small], [0, [], []]);

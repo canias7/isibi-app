@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { site, chromium, skip as noPw, misfits } from "./phone-site.mjs";
+import { site, chromium, skip as noPw, misfits, settled } from "./phone-site.mjs";
 import { phoneApi } from "./fixtures/phone-list.mjs";
 import { shell, IOS_UA, ANDROID_UA } from "./fixtures/phone-shell.mjs";
 import { openFirst } from "./fixtures/mate-first.mjs";
@@ -105,7 +105,7 @@ test("HS9 a phone opens ready to type, not on the list; its arrow shows the list
     const menu = await x.box("#cdMenu"), plus = await x.box("[data-gl-plus]"), form = await x.box("#gfGloopyApp #cdForm"), tab = await x.box('.gf-tab[data-agent="gloopy"]'); assert.ok(menu.y >= top && Math.round(menu.x) === 16 && Math.round(plus.x + plus.width) === 374 && plus.y === menu.y);
     assert.ok(tab.y >= form.y + form.height && tab.y + tab.height <= 844 - bottom / 2, "the tabs under the box, over the home bar"); const m = await misfits(p); assert.deepEqual([m.wide, m.out, m.small], [0, [], []]);
     await p.tap("[data-gl-plus]"); assert.deepEqual(await p.$$eval(".mg-new b", (l) => l.map((e) => e.textContent)), ["New Mate", "New group"]); await p.keyboard.press("Escape");
-    await p.tap("#gfGloopyApp #cdMenu"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); await p.waitForTimeout(300); const s = await x.box("#gfSideWrap"); assert.deepEqual([s.x, s.width], [0, 390]); assert.equal(await p.evaluate(() => { const e = document.elementFromPoint(195, 400); return !!e.closest("#gfSideWrap"); }), true, "over the page"); assert.equal((await tabs()).length, 2, "the tabs stay on the list");
+    await p.tap("#gfGloopyApp #cdMenu"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); await settled(p); const s = await x.box("#gfSideWrap"); assert.deepEqual([s.x, s.width], [0, 390]); assert.equal(await p.evaluate(() => { const e = document.elementFromPoint(195, 400); return !!e.closest("#gfSideWrap"); }), true, "over the page"); assert.equal((await tabs()).length, 2, "the tabs stay on the list");
     await p.tap('[data-gl="gloopy-inbox"]'); await p.waitForSelector("#gfGloopyApp .ph-who"); await p.waitForFunction(() => !window.gfPhoneUI.listOpen()); assert.equal((await tabs()).length, 2, "under a running chat too");
     await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForSelector("#gfApp .ph-home, #gfApp.ph-home"); assert.equal(await p.evaluate(() => window.gfPhoneUI.listOpen()), false); assert.equal(await p.locator("#gfApp #cdForm").count() === 0 || !(await p.isVisible("#gfApp #cdLog")), true, "Coder opens on New chat"); assert.equal((await tabs()).length, 2); await x.end();
   }

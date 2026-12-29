@@ -2,7 +2,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chromium, skip, site } from "./phone-site.mjs";
+import { chromium, skip, site, settled } from "./phone-site.mjs";
 import { phoneApi, GROUPS, MATES } from "./fixtures/phone-list.mjs";
 import { FIRST_ROWS, TOOL_PERMISSIONS, cleanPermissions, onPage } from "../container/gloopy-permissions.mjs";
 import { shell, IOS_UA, ANDROID_UA } from "./fixtures/phone-shell.mjs";
@@ -33,7 +33,7 @@ async function phone(t, o = {}) {
   const x = { p, st, s, touch,
     /** What is on the screen, and what a move left behind. */
     at: () => p.evaluate(() => { const vis = (e) => !!e && e.checkVisibility({ checkVisibilityCSS: true }), $ = (q) => document.querySelector(q), C = window.CoderPage.cur; return { list: vis($("#gfSideWrap")), you: vis($("#phYou")), page: C ? C.hash : "", pages: document.querySelectorAll(".cd-page").length, apps: ["gfApp", "gfGloopyApp"].filter((i) => vis(document.getElementById(i))), left: document.querySelectorAll(".phm-keep, .phm-run").length, moving: document.getAnimations().filter((a) => a.constructor.name === "Animation" && a.effect.target && a.effect.target.closest("#gfShell") && !a.effect.target.closest(".gf-rail")).length }; }),
-    rest: async () => { await p.waitForFunction(() => !document.querySelector(".phm-run"), null, { timeout: 4000 }); await p.waitForTimeout(60); return x.at(); },
+    rest: async () => { await settled(p); return x.at(); },
     list: async () => { await p.evaluate(() => { if (!window.gfPhoneUI.listOpen()) window.gfPhoneUI.toList(); }); await p.waitForTimeout(100); return x.rest(); },
     rosa: async () => { await x.list(); await p.tap('#gfRecents [data-gl="gloopy-rosa"]'); await p.waitForFunction(() => /I found three/.test(document.querySelector("#gfGloopyApp .cd-thread")?.innerText || "")); await x.rest(); },
     /** The finger from the left edge to `to`, held there a moment. */

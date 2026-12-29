@@ -46,6 +46,17 @@ export function answers(over = {}) {
   };
 }
 
+/** The screens stand still (2026-12-29; phone-motion.js): none moves, and none began to in the last few frames. A press starts its move a frame later, so
+ *  "nothing moves" once, right after it, is also true before it began. What a move left behind is the test's own to check. */
+export const settled = (page, timeout = 10000) => page.evaluate((most) => new Promise((done, no) => {
+  const began = performance.now(); let n = 0, from = began;
+  const look = () => {
+    const now = performance.now(); if (document.querySelector(".phm-run")) { n = 0; from = now; } else if (++n >= 5 && now - from >= 100) return done();
+    if (now - began > most) return no(new Error("the screens were still moving after " + most + " ms")); requestAnimationFrame(look);
+  };
+  look();
+}), timeout);
+
 /** Opens the page. `api(key, body)`: an answer of the test's own ([status, body] or a body), before the stand-ins above. */
 export async function site(browser, { width = 390, height = 844, dark = false, ua = "", touch = true, start = "/", signedOut = false, init = "", api = null, ready = true, reduced = false, scale = 1, list = false, who = "" } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, serviceWorkers: "block", deviceScaleFactor: scale, ...(ua ? { userAgent: ua } : {}), ...(reduced ? { reducedMotion: "reduce" } : {}) });
@@ -80,13 +91,14 @@ export async function site(browser, { width = 390, height = 844, dark = false, u
   // (A phone opens on New chat, 2026-12-25: its newest chat is opened from the menu, as a person does; `list: true`: left as it opens.)
   if (ready && !signedOut && !list && start === "/" && (await page.evaluate(() => !!(window.gfPhoneUI && window.gfPhoneUI.on()) && !!document.querySelector("#gfRecents .gf-item[data-chat]")))) {
     await page.evaluate(() => { if (!window.gfPhoneUI.listOpen()) window.gfPhoneUI.toList(); document.querySelector("#gfRecents .gf-item[data-chat]").click(); });
-    await page.waitForFunction(() => !window.gfPhoneUI.listOpen());
+    await page.waitForFunction(() => !window.gfPhoneUI.listOpen()); await settled(page);
   }
   return { page, ctx, errors, posts };
 }
 
-/** What doesn't fit: things that stick out of the screen's sides (not inside a box that scrolls sideways), and typing boxes a phone zooms into. */
-export const misfits = (page) => page.evaluate(() => {
+/** What doesn't fit: things that stick out of the screen's sides (not inside a box that scrolls sideways), and typing boxes a phone zooms into. Measured once the screens stand still. */
+export const misfits = async (page) => { await settled(page); return misfitsNow(page); };
+const misfitsNow = (page) => page.evaluate(() => {
   const W = document.documentElement.clientWidth, out = [], small = [];
   const inScroller = (n) => { for (let p = n.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === "auto" || o === "scroll" || o === "hidden" || o === "clip") && p.getBoundingClientRect().right <= W + 1) return true; } return false; };
   const side = document.getElementById("gfSideWrap"), open = document.body.classList.contains("gf-side-open");

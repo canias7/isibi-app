@@ -14,6 +14,7 @@ import { account } from "../src/plan-ledger.mjs";
 import { monthOf } from "../src/plan-config.mjs";
 import { planEnv } from "./plan-fakes.mjs";
 import { fakeStripe } from "./plan-stripe-fake.mjs";
+import { settled } from "./phone-site.mjs";
 
 let chromium = null;
 for (const from of [import.meta.url, "/home/user/isibi-app/coder/desktop/package.json"]) if (!chromium) try { chromium = createRequire(from)("playwright").chromium; } catch { chromium = null; }
@@ -60,7 +61,7 @@ async function open(state, { where = "web", dark = false, at = "/settings/billin
   const row = async (k) => { await p.click("#bl_" + k); await p.waitForSelector("#blp_" + k); }, inside = async () => (await p.innerText(".bl-in")).replace(/\s+/g, " ");
   return { ctx, p, S, env, posts, errors, text, see, rows, row, inside, ask, post };
 }
-const run = (name, state, o, f) => test(name, skip, async () => { const x = await open(state, o); try { await f(x); assert.deepEqual(await x.p.evaluate(() => [...document.querySelectorAll(".pl-page *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > document.documentElement.clientWidth + 1); }).map((e) => e.className)), [], "nothing is wider than the screen"); assert.deepEqual(x.errors, []); } finally { await x.ctx.close(); } });
+const run = (name, state, o, f) => test(name, skip, async () => { const x = await open(state, o); try { await f(x); await settled(x.p); assert.deepEqual(await x.p.evaluate(() => [...document.querySelectorAll(".pl-page *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > document.documentElement.clientWidth + 1); }).map((e) => e.className)), [], "nothing is wider than the screen"); assert.deepEqual(x.errors, []); } finally { await x.ctx.close(); } });
 const shot = async (p, n) => { if (SHOTS) { await p.waitForTimeout(250); await p.screenshot({ path: path.join(SHOTS, n + ".png") }); } };
 
 for (const [where, dark] of [["web", false], ["web", true], ["small", false], ["small", true]]) { const tag = where + (dark ? "-dark" : ""); run("the five rows, each opened in place, one at a time: " + tag, "active", { where, dark, more: true, backup: true }, async ({ p, see, rows, row, inside }) => {

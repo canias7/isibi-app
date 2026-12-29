@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: The tests know the phone's motion and its smaller buttons
+
+A run of all of Coder's tests had failures. All were tests that had not followed today's changes; nothing in the app was broken, and nothing in it changed.
+
+- Several tests measured a phone's screen while it was still sliding in. They now wait until it stands still (one shared helper, `settled` in `coder/test/phone-site.mjs`).
+- The round buttons at the top are expected at their new size, 38, and the tests now also check that each still answers a finger on 44.
+- Two tests that read a line of the code know the new lines beside it: the hand-off card is still looked at after each drawing, and a deleted chat
+  still takes its records with it.
+
 ## 2026-12-29: The phone moves like a modern app
 
 - On the phone apps and the website on a phone: the tab highlight glides, screens slide in and back, panels can be dragged down, buttons react the

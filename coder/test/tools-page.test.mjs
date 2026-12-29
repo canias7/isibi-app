@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, statSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { settled } from "./phone-site.mjs";
 import { openAllFolds, pmPick } from "./pm-open-all.mjs";
 import { SHOWN_TOOL_ROWS as TOOL_ROWS, SHOWN_TOOL_GROUPS as TOOL_CHOICE_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
 const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
@@ -165,6 +166,7 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
     await page.waitForTimeout(200);
     await openTools(page);
     await page.waitForFunction(() => { const b = document.querySelector(".cd-tools").getBoundingClientRect(); return !document.body.classList.contains("ph-slide") && b.left < 40; }); // (the page slides back from the menu)
+    await settled(page);
     const box = await page.evaluate(([s_, a_]) => ((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, sw: b.scrollWidth, cw: b.clientWidth }; })(document.querySelector(s_), a_), [".cd-tools", null]);
     assert.ok(box.l >= 0 && box.r <= 390, JSON.stringify(box));
     assert.ok(box.sw <= box.cw + 1, "no sideways scroll");

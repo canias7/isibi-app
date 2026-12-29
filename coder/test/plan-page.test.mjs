@@ -15,6 +15,7 @@ import { account } from "../src/plan-ledger.mjs";
 import { PLAN, monthOf } from "../src/plan-config.mjs";
 import { planEnv } from "./plan-fakes.mjs";
 import { fakeStripe } from "./plan-stripe-fake.mjs";
+import { settled } from "./phone-site.mjs";
 
 const PRO = '{"kind":"plan","plan":"pro","every":"month"}';
 let chromium = null;
@@ -86,7 +87,7 @@ async function open(state, { where = "web", dark = false, at = "/", more = false
 }
 const shot = async (p, name) => { if (SHOTS) { await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, name + ".png") }); } };
 const wide = (p) => p.evaluate(() => { const W = document.documentElement.clientWidth; return [...document.querySelectorAll(".pl-page *, .pl-strip *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > W + 1); }).map((e) => e.className + ":" + e.textContent.slice(0, 30)); });
-const run = (name, state, o, f) => test(name, skip, async () => { const x = await open(state, o); try { await f(x); assert.deepEqual(await wide(x.p), []); assert.deepEqual(x.errors, []); } finally { await x.ctx.close(); } });
+const run = (name, state, o, f) => test(name, skip, async () => { const x = await open(state, o); try { await f(x); await settled(x.p); assert.deepEqual(await wide(x.p), []); assert.deepEqual(x.errors, []); } finally { await x.ctx.close(); } });
 const LOOKS = [["web", false], ["web", true], ["desktop", false], ["phone", false], ["phone", true]];
 
 for (const [where, dark] of LOOKS) {
