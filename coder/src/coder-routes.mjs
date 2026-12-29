@@ -3622,7 +3622,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const evCountP = soon(async () => (await getJson(bucket, keyOf(uid, id, "events.json"), [])).length);
       const queuedP = takeUp ? soon(() => getJson(bucket, keyOf(uid, id, "queue.json"), [])) : null;
       const passP = soon(() => Promise.all([egressPass(env, uid + "/" + id, meta.turn + 1), env.CODER_PUBLIC_URL ? livePass(env, uid + "/" + id, meta.turn + 1) : "", modelAccess(env, uid, id, meta.turn + 1), emailMark(user && user.email)]));
-      const connP = soon(() => jobConnectors(bucket, uid, id, meta.turn + 1, meta, body.fromGithub === true));
+      const connP = soon(() => jobConnectors(bucket, uid, id, meta.turn + 1, meta, body.fromGithub === true, { tell: true }));
       // (Asked while the rest is read: on the own host, a machine that sleeps wakes meanwhile.)
       const readyP = ccloud ? soon(cloudReady) : null;
       const t = await tokenP;
@@ -5453,7 +5453,7 @@ async function startGloopy(g) {
   // THE OWNER'S CONNECTORS (owner, 2026-11-13: "make gloopy use the connectors"): the same as a Coder chat's (coder-mcp.mjs,
   // jobConnectors): every connector that is on, its tools but those Blocked, and their servers' instructions; each call goes
   // through this Worker with this job's pass, which adds the sign-in. Lists older than an hour are read again afterwards.
-  const connOn = await jobConnectors(bucket, uid, id, next.turn, next, false);
+  const connOn = await jobConnectors(bucket, uid, id, next.turn, next, false, { tell: true });
   if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch, logos: true, side: "mates" }).catch(() => {}));
   let r;
   try {

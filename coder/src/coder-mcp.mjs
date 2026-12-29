@@ -2175,9 +2175,10 @@ export function connectorNotes(list, off = []) {
  * (`connectorsWaiting`), those failed (`connectorsFailed`) and why each tool not offered is not (`connectorsGone`, toolsFor's
  * `gone`), or {} when there are none.
  */
-export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
+export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub, { tell = false } = {}) {
   if (fromGithub) return {};
-  try {
+  // (STORAGE NOT ANSWERING, 2026-12-29: tried once more; then none, and with `tell` `connectorsDown` and words for the chat, not a list that looks as if there were none.)
+  for (let i = 0; ; i++) try {
     const side = sideOfChat(meta), allOff = (await readConnectorSettings(bucket, uid, side)).allOff === true;
     const mine = await readConnectors(bucket, uid, side), off = Array.isArray(meta && meta.connectorsOff) ? meta.connectorsOff : [];
     const toolsOff = Array.isArray(meta && meta.toolsOff) ? meta.toolsOff : [];
@@ -2200,7 +2201,7 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
     await keepJobTools(bucket, uid, id, turn, ct.map);
     const notes = connectorNotes(mine, off);
     return { connectors: ct.tools, ...(notes.length ? { connectorNotes: notes } : {}), ...told };
-  } catch { return {}; }
+  } catch { if (i) return !tell ? {} : { connectorsDown: true, connectorsFailed: [{ name: "All connectors", error: "the list of connectors could not be read just now; it is read again with the next message" }] }; await new Promise((ok) => setTimeout(ok, 250)); }
 }
 
 /**

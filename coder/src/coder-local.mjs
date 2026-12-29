@@ -259,7 +259,9 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
     const hid = Array.isArray(body.hideUrls) ? hiddenByLocal(await readConnectors(bucket, uid, sideOfChat(meta)).catch(() => []), body.hideUrls.slice(0, 100)) : [];
     const m = await withSyncedOff(bucket, uid, meta, body.syncedOff);
     const m2 = hid.length ? { ...m, connectorsOff: [...(Array.isArray(m.connectorsOff) ? m.connectorsOff : []), ...hid.map((c) => c.id)] } : m;
-    const out = await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, m2, false);
+    const out = await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, m2, false, { tell: true });
+    // (No answer is not "none": the chat keeps the list it has. 2026-12-29.)
+    if (out.connectorsDown) return err(STORE_TROUBLE, 503);
     return json(hid.length ? { ...out, connectorsHidden: hid.map((c) => ({ name: String(c.name || ""), url: String(c.url || "") })) } : out);
   }
   // (THE ACCOUNT PLUGINS' HOOKS, AGENTS AND FILES, 2026-12-09: as a cloud turn got them (ownerPluginParts), so a local chat

@@ -227,3 +227,19 @@ test("CJ15 Never for all tools of a connector that isn't connected: said, not ca
   const c = box(); mine(c, { gone: { command: process.execPath, args: ["-e", "process.exit(1)"] } }); const m = make(c); await m.sync();
   const r = await m.act({ action: "tool", server: "gone", tool: "*", perm: "block" }); assert.equal(r.ok, false); assert.match(r.why, /not connected now, so nothing was set/);
 });
+
+test("CJ16 storage slips while the account's connectors are read: tried again; still not there, a chat on this computer keeps its list and a cloud chat is told", async () => {
+  const L = await import("../src/coder-local.mjs"), R = await import("../src/coder-routes.mjs"), M = await import("../src/coder-mcp.mjs"), { accountConnectors } = await import("../container/local-mcp.mjs");
+  const kept = new Map(); let fail = 0;
+  const bucket = { async get(k) { if (k === "connectors/user-1234567890abcdef.json" && fail > 0) { fail--; throw new Error("storage is down"); } return kept.has(k) ? { text: async () => kept.get(k) } : null; }, async put(k, v) { kept.set(k, String(v)); }, async delete(k) { kept.delete(k); }, async list() { return { objects: [], truncated: false }; } };
+  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket }, uid = "user-1234567890abcdef", install = "0123456789abcdef0123456789abcdef", deps = { authUser: async () => ({ id: uid, email: "me@x.y" }), coderAllowed: R.coderAllowed, fetchFn: async () => new Response("no", { status: 404 }) };
+  const { credential } = await (await L.handleDesktopRegister(new Request("https://gofarther.dev" + L.DESKTOP_PATH, { method: "POST", headers: { "x-coder-desktop-app": "1", "content-type": "application/json" }, body: JSON.stringify({ install, computer: "Mac" }) }), env, deps)).json();
+  kept.set("coder/" + uid + "/local-abc1/meta.json", JSON.stringify(L.localChatMeta("local-abc1", { folder: "/Users/a/p", computer: "Mac", computerId: install })));
+  kept.set("connectors/" + uid + ".json", JSON.stringify([{ id: "c1", name: "Slack", url: "https://slack.example/mcp", status: "ok", at: 1, tools: [{ name: "find", readOnly: true, inputSchema: { type: "object" } }] }]));
+  const account = accountConnectors({ url: "https://gofarther.dev/api/coder/model", headers: { authorization: "Bearer t", [L.DESKTOP_HEADER]: credential, "x-coder-local-chat": "local-abc1" } }, (u, i) => L.handleLocalMcp(new Request(u, i), env, deps));
+  const m = make(box(), { account }), names = () => m.tools().map((x) => x.name);
+  await m.sync(); assert.deepEqual(names(), ["mcp__slack__find"]);
+  fail = 99; await m.sync(); assert.deepEqual(names(), ["mcp__slack__find"]); assert.equal(await account.list(), null);
+  const told = await M.jobConnectors(bucket, uid, "cloud-1", 1, { id: "cloud-1" }, false, { tell: true }); assert.equal(told.connectors, undefined); assert.match(told.connectorsFailed[0].error, /could not be read just now/);
+  fail = 1; assert.equal((await M.jobConnectors(bucket, uid, "cloud-1", 1, { id: "cloud-1" }, false)).connectors.length, 1, "a short one is not noticed");
+});
