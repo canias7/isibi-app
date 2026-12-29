@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium, skip, site } from "./phone-site.mjs";
 import { phoneApi, GROUPS, MATES } from "./fixtures/phone-list.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS, cleanPermissions, onPage } from "../container/gloopy-permissions.mjs";
 import { shell, IOS_UA, ANDROID_UA } from "./fixtures/phone-shell.mjs";
 
 const browser = chromium ? await chromium.launch({ args: ["--no-sandbox"] }) : null; after(() => browser && browser.close());
@@ -23,6 +24,7 @@ async function phone(t, o = {}) {
     if (k === "GET /projects/gloopy-rosa/state") return { running: st.running, events: st.ev.slice(Number(u.searchParams.get("since")) || 0), next: st.ev.length, project: project() };
     if (k === "POST /projects/gloopy-rosa/message") { st.ev.push({ type: "user", text: body.text, at: Date.now() }); st.running = true; return { ok: true, project: project() }; }
     if (/^POST \/projects\/gloopy-rosa\/approve/.test(k)) { st.pending = ""; return { ok: true, said: "Allowed: book this room", project: project() }; }
+    if (/\/permissions$/.test(k)) { if (body && body.set) Object.assign(st.perms = st.perms || {}, body.set); return { ok: true, permissions: cleanPermissions(st.perms || {}), list: FIRST_ROWS.filter((t) => onPage(t.key)), tools: TOOL_PERMISSIONS.filter((t) => !t.first && onPage(t.key)), locked: [], earlier: [], plugins: [], on: {} }; }
     if (/^GET \/(mate-)?skills/.test(k)) return { ok: true, skills: [{ id: "s1", name: "Trip notes", when: "When a trip is planned", at: now, files: [] }], market: [] };
   } });
   const s = await site(browser, { start: "/gloopy", api, ready: false, ua: o.ua || WEB, init: (o.init || "") + NOTES, reduced: o.reduced, dark: o.dark, ...(o.site || {}) }), p = s.page; t.after(() => s.ctx.close());
@@ -141,6 +143,13 @@ test("PM13 what leaves is a picture nothing on the page finds, in the look of th
   await p.tap(tab("you")); await x.rest(); const back = async () => { await p.tap("#phYou .ph-gear"); await x.rest(); return seen(() => p.tap(".cd-set-back")); };
   const l = await back(); assert.ok(l.every((s) => s[2] === 0 && s[3] <= 1)); await p.evaluate(() => window.gfTheme.set("dark")); await p.waitForTimeout(400);
   const d = await back(), on = await p.evaluate(() => document.querySelector("#gfDarkCss").media); assert.notEqual(on, "not all", "the page went dark"); assert.equal(d[0][1], on); assert.notEqual(d[0][0], l[0][0]); assert.deepEqual(x.s.errors, []);
+});
+
+test("PM14 Allow, Ask, Never: the chosen glides and is felt once, and what was chosen is kept; a row that goes leaves the others gliding up", skip, async (t) => {
+  const x = await phone(t), { p, st } = x; await x.list(); await p.tap("#gfSideBtn"); await p.tap('.ph-pop [data-go="permissions"]'); await p.waitForSelector(".gls-perm"); await x.rest(); await p.evaluate(() => { window.__th = 0; new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => { if (n.className === "phm-thumb") window.__th++; }))).observe(document.body, { subtree: true, childList: true }); });
+  const label = p.locator('.gls-perm label:has([value="ask"]:not(:checked))').first(), name = await label.locator("input").getAttribute("name"); await label.scrollIntoViewIfNeeded(); const felt = (await x.felt()).length; await label.tap(); await p.waitForTimeout(700);
+  assert.deepEqual(st.perms, { [name]: "ask" }); assert.equal(await p.evaluate(() => window.__th), 1, "it glided"); assert.equal(await p.locator(".phm-thumb, .phm-turn").count(), 0); assert.equal(await p.locator('[name="' + name + '"][value="ask"]').isChecked(), true); assert.equal((await x.felt()).length, felt + 1);
+  await p.goBack(); await x.rest(); await p.waitForTimeout(200); const n = await p.evaluate(async () => { const l = [...document.querySelectorAll("#gfRecents [data-gl]")]; l[1].remove(); await new Promise((r) => requestAnimationFrame(r)); return l.slice(2).filter((e) => e.getAnimations().some((a) => a.constructor.name === "Animation")).length; }); assert.ok(n > 0, "the ones under it glide"); assert.deepEqual(x.s.errors, []);
 });
 
 test("PM11 each place's list keeps where it was scrolled to", skip, async (t) => {
