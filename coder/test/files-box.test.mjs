@@ -13,7 +13,7 @@ const SHOT = process.env.CD_FILES_SHOT || "";
 function logic() {
   const js = read("public/coder.js");
   const src = js.slice(js.indexOf("  function turnFiles(events, doneIdx) {"), js.indexOf("  // THE FILES A TURN CHANGED, one outlined card"));
-  return new Function("const GLOOPY = false;\n" + src + "; return { turnFiles };")();
+  return new Function("const GLOOPY = false, forThem = (e) => e;\n" + src + "; return { turnFiles };")();
 }
 const w = (id, tool, p, kind, add, del) => [{ type: "bash", id, tool, command: p }, { type: "result", id, code: 0, change: { kind, add, del, lines: [] } }];
 
