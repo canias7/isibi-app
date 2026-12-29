@@ -4,6 +4,9 @@
 //   POST /api/coder/plan/change     { plan, every, app } another plan → { url } (more: the difference is paid there, at once), or what the account has (less: from the end of what is paid)
 //   POST /api/coder/plan/stay       that change taken back
 //   POST /api/coder/plan/portal     → { url } invoices, receipts, card
+//   GET  /api/coder/plan/billing    the card, the backup card and the invoices, for Settings > Billing (plan-billing.mjs)
+//   POST /api/coder/plan/card       { app } → { url } Stripe's page to change the card
+//   POST /api/coder/plan/backup     { app } → { url } Stripe's page to save a backup card; { remove: true } takes it off
 //   POST /api/coder/plan/cancel     not renewed; it runs to the end of what is paid
 //   POST /api/coder/plan/resume     renewed after all
 //   POST /api/coder/plan/more       { on, cap } "Buy more": the switch, and the most a month in cents
@@ -16,6 +19,7 @@ import { PLAN, PLANS, EVERY, TEAM, seatBy, teamStart, canSellTeams, givesNow, pl
 import { account } from "./plan-ledger.mjs";
 import { stopWords } from "./plan-meter.mjs";
 import { checkout, change, stay, portal, renew, reconcile, webhook } from "./plan-stripe.mjs";
+import { billing, cardPage, backupPage, dropBackup } from "./plan-billing.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
 import { submitReport } from "./coder-plugins.mjs";
 import { mailReport } from "./coder-feedback-mail.mjs";
@@ -25,7 +29,7 @@ export const PLAN_DONE_PATH = "/plan-done";
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const PAY_DOWN = "The payment page could not be reached. Nothing was charged. Try again in a minute.";
 const WHY = {
-  have: "This account already has a plan, or a payment being sorted out. Look in Settings, under Plan and usage.",
+  have: "This account already has a plan, or a payment being sorted out. Look in Settings, under Billing.",
   plan: "Packs are for an account with a running plan.",
   off: "Turn on Buy more first.",
   cap: "That would go over the monthly limit you set for packs. Nothing was bought.",
@@ -82,6 +86,10 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
       if (url.searchParams.get("fresh") === "1" || v.late) { try { await reconcile(env, uid, { fetchFn }); return await now_(); } catch (e) { console.log("plan: " + String(e.message).slice(0, 120)); } }
       return json(v.out);
     }
+    if (what === "billing" && m === "GET") {
+      if (user.place) return json({ error: "Your team’s admin looks after that, on the team’s own pages." }, 403);
+      return phone ? json({ error: "That isn't available in this app." }, 403) : json({ ok: true, ...(await billing(env, uid, { fresh: url.searchParams.get("fresh") === "1", fetchFn })) });
+    }
     if (m !== "POST") return json({ error: "method" }, 405);
     let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
     if (user.place && what !== "contact") return json({ error: "Your team’s admin looks after that, on the team’s own pages." }, 403);
@@ -100,6 +108,11 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
     }
     if (what === "stay") { const r = await stay(env, uid, { fetchFn }); return r.why ? json({ error: WHY[r.why] }, 409) : await now_(); }
     if (what === "portal") { const r = await portal(env, uid, { origin }, { fetchFn }); return r.url ? json({ ok: true, url: r.url }) : json({ error: "There are no receipts yet." }, 409); }
+    if (what === "card") { const r = await cardPage(env, uid, { origin, app: b.app === true }, { fetchFn }); return r.url ? json({ ok: true, url: r.url }) : json({ error: "There is no card yet." }, 409); }
+    if (what === "backup") {
+      if (b.remove === true) { const r = await dropBackup(env, uid, { fetchFn }); return r.ok ? json({ ok: true, ...(await billing(env, uid, { fetchFn })) }) : json({ error: WHY.none }, 409); }
+      const r = await backupPage(env, uid, { origin, app: b.app === true }, { fetchFn, now }); return r.url ? json({ ok: true, url: r.url }) : json({ error: "A backup card can’t be added to this account." }, 409);
+    }
     if (what === "more") {
       const r = await account(env, uid, "more", { ...(typeof b.on === "boolean" ? { on: b.on } : {}), ...(b.cap !== undefined ? { cap: b.cap } : {}) });
       return r.ok ? await now_() : json({ error: "Set a monthly limit from " + money(PLAN.packCents) + " to " + money(PLAN.packCapMax) + "." }, 400);

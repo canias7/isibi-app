@@ -1,0 +1,96 @@
+// SETTINGS > BILLING, THE SERVER'S SIDE (2026-12-29; src/plan-billing.mjs), against a pretend Stripe: only one's own cards and invoices, nothing
+// of a card kept, a part that can't be read, and the backup card: once for each renewal, never twice, never for what is over.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handlePlan } from "../src/plan-routes.mjs";
+import { TRY_AGAIN_MS } from "../src/plan-billing.mjs";
+import { planEnv } from "./plan-fakes.mjs";
+import { fakeStripe } from "./plan-stripe-fake.mjs";
+
+const setup = async ({ managed = "off", backup = true } = {}) => {
+  const env = planEnv("on", { STRIPE_MANAGED: managed }), S = fakeStripe();
+  const as = (id, extra = {}) => async (what, body, ua = "Chrome", method) => { const r = await handlePlan(new Request("https://gofarther.dev/api/coder/plan" + what, { method: method || (body ? "POST" : "GET"), ...(body ? { body: JSON.stringify(body) } : {}), headers: { "user-agent": ua } }), env, null, { authUser: async () => ({ id, email: id + "@x.test", ...extra }), coderAllowed: () => true }, { fetchFn: S.fetch }); return { status: r.status, data: await r.json() }; };
+  const news = async (o, x = {}, now) => (await handlePlan(await S.news(o, { ...x, ...(now ? { at: now } : {}) }), env, null, {}, { fetchFn: S.fetch, ...(now ? { now } : {}) })).status;
+  const t = { env, S, as, me: as("u1"), news, pays: () => S.asked.filter((x) => /\/pay$/.test(x.path)), rec: () => env.PLAN_ACCOUNT.of("u1") };
+  const join = async (who) => { S.pay((await who("/checkout", { kind: "plan", plan: "pro", every: "month" })).data.url); await who("?fresh=1"); return S.subs.at(-1); };
+  t.join = join; t.sub = await join(t.me);
+  if (backup) { const r = await t.me("/backup", {}); assert.equal(r.status, 200, JSON.stringify(r.data)); t.spare = S.pay(r.data.url); }
+  return t;
+};
+const V = { brand: "visa", last4: "4242", month: 4, year: 2030 }, M = { brand: "mastercard", last4: "5454", month: 4, year: 2030 };
+
+test("the card, the backup card and the invoices, newest first, and nothing more of a card than its face", async () => {
+  const t = await setup(); await t.me("/more", { on: true, cap: 5000 }); t.S.pay((await t.me("/checkout", { kind: "pack" })).data.url); t.S.charges.at(-1).created += 60;
+  const r = await t.me("/billing"), d = r.data; assert.equal(r.status, 200);
+  assert.deepEqual([d.card, d.backup, d.canBackup, d.moreInvoices, d.tried], [V, M, true, false, undefined]);
+  assert.deepEqual(d.invoices.map((x) => [x.what, x.cents, x.status, x.file]), [["Extra usage", 1000, "", "Receipt"], ["Pro plan", 2000, "", "PDF"]]);
+  for (const i of d.invoices) assert.match(i.url, /^https:\/\/pay\.stripe\.com\//);
+  assert.doesNotMatch(JSON.stringify(d), /fp_secret|pm_|cus_|sub_/, "no fingerprint and no id");
+  assert.doesNotMatch(JSON.stringify(t.rec()), /4242|5454|visa|mastercard|exp_/i, "nothing of a card is kept");
+});
+test("only one's own: another account sees none of it, a customer named in the request is not looked at, and it needs a sign-in", async () => {
+  const t = await setup(), eve = t.as("eve"), cus = t.sub.customer;
+  assert.deepEqual((await eve("/billing?customer=" + cus)).data, { ok: true, card: null, backup: null, canBackup: false, invoices: [], moreInvoices: false });
+  await t.join(eve); t.S.asked.length = 0;
+  const d = (await eve("/billing?customer=" + cus)).data; assert.equal(d.backup, null); assert.equal(d.invoices.length, 1); assert.ok(t.S.asked.every((x) => !JSON.stringify(x).includes('"' + cus + '"') && !x.path.split("/").includes(cus)));
+  assert.equal((await eve("/backup", { remove: true, customer: cus, payment_method: t.spare.id })).status, 200); assert.equal(t.S.pms[t.spare.id].customer, cus, "still the other one's");
+  assert.equal((await handlePlan(new Request("https://gofarther.dev/api/coder/plan/billing"), t.env, null, { authUser: async () => null, coderAllowed: () => true })).status, 401);
+});
+test("not in the phone apps, and not in a team's place", async () => {
+  const t = await setup(), seat = t.as("u1", { place: { team: "t1", teamName: "Shop", role: "member" } });
+  for (const [what, body] of [["/billing"], ["/card", {}], ["/backup", {}]]) { assert.equal((await t.me(what, body, "GoFartherApp/1")).status, 403); assert.equal((await seat(what, body)).status, 403); }
+  assert.equal((await t.me("/card", undefined, "Chrome", "GET")).status, 405);
+});
+test("Stripe not answering: the part that can't be read says so, and the other shows", async () => {
+  const t = await setup(); t.S.no = /^\/invoices/; let d = (await t.me("/billing")).data; assert.deepEqual([d.card, d.invoices], [V, false]);
+  t.S.no = /payment_methods/; d = (await t.me("/billing")).data; assert.equal(d.card, false); assert.equal(d.canBackup, false); assert.equal(d.invoices.length, 1);
+  t.S.no = null; t.S.down = true; const r = await t.me("/billing"); assert.equal(r.status, 200); assert.deepEqual([r.data.card, r.data.invoices], [false, false]);
+});
+test("the card changed on Stripe's page is the one the plan is paid with from then on", async () => {
+  const t = await setup(), r = await t.me("/card", {}), a = t.S.confirms.at(-1).asked; assert.equal(a.flow_data.type, "payment_method_update"); assert.equal(a.flow_data.after_completion.redirect.return_url, "https://gofarther.dev/settings/billing?card=1");
+  const p = t.S.newCard(r.data.url); assert.equal(t.sub.default_payment_method === p.id, false);
+  const d = (await t.me("/billing?fresh=1")).data; assert.equal(d.card.last4, "0005"); assert.equal(d.backup.last4, "5454"); assert.equal(t.sub.default_payment_method, p.id);
+  const q = t.S.newCard((await t.me("/card", {})).data.url, "visa", "1111"); assert.equal(await t.news(t.S.customers[t.sub.customer], { type: "customer.updated" }), 200); assert.equal(t.sub.default_payment_method, q.id, "the news alone does it too");
+});
+test("a backup card: saved without paying, a newer one takes its place, and Remove takes off every one of them, never the main card", async () => {
+  const t = await setup(), a = t.S.sessions.at(-1).asked; assert.equal(a.mode, "setup"); assert.equal(a.payment_method_types[0], "card"); assert.equal(a.line_items, undefined); assert.equal(t.S.charges.length, 1);
+  await new Promise((ok) => setTimeout(ok, 1100)); const two = t.S.pay((await t.me("/backup", { app: true })).data.url); two.card.last4 = "9999"; assert.match(t.S.sessions.at(-1).asked.success_url, /\/plan-done$/); assert.equal((await t.me("/billing")).data.backup.last4, "9999");
+  const d = (await t.me("/backup", { remove: true })).data; assert.equal(d.backup, null); assert.deepEqual(d.card, V); assert.equal(t.S.pms[t.spare.id].customer, null); assert.equal(two.customer, null); assert.equal(t.S.pms[t.sub.default_payment_method].customer, t.sub.customer);
+  assert.equal((await t.me("?fresh=1")).data.state, "active");
+});
+test("declined, then paid with the backup card: once, however often and in whatever order the news comes", async () => {
+  const t = await setup(); t.S.renew(false); const inv = t.S.invoices[0], then = t.sub.items.data[0].current_period_start * 1000 + 60_000;
+  const at = [["invoice.payment_failed", "evt_a"], ["customer.subscription.updated", "evt_b"], ["invoice.payment_failed", "evt_a"], ["charge.failed", "evt_c"]];
+  assert.deepEqual(await Promise.all(at.map(([type, eid]) => t.news(inv, { type, eid }, then))), [200, 200, 200, 200]);
+  for (const [type, eid] of [...at].reverse()) assert.equal(await t.news(inv, { type, eid }, then), 200);
+  assert.equal(inv.status, "paid"); assert.equal(t.S.charges.length, 2); assert.equal(t.S.charges[1].pm, t.spare.id); assert.equal(new Set(t.pays().map((x) => x.key)).size, 1);
+  const v = (await t.me("")).data; assert.equal(v.state, "active"); const d = (await t.me("/billing")).data; assert.equal(d.tried.paid, true); assert.deepEqual(d.card, V, "the main card stays the main card");
+  t.S.renew(false); await t.news(t.S.invoices[0]); assert.equal(t.S.charges.length, 3, "the next declined renewal has its own one try");
+});
+test("the backup card is declined too: one try for that invoice, and the plan stays past due", async () => {
+  const t = await setup(); t.S.bad.add(t.spare.id); t.S.renew(false);
+  for (let i = 0; i < 4; i++) assert.equal(await t.news(t.S.invoices[0], {}, t.sub.items.data[0].current_period_start * 1000 + 60_000), 200);
+  assert.equal(t.pays().length, 1); assert.equal(t.S.charges.length, 1); assert.equal((await t.me("")).data.state, "past_due"); assert.equal((await t.me("/billing")).data.tried.paid, false);
+});
+test("the answer never came: the same request again, and one payment only", async () => {
+  const t = await setup(); t.S.renew(false); t.S.lose = 1;
+  assert.equal(await t.news(t.S.invoices[0], { eid: "evt_x" }), 500, "so Stripe sends it again"); assert.equal(t.rec().backups[t.S.invoices[0].id].state, "try");
+  assert.equal(await t.news(t.S.invoices[0], { eid: "evt_x" }), 200); assert.equal(t.S.charges.length, 2); assert.equal(t.rec().backups[t.S.invoices[0].id].state, "paid"); assert.equal((await t.me("")).data.state, "active");
+});
+test("no answer for longer than Stripe remembers the request: left alone", async () => {
+  const t = await setup(); t.S.renew(false); t.S.no = /\/pay$/; assert.equal(await t.news(t.S.invoices[0]), 500); t.S.no = null; const n = t.pays().length;
+  t.env.PLAN_ACCOUNT.all.get("u1").it.s.backups[t.S.invoices[0].id].at -= TRY_AGAIN_MS + 1000;
+  assert.equal(await t.news(t.S.invoices[0]), 200); assert.equal(t.pays().length, n); assert.equal(t.S.charges.length, 1);
+});
+test("not used for what is over, fought over, given back, not a renewal, or not tried yet", async () => {
+  const no = async (what, f, o) => { const t = await setup(o); t.S.renew(false); await f(t); assert.equal(await t.news(t.S.invoices[0]), 200, what); assert.equal(t.pays().length, 0, what); };
+  await no("cancelled at the end", (t) => { t.sub.cancel_at_period_end = true; }); await no("ended", (t) => { t.sub.status = "canceled"; }); await no("unpaid for good", (t) => { t.sub.status = "unpaid"; });
+  await no("disputed", (t) => t.S.fight(t.S.charges[0], "needs_response")); await no("a change of plan", (t) => { t.S.invoices[0].billing_reason = "subscription_update"; }); await no("not tried", (t) => { t.S.invoices[0].attempted = false; });
+  await no("a draft", (t) => { t.S.invoices[0].status = "draft"; }); await no("another customer's invoice", async (t) => { const cus = t.sub.customer; t.S.invoices[0].customer = "cus_other"; t.S.news_ = cus; }, {});
+  await no("no backup card", () => {}, { backup: false }); await no("taken off", (t) => t.me("/backup", { remove: true })); await no("sold by Stripe, whatever the setting says now", (t) => { t.sub.managed_payments = { enabled: true }; });
+  await no("the backup card is another customer's now", (t) => { t.S.pms[t.spare.id].customer = "cus_other"; });
+});
+test("Stripe as the seller: no backup card to add, none used, and the rest is there", async () => {
+  const t = await setup({ managed: "", backup: false }), d = (await t.me("/billing")).data; assert.equal(d.canBackup, false); assert.deepEqual(d.card, V); assert.equal(d.invoices.length, 1);
+  assert.equal((await t.me("/backup", {})).status, 409); t.S.renew(false); assert.equal(await t.news(t.S.invoices[0]), 200); assert.equal(t.pays().length, 0);
+});
