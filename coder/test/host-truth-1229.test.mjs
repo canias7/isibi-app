@@ -11,6 +11,7 @@ import { memoryStore } from "../host/store.mjs";
 import { checkConfig } from "../host/config.mjs";
 import { healthOf } from "../host/health.mjs";
 import { clockOff } from "../host/main.mjs";
+import { roomGb } from "../host/check.mjs";
 
 const text = (f) => readFileSync(new URL("../host/" + f, import.meta.url), "utf8");
 function rig() {
@@ -56,4 +57,9 @@ test("HT4 Ubuntu's newest image is asked for before the system is built, and bei
 test("HT5 the pause: the task is off before Linux is stopped, or it would start again within five minutes", () => {
   const s = text("windows/keep-running.ps1"), off = s.indexOf("Disable-ScheduledTask"), stop = s.indexOf("wsl.exe --terminate $Distro");
   assert.ok(off > 0 && off < stop && stop < s.indexOf("Register-ScheduledTask -TaskName")); assert.match(s, /hibernate-timeout-ac 0/);
+});
+test("the room on the disk is what is really there: on Windows the smaller of this Linux's disk and Windows' own, wherever it is looked at", () => {
+  const c = checkConfig({}), own = () => 913;
+  assert.equal(roomGb(c, { own, windows: () => 109 }), 109); assert.equal(roomGb(c, { own: () => 40, windows: () => 109 }), 40); assert.equal(roomGb(c, { own, windows: () => null }), 913);
+  assert.match(text("main.mjs"), /freeDiskGb = \(\) => roomGb\(config\)/); assert.match(text("check.mjs"), /freeGb = \(\) => roomGb\(config\)/); assert.match(text("driver-microvm.mjs"), /freeMb = \(d\) => 1024 \* roomGb/);
 });

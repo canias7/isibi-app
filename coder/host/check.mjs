@@ -20,6 +20,11 @@ export function windowsFreeGb(config, version = (() => { try { return readFileSy
   if (!config.windowsDisk || !/microsoft/i.test(version)) return null;
   try { const s = statfsSync(config.windowsDisk); return (s.bavail * s.bsize) / 2 ** 30; } catch { return null; }
 }
+/** The room there really is, in GB: on WSL this Linux's disk is a file on Windows' disk, so the smaller of the two counts (2026-12-29). */
+export function roomGb(config, { own = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; }, windows = windowsFreeGb } = {}) {
+  const w = windows(config), o = own(config.dataDir);
+  return w === null ? o : Math.min(o, w);
+}
 /** What the computers' kernel can do: a TUN device (Full internet and Docker in a chat), looked for in the kernel itself. */
 export function kernelSay(file) {
   let k; try { k = readFileSync(file); } catch { throw new Error("there is none yet: run sudo ./image/build-rootfs.sh"); }
@@ -36,7 +41,7 @@ export function awakeWords(c) {
   if (k) out.push(g && k.memoryMb + g.memoryMb <= c.totalMemoryMb ? "one of Coder's and one of Mate's" : fitsAtOnce(c, "coder") + " of Coder's");
   return out.join(", or ") + " awake at once" + (k ? "" : "; none of Coder's: one takes " + gb(DEFAULTS.machines.coder.memoryMb) + " GB");
 }
-export async function look({ config, driver, env = process.env, status = null, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, uid = userInfo().uid, kvmNested = (k) => { try { return readFileSync("/sys/module/" + k + "/parameters/nested", "utf8"); } catch { return ""; } }, secretsText = () => { try { return readFileSync("/etc/gloopy/secrets.env", "utf8"); } catch { return ""; } }, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {
+export async function look({ config, driver, env = process.env, status = null, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, uid = userInfo().uid, kvmNested = (k) => { try { return readFileSync("/sys/module/" + k + "/parameters/nested", "utf8"); } catch { return ""; } }, secretsText = () => { try { return readFileSync("/etc/gloopy/secrets.env", "utf8"); } catch { return ""; } }, freeGb = () => roomGb(config) }) {
   const out = [], add = (ok, name, say) => out.push({ ok, name, say });
   const tries = async (name, f) => { try { add(true, name, await f()); } catch (e) { add(false, name, String(e.message || e).slice(0, 300)); } };
   add(Number(process.versions.node.split(".")[0]) >= 22, "Node", process.versions.node + " (22 or newer)");
@@ -56,7 +61,7 @@ export async function look({ config, driver, env = process.env, status = null, r
   // (Each computer's extra is on top of the total, so 16 GB and 8 GB fit in 24 GB together.)
   const need = memoryNeeded(config), free = freeMb() + awakeMb;
   add(free >= need, "Memory", "the computers may use " + gb(config.totalMemoryMb) + " GB together (" + awakeWords(config) + "), which needs " + gb(need) + " GB free; " + gb(free) + " GB of this machine's " + gb(totalMb) + " GB is free" + (free >= need ? "" : ". NOT ENOUGH: give it more (on WSL: memory= in .wslconfig) or lower totalMemoryMb; until then they get " + gb(memoryWeHave(config, free)) + " GB"));
-  await tries("Disk", async () => { const f = freeGb(config.dataDir); if (f < config.diskFloorGb) throw new Error(Math.round(f) + " GB free: under " + config.diskFloorGb + " GB no new computers are made"); return Math.round(f) + " GB free in " + config.dataDir; });
+  await tries("Disk", async () => { const f = freeGb(config.dataDir); if (f < config.diskFloorGb) throw new Error(Math.round(f) + " GB free: under " + config.diskFloorGb + " GB no new computers are made"); const w = windowsFreeGb(config); return Math.round(f) + " GB free in " + config.dataDir + (w !== null && w <= f ? " (what Windows' own disk has left: this Linux's disk is a file on it)" : ""); });
   await tries("Network rules", async () => {
     const got = (() => { try { return readFileSync(join(config.runDir, "net-ready"), "utf8").trim(); } catch { throw new Error("not loaded: start gloopy-net.service"); } })();
     if (got !== rulesId(rules())) throw new Error("an older version is loaded: sudo gloopy-host net && sudo gloopy-host home");

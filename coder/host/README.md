@@ -237,7 +237,7 @@ written, and `health` says why it started and how long it was off. A nightly bac
 back (at most six a day), to the address the feedback reports go to: `coder/README.md`, "An email for each feedback report". Where that
 is not set up nothing is sent. What is wrong while the machine is on is in `health`.
 
-**When the disk gets full:** below 60 GB free no new computer is made; below 10 GB none is started, and those that run go on. `health` says so.
+**When the disk gets full:** what counts is the smaller of what is free here and on Windows' own disk (`windowsDisk`), for this Ubuntu's disk is a file there. Below 60 GB free no new computer is made; below 10 GB none is started, and those that run go on. `health` says so.
 Everything goes on by itself once there is room.
 
 **Backups on another disk.** Until this is done there are none. The chats are kept by the website, and so is a copy of Mate's work folder (up to 25 MB) and its

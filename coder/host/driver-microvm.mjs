@@ -13,12 +13,13 @@
 // passes. When one can't be made or used, the computer is closed cleanly, or started afresh from its disk; nothing on the
 // disk is lost either way.
 import http from "node:http";
-import { constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync, rmSync, ftruncateSync, openSync, closeSync, statfsSync } from "node:fs";
+import { constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync, rmSync, ftruncateSync, openSync, closeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { settleDir } from "./store.mjs";
 import { dirname, join } from "node:path";
 import { run as realRun, pipe as realPipe, readUpTo, untilWell } from "./run.mjs";
 import { vmNet } from "./net.mjs";
+import { roomGb } from "./check.mjs";
 
 const SETTINGS_BYTES = 4096;
 // A COMPUTER'S FOLDER IS ITS USER'S TOO (2026-12-24): if somebody ever got out of Firecracker into that user, they could put a
@@ -90,7 +91,7 @@ export function settingsPage(m, { system, dns, site = "" }) {
   return Buffer.concat([Buffer.from(s), Buffer.alloc(SETTINGS_BYTES - Buffer.byteLength(s))]);
 }
 
-export function microvmDriver(config, { run = realRun, pipe = realPipe, well = untilWell, api = vmApi, fetchFn = fetch, freeMb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 1048576; }, log = () => {} } = {}) {
+export function microvmDriver(config, { run = realRun, pipe = realPipe, well = untilWell, api = vmApi, fetchFn = fetch, freeMb = (d) => 1024 * roomGb({ ...config, dataDir: d }), log = () => {} } = {}) {
   const systems = join(config.dataDir, "system"), vms = join(config.dataDir, "vm");
   const dirOf = (slot) => join(vms, String(slot)), sock = (slot) => join(config.runDir, "vm", String(slot), "api.sock");
   const systemId = () => { try { return readFileSync(join(systems, "current"), "utf8").trim(); } catch { return ""; } };

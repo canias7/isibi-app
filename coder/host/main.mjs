@@ -27,7 +27,7 @@ import { makeTicker } from "./ticker.mjs";
 import { containerDriver } from "./driver-container.mjs";
 import { microvmDriver } from "./driver-microvm.mjs";
 import { backupAll, restore } from "./backup.mjs";
-import { look, bootCheck, printed, freeMemoryMb, windowsFreeGb, gb } from "./check.mjs";
+import { look, bootCheck, printed, freeMemoryMb, windowsFreeGb, roomGb, gb } from "./check.mjs";
 import { setupSteps, limitRules, homeAddress, putHome } from "./net.mjs";
 import { startNoted, healthOf } from "./health.mjs";
 import { run, readUpTo } from "./run.mjs";
@@ -51,7 +51,7 @@ export function installAgain({ config, source = "/etc/gloopy/source", opt = "/op
 }
 
 /** The whole host, started. `driver`, `env` and `fetchFn` can be given (tests). */
-export async function serve({ config, env = process.env, driver = makeDriver(config), store = openStore(join(config.dataDir, "host.json"), { log }), sweepMs = 15_000, fetchFn = fetch, say = log, freeMb = freeMemoryMb, windowsGb = () => windowsFreeGb(config), freeDiskGb = () => { const s = statfsSync(config.dataDir); return (s.bavail * s.bsize) / 2 ** 30; } }) {
+export async function serve({ config, env = process.env, driver = makeDriver(config), store = openStore(join(config.dataDir, "host.json"), { log }), sweepMs = 15_000, fetchFn = fetch, say = log, freeMb = freeMemoryMb, windowsGb = () => windowsFreeGb(config), freeDiskGb = () => roomGb(config) }) {
   const secret = env[SECRETS.link];
   if (!secretOk(secret)) throw new Error(SECRETS.link + " is missing or shorter than 32 characters");
   await driver.ready();

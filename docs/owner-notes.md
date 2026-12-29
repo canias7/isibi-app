@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: The cloud's room is counted right on a Windows PC
+
+The cloud's Linux keeps its files in one big file on Windows' disk. It counted the room by its own number, which can be far more than Windows has
+left. Now the smaller of the two counts: with less than 60 GB on Windows' disk no new computer is made, with less than 10 GB none is started, and none is put to sleep without room for it. Test: `host-truth-1229`.
+
 ## 2026-12-29: The report form, opened very early
 
 Opening the report form (`/bug`, `/feedback`) while its chat was still loading left out the switch "Add the
