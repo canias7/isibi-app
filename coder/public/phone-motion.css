@@ -6,12 +6,16 @@ html.ph :is(button, a, label, summary, [role="button"], [role="tab"], [role^="me
 /* While two screens show: the one that leaves is kept in sight, the tabs stay over both, and nothing out at the side makes the page wider. */
 html.ph .gf-shell.phm-run { overflow: clip; }
 html.ph .gf-shell.phm-run > .gf-rail.gf-rail.gf-rail { z-index: 62; }
-.phm-keep, .phm-ghost { pointer-events: none !important; }
+.phm-ghost { pointer-events: none !important; } /* (the one kept needs none: any press ends the move first) */
 html.ph .phm-keep.phm-keep { display: flex !important; visibility: visible !important; } html.ph #phYou.phm-keep { display: block !important; }
 html.ph .gf-app.phm-keep, html.ph .gf-shell > .gf-app.phm-ghost.phm-ghost { position: fixed !important; inset: 0; display: flex !important; visibility: visible !important; width: 100% !important; max-width: none !important; }
 html.ph .gf-shell > .gf-app.phm-ghost { background: none; } html.ph .phm-ghost > .cd-page { z-index: auto; }
 .phm-list { position: fixed; inset: 0; z-index: 56; overflow: hidden; background: var(--ph-top); }
 .phm-dim { position: fixed; inset: 0; z-index: 57; background: rgba(0, 0, 0, .1); opacity: 0; pointer-events: none; } html[data-theme="dark"] .phm-dim { background: rgba(0, 0, 0, .34); }
+
+/* A long list's rows out of sight are neither drawn, nor styled, nor moved (their figures' small idle moves ran for all of them, sixty times a
+   second). Not a row with its menu open, which hangs out under it. */
+html.ph .gf-recents .ph-row { content-visibility: auto; contain-intrinsic-size: auto 67px; } html.ph .gf-recents .gls-bot.ph-row { contain-intrinsic-size: auto 57px; } html.ph .gf-recents .ph-row:has(.gf-rowmenu) { content-visibility: visible; }
 
 /* The tabs' one highlight. */
 .phm-pill { position: absolute; left: 0; top: 0; z-index: -1; border-radius: 26px; background: var(--ph-tab); opacity: 0; pointer-events: none; will-change: transform; } html:not(.phm) .phm-pill { display: none; }

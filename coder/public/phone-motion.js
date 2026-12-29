@@ -104,9 +104,11 @@
     move(top, [{ transform: x(a), zIndex: 58 }, { transform: x(b), zIndex: 58 }], o); move(low, [{ transform: y(a), zIndex: 56 }, { transform: y(b), zIndex: 56 }], o);
     move(dim(), [{ opacity: 1 - a }, { opacity: 1 - b }], o);
   }
+  /** The list is about to be left (phone-view.js): kept in sight until the next frame says what comes over it, so its rows aren't styled twice more. */
+  let early = null; const leaves = () => { if (on() && !silent && fresh(4000) && !(drag && drag.held)) { early = $('gfSideWrap'); early.classList.add('phm-keep'); wake(); } };
   const wake = () => { if (!raf) raf = requestAnimationFrame(changed); };
   function changed() {
-    raf = 0; const was = cur, now = cur = snap(), g = ghost, off = gone; ghost = null; gone = []; pill();
+    raf = 0; const pre = early; early = null; if (pre) queueMicrotask(() => { if (!run || !run.kept.includes(pre)) pre.classList.remove('phm-keep'); }); const was = cur, now = cur = snap(), g = ghost, off = gone; ghost = null; gone = []; pill();
     if (now && now.kind === 'list') place();
     if (!was || !now) { under = []; return end(); }
     const same = was.tab === now.tab && was.kind === now.kind && was.depth === now.depth && was.el === now.el; if (same) return;
@@ -297,6 +299,6 @@
   }
   W.addEventListener('gf:ph', () => { end(); under = []; wake(); }); if (calm.addEventListener) calm.addEventListener('change', () => { end(); wake(); });
   D.addEventListener('visibilitychange', () => { if (D.hidden) end(); });
-  W.gfMotion = { on, step, drawn, said, haptic, took: () => took };
+  W.gfMotion = { on, step, leaves, drawn, said, haptic, took: () => took };
   if (D.body) start(); else D.addEventListener('DOMContentLoaded', start);
 })();

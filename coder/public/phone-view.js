@@ -42,7 +42,7 @@
   let fromList = false, armed = 0, last = '', mine = null, fromYou = false; // (`mine`: the profile shows; what is under it, { under, agent })
   const note = (v, push) => { try { history[push ? 'pushState' : 'replaceState'](v, '', location.href); } catch (e) { /* none */ } };
   function put(open) {
-    const was = D.body.classList.contains('gf-side-open'); D.body.classList.toggle('gf-side-open', open); quiet();
+    const was = D.body.classList.contains('gf-side-open'); if (was && !open && window.gfMotion) window.gfMotion.leaves(); D.body.classList.toggle('gf-side-open', open); quiet();
     if (was !== open) window.dispatchEvent(new CustomEvent('gf:list', { detail: open }));
   }
   /** No Mates yet: their page is one, New Mate under the list's own bar, and is there in place of the empty list. (`v`: gloopys.js says so.) */

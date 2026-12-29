@@ -193,9 +193,11 @@
     const PH_BACK = () => PH().pill(0) + '<span class="gf-sr">Back</span>'; // (its round arrow, the same as a chat's)
     // (THE CHAT UNDER A PAGE takes no key and is not read out: Tab went through all of its buttons, unseen, before the page's own. 2026-12-25.)
     P.under = (where, on) => { for (const x of where ? where.children : []) { if (on && !x.inert && !x.matches('.cd-page, .cd-sure, [role="dialog"], [role="menu"]')) { x.inert = true; x.dataset.under = ''; } else if (!on && x.dataset.under === '') { x.inert = false; delete x.dataset.under; } } };
+    // (`turns`: another page of Settings comes in its place at once: the chat under both stays as it is, or a long one is gone through twice. 2026-12-29.)
+    let turns = false;
     P.close = (keepHash) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
-      const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect(); P.under(c.where, false);
+      const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect(); if (!(turns && c.where === host())) P.under(c.where, false);
       try { c.close(); } catch (e) {}
       (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} if (x.wrap.isConnected) x.wrap.remove(); });
       if (c.wrap.isConnected) c.wrap.remove();
@@ -286,7 +288,7 @@
     const relist = () => { const c = P.cur; if (!c || !c.set || PH()) return; const l = c.page.querySelector('.cd-set-list'), h = listed(c.hash); if (l && l._h !== h) { l._h = h; l.innerHTML = h; } };
     P.mountSet = (wrap, hash, close) => {
       if (!(P.cur && P.cur.set) && !P.agent) { P.agent = shows(); const p = location.pathname; P.from = isSet(P.hash()) ? (P.agent === 'gloopy' ? '/gloopy' : '/') : p + location.search; }
-      const was = opening; opening = true; P.close(true); opening = was; ret = '';
+      const was = opening; opening = turns = true; try { P.close(true); } finally { opening = was; turns = false; } ret = '';
       const page = document.createElement('div'), up = under(hash); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
       page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><div class="cd-set-top"><button type="button" class="cd-set-back" aria-label="Back">' + (PH() ? PH_BACK() : ARROW) + '</button>' + (PH() ? '' : '<b>Settings</b>') + '</div>' + (PH() ? '' : '<div class="cd-set-list"></div>') + '</nav>' +
         '<div class="cd-set-main"><div class="cd-set-hd">' + (up && up !== 'set' && !PH() ? '<button type="button" class="cd-set-up" aria-label="Back to ' + esc(SET_KEYS[up]) + '">' + ARROW + '</button>' : '') + '<h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1></div><div class="cd-set-body"></div></div>';
