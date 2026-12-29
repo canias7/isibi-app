@@ -146,7 +146,8 @@ const tokens = new Map();
 export const forgetTokens = () => tokens.clear();
 const pemDer = (pem) => { const b = atob(String(pem).replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 export async function bearerFor(kind, c, { fetchFn = fetch, now = Date.now } = {}) {
-  const key = kind + ":" + (kind === "oauth" ? c.tokenUrl + "|" + c.clientId + "|" + c.scope : JSON.parse(c.keyJson).client_email + "|" + c.scope);
+  // (Kept under the whole key it was made with, its secret part too. 2026-12-29.)
+  const key = kind + ":" + (await sha(JSON.stringify([c.tokenUrl, c.clientId, c.clientSecret, c.keyJson, c.scope])));
   const hit = tokens.get(key);
   if (hit && hit.until > now()) return hit.token;
   const url = kind === "oauth" ? c.tokenUrl : "https://oauth2.googleapis.com/token";
@@ -164,6 +165,7 @@ export async function bearerFor(kind, c, { fetchFn = fetch, now = Date.now } = {
   const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: body.toString() });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || typeof j.access_token !== "string") throw new Error("the token request failed (" + r.status + ")");
+  if (tokens.size >= 1000) tokens.clear();
   tokens.set(key, { token: j.access_token, until: now() + Math.max(60, Number(j.expires_in) || 3600) * 1000 - 60000 });
   return j.access_token;
 }

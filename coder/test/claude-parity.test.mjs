@@ -356,6 +356,17 @@ test("CD109 the Worker's signing gives exactly what the machine's did (AWS, Goog
   assert.equal(new TextDecoder().decode(W.withBodyParam("application/x-www-form-urlencoded", new TextEncoder().encode("a=1"), "k", "v")), M.withBodyParam("application/x-www-form-urlencoded", Buffer.from("a=1"), "k", "v").toString());
 });
 
+test("CD109b a site's token is kept for the very key it was made with: the same key again asks nothing, another key asks for its own", async () => {
+  const W = await import("../src/coder-egress.mjs"), M = await import("../container/coder-auth.mjs"), { generateKeyPairSync } = await import("node:crypto");
+  const pem = () => generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } }).privateKey;
+  const gcp = () => ({ keyJson: JSON.stringify({ type: "service_account", client_email: "x@p.iam.gserviceaccount.com", private_key: pem() }), scope: "s" }), oauth = (clientSecret) => ({ tokenUrl: "https://a.example.com/token", clientId: "me", clientSecret, scope: "" });
+  for (const A of [W, M]) for (const [kind, one, two] of [["gcp", gcp(), gcp()], ["oauth", oauth("secret-1"), oauth("secret-2")]]) {
+    let n = 0; const fetchFn = async () => Response.json({ access_token: "t" + ++n, expires_in: 3600 });
+    A.forgetTokens();
+    assert.deepEqual([await A.bearerFor(kind, one, { fetchFn }), await A.bearerFor(kind, one, { fetchFn }), await A.bearerFor(kind, two, { fetchFn }), await A.bearerFor(kind, one, { fetchFn })], ["t1", "t1", "t2", "t1"], kind);
+  }
+});
+
 test("CD110 the machine's proxy hands a keyed request to the Worker with this job's pass, and never adds a key itself", async () => {
   const { startProxy } = await import("../container/coder-proxy.mjs");
   const http = await import("node:http");

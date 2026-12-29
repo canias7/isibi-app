@@ -10,7 +10,8 @@ const tokens = new Map(); // key → { token, until }
 
 /** A bearer token for an oauth or gcp secret (cached until a minute before it expires). */
 export async function bearerFor(kind, c, { fetchFn = fetch, now = Date.now } = {}) {
-  const key = kind + ":" + (kind === "oauth" ? c.tokenUrl + "|" + c.clientId + "|" + c.scope : JSON.parse(c.keyJson).client_email + "|" + c.scope);
+  // (Kept under the whole key it was made with, its secret part too. 2026-12-29.)
+  const key = kind + ":" + sha(JSON.stringify([c.tokenUrl, c.clientId, c.clientSecret, c.keyJson, c.scope]));
   const hit = tokens.get(key);
   if (hit && hit.until > now()) return hit.token;
   let body;
