@@ -9893,7 +9893,7 @@
       const keyLine = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/ : /^\s*([^=\s]+)\s*=(.*)$/;
       const lines = box.querySelector('#lmKeys').value.split(/\r?\n/), badLine = lines.findIndex((l) => l.trim() && !keyLine.test(l));
       if (badLine >= 0) { box.querySelector('details').open = true; note.textContent = 'Line ' + (badLine + 1) + ' of Keys isn’t written as ' + (kind === 'web' ? 'Name: value' : 'NAME=value') + '.'; box.querySelector('#lmKeys').focus(); return; }
-      const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Adding…';
+      const btn = box.querySelector('[type=submit]'); box.tabIndex = -1; box.style.outline = 'none'; box.focus({ preventScroll: true }); btn.disabled = true; btn.textContent = 'Adding…'; // (Escape stays this window's while it waits: the page behind closed instead.)
       const keys = {};
       for (const line of lines) { const m = keyLine.exec(line); if (m) keys[m[1]] = m[2].trim(); }
       // (Only the ones typed are sent.)
@@ -9901,7 +9901,7 @@
       if (kind === 'web') { const cid = box.querySelector('#lmCid').value.trim(), sec = box.querySelector('#lmCsec').value, port = box.querySelector('#lmPort').value.trim(), sc = box.querySelector('#lmScopes').value.trim(); if (cid) own.clientId = cid; if (sec) own.clientSecret = sec; if (port) own.callbackPort = port; if (sc) own.scopes = sc; }
       const body = { action: 'add', name, kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: value, ...own } : mcpSplitCommand(value)) };
       const x = await mcpAsk(p, 'POST', body);
-      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return; }
+      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; if (document.activeElement === box) btn.focus({ preventScroll: true }); return; }
       end();
       const s = (x.body.servers || []).find((y) => y.name === body.name);
       done(x.body.servers || null, body.name + ' was added' + (s ? ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() : '') + '.');

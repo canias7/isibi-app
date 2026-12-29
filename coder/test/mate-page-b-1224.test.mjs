@@ -39,11 +39,11 @@ for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("WM8 " + wh
   assert.deepEqual(r.pageAsks.filter((a) => /background/.test(a)), []);
 });
 
-walk("WM9: a plugin's tool nobody chose for shows Always allow on Mate's Plugins page and Needs approval on Coder's; a choice made there stays there", DESK, async (x) => {
+walk("WM9: a plugin's tool nobody chose for shows Ask on Mate's Plugins page, one that only reads too, and Coder's own start on Coder's; a choice made there stays there", DESK, async (x) => {
   const { p, r } = x; await r.bucket.put("connectors/u1.json", JSON.stringify([{ id: "cgmail0001", name: "Gmail", url: "https://gmail.example/mcp", status: "ok", at: Date.now(), perms: { drop: "ask" }, tools: [{ name: "find", title: "Find emails", readOnly: true }, { name: "send", title: "Send an email" }, { name: "drop", title: "Delete an email" }, { name: "pay", title: "Pay", always: true }] }]));
   const see = async (at) => { await p.click(at + ' [data-cx="open"][data-id="cgmail0001"]'); await p.waitForSelector(at + " [data-cx-tool]"); return p.$$eval(at + " [data-cx-tool]", (l) => l.map((e) => [e.dataset.cxTool, e.querySelector("input:checked").value])); };
   const M = "#gfGloopyApp", tool = (n) => p.locator(M + ' [data-cx-tool="' + n + '"]'); await p.click("#glsPlug"); await p.click(M + ' [data-mks-top="connectors"]'); await p.click(M + ' [data-cx="open"][data-id="cgmail0001"]'); await p.waitForSelector(M + " [data-cx-tool]");
-  assert.deepEqual(await p.$$eval(M + " [data-cx-tool]", (l) => l.map((e) => [e.dataset.cxTool, e.querySelector("input:checked").value])), [["find", "allow"], ["send", "allow"], ["drop", "ask"], ["pay", "ask"]]);
+  assert.deepEqual(await p.$$eval(M + " [data-cx-tool]", (l) => l.map((e) => [e.dataset.cxTool, e.querySelector("input:checked").value])), [["find", "ask"], ["send", "ask"], ["drop", "ask"], ["pay", "ask"]]);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/desk-63-plugin-tools.png" });
   await tool("send").locator('input[value="deny"]').click({ force: true }); const kept = () => r.bucket.read("connectors/u1.json")[0]; for (let i = 0; i < 60 && !kept().mates; i++) await p.waitForTimeout(50);
   assert.equal(kept().mates.perms.send, "block", "kept as the Mates' own"); assert.deepEqual(kept().perms, { drop: "ask" }, "Coder's untouched");

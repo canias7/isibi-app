@@ -579,7 +579,7 @@ test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in 
       await p.click(".cx-add"); await p.click('.cx-addmenu [data-cx="local"]');
       await p.fill("#lmUrl", "https://srv.dev/other"); await p.click(".cx-lmadd .cx-adv2 summary"); await p.fill("#lmName", "other"); await p.fill("#lmPort", "99999");
       await p.click(".cx-lmadd [type=submit]");
-      await p.waitForSelector(".cx-lmadd .cx-addnote:has-text('1 to 65535')");
+      await p.waitForSelector(".cx-lmadd .cx-addnote:has-text('1 to 65535')"); assert.ok(await p.evaluate(() => document.querySelector(".cx-lmadd").contains(document.activeElement)), "the window still has the keys");
       await p.keyboard.press("Escape");
       // Its detail says so.
       // (The list is drawn again every few seconds while it settles: clicked in the page, not waited on as "stable".)
