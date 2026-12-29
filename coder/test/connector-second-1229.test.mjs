@@ -8,7 +8,7 @@ import * as G from "../src/gloopy-watches.mjs";
 import * as L from "../src/coder-local.mjs";
 import { handleCoder, GLOOPY_ID } from "../src/coder-routes.mjs";
 import { chromium } from "./phone-site.mjs";
-import { connectors, net, done } from "./fixtures/connectors-page.mjs";
+import { connectors, net, done, rec } from "./fixtures/connectors-page.mjs";
 after(done);
 
 const U = "https://mcp.acme.example/mcp", UID = "11111111-1111-4111-9111-111111111111", NONCE = "n-1234567890abcdef", AS = "https://id.acme.example";
@@ -126,5 +126,20 @@ T("CS8 on the page: signed in with its tools unread is said so, for the Mates an
     w.down = false; const side = coder ? "coder" : "mates", id = (await M.readConnectors(x.bucket, "u1", side))[0].id; await M.changeConnector(x.bucket, "u1", id, (c) => { c.status = "ok"; delete c.error; c.needScope = 'Bearer error="insufficient_scope", scope="files:read"'; }, { side });
     await p.reload(); await x.row("Notion").waitFor(); assert.equal(await x.row("Notion").locator(".mcx-st").innerText(), "Needs more access"); await x.row("Notion").locator('[data-cx="open"]').click(); await p.waitForSelector(".mcx-hd"); assert.match(await p.innerText(".mcx-bad"), /One of its tools needs a permission you haven’t given it/);
     if (SHOT) await p.screenshot({ path: SHOT + "/more-" + side + ".png" }); await p.click('.mcx-bad [data-cx="sign"]'); await p.waitForSelector("#yes"); assert.match(x.auth.get("scope") || "", /files:read/); await x.end();
+  }
+});
+T("CS9 disconnected where the app may still list us: the page says so, which other connector may use the same sign-in, and what to do; elsewhere it only says disconnected", async () => {
+  for (const phone of [false, true]) {
+    const x = await connectors({ phone, have: [rec("clinear001", "Linear"), rec("cairtab001", "Airtable")] }), { p } = x; await x.row("Linear").waitFor();
+    x.answer = (k) => (/^DELETE /.test(k) ? [200, { ok: true, stays: { name: "Linear", other: "Airtable" } }] : null);
+    const off = async (name) => { await x.row(name).locator('[data-cx="open"]').click(); await p.waitForSelector(".mcx-hd"); await p.click('[data-cx="disconnect"]'); await p.getByRole("alertdialog").getByText("Disconnect", { exact: true }).last().click(); };
+    await off("Linear"); await p.getByText("Linear is disconnected. Linear may still list Go Farther as signed in: Airtable here may use the same sign-in. To end it there too, remove Go Farther in your Linear account’s settings, then sign in to Airtable again.").waitFor();
+    x.answer = () => null; if (await x.row("Airtable").count()) { await off("Airtable"); await p.waitForFunction(() => /Airtable is disconnected/.test(document.body.innerText)); assert.doesNotMatch(await p.evaluate(() => document.body.innerText), /may still list/); }
+    await x.end();
+    // Its longer words on its own page keep to the screen's width.
+    const y = await connectors({ phone, have: [rec("cnotion001", "Notion")] }); await y.row("Notion").waitFor(); await M.changeConnector(y.bucket, "u1", "cnotion001", (c) => { c.status = "ok"; delete c.error; c.needScope = 'Bearer error="insufficient_scope"'; }, { side: "mates" });
+    await y.page.reload(); await y.row("Notion").waitFor(); await y.row("Notion").locator('[data-cx="open"]').click(); await y.page.waitForSelector(".mcx-bad"); // (Once the page has slid in.)
+    await y.page.waitForFunction(() => { const e = document.querySelector(".mcx-bad .mcx-st"); return e && e.getBoundingClientRect().right <= innerWidth; });
+    await y.end();
   }
 });

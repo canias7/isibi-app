@@ -4045,7 +4045,7 @@ test("GL83 (2026-11-10) on the page, after the docs again: a card's warning; a c
   assert.match(ui, /on\('\[data-resume\]', 'click', \(e\) => \{[\s\S]{0,400}: 'Carry on with what you were doing when I stopped you\.'\);/);
   // The mark on Gloopy's tab (Grok Bot's "Needs attention"): while it waits for the owner, drawn as the chat is, and asked
   // for when the page opens and when the owner comes back to it.
-  assert.match(ui, /const gloopyWaits = \(p\) => !!\(p && p\.status !== 'running' && \(p\.pending \|\| p\.waiting\)\);/);
+  assert.match(ui, /const gloopyWaits = \(p\) => !!\(p && p\.status !== 'running' && \(p\.pending \|\| p\.waiting\) && !stepOn\(p\.pending\)\);/);
   // (For the chat that is open, and since 2026-12-26 for any other Mate or group that waits: SB10 tries it on the page.)
   assert.match(ui, /const anyWaits = \(\) => \(!!S\.project && !S\.running && gloopyWaits\(S\.project\)\) \|\| /);
   assert.match(ui, /if \(GLOOPY && S\.project\) markGloopy\(anyWaits\(\)\);/);
@@ -6294,7 +6294,7 @@ test("GL122 (2026-11-12) the whole computer in Mate's live view, as Grok Bot's (
   bucket.m.set(metaKey, JSON.stringify({ ...meta(), status: "running" }));
   assert.equal((await act({ command: "ls" })).status, 409, "not while Mate works");
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(pageNews ? [pageNews.text] : []), ...(reacted.length ? [reactNote(reacted)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
+  assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(pageNews ? [pageNews.text] : []), ...((ref && ref.notes) || []), ...(reacted.length ? [reactNote(reacted)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
   assert.ok(routes.includes("used: false, cut: false, ran: [], marks,"), "and then forgotten");
   // The page: the tab strip (Terminal last), the address row above the page (read-only while watching), the terminal.
   const ui = pageWords();
@@ -7344,7 +7344,7 @@ test("GL137 (2026-11-13) found in the live pay test (owner: \"U do it\"): after 
   const { readFileSync } = await import("node:fs");
   const ui = pageWords();
   assert.match(ui, /const newMid = \(\) => 'm' \+ Date\.now\(\)\.toString\(36\) \+ Math\.random\(\)\.toString\(36\)\.slice\(2, 10\);[\s\S]*const mid = midFor\(mkey\);\n    S\.sending = true;[\s\S]{0,1700}?\n    const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/message', \{ method: 'POST', body: JSON\.stringify\(\{ mid, text,/);
-  assert.match(ui, /const waitedOn = \(e\) => !GLOOPY \|\| !e\.id \|\| !S\.project \|\| \(S\.project\.pending && S\.project\.pending\.id === e\.id\);/);
+  assert.match(ui, /const waitedOn = \(e\) => !GLOOPY \|\| !e\.id \|\| !S\.project \|\| \(S\.project\.pending && S\.project\.pending\.id === e\.id && !doing\(e\)\);/);
 
   // 8. A START, OR A CARD'S ANSWER, GOES ON WHEN THE PAGE GOES (live test, 2026-11-13: the test browser closed while the
   // message after a card's answer was being started, and the start was cut off half-way): handed to Cloudflare to finish.

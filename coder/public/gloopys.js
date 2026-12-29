@@ -339,6 +339,7 @@
       if (S.running || (S.sending && S.project && S.sendingFor === S.project.id)) return X.asks && X.asks() ? 'Waiting for you' : 'Working on it…';
       // (Its questions wait too: with one open it said Ready. 2026-12-28.)
       if (S.project && (X.waits(S.project) || (X.question && X.question()))) return 'Waiting for you';
+      if (S.project && X.doing(S.project.pending)) return 'Working on it…';
       return (S.queue || []).length ? 'Waiting for its computer' : 'Ready';
     }
     function head() {

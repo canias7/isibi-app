@@ -1098,7 +1098,9 @@ export async function gloopyChats(bucket, uid) {
 const nameNow = (m, t) => (t && !(m.id === GLOOPY_ID && t === "Gloopy") ? t : "Mate"); // (its first name, until 2026-12-24)
 /** The first Mate's record with its name of now, wherever the page gets it; saved so with its next change. */
 const named = (m) => (m && m.id === GLOOPY_ID && (m.name === "Gloopy" || m.title === "Gloopy") ? { ...m, name: nameNow(m, m.name), title: nameNow(m, m.title) } : m);
-const gloopyEntry = (m) => ({ id: m.id, name: nameNow(m, m.name), title: nameNow(m, m.title), look: cleanLook(m.look, m.id === GLOOPY_ID ? MAIN_LOOK : DEFAULT_LOOK), sound: cleanSound(m.sound), job: m.job || "", where: m.where === "local" ? "local" : "cloud", last: m.last || "", status: m.status || "idle", at: m.at || 0, turn: Number(m.turn) || 0, waiting: m.waiting || null, pending: m.pending ? { kind: m.pending.kind } : null });
+/** What it waits for you with; a step you allowed that is being done right now is none (2026-12-29). */
+const waitsOn = (m) => (stepRuns(m.pending) ? { waiting: null, pending: null } : { waiting: m.waiting || null, pending: m.pending ? { kind: m.pending.kind } : null });
+const gloopyEntry = (m) => ({ id: m.id, name: nameNow(m, m.name), title: nameNow(m, m.title), look: cleanLook(m.look, m.id === GLOOPY_ID ? MAIN_LOOK : DEFAULT_LOOK), sound: cleanSound(m.sound), job: m.job || "", where: m.where === "local" ? "local" : "cloud", last: m.last || "", status: m.status || "idle", at: m.at || 0, turn: Number(m.turn) || 0, ...waitsOn(m) });
 /** The account's Mates, for a group or a hand-over: [{ id, name, job, look }]. */
 export const matesOf = async (bucket, uid) => (await gloopyChats(bucket, uid)).map(gloopyEntry).map(({ id, name, job, look }) => ({ id, name, job, look }));
 /** Whether the account's email or calendar is connected: has("email"). */
@@ -2697,8 +2699,8 @@ export async function handleCoder(request, env, ctx, deps) {
     // Only whether it waits for the owner (the page's mark on Gloopy's tab, the docs 2026-11-10).
     // (Of all its chats: the first that waits, else the first chat.)
     const chats = await gloopyChats(bucket, uid);
-    if (url.searchParams.get("brief") === "1") { const w = g.pending || g.waiting ? null : chats.find((c) => c.status !== "running" && (c.pending || c.waiting)); if (w) g = w; }
-    if (url.searchParams.get("brief") === "1") return json({ ok: true, gloopy: { id: g.id, status: g.status, waiting: g.waiting || null, pending: g.pending ? { kind: g.pending.kind } : null } });
+    if (url.searchParams.get("brief") === "1") { const on = (c) => { const x = waitsOn(c); return x.pending || x.waiting; }, w = on(g) ? null : chats.find((c) => c.status !== "running" && on(c)); if (w) g = w; }
+    if (url.searchParams.get("brief") === "1") return json({ ok: true, gloopy: { id: g.id, status: g.status, ...waitsOn(g) } });
     // (Read side by side, 2026-12-29: one after the other, the Mates' pages waited for a dozen reads.)
     const [events, rules, sites, logins, cards, contacts, webhooks, files, envs, schedules, permissions, pages] = await Promise.all([
       getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), []).then((l) => withReacts(bucket, uid, g, l)), readRules(bucket, uid), readSites(bucket, uid), readLogins(env, bucket, uid), readCards(env, bucket, uid), readContacts(env, bucket, uid),
@@ -3731,7 +3733,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const connectors = connOn.connectors || [];
       // Lists older than an hour are read again in the background, for the next job (coder-mcp.mjs, refreshTools).
       // (Also when none works now: the only app, down for a minute, was never tried again. 2026-12-29.)
-      if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn, logos: true }).catch(() => {}));
+      if ((connectors.length || (connOn.connectorsFailed || []).length) && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn, logos: true }).catch(() => {}));
       // THE CHAT KNOWS THE JOB HAS STARTED BEFORE THE MACHINE IS ASKED (2026-11-06):
       // the machine sets up first (the clone, the setup script), which can take
       // minutes, and Cloudflare stops a request whose tab has closed; the watch
@@ -5473,7 +5475,7 @@ async function startGloopy(g) {
   // jobConnectors): every connector that is on, its tools but those Blocked, and their servers' instructions; each call goes
   // through this Worker with this job's pass, which adds the sign-in. Lists older than an hour are read again afterwards.
   const connOn = await jobConnectors(bucket, uid, id, next.turn, next, false);
-  if (g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch, logos: true, side: "mates" }).catch(() => {}));
+  if (((connOn.connectors || []).length || (connOn.connectorsFailed || []).length) && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch, logos: true, side: "mates" }).catch(() => {}));
   let r;
   try {
     const came = await cardAnswer(bucket, uid, id, meta.cardAnswer);

@@ -43,6 +43,8 @@ T("CP4 the line drops after Allow: the page says it goes on by itself and shows 
   const x = await open(), { p } = x; x.fail = true; await p.click('[data-approve="once"]'); await p.waitForFunction(() => /The connection dropped/.test(document.querySelector("#gfGloopyApp .cd-log").innerText));
   Object.assign(x.c, { pending: { ...x.c.pending, sent: true, answering: Date.now() } }); await p.waitForFunction(() => /You allowed this\. Travel is doing it now\./.test(document.querySelector("#gfGloopyApp .cd-log").innerText), null, { timeout: 8000 });
   assert.equal(await p.locator("[data-approve]").count(), 0); assert.doesNotMatch(await log(p), /Closed: you sent|before answering/);
+  // (Nor does its name say it waits for you.)
+  assert.equal(await p.getByText("Waiting for you", { exact: true }).count(), 0);
   if (SHOT) await p.screenshot({ path: SHOT + "/doing.png" });
   x.c.pending = null; x.g.events[TR].push({ type: "text", text: "Sent it to Ana." }); await p.waitForFunction(() => /Sent it to Ana/.test(document.querySelector("#gfGloopyApp .cd-log").innerText), null, { timeout: 9000 }); assert.deepEqual(x.errors, []); await x.ctx.close();
 });
