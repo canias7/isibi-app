@@ -19,7 +19,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-29: The four apps kept as "later" are gone from the code
 
-Render, Postmark, Aikido and Redis could never be connected and were in a list that nothing showed. The list and two unused logos are deleted.
+Render, Postmark, Aikido and Redis could never be connected and were in a list that nothing showed. The list is deleted.
 Discover has the same 201 connectors. Tests: `catalog-1215`, `connectors`.
 
 ## 2026-12-29: Live: the admin site's door, the disk room and the report form
