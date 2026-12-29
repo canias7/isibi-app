@@ -128,6 +128,7 @@
       "updater.js",
       "plugin-sync.js",
       "connector-secrets.js",
+      "whats-new.js",
       "voice.js",
       "voice-tools.js",
       "voice-board.js",
@@ -142,6 +143,7 @@
       "float.js",
       "wipe.js",
       "look.js",
+      "release-notes/*.md",
       "package.json"
     ],
     "mac": {

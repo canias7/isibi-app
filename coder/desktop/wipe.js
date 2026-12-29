@@ -71,7 +71,7 @@ const KEPT = [
   "the sign-in (account.bin, desktop-install.json with its copy, and the browser storage)",
   "the list of sites Mate's browser is signed in to, as those sign-ins stay (gloopy-signins.json), and whether the app keeps running or starts when you log in (background.json)",
   "the agent's code (agent/)",
-  "light or dark, the last version an older app showed What's new for, and which account's data is here (look.json, whats-new.json, account-data.json)",
+  "light or dark, the last version you saw What's new for, and which account's data is here (look.json, whats-new.json, account-data.json)",
   "Remote Control's settings and the phone helper",
   "~/.coder's CODER.md, settings.json, rules, skills, commands, agents, workflows, output styles, plugins, connector sign-ins and helpers' memory",
   "project files: a project's own .coder/ and CODER.md, ~/.coder/chats, ~/.coder/repos, ~/.coder/worktrees",

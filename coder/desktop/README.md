@@ -15,7 +15,7 @@ its "Download for Mac / Windows" buttons inside the app.
 | `offline.html` | The page shown when there is no internet |
 | `route.js` | Gloopy's browser through this computer (2026-11-11): the link to Gloopy's computer, each connection opened from here, never to a private or VPN address |
 | `updater.js` | Automatic updates (2026-12-03): checks GitHub Releases on launch, every four hours and from "Check for Updates…"; downloads when the page's "Download update" is clicked, then restarts |
-| `whats-new.js`, `release-notes/` | One notes file per version (2026-12-15; `release-notes/<version>.md`, lines starting `Fixed:` or `New:`). Publishing stops when the version's file is missing (`node whats-new.js --check <version>`). Not in the installed app |
+| `whats-new.js`, `release-notes/` | One notes file per version (2026-12-15; `release-notes/<version>.md`, lines starting `Fixed:` or `New:`). Publishing stops when the version's file is missing (`node whats-new.js --check <version>`). In the app: after its version went up, the page (`public/whats-new.js`, through `gofartherDesktop.one.news`) opens the notes once by itself and keeps "What's new" in the sidebar until it is opened or "Got it" is pressed; later from the Help menu and Settings, Help. What was seen is in `whats-new.json` |
 | `build/entitlements.mac.plist` | What a signed Mac app may do (JIT for Electron, the microphone for dictation) |
 | `preload.js` | What the page may ask of the app: only the link's start, stop, nudge and status (for gofarther.dev's own pages) |
 | `build/icon.png` | The GF icon (the Mac and Windows icons are made from it) |

@@ -5047,7 +5047,8 @@ Coder. The page draws two square icons above its sidebar, Mates and Coder (`publ
 on the phone; in the app the page asks for the places, sign-in, updates and settings through the preload's `gofartherDesktop.one`.
 
 - Settings has Profile (name, photo, plan, sign out, two-factor, both deletions), General (with Theme, dictation Language, and Voice, Speed and
-  Volume), Permissions and Activity. App updates are in the sidebar.
+  Volume), Permissions and Activity. App updates (`update-item.js`) and What's new after one (`whats-new.js`, 2026-12-29) are in the
+  sidebar just above the account row, in Coder and in Mates, in the desktop app only.
 - Closing the window: on Windows it quits; on a Mac the app stays in the Dock; with Remote Control kept running it goes to the tray. The tray or
   menu bar icon has Open Go Farther, Open Coder and Quit Go Farther.
 - **Quitting while Coder works asks first** (2026-12-22, `desktop/quit-ask.js`): "Coder is still working. Quit anyway?".

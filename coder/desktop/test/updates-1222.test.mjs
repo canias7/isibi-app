@@ -106,3 +106,12 @@ test("UP9 agent update during a running chat: its version stays; the next chat g
   assert.equal(ota.script().version, "v6"); assert.ok(fs.existsSync(join(dir, "v1", "coder-local.mjs"))); free(); assert.equal(fs.existsSync(join(dir, "v1")), false);
   st.wait = 60; st.b = bundle("v7"); const hits = st.hits.length; const [a, b] = await Promise.all([ota.check(), ota.check()]); assert.equal(a, b, "asked twice at once: one check"); assert.equal(st.hits.length, hits + 2);
 });
+
+test("UP10 What's new after several versions were skipped, a damaged record, and no notes", () => {
+  const d = temp(), dir = join(d, "notes"), file = join(d, "w.json"); fs.mkdirSync(dir); for (const v of ["0.1.5", "0.1.8", "0.1.12"]) fs.writeFileSync(join(dir, v + ".md"), "New: thing " + v + "\n");
+  const at = (version) => makeWhatsNew({ file, version, dir });
+  fs.writeFileSync(file, JSON.stringify({ lastVersionSeen: "0.1.5" })); let w = at("0.1.12"); assert.deepEqual(w.pending(), { version: "0.1.12", fixed: [], new: ["thing 0.1.12"], auto: true });
+  assert.deepEqual(w.all().versions.map((x) => x.version), ["0.1.12", "0.1.8", "0.1.5"], "the skipped ones are in All updates");
+  w.opened(); assert.equal(at("0.1.12").pending().auto, false); w.shown(); assert.equal(at("0.1.12").pending(), null);
+  for (const bad of ["", "null", "[]", "{\"lastVersionSeen\":7}"]) { fs.writeFileSync(file, bad); assert.equal(at("0.1.12").pending(), null, bad); assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).lastVersionSeen, "0.1.12"); }
+});

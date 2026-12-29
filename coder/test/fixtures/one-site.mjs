@@ -1,5 +1,6 @@
 // The page in the desktop app (one-view.js), for its tests and its pictures: the real files of public/, a made-up
-// account, made-up chats and a stand-in for the app's bridge. No network and no model. `on: false` is today's app.
+// account, made-up chats and a stand-in for the app's bridge. No network and no model. `on: false` is an app from before the places.
+// `update`: what the app says of an update (true: ready); `news`: its What's new, { version, versions, pending, asked }.
 import { readFileSync, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -23,8 +24,8 @@ export const bridge = (o) => `(() => {
     voice: { settings: async () => ({ ...W.set }), save: async (v) => { W.calls.push(['save', v]); Object.assign(W.set, v); return { ...W.set }; }, show: no, reply: no, event: async () => true, onCmd: (f) => { W.cmd = f; }, look: async () => ({}), onLook: () => {} },
     ${o.on ? `one: { voice: async (op, on) => { W.calls.push(['voice', op, on]); return { on: op !== 'stop' }; }, onVoice: (f) => { W.live = f; }, place: async () => ({ place: '${o.place || "coder"}' }), go: async (to) => { W.calls.push(['go', to]); return { place: to }; }, onPlace: (f) => { W.place = f; }, onQuiet: (f) => { W.quiet = f; }, squares: async (v) => { W.at = v; }, setLook: async (v) => { W.calls.push(['look', v]); },
       twoFactor: async () => ({ on: false }), twoFactorEnroll: async () => ({ factorId: 'f1', qr: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="black"/></svg>', secret: 'JBSWY3DPEHPK3PXP' }), twoFactorEnable: async (f, c) => { W.calls.push(['tf', f, c]); return { ok: true, on: true }; }, twoFactorDisable: async () => ({ ok: true, on: false }),
-      deleteAccount: async (c) => { W.calls.push(['del', c]); return { error: 'Not now.' }; }, wipe: async (c) => { W.calls.push(['wipe', c]); return { ok: true }; } },
-    update: { status: async () => (${o.update ? "{ state: 'ready', version: '9.9.9' }" : "null"}), install: async () => { W.calls.push(['update']); }, onStatus: () => {} },` : ""}
+      deleteAccount: async (c) => { W.calls.push(['del', c]); return { error: 'Not now.' }; }, wipe: async (c) => { W.calls.push(['wipe', c]); return { ok: true }; }${o.news ? `, news: { get: async () => { const n = ${JSON.stringify(o.news)}; return { version: n.version, asked: n.asked === true, pending: n.pending }; }, all: async () => ({ version: ${JSON.stringify(o.news.version)}, versions: ${JSON.stringify(o.news.versions)} }), opened: async () => { W.calls.push(['newsOpened']); }, shown: async () => { W.calls.push(['newsShown']); }, onAsk: (f) => { W.ask = f; } }` : ""} },
+    update: { status: async () => (${JSON.stringify(o.update === true ? { state: "ready", version: "9.9.9" } : o.update || null)}), install: async () => { W.calls.push(['update']); }, onStatus: (f) => { W.update = f; } },` : ""}
   };
 })();`;
 const now = Date.now();
@@ -41,11 +42,11 @@ export const EVENTS = [
   { type: "text", text: "Fixed. The error had no space kept for it, so the form moved down each time it appeared. It now has its own line under the password box.\n\n```diff\n- .error { display: none; }\n+ .error { min-height: 20px; visibility: hidden; }\n```\n\nAll 24 tests pass. Want me to do the same on the sign-up page?" },
   { type: "done", text: "Done." },
 ];
-export async function oneSite(browser, { on = true, dark = true, width = 1440, height = 900, scale = 1, open = "", place = "", update = false, platform = "darwin", gloopy = null, tz = undefined, web = !on && width <= 760, ua = "", touch = false, init = "" } = {}) {
+export async function oneSite(browser, { on = true, dark = true, width = 1440, height = 900, scale = 1, open = "", place = "", update = false, news = null, platform = "darwin", gloopy = null, tz = undefined, web = !on && width <= 760, ua = "", touch = false, init = "" } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", timezoneId: tz, ...(ua ? { userAgent: ua } : {}), ...(touch ? { hasTouch: true, isMobile: true } : {}), colorScheme: dark ? "dark" : "light" });
   await ctx.addInitScript((d) => { try { if (d && !localStorage.getItem("gf_theme")) localStorage.setItem("gf_theme", "dark"); } catch { /* none */ } }, dark);
   // (`web`: the website or the phone app, with no desktop app around it; a phone's width without the app is one.)
-  if (!web) await ctx.addInitScript(bridge({ on, place, update, platform }));
+  if (!web) await ctx.addInitScript(bridge({ on, place, update, news, platform }));
   // (An account's first opening is on Mates, 2026-12-25; these start where they were last, in Coder.)
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("gf_last_place")) localStorage.setItem("gf_last_place", "coder"); } catch { /* none */ } });
   if (init) await ctx.addInitScript(init);

@@ -52,7 +52,7 @@
     set: () => group([boss() ? ['set-team', 'team', 'Team'] : null, plans() ? ['plan', 'use', 'Plan and usage'] : null]) + group([['general', 'gear', 'General']]) + group([['help', 'help', 'Help']]) + (oldApp ? '' : group([['out', 'out', 'Sign out', '', { plain: 1 }]])),
     general: () => { const m = T() && T().mine(); return group([['notifications', 'bell', 'Notifications', vals.bell], lookElsewhere ? null : ['appearance', 'sun', 'Appearance', theme()], ['voice', 'wave', 'Voice']]) + group([hasMates() || vals.mates ? ['mate-settings', 'set', 'Mate settings'] : null, ['settings', 'code', 'Coder settings']]) +
       group([oldApp ? null : ['two-step', 'key', 'Two-step sign-in', vals.two], m && !m.stop && m.role !== 'owner' ? ['team-you', 'eye', 'You and this team'] : null, ['privacy', 'shield', 'Privacy Policy', '', { href: '/privacy' }], ['terms', 'doc', 'Terms of Service', '', { href: '/terms' }]]) + (oldApp ? '' : group([['delete-account', 'bin', 'Delete account']])); },
-    help: () => group([['guide', 'book', 'Guide', '', { href: '/docs' }]]) + group([SUPPORT_ADDRESS ? ['support', 'msg', 'Contact support', '', { href: 'mailto:' + SUPPORT_ADDRESS }] : null, ['report', 'warn', 'Report a problem']]) + (version() ? '<p class="ac-ver">' + esc(version()) + '</p>' : ''),
+    help: () => group([['guide', 'book', 'Guide', '', { href: '/docs' }], window.GfNews ? ['news', 'log', 'What’s new'] : null]) + group([SUPPORT_ADDRESS ? ['support', 'msg', 'Contact support', '', { href: 'mailto:' + SUPPORT_ADDRESS }] : null, ['report', 'warn', 'Report a problem']]) + (version() ? '<p class="ac-ver">' + esc(version()) + '</p>' : ''),
   };
   function draw() {
     if (!page || !page.box.isConnected) { page = null; return; }
@@ -78,6 +78,7 @@
   function press(e) {
     const b = e.target.closest('[data-ac]'); if (!b || b.tagName === 'A') return; const k = b.dataset.ac;
     if (k === 'out') { b.disabled = true; b.querySelector('.ac-n').textContent = 'Signing out…'; if (window.gfSignOut) window.gfSignOut(); return; }
+    if (k === 'news') return window.GfNews.show();
     PAGE().open(k);
   }
 

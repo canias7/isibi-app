@@ -85,6 +85,9 @@ const CASES = {
     w.hide();
     await wait(400); await pick("Toggle Full Screen"); await wait(900); o.awayFull = [w.isVisible(), w.isFullScreen()]; if (w.isFullScreen()) { w.setFullScreen(false); await wait(500); }
     await pick("New chat"); await wait(700); o.awayNew = [w.isVisible(), !!(await js(p, "!!document.querySelector('#cdNlForm')")), !!(h.over() && h.over().isVisible())];
+    // What's New: the page's own window, and the app's window brought back for it.
+    await pick("What’s New"); await until(() => js(p, "!!document.querySelector('.gf-news')"), "What's new"); await js(p, "document.querySelector('.gf-news [data-ok]').click()"); w.hide(); await wait(300);
+    await pick("What’s New"); await until(() => js(p, "!!document.querySelector('.gf-news')"), "What's new again"); o.news = [w.isVisible(), await js(p, "document.querySelectorAll('.gf-news [data-ver]').length || document.querySelectorAll('.gf-news li').length")]; await js(p, "document.querySelector('.gf-news [data-ok]').click()");
     // The tray.
     o.tray = h.seen.tray.menu.items.filter((i) => i.type !== "separator").map((i) => i.label);
     w.minimize(); await wait(500); h.seen.tray.menu.items.find((i) => i.label === "Open Coder").click(); await wait(700); o.trayOpen = [w.isVisible(), w.isMinimized()];

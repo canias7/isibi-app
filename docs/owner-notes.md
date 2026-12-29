@@ -21,7 +21,9 @@ the whole screen, its menu, App access, the screen helper, and the clicking and 
 - **An app you installed before this keeps opening.** Once the site is updated its arrow icon isn't shown any more. The rest goes with the app's next update.
 - What an older version left on the computer (its settings and talks) is not used, and "Delete data on this computer" still deletes it.
 - The app no longer asks a Mac for permission to control other apps.
-- The "What's new" box after an update went as well: it was only ever shown on that screen.
+- **Updates and "What's new" moved to Coder and Mates.** "Download update" (then "Restart to update") and, after an update, "What's new" with its version sit just
+  above your name at the bottom left. What's new opens as a normal window of the page, light or dark, with every older version under "See all updates". It still
+  opens by itself once after an update; later it is in the app's Help menu and in Settings, Help. "What's new" needs the app's next update; a browser and the phone show none of it.
 - Nothing is lost: the old code is in the history, and `docs/future-changes.md` says where, for building it again on live video.
 - The Mac and Windows test buttons no longer have its tests; the Mac button starts on "places" now.
 

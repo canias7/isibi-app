@@ -96,7 +96,7 @@
   if (one.onQuiet) one.onQuiet(() => { quietDictation(); mateHush('The voice chat ended while the app was closed or the computer locked.'); }); // (the window closed, the computer asleep or locked)
   Promise.resolve(one.place()).then((r) => { if (r) { inset(r.top); show(r.place); } }, () => {});
   // (Coder's keys, Esc that stops a job say, do nothing while another side shows.)
-  window.addEventListener('keydown', (e) => { if (!sided(known(now)) && !nav.contains(e.target) && !document.body.classList.contains('cd-set-open') && !(e.target.closest && e.target.closest('.gf-me'))) e.stopImmediatePropagation(); }, true);
+  window.addEventListener('keydown', (e) => { if (!sided(known(now)) && !nav.contains(e.target) && !document.body.classList.contains('cd-set-open') && !(e.target.closest && e.target.closest('.gf-me, .gf-updbox, .gf-news'))) e.stopImmediatePropagation(); }, true);
 
   // ── CODER'S VOICE, IN THE MESSAGE BOX ── the app runs it (desktop/main.js coderVoiceStart: its engine's window is
   // never shown) and sends what to draw; coder.js puts these pieces in its box and draws again when it starts or ends.

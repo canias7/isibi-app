@@ -52,7 +52,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     onChange: (fn) => { if (typeof fn === "function") ipcRenderer.on("account:changed", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
   },
   // THE WINDOW'S PAGE (2026-12-22; one-view.js): its two places, Coder's voice, Settings' Appearance, Language, two-factor and
-  // deletions, and updates in the sidebar (update-item.js). (What's new and all updates: the page gets nothing of them.)
+  // deletions, and updates in the sidebar (update-item.js).
   one: {
     // (SIGNING IN from this page's own card, 2026-12-23: the app does each step and keeps the session; never a token here.)
     signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), company: !!o && o.company === true, code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
@@ -72,6 +72,14 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     twoFactorEnable: (factorId, code) => ipcRenderer.invoke("one:twoFactorEnable", { factorId: String(factorId || ""), code: String(code || "") }),
     twoFactorDisable: (code) => ipcRenderer.invoke("one:twoFactorDisable", { code: String(code || "") }),
     deleteAccount: (confirm) => ipcRenderer.invoke("one:deleteAccount", { confirm: String(confirm || "") }),
+    // (WHAT'S NEW after an update, 2026-12-29; whats-new.js: { version, pending, asked }, every version's notes, and the Help menu's ask.)
+    news: {
+      get: () => ipcRenderer.invoke("one:news"),
+      all: () => ipcRenderer.invoke("one:newsAll"),
+      opened: () => ipcRenderer.invoke("one:newsOpened"),
+      shown: () => ipcRenderer.invoke("one:newsShown"),
+      onAsk: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:news", () => fn()); },
+    },
     wipe: (confirm) => ipcRenderer.invoke("one:wipe", { confirm: String(confirm || "") }),
   },
   update: {

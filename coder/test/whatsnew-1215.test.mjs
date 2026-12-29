@@ -1,5 +1,5 @@
-// WHAT'S NEW AFTER AN UPDATE (2026-12-15): Coder's page draws no box for it, even if an older app's bridge still offers pending(), and
-// has no /changelog or /release-notes (2026-12-20).
+// WHAT'S NEW AFTER AN UPDATE (2026-12-15): an older app's bridge (pending()) still gets no box of it, and Coder has
+// no /changelog or /release-notes (2026-12-20). Today's What's new: whats-new-page-1229.test.mjs.
 // The page harness is repo-chip-x-1214's, trimmed. WHATSNEW_SHOT=<dir> saves the light-theme screenshots.
 import { test } from "node:test";
 import assert from "node:assert/strict";

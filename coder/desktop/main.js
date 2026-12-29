@@ -365,7 +365,7 @@ function buildMenu() {
     { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => { if (win) { if (/^file:/i.test(win.webContents.getURL())) win.loadURL(HOME); else win.webContents.reload(); } } }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => coderZoomStep("reset", true) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => coderZoomStep("in", true) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => coderZoomStep("out", true) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => { if (win && win.isVisible()) win.setFullScreen(!win.isFullScreen()); } }] },
     { label: "History", submenu: [{ label: "Back", accelerator: mac ? "Cmd+[" : "Alt+Left", click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() }, { label: "Forward", accelerator: mac ? "Cmd+]" : "Alt+Right", click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() }] },
     mac ? { role: "windowMenu" } : { label: "Window", submenu: [{ label: "Minimize", click: () => { if (win && win.isVisible()) win.minimize(); } }, { label: "Close Window", accelerator: "Ctrl+Shift+W", click: () => { if (win && win.isVisible()) win.close(); } }] },
-    { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, ...(mac ? [] : [checkItem])] },
+    { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, { label: "What’s New", click: () => newsFromMenu() }, ...(mac ? [] : [checkItem])] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -816,6 +816,12 @@ async function checkFromMenu() {
   const w = menuWords(s, { failed: !!u && u.failed(), current: app.getVersion() });
   msgBox({ type: "info", message: w.message, buttons: w.buttons }).then((r) => { if (w.go && u && r.response === 0) u.install(); });
 }
+// WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): after the app's own version went up, the page shows that version's notes
+// (public/whats-new.js): once by itself, in the sidebar until seen, and from the Help menu.
+const { makeWhatsNew, NOTES_DIR } = require("./whats-new");
+let whatsNewCtl = null, newsAsked = false;
+const whatsNew = () => whatsNewCtl || (whatsNewCtl = makeWhatsNew({ file: path.join(app.getPath("userData"), "whats-new.json"), version: app.getVersion(), dir: NOTES_DIR }));
+function newsFromMenu() { newsAsked = true; oneFront(); if (pageReady()) win.webContents.send("one:news"); }
 const updateStatus = () => (upd() ? upd().status() : updateFake || { state: "none" });
 // (GOFARTHER_FAKE_UPDATE=available|downloading|ready: the update panel shown with a made-up status, for pictures of it in an
 //  unpackaged app; nothing is downloaded.)
@@ -1291,6 +1297,11 @@ ipcMain.handle("one:voice", oneOnly((o) => {
 ipcMain.on("voice:live", (e, v) => { if (fromVoice(e) && voiceOpen) voiceToPage({ ...(v && typeof v === "object" ? v : {}), on: true }); });
 ipcMain.handle("one:update", oneOnly(() => updateStatus()));
 ipcMain.handle("one:updateInstall", oneOnly(() => (upd() ? upd().install() : updateStatus())));
+// (`asked`: the Help menu's What's New, for a page that was not up yet; said once.)
+ipcMain.handle("one:news", oneOnly(() => { const asked = newsAsked; newsAsked = false; return { version: app.getVersion(), pending: account().signedIn() ? whatsNew().pending() : null, asked }; }));
+ipcMain.handle("one:newsAll", oneOnly(() => whatsNew().all()));
+ipcMain.handle("one:newsOpened", oneOnly(() => whatsNew().opened()));
+ipcMain.handle("one:newsShown", oneOnly(() => whatsNew().shown()));
 ipcMain.handle("one:twoFactor", oneOnly(() => account().twoFactor.status()));
 ipcMain.handle("one:twoFactorEnroll", oneOnly(() => account().twoFactor.enroll()));
 ipcMain.handle("one:twoFactorEnable", oneOnly((o) => account().twoFactor.enable(String(o.factorId || "").slice(0, 100), String(o.code || "").slice(0, 20))));

@@ -48,11 +48,12 @@ test("DA1 the right-click menu: spelling, the usual four in a text box, a link's
   assert.match(readFileSync(join(here, "..", "package.json"), "utf8"), /"context-menu\.js"/, "it is in the installed app");
 });
 
-test("DA2 the menu: New chat keeps the page (from a chat, from Settings, with the window away); zoom stops at half and double; full screen never brings a hidden window up; the tray", T, () => {
+test("DA2 the menu: New chat keeps the page (from a chat, from Settings, with the window away); What's New opens the page's window; zoom stops at half and double; full screen never brings a hidden window up; the tray", T, () => {
   const o = run("menu");
   assert.deepEqual([o.same, o.fromSettings], [true, [false, true]], "New chat: the same page, on the new chat's screen");
   assert.deepEqual([o.reloaded, o.full, o.unfull], [true, true, true]); assert.deepEqual(o.zoom.slice(1, 3), [2, 0.5]); assert.equal(o.zoom[3], o.zoom[0]);
   assert.deepEqual(o.awayFull, [false, false], "Toggle Full Screen with the window hidden does nothing"); assert.deepEqual(o.awayNew, [true, true, false], "New chat brings Coder back");
+  assert.equal(o.news[0], true, "What's New brings the window back"); assert.ok(o.news[1] > 0, "with the app's notes"); assert.ok(o.items.some((i) => i[1] === "Check for Updates…"));
   assert.deepEqual(o.tray, ["Open Go Farther", "Open Coder", "Quit Go Farther"]); assert.deepEqual(o.trayOpen, [true, false]);
   const keys = o.items.filter((i) => i[2]).map((i) => i[2]); assert.equal(new Set(keys).size, keys.length, "no key does two things");
 });
