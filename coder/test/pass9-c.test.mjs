@@ -118,3 +118,8 @@ test("CD470 rules on a monitor's own settings: Monitor(timeout_ms:*) and the lik
   assert.equal(post.tool_name, "Monitor");
   assert.deepEqual([post.tool_input.command, post.tool_input.timeout_ms, "run_in_background" in post.tool_input], ["tail -f log.txt", 600000, false]);
 });
+
+test("code written in the command over several lines gets no don't-ask-again rule: it would let any code run (live test 2026-12-29)", () => {
+  for (const c of ['python3 -c "\nimport json\nprint(1)\n"', "python3 - <<E\nprint(1)\nE", "python3 <<'E'\nprint(1)\nE", 'node -e "\nx()\n"', '/usr/bin/python3.12 -c "\nx"', "perl -e '\n1'"]) assert.equal(suggest(c), null, c);
+  assert.equal(suggest("python3 -c 'print(1)'"), "python3 -c 'print(1)'", "one line: that very command"); assert.equal(suggest("python3 test.py"), "python3 test.py"); assert.equal(suggest("cat <<E\nx\nE"), "cat *");
+});

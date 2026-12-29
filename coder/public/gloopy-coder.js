@@ -54,13 +54,15 @@
           '<input type="text" class="gls-in" data-gco="' + k + '" maxlength="2000" autocomplete="off" placeholder="Something else" aria-label="' + esc('Your own answer: ' + (q.header || q.text)) + '" value="' + esc(d.other) + '"></fieldset>'; }).join('') +
         '<div class="cd-secret-btns"><button type="button" class="cd-card-yes" data-gca="answers"' + off + '>Answer</button><button type="button" class="cd-card-no" data-gca="skip"' + off + '>Skip</button>';
     }
+    // (A command stands whole in the box below: said once, not also cut short in the line above it.)
+    const askOf = (c) => { const a = c.ask || c.title || c.what || '', m = /^Run ([^]+)$/.exec(a), one = (s) => String(s).replace(/…$/, '').replace(/\s+/g, ' ').trim(); return m && c.body && one(c.body).startsWith(one(m[1])) ? 'Coder wants to run a command' : a || 'Coder asks for your OK'; };
     function cardHTML(chat, c) {
       const off = sent.has(c.pid) ? ' disabled' : '', err = errs.get(c.pid);
       const top = '<div class="gls-cc" data-gc-chat="' + esc(chat) + '" data-gc-pid="' + esc(c.pid) + '">', end = '</div>' + (err ? '<p class="gls-err" role="alert">' + esc(err) + '</p>' : '') + '</div>';
       const go = '<button type="button" class="cd-card-no" data-coder-open="' + esc(chat) + '">Open in Coder</button>';
       if (c.kind === 'question') return top + questionHTML(c, off) + go + end;
       const opts = (c.options || []).filter(([k]) => CHOICES.includes(k));
-      return top + '<p class="gls-ca">' + esc(c.kind === 'plan' ? 'Coder’s plan is ready. Go ahead?' : c.ask || c.title || c.what || 'Coder asks for your OK') + '</p>' + (c.body ? '<pre class="gls-cw" tabindex="0">' + esc(c.body) + '</pre>' : '') + (c.why ? '<p class="gls-cy">' + esc(c.why) + '</p>' : '') +
+      return top + '<p class="gls-ca">' + esc(c.kind === 'plan' ? 'Coder’s plan is ready. Go ahead?' : askOf(c)) + '</p>' + (c.body ? '<pre class="gls-cw" tabindex="0">' + esc(c.body) + '</pre>' : '') + (c.why ? '<p class="gls-cy">' + esc(c.why) + '</p>' : '') +
         (c.cut ? '<p class="gls-cy">Not all of it fits here: see the rest in Coder.</p>' : '') +
         '<div class="cd-secret-btns">' + opts.map(([k, label], n) => '<button type="button" class="' + (n ? 'cd-card-no' : 'cd-card-yes') + '" data-gca="' + esc(k) + '"' + off + '>' + esc(k === 'no' && c.kind !== 'plan' ? 'No' : say(label)) + '</button>').join('') + go + end;
     }

@@ -2197,6 +2197,8 @@ export function ruleShape(text) {
   const two = twoWordRule(t);
   return two ? two + " *" : t;
 }
+/** The programs that run code given to them in the command. */
+const CODE_PROGRAM = /^(?:python|pypy|node|nodejs|deno|bun|ruby|perl|php|lua|luajit|Rscript|R|julia|osascript|tclsh|psql|mysql|sqlite3)[\d.]*$/;
 const exactRule = (t) => (t && !t.includes("*") ? t : null);
 /**
  * ENVIRONMENT RUNNERS (owner, 2026-12-07, Claude Code's permissions docs, "Wrappers": "a rule like `Bash(devbox run *)`
@@ -2240,6 +2242,9 @@ export function suggestFor(cmd) {
   // one that is no prefix rule gets none.)
   const doc = (cmd.redirects || []).some((r) => r.heredoc);
   if (!doc && !typed.includes("\n")) { const rr = runnerRule(typed); if (rr !== undefined) return rr; }
+  // (Code written in the command itself, over several lines or in a heredoc: `python3 -c " *` would let any program run without asking,
+  // and only the lines on this card were looked at. No rule, so just Yes and No. Live test 2026-12-29.)
+  if ((doc || typed.includes("\n")) && CODE_PROGRAM.test(basename(w[0].text))) return null;
   const shape = ruleShape(doc ? typed + " <<" : typed);
   if (doc) return shape.endsWith(" *") ? shape : null;
   return shape === typed ? exactRule(typed) : shape;
