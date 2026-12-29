@@ -13,7 +13,7 @@ import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
 import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
 import { accountForTask, connectorsNow, callTool, permOf, asksAlways, badgeOf } from "./coder-mcp.mjs";
-import { lookOwn, canWatch, mayLook, splitWords, NOT_READ, NOT_SET_UP } from "./mate-judge.mjs";
+import { lookOwn, itsApp, canWatch, mayLook, splitWords, NOT_READ, NOT_SET_UP } from "./mate-judge.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
@@ -159,13 +159,13 @@ export async function withoutCodes(bucket, uid, text) {
   return blankCodes(text, codesMode(await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null)))).text;
 }
 /** The connector a watch looks at, as it is now. */
-const appNow = (w, cs) => (w.when || w.connector ? cs.find((x) => x.id === w.connector) || cs.find((x) => String(x.name).toLowerCase() === String(w.connector).toLowerCase()) : appFor(w, cs).c);
+const appNow = (w, cs) => (w.when || w.connector ? itsApp(w, cs) : appFor(w, cs).c);
 /** One look: { news, keep, ...} or { trouble }. `first`: what is there now counts as seen. */
 async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = "", ctx }) {
   if (w.when) {
     const count = readsOf(env, w, now), done = (r) => (count.reads ? { ...r, reads: count.reads() } : r);
-    const cs = w.kind === "app" ? await connectorsNow(bucket, uid, "mates") : [], mine = (c) => c.id === w.connector || String(c.name).toLowerCase() === String(w.connector).toLowerCase();
-    const app = () => { const c = cs.find((x) => mine(x) && !x.disabled) || cs.find(mine); return !c ? { trouble: "Connect " + (w.app || w.connector) + " in Plugins first." } : c.noneOn ? { trouble: "No account of " + c.name + " is ticked in Plugins." } : c.disabled ? { trouble: c.name + " is turned off in Plugins." } : c; };
+    const cs = w.kind === "app" ? await connectorsNow(bucket, uid, "mates") : [];
+    const app = () => { const c = itsApp(w, cs); return !c ? { trouble: "Connect " + (w.app || w.connector) + " in Plugins first." } : c.noneOn ? { trouble: "No account of " + c.name + " is ticked in Plugins." } : c.disabled ? { trouble: c.name + " is turned off in Plugins." } : c; };
     return done(await lookOwn(env, uid, w, { email, fetchFn, ctx, now, first, count, lines: () => pageOf(env, uid, w.id), read: (u) => readPage(u, fetchFn), app, call: (c, t, args) => callApp(env, uid, c, t, args, { fetchFn, now, account: w.account }) }));
   }
   if (w.kind === "page") {

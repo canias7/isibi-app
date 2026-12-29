@@ -39,13 +39,13 @@ export async function liveFor(bucket, uid, id, schedules) {
     if (b.routine) { const s = jobs.find((x) => x.id === b.routine); return { id: b.id, name: b.name, ...(s ? { what: "Runs “" + s.name + "” from your Schedule now.", detail: s.task } : { gone: "That was deleted from your Schedule." }) }; }
     const c = list.find((x) => x.id === b.plugin), t = c && (c.tools || []).find((x) => x.name === b.tool);
     const who = c && c.every && (c.every.find((a) => a.id === (b.account || c.id)) || {}).name;
-    return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + (who ? " · " + who : "") + ": " + (t.title || t.name) + ".", detail: Object.entries(b.input).filter(([, v]) => !b.account || v !== b.account).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more." }) };
+    return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + (who ? " · " + who : "") + ": " + (t.title || t.name) + ".", detail: Object.entries(b.input).filter(([, v]) => !b.account || v !== b.account).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more. Connected again? Ask your Mate to update this page." }) };
   }) };
 }
 /** A connected app's tool, asked as the owner: { text } or { error }. The app's own Never holds; for a value, so does Ask (nobody is there to answer). */
 async function ask(env, bucket, uid, x, { value, fetchFn, now, call = callTool }) {
   const l = await connectorsNow(bucket, uid, "mates"), c = l.find((y) => y.id === x.plugin && !y.disabled), t = c && (c.tools || []).find((y) => y.name === x.tool);
-  if (!t) return { error: l.some((y) => y.id === x.plugin && y.disabled) ? "Its app is turned off in Plugins." : "Its app isn’t connected any more." };
+  if (!t) return { error: l.some((y) => y.id === x.plugin && y.disabled) ? "Its app is turned off in Plugins." : "Its app isn’t connected any more. Connected again? Ask your Mate to update this page." };
   // (A button on Ask is its own question: it runs only after the owner pressed Run beside what it does.)
   const mode = mateMode(c, t), what = c.name + ": " + (t.title || t.name);
   if (mode === "block") return { error: what + " is set to Never in Permissions." };

@@ -158,6 +158,8 @@ async function pickList(env, uid, how, w, all) {
   return said.free ? said : l[0].args ? { tool: l[0].t.name, read: true } : { error: said.error || "That connector has no list that can be looked at for this.", read: true };
 }
 
+/** An alert's connector among the ones there are now. Disconnected and connected again it has a new id: then it is the one of the name it had. */
+export const itsApp = (w, cs) => { const is = (a, b) => !!b && String(a).toLowerCase() === String(b).toLowerCase(), by = (ok) => cs.find((c) => ok(c) && !c.disabled) || cs.find(ok); return cs.find((c) => c.id === w.connector) || by((c) => is(c.name, w.connector)) || by((c) => is(c.name, w.app)); };
 /** Whether a connector's tool may be looked at by itself: it only reads, and is on Always allow. */
 export const mayLook = (c, t) => !!t.readOnly && mateMode(c, t) === "allow";
 export const canWatch = (c, may = mayLook) => !c.disabled && (c.status || "ok") === "ok" && listTools({ when: "x", kind: "app", on: ["changed"] }, c, may).length > 0;
@@ -188,6 +190,7 @@ export async function lookOwn(env, uid, w, { side = "mates", email, fetchFn, ctx
     const t = all.find((x) => x.t.name === tool).t, r = await call(c, t, { ...(argsFor(w, c, t) || {}), ...(args || {}) }); if (r.trouble) return r;
     const at = inAccounts(w, r.parts || [{ id: "", text: r.text }], thingsOf), now1 = at.items, was = first ? null : at.seen, ids = now1.map((x) => x.id).slice(0, 100);
     const changed = was ? changedThings(now1, was) : now1, gone = was && now1.length < 10 ? at.ids.filter((id) => !ids.includes(id)) : [];
+    if (w.app && w.connector !== c.id && w.connector !== c.name) { set.connector = c.id; if (Array.isArray(w.picks)) set.picks = [...new Set(w.picks.map((p) => (p === w.connector ? c.id : p)))]; }
     set.app = c.name; set.looked = at.looked; new1 = { list: t.name, ids: changed.map((x) => String(x.id)) };
     if (was && !changed.length && !gone.length) return { set: { ...set, rest: 0, ids }, news: null };
     first = !was; where = "the connected app " + c.name + ", its list " + t.name;

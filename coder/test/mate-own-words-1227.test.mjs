@@ -109,6 +109,8 @@ it("OW8 only connectors that are connected, on, and have a list that just reads 
   // A thing that left the list is news too. Turned off, signed out or set to Ask: said plainly.
   r.lists[STRIPE] = { payments: [{ id: "p1", status: "paid" }] }; const n = r.reads.length; r.judge = () => ({ so: false }); await r.later(); assert.equal(r.reads.length, n + 1);
   for (const [c, re] of [[PAY({ disabled: true }), /turned off in Plugins/], [PAY({ perms: {} }), /not set to Always allow/]]) { await r.apps([c]); await r.later(); assert.match((await r.list()).watches[0].trouble, re); } await r.apps([]); await r.later(); assert.equal((await r.list()).watches[0].trouble, "Connect Payments in Plugins first.");
+  // Connected again, under a new id: it goes on with it.
+  await r.apps([PAY({ id: "c9" })]); await r.later(); assert.deepEqual([(await r.list()).watches[0].trouble, r.watches()[0].connector], [undefined, "c9"]);
 }));
 it("OW9 the AI picks no tool of its own: one that isn't a list that just reads is never called", () => run(async (r) => {
   r.lists[STRIPE] = { payments: [{ id: "p1" }] }; await r.apps([PAY()]); r.judge = (q) => (/<lists /.test(q) ? { tool: "refund_payments", args: {} } : { so: false }); assert.equal((await r.post({ action: "add", chat: G, kind: "app", connector: "c1", when: "x" })).status, 200); assert.deepEqual(r.tools.map((t) => t.name), ["list_payments"]);

@@ -119,6 +119,9 @@ run("CA10 a connector's list: looked at when it is saved and when it is due, onl
   [x] = await r.alerts(); assert.equal(x.runs[0].what, "Assigned: EVIL words"); assert.equal(x.runs[0].state, "started");
   // Signed out, off, on Ask, gone: said on the alert at once, and at the next look nothing is called.
   for (const [o, re] of [[{ disabled: true }, /turned off in Plugins/], [{ status: "auth" }, /Connect Linear again/], [{ perms: { list_issues: "ask" } }, /not? list set to Always allow|has no list set to Always allow/]]) { await r.apps([LIN(o)]); assert.match((await r.alerts())[0].trouble, re); const k = r.calls1.length; r.due(); await r.minute(); assert.equal(r.calls1.length, k); } await r.apps([]); assert.match((await r.alerts())[0].trouble, /Connect Linear in Plugins first/);
+  // Connected again, under a new id: it goes on with it, and so does the job it starts. (Another app is not taken for it.)
+  await r.apps([LIN({ id: "c8", name: "Notion" })]); r.due(); await r.minute(); assert.match((await r.alerts())[0].trouble, /Connect Linear in Plugins first/); await r.apps([LIN({ id: "c9" })]); assert.equal((await r.alerts())[0].trouble, undefined);
+  { const k = r.calls1.length; r.due(); await r.minute(); assert.ok(r.calls1.length > k); [x] = await r.alerts(); assert.deepEqual([x.trouble, x.source, x.connectors], [undefined, "c9", ["c9", "github"]]); }
 });
 
 run("CA11 so already when it is saved: it starts at once and says so; the day's jobs used up, what it saw is found again tomorrow", async (r) => {

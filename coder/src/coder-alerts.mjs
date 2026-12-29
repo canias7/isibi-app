@@ -15,7 +15,7 @@
 // ONCE: a delivery is marked in the step that keeps its news; the news has an id, which is the chat's (`cid`), its first message's and its
 // notification's. Cut off anywhere, it goes on from there a few minutes later (alerts-clock.mjs).
 import { alertsDb, readAlerts, moveIn, changeAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo, setInstalls, stampMarks, marksAt, keepNewsAt } from "./alerts-db.mjs";
-import { lookOwn, readAlert, judgeEvent, EVENTS } from "./mate-judge.mjs";
+import { lookOwn, itsApp, readAlert, judgeEvent, EVENTS } from "./mate-judge.mjs";
 import { tellAlert, jobOver, devicesOf, cleanAl, oneShort } from "./alert-tell.mjs";
 import { listTools, everyOf, notifyOf, READS_PER_DAY } from "../container/gloopy-watch.mjs";
 import { modelOf, taskModeOf, ghEventMatches, EFFORTS } from "../container/coder-schedule.mjs";
@@ -176,7 +176,7 @@ export async function alertsView(env, uid, cloud) {
 }
 const EV = new Map(EVENTS.map((e) => [e[0], e[1]]));
 function shown(x, cs, asks, now) {
-  const src = x.kind === "github" ? "github" : x.connector, c = cs.find((k) => k.id === src), all = x.kind === "github" && x.repos.includes("*");
+  const src = x.kind === "github" ? "github" : x.connector, c = x.kind === "github" ? cs.find((k) => k.id === src) : itsApp(x, cs.filter((k) => k.id !== "github")), all = x.kind === "github" && x.repos.includes("*");
   const trouble = !c ? "Connect " + (x.app || "it") + " in Plugins first." : c.why || x.trouble || "";
   return { id: x.id, name: x.name, instructions: x.words, connectors: x.picks, repo: x.repo || "", mode: x.mode || "default", minutes: x.minutes, model: x.model || null, effort: x.effort || null, notifyOn: x.notifyOn !== false, notify: x.notify || "", enabled: !x.off,
     words: x.kind === "github" ? x.events.map((e) => EV.get(e)).join(", or ") + (all ? "" : " in " + x.repos.join(", ")) + (x.condition ? ": " + x.condition : "") : x.when, source: src, source_name: c ? c.name : x.app || "", repos: all ? [] : x.repos || [], instant: x.kind === "github", checked: Number(x.checked) || 0,
@@ -186,13 +186,13 @@ function shown(x, cs, asks, now) {
 
 // ── LOOKING AT A CONNECTOR ──
 async function look(env, uid, x, { email, fetchFn, ctx, now, first = false, cs = null }) {
-  const l = cs || (await connectorsNow(env.CODER_BUCKET, uid, SIDE)), app = () => { const c = l.find((k) => k.id === x.connector); return !c ? { trouble: "Connect " + (x.app || "it") + " in Plugins first." } : whyNot(c) ? { trouble: whyNot(c) } : c; };
+  const l = cs || (await connectorsNow(env.CODER_BUCKET, uid, SIDE)), app = () => { const c = itsApp(x, l); return !c ? { plugin: true, trouble: "Connect " + (x.app || "it") + " in Plugins first." } : whyNot(c) ? { plugin: true, trouble: whyNot(c) } : c; };
   return lookOwn(env, uid, x, { side: SIDE, email, fetchFn, ctx, now, first, count: readsOf(env, x, now), may: mayLookCoder, app, call: (c, t, args) => callApp(env, uid, c, t, args, { fetchFn, now, side: SIDE, account: x.account }) });
 }
 /** What a look saw, onto the alert. → its news, or null. (With the day's jobs used up, what was seen stays unseen, so it is found again tomorrow.) */
 async function seen(env, x, r, now) {
   x.checked = now;
-  if (r.trouble) { x.trouble = r.trouble; return null; }
+  if (r.trouble) { if (r.plugin) delete x.trouble; else x.trouble = r.trouble; return null; } // (`plugin`: how the connector is now, which `shown` says by itself; kept, it stayed after it was put right.)
   delete x.trouble; const n = r.news;
   if (n && n.main && !(n.job = await takeOne(env, x.id, "job", JOBS_PER_DAY, now))) { x.rest = tomorrow(now); x.resting = "job"; x.next = x.rest; return null; }
   Object.assign(x, r.set || {}); if (x.rest) { x.resting = "read"; x.next = x.rest; } else delete x.resting;
