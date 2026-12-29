@@ -68,8 +68,8 @@
   }
   // ── ASK FIRST (a device, a connector tool) ──
   // (One question at a time, 2026-12-22: a page that asked for two devices at once put one box on top of the other.)
-  function askViewer(text, yes, no) {
-    var turn = asking.then(function () { return askNow(text, yes, no); });
+  function askViewer(text, yes, no, off) {
+    var turn = asking.then(function () { return off && off() ? false : askNow(text, yes, no); });
     asking = turn.catch(function () {});
     return turn;
   }
@@ -88,7 +88,7 @@
     });
   }
   var DEVICE_WORDS = { camera: 'your camera', microphone: 'your microphone', location: 'your location', screen: 'your screen', motion: 'your device’s motion sensors' };
-  var mcpDenied = false, mcpAsking = {};
+  var mcpDenied = false, mcpAsking = {}, mcpEach = {}, mcpNo = {};
   // CONNECTOR ANSWERS CACHED IN THIS BROWSER (2026-12-02; artifacts.md: "Responses are cached in the viewer's browser, so a
   // reopened page renders from the cached responses immediately, then updates with fresh results"). Filed per page and per
   // viewer (info.viewer.key, a one-way name from the server), never in an address; signed-out viewers make no calls, so
@@ -115,8 +115,9 @@
   // (A connector call with a cached answer: that answer goes back at once, and the fresh one follows as an update.)
   async function capCallCached(cap, op, args, onFresh) {
     if (cap !== 'mcp' || op !== 'call' || !args || typeof args !== 'object') return capCall(cap, op, args);
-    var k = mcpKey(args), old = mcpCached(k, args);
-    var fresh = capCall(cap, op, args).then(function (v) { mcpKeep(k, args, v); return v; });
+    // (One that always asks: its answer is of that one call, so it is not kept for the next.)
+    var k = mcpKey(args), tool = JSON.stringify([args.server, args.tool]), old = mcpEach[tool] ? undefined : mcpCached(k, args);
+    var fresh = capCall(cap, op, args).then(function (v) { if (!mcpEach[tool]) mcpKeep(k, args, v); return v; });
     if (old === undefined) return fresh;
     fresh.then(function (v) { onFresh(v); }, function () {});
     return old;
@@ -124,6 +125,8 @@
   // ── THE PAGE'S CALLS ──
   async function capCall(cap, op, args) {
     if ((info.caps || []).indexOf(cap) < 0) throw { code: 'not_granted', message: 'This page does not use ' + cap };
+    // (The page's own code may list and call; the yes is only the person's, below.)
+    if (cap === 'mcp' && op !== 'list' && op !== 'call') throw { code: 'bad_op', message: 'mcp: listTools or callTool' };
     if (cap === 'user') return { signedIn: !!(info.viewer && info.viewer.signedIn), name: (info.viewer && info.viewer.name) || 'Guest', initial: (info.viewer && info.viewer.initial) || '?', role: info.role || '' };
     if (cap === 'device') {
       var kind = args && args.kind;
@@ -147,11 +150,14 @@
     // (Viewers' connectors, 2026-12-01: each viewer is asked before the page's first connector call; "a denial lasts for the
     // rest of that page load. Reloading the page brings the permission ask back.")
     if (cap === 'mcp' && r.data && r.data.code === 'needs_approval') {
-      if (mcpDenied) throw { code: 'not_granted', message: 'Not allowed' };
+      // (`each`: a tool that always asks, 2026-12-29. Every call is its own question; a no is for that tool, until the page is reloaded.)
+      var each = r.data.each === true, tool = JSON.stringify([args.server, args.tool]);
+      if (each) { mcpEach[tool] = true; try { localStorage.removeItem(mcpKey(args)); } catch (e) {} }
+      if (each ? mcpNo[tool] : mcpDenied) throw { code: 'not_granted', message: 'Not allowed' };
       var ask = r.data.error || ('Allow this page to call ' + args.server + ' · ' + args.tool + '?');
-      if (!mcpAsking[ask]) mcpAsking[ask] = askViewer(ask);
-      var yes = await mcpAsking[ask]; delete mcpAsking[ask];
-      if (!yes) { mcpDenied = true; throw { code: 'not_granted', message: 'Not allowed' }; }
+      if (!each && !mcpAsking[ask]) mcpAsking[ask] = askViewer(ask);
+      var yes = await (each ? askViewer(ask, '', '', function () { return mcpNo[tool]; }) : mcpAsking[ask]); if (!each) delete mcpAsking[ask];
+      if (!yes) { if (each) mcpNo[tool] = true; else mcpDenied = true; throw { code: 'not_granted', message: 'Not allowed' }; }
       var ap = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: 'mcp', op: 'approve', args: args }) });
       if (ap.status !== 200) throw { code: ap.data.code || 'error', message: ap.data.error || 'Could not allow it.' };
       r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) });

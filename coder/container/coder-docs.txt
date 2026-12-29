@@ -369,7 +369,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - A connector on this computer has Turn off and Turn on on its page too. One shared by the folder's .mcp.json waits for your yes: Use or Don’t use, there or when Coder asks before the chat's first message.
 
-- A tool on Never is not offered, and is refused if it is called anyway. A tool whose service asks for your OK every time always asks, whatever it's set to.
+- A tool on Never is not offered, and is refused if it is called anyway. A tool whose service asks for your OK every time always asks, whatever it's set to. A page asks for each call of one too, and shows what the call sends.
 
 ### Sending a file from your computer
 
