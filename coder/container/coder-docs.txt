@@ -397,7 +397,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### In Mate's chat
 
-- Always allow tools run right away. A Needs approval tool asks on Mate's card, with what it would send: Allow once, Always allow (which sets that tool to Always allow) or Deny. After a Deny, Mate doesn't ask about it again until your next message.
+- Always allow tools run right away. A Needs approval tool asks on Mate's card, with what it would send: Allow, for this once, or Not now. To stop being asked, set the tool to Always allow on the Connectors page. After a Not now, Mate doesn't ask about it again until your next message.
 
 - Mate's helpers get only the Always allow tools, as they can't ask you. Mate uses the others itself, with a card.
 
