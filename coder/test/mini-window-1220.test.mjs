@@ -1,6 +1,6 @@
 // CODER'S MINI WINDOW IS THE SAME SCREEN AS FULL SIZE, ONLY SMALLER (owner-approved fix, 2026-12-20: "at 50% should be the
-// same screen that when is 100, but like a mini version of it"). The desktop app's Coder window zooms the page out (0.5 at
-// its default 420 points, coder-window.js autoZoom), so the page is 768 to about 1100 CSS px wide. At 840 the chat's bar ran
+// same screen that when is 100, but like a mini version of it"). Zoomed out or narrowed,
+// the desktop app's page is 768 to about 1100 CSS px wide. At 840 the chat's bar ran
 // off the right ("Remote Control … Open in ▾" cut) and the page scrolled sideways. Inside the desktop app (html.gf-desktop)
 // the page keeps its full-size arrangement at every width it gets: the same sidebar, the same bar items in the same places
 // (the title gives way with "…" first), the same chat column and box, no sideways scroll. The website in a normal browser
