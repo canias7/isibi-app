@@ -11,6 +11,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-29: two small fixes after the update
 
+Live since 03:28 UTC. The cloud machine was tried with real chats after its update: a command, the browser, a file, Take control and hand it back, a Mate and Coder at the same time, and sleep and waking (its file still there; about 13 seconds from the message to the answer). The first deploy was stopped by a test that read a switch while the page drew it again (the test is mended); the second was held by a frozen test machine at GitHub, and only that part was run again.
+
 - A checkout with no place for a card: a Mate says so and gives the page's link. It no longer looks for a way to pay in the page's code, its cookies or its own computer.
 - Coder's box says "Saving to the branch…" only in a chat that has a repository; in any other it says "Saving your work…".
 
