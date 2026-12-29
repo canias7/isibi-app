@@ -245,14 +245,16 @@ export async function after(env, { uid, email, coder, fetchFn }, ev, now = Date.
 /** One look's result, onto the alert as it is kept. → its news, or null. */
 function seen(x, r, now) {
   x.checked = now;
-  if (r.trouble) { x.trouble = r.trouble; x.fails = (Number(x.fails) || 0) + 1; return null; }
+  if (r.trouble) { x.fails = failsNow(x) + 1; x.trouble = r.trouble; return null; }
   delete x.trouble; delete x.fails; Object.assign(x, r.set || {});
   return r.news ? hit(x, r.news, now) : null;
 }
 /** One that can't be looked at any more until the person does something (a tool set to Ask, its app to connect, turn on, tick or sign in to again), or
  * whose app or page has failed FAILS_SAID looks in a row: said once in its Mate's chat, not only on the Schedule page. */
-const FAILS_SAID = 3, STOPPED = /^Connect |^No account of |is turned off|isn’t ticked|was disconnected|needs more access/;
-const sayAsks = async (env, uid, w, r, now) => { if (r.trouble && !isLocalChat(w.chat) && (r.asks || STOPPED.test(r.trouble) ? w.trouble !== r.trouble : (Number(w.fails) || 0) + 1 === FAILS_SAID)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
+const FAILS_SAID = 3, STOPPED = /^Connect |^No account of |is turned off|isn’t ticked|was disconnected|needs more access/, NOT_LET = /not set to Always allow|has no tool named|Only a tool that just reads/;
+/** Failed looks in a row, of the app's or page's own: one that waited for the person starts them anew. */
+const failsNow = (w) => (STOPPED.test(w.trouble || "") || NOT_LET.test(w.trouble || "") ? 0 : Number(w.fails) || 0);
+const sayAsks = async (env, uid, w, r, now) => { if (r.trouble && !isLocalChat(w.chat) && (r.asks || STOPPED.test(r.trouble) ? w.trouble !== r.trouble : failsNow(w) + 1 === FAILS_SAID)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
 const pageIn = (w, r) => (!r.trouble && r.page && (r.news || w.when) ? r.page : null);
 
 // ── EVERY MINUTE ──
@@ -402,7 +404,7 @@ function githubSaid(n, p) {
  */
 function troubleNow(w, cs) {
   if (!cs || ["page", "github"].includes(w.kind) || w.ended) return w.trouble || "";
-  const c = appNow(w, cs), state = STOPPED.test(w.trouble || "") || /not set to Always allow|has no tool named|Only a tool that just reads/.test(w.trouble || "");
+  const c = appNow(w, cs), state = STOPPED.test(w.trouble || "") || NOT_LET.test(w.trouble || "");
   const why = !c ? (w.when || w.connector ? "Connect " + (w.app || w.connector) + " in Plugins first." : appFor(w, cs).error || "") : c.noneOn ? "No account of " + c.name + " is ticked in Plugins." : c.disabled ? c.name + " is turned off in Plugins." : c.status === "auth" ? "Connect " + c.name + " again in Plugins."
     : w.when ? (listTools(w, c, mayLook).length ? "" : "Mate can’t look at " + c.name + " by itself. Its lists are not set to Always allow on the Permissions page.") : appFor(w, cs).error || "";
   // (One of its accounts, or the wider permission a tool wants: as they are now too.)
