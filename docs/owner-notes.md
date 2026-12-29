@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: The four apps kept as "later" are gone from the code
+
+Render, Postmark, Aikido and Redis could never be connected and were in a list that nothing showed. The list and two unused logos are deleted.
+Discover has the same 201 connectors. Tests: `catalog-1215`, `connectors`.
+
 ## 2026-12-29: Live: the admin site's door, the disk room and the report form
 
 On gofarther.dev since the evening (UTC). Looked at in the browser afterwards: Coder opens, the report form has its conversation switch, and the

@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import * as CATALOG_MODULE from "../src/coder-catalog.mjs";
 const FROM_CATALOG = CATALOG_MODULE.CATALOG;
-import { CATALOG, CATALOG_LATER, suggestConnectors, connectorOut, catalogEntryOf, addConnector, callTool, readConnectors, cardKeyOf } from "../src/coder-mcp.mjs";
+import { CATALOG, suggestConnectors, connectorOut, catalogEntryOf, addConnector, callTool, readConnectors, cardKeyOf } from "../src/coder-mcp.mjs";
 
 const PUB = new URL("../public/", import.meta.url).pathname;
 // The 33 taken off on 2026-12-15 (their sign-in refused to register Go Farther), with their logo files.
@@ -58,9 +58,9 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   assert.equal(CATALOG.filter((k) => k.askWrites).length, 1);
   assert.ok(CATALOG.filter((k) => k.worksBeforeSignIn).length >= 5);
   for (const n of ["Neon", "Supabase", "Linear", "Notion", "Sentry", "Stripe", "Railway", "Resend", "Vanta", "Clerk", "Robinhood"]) assert.ok(CATALOG.some((k) => k.name === n), n);
-  // The removed ones are nowhere: not in the list to connect, not in the old "later" list, not sent by the connectors API.
-  assert.deepEqual(CATALOG_LATER.map((k) => k.name), ["Render", "Postmark", "Aikido", "Redis"]);
-  for (const n of [...REMOVED, ...REFUSED]) assert.ok(!CATALOG.some((k) => k.name === n || k.company === n) && !CATALOG_LATER.some((k) => k.name === n), n);
+  // The removed ones are nowhere: not in the list to connect, with no "later" list beside it, not sent by the connectors API.
+  for (const n of [...REMOVED, ...REFUSED, "Render", "Postmark", "Aikido", "Redis"]) assert.ok(!CATALOG.some((k) => k.name === n || k.company === n), n);
+  assert.doesNotMatch(read("src/coder-mcp.mjs") + read("src/coder-catalog.mjs"), /CATALOG_LATER/);
   for (const u of ["https://mcp.figma.com/mcp", "https://mcp.dropbox.com/mcp", "https://mcp.squareup.com/mcp"]) assert.ok(!CATALOG.some((k) => k.url === u), u);
   const routes = read("src/coder-routes.mjs");
   assert.match(routes, /connectors: mine\.map\(\(c\) => out\(soon\.includes\(c\.id\) \? \{ \.\.\.c, logoAsk: now \} : c, now\)\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)

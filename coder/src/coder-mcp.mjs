@@ -314,20 +314,6 @@ export const logoOf = (url) => { const k = catalogEntryOf(url); if (k) return k.
 export const badgeOf = (uid, c) => { const logo = logoOf(c.url) || logoAddress(uid, c); return { ...(logo ? { logo } : {}), ...(catalogEntryOf(c.url) ? {} : { custom: true }) }; };
 export const catalogEntryOf = (url) => (url ? CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null : null);
 /**
- * ON THE OWNER'S LIST BUT NOT CONNECTABLE YET (tried 2026-11-11): Postmark, Aikido and Redis have no official hosted MCP
- * server. (MongoDB signs in with Go Farther's client document; Render's server takes an API key.)
- */
-// (MongoDB and Vercel taken off the list: owner, 2026-11-11, "delete mongo db and vercel".) Kept for the record only: since
-// 2026-12-15 the page has no "Coming later" section and the connectors API no longer sends this list (owner: "dont put those
-// 24 on the frontend, delete them for now").
-export const CATALOG_LATER = Object.freeze([
-  // Sign-in only, no API keys (owner, 2026-11-11: "Lets only do the ones with mcp, tho not api key").
-  { group: "Hosting", name: "Render", url: "https://mcp.render.com/mcp", why: "works only with an API key, not a sign-in" },
-  { group: "Email", name: "Postmark", why: "no official hosted server yet" },
-  { group: "Security", name: "Aikido", why: "no official hosted server yet" },
-  { group: "Databases", name: "Redis", why: "no official hosted server yet" },
-]);
-/**
  * CLAUDE CODE'S SUGGESTED CONNECTORS, FOR A QUERY: the connectors that match what the owner wants, from the full catalog
  * (those already added, then the catalog's others), best first. Live 2026-11-27: asked for "Linear issues", the card offered
  * Neon and Railway (every connector the owner had, whatever the query). A query that names no service ("connector tools",

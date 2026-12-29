@@ -372,7 +372,7 @@ test("MC13b (2026-12-29) a sign-in that refuses our client document registers us
 });
 
 test("MC13 (2026-11-11) MongoDB: a sign-in server that reads client documents gets Go Farther's own (nothing registered); the document is served; Render connects with a key from its Connect button", async () => {
-  const { startSignIn, clientDoc, CATALOG, CATALOG_LATER } = await import("../src/coder-mcp.mjs");
+  const { startSignIn, clientDoc, CATALOG } = await import("../src/coder-mcp.mjs");
   const b = memBucket();
   const seen = [];
   const fetchFn = async (u, i = {}) => {
@@ -389,7 +389,7 @@ test("MC13 (2026-11-11) MongoDB: a sign-in server that reads client documents ge
   assert.deepEqual([doc.client_id, doc.redirect_uris[0], doc.token_endpoint_auth_method], ["https://jessica.gofarther.dev/api/coder/connectors/client.json", "https://jessica.gofarther.dev/api/coder/connectors/callback", "none"]);
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.ok(routes.indexOf('parts[1] === "client.json"') < routes.indexOf("const user = await deps.authUser(request);"), "served before sign-in");
-  // Sign-in only (owner, 2026-11-11): no connector in Discover takes a key; Render (key only) waits; the page asks for no key.
+  // Sign-in only (owner, 2026-11-11): no connector in Discover takes a key; the page asks for no key.
   assert.ok(CATALOG.every((k) => !k.key));
   // (MongoDB and Vercel came off the list on 2026-11-11; the owner's 282 of 2026-12-15 brings them back, both signing in on their own.)
   assert.ok(CATALOG.some((k) => k.name === "MongoDB") && CATALOG.some((k) => k.name === "Vercel"));
@@ -400,7 +400,6 @@ test("MC13 (2026-11-11) MongoDB: a sign-in server that reads client documents ge
   assert.deepEqual(rh.map((t) => [t.name, !!t.always]), [["mcp__robinhood__get_positions", false], ["mcp__robinhood__place_order", true]]);
   // Groups stay together in Discover (the page puts a heading where the group changes).
   const order = CATALOG.map((k) => k.group); assert.equal(new Set(order).size, order.filter((g, i) => g !== order[i - 1]).length);
-  assert.deepEqual(CATALOG_LATER.slice(0, 4).map((k) => k.name), ["Render", "Postmark", "Aikido", "Redis"]);
   assert.ok(!readFileSync(new URL("../public/coder.js", import.meta.url), "utf8").includes('placeholder="API key (only if'));
   assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), /addConnector\(env, bucket, uid, \{ name: body\.name, url: body\.url, key: "", id: cid/);
 });
