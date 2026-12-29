@@ -3,14 +3,17 @@
 // permissions, waiting line and limits all count as they always do.
 //
 //   coder/<uid>/gloopy/groups/<group id>.json   a group (mate-core.mjs)
-//   coder/<uid>/gloopy/hands.json               { items: [{ id, from, name, to, ask, root, at }], roots: { root: { n, at } } } hand-overs not taken yet
+//   coder/<uid>/gloopy/hands.json               { items: [{ id, from, name, to, ask, root, at, tried? }], roots: { root: { n, at } } } hand-overs not taken yet
 //   coder/gloopy-mates/<uid>.json               { uid, email } there while something waits to go out: the tick's list
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readJson, keysUnder, some } from "./host-cloud.mjs";
 import * as M from "../container/mate-core.mjs";
+import { noteInChat } from "./gloopy-schedules.mjs";
 
 export const MATES_PREFIX = "coder/gloopy-mates/";
 const HOLD_MS = 24 * 60 * 60 * 1000;
+/** How long work handed over waits for a Mate that is busy or waits for the person, and how much of it at once. */
+const HELD_MS = 30 * HOLD_MS, HANDS_KEPT = 50;
 const groupKey = (uid, id) => "coder/" + uid + "/gloopy/groups/" + id + ".json";
 const handsKey = (uid) => "coder/" + uid + "/gloopy/hands.json";
 const metaKeyOf = (uid, id) => "coder/" + uid + "/" + id + "/meta.json";
@@ -96,32 +99,45 @@ export async function handsLeft(bucket, uid, root) { const d = cleanHands(await 
 export async function keepHands(bucket, who, meta, name, root, list, mates, now = Date.now()) {
   const l = (Array.isArray(list) ? list : []).filter((h) => h && h.to !== meta.id && mates.some((m) => m.id === h.to) && typeof h.ask === "string" && h.ask.trim());
   if (!l.length) return 0;
-  let kept = 0;
+  let kept = 0, over = [];
   await updateJson(bucket, handsKey(who.id), (was) => {
     const d = cleanHands(was), roots = Object.fromEntries(Object.entries(d.roots).filter(([, r]) => now - Number(r.at) < 7 * HOLD_MS)), n = Number((roots[root] || {}).n) || 0;
-    const add = l.slice(0, Math.max(0, M.HANDS_MAX - n)); kept = add.length;
-    return { items: [...d.items, ...add.map((h) => ({ id: newId(), from: meta.id, name, to: h.to, ask: h.ask.slice(0, M.TEXT_MAX), root, at: now }))].slice(-50), roots: { ...roots, [root]: { n: n + kept, at: now } } };
+    const all = l.slice(0, Math.max(0, M.HANDS_MAX - n)), add = all.slice(0, Math.max(0, HANDS_KEPT - d.items.length)); kept = add.length; over = all.slice(kept);
+    return { items: [...d.items, ...add.map((h) => ({ id: newId(), from: meta.id, name, to: h.to, ask: h.ask.slice(0, M.TEXT_MAX), root, at: now }))], roots: { ...roots, [root]: { n: n + kept, at: now } } };
   });
   if (kept) await watch(bucket, who);
+  for (const h of over) await dropped(bucket, who.id, { ...h, from: meta.id, name }, (mates.find((m) => m.id === h.to) || {}).name, "Too much handed over is waiting already.", now);
   return kept;
 }
-/** What was handed over goes to each one's chat, when that Mate is free. */
-async function sendHands(bucket, coder, who, now = Date.now()) {
-  const take = (id) => updateJson(bucket, handsKey(who.id), (d) => { const c = cleanHands(d); return { ...c, items: c.items.filter((x) => x.id !== id) }; });
+/** Work handed over that will not be done: said in the chat of the one that handed it over, and of the one it was for. */
+async function dropped(bucket, uid, h, to, why, now = Date.now()) {
+  const text = "What " + M.oneLine(h.name, 40) + " handed to " + M.oneLine(to || "another Mate", 40) + " was not done: “" + M.oneLine(h.ask, 200) + "”. " + why + " Ask again if you still want it.";
+  for (const id of new Set([h.from, h.to])) if (await getJson(bucket, metaKeyOf(uid, id), null)) await noteInChat(bucket, uid, text, now, id).catch(() => {});
+}
+/**
+ * What was handed over goes to each one's chat, when that Mate is free. While it works or waits for the person, the work waits too; once it is free
+ * and still can't begin (its computer is off, the plan's limit), for a day more. What is let go is said in the chat. (2026-12-29.)
+ */
+async function sendHands(bucket, coder, who, mates, now = Date.now()) {
+  const nameOf = (id) => (mates.find((x) => x.id === id) || {}).name;
+  const take = (id) => updateJson(bucket, handsKey(who.id), (d) => { const c = cleanHands(d); return c.items.some((x) => x.id === id) ? { ...c, items: c.items.filter((x) => x.id !== id) } : undefined; });
   for (const h of cleanHands(await getJson(bucket, handsKey(who.id), null)).items) {
     const m = await getJson(bucket, metaKeyOf(who.id, h.to), null);
-    if (!m || now - Number(h.at) > HOLD_MS) { await take(h.id); continue; }
-    if (works(m) || needOf(m)) continue;
+    const drop = async (why) => { if ((await take(h.id)).wrote) await dropped(bucket, who.id, h, nameOf(h.to), why, now); };
+    if (!m) { await drop("That Mate was deleted."); continue; }
+    if (works(m) || needOf(m)) { if (now - Number(h.at) > HELD_MS) await drop("It waited 30 days for " + (nameOf(h.to) || "that Mate") + " to be free."); continue; }
     const r = await ask(coder, who, h.to + "/message", { text: M.mateWords(h.name, h.ask), mid: "hand-" + h.id, fromMate: { id: h.from, name: h.name, root: h.root } });
     if (r.status === 200) { await take(h.id); break; } // (One computer: the others wait for it.)
-    // (The plan's limit, 402, ends by itself: it waits its day like the others, never lost unsaid.)
-    if (!(r.waiting === true || r.status === 402 || LATER.includes(r.status))) await take(h.id);
+    // (The plan's limit, 402, ends by itself: it waits its day like the others.)
+    if (!(r.waiting === true || r.status === 402 || LATER.includes(r.status))) { await drop(String(r.error || "It could not begin.").replace(/([^.!?])$/, "$1.").slice(0, 300)); continue; }
+    if (!h.tried) await updateJson(bucket, handsKey(who.id), (d) => { const c = cleanHands(d); return c.items.some((x) => x.id === h.id && !x.tried) ? { ...c, items: c.items.map((x) => (x.id === h.id ? { ...x, tried: now } : x)) } : undefined; });
+    else if (now - Number(h.tried) > HOLD_MS) await drop((nameOf(h.to) || "That Mate") + " could not begin for a day" + (r.error ? ": " + String(r.error).replace(/[.\s]*$/, "").slice(0, 300) : "") + ".");
   }
 }
 /** Everything of this account's that waits goes on; → whether something still does. */
 export async function movePerson(bucket, coder, who, mates) {
   if (!(await getJson(bucket, MATES_PREFIX + who.id + ".json", null))) return false;
-  await sendHands(bucket, coder, who);
+  await sendHands(bucket, coder, who, mates);
   let open = cleanHands(await getJson(bucket, handsKey(who.id), null)).items.length > 0;
   for (const g of (await readGroups(bucket, who.id)).filter((x) => x.now || x.queue.length)) { const r = await moveGroup(bucket, coder, who, g.id, mates); if (r.group && (r.group.now || r.group.queue.length)) open = true; }
   if (!open) await bucket.delete(MATES_PREFIX + who.id + ".json").catch(() => {});
@@ -137,7 +153,8 @@ export async function matesTick(bucket, coder, { only }) {
 /** A deleted Mate leaves its groups, and what was handed to it goes. */
 export async function mateGone(bucket, uid, id, name, look = null) {
   for (const g of await readGroups(bucket, uid)) if (g.members.includes(id)) await change(bucket, uid, g.id, (x) => M.changeGroup(x, { members: x.members.filter((m) => m !== id) }, () => name, Date.now(), () => look));
-  if (await getJson(bucket, handsKey(uid), null)) await updateJson(bucket, handsKey(uid), (d) => { const c = cleanHands(d); return { ...c, items: c.items.filter((x) => x.to !== id) }; });
+  let lost = []; if (await getJson(bucket, handsKey(uid), null)) await updateJson(bucket, handsKey(uid), (d) => { const c = cleanHands(d); lost = c.items.filter((x) => x.to === id); return { ...c, items: c.items.filter((x) => x.to !== id) }; });
+  for (const h of lost) await dropped(bucket, uid, h, name, "You deleted " + M.oneLine(name || "that Mate", 40) + ".");
 }
 
 /**

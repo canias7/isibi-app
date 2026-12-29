@@ -128,15 +128,16 @@ async function change(bucket, uid, id, fn) {
 
 /** An order written down before anything is paid → { ok, order } | { error } | { price: { was, now, name } } (dearer than when it was chosen). */
 export async function startPurchase(env, bucket, uid, p, { perms, fetchFn = fetch, now = Date.now(), zone = "" }) {
-  const kind = p.kind === "book" || p.kind === "send" ? p.kind : "buy", total = cleanMoney(p.total), site = siteOf(p.site);
+  // (Through a connected app, 2026-12-29: `app`. Its price may not be known, then the person is asked while a limit is on; and `asks`: they are asked anyway, so one over a limit is said on that card. It still goes only within the limits: placePurchase.)
+  const kind = p.kind === "book" || p.kind === "send" ? p.kind : "buy", app = p.app === true && kind !== "send", total = cleanMoney(p.total), site = siteOf(p.site);
   // (Money sent to somebody, 2026-12-27: its own row, and the same limits. One with no amount shown can't be held to a limit.)
   if (kind === "send" && perms.transfer === "deny") return refused("the owner's Permissions page never allows this (Send money)");
   if (kind === "send" && !total) { const l = limitsOf(await readPurchases(bucket, uid)); if (l.each !== null || l.month !== null) return refused("the owner has a spending limit, and how much this sends isn't shown in one amount with its currency: go to the step that shows it, or tell the owner", { limit: true }); }
   if (perms.buy === "deny" && (kind === "buy" || (total && total.amount > 0))) return refused("the owner's Permissions page never allows this (Buy or pay)");
   if (kind === "book" && perms.book === "deny") return refused("the owner's Permissions page never allows this (Book or reserve)");
   if (!site) return refused("the order has no shop");
-  if (!total && kind === "buy") return refused("the order has no total");
-  const x0 = { site, shop: line(p.shop, 80) || site, kind, what: line(p.what, 200), items: itemsOf(p.items), total: total || null, delivery: line(p.delivery, 200), cancel: line(p.cancel, 200), chat: line(p.chat, 60) };
+  if (!total && kind === "buy" && !app) return refused("the order has no total");
+  const x0 = { site, shop: line(p.shop, 80) || site, kind, what: line(p.what, 200), items: itemsOf(p.items), total: total || null, delivery: line(p.delivery, 200), cancel: line(p.cancel, 200), chat: line(p.chat, 60), ...(app ? { app: true } : {}) };
   const coupon = couponOf({ code: line(p.coupon && p.coupon.code, 60), off: line(p.coupon && p.coupon.off, 40) }); if (coupon) x0.coupon = coupon;
   if (!x0.what) return refused("say what is being bought");
   // THE PRICE THEY CHOSE IT AT: the results Mate showed are kept here, so it is the app's number and not Mate's.
@@ -165,14 +166,15 @@ export async function startPurchase(env, bucket, uid, p, { perms, fetchFn = fetc
     if (half) { out = refused((half.kind === "book" || half.kind === "send" ? "a " : "an ") + what(half) + " here (" + half.what + (half.total ? ", " + moneyText(half.total) : "") + ", " + when(half.placedAt, tz) + ") may already have gone through. Look for its confirmation first (the page, the shop's order history, or the owner's email), then say how it went with pay and result. Only then can another be started here.", { unsure: half.id }); return undefined; }
     const bought = here.filter((x) => x.status === "paid" && now - (x.placedAt || x.at) < AGAIN_MS && alike(x, x0)).at(-1);
     // (The same money to the same one again may be meant: the card says so, and it is never sent without one.)
-    const twice = kind === "send" && bought ? "The same was sent here on " + when(bought.placedAt || bought.at, tz) + "." : "";
-    if (bought && kind !== "send" && !(p.again === true && p.byOwner === true)) { out = refused("this was already " + (bought.kind === "book" ? "booked" : "bought") + " here: " + bought.what + (bought.total ? ", " + moneyText(bought.total) : "") + ", " + when(bought.placedAt || bought.at, tz) + ". Don't do it twice. Only if the owner asked for another one after that, use pay again with again: true.", { twice: true }); return undefined; }
+    const twice = (kind === "send" || app) && bought ? "The same was " + (kind === "send" ? "sent" : bought.kind === "book" ? "booked" : "bought") + " here on " + when(bought.placedAt || bought.at, tz) + "." : "";
+    if (bought && kind !== "send" && !app && !(p.again === true && p.byOwner === true)) { out = refused("this was already " + (bought.kind === "book" ? "booked" : "bought") + " here: " + bought.what + (bought.total ? ", " + moneyText(bought.total) : "") + ", " + when(bought.placedAt || bought.at, tz) + ". Don't do it twice. Only if the owner asked for another one after that, use pay again with again: true.", { twice: true }); return undefined; }
     const over = total ? overLimit(s, total, { now, rates }) : "";
-    if (over) { out = refused(over + LIMIT_SAYS, { limit: true }); return undefined; }
+    if (over && !(app && p.asks === true)) { out = refused(over + LIMIT_SAYS, { limit: true }); return undefined; }
+    const l = limitsOf(s), unknown = app && !total && (l.each !== null || l.month !== null);
     // (One order is ready at a shop at a time: the same checkout looked at again, with a new total or delivery, is the same order.)
-    const old = here.filter((x) => x.status === "ready").at(-1);
+    const old = here.filter((x) => x.status === "ready" && !!x.app === app && (!app || (x.chat === x0.chat && alike(x, x0)))).at(-1);
     const x = { id: old ? old.id : "b" + newOptionId().slice(1), ...x0, ...(old && old.yes && p.moved !== true && now - old.yes.at < YES_MS ? { yes: old.yes } : {}), status: "ready", at: now };
-    out = { ok: true, order: forMate(x, now), ...(twice ? { twice } : {}) };
+    out = { ok: true, order: forMate(x, now), ...(twice ? { twice } : {}), ...(over ? { over } : {}), ...(unknown ? { unknown } : {}) };
     const list = [...s.list.filter((y) => y.id !== x.id && !(y.status === "ready" && now - y.at > READY_MS)), x];
     return { ...s, ...(zoneOk(zone) && !s.limits.tz ? { limits: { ...s.limits, tz: zone } } : {}), list: list.length > PURCHASES_MAX ? list.filter((y, i) => y.status === "placing" || i >= list.length - PURCHASES_MAX) : list };
   }, { tries: 8 });
@@ -185,7 +187,7 @@ export async function placePurchase(bucket, uid, id, { perms, fetchFn = fetch, n
   const r = await change(bucket, uid, id, (x, s) => {
     if (x.status !== "ready") return refused(x.status === "placing" ? "this order's last button was already pressed: look whether it went through" : "this order is over: start it again with pay");
     if (now - x.at > READY_MS) return refused("the total was read more than a day ago: read it again and use pay again");
-    if ((x.kind !== "send" && x.total && x.total.amount > 0 && perms.buy === "deny") || (kind === "buy" && perms.buy === "deny")) return refused("the owner's Permissions page never allows this (Buy or pay)");
+    if ((x.kind !== "send" && ((x.total && x.total.amount > 0) || (x.app && x.kind === "buy")) && perms.buy === "deny") || (kind === "buy" && perms.buy === "deny")) return refused("the owner's Permissions page never allows this (Buy or pay)");
     if (x.kind === "book" && perms.book === "deny") return refused("the owner's Permissions page never allows this (Book or reserve)");
     if (x.kind === "send" && perms.transfer === "deny") return refused("the owner's Permissions page never allows this (Send money)");
     if (kind === "buy" && !x.total) return refused("this step pays, and the order has no total: use pay again with the total");
@@ -209,6 +211,12 @@ export async function donePurchase(bucket, uid, id, { paid, note = "", payWith =
     return { ...rest, status: paid ? "paid" : x.status === "ready" ? "cancelled" : "failed", placedAt: x.placedAt || now, doneAt: now, ...(line(note, 300) ? { note: line(note, 300) } : {}), ...(line(payWith, 80) ? { payWith: line(payWith, 80) } : {}) };
   });
   return !r ? refused("there is no such order") : r.error ? r : { ok: true, order: forMate(r, now) };
+}
+/** What a limit says of an amount, before anything is written down (a live page's window): { over } or { unknown } or {}. */
+export async function limitSays(bucket, uid, total, { fetchFn = fetch, now = Date.now() } = {}) {
+  const s = await readPurchases(bucket, uid), l = limitsOf(s); if (l.each === null && l.month === null) return {};
+  if (!total) return { unknown: true };
+  const over = overLimit(s, total, { now, rates: needsRates(s, total) ? await readRates(bucket, { fetchFn, now }) : null }); return over ? { over } : {};
 }
 /** Whether a card may go to Mate's computer now: only for an order that is written down, ready, at that shop, and within the limits. */
 export async function cardAllowed(bucket, uid, id, site, { now = Date.now(), fetchFn = fetch, any = false } = {}) {
@@ -260,7 +268,7 @@ export async function servePic(env, sig, enc, { fetchFn = fetch } = {}) {
 }
 
 // ── THE PAGE: the list with its dates and totals, what went out this month, the limits; saying how an unsure one went. ──
-const forPage = (x, now) => ({ id: x.id, at: x.placedAt || x.at, status: x.status === "placing" ? (now - x.placedAt > CHECK_MS ? "unsure" : "placing") : x.status, kind: x.kind, site: x.site, shop: x.shop, what: x.what, items: x.items || [], total: x.total ? moneyText(x.total) : "", ...(x.coupon ? { coupon: x.coupon } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.note ? { note: x.note } : {}), ...(x.chat ? { chat: x.chat } : {}) });
+const forPage = (x, now) => ({ id: x.id, at: x.placedAt || x.at, status: x.status === "placing" ? (now - x.placedAt > CHECK_MS ? "unsure" : "placing") : x.status, kind: x.kind, site: x.site, shop: x.shop, what: x.what, items: x.items || [], total: x.total ? moneyText(x.total) : "", ...(x.app && !x.total ? { noPrice: true } : {}), ...(x.coupon ? { coupon: x.coupon } : {}), ...(x.delivery ? { delivery: x.delivery } : {}), ...(x.cancel ? { cancel: x.cancel } : {}), ...(x.payWith ? { payWith: x.payWith } : {}), ...(x.note ? { note: x.note } : {}), ...(x.chat ? { chat: x.chat } : {}) });
 export async function purchasesPage(bucket, uid, { fetchFn = fetch, now = Date.now(), zone = "" } = {}) {
   const s = await readPurchases(bucket, uid), l = limitsOf(s), tz = l.tz !== "UTC" ? l.tz : zoneOk(zone) ? zone : "UTC", list = s.list.filter((x) => ["paid", "placing", "failed"].includes(x.status));
   const cur = l.each !== null || l.month !== null || s.limits.currency ? l.currency : (list.filter((x) => x.total).at(-1) || { total: { currency: l.currency } }).total.currency;

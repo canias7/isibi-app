@@ -8,6 +8,13 @@ import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readConnectors, connectorsNow, callTool, mateMode, asksAlways } from "./coder-mcp.mjs";
 import { cleanLive, valueOf } from "../container/mate-live.mjs";
 import { matePages } from "./mate-pages.mjs";
+import { permsHere } from "./team-shared.mjs";
+import { startPurchase, placePurchase, donePurchase, limitSays } from "./gloopy-purchases.mjs";
+import { plainLook, foreverLook } from "../container/gloopy-check.mjs";
+import { permissionLabel } from "../container/gloopy-permissions.mjs";
+import { priceGiven, moneyWent, overCard, NO_PRICE } from "../container/gloopy-money.mjs";
+import { isWho, keyOf as fieldOf } from "../container/mate-no.mjs";
+import { isMail, blankCodes, codesMode } from "../container/gloopy-codes.mjs";
 
 const PAGE = /^p[a-z0-9]{10}$/, FRESH_MS = 60_000, RUNS_PER_HOUR = 60;
 const key = (uid, id) => "coder/" + uid + "/gloopy/live/" + id + ".json";
@@ -30,20 +37,39 @@ export async function keepLive(bucket, uid, requests) {
 }
 export const dropLive = async (bucket, uid, id) => { if (typeof bucket.delete === "function") await bucket.delete(key(uid, id)); };
 
-const saved = (l) => l.values.map((v) => ({ id: v.id, name: v.name, text: (l.now[v.id] && l.now[v.id].text) || "", at: (l.now[v.id] && l.now[v.id].at) || 0, error: (l.now[v.id] && l.now[v.id].error) || "" }));
+/** The person's rows, as they are now. */
+const rowsOf = async (bucket, uid) => permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", null));
+// (A SIGN-IN CODE in a value from email is hidden as in an alert, also in one kept from before. 2026-12-29.)
+const saved = (l, perms, apps = []) => l.values.map((v) => ({ id: v.id, name: v.name, text: hidden((l.now[v.id] && l.now[v.id].text) || "", { connector: (apps.find((c) => c.id === v.plugin) || {}).name, tool: v.tool }, perms), at: (l.now[v.id] && l.now[v.id].at) || 0, error: (l.now[v.id] && l.now[v.id].error) || "" }));
+const hidden = (text, tool, perms) => (text && isMail(tool, text) ? blankCodes(text, codesMode(perms)).text : text);
+/**
+ * WHAT A BUTTON'S STEP IS (2026-12-29), by its app's own words and what it is given, without AI: the rows it falls under, and money. The person pressed
+ * Run beside what it does, which is the answer to Ask; Never still holds, and so do the spending limits. → { never } | { pay?, total?, what? }
+ */
+function stepOf(c, t, input, perms) {
+  const tool = { label: c.name + ": " + (t.title || t.name), description: t.description, args: input }, own = plainLook({ tool: { ...tool, label: t.title || t.name } }), kinds = new Set(t.readOnly === true ? own.filter((k) => k === "transfer") : own);
+  if (t.readOnly !== true && foreverLook({ tool })) kinds.add("delete");
+  const never = [...kinds].find((k) => perms[k] === "deny"); if (never) return { never: permissionLabel(never) + " is set to Never in Permissions." };
+  const pay = kinds.has("transfer") ? "send" : kinds.has("buy") ? "buy" : ""; if (!pay) return {};
+  const who = (Object.entries(input).find(([k, v]) => typeof v === "string" && v.trim() && isWho(fieldOf(k))) || [])[1];
+  return { pay, total: priceGiven(input), what: pay === "send" ? "To " + String(who || "somebody").slice(0, 120) : t.title || t.name };
+}
 /** What the owner's window is given: the values, and what each button really does. */
-export async function liveFor(bucket, uid, id, schedules) {
+export async function liveFor(bucket, uid, id, schedules, { fetchFn = fetch } = {}) {
   const l = await readLive(bucket, uid, id); if (!l) return null;
   const list = l.buttons.some((b) => !b.routine) || l.values.length ? await readConnectors(bucket, uid, "mates") : [], jobs = l.buttons.some((b) => b.routine) ? (await schedules()).items : [];
-  return { values: saved(l), buttons: l.buttons.map((b) => {
+  const perms = await rowsOf(bucket, uid), says = async (s) => { if (!s.pay) return ""; const x = await limitSays(bucket, uid, s.total, { fetchFn }); return x.over ? overCard(x.over) : x.unknown ? NO_PRICE : ""; };
+  return { values: saved(l, perms, list), buttons: await Promise.all(l.buttons.map(async (b) => {
     if (b.routine) { const s = jobs.find((x) => x.id === b.routine); return { id: b.id, name: b.name, ...(s ? { what: "Runs “" + s.name + "” from your Schedule now.", detail: s.task } : { gone: "That was deleted from your Schedule." }) }; }
     const c = list.find((x) => x.id === b.plugin), t = c && (c.tools || []).find((x) => x.name === b.tool);
     const who = c && c.every && (c.every.find((a) => a.id === (b.account || c.id)) || {}).name;
-    return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + (who ? " · " + who : "") + ": " + (t.title || t.name) + ".", detail: Object.entries(b.input).filter(([, v]) => !b.account || v !== b.account).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more. Connected again? Ask your Mate to update this page." }) };
-  }) };
+    const step = t ? stepOf(c, t, b.input, perms) : {}; if (step.never) return { id: b.id, name: b.name, gone: step.never };
+    const limit = await says(step);
+    return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + (who ? " · " + who : "") + ": " + (t.title || t.name) + "." + (limit ? " " + limit : ""), detail: Object.entries(b.input).filter(([, v]) => !b.account || v !== b.account).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more. Connected again? Ask your Mate to update this page." }) };
+  })) };
 }
 /** A connected app's tool, asked as the owner: { text } or { error }. The app's own Never holds; for a value, so does Ask (nobody is there to answer). */
-async function ask(env, bucket, uid, x, { value, fetchFn, now, call = callTool }) {
+async function ask(env, bucket, uid, x, { value, perms, fetchFn, now, call = callTool }) {
   const l = await connectorsNow(bucket, uid, "mates"), c = l.find((y) => y.id === x.plugin && !y.disabled), t = c && (c.tools || []).find((y) => y.name === x.tool);
   if (!t) return { error: l.some((y) => y.id === x.plugin && y.disabled) ? "Its app is turned off in Plugins." : "Its app isn’t connected any more. Connected again? Ask your Mate to update this page." };
   // (A button on Ask is its own question: it runs only after the owner pressed Run beside what it does.)
@@ -51,7 +77,17 @@ async function ask(env, bucket, uid, x, { value, fetchFn, now, call = callTool }
   if (mode === "block") return { error: what + " is set to Never in Permissions." };
   if (value && mode !== "allow") return { error: what + " is set to Ask in Permissions, and a number refreshes with nobody there to ask." + (asksAlways(c, t) ? "" : " Set it to Always allow there to keep it fresh.") };
   if (value && !t.readOnly) return { error: "It can change things, so it is not read by itself." };
-  try { const r = await call(env, bucket, uid, c.id, t.name, x.input, { fetchFn, now, side: "mates", account: x.account || "", one: c.id }); return r && r.isError ? { error: c.name + " did not answer: " + String(r.text || "").replace(/^error:\s*/i, "").replace(/\s+/g, " ").slice(0, 160) } : { text: String((r && r.text) || "") }; } catch { return { error: c.name + " could not be reached." }; }
+  // (MONEY FROM A BUTTON, 2026-12-29: held to the limits and written down first, as from a card.)
+  const step = value ? {} : stepOf(c, t, x.input, perms); if (step.never) return { error: step.never, status: 403 };
+  let order = null;
+  if (step.pay) {
+    const app = c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "app", o = { perms, fetchFn, now };
+    const s = await startPurchase(env, bucket, uid, { app: step.pay !== "send", kind: step.pay, site: app, shop: c.name, what: step.what, total: step.total }, o), p = s.ok ? await placePurchase(bucket, uid, s.order.id, o) : s;
+    if (!p.ok) return { error: p.unsure ? "Something sent or bought in " + c.name + " before may have gone through. Settle it first, under Purchases in your Vault." : p.limit ? (step.total ? overCard((await limitSays(bucket, uid, step.total, { fetchFn, now })).over || "It is over your limit") : "You have a spending limit, and how much this sends isn’t known, so it can’t go through.") : "It wasn’t run: " + p.error + ".", status: 403 };
+    order = s.order.id;
+  }
+  const went = async (r) => { if (!order) return ""; const w = moneyWent(r); if (w) await donePurchase(bucket, uid, order, { paid: w === "paid", looked: true, now }); return w ? "" : " It may have gone through, so it counts. Look in " + c.name + " before you press again, then settle it under Purchases in your Vault."; };
+  try { const r = await call(env, bucket, uid, c.id, t.name, x.input, { fetchFn, now, side: "mates", account: x.account || "", one: c.id }); const maybe = await went(r); return r && r.isError ? { error: c.name + " did not answer: " + String(r.text || "").replace(/^error:\s*/i, "").replace(/\s+/g, " ").slice(0, 160) + (maybe ? "." + maybe : "") } : { text: hidden(String((r && r.text) || ""), { connector: c.name, tool: t.name }, perms) }; } catch { return { error: c.name + " could not be reached." + (await went(null)) }; }
 }
 /**
  * THE OWNER'S PRESSES (POST /projects/<chat>/pages): { refresh: page } reads its values again (at most once a minute); { run: page,
@@ -61,15 +97,16 @@ export async function livePress({ env, bucket, uid, body, on, fetchFn, now = Dat
   const id = String(body.refresh || body.run), l = await readLive(bucket, uid, id), no = (error, status = 400) => ({ status, body: { error } });
   if (!l) return no("That page is not there any more.", 404);
   if (!on) return no("Live pages are set to Never in Permissions, so it shows what it had.", 403);
+  const perms = await rowsOf(bucket, uid);
   if (body.refresh) {
     const last = Math.max(0, ...l.values.map((v) => Number((l.now[v.id] || {}).tried) || 0));
     if (now - last >= FRESH_MS || body.force === true && now - last >= 5000) {
-      const got = await Promise.all(l.values.map((v) => ask(env, bucket, uid, v, { value: true, fetchFn, now, call })));
+      const got = await Promise.all(l.values.map((v) => ask(env, bucket, uid, v, { value: true, perms, fetchFn, now, call })));
       // (An answer that fails keeps the last value, with why.)
       l.values.forEach((v, i) => { const g = got[i], t = g.error ? "" : valueOf(g.text, v.pick), was = l.now[v.id] || {}; l.now[v.id] = t ? { text: t, at: now, tried: now } : { ...was, tried: now, error: g.error || "The answer didn’t have it." }; });
       await updateJson(bucket, key(uid, id), (cur) => (cur ? { ...cur, now: { ...cur.now, ...l.now } } : undefined));
     }
-    return { status: 200, body: { ok: true, live: { values: saved(l) } } };
+    return { status: 200, body: { ok: true, live: { values: saved(l, perms, await readConnectors(bucket, uid, "mates").catch(() => [])) } } };
   }
   const b = l.buttons.find((x) => x.id === body.button); if (!b) return no("That button is not there any more.", 404);
   // (Counted by one writer at a time: two presses at the same moment are two.)
@@ -80,8 +117,8 @@ export async function livePress({ env, bucket, uid, body, on, fetchFn, now = Dat
     const r = await runJob(b.routine), d = await r.json().catch(() => ({}));
     return r.status === 200 ? { status: 200, body: { ok: true, said: "Started. It answers in its chat." } } : no(d.error || "It could not be started.", r.status);
   }
-  const r = await ask(env, bucket, uid, b, { fetchFn, now, call });
-  return r.error ? no(r.error, 502) : { status: 200, body: { ok: true, said: "Done." } };
+  const r = await ask(env, bucket, uid, b, { perms, fetchFn, now, call });
+  return r.error ? no(r.error, r.status || 502) : { status: 200, body: { ok: true, said: "Done." } };
 }
 
 // ── THE PAGE'S SIDE: a small script put in when the page uses any of it. No sign-in, nothing fetched. ──
@@ -97,6 +134,7 @@ const SCRIPT = "(function(){var V=__V__,D=document,$=function(s,r){return [].sli
 /** A Mate's page as it is served, with this script in it when it uses any of it: { html, live }. `live`: it has values or buttons (such a page never gets an old page's looser picture rules, so what it reads can't leave in an address). */
 export async function withLive(bucket, uid, id, html) {
   const l = await readLive(bucket, uid, id); if (!l && !/\sdata-(?:tab|filter)=/i.test(html)) return { html, live: false };
-  const add = "<style>[hidden]{display:none!important}html:not([data-live-owner]) [data-run]{display:none!important}</style><script>" + SCRIPT.replace("__V__", () => JSON.stringify(l ? saved(l).map(({ id: i, text, at }) => ({ id: i, text, at })) : []).replace(/</g, "\\u003c").replace(/[\u2028\u2029]/g, " ")) + "</script>";
+  const perms = l ? await rowsOf(bucket, uid) : null, apps = l ? await readConnectors(bucket, uid, "mates").catch(() => []) : [];
+  const add = "<style>[hidden]{display:none!important}html:not([data-live-owner]) [data-run]{display:none!important}</style><script>" + SCRIPT.replace("__V__", () => JSON.stringify(l ? saved(l, perms, apps).map(({ id: i, text, at }) => ({ id: i, text, at })) : []).replace(/</g, "\\u003c").replace(/[\u2028\u2029]/g, " ")) + "</script>";
   return { html: /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + add) : /^\s*<!doctype[^>]*>/i.test(html) ? html.replace(/^\s*<!doctype[^>]*>/i, (m) => m + add) : add + html, live: !!l };
 }

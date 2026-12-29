@@ -3,6 +3,7 @@
 // it can tell a step the person asked for from one that something it read asked for. And which connector's tools change something: those
 // are checked before every call, whatever the Permissions page says; reading is not. No AI here.
 import { ownPart } from "./gloopy-coder.mjs";
+import { isPassed } from "./mate-core.mjs";
 
 const PARTS_MAX = 5, PART = 480, READ_MAX = 2600, LOOK_BACK = 40, TEXT_MAX = 60_000;
 const clean = (t) => String(t == null ? "" : t).replace(/[\p{Cf}]/gu, "").replace(/[^\S\n]+/g, " ").replace(/[<>]{3,}/g, "").trim();
@@ -31,9 +32,15 @@ export function readTexts(convo, { helper = false } = {}) {
     else if (m.role === "user") {
       if (helper) { out.push({ from: "the task Mate gave this helper", text: t.slice(0, TEXT_MAX) }); continue; }
       if (m.summary === true) { out.push({ from: "Mate's summary of what came before", text: t.slice(0, TEXT_MAX) }); continue; }
-      // (What an app's note, a call or a connector's answer brought along from outside: what the app marked so. Its own notes and what the person showed it are not that.)
+      // (What an app's note, a call or a connector's answer, or its error, brought along from outside: what the app marked so. Its own notes and what the person showed it are not that.)
       if (m.appNote === true && !t.startsWith("(Note from ")) continue;
-      const blocks = [...t.matchAll(/<<<([A-Z][A-Z ]*)\n([\s\S]*?)\n\1>>>/g)].map((x) => x[2]), tail = /WHAT CAME WITH THE CALL|\[\[team messages |[Ii]ts answer/.exec(t);
+      // (Work another Mate handed over, and what others said in a group: theirs, never the person's. 2026-12-29.)
+      if (isPassed(t)) {
+        const by = [...t.matchAll(/<mate name="([^"\n]*)">\n([\s\S]*?)\n<\/mate>|^([^\n]{1,80}) handed this to you: ([\s\S]*?)(?=\n\n\(Answer in the group as yourself)/gm)].reverse();
+        for (const b of by) out.push({ from: "another of the owner's Mates, " + (b[1] || b[3] || ""), text: (b[2] || b[4] || "").slice(0, TEXT_MAX) });
+        continue;
+      }
+      const blocks = [...t.matchAll(/<<<([A-Z][A-Z ]*)\n([\s\S]*?)\n\1>>>/g)].map((x) => x[2]), tail = /WHAT CAME WITH THE CALL|\[\[team messages |[Ii]ts answer|, but (?:the call failed|it could not be sent)\b/.exec(t);
       const rest = (tail ? t.slice(tail.index) : blocks.join("\n")).trim();
       if (rest) out.push({ from: "what came with a message", text: rest.slice(0, TEXT_MAX) });
     }

@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-29: Mates and connected apps, eight fixes
+
+- Spending limits now also stop what a Mate buys through a connected app, and it is listed in Purchases. If the price isn't known, the Mate asks you first. If it is over your limit, the card says so, and it only goes if you raise the limit first.
+- "Not now" to one email no longer blocks emails to other people. The same person stays blocked until your next message.
+- The card shows everything that is sent, with who it goes to first, also hidden copies. Buying and deleting can't be answered by voice.
+- Work one Mate hands to another waits until that Mate is free. If it can't be done, both chats say so.
+- An email or calendar alert stays with the app you set it up with, and tells you when it can't look there.
+- What an app's error says, or another Mate passes on, is never taken for your own words.
+- A button on a live page follows your Permissions page and your spending limits.
+- Sign-in codes are hidden in what a live page reads from email.
+
 ## 2026-12-29: Connectors: sign-ins that last, and clearer words
 
 - A connector's sign-in no longer ends by itself when two chats use it at the same moment, or when saving it fails once.

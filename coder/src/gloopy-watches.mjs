@@ -123,8 +123,12 @@ export async function readPage(url, fetchFn) {
     return { trouble: "The page keeps moving to another address." };
   } catch { return { trouble: "The page could not be reached." }; }
 }
+/** The app a watch of a kind (mail, calendar) was set up with, as it is connected now, or null. (`app` alone: one from before 2026-12-29.) */
+const firstApp = (w, cs) => (w.connector || w.tool || !(w.appId || w.app) ? null : cs.find((c) => c.id === w.appId) || cs.find((c) => String(c.name).toLowerCase() === String(w.app).toLowerCase()) || null);
 /** Which connected app and tool answer for this watch: { c, t, args } or { error } in plain words. */
 function appFor(w, connectors) {
+  // (IT STAYS WITH THE APP IT WAS SET UP WITH, 2026-12-29: a Gmail alert never goes on in Outlook by itself. When that app can't be looked at, it says so.)
+  if (!w.connector && !w.tool && (w.appId || w.app)) { const c = firstApp(w, connectors); if (!c) return { error: "Connect " + (w.app || KINDS[w.kind].app) + " in Plugins first." }; connectors = [c]; }
   const app = KINDS[w.kind].app || w.connector || "the app", f = (!w.tool && findTool(w, connectors.map((c) => ({ ...c, tools: (c.tools || []).filter((t) => mayLook(c, t)) })))) || findTool(w, connectors); // (one it may look at by itself before one it may not)
   if (!f) {
     const like = new RegExp(w.kind === "mail" ? "mail|outlook|zapier" : w.kind === "calendar" ? "calendar|zapier" : w.kind === "app" ? "$^" : w.kind, "i"), there = connectors.some((c) => !c.disabled && like.test(c.name + " " + c.url));
@@ -180,7 +184,7 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = 
   const args = w.tool ? f.args : argsFor(w, f.c, f.t);
   const r = await callApp(env, uid, f.c, f.t, args, { fetchFn, now, account: w.account }); if (r.trouble) return r;
   const at = inAccounts({ ...w, seen: w.seen || {} }, r.parts, itemsOf), items = at.items, got = newItems(w, items, first ? null : at.seen);
-  return { set: { looked: at.looked, seen: got.seen, app: f.c.name }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
+  return { set: { looked: at.looked, seen: got.seen, app: f.c.name, ...(w.connector || w.tool ? {} : { appId: f.c.id }) }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
 }
 const near = (lines, text) => { const i = Math.max(0, lineWith(lines, text)); return "the page's words around it:\n" + lines.slice(Math.max(0, i - 6), i + 7).join("\n"); };
 
@@ -252,7 +256,7 @@ function seen(x, r, now) {
 }
 /** One that can't be looked at any more until the person does something (a tool set to Ask, its app to connect or sign in to again): said once in its Mate's chat, not only on the Schedule page. */
 // (A sign-in that ended has a card of its own there instead, and one notification: signin-ended.mjs.)
-const sayAsks = async (env, uid, w, r, now, fetchFn) => { if (/^Connect .* again in Plugins/.test(r.trouble || "") && !isLocalChat(w.chat) && (await alertEnded(env, uid, "mates", w, { fetchFn, now, chat: chatOf(w) }))) return; if ((r.asks || /^Connect /.test(r.trouble || "")) && w.trouble !== r.trouble && !isLocalChat(w.chat)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
+const sayAsks = async (env, uid, w, r, now, fetchFn) => { if (/^Connect .* again in Plugins/.test(r.trouble || "") && !isLocalChat(w.chat) && (await alertEnded(env, uid, "mates", w, { fetchFn, now, chat: chatOf(w) }))) return; if ((r.asks || /^Connect | is turned off in Plugins\.$/.test(r.trouble || "")) && w.trouble !== r.trouble && !isLocalChat(w.chat)) await noteInChat(env.CODER_BUCKET, uid, "“" + w.name + "” can’t be looked at now. " + r.trouble, now, chatOf(w)).catch(() => {}); };
 const pageIn = (w, r) => (!r.trouble && r.page && (r.news || w.when) ? r.page : null);
 
 // ── EVERY MINUTE ──
@@ -470,6 +474,8 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
   const full = (l) => roomFor(l, w);
   if (full(all)) return no(full(all));
   // WHICH ACCOUNT, OF AN APP WITH SEVERAL (2026-12-27): said by its id with `args`, or by name in its words, and kept with it; else every ticked one.
+  // (Changed in what it looks for: still the app it was set up with, while that one is connected.)
+  if (was && b.action === "edit" && w.kind === was.kind && !w.connector && !w.tool && firstApp(was, await connectorsNow(bucket, uid, "mates"))) { w.app = was.app; if (was.appId) w.appId = was.appId; }
   if (goesOn || b.action === "resume") { for (const k of ["account", "accountName", "looked"]) if (was[k]) w[k] = was[k]; }
   else if (byApp(w.kind)) {
     const c = appNow(w, await connectorsNow(bucket, uid, "mates"));

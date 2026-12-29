@@ -110,6 +110,16 @@ export function makeBuying({ ask, look, now = Date.now, chat = "", byOwner = fal
       if (step) await said({ op: "asked", id: r.order.id, step });
       return { order: r.order, ...(r.twice ? { twice: r.twice } : {}) };
     },
+    /**
+     * BOUGHT THROUGH A CONNECTED APP (2026-12-29), written down as an order is, so it is in the person's purchases and their limits hold it.
+     * `total`: { amount, currency }, or null when the call doesn't say it; `asks`: a card is shown first → { order, over?, unknown? } | { no }.
+     */
+    async app({ app = "", kind = "buy", what = "", total = null, asks = false, step = "" }) {
+      const site = String(app || "app").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "app";
+      const r = await said({ op: "start", app: true, site, shop: app, kind, total, what, delivery: "", cancellation: "", asks, step, byOwner });
+      if (!r.ok) return { no: "not done: " + String(r.error || "the order could not be written down, so nothing was bought") + (r.unsure || r.limit ? "" : ".") };
+      return { order: r.order, ...(r.over ? { over: r.over } : {}), ...(r.unknown ? { unknown: true } : {}), ...(r.twice ? { twice: r.twice } : {}) };
+    },
     /** How money sent another way than on a page went, by the service's own answer. */
     async sent(id, paid, note = "") { const d = await said({ op: "done", id, paid, note, looked: true }); return d.ok ? d.order : null; },
     // (`work`: Mate only has to do its steps in another order. The person isn't shown it as something that failed. 2026-12-28.)
