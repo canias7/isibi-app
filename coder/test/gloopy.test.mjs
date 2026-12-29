@@ -3263,7 +3263,7 @@ test("GL70 (2026-11-10) the sign-in card's answers on Coder's Worker: a code goe
   assert.match(ui, /data-signin-take="' \+ esc\(e\.id\) \+ '"' \+ \(S\.webOK \? '' : ' disabled'\)/);
   assert.match(ui, /if \(box\) box\.value = '';\n      cardAnswer\(id, 'signin', \{ code \}, 'The code could not be sent\.'\);/, "the code leaves its box as it is sent");
   assert.match(ui, /p\.kind === 'signin' && S\.signTake === p\.id \? \{ \.\.\.p, task:/);
-  assert.match(ui, /const asSignin = ho\.kind === 'signin';[\s\S]{0,200}JSON\.stringify\(asSignin \? \{ id: ho\.id, tookOver: true \} : \{ id: ho\.id, done: true \}\)/, "by the card's kind since 2026-11-13 (GL149)");
+  assert.match(ui, /const asSignin = ho\.kind === 'signin'[\s\S]{0,500}JSON\.stringify\(asSignin \? \{ id: ho\.id, tookOver: true, go \} : \{ id: ho\.id, done: true, go \}\)/, "by the card's kind since 2026-11-13 (GL149)");
   assert.doesNotMatch(ui, /S\.\w+ = [^;\n]*\bcode\b(?!\w)/, "a code is never put in the page's state");
   assert.match(css, /\.cd-sign-warn\.is-danger\{/);
   // What Gloopy is told.
