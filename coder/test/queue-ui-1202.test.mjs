@@ -72,7 +72,7 @@ test("QU2 in the browser: Stop then Send as you type; Enter queues in grey with 
     assert.ok(await page.isVisible(".cd-queue-send"), "Send shows once there is text");
     assert.ok(!(await page.isVisible("#cdStop")), "Stop hides once there is text");
     await page.keyboard.press("Enter");
-    await page.waitForSelector(".cd-queued", { timeout: 15000 });
+    await page.waitForSelector(".cd-queued:not(.is-going)", { timeout: 15000 });
     assert.deepEqual(st.posts.map((m) => m.text), ["thanks"]);
     assert.match(await page.locator(".cd-queued-label").innerText(), /^Queued\s*✕$/);
     assert.equal(await page.locator(".cd-queued-now, [data-sendnow]").count(), 0);

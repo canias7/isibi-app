@@ -914,7 +914,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || (S.queueGoing && S.queueGoing.text) || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -4936,29 +4936,39 @@
       // (Its own flag: the first message's S.sending is left as it is while it is still on its way.)
       S.queueSending = true; S.queueText = text; S.error = '';
       // (What is typed meanwhile stays: only the words that went are taken out of the box.)
-      const line = !!(opts && opts.line), was = S.draft || '', sentOut = () => { if (!line && (S.draft || '') === was) boxEmpty(); }; // (`line`: it did not come from the box)
+      const line = !!(opts && opts.line), was = S.draft || ''; // (`line`: it did not come from the box)
+      // (IN ITS PLACE AT ONCE, 2026-12-29: until the server had answered, its words stayed in the box beside a greyed Send, a second or more on a
+      // phone, as if the press had done nothing. They wait in the chat from the press on, and come back to the box if it was not taken.)
+      if (!line) boxEmpty();
+      S.queueGoing = { id: S.project.id, text, before: new Set([...(Array.isArray(S.queue) ? S.queue : []), ...S.events].filter((q) => q && q.qid).map((q) => q.qid)) };
+      draw(true);
       const nextOne = () => { const x = S.sendNext; S.sendNext = null; if (x && S.project && S.project.id === x.id && S.draft === x.draft) send(x.text, x.opts); };
       const id = S.project.id;
       // (Its own id, so the same message is never started twice: 2026-11-15.)
       const qkey = sendKey(id, text);
       const qmid = midFor(qkey);
       const q = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text, mid: qmid }) });
-      S.queueSending = false;
-      if (!S.project || S.project.id !== id) { S.sendNext = null; return draw(); }
+      S.queueSending = false; S.queueGoing = null;
+      const taken = q.status === 200 && q.data && (q.data.queued || (q.data.project && (q.data.reload || (q.data.ok && !q.data.error))));
+      if (!S.project || S.project.id !== id) {
+        // (Another chat is open: one that was not taken waits in its own chat's box, and that chat says why.)
+        if (!taken && !line) { const had = S.drafts[id] || {}, since = String(had.draft || ''); S.drafts[id] = { ...had, draft: since.trim() && since !== was ? was + '\n' + since : was }; S.sendFailed = S.sendFailed || {}; S.sendFailed[id] = sendFailText(q, true); }
+        S.sendNext = null; return draw();
+      }
       if (q.status !== 200) keepMid(qkey, qmid, q); else S.unsentMid = null;
       // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
       if (q.status === 200 && q.data && q.data.queued) {
-        S.queue = q.data.queue || []; sentOut(); S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
+        S.queue = q.data.queue || []; S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
         // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as the reference app's Ctrl+Enter.)
         if (opts && opts.now && S.running && queuedNow().length) { draw(true); return Promise.resolve(sendQueuedNow(queuedNow()[0].qid)).then(nextOne); }
         draw(true); return nextOne();
       }
       // (The save had just ended, so it went out at once as the next message: the chat is loaded to follow it.)
-      if (q.status === 200 && q.data && q.data.reload && q.data.project) { sentOut(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
+      if (q.status === 200 && q.data && q.data.reload && q.data.project) { stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
       // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
-      if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { sentOut(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
-      S.sendNext = null; if (line) S.draft = [text, S.draft].filter(Boolean).join('\n'); else if (was && S.draft && S.draft !== was) S.draft = was + '\n' + S.draft;
-      S.error = lost(sendFailText(q, false));
+      if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
+      S.sendNext = null; if (line) S.draft = [text, S.draft].filter(Boolean).join('\n'); else S.draft = S.draft && S.draft !== was ? was + '\n' + S.draft : was;
+      S.error = lost(sendFailText(q, true));
       return draw();
     }
     if (GLOOPY) desktopRouteKick();
@@ -5557,6 +5567,13 @@
     };
     S.draftTimer = setTimeout(tick, DRAFT_DRAW_MS);
     return true;
+  }
+  // (AN ANSWER THAT IS THERE ALREADY is not worked out again at each redraw, 2026-12-29: a long chat has dozens, and only the last one is new.)
+  const PROSE = new Map();
+  function proseKept(t) {
+    let h = typeof t === 'string' ? PROSE.get(t) : undefined;
+    if (h === undefined) { h = prose(t); if (typeof t === 'string') { if (PROSE.size > 400) PROSE.clear(); PROSE.set(t, h); } }
+    return h;
   }
   function prose(t) {
     t = String(t == null ? '' : t).replace(/(^|\n)[ \t]*<next-prompt>[^\n]*?<\/next-prompt>\s*$/i, ''); // (an old saved suggestion, a complete tag on the last line, never shows)
@@ -6739,7 +6756,7 @@
       else if (e.type === 'user' && (ups = userPastes(spokenText(GLOOPY && window.MateShop ? window.MateShop.words(cardWords(e.text)) : e.text), e.pastes), true)) userPut(out, e, i, '<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       // (An answer with no words, 2026-12-25: said so, never an empty bubble.)
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
-      else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
+      else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + proseKept(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
       else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
@@ -7533,6 +7550,8 @@
   function voiceBadge() { return '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="15" fill="#111"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 13v4M12 10.5v9M15 8.5v13M18 10.5v9M21 13v4"/></g></svg>'; }
   function queueHTML() {
     const list = queuedNow();
+    // (One on its way to the server, until a look at the chat or its own answer brings it. 2026-12-29.)
+    const g = S.queueGoing, going = g && S.project && S.project.id === g.id && ![...list, ...S.events.filter((e) => e.type === 'user')].some((q) => q.qid && !g.before.has(q.qid) && String(q.text || '').trim() === g.text.trim()) ? g : null;
     // (STILL QUEUED WHILE THE TURN BEFORE IT IS SAVED AND ENDED, 2026-12-22: it goes next by itself. It said "Not sent yet" for that moment.)
     const goes = S.running || !!(S.project && (localFollows(S.project.id) || lqSoon(S.project.id)));
     // (While a card Coder's paused job left open waits, as while Coder works: they go to Coder in the turn its answer takes up.)
@@ -7540,6 +7559,7 @@
     const busy = S.rewinding ? '<div class="cd-rewind-line" role="status">' + (S.rewinding === 'summarize' ? 'Summarizing…' : 'Rewinding…') + '</div>' : S.rewindAfter && S.running ? '<div class="cd-rewind-line" role="status">Rewind opens when Coder finishes</div>' : '';
     // (QUEUED, as the reference app's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
     return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? meH() : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(spokenText(q.text)) + '</div></div>').join('') +
+      (going ? '<div class="cd-user cd-queued is-going"><div class="cd-queued-label">Queued <button type="button" class="cd-queued-x" disabled aria-hidden="true" tabindex="-1">✕</button></div><div class="cd-bubble">' + esc(going.text) + '</div></div>' : '') +
       // (A LOCAL CHAT'S OWN, 2026-12-22: every message, command and "!" command that waits, the same grey line. Before, only the
       // "!" commands showed: a message typed while Coder works left the box and was nowhere until Coder read it.)
       (GLOOPY || !S.project ? [] : [...lqOutOf(S.project.id), ...localWaiting(), ...nlWaiting()]).map((q) => '<div class="cd-user cd-queued" data-local-wait' + (q.shell ? ' data-local-bang' : '') + '><div class="cd-queued-label">' + (q.shell || q.cmd ? (goes ? 'Runs when Coder is done' : 'Not sent yet') : goes || q.wait ? 'Queued' : 'Not sent yet') + '' + (q.out ? '' : ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this ' + (q.shell || q.cmd ? 'command' : 'message') + ' back" data-tip="Take it back to the message box">✕</button>') + '</div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
@@ -11118,7 +11138,8 @@
     const list = bgOnce([...live, ...fin]);
     const running = bgTree(list.filter((b) => !b.ended));
     // (THE LINK IS ALWAYS THERE IN A CHAT, owner 2026-12-15: "0 running tasks" too; it counts only what runs in this chat.)
-    let h = S.project ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
+    // (Not with a Mate, which shows it only while something runs: it was put in and taken out again at every redraw. 2026-12-29.)
+    let h = S.project && (running.length || !GLS()) ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
       const inner = S.bgPanel.tr ? bgTrHTML() : bgWinHTML(list);
       // (It slides up on a phone only as it opens, not at each redraw.)
@@ -19422,6 +19443,7 @@
   if (typeof EventTarget !== 'undefined' && EventTarget.prototype.__cdMorphWrapped) EventTarget.prototype.__cdMorphWrapped.push((el, t, f, o) => { if (el && el.nodeType === 1 && S.root && el !== S.root && S.root.contains(el)) MORPH_LISTENERS.push([el, t, f, o]); });
   const morphKey = (n) => (n.nodeType === 1 ? n.tagName + '#' + (n.id || '') + '.' + ((n.getAttribute('class') || '').split(/\s+/)[0] || '') : '#' + n.nodeType);
   const morphLeft = (n) => morphKeep.some((k) => k === n || (k.contains && k.contains(n)));
+  const MORPH_BOXES = 'input, textarea, select, details';
   function morphInto(root, html, kept) {
     morphKeep = kept || [];
     const keep = [];
@@ -19467,9 +19489,15 @@
   function morphNode(a, b) {
     if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
     if (morphLeft(a)) return;
+    // (THE SAME AS IT WAS, 2026-12-29: a long chat's messages are nearly all unchanged from one draw to the next, and each one's every
+    // attribute was compared again, which a phone feels. The browser compares them whole; a box to write in is always gone through, since what is
+    // in it now is not in its markup.)
+    if (!morphKeep.length || !morphKeep.some((k) => a.contains(k))) if (a.isEqualNode(b) && !a.matches(MORPH_BOXES) && !a.querySelector(MORPH_BOXES)) return;
     // (Coder's typing logo, kept while it types: its line goes on, so the delay its new markup carries is not laid over it.)
     const logoRuns = a.classList && a.classList.contains('cl-logo') && a.getAttribute('class') === b.getAttribute('class');
-    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(logoRuns && at.name === 'style')) a.removeAttribute(at.name);
+    // (And the message box keeps the height its words gave it: wire measures it again only when something about it changed. 2026-12-29.)
+    const boxKept = a.id === 'cdIn' && GROWN.has(a) ? ['style', 'data-grow-w'] : [];
+    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(logoRuns && at.name === 'style') && !boxKept.includes(at.name)) a.removeAttribute(at.name);
     for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value && !(logoRuns && at.name === 'style')) a.setAttribute(at.name, at.value);
     const tag = a.tagName;
     // (A box being typed in that is not the message box keeps what is typed, as its redraw always did: draw's typingAt.)
@@ -19590,7 +19618,8 @@
     // height they had this turn; a new message starts again.)
     if (nlog && !GLOOPY) {
       const th = nlog.querySelector('.cd-thread');
-      const tk = (S.project ? S.project.id : '') + '|' + S.events.filter((e) => e && e.type === 'user').length;
+      // (And a waiting message taken back gives its room back, 2026-12-29: a long one left most of a phone's screen empty under the chat.)
+      const tk = (S.project ? S.project.id : '') + '|' + S.events.filter((e) => e && e.type === 'user').length + '|' + (th ? th.querySelectorAll('.cd-queued').length : 0);
       if (!S.turnMin || S.turnMin.k !== tk) S.turnMin = { k: tk, h: 0 };
       if (th && S.running) { th.style.minHeight = ''; S.turnMin.h = Math.max(S.turnMin.h, th.offsetHeight); th.style.minHeight = S.turnMin.h + 'px'; }
       // (RELEASED WHEN THE TURN ENDS, owner bug 2026-12-12: kept after it, the tallest height of the turn (an open live list, an
@@ -19663,10 +19692,13 @@
     S.listSeen = seen;
   }
   if (typeof window !== 'undefined') window.addEventListener('resize', () => { const l = S.root && S.root.isConnected ? S.root.querySelector(LIST_SEL) : null; if (l) { S.listSeen = ''; listFit(S.root, l.scrollTop); } });
+  // (What the box was measured with: the same again is the same height. Measuring makes the browser lay the whole chat out twice over. 2026-12-29.)
+  const GROWN = new WeakMap(), grownAs = (t) => t.clientWidth + '|' + t.className + '|' + (t.parentNode ? t.parentNode.className : '') + '|' + t.placeholder + '|' + (document.fonts ? document.fonts.status : '') + '|' + t.value;
+  function growOnce(t) { if (GROWN.get(t) !== grownAs(t)) grow(t); }
   function grow(t) {
     // (Measured at its smallest first, the box moves the chat over it for a moment: a chat at its newest words is put back there. 2026-12-28.)
     const l = S.root && S.root.querySelector('#cdLog'), end = !!l && l.scrollHeight - l.scrollTop - l.clientHeight < 80;
-    t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; if (end) l.scrollTop = l.scrollHeight;
+    t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; GROWN.set(t, grownAs(t)); if (end) l.scrollTop = l.scrollHeight;
   }
 
   // (A NODE KEPT THROUGH THE REDRAW KEEPS THE LISTENERS IT WAS GIVEN, audit 2026-12-12: the side pane is kept, and every
@@ -20644,11 +20676,11 @@
     const form = root.querySelector('#cdForm');
     const input = root.querySelector('#cdIn');
     if (input) {
-      grow(input);
+      growOnce(input);
       // (THE BOX FITS ITS PLACEHOLDER WHEN IT GETS NARROWER, as in split view: live fix 1215, where at about 450px the empty box's
       // placeholder wrapped onto a second line the box had no room for, and it showed scroll arrows. Grown again on a width change.)
       if (typeof ResizeObserver === 'function') {
-        if (!S.inRO) S.inRO = new ResizeObserver((list) => { for (const x of list) { const t = x.target, w = Math.round(x.contentRect.width); if (t.isConnected && String(w) !== t.dataset.growW) { t.dataset.growW = String(w); requestAnimationFrame(() => { if (t.isConnected) grow(t); }); } } });
+        if (!S.inRO) S.inRO = new ResizeObserver((list) => { for (const x of list) { const t = x.target, w = Math.round(x.contentRect.width); if (t.isConnected && String(w) !== t.dataset.growW) { t.dataset.growW = String(w); requestAnimationFrame(() => { if (t.isConnected) growOnce(t); }); } } });
         S.inRO.disconnect(); input.dataset.growW = String(Math.round(input.clientWidth)); S.inRO.observe(input);
       }
       input.addEventListener('input', async () => {
