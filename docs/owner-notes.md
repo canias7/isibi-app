@@ -18,6 +18,8 @@ The cards that ask first, on the website, phone and desktop apps, for Coder and 
 - A card no longer says "No longer waiting" for a second right after another one was allowed.
 - After Decline, the line in the chat keeps the card's words and logo, and your note stays.
 - What was too long to show says so. Emoji look like emoji, and times are in your own time.
+- A card shows the whole text it asks about: a task's instructions, a message to another chat, a reply to a comment. It had the first 120 letters, or none.
+- A phone notification about a connector says "Linear: Create issue", not its name for computers.
 - A chat with a plan, a question, a key or a form open says "Waiting for you". It said "Working on it".
 - A notification says what the card asks, not a tool's code name.
 - With several cards open, a typed answer goes to the one on the screen.

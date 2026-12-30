@@ -168,3 +168,14 @@ test("TR16 after Allowed or Declined a tool known only by its own name is that n
   const step = "Use Supabase: Confirm cost", c = await openChat(b, "mate", [{ type: "user", text: "Go.", at: T }, { type: "approval", id: "a1", kind: "connector", site: "Supabase", step, url: "", detail: "{}", at: T + 1 }, { type: "user", text: "Allowed: " + step, at: T + 2 }, { type: "done", text: "Done.", at: T + 3 }], { site: SITE });
   assert.match(await c.p.innerText(c.A + ".cd-thread"), /Allowed “Confirm cost” in Supabase/); await c.end();
 });
+
+test("TR17 the whole text a yes sends or keeps is in the card: a task's instructions, a changed task's, a message, a reply to a comment; more than fits is said, and an older card is as before", { skip, timeout: 60e3 }, async () => {
+  const LONG = "Look at the shop.\n" + "Write down what sold. ".repeat(30) + "\nLast: tell me.";
+  const [task, change, msg, reply, wake, cron, cut, old] = await cards([
+    { tool: "create_scheduled_task", schedMode: "auto", what: "Create the scheduled task “Shop: mornings”, on 0 9 * * *: Look at the shop. Write… · mode: Auto", full: LONG }, { tool: "update_scheduled_task", what: "Change the scheduled task “Shop”", full: LONG },
+    { tool: "send_message", what: "Send a message to Payments: Look at the shop.", full: LONG }, { tool: "artifact", what: "Reply to a comment on the page “Trip: Miami”", full: "Thanks, fixed: “July” is right now." },
+    { tool: "schedule_wakeup", what: "Wake up the loop later: Look at", full: LONG }, { tool: "cron_create", what: "Schedule a prompt (0 9 * * *): Look at", full: LONG }, { tool: "send_message", what: "Send a message to Payments: Look", full: LONG, fullCut: true }, { tool: "send_message", what: "Send a message to Payments: Look at the shop." }]);
+  assert.deepEqual([task.q, change.q, msg.q, reply.q, wake.q, cron.q], ["Create this scheduled task?", "Change the scheduled task “Shop”?", "Send a message to Payments?", "Reply to a comment on the page “Trip: Miami”?", "Wake up the loop later?", "Schedule this message?"]);
+  for (const x of [task, change, msg, wake, cron]) { assert.match(x.box, /Last: tell me\.$/); assert.equal(x.left, ""); } assert.match(task.box, /^Shop: mornings\n/); assert.match(task.lines, /9:00 AM, in Auto/); assert.match(cron.lines, /9:00/);
+  assert.equal(reply.box, "Thanks, fixed: “July” is right now."); assert.equal(cut.left, "The rest is too long to show here."); assert.deepEqual([old.q, old.box], ["Send a message to Payments?", "Look at the shop."]);
+});

@@ -2433,6 +2433,13 @@ export const RULE_ASK_WHAT = Object.freeze({
   // (Another chat in split view, 2026-12-15: the owner's "Open <title> in split view?"; the chat's own title once the page named it.)
   [SPLIT_TOOL_NAME]: (a) => splitAskWhat(a.chat),
 });
+/**
+ * THE WHOLE TEXT A YES SENDS OR KEEPS (2026-12-30): a card's line has only the start of a task's instructions or of a message (120 letters), and of a
+ * changed task or a reply to a comment none of it. The card shows this instead, up to ASKED_TEXT_MAX letters, and says when there is more.
+ */
+export const ASKED_TEXT_MAX = 6000;
+const TEXT_OF = { create_scheduled_task: "prompt", update_scheduled_task: "prompt", cron_create: "prompt", schedule_wakeup: "prompt", send_message: "message", [ARTIFACT_COMMENTS]: "text" };
+export const askedText = (c) => { const k = c && typeof c.name === "string" && Object.hasOwn(TEXT_OF, c.name) ? TEXT_OF[c.name] : "", t = k && c.args && typeof c.args === "object" ? c.args[k] : ""; return typeof t === "string" ? t.replace(/\r\n?/g, "\n").trim() : ""; };
 export const MANUAL_ASKS = Object.freeze(Object.setPrototypeOf({
   ...PLAN_ASKS,
   workflow: (a) => "Run a workflow" + (a && typeof a.name === "string" && a.name ? " (" + String(a.name).slice(0, 80) + ")" : a && typeof a.scriptPath === "string" && a.scriptPath ? " (" + String(a.scriptPath).slice(0, 160) + ")" : a && a.resumeFromRunId ? " (resume " + String(a.resumeFromRunId).slice(0, 40) + ")" : ""),
@@ -4611,6 +4618,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const { told: _told, hooksMayAllow: _hooksMayAllow, askStays: _askStays, hookArgs: _hookArgs, row: _row, ...shownCard } = card;
     // (A hook's ask names where the hook came from, Claude Code's label: [settings], [plugin:<name>] or [skill]. 2026-11-27.)
     { const cc = calls0.find((x) => x && card && x.id === card.id); if (cc && cc.hook && cc.hook.decision === "ask" && cc.hook.from && !shownCard.hookFrom) shownCard.hookFrom = cc.hook.from; }
+    { const t = askedText(calls0.find((x) => x && card && x.id === card.id)); if (t) Object.assign(shownCard, { full: scrub(t).slice(0, ASKED_TEXT_MAX) }, t.length > ASKED_TEXT_MAX ? { fullCut: true } : {}); }
     if (!owed) emit({ type: "permission", pid, ...shownCard });
     const pageSeen = rulesSeen;
     // (The card's NOTIFICATION hooks, "permission_prompt": 6 seconds after the card shows, and not when the owner or one of its

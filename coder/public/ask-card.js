@@ -170,12 +170,15 @@
     if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && ![80, 443].includes(Number(e.port)) ? ':' + Number(e.port) : ''; return w('Let this command reach ' + (e.host || 'this site') + port + '?', [e.asker ? 'Asked by the helper: ' + cut(flat(e.asker), 120) : '', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why], e.what ? ends(code(X, String(e.what)), e.what, 300) : null, CMD); }
     if (/^(?:read|grep|glob|lsp)$/.test(e.tool || '')) return w(/^Send you /.test(e.what || '') ? 'Send you this file?' : { read: 'Read this file?', grep: 'Search in here?', glob: 'Look for files here?', lsp: 'Look up code in this file?' }[e.tool], [why], code(X, String(e.path || '')));
     if (e.tool === 'connector') { const c = connector(X, e, e.what, e.input); return w(c.q, [...c.l, why], c.box, c.ic); }
+    // (THE WHOLE TEXT OF WHAT A YES SENDS OR KEEPS, 2026-12-30: a task's instructions, a message, a reply to a comment. `what` has only its start.)
+    const full = typeof e.full === 'string' ? e.full.trim() : '', whole = (html0, h0) => ({ cls: '', html: (html0 || '') + '<div class="gf-askc-full">' + X.see(full) + '</div>', hid: X.hidden((h0 || '') + full), after: e.fullCut === true ? '<p class="gf-askc-left">The rest is too long to show here.</p>' : '' });
     if (e.tool === 'create_scheduled_task') {
       const m = /^Create the scheduled task “([^”]*)”, ((?:[^:]|:(?! ))*?)(?:: ([\s\S]*?))?(?: · mode: (?:Manual|Plan|Auto))?$/.exec(String(e.what || '')), mode = { default: 'Manual', plan: 'Plan', auto: 'Auto' }[e.schedMode];
-      if (m) return w('Create this scheduled task?', [[X.when(m[2]), mode ? 'in ' + mode : ''].filter(Boolean).join(', '), why], { cls: '', html: '<b>' + X.see(m[1]) + '</b>' + (m[3] ? '<div>' + X.see(m[3]) + '</div>' : ''), hid: X.hidden(m[1] + (m[3] || '')) });
+      if (m) return w('Create this scheduled task?', [[X.when(m[2]), mode ? 'in ' + mode : ''].filter(Boolean).join(', '), why], full ? whole('<b>' + X.see(m[1]) + '</b>', m[1]) : { cls: '', html: '<b>' + X.see(m[1]) + '</b>' + (m[3] ? '<div>' + X.see(m[3]) + '</div>' : ''), hid: X.hidden(m[1] + (m[3] || '')) });
     }
-    if (e.tool === 'cron_create') { const m = /^Schedule a prompt \(([^)]*)\): ([\s\S]*)$/.exec(flat(e.what)); if (m) return w('Schedule this message?', [X.when('on ' + m[1]), why], ends(words(X, m[2]), e.what, 300)); }
+    if (e.tool === 'cron_create') { const m = /^Schedule a prompt \(([^)]*)\): ([\s\S]*)$/.exec(flat(e.what)); if (m) return w('Schedule this message?', [X.when('on ' + m[1]), why], full ? whole() : ends(words(X, m[2]), e.what, 300)); }
     const t = flat(e.what).replace(/^(?:Coder|Mate) wants to /, ''), k = colon(t), caps = X.caps(e);
+    if (full && t) return w(asks(k > 0 ? t.slice(0, k) : t), [why], whole());
     if (typeof e.script === 'string' && e.script) return w(e.tool === 'workflow' ? 'Run this workflow?' : 'Run this code?', [k > 0 && e.tool === 'workflow' ? t.slice(k + 2) : '', why], ends(code(X, e.script), e.script, 20000), CMD);
     const box = ends(k > 0 && k <= 90 ? words(X, e.tool === 'artifact' ? cap(t.slice(k + 2)) : t.slice(k + 2)) : t.length > 90 ? words(X, t) : null, e.what, 300);
     return w(k > 0 && k <= 90 ? asks(t.slice(0, k)) : t.length > 90 || !t ? 'Go ahead with this?' : asks(t), [why], caps ? { cls: '', html: (box ? '<div>' + box.html + '</div>' : '') + caps, hid: !!box && box.hid, after: box && box.after } : box);

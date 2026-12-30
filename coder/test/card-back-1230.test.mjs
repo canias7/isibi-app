@@ -2,7 +2,7 @@
 // cloud chat and in a chat on the computer. The agent's real loop with a stand-in for the model and for the machine: no AI, no network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runCoder } from "../container/coder-agent.mjs";
+import { runCoder, askedText, ASKED_TEXT_MAX } from "../container/coder-agent.mjs";
 import { applyToolChoices, startingChoices, cleanToolChoices } from "../container/coder-toolchoices.mjs";
 import { cleanPermissions, keptPermissions } from "../container/gloopy-permissions.mjs";
 import { existsSync, rmSync } from "node:fs";
@@ -192,4 +192,13 @@ test("CB10 what a waiting card would send stays on the server: the page gets the
   assert.equal(later.project.pending.id, asked.id); assert.match(JSON.stringify(r.events()), /\[hidden\]/);
   const p = await r.press(asked.id, "once"); assert.equal(p.status, 200); assert.ok(!JSON.stringify(p).includes(key));
   assert.equal(r.calls.length, 1); assert.equal(r.calls[0].arguments.body, "key " + key, "sent as asked");
+});
+
+test("CB11 a card has the whole text a yes sends or keeps, not only its start: a scheduled prompt, a message to another chat, a reply to a comment; more than fits is said", async () => {
+  const LONG = "Look at the shop every morning.\n" + "Then write down what sold and what is running out. ".repeat(8) + "\nLast of all, send the list to the owner.";
+  const cron = await one("cron_create", { cron: "0 9 * * *", prompt: LONG }, { local: true, mode: "plan" });
+  assert.equal(cron.cards.length, 1); assert.equal(cron.cards[0].full, LONG); assert.equal(cron.cards[0].fullCut, undefined); assert.ok(cron.cards[0].what.length <= 300, "the line for older pages as before");
+  assert.equal(askedText({ name: "send_message", args: { to: "Shop", message: " one\r\ntwo " } }), "one\ntwo"); assert.equal(askedText({ name: "bash", args: { command: "ls" } }), ""); assert.equal(askedText({ name: "constructor", args: {} }), ""); assert.equal(askedText(undefined), "");
+  const big = await one("cron_create", { cron: "0 9 * * *", prompt: "word ".repeat(3000) }, { local: true, mode: "plan" });
+  assert.equal(big.cards[0].full.length, ASKED_TEXT_MAX); assert.equal(big.cards[0].fullCut, true);
 });

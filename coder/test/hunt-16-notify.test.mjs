@@ -50,3 +50,15 @@ test("HN4 a browser's address is taken only when it is a push service's, with it
   assert.ok(sub({})); for (const o of [{ endpoint: "" }, { endpoint: 5 }, { endpoint: "http://fcm.googleapis.com/x" }, { endpoint: "https://example.com/x" }, { endpoint: "https://fcm.googleapis.com.evil.com/x" }, { endpoint: "https://fcm.googleapis.com:8443/x" }, { endpoint: url + "a".repeat(1000) }, { keys: {} }, { keys: { p256dh: p256dh.slice(4), auth } }, { keys: { p256dh, auth: auth + "AAAA" } }]) assert.equal(sub(o), null, JSON.stringify(o).slice(0, 90));
   assert.ok(sub({ endpoint: url + "a".repeat(1000 - url.length) }));
 });
+
+test("a notification about a card says it in plain words: a connector's step, a scheduled message, a new task; never a tool's code name or a cron", () => {
+  const body = (e, meta = { title: "Shop" }) => pushesFor([e], meta)[0].body;
+  const ask = (tool, what) => body({ type: "permission", tool, what });
+  assert.equal(ask("connector", "Use Linear: create_issue"), "Linear: Create issue"); assert.equal(ask("connector", "Use Notion: API-post-page"), "Notion: API post page"); assert.equal(ask("connector", "Use Google Drive: getFileById"), "Google Drive: Get file by ID"); assert.equal(ask("connector", "Use Linear"), "Use Linear");
+  assert.equal(ask("cron_create", "Schedule a prompt (0 9 * * *): Look at the shop"), "Schedule a message: Look at the shop");
+  assert.equal(ask("create_scheduled_task", "Create the scheduled task “Shop: mornings”, on 0 9 * * *: Look at the shop · mode: Auto"), "Create the scheduled task “Shop: mornings”");
+  assert.equal(ask("memory", "Keep in memory: prices are in euros"), "Keep in memory: prices are in euros"); assert.equal(ask("other", ""), "It needs your OK.");
+  const mate = { kind: "gloopy", name: "Inbox" };
+  assert.equal(body({ type: "approval", kind: "connector", step: "Use Supabase: execute_sql", site: "Supabase", why: "Your Permissions page says to ask first." }, mate), "Supabase: Execute SQL");
+  assert.equal(body({ type: "approval", kind: "tool", step: "Run a command: ls", site: "", why: "" }, mate), "Run a command: ls");
+});
