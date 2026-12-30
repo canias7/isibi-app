@@ -51,7 +51,7 @@ test("CL6 a Mate's chat has the small logos, at each message; names once a turn,
   const n = await c.p.evaluate(() => { const q = (s) => document.querySelectorAll("#gfGloopyApp .cd-thread " + s).length; return { you: q(".cd-uav"), it: q(".gls-aav svg"), names: q(".gls-nm"), time: q(".gls-time") }; });
   assert.deepEqual(n, { you: 3, it: 3, names: 4, time: 1 });
   const v = await c.box(".cd-uav"), g = await c.box(".gls-aav > .gls-g"), b = await c.box(".cd-user > .cd-bubble"), ai = await c.box(".cd-ai"), t = await c.box(".gls-time");
-  assert.deepEqual([v.w, v.h, v.right], [24, 24, 374]); assert.deepEqual([g.w, g.h, g.x], [24, 24, 16]); assert.ok(b.right <= v.x - 6 && ai.x >= g.right + 6); assert.equal(t.x + t.right, 390, "the time stays in the middle of the screen"); await c.end();
+  assert.deepEqual([v.w, v.h, v.right], [24, 24, 374]); assert.deepEqual([g.w, g.h, g.x], [24, 24, 16]); assert.ok(b.right <= v.x - 6 && ai.x >= g.right + 6); assert.ok(Math.abs(t.x + t.right - 390) <= 1, "the time stays in the middle of the screen (whole pixels: its width goes with the minute): " + (t.x + t.right)); await c.end();
   const k = await open("coder", [u("One"), end("Last")]), kv = await k.box(".cd-uav"), kg = await k.box(".cd-aav svg"); assert.deepEqual([kv.w, kv.right, kg.w, kg.x], [24, 374, 24, 16]); await k.end();
 });
 test("CL7 the narrowest phone: nothing runs past the side, long words and other scripts too", skip, async () => {
