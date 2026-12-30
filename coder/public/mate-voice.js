@@ -210,7 +210,7 @@
       for (const k of c.calls) {
         let a = {}, out; try { a = JSON.parse(k.arguments || '{}') || {}; } catch (e) { a = {}; }
         if (k.name === 'give_work') { out = await give(a, users); if (!(out.ok && spoken)) { talkMore = true; say = out.ok ? 'Say in a few words that you are on it.' : 'It was not started. Say why in one short sentence.'; } }
-        else if (k.name === 'check_work') { await look(); talkMore = true; out = r.card ? { waiting_for_their_ok: r.card.what, can_be_answered_by_voice: r.card.voice } : r.running ? { working: true, since_seconds: r.work ? Math.round((Date.now() - r.work.at) / 1000) : undefined, last_words: r.lastWords || '' } : { working: false }; }
+        else if (k.name === 'check_work') { await look(); talkMore = true; out = r.card ? { waiting_for_their_ok: L.cardAsks(r.card), can_be_answered_by_voice: r.card.voice } : r.running ? { working: true, since_seconds: r.work ? Math.round((Date.now() - r.work.at) / 1000) : undefined, last_words: r.lastWords || '' } : { working: false }; }
         else if (k.name === 'stop_work') { const s = await post(path('stop'), {}); if (s.status === 200 && r.work) r.work.stopped = true; talkMore = true; out = s.status === 200 ? { stopped: true } : { error: errOf(s, 'It could not be stopped.') }; look(); X.reload(r.id); }
         else if (k.name === 'answer_ok') { out = await spokenOk(a.yes === true, users); talkMore = true; say = out.ok ? 'Say in a few words that it goes ahead, or that you leave it. Never say it is done.' : ''; }
         else if (k.name === 'end_talk') { r.bye = Date.now(); out = { ok: true }; if (!spoken) { talkMore = true; say = 'Say bye in one or two words.'; } }
@@ -222,7 +222,7 @@
     }
     async function give(a, users) {
       const r = R, task = String(a.task || '').trim(); if (!task) return { ok: false, error: 'Say what to do.' };
-      if (r.card && a.instead !== true) return { ok: false, error: 'A card is waiting for their OK: ' + r.card.what + '. ' + (r.card.voice ? 'Ask them about it first.' : 'They answer it on the screen first.') + ' If they clearly want this instead, call give_work again with instead: true.' };
+      if (r.card && a.instead !== true) return { ok: false, error: 'A card is waiting for their OK: ' + L.cardAsks(r.card) + '. ' + (r.card.voice ? 'Ask them about it first.' : 'They answer it on the screen first.') + ' If they clearly want this instead, call give_work again with instead: true.' };
       for (const l of users) l.given = true;
       const text = L.taskText(await wordsOf(users), task), p = X.pick();
       let m = null; const mid = 'mv' + rid(''); for (let i = 0; i < 3 && (!m || m.status === 0); i++) { if (i) await new Promise((ok) => setTimeout(ok, 700)); m = await post(path('message'), { mid, text, ...p }); }
@@ -235,7 +235,7 @@
       const r = R; await look(); const c = r.card;
       if (!c) return { ok: false, error: 'No card is waiting.' };
       if (!c.voice) return { ok: false, error: 'This one can’t be answered by voice. They use the card on the screen.' };
-      if (r.asked !== c.id) { r.asked = c.id; r.askedAt = Date.now(); return { ok: false, error: 'You have not asked them about this yet. Ask now: may you do this? ' + c.what }; }
+      if (r.asked !== c.id) { r.asked = c.id; r.askedAt = Date.now(); return { ok: false, error: 'You have not asked them about this yet. Ask now: may you do this? ' + L.cardAsks(c) }; }
       const w = await wordsOf(users), said = L.yesNo(w), after = users.length > 0 && users.every((l) => l.start >= r.askedAt - 1500);
       if (yes && (said !== 'yes' || !after)) return { ok: false, error: 'That was not a clear yes. Ask again and wait for yes or no, or tell them to use the card.' };
       if (!yes && said === 'yes') return { ok: false, error: 'They said yes, not no. Ask again.' };
@@ -370,7 +370,7 @@
     function shows() { const root = X.root(), c = scr(); return !!(R && !R.keys && !(c && c.matches('.is-full, .ph-scr')) && root && !root.hidden && root.getClientRects().length && S.project && S.project.id === R.id && !document.documentElement.classList.contains('gf-one-away') && !(window.CoderPage && window.CoderPage.cur)); }
     function cardHTML() {
       const c = R.card; if (!c) return '';
-      return '<div class="mv-card" role="group" aria-label="' + esc(name()) + ' needs you"><small>' + (c.voice ? 'Needs your OK' : 'Needs you') + '</small><b>' + esc(c.what) + '</b>' + (c.e.site ? '<p>' + esc(c.e.site) + '</p>' : '') + (R.cardErr ? '<p role="alert">' + esc(R.cardErr) + '</p>' : '') + '<div>' +
+      return '<div class="mv-card" role="group" aria-label="' + esc(name()) + ' needs you"><small>' + (c.voice ? 'Needs your OK' : 'Needs you') + '</small><b>' + esc(c.what) + '</b>' + (c.sends ? '<p>' + esc(c.sends) + '</p>' : c.e.site ? '<p>' + esc(c.e.site) + '</p>' : '') + (R.cardErr ? '<p role="alert">' + esc(R.cardErr) + '</p>' : '') + '<div>' +
         (c.voice ? '<button type="button" class="gls-pill is-main" data-mv="yes">Allow</button><button type="button" class="gls-pill" data-mv="no">Not now</button>' : '<button type="button" class="gls-pill is-main" data-mv="card">Show the card</button>') + '</div></div>';
     }
     // (The words as they are heard: what was said, then what comes next, lighter.)

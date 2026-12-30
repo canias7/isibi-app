@@ -284,13 +284,28 @@ export const asksAlways = (c, t) => !!t.always || (!t.readOnly && CATALOG.some((
 export const mateMode = (c, t) => { const p = permOf(c, t, "mates"); return p !== "block" && asksAlways(c, t) ? "ask" : p; };
 
 /**
+ * WORK A MATE HANDED TO CODER (`meta.byMate`, 2026-12-30): what is turned off or on Never for the person's Mates is not used for it by Coder
+ * either. `list`: Coder's connectors, given back with those off or on Never. The Mates' one is that same connector, or theirs at that address.
+ */
+async function mateNos(bucket, uid, meta, list) {
+  if (!meta || meta.byMate !== true || sideOfChat(meta) === "mates") return list;
+  const [settings, theirs] = await Promise.all([readConnectorSettings(bucket, uid, "mates"), readConnectors(bucket, uid, "mates")]);
+  return list.map((c) => {
+    const own = theirs.filter((x) => x.id === c.id), l = own.length ? own : theirs.filter((x) => sameServer(x.url, c.url));
+    if (settings.allOff || (l.length && l.every((x) => x.disabled))) return { ...c, disabled: true };
+    const never = !l.length ? [] : (c.tools || []).filter((t) => l.every((x) => x.disabled || permOf(x, t, "mates") === "block"));
+    return never.length ? { ...c, perms: { ...(c.perms || {}), ...Object.fromEntries(never.map((t) => [t.name, "block"])) } } : c;
+  });
+}
+
+/**
  * WHETHER A TOOL MAY STILL BE CALLED NOW (2026-12-26): a job's tools are given at its start, so what the person changed since is looked
  * at again for each call, in the list of the side whose chat it is, whoever makes it (Coder, Mate, a card answered late): all connectors off, this one off (by them, their team, or in this chat),
  * the tool off in this chat, or on Never. `free`: the call was made without asking, so one on Ask by now is asked about first (`perm`).
  * → { text, isError, perm? } what the assistant is told, or null: go on.
  */
 export async function stoppedNow(bucket, uid, meta, which, { free = false } = {}) {
-  const side = sideOfChat(meta), [settings, all] = await Promise.all([readConnectorSettings(bucket, uid, side), readConnectors(bucket, uid, side)]);
+  const side = sideOfChat(meta), [settings, all] = await Promise.all([readConnectorSettings(bucket, uid, side), readConnectors(bucket, uid, side).then((l) => mateNos(bucket, uid, meta, l))]);
   const c = all.find((x) => x.id === which.id), word = side === "mates" ? "plugin" : "connector";
   if (!c) return null; // (callTool says it was removed)
   const no = (why, more = "Don't do it another way; tell them so.") => ({ text: "not done: " + why + ". " + more, isError: true });
@@ -2371,7 +2386,7 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub, { t
   // (STORAGE NOT ANSWERING, 2026-12-29: tried once more; then none, and with `tell` `connectorsDown` and words for the chat, not a list that looks as if there were none.)
   for (let i = 0; ; i++) try {
     const side = sideOfChat(meta), allOff = (await readConnectorSettings(bucket, uid, side)).allOff === true;
-    const mine = await readConnectors(bucket, uid, side), off = Array.isArray(meta && meta.connectorsOff) ? meta.connectorsOff : [];
+    const mine = await mateNos(bucket, uid, meta, await readConnectors(bucket, uid, side)), off = Array.isArray(meta && meta.connectorsOff) ? meta.connectorsOff : [];
     const toolsOff = Array.isArray(meta && meta.toolsOff) ? meta.toolsOff : [];
     const on = (c) => !allOff && !c.disabled && !off.includes(c.id);
     // Connectors on for this chat but waiting for their sign-in ("Sign in when needed"): Coder is told, so it can say so.
@@ -2469,7 +2484,7 @@ export const tooBig = (n) => "error: the connector's response is " + (n / 104857
 async function chatConnectors(bucket, uid, meta) {
   const side = sideOfChat(meta), allOff = (await readConnectorSettings(bucket, uid, side)).allOff === true;
   const off = Array.isArray(meta && meta.connectorsOff) ? meta.connectorsOff : [];
-  return { side, all: await readConnectors(bucket, uid, side), on: (c) => !allOff && !c.disabled && !off.includes(c.id) };
+  return { side, all: await mateNos(bucket, uid, meta, await readConnectors(bucket, uid, side)), on: (c) => !allOff && !c.disabled && !off.includes(c.id) };
 }
 const serverMatch = (c, name) => { const n = String(name || "").trim(); return !!n && (c.name === n || typedOf(c) === n.toLowerCase()); };
 

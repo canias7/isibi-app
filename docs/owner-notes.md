@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: connectors where they meet the rest
+
+- A plugin turned off or set to Never for your Mates is now also not used when a Mate hands the work to Coder.
+- When Coder is stopped halfway, your Mate is told what was already sent, so it is not sent again.
+- A Yes given late only counts for the app its card was about, not for another one connected under the same name since.
+- A purchase through an app that takes minutes is now settled in your spending list.
+- An app's form inside a helper shows in the chat. Before, it was cancelled without a word. Once the turn is over it is still cancelled, and the helper says so.
+- Code Mode: an app's failed step no longer counts as done, and Coder is told what went through before an error.
+- By voice, your Mate says who a message goes to and what it says before it asks for your yes.
+- What Coder reports, and an app's late answer, now count as outside words when your Mate checks who asked for a step.
+- Tested with pretend apps only. Not live yet.
+
 ## 2026-12-29: connectors, last round of fixes
 
 - When you press Allow, the step is done once, even if you press again or the line drops. Your Mate goes on by itself, also with the page closed.

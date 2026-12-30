@@ -5166,7 +5166,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     return elicitHookVerdict(event, runs);
   };
   const connectorQuestions = (c, t) => {
-    if (github || offered) return null;
+    // (A HELPER'S TOO, 2026-12-30: its card shows in the chat as its other cards do. It was cancelled, and nobody was told.)
+    if (github || (offered && !subagent)) return null;
+    let missed = false;
     const server = serverOf(c.name);
     const open = new Map();
     let closed = [], stopping = [], stopped = false;
@@ -5177,7 +5179,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const byHook = pre ? elicitHookAnswer(pre) : null;
       if (byHook) return elicitReply(byHook);
       let owner;
-      if (!canAsk() || denyInstead === true) owner = { action: "cancel" };
+      if (!canAsk() || denyInstead === true) { owner = { action: "cancel" }; missed = true; }
       else {
         const pid = "p" + (++asked) + Math.random().toString(36).slice(2, 8);
         // (The question's own words for its card, its `_meta["anthropic/permissionDisplay"]`: Claude Code gives its cloud page
@@ -5192,9 +5194,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const nType = mode === "url" ? "elicitation_url_dialog" : "elicitation_dialog";
         const nTimer = hookList.some((h) => h && h.event === "Notification") ? setTimeout(() => { runHooks("Notification", nType, { message: String(q.server || server || "A connector") + (mode === "url" ? " asks you to open a link" : " asks you to fill in a form"), notification_type: nType, title: String(q.server || server || "").slice(0, 80) }).catch(() => {}); }, nMs) : null;
         let a = null;
-        try { a = await deps.ask(pid, { until: started + maxMs, gone: () => e.gone }); } catch { a = null; } finally { if (nTimer) clearTimeout(nTimer); }
+        try { a = await deps.ask(pid, { until: started + maxMs, gone: () => e.gone, ...(subagent ? { turnOnly: true } : {}) }); } catch { a = null; } finally { if (nTimer) clearTimeout(nTimer); }
         // (Withdrawn by the server just as the owner answered: no answer goes.)
         if (e.gone && !(a && a.choice === "stop")) a = { choice: "gone" };
+        if (!a) missed = true;
         if (a && a.choice === "stop") { stopped = true; for (const f of stopping.splice(0)) f(); }
         emit({ type: "permanswer", pid, choice: cardEnding(a) });
         owner = cardAnswer(a, mode);
@@ -5207,6 +5210,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     };
     return {
       open: () => open.size,
+      missed: () => missed,
       closed: () => (open.size ? new Promise((ok) => closed.push(ok)) : Promise.resolve()),
       stopped: () => (stopped ? Promise.resolve() : new Promise((ok) => stopping.push(ok))),
       elicit: async (q) => {
@@ -7620,7 +7624,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const notes = r.notes.slice();
     const pics = r.pics.filter((x) => x.path !== "the browser");
     if (pics.length) { const n = pics.reduce((a, x) => a + x.urls.length, 0); notes.push("The picture" + (n === 1 ? "" : "s") + " your read opened earlier in this round (" + pics.map((x) => x.path).join(", ") + ") " + (n === 1 ? "is" : "are") + " no longer attached, as this job paused for the owner's answer: read " + (n === 1 ? "it" : "them") + " again if you need to see " + (n === 1 ? "it" : "them") + "."); }
-    const rec = { pid: p.pid, kind: p.kind, site: p.site, call: keptCall(c), rest: r.calls.slice(at + 1).filter((x) => !answeredNow(x.id)).map((x) => x.id), mode: p.mode, told: toldMode, rounds, notes, shown: r.shown.slice(), ...(p.card ? { card: p.card } : {}), at: p.at, ...(held && held.length ? { held } : {}) };
+    const rec = { pid: p.pid, kind: p.kind, site: p.site, call: keptCall({ ...c, server: (mcpByName.get(c.name) || {}).server }), rest: r.calls.slice(at + 1).filter((x) => !answeredNow(x.id)).map((x) => x.id), mode: p.mode, told: toldMode, rounds, notes, shown: r.shown.slice(), ...(p.card ? { card: p.card } : {}), at: p.at, ...(held && held.length ? { held } : {}) };
     return end("parked", { parked: rec, summary: lastSaid || PARKED_SUMMARY });
   };
   /** THE JOB'S END FOR A ROUND THAT ENDED EARLY (round 5): a pause as a card left open pauses it; a Stop; a No. */
@@ -8108,9 +8112,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (going.length) {
         try {
           deps.helpersAfter(going.map(([id, b]) => ({ id, b: { kind: "mcp", promise: b.promise, entry: { description: b.task.server + "/" + b.task.tool + " (MCP task " + b.task.taskId + ")", name: b.label } }, note: () => {
-            const text = scrub(String((b.r && b.r.text) || ""));
+            const text = noCodes(scrub(String((b.r && b.r.text) || "")), b.tool);
             const ok = !(b.r && b.r.isError);
-            return { id, kind: "mcp", ok, usage: [], line: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed"), text: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed") + " " + id + " (" + b.label + "):\n" + CONNECTOR_DATA + (text.length > CONNECTOR_INLINE_MAX ? text.slice(0, CONNECTOR_INLINE_MAX) + "\n…(cut: the answer was " + text.length.toLocaleString("en-US") + " characters)" : text) };
+            return { id, kind: "mcp", ok, usage: [], line: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed"), text: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed") + " " + id + " (" + b.label + "):\n" + CONNECTOR_DATA + stillKept(bgLong(text, !ok), text, b.r && b.r.notes, b.tool) };
           } })));
         } catch { for (const [id, b] of going) mcpBg.set(id, b); }
       }
@@ -8879,7 +8883,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const key = run.mine.get(m.tool_call_id), seen = resultsSeen.get(m.tool_call_id) || {}, content = String(m.content ?? "");
         convo.splice(k, 1);
         run.mine.delete(m.tool_call_id);
-        run.answer(key, content, Number.isInteger(seen.code) ? seen.code : undefined, refusedAnswer(content) && !(Number.isInteger(seen.code) && seen.code >= 0 && seen.ran !== false));
+        // (A CONNECTOR'S CALL THAT FAILED stops the code as a refusal does, or it would count it as done; those that went through are kept, for
+        // when the code ends in an error. 2026-12-30.)
+        const app = run.apps && run.apps.get(m.tool_call_id), bad = !!app && seen.code === 1;
+        if (app && seen.code === 0 && app.changes) (run.went = run.went || []).push(app.words);
+        run.answer(key, content, Number.isInteger(seen.code) ? seen.code : undefined, bad || refusedAnswer(content) && !(Number.isInteger(seen.code) && seen.code >= 0 && seen.ran !== false));
       }
       // (A call of the code's that got no answer in its turn: told so, as a refusal.)
       if (run.mine) { for (const [id, key] of run.mine) run.answer(key, "not run: this call got no answer", undefined, true); run.mine.clear(); }
@@ -8887,7 +8895,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (got.calls && got.calls.length && !closing && !jobOver) {
         run.mine = run.mine || new Map();
         const inner = got.calls.map((x) => innerCall(x, c.id, 0));
-        for (const x of inner) { replInner.add(x.id); run.mine.set(x.id, x.replKey); }
+        for (const x of inner) { replInner.add(x.id); run.mine.set(x.id, x.replKey); const t = mcpByName.get(x.name); if (t) (run.apps = run.apps || new Map()).set(x.id, { changes: t.readOnly !== true, words: scrub(x.name + " " + JSON.stringify(x.args)).slice(0, 200) }); }
         calls.splice(i, 0, ...inner);
         return true;
       }
@@ -8895,7 +8903,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       replRuns.delete(c.id);
       const d = got.done || { error: "the code was stopped when the turn ended" };
       if (d.error) emit({ type: "note", replId: c.id, replError: scrub(String(d.error)).slice(0, 500) });
-      reply(replAnswer({ ...d, toolsUsed: (d.toolsUsed || []).map((n) => ccTool(n)) }));
+      reply(replAnswer({ ...d, toolsUsed: (d.toolsUsed || []).map((n) => ccTool(n)) }) + (d.error && run.went ? "\n\nThese calls had gone through before that, so don't make them again: " + run.went.slice(0, 50).join("; ") + (run.went.length > 50 ? " and " + (run.went.length - 50) + " more" : "") : ""));
       return false;
     };
     // A REQUEST HELD FOR THE OWNER'S OK (above): the turn ends on its card, after the call that sent it.
@@ -13363,6 +13371,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           c.asked = true;
         }
         if (askedByRule) c.asked = true;
+        // (A YES GIVEN LATE IS FOR THE APP ITS CARD WAS ABOUT, 2026-12-30: the job paused, and by now that name is another connector's.)
+        if (typeof c.server === "string" && c.server && c.server !== t.server) { const m = "not run: the owner's answer was about another connector, which was called this when they were asked and has changed since. Nothing was sent. If it is still needed, make the call again: they are asked about this one."; emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) }); emit({ type: "result", id: c.id, code: 1, output: "Not run: “" + scrub(t.label.split(":")[0]).slice(0, 80) + "” is another connector now than when you were asked." }); reply(m); continue; }
         // A FILE FROM THIS COMPUTER, THE FIRST TO THIS CONNECTOR (connFilesToAsk): "Send `<file>` to <connector>?", Send or
         // Don't send, in every mode (not answered by Bypass, nor by a hook's allow). Where no one can answer (a scheduled run,
         // a machine with no card, dontAsk) it is refused, as Claude Code's dontAsk fails it. Send: remembered on this computer.
@@ -13395,7 +13405,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // Still running after two minutes: to the background; Coder goes on and is told the answer when it comes. (Not while
         // its server's question waits on its card: the move waits until the card closes, as Claude Code's. Stop on the card
         // stops the turn: coder-elicit.mjs.)
-        const bgMs = connectorBgMsFor(mcpEnv, { sub: !!subagent || asHelper === true, noBg: noBg === true, given: deps.connectorBgMs });
+        // (Not one made by code: the code waits for its answer, up to its own limit. 2026-12-30.)
+        const bgMs = c.repl ? 0 : connectorBgMsFor(mcpEnv, { sub: !!subagent || asHelper === true, noBg: noBg === true, given: deps.connectorBgMs });
         const asTask = taskOk ? taskSig(c.id) : null;
         const later0 = bgMs > 0 ? untilBackground(running, bgMs, asksOf(c)) : running.then((x) => ({ x }));
         const later = asTask ? await Promise.race([later0, asTask.p.then(() => null)]) : await later0;
@@ -13403,7 +13414,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (!later) {
           const bgId = "connector-" + (++mcpBgN);
           const b = { label: t.label, tool: t, done: false, r: null, task: asTask && asTask.info ? asTask.info : null };
-          b.promise = running.then(async (x) => { let r2 = x; if (x && (x.images || x.files)) { try { const k = await connectorKept(x, c, t, true); r2 = { ...x, text: k.text, notes: k.notes }; } catch { r2 = x; } } b.r = r2; b.done = true; });
+          b.promise = running.then(async (x) => { let r2 = x; if (x && (x.images || x.files)) { try { const k = await connectorKept(x, c, t, true); r2 = { ...x, text: k.text, notes: k.notes }; } catch { r2 = x; } }
+            // (Late or not, money it sent is settled as below, and a tool set to Ask meanwhile asks from here on. 2026-12-30.)
+            if (sending && r2) { try { const went = moneyWent(r2); if (went) await ledger.sent(sending.id, went === "paid"); else r2 = { ...r2, text: String(r2.text || "") + MAYBE_WENT }; } catch { /* it stays counted, to be looked up */ } }
+            if (r2 && r2.nowAsk && asHelper !== true) t.perm = tool.perm = "ask";
+            b.r = r2; b.done = true; });
           mcpBg.set(bgId, b);
           if (b.task) {
             emit({ type: "result", id: c.id, code: 0, output: "Running as MCP task " + b.task.taskId + " in the background (" + bgId + ")." });
@@ -13430,6 +13445,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           picsNow = await connectorKept(r, c, t);
           r = { ...r, text: picsNow.text };
         }
+        // (A helper says so in its report: what it asked for was not given.)
+        { const q = subagent && asksOf(c); if (q && q.missed()) r = { ...r, text: String(r.text || "") + "\n(While it ran, this tool asked the owner something they could not be shown or did not answer in time, so that was cancelled. Say so in your report.)" }; }
         // (Set to Ask while this job ran: asked about from here on. A helper can't ask.)
         if (r.nowAsk) { if (asHelper === true) r = { ...r, text: "not done: the owner just set this tool to Ask, and a helper can't ask. Say in your answer what is needed." }; else t.perm = tool.perm = "ask"; }
         const read = scrub(String(r.text || "")), out = noCodes(read, t);

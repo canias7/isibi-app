@@ -47,9 +47,9 @@ function pretendAi() {
 }
 
 /** The world. `plans`, `teams`, `messages`: their switches, off as they are live. */
-export async function joined({ plans = false, teams = false, messages = false, cloud = true, more = {} } = {}) {
+export async function joined({ plans = false, teams = false, messages = false, cloud = true, more = {}, app = {} } = {}) {
   const real = globalThis.fetch, bare = { fetch: (...a) => real(...a) };
-  const R = await ghRig({ real: true, app: { modelVia: true }, live: () => (u, o) => globalThis.fetch(u, o) });
+  const R = await ghRig({ real: true, app: { modelVia: true, ...app }, live: () => (u, o) => globalThis.fetch(u, o) });
   const w = talk({ real: true, mail: true, plans, teams: teams ? "on" : "off", messages: messages ? "on" : "off" }), world = globalThis.fetch;
   const J = { w, R, ai: pretendAi(), people: new Map(), asked: [], trouble: null, rooms: [], again: new Map() };
   const url = R.url;

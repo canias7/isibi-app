@@ -77,8 +77,8 @@ export class Parked {
 const PID = /^p[0-9a-z]{2,24}$/;
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
-/** The fields of a call that its checks and hooks set before its card, kept to take it up again (runCoder's `c`). */
-const CALL_KEPT = ["hook", "ps", "monitor", "monitorArgs", "inputNote", "planFile", "planText", "rerun"];
+/** The fields of a call that its checks and hooks set before its card, kept to take it up again (runCoder's `c`); `server`: which connector its card was about. */
+const CALL_KEPT = ["hook", "ps", "monitor", "monitorArgs", "inputNote", "planFile", "planText", "rerun", "server"];
 export function keptCall(c) {
   const out = { id: String(c.id), name: String(c.name), args: c.args };
   for (const k of CALL_KEPT) if (c[k] !== undefined) out[k] = c[k];
