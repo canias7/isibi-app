@@ -263,7 +263,7 @@ test("PC1-PC3 the plan card's two choices and counter; grey code blocks that wra
     const apre = await look(".cd-ai .cd-pre");
     assert.equal(apre.bg, rgb("#f2f2f2")); assert.equal(apre.wide, false);
     const aic = await look(".cd-ai p code");
-    assert.equal(aic.bg, "rgba(0, 0, 0, 0.07)", "on the grey of its bubble (2026-12-30)"); assert.equal(aic.weight, "600"); assert.equal(aic.color, rgb("#111111"));
+    assert.equal(aic.bg, "rgba(0, 0, 0, 0.07)", "on the grey of its bubble (2026-12-30)"); assert.equal(aic.weight, "600"); assert.equal(aic.color, rgb("#1e1e1e"), "as the bubble's words");
     await p.locator(".cd-ai", { hasText: "Here is the code" }).first().evaluate((el) => el.classList.add("pc-ans")); await shot(p, "pc-answer", ".pc-ans");
   } finally { await browser.close(); c.done(); }
 });

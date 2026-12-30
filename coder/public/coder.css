@@ -205,7 +205,7 @@
   .gf-app .cd-head { flex-wrap: nowrap; }
   .gf-app .cd-head > * { flex: none; }
   .gf-app .cd-head > .cd-branch { flex: 0 3 auto; min-width: 7ch; }
-  .gf-app .cd-head > .cd-title-bar { flex: 0 2 auto; min-width: 8ch; } .gf-app .cd-head > .cl-pill { flex: 0 2 auto; --cl-few: 8ch; }
+  .gf-app .cd-head > .cd-title-bar { flex: 0 2 auto; min-width: 8ch; } .gf-app .cd-head > .cl-pill { flex: 0 2 auto; --cl-few: clamp(4ch, 100vw - 730px, 8ch); } /* (less of the name in the narrowest windows, so nothing is pushed out) */
 }
 @media (max-width: 760px) {
   .cd-menu { display: inline-block; }
