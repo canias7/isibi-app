@@ -10967,7 +10967,7 @@
   }
   function bgLive() {
     const wfStillLive = (w) => S.running || bgList().some((b) => b && b.helper === 'workflow' && !b.ended && b.agentId === w.wfRun);
-    const wf = wfRows().filter((w) => !(S.wfGone && S.wfGone[S.project.id + ' ' + w.wfRun]) && wfStillLive(w));
+    const wf = wfRows().filter((w) => !(S.wfGone && S.wfGone[(S.project && S.project.id) + ' ' + w.wfRun]) && wfStillLive(w));
     const rest = bgList().filter((b) => {
       const w = b && b.helper === 'workflow' && !b.ended && b.agentId ? wf.find((x) => x.wfRun === b.agentId) : null;
       if (!w) return true;
@@ -20097,7 +20097,8 @@
       if (step) S.bgMoving = mark;
       b.disabled = true; b.textContent = 'Moving…';
       const r = await bgPost(p, { move: true, ...(b.dataset.bgAgent ? { agent: b.dataset.bgAgent } : {}) });
-      if (r.status === 200 && r.data && r.data.ok) return;
+      // (Moved: its step ends at the next look. Should it still stand there after a while, it can be pressed again.)
+      if (r.status === 200 && r.data && r.data.ok) { setTimeout(() => { if (S.bgMoving === mark) { S.bgMoving = ''; draw(); } }, 15000); return; }
       if (S.bgMoving === mark) S.bgMoving = '';
       if (!S.project || S.project.id !== id) return;
       // (It ended by itself as it was pressed: nothing is left to move, and nothing went wrong.)
