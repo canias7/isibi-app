@@ -2,7 +2,7 @@
 // through this file, so they behave the same everywhere.
 //
 //   node run-tests.mjs                     every test file in test/ (what `npm test` does)
-//   node run-tests.mjs --shard=2/16        the second of sixteen even parts (the deploy runs them on sixteen machines)
+//   node run-tests.mjs --shard=2/19        the second of nineteen even parts (the deploy runs them on nineteen machines)
 //   node run-tests.mjs --shard=2/4 --list  only prints that part's files
 //   node run-tests.mjs test/a.test.mjs     just the files named
 //   node run-tests.mjs --times=file.json   also writes how long each file took (to refresh test/slow-files.json)

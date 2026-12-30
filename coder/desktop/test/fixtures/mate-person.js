@@ -30,8 +30,8 @@ exports.many = async (c) => {
 
 /** The Permissions page and the cards: Not now, Allow, Always allow (a folder, a row), Never, and the never list. */
 exports.asks = async (c) => {
-  const { out, js, until, press, send, card, idle, look, shot, wait } = c;
-  const nocard = () => js("!document.querySelector('#gfGloopyApp .gls-ok:not(.is-done)')"), choose = (x) => press('.gls-ok:not(.is-done) [data-perm-choice="' + x + '"]');
+  const { out, js, until, send, card, choose, idle, look, shot } = c;
+  const nocard = () => js("!document.querySelector('#gfGloopyApp .gf-askc, #gfGloopyApp .gls-ok:not(.is-done)')");
   await send("ask-no"); out.c1 = await card(); await choose("no"); await idle("After no.");
   await send("ask-once"); out.c2 = await card(); await choose("yes"); await idle("After once.");
   await send("ask-again"); out.c3 = await card(); await choose("allowFolder"); await idle("After again.");
@@ -81,7 +81,7 @@ exports.shut = async (c) => {
 /** Settings: where its browser here is signed in, signing it out of one, and what it remembers. */
 exports.kept = async (c) => {
   const { out, js, until, press, send, idle, shot, wait } = c, { session, app } = require("electron"), S = require("../../gloopy-signins.js");
-  await send("remember-tea"); out.card = await c.card(); await press('.gls-ok:not(.is-done) [data-perm-choice="yes"]'); await idle("Noted.");
+  await send("remember-tea"); out.card = await c.card(); await c.choose("yes"); await idle("Noted.");
   // (Its browser's profile, as the app names it: the one the list on this computer is kept for.)
   const part = "persist:gloopy-" + require("../../account-data.js").nameOf(c.USER.id);
   const ses = session.fromPartition(part), list = S.makeSignins({ file: path.join(app.getPath("userData"), "gloopy-signins.json"), session: () => ses });

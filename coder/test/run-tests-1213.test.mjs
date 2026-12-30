@@ -140,7 +140,7 @@ test("RN4b a test file that never ends is stopped at its time limit, counts as f
   assert.match(read("run-tests.mjs"), /timeout: fileMs/);
 });
 
-test("RN5 the deploy: live only from main and the secrets are checked first; sixteen test parts that are the runner's sixteen; the root-only tests beside them; the deploy job needs all of them", () => {
+test("RN5 the deploy: live only from main and the secrets are checked first; nineteen test parts that are the runner's nineteen; the root-only tests beside them; the deploy job needs all of them", () => {
   const job = (name) => { const m = new RegExp("\\n  " + name + ":\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n|$)").exec(DEPLOY.slice(DEPLOY.indexOf("\njobs:\n"))); return m ? m[1] : ""; };
   const jobs = [...DEPLOY.slice(DEPLOY.indexOf("\njobs:\n")).matchAll(/\n  ([a-z-]+):\n/g)].map((m) => m[1]);
   assert.deepEqual(jobs, ["allowed", "tests", "root-tests", "deploy"]);
@@ -149,13 +149,13 @@ test("RN5 the deploy: live only from main and the secrets are checked first; six
   assert.match(job("allowed"), /- name: Check the secrets are there\n/);
   assert.doesNotMatch(job("allowed"), /needs:/);
   for (const j of ["tests", "root-tests"]) assert.match(job(j), /\n    needs: allowed\n/, j);
-  // The parts: the list of parts and the command's "of N" are the same sixteen, and every part runs to its end.
+  // The parts: the list of parts and the command's "of N" are the same nineteen, and every part runs to its end.
   const t = job("tests");
   const parts = /\n        part: \[([\d, ]+)\]\n/.exec(t)[1].split(",").map((x) => Number(x.trim()));
-  assert.deepEqual(parts, Array.from({ length: 16 }, (_, i) => i + 1));
+  assert.deepEqual(parts, Array.from({ length: 19 }, (_, i) => i + 1));
   assert.ok(parts.length + 1 <= 20, "GitHub runs 20 jobs at once here: with more, some would wait");
   assert.match(t, /\n      fail-fast: false\n/);
-  assert.match(t, /\n        run: CODER_TESTS_NEED_BROWSER=1 CODER_NO_MACHINE_BROWSER=1 CODER_ENABLE_PROMPT_SUGGESTION=false node run-tests\.mjs --shard=\$\{\{ matrix\.part \}\}\/16\n/);
+  assert.match(t, /\n        run: CODER_TESTS_NEED_BROWSER=1 CODER_NO_MACHINE_BROWSER=1 CODER_ENABLE_PROMPT_SUGGESTION=false node run-tests\.mjs --shard=\$\{\{ matrix\.part \}\}\/19\n/);
   assert.doesNotMatch(DEPLOY, /node --test test\/\*\.test\.mjs/, "no step runs the whole suite on one machine");
   assert.equal(/continue-on-error/.test(t.slice(t.indexOf("- name: Run Coder's tests"))), false, "a failed part fails the deploy");
   // Chromium is still kept between deploys, in every part.

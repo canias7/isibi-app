@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: a deploy's tests are split in 19 parts, and dealt more evenly
+
+- The tests before a deploy run on 19 machines at once (it was 16; GitHub gives 20 at most, and one more has its own tests).
+- Every test's time was measured again, so no part gets most of the slow ones. The slowest part took about 9 minutes, others 4 to 7.
+- Still free. If one part fails, nothing goes live, as before.
+
 ## 2026-12-30: Coder's websites: Allow covers the site for the rest of the chat
 
 - When Coder asks to open a website, Allow is for that site for the rest of that chat. It asked for each page.

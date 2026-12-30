@@ -120,7 +120,11 @@ const shot = async (name) => { if (!SHOTS) return; await wait(900); fs.writeFile
 const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
 const ROOT = "document.querySelector('#gfGloopyApp')";
 const send = async (t) => { await until(() => js("!!" + ROOT + ".querySelector('#cdIn') && !" + ROOT + ".querySelector('#cdIn').disabled"), "the box"); await js("(() => { const i = " + ROOT + ".querySelector('#cdIn'); i.value = " + JSON.stringify(t) + "; i.dispatchEvent(new Event('input', { bubbles: true })); " + ROOT + ".querySelector('#cdForm').requestSubmit(); return true; })()"); };
-const card = () => until(() => js("(() => { const c = [...document.querySelectorAll('#gfGloopyApp .gls-ok:not(.is-done)')].pop(); return c && c.querySelector('[data-perm-choice]') ? { text: c.innerText, buttons: [...c.querySelectorAll('button')].map((b) => b.innerText.trim()) } : null; })()"), "a card");
+// (Two kinds since 2026-12-30: the ask card, Allow and Decline, and a Mate's own, for its browser, sign-ins and money.)
+const CARDS = ":is(#gfGloopyApp .gf-askc, #gfGloopyApp .gls-ok:not(.is-done))";
+// ("Always allow this folder" and a row's "Always allow" are on no card now; an app with an older page still sends them, and they count.)
+const choose = (x) => js("(() => { const c = [...document.querySelectorAll('" + CARDS + "')].pop(), b = c && c.querySelector('[data-perm-choice=\"" + (x === "no" ? "no" : "yes") + "\"]'); if (!b) return false; b.dataset.permChoice = '" + x + "'; b.click(); return true; })()");
+const card = () => until(() => js("(() => { const c = [...document.querySelectorAll('" + CARDS + "')].pop(); return c && c.querySelector('[data-perm-choice]') ? { text: c.innerText, buttons: [...c.querySelectorAll('button')].map((b) => b.innerText.trim()) } : null; })()"), "a card");
 const idle = (words) => until(() => js("!window.GloopyView._state.running && !window.GloopyView._state.sending && !window.CoderView._state.ltBusy?.size && " + ROOT + ".innerText.includes(" + JSON.stringify(words) + ")"), words);
 /** What Gloopy's page shows: its bar, its words, the line under the box, and what must not be there. */
 const look = () => js("(() => { const r = " + ROOT + ", t = (s) => (r.querySelector(s) || {}).innerText || ''; return { head: t('.gls-head'), text: r.innerText, under: t('.gls-wh'), box: (r.querySelector('#cdIn') || {}).placeholder, pc: !!r.querySelector('#cdPc'), bg: !!r.querySelector('.cd-bgline'), figure: !!r.querySelector('.gls-chip svg'), mine: [...r.querySelectorAll('.cd-me, .cd-user')].map((x) => [...x.children].filter((c) => !c.classList.contains('cd-uav')).map((c) => c.innerText).join('\\n').trim()), its: [...r.querySelectorAll('.cd-ai')].map((x) => x.innerText.trim()), lines: [...r.querySelectorAll('.gls-time')].map((x) => x.innerText.trim()), coder: /Coder/.test(r.innerText), side: document.querySelector('#gfRecents').innerText }; })()");
@@ -235,7 +239,7 @@ async function shells() {
       // The app closed while Coder works.
       await send("And a game"); out.game = await says("Snake game", "Working"); await wait(1500); return done(out);
     }
-    if (/^p-/.test(process.env.GLOOPY_FLOW || "")) { await require("./mate-person.js")[process.env.GLOOPY_FLOW.slice(2)]({ USER, out, js, until, press, send, card, idle, look, names, make, shot, wait, read, money, HOME, WIN, SLOW, BaseWindow, setPerms: (o) => js("window.gfLocalGloopys && fetch('/api/coder/projects/gloopy-main/permissions', { method: 'POST', body: " + JSON.stringify(JSON.stringify({ set: o })) + " }).then((r) => r.ok)"), aiDown: (v) => { down = v; }, page }); return done(out); }
+    if (/^p-/.test(process.env.GLOOPY_FLOW || "")) { await require("./mate-person.js")[process.env.GLOOPY_FLOW.slice(2)]({ USER, out, js, until, press, send, card, choose, idle, look, names, make, shot, wait, read, money, HOME, WIN, SLOW, BaseWindow, setPerms: (o) => js("window.gfLocalGloopys && fetch('/api/coder/projects/gloopy-main/permissions', { method: 'POST', body: " + JSON.stringify(JSON.stringify({ set: o })) + " }).then((r) => r.ok)"), aiDown: (v) => { down = v; }, page }); return done(out); }
     // (`GLOOPY_FLOW=undo`: a skill's script and a file tool change files in its folder; Undo under the answer puts them back.)
     if (process.env.GLOOPY_FLOW === "undo") {
       const dir = path.join(HOME, "Documents", "Mate"), files = () => ["a.txt", "b.txt", "new.txt", "note.txt"].map((n) => (fs.existsSync(path.join(dir, n)) ? read(path.join(dir, n)) : null)), line = () => js("[...document.querySelectorAll('#gfGloopyApp .gls-undo')].map((x) => x.innerText.trim())");
@@ -271,7 +275,7 @@ async function shells() {
     await send("Is my order on its way? Then put this year's total from my tax notes in a file.");
     // (A file outside its folder: the bubble with its buttons.)
     out.card = await card(); out.pane = await js("!!document.querySelector('.gls-brw')"); await shot("question");
-    await press('.gls-ok [data-perm-choice="allowFolder"]');
+    await choose("allowFolder");
     await idle("arrives Friday"); out.chat = await look(); out.signed = signed; await shot("chat");
     out.made = read(path.join(HOME, "Documents", "Mate", "total.txt")); out.view = await js("window.gofartherDesktop.local.gloopy()");
     // It hands the browser to the person: offered in the bubble, shown only on the press, gone on Close.

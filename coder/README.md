@@ -5588,7 +5588,7 @@ key is derived from the client secret during the deploy. It also signs the
 sign-in proofs, so a new client secret means everyone connects GitHub and signs
 in again.
 
-**The tests run on sixteen machines at once** (four from 2026-12-13, sixteen since 2026-12-26). A deploy is four jobs
+**The tests run on nineteen machines at once** (four from 2026-12-13, sixteen from 2026-12-26, nineteen since 2026-12-30). A deploy is four jobs
 in a row: "allowed to deploy" (live only from `main`, and every secret is
 there), then "tests, part 1 to 16 of 16" and "root-only safety tests" side by
 side, then "deploy", which runs only when all of those are green. Each part

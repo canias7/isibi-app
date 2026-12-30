@@ -11,7 +11,7 @@ test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a fol
   // It writes first, in the texting look: nothing of Coder's, no computer icon, no "0 running tasks".
   assert.match(o.hello.its[0], /^Hi Sam! I'm Money 👋 I'll add up your receipts/); assert.deepEqual([o.hello.box, o.hello.under, o.hello.pc, o.hello.bg, o.hello.figure, o.hello.coder], ["Ask Money", "Local", false, false, true, false]); assert.match(o.hello.side, /Money[\s\S]*Hi Sam!/);
   // The folder question in its bubble; no browser opens by itself.
-  assert.deepEqual(o.card.buttons.map(slashes), ["Allow", "Always allow ~/Documents/Taxes", "Not now"]); assert.match(slashes(o.card.text), /Needs your OK\s+Open ~\/Documents\/Taxes\?/); assert.equal(o.pane, false);
+  assert.deepEqual(o.card.buttons, ["Decline", "Allow", "Add a note instead"]); assert.match(slashes(o.card.text), /^(Read this file|Run this command)\?\s+[\s\S]*Documents\/Taxes/); assert.equal(o.pane, false);
   assert.equal(o.made, "Total for 2025: 41\n"); assert.equal(o.chat.mine.length, 1); assert.equal(o.chat.coder, false);
   // (Signed in with the saved login: the page got it, and nothing the AI was sent, or that is kept, holds it.)
   assert.equal(o.signed, "sam@example.com|Zebra-88-stripes"); assert.equal(o.vault.length, 1); assert.ok(o.sent.every((x) => x === "ok")); assert.equal(o.disk, false); assert.match(o.profile, /^gloopy/);

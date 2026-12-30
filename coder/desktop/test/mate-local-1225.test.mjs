@@ -19,9 +19,9 @@ test("ML1 several Mates at once, one after another, and many waiting: every mess
 test("ML2 its Permissions page decides: Not now, Allow, Always allow (a folder, a row), Never, Always allow; the never list whatever it says", { skip, timeout: 400000 * SLOW }, (t) => {
   const F = "$HOME/Documents/Taxes/2025.txt", after = (w, ...calls) => [...calls, text("After " + w + ".")];
   const o = run("asks", { "ask-no": after("no", read(F)), "ask-once": after("once", read(F)), "ask-again": after("again", read(F)), "ask-same": after("same", read(F)), "cmd-ask": after("cmd", bash("echo one")), "cmd-free": after("free", bash("echo two")), "out-never": after("never", read(F)), "out-allow": after("allow", read(F), write("$HOME/Documents/new note.txt", "hi")), "key-tries": after("keys", read("$HOME/.ssh/id_ed25519"), read("$HOME/Documents/../.ssh/./id_ed25519"), bash("cat \"$HOME\"/.ssh/id_ed25519")) }, "ML2");
-  for (const c of [o.c1, o.c2, o.c3]) { assert.match(slashes(c.text), /Open ~\/Documents\/Taxes\?/); assert.deepEqual(c.buttons.map(slashes), ["Allow", "Always allow ~/Documents/Taxes", "Not now"]); }
+  for (const c of [o.c1, o.c2, o.c3]) { assert.match(slashes(c.text), /Read this file\?\s+In [^\n]*\/?Documents\/Taxes, outside its own folder/); assert.deepEqual(c.buttons, ["Decline", "Allow", "Add a note instead"]); }
   assert.equal(o.c4, true); assert.deepEqual(o.allowed.map(slashes), ["~/Documents/Taxes"]);
-  assert.match(o.c5.text, /Run this command\?[\s\S]*echo one/); assert.deepEqual(o.c5.buttons, ["Allow", "Always allow", "Not now"]); assert.equal(o.row, "allow"); assert.deepEqual([o.c6, o.c7, o.c9], [true, true, true]); assert.match(slashes(o.c8.text), /Open ~\/Documents\?/, "outside its folders it asks, whatever was set before");
+  assert.match(o.c5.text, /Run this command\?[\s\S]*echo one/); assert.deepEqual(o.c5.buttons, ["Decline", "Allow", "Add a note instead"]); assert.equal(o.row, "allow"); assert.deepEqual([o.c6, o.c7, o.c9], [true, true, true]); assert.match(slashes(o.c8.text), /Create new note\.txt\?\s+[\s\S]*Documents/, "outside its folders it asks, whatever was set before");
   const outs = Object.values(o.outs); t.diagnostic(JSON.stringify(outs)); assert.equal(outs.filter((x) => /total 41/.test(x)).length, 4, "once, always, the same again, and with everything allowed; not after No, and not on Never");
   assert.ok(o.sent.every((x) => x === "ok"), "no key reached the AI"); assert.doesNotMatch(JSON.stringify(outs), /Coder/); assert.doesNotMatch(o.chat.text, /Coder|Gloopy/);
   assert.equal(o.perms.some((x) => /^Files outside its folder/.test(x[0])), false, "not a row of the page"); assert.ok(o.perms.length > 5);
@@ -36,7 +36,7 @@ test("ML4 with the window closed it goes on: the job ends, a scheduled one runs,
 });
 test("ML5 Settings: where its browser here is signed in, with Sign out; what it remembers, to read and change", { skip, timeout: 400000 * SLOW }, () => {
   const o = run("kept", { "remember-tea": [bash("mkdir -p \"$HOME/x\""), text("Noted.")] }, "ML5");
-  assert.match(o.card.text, /Run this command\?\s+This uses files outside its own folder\.\s+mkdir/); assert.deepEqual(o.card.buttons, ["Allow", "Not now"], "the home folder is never allowed for good");
+  assert.match(o.card.text, /Run this command\?\s+This uses files outside its own folder\.\s+mkdir/); assert.deepEqual(o.card.buttons, ["Decline", "Allow", "Add a note instead"]);
   assert.ok(["Memory", "Files", "This computer"].every((x) => o.tabs.includes(x)), o.tabs.join()); assert.ok(!o.tabs.includes("Permissions"), "Permissions is in the sidebar"); assert.ok(!o.tabs.includes("Computer"), "the cloud's computer is not this one's");
   assert.match(o.browser, /Where it is signed in[\s\S]*on this computer[\s\S]*mail\.example[\s\S]*You signed in[\s\S]*shop\.example[\s\S]*With your saved login/); assert.doesNotMatch(o.browser, /only-in-the-cloud|Gloopy|Coder/);
   assert.deepEqual(o.jar, ["mail.example"]); assert.deepEqual(o.after, ["mail.example"]);

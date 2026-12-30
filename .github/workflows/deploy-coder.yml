@@ -54,16 +54,16 @@ concurrency:
 
 # MANY MACHINES FOR THE TESTS (owner, 2026-12-13: "make deploys faster and less flaky"). The tests were 93% of a
 # deploy's 17 minutes, all on one machine. Four machines made it 5 minutes; since then the tests grew to about 63 minutes of
-# one machine's work, so since 2026-12-26 there are sixteen (GitHub runs at most 20 jobs at once here). When a part takes much
+# one machine's work, so since 2026-12-26 there were sixteen, and since 2026-12-30 nineteen (GitHub runs at most 20 jobs at once here). When a part takes much
 # over 5 minutes again: refresh test/slow-files.json from the times at the end of each part's log, and split the slowest file. Now:
 #   allowed     seconds: stops a "live" press from any branch but main, and a press with a secret missing, before
 #               any machine is spent on tests.
-#   tests       sixteen machines at once, each a sixteenth of the test files (coder/run-tests.mjs deals the files into
+#   tests       nineteen machines at once, each a nineteenth of the test files (coder/run-tests.mjs deals the files into
 #               even parts; every file is in exactly one part). A test file that fails is run once more by itself
 #               at the end of its part: the part passes only when it passes then, and the file is named in the log, as a
 #               warning on the run's page and in the run's summary, so a test that only sometimes passes stays in sight.
 #   root-tests  the root-only safety tests, on one more machine at the same time.
-#   deploy      runs only when all sixteen parts and the root-only tests are green; its steps are the old deploy's own, unchanged.
+#   deploy      runs only when all nineteen parts and the root-only tests are green; its steps are the old deploy's own, unchanged.
 # The repository is public, so the extra machines cost nothing.
 
 env:
@@ -108,7 +108,7 @@ jobs:
           echo "All secrets present."
 
   tests:
-    name: tests, part ${{ matrix.part }} of 16
+    name: tests, part ${{ matrix.part }} of 19
     needs: allowed
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -116,7 +116,7 @@ jobs:
       # (Every part runs to its end, so one press shows every failing test, not only the first part's.)
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     defaults:
       run:
         working-directory: coder
@@ -172,9 +172,9 @@ jobs:
         # file that never ends (one was found: a failed check left a timer running, GL117) stops the deploy after 20 minutes
         # with its log, not after GitHub's 6 hours.)
         # (ONE MORE TRY, 2026-12-13: run-tests.mjs runs a failed file once more and names it; see the top of this file.)
-        # (30 MINUTES, 2026-12-25: a part took 15 to 19 minutes then, on four machines. On sixteen it should take about 5; the limit stays for second tries.)
+        # (30 MINUTES, 2026-12-25: a part took 15 to 19 minutes then, on four machines. On nineteen it should take about 5; the limit stays for second tries.)
         timeout-minutes: 30
-        run: CODER_TESTS_NEED_BROWSER=1 CODER_NO_MACHINE_BROWSER=1 CODER_ENABLE_PROMPT_SUGGESTION=false node run-tests.mjs --shard=${{ matrix.part }}/16
+        run: CODER_TESTS_NEED_BROWSER=1 CODER_NO_MACHINE_BROWSER=1 CODER_ENABLE_PROMPT_SUGGESTION=false node run-tests.mjs --shard=${{ matrix.part }}/19
 
   root-tests:
     name: root-only safety tests
