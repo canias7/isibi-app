@@ -4189,7 +4189,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // THE TURN'S END IS DONE ONCE (the audit): the machine hands it to the
       // first asker only, so two tabs never push or save it twice.
       const claim = await post("/claim", { project: id, ...(meta.start ? { start: meta.start } : {}) }).then((r) => r.json()).catch(() => ({ ok: false }));
-      if (!claim.ok) return json({ ok: true, events: s.events || [], next: s.next || since, running: true, project: meta });
+      if (!claim.ok) return savedByAnother(bucket, metaKey, meta, s, since);
       // (The claim brings the job's steps and end; a machine from before 2026-11-16 is asked again.)
       const all = Array.isArray(claim.events) ? claim : await call("/state?project=" + id + "&since=0", { method: "GET" }).then((r) => r.json()).catch(() => ({ events: [] }));
       if (claim.result && typeof claim.result === "object") s.result = claim.result;
@@ -5915,6 +5915,16 @@ const RUN_FAILED = Object.freeze({ stopped: "You stopped it.", time: "It ran out
 const NOT_DONE = Object.freeze({ blocked: "The website blocked it.", signed_out: "The website signed it out." });
 
 /**
+ * A LOOK THAT CAME SECOND TO SAVE A TURN'S END (2026-12-30): it answers with the chat as it is kept now, not as it read it before that save ("running",
+ * for a turn that was over). Saved by then: the page loads the chat. Still being saved: running, and its next look has the end.
+ */
+async function savedByAnother(bucket, key, was, s, since) {
+  const now = await getJson(bucket, key, null).catch(() => was);
+  if (!now) return json({ error: "no such project" }, 404);
+  const over = now.status !== "running" || Number(now.turn) !== Number(was.turn) || Number(now.saved) >= Number(now.turn);
+  return json({ ok: true, events: s.events || [], next: s.next || since, running: now.status === "running", project: now, ...(over ? { reload: true } : {}) });
+}
+/**
  * GLOOPY'S CHAT AS IT WORKS (owner, 2026-11-09): Coder's state, whose turn's end keeps the chat and Gloopy's notes about
  * the owner and nothing else (no commit, no push, no pull request). A machine that lost the turn frees the chat, as
  * Coder's does.
@@ -5988,7 +5998,7 @@ async function gloopyState(g) {
   // THE TURN ENDED: the chat and Gloopy's notes are kept, once (the machine hands the end to the first asker only).
   if (s.result && meta.status === "running" && meta.saved < meta.turn) {
     const claim = await post("/claim", { project: id, ...(meta.start ? { start: meta.start } : {}) }).then((r) => r.json()).catch(() => ({ ok: false }));
-    if (!claim.ok) return json({ ok: true, events: s.events || [], next: s.next || since, running: true, project: meta });
+    if (!claim.ok) return savedByAnother(bucket, g.metaKey, meta, s, since);
     const all = await call("/state?project=" + id + "&since=0", { method: "GET" }).then((r) => r.json()).catch(() => ({ events: [] }));
     const old = await getJson(bucket, keyOf(uid, id, "events.json"), []);
     // Gloopy's keys' values (2026-11-09) never kept in its chat, as Coder's.
