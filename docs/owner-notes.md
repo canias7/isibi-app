@@ -19,6 +19,15 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: skills people send for the Marketplace, the server side (off, not live)
+
+- A person can send one of their own skills. An automatic check looks through it (no AI), and it goes into the Marketplace only after a yes on the admin site.
+- A yes is for that exact version. If the skill is sent again meanwhile, nothing goes in until it is looked at again.
+- Words, pictures and documents only for now, no scripts. Free only.
+- Whoever added a skill keeps their copy when it is taken down. A newer version comes only when they press Update.
+- The admin site has a Skills page for it: what waits, what the check found and where, what changed, every file, and the answer.
+- It is all behind the setting `SKILL_SUBMIT`, which is off. Coder's and the Mates' own pages for it are not built yet.
+
 ## 2026-12-30: permission cards checked, the server half (not live yet)
 
 - A permission set to Never while its card waits now holds, even if Allow is pressed on the old card.
