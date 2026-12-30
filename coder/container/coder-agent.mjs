@@ -1377,6 +1377,11 @@ export function partsOf(parts, text) {
  */
 export const QUEUED_HEAD = "The owner sent a new message while you were working:\n";
 export const queuedNote = (text) => QUEUED_HEAD + String(text) + "\n\nThis is how Coder's app surfaces messages the owner sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.";
+/** What the owner sent while Coder worked and the model has not been given yet: after its last answer. A summary keeps these whole after it. */
+export function unreadQueued(msgs) {
+  const list = Array.isArray(msgs) ? msgs : [];
+  return list.slice(list.findLastIndex((m) => m && m.role === "assistant") + 1).filter((m) => m && m.role === "user" && typeof m.content === "string" && m.content.startsWith(QUEUED_HEAD));
+}
 /**
  * THE OWNER'S OWN MESSAGES IN CODER'S HISTORY, as Claude Code counts them for plan mode's reminder (its user messages that are
  * neither its own notes nor a call's result): not a note of Coder's app, a summary, nor a message sent while Coder worked
@@ -7743,6 +7748,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     convo.splice(0, convo.length, { ...summaryMessage(scrub(text), "the conversation so far", [], part, { auto: true, headCut: made.headCut }), compactBoundary: compactBoundary(L.chars ? Math.ceil(before / CHARS_PER_TOKEN) : before) });
     // (AGENT REPORTS AND MESSAGES NOT YET READ stay whole after the summary, 2026-12-09.)
     for (const m of unreadAgentNotes(part)) convo.push(m);
+    // (AND WHAT THE OWNER SENT WHILE CODER WORKED, read this very moment, 2026-12-30: a "stop, not that one" reached Coder only as the summary put it.)
+    for (const m of unreadQueued(part)) convo.push(m);
     // (The skills invoked before it, re-attached after the summary: coder-compact.mjs skillsReattached.)
     if (!offered) for (const m of skillsReattached(part)) convo.push(m);
     jobStart = 0;
@@ -7861,7 +7868,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (text) {
           // (THE SKILLS A MATE HAD LOADED in those steps go on with it: mate-skills.mjs.)
           const skillsBack = typeof ownSkills === "function" ? skillsAgain(convo.slice(jobStart + 1, cutAt), { rest: [...convo.slice(0, jobStart + 1), ...convo.slice(cutAt)], isOn: ownSkills.isOn, most: Math.min(AGAIN_MOST, Math.floor(room * 0.15)) }) : [];
-          const keepUnread = unreadAgentNotes(convo).filter((m) => { const i = convo.indexOf(m); return i > jobStart && i < cutAt; });
+          const keepUnread = [...unreadAgentNotes(convo), ...unreadQueued(convo)].filter((m) => { const i = convo.indexOf(m); return i > jobStart && i < cutAt; });
           convo.splice(jobStart + 1, cutAt - jobStart - 1, { ...summaryMessage(scrub(text), "the earlier steps of this job, summarized to make room", [], convo.slice(jobStart + 1, cutAt), { gloopy: true }), ...(subagent ? { compactBoundary: compactBoundary(Math.ceil(sizeNow / CHARS_PER_TOKEN)) } : {}) });
           // (A subagent's transcript logs it at once, Claude Code's compact_boundary entry.)
           if (subagent) transcriptNow();

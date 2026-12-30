@@ -3055,9 +3055,10 @@ export async function handleCoder(request, env, ctx, deps) {
    * The same, with what came of it: { sent, first, got: the start's answer, status, left: the line now, notes }. Marked as being sent first
    * (`going`), so two senders at once send it once and it can't be taken back half-way. What starts no job (a Mate's /compact, /clear) is
    * followed by the next at once, and a command that can't run leaves the line with its reason in the chat: neither holds up what waits
-   * behind it. `over`: the person's own new message is in it, which closes a card as one sent alone does. `more`: its model and the like.
+   * behind it. One that can't go out now (the plan is used up, no start) stays, and the chat says why, once (`quiet`: the caller says it).
+   * `over`: the person's own new message is in it, which closes a card as one sent alone does. `more`: its model and the like.
    */
-  const sendLine = async (readQids = [], { over = false, more = {} } = {}) => {
+  const sendLine = async (readQids = [], { over = false, more = {}, quiet = false } = {}) => {
     const out = { sent: false, first: [], got: {}, status: 0, left: await noLongerWaits(bucket, uid, id, new Set(readQids)), notes: [] };
     for (let i = 0; i <= QUEUE_MAX && out.left.length; i++) {
       const cur = await getJson(bucket, metaKey, null);
@@ -3086,7 +3087,13 @@ export async function handleCoder(request, env, ctx, deps) {
         out.notes.push(note);
         continue;
       }
-      out.left = await changeWaiting(bucket, uid, id, (q) => q.map((x) => { if (!ids.includes(x.qid)) return x; const { going: _g, ...rest } = x; return rest; }));
+      const says = !quiet && !first.some((x) => x.told) && status !== 409 && got.waiting !== true && got.busy !== true;
+      out.left = await changeWaiting(bucket, uid, id, (q) => q.map((x) => { if (!ids.includes(x.qid)) return x; const { going: _g, ...rest } = x; return says ? { ...rest, told: true } : rest; }));
+      if (says) {
+        const why = String(got.error || (isGloopy(meta) ? "Your Mate" : "Coder") + " could not start.").trim().slice(0, 300), note = { at: Date.now(), type: "note", text: "Not sent yet: " + why + (/[.!?]$/.test(why) ? "" : ".") + " Your message waits here, and goes out with the next one you send." };
+        await putJson(bucket, keyOf(uid, id, "events.json"), [...(await getJson(bucket, keyOf(uid, id, "events.json"), [])), note].slice(-MAX_EVENTS));
+        out.notes.push(note);
+      }
       if (!out.sent) Object.assign(out, { first, got, status });
       break;
     }
@@ -3104,7 +3111,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(mid ? { mid } : {}) };
     const { full } = await nowWaits(bucket, uid, id, entry);
     if (full) return { status: 429, data: { error: QUEUE_MAX + " messages are already waiting. Take one back, or wait for them to be read." } };
-    const went = await sendLine([], { over, more });
+    const went = await sendLine([], { over, more, quiet: true });
     const project = went.got.project || (await getJson(bucket, metaKey, null)) || meta;
     if (went.sent) return { status: 200, data: { ...went.got, ok: true, project, queue: went.left, reload: true, ...(went.left.some((x) => x.qid === entry.qid) ? { queued: true, qid: entry.qid } : {}) } };
     if (!went.left.some((x) => x.qid === entry.qid)) return { status: 200, data: { ok: true, project, queue: went.left, reload: true } };
@@ -3178,7 +3185,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // (THE JOB ENDED ON A CARD OR A QUESTION, 2026-12-30: this message was written before it was up, so it waits behind it. Until then it was
         // sent on, closed the card, and to a question it was the answer.)
         if (cardUp(after)) return json({ ok: true, queued: true, qid: entry.qid, queue: still, project: after, reload: true });
-        const went = await sendLine();
+        const went = await sendLine([], { quiet: true });
         const now = (await getJson(bucket, metaKey, null)) || after, mine = went.left.find((q) => q.qid === entry.qid);
         if (!mine) return json({ ...went.got, ok: true, project: went.got.project || now, queue: went.left, reload: true });
         // (An older one went first, or another look is sending the line now: it follows.)

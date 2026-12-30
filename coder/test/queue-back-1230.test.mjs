@@ -218,3 +218,18 @@ test("QB17 ten sent fast in a group while a Mate speaks, some twice: all ten are
     for (const id of ids) assert.deepEqual(r.queue(id), []);
   } finally { r.stop(); }
 });
+
+test("QB18 what waits can't go out (the plan is used up): it stays in line, the chat says why, once, and it goes with the next message", async () => {
+  const { account } = await import("../src/plan-ledger.mjs"), { monthOf } = await import("../src/plan-config.mjs"), { planSpace, member, KEYS } = await import("./plan-fakes.mjs");
+  const r = await mate([say("Hello."), say("Fine.")]);
+  try {
+    Object.assign(r.env, { CODER_PLANS: "on", PLAN_ACCOUNT: planSpace(), XAI_API_KEY: "k", ...KEYS, CODER_USERS: "everyone" }); await member(r.env);
+    r.hold = works; await r.send(M, "hello"); await r.gate(); assert.equal((await r.send(M, "and this")).queued, true);
+    await account(r.env, "u1", "open", { id: "all", est: 1 }); await account(r.env, "u1", "close", { id: "all", ticks: monthOf("pro") });
+    r.open(); await r.until(M); await r.json("projects/" + M + "/queue", { method: "POST", body: { flush: true } }); await r.state(M);
+    const said = () => r.events(M).filter((e) => e.type === "note" && /Your message waits here/.test(e.text)).map((e) => e.text);
+    assert.deepEqual(r.waits(), ["and this"]); assert.equal(said().length, 1, JSON.stringify(r.events(M).slice(-4)).slice(0, 500)); assert.match(said()[0], /used all of this month's plan/); assert.equal(r.asks.length, 1);
+    r.env.PLAN_ACCOUNT = planSpace(); await member(r.env); await r.send(M, "hello again"); await idle(r);
+    assert.deepEqual(r.users(), ["hello", "and this\n\nhello again"]); assert.deepEqual(r.waits(), []); assert.equal(said().length, 1);
+  } finally { r.stop(); }
+});
