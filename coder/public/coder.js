@@ -928,7 +928,7 @@
       // (`limit`: a look that gets no answer in time ends as an error, so the page asks again: 2026-11-17.)
       const lim = init && init.limit && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(init.limit) } : {};
       r = await (init && init.progress ? sendFile : fetch)(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), ...(window.gfPhone ? { 'x-gf-app': '1' } : typeof SIGN_BACK !== 'undefined' && SIGN_BACK && /^\/connectors/.test(path) ? { 'x-gf-app': 'desktop' } : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
-    } catch (e) { return { status: 0, data: { error: (GLOOPY ? me() : 'Coder') + ' could not be reached. Check your connection.' } }; }
+    } catch (e) { if (window.gfNet) window.gfNet.failed(e); return { status: 0, data: { error: (GLOOPY ? me() : 'Coder') + ' could not be reached. Check your connection.' } }; } // (gfNet: a phone's "No internet", phone-net.js)
     if (window.gfPhone && r.ok && init && init.method === 'POST' && /\/message$/.test(path)) window.gfPhone.messageSent();
     // THE LIVE STREAM (2026-11-17): the open response itself, read by streamOnce.
     // (Mate's live view asks by `look`: its server may answer with one look instead, read as any answer below.)
@@ -958,7 +958,7 @@
     if (r.status === 402 && window.gfPlan) window.gfPlan.refused(data);
     if (r.status === 403 && data.place && window.gfSecurity) window.gfSecurity.stopped(data);
     if (r.status === 403 && data && data.place && window.gfTeam) window.gfTeam.refused(data);
-    netBack();
+    netBack(); if (window.gfNet) window.gfNet.came();
     return { status: r.status, data };
   }
   // THE CONNECTION IS BACK (2026-12-25): "Connection lost" stayed over the box until the next send. The next answer from the server,
@@ -21389,7 +21389,7 @@
     async reread() {
       if (S.glOff) return true;
       if (S.phase === 'error' || S.phase === 'off') { await load(); return S.phase === 'error' || S.phase === 'off' ? null : true; }
-      if (GLOOPY) return GLS() ? GL.refresh(true) : true;
+      if (GLOOPY) return GLS() ? GL.refresh() : true;
       if (S.projectsFailed) return (await projectsRetry()) || null;
       for (let n = 0; S.refreshingProjects && n < 200; n++) await new Promise((ok) => setTimeout(ok, 100));
       return refreshProjects();

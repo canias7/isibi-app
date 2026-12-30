@@ -3774,6 +3774,12 @@ for the first 150 ms. Coder's list, a chat that opens, Schedule and Pages are fo
 words says it with `phs` (`phs is-one`: one thing opened, lines of text). A row whose height changes changes in that file too: the test measures both.
 Tests: `test/phone-shapes-1230.test.mjs` (its slow server: `test/fixtures/phone-slow.mjs`).
 
+**"No internet"** (2026-12-30): `public/phone-net.js` and `phone-net.css`, at a phone's width only: a small line under the phone's own status bar, with
+room of its own (`--ph-net`; a new screen that lies over the whole page is named in the css). The phone's word is not enough either way: `coder.js`
+tells it of each call that failed or came (`gfNet`), and it asks the site's `/sw.js` (HEAD) before it says anything: twice when the phone says it is
+connected, then every 3 to 10 seconds while the line shows. Back again it says so for two seconds and what was missed is read (`online` for the page's
+own listeners, the lists, the open page, a chat that could not be opened). What waits to be sent is not touched. Tests: `test/phone-net-1230.test.mjs`.
+
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
 person's list of MCP servers (the gear's menu, Connectors: Yours, Discover, a page

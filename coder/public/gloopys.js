@@ -276,7 +276,7 @@
       await taken(got ? r.data.chats : list().filter((g) => !isLocal(g))); X.drawSide();
       // (The app told of this computer's only now: the one picked opens, unless something is typed already.)
       const to = home() && S.project.id === MAIN && !String(S.draft || '').trim() ? front(MAIN) : MAIN; if (to !== MAIN && !moving) openOne(to);
-      else if (!stay && S.phase === 'chat' && !S.project && !S.opening && !(MG && MG.cur()) && latest()) openOne(latest()); // (the first one, made somewhere else)
+      else if (!stay && S.phase === 'chat' && !S.project && !S.opening && !(MG && MG.cur()) && latest() && !(PHU() && PHU().listOpen())) openOne(S.openFailed && list().some((x) => x.id === S.openFailed) ? S.openFailed : latest()); // (the first one, made somewhere else; one that could not be opened: that one again, not the newest. Never from a phone's list, which closed by itself: 2026-12-30.)
       return !!got;
     }
     let timer = 0, beat = 0, wasRunning = false, linked = false;

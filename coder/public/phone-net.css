@@ -1,0 +1,9 @@
+/* "NO INTERNET", AT THE TOP OF A PHONE (2026-12-30; phone-net.js): the line under the phone's own status bar, and the room it has: the page starts
+   lower by its height (`--ph-net`), in the flow and for each screen that lies over the whole page. Sheets and what asks something lie over it. */
+.phn { position: fixed; z-index: 95; top: 0; left: 0; right: 0; display: flex; justify-content: center; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); background: var(--ph-top); pointer-events: none; } html:not(.ph) .phn { display: none; }
+html.ph-net .phn { padding-top: env(safe-area-inset-top, 0px); }
+.phn > span { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: calc(100vw - 32px); margin: 3px 0; padding: 3px 12px; border-radius: 99px; background: var(--ph-bx); color: var(--ph-tx); font: 13px/18px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+.phn b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .phn svg { flex: none; } .phn .ph-dot { width: 7px; height: 7px; margin: 0 2px; }
+html.ph.ph-net body { padding-top: calc(env(safe-area-inset-top, 0px) + var(--ph-net, 0px)); }
+html.ph.ph-net :is(.gf-sidewrap, #phYou, .cd-pageview, .cf-pane, .ct-pane, .cv-pane, .cd-scr.ph-scr) { top: var(--ph-net) !important; }
+html.ph.ph-net .gf-gate.signing .gf-card::before { top: var(--ph-net) !important; }
