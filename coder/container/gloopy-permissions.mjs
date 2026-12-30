@@ -215,12 +215,15 @@ export const DEFAULT_MODE = TESTING ? "allow" : "mixed";
 /** Every kind's default, for the settings screen. */
 export const DEFAULTS = Object.freeze(Object.fromEntries(ALL_KEYS.map((k) => [k, defaultFor(k)])));
 
+const unread = (v) => v !== undefined && v !== null && !MODES.includes(v), unreadIs = (k) => setFor(k) || stricter(defaultFor(k), "ask");
 /** The owner's choices, checked: one mode for every kind, the default for any not chosen. */
 export function cleanPermissions(raw) {
-  const x = raw && typeof raw === "object" ? raw : {};
+  const x = raw && typeof raw === "object" ? { ...raw } : {};
   const out = {};
   // (A row split from another keeps the choice made there: `from`.)
   // (Only a stricter one: an Always allow there never loosens a row that starts at Ask. 2026-12-28.)
+  // (A saved value that is none of the three is asked about, never taken for the row's start, which can be Always allow. 2026-12-30.)
+  for (const k of ALL_KEYS) if (unread(x[k])) x[k] = unreadIs(k);
   for (const k of ALL_KEYS) { const t = TOOL_PERMISSIONS.find((p) => p.key === k); out[k] = MODES.includes(x[k]) ? x[k] : t && t.from && MODES.includes(x[t.from]) ? stricter(defaultFor(k), x[t.from]) : defaultFor(k); }
   for (const k of ASKS_ROWS) out[k] = out[k] === "deny" ? "deny" : k === "t_keys" ? "allow" : "ask";
   // (The shops and travel services are looked up on the web too: they stop with it.)
@@ -230,7 +233,7 @@ export function cleanPermissions(raw) {
 }
 
 /** What is kept of the owner's choices: only the rows they chose. (Until 2026-12-28 every row was kept as it stood, chosen or not, as soon as one was changed; those records stay as they are.) */
-export const keptPermissions = (raw) => Object.fromEntries(ALL_KEYS.filter((k) => MODES.includes((raw || {})[k])).map((k) => [k, raw[k]]));
+export const keptPermissions = (raw) => Object.fromEntries(ALL_KEYS.filter((k) => MODES.includes((raw || {})[k]) || unread((raw || {})[k])).map((k) => [k, unread(raw[k]) ? unreadIs(k) : raw[k]]));
 
 /** Whether everything is allowed (of what a Mate in the cloud can do). */
 export const allAllowed = (perms) => ALL_KEYS.filter((k) => permissionOn(k) !== "local" && !UNMADE_ROWS.includes(k)).every((k) => cleanPermissions(perms)[k] === "allow");

@@ -390,6 +390,8 @@ export function rowChoices(row, list) {
 }
 /** A value fitted to what a row offers in a list (Auto's Ask is Always allow; a risky row's Always allow is Ask). */
 const fitValue = (row, list, v) => { const ok = rowChoices(row, list); if (ok.includes(v)) return v; if (v === "allow") return ok.includes("ask") ? "ask" : ok[0]; if (v === "ask") return ok.includes("allow") ? "allow" : ok[0]; return ok[0]; };
+/** A saved value that is none of the three (2026-12-30): asked about where the row offers Ask, never looser than its start. */
+const unreadValue = (row, list) => { const d = rowDefault(row, list); return !row.byItself && d !== "deny" && rowChoices(row, list).includes("ask") ? "ask" : d; };
 /** Every row's starting value, by its stored key: both lists, the GitHub rows, and the version mark. */
 export const startingChoices = () => {
   const out = { v: CHOICES_V };
@@ -436,11 +438,12 @@ export function cleanToolChoices(x0) {
   // (A choice saved on the old Tools page's GitHub rows moves to the GitHub connector's rows, unless one is set there.)
   const x = migrateChoices(x0);
   for (const [k, v] of Object.entries(x)) {
-    if (!TOOL_CHOICE_VALUES.includes(v)) continue;
-    if (BY_ID.has(k) && !LIST_BY_ID.has(k)) { out[k] = v; continue; }
+    if (v === null || v === undefined) continue;
+    const read = TOOL_CHOICE_VALUES.includes(v);
+    if (BY_ID.has(k) && !LIST_BY_ID.has(k)) { out[k] = read ? v : unreadValue(BY_ID.get(k), "manual"); continue; }
     const auto = k.startsWith(AUTO_PREFIX), id = auto ? k.slice(AUTO_PREFIX.length) : k, row = LIST_BY_ID.get(id);
-    if (!row || row.shellRow) continue;
-    out[k] = fitValue(row, auto ? "auto" : "manual", v);
+    if (!row || row.shellRow || (!read && (row.fixed || row.byItself))) continue; // (one with no other choice keeps its start)
+    out[k] = read ? fitValue(row, auto ? "auto" : "manual", v) : unreadValue(row, auto ? "auto" : "manual");
   }
   if (x[GUARD_ALL] === "on" || x[GUARD_ALL] === "off") out[GUARD_ALL] = x[GUARD_ALL];
   if (x[CONN_FILE] === "on" || x[CONN_FILE] === "off") out[CONN_FILE] = x[CONN_FILE];

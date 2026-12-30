@@ -21,7 +21,7 @@
 // `tool_calls` and `tool` answers), which Grok speaks natively; the next
 // message continues from the same messages.
 import { branchNameOk, branchWord } from "./coder-branch.mjs";
-import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderInCommand } from "./coder-toolchoices.mjs";
+import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderInCommand, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS } from "./coder-toolchoices.mjs";
 import { localFilesIn, ownFileTools, approvedConnectors, fileAskLine, fileRefused, fileNoOne } from "./coder-connfile.mjs";
 import { isMemoryPath, isMemoryDir, memoryDirOf, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "./memory-files.mjs";
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
@@ -4477,6 +4477,47 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const hookYesIgnored = (card, h) => !!h && !!card && !!h.answer && h.answer.choice === "yes" && (card.hooksMayAllow === false || (card.askStays === true && !!h.answer.updatedInput));
   /** The card's ending as the page shows it, when one of its PermissionRequest hooks decided first: its answer, marked. */
   const hookEnding = (pid, answer) => emit({ type: "permanswer", pid, choice: answer.choice === "yes" || answer.choice === "stop" ? answer.choice : "no", hook: true });
+  /**
+   * SET TO NEVER WHILE ITS CARD WAITED (2026-12-30): the Permissions page is read again after an Allow, so a row changed to Never from any
+   * place (the website, a phone, another window) refuses the waiting call, as it does the next one. (The page answers for the chats running
+   * on its own computer only: `setting`, below.) → the row's name, or "". Only when the page changed since the card showed (`seen`).
+   */
+  const neverSince = async (card, seen) => {
+    if (github || !card || card.tool === "plan") return "";
+    if (localGloopy) { const k = [card.perm, card.row, card.cat].find((x) => x && perms[x] === "deny"), p = k ? [...PERMISSIONS, ...TOOL_PERMISSIONS].find((x) => x.key === k) : null; return p ? p.label : ""; }
+    let now0 = null;
+    try { now0 = typeof deps.rulesNow === "function" ? deps.rulesNow() : null; } catch { now0 = null; }
+    if (!now0 || now0 === seen) return "";
+    freshRules();
+    const c = calls0.find((x) => x && x.id === card.id) || (/^endpush-/.test(String(card.id)) ? { name: "push_branch", args: {} } : null);
+    if (!c) return "";
+    const a = c.args && typeof c.args === "object" ? c.args : {}, name = c.name, shell = c.ps ? "PowerShell" : "Bash", isCmd = name === "bash" || name === "monitor", cwd = isCmd ? (typeof deps.here === "function" ? String(deps.here() || "") : "") || deps.root || "/" : ruleCwd(), home = deps.home || "";
+    const rowName = (rule) => { const r = CMD_ROWS.find((x) => x.shell === shell && x.rules.includes(rule)); return r ? r.name : rule; }, special = (k) => { const r = [...SPECIAL_ROWS, ...FOLDER_ROWS].find((x) => x.id === "special:" + k || x.id === "folder:" + k); return r ? r.name : k; };
+    if (toolDenied(name)) return shownTool(ccTool(name));
+    if (GITHUB_CONNECTOR_TOOLS.includes(name)) { const g = ghCommandRule(name, a); return g && g.verdict === "deny" ? rowName(g.rule) : ""; }
+    if (isCmd) {
+      const command = String(a.command || ""), parsed = c.ps ? await psParse(command) : null, ctx = { cwd, home, ...(c.ps ? { parsed } : { workdirs, real: (p) => realPath(p) }) };
+      const decide = (rules) => (c.ps ? psDecision(command, { mode: "default", rules, ...ctx }) : bashDecision(command, { mode: "default", rules, ...ctx, expand: (p) => expandGlob(p) }));
+      const d = decide({ allow: [], ask: [], deny: ownRules.deny });
+      if (d && d.verdict === "deny") return rowName(d.rule || shell);
+      const tc = ownRules.toolChoices;
+      if (tc && Array.isArray(tc.otherDeny) && tc.otherDeny.includes(shell)) { const o = decide({ allow: (tc.rowRules && tc.rowRules[shell]) || [], ask: [], deny: [] }); if (!o || o.verdict !== "allow") return "Any other command"; }
+      if (specialOf("rm") === "deny" && (c.ps ? parsed && parsed.valid && psRemovals(parsed, [], { pathAbs: (x) => psPaths({ base: cwd, home, workdirs }).full(x), cwd, home }).ask : dangerousRm(command, { cwd, home: home || undefined, workdirs, off: rmChecksOff || {} }))) return special("rm");
+      if (specialOf("keys") === "deny" && keyFolderInCommand(command, home)) return special("keys");
+      if (specialOf("outsideWrite") === "deny" && (c.ps ? psChangePaths(parsed, command, (p) => psPaths({ base: cwd, home, workdirs }).full(p)).some((p) => !psPaths({ base: cwd, home, workdirs }).inside(p)) : outsideWriteOf(command, { rules: ownRules, cwd, workdirs, isProtected: isProt, real: (p) => realPath(p), home, ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) }))) return special("outsideWrite");
+      return "";
+    }
+    if (name === "web_fetch") { const d = fetchDecision(String(a.url || ""), { mode: "default", rules: ownRules, input: a }); return d && d.verdict === "deny" ? "Fetch pages" : ""; }
+    const path = String(a.file_path || a.path || a.notebook_path || "");
+    if (["read", "write", "edit", "notebook_edit"].includes(name) && path) {
+      const full = projectPath(deps, path) || path, d = fileToolDecision(name, full, { rules: ownRules, root: deps.root || "/", cwd, home, real: (x) => realPath(x), input: a, roots: workdirs.slice(1), mode: modeNow() });
+      if (d && d.verdict === "deny") return shownTool(ccTool(name));
+      const at = pathPosix.normalize(String(full).replace(/\\/g, "/").replace(/^~(?=\/)/, home)), out = card.out === true || !workdirs.some((w) => at === w || at.startsWith(String(w).replace(/\\/g, "/").replace(/\/+$/, "") + "/"));
+      if (specialOf("keys") === "deny" && keyFolderOf(at, home.replace(/\\/g, "/"))) return special("keys");
+      if (out && (name === "read" ? outsideReadOf() : specialOf("outsideWrite")) === "deny") return special(name === "read" ? "outsideRead" : "outsideWrite");
+    }
+    return "";
+  };
   const askOwner = async (card, { hooks = true } = {}) => {
     // (A round that ended early shows no card: the call is answered as its end answers it, by Coder's loop. Round 5.)
     if (closing) throw new RoundClosing(closing.why);
@@ -4523,10 +4564,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const shownMode = modeNow();
     // (`told`, what Coder would be told where no one answers, is not the card's: round 6; nor `hooksMayAllow` and `askStays`:
     // hookYesIgnored.)
-    const { told: _told, hooksMayAllow: _hooksMayAllow, askStays: _askStays, hookArgs: _hookArgs, ...shownCard } = card;
+    const { told: _told, hooksMayAllow: _hooksMayAllow, askStays: _askStays, hookArgs: _hookArgs, row: _row, ...shownCard } = card;
     // (A hook's ask names where the hook came from, Claude Code's label: [settings], [plugin:<name>] or [skill]. 2026-11-27.)
     { const cc = calls0.find((x) => x && card && x.id === card.id); if (cc && cc.hook && cc.hook.decision === "ask" && cc.hook.from && !shownCard.hookFrom) shownCard.hookFrom = cc.hook.from; }
     if (!owed) emit({ type: "permission", pid, ...shownCard });
+    const pageSeen = rulesSeen;
     // (The card's NOTIFICATION hooks, "permission_prompt": 6 seconds after the card shows, and not when the owner or one of its
     // PermissionRequest hooks answered sooner, as Claude Code's; off with CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS. Bash docs
     // pass 9; timed from the card since fix round 4, D4.)
@@ -4568,6 +4610,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const name = scrub(a.setting).replace(/\s+/g, " ").trim().slice(0, 80);
       emit({ type: "permanswer", pid, choice: "no", setting: name });
       return { choice: "no", comment: settingNeverSaid(name), bySetting: name };
+    }
+    if (!owed && a && choice !== "no" && choice !== "stop" && choice !== "none") {
+      const name = await neverSince(card, pageSeen);
+      if (name) { emit({ type: "permanswer", pid, choice: "no", setting: name }); return { choice: "no", comment: settingNeverSaid(name), bySetting: name }; }
     }
     // THE PLAN AS THE OWNER EDITED IT ON ITS CARD, with a Yes (Claude Code: on its web card, or with Ctrl+G, "Press Ctrl+G to
     // open the proposed plan in your default text editor and edit it directly before Claude proceeds"; its result then says
@@ -9055,7 +9101,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (A command's and a file's own card says more, and offers the folder it is in: that one asks, so there is one card, not two.)
         else if (localGloopy && (c.name === "write" || c.name === "edit" || (["bash", "powershell", "monitor"].includes(c.name) && typeof c.args.command === "string" && c.args.command.trim()) || c.name === "run_skill_script")) { c.mateAsk = t.key; if (sure) c.sure = sure.card; else if (t.job) c.mateGrant = want; }
         else if (localGloopy) {
-          const ans = await hereCard(c, i, reply, { kind: "step", cat: "tool", what: step, site: "", url: "", why: sure ? "" : PAGE_ASKS, ...(sure ? { sure: sure.card } : { perm: t.key }), ...(what ? { detail: what.slice(0, 1500) } : {}) });
+          const ans = await hereCard(c, i, reply, { kind: "step", cat: "tool", what: step, site: "", url: "", why: sure ? "" : PAGE_ASKS, ...(sure ? { sure: sure.card, row: sure.forever ? "delete" : sure.money ? "transfer" : t.key } : { perm: t.key }), ...(what ? { detail: what.slice(0, 1500) } : {}) });
           if (ans.end !== undefined) return ans.end;
           if (ans.no) { no(ans.no); continue; }
           c.okd = true;
@@ -9886,7 +9932,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const outs = localGloopy && !ask && !rmWhy && !limitCard ? [...cmdReads.map((f) => f.path), ...(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0))].filter((p) => p && !psP.inside(p) && p !== SCRATCH && !p.startsWith(SCRATCH + "/") && !inSkills(p)) : [];
           const allowFolder = localGloopy ? (ask ? ask.folder || "" : outs.length ? folderOffer(outs) : "") : "";
           if (limitCard && limitCard.install && !ask && !rmWhy) c.sure = limitCard.install;
-          const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...(c.sure ? { sure: c.sure, strict: true } : { ...(allowFolder ? { allowFolder } : {}), ...(c.mateAsk ? { perm: c.mateAsk } : {}) }), ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested && !localGloopy ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}), ...(sbx && sbx.outside ? { outside: sbx.outside } : {}) };
+          const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...(c.sure ? { sure: c.sure, strict: true, ...(c.mateAsk ? { row: c.mateAsk } : {}) } : { ...(allowFolder ? { allowFolder } : {}), ...(c.mateAsk ? { perm: c.mateAsk } : {}) }), ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested && !localGloopy ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}), ...(sbx && sbx.outside ? { outside: sbx.outside } : {}) };
           approval = hookAnswer || await askOwner(card, { hooks: !c.rerun });
           const o = answerOutcome(approval);
           if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
@@ -12111,7 +12157,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             : fileAsk
             ? { tool: c.name, id: c.id, path: shownPath, change: changeShown(), why: why && !(manualAsk && ownerAllowed(convo, guarded)) ? (linkTo ? sensitiveWhy(linkTo, targetFor(c.name, args)) : sensitiveWhy(fullFile)) : modeT === "default" ? manualWriteWhy(targetFor(c.name, args)) : planWriteWhy(targetFor(c.name, args)), ...(why && !linkTo && inClaudeDir(guarded) ? { claudeDir: true } : {}), ...(ownModes && !inCloud && manualAsk ? { toEdits: true } : {}), ...(hookLine || {}) }
             : ruleAsk
-            ? { tool: c.name, id: c.id, ...(c.sure ? { sure: c.sure, strict: true } : c.mateAsk ? { perm: c.mateAsk } : {}), ...(c.name === "web_fetch" ? { url: scrub(String(args.url || "")).slice(0, 500) } : { path: shownPath + readLeads }), ...(editsFile ? { change: changeShown() } : {}), why: fileDec && fileDec.verdict === "ask" ? fileDec.why : "", ...(hookLine || {}), byRule: true }
+            ? { tool: c.name, id: c.id, ...(c.sure ? { sure: c.sure, strict: true, ...(c.mateAsk ? { row: c.mateAsk } : {}) } : c.mateAsk ? { perm: c.mateAsk } : {}), ...(c.name === "web_fetch" ? { url: scrub(String(args.url || "")).slice(0, 500) } : { path: shownPath + readLeads }), ...(editsFile ? { change: changeShown() } : {}), why: fileDec && fileDec.verdict === "ask" ? fileDec.why : "", ...(hookLine || {}), byRule: true }
             : { tool: "web_fetch", id: c.id, url: scrub(String(args.url || "")).slice(0, 500), why: fetchLimit ? fetchLimit.why : fetchSwitched ? ccFetch.why : fetchDec.why, ...((ccFetch ? ccFetch.suggest : fetchDec && fetchDec.suggest) ? { rules: ccFetch ? ccFetch.suggest : fetchDec.suggest } : {}), ...(forChat ? { forChat: true } : {}), ...(fetchLimit ? { told: "Coder requested permissions to use WebFetch, but you haven't granted it yet." } : {}) };
           // (Claude Code's words for a page fetch no one can approve, with nothing in front of them; its PermissionRequest hooks
           // decide first: noOneHooks, fix round 4, D5.)
