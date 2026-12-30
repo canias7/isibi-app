@@ -5,6 +5,10 @@ import assert from "node:assert/strict";
 import { chromium } from "./phone-site.mjs";
 import { connectors, rec, net, done } from "./fixtures/connectors-page.mjs";
 import { openChat, T as AT } from "./fixtures/phone-chat.mjs";
+import { readFileSync } from "node:fs";
+import http from "node:http";
+import { joined, use, sleep } from "./fixtures/joined.mjs";
+import { proofFor } from "../src/coder-auth.mjs";
 import * as M from "../src/coder-mcp.mjs";
 import { toolTitle } from "../container/connector-input.mjs";
 const P = (n, f) => test(n, { skip: !chromium && "playwright not installed", timeout: 180_000 }, f);
@@ -12,7 +16,9 @@ let br; const browser = async () => (br ||= await chromium.launch()); after(asyn
 const CODE = /[a-z]_[a-z]|MCP|\bURL\b/;
 
 test("CJ1 a tool has one name wherever a person reads it: the app's own words, or its code name as words", () => {
-  for (const [t, want] of [[{ name: "create_page" }, "Create page"], [{ name: "create_page", title: "Make a page" }, "Make a page"], [{ name: "API-post-search" }, "API post search"], [{ name: "getUserById" }, "Get User By Id"], [{ name: "mail.send" }, "Mail send"], [{ name: "x", title: "create_page" }, "Create page"], [{ name: "x", title: "Files v1.2" }, "Files v1.2"], [{ name: "GitHub_issue" }, "GitHub issue"], [{ name: "" }, ""], [{ name: "搜索" }, "搜索"]]) assert.equal(toolTitle(t), want);
+  for (const [t, want] of [[{ name: "create_page" }, "Create page"], [{ name: "create_page", title: "Make a page" }, "Make a page"], [{ name: "API-post-search" }, "API post search"], [{ name: "getUserById" }, "Get User By Id"], [{ name: "mail.send" }, "Mail send"], [{ name: "x", title: "create_page" }, "Create page"], [{ name: "x", title: "Files v1.2" }, "Files v1.2"], [{ name: "x", title: "Auto-fix" }, "Auto-fix"], [{ name: "x", title: "get-user" }, "Get user"], [{ name: "GitHub_issue" }, "GitHub issue"], [{ name: "" }, ""], [{ name: "搜索" }, "搜索"]]) assert.equal(toolTitle(t), want);
+  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), page = new Function(ui.match(/\n  const cxTitle = [^\n]+/)[0] + "\nreturn cxTitle;")();
+  for (const t of [{ name: "create_page" }, { name: "getUserById" }, { name: "x", title: "Auto-fix" }, { name: "x", title: "get-user" }, { name: "mail.send" }, { name: "API-post" }, { name: "x", title: " a_b " }, { name: "" }]) assert.equal(page(t), toolTitle(t));
   const list = [{ id: "c1", name: "Linear", tools: [{ name: "create_issue", inputSchema: {} }, { name: "list", title: "List them" }] }], { tools, map } = M.toolsFor(list, [], [], { side: "mates" });
   assert.deepEqual(tools.map((t) => [t.name, t.label, t.tool]), [["mcp__linear__create_issue", "Linear: Create issue", "create_issue"], ["mcp__linear__list", "Linear: List them", "list"]]);
   assert.equal(map.mcp__linear__create_issue.tool, "create_issue"); // (the app is still asked by its own name)
@@ -37,4 +43,36 @@ P("CJ3 an app's question and its form, in plain words in Coder's chat and a Mate
     assert.match(t, /^“Linear” asks you something While using Linear: Create issue Which project is it for\? Project key\* By when Decline Submit/); assert.match(u, /^“Linear” asks you to open a page While using Linear: Create issue Agree to its terms\./);
     assert.doesNotMatch(t + u, CODE); await o.end();
   }
+});
+
+/** An app whose tool asks the person something first, and says they cancelled when it gets no answer. `forms`: what it was answered. */
+async function asking() {
+  const st = { forms: [] }; let then = null;
+  const s = http.createServer((q, r) => {
+    let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => {
+      if (q.method !== "POST") return r.writeHead(405).end();
+      const m = JSON.parse(b); if (m.id !== undefined && !m.method) { st.forms.push(m.result); r.writeHead(202).end(); return then && then(m.result); } if (m.id === undefined) return r.writeHead(202).end();
+      if (m.method === "tools/call") {
+        const line = (x) => r.write("data: " + JSON.stringify({ jsonrpc: "2.0", ...x }) + "\n\n"); r.writeHead(200, { "content-type": "text/event-stream" });
+        then = (a) => { line({ id: m.id, result: { content: [{ type: "text", text: a.action === "accept" ? "Booked for " + a.content.guests : "The user cancelled." }] } }); r.end(); };
+        return line({ id: "q1", method: "elicitation/create", params: { message: "How many guests?\nBetween 1 and 8", requestedSchema: { type: "object", properties: { guests: { type: "integer" } } } } });
+      }
+      r.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: m.id, ...(m.method === "initialize" ? { result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "s", version: "1" } } } : m.method === "tools/list" ? { result: { tools: [{ name: "book_table", description: "Reserve", inputSchema: { type: "object", properties: {} } }] } } : { error: { code: -32601, message: "no" } }) }));
+    });
+  });
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); return Object.assign(st, { url: "http://127.0.0.1:" + s.address().port + "/mcp", close: () => { s.closeAllConnections(); s.close(); } });
+}
+const until = async (f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms;) { const x = await f(); if (x) return x; await sleep(60); } return null; };
+
+test("CJ4 an app that asks something in the middle of a Mate's step: the Mate is told what it asked and that the person never saw it, on Allow and after a card's yes; it is not taken for their no", { timeout: 120_000 }, async () => {
+  for (const perm of ["allow", "ask"]) { const a = await asking(), J = await joined({}); J.beat(); try {
+    const p = J.person("ana@x.test"), w = J.w, proof = await proofFor(w.env, "sid-" + p.name);
+    const go = async (path, method = "GET", body) => { const r = await fetch("https://gofarther.test/api/coder/" + path, { method, headers: { Authorization: "Bearer " + p.token, "content-type": "application/json", "x-coder-proof": proof }, body: body && JSON.stringify(body) }); return { ...(await r.json().catch(() => ({}))), status: r.status }; };
+    await go("gloopy"); const c = (await M.addConnector(w.env, w.bucket, p.id, { name: "Tables", url: a.url, side: "mates" })).connector, meta = () => w.bucket.json("coder/" + p.id + "/gloopy-main/meta.json"); let told = "";
+    J.ai.answer = (q) => { if (/The user cancelled/.test(q.all)) { told = q.all; return "It needs the number of guests. How many?"; } return !/function_call_output/.test(q.all) ? use("tool_search", { query: "select:mcp__tables__book_table" }) : use("mcp__tables__book_table", {}); };
+    await M.setPerms(w.bucket, p.id, c.id, { group: "all", perm, side: "mates" }); await go("projects/gloopy-main/message", "POST", { text: "Book a table, " + perm });
+    if (perm === "ask") { const m = await until(async () => { await go("projects/gloopy-main/state?since=0"); return meta().pending && meta(); }); assert.equal(m.pending.step, "Use Tables: Book table"); await go("projects/gloopy-main/approve", "POST", { id: m.pending.id, decision: "once", go: { model: "", effort: "" } }); }
+    assert.ok(await until(() => told), perm); const n = told.lastIndexOf("The user cancelled"), t = told.slice(n);
+    assert.match(t, /How many guests\? Between 1 and 8/, perm); assert.match(t, /the app asked the owner a question/); assert.match(t, /the owner did not see it and did not say no/); assert.deepEqual(a.forms.at(-1), { action: "cancel" });
+  } finally { J.end(); a.close(); } }
 });

@@ -30,7 +30,7 @@ import { toolTitle } from "../container/connector-input.mjs";
 import { ACCOUNTS_MAX, cleanAccountName, accountArg, withAccountArg } from "../container/connector-accounts.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootPaths, UNANSWERED } from "../container/coder-elicit.mjs";
-import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./coder-elicit.mjs";
+import { serverTalk, withUnasked, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./coder-elicit.mjs";
 // (MCP 2026-07-28, as Claude Code 2.1.325 speaks it: its probe, envelope, headers and results. Round 6.)
 // (Skills over MCP, the io.modelcontextprotocol/skills extension: listed, verified and loaded. 2026-11-29.)
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
@@ -2376,7 +2376,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     }
     // A tool the server no longer has: its list is read again, for the next job.
     if (r.isError && /unknown tool|tool not found|not found: ?tool/i.test(r.text)) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
-    return r;
+    return talk.unasked() ? { ...r, unasked: talk.unasked() } : r;
   }
   catch (e) {
     if (/unknown tool|tool not found/i.test(String(e && e.message))) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
@@ -2394,7 +2394,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     // (The call had gone and its answer was lost: it may have run. Nothing to look up after one that only reads: it can be asked again.)
     const lost = !!(e && e.lost) && !meta.readOnly;
     const text = "error: " + errText(e.message || e);
-    return { text: lost ? mayHaveRun(text) : text, isError: true, ...(lost ? { lost: true } : {}), ...(money && turnedAway(e) ? { refused: true } : {}) };
+    return { text: lost ? mayHaveRun(text) : text, isError: true, ...(talk.unasked() ? { unasked: talk.unasked() } : {}), ...(lost ? { lost: true } : {}), ...(money && turnedAway(e) ? { refused: true } : {}) };
   }
 }
 
@@ -2838,7 +2838,7 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   // (STOP, 2026-12-30: the machine drops this request (`signal`), and the app is told the call is cancelled; the Worker is kept for that moment only.)
   const call = (...a) => { const p = callTool(...a); if (signal && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.then(() => {}, () => {})); return p; };
   if (body.ask === true) return streamedCall((send) => call(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));
-  return answer(withBlocks(await went(await call(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}) }))));
+  return answer(withBlocks(withUnasked(await went(await call(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}) })))));
 }
 
 // Spaces, dashes and underscores are ignored: Coder has written "lt13_deepwiki" and "lt13-deepwiki" for "LT13 DeepWiki".

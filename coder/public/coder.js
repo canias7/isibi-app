@@ -3909,7 +3909,7 @@
   // (Its tools' names in steps and cards: "GitHub · Create pull request".)
   const GH_STEP = { push_branch: 'Push branch', pull_request: 'Create pull request', pr_update: 'Update pull request', pr_read: 'Read pull request', pr_comments: 'Post review comments', reply_review: 'Reply to a review comment', auto_fix: 'Auto-fix', review: 'Review', pull: 'Pull from GitHub' };
   // (As container/connector-input.mjs toolTitle: what the server says of a tool, and this page, use one name.)
-  const cxTitle = (t) => { const own = String(t.title || '').trim(); if (/\s/.test(own)) return own; const s = own || String(t.name || '').trim(), w = (/^[a-z]/.test(s) ? s.replace(/([a-z\d])([A-Z])/g, '$1 $2') : s).replace(own ? /[_-]+/g : /[_\-./]+/g, ' ').trim(); return w ? w.charAt(0).toUpperCase() + w.slice(1) : s; };
+  const cxTitle = (t) => { const own = String(t.title || '').trim(), code = !own || /^[^\s]*_[^\s]*$/.test(own) || /^[a-z\d]+(?:-[a-z\d]+)+$/.test(own), s = own || String(t.name || '').trim(), w = !code ? s : (/^[a-z]/.test(s) ? s.replace(/([a-z\d])([A-Z])/g, '$1 $2') : s).replace(/[_\-./]+/g, ' ').trim(); return w ? w.charAt(0).toUpperCase() + w.slice(1) : s; };
   // (The URL's key for matching a web connector with one on this computer: container/mcp-endpoint.mjs urlKey, the same rule.)
   function cxUrlKey(url) {
     let u; try { u = new URL(String(url || '').trim()); } catch (e) { return ''; }

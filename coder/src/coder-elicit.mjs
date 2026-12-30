@@ -26,6 +26,17 @@ export const ELICIT_POLL_MS = 1000;
 /** A line the Worker sends down a call's stream this often, so nothing between it and the machine takes it for dead. */
 export const STREAM_BEAT_MS = 25_000;
 /** Where the machine's answer waits for its call: beside the chat's other files. */
+/**
+ * AN APP'S QUESTION THAT COULD NOT BE SHOWN (a Mate's tools have no card for it, 2026-12-30): it is cancelled, and the app then says the person
+ * cancelled, which they never did. So the Mate is told, to ask it in the chat. `u`: serverTalk's `unasked`; `said`: the app's own words with it
+ * (left out where they would stand outside what is marked as the app's).
+ */
+export function unaskedNote(u, said = "") {
+  return "(Note from Mate's app: while it ran, the app " + (u.page ? "wanted the owner to open a page" : "asked the owner a question") + (said ? ", in its own words: “" + said + "”" : "") + ". It can't be shown in this chat, so it was cancelled for them: the owner did not see it and did not say no. " + (u.page ? "Tell them to do that step in the app itself." : "Ask them yourself, then use the tool again with their answer if it takes one; if not, tell them to do this step in the app itself.") + " Look first whether anything was done.)";
+}
+export const unaskedWords = (u) => String(u.message || "").replace(/\s+/g, " ").trim().slice(0, 300).replace(/[“”]/g, "'");
+/** A call's answer for the job that made it: that note at its end. */
+export function withUnasked(r) { if (!r || !r.unasked) return r; const { unasked: u, ...rest } = r; return { ...rest, text: String(rest.text || "") + "\n\n" + unaskedNote(u, unaskedWords(u)) }; }
 export const elicitKey = (uid, id, eid) => "coder/" + uid + "/" + id + "/elicit/" + eid + ".json";
 
 const newEid = () => { const b = crypto.getRandomValues(new Uint8Array(24)); let s = "e"; for (const x of b) s += "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]; return s; };
@@ -49,6 +60,8 @@ const rpcKey = (rid) => typeof rid + ":" + String(rid);
 export function serverTalk({ ask = null, server = "", tool = "", cap = ELICIT_CAP, makeId = newEid, roots = [] } = {}) {
   const folders = rootPaths(roots);
   const open = new Map();
+  // (WHAT IT ASKED WHERE NOBODY COULD BE SHOWN IT, a Mate's chat, 2026-12-30: unaskedNote.)
+  let unasked = null; const missed = (chk) => { unasked = unasked || { message: String(chk.params.message || ""), page: chk.mode === "url" }; };
   // (The lists the server said changed, notifications/<kind>/list_changed: coder-mcp.mjs keptSession marks the connector. 2026-12-09.)
   const changed = new Set();
   const withdraw = (e) => { if (e.ctl.signal.aborted) return; e.ctl.abort(); if (ask) Promise.resolve(ask.send({ t: "withdraw", id: e.eid })).catch(() => {}); };
@@ -75,7 +88,7 @@ export function serverTalk({ ask = null, server = "", tool = "", cap = ELICIT_CA
     const chk = checkElicitRequest(m.params, cap);
     if (chk.error) return answer({ error: chk.error });
     // (No one to ask: Claude Code's "Elicitation request received during initialization" and its hosts that answer none.)
-    if (!ask || ctx.during !== "tools/call") return answer({ result: { action: "cancel" } });
+    if (!ask || ctx.during !== "tools/call") { if (ctx.during === "tools/call") missed(chk); return answer({ result: { action: "cancel" } }); }
     const p = chk.params, mode = chk.mode;
     // (Its own words for the card, Claude Code's elicitation title, display_name and description: permissionDisplay.)
     const display = permissionDisplay(p._meta);
@@ -102,7 +115,7 @@ export function serverTalk({ ask = null, server = "", tool = "", cap = ELICIT_CA
     if (req.method !== "elicitation/create") throw new Error(noHandler(server, req.method));
     const chk = checkElicitRequest(req.params && typeof req.params === "object" && !Array.isArray(req.params) ? req.params : undefined, cap, { modern: true });
     if (chk.error) throw new Error(chk.error.message);
-    if (!ask || during !== "tools/call") return { action: "cancel" };
+    if (!ask || during !== "tools/call") { if (during === "tools/call") missed(chk); return { action: "cancel" }; }
     const p = chk.params, mode = chk.mode;
     const display = permissionDisplay(p._meta);
     const q = { t: "elicit", id: makeId(), server, tool, mode, message: p.message, ...(mode === "form" ? { requestedSchema: p.requestedSchema, order: Object.keys(p.requestedSchema.properties) } : { url: p.url, ...(typeof p.elicitationId === "string" ? { elicitationId: p.elicitationId } : {}) }), ...(display ? { display } : {}) };
@@ -124,6 +137,7 @@ export function serverTalk({ ask = null, server = "", tool = "", cap = ELICIT_CA
     message: (m, ctx) => handle(m, ctx).catch(() => {}),
     input,
     open: () => open.size,
+    unasked: () => unasked,
     listChanged: () => [...changed],
     // (The session's roots, and the connector's and tool's names for Claude Code's words.)
     roots: () => folders.slice(),
