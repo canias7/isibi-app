@@ -750,7 +750,9 @@
 /* A step you said No to: "Not run · rejected" / "Rejected", faint grey secondary text, never the red of an error (2026-12-14). */
 .cd-st.cd-st-rej { margin-left: 0; padding-left: 0; font-size: inherit; color: #6c6c6c; font-weight: 400; flex: none; }
 .cd-st-rej i { font-style: normal; }
-.cd-cmd.is-rej .cd-cmd-verb { max-width: calc(100% - 190px); }
+.cd-cmd.is-rej .cd-cmd-verb { flex: 0 1 auto; min-width: 0; max-width: none; }
+/* (On a narrow window a name too long for one line takes two, "Declined" beside it. 2026-12-30.) */
+@media (max-width: 640px) { .cd-cmd.is-rej .cd-cmd-verb { max-width: calc(100% - 112px); } .cd-rejline .cd-cmd-verb { white-space: normal; overflow-wrap: anywhere; } }
 .cd-rejline .cd-cmd-row { cursor: default; }
 .cd-rejline .cd-cmd-row:hover { color: #6c6c6c; }
 .cd-rejline-ic { display: inline-flex; flex: none; }

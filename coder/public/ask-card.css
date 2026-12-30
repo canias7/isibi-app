@@ -11,6 +11,8 @@ html.ph :is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc { width: calc(10
 .gf-askc p { margin: 0; }
 .gf-askc-h { display: flex; align-items: flex-start; gap: 9px; } .gf-askc-ic { flex: none; display: grid; place-items: center; width: 20px; height: 22px; } .gf-askc-ic svg { display: block; width: 20px; height: 20px; }
 .gf-askc .gf-askc-ic .cx-badge { width: 20px; height: 20px; border: 0; border-radius: 5px; font-size: 12px; } .gf-askc .gf-askc-ic .cx-badge.cx-logo { background: none; } .gf-askc .gf-askc-ic .cx-badge img { width: 20px; height: 20px; border-radius: 5px; }
+/* (The line a declined ask leaves has the same logo, as small as its other icons.) */
+.cd-rejline-ic .cx-badge { width: 16px; height: 16px; border: 0; border-radius: 4px; font-size: 10px; } .cd-rejline-ic .cx-badge.cx-logo { background: none; } .cd-rejline-ic .cx-badge.cx-logo img { width: 16px; height: 16px; } html[data-theme="dark"] .cd-rejline-ic .cx-badge.cx-logo { background: #efefef; } html[data-theme="dark"] .cd-rejline-ic .cx-badge.cx-logo img { width: 13px; height: 13px; }
 html[data-theme="dark"] .gf-askc .gf-askc-ic .cx-badge.cx-logo { background: #efefef; } html[data-theme="dark"] .gf-askc .gf-askc-ic .cx-badge.cx-logo img { width: 16px; height: 16px; border-radius: 3px; }
 .gf-askc-q { flex: 1 1 auto; min-width: 0; font-weight: 650; font-size: 15.5px; line-height: 22px; overflow-wrap: anywhere; }
 .gf-askc .gf-askc-l { margin-top: 4px; font-size: 14px; line-height: 1.4; color: var(--ga-dm); overflow-wrap: anywhere; } .gf-askc .gf-askc-w { color: var(--ga-warn); font-weight: 550; }
@@ -30,10 +32,10 @@ html[data-theme="dark"] .gf-askc-k { color: #b0b0b0; } html:not([data-theme="dar
 
 /* Its buttons, and the note. */
 .gf-askc button { box-sizing: border-box; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.gf-askc-b { display: flex; gap: 8px; margin-top: 13px; } .gf-askc-b > button { position: relative; flex: 1 1 0; min-width: 0; height: 38px; margin: 0; padding: 0 10px; border: 0; border-radius: 19px; font-size: 15px; font-weight: 550; white-space: nowrap; }
+.gf-askc-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; } .gf-askc-b > button { position: relative; flex: 1 1 0; min-width: max-content; min-height: 38px; margin: 0; padding: 4px 10px; border: 0; border-radius: 19px; font-size: 15px; font-weight: 550; line-height: 1.3; white-space: nowrap; } /* (No fixed size: with a phone's text set bigger, two that don't fit side by side stand one under the other.) */
 .gf-askc .gf-askc-no { background: var(--ga-w); color: var(--ga-tx); } .gf-askc .gf-askc-yes { background: var(--ga-k); color: var(--ga-kx); }
 @media (hover: hover) { .gf-askc-b > button:not(:disabled):hover { opacity: .86; } .gf-askc .gf-askc-n:hover, .gf-askc .gf-askc-all:hover { color: var(--ga-tx); } }
-.gf-askc-b > button:disabled { opacity: .5; cursor: default; } .gf-askc .gf-askc-yes[data-ask-send]:disabled { opacity: .35; } .gf-askc.is-note .gf-askc-b > button { padding: 0 6px; } @media (max-width: 380px) { .gf-askc.is-note .gf-askc-b > button { font-size: 14px; } }
+.gf-askc-b > button:disabled { opacity: .5; cursor: default; } .gf-askc .gf-askc-yes[data-ask-send]:disabled { opacity: .35; } .gf-askc.is-note .gf-askc-b > button { padding: 4px 6px; } @media (max-width: 380px) { .gf-askc.is-note .gf-askc-b > button { font-size: 14px; } }
 .gf-askc :is(.gf-askc-n, .gf-askc-all) { display: block; width: fit-content; margin: 5px auto -6px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; font-size: 14px; line-height: 20px; color: var(--ga-dm); }
 .gf-askc .gf-askc-all { margin: 2px 0 -6px; padding: 6px 0; } .gf-askc .gf-askc-all[hidden] { display: none; }
 .gf-askc button:focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }
