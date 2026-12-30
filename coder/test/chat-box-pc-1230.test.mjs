@@ -52,3 +52,14 @@ test("BP6 a narrow window and a pane open: one line, nothing runs out; a queued 
   const k = await c.box("#cdForm"), i = await c.box("#cdIn"), s = await c.box(".cd-stop"), pane = await c.p.$eval("#cfPane", (e) => e.getBoundingClientRect().left); assert.equal(k.h, 50); assert.ok(i.w > 60 && s.right < k.right && k.right <= pane, JSON.stringify([k, i, s, pane]));
   await c.p.fill("#cdIn", "Then this"); assert.equal(await c.p.isVisible("#gfApp .cd-queue-send"), true); assert.equal(await c.p.isVisible("#cdStop"), false); assert.match(await c.p.getAttribute("#gfApp .cd-queue-send", "data-tip"), /^Queue it/); await c.end();
 });
+
+test("BP7 \"0 running tasks\" starts where the box's words do, and on a computer the bubble's: wide, narrow, long words, a phone at rest and while you write", skip, async () => {
+  const at = (c) => c.p.evaluate(() => { const x = (q) => { const r = document.createRange(); r.selectNodeContents(document.querySelector("#gfApp " + q)); return r.getClientRects()[0].left; }, t = document.querySelector("#gfApp #cdIn"); return { task: x(".cd-bglink"), said: x(".cd-ai p"), words: t.getBoundingClientRect().left + parseFloat(getComputedStyle(t).paddingLeft) }; });
+  const near = (a, b, k) => assert.ok(Math.abs(a - b) <= 1, k + ": " + a + " " + b);
+  for (const width of [1440, 800]) {
+    const c = await open("coder", { site: { width } }); let r = await at(c); near(r.task, r.words, width); near(r.task, r.said, width + " bubble");
+    await c.p.fill("#gfApp #cdIn", WORDS); await c.p.waitForTimeout(200); r = await at(c); near(r.task, r.words, width + " long"); await c.end();
+  }
+  const c = await open("coder", { phone: true }); let r = await at(c); near(r.task, r.words, "phone");
+  await c.p.locator("#gfApp #cdIn").click(); await c.p.waitForSelector("#gfApp #cdForm.is-wide"); await c.p.waitForTimeout(250); r = await at(c); near(r.task, r.words, "phone, two rows"); await c.end();
+});
