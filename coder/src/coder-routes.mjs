@@ -1861,7 +1861,7 @@ export function lateCardsOf(x) {
 /** The most one late card may weigh, as JSON (a command's card shows at most a screenful). */
 export const LATE_CARD_MAX = 20_000;
 export function bgListOf(x) {
-  return (Array.isArray(x) ? x : []).slice(0, 100).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(typeof b.by === "string" && b.by ? { by: b.by.slice(0, 120) } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
+  return (Array.isArray(x) ? x : []).slice(0, 100).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow" || b.helper === "mcp")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(typeof b.by === "string" && b.by ? { by: b.by.slice(0, 120) } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
 }
 export function chatTitle(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();
@@ -3761,9 +3761,9 @@ export async function handleCoder(request, env, ctx, deps) {
       const takeUpOn = takeUp ? { resume: { ...takeUp.rec, answer: takeUp.ans }, queued: (await queuedP).filter((q) => q && !q.shell && !q.later && typeof q.text === "string").map((q) => ({ qid: q.qid, text: q.text, at: q.at })) } : {};
       // ITS BACKGROUND COMMANDS AS THE CHAT LAST SAW THEM: one its machine no longer knows (it was restarted, or slept) is said lost.
       // (`bgLost`: those a look at the Background window found lost since the last message; the look had taken them off the list, and Coder was
-      // never told. `lastJob`: the highest number the chat's lists hold, so a new one never gets an old one's. 2026-12-30.)
-      const bgSeen = [...bgListOf(meta.background), ...bgListOf(meta.bgLost)], lastJob = Math.max(0, ...[...bgSeen, ...finishedListOf(meta.finished)].map((b) => Number(/^job(\d+)$/.exec(b.id)?.[1]) || 0));
-      const bgOn = { ...(bgSeen.length ? { background: bgSeen } : {}), ...(lastJob ? { lastJob } : {}) };
+      // never told. `lastTask`: the highest number the chat's lists hold, so a new one never gets an old one's. 2026-12-30.)
+      const bgSeen = [...bgListOf(meta.background), ...bgListOf(meta.bgLost)], lastTask = Math.max(0, ...[...bgSeen, ...finishedListOf(meta.finished)].map((b) => Number(/^job(\d+)$/.exec(b.id)?.[1]) || 0));
+      const bgOn = { ...(bgSeen.length ? { background: bgSeen } : {}), ...(lastTask ? { lastTask } : {}) };
       // WHEN THE CHAT LAST HAD AN ANSWER (its last activity), for a resumed chat's SessionStart hooks (Bash docs pass 8).
       const lastAtOn = messages.length && Number(meta.at) > 0 ? { lastAt: Number(meta.at) } : {};
       // THE OWNER'S CONNECTORS' TOOLS (coder-mcp.mjs, jobConnectors): names and descriptions only, never in a job from GitHub.
@@ -4486,7 +4486,8 @@ export async function handleCoder(request, env, ctx, deps) {
       let o = null; const rev = String(new URL(request.url).searchParams.get("rev") || "");
       try { const r = await call("/bgout?project=" + id + "&id=" + want + (/^\d{1,9}e?$/.test(rev) ? "&rev=" + rev : ""), { method: "GET" }); o = r.ok ? await r.json() : null; } catch { o = null; }
       if (!o) return json({ error: "Coder's machine could not be reached" }, 502);
-      if (o.ok !== true) return json({ error: String(o.why || "that background command is not running") }, 404);
+      // (One in the Finished list whose machine started again: what it printed went with it. 2026-12-30.)
+      if (o.ok !== true) return json({ error: finishedListOf(meta.finished).some((b) => b.id === want) ? "Its output is no longer kept." : String(o.why || "that background command is not running") }, 404);
       const ended = o.ended && typeof o.ended === "object" ? { code: Number.isInteger(o.ended.code) ? o.ended.code : null, why: String(o.ended.why || "") } : null;
       // (A helper's: its prompt and steps, for the page's transcript; background-helpers-1130.)
       // (And its own chat, what it wrote and what its steps gave back; coder-helperchat.mjs. By every id a helper has: the random ones since
@@ -4551,7 +4552,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (THOSE ITS MACHINE LOST, 2026-12-30: listed as stopped, not just gone, and kept until Coder's next turn tells it. A machine older than
     // this names none, and they leave the list as before.)
     const lost = known.filter((b) => Array.isArray(st.lost) && st.lost.includes(b.id) && bgListOf(now.background).some((x) => x.id === b.id));
-    const finished = finishedMerge([...(Array.isArray(st.finished) ? st.finished : []), ...lost.map((b) => ({ ...b, ended: "stopped", endedAt: Date.now() }))], now.finished);
+    const finished = finishedMerge(lost.map((b) => ({ ...b, ended: "stopped", endedAt: Date.now() })), finishedMerge(st.finished, now.finished));
     // (HELPERS' CARDS SHOWN AFTER THE TURN ENDED, kept with the chat so a reload shows them: lateCardsOf. 2026-12-01.)
     const lateCards = lateCardsOf(st.late);
     if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background) || JSON.stringify(finishedListOf(now.finished)) !== JSON.stringify(finished) || JSON.stringify(lateCardsOf(now.lateCards)) !== JSON.stringify(lateCards)) { saved = { ...now, background, finished, lateCards, ...(lost.length ? { bgLost: bgListOf([...bgListOf(now.bgLost), ...lost]) } : {}) }; await saveMeta(bucket, uid, saved); }

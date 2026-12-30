@@ -1266,7 +1266,7 @@ export const durWords = (ms) => { const m = Math.max(1, Math.round(Number(ms) / 
  * THE MACHINE WENT AWAY BEFORE BACKGROUND WORK REPORTED BACK (Claude Code's words, with Coder's names; its cloud docs: "Claude
  * Code tells Claude which commands stopped. Ask Claude to rerun the ones you still need.").
  */
-export const lostNote = (list) => "The machine running this chat was restarted before background work reported back: " + list.map((b) => "\"" + (b.desc || "(no description)") + "\" (task " + b.id + ")").join(", ") + ". That work is lost — no result or further notification will arrive for it. Re-create it if still needed (a long-running server or watcher that nothing is waiting on does not need restarting now), or tell the owner what was lost.";
+export const lostNote = (list, local = false) => (local ? "The program running this chat on the owner's computer was closed or stopped" : "The machine running this chat was restarted") + " before background work reported back: " + list.map((b) => "\"" + (b.desc || "(no description)") + "\" (task " + b.id + ")").join(", ") + ". That work is lost — no result or further notification will arrive for it. Re-create it if still needed (a long-running server or watcher that nothing is waiting on does not need restarting now), or tell the owner what was lost.";
 /** Said of one moved at its timeout that had printed nothing yet (Claude Code's words). */
 /** Said of one moved at its timeout, never of one asked to run in the background: whether it hung, or only runs long. */
 export const BG_TIMEOUT_NOTE = "You did not ask for this command to run in the background: it was moved there only because it was still running at its timeout. It may be hung (waiting for input it will never get, or stuck), or it may just need more time; look at its output file to tell which, and stop it with stop_job if it is stuck.";
@@ -6536,8 +6536,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // THOSE THE MACHINE LOST (it was restarted, or slept, while they ran): Claude Code's note, and a line in the chat.
   const lostList = (Array.isArray(lost) ? lost : []).filter((b) => b && typeof b.id === "string").slice(0, 100);
   if (lostList.length) {
-    emit({ type: "note", text: (gloopyRun ? "Mate's computer" : "Coder's machine") + " was restarted before background work reported back: " + lostList.map((b) => "\"" + (b.desc || "(no description)") + "\"").join(", ") + ". It is not running any more.", jobs: lostList.map((b) => b.id) });
-    convo.push({ role: "user", appNote: true, content: "(Note from " + (gloopyRun ? "Mate" : "Coder") + "'s app, not the owner: " + lostNote(lostList) + ")" });
+    emit({ type: "note", text: (localGloopy ? "Mate stopped on this computer" : isLocal ? "Coder stopped on this computer" : (gloopyRun ? "Mate's computer" : "Coder's machine") + " was restarted") + " before background work reported back: " + lostList.map((b) => "\"" + (b.desc || "(no description)") + "\"").join(", ") + ". It is not running any more.", jobs: lostList.map((b) => b.id) });
+    convo.push({ role: "user", appNote: true, content: "(Note from " + (gloopyRun ? "Mate" : "Coder") + "'s app, not the owner: " + lostNote(lostList, isLocal) + ")" });
   }  // Those from earlier messages still running (seeded above from the machine's list): said once at the start (2.1.271).
   { const still = runningNote([...jobs.entries()].filter(([, j]) => !j.done), now()); if (still) convo.push({ role: "user", appNote: true, content: still }); }
 

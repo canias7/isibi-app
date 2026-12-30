@@ -1089,7 +1089,7 @@ const exitOf = (code, signal) => (typeof code === "number" ? code : signal && os
  * machine that started again knows none, so a new command got the number of one still in the Finished list, whose "View output"
  * then showed the new one's. `usedJobIds`: the highest the chat's saved lists hold, told with each turn.
  */
-const JOB_IDS = new Map();
+export const JOB_IDS = new Map();
 export function usedJobIds(project, n) { if (Number.isInteger(n) && n > (JOB_IDS.get(project) || 0) && n < 1e6) JOB_IDS.set(project, n); }
 export function nextJobId(project) {
   usedJobIds(project, Math.max(0, ...[...JOBS.values()].filter((j) => j.project === project).map((j) => Number(String(j.id).slice(3)) || 0)));
@@ -1122,11 +1122,33 @@ export function jobEnded(pid, code, why = "") {
   // wakes the chat, as a background command that ended does.
   if (j.hook) { j.hookPending = true; j.told = !(j.hook.rewake && j.end.code === 2); }
   else finishedAdd(j.project, finishedRowOf(j));
+  noteRunning(j.keptIn);
 }
 /** A row's command, its first line, with no key and no secret value of the chat's environment in it, as in its output (2026-12-30). */
 const rowCommand = (j) => hideForPage(scrub(String(j.command || "").split("\n")[0])).slice(0, 200);
+/**
+ * A LOCAL CHAT'S BACKGROUND COMMANDS STILL RUNNING, IN A FILE BESIDE THEIR OUTPUT (2026-12-30; it goes with the chat, as that does): the runner's list is only in its memory, so
+ * after the app was closed, or the runner stopped, Coder went on as if the dev server it had started still ran, and nobody said it did not.
+ * The next turn reads who was left (goneSince). `keptIn`: the file, on each command of a chat on this computer.
+ */
+const RUNNING_FILE = "running.json";
+function noteRunning(file) {
+  if (!file) return;
+  const rows = [...JOBS.values()].filter((j) => j.keptIn === file && !j.end).map((j) => ({ id: j.id, desc: String(rowDesc(j) || rowCommand(j)).slice(0, 200) })).slice(-100);
+  try { if (rows.length) { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); writeFileSync(file, JSON.stringify(rows), { mode: 0o600 }); } else rmSync(file, { force: true }); } catch { /* the next one */ }
+}
+export function goneSince(project, file) {
+  let rows = [];
+  try { rows = JSON.parse(readFileSync(file, "utf8")); } catch { return []; }
+  const gone = (Array.isArray(rows) ? rows : []).filter((b) => b && /^job\d{1,6}$/.test(String(b.id)) && ![...JOBS.values()].some((j) => j.project === project && j.id === b.id)).slice(0, 100).map((b) => ({ id: b.id, desc: String(b.desc || "").slice(0, 200) }));
+  for (const b of gone) usedJobIds(project, Number(b.id.slice(3)));
+  noteRunning(file);
+  return gone;
+}
+/** Its words, the same way: a "!" command's are the command itself. */
+const rowDesc = (j) => (typeof j.desc === "string" ? hideForPage(scrub(j.desc)) : j.desc);
 /** An ended job's row for the panel's Finished section. (An exit 1 that is no failure for its command, a search that found nothing, is "completed", as the chat's line says: 2026-12-30.) */
-export const finishedRowOf = (j) => ({ id: j.id, desc: j.desc, command: rowCommand(j), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 || (Number.isInteger(j.end.code) && j.command && !exitMeaning(String(j.command), j.end.code).isError) ? "completed" : "failed", endedAt: j.end.at });
+export const finishedRowOf = (j) => ({ id: j.id, desc: rowDesc(j), command: rowCommand(j), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 || (Number.isInteger(j.end.code) && j.command && !exitMeaning(String(j.command), j.end.code).isError) ? "completed" : "failed", endedAt: j.end.at });
 /**
  * A JOB LISTED ALREADY ENDED (live 2026-12-09: a background command that exited in its first second, job1 with exit 127, never
  * reached the Background tasks panel's Finished section, because only jobEnded added rows there): kept, and listed as finished.
@@ -1158,6 +1180,8 @@ export function finishedAdd(project, row) {
   FINISHED_LOGS.set(project, logs);
 }
 export const FINISHED_LOGS = new Map();
+/** A finished one's output is kept with its row up to this size. */
+const FINISHED_LOG_MAX = 2 * 1024 * 1024;
 /** Newest first. */
 export const finishedOf = (project) => [...(FINISHED.get(project) || [])].reverse();
 /**
@@ -1186,7 +1210,7 @@ export const rewakeHooksOf = (project) => [...JOBS.values()].filter((j) => j.pro
 // hooks to list a Monitor's script as `monitor`"), so the chat's list can name it: background-1130.)
 // (`by`: the helper that started it, its label, as the reference's /tasks names the subagent behind each background command;
 // none for the chat's own. Batch 7, 2026-12-09.)
-export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: j.desc, command: rowCommand(j), at: j.at, deadline: j.deadline, ...(j.monitor ? { monitor: true } : {}), ...(j.by ? { by: j.by } : {}) }));
+export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: rowDesc(j), command: rowCommand(j), at: j.at, deadline: j.deadline, ...(j.monitor ? { monitor: true } : {}), ...(j.by ? { by: j.by } : {}) }));
 /**
  * BACKGROUND HELPERS AFTER CODER'S ANSWER (2026-11-30; Claude Code's sub-agents docs: "Background subagents run concurrently
  * while you continue working", and "A background subagent's results reach Claude as a completion notification in a later
@@ -2865,6 +2889,8 @@ const STARTED_MARKS = new Set();
 const CLOSED_TREES = new Set();
 /** Ends them all now: every command still running (foreground or background) and the language-server keepers. → how many groups were signalled. */
 export function endAllCommands(signal = "SIGKILL") {
+  // (Their file stays as it is: the chat's next turn, in a new runner, says they are gone. goneSince.)
+  for (const j of JOBS.values()) if (!j.end) j.keptIn = "";
   const groups = new Set(SPAWNED.keys());
   for (const j of JOBS.values()) if (!j.end && Number.isInteger(j.pid) && j.pid > 1) groups.add(j.pid);
   for (const k of LSP_KEEPERS.values()) if (k && Number.isInteger(k.pid) && k.pid > 1) groups.add(k.pid);
@@ -7197,6 +7223,10 @@ function endForeground(t) {
  */
 async function tidyBg(bgDir, project, { make = false } = {}) {
   const keep = new Set([...JOBS.values()].filter((j) => j.project === project && typeof j.log === "string" && dirname(j.log) === bgDir).map((j) => basename(j.log)));
+  // (AND THOSE OF THE FINISHED LIST, 2026-12-30: three hours after its end a row was still there, and "View output" on it showed nothing.
+  // A big one goes all the same.)
+  for (const x of (FINISHED_LOGS.get(project) || new Map()).values()) if (x.log && dirname(x.log) === bgDir) { try { if (statSync(x.log).size <= FINISHED_LOG_MAX) keep.add(basename(x.log)); } catch { /* gone */ } }
+  if (existsSync(join(bgDir, RUNNING_FILE))) keep.add(RUNNING_FILE);
   if (!keep.size) { await rm(bgDir, { recursive: true, force: true }); if (make) await mkdir(bgDir, { recursive: true }); return; }
   await mkdir(bgDir, { recursive: true });
   for (const n of await readdir(bgDir).catch(() => [])) if (!keep.has(n)) await rm(join(bgDir, n), { recursive: true, force: true }).catch(() => {});
@@ -7870,7 +7900,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // THE FILES CODER READ OR CHANGED, each with its time, size and fingerprint (the `changed` tool: a command that changes
     // one says so, like Claude Code), kept between messages: dev's own folder beside the memory's (a project id has no dot).
     const seenDir = join(memRoot, project + ".seen");
-    const bgDir = join(bgRoot, project);
+    const bgDir = join(bgRoot, project), runningFile = join(bgDir, RUNNING_FILE);
     // A COMMAND'S LONG OUTPUT, SAVED (tool 4, like Claude Code's "a file saved to the session directory"): root's own
     // folder beside the memory (on the chat's own disk, when it has one), kept from message to message, the newest OUT_FILES_KEEP.
     const outDir = join(memRoot, project + ".out");
@@ -8511,7 +8541,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // ITS BACKGROUND COMMANDS THAT ENDED SINCE CODER'S LAST ANSWER (Claude Code tells Claude when one ends): told when the job
     // begins, once. And those this machine no longer knows (Claude Code's cloud docs: when the machine goes, "Claude Code tells
     // Claude which commands stopped"): the chat's list, as its Worker last saw it, against this machine's.
-    usedJobIds(project, body.lastJob);
+    usedJobIds(project, body.lastTask);
     const backgroundNews = () => {
       checkJobs();
       // (A monitor's lines and end come to Coder at each step instead: monitorNews.)
@@ -8519,6 +8549,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // (A Mate's come as `leftOn`: its `background` says only that nobody is there. 2026-12-26.)
       const ranOn = gloopy ? body.leftOn : body.background;
       const lost = (Array.isArray(ranOn) ? ranOn : []).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ![...JOBS.values()].some((j) => j.project === project && j.id === b.id)).slice(0, 100).map((b) => ({ id: String(b.id), desc: String(b.desc || b.command || "").slice(0, 200) }));
+      if (LOCAL) lost.push(...goneSince(project, runningFile).filter((b) => !lost.some((x) => x.id === b.id)));
       // (Those still running that look stuck on a typed question: watchStall.)
       return { notices, lost, stalls: stallNews(project) };
     };
@@ -9327,6 +9358,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
             // (`at`: when the command started, for "running for"; its time limit counts from the move to the background.)
             freePid(r.pid); JOBS.set(r.pid, { project, id, pid: r.pid, log: r.log, command: String(asked), desc: String(desc || "").slice(0, 200), ...(typeof asker === "string" && asker ? { by: asker.slice(0, 120) } : {}), cwd: startedIn, at: startedAt, mark, moved: !inBg, ...(pass ? { closePass: () => px.closeFor(pass) } : {}), deadline: monitor ? Date.now() + monitorMs(limitMs) : t.bgForever ? Infinity : Date.now() + (inBg ? bgLimitMs(limitMs, t.tmo) : t.tmo.bgDefaultMs), ...(monitor ? { limitMs: monitorMs(limitMs) } : {}), box: !!r.inBox, end: null, told: false, stopping: "", noReap: t.noReap === true, ...(monitor ? { monitor: true, readAt: 0, part: "", pending: [], dropped: 0, ...(errLog ? { errLog } : {}), ...(ws ? { ws: true } : {}) } : {}) });
             r.jobId = id;
+            if (LOCAL) { JOBS.get(r.pid).keptIn = runningFile; noteRunning(runningFile); }
           }
           // ONE ASKED TO RUN IN THE BACKGROUND THAT ENDED IN ITS FIRST SECOND (Bash docs pass 9; Claude Code answers at once with
           // its ID, "Command running in background with ID: …", and tells the AI when it ends, never its output in place): listed
@@ -10122,6 +10154,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         const tail = async (f) => (await logTail(f, BG_OUT_LINES));
         const withLost = (lines, code) => (code ? [...lines, "[" + lostOutputLine(code) + "]"].slice(-BG_OUT_LINES) : lines);
         const old = !j ? (FINISHED_LOGS.get(project) || new Map()).get(String(url.searchParams.get("id") || "")) : null;
+        if (old && !existsSync(old.log)) return send(200, { ok: false, why: "Its output is no longer kept." });
         if (old) return send(200, { ok: true, id: String(url.searchParams.get("id")), file: old.log, lines: withLost(await tail(old.log), old.end && old.end.lost), ended: old.end });
         if (!j) return send(200, { ok: false, why: "that background command is not running" });
         return send(200, { ok: true, id: j.id, file: String(j.log || ""), lines: withLost(await tail(j.log), outLost(j)), ...(j.end ? { ended: { code: j.end.code, why: j.end.why } } : {}) });

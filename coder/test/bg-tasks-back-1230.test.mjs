@@ -42,6 +42,8 @@ async function local(t) {
   const get = async (path) => (await r.call("GET", path + (path.includes("?") ? "&" : "?") + "project=" + id)).body;
   return { r, id, turn, get, folder, asked };
 }
+/** This process as one that just started: it knows none of the tasks before it. */
+const forget = () => { for (const m of [S.JOBS, S.FINISHED, S.FINISHED_LOGS, S.JOB_IDS]) m.clear(); };
 /** The disk stands full: each write stream takes `room` more bytes, then fails as a full disk does. */
 function fullDisk(t, room) {
   const real = fs.createWriteStream;
@@ -64,8 +66,9 @@ test("BGB1: the disk full while a background command writes: it goes on to its e
   await c.turn([], "and?");
   const said = JSON.stringify(c.asked.at(-1).messages);
   assert.match(said, /failed with exit code 3/); assert.match(said, /The disk was full: the rest of its output was not kept\./);
-  const again = fullDisk(t, 100), two = await c.turn([[{ command: "sleep 1.2; seq 1 3000; true", description: "Ends while Coder works", run_in_background: true }], [{ command: "sleep 1.5" }]]); again();
-  assert.match(JSON.stringify(two.result.messages), /Ends while Coder works[^"]*completed[^"]*The disk was full|Ends while Coder works.{0,600}The disk was full: the rest/);
+  const again = fullDisk(t, 100), two = await c.turn([[{ command: "sleep 1.2; seq 1 3000; true", description: "Ends while Coder works", run_in_background: true }], [{ command: "sleep 4" }]]); again();
+  const all = two.result.messages.map((m) => String(m.content || "")).filter((x) => /Ends while Coder works/.test(x));
+  assert.ok(all.some((x) => /completed/.test(x) && /The disk was full: the rest/.test(x)), JSON.stringify(all));
 });
 
 test("BGB2: no output file can be made at all: the command still runs in the background, and its end is told with its exit code", async (t) => {
@@ -129,9 +132,37 @@ test("BGB10: a new command given the process number of one that ended: how the e
 test("BGB11: a key or a secret value of the chat's environment in a command is hidden in the window's rows too, running and finished", async (t) => {
   const { setHiddenValues } = await import("../container/coder-checks.mjs"); t.after(() => setHiddenValues({}));
   setHiddenValues({ API_SECRET: "blue-horse-9917-staple" });
-  const j = { project: "bgb11", id: "job1", pid: "k11", at: 1, deadline: 9, command: "curl -u me:blue-horse-9917-staple -H 'x: ghp_" + "a".repeat(30) + "' https://x.example\nsecond line", stopping: "" };
-  S.JOBS.set("k11", { ...j, end: null }); const run = S.jobsOf("bgb11")[0].command, done = S.finishedRowOf({ ...j, end: { code: 0, why: "exit", at: 2 } }).command; S.JOBS.delete("k11");
-  assert.equal(run, "curl -u me:[hidden] -H 'x: [hidden]' https://x.example"); assert.equal(done, run);
+  const words = "! echo blue-horse-9917-staple", j = { desc: words, project: "bgb11", id: "job1", pid: "k11", at: 1, deadline: 9, command: "curl -u me:blue-horse-9917-staple -H 'x: ghp_" + "a".repeat(30) + "' https://x.example\nsecond line", stopping: "" };
+  S.JOBS.set("k11", { ...j, end: null }); const row = S.jobsOf("bgb11")[0], end = S.finishedRowOf({ ...j, end: { code: 0, why: "exit", at: 2 } }), run = row.command, done = end.command; S.JOBS.delete("k11");
+  assert.equal(run, "curl -u me:[hidden] -H 'x: [hidden]' https://x.example"); assert.equal(done, run); assert.deepEqual([row.desc, end.desc], ["! echo [hidden]", "! echo [hidden]"]);
+});
+
+test("BGB12: a chat on the computer whose app was closed, or whose runner stopped, with a task running: its next message says so once, in the chat and to Coder; one that ended before is not named", async (t) => {
+  const c = await local(t), notes = (st) => st.events.filter((e) => e.type === "note" && /before background work reported back/.test(e.text)).map((e) => e.text);
+  await c.turn([[{ command: "sleep 1.2; echo x", description: "Quick one", run_in_background: true }], [{ command: "sleep 8107", description: "Dev server", run_in_background: true }]]);
+  await until(async () => (await c.get("/bgstate")).finished.length);
+  S.endAllCommands(); assert.ok(await until(() => sleeps(8107) === 0)); await wait(200); forget();
+  assert.deepEqual((await c.get("/bgstate")).background, [], "not shown as running");
+  const st = await c.turn([[{ command: "sleep 8107", description: "Dev server again", run_in_background: true }]], "is it up?");
+  assert.deepEqual(notes(st), ["Coder stopped on this computer before background work reported back: \"Dev server\". It is not running any more."]);
+  assert.match(JSON.stringify(c.asked.at(-1).messages), /The program running this chat on the owner's computer was closed or stopped before background work reported back: \\"Dev server\\" \(task job2\)/);
+  assert.equal((await c.get("/bgstate")).background[0].id, "job3");
+  assert.deepEqual(notes(await c.turn([], "and now?")), [], "told once");
+});
+
+test("BGB13: View output on a finished task still works once its own record is forgotten and the folder was tidied; a gone file says so", async (t) => {
+  const c = await local(t);
+  await c.turn([[{ command: "sleep 1.1; echo kept words", description: "One", run_in_background: true }]]);
+  await until(async () => (await c.get("/bgstate")).finished.length); await c.turn([], "ok");
+  for (const [k, j] of S.JOBS) if (j.project === c.id) S.JOBS.delete(k);
+  await c.turn([[{ command: "true" }]], "more");
+  const o = await c.get("/bgout?id=job1"); assert.deepEqual([o.ok, o.lines[0]], [true, "kept words"]);
+  rmSync(o.file); assert.deepEqual(await c.get("/bgout?id=job1"), { ok: false, why: "Its output is no longer kept." });
+});
+
+test("BGB14: a connector's long step in the background is in a cloud chat's list too, to see and stop", async () => {
+  const { bgListOf } = await import("../src/coder-routes.mjs");
+  assert.deepEqual(bgListOf([{ id: "h1", helper: "mcp", desc: "Mail" }, { id: "h2", helper: "other" }, { id: "job3" }]).map((b) => [b.id, b.helper]), [["h1", "mcp"], ["job3", undefined]]);
 });
 
 test("BGB9: a search that found nothing is Completed in the Background window, as the chat says; a real failure is Failed", () => {
@@ -148,10 +179,11 @@ test("BGB7: a cloud chat whose computer started again while a task ran: opening 
   const id = await r.scratch(), look = () => r.json("projects/" + id + "/background"), told = () => (JSON.stringify(r.seen.at(-1).messages).match(/restarted before background work/g) || []).length;
   await r.send(id, "start it"); await r.until(id);
   assert.equal((await look()).background.length, 1);
-  for (const j of S.JOBS.values()) { try { process.kill(-j.pid, "SIGKILL"); } catch { /* gone */ } } S.JOBS.clear(); S.FINISHED.clear(); S.FINISHED_LOGS.clear();
+  for (const j of S.JOBS.values()) { try { process.kill(-j.pid, "SIGKILL"); } catch { /* gone */ } } forget();
   const b = await look();
   assert.deepEqual([b.background, b.finished.map((x) => [x.id, x.desc, x.ended])], [[], [["job1", "Runs the server 1", "stopped"]]]);
   await look();
+  assert.match((await r.json("projects/" + id + "/background?output=job1")).error, /^Its output is no longer kept\.$/);
   steps = [say("", [bg(2)])]; await r.send(id, "how is it?"); await r.until(id);
   assert.equal(told(), 1);
   assert.equal(r.events(id).filter((e) => e.type === "note" && /Runs the server 1.*not running any more/.test(e.text)).length, 1);
