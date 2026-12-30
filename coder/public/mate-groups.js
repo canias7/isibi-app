@@ -107,13 +107,13 @@
       if (!read || !S.who || window.gfLeft) return;
       const o = {}, put = (id, t) => { const l = lines.get(id), w = l ? l.items.filter((q) => !q.files.length).map((q) => ({ text: q.text, mid: q.mid })) : [], said = l && l.back ? l.back.said : '', tx = String(t || ''), under = !said ? null : tx.trim() === said ? '' : tx.startsWith(said + '\n') ? tx.slice(said.length + 1) : null, back = under !== null && !l.back.items.some((q) => q.files.length || q.reply) ? l.back.items.map((q) => ({ text: q.text, mid: q.mid })) : []; if (tx.trim() || w.length) o[id] = { text: back.length ? under : tx, out: [...w, ...back] }; };
       for (const [id, d] of drafts) if (!V || V.id !== id) put(id, d.text); if (V) put(V.id, $('#mgIn').value); for (const id of lines.keys()) if (!o[id] && !(V && V.id === id)) put(id, (drafts.get(id) || {}).text);
-      const t = Object.keys(o).length ? JSON.stringify({ who: S.who, o }) : ''; if (t === kept || t.length > 500000) return; kept = t;
+      const t = Object.keys(o).length ? JSON.stringify({ ...S.keptBy(), o }) : ''; if (t === kept || t.length > 500000) return; kept = t;
       try { for (const s of APP ? [sessionStorage, localStorage] : [sessionStorage]) if (t) s.setItem(KEPT, t); else s.removeItem(KEPT); } catch (e) { /* not kept */ }
     }
     function keptBack() {
       if (read || !S.who) return; read = true; let k = null;
-      try { k = JSON.parse(sessionStorage.getItem(KEPT) || (APP && localStorage.getItem(KEPT)) || 'null'); } catch (e) { k = null; }
-      if (!k || k.who !== S.who || !k.o) return;
+      try { const got = S.keptOf(sessionStorage, KEPT), dev = APP ? S.keptOf(localStorage, KEPT) : null; k = (got || dev || {}).k; } catch (e) { k = null; }
+      if (!k || !k.o) return;
       for (const [id, x] of Object.entries(k.o)) {
         if (!isGroup(id) || drafts.has(id)) continue;
         const its = (Array.isArray(x.out) ? x.out : []).filter((q) => q && typeof q.text === 'string' && q.text && q.mid).map((q) => ({ text: q.text, mid: String(q.mid), files: [], reply: null })), said = its.map((q) => q.text).join('\n'), t = String(x.text || '');

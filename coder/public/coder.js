@@ -1412,6 +1412,20 @@
   // boxes are filled again; the app opens where it always does. Gone when the person signs out: auth.js.)
   const PLACE_APP = PLACE_KEY + '_app', placeApp = () => IN_PHONE_APP || DESKTOP_APP;
   let placeWas = '';
+  // (PERSONAL AND EACH TEAM HAVE THEIR OWN, 2026-12-30: `who` is the person in one of them, `by` the person. Going to a team and back lost the words:
+  // what was kept in another of the same person's places is put aside until they are there again.)
+  S.keptBy = () => ({ who: S.who || '', by: window.Auth && window.Auth.person ? window.Auth.person() : '' });
+  /** What `store` keeps under `key` for where the person is now -> { k, aside: they were elsewhere meanwhile }, or null. */
+  S.keptOf = (store, key) => {
+    const { who, by } = S.keptBy(), get = (n) => { try { return JSON.parse(store.getItem(n) || 'null'); } catch (e) { return null; } }, name = (w) => key + ':' + w;
+    try {
+      const k = get(key), mine = get(name(who)); store.removeItem(name(who));
+      for (const n of Object.keys(store)) if (n.startsWith(key + ':') && (get(n) || {}).by !== by) store.removeItem(n);
+      if (k && k.who === who) return { k };
+      if (k && by && k.by === by && (k.here || k.o || k.out || Object.keys(k.boxes || {}).length)) store.setItem(name(k.who), JSON.stringify(k));
+      return mine && by && mine.by === by ? { k: mine, aside: true } : null;
+    } catch (e) { return null; }
+  };
   function placeKeep() {
     if (PANE || !S.who || window.gfLeft || !S.root || (S.phase !== 'chat' && S.phase !== 'pick')) return;
     const priv = (id) => !!id && (isPrivateId(id) || (id === NEW_BOX && !!S.nlPrivate)), at = S.phase === 'pick' ? '' : S.opening || (S.project && S.project.id) || '';
@@ -1429,16 +1443,18 @@
       out[id] = [...a.items.map((q) => ({ text: q.text, mid: q.mid, at: q.at })), ...(out[id] || [])];
     }
     for (const [id, l] of Object.entries(S.outWas || {})) out[id] = [...l, ...(out[id] || [])];
-    const t = JSON.stringify({ who: S.who, at, of: priv(S.draftOf) ? '' : S.draftOf || '', here, boxes, ...(Object.keys(out).length ? { out } : {}) });
+    const t = JSON.stringify({ ...S.keptBy(), at, of: priv(S.draftOf) ? '' : S.draftOf || '', here, boxes, ...(Object.keys(out).length ? { out } : {}) });
     if (t === placeWas || t.length > PLACE_MAX) return;
     try { sessionStorage.setItem(PLACE_KEY, t); placeWas = t; } catch (e) { /* not kept */ }
     if (placeApp()) try { if (here || Object.keys(boxes).length || Object.keys(out).length) localStorage.setItem(PLACE_APP, t); else localStorage.removeItem(PLACE_APP); } catch (e) { /* not kept */ }
   }
   /** What was kept, once, for the same person: the boxes are filled again -> the chat it was on ('' the new-chat screen), or null. */
   function placeBack() {
-    let k = null; try { k = JSON.parse(sessionStorage.getItem(PLACE_KEY) || 'null'); sessionStorage.removeItem(PLACE_KEY); } catch (e) { k = null; }
-    const cold = !k && !PANE && placeApp(); if (cold) try { k = JSON.parse(localStorage.getItem(PLACE_APP) || 'null'); } catch (e) { k = null; }
-    if (!k || PANE || !S.who || k.who !== S.who || typeof k.at !== 'string') return null;
+    if (PANE || !S.who) return null;
+    let got = null, dev = null; try { got = S.keptOf(sessionStorage, PLACE_KEY); sessionStorage.removeItem(PLACE_KEY); } catch (e) { got = null; }
+    if (placeApp()) try { dev = S.keptOf(localStorage, PLACE_APP); } catch (e) { dev = null; }
+    const cold = !got || !!got.aside, k = (got || dev || {}).k;
+    if (!k || typeof k.at !== 'string') return null;
     if (cold && k.here) { k.boxes = { ...k.boxes, [k.of || NEW_BOX]: k.here }; k.here = null; k.of = ''; }
     for (const [id, b] of Object.entries(k.boxes || {})) if (!S.drafts[id]) S.drafts[id] = { draft: String(b.draft || ''), pics: [], comments: [], attach: [], pastes: Array.isArray(b.pastes) ? b.pastes : [] };
     if (k.here && !S.draft) { S.draft = String(k.here.draft || ''); S.pastes = Array.isArray(k.here.pastes) ? k.here.pastes : []; }
