@@ -31,7 +31,7 @@ export function queueServer(o = {}) {
       if (s.refuse) return [s.refuse[0], { error: s.refuse[1] }];
       const again = s.got.find((x) => x.mid === body.mid); let r;
       if (again) r = { ok: true, queued: true, again: true, qid: again.qid, queue: st.queue, project: pj() };
-      else if (st.running) { const e = { qid: "q" + ++s.seq, text: body.text, at: Date.now(), mid: body.mid }; s.got.push({ ...body, qid: e.qid }); st.queue = [...st.queue, e]; r = { ok: true, queued: true, qid: e.qid, queue: st.queue, project: pj() }; }
+      else if (st.running || (body.waits && st.project && (st.project.waiting || st.project.parked))) { const e = { qid: "q" + ++s.seq, text: body.text, at: Date.now(), mid: body.mid }; s.got.push({ ...body, qid: e.qid }); st.queue = [...st.queue, e]; r = { ok: true, queued: true, qid: e.qid, queue: st.queue, project: pj() }; }
       else { s.got.push(body); st.running = true; st.project = { ...st.project, mid: body.mid, turn: (Number(pj().turn) || 0) + 1 }; st.ev = [...st.ev, { type: "user", text: body.text, at: Date.now() }]; r = { ok: true, project: pj() }; }
       await sleep(s.late);
       return s.lose || s.cut ? "offline" : r;

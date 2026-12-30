@@ -87,7 +87,7 @@ test("H21-C2 refused, its message or its picture not taken, or stopped: all of i
 
 test("H21-C3 typed while it starts: shown waiting, one taken back, then sent in their order behind the first; a picture then is refused with a word", skip, () => run({}, async (x) => {
   const { p } = x;
-  await x.newChat(); Object.assign(x.slow, { make: 900, message: 500 }); await x.press("First");
+  await x.newChat(); Object.assign(x.slow, { make: 3000, message: 500 }); await x.press("First");
   for (const t of ["Second", "Oops", "Third"]) { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); }
   assert.deepEqual(await x.queued(), ["Second", "Oops", "Third"]); await p.locator(".cd-queued", { hasText: "Oops" }).locator(".cd-queued-x").click(); assert.equal(await p.inputValue("#cdIn"), "Oops");
   await p.setInputFiles("#cdFile", [{ name: "dot.png", mimeType: "image/png", buffer: PNG }]); await p.waitForFunction(() => window.CoderView._state.pics.length === 1); await p.press("#cdIn", "Enter");

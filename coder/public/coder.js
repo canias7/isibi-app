@@ -918,7 +918,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (!S.draft && S.unsent && FIRST.has(S.sendingFor)) FIRST.get(S.sendingFor).asked = true; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); if (!S.draft && FIRST.has(S.sendingFor)) FIRST.get(S.sendingFor).asked = true; } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -5107,7 +5107,7 @@
     }
     // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (the reference app, 2026-12-02).
     // (And while the job paused on a permission card: the message closes it and goes out, live test 1202c B1.)
-    if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
+    if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && (queuedNow().length || outOf(S.project.id).length)) { const l = outOf(S.project.id).filter((q) => !q.look && !q.undo); if (l.length) { l.at(-1).now = true; return; } if (queuedNow().length) return sendQueuedNow(queuedNow()[0].qid); }
     if ((!text && !comments.length && !pics.length && !att.length) || !S.project) return;
     // (A message that goes out now is the newest word: one still held from before the chat loaded is not sent after it.)
     S.sendAfterOpen = null;
@@ -5116,6 +5116,7 @@
     // does (the reference app: Enter queues while the reference app works). The Worker has already marked the chat as starting.
     const onWay = S.sending && S.sendingFor === S.project.id;
     if (S.sending && !onWay) return;
+    const over = !!S.askOver && S.project.parked && S.project.parked.pid === S.askOver; // (typed as the question came: it waits, it is not the answer)
     // WHILE CODER WORKS, A MESSAGE WAITS FOR IT (the reference app's queue): shown in grey at the end of the chat, with ✕ to take it
     // back, until Coder reads it, which it does once its running tool calls finish; what is left goes out when it is done.
     // (And while the key card or an environment card Coder's paused job left open waits: it waits for Coder in the turn the
@@ -5123,7 +5124,7 @@
     // and the message goes out now, as the reference app's. container/coder-park.mjs.)
     const parkedWait = !S.running && !GLOOPY && S.project && S.project.parked && !['question', 'permission'].includes(S.project.parked.kind);
     const replyTo = MM() && !(opts && opts.card) ? MM().replyOf() : null;
-    if (S.running || parkedWait || onWay || outOf(S.project.id).length) {
+    if (S.running || parkedWait || over || onWay || outOf(S.project.id).length) {
       // (GLOOPY'S QUEUE is Coder's: kept with its chat on the Worker, read by its running job, the rest sent when it ends. 2026-12-01.)
       if (GLOOPY && (pics.length || att.length || !text || replyTo)) { S.error = replyTo && text ? me() + ' is still working: send your reply once it is done, or take the quote off.' : att.length ? me() + ' is still working: send files once it is done.' : me() + ' is still working: send pictures once it is done.'; return draw(); }
       if (pics.length || comments.length || att.length || !text) { S.error = parkedWait ? 'Coder is waiting for your answer on its card: send pictures or line comments once it is done.' : S.ending ? 'Coder is saving to the branch: send pictures or line comments in a second, once it is saved.' : att.length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures or line comments once it is done.'; return draw(); }
@@ -7699,6 +7700,17 @@
   }
   /** The voice's badge: a black circle with a small white sound wave, as the voice's bubble draws it. */
   function voiceBadge() { return '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="15" fill="#111"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 13v4M12 10.5v9M15 8.5v13M18 10.5v9M21 13v4"/></g></svg>'; }
+  // SAID FOR A SCREEN READER TOO (2026-12-30): a message that waits, one that went, one that is back in the box, and why one did not go were only
+  // seen. One quiet line of the page's own, outside what is drawn again.
+  function hear(root) {
+    const id = S.phase === 'chat' && S.project ? S.project.id : '', t = (q) => [...root.querySelectorAll(q)].map((e) => e.textContent.trim().slice(0, 120));
+    const now = { id, waits: id ? t('.cd-queued .cd-bubble') : [], said: id ? root.querySelectorAll('.cd-user:not(.cd-queued) .cd-bubble').length : 0, err: S.error || '' }, was = S.heard; S.heard = now;
+    if (!was || !id || was.id !== id) return;
+    const gone = was.waits.filter((x) => !now.waits.includes(x)), say = now.err && now.err !== was.err ? meSay(now.err) : now.waits.length > was.waits.length ? 'Queued: ' + now.waits.at(-1) : gone.length ? (now.said > was.said ? 'Sent: ' : 'Back in the message box: ') + gone.join(', ') : '';
+    if (!say) return;
+    let el = document.getElementById('gfHear'); if (!el) { el = document.createElement('div'); el.id = 'gfHear'; el.className = 'gf-sr'; el.setAttribute('role', 'status'); document.body.append(el); }
+    el.textContent = say;
+  }
   function queueHTML() {
     const list = queuedNow();
     // (Those on their way to the server, until a look at the chat or their own answer brings them. 2026-12-29.)
@@ -9122,7 +9134,9 @@
     for (const ch of String(v == null ? '' : v)) if (PROMPT_KEEP.has(ch.codePointAt(0)) || !PROMPT_HIDDEN.test(ch)) out += ch;
     return out;
   }
-  const PRESS_TWICE_MS = 500;
+  const PRESS_TWICE_MS = 500, TYPED_JUST_MS = 1200;
+  /** An Enter that is the second press of the one that sent a message. */
+  const justTyped = (e) => S.enterAt && e.timeStamp - S.enterAt < PRESS_TWICE_MS + 200;
   function sendTyped(input, opts) {
     const t = boxText(input && input.value), clean = promptClean(t);
     if (clean !== t && /^\s*\//.test(clean)) {
@@ -13141,7 +13155,19 @@
     const last = [...S.events].reverse().find((e) => e && !(e.type === 'user' && e.local));
     const pid = last && last.pid;
     if (!pid || (S.permSent && S.permSent[pid]) || (S.askOwn && S.askOwn[pid])) return '';
+    if (typedOver(pid)) return '';
     return S.running || (S.project.parked && S.project.parked.pid === pid) ? pid : '';
+  }
+  // A QUESTION THAT COMES WHILE A MESSAGE IS BEING TYPED (2026-12-30): the box went dead under the person's fingers, the rest of the words was
+  // lost, and a number in them picked that answer on the card. The box stays theirs until that message is sent or taken out again; it
+  // waits in line and is not the card's answer (send).
+  function typedOver(pid) {
+    const now = performance.now(), fresh = () => now - (S.typedAt || -9e9) < TYPED_JUST_MS;
+    if (S.askSeen !== pid) { S.askSeen = pid; const a = document.activeElement; S.askOver = a && a.id === 'cdIn' && S.root && S.root.contains(a) && (a.value.trim() || fresh()) ? pid : ''; }
+    if (S.askOver !== pid) return false;
+    if (String(S.draft || '').trim()) return true;
+    if (fresh()) { clearTimeout(S.askOverT); S.askOverT = setTimeout(draw, TYPED_JUST_MS + 50); return true; }
+    S.askOver = ''; return false;
   }
   // AN APPROVAL LINE WAITING ON YOU (design 16): the first one still open in Coder's chat. A reply typed in the box answers it
   // as Deny, with the reply as what Coder should do instead.
@@ -13304,6 +13330,7 @@
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
     if (e.repeat) return; // (a key still held from before the card: "One answer a card" in bind)
+    if (enter && justTyped(e)) return; // (Enter pressed twice to send a message is no Yes to the card that is up: 2026-12-30)
     b.click();
   }
   /**
@@ -19812,6 +19839,7 @@
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
     { const st = !!root.querySelector('#cdStop'); if (S.stopShown && !st) S.stopLeft = performance.now(); S.stopShown = st; }
+    hear(root);
     for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
     if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
     if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); if (MV) MV.drawn(); if (PHU() || (S.web && S.web.mini)) setTimeout(phMini, 0); }
@@ -20084,7 +20112,7 @@
       }
     });
     on('[data-ask-go]', 'click', () => askSend());
-    on('[data-ask-own]', 'click', (e) => { const pid = e.currentTarget.dataset.askOwn; S.askOwn = { ...(S.askOwn || {}), [pid]: true }; draw(); const box = document.getElementById('cdIn'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } });
+    on('[data-ask-own]', 'click', (e) => { const pid = e.currentTarget.dataset.askOwn; S.askOver = ''; S.askOwn = { ...(S.askOwn || {}), [pid]: true }; draw(); const box = document.getElementById('cdIn'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } });
     const schedAt = (e) => Number(e.currentTarget.dataset.schedEv);
     on('[data-cron-cancel]', 'click', (e) => scheduledCmd({ cancel: e.currentTarget.dataset.cronCancel }, schedAt(e)));
     on('[data-wake-stop]', 'click', (e) => scheduledCmd({ stopWake: true }, schedAt(e)));
@@ -20903,7 +20931,7 @@
       if (!e.currentTarget.classList.contains('cd-pl')) return;
       const pick = (c) => e.currentTarget.querySelector((c === 'yes' && e.currentTarget.matches('.gf-askc') ? '.gf-askc-yes[data-perm-choice]' : '[data-perm-choice="' + c + '"]') + ':not(:disabled)');
       const b = e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.currentTarget.matches('.gf-askc') ? null : pick('always')) : e.key === 'Enter' && !e.altKey && !e.shiftKey && !(e.target.matches && e.target.matches('button')) ? pick(e.currentTarget.classList.contains('cd-pl-wt') ? 'no' : 'yes') : e.key === 'Escape' ? pick('no') : null;
-      if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }
+      if (b) { e.preventDefault(); e.stopPropagation(); if (!(e.key === 'Enter' && justTyped(e))) b.click(); }
     });
     // (A file edit's changes, or a long command, opened under its approval line.)
     on('[data-perm-open]', 'click', (e) => { const pid = e.currentTarget.dataset.permOpen; S.permOpen = { ...(S.permOpen || {}), [pid]: e.currentTarget.getAttribute('aria-expanded') !== 'true' }; draw(); const c = S.root.querySelector('.cd-pl[data-perm="' + CSS.escape(pid) + '"]'); if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } });
@@ -20928,7 +20956,7 @@
       input.addEventListener('input', async (ev) => {
         // (WHILE THE NEXT MESSAGE IS BEING TYPED the last one could not go and came back here: a line of its own, not "onetwo". outBack. 2026-12-30.)
         { const k = S.backJust; S.backJust = null; if (k && !ev.isComposing && ev.data && Date.now() - k.at < 2500 && input.value === k.v + ev.data) input.value = k.v + '\n' + ev.data; }
-        S.draft = input.value; grow(input); voiceOnInput(); bangHintGone();
+        S.draft = input.value; S.typedAt = performance.now(); grow(input); voiceOnInput(); bangHintGone();
         // (A "/" typed at the start: the chat's skills asked again from its runner, so the list is as they are now. 2026-12-06.)
         if (input.value === '/') refreshChatSkills();
         const wrap = input.closest('.cd-composewrap'); bangSync(wrap);
@@ -21007,7 +21035,7 @@
         }
         // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as the reference app
         // Code's docs; with nothing running both send.)
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTyped(input, e.ctrlKey || e.metaKey ? { now: true } : undefined); }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (input.value.trim()) { S.enterAt = e.timeStamp; S.typedAt = performance.now(); } sendTyped(input, e.ctrlKey || e.metaKey ? { now: true } : undefined); }
       });
     }
     // (When it was pressed, not when a busy page came to it.)

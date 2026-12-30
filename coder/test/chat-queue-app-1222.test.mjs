@@ -121,7 +121,9 @@ test("QA9 the window closed with messages waiting: still queued when it opens ag
     assert.deepEqual((await waiting(n)).map((x) => x[1]), ["one", "! echo two"], "still queued");
     await sleep(700); n = await again(n, true); /* (Gone once the window is closed: an open one takes the turn up again.) */ await sleep(7500); await openChat(n, "shop", "Start");
     await waitFor(async () => (await n.inputValue("#cdIn")) === "one\n! echo two"); assert.deepEqual(await waiting(n), []); assert.equal(D.turns.length, 1, "nothing was sent by itself");
-    n = await again(n); await sleep(7500); await openChat(n, "shop", "Start"); assert.equal(await n.inputValue("#cdIn"), "", "taken once"); g.open();
+    // (Words not sent stay in the box over a closed window, 2026-12-30: there once, and gone for good once they are taken out.)
+    await sleep(1300); n = await again(n); await sleep(7500); await openChat(n, "shop", "Start"); assert.equal(await n.inputValue("#cdIn"), "one\n! echo two", "once"); await n.fill("#cdIn", "");
+    await sleep(1300); n = await again(n); await sleep(7500); await openChat(n, "shop", "Start"); assert.equal(await n.inputValue("#cdIn"), "", "taken once"); g.open();
   });
 });
 
