@@ -76,3 +76,18 @@ test("SR6 a long answer or input says that it was cut, and JSON stays JSON the p
   assert.equal(capStep("short"), "short");
   assert.equal(JSON.parse(stepInput({ content: "b".repeat(9000), title: "T" }).input).title, "T");
 });
+
+const SHOP = [{ name: "mcp__shop__buy", label: "Shop: Buy", connector: "Shop", perm: "ask", description: "Buy", parameters: { type: "object", properties: {} } }];
+test("SR7 a call that breaks inside has its end, a failure; a connector nobody could be asked about has its step; one the rules refuse is named as people know it", async () => {
+  const go = (more) => runSteps([[call("mcp__shop__buy", { item: "tea" }, "c1")], "Done."], more);
+  let r = await go({ answer: async () => ({ choice: "yes" }), deps: { mcp: async () => undefined }, opts: { mode: "default", connectors: SHOP } });
+  assert.deepEqual(wrongSteps(r.evs), []);
+  assert.equal(r.results[0].code, 1);
+  assert.match(r.results[0].output, /^error: this call failed/);
+  r = await go({ deps: { mcp: async () => ({ text: "ok" }) }, opts: { mode: "default", connectors: SHOP } });
+  assert.deepEqual(wrongSteps(r.evs), []);
+  assert.deepEqual([r.steps[0].command, r.results[0].code, r.results[0].ran, r.results[0].output], ["Shop: Buy", -1, false, "Not run: this needs your OK, and no one was here to give it."]);
+  r = await go({ deps: { mcp: async () => ({ text: "ok" }) }, opts: { mode: "default", connectors: SHOP, rules: { allow: [], ask: [], deny: ["mcp__shop__buy"] } } });
+  const note = r.evs.find((e) => e.type === "note" && e.warn).text;
+  assert.equal(note, "Permission to use Shop: Buy has been denied.");
+});

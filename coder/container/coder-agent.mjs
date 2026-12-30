@@ -9294,7 +9294,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (request_secret is named to Coder and the owner by Coder's own name; its rules and hooks go by
         // Claude Code's, mcp__claude-code-remote__…, and by Coder's: coder-perms.mjs wholeRule. E1 of recheck 2, 2026-11-14.)
         const cc = REMOTE_TOOLS[c.name] ? c.name : ccTool(c.name);
-        if (toolDenied(c.name)) { const m = pageNever(c.name) ? toolChoiceDenied(cc) : "Permission to use " + cc + " has been denied."; emit({ type: "note", text: m, warn: true }); reply(m); continue; }
+        if (toolDenied(c.name)) { const m = pageNever(c.name) ? toolChoiceDenied(cc) : "Permission to use " + cc + " has been denied.", app = mcpByName.get(c.name) || connectorTools(connectors).find((x) => x && x.name === c.name); emit({ type: "note", text: app && app.label ? m.replace(cc, () => scrub(app.label).slice(0, 200)) : m, warn: true }); reply(m); continue; }
         // (A TYPED RULE ON THE COMMAND A GITHUB TOOL STANDS FOR, Bash(git push *) for push_branch: GH12, 2026-12-22. The git push row's
         // Never is such a rule too; "Never stops every push", a pull request's as well.)
         const ghRule = GITHUB_CONNECTOR_TOOLS.includes(c.name) ? ghCommandRule(c.name, c.args) : null;
@@ -13389,7 +13389,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const noOneAsks = !canAsk() && !!askWhy;
         const hookSaid = noOneAsks ? await noOneHooks(connCard) : null;
         // (A hook's or plan mode's ask in Claude Code's words, as its run with no one to answer returns it: round 6.)
-        if (noOneAsks && !hookSaid) { reply(connCard.told || askWhy || askedWhy(c.name)); continue; }
+        // (Its step says so, as a page fetch's does: the chat showed nothing at all. 2026-12-30.)
+        if (noOneAsks && !hookSaid) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}), ...stepInput(c.args) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: this needs your OK, and no one was here to give it." }); reply(connCard.told || askWhy || askedWhy(c.name)); continue; }
         if (hookSaid || (askWhy && canAsk())) {
           const a = hookSaid || await askOwner(connCard);
           const o = answerOutcome(a);
@@ -13591,6 +13592,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // as Claude Code answers a failed tool call; the job goes on.)
         if (!offered && (e instanceof TypeError || e instanceof RangeError)) {
           if (!answeredNow(calls[i].id)) convo.push({ role: "tool", tool_call_id: calls[i].id, content: "error: this call failed: " + String(e.message || e).slice(0, 200) });
+          // (Its step, when it had one: it was left with no end, and drawn as done. 2026-12-30.)
+          if (openNow.has(calls[i].id)) emit({ type: "result", id: calls[i].id, code: 1, output: "error: this call failed: " + scrub(String(e.message || e)).slice(0, 200) });
           // (Its PostToolUseFailure hooks run, as for any call that failed as it ran: Claude Code's "after a tool call fails".
           // 2026-11-27.)
           { const was = resultsSeen.get(calls[i].id); if (!was || was.ok || was.code === 0 || was.code === -1) resultsSeen.set(calls[i].id, { ...(was || {}), code: 1, ok: false, ran: true, crashed: true }); }

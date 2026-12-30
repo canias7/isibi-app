@@ -243,6 +243,7 @@ export const STOPPED_RUNS = "(stopped by the owner while it ran)";
 export function openSteps() {
   const open = new Map(), cards = new Map(), shut = new Map();
   return {
+    has: (id) => open.has(id),
     /** One event of the chat. → false for a result that comes after its step was closed here: the chat has its end already. */
     see(e) {
       if (!isObj(e)) return true;
