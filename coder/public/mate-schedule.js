@@ -14,6 +14,7 @@
     const before = wall - off(wall - DAY), after = wall - off(wall + DAY);
     return before + off(before) === wall || after + off(after) !== wall ? before : after;
   }
+  const wallOf = (ms, tz) => { const p = parts(ms, tz); return Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi); };
   const two = (n) => String(n).padStart(2, '0'), okZone = (tz) => { try { parts(0, tz); return true; } catch (e) { return false; } };
   /** Every start of a task from `from` to before `to`, by its rule alone. An every-few-hours one: whether it has any, as its first. */
   function runsIn(x, from, to, here) {
@@ -51,7 +52,7 @@
     for (const e of log) if (e.once && e.result === 'ran' && e.at >= start && e.at < end && !tasks.some((x) => x.id === e.id) && !out.some((y) => y.x.id === e.id)) out.push({ x: { id: e.id, name: e.name, chat: e.chat, once: true, next: e.at, gone: true }, at: e.at, hours: false, off: false });
     return out.sort((a, b) => a.hours - b.hours || (a.hours ? 0 : a.at - b.at) || String(a.x.name).localeCompare(String(b.x.name)));
   }
-  window.mateWeek = { runsIn, dayOf, zoned };
+  window.mateWeek = { runsIn, dayOf, zoned, wallOf };
 
   // ── WHAT THIS PAGE AND CODER'S OWN (coder-schedule.js) ARE BOTH MADE OF ──
   const D = document, esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]), hm = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -61,6 +62,14 @@
   const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
   const mid = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d; }, plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), weekOf = (t) => { const d = mid(t); return plus(d, -d.getDay()); };
   const text = (t, o) => new Date(t).toLocaleDateString('en-US', o), up = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase()), join = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
+  /** A date in words, "February 3"; one of another year with it: "February 3, 2028". `day`: with its day of the week. */
+  const dated = (t, day) => text(t, { ...(day ? { weekday: 'long' } : {}), month: 'long', day: 'numeric', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  /** What became of a run, in a few words, is shown whole; an alert's own text may be cut. */
+  const howClass = (t) => (String(t).length < 20 ? ' class="is-how"' : '');
+  /** The days of these past times (newest first), each worked out once: "Monday, May 4", with its time where a day has several. → (row, its place) => words */
+  const daysOf = (l) => { const k = l.map((e) => dated(e.at, true)), n = new Map(); for (const d of k) n.set(d, (n.get(d) || 0) + 1); return (e, i) => k[i] + (n.get(k[i]) > 1 ? ', ' + hm(new Date(e.at)) : ''); };
+  /** The start of a longer text: never half of an emoji. */
+  const cut = (t, n) => String(t).slice(0, n).replace(/[\uD800-\uDBFF]$/, ''), copied = (t, n) => cut(t, n - 5).trim() + ' copy';
   /** A week in words, "December 27 – January 2"; `m`: 'long' or 'short' months. */
   const range = (s, m) => { const e = plus(s, 6), now = new Date().getFullYear(); return text(s, { month: m, day: 'numeric' }) + ' – ' + (s.getMonth() === e.getMonth() ? e.getDate() : text(e, { month: m, day: 'numeric' })) + (s.getFullYear() !== now && e.getFullYear() !== now ? ', ' + e.getFullYear() : ''); };
   const sw = (on, name, more) => '<button type="button" class="mts-sw" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(name) + '"' + (more || '') + '><span aria-hidden="true">' + (on ? 'On' : 'Off') + '</span></button>';
@@ -177,20 +186,22 @@
     const w = window.gfDialog.dialog('Turn on notifications?', '<p class="gls-p">None of your devices gets notifications yet. Turn them on here to hear from your alerts.</p><p class="gls-err" role="alert" hidden></p><div class="gls-row"><button type="button" class="gls-pill" data-no>Not now</button><button type="submit" class="gls-pill is-main">Turn on</button></div>', 'is-small'), go = w.box.querySelector('[type="submit"]');
     w.box.querySelector('[data-no]').onclick = w.close; w.box.onsubmit = async (e) => { e.preventDefault(); go.disabled = true; const r = await on(); if (r.ok) return w.close(); go.disabled = false; w.err(r.note || 'That did not work. Try again.'); }; go.focus();
   }
-  window.gfSched = { offer, esc, hm, svg, two, zone, mid, plus, weekOf, text, up, join, range, sw, press, choice, pickOne, pickMany, grow, notify, notifyHTML, notifyWords, tooLong, asked, shell, wait, errHTML, arrows, weekHTML, daysHTML, round, fades, tall, ICONS: { LEFT, RIGHT, DOWN, GLOBE, TICK } };
+  window.gfSched = { offer, esc, hm, svg, two, zone, mid, plus, weekOf, text, dated, daysOf, howClass, cut, copied, up, join, range, sw, press, choice, pickOne, pickMany, grow, notify, notifyHTML, notifyWords, tooLong, asked, shell, wait, errHTML, arrows, weekHTML, daysHTML, round, fades, tall, ICONS: { LEFT, RIGHT, DOWN, GLOBE, TICK } };
 
   window.makeMateSchedule = function (U) {
-    const { S, X, MAIN, OFF, call, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, MAY, say, ask, dialog, openOne, refresh, shutSide, PHU } = U;
+    const { S, X, MAIN, OFF, call, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, MAY, ask, dialog, openOne, refresh, shutSide, PHU } = U;
+    const say = (r, t) => (r && r.status === 404 ? 'That is no longer there. It may have been deleted on another device.' : U.say(r, t));
     const base = () => '/projects/' + MAIN + '/schedules' + (LOCAL() ? '?here=1' : '');
     const g = (x) => list().find((y) => y.id === x.chat) || list().find((y) => y.id === MAIN) || { id: x.chat || MAIN, name: 'Mate' };
     const hoursWords = (x) => (Number(x.hours) > 1 ? 'Every ' + x.hours + ' hours' : 'Every hour');
+    const placeOf = (tz) => String(tz).split('/').pop().replace(/_/g, ' ');
     /** A task's When, in a line, by its own clock: "Weekdays at 8:00 AM". */
     function when(x) {
-      if (x.once) return x.next ? text(x.next, { month: 'long', day: 'numeric' }) + ' at ' + hm(new Date(x.next)) : up(x.when);
-      const [h, m] = String(x.time || '').split(':').map(Number), at = Number.isFinite(h) && Number.isFinite(m) ? ' at ' + hm(new Date(2026, 0, 1, h, m)) + (x.tz && x.tz !== zone() ? ' (' + x.tz.split('/').pop().replace(/_/g, ' ') + ' time)' : '') : '';
+      if (x.once) return x.next ? dated(x.next) + ' at ' + hm(new Date(x.next)) : up(x.when);
+      const [h, m] = String(x.time || '').split(':').map(Number), at = Number.isFinite(h) && Number.isFinite(m) ? ' at ' + hm(new Date(2026, 0, 1, h, m)) + (x.tz && x.tz !== zone() ? ' (' + placeOf(x.tz) + ' time)' : '') : '';
       const names = { sun: 'Sundays', mon: 'Mondays', tue: 'Tuesdays', wed: 'Wednesdays', thu: 'Thursdays', fri: 'Fridays', sat: 'Saturdays' };
-      const w = x.every === 'hours' ? hoursWords(x) : x.every === 'day' ? 'Every day' + at : x.every === 'weekday' ? 'Weekdays' + at : x.every === 'week' && Array.isArray(x.days) && x.days.length ? join(DOW.filter((d) => x.days.includes(d)).map((d) => names[d])) + at : x.every === 'month' ? 'Day ' + (x.day || 1) + ' of every month' + at : up(x.when);
-      return w + (x.until && x.every ? ', until ' + new Date(String(x.until).slice(0, 10) + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '');
+      const w = x.every === 'hours' ? hoursWords(x) : x.every === 'day' ? 'Every day' + at : x.every === 'weekday' ? 'Weekdays' + at : x.every === 'week' && Array.isArray(x.days) && x.days.length ? (DOW.every((d) => x.days.includes(d)) ? 'Every day' : join(DOW.filter((d) => x.days.includes(d)).map((d) => names[d]))) + at : x.every === 'month' ? 'Day ' + (x.day || 1) + ' of every month' + at : up(x.when);
+      return w + (x.until && x.every ? ', until ' + dated(new Date(String(x.until).slice(0, 10) + 'T12:00')) : '');
     }
 
     /** Which Mate: the person's own ones, and the one it is for. */
@@ -205,19 +216,19 @@
     async function open() {
       shutSide();
       const W = window.gfWatch, AT = W.AT;
-      let d = null, ws = null, cs = [], apps = {}, devs = null, bad = '', wBad = '', tab = 'tasks', week = weekOf(Date.now()), day = mid(Date.now()), today = +mid(Date.now()), wide = true, busy = new Set(), clock = 0, ro = null, tops = {}, H = null;
-      H = shell({ paint: () => { tab = H.tab(); paint(); }, closed: () => { clearInterval(clock); if (ro) ro.disconnect(); } }); const { wrap, body, tell } = H; tab = H.tab();
+      let d = null, ws = null, cs = [], apps = {}, devs = null, bad = '', wBad = '', tab = 'tasks', week = weekOf(Date.now()), day = mid(Date.now()), today = +mid(Date.now()), wide = true, busy = new Set(), clock = 0, look = 0, live = null, ro = null, tops = {}, H = null;
+      H = shell({ paint: () => { tab = H.tab(); paint(); }, closed: () => { clearInterval(clock); clearInterval(look); if (ro) ro.disconnect(); } }); const { wrap, body, tell } = H; tab = H.tab();
 
-      const set = (r) => { if (r.status === 200 && r.data) { d = r.data; bad = ''; } else bad = say(r, 'Your schedules could not be read. Try again.'); paint(); return r; };
+      const set = (r) => { if (r.status === 200 && r.data) { d = r.data; bad = ''; } else bad = U.say(r, 'Your schedules could not be read. Try again.'); paint(); return r; };
       const post = async (b) => { const r = await call(base(), { method: 'POST', body: JSON.stringify(b) }); if (r.status === 200) set(r); return r; };
-      const wset = (r) => { if (r.status === 200 && r.data) { wBad = ''; if (r.data.watches) { ws = r.data.watches; apps = r.data.apps || {}; cs = r.data.connectors || []; devs = r.data.devices; } } else if (ws === null) wBad = say(r, 'Your alerts could not be read. Try again.'); paint(); return r; };
+      const wset = (r) => { if (r.status === 200 && r.data) { wBad = ''; if (r.data.watches) { ws = r.data.watches; apps = r.data.apps || {}; cs = r.data.connectors || []; devs = r.data.devices; } } else if (ws === null) wBad = U.say(r, 'Your alerts could not be read. Try again.'); paint(); return r; };
       const wpost = async (b) => { const r = await call(AT, { method: 'POST', body: JSON.stringify(b) }); if (r.status === 200) { wset(await call(AT)); call(base()).then((s) => { if (s.status === 200 && s.data) { d = s.data; } }); } return r; };
       const tasks = () => (d && d.schedules) || [], log = () => (d && d.log) || [], isOff = (x, a) => (a ? !!(x.paused || x.ended) : !!x.paused) || (!!(d && d.paused) && !x.here);
       /** On or off, from a row or the opened window: one press at a time. */
       async function flip(x, a, to) {
         const k = x.id; if (busy.has(k)) return; busy.add(k);
         const r = a ? await wpost({ action: to ? 'resume' : 'pause', id: x.id }) : await post(to ? { resume: x.id } : { pause: x.id }); busy.delete(k);
-        if (r.status !== 200) { const t = say(r, 'That did not work. Try again.'); if (a) wBad = t; else bad = t; paint(); return t; }
+        if (r.status !== 200) { const t = say(r, 'That did not work. Try again.'); if (r.status === 404) { if (a) wset(await call(AT)); else set(await call(base())); } if (a) wBad = t; else bad = t; paint(); return t; }
         tell.textContent = nameAt(x) + (to ? ' is on' : ' is off'); return '';
       }
       const nameAt = (x) => x.title || x.name || 'Mate';
@@ -265,31 +276,35 @@
         body.querySelectorAll('.mts-list li').forEach((li) => { const x = find(li.dataset.id), a = tab === 'alerts'; li.querySelector('[data-open]').onclick = () => opened(x, a); const s = li.querySelector('.mts-sw'); if (s) s.onclick = () => { if (busy.has(x.id)) return; s.setAttribute('aria-busy', 'true'); flip(x, a, s.getAttribute('aria-checked') !== 'true'); }; });
         fades(body, tops);
       }
-      const find = (id) => (tab === 'alerts' ? (ws || []).find((x) => x.id === id) : tasks().find((x) => x.id === id) || (() => { const e = log().find((y) => y.id === id); return e && { id, name: e.name, chat: e.chat, once: true, next: e.at, gone: true }; })());
+      const find = (id) => (tab === 'alerts' ? (ws || []).find((x) => x.id === id) : tasks().find((x) => x.id === id) || (() => { const e = log().find((y) => y.id === id && y.once); return e && { id, name: e.name, chat: e.chat, once: true, next: e.at, gone: true }; })());
 
       // ── OPENED ──
       const HOW = (e) => (e.result === 'skipped' ? 'Skipped' : e.outcome === 'failed' ? 'Didn’t finish' : e.outcome === 'waiting' ? 'Waiting for you' : e.outcome === 'succeeded' ? 'Done' : 'Started');
       /** The last times: a task's runs, an alert's alerts. Pressed, that Mate's chat. */
       function recents(x, a) {
         const l = (a ? (x.alerts && x.alerts.length ? x.alerts : log().filter((e) => e.id === x.id && e.result === 'ran')).map((e) => ({ at: e.at, how: e.what || 'Alerted you' })) : log().filter((e) => e.id === x.id && e.result !== 'test').map((e) => ({ at: e.at, how: HOW(e), why: e.why }))).slice(-20).reverse(); if (!l.length) return '';
-        const dayText = (t) => text(t, { weekday: 'long', month: 'long', day: 'numeric' }), many = (t) => l.filter((e) => dayText(e.at) === dayText(t)).length > 1;
-        return '<h3 class="mts-l">Recents</h3><div class="mts-rec">' + l.map((e) => '<button type="button" data-chat><span>' + esc(dayText(e.at)) + (many(e.at) ? ', ' + esc(hm(new Date(e.at))) : '') + (e.why ? '<em dir="auto">' + esc(e.why) + '</em>' : '') + '</span><small dir="auto">' + esc(e.how) + '</small>' + svg(RIGHT, 14, 2) + '</button>').join('') + '</div>';
+        const day = daysOf(l);
+        return '<h3 class="mts-l">Recents</h3><div class="mts-rec">' + l.map((e, i) => '<button type="button" data-chat><span>' + esc(day(e, i)) + (e.why ? '<em dir="auto">' + esc(e.why) + '</em>' : '') + '</span><small dir="auto"' + howClass(e.how) + '>' + esc(e.how) + '</small>' + svg(RIGHT, 14, 2) + '</button>').join('') + '</div>';
       }
       const what = (x) => (x.kind === 'page' ? String(x.url || '').replace(/^https:\/\//, '').replace(/\/$/, '') : x.kind === 'github' ? 'GitHub, ' + (x.repo || '') : x.app || { mail: 'Email', calendar: 'Calendar', linear: 'Linear', sentry: 'Sentry', pagerduty: 'PagerDuty' }[x.kind] || (cs.find((c) => c.id === x.connector) || {}).name || x.connector || 'A connector');
       function opened(x, a) {
         if (!x) return;
         const who = g(x), box = (l, v) => '<h3 class="mts-l">' + l + '</h3><p class="mts-v" dir="auto">' + esc(v) + '</p>', name = nameAt(x);
         const w = dialog(name, tall('<div class="mts-who"><span class="mts-f">' + fig(38, faceOf(who)) + '</span><div><h2 dir="auto">' + esc(name) + '</h2><small dir="auto">' + esc(nameOf(who)) + '</small></div>' + (x.gone ? '' : '<span class="mts-sws"></span>') + '</div><p class="gls-err" role="alert" hidden></p><p class="mts-bad mts-note" hidden></p>' +
-          (a ? box('What to watch', what(x)) + (x.instructions ? box('What to do', x.instructions) : box('Alert me when', x.when || up(String(x.words || '').replace(/^When /, ''))) + (x.task ? box(x.when ? 'Also do' : 'What to do', x.task) : '')) + box('Notify me', notifyWords(x)) : (x.task ? box('What to do', x.task) : '') + box('When', when(x))) + (isLocal(who) && list().some((z) => !isLocal(z)) ? '<p class="gls-sub">' + HERE + '</p>' : '') + recents(x, a)), 'mts-open');
+          (a ? box('What to watch', what(x)) + (x.instructions ? box('What to do', x.instructions) : box('Alert me when', x.when || up(String(x.words || '').replace(/^When /, ''))) + (x.task ? box(x.when ? 'Also do' : 'What to do', x.task) : '')) + box('Notify me', notifyWords(x)) : (x.task ? box('What to do', x.task) : '') + box('When', when(x))) + (isLocal(who) && list().some((z) => !isLocal(z)) ? '<p class="gls-sub">' + HERE + '</p>' : '') + '<div class="mts-times"></div>'), 'mts-open');
         const $ = (s) => w.box.querySelector(s), dh = $('.gls-dh'), close = $('.gls-x'); close.classList.add('mts-o'); dh.querySelector('b').remove(); if (!x.gone) close.insertAdjacentHTML('beforebegin', round('edit', 'Change', U.ic('pen', 17)) + round('del', 'Delete', U.ic('trash', 17)));
         const state = () => { const y = find(x.id); if (!y) return; const s = $('.mts-sws'), off = isOff(y, a), f = D.activeElement && D.activeElement.closest('.mts-sws'), n = a ? W.status(y) : (off && y.failed) || ''; // (a task that paused by itself says why)
           if (s) { s.innerHTML = sw(a ? !off : !off, name, d && d.paused && !y.here ? ' disabled' : ''); s.firstChild.onclick = async () => { s.firstChild.setAttribute('aria-busy', 'true'); w.err(await flip(y, a, s.firstChild.getAttribute('aria-checked') !== 'true')); if (w.box.isConnected) state(); }; if (f) s.firstChild.focus(); } $('.mts-note').textContent = n; $('.mts-note').hidden = !n; };
-        state();
+        const times = () => { const y = find(x.id) || x, h = recents(y, a), e = $('.mts-times'); if (e.dataset.was === h) return; const at = e.querySelector('.mts-rec'), top = at ? at.scrollTop : 0, k = [...e.querySelectorAll('[data-chat]')].indexOf(D.activeElement); e.dataset.was = h; e.innerHTML = h; const b = [...e.querySelectorAll('[data-chat]')]; b.forEach((c) => { c.onclick = () => { w.close(); openOne(who.id); }; }); if (at && b.length) e.querySelector('.mts-rec').scrollTop = top; if (k >= 0 && b[k]) b[k].focus(); };
+        state(); times();
+        // (Kept as it is now while it is open: a run that ends, and what another device changes or deletes.)
+        const same = (y) => JSON.stringify([nameAt(y), y.task, y.instructions, y.words, y.chat, y.gone, y.url, notifyWords(y), a ? y.when : when(y)]), was = same(x);
+        live = () => { if (!w.box.isConnected) { live = null; return; } const y = find(x.id); if (!y || same(y) !== was) { live = null; w.close(); if (y) opened(y, a); return; } state(); times(); };
         if (!x.gone) {
           $('[data-edit]').onclick = () => { const y = find(x.id) || x; w.close(); if (a) alertForm(y); else taskForm(y); };
           $('[data-del]').onclick = async () => { if (!(await ask('Delete “' + name + '”?', nameOf(who) + (a ? ' will not watch it any more.' : ' will not do it again.'), 'Delete'))) return; const r = a ? await wpost({ action: 'remove', id: x.id }) : await post({ remove: x.id }); if (r.status !== 200) return w.err(say(r, 'That did not work. Try again.')); w.close(); tell.textContent = name + ' was deleted'; const n = D.getElementById('mtsNew'); if (n) n.focus(); };
         }
-        w.box.querySelectorAll('[data-chat]').forEach((b) => { b.onclick = () => { w.close(); openOne(who.id); }; }); close.focus();
+        close.focus();
       }
 
       // ── NEW, AND CHANGED ──
@@ -297,7 +312,7 @@
       const opt = (v, n, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(n) + '</option>', DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
       const foot = (x) => '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (x ? 'Save' : 'Create') + '</button>';
       function form(title, x, inner, send) {
-        const w = dialog(title, tall('<div class="mts-whose"></div>' + hereNote(g(x || { chat: S.project ? S.project.id : MAIN })) + inner, foot(x)), 'mts-form'), $ = (s) => w.box.querySelector(s);
+        const w = dialog(title, tall('<div class="mts-whose"></div>' + hereNote(g(x || { chat: S.project ? S.project.id : MAIN })) + inner, foot(x)), 'mts-form is-kept'), $ = (s) => w.box.querySelector(s);
         const who = whose($('.mts-whose'), x, (id) => { const y = list().find((z) => z.id === id); $('.mts-here').outerHTML = hereNote(y); }); let going = false;
         w.box.addEventListener('input', () => { w.err(''); asked(w.box, null, ''); }); // (What was wrong is being put right.)
         w.box.onsubmit = async (e) => {
@@ -309,22 +324,23 @@
         return { ...w, $ };
       }
       function taskForm(x) {
+        const its = x && !x.once && x.time && x.tz && x.tz !== zone() && okZone(x.tz) ? x.tz : ''; // (another place's clock)
         const every = x ? (x.once ? 'once' : x.every || 'day') : 'day', days = x && Array.isArray(x.days) ? x.days : ['mon'], at = new Date(x && x.once && x.next ? x.next : Date.now() + HOUR), atStr = at.getFullYear() + '-' + two(at.getMonth() + 1) + '-' + two(at.getDate()) + 'T' + two(at.getHours()) + ':' + two(at.getMinutes());
         const w = form(x ? 'Change task' : 'New task', x, '<label class="gls-l" for="glsTask">What to do</label><textarea id="glsTask" class="gls-in" rows="3" placeholder="Read my email and tell me what matters.">' + esc(x ? x.task || '' : '') + '</textarea>' +
           '<label class="gls-l" for="glsEvery">How often</label><div class="gls-when"><select id="glsEvery" class="gls-in">' + [['day', 'Every day'], ['weekday', 'Every weekday'], ['week', 'Every week'], ['month', 'Every month'], ['hours', 'Every few hours'], ['once', 'Once']].map((o) => opt(o[0], o[1], o[0] === every)).join('') + '</select>' +
             '<input id="glsTime" class="gls-in" type="time" aria-label="Time" value="' + esc((x && x.time) || '08:00') + '" data-for="day weekday week month">' +
             '<select id="glsDay" class="gls-in" aria-label="Day of the month" data-for="month">' + Array.from({ length: 28 }, (_, k) => opt(k + 1, 'Day ' + (k + 1), Number((x && x.day) || 1) === k + 1)).join('') + '</select>' +
             '<select id="glsHours" class="gls-in" aria-label="How many hours" data-for="hours">' + Array.from({ length: 12 }, (_, k) => opt(k + 1, k ? k + 1 + ' hours' : '1 hour', Number((x && x.hours) || 3) === k + 1)).join('') + '</select>' +
-            '<input id="glsAt" class="gls-in" type="datetime-local" aria-label="Day and time" value="' + atStr + '" data-for="once"></div>' +
-          '<fieldset class="gls-days" data-for="week"><legend class="gls-sr-only">Days</legend>' + DAYS.map((k) => '<label><input type="checkbox" value="' + k[0] + '"' + (days.includes(k[0]) ? ' checked' : '') + '><span>' + k[1] + '</span></label>').join('') + '</fieldset>',
+            '<input id="glsAt" class="gls-in" type="datetime-local" max="9999-12-31T23:59" aria-label="Day and time" value="' + atStr + '" data-for="once"></div>' +
+          '<fieldset class="gls-days" data-for="week"><legend class="gls-sr-only">Days</legend>' + DAYS.map((k) => '<label><input type="checkbox" value="' + k[0] + '"' + (days.includes(k[0]) ? ' checked' : '') + '><span>' + k[1] + '</span></label>').join('') + '</fieldset>' + (its ? '<p class="gls-sub mts-in" data-for="day weekday week month">In ' + esc(placeOf(its)) + '.</p>' : ''),
         (chat, stop, $, b) => {
           const ev = $('#glsEvery').value, task = $('#glsTask').value.trim(), picked = [...b.box.querySelectorAll('.gls-days input:checked')].map((c) => c.value);
           if (!task) return stop('Say what it should do.', '#glsTask'); if (task.length > LONG) return stop(tooLong(task, LONG), '#glsTask');
           if (ev === 'week' && !picked.length) return stop('Choose at least one day.', '.gls-days input');
-          if (ev === 'once' ? !(new Date($('#glsAt').value) > new Date()) : ev !== 'hours' && !$('#glsTime').value) return stop(ev === 'once' ? 'Choose a time that is still to come.' : 'Choose a time.', ev === 'once' ? '#glsAt' : '#glsTime');
+          if (ev === 'once' ? !(new Date($('#glsAt').value) > Date.now() + 6e4) : ev !== 'hours' && !$('#glsTime').value) return stop(ev === 'once' ? 'Choose a time that is still to come.' : 'Choose a time.', ev === 'once' ? '#glsAt' : '#glsTime');
           const how = ev === 'once' ? { at: $('#glsAt').value.replace('T', ' ').slice(0, 16) } : { every: ev, ...(ev === 'hours' ? { hours: Number($('#glsHours').value) } : { time: $('#glsTime').value }), ...(ev === 'week' ? { days: picked } : {}), ...(ev === 'month' ? { day: Number($('#glsDay').value) } : {}) };
-          // (A time not touched keeps the task's own time zone: only what changed is sent.)
-          const o = { chat, task, ...(x && !b.box.querySelector('.gls-when .is-typed, .gls-days .is-typed') ? {} : { ...how, time_zone: zone() }) };
+          // (A task's time stays by the clock it was made for, as its box says; one single time is by the clock here. Only what changed is sent.)
+          const o = { chat, task, ...(x && !b.box.querySelector('.gls-when .is-typed, .gls-days .is-typed') ? {} : { ...how, time_zone: its && how.time ? its : zone() }) };
           return { task: x ? { edit: { id: x.id, ...o } } : { add: o } };
         });
         const shows = () => w.box.querySelectorAll('[data-for]').forEach((e) => { e.hidden = !e.dataset.for.split(' ').includes(w.$('#glsEvery').value); }); shows(); w.$('#glsEvery').addEventListener('change', shows); w.$('#glsTask').focus();
@@ -367,6 +383,16 @@
       clock = setInterval(() => { const t = +mid(Date.now()); if (t === today) return; if (+week === +weekOf(today)) { week = weekOf(t); if (+day === today) day = mid(t); } today = t; paint(); }, 3e4);
       if (S.glOff) return;
       call(AT).then(wset); const [r] = await Promise.all([call(base()), refresh()]); set(r);
+      // READ AGAIN WHILE IT IS OPEN (2026-12-30), as Coder's: another device's changes, and runs as they end. Not under a form or a question,
+      // nor while a press is on its way; what could not be read leaves the page as it is.
+      let reading = false;
+      const again = async () => {
+        const free = () => { const n = D.querySelectorAll('.gls-veil').length; return wrap.isConnected && !D.hidden && !busy.size && (!n || (n === 1 && !!D.querySelector('.gls-veil .mts-open'))); }; if (reading || !free()) return; reading = true;
+        const [t, l] = await Promise.all([call(base()), call(AT)]).catch(() => []); reading = false; if (!t || !free()) return; const was = JSON.stringify([d, ws, bad, wBad]);
+        if (t.status === 200 && t.data) { if (!d) bad = ''; d = t.data; } if (l.status === 200 && l.data && l.data.watches) { if (!ws) wBad = ''; ws = l.data.watches; apps = l.data.apps || {}; cs = l.data.connectors || []; devs = l.data.devices; }
+        if (JSON.stringify([d, ws, bad, wBad]) !== was) paint(); if (live) live();
+      };
+      look = setInterval(again, Number(window.__lscLookMs) > 0 ? Number(window.__lscLookMs) : 15000);
     }
     return { open };
   };

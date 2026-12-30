@@ -765,6 +765,7 @@ onQuitting(() => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if
 // to start runs; again when the computer wakes (missed runs). A due run goes to gofarther.dev's own page, which starts it as
 // a new local chat.
 let sched = null;
+const schedSaid = new Set();
 const schedPage = () => win && !win.isDestroyed() && isAppRoute(win.webContents.getURL());
 const sc = () => sched || (sched = makeScheduled({
   dataFile: path.join(app.getPath("userData"), "scheduled-tasks.json"), home: os.homedir(),
@@ -773,7 +774,8 @@ const sc = () => sched || (sched = makeScheduled({
   // (One of a Mate's on this computer starts nothing while Mates don't work here: it is kept as it is, and says why.)
   held: (t) => (!GLOOPY_LOCAL && (t.gloopy || gloopyHome().is(t.folder)) ? GH.ENDED : ""),
   deliver: (run) => { if (!schedPage()) return false; win.webContents.send("sched:due", run); return true; },
-  notify: (title, body) => { if (Notification.isSupported()) new Notification({ title, body }).show(); },
+  // (Pressed, it brings the app to the front: on Windows a press did nothing. Kept until then, or it is collected and hears no press.)
+  notify: (title, body) => { if (!Notification.isSupported()) return; const n = new Notification({ title, body }), over = () => schedSaid.delete(n); schedSaid.add(n); n.on("click", () => { over(); oneFront(); }); n.on("close", over); n.show(); },
   // (A task made, changed or removed, from the page or a chat: the open Schedule page reads them again. 2026-12-15.)
   changed: () => { if (schedPage()) win.webContents.send("sched:changed", {}); },
 }));

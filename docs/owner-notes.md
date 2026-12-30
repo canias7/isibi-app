@@ -19,6 +19,18 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: Schedule checked, its pages on the website, phone and desktop (not live yet)
+
+- Recents say how each run went, on a small phone too ("Running now" was cut).
+- "Once" with no date made a task for the next hour. Now it asks for the date.
+- The chosen date and time were cut off in the forms, and a date in another year showed no year.
+- A one-time task far ahead was under "Nothing to come", and one that ran said only Off. It says "Done: it ran once".
+- The pages follow a change made on another device. Something deleted there is said plainly.
+- A Mate's task made in another time zone keeps it when you change something else; the form says "In Tokyo."
+- A task with hundreds of runs opens at once. It froze the page.
+- Two quick presses on Duplicate make one copy, and Escape no longer throws away what you typed.
+- On the computer, pressing a Schedule notification brings the app to the front.
+
 ## 2026-12-30: background tasks checked, the server half (not live yet)
 
 - A full disk while a task wrote its output ended the whole machine. The task goes on, and Coder and "View output" say the rest was not kept.

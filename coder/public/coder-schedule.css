@@ -44,3 +44,7 @@ html.ph .cds-find { flex: 1 0 100%; height: 38px; } html.ph .cds .cds-find input
 .cds-rules { margin: 6px 0 0; padding: 0; list-style: none; } .cds-rules li { display: flex; align-items: center; gap: 12px; padding: 3px 0; } .cds-rules code { flex: 1; min-width: 0; }
 .cds-asks { padding: 2px 12px 10px; font-size: 13px; color: var(--mts-d); } .cds-asks b { font-weight: 600; } .cds-asks ul { margin: 3px 0 0; padding-inline-start: 18px; } .cds-asks li { overflow-wrap: anywhere; } .cds-more { margin: 14px 0 0; }
 .cds .mts-it > span + span { display: block; } .cds-fold .mts-cb:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: -1px; }
+/* (A date with its time takes the room it needs; on a phone a line of its own, and on the smallest ones a time does too: they were cut off, 2026-12-30.) */
+.cds-line:has(#cdsAt) { grid-template-columns: minmax(0, 1fr) max-content; }
+@media (max-width: 640px) { .cds-line:has(#cdsAt) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 359px) { .cds-line:has(.cds-rnd) { grid-template-columns: minmax(0, 1fr) 44px; } .cds-line:has(.cds-rnd) > #cdsOften { grid-column: 1 / -1; } .cds-line.is-more > span { display: none; } }
