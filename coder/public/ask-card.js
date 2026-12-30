@@ -121,12 +121,25 @@
     return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, input, (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
   }
 
+  /**
+   * WHAT CAN'T COME BACK, THROUGH A CONNECTOR (2026-12-30: its card had a wrench, the tool's old name, and said three times that there is no way back): its
+   * logo, the question with the app's name in it, one warning, and what is sent. A file in it, and anything else its own card tells, stays.
+   */
+  function goneIn(X, e, what, input, warn) {
+    const c = connector(X, e, what, input), t = asks(e.sure.title), app = flat((/^(?:Use )?([^:]+?)(?: \([^()]*\))?: /.exec(flat(what)) || [])[1] || e.site || e.app), step = flat(what).slice(0, 200), BACK = /\bget (?:this|these|it|them) back\.$/;
+    const said = new RegExp('(?:^|[^\\w])' + app.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])').test(t), l = strs(e.sure.lines).filter((x) => !(step && flat(x).startsWith(step))), back = l.filter((x) => BACK.test(flat(x)));
+    // (One that may have a trash is said so; for the rest the card's own warning, when it has one, says it.)
+    const maybe = back.find((x) => /may not/.test(x)), one = maybe || warn || back[0] || '';
+    return { ic: c.ic, q: app && !said ? t.replace(/(?: forever)?\?$/, (x) => ' in ' + app + x) : t, l: [...c.l, ...l.filter((x) => !BACK.test(flat(x)) || /\d/.test(x))], warn: one, box: c.box };
+  }
+
   // ── CODER'S ── by the tool, in plain words. Null: it has a card of its own.
   const OWN = ['plan', 'secret_scan', 'browser_password'], is = (e) => !!e && !OWN.includes(e.tool) && !(e.tool === 'exit_worktree' && e.keepRemove) && !(e.tool === 'gloopy' && e.kind !== 'step');
   function coder(e, X) {
     if (!is(e)) return null;
     const why = reason(e.agent ? flat(X.rel(e.why)).replace(/^Its agent “[^”]*”: /, '') : X.rel(e.why)), lines = strs(e.lines), shell = e.tool === 'bash' || e.tool === 'powershell', hosts = strs(e.hosts), helper = e.agent && !X.mate ? 'Asked by the helper “' + e.agent + '”' : '';
     const w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [helper, ...l], box: box || null });
+    if (e.sure && e.sure.kind === 'delete' && e.tool === 'connector' && !lines.length) { const c = goneIn(X, e, e.what || '', e.input || e.detail || '', flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn)); return { ic: c.ic, q: c.q, l: [helper, ...c.l], box: c.box, warn: c.warn }; }
     if (e.sure && typeof e.sure === 'object') return w(asks(e.sure.title), strs(e.sure.lines), lines.length ? command(X, lines, e.more, hosts) : e.detail ? code(X, String(e.detail)) : null, lines.length ? CMD : TOOL);
     // (GitHub's own words first: a push or a pull request made by a command says where it goes, and what is posted.)
     const git = e.kind === 'push' ? (/^mcp__github__(push_branch|pull_request)$/.exec(String(e.hookTool || '')) || [])[1] : '';
@@ -174,6 +187,7 @@
     if (!e || e.order || (e.sure && typeof e.sure === 'object' && (!SURE.includes(e.sure.kind) || e.sure.clean)) || ['price', 'order'].includes(e.kind) || ['login', 'security'].includes(e.cat)) return null;
     const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', warn = flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), why = reason(X.say(e.why)), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
     const same = (t) => flat(t).replace(/[’']/g, '’'), w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [...l.filter((t) => !warn || same(t) !== same(warn)), rule], box: box || null, warn: X.say(warn) });
+    if (e.sure && e.sure.kind === 'delete' && e.kind === 'connector' && !strs(e.lines).length) { const c = goneIn(X, e, e.step || e.what || '', e.detail || '', X.say(warn)); return { ic: c.ic, q: c.q, l: [...c.l, rule], box: c.box, warn: c.warn }; }
     if (e.sure && typeof e.sure === 'object' && !(e.card && typeof e.card === 'object')) { const l = strs(e.lines), m = strs(e.sure.lines); return w(asks(e.sure.title), [on && ![e.sure.title, ...m].some((t) => String(t).includes(e.site)) ? on : '', ...m], l.length ? command(X, l, e.more, []) : e.detail ? (e.kind === 'connector' ? fields(X, e.detail) : ends(code(X, String(e.detail)), e.detail, 1500)) : null, l.length || e.sure.kind !== 'delete' ? CMD : TOOL); }
     if (e.card && typeof e.card === 'object') {
       const c = e.card, l = strs(c.lines), at = flat(c.at); if (KEEP.includes(c.kind)) return null;
@@ -220,7 +234,8 @@
         : '<div class="gf-askc-b"><button type="button" class="gf-askc-no"' + answer(false) + off + '>Decline</button><button type="button" class="gf-askc-yes"' + answer(w.yes || true) + off + '>Allow</button></div><button type="button" class="gf-askc-n" data-ask-add="' + at + '"' + off + '>Add a note instead</button>') + '</div>';
   }
   /** One quiet line where a card was: how it ended, and what it was about. */
-  const line = (how, what, X) => '<p class="gf-askc-done"><b>' + X.esc(how) + '</b>' + (what ? ' ' + X.see(cut(flat(what).replace(/\?$/, ''), 160)) : '') + '</p>';
+  // (After "Allowed" or "Declined", a tool known only by its own name is just that name: “Confirm cost” in Supabase. 2026-12-30.)
+  const line = (how, what, X) => '<p class="gf-askc-done"><b>' + X.esc(how) + '</b>' + (what ? ' ' + X.see(cut(flat(what).replace(/\?$/, '').replace(/^(?:Allowed|Always allowed|Declined)$/.test(how) ? /^Use (?=“)/ : /^$/, ''), 160)) : '') + '</p>';
   /** A message a card's button wrote: "Allowed: …", "Denied: …", and the person's own words under it. */
   function answered(text, step = '') {
     const m = /^(Allowed|Always allow|Denied): ([^]+)$/.exec(String(text || '')); if (!m) return null;

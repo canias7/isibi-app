@@ -5077,7 +5077,11 @@
 
   // A mode just picked, still on its way to the server, stays shown over a look's older copy of the chat.
   const keepWanted = (p) => (p && S.modeWant && S.modeWant.id === p.id ? { ...p, mode: S.modeWant.mode, modeAt: S.modeWant.modeAt } : p);
-  function startPoll() { stopPoll(); S.ending = false; S.poll = setTimeout(tick, 300); webWake(); }
+  // (ONE ROUND OF LOOKS, 2026-12-30: a look still on its way when a new round starts was neither stopped nor forgotten, so two rounds went on side by
+  // side, and the slower one's answer was drawn over the newer: an open card said "No longer waiting" for a second. Its round's number tells them apart.)
+  function startPoll() { stopPoll(); S.round = (S.round || 0) + 1; S.ending = false; S.poll = setTimeout(tick, 300); webWake(); }
+  /** An answer from before what is on the screen: of an earlier turn, or of this one before it was saved. (Both numbers only ever grow. A chat of a computer keeps its own.) */
+  const isOlder = (p) => { const c = S.project, n = (x) => Number(x) || 0; return !!(p && c && p.id === c.id && p.where !== 'local' && c.where !== 'local' && typeof p.turn === 'number' && typeof p.saved === 'number' && (n(p.turn) < n(c.turn) || (n(p.turn) === n(c.turn) && n(p.saved) < n(c.saved)))); };
   // WHILE A MESSAGE IS STILL BEING SENT: an ending already saved for it (its job lost and freed with an error, `lost`, or its
   // turn over) is shown at once, without a reload; anything else waits for the message's own answer.
   async function watchSend(sent) {
@@ -5139,9 +5143,10 @@
   // working for 15 minutes, until the next message started a new look): a look that hung (no answer) or threw while drawing
   // ended the loop. Now each look has a time limit (POLL_LIMIT_MS), and the next one is always set while the chat runs.
   async function tick() {
+    const round = S.round;
     try { if (!GLOOPY && (S.streamFails || 0) < 3 && typeof ReadableStream !== 'undefined' && typeof AbortController !== 'undefined') await streamOnce(); else await tickOnce(); }
     catch (e) { try { console.log('coder: look failed: ' + String((e && e.message) || e).slice(0, 200)); } catch (x) {} }
-    finally { if (S.running && S.project && !S.poll) S.poll = setTimeout(tick, POLL_MS); }
+    finally { if (S.running && S.project && !S.poll && S.round === round) S.poll = setTimeout(tick, POLL_MS); }
   }
   // THE LIVE STREAM (2026-11-17, the owner: "can we do it this way", like the reference app's page): one open connection, and each new
   // state of the chat comes down it as it happens. When it ends (the job is over, or after a few minutes) the next look opens a
@@ -5197,14 +5202,14 @@
   async function tickOnce() {
     S.poll = 0;
     if (!S.project || !S.running) return;
-    const id = S.project.id;
+    const id = S.project.id, round = S.round;
     // Looking at this chat (visible and focused): no notification about it (owner item 8, like the reference app).
     const seen = document.visibilityState === 'visible' && document.hasFocus() ? '&seen=1' : '';
     // (`early`: the job's answer is shown as soon as its machine has it, before the turn is saved: 2026-11-15.)
     // (2026-11-16: `early` only until the answer is shown; then `turn`, so a save finished in the background is told: its lines,
     // or the queued message it started.)
     const r = await call('/projects/' + encodeURIComponent(id) + '/state?since=' + S.next + looking(id, seen) + (S.ending ? '&turn=' + (Number(S.project.turn) || 0) : '&early=1'), { limit: POLL_LIMIT_MS });
-    if (!S.project || S.project.id !== id) return;
+    if (!S.project || S.project.id !== id || S.round !== round) return;
     if (!applyState(r, id)) return;
     if (S.running) S.poll = setTimeout(tick, quickLook(r) ? QUICK_POLL_MS : POLL_MS);
     else { S.background = undefined; startBgWatch(); bgFinishedNow(); }
@@ -5222,6 +5227,7 @@
       return false;
     }
     S.fails = 0;
+    if (r.data && isOlder(r.data.project)) return S.running; // (Older than what is shown: nothing of it is news.)
     if (r.status === 200 && r.data) {
       if (r.data.reload) { if (r.data.project) S.project = r.data.project; S.running = false; S.ending = false; syncEntry(); draw(); reloadChat(id); return false; }
       // The message shown when it was sent is not drawn twice, nor a step the page already has (mergeEvents).
@@ -5293,7 +5299,7 @@
   async function reloadChat(id, { ended = false, tries = 0 } = {}) {
     const r = await call('/projects/' + encodeURIComponent(id));
     if (r.status !== 200 || !r.data || !r.data.project || !S.project || S.project.id !== id) return;
-    if (ended && S.running) return;
+    if ((ended && S.running) || isOlder(r.data.project)) return;
     // (A save can take a while, a push or a pull request with it: asked again for up to ~2 minutes, more slowly as it goes. Before,
     // after 15 s the page gave up, and the chat kept its old title and its "working" dot in the sidebar until a reload: the
     // frontend audit of 2026-11-24.)
@@ -6486,6 +6492,9 @@
     // A CARD STILL OPEN (Gloopy's): no message of the owner's after it, not marked expired, and its time not up (a card
     // from a run the owner did not start waits 30 minutes for them; the audit, 2026-11-10). A card that expired says so.
     const expiredOf = (i, e) => S.events.slice(i + 1).find((x) => x.type === 'expired' && x.id === e.id) || (Number(e.expires) > 0 && Date.now() > Number(e.expires) ? { text: S.project && S.project.pending && S.project.pending.id === e.id && S.project.pending.sent ? 'You allowed this, but no answer came back. It may have gone through.' : 'Expired: not answered within 30 minutes. Nothing was done.' } : null);
+    // AN ASK OF THE TURN BEING SAVED (2026-12-30): it is in the chat a moment before the chat says that it waits on it. Not over, and not to be answered
+    // yet: it comes when it can be. (Raised after the running turn began, so not one an earlier turn left.)
+    const askComing = (i, e) => GLOOPY && S.running && !!S.project && ['approval', 'signin', 'pay', 'handoff', 'key', 'question'].includes(e.type) && !e.pid && !e.filled && Number(e.at) > (Number(S.project.startAt) || Number(S.project.at) || Infinity) && !S.events.slice(i + 1).some((x) => (x.type === 'user' && !x.voice) || (x.type === 'expired' && x.id === e.id));
     // A CARD YOU ANSWERED IS CLOSED (live test, 2026-11-12: its answer was taken, the message after it failed, and the card
     // looked open again): in Gloopy's chat, only the one Gloopy is waiting on is open.
     const waitedOn = (e) => !GLOOPY || !e.id || !S.project || (S.project.pending && S.project.pending.id === e.id && !doing(e));
@@ -6731,6 +6740,7 @@
       // (Coder's outcome came, for work Gloopy handed over: a line of its own, not something the person wrote. gloopy-coder.js.)
       const said = MM() ? MM().line(e, i) : null;
       if (said !== null) { if (said) out.push(said); }
+      else if (askComing(i, e)) return;
       else if (GLS() && ((e.type === 'user' && e.byCoder) || (e.type === 'note' && /^Coder (finished|stopped on|could not start) “/.test(e.text)))) out.push('<p class="gls-time">' + esc(e.text) + '</p>' + HB.outcome(i));
       else if (e.type === 'coder') { if (GLS()) out.push(HB.html(e, i)); }
       else if (e.type === 'line') { if (GLS()) out.push(LB.html(e)); }

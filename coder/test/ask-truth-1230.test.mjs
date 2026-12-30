@@ -145,3 +145,26 @@ test("TR14 a step declined with a note stays in the chat with your words while C
     const cut = await c.p.evaluate((A) => [...document.querySelectorAll(A + ".cd-rejline .cd-cmd-row, " + A + ".cd-rejline .cd-cmd-row > *")].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== "inline").map((x) => x.className), c.A); assert.deepEqual(cut, [], width + " wide"); assert.deepEqual(await said(c), [WANT]); await c.end();
   }
 });
+
+const GONE = { kind: "delete", title: "Delete the table notes forever?", lines: ["Use Supabase: Apply migration", "You can't get this back."], yes: "Delete", no: "Don't delete" };
+test("TR15 what can’t come back through a connector: its logo when it is one of our list, the app’s name in the question, one warning, and what is sent; a Mate’s in the cloud and on this computer alike", () => {
+  const w = {}; new Function("window", "document", readFileSync((process.env.PAGE_PUBLIC || new URL("../public/", import.meta.url).pathname) + "/ask-card.js", "utf8"))(w, {});
+  const X = { say: (t) => String(t || ""), plain: String, see: String, hidden: () => false, badge: (n, logo) => (logo ? "LOGO " : "LETTER ") + n, gh: () => false, mark: "GH", caps: () => "", rel: (t) => String(t || ""), home: String, who: () => "Mate", mate: true };
+  const card = (sure, o = {}) => w.gfAskCard.mate({ type: "approval", kind: "connector", site: "Supabase", step: "Use Supabase: Apply migration", logo: "supabase.svg", warn: "This can't be undone.", detail: JSON.stringify({ name: "drop_notes", query: "drop table notes;" }), sure: { ...GONE, ...sure }, ...o }, X), view = (c) => [c.ic, c.q, c.warn, c.l.filter(Boolean)];
+  assert.deepEqual(view(card({})), ["LOGO Supabase", "Delete the table notes in Supabase forever?", "This can't be undone.", []]); assert.match(card({}).box.html, /drop table notes;/);
+  assert.deepEqual(view(card({}, { logo: undefined })), ["LETTER Supabase", "Delete the table notes in Supabase forever?", "This can't be undone.", []], "one that is not of our list has no known logo");
+  assert.deepEqual(view(card({}, { warn: "" })).slice(2), ["You can't get this back.", []], "no warning of its own: that line is it");
+  assert.deepEqual(view(card({ title: "Delete 3 pages?", lines: ["Use Notion: Delete pages", "It may not be possible to get this back."] }, { site: "Notion", step: "Use Notion: Delete pages", logo: "" })), ["LETTER Notion", "Delete 3 pages in Notion?", "It may not be possible to get this back.", []], "one that may have a trash is not said to be gone for good");
+  assert.equal(card({ title: "Delete the Supabase project shop forever?" }).q, "Delete the Supabase project shop forever?", "named once"); assert.equal(card({ title: "Delete the table supabase_old forever?" }).q, "Delete the table supabase_old in Supabase forever?");
+  assert.deepEqual(card({ lines: [...GONE.lines, "It sends notes.csv."] }).l.filter(Boolean), ["It sends notes.csv."], "anything else its card tells stays"); assert.deepEqual(card({}, { bySite: "Supabase" }).l.filter(Boolean), ["Your setting for Supabase says to ask first."]);
+  const here = w.gfAskCard.here({ type: "permission", tool: "connector", hookTool: "mcp__supabase__apply_migration", what: "Use Supabase: Apply migration", logo: "supabase.svg", input: JSON.stringify({ query: "drop table notes;" }), sure: GONE }, X); assert.deepEqual(view(here), ["LOGO Supabase", "Delete the table notes in Supabase forever?", "You can't get this back.", []]);
+  // A command's, and a step in the browser: as before.
+  assert.equal(w.gfAskCard.mate({ type: "approval", kind: "tool", step: "Run a command: rm -r old", sure: { kind: "delete", title: "Delete the folder old forever?", lines: ["12 files. You can’t get them back."] }, detail: "rm -r old" }, X).q, "Delete the folder old forever?");
+});
+
+test("TR16 after Allowed or Declined a tool known only by its own name is that name, not “Use …”; in the chat of a Mate, in the cloud and here", { skip, timeout: 60e3 }, async () => {
+  const w = {}; new Function("window", "document", readFileSync((process.env.PAGE_PUBLIC || new URL("../public/", import.meta.url).pathname) + "/ask-card.js", "utf8"))(w, {}); const X = { esc: String, see: String }, q = "Use “Confirm cost” in Supabase?", t = (how, what = q) => w.gfAskCard.line(how, what, X).replace(/<[^>]*>/g, "");
+  assert.deepEqual(["Allowed", "Declined", "Always allowed", "No longer waiting"].map((h) => t(h)), ["Allowed “Confirm cost” in Supabase", "Declined “Confirm cost” in Supabase", "Always allowed “Confirm cost” in Supabase", "No longer waiting Use “Confirm cost” in Supabase"]); assert.equal(t("Allowed", "Apply this migration in Supabase?"), "Allowed Apply this migration in Supabase");
+  const step = "Use Supabase: Confirm cost", c = await openChat(b, "mate", [{ type: "user", text: "Go.", at: T }, { type: "approval", id: "a1", kind: "connector", site: "Supabase", step, url: "", detail: "{}", at: T + 1 }, { type: "user", text: "Allowed: " + step, at: T + 2 }, { type: "done", text: "Done.", at: T + 3 }], { site: SITE });
+  assert.match(await c.p.innerText(c.A + ".cd-thread"), /Allowed “Confirm cost” in Supabase/); await c.end();
+});
