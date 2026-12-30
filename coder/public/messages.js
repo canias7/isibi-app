@@ -177,7 +177,7 @@
     if (r.data.rev > A.rev && !L.up) look(); read();
   }
   function openChat(id, o = {}) {
-    if (!chatOf(id)) return; saveDraft(); shutMenu();
+    if (!chatOf(id)) return; saveDraft(); if (A.open !== id || o.around) shutMenu(); // (The chat already open, asked for again as the page loads: a menu just opened stays. 2026-12-30.)
     if (A.open !== id) { A.open = id; A.reply = A.edit = null; A.files = held.get(id) || []; A.picked = new Map(); const d = store.get(key('d_' + id), null); drawAll(); const t = $('#msIn'), l = box(id); if (t) { t.value = (d && d.text) || ''; if (d && d.reply && l && l.by.get(d.reply)) A.reply = l.by.get(d.reply); grow(); } }
     const l = box(id); if (!l || !l.loaded || o.around || l.cut) load(id, o); else { draw(); toEnd(); }
     address(o.replace); here(); read(); mates(); if (!touch()) focusBox();

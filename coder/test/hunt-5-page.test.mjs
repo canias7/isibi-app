@@ -81,6 +81,11 @@ run("sharing a chat, the answer lost, pressed again: it is there once", shop, as
   const x = await s.page(s.ana, { at: link(s, s.g), before: net }), { p } = x; await x.see("First one", ".ms-log"); await p.click('.ms-box [data-a="plus"]'); await p.click('[data-k="share"]'); await p.waitForSelector('[data-s="chat-9"]'); await p.evaluate(() => { window.__lose["/share"] = 1; });
   await p.click('[data-s="chat-9"]'); await p.waitForSelector(".ms-err"); await p.click('[data-s="chat-9"]'); await p.waitForSelector(".ms-pop", { state: "detached" }); assert.equal((await s.m.leo.msgs(s.g)).filter((m) => m.share).length, 1);
 });
+run("a menu opened while the page still settles stays: the chat it is in was asked for once more and closed it", shop, async (s) => {
+  const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x; await x.see("First one", ".ms-log"); await p.click('.ms-box [data-a="plus"]'); await p.waitForSelector('[data-k="share"]');
+  await p.evaluate(() => window.gfMessages.show()); await p.waitForTimeout(150); assert.equal(await p.locator('[data-k="share"]').count(), 1);
+  await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); assert.equal(await p.locator(".ms-menu").count(), 0);
+});
 run("opened without a connection: what was not sent before goes when it is back, and the chat asked for opens", shop, async (s) => {
   const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x; await x.see("First one", ".ms-log"); x.ctl.map = (u) => (u.endsWith("/send") ? { status: 503, body: { error: "later" } } : null); await say(p, "Written on the train"); await x.see("Not sent yet", ".ms-log");
   x.net.down = true; x.ctl.map = (u) => (/\/messages\/[^/]+\//.test(u) ? { status: 503, body: { error: "later" } } : null); await p.reload(); await p.waitForSelector('[data-a="retry"]'); x.net.down = false; x.ctl.map = null; await p.evaluate(() => dispatchEvent(new Event("online")));
