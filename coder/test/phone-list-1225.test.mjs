@@ -28,6 +28,9 @@ test("PV1 the menu: the name and +, the main Mate beside the search, Mates and g
   const x = await phone({ api: { groups: GROUPS }, init: seen({ "gloopy-inbox": 1, "gloopy-rosa": Date.now(), "gloopy-money": Date.now(), "gloopy-main": Date.now() }) }), { p } = x;
   assert.equal(await p.locator("#phTitle").innerText(), "Mates");
   assert.deepEqual(await x.text(".gls-bot.ph-row b"), ["Travel", "Miami trip", "Rosa", "Inbox", "Money"]); assert.equal(await p.getAttribute("#glsMain", "aria-label"), "Mate"); assert.equal((await x.text(".ph-logo"))[0], "gofarther");
+  // (A thin line between two of them, from the names to the end of the times, none over the first. 2026-12-30.)
+  const lines = await p.evaluate(() => [...document.querySelectorAll(".gls-bot.ph-row")].map((r) => { const l = getComputedStyle(r, "::before"), b = r.getBoundingClientRect(), n = r.querySelector("b").getBoundingClientRect(), t = r.querySelector("small").getBoundingClientRect(); return l.content === "none" ? null : [l.height, Math.abs(Math.round(b.left + parseFloat(l.left) - n.left)), Math.abs(Math.round(b.right - parseFloat(l.right) - t.right)), getComputedStyle(r).borderRadius]; }));
+  assert.equal(lines[0], null); for (const l of lines.slice(1)) assert.deepEqual(l, ["1px", 0, 0, "0px"]);
   assert.match((await x.text('[data-gl="gloopy-travel"]'))[0], /^Travel now Working on it…$/);
   assert.deepEqual(await p.locator(".ph-row:has(.ph-new) b").allInnerTexts(), ["Miami trip", "Inbox"]);
   assert.equal(await p.locator("#phNav, #phMe").count(), 0);

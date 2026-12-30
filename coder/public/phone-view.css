@@ -47,6 +47,9 @@ html.ph .ph-row { position: relative; display: flex; box-sizing: border-box; wid
 html.ph .ph-row:active { background: var(--ph-bx); }
 html.ph .gls-bot.ph-row { gap: 12px; align-items: center; padding: 9px 10px; border-radius: 24px; }
 html.ph .gls-bot .ph-tx { padding: 0; border: 0; } html.ph .gls-bot .ph-l b { font-size: 17.5px; line-height: 1.35; } html.ph .gls-bot .ph-av { width: 33px; } html.ph .gls-bot .ph-m > span { flex: 1; } html.ph .gls-bot .ph-m.is-new { font-weight: 700; } html.ph .gls-bot .ph-new { margin-right: 2px; }
+/* (A thin line between two of them, from where the names start to the end of the times. 2026-12-30.) */
+html.ph .gls-bot.ph-row + .gls-bot.ph-row::before { content: ""; position: absolute; top: 0; left: 50px; right: 10px; height: 1px; background: var(--ph-ln); pointer-events: none; }
+html.ph .gls-bot.ph-row:not(:active) { border-radius: 0; }
 html.ph .gf-item.ph-row { flex-direction: column; align-items: stretch; gap: 1px; padding: 11px 0; margin: 0 18px; width: auto; border-bottom: 1px solid var(--ph-ln); }
 .ph-av { flex: none; width: 46px; display: grid; place-items: center; }
 .ph-tx { flex: 1; min-width: 0; padding: 11px 0; border-bottom: 1px solid var(--ph-ln); }
