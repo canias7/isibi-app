@@ -8416,7 +8416,7 @@
       // (A picture sent in a local chat, full size over the page: 2026-12-17.)
       (S.sentView ? sentLightboxHTML() : '');
     // (ON A PHONE THE SAME TOP AS A MATE'S, 2026-12-30: a pill with its logo, the chat's name and how it is, between two round buttons. chat-look.css)
-    const say = () => '<small role="status">' + (permWaiting() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small>';
+    const say = () => '<small role="status">' + (cardWaits() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small>';
     if (PHU()) return '<div class="cd-head cl-top">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() +
       (!p ? '' : '<span class="cl-chip' + (S.renaming ? ' is-edit' : ' ph-who') + '"><span class="cd-cl-av" aria-hidden="true">' + coderFig(30) + '</span>' + (S.renaming ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"></span></span>'
         : '<span><b>' + esc(title) + '</b>' + say() + '</span></span>' + PH_DOTS)) + '</div>' + under();
@@ -8572,7 +8572,7 @@
   // (A CHAT WAITING FOR YOUR YES, 2026-12-15: its ask shows only while the chat is on screen, so its row says it waits, a
   // blue dot "Waiting for you" in place of the working one: the chat on screen by its own waiting card, any other local
   // chat by what its runner last said, LT's `asking`.)
-  const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return !!permWaiting(); if (S.asks && S.asks.has(id)) return true; { const x = (S.projects || []).find((q) => q.id === id); if (isCloudChat(x) && x.waiting && !x.archived && x.status !== 'running') return true; } const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
+  const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return cardWaits(); if (S.asks && S.asks.has(id)) return true; { const x = (S.projects || []).find((q) => q.id === id); if (isCloudChat(x) && x.waiting && !x.archived && x.status !== 'running') return true; } const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
   const row = (x) =>
       '<div class="gf-item' + (!PAGE.row() && (x.id === cur || (spl && x.id === spl.shown)) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' data-tip="' + esc(rowTip(x)) + '">' + whereIcon(x) +
         (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || (x.kept && !x.empty && x.name) || 'New chat · ' + String(x.repo || '').split('/').pop()) + (!GLOOPY && VM.voiceChat && x.id === VM.voiceChat ? ' <small class="gf-item-voice">Voice chat in progress</small>' : '') + '</span>') +
@@ -13002,6 +13002,15 @@
     // (With several, the one on screen: a reply answered the last of them while the first was the card the person read. 2026-12-30.)
     const on = Array.isArray(S.permInline) ? S.permInline.find((p) => p && open.some((x) => x.pid === p.pid)) : null;
     return (on && open.find((x) => x.pid === on.pid)) || open[0] || null;
+  }
+  /** Whether anything in the chat on screen waits for the person: an ask, and a plan, a question, a key or a form too (2026-12-30: with one of those
+   *  open its row and its top said "Working on it…", and "Waiting for you" as soon as another chat was opened), or a helper's card after the turn. */
+  function cardWaits() {
+    if (GLOOPY || !S.project || !Array.isArray(S.events)) return false;
+    if (permWaiting()) return true;
+    const parked = S.project.parked && S.project.parked.pid, off = (pid) => !!((S.permSent && S.permSent[pid]) || (S.permGone && S.permGone[pid]));
+    if (S.events.some((e) => e && e.pid && ['permission', 'question', 'secret', 'elicit'].includes(e.type) && (S.running || parked === e.pid) && !S.ending && !off(e.pid) && !goneCard(e) && !cardAns(e))) return true;
+    return lateCards().some((e) => !off(e.pid) && !(S.lateDone && S.lateDone[e.pid]));
   }
   // A PERMISSIONS CHOICE CHANGED WHILE A CARD WAITS (2026-12-15). The reference app's docs say a rule change applies from the
   // next tool call in the same turn, and say nothing of a prompt already showing. Coder's safe rule:

@@ -82,3 +82,11 @@ test("TR8 a Mate’s card on the person’s own computer that no longer waits sa
   await c.p.click(c.A + ".gf-askc-yes"); await c.p.waitForFunction((A) => !document.querySelector(A + ".gf-askc"), c.A, { timeout: 5000 });
   assert.match((await c.p.innerText(c.A + ".cd-thread")).replace(/\s+/g, " "), /No longer waiting Run this command/); await c.end();
 });
+
+test("TR9 a chat with a plan, a question, a key or a form open says “Waiting for you”, at its top and in the list, as with an ask; answered, it says it works again", { skip, timeout: 90e3 }, async () => {
+  const kinds = { plan: { type: "permission", tool: "plan", plan: "1. Look" }, question: { type: "question", text: "Which color?", questions: [{ text: "Which color?", header: "Color", options: [{ label: "Red" }, { label: "Blue" }] }] }, secret: { type: "secret", name: "SHOP_KEY", reason: "To read the shop" }, elicit: { type: "elicit", connector: "Linear", message: "Pick one", fields: [] }, ask: { type: "permission", tool: "bash", lines: ["ls"] } };
+  const c = await openChat(b, "coder", [{ type: "user", text: "Go.", at: T }, { type: "text", text: "All right.", at: T + 1 }], { running: true, site: SITE }), row = '#gfRecents .gf-item[data-chat="c1"] .gf-dot';
+  const says = (w, wait, k) => c.p.waitForFunction(([A, r, t, y]) => [...document.querySelectorAll(A + ".cd-head [role=status]")].some((x) => x.innerText.trim() === t) && !!document.querySelector(r) && document.querySelector(r).matches(".is-wait") === y, [c.A, row, w, wait], { timeout: 6000 }).catch(() => assert.fail(k + ": not “" + w + "”"));
+  for (const k in kinds) { c.st.ev.push({ pid: k, at: Date.now(), ...kinds[k] }); await says("Waiting for you", true, k); c.st.ev.push({ type: "permanswer", pid: k, choice: "no", at: Date.now() }); await says("Working on it…", false, k + " answered"); }
+  await c.end();
+});
