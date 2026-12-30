@@ -283,7 +283,7 @@ test("SF12 the live steps line opens while it works (owner, 2026-12-12): the ste
     assert.deepEqual(rows, ["Ran a command ls -la", "Running a command wc -l *"]);
     await p.locator(".tl-row.is-run .tl-rh").click(); await p.waitForSelector(".tl-foot .cd-bgmove");
     assert.deepEqual([await p.locator(".tl-lab").allInnerTexts(), await p.locator(".tl-box").allInnerTexts()], [["Input"], ["wc -l *"]], "no Output until it ends");
-    assert.equal(await txt(p.locator(".tl-foot")), "Run in background"); assert.equal(await p.locator(".cd-bgmove:visible").count(), 1, "once, at the foot of the opened step");
+    assert.match(await txt(p.locator(".tl-foot")), /^Running · \d+s ?Run in background$/); assert.equal(await p.locator(".cd-bgmove:visible").count(), 1, "once, at the foot of the opened step");
     const [foot, cmd, btn] = await Promise.all([".tl-foot", ".tl-box", ".tl-foot .cd-bgmove"].map((q) => p.locator(q).boundingBox())); assert.ok(btn.y >= cmd.y + cmd.height && Math.abs(btn.x + btn.width - foot.x - foot.width) < 2, "under the command, on the right");
     assert.equal(await p.locator(".tl-live").evaluate((el) => el.getBoundingClientRect().top), top0, "the line did not move");
     // It stays open while the timer ticks (redraws) and when the line finishes.
