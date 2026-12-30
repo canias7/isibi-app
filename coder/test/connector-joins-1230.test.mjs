@@ -76,3 +76,19 @@ test("CJ4 an app that asks something in the middle of a Mate's step: the Mate is
     assert.match(t, /How many guests\? Between 1 and 8/, perm); assert.match(t, /the app asked the owner a question/); assert.match(t, /the owner did not see it and did not say no/); assert.deepEqual(a.forms.at(-1), { action: "cancel" });
   } finally { J.end(); a.close(); } }
 });
+
+P("CJ5 the app on a card and at a step is called by its own name with its own logo: one that came with a plugin, one of several accounts, one with a colon in its name; one added by its address never looks like the company it is named after", async () => {
+  const b = await browser(), conn = (id, name, x = {}) => ({ id, name, status: "ok", on: true, tools: [], ...x });
+  const list = [conn("c1", "Airtable", { logo: "airtable.svg", accounts: [] }), conn("c2", "plugin:db-tools:query", { fromPlugin: "db-tools" }), conn("c3", "Stripe", { custom: true })];
+  const labels = M.toolsFor([{ id: "c2", name: "plugin:db-tools:query", tools: [{ name: "run_sql" }] }, { id: "c4", name: "Jira: Work", tools: [{ name: "find" }] }]).tools.map((t) => [t.label, t.connector]); assert.deepEqual(labels, [["query: Run sql", "plugin:db-tools:query"], ["Jira Work: Find", "Jira: Work"]]);
+  const step = (id, command) => [{ type: "bash", id, tool: "connector", verb: "Used", command, at: AT }, { type: "result", id, code: 0, output: "ok", at: AT }];
+  for (const who of ["coder", "mate"]) {
+    const card = who === "coder" ? { type: "permission", pid: "p1", tool: "connector", id: "k9", what: "Use Airtable · ana@work.dev: Create record", why: "", at: AT } : { type: "approval", id: "ap1", kind: "connector", step: "Use Airtable · ana@work.dev: Create record", site: "Airtable · ana@work.dev", detail: "{}", request: true, at: AT };
+    const o = await openChat(b, who, [{ type: "user", text: "Do it", at: AT }, ...step("k1", "Airtable · ana@work.dev: List records"), ...step("k2", "Stripe: List charges"), card], { running: who === "coder", project: who === "mate" ? { pending: { id: "ap1", kind: "connector", step: card.step, site: card.site }, waiting: "approval" } : {}, api: async (k) => (k.startsWith("GET /api/coder/connectors") ? { connectors: list, catalog: [] } : undefined) });
+    const c = o.p.locator(o.A + ".gf-askc"); await c.waitFor(); assert.match(await c.innerText(), /Airtable · ana@work\.dev/, who);
+    await o.p.waitForFunction((q) => document.querySelector(q + '.gf-askc img[src="/logos/airtable.svg"]'), o.A, { timeout: 8000 });
+    await o.p.evaluate((q) => { const x = [...document.querySelectorAll(q + "[data-tl], " + q + ".tl-h, " + q + ".tl-line")][0]; if (x) x.click(); }, o.A);
+    await o.p.waitForFunction(() => document.querySelector('.tl-i img[src="/logos/airtable.svg"]'), null, { timeout: 8000 }); assert.equal(await o.p.locator('.tl-i img[src="/logos/stripe.svg"]').count(), 0, who);
+    await o.end();
+  }
+});

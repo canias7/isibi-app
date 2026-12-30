@@ -94,7 +94,7 @@ test("AX2 a handed-over job stopped halfway: the Mate is told what was already s
     };
     await J.say("gloopy-main", "send the mails"); await until(() => a.calls.length === 2); await sleep(300);
     await J.say("gloopy-main", "STOP IT"); await until(() => told);
-    assert.match(told, /Already done in the owner's apps, and not undone: Mail: send \([^)]*ana/); assert.match(told, /may have been done all the same[^:]*: Mail: send \([^)]*bob/);
+    assert.match(told, /Already done in the owner's apps, and not undone: Mail: Send \([^)]*ana/); assert.match(told, /may have been done all the same[^:]*: Mail: Send \([^)]*bob/);
     await J.settle();
   } finally { await J.end(); a.close(); }
   const step = (id, more, r) => [{ type: "bash", id, tool: "connector", verb: "Used", command: "Mail: " + id, ...more }, ...(r ? [{ type: "result", id, ...r }] : [])];

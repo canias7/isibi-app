@@ -3909,6 +3909,8 @@
   // (Its tools' names in steps and cards: "GitHub · Create pull request".)
   const GH_STEP = { push_branch: 'Push branch', pull_request: 'Create pull request', pr_update: 'Update pull request', pr_read: 'Read pull request', pr_comments: 'Post review comments', reply_review: 'Reply to a review comment', auto_fix: 'Auto-fix', review: 'Review', pull: 'Pull from GitHub' };
   // (As container/connector-input.mjs toolTitle: what the server says of a tool, and this page, use one name.)
+  // (And what a connector is called: one that came with a plugin by its own name. toolTitle and appTitle there.)
+  const cxApp = (name) => { const n = String(name || ''), t = n.replace(/^plugin:[^:]*:(?=.)/, '').replace(/\s*:+\s*/g, ' ').trim(); return t || n; };
   const cxTitle = (t) => { const own = String(t.title || '').trim(), code = !own || /^[^\s]*_[^\s]*$/.test(own) || /^[a-z\d]+(?:-[a-z\d]+)+$/.test(own), s = own || String(t.name || '').trim(), w = !code ? s : (/^[a-z]/.test(s) ? s.replace(/([a-z\d])([A-Z])/g, '$1 $2') : s).replace(/[_\-./]+/g, ' ').trim(); return w ? w.charAt(0).toUpperCase() + w.slice(1) : s; };
   // (The URL's key for matching a web connector with one on this computer: container/mcp-endpoint.mjs urlKey, the same rule.)
   function cxUrlKey(url) {
@@ -6430,17 +6432,19 @@
       out: ag.map((a, i) => { const res = String(a.result || (i === ag.length - 1 && v.result ? v.result : '')).trim(), t = a.status === 'running' ? '' : wfTime(a); return (Number(a.n) || i + 1) + '. ' + String(a.label || 'step').trim() + (t ? ' · ' + t : '') + (/^(?:failed|stopped|skipped|running)$/.test(a.status) ? ' · ' + WF_STATUS[a.status] : '') + (res ? '\n' + res : ''); }).join('\n') + (v && v.error ? '\n' + v.error : '') };
   }
   // An app's logo: the one its card has, else our own copy by its name (mate-more.js), else its letter. (GitHub's is drawn here.)
+  // (`listed`: the connectors of that name on the list. Of one with several accounts a step says which, "Notion · ana@work.dev": then the app's own. 2026-12-30.)
+  const listed = (name, l = [...((S.sgConn && S.sgConn.list) || []), ...(S.tlApps || [])].filter(Boolean)) => { for (const n of [name, String(name).split(' · ')[0]]) { const key = sgKey(n), got = l.filter((x) => sgKey(cxApp(x.name)) === key || sgKey(x.name) === key); if (got.length) return got; } return []; };
   const appLogo = (name) => {
     if (/^github$/i.test(name)) return '<span class="tl-gh">' + GH_MARK(20) + '</span>';
-    const key = sgKey(name), c = [...((S.sgConn && S.sgConn.list) || []), ...(S.tlApps || [])].find((x) => x && sgKey(x.name) === key), own = window.MateMore && window.MateMore.logoNamed ? window.MateMore.logoNamed(name) : '';
+    const c = listed(name)[0], logoNamed = window.MateMore && window.MateMore.logoNamed, own = logoNamed ? logoNamed(name) || logoNamed(name.split(' · ')[0]) : '';
     if (!c && !own && !cxLogo(name) && !S.tlApps) { S.tlApps = []; call(cxFor('/connectors')).then((r) => { if (r && r.status === 200 && r.data && Array.isArray(r.data.connectors) && r.data.connectors.length) { S.tlApps = r.data.connectors; draw(); } }).catch(() => {}); } // (one added by its address: its own logo is asked for, once)
-    return cxBadge(name, (c && c.logo) || own, !!(c && c.custom));
+    return cxBadge(name, (c && c.logo) || (c && c.custom ? '' : own), !!(c && c.custom)); // (one added by its address never looks like the company it is named after)
   };
   // The logo on an ask card: the one it came with; else (a computer or a machine with older code sends none, 2026-12-30) that of the connector of this name on the
   // person's own list, read once for each name. Never by the name alone: a connector somebody called "Supabase" must not look like the real one.
   const askLogo = (name, logo) => {
     if (logo) return cxBadge(name, logo, true);
-    const key = sgKey(name), got = [...new Set([...((S.sgConn && S.sgConn.list) || []), ...(S.tlApps || [])].filter((x) => x && sgKey(x.name) === key).map((x) => x.logo || ''))], asked = S.askApps || (S.askApps = new Set());
+    const key = sgKey(name), got = [...new Set(listed(name).map((x) => x.logo || ''))], asked = S.askApps || (S.askApps = new Set());
     if (!got.length && !asked.has(key)) { asked.add(key); call(cxFor('/connectors')).then((r) => { if (r && r.status === 200 && r.data && Array.isArray(r.data.connectors) && r.data.connectors.length) { S.tlApps = r.data.connectors; draw(); } }).catch(() => {}); }
     return cxBadge(name, got.length === 1 ? got[0] : '', true);
   };
@@ -12372,14 +12376,14 @@
       // (Only the connectors that match the query, best first, then the catalog's others that match: Connect adds one.)
       const mine = sg.generic ? all : (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean);
       for (const c of mine) if (sgState(c) !== 'on') seen[c.id] = true;
-      const shown = mine.filter((c) => seen[c.id] || seen['+' + sgKey(c.name)]), on = mine.filter((c) => !shown.includes(c)).map((c) => c.name);
+      const shown = mine.filter((c) => seen[c.id] || seen['+' + sgKey(c.name)]), on = mine.filter((c) => !shown.includes(c)).map((c) => cxApp(c.name));
       const have = new Set((e && Array.isArray(e.have) ? e.have : []).map(sgKey));
       rows = [...shown.map((c) => ({ c })), ...(sg.generic ? [] : sg.catalog || []).filter((k) => !have.has(sgKey(k.name))).map((k) => ({ k }))];
       none = on.length ? (sg.generic ? 'Your connectors are all connected.' : esc(on.slice(0, 5).join(', ')) + (on.length === 1 ? ' is' : ' are') + ' already connected.') : sg.generic ? '' : 'No connector matches “' + esc(q) + '”.';
     }
     const btn = { connect: 'Connect', use: 'Use', reconnect: 'Reconnect' };
     const row = ({ k, c }) => {
-      const st = c ? sgState(c) : 'connect', name = c ? c.name : k.name;
+      const st = c ? sgState(c) : 'connect', name = cxApp(c ? c.name : k.name);
       const small = st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(name) + ' right now. It may need to be reconnected.</span>' : k && Array.isArray(k.for) && k.for.length ? '<span class="cd-sg-for">Works with ' + esc(k.for.join(', ')) + '</span>' : '';
       const id = c ? c.id : k.id, press = id ? st + '" data-sg-id="' + esc(id) : 'add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(name);
       return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo, c && c.custom) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
@@ -12418,13 +12422,13 @@
       return say(c.name + ' is on for this session.');
     }
     // Connect and Reconnect: the Connectors page's own sign-in (a sign-in page, or a check of the server).
-    say((act === 'connect' ? 'Connecting ' : 'Reconnecting ') + c.name + '…');
+    say((act === 'connect' ? 'Connecting ' : 'Reconnecting ') + cxApp(c.name) + '…');
     const x = await call(cxFor('/connectors/' + encodeURIComponent(id)), { method: 'POST', body: '{}' });
-    if (x.status !== 200) return say((x.data && x.data.error) || c.name + ' could not be connected.');
+    if (x.status !== 200) return say((x.data && x.data.error) || cxApp(c.name) + ' could not be connected.');
     if (x.data && x.data.signIn && window.MateConnectors.oldApp()) return say(window.MateConnectors.oldApp());
     if (x.data && x.data.signIn) { say('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
     const k = x.data && x.data.connector;
-    S.sgConn.note = k && k.status === 'ok' ? c.name + ' is connected.' : c.name + ': ' + ((k && k.error) || 'still can’t be reached.');
+    S.sgConn.note = k && k.status === 'ok' ? cxApp(c.name) + ' is connected.' : cxApp(c.name) + ': ' + ((k && k.error) || 'still can’t be reached.');
     sgLoad(true);
   }
   // ("Linear: create_issue" → "Linear: Create issue", also from a machine that still sends the tool's code name.)
@@ -12697,7 +12701,7 @@
     const connTools = () => (conns || []).filter((c) => Array.isArray(c.tools) && c.tools.length);
     const connFact = () => (connErr ? esc(connErr) : !conns ? 'Reading your connectors…' : !connTools().length ? 'No connectors with tools yet. Add one on Plugins, then Connectors.' : 'Each connector’s choices are the same in Manual and Auto. Connectors on this computer keep theirs on Plugins, then Connectors.');
     const connHTML = () => {
-      return connTools().map((c) => foldHTML('conn:' + c.id, c.name, 'plug', c.tools.map((t) => {
+      return connTools().map((c) => foldHTML('conn:' + c.id, cxApp(c.name), 'plug', c.tools.map((t) => {
         const now = busy === 'c:' + c.id + ':' + t.name && want ? want : connVal(t), name = cxTitle(t);
         return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(c.name) + ' asks to always confirm this</small>' : '') + '</div>' +
           pickHTML('data-cpick', name, ['allow', 'ask', 'deny'], now, busy === 'c:' + c.id + ':' + t.name, !!t.always) + '</div>';

@@ -17,6 +17,7 @@
 // (Round 5: a server's `roots/list` is answered with the chat's working folders, as Claude Code answers it with its session's;
 // a question's `_meta["anthropic/permissionDisplay"]` goes to its card. Round 6: on an MCP 2026-07-28 connection the server's
 // questions and roots/list come in a tool call's result instead, and are served the same way: `input`.)
+import { appTitle } from "../container/connector-input.mjs";
 import { checkElicitRequest, elicitReply, ELICIT_CAP, METHOD_NOT_FOUND, EID, ELICIT_EVENT_MAX, timedOutText, rootsResult, rootPaths, permissionDisplay } from "../container/coder-elicit.mjs";
 // (MCP 2026-07-28's questions, which come in a result: round 6, src/coder-mcp-era.mjs.)
 import { INPUT_METHODS, NOT_SERVED, malformedResult, noHandler } from "./coder-mcp-era.mjs";
@@ -92,7 +93,7 @@ export function serverTalk({ ask = null, server = "", tool = "", cap = ELICIT_CA
     const p = chk.params, mode = chk.mode;
     // (Its own words for the card, Claude Code's elicitation title, display_name and description: permissionDisplay.)
     const display = permissionDisplay(p._meta);
-    const q = { t: "elicit", id: makeId(), server, tool, mode, message: p.message, ...(mode === "form" ? { requestedSchema: p.requestedSchema, order: Object.keys(p.requestedSchema.properties) } : { url: p.url, elicitationId: p.elicitationId }), ...(display ? { display } : {}) };
+    const q = { t: "elicit", id: makeId(), server: appTitle(server), tool, mode, message: p.message, ...(mode === "form" ? { requestedSchema: p.requestedSchema, order: Object.keys(p.requestedSchema.properties) } : { url: p.url, elicitationId: p.elicitationId }), ...(display ? { display } : {}) };
     if (JSON.stringify(q).length > ELICIT_EVENT_MAX) return answer({ result: { action: "cancel" } });
     const e = { eid: q.id, rid: m.id, ctl: new AbortController() };
     const k = rpcKey(m.id);
@@ -118,7 +119,7 @@ export function serverTalk({ ask = null, server = "", tool = "", cap = ELICIT_CA
     if (!ask || during !== "tools/call") { if (during === "tools/call") missed(chk); return { action: "cancel" }; }
     const p = chk.params, mode = chk.mode;
     const display = permissionDisplay(p._meta);
-    const q = { t: "elicit", id: makeId(), server, tool, mode, message: p.message, ...(mode === "form" ? { requestedSchema: p.requestedSchema, order: Object.keys(p.requestedSchema.properties) } : { url: p.url, ...(typeof p.elicitationId === "string" ? { elicitationId: p.elicitationId } : {}) }), ...(display ? { display } : {}) };
+    const q = { t: "elicit", id: makeId(), server: appTitle(server), tool, mode, message: p.message, ...(mode === "form" ? { requestedSchema: p.requestedSchema, order: Object.keys(p.requestedSchema.properties) } : { url: p.url, ...(typeof p.elicitationId === "string" ? { elicitationId: p.elicitationId } : {}) }), ...(display ? { display } : {}) };
     if (JSON.stringify(q).length > ELICIT_EVENT_MAX) return { action: "cancel" };
     const e = { eid: q.id, rid: null, ctl: new AbortController() };
     const k = "input:" + q.id;

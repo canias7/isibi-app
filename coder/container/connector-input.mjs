@@ -45,3 +45,6 @@ export function toolTitle(t) {
   const s = own || String((t && t.name) || "").trim(), w = !code ? s : (/^[a-z]/.test(s) ? s.replace(/([a-z\d])([A-Z])/g, "$1 $2") : s).replace(/[_\-./]+/g, " ").trim();
   return w ? w.charAt(0).toUpperCase() + w.slice(1) : s;
 }
+/** What a connector is called there: one that came with a plugin ("plugin:db-tools:query") by its own name, and no ":" in any, as what follows one
+ *  on a card and in a step is the tool ("Jira: Work" → "Jira Work"). 2026-12-30. */
+export const appTitle = (name) => { const n = String(name || ""), s = n.replace(/^plugin:[^:]*:(?=.)/, "").replace(/\s*:+\s*/g, " ").trim(); return s || n; };
