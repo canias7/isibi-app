@@ -90,13 +90,14 @@ test("PP10 no Mate for this account, or no network: asked less and less, and not
   const a = await app({ server: { status: 503 } }); let n = 0; a.p.on("request", (r) => { if (/phone\/beat/.test(r.url())) n++; }); await a.p.waitForTimeout(6000); assert.ok(n <= 2, String(n)); assert.equal(await a.p.locator(".gf-pt").count(), 0); await a.ctx.close();
 });
 
-test("PP11 Settings on a phone: the whole screen under Back, one part that scrolls, no border and no second X; the chosen tab in view; a phone step has the phone's icon at every width", skip, async () => {
+test("PP11 Settings on a phone: the whole screen under Back, one part that scrolls, no border and no second X; the chosen tab in view; the steps are one line of words at every width", skip, async () => {
   const at = Date.now(), JOB = [{ type: "user", text: "Add the dentist", at }, { type: "bash", id: "a1", tool: "phone_calendar", verb: "Phone", command: "add “Dentist” to your calendar", at }, { type: "result", id: "a1", code: 0, output: "Added.", at }, { type: "bash", id: "a2", tool: "bash", command: "ls", at }, { type: "result", id: "a2", code: 0, output: "a", at }, { type: "done", text: "Done.", at }];
   const api = (k) => (/^GET .*\/projects\/gloopy-rosa$/.test(k) ? { project: { id: "gloopy-rosa", title: "Rosa", name: "Rosa", kind: "gloopy", agent: "gloopy", turn: 1, status: "idle" }, events: JOB, messages: [], queue: [] } : undefined);
   for (const [w, h] of [[393, 852], [320, 568], [740, 360], [1280, 800]]) {
     const wide = w > 760, a = await app({ width: w, height: h, web: wide, api, plugin: { things: { calendar: "on", contacts: "denied" } }, server: { phones: PHONES } }), { p } = a;
     await p.waitForFunction(() => window.GloopyView && window.GloopyView._state.project); await p.evaluate(() => window.GloopyView.give("gloopy-rosa", { text: "", files: [], send: false }));
-    await p.waitForFunction(() => document.querySelectorAll("#gfGloopyApp .cd-sic path").length >= 2, null, { polling: 100 }); const d = await p.$$eval("#gfGloopyApp .cd-sic path", (l) => l.map((e) => e.getAttribute("d"))); assert.match(d[0], /^M8 2h8a2/, "the phone"); assert.match(d.at(-1), /^M4 17l6-6/, "a command keeps its own");
+// (The tool line, 2026-12-30: words only in the chat; no icon of its own for a phone step.)
+    await p.waitForFunction(() => document.querySelector("#gfGloopyApp .tl"), null, { polling: 100 }); assert.match(await p.locator("#gfGloopyApp .tl").first().innerText(), /ran 1 command/i); assert.equal(await p.locator("#gfGloopyApp .cd-sic").count(), 0);
     await openIt(a); await p.waitForTimeout(300);
     const m = await p.evaluate(() => { const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom].map(Math.round); }, box = document.querySelector(".cd-gset"), page = document.querySelector("#gfGloopyApp > .cd-page, .cd-page"), body = document.querySelector(".cd-gset-body");
       return { box: r(".cd-gset"), bar: r(".cd-set-hd"), list: document.querySelectorAll(".cd-set-nav").length, nav: r(".cd-gset-nav"), on: r(".cd-gset-navb.is-on"), line: getComputedStyle(box).borderTopWidth, x: document.querySelector(".cd-gset-x").getClientRects().length, page: page.scrollHeight - page.clientHeight, body: body.scrollHeight > body.clientHeight, w: innerWidth, h: innerHeight }; });

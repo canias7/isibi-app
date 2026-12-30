@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: the Background window on a phone
+
+- On a phone, the Background window (the blue "running tasks" link) looks like the one on a computer: the kinds on the left as icons only (helpers, workflows, commands, monitors, connectors), a small black number on each that has something, and the picked kind's name above its cards.
+- The cards have the tool line's icons now, on a computer too: two people for helpers, the prompt sign for commands.
+- Two tests that still expected the old look of a step were brought up to date.
+- Not live yet.
+
 ## 2026-12-30: a logo beside every message
 
 - Each message has its logo beside it: Coder's, a Mate's and your own picture, on the website, on a computer and on phones. It was one for each answer. Cards that ask you something have one too, and each Mate's messages in a group.

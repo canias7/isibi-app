@@ -223,7 +223,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Show: Running at the top right picks Running, Finished or All; the counts follow it, and this browser remembers your choice. Helpers that finished earlier in this chat are under Finished.
 
-- Each item has its kind and time, a round Stop button while it runs, and, where there is one, View transcript, View output or Message. An output shows its last 40 lines and where the whole of it is; values of your environment's secret variables show as [hidden]. The window keeps itself up to date while it is open. The last 50 finished commands are listed. Closing the app stops everything that runs here. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.
+- Each item has its kind and time, a round Stop button while it runs, and, where there is one, View transcript, View output or Message. An output shows its last 40 lines and where the whole of it is; values of your environment's secret variables show as [hidden]. The window keeps itself up to date while it is open. The last 50 finished commands are listed. Closing the app stops everything that runs here. Esc closes the window. On a phone it opens from the bottom, with the kinds as icons on the left and a small number on each that has something.
 
 ### Your own commands with !
 
