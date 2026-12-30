@@ -3188,6 +3188,8 @@ export async function handleCoder(request, env, ctx, deps) {
     // once, and the check below sends the message as the save would have; Claude Code never drops a sent message.)
     let handed = null;
     const toJob = !entry.later && !goesAlone(entry);
+    // (The person wrote again: what a Mate may ask of Coder, or call, counts from here (`chainFrom`), as when their message starts a turn. 2026-12-30.)
+    if (toJob && isGloopy(meta)) await updateJson(bucket, metaKey, (m) => (m && m.status === "running" && Number(m.chainFrom) < Number(m.turn) ? { ...m, chainFrom: m.turn } : undefined)).catch(() => {});
     if (toJob) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text, ...(waits ? { waits: true } : {}) }).then((r) => r.json()).catch(() => null);
     if (toJob && !(handed && handed.ok === true)) await saveNow().catch(() => null);
     // SENT WHILE THE TURN WAS BEING SAVED (2026-11-15: the page frees the box as soon as the answer is shown): if the save

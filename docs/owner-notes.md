@@ -22,6 +22,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - With many connectors every message started slowly (up to 25 seconds in the test with 20 big ones). It takes a fifth of a second.
 - A wrong address, or a sign-in that ended, is said in plain words.
 - Pressing once on an app's question sent the answer twice.
+- A Mate could tell you it had asked Coder five times "since the owner last wrote" when you had just written, if it was at work when your message came.
 
 ## 2026-12-30: permission cards, the page side (not live yet)
 
