@@ -88,3 +88,16 @@ test("QBC6 ten sent fast, answers lost and sent again, Stop pressed once: all te
     assert.deepEqual(r.users().slice(1).join("\n\n").split("\n\n"), ten); assert.deepEqual(r.waits(), []); assert.equal(r.meta(r.id).status, "idle");
   } finally { r.stop(); }
 });
+
+test("QBC7 a chat archived with messages waiting: they stay in it, none goes out; unarchived, they go first with the next message, in order", async () => {
+  const r = await chat([LOOK, say("Hello."), say("Fine.")]);
+  try {
+    r.hold = () => works(r.seen.at(-1)); await r.write("begin"); await r.gate(); await r.write("first", { later: true }); await r.write("second", { later: true });
+    const a = r.json("projects/" + r.id + "/archive", { method: "POST", body: { archived: true } }); await sleep(100); r.open(); assert.equal((await a).status, 200); await sleep(300); await r.until(r.id);
+    const n = r.asks.length; await r.json("projects/" + r.id + "/queue", { method: "POST", body: { flush: true } }); await sleep(200);
+    assert.deepEqual(r.waits(), ["first", "second"], "kept"); assert.equal(r.asks.length, n, "none went out"); assert.equal(r.events(r.id).filter((e) => e.type === "note" && /^Not sent yet/.test(e.text)).length <= 1, true);
+    assert.equal((await r.json("projects/" + r.id + "/archive", { method: "POST", body: { archived: false } })).status, 200);
+    assert.equal((await r.write("third", { mid: "m-third-0001" })).status, 200); await r.idle();
+    assert.deepEqual(r.users().join("\n\n").split("\n\n"), ["begin", "first", "second", "third"]); assert.deepEqual(r.waits(), []);
+  } finally { r.stop(); }
+});
