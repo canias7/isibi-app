@@ -281,3 +281,11 @@ test("QB22 written in the group while a Mate works there: it reads it before its
     assert.equal(r.asks.length, 3); for (const id of ids) { assert.deepEqual(r.queue(id), []); assert.equal(r.events(id).filter((e) => e.type === "user" && /^wait/.test(e.text)).length, 0, "no message of that chat"); }
   } finally { r.stop(); }
 });
+
+test("QB23 No with a note on the card, another message waiting: the Mate reads both in one turn, the note with the card, the message after it, once", async () => {
+  const r = await behindCard([say("OK.")], ["and tell me when it's done"]);
+  try {
+    const p = await r.json("projects/" + M + "/approve", { method: "POST", body: { id: r.meta(M).pending.id, decision: "deny", note: "use the other folder", go: { note: "use the other folder" } } }); assert.equal(p.status, 200, JSON.stringify(p).slice(0, 300)); await idle(r);
+    assert.equal(r.asks.length, 2, "one turn"); assert.match(r.said(1).join("\n"), /use the other folder[\s\S]*and tell me when it's done/); once(r.users(), "and tell me when it's done"); assert.deepEqual(r.waits(), []);
+  } finally { r.stop(); }
+});
