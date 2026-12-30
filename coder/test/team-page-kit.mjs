@@ -7,6 +7,7 @@ import { proofFor } from "../src/coder-auth.mjs";
 import { isAppPath } from "../src/coder-page.mjs";
 import { team } from "../src/team-ledger.mjs";
 import { account } from "../src/plan-ledger.mjs";
+import { seatMonthOf } from "../src/plan-config.mjs";
 import { world } from "./team-fakes.mjs";
 import { headersOf } from "./pay-page-kit.mjs";
 
@@ -34,7 +35,7 @@ export async function shop({ sees = true, ...o } = {}) {
     await w.bucket.put(key + "meta.json", JSON.stringify({ id, name: "shop", repo: "sunny/shop", base: "main", branch: "coder/" + id, title, turn: 1, at: now, createdAt: now, status, mode: "default", where, ...(read && where !== "local" ? { teamRead: read } : {}) })); await w.bucket.put(key + "events.json", JSON.stringify(events));
     await team(w.env, t.id, "did", { place: at[k].place, chat: id, kind: "coder", where }, now);
   };
-  const spend = async (k, share) => { const a = at[k].place, v = (await account(w.env, a, "view")).view; if (!v.month) throw new Error("no month for " + k); const id = "u" + Math.random(), m = { standard: 20, premium: 100 }[k === "leo" || k === "ana" ? "premium" : "standard"]; await account(w.env, a, "open", { id, est: 1, who: "coder" }); await account(w.env, a, "close", { id, ticks: Math.round(m * 1e10 * share) }); };
+  const spend = async (k, share) => { const a = at[k].place, v = (await account(w.env, a, "view")).view; if (!v.month) throw new Error("no month for " + k); const id = "u" + Math.random(), m = seatMonthOf(k === "leo" || k === "ana" ? "premium" : "standard"); await account(w.env, a, "open", { id, est: 1, who: "coder" }); await account(w.env, a, "close", { id, ticks: Math.round(m * share) }); };
   return { w, ...who, who, t, at, agree, chat, spend };
 }
 

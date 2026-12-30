@@ -16,10 +16,12 @@ export const dollars = (n) => Math.round(n * TICKS);
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * WHAT WE KEEP of a price for ourselves, as a share of it (0.25: a quarter): the rest is the AI use it holds. 0 while testing: a $20
- * plan holds $20 of use, at cost. A change here counts from each person's next month (plan-ledger.mjs), and for packs bought after it.
+ * WHAT WE ADD to what the AI costs us (0.5: a dollar of use is sold for $1.50; since 2026-12-30), and, worked out from it, WHAT WE KEEP of a price
+ * as a share of it (a third): the rest is the AI use it holds, so a $20 plan holds $13.33 of use at cost. The same for plans, seats and packs. By the
+ * year a person pays ten months for twelve, so there we add less (25% on a plan). Counts from each person's next month (plan-ledger.mjs) and for packs bought after it.
  */
-export const MARGIN = 0;
+export const MARKUP = 0.5;
+export const MARGIN = MARKUP / (1 + MARKUP);
 /** PAID BY THE YEAR: this many months' price for twelve months. (The page works out "Save 17%" from it.) The use is given month by month all the same. */
 export const YEAR_PAYS = 10;
 export const yearSave = () => Math.round((1 - YEAR_PAYS / 12) * 100);
@@ -63,10 +65,11 @@ export const planBy = (id) => PLANS.find((p) => p.id === id) || null;
 /** A price in cents for a month or a year. */
 export const priceFor = (cents, every) => (every === "year" ? cents * YEAR_PAYS : cents);
 export const priceOf = (id, every) => priceFor(planBy(id).cents, every);
-/** The AI use one month of a plan (or of a team's seat) holds, and a pack. */
-export const seatMonthOf = (id, margin = MARGIN) => Math.round(seatBy(id).times * dollars(PLANS[0].cents / 100) * (1 - margin));
-export const monthOf = (id, margin = MARGIN) => Math.round((planBy(id) || PLANS[0]).times * dollars(PLANS[0].cents / 100) * (1 - margin));
-export const packOf = (margin = MARGIN) => Math.round(dollars(PLAN.packCents / 100) * (1 - margin));
+/** The AI use one month of a plan (or of a team's seat) holds, and a pack: to the cent. */
+const holds = (cents, margin) => dollars(Math.round(cents * (1 - margin)) / 100);
+export const seatMonthOf = (id, margin = MARGIN) => holds(seatBy(id).times * PLANS[0].cents, margin);
+export const monthOf = (id, margin = MARGIN) => holds((planBy(id) || PLANS[0]).times * PLANS[0].cents, margin);
+export const packOf = (margin = MARGIN) => holds(PLAN.packCents, margin);
 /** From one plan and way of paying to another: "same"; "now" (more use, or the same by the year: the difference is paid at once); "later" (less, or by the month again: from the end of what is paid). */
 export function moveOf(from, to) {
   if (from.plan === to.plan && from.every === to.every) return "same";

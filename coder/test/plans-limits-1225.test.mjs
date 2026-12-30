@@ -6,7 +6,7 @@ import { handlePlan } from "../src/plan-routes.mjs";
 import { reconcile } from "../src/plan-stripe.mjs";
 import { gate } from "../src/plan-meter.mjs";
 import { account } from "../src/plan-ledger.mjs";
-import { PLANS, EVERY, PLAN, priceOf, moveOf, canSell, plansOn, freeEmail } from "../src/plan-config.mjs";
+import { PLANS, EVERY, PLAN, monthOf, priceOf, moveOf, canSell, plansOn, freeEmail } from "../src/plan-config.mjs";
 import { planEnv, KEYS } from "./plan-fakes.mjs";
 import { fakeStripe } from "./plan-stripe-fake.mjs";
 
@@ -24,7 +24,7 @@ function setup(mode = "on", more = {}) {
 }
 const plan = (p, every = "month", more = {}) => ({ kind: "plan", plan: p, every, ...more });
 async function buy(t, what = plan("pro"), me = t.me) { const r = await me("/checkout", what); assert.equal(r.status, 200, JSON.stringify(r.d)); const c = t.S.pay(r.d.url); assert.ok(c, "paid"); assert.equal(await t.news(t.S.sessions.at(-1)), 200); return c; }
-const use = async (t, share, plan_ = "pro", uid = "u1") => { const cents = PLANS.find((p) => p.id === plan_).cents, id = "x" + Math.random(); await account(t.env, uid, "open", { id, est: 1 }); await account(t.env, uid, "close", { id, ticks: cents * 1e8 * share }); };
+const use = async (t, share, plan_ = "pro", uid = "u1") => { const id = "x" + Math.random(); await account(t.env, uid, "open", { id, est: 1 }); await account(t.env, uid, "close", { id, ticks: Math.round(monthOf(plan_) * share) }); };
 
 test("every price, by the month and the year; a year is ten months; each sold at the price the page shows", async () => {
   const want = { pro: ["$20", "$200", 2000, 20000], max: ["$100", "$1,000", 10000, 100000], ultra: ["$200", "$2,000", 20000, 200000], ultramax: ["$500", "$5,000", 50000, 500000] };
@@ -77,7 +77,7 @@ test("80% says so, 100% of the month stops new work; nothing is counted by the w
 });
 
 test("300 calls ended at the same moment, each told twice, are counted once each", async () => {
-  const t = setup(); await buy(t); const one = 2000e8 / 1000;
+  const t = setup(); await buy(t); const one = monthOf("pro") / 1000;
   await Promise.all(Array.from({ length: 300 }, (_, i) => account(t.env, "u1", "open", { id: "c" + i, est: 1 })));
   await Promise.all(Array.from({ length: 600 }, (_, i) => account(t.env, "u1", "close", { id: "c" + (i % 300), ticks: one })));
   assert.equal(t.env.PLAN_ACCOUNT.of("u1").month.used, 300 * one); assert.equal((await t.me("")).d.month.used, 30);

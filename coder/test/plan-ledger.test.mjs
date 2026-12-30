@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as L from "../src/plan-ledger.mjs";
-import { PLAN, PLANS, MARGIN, YEAR_PAYS, yearSave, seatMonthOf, monthOf, packOf, priceOf, moveOf, money, dollars, DAY_MS } from "../src/plan-config.mjs";
+import { PLAN, PLANS, MARKUP, MARGIN, YEAR_PAYS, yearSave, seatMonthOf, monthOf, packOf, priceOf, moveOf, money, dollars, DAY_MS } from "../src/plan-config.mjs";
 
 const T = Date.UTC(2027, 0, 1), END = T + 31 * DAY_MS, M = monthOf("pro"), W = M * 0.4, PACK = packOf();
 const member = (status = "active", more = {}) => { const s = L.fresh(); s.customer = "cus"; L.apply(s, { seq: 1, customer: "cus", sub: { id: "s", status, plan: "pro", every: "month", start: T, end: END, ...more } }, T); return s; };
@@ -101,9 +101,10 @@ test("the page is told shares and times, never what the AI costs", () => {
   const t = member(); use(t, 5, T); assert.equal(L.view(t, T).month.used, 1, "a little used is not nothing");
 });
 
-test("the numbers: at cost while there is no margin, five, ten and twenty-five times the use, a year for ten months' price", () => {
-  assert.equal(MARGIN, 0); assert.deepEqual(PLANS.map((p) => monthOf(p.id)), [dollars(20), dollars(100), dollars(200), dollars(500)]); assert.equal(PACK, dollars(10)); assert.equal(monthOf("max", 0.25), dollars(75));
-  assert.equal(seatMonthOf("standard"), dollars(20), "the use of Pro"); assert.equal(seatMonthOf("premium"), dollars(100), "the use of Max"); assert.equal(seatMonthOf("premium_plus"), dollars(200));
+test("the numbers: a dollar of use is sold for $1.50, five, ten and twenty-five times the use, a year for ten months' price", () => {
+  assert.equal(MARKUP, 0.5); assert.deepEqual(PLANS.map((p) => monthOf(p.id)), [13.33, 66.67, 133.33, 333.33].map(dollars), "a price is one and a half times what it holds, to the cent");
+  assert.equal(PACK, dollars(6.67)); assert.equal(monthOf("pro", 0), dollars(20), "at cost"); assert.equal(monthOf("max", 0.25), dollars(75)); assert.ok(Math.abs(MARGIN - 1 / 3) < 1e-12);
+  assert.equal(seatMonthOf("standard"), monthOf("pro"), "the use of Pro"); assert.equal(seatMonthOf("premium"), monthOf("max"), "the use of Max"); assert.equal(seatMonthOf("premium_plus"), monthOf("ultra"));
   assert.equal(YEAR_PAYS, 10); assert.equal(yearSave(), 17); assert.deepEqual(PLANS.map((p) => money(priceOf(p.id, "year"))), ["$200", "$1,000", "$2,000", "$5,000"]);
 });
 test("which changes are made at once and which wait for the end of what is paid", () => {
@@ -114,12 +115,12 @@ test("which changes are made at once and which wait for the end of what is paid"
 });
 test("a bigger plan in the middle of a month holds the difference for the days left, as its price does; the next month all of it", () => {
   const s = member(), half = T + 15.5 * DAY_MS; use(s, W, T); L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, plan: "max" } }, half);
-  assert.equal(s.month.max, dollars(60)); assert.equal(s.month.used, W); L.roll(s, half + DAY_MS); assert.equal(s.month.max, dollars(60), "added once"); assert.equal(L.room(s, half).left, dollars(60) - W);
-  L.roll(s, END + 1); assert.equal(s.month.max, dollars(100));
+  assert.equal(s.month.max, dollars(40)); assert.equal(s.month.used, W); L.roll(s, half + DAY_MS); assert.equal(s.month.max, dollars(40), "added once"); assert.equal(L.room(s, half).left, dollars(40) - W);
+  L.roll(s, END + 1); assert.equal(s.month.max, monthOf("max"));
 });
 test("a margin changed later counts from the next month, not in the middle", () => {
   const s = member(); L.roll(s, T); Object.assign(s.month, { margin: 0.5, full: dollars(10), max: dollars(10) }); L.roll(s, T + DAY_MS); assert.equal(s.month.max, dollars(10));
-  L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, plan: "max" } }, T); assert.equal(s.month.max, dollars(50), "a change of plan keeps the month's own margin"); L.roll(s, END + 1); assert.equal(s.month.max, dollars(100));
+  L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, plan: "max" } }, T); assert.equal(s.month.max, dollars(50), "a change of plan keeps the month's own margin"); L.roll(s, END + 1); assert.equal(s.month.max, monthOf("max"));
 });
 test("paid by the year: the use comes month by month from the day it started, never a year's at once; it runs to the end of the year", () => {
   const S0 = Date.UTC(2027, 0, 31, 15), YE = Date.UTC(2028, 0, 31, 15), s = L.fresh(); s.customer = "cus"; const sub = { id: "s", status: "active", plan: "pro", every: "year", start: S0, end: YE }; L.apply(s, { seq: 1, customer: "cus", sub }, S0);
@@ -134,7 +135,7 @@ test("from the month to the year in the middle: a new month starts; what was use
   const q = member(); use(q, 5, T); L.apply(q, { seq: 2, customer: "cus", sub: year }, day10); assert.equal(q.month.used, 0);
 });
 test("not paid yet: a renewal holds little whatever the plan, a bigger plan isn't given, a payment that fails in the middle has its own days", () => {
-  const s = member("past_due", { plan: "ultra" }); assert.equal(L.room(s, T).left, PLAN.graceMost); L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, status: "active" } }, T); assert.equal(L.room(s, T).left, dollars(200));
+  const s = member("past_due", { plan: "ultra" }); assert.equal(L.room(s, T).left, PLAN.graceMost); L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, status: "active" } }, T); assert.equal(L.room(s, T).left, monthOf("ultra"));
   const t = member(), at = T + 20 * DAY_MS; L.apply(t, { seq: 2, customer: "cus", sub: { ...t.sub, status: "past_due", plan: "ultra" } }, at); assert.equal(t.sub.plan, "pro"); assert.equal(L.view(t, at).state, "past_due"); assert.equal(L.view(t, at).graceUntil, at + 14 * DAY_MS);
   L.apply(t, { seq: 3, customer: "cus", sub: { ...t.sub, status: "past_due" } }, at + DAY_MS); assert.equal(L.view(t, at).graceUntil, at + 14 * DAY_MS, "asked again, it doesn't start again");
 });

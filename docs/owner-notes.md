@@ -19,6 +19,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Schedules of an account with no plan wait, say so once, and run once when there is a plan.
 - The phone and desktop apps follow by themselves. The phone apps show the plan and its use, with no prices and no buying (the app stores' rules).
 - The guide has the part on a team's security now.
+- What we add to the AI's cost is 50%: $1.00 of AI use is sold for $1.50. So Pro ($20) holds $13.33 of real AI cost, Max $66.67, Ultra $133.33, Ultra Max $333.33, and a $10 pack $6.67. By the year it is 25%, because twelve months cost ten.
 
 ## 2026-12-30: the app's logo on its question in Coder (not live yet)
 

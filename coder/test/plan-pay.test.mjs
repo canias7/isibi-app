@@ -1,6 +1,6 @@
 // PAYING (2026-12-25), against a pretend Stripe: every state, news in any order, two taps, two devices, and never a second charge.
 import test from "node:test";
-import { TEAM } from "../src/plan-config.mjs";
+import { TEAM, monthOf } from "../src/plan-config.mjs";
 import assert from "node:assert/strict";
 import { handlePlan, donePage, teamNote } from "../src/plan-routes.mjs";
 import { reconcile, closePlan, signedByStripe, endWithCredit, teamPaid } from "../src/plan-stripe.mjs";
@@ -43,7 +43,7 @@ test("cancel: runs to its end, can be taken back; a renewal starts the month aga
   const t = setup(); await buy(t);
   assert.equal((await t.me("/cancel", {})).data.state, "ending"); assert.equal(await gate(t.env, "u1"), null);
   assert.equal((await t.me("/resume", {})).data.state, "active");
-  await account(t.env, "u1", "open", { id: "z", est: 1 }); await account(t.env, "u1", "close", { id: "z", ticks: 4e10 }); assert.equal((await t.me("")).data.month.used, 20);
+  await account(t.env, "u1", "open", { id: "z", est: 1 }); await account(t.env, "u1", "close", { id: "z", ticks: monthOf("pro") / 5 }); assert.equal((await t.me("")).data.month.used, 20);
   const later = Date.now() + 30 * 86400000 + 5000; t.S.renew(); await reconcile(t.env, "u1", { fetchFn: t.S.fetch });
   assert.equal((await account(t.env, "u1", "view", {}, later)).view.month.used, 0);
 });

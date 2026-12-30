@@ -5384,8 +5384,8 @@ area "Sales"). Every plan is paid by the month or by the year (ten months' price
 it); `on` (using the AI needs a plan). `on` without the three payment secrets, or with a price missing, does what `count` does.
 
 **The numbers** (plans, names, prices, what a year costs, included use, the margin, the seats of a team, packs, the notice, grace days)
-are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; when one is not, it is not sold. `MARGIN` is what we keep of a price:
-0 while testing, so a $20 plan holds $20 of real cost. A change counts from each person's next month. **No feature may depend on the plan.**
+are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; when one is not, it is not sold. `MARKUP` is what we add to the AI's cost:
+0.5, so $1.00 of use is sold for $1.50 and a $20 plan holds $13.33 of real cost (`MARGIN`, a third, is that as a share of the price). By the year it is 25%, as twelve months cost ten. A change counts from each person's next month. **No feature may depend on the plan.**
 
 | File | What it does |
 |---|---|

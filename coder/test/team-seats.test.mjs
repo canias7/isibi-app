@@ -3,13 +3,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { world } from "./team-fakes.mjs";
 import { ONE, teamCents } from "../src/team-config.mjs";
-import { dollars } from "../src/plan-config.mjs";
+import { seatMonthOf } from "../src/plan-config.mjs";
 import { account } from "../src/plan-ledger.mjs";
 
 const DAY = 86400000;
 const run = (name, fn, o) => test(name, async () => { const w = world(o); try { await fn(w); } finally { w.end(); } });
-const used = async (w, place, usd) => { const k = "c" + Math.random(); await account(w.env, place, "open", { id: k, est: 1 }); await account(w.env, place, "close", { id: k, ticks: dollars(usd) }); };
-const part = (w, place) => { const m = w.env.PLAN_ACCOUNT.of(place).month; return Math.round((m.max / dollars(1)) * 100) / 100; };
+// (Use is said as if a Standard seat's month were 20 and a Premium one's 100, whatever they hold at cost.)
+const ONE_OF = seatMonthOf("standard") / 20;
+const used = async (w, place, n) => { const k = "c" + Math.random(); await account(w.env, place, "open", { id: k, est: 1 }); await account(w.env, place, "close", { id: k, ticks: Math.round(n * ONE_OF) }); };
+const part = (w, place) => { const m = w.env.PLAN_ACCOUNT.of(place).month; return Math.round((m.max / ONE_OF) * 10) / 10; };
 
 test("what a team costs: it starts at the admin's Premium seat and one Standard; then each seat by its kind", () => {
   assert.equal(teamCents(ONE), 15000);
