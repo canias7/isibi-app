@@ -15,7 +15,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { askedScopes } from "./coder-mcperr.mjs";
-import { sameSite } from "./mcp-site.mjs";
+import { sameSite, issuerOf } from "./mcp-site.mjs";
 import { readObj, writeWhole, inTurn, oneAtATime } from "./keep-json.mjs";
 
 export const SIGNIN_MS = 5 * 60 * 1000;
@@ -160,7 +160,8 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
   }
   const iu = new URL(issuer);
   const ip = iu.pathname.replace(/\/$/, "");
-  if (!meta) meta = (ip && (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server")) || (await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration" + ip)) || (ip && (await getJson(fetchFn, iu.origin + ip + "/.well-known/openid-configuration"))) || {};
+  // (An issuer with a path has its own settings there: every place of its own first, the site's root last, as the Worker's discover. 2026-12-30.)
+  if (!meta) meta = (ip && (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (ip && ((await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration" + ip)) || (await getJson(fetchFn, iu.origin + ip + "/.well-known/openid-configuration")))) || (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server")) || (!ip && (await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration"))) || {};
   const pinned = Array.isArray(o.scopes) ? o.scopes.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : typeof o.scopes === "string" ? o.scopes.split(/\s+/).filter(Boolean) : [];
   const listed = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === "string" && s) : []);
   const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : askedScopes(listed(prm && prm.scopes_supported), wwwAuth, had);
@@ -176,7 +177,7 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
     register: String(meta.registration_endpoint || (meta.authorization_endpoint ? "" : iu.origin + "/register")),
     revoke: typeof meta.revocation_endpoint === "string" ? meta.revocation_endpoint : "",
     // (RFC 9207: the issuer the sign-in's answer must name, and whether it promised to name it.)
-    issuer: typeof meta.issuer === "string" && meta.issuer ? meta.issuer : issuer,
+    issuer: issuerOf(meta, issuer),
     issParam: meta.authorization_response_iss_parameter_supported === true,
     scopes,
     resource: named && sameSite(named, serverUrl) ? named : String(serverUrl),
@@ -276,7 +277,7 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   else if (ep.cimd && /^https:\/\//i.test(String(clientDocUrl || ""))) clientId = String(clientDocUrl); // (no secret: the document says "none")
   if (!clientId && !(o.clientId && String(o.clientId).trim()) && ep.register && safeAuthUrl(ep.register)) {
     try {
-      const r = await fetchFn(ep.register, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: "Go Farther Coder" + (name ? " (" + name + ")" : ""), redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(10_000) });
+      const r = await fetchFn(ep.register, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: "Go Farther Coder" + (name ? " (" + name + ")" : ""), application_type: "native", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(10_000) });
       const j = r.ok ? await r.json().catch(() => null) : null;
       if (j && typeof j.client_id === "string") { clientId = j.client_id; clientSecret = typeof j.client_secret === "string" ? j.client_secret : ""; authMethod = clientSecret ? (typeof j.token_endpoint_auth_method === "string" && j.token_endpoint_auth_method.startsWith("client_secret_") ? j.token_endpoint_auth_method : authMethodOf(ep.authMethods)) : ""; }
     } catch { /* below */ }

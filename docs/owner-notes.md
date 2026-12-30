@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: connectors, tried against the official example apps
+
+Until now every connector test used apps we wrote ourselves. This time Coder's real code was run against the official example apps and the official checks of the connector language, on this machine only. Fixed:
+
+- An app that says "Found 3 invoices" and gives the invoice numbers separately: your Mate and Coder now get the numbers too. And an answer that an app sends twice is read once.
+- Connectors on your computer that use the newest version of the language: some of their tools were refused every time, and a tool added while you chat never showed up. Both work now.
+- An app that is slow to wake up is connected at the first try.
+- An app that lets you connect but wants a sign-in for its tools now shows Sign in, not "Connected" with no tools.
+- When the line drops in the middle of an answer, a connector on your computer picks the answer up where it stopped. The step is not done again.
+- A program that prints stray words no longer makes its answer get lost.
+- A plugin's connector keeps working when a folder you open lists the same one and you have not said yes to it.
+- Signing in from your computer finds the right sign-in page when many companies share one site.
+- An app you have two accounts of is not suggested again when one of them works.
+
 ## 2026-12-29: connectors, last round of fixes
 
 - When you press Allow, the step is done once, even if you press again or the line drops. Your Mate goes on by itself, also with the page closed.

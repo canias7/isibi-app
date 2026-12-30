@@ -240,8 +240,9 @@ export function readServers({ home = "", folder = "", env = {}, plugins = [], ch
     // (A yes is to what was shown: when the folder's file says something else by now, it is asked about again. 2026-12-29.)
     else if (s.scope === "project" && !appr.all && !appr.enabled.has(s.name) && ch.approvedAs && Object.hasOwn(ch.approvedAs, s.name) && ch.approvedAs[s.name] !== row.mark) { row.status = "pending"; row.why = "Pending approval: its settings changed since you said yes"; }
     else if ((offHere.has(display) || ch.disabled.includes(display)) && !ch.enabled.includes(display)) { row.status = "disabled"; row.why = "Disabled for this project"; }
-    // (A plugin's server that points where one above already does is that one: "counts as a duplicate".)
-    if (row.status === "ready" || row.status === "pending" || row.status === "disabled") {
+    // (A plugin's server that points where one above already does is that one: "counts as a duplicate". Not one of a folder's
+    // that waits for your yes: the plugin's goes on until then. 2026-12-30.)
+    if (row.status === "ready" || row.status === "disabled") {
       const e = endpointOf(ex.config);
       if (s.scope === "plugin" && ends.has(e)) { row.status = "skipped"; row.why = "The same server as " + ends.get(e); }
       else if (!ends.has(e)) ends.set(e, display);
