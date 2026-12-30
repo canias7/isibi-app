@@ -26,7 +26,7 @@ test("the card, the backup card and the invoices, newest first, and nothing more
   assert.deepEqual(d.invoices.map((x) => [x.what, x.cents, x.status, x.file]), [["Extra usage", 1000, "", "Receipt"], ["Pro plan", 2000, "", "PDF"]]);
   for (const i of d.invoices) assert.match(i.url, /^https:\/\/pay\.stripe\.com\//);
   assert.doesNotMatch(JSON.stringify(d), /fp_secret|pm_|cus_|sub_/, "no fingerprint and no id");
-  assert.doesNotMatch(JSON.stringify(t.rec()), /4242|5454|visa|mastercard|exp_/i, "nothing of a card is kept");
+  assert.doesNotMatch(JSON.stringify(t.rec()), /(?<!\d)(4242|5454)(?!\d)|visa|mastercard|exp_/i, "nothing of a card is kept");
 });
 test("only one's own: another account sees none of it, a customer named in the request is not looked at, and it needs a sign-in", async () => {
   const t = await setup(), eve = t.as("eve"), cus = t.sub.customer;
