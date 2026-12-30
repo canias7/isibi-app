@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { chromium } from "./phone-site.mjs";
 import { cloudChat, deskChat, machine, job, HID, HID2, wait } from "./fixtures/bg-page.mjs";
 import * as R from "../src/coder-routes.mjs";
+import { HELPERS, helpersOf } from "../container/server.mjs";
+import { statusWords } from "../container/coder-agents.mjs";
 
 if (!chromium && process.env.CODER_TESTS_NEED_BROWSER) throw new Error("playwright is needed for these tests");
 const skip = { skip: !chromium && "playwright not installed", timeout: 120_000 };
@@ -167,4 +169,20 @@ test("BW14 split view: each side has its own chat's tasks, and Stop in the secon
   await f.click('[data-bg-stop="job1"]'); assert.ok(await x.until(async () => (await link()) === "0 running tasks")); await wait(2500);
   assert.deepEqual([a.posts.length, c.posts.length, await x.link()], [0, 1, "2 running tasks"]);
   await x.end();
+}));
+
+test("BW15 a helper has one name for its kind and says how it ended: Explore while it runs, in the machine's list, the cloud's and on the page; Explore · Completed after, never only Ended", skip, () => withBrowser(async (b) => {
+  HELPERS.set("h91", { key: "h91", project: "bw15", id: HID, kind: "agent", desc: "Find it", at: 5, b: { entry: { type: "Explore", model: "m" } }, end: null });
+  const row = helpersOf("bw15"); HELPERS.delete("h91"); assert.equal(row[0].agentType, "Explore"); assert.equal(R.bgListOf(row)[0].agentType, "Explore");
+  assert.equal(R.bgListOf([{ ...row[0], helper: "workflow" }])[0].agentType, undefined);
+  const T = Date.now() - 9000, line = [{ type: "agent", id: "a1", agentId: HID, agentType: "Explore", description: "Find it", prompt: "p", status: "running", background: true, startedAt: T, at: T }, { type: "done", at: T + 9 }];
+  const kept = (n, state) => ({ id: "earlier-" + n, name: "", type: "Explore", desc: "Find " + n, prompt: "p", status: statusWords(state).slice(0, 20), endedAt: n });
+  for (const [where, o] of [["web", {}], ["phone", { width: 390, height: 844 }], ["desk", {}]]) for (const old of where === "web" ? [false, true] : [false]) {
+    // (`old`: a machine whose list has no type: it comes from the helper's own line in the chat.)
+    const run = helper(1, { agentId: HID, desc: "Find it", ...(old ? {} : { agentType: "Explore" }) }), m = machine({ background: [run] }), x = where === "desk" ? await deskChat(b, { c1: m }, { events: { c1: old ? line : [] } }) : await cloudChat(b, m, { ...o, events: old ? line : [] });
+    await x.until(async () => (await x.link()) === "1 running task"); await x.openBg("helpers"); assert.match((await x.cards())[0], /^Find it Explore \d+s View transcript$/, where + (old ? " old" : ""));
+    m.background = []; m.earlier = [kept(1, "done"), kept(2, "stalled"), kept(3, "stopped"), kept(4, "time")]; assert.ok(await x.until(async () => (await x.link()) === "0 running tasks", 9000)); await x.show("finished");
+    assert.deepEqual((await x.cards()).map((c) => /Find \d Explore \w+/.exec(c)?.[0]).sort(), ["Find 1 Explore Completed", "Find 2 Explore Failed", "Find 3 Explore Stopped", "Find 4 Explore Ended"], where);
+    await x.end();
+  }
 }));

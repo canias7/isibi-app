@@ -11072,17 +11072,20 @@
   // helpers its machine keeps (earlier-N), each with View transcript (its prompt) and Message, which starts a message to it
   // in the box; Coder's send_message resumes it. background-1201d.
   const bgEarlierList = () => (Array.isArray(S.bgEarlier) && S.bgEarlierFor === (S.project && S.project.id) ? S.bgEarlier : []);
+  // (HOW IT ENDED, IN THE MACHINE'S OWN WORDS (statusWords, coder-agents.mjs) as well as the chat's: "completed", "failed (stalled)", "stopped by the
+  // owner". Only "done" and "stopped" were known here, so every helper that had finished read "Ended". 2026-12-30.)
+  const bgEndWord = (s) => { const w = String(s || ''); return /^(?:done|completed)/.test(w) ? 'Completed' : /^failed/.test(w) ? 'Failed' : /^stopped/.test(w) ? 'Stopped' : w ? 'Ended' : ''; };
   function bgEarlierCardHTML(p) {
     const nest = p._depth ? ' style="margin-left:' + Math.min(4, p._depth) * 18 + 'px"' : '', more = p._more > 0 ? ' <span class="cd-bgp-more">(+' + p._more + ')</span>' : '';
     // (A nested helper from the chat's lines: its transcript is the chat's; the machine keeps no Message for it.)
     if (p.kid) return '<div id="' + bgCardId(p.id) + '" class="cd-bgp-card cd-bgp-nest"' + nest + '><span class="cd-bgp-branch" aria-hidden="true">└</span><span class="cd-bgp-icon" aria-hidden="true">' + bgIcon('helpers') + '</span><div class="cd-bgp-main">' +
       '<div class="cd-bgp-name" data-tip="' + esc(p.desc) + '">' + esc(p.desc) + more + '</div>' +
-      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.agentType)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : 'Ended') + '</span></div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.agentType)) + '</span><span class="cd-bgp-when">' + esc(bgEndWord(p.status) || 'Ended') + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(p.id) + '">View transcript</button></div></div>';
     return '<div id="' + bgCardId(p.id) + '" class="cd-bgp-card"' + nest + '><span class="cd-bgp-icon" aria-hidden="true">' + bgIcon('helpers') + '</span><div class="cd-bgp-main">' +
       // (Its name and description, never the machine's key for it, "earlier-N": live fix 1215.)
       '<div class="cd-bgp-name" data-tip="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name && p.desc && p.name !== p.desc ? p.name + ' · ' : '') + (p.desc || p.name || String(p.prompt || '').split('\n')[0].slice(0, 80) || 'Helper')) + more + '</div>' +
-      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.type)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : p.status ? 'Ended' : '') + '</span></div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.type)) + '</span><span class="cd-bgp-when">' + esc(bgEndWord(p.status)) + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-etr="' + esc(p.id) + '">View transcript</button> <button type="button" class="cd-bgp-link" data-bg-emsg="' + esc(p.id) + '">Message</button></div></div>';
   }
   // THE "BACKGROUND" WINDOW (owner, 2026-12-15, from his drawing; filter option B): the kinds on the left, each with its count
