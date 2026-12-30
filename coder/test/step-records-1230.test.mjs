@@ -103,3 +103,10 @@ test("SR8 a chat on a Windows computer: PowerShell's steps have one end each, ok
   assert.deepEqual(end(await go({ opts: { rules: { allow: [], ask: [], deny: ["PowerShell"] } } })), [-1, true]);
   assert.deepEqual(end(await go({ answer: async () => ({ choice: "no" }), opts: { mode: "default", rules: { allow: [], ask: ["PowerShell"], deny: [] } } })), [-1, true]);
 });
+
+test("SR9 a review of a long change shows its start and its end, and says what is between is not shown", async () => {
+  const diff = "diff --git a/a.js b/a.js\n" + "+ line\n".repeat(3000) + "+ the last line";
+  const r = await runSteps([[call("review", { kind: "code" }, "v1")], "Done."], { deps: { exec: async () => ({ code: 0, output: diff }) } });
+  assert.deepEqual(wrongSteps(r.evs), []);
+  assert.match(r.results[0].output, /^diff --git a\/a\.js[\s\S]+… \[\d+ characters not shown\] …\n[\s\S]+\+ the last line$/);
+});
