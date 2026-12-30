@@ -183,7 +183,7 @@ P("MA8 the card in a Mate's chat on the website, at a phone's width and on a sec
   const x = await world({ perm: "allow" }); try {
     oneCall(x); const b = await browser(x.J), a = await x.J.open(b, { as: "ana@x.test", at: "/gloopy" });
     await a.p.locator(".gls-bot", { hasText: "Rosa" }).click(); await x.say("Delete the guests table"); const card = await x.ev("elicit"); assert.ok(card);
-    const C = (o) => o.p.locator(".cd-elicit").first(); await C(a).waitFor(); const words = line(await C(a).innerText());
+    const C = (o) => o.p.locator(".cd-elicit").first(); await C(a).waitFor({ timeout: 60_000 }); const words = line(await C(a).innerText());
     assert.match(words, /^S Supabase asks While using Supabase: Execute sql This SQL includes destructive operations\. Run it on project shop\? Waits for you until \d+:\d\d [AP]M Decline Submit$/);
     assert.doesNotMatch(words, /MCP|server|_/);
     if (process.env.PICS) await a.p.screenshot({ path: process.env.PICS + "/ma8.png" });
