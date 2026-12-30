@@ -132,3 +132,11 @@ test("SF20 the date and the time chosen show whole, on a small phone, a phone an
     const m = await mates({ phone }); await m.p.setViewportSize({ width: w, height: h }); await m.p.click("#mtsNew"); for (const often of ["once", "month", "day", "week"]) { await m.p.selectOption("#glsEvery", often); assert.deepEqual(await tight(m.p), [], "a Mate's, " + often + " at " + w); } await m.end();
   }
 });
+
+test("SF21 a task with hundreds of runs shows them all without working out every date over and over", async () => {
+  const at = (i) => now - (i + 1) * 6 * H, runs = Array.from({ length: 200 }, (_, i) => ({ at: at(i), result: "started", chat: "r" + i })), { p, openIt, end } = await coder({ tasks: [T("Daily", { runs: runs.slice(0, 3), run_counts: { total: 200 } })], rows: runs.map((r) => ({ started_at: iso(r.at), session_id: r.chat, status: "SUCCEEDED" })) });
+  await openIt("Daily"); await p.evaluate(() => { window.__n = 0; for (const k of ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"]) { const was = Date.prototype[k]; Date.prototype[k] = function (...a) { window.__n++; return was.apply(this, a); }; } });
+  await p.evaluate(() => document.querySelector("[data-all]").click()); await p.waitForFunction(() => document.querySelectorAll(".mts-rec button:not([data-all])").length === 200); const n = await p.evaluate(() => window.__n); assert.ok(n < 200 * 12, "dates worked out: " + n);
+  // (Four runs a day: each still says its time, and a day with one run does not.)
+  assert.equal(await p.$$eval(".mts-rec button > span", (l) => l.filter((e) => /\d:\d\d/.test(e.textContent)).length >= 196), true); await end();
+});

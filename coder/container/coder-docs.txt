@@ -1145,7 +1145,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Notify me: off, when a run is done, or only when what you write under it happens. A run that waits for your answer, or that breaks off while you asked to be told, is always told. A task from before this choice notifies as it did.
 
-- The date and time are your computer's local time. If the clocks skip that hour (the start of daylight saving), it runs an hour later on the clock; if they repeat it, the first time. If you travel to another time zone it still runs at the same moment, shown in the time there.
+- The date and time are your computer's local time. If the clocks skip that time (the start of daylight saving), a repeating task runs right after the skipped hour, and a Once task an hour later on the clock; if they repeat it, it runs the first time. If you travel to another time zone it still runs at the same moment, shown in the time there.
 
 - Worktree, off to start: each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
 
