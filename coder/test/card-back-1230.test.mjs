@@ -182,3 +182,14 @@ test("CB9 a Mate's safety look that is down, says nothing readable, or names no 
   }
   const ok = await turnApp("Notes: List notes", [{}], { verdict: { decision: "allow" }, perm: "allow" }); assert.equal(ok.card, undefined, "nothing in it looks like one of the settings' steps"); assert.equal(ok.ran.length, 1);
 });
+
+test("CB10 what a waiting card would send stays on the server: the page gets the card with private values hidden, and Allow still sends the whole of it", async () => {
+  const key = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8", r = await place(); await r.send("Send it");
+  const t = await turnApp("Gmail: send_email", [{ to: "ana@x.y", body: "key " + key }]), asked = t.out.approvalRequest;
+  const ended = await r.end({ approvalRequest: { ...asked, connector: { ...asked.connector, tool: "mcp__gmail__send_email" } } }, t.events.filter((e) => e.type === "approval"));
+  const later = await r.json("projects/" + r.meta().id + "/state?since=0"), list = await r.json("projects");
+  for (const [n, x] of [["the job's end", ended], ["a later look", later], ["the list", list], ["what the chat keeps to show", r.events()]]) { assert.ok(!JSON.stringify(x).includes(key), n); }
+  assert.equal(later.project.pending.id, asked.id); assert.match(JSON.stringify(r.events()), /\[hidden\]/);
+  const p = await r.press(asked.id, "once"); assert.equal(p.status, 200); assert.ok(!JSON.stringify(p).includes(key));
+  assert.equal(r.calls.length, 1); assert.equal(r.calls[0].arguments.body, "key " + key, "sent as asked");
+});

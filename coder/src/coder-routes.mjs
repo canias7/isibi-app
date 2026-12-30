@@ -1152,7 +1152,10 @@ async function ghToken(env, bucket, uid, fetchFn, said, status) {
   const t = await userToken(env, bucket, uid, { fetchFn, onFail: (k) => { why = k; } });
   return t || { res: why === "off" ? json({ error: GITHUB_OFF, githubOff: true }, 409) : json({ error: said, ...(status === 409 ? { connect: true } : {}) }, status) };
 }
-const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+// (A CARD THAT WAITS KEEPS ITS CALL FOR THE SERVER ALONE, 2026-12-30: the page shows the card's own lines, where private values are hidden,
+// and never needs what would be sent, so an answer to the page leaves that out.)
+const forPage = (m) => (m && typeof m === "object" && m.pending && m.pending.connector ? { ...m, pending: { ...m.pending, connector: { tool: m.pending.connector.tool } } } : m);
+const json = (obj, status = 200) => new Response(JSON.stringify(obj && typeof obj === "object" && (obj.project || Array.isArray(obj.projects)) ? { ...obj, ...(obj.project ? { project: forPage(obj.project) } : {}), ...(Array.isArray(obj.projects) ? { projects: obj.projects.map(forPage) } : {}) } : obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const keyOf = (uid, ...rest) => ["coder", uid, ...rest].join("/");
 /**
  * A SHARED CHAT (batch 7 of "Go Claude Code way", 2026-11-22, item MISS-54; Claude Code's web sessions: "To share a session,
