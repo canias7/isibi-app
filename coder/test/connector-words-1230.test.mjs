@@ -22,6 +22,8 @@ test("CW1 an app that is down when Reconnect is pressed: what it means and what 
 test("CW2 a server's own words stay for whoever is building one, on Coder's page alone", () => {
   assert.equal(whyNotConnectedCoder(new Error("the MCP server said: bad method")), "The connector’s server said: bad method");
   assert.equal(whyNotConnectedCoder(new Error("this MCP server's sign-in could not be found; it may need a key instead")), "This connector's sign-in could not be found; it may need a key instead");
+  // (A wrong address, or a web page that is no connector, is the commonest slip: said as such, with what to do.)
+  for (const e of [{ status: 404 }, { status: 410 }, { unreadable: true }]) assert.equal(whyNotConnectedCoder(Object.assign(new Error("the MCP server answered 404: not found"), e)), "There’s no connector at that address. Check it and try again.");
   assert.match(whyNotWorking("the MCP server said: bad method", true), /^Something is wrong on its side\. Press Reconnect/); assert.equal(whyNotWorking("the MCP server said: bad method"), "The connector’s server said: bad method");
   assert.match(whyNotWorking("the MCP server answered 429"), /asked too often/); assert.equal(whyNotWorking(""), ""); assert.equal(whyNotWorking("the key was refused", true), "The key was refused");
 });

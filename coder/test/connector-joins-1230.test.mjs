@@ -110,3 +110,10 @@ P("CJ6 a connector connected from a suggestion in the desktop app: the card says
   await o.p.waitForFunction(() => /the connector is ready/.test(document.body.innerText)); await o.p.waitForFunction(() => /\bOn\b/.test(document.querySelector("#gfApp .cd-sg-on")?.textContent || "") && !document.querySelector("#gfApp .cd-sg-note"));
   assert.deepEqual(o.errors, []); await o.ctx.close();
 });
+
+test("CJ7 twenty connectors of a hundred tools each: the catalog is gone through once for each connector, not once for each tool", () => {
+  const list = Array.from({ length: 20 }, (_, i) => ({ id: "cmany" + i, name: "App " + i, url: "https://many" + i + ".example.com/mcp", auth: "none", status: "ok", tools: Array.from({ length: 100 }, (_, k) => ({ name: "do_" + k, description: "Does it.", inputSchema: { type: "object", properties: {} } })) }));
+  const Real = globalThis.URL; let n = 0; globalThis.URL = class extends Real { constructor(...a) { super(...a); n++; } };
+  try { assert.equal(M.toolsFor(list).tools.length, 2000); } finally { globalThis.URL = Real; }
+  assert.ok(n < 60000, n + " addresses read");
+});

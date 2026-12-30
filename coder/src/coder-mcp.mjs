@@ -344,10 +344,17 @@ export function cardKeyOf(k, catalog = CATALOG) {
 /** The catalog entry for a connector's address (the same server written two ways counts), or null. */
 /** A connector's logo: its catalog entry's, else (one added from a company's server the catalog no longer lists, like a
  * Cloudflare part before 2026-12-16) the logo of the catalog entry on the same site, e.g. bindings.mcp.cloudflare.com. */
-export const logoOf = (url) => { const k = catalogEntryOf(url); if (k) return k.logo || ""; const m = url && CATALOG.find((x) => x.logo && sameSite(x.url, url)); return m ? m.logo : ""; };
+export const logoOf = (url) => once(LOGOS, url, () => { const k = catalogEntryOf(url); if (k) return k.logo || ""; const m = url && CATALOG.find((x) => x.logo && sameSite(x.url, url)); return m ? m.logo : ""; });
 /** What the page shows for a connector on the list: { logo } from the catalog, else our copy of its own (connector-logo.mjs); { custom } for one the catalog doesn't have. */
 export const badgeOf = (uid, c) => { const logo = logoOf(c.url) || logoAddress(uid, c); return { ...(logo ? { logo } : {}), ...(catalogEntryOf(c.url) ? {} : { custom: true }) }; };
-export const catalogEntryOf = (url) => (url ? CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null : null);
+export const catalogEntryOf = (url) => (url ? once(ENTRIES, url, () => CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null) : null);
+/** (Found once for each address, 2026-12-30: it is asked for every tool of every connector, and each time the whole catalog was gone through: with twenty
+ * connectors of a hundred tools each, getting a chat's tools took seconds.) */
+const LOGOS = new Map(), ENTRIES = new Map();
+function once(kept, url, find) {
+  const k = String(url || ""); if (kept.has(k)) return kept.get(k);
+  const v = find(); if (kept.size >= 1000) kept.clear(); kept.set(k, v); return v;
+}
 /**
  * CLAUDE CODE'S SUGGESTED CONNECTORS, FOR A QUERY: the connectors that match what the owner wants, from the full catalog
  * (those already added, then the catalog's others), best first. Live 2026-11-27: asked for "Linear issues", the card offered
