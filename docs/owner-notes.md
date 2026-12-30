@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: Coder's chat list on a phone looks as the Mates' does
+
+- Each chat has a small cloud at the left, its name and time, and under it "Working on it…", "Waiting for you" (with a dot) or its project. A thin line between two, and the Mates' white search box.
+- "Today", "This week", the branch and the green dot are gone from it. Pinned chats stay first, with a small pin by the time.
+- Not live yet.
+
 ## 2026-12-30: a thin line between Mates on a phone
 
 - The Mates list on a phone has a thin line between one chat and the next, from the names to the times.

@@ -8568,19 +8568,20 @@
     const live = coderChats().filter((x) => !x.archived && !x.empty && hit(x) && !pins.includes(x.id)), kept = coderChats().filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" data-tip="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" data-tip="Coder is working"></i></div>').join('');
-    // ON A PHONE (2026-12-25): the whole screen is this list, by day, each chat with its time, whether it works, and its repository and branch.
+    // ON A PHONE (2026-12-25; as the Mates' list, 2026-12-30): the whole screen is this list, the pinned ones first, then by time: a small cloud, the
+    // chat's name and time, and under it whether it works or waits, else its repository. A thin line between two.
     const U = PHU(), phRow = (x) => {
-      const k = rowKind(x), br = k && k.kind === 'github' ? (x.id === cur ? chatBranchNow(S.project) : x.branch || '') : '', busy = x.id === cur ? S.running || S.sending : x.status === 'running';
-      const st = x.removing ? 'Removing…' : chatWaits(x.id, cur) ? '<i class="ph-new"></i>Waiting for you' : busy ? '<i class="ph-dot"></i>Working' : x.status === 'failed' ? 'Stopped' : '';
-      const name = x.title || 'New chat', on = k ? U.ic(k.kind === 'github' ? 'git' : 'box', 15) + '<span>' + esc(k.tip.split('/').pop() + (br ? ' · ' + br : '')) + '</span>' : '';
-      return '<div class="gf-item ph-row' + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + '><span class="ph-l">' +
-        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<b>' + esc(name) + '</b>') + '<small>' + esc(U.when(x.at, true)) + '</small></span>' +
-        (st || on ? '<span class="ph-m">' + st + (st && on ? ' · ' : '') + on + '</span>' : '') + '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" tabindex="-1" aria-label="More for ' + esc(name) + '"></button></div>';
+      const k = rowKind(x), busy = x.id === cur ? S.running || S.sending : x.status === 'running', waits = !x.removing && chatWaits(x.id, cur), cloud = isCloudChat(x);
+      const st = x.removing ? 'Removing…' : waits ? 'Waiting for you' : busy ? 'Working on it…' : x.status === 'failed' ? 'Stopped' : k ? k.tip.split('/').pop() : '';
+      const name = x.title || 'New chat';
+      return '<div class="gf-item ph-row' + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + '><span class="ph-ci"' + (cloud ? ' role="img" aria-label="Cloud chat"' : ' aria-hidden="true"') + '>' + placeIcon(cloud ? 'cloud' : 'local', 23) + '</span><span class="ph-tx"><span class="ph-l">' +
+        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<b>' + esc(name) + '</b>') + (pins.includes(x.id) ? '<i class="ph-pin" role="img" aria-label="Pinned">' + U.ic('pin', 14) + '</i>' : '') + '<small>' + esc(U.when(x.at, true).replace('Yesterday', 'Yest.')) + '</small></span>' +
+        '<span class="ph-m' + (waits ? ' is-new' : '') + '"><span>' + esc(st) + '</span>' + (waits ? '<i class="ph-new"></i>' : '') + '</span></span><button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" tabindex="-1" aria-label="More for ' + esc(name) + '"></button></div>';
     };
     const phList = () => {
-      let day = ''; const by = [...live].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
-      const head = (t) => '<h2 class="ph-h">' + t + '</h2>', busy = S.phase === 'loading' || (!S.projectsFailed && S.github === null && S.phase !== 'error' && S.phase !== 'off');
-      return rcSideHTML() + (pinned.length ? head('Pinned') + pinned.map(phRow).join('') : '') + starting + by.map((x) => { const d = U.span(x.at), h = d === day ? '' : head(d); day = d; return h + phRow(x); }).join('') +
+      const by = [...live].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+      const busy = S.phase === 'loading' || (!S.projectsFailed && S.github === null && S.phase !== 'error' && S.phase !== 'off');
+      return rcSideHTML() + pinned.map(phRow).join('') + starting + by.map(phRow).join('') +
         (live.length || pinned.length || starting ? '' : '<p class="gf-none" role="status">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Coder is not switched on yet.') + (S.phase === 'error' ? ' <button type="button" id="cdSideListRetry">Try again</button>' : '')
           : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : busy ? '<span class="gf-loading">Loading your chats…</span>' : 'No chats yet. Press + to start one.') + '</p>') +
         (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(phRow).join('') : '') : '');

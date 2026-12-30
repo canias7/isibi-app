@@ -235,7 +235,6 @@
     const t = Number(at); if (!t) return ''; const m = Math.floor((Date.now() - t) / 60e3), n = days(t), d = new Date(t);
     return m < 1 ? 'now' : m < 60 ? m + 'm' : n <= 0 ? (hours ? Math.floor(m / 60) + 'h' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : n === 1 ? 'Yesterday' : n < 7 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
   }
-  const span = (at) => { const n = days(Number(at) || 0); return n <= 0 ? 'Today' : n < 7 ? 'This week' : 'Earlier'; };
 
   // ── THE KEYBOARD ── open while a box is being written in and the window has lost a good part of its height (an iPhone's Safari
   // takes it from the visual viewport alone): <html> has `ph-keys`, and the tabs give it their room.
@@ -259,5 +258,5 @@
   }
   if (mq.addEventListener) mq.addEventListener('change', sized);
   R.classList.toggle('ph', on());
-  window.gfPhoneUI = { on, lit, listOpen, home, toList, left, menu, you, pill, back, arm, seed, none, topBar, side, start, popped, place, leads, pageOpens, pageClosed, sheet, panel, who, when, span, ic, pair, groups, shut: () => !!shut && (stepBack(), true) };
+  window.gfPhoneUI = { on, lit, listOpen, home, toList, left, menu, you, pill, back, arm, seed, none, topBar, side, start, popped, place, leads, pageOpens, pageClosed, sheet, panel, who, when, ic, pair, groups, shut: () => !!shut && (stepBack(), true) };
 })();

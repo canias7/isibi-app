@@ -42,7 +42,6 @@ html.ph .gf-recents { display: block; flex: none; overflow: visible; padding: 0 
 html.ph .gf-recents > :is(.gf-none, .gls-none) { margin: 40px 28px; padding: 0; text-align: center; font: 15px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ph-dm); }
 html.ph .gf-recents > :is(.gf-none, .gls-none) button { margin-top: 12px; }
 html.ph .gf-archived { margin: 8px 18px; min-height: 44px; }
-.ph-h { margin: 0; padding: 12px 18px 2px; font: 600 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ph-dm); }
 html.ph .ph-row { position: relative; display: flex; box-sizing: border-box; width: 100%; padding: 0 18px; border: 0; border-radius: 0; background: none; color: var(--ph-tx); text-align: left; cursor: pointer; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 html.ph .ph-row:active { background: var(--ph-bx); }
 html.ph .gls-bot.ph-row { gap: 12px; align-items: center; padding: 9px 10px; border-radius: 24px; }
@@ -50,7 +49,13 @@ html.ph .gls-bot .ph-tx { padding: 0; border: 0; } html.ph .gls-bot .ph-l b { fo
 /* (A thin line between two of them, from where the names start to the end of the times. 2026-12-30.) */
 html.ph .gls-bot.ph-row + .gls-bot.ph-row::before { content: ""; position: absolute; top: 0; left: 50px; right: 10px; height: 1px; background: var(--ph-ln); pointer-events: none; }
 html.ph .gls-bot.ph-row:not(:active) { border-radius: 0; }
-html.ph .gf-item.ph-row { flex-direction: column; align-items: stretch; gap: 1px; padding: 11px 0; margin: 0 18px; width: auto; border-bottom: 1px solid var(--ph-ln); }
+/* (Coder's chats look as the Mates do: a small cloud at the left, the same rows, lines and search box. 2026-12-30.) */
+html.ph .gf-item.ph-row { gap: 12px; align-items: center; padding: 7px 10px; margin: 0 10px; width: auto; } html.ph .gf-item.ph-row:active { border-radius: 24px; }
+html.ph .gf-item.ph-row + .gf-item.ph-row::before { content: ""; position: absolute; top: 0; left: 50px; right: 10px; height: 1px; background: var(--ph-ln); pointer-events: none; }
+html.ph .gf-item.ph-row .ph-tx { padding: 0; border: 0; } html.ph .gf-item.ph-row .ph-l b { line-height: 1.35; } html.ph .gf-item.ph-row .ph-m { font-size: 14px; } html.ph .gf-item.ph-row .ph-m > span { flex: 1; } html.ph .gf-item.ph-row .ph-m.is-new { font-weight: 700; } html.ph .gf-item.ph-row .ph-new { margin-right: 2px; }
+.ph-ci { flex: none; width: 28px; display: grid; place-items: center; color: var(--ph-tx); } .ph-ci svg { display: block; width: 23px; height: 23px; stroke-width: 1.8; }
+.ph-pin { flex: none; align-self: center; display: inline-flex; color: var(--ph-dm); }
+html.ph .gf-search#cdRecentsSearch { min-height: 52px; margin: 0 16px 16px; padding: 0 17px; gap: 11px; border: 1px solid var(--ph-rl); border-radius: 32px; background: var(--ph-top); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); } html.ph .gf-search#cdRecentsSearch:focus-within { border-color: var(--ph-tx); box-shadow: 0 0 0 1px var(--ph-tx); } html.ph .gf-search#cdRecentsSearch svg { flex: none; width: 20px; height: 20px; }
 .ph-av { flex: none; width: 46px; display: grid; place-items: center; }
 .ph-tx { flex: 1; min-width: 0; padding: 11px 0; border-bottom: 1px solid var(--ph-ln); }
 .ph-l { display: flex; align-items: baseline; gap: 10px; }
