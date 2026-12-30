@@ -1266,7 +1266,7 @@ export const durWords = (ms) => { const m = Math.max(1, Math.round(Number(ms) / 
  * THE MACHINE WENT AWAY BEFORE BACKGROUND WORK REPORTED BACK (Claude Code's words, with Coder's names; its cloud docs: "Claude
  * Code tells Claude which commands stopped. Ask Claude to rerun the ones you still need.").
  */
-export const lostNote = (list) => "The machine running this chat was restarted before background work reported back: " + list.map((b) => "\"" + (b.desc || "(no description)") + "\" (task " + b.id + ")").join(", ") + ". That work is lost — no result or further notification will arrive for it. Re-create it if still needed (a long-running server or watcher that nothing is waiting on does not need restarting now), or tell the owner what was lost.";
+export const lostNote = (list, local = false) => (local ? "The program running this chat on the owner's computer was closed or stopped" : "The machine running this chat was restarted") + " before background work reported back: " + list.map((b) => "\"" + (b.desc || "(no description)") + "\" (task " + b.id + ")").join(", ") + ". That work is lost — no result or further notification will arrive for it. Re-create it if still needed (a long-running server or watcher that nothing is waiting on does not need restarting now), or tell the owner what was lost.";
 /** Said of one moved at its timeout that had printed nothing yet (Claude Code's words). */
 /** Said of one moved at its timeout, never of one asked to run in the background: whether it hung, or only runs long. */
 export const BG_TIMEOUT_NOTE = "You did not ask for this command to run in the background: it was moved there only because it was still running at its timeout. It may be hung (waiting for input it will never get, or stuck), or it may just need more time; look at its output file to tell which, and stop it with stop_job if it is stuck.";
@@ -1302,7 +1302,7 @@ const bgDeadline = (maxMs) => BG_DEADLINE.replace("7200000 ms (120 minutes)", Ma
  * completed (exit code 0)', '… failed with exit code 3', '… was stopped after reaching its background time limit', '… was
  * stopped'): `said`, the line the chat shows; `note`, what Coder reads, with its output file and id.
  */
-export function bgEndNotice({ id = "", desc = "", command = "", log = "", code = null, why = "exit", bgMaxMs = 7_200_000 } = {}) {
+export function bgEndNotice({ id = "", desc = "", command = "", log = "", code = null, why = "exit", bgMaxMs = 7_200_000, lost = "" } = {}) {
   const name = "Background command \"" + (desc || scrub(String(command || "").split("\n")[0]).slice(0, 80)) + "\"";
   // An exit code 1 that is no failure for its command (grep's no match: Claude Code 2.1.280) is said as Claude Code says it.
   const benign = Number.isInteger(code) && code !== 0 && command ? exitMeaning(String(command), code) : null;
@@ -1326,7 +1326,7 @@ export function bgEndNotice({ id = "", desc = "", command = "", log = "", code =
   const label = why === "limit" ? "time limit" : why === "size" ? "over 5 GB" : why === "memory" ? "low memory" : why === "owner" || why === "lost" ? "stopped" : ok ? "" : Number.isInteger(code) ? "exit " + code : "ended";
   // (`plain`, for a Mate's chat, 2026-12-28: the line the person reads, in everyday words. What the Mate reads is the same.)
   const plain = "\u201c" + (desc || "Something running in the background") + "\u201d " + (why === "limit" ? "reached its time limit and was stopped" : why === "size" ? "was stopped: it wrote too much" : why === "memory" ? "was stopped: the computer was running out of memory" : why === "owner" || why === "lost" ? "was stopped" : ok ? "finished" : Number.isInteger(code) ? "ended, but it didn\u2019t work" : "ended");
-  return { said, plain, note: said + "." + more + where, end: { ok, label } };
+  return { said, plain, note: said + "." + more + where + (lost ? " " + lost : ""), end: { ok, label } };
 }
 /**
  * A BACKGROUND COMMAND THAT LOOKS STUCK ON A TYPED QUESTION (Bash docs pass 9; the machine's watchStall): Claude Code 2.1.322's
@@ -6530,14 +6530,14 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   if (typeof workNote === "string" && workNote.trim() && convo[jobStart] && convo[jobStart].role === "user") convo[jobStart] = { ...convo[jobStart], content: convo[jobStart].content + "\n\n(Note from Mate's app: " + workNote.trim().slice(0, 2000) + ")" };
   // BACKGROUND COMMANDS THAT ENDED SINCE CODER'S LAST ANSWER (tool 4, part 2; Claude Code tells Claude when one ends, and a
   // session with nothing else to do is started to tell it): the chat shows each, and Coder reads them with their output files.
-  const told = (Array.isArray(notices) ? notices : []).filter((x) => x && typeof x === "object").slice(0, 20).map((x) => ({ ...bgEndNotice({ ...x, bgMaxMs }), id: typeof x.id === "string" ? x.id : "" }));
+  const told = (Array.isArray(notices) ? notices : []).filter((x) => x && typeof x === "object").slice(0, 100).map((x) => ({ ...bgEndNotice({ ...x, bgMaxMs }), id: typeof x.id === "string" ? x.id : "" }));
   // And those still running that look stuck on a typed question (Bash docs pass 9: the machine's watchStall), once each.
   const stuck = (Array.isArray(stalls) ? stalls : []).filter((x) => x && typeof x === "object").slice(0, 20).map((x) => ({ ...stallNotice(x), id: typeof x.id === "string" ? x.id : "" }));
   // THOSE THE MACHINE LOST (it was restarted, or slept, while they ran): Claude Code's note, and a line in the chat.
-  const lostList = (Array.isArray(lost) ? lost : []).filter((b) => b && typeof b.id === "string").slice(0, 20);
+  const lostList = (Array.isArray(lost) ? lost : []).filter((b) => b && typeof b.id === "string").slice(0, 100);
   if (lostList.length) {
-    emit({ type: "note", text: (gloopyRun ? "Mate's computer" : "Coder's machine") + " was restarted before background work reported back: " + lostList.map((b) => "\"" + (b.desc || "(no description)") + "\"").join(", ") + ". It is not running any more.", jobs: lostList.map((b) => b.id) });
-    convo.push({ role: "user", appNote: true, content: "(Note from " + (gloopyRun ? "Mate" : "Coder") + "'s app, not the owner: " + lostNote(lostList) + ")" });
+    emit({ type: "note", text: (localGloopy ? "Mate stopped on this computer" : isLocal ? "Coder stopped on this computer" : (gloopyRun ? "Mate's computer" : "Coder's machine") + " was restarted") + " before background work reported back: " + lostList.map((b) => "\"" + (b.desc || "(no description)") + "\"").join(", ") + ". It is not running any more.", jobs: lostList.map((b) => b.id) });
+    convo.push({ role: "user", appNote: true, content: "(Note from " + (gloopyRun ? "Mate" : "Coder") + "'s app, not the owner: " + lostNote(lostList, isLocal) + ")" });
   }  // Those from earlier messages still running (seeded above from the machine's list): said once at the start (2.1.271).
   { const still = runningNote([...jobs.entries()].filter(([, j]) => !j.done), now()); if (still) convo.push({ role: "user", appNote: true, content: still }); }
 
@@ -8183,7 +8183,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             j.done = true;
             const why = typeof st.why === "string" && st.why ? st.why : "exit";
             const ec = Number.isInteger(st.code) ? st.code : why === "exit" ? await exitFromLog(deps, j.log) : null;
-            const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs });
+            const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs, lost: st.lost });
             emit({ type: "note", text: ((localGloopy || gloopyRun) && n.plain) || n.said, job: id, end: n.end });
             notes.push(n.note);
             try { if (deps.bg && typeof deps.bg.told === "function") await deps.bg.told(j.pid); } catch { /* best effort */ }
@@ -13659,7 +13659,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       j.done = true;
       const why = typeof st.why === "string" && st.why ? st.why : "exit";
       const ec = Number.isInteger(st.code) ? st.code : why === "exit" ? await exitFromLog(deps, j.log) : null;
-      const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs });
+      const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs, lost: st.lost });
       emit({ type: "note", text: ((localGloopy || gloopyRun) && n.plain) || n.said, job: id, end: n.end });
       roundNotes.push(n.note);
       // Told now: the machine starts no turn of its own for it.
