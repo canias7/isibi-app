@@ -18,6 +18,10 @@ test("TS11 a database's query is called SQL, a search is what it is looking for"
   const k = (o) => JSON.stringify(T.values(o).rows.map((r) => r[0])); assert.equal(k({ query: "select * from orders" }), '["SQL"]'); assert.equal(k({ query: "update orders set paid = true" }), '["SQL"]'); assert.equal(k({ query: "select a gift for Ana" }), '["Looking for"]'); assert.equal(k({ query: "launch notes" }), '["Looking for"]');
 });
 
+test("TS16 our own steps read as sentences too", () => {
+  const w = (v, bad) => T.ended(T.own(v), bad); assert.deepEqual([w("Will come back"), w("Will come back", true), w("Create issue"), w("Create issue", true), w("Delete page")], ["Set a time to come back", "Tried to set a time to come back", "Created an issue", "Tried to create an issue", "Deleted a page"]);
+});
+
 test("TS14 one of a thing is counted as one", () => {
   const h = (k) => T.answer(JSON.stringify({ [k]: [{ name: "A" }] }), "", true).head; assert.deepEqual(["branches", "addresses", "companies", "issues", "databases", "boxes"].map(h), ["Found 1 branch", "Found 1 address", "Found 1 company", "Found 1 issue", "Found 1 database", "Found 1 box"]);
 });
