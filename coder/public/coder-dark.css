@@ -431,9 +431,13 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cx-plist code { background: #323232; color: #ebebeb }
 .cx-addbox .cx-addnote { color: #da746c }
 .cd-st-stopped { color: #979797 }
-.cd-bg-outlines { background: #e4e4e4; color: #212121 }
-.cd-bg-outnote { color: #979797 }
-.cd-bg-file { color: #979797 }
+.cd-bg-lab { color: #a9a9a9 }
+.cd-bg-copy { color: #a9a9a9 }
+.cd-bg-copy:hover { color: #ededed }
+.cd-bg-copy.is-ok { color: #95e4ac }
+.cd-bg-outlines { color: #ededed; border: 1px solid #4f4f4f }
+.cd-bg-outnote { color: #a9a9a9 }
+.cd-bg-file { color: #a9a9a9 }
 .cd-bg-file code { color: #c9c9c9 }
 .cd-shellhint { color: #dda478 }
 .cd-bgmove { border: 1px solid #404040; background: #262626; color: #ededed }

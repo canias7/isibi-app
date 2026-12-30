@@ -115,12 +115,13 @@ test("FAP1 watching: each line under its description, in everyday words; a job's
 
 test("FAP2 a page not got, and one stopped by the person", { skip, timeout: 120_000 }, async () => {
   await chat([...step("w1", { tool: "web_fetch", verb: "Fetched", command: "https://library.example/gone" }, { code: 1, output: "The server returned HTTP 404 Not Found." }), ...step("w2", { tool: "web_fetch", verb: "Fetched", command: "https://library.example/slow" }, { code: 137, output: "error: the tool could not be run" })], async (p) => {
-    const t = await p.innerText(A); assert.match(t, /Fetch\s+https:\/\/library\.example\/gone/); assert.doesNotMatch(t, /Fetched\s+https:\/\/library\.example\/gone/); assert.match(t, /slow\s+stopped/);
+    assert.match(await p.innerText(A + ".tl"), /Used 2 tools \(1 failed\)/); await p.click(A + ".tl button"); await p.waitForSelector(".tl-list .tl-rh"); const t = await p.locator(".tl-list").first().innerText(); assert.match(t, /Tried to open a web page\s+library\.example\/gone/); assert.doesNotMatch(t, /Opened a web page\s+library\.example\/gone/);
+    await p.locator(".tl-list .tl-rh").nth(1).click(); await p.waitForFunction(() => /Stopped/.test(document.querySelector(".tl-list").innerText));
   }, { name: "fetching" });
 });
 
-test("FAP3 the line under the chat while it works: “Writing”, not “Wrote”", { skip, timeout: 120_000 }, async () => {
-  await chat(step("r1", { tool: "write", verb: "Wrote", command: "list.md" }), async (p) => { const t = await p.innerText(A); assert.match(t, /Writing\s+list\.md/); assert.doesNotMatch(t, /Wrote/); }, { running: true, name: "writing" });
+test("FAP3 the line under the chat while it works: what it does now, not “Wrote”", { skip, timeout: 120_000 }, async () => {
+  await chat(step("r1", { tool: "write", verb: "Wrote", command: "list.md" }), async (p) => { const t = await p.innerText(A); assert.match(t, /Creating a file\s+list\.md/); assert.doesNotMatch(t, /Wrote/); }, { running: true, name: "writing" });
 });
 
 test("FAP4 a login asked for is called a login; “Not now” says so in plain words", { skip, timeout: 120_000 }, async () => {

@@ -8579,19 +8579,20 @@
     const live = coderChats().filter((x) => !x.archived && !x.empty && hit(x) && !pins.includes(x.id)), kept = coderChats().filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" data-tip="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" data-tip="Coder is working"></i></div>').join('');
-    // ON A PHONE (2026-12-25): the whole screen is this list, by day, each chat with its time, whether it works, and its repository and branch.
+    // ON A PHONE (2026-12-25; as the Mates' list, 2026-12-30): the whole screen is this list, the pinned ones first, then by time: a small cloud, the
+    // chat's name and time, and under it whether it works or waits, else its repository. A thin line between two.
     const U = PHU(), phRow = (x) => {
-      const k = rowKind(x), br = k && k.kind === 'github' ? (x.id === cur ? chatBranchNow(S.project) : x.branch || '') : '', busy = x.id === cur ? S.running || S.sending : x.status === 'running';
-      const st = x.removing ? 'Removing…' : chatWaits(x.id, cur) ? '<i class="ph-new"></i>Waiting for you' : busy ? '<i class="ph-dot"></i>Working' : x.status === 'failed' ? 'Stopped' : '';
-      const name = x.title || 'New chat', on = k ? U.ic(k.kind === 'github' ? 'git' : 'box', 15) + '<span>' + esc(k.tip.split('/').pop() + (br ? ' · ' + br : '')) + '</span>' : '';
-      return '<div class="gf-item ph-row' + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + '><span class="ph-l">' +
-        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<b>' + esc(name) + '</b>') + '<small>' + esc(U.when(x.at, true)) + '</small></span>' +
-        (st || on ? '<span class="ph-m">' + st + (st && on ? ' · ' : '') + on + '</span>' : '') + '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" tabindex="-1" aria-label="More for ' + esc(name) + '"></button></div>';
+      const k = rowKind(x), busy = x.id === cur ? S.running || S.sending : x.status === 'running', waits = !x.removing && chatWaits(x.id, cur), cloud = isCloudChat(x);
+      const st = x.removing ? 'Removing…' : waits ? 'Waiting for you' : busy ? 'Working on it…' : x.status === 'failed' ? 'Stopped' : k ? k.tip.split('/').pop() : '';
+      const name = x.title || 'New chat';
+      return '<div class="gf-item ph-row' + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + '><span class="ph-ci"' + (cloud ? ' role="img" aria-label="Cloud chat"' : ' aria-hidden="true"') + '>' + placeIcon(cloud ? 'cloud' : 'local', 23) + '</span><span class="ph-tx"><span class="ph-l">' +
+        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<b>' + esc(name) + '</b>') + (pins.includes(x.id) ? '<i class="ph-pin" role="img" aria-label="Pinned">' + U.ic('pin', 14) + '</i>' : '') + '<small>' + esc(U.when(x.at, true).replace('Yesterday', 'Yest.')) + '</small></span>' +
+        '<span class="ph-m' + (waits ? ' is-new' : '') + '"><span>' + esc(st) + '</span>' + (waits ? '<i class="ph-new"></i>' : '') + '</span></span><button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" tabindex="-1" aria-label="More for ' + esc(name) + '"></button></div>';
     };
     const phList = () => {
-      let day = ''; const by = [...live].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
-      const head = (t) => '<h2 class="ph-h">' + t + '</h2>', busy = S.phase === 'loading' || (!S.projectsFailed && S.github === null && S.phase !== 'error' && S.phase !== 'off');
-      return rcSideHTML() + (pinned.length ? head('Pinned') + pinned.map(phRow).join('') : '') + starting + by.map((x) => { const d = U.span(x.at), h = d === day ? '' : head(d); day = d; return h + phRow(x); }).join('') +
+      const by = [...live].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+      const busy = S.phase === 'loading' || (!S.projectsFailed && S.github === null && S.phase !== 'error' && S.phase !== 'off');
+      return rcSideHTML() + pinned.map(phRow).join('') + starting + by.map(phRow).join('') +
         (live.length || pinned.length || starting ? '' : '<p class="gf-none" role="status">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Coder is not switched on yet.') + (S.phase === 'error' ? ' <button type="button" id="cdSideListRetry">Try again</button>' : '')
           : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : busy ? '<span class="gf-loading">Loading your chats…</span>' : 'No chats yet. Press + to start one.') + '</p>') +
         (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(phRow).join('') : '') : '');
@@ -11025,8 +11026,8 @@
       '<div class="cd-bgp-name" data-tip="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(modelEffortLabel(b.model, b.effort)) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
-      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
-      (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '"' + (bgStoppingNow(b.bgId || b.id) ? ' disabled aria-busy="true"' : '') + ' aria-label="Stop ' + esc(b.desc || b.id) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>') + '</div>' +
+      (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '"' + (bgStoppingNow(b.bgId || b.id) ? ' disabled aria-busy="true"' : '') + ' aria-label="Stop ' + esc(b.desc || b.id) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + (b.wfRun || bgIsHelper(b) ? '' : bgOutHTML(b.id)) + '</div>';
   }
   // EARLIER IN THIS SESSION (the reference app's changelog: "an 'Earlier in this session' row to /tasks that lists finished
   // subagents, so you can reopen one and message it even after it leaves the list or you restart"): the chat's finished
@@ -11225,13 +11226,18 @@
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like the reference app's tasks list, where a background task shows its output): its last
   // lines, newest at the bottom, looked at again every few seconds while open, and the path of its output file (Coder was
   // told it; ask Coder to read it for the rest).
+  const BG_COPY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="11" height="11" rx="2"/><path d="M18 9h0a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v0"/></svg>';
+  const BG_COPIED = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   function bgOutHTML(job) {
     const o = S.bgOut;
     if (!o || o.id !== job) return '';
     const body = o.error && !o.lines.length ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>'
       : !o.loaded ? '<div class="cd-bg-outnote">Loading…</div>'
       : (o.lines.length ? '<pre class="cd-bg-outlines">' + esc(noColor(o.lines.join('\n'))) + '</pre>' : '<div class="cd-bg-outnote">No output yet.</div>') + (o.error ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>' : '');
-    return '<div class="cd-bg-out">' + body + (o.file ? '<div class="cd-bg-file">Full output: <code>' + esc(o.file) + '</code></div>' : '') + '</div>';
+// (AS THE TOOL LINE'S OUTPUT, 2026-12-30: "Output" and its copy button over its see-through box, as wide as the card. Where the whole of
+    // it is, only when these are the last lines of a longer one.)
+    const has = o.lines.length > 0, done = o.copied > Date.now();
+    return '<div class="cd-bg-out">' + (has ? '<div class="cd-bg-lab"><span>Output</span><button type="button" class="cd-bg-copy' + (done ? ' is-ok' : '') + '" data-bg-copy="1">' + (done ? BG_COPIED : BG_COPY) + '<span>' + (done ? 'Copied' : 'Copy') + '</span></button></div>' : '') + body + (o.file && o.lines.length >= 40 ? '<div class="cd-bg-file">These are the last lines. Full output: <code>' + esc(o.file) + '</code></div>' : '') + '</div>';
   }
   function stopBgOut() { if (S.bgOutTimer) clearTimeout(S.bgOutTimer); S.bgOutTimer = 0; }
   async function bgOutTick() {
@@ -19933,6 +19939,11 @@
       if (!(S.wfOpen instanceof Set)) S.wfOpen = new Set();
       if (open) { S.wfShut.add(id); S.wfOpen.delete(id); } else { S.wfOpen.add(id); S.wfShut.delete(id); }
       draw();
+    });
+    on('[data-bg-copy]', 'click', async () => {
+      const o = S.bgOut; if (!o || !o.lines.length) return;
+      try { await navigator.clipboard.writeText(noColor(o.lines.join('\n'))); } catch (x) { note('It could not be copied.'); return; }
+      o.copied = Date.now() + 1600; draw(); setTimeout(() => { if (S.bgOut === o) draw(); }, 1700);
     });
     on('[data-bg-out]', 'click', (e) => { toggleBgOut(e.currentTarget.dataset.bgOut); });
     on('[data-bg-panel]', 'click', () => openBgPanel());

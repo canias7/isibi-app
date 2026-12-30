@@ -28,6 +28,9 @@ test("PV1 the menu: the name and +, the main Mate beside the search, Mates and g
   const x = await phone({ api: { groups: GROUPS }, init: seen({ "gloopy-inbox": 1, "gloopy-rosa": Date.now(), "gloopy-money": Date.now(), "gloopy-main": Date.now() }) }), { p } = x;
   assert.equal(await p.locator("#phTitle").innerText(), "Mates");
   assert.deepEqual(await x.text(".gls-bot.ph-row b"), ["Travel", "Miami trip", "Rosa", "Inbox", "Money"]); assert.equal(await p.getAttribute("#glsMain", "aria-label"), "Mate"); assert.equal((await x.text(".ph-logo"))[0], "gofarther");
+  // (A thin line between two of them, from the names to the end of the times, none over the first. 2026-12-30.)
+  const lines = await p.evaluate(() => [...document.querySelectorAll(".gls-bot.ph-row")].map((r) => { const l = getComputedStyle(r, "::before"), b = r.getBoundingClientRect(), n = r.querySelector("b").getBoundingClientRect(), t = r.querySelector("small").getBoundingClientRect(); return l.content === "none" ? null : [l.height, Math.abs(Math.round(b.left + parseFloat(l.left) - n.left)), Math.abs(Math.round(b.right - parseFloat(l.right) - t.right)), getComputedStyle(r).borderRadius]; }));
+  assert.equal(lines[0], null); for (const l of lines.slice(1)) assert.deepEqual(l, ["1px", 0, 0, "0px"]);
   assert.match((await x.text('[data-gl="gloopy-travel"]'))[0], /^Travel now Working on it…$/);
   assert.deepEqual(await p.locator(".ph-row:has(.ph-new) b").allInnerTexts(), ["Miami trip", "Inbox"]);
   assert.equal(await p.locator("#phNav, #phMe").count(), 0);
@@ -149,13 +152,15 @@ test("PV6b the open picture is the live stream itself: each picture as it comes,
   }
 });
 
-test("PV7 Coder's list: Pinned, Today, This week, Earlier; title, time, Working, project and branch; held, a chat has its menu, and deleting or renaming it stays on the list", skip, async () => {
-  let chats = CHATS(); const x = await phone({ start: "/", api: { chats: () => chats, answer: (k) => { if (k === "DELETE /projects/c5") { chats = chats.filter((c) => c.id !== "c5"); return { ok: true }; } } } }), { p } = x;
-  await p.waitForFunction(() => /Working/.test(document.querySelector('[data-chat="c1"]').innerText));
-  assert.match((await x.text('.gf-item[data-chat="c1"]'))[0], /^Fix the login page now Working · my-shop · main$/); assert.match((await x.text('.gf-item[data-chat="c3"]'))[0], /portfolio · contact$/);
-  const heads = await x.text(".ph-h"); assert.deepEqual(heads.filter((h) => h !== "Today"), ["This week", "Earlier"]); await fits(p, "coder");
+test("PV7 Coder's list looks as the Mates' does: a small cloud, title and time, what it does or its project, a line between, the pinned ones first with a pin; held, a chat has its menu, and deleting or renaming it stays on the list", skip, async () => {
+  let chats = CHATS().map((c) => (c.id === "c4" ? { ...c, waiting: true } : c)); const x = await phone({ start: "/", api: { chats: () => chats, answer: (k) => { if (k === "DELETE /projects/c5") { chats = chats.filter((c) => c.id !== "c5"); return { ok: true }; } } } }), { p } = x;
+  await p.waitForFunction(() => /Working on it/.test(document.querySelector('[data-chat="c1"]').innerText));
+  assert.match((await x.text('.gf-item[data-chat="c1"]'))[0], /^Fix the login page now Working on it…$/); assert.match((await x.text('.gf-item[data-chat="c3"]'))[0], / portfolio$/); assert.match((await x.text('.gf-item[data-chat="c4"]'))[0], / Waiting for you$/); assert.equal(await p.locator('.gf-item .ph-new').count(), 1, "a dot for the one that waits");
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".gf-item.ph-row")].map((r) => [r.dataset.chat, r.querySelector(".ph-ci svg") && r.querySelector(".ph-ci").getAttribute("aria-label"), getComputedStyle(r, "::before").content !== "none"])), ["c1", "c2", "c3", "c4", "c5"].map((id, i) => [id, "Cloud chat", i > 0])); await fits(p, "coder");
+  const box = (s) => p.evaluate((q) => { const e = document.querySelector(q), b = e.getBoundingClientRect(), c = getComputedStyle(e); return [Math.round(b.top), Math.round(b.height), c.borderRadius, c.backgroundColor, c.boxShadow]; }, s), mine = await box("#cdRecentsSearch");
+  await go(x, "gloopy"); await p.waitForSelector("#glsFind label"); assert.deepEqual(mine, await box("#glsFind label"), "the same search box at the same height"); await go(x, "coder"); await p.waitForSelector(".gf-item.ph-row");
   const hold = (id) => p.evaluate(async (i) => { const r = document.querySelector('.gf-item[data-chat="' + i + '"]'), t = new Touch({ identifier: 1, target: r, clientX: 100, clientY: 200 }); r.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [t], changedTouches: [t] })); await new Promise((d) => setTimeout(d, 700)); r.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: [t] })); }, id);
-  await hold("c2"); assert.ok((await x.text(".ph-sheet b")).join().startsWith("Rename,Pin")); await p.tap('.ph-sheet button >> text="Pin"'); await p.waitForFunction(() => (document.querySelector(".ph-h") || {}).innerText === "Pinned"); assert.equal(await x.listed(), true);
+  await hold("c2"); assert.ok((await x.text(".ph-sheet b")).join().startsWith("Rename,Pin")); await p.tap('.ph-sheet button >> text="Pin"'); await p.waitForFunction(() => { const r = document.querySelector(".gf-item.ph-row"); return r.dataset.chat === "c2" && !!r.querySelector('.ph-pin[aria-label="Pinned"]'); }); assert.equal(await x.listed(), true);
   await hold("c2"); await p.tap('.ph-sheet button >> text="Rename"'); await p.waitForSelector("#cdSideRenameIn"); assert.equal(await x.listed(), true); await p.keyboard.press("Escape");
   await hold("c5"); await p.tap('.ph-sheet button >> text="Delete"'); await p.waitForTimeout(500); const yes = p.locator('[role="dialog"] button:visible, [role="alertdialog"] button:visible').filter({ hasText: /^Delete$/ }); if (await yes.count()) await yes.first().tap();
   await p.waitForSelector('.gf-item[data-chat="c5"]', { state: "detached" }); await p.waitForTimeout(400); assert.equal(await x.listed(), true);

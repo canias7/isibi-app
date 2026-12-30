@@ -31,11 +31,23 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Keys on a computer: Enter is Allow, Esc is Decline, while you aren't typing.
 - Tested on the real page with made-up chats, on a phone's and a computer's size, light and dark, and with the real chat program and made-up answers. No AI call. Not live yet.
 
+## 2026-12-30: Coder's chat list on a phone looks as the Mates' does
+
+- Each chat has a small cloud at the left, its name and time, and under it "Working on it…", "Waiting for you" (with a dot) or its project. A thin line between two, and the Mates' white search box.
+- "Today", "This week", the branch and the green dot are gone from it. Pinned chats stay first, with a small pin by the time.
+- Not live yet.
+
+## 2026-12-30: a thin line between Mates on a phone
+
+- The Mates list on a phone has a thin line between one chat and the next, from the names to the times.
+- Not live yet.
+
 ## 2026-12-30: the Background window on a phone
 
 - On a phone, the Background window (the blue "running tasks" link) looks like the one on a computer: the kinds on the left as icons only (helpers, workflows, commands, monitors, connectors), a small black number on each that has something, and the picked kind's name above its cards.
 - The cards have the tool line's icons now, on a computer too: two people for helpers, the prompt sign for commands.
-- Two tests that still expected the old look of a step were brought up to date.
+- "View output" opens in the tool line's look: "Output" with a copy button over a see-through box with a thin line, as wide as the card. It was a small black box. The file with the whole output is named only when the lines shown are the last of a longer one.
+- Tests that still expected the old look were brought up to date.
 - Not live yet.
 
 ## 2026-12-30: a logo beside every message
