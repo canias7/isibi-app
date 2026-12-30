@@ -468,6 +468,8 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
     return null;
   }
   delete due.held;
+  // (THIS RUN'S OWN NAME, 2026-12-30, the same each time it is tried: a tick cut off before the run was written down opened a second chat for it.)
+  const once = manual ? "" : ("sched-" + due.id + "-" + Number(due.next).toString(36)).slice(0, 64);
   // A ONE-SHOT (run_once_at) runs once, then is off for good: ended_reason "run_once_fired", as the remote tools' own.
   if (!manual && Number.isFinite(due.once)) { due.enabled = false; due.ended = "run_once_fired"; due.next = null; }
   else if (!manual) due.next = triggerNext(due, now);
@@ -482,7 +484,7 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
     if (!e || e.archived) { log("failed", { why: "its environment couldn't be found or used" }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
   }
   // (Its mode, 2026-12-27: Auto only where the person has it on, and never where a stranger may have written what starts it. One that never said it: Manual.)
-  const envAsk = { ...(due.env ? { envId: due.env } : {}), ...(due.mode ? { mode: due.mode, modePicked: true } : {}) }, autoAsk = deps.cloud ? { auto: "schedule" } : {};
+  const envAsk = { ...(due.env ? { envId: due.env } : {}), ...(due.mode ? { mode: due.mode, modePicked: true } : {}) }, autoAsk = { ...(deps.cloud ? { auto: "schedule" } : {}), ...(once ? { cid: once } : {}) };
   // GITHUB TICKED AND NO REPOSITORY PICKED (2026-12-27): the event's own, or the one its words name among the person's (coder-repo-pick.mjs).
   // ITS CONNECTORS (routines.md, "Remove any the task doesn't need"): a new chat it opens has only the task's on. (One that can't be held to them
   // now is not started, and its history says so: it went on with every connector. 2026-12-29.)
@@ -514,12 +516,12 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   // ON THE OWNER'S HOST the message is a job of its own (deps.cloud): kept until there is a machine, started once. A run whose
   // event text a stranger may have written is held as every job from GitHub is (`fromGithub`: no connectors, variables or memory).
   if (deps.cloud) {
-    await queueStart(bucket, { uid: rec.uid, email: rec.email, id: chat, repo: got.repo, number: null, login: "", installation: null, ackId: null, title: due.name }, { ...said, ...(given && given.untrusted === true ? { fromGithub: true, long: true, shown: "Scheduled task: " + due.name } : {}) }, now);
+    await queueStart(bucket, { uid: rec.uid, email: rec.email, id: chat, repo: got.repo, number: null, login: "", installation: null, ackId: null, title: due.name }, { ...said, ...(given && given.untrusted === true ? { fromGithub: true, long: true, shown: "Scheduled task: " + due.name } : {}) }, now, once);
     log("started", { chat });
     await writeTriggers(bucket, rec.uid, rec.email, t);
     return chat;
   }
-  const sent = await call("projects/" + chat + "/message", said).catch(() => ({ status: 0 }));
+  const sent = await call("projects/" + chat + "/message", once ? { ...said, mid: once } : said).catch(() => ({ status: 0 }));
   log(sent.status === 200 ? "started" : "failed", { chat });
   await writeTriggers(bucket, rec.uid, rec.email, t);
   return sent.status === 200 ? chat : null;

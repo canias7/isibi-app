@@ -93,12 +93,14 @@ export function parseCron(expr) {
   return { min, hour, dom, month, dow, domAll: dom.size === 31, dowAll: dow.size === 7, text: parts.join(" ") };
 }
 
-/** The first time the cron matches strictly after `after` (in `tz`, UTC by default), or null within a year and a day. */
-export function nextCron(expr, after, tz = "UTC") {
+const YEAR_DAYS = 367;
+/** The first time the cron matches strictly after `after` (in `tz`, UTC by default), or null within `days`: past the longest gap between two 29 Februaries
+ *  (8 years; it was a year, so a task on that day was refused, or stood On with no next time. 2026-12-30). A chat's own timer: YEAR_DAYS. */
+export function nextCron(expr, after, tz = "UTC", days = 3000) {
   const c = typeof expr === "string" ? parseCron(expr) : expr;
   const start = localParts(after, tz);
   const mins = [...c.min].sort((a, b) => a - b), hours = [...c.hour].sort((a, b) => a - b);
-  for (let i = 0; i < 367; i++) {
+  for (let i = 0; i < days; i++) {
     const day = new Date(Date.UTC(start.y, start.m - 1, start.d + i));
     const y = day.getUTCFullYear(), m = day.getUTCMonth() + 1, d = day.getUTCDate(), wd = day.getUTCDay();
     if (!c.month.has(m)) continue;
@@ -133,7 +135,8 @@ export function cronInstant(y, m, d, h, mi, tz) {
 /** The shortest gap, in minutes, between its next `n` runs after `from` (Infinity when it runs once or never); the first one under `under` ends the look. */
 export function shortestGap(expr, from, n = 60, tz = "UTC", under = 0) {
   let prev = nextCron(expr, from, tz), gap = Infinity;
-  for (let i = 0; i < n && prev !== null; i++) { const t = nextCron(expr, prev, tz); if (t === null) break; gap = Math.min(gap, (t - prev) / MIN); if (gap < under) break; prev = t; }
+  const end = prev === null ? 0 : prev + YEAR_DAYS * DAY; // (a year of its runs says it: a 29 February's would be looked for hundreds of years on)
+  for (let i = 0; i < n && prev !== null && prev < end; i++) { const t = nextCron(expr, prev, tz); if (t === null) break; gap = Math.min(gap, (t - prev) / MIN); if (gap < under) break; prev = t; }
   return gap;
 }
 
@@ -204,7 +207,7 @@ export function checkCron(raw, now = Date.now(), limits = cronLimits(), tz = "UT
   const c = parseCron(x.cron);
   const recurring = x.recurring !== false;
   const zone = zoneOf(tz);
-  const next = nextCron(c, now, zone);
+  const next = nextCron(c, now, zone, YEAR_DAYS);
   if (next === null) throw new Error("cron: “" + c.text + "” never matches in the next year");
   if (recurring && limits.minMinutes > 1 && shortestGap(c, now, 60, "UTC", limits.minMinutes) < limits.minMinutes) throw new Error("cron: at most once every " + limits.minMinutes + " minutes");
   const job = { id: hex(8), cron: c.text, prompt, recurring, durable: x.durable === true, tz: zone, at: now, next, ...(recurring ? { expires: now + RECURRING_DAYS * DAY } : {}) };
@@ -331,7 +334,7 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
     // so scheduled tasks spread across the hour"): only when it is asked for, for "0 * * * *" and "0 */N * * *".
     if (askedCron && /^0 (\*|\*\/\d+) \* \* \*$/.test(cron)) cron = String(localParts(now, zone).mi) + cron.slice(1);
     const c = parseCron(cron);
-    if (nextCron(c, now, zone) === null) throw new Error("cron: “" + cron + "” never matches in the next year");
+    if (nextCron(c, now, zone) === null) throw new Error("cron: “" + cron + "” never matches: there is no such date");
     // (By the clock's own hours, no zone: the hour left out as daylight saving starts brings two runs closer once, and is no reason to refuse.)
     if (shortestGap(c, now, 200, "UTC", limits.triggerMinHours * 60) < limits.triggerMinHours * 60) throw new Error("cron_expression: a cloud scheduled task runs at most once every " + (limits.triggerMinHours === 1 ? "hour" : limits.triggerMinHours + " hours") + " (“" + cron + "” runs more often)");
     cron = c.text;
