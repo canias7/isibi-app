@@ -3216,7 +3216,8 @@ export async function handleCoder(request, env, ctx, deps) {
       if (early && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(asks);
       handed = early ? await Promise.race([asks, new Promise((r) => setTimeout(() => r(null), START_HAND_MS))]) : await asks;
     }
-    if (toJob && !early && !(handed && handed.ok === true)) await saveNow().catch(() => null);
+    // (A machine that answers within that second and has no such job: it is still being handed over, or it has ended already, and then it is saved at once.)
+    if (toJob && !(handed && handed.ok === true) && (!early || (handed && handed.notRunning === true))) await saveNow().catch(() => null);
     // SENT WHILE THE TURN WAS BEING SAVED (2026-11-15: the page frees the box as soon as the answer is shown): if the save
     // ended meanwhile and its look at what waits came before this message was put in line, it would wait for ever. So:
     // the turn saved and the message still in line, it goes out now, as the save would have sent it (its own id, `mid`,
@@ -3237,12 +3238,12 @@ export async function handleCoder(request, env, ctx, deps) {
         const why = String(went.got.error || "");
         return json({ ok: true, queued: true, qid: entry.qid, queue: went.left, project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200).replace(/\.$/, "") + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
       }
-    } else if (toJob && !early && !(handed && handed.ok === true)) {
+    } else if (toJob && !(handed && handed.ok === true)) {
       // (The save just made sent it as the next message: the page follows the chat.)
       const still = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
       if (Array.isArray(still) && !still.some((q) => q && q.qid === entry.qid)) return json({ ok: true, project: after || meta, queue: still, reload: true });
-      // (Still "running" on record, but the machine's job did not take it: said, not left silent.)
-      return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta, notRead: true, error: who + "'s job is finishing, so it could not read your message in this turn: it waits and goes out next, by itself." });
+      // (Still "running" on record, but the machine's job did not take it: said, not left silent. One that is only starting is handed it: handWaiting.)
+      if (!early) return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta, notRead: true, error: who + "'s job is finishing, so it could not read your message in this turn: it waits and goes out next, by itself." });
     }
     return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta });
   };

@@ -16,6 +16,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Answered, it is one quiet line: "Allowed Supabase: …" or "Declined Supabase: …".
 - Nothing says "Thinking…" under it while it waits for you.
 - Found while taking its pictures: a Yes or No already picked in an app's form was cleared each time the chat drew itself again, your own pick too. It stays.
+- A message sent in the short moment while an answer is being saved goes out right after the save, also when the cloud computer's own note about that job is missing. Found by the wide test round.
 - The Mate's scheduled "Say the word hello." ran on time on the live site, and its answer came in the chat.
 
 ## 2026-12-30: words line up, question cards are one design, and three things the live test found
