@@ -6536,7 +6536,7 @@
     if (from > 0) out.push('<button type="button" class="cd-earlier" id="cdEarlier">Show earlier messages (' + S.events.slice(0, from).filter((x) => x.type === 'user').length + ' hidden)</button>');
     // A CARD STILL OPEN (Gloopy's): no message of the owner's after it, not marked expired, and its time not up (a card
     // from a run the owner did not start waits 30 minutes for them; the audit, 2026-11-10). A card that expired says so.
-    const expiredOf = (i, e) => S.events.slice(i + 1).find((x) => x.type === 'expired' && x.id === e.id) || (Number(e.expires) > 0 && Date.now() > Number(e.expires) ? { text: 'Expired: not answered within 30 minutes. Nothing was done.' } : null);
+    const expiredOf = (i, e) => S.events.slice(i + 1).find((x) => x.type === 'expired' && x.id === e.id) || (Number(e.expires) > 0 && Date.now() > Number(e.expires) ? { text: S.project && S.project.pending && S.project.pending.id === e.id && S.project.pending.sent ? 'You allowed this, but no answer came back. It may have gone through.' : 'Expired: not answered within 30 minutes. Nothing was done.' } : null);
     // A CARD YOU ANSWERED IS CLOSED (live test, 2026-11-12: its answer was taken, the message after it failed, and the card
     // looked open again): in Gloopy's chat, only the one Gloopy is waiting on is open.
     const waitedOn = (e) => !GLOOPY || !e.id || !S.project || (S.project.pending && S.project.pending.id === e.id && !doing(e));
@@ -19991,10 +19991,14 @@
     // what is on its screen and in its box, and nothing from the box goes along.
     const cardPath = (a) => '/projects/' + encodeURIComponent(S.project.id) + '/' + a;
     const cardAnswer = async (id, a, body, failed) => {
-      const pid0 = S.project.id;
+      const pid0 = S.project.id, was = S.project.pending;
       S.cardGoing = id;
+      // (An app's step you allow: said here at once too, as on your other devices, and no buttons that wait. Not taken: the card is as it was.)
+      const now = a === 'approve' && body.decision !== 'deny' && was && was.id === id && S.events.some((x) => x.type === 'approval' && x.id === id && x.kind === 'connector') ? { ...was, sent: Date.now(), answering: Date.now() } : null;
+      if (now) { S.project = { ...S.project, pending: now }; draw(); }
       const r = await call(cardPath(a), { method: 'POST', body: JSON.stringify({ id, ...body, go: { model: S.pick.model, effort: S.pick.effort } }) });
       if (S.cardGoing === id) S.cardGoing = '';
+      if (now && r.status !== 200 && S.project && S.project.pending === now) S.project = { ...S.project, pending: was };
       const here = () => !!S.project && S.project.id === pid0;
       if (r.data && Array.isArray(r.data.cards)) S.cards = r.data.cards;
       if (!here()) { if (r.status === 200 && r.data && r.data.project) S.projects = (S.projects || []).map((p) => (p.id === pid0 ? { ...p, ...r.data.project } : p)); else if (r.data && r.data.gone) S.error = r.data.error; else if (r.status !== 200) { S.sendFailed = S.sendFailed || {}; S.sendFailed[pid0] = (r.data && r.data.error) || failed; } return draw(); }

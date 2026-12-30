@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: connectors, used as a person would
+
+The version with all the fixes was used in a real browser, on a computer and a phone, light and dark, for Mates and Coder. Pretend apps only. Not live yet.
+
+- **Allow.** The screen you press it on now says "You allowed this. Mate is doing it now." at once, as your other devices did.
+- **A scheduled step you allowed whose answer got lost** says it may have gone through, not "Nothing was done".
+- **When an app doesn't work**, Plugins says so in plain words and what to do. No more "the MCP server answered 503".
+- **Live pages.** A number that can't be refreshed has a "Why?" next to Refresh. The reason only showed under a mouse before, so not on a phone.
+
 ## 2026-12-29: connectors, last round of fixes
 
 - When you press Allow, the step is done once, even if you press again or the line drops. Your Mate goes on by itself, also with the page closed.

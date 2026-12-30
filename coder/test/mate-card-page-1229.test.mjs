@@ -48,3 +48,16 @@ T("CP4 the line drops after Allow: the page says it goes on by itself and shows 
   if (SHOT) await p.screenshot({ path: SHOT + "/doing.png" });
   x.c.pending = null; x.g.events[TR].push({ type: "text", text: "Sent it to Ana." }); await p.waitForFunction(() => /Sent it to Ana/.test(document.querySelector("#gfGloopyApp .cd-log").innerText), null, { timeout: 9000 }); assert.deepEqual(x.errors, []); await x.ctx.close();
 });
+
+T("CP5 the page you press Allow on says at once that it is being done, as your other devices do; an answer that isn't taken gives the card its buttons back", async () => {
+  const x = await open(), { p } = x; let free; x.gate = new Promise((ok) => { free = ok; }); const has = (re) => p.waitForFunction((s) => new RegExp(s).test(document.querySelector("#gfGloopyApp .cd-log").innerText), re.source);
+  await p.click('[data-approve="once"]'); await has(/You allowed this\. Travel is doing it now\./); assert.equal(await p.locator("[data-approve]").count(), 0); assert.equal(await p.getByText("Waiting for you", { exact: true }).count(), 0);
+  free(); await has(/Sent it to Ana/); assert.deepEqual(x.errors, []); await x.ctx.close();
+  const y = await open(); await y.p.route(/approve$/, (r) => J(r, { error: "Try again in a minute." }, 503)); await y.p.click('[data-approve="once"]'); await y.p.waitForFunction(() => /Try again in a minute/.test(document.querySelector("#gfGloopyApp .cd-log").innerText));
+  assert.equal(await y.p.locator('[data-approve="once"]').count(), 1); assert.doesNotMatch(await log(y.p), /You allowed this/); await y.ctx.close();
+});
+
+T("CP6 a step you allowed whose answer never came is not said to be undone when its card's time is up", async () => {
+  const old = Date.now() - 3 * 3600_000, x = await open({ sent: old, answering: old }), { p } = x; const e = x.g.events[TR].find((y) => y.id === "a1"); e.expires = old + 1800_000;
+  await x.pick(MO); await x.pick(TR); await p.waitForFunction(() => /no answer came back\. It may have gone through/.test(document.querySelector("#gfGloopyApp .cd-log").innerText)); assert.doesNotMatch(await log(p), /Nothing was done/); await x.ctx.close();
+});

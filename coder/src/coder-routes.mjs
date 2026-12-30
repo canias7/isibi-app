@@ -388,7 +388,7 @@ import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics, dropJobTools } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
 import { CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
-import { whyNotConnected } from "./mate-connectors.mjs";
+import { whyNotConnected, whyNotConnectedCoder, whyNotWorking } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
@@ -2432,7 +2432,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // sign-in), check again, remove. Never shows a sign-in or key.
   // (`?for=mates`: the Mates' own; without it, Coder's. Each side has its list, its on and off and its permissions: coder-mcp.mjs SIDES. 2026-12-26.)
   if (parts[0] === "connectors") {
-    const side = sideFrom(url.searchParams.get("for")), out = (c, now = Date.now()) => connectorOut(c, uid, now, side);
+    const side = sideFrom(url.searchParams.get("for")), plain = (x) => (x.error ? { ...x, error: whyNotWorking(x.error, side === "mates") } : x);
+    const out = (c, now = Date.now()) => { const x = plain(connectorOut(c, uid, now, side)); return x.accounts ? { ...x, accounts: x.accounts.map(plain) } : x; };
     // (One alone, after a change: the name it is typed by comes from the whole list. Read only when it has something to type.)
     const outOne = async (c) => out((c.prompts || []).length || (c.resources || []).length ? { ...c, typed: ((await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || {}).typed } : c);
     const cid = parts[1] || "", shared = await sharedFor(bucket, uid);
@@ -2490,7 +2491,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = accounts ? await signInAccount(env, bucket, uid, cid, { aid, nonce, side, fetchFn }) : await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
-    catch (e) { if (e instanceof StoreError) throw e; if (e && (e.noKey || /CODER_TOKEN_KEY/.test(String(e.message)))) return json({ error: "Sign-ins can’t be opened or kept right now. Nothing is lost. Try again later." }, 503); return json({ error: side === "mates" ? whyNotConnected(e, { again: !!cid }) : String((e && e.message) || e).slice(0, 300) }, 400); }
+    catch (e) { if (e instanceof StoreError) throw e; if (e && (e.noKey || /CODER_TOKEN_KEY/.test(String(e.message)))) return json({ error: "Sign-ins can’t be opened or kept right now. Nothing is lost. Try again later." }, 503); return json({ error: (side === "mates" ? whyNotConnected : whyNotConnectedCoder)(e, { again: !!cid }) }, 400); }
     if (cid && !accounts && r.connector.every) r.connector = (await checkAccounts(env, bucket, uid, cid, { side, fetchFn })) || r.connector;
     if (!accounts) logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
     const res = json({ ok: true, connector: await outOne(r.connector), ...(r.signIn ? { signIn: r.signIn, ...(r.tell ? { tell: true } : {}) } : {}) });
@@ -6002,7 +6003,7 @@ async function gloopyCard(g, action) {
   // Its time up (a card from a run the owner did not start): over, and said so.
   const was = g.meta.pending && typeof g.meta.pending === "object" ? g.meta.pending : null;
   const meta = await expireCard(bucket, uid, id, g.meta, Date.now(), g);
-  if (was && !meta.pending && String(was.id || "") === String(body.id || "")) return json({ error: "This card has expired: it waited 30 minutes for you. Nothing was done.", expired: true, project: meta }, 409);
+  if (was && !meta.pending && String(was.id || "") === String(body.id || "")) return json({ error: was.sent ? LOST_CARD : "This card has expired: it waited 30 minutes for you. Nothing was done.", expired: true, project: meta }, 409);
   const p = meta.pending && typeof meta.pending === "object" ? meta.pending : null;
   const kind = { approve: "approval", signin: "signin", handoff: "handoff", card: "card", key: "key" }[action];
   if (!p || p.kind !== kind || p.id !== String(body.id || "")) return json({ error: { approve: "Nothing is waiting for your OK.", signin: "No sign-in is waiting.", handoff: "Mate isn't waiting for you in its browser.", card: "Mate isn't waiting for a card.", key: "Mate isn't waiting for your security key." }[action], ...(body.id ? { answered: true } : {}) }, 409);
