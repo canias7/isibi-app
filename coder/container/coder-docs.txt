@@ -205,6 +205,8 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - One whose output passes 5 GB is stopped.
 
+- When the app is closed, or a cloud chat's computer starts again, those still running end with it. With your next message, the chat names them, and Coder is told.
+
 ### The line that shows each step
 
 - While Coder or your Mate works, one line in the chat names the step it is at, for example Running npm test or Creating a file shop.html. When it goes on to its answer, the line counts what was done: Ran 3 commands (1 failed), used 6 tools. Connectors are named: Used Notion and Calendly.

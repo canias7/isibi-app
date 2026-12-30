@@ -25,12 +25,13 @@ export function macTable(run = ps) {
   for (const l of run(["-axo", "pid=,ppid=,pgid=,stat=,lstart="]).split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*?)\s*$/.exec(l); if (m && m[4][0] !== "Z") out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgrp: Number(m[3]), start: m[5] }); }
   return out;
 }
-/** The processes that carry a mark: pid → { pgrp }. (A Mac shows no environment for some of its own programs: the tree has those.) */
+/** The processes that carry a mark (or one of a Set of them): pid → { pgrp }. (A Mac shows no environment for some of its own programs: the tree has those.) */
 export function macMarked(mark, run = ps) {
   const out = new Map();
-  if (!isMark(mark)) return out;
-  const want = " " + TASK_MARK + "=" + mark;
-  for (const l of run(["-axEww", "-o", "pid=,pgid=,stat=,command="]).split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s/.exec(l); if (m && m[3][0] !== "Z" && (l + " ").includes(want + " ")) out.set(Number(m[1]), { pgrp: Number(m[2]) }); }
+  const marks = new Set([...(mark instanceof Set ? mark : [mark])].filter(isMark));
+  if (!marks.size) return out;
+  const want = new RegExp("(?<= " + TASK_MARK + "=)[0-9a-f]{16}(?= )", "g");
+  for (const l of run(["-axEww", "-o", "pid=,pgid=,stat=,command="]).split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s/.exec(l); if (m && m[3][0] !== "Z" && ((l + " ").match(want) || []).some((x) => marks.has(x))) out.set(Number(m[1]), { pgrp: Number(m[2]) }); }
   return out;
 }
 

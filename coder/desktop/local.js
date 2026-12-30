@@ -7,7 +7,7 @@
 // in memory only: the page never sees it, and nothing secret is written to disk.
 "use strict";
 
-const { spawn: nodeSpawn, spawnSync } = require("node:child_process");
+const { spawn: nodeSpawn, spawnSync, execFile } = require("node:child_process");
 const crypto = require("node:crypto");
 const { writeWhole } = require("./keep-file.js");
 const fs = require("node:fs");
@@ -94,6 +94,23 @@ function killTree(child, platform = process.platform, run = spawnSync, graceMs =
     }
   } catch { hard(); }
   return true;
+}
+/**
+ * WHAT A RUNNER THAT WAS KILLED LEFT RUNNING (2026-12-30): one killed outright (the computer out of memory, or stuck and ended by killTree)
+ * could not end its commands, each in a group of its own, so a dev server ran on with nothing left to show or stop it. Each command
+ * carries its runner's number (server.mjs pidMarks), and is ended with its group. (Windows ends the whole tree with the runner.)
+ */
+function endLeftOf(pid, platform = process.platform, run = execFile, kill = (p, s) => process.kill(p, s)) {
+  if (platform === "win32" || !(Number(pid) > 1)) return Promise.resolve(0);
+  return new Promise((ok) => {
+    run("/bin/ps", [platform === "darwin" ? "-axEww" : "axeww", "-o", "pid=,pgid=,command="], { encoding: "latin1", maxBuffer: 128 << 20, timeout: 10_000 }, (err, out) => {
+      const groups = new Set(), mark = " GOFARTHER_CODER_PID=" + Number(pid) + " ";
+      for (const l of String(out || "").split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s/.exec(l); if (m && Number(m[1]) !== process.pid && Number(m[2]) > 1 && Number(m[2]) !== process.pid && (l + " ").includes(mark)) groups.add(Number(m[2])); }
+      let n = 0;
+      for (const g of groups) { try { kill(-g, "SIGKILL"); n++; } catch { /* gone */ } }
+      ok(n);
+    });
+  });
 }
 /** A chat's own scratch folder for temporary files (coder-tools.mjs scratchFrom): none on Windows, which has no /tmp. */
 const scratchFor = (chat, platform = process.platform) => (platform !== "win32" && CHAT_ID.test(String(chat || "")) ? "/tmp/coder-scratch/" + chat : "");
@@ -273,6 +290,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       // (A private chat's temporary folders go with its runner.)
       if (priv && !runners.has(chat)) dropPrivate(chat, { platform });
       if (!runners.has(chat)) r.putAway();
+      if (signal === "SIGKILL") endLeftOf(child.pid, platform).catch(() => {});
       r.no(new Error(why)); for (const w of r.waiting.values()) w({ status: 503, body: { error: why } }); r.waiting.clear(); });
     // (It could not be started at all, e.g. the app's own program missing: said, not thrown in this process.)
     child.on("error", (e) => { started(); const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); letGo(); r.no(new Error(why)); });
@@ -431,4 +449,4 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   return { signin, signedOut: () => { credential = ""; keys = null; }, gloopyVault, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, working, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
-module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };
+module.exports = { makeLocal, killTree, endLeftOf, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };
