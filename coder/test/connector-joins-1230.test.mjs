@@ -107,10 +107,12 @@ P("CJ6 a connector connected from a suggestion in the desktop app: the card says
     "/projects/c2/connectors": list, "/connectors": (m) => (m === "POST" ? out() : one()), "/connectors/c1": out, "/connectors/finish": () => { st.in = true; return { ok: true, id: "c1", name: "Airtable", for: "coder" }; } } });
   await o.ctx.route("https://auth.example.com/**", (r) => r.fulfill({ status: 204, body: "" }));
   const card = o.p.locator("#gfApp .cd-sg"), press = () => card.locator('button:text-is("Connect")').first().click(), note = () => card.locator(".cd-sg-note");
-  await press(); await note().waitFor(); assert.equal(await note().innerText(), "Finish signing in in your browser, then come back here.");
+  // (It says "Connecting Airtable…" until the server has answered: waited for, as a slower machine shows it for a moment.)
+  const sent = () => card.locator(".cd-sg-note", { hasText: /^Finish signing in in your browser, then come back here\.$/ }).waitFor();
+  await press(); await sent();
   // Given up in the browser: back here, it can be pressed again.
   const n = asked; await o.p.evaluate(() => window.dispatchEvent(new Event("focus"))); await note().waitFor({ state: "detached" }); assert.ok(asked > n); assert.equal(await card.locator('button:text-is("Connect")').count(), 1);
-  await press(); await note().waitFor(); await o.p.evaluate(() => window.__back({ connector: "finish", code: "k", state: "s1", iss: "" }));
+  await press(); await sent(); await o.p.evaluate(() => window.__back({ connector: "finish", code: "k", state: "s1", iss: "" }));
   await o.p.waitForFunction(() => /the connector is ready/.test(document.body.innerText)); await o.p.waitForFunction(() => /\bOn\b/.test(document.querySelector("#gfApp .cd-sg-on")?.textContent || "") && !document.querySelector("#gfApp .cd-sg-note"));
   assert.deepEqual(o.errors, []); await o.ctx.close();
 });
