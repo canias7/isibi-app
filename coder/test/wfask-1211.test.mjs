@@ -90,9 +90,7 @@ const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const shot = async (p, n) => { if (process.env.WF_SHOT) await p.screenshot({ path: join(process.env.WF_SHOT, n) }); };
 const JS = readFileSync(join(PUB, "coder.js"), "utf8"), CSS = readFileSync(join(PUB, "coder.css"), "utf8");
 
-test("WF1 source: a skill step's words; no Run in background on a skill step; the workflow ask is a three-line Yes / No-and-tell ask", () => {
-  assert.match(JS, /if \(e\.tool === 'skill'\) return 'Loaded the ' \+ first \+ ' skill';/);
-  assert.match(JS, /if \(it\.e\.tool === 'skill' && !it\.failed\) \{ count\('skill'\); continue; \}/);
+test("WF1 source: no Run in background on a skill step; the workflow ask is a three-line Yes / No-and-tell ask", () => {
   assert.doesNotMatch(JS, /data-skill-bg="' \+ esc\(e\.skillBg\)/);
   assert.match(JS, /verb: 'Workflow', obj: k > 0 \? w\.slice\(k \+ 2\) : w, file: true, wf: true, ask: 'Let Coder run this workflow\?'/);
   assert.match(JS, /e\.tool === 'workflow' && typeof e\.script === 'string' && e\.script\) \|\| e\.tool === 'browser_site'\) && typeof GLOOPY/);
@@ -100,7 +98,7 @@ test("WF1 source: a skill step's words; no Run in background on a skill step; th
   assert.match(CSS, /\.cd-pl-wf \.cd-wf-raw \{[^}]*background: #f2f2f2;[^}]*Geist Mono[^}]*white-space: pre-wrap/);
 });
 
-test("WF2 page: the skill folds to one grey line; the workflow ask's lines, Show script / Hide script, Yes sends the same answer", skip, async () => {
+test("WF2 page: only the ask while it waits (a skill's loading is not shown); its lines, Show script / Hide script, Yes sends the same answer", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -108,9 +106,8 @@ test("WF2 page: the skill folds to one grey line; the workflow ask's lines, Show
     await sendText(p, "Use your workflow tool to run a tiny 2-step workflow.");
     const card = p.locator(".cd-pl-wf.is-live");
     try { await card.waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await p.locator(".cd-log").innerText().catch(() => "?"), errors); throw er; }
-    // (While the ask waits the steps line stays live, naming the waiting step: the owner's approved flow video, 2026-12-12.)
-    assert.equal(await p.locator(".cd-sf-sum").count(), 0, "no grey summary while the ask waits");
-    assert.match(await txt(p.locator(".cd-sf-live").first()), /^Running workflow /);
+    assert.equal(await p.locator(".tl-done").count(), 0, "no grey summary while the ask waits");
+    assert.equal(await p.locator(".tl-live").count(), 0, "nothing ran yet: the ask says it all");
     assert.equal(await p.locator(".cd-log .cd-bgmove").count(), 0, "no Run in background");
     assert.equal(await txt(card.locator(".cd-pl-t")), "Workflow Count files, then summarize Show script");
     assert.equal(await card.locator(".cd-pl-t").evaluate((el) => getComputedStyle(el).fontWeight), "600");

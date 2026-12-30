@@ -23,7 +23,7 @@ const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const send = async (p) => { await p.evaluate(() => { window.__probe.sentAt = performance.now(); }); await p.fill("#cdIn", "Read tour-data.csv and create summary.md with one line per row."); await p.press("#cdIn", "Enter"); };
 // (The first step's line, not the "Thinking…" line drawn before the turn reaches the runner (2026-12-12): until then
 // window.__next() has no turn to move on.)
-const liveStep = (p) => p.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn") && document.querySelector(".cd-sf-live:not(.cd-thinkline)"), null, { timeout: 15000 });
+const liveStep = (p) => p.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn") && document.querySelector(".tl-live"), null, { timeout: 15000 });
 const words = ANSWER.split(/(?<=\s)/);
 const draftTo = (p, k) => p.evaluate((t) => window.__draftTo(t), words.slice(0, k).join(""));
 // (Through the two steps, to where Coder starts writing.)
@@ -32,7 +32,7 @@ async function toWriting(p) {
   await liveStep(p);
   await p.evaluate(() => window.__next());
   await p.evaluate(() => window.__next());
-  await p.waitForFunction(() => /Writing summary/.test((document.querySelector(".cd-sf-live") || {}).textContent || ""), null, { timeout: 15000 });
+  await p.waitForFunction(() => /Creating a file summary/.test((document.querySelector(".tl-live") || {}).textContent || ""), null, { timeout: 15000 });
 }
 
 for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
@@ -113,18 +113,19 @@ for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
     } finally { await browser.close(); }
   });
 
-  test(`SM4 ${name}: the steps line's timer (the only one since 2026-12-12) counts up smoothly and never resets, even with the runner's clock ahead of the page's`, skip, async () => {
-    const { browser, p, errors } = await site(chromium, { W, H, skew: 1700 });
+  test(`SM4 ${name}: no seconds in the chat: the tool line says only what runs (2026-12-30), one line at a time`, skip, async () => {
+    const { browser, p, errors } = await site(chromium, { W, H });
     try {
       await p.evaluate(PROBE);
       await send(p);
-      await p.locator(".cd-sf-live [data-work-from]").first().waitFor({ timeout: 5000 }); // (the steps line's timer: the line over the box is gone, 2026-12-12)
+      await p.locator(".tl-live").first().waitFor({ timeout: 5000 });
       for (let i = 0; i < 2; i++) { await p.waitForTimeout(900); await p.evaluate(() => window.__next()); }
       for (let k = 3; k <= 30; k += 3) { await draftTo(p, k); await p.waitForTimeout(100); }
       await p.waitForTimeout(1200);
-      const t = await p.evaluate(() => window.__probe.timer);
+      const t = await p.evaluate(() => window.__probe.line);
       assert.ok(t.length > 20);
-      for (let i = 1; i < t.length; i++) { assert.ok(t[i] >= t[i - 1], "never back: " + t.slice(Math.max(0, i - 3), i + 2)); assert.ok(t[i] - t[i - 1] <= 1, "never skips"); }
+      assert.deepEqual(t.filter((w) => /\d+s\b/.test(w)), []); assert.deepEqual(t.filter((w) => !/^(?:Running|Creating a file) /.test(w)), []);
+      assert.equal(await p.locator(".cd-log [data-work-from]").count(), 0);
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }
   });

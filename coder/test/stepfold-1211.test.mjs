@@ -123,7 +123,7 @@ const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdI
 async function chat(browser) {
   const s = await site(browser);
   await sendText(s.p, "Make hello.txt and save todos in JSON.");
-  try { await s.p.locator(".cd-ai", { hasText: "Changed app.py" }).waitFor({ timeout: 15000 }); await s.p.locator(".cd-sf-sum").first().waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await s.p.locator(".cd-log").innerText().catch(() => "?"), s.errors); throw er; }
+  try { await s.p.locator(".cd-ai", { hasText: "Changed app.py" }).waitFor({ timeout: 15000 }); await s.p.locator(".tl-done").first().waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await s.p.locator(".cd-log").innerText().catch(() => "?"), s.errors); throw er; }
   return s;
 }
 const shot = async (p, n) => { if (process.env.STEP_SHOT) await p.screenshot({ path: join(process.env.STEP_SHOT, n) }); };
@@ -133,76 +133,71 @@ test("SF1 closed: the steps line rule (owner 2026-12-12): Coder's words close a 
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Created 1 file +1 ›", "Edited 1 file, ran 2 commands +3 −2 ›"]);
-    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-sf-sum, .cd-ai")].map((n) => n.className.split(" ")[0]));
-    assert.deepEqual(order.slice(-4), ["cd-sf-sum", "cd-ai", "cd-sf-sum", "cd-ai"], "steps line, words, steps line, words");
-    assert.equal(await p.locator(".cd-sf-box").count(), 0);
+    assert.deepEqual(await Promise.all((await p.locator(".tl-done").all()).map(txt)), ["Used 1 tool", "Ran 2 commands, used 1 tool"]);
+    const order = await p.evaluate(() => [...document.querySelectorAll(".tl-done, .cd-ai")].map((n) => n.className.split(" ")[0]));
+    assert.deepEqual(order.slice(-4), ["tl-line", "cd-ai", "tl-line", "cd-ai"], "steps line, words, steps line, words");
+    assert.equal(await p.locator(".tl-list").count(), 0);
     assert.equal(await p.locator(".cd-log .cd-cmd").count(), 0, "no old step rows");
     assert.equal(await p.locator(".cd-fbox").count(), 0, "no Created-files card under the answer");
-    assert.equal(await p.locator(".cd-sf-sum").first().evaluate((el) => getComputedStyle(el).color), "rgb(108, 108, 108)");
+    assert.equal(await p.locator(".tl-done").first().evaluate((el) => getComputedStyle(el).color), "rgb(96, 96, 96)");
     await shot(p, "stepfold-1-closed.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("SF2 a new file: the line opens its steps (floating, no box since 2026-12-16), the row opens to green numbered lines", skip, async () => {
+test("SF2 a new file: the line opens its steps under it (no box round them), the step opens to Input and to green lines", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
-    await p.locator(".cd-sf-sum").first().click();
-    const box = p.locator(".cd-sf-box");
+    await p.locator(".tl-done").first().click();
+    const box = p.locator(".tl-list");
     await box.waitFor();
-    const st = await box.evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopWidth, c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor]; });
-    assert.deepEqual(st.filter((x, k) => k !== 1), ["0px", "0px", "rgba(0, 0, 0, 0)"], "floating, no box (floatcards-1216)");
-    assert.equal(await txt(p.locator(".cd-sf-rh").first()), "Wrote hello.txt +1 ›");
-    assert.equal(await p.locator(".cd-sf-rh .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(24, 122, 65)");
+    const st = await box.evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopWidth, c.borderTopLeftRadius, c.backgroundColor]; });
+    assert.deepEqual(st, ["0px", "0px", "rgba(0, 0, 0, 0)"], "floating, no box (floatcards-1216)");
+    assert.equal(await txt(p.locator(".tl-rh").first()), "Created a file hello.txt");
     await shot(p, "stepfold-2-new-open.png");
-    await p.locator(".cd-sf-rh").first().click();
-    await p.locator(".cd-sf-diff").waitFor();
-    assert.equal(await txt(p.locator(".cd-sf-row.is-open .cd-sf-rh")), "Wrote hello.txt +1 ⌄");
-    assert.equal(await p.locator(".cd-sf-dl.is-add").count(), 1);
-    assert.equal(await txt(p.locator(".cd-sf-dl")), "1 + hello");
-    const d = await p.locator(".cd-sf-diff").evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.borderTopStyle, c.borderTopLeftRadius, c.fontSize, c.fontFamily]; });
-    assert.equal(d[0], "rgb(242, 242, 242)"); assert.equal(d[1], "none"); assert.equal(d[2], "6px"); assert.equal(d[3], "12px"); assert.match(d[4], /^"?Geist Mono/);
-    assert.equal(await p.locator(".cd-sf-dl.is-add").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(230, 244, 234)");
+    await p.locator(".tl-rh").first().click();
+    await p.locator(".tl-diff").waitFor();
+    assert.equal(await p.locator(".tl-rh").first().getAttribute("aria-expanded"), "true");
+    assert.deepEqual(await p.locator(".tl-lab > span").allInnerTexts(), ["Input", "Output"]);
+    assert.deepEqual((await p.locator(".tl-box").allInnerTexts()).map((t) => t.trim()), ["hello.txt", "+ hello"]);
+    const d = await p.locator(".tl-dl.is-add").evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.fontSize, c.fontFamily]; });
+    assert.equal(d[0], "rgb(228, 244, 232)"); assert.equal(d[1], "12.5px"); assert.match(d[2], /^"?Geist Mono/);
     await shot(p, "stepfold-3-new-file.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("SF3 an edit: +3 −2 on its row; opened, red lines then green, a grey context line, numbered; a command shows $ and output, long cut", skip, async () => {
+test("SF3 an edit opens to its red and green lines, four of them and then the rest; one step open at a time; a command shows its words and what came back", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await chat(browser);
-    await p.locator(".cd-sf-sum").first().click();
-    await p.locator(".cd-sf-sum").nth(1).click();
-    await p.waitForFunction(() => document.querySelectorAll(".cd-sf-box").length === 2);
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Wrote hello.txt +1 ›", "Edited app.py +3 −2 ›", "Ran ls -la ›", "Ran seq 1 12 ›"]);
-    assert.equal(await p.locator(".cd-sf-rh .cd-del").evaluate((el) => getComputedStyle(el).color), "rgb(196, 60, 60)");
+    const { p, errors } = await chat(browser), box = async (n) => (await p.locator(".tl-box").nth(n).innerText()).trim();
+    await p.locator(".tl-done").nth(1).click();
+    await p.locator(".tl-list").waitFor();
+    assert.deepEqual(await Promise.all((await p.locator(".tl-rh").all()).map(txt)), ["Edited a file app.py", "Ran a command ls -la", "Ran a command seq 1 12"]);
     await shot(p, "stepfold-4-edit-open.png");
-    await p.locator(".cd-sf-rh").nth(1).click();
-    await p.locator(".cd-sf-diff").waitFor();
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-dl").all()).map(txt)), ["12 def save(items):", "13 − TODOS.clear()", "14 − TODOS.extend(items)", "13 + STORE.write_text(", "14 + json.dumps(items))", "15 + return items"]);
-    assert.equal(await p.locator(".cd-sf-dl.is-del").first().evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(251, 233, 233)");
-    assert.equal(await p.locator(".cd-sf-dl.is-same").evaluate((el) => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
+    await p.locator(".tl-rh").nth(0).click();
+    await p.locator(".tl-diff").waitFor();
+    assert.deepEqual((await p.locator(".tl-dl").allTextContents()), ["  def save(items):", "-   TODOS.clear()", "-   TODOS.extend(items)", "+   STORE.write_text("]);
+    assert.equal(await p.locator(".tl-more").innerText(), "2 more lines"); await p.click(".tl-more"); await p.waitForFunction(() => document.querySelectorAll(".tl-dl").length === 6);
+    assert.equal(await p.locator(".tl-dl.is-del").first().evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(253, 231, 236)");
+    assert.equal(await p.locator(".tl-dl.is-same").evaluate((el) => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
     await shot(p, "stepfold-5-edit-diff.png");
-    await p.locator(".cd-sf-rh").nth(2).click();
-    await p.waitForFunction(() => document.querySelectorAll(".cd-sf-row.is-open").length === 2);
-    assert.equal((await p.locator(".cd-sf-row.is-open").nth(1).locator(".cd-sf-out").innerText()).trim(), "$ ls -la\napp.py\nhello.txt");
-    await p.locator(".cd-sf-rh").nth(3).click();
-    const all = p.locator(".cd-sf-all");
-    await all.waitFor();
-    assert.equal(await all.innerText(), "Show all 12 lines");
-    await all.click();
-    await p.waitForFunction(() => !document.querySelector(".cd-sf-all"));
-    assert.match(await p.locator(".cd-sf-row.is-open").nth(2).innerText(), /line 12/);
+    await p.locator(".tl-rh").nth(1).click();
+    await p.waitForFunction(() => !document.querySelector(".tl-diff"));
+    assert.equal(await p.locator(".tl-row.is-open").count(), 1); assert.deepEqual([await box(0), await box(1)], ["ls -la", "app.py\nhello.txt"]);
+    await p.locator(".tl-rh").nth(2).click();
+    await p.waitForFunction(() => /8 more lines/.test((document.querySelector(".tl-more") || {}).textContent || ""));
+    await p.click(".tl-more");
+    await p.waitForFunction(() => !document.querySelector(".tl-more"));
+    assert.match(await box(1), /line 12$/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
 test("SF4 the page: the fold is there, no files card call, no Claude", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.ok(js.includes("function stepFoldHTML("));
+  assert.ok(js.includes("function toolLine("));
   assert.ok(!/return filesBoxHTML\(i\)/.test(js));
   assert.ok(!/Claude|Anthropic/.test(js));
 });
@@ -210,43 +205,43 @@ test("SF4 the page: the fold is there, no files card call, no Claude", () => {
 async function chatWith(browser, text, sel, H) {
   const s = await site(browser, 1280, H || 800);
   await sendText(s.p, text);
-  // (".cd-sf-live" is a step line, not "Thinking", which shares its look since 2026-12-12.)
-  if (sel === ".cd-sf-live") sel = ".cd-sf-live:not(.cd-thinkline)";
+  // (".tl-live" is a step line, not "Thinking", which shares its look since 2026-12-12.)
+  if (sel === ".tl-live") sel = ".tl-live";
   try { await s.p.locator(sel).first().waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await s.p.locator(".cd-log").innerText().catch(() => "?"), s.errors); throw er; }
   return s;
 }
 
-test("SF5 while working: one live line in plain words, shimmering, with a timer and no output; no summary above it (one line); Tasks right under your message", skip, async () => {
+test("SF5 while working: one live line in plain words, shimmering, no timer (2026-12-30) and no output; no summary above it (one line); Tasks right under your message", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live");
-    assert.equal(await p.locator(".cd-sf-live").count(), 1);
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".tl-live");
+    assert.equal(await p.locator(".tl-live").count(), 1);
     assert.equal(await p.locator(".cd-boot-step").count(), 0, "one live line only");
-    assert.match(await txt(p.locator(".cd-sf-live")), /^Counting lines in each file \d+s ›/);
+    assert.match(await txt(p.locator(".tl-live")), /^Running wc -l \*$/);
     // (Read from the element that is there now: the line is redrawn each second, and a replaced one reads as "". Flaky in the full run.)
-    assert.match(await p.waitForFunction(() => { const el = document.querySelector(".cd-sf-sh"); const a = el && el.isConnected ? getComputedStyle(el).animationName : ""; return /cd-sf-sh/.test(a) ? a : false; }, null, { timeout: 5000 }).then((h) => h.jsonValue(), () => ""), /cd-sf-sh/);
-    assert.equal(await p.locator(".cd-sf-sh").evaluate((el) => getComputedStyle(el).backgroundClip || getComputedStyle(el).webkitBackgroundClip), "text");
+    assert.match(await p.waitForFunction(() => { const el = document.querySelector(".tl-now"); const a = el && el.isConnected ? getComputedStyle(el).animationName : ""; return /tl-now/.test(a) ? a : false; }, null, { timeout: 5000 }).then((h) => h.jsonValue(), () => ""), /tl-now/);
+    assert.equal(await p.locator(".tl-now").evaluate((el) => getComputedStyle(el).backgroundClip || getComputedStyle(el).webkitBackgroundClip), "text");
     assert.equal(await p.locator(".cd-progress, .cd-cmd.is-run, .cd-spin").count(), 0, "no output, no dots");
     // (One line only while the run goes, video 42-workflow-line3: no summary of the done steps above it.)
-    assert.equal(await p.locator(".cd-log .cd-sf-sum").count(), 0, "no summary line while running");
-    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-user, .cd-todo, .cd-sf-sum, .cd-sf-live")].map((n) => n.className.split(" ")[0]));
-    assert.deepEqual(order.slice(-3), ["cd-user", "cd-todo", "cd-sf-live"]);
+    assert.equal(await p.locator(".cd-log .tl-done").count(), 0, "no summary line while running");
+    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-user, .cd-todo, .tl-done, .tl-live")].map((n) => n.className.split(" ")[0]));
+    assert.deepEqual(order.slice(-3), ["cd-user", "cd-todo", "tl-line"]);
     await shot(p, "stepfold-6-live.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("SF6 the line's words as the reference app's: short counts, no names (owner 2026-12-11), failures counted, lines added; Listed N directories; Queried N connectors; red Failed on a row; tasks gone; file row under the answer", skip, async () => {
+test("SF6 the line's words: counts by kind, an app by its name, failures beside their kind and one mark; tasks gone; file row under the answer", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chatWith(browser, "Show the words.", ".cd-sf-files");
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 2 commands, created 1 file, edited 1 file · 1 failed +8 ›", "Ran 2 commands, queried 2 connectors ›"]);
-    assert.equal(await p.locator(".cd-sf-sum .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(24, 122, 65)");
-    await p.locator(".cd-sf-sum").first().click();
-    await p.locator(".cd-sf-sum").nth(1).click();
-    await p.waitForFunction(() => document.querySelectorAll(".cd-sf-box").length === 2);
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Showed git status Failed ›" /* (a description in the past once run: the flow video, 2026-12-12) */, "Wrote summary.txt +6 ›", "Edited summary.txt +2 ›", "Showed summary file ›", "Ran ls src ›", "Ran ls docs ›", "Used Linear: list issues ›", "Used Linear: search ›"]);
-    assert.equal(await p.locator(".cd-sf-fail").evaluate((el) => getComputedStyle(el).color), "rgb(196, 60, 60)");
+    assert.deepEqual(await Promise.all((await p.locator(".tl-done").all()).map(txt)), ["Ran 2 commands (1 failed), used 2 tools", "Ran 2 commands, used Linear"]);
+    assert.deepEqual([await p.locator(".tl-done").nth(0).locator(".tl-w").count(), await p.locator(".tl-done").nth(1).locator(".tl-w").count()], [1, 0]);
+    await p.locator(".tl-done").first().click();
+    await p.locator(".tl-done").nth(1).click();
+    await p.waitForFunction(() => document.querySelectorAll(".tl-list").length === 2);
+    assert.deepEqual(await Promise.all((await p.locator(".tl-rh").all()).map(txt)), ["Ran a command git status", "Created a file summary.txt", "Edited a file summary.txt", "Ran a command cat summary.txt", "Ran a command ls src", "Ran a command ls docs", "Looked at issues Linear", "Searched Linear Linear"]);
+    assert.deepEqual(await p.$$eval(".tl-row.is-bad", (l) => l.map((e) => getComputedStyle(e.querySelector(".tl-w")).color)), ["rgb(179, 38, 30)"]);
     assert.equal(await p.locator(".cd-todo").count(), 0, "no tasks once the turn ended");
     assert.match(await txt(p.locator(".cd-sf-file")), /^summary\.txt \+8/);
     assert.equal(await p.locator(".cd-turnline").count(), 0, "the turn's line goes when it ends");
@@ -255,12 +250,11 @@ test("SF6 the line's words as the reference app's: short counts, no names (owner
   } finally { await browser.close(); }
 });
 
-test("SF7 no line over the chat box while Coder works (owner, 2026-12-12), nor room kept for one; the steps line has the time; Esc stops the turn", skip, async () => {
+test("SF7 no line over the chat box while Coder works (owner, 2026-12-12), nor room kept for one; Esc stops the turn", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live [data-work-from]");
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".tl-live");
     assert.equal(await p.locator(".cd-turnline, .cd-turnhold").count(), 0, "no line or room over the box");
-    assert.match(await txt(p.locator(".cd-sf-live [data-work-from]").first()), /^\d+s$/);
     assert.equal(await p.locator(".cd-wait-dots, .cd-wait, .cd-thinking").count(), 0);
     await shot(p, "stepfold-8-turnline.png");
     await p.focus("#cdIn");
@@ -272,37 +266,36 @@ test("SF7 no line over the chat box while Coder works (owner, 2026-12-12), nor r
   } finally { await browser.close(); }
 });
 
-test("SF12 the live steps line opens while it works (owner, 2026-12-12): the steps so far and the running one marked Running; it stays open as the line finishes, a click closes it; Run in background stays", skip, async () => {
+test("SF12 the live steps line opens while it works (owner, 2026-12-12): the steps so far and the running one; it stays open as the line finishes, a click closes it; Run in background stays", skip, async () => {
   const browser = await chromium.launch();
   try {
     // (A taller window since 2026-12-15: the "0 running tasks" link above the box is always there now (bgwin-1215) and takes
     // a line, so at 800px the opened box no longer fit and the chat, at its bottom, followed it. With the same room as
     // before, the line stays where it is as it opens.)
-    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live .cd-sf-livetog", 840);
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".tl-live", 840);
     // (Closed, the line is only its words since 2026-12-29; the button is there unseen, for Ctrl+B.)
-    assert.deepEqual([await p.locator(".cd-sf-live .cd-bgmove").count(), await p.locator(".cd-bgmove:visible").count()], [1, 0]);
-    const top0 = await p.locator(".cd-sf-live").evaluate((el) => el.getBoundingClientRect().top);
-    await p.click(".cd-sf-livetog");
-    await p.waitForSelector(".cd-sf-livebox [data-sf-running]");
-    assert.equal(await p.getAttribute(".cd-sf-livetog", "aria-expanded"), "true");
-    const rows = await Promise.all((await p.locator(".cd-sf-livebox .cd-sf-rh").all()).map(txt));
-    assert.equal(rows.length, 2, JSON.stringify(rows));
-    assert.match(rows[0], /^Listed all files in folder|ls -la|Listing all files/i);
-    assert.match(rows[1], /^Counting lines in each file$/);
-    assert.match(await txt(p.locator(".cd-sf-livebox .cd-sf-foot")), /^Running\s*Run in background$/); assert.equal(await p.locator(".cd-bgmove").count(), 1, "once, at the foot of the opened step");
-    const [foot, cmd, btn] = await Promise.all([".cd-sf-foot", "[data-sf-running] .cd-sf-out", ".cd-sf-foot .cd-bgmove"].map((s) => p.locator(s).boundingBox())); assert.ok(btn.y >= cmd.y + cmd.height && Math.abs(btn.x + btn.width - foot.x - foot.width) < 2, "under the command, on the right");
-    assert.match(await txt(p.locator(".cd-sf-livebox [data-sf-running] .cd-sf-c")), /^\$ wc -l \*$/);
-    assert.equal(await p.locator(".cd-sf-live").evaluate((el) => el.getBoundingClientRect().top), top0, "the line did not move");
+    assert.deepEqual([await p.locator(".tl .cd-bgmove").count(), await p.locator(".cd-bgmove:visible").count()], [1, 0]);
+    const top0 = await p.locator(".tl-live").evaluate((el) => el.getBoundingClientRect().top);
+    await p.click(".tl-live");
+    await p.waitForSelector(".tl-list .tl-row.is-run");
+    assert.equal(await p.getAttribute(".tl-live", "aria-expanded"), "true");
+    const rows = await Promise.all((await p.locator(".tl-list .tl-rh").all()).map(txt));
+    assert.deepEqual(rows, ["Ran a command ls -la", "Running a command wc -l *"]);
+    await p.locator(".tl-row.is-run .tl-rh").click(); await p.waitForSelector(".tl-foot .cd-bgmove");
+    assert.deepEqual([await p.locator(".tl-lab").allInnerTexts(), await p.locator(".tl-box").allInnerTexts()], [["Input"], ["wc -l *"]], "no Output until it ends");
+    assert.equal(await txt(p.locator(".tl-foot")), "Run in background"); assert.equal(await p.locator(".cd-bgmove:visible").count(), 1, "once, at the foot of the opened step");
+    const [foot, cmd, btn] = await Promise.all([".tl-foot", ".tl-box", ".tl-foot .cd-bgmove"].map((q) => p.locator(q).boundingBox())); assert.ok(btn.y >= cmd.y + cmd.height && Math.abs(btn.x + btn.width - foot.x - foot.width) < 2, "under the command, on the right");
+    assert.equal(await p.locator(".tl-live").evaluate((el) => el.getBoundingClientRect().top), top0, "the line did not move");
     // It stays open while the timer ticks (redraws) and when the line finishes.
     await p.waitForTimeout(1300);
-    assert.equal(await p.locator(".cd-sf-livebox [data-sf-running]").count(), 1, "still open");
+    assert.equal(await p.locator(".tl-list .tl-row.is-run").count(), 1, "still open");
     if (process.env.SF_LIVE_SHOT) await p.screenshot({ path: process.env.SF_LIVE_SHOT });
     await p.evaluate(() => window.__finishLive());
-    await p.waitForSelector(".cd-sf.is-open .cd-sf-box", { timeout: 10000 });
-    assert.equal(await p.locator(".cd-sf-live, [data-sf-running]").count(), 0);
-    assert.equal(await p.locator(".cd-sf.is-open .cd-sf-box .cd-sf-rh").count(), 2, "the finished list, still open");
-    await p.click(".cd-sf.is-open .cd-sf-sum");
-    await p.waitForFunction(() => !document.querySelector(".cd-sf-box"));
+    await p.waitForSelector(".tl.is-open:not(.is-live) + .tl-list", { timeout: 10000 });
+    assert.equal(await p.locator(".tl-live, .tl-row.is-run").count(), 0);
+    assert.equal(await p.locator(".tl-list .tl-rh").count(), 2, "the finished list, still open");
+    await p.click(".tl.is-open .tl-done");
+    await p.waitForFunction(() => !document.querySelector(".tl-list"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -310,27 +303,27 @@ test("SF12 the live steps line opens while it works (owner, 2026-12-12): the ste
 test("SF13 no blank gap after a turn (owner bug, 2026-12-12): the steps keep no kept height once the turn ends, after the live list was opened, and after the finished list is opened and closed; your message does not move while the turn runs", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live .cd-sf-livetog");
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".tl-live");
     const gap = () => p.evaluate(() => {
       const th = [...document.querySelectorAll("#cdLog .cd-thread")].pop(), kids = [...th.children].filter((k) => k.getBoundingClientRect().height > 0);
       const last = kids.pop(); return { min: th.style.minHeight, gap: Math.round(th.getBoundingClientRect().bottom - (last ? last.getBoundingClientRect().bottom : th.getBoundingClientRect().top)) };
     });
     const userTop = () => p.evaluate(() => Math.round([...document.querySelectorAll(".cd-log .cd-user")].pop().getBoundingClientRect().top));
-    await p.click(".cd-sf-livetog");
-    await p.waitForSelector(".cd-sf-livebox [data-sf-running]");
+    await p.click(".tl-live");
+    await p.waitForSelector(".tl-list .tl-row.is-run");
     const u0 = await userTop();
     await p.waitForTimeout(1200);
     assert.equal(await userTop(), u0, "your message stays put while the turn runs");
-    if (process.env.GAP_SHOT) { await p.evaluate(() => window.__finishLive()); await p.waitForSelector(".cd-sf.is-open"); await p.click(".cd-sf.is-open .cd-sf-sum"); await p.waitForTimeout(400); await p.screenshot({ path: process.env.GAP_SHOT }); }
+    if (process.env.GAP_SHOT) { await p.evaluate(() => window.__finishLive()); await p.waitForSelector(".cd-sf.is-open"); await p.click(".tl.is-open .tl-done"); await p.waitForTimeout(400); await p.screenshot({ path: process.env.GAP_SHOT }); }
     else {
       await p.evaluate(() => window.__finishLive());
-      await p.waitForSelector(".cd-sf.is-open .cd-sf-box", { timeout: 10000 });
+      await p.waitForSelector(".tl.is-open:not(.is-live) + .tl-list", { timeout: 10000 });
       await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 10000 });
       let g = await gap(); assert.equal(g.min, "", "no kept height after the turn"); assert.ok(g.gap < 40, "gap after the turn: " + g.gap);
-      await p.click(".cd-sf.is-open .cd-sf-sum");
-      await p.waitForFunction(() => !document.querySelector(".cd-sf-box"));
+      await p.click(".tl.is-open .tl-done");
+      await p.waitForFunction(() => !document.querySelector(".tl-list"));
       g = await gap(); assert.ok(g.gap < 40, "gap after closing the list: " + g.gap);
-      await p.click(".cd-sf-sum"); await p.waitForSelector(".cd-sf-box"); await p.click(".cd-sf-sum"); await p.waitForFunction(() => !document.querySelector(".cd-sf-box"));
+      await p.click(".tl-done"); await p.waitForSelector(".tl-list"); await p.click(".tl-done"); await p.waitForFunction(() => !document.querySelector(".tl-list"));
       g = await gap(); assert.ok(g.gap < 40, "gap after opening and closing again: " + g.gap);
     }
     assert.deepEqual(errors, []);
@@ -364,11 +357,11 @@ test("SF15 owner bugs 2026-12-12: \"Thinking…\" with its timer until the first
     assert.equal(await p.locator(".cd-thinkline").count(), 0, "gone when the turn ends");
     // Stop after a step: the step stays; "Stopped." is a muted line.
     await sendText(p, "Do the live steps.");
-    await p.waitForSelector(".cd-sf-live .cd-sf-livetog");
+    await p.waitForSelector(".tl-live");
     await p.evaluate(() => window.__stopTurn());
     await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 10000 });
     await p.waitForTimeout(300);
-    assert.ok(await p.locator(".cd-sf-sum, .cd-sf-rh, .cd-sf-live").count() > 0, "the steps done before Stop stay: ");
+    assert.ok(await p.locator(".tl-done, .tl-rh, .tl-live").count() > 0, "the steps done before Stop stay: ");
     const note = p.locator(".cd-localnote", { hasText: "Stopped." }).last();
     const st = await note.evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.paddingLeft, c.color]; });
     assert.deepEqual(st, ["rgba(0, 0, 0, 0)", "0px", "rgb(108, 108, 108)"], "a muted line, not a bar");

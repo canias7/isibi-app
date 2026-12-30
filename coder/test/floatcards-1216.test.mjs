@@ -46,7 +46,7 @@ const CARDS = [
   [CSS, ".cd-perm"],
   [CSS, "#gfApp .cd-permin"],
   [CSS, ".cd-filecard"], [CSS, ".cd-pagecard"], [CSS, ":is(#gfApp, #gfGloopyApp) .cd-qscard"],
-  [CSS, "#gfApp .cd-sf-files"], [CSS, "#gfApp .cd-sf-fhead"], [CSS, "#gfApp .cd-sf-box"], [CSS, "#gfApp .cd-sf-row"], [CSS, "#gfApp .cd-hd-box"], [CSS, "#gfApp .cd-hd-row"],
+  [CSS, "#gfApp .cd-sf-files"], [CSS, "#gfApp .cd-sf-fhead"], [CSS, "#gfApp .cd-hd-box"], [CSS, "#gfApp .cd-hd-row"],
   [CSS, "#gfApp .cd-findings"], [CSS, ".cd-sched"], [CSS, ".cd-sched-row"], [CSS, "#gfApp .cd-sched"], [CSS, "#gfApp .cd-sched li"],
   [CSS, "#gfApp .cd-wfc"], [CSS, ".cd-monev"], [CSS, ".cd-gh"], [CSS, ".cd-err, .cd-errbar"], [CSS, ".cd-localnote.cd-savecard"], [CSS, ".cd-localnote.cd-savecard.cd-note-warn"],
   [CSS, "#gfApp .cd-goalline"], [CSS, "#gfApp .cd-goalline.is-met"], [CSS, "#gfApp .cd-watchroom"],
@@ -88,7 +88,7 @@ test("FC2 the waiting ask above the message box: no box, its lines from where Co
 
 test("FC3 the dark sheet has no box for them either", () => {
   const sels = [".cd-ask", ".cd-ask-q", ".cd-ask-row", ".cd-perm", ".cd-perm.is-live", "#gfApp .cd-permin > .cd-perm",
-    ".cd-filecard", ".cd-pagecard", ":is(#gfApp, #gfGloopyApp) .cd-qscard", "#gfApp .cd-sf-files", "#gfApp .cd-sf-fhead", "#gfApp .cd-sf-box", "#gfApp .cd-hd-box",
+    ".cd-filecard", ".cd-pagecard", ":is(#gfApp, #gfGloopyApp) .cd-qscard", "#gfApp .cd-sf-files", "#gfApp .cd-sf-fhead", ".tl-list", "#gfApp .cd-hd-box",
     "#gfApp .cd-findings", ".cd-sched", ".cd-sched-row", "#gfApp .cd-sched", "#gfApp .cd-wfc", ".cd-monev", ".cd-gh", ".cd-err, .cd-errbar",
     ".cd-localnote.cd-savecard", ".cd-localnote.cd-savecard.cd-note-warn", "#gfApp .cd-goalline", "#gfApp .cd-goalline.is-met", "#gfApp .cd-watchroom", "#gfApp .cpx-card", "#gfApp .cpx-cardwarn"];
   for (const sel of sels) for (const body of rules(DARK, sel)) assert.doesNotMatch(body, BOX, "dark " + sel + " {" + body + "}");
@@ -97,9 +97,9 @@ test("FC3 the dark sheet has no box for them either", () => {
 
 // THE PAGE: each kind of card played into the chat (the desktop app's runner faked, no AI call), then every element in the
 // chat and in the ask above the box is checked for a box of its own. What may keep one: chips, icon tiles, the waiting
-// line's highlighter, output, and the workflow's phases diagram.
+// line's highlighter, output (a step's Input and Output), and the workflow's phases diagram.
 const BOXED = ".cd-secret, .cd-plan";
-const KEEP = /^(cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cd-sev|cd-cat|cd-hd-out|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
+const KEEP = /^(cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
 const SHOTS = process.env.FLOAT_SHOTS || "";
 const PLAYS = [
   ["ask", ".cd-ask.is-live"], ["plan", ".cd-permin .cd-plan"], ["perm", ".cd-permin .cd-pl.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
@@ -112,7 +112,7 @@ for (const dark of [false, true]) {
       for (const [name, sel] of PLAYS) {
         const { ctx, p, errors } = await chatPage(browser, { dark });
         await play(p, name, sel);
-        if (name === "helperdone") { await p.click(".cd-hd-sum"); await p.locator(".cd-hd-rh").first().click(); await p.waitForSelector(".cd-hd-box .cd-hd-out"); }
+        if (name === "helperdone") { await p.waitForSelector(".cd-hd-box .cd-hd-out"); }
         const left = (await boxesInChat(p, BOXED)).filter((b) => !KEEP.test(b.cls));
         assert.deepEqual(left, [], name);
         // (The cards the owner kept do have their box.)

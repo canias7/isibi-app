@@ -284,7 +284,7 @@ test("BF6 the chat, in the cloud and on the person's computer: order card, the b
 });
 test("BF3b in the chat: a failed step in words with no second “error”; one with a bare number, from before, says a button", { skip }, async () => {
   const x = await chat([{ type: "bash", id: "a", tool: "browser", verb: "Clicked", command: "e161" }, { type: "result", id: "a", code: 0, output: "ok", label: "Clicked “e161”" }, { type: "text", text: "One." }, { type: "bash", id: "b", tool: "browser", verb: "Clicked", command: "" }, { type: "result", id: "b", code: 1, output: "error: x" }, { type: "text", text: "Two." }, { type: "bash", id: "c", tool: "browser", verb: "Clicked", command: "e8" }, { type: "result", id: "c", code: 1, output: "error: covered", label: "Couldn’t press “Add to cart”" }, { type: "done", text: "Three." }]);
-  for (let i = 0; i < 6; i++) { const b = await x.p.$('#gfGloopyApp .cd-group-head[aria-expanded="false"]'); if (!b) break; await b.click(); }
+  for (let i = 0; i < 6; i++) { const b = await x.p.$('#gfGloopyApp .tl-done[aria-expanded="false"]'); if (!b) break; await b.click(); }
   const t = await x.text(); assert.doesNotMatch(t, /e161|✕|not done/); assert.match(t, /Clicked a button/); assert.match(t, /Couldn’t press a button/); assert.match(t, /Couldn’t press “Add to cart”/); await x.end();
 });
 test("BF9 the main button stays readable under the mouse: Pay, Book it, Allow and Open its browser, light and dark; and the whole picture side by side", { skip }, async () => {

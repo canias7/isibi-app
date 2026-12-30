@@ -53,6 +53,8 @@ const LOCALP = { id: "local-hk1", name: "calc", repo: "", title: "Calc", base: "
 
 async function site(browser, W = 1280, H = 800) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2 });
+  // (Verbose since 2026-12-30: in the Normal view a helper is a step of the tool line, tool-line-page.test.mjs; this box is what Verbose shows.)
+  await ctx.addInitScript('try { localStorage.setItem("cd.tview", "verbose"); } catch (e) { /* none */ }');
   await ctx.addInitScript(bridge());
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -173,7 +175,7 @@ test("HK4 Show command opens the whole command in a grey mono box and becomes Hi
     const tog = await p.locator('.cd-pl[data-perm="p1"] .cd-pl-tog').evaluate((el) => getComputedStyle(el).textDecorationLine);
     assert.equal(tog, "underline");
     // (2026-12-12, permmodal-1212: the app behind the ask's window takes no click; the step is opened by its own handler.)
-    await p.locator(".cd-hl-kids .cd-fold1 .cd-group-head").dispatchEvent("click");
+    // (Verbose has it open.)
     const ran = p.locator(".cd-hl-kids .cd-hl-ran");
     await ran.waitFor();
     assert.match(await ran.innerText(), /^\$ ls -la src\/\s+calculator\.js {2}main\.js {2}utils\.js$/);

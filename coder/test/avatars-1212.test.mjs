@@ -180,7 +180,7 @@ test("AV2 while Coder works: the logo is on the first item of the turn and only 
   try {
     const { p, errors } = await site(browser, 1280, 800);
     await sendText(p, "Do the live steps.");
-    await p.locator(".cd-sf-live").first().waitFor({ timeout: 15000 });
+    await p.locator(".tl-live").first().waitFor({ timeout: 15000 });
     await p.waitForTimeout(400);
     assert.equal(await p.locator(".cd-av-on > .cd-aav").count(), 2);
     assert.equal(await p.locator(".cd-av-on > .cd-aav.is-live").count(), 1);

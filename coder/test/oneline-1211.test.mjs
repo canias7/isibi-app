@@ -91,53 +91,47 @@ const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const shot = async (p, n) => { if (process.env.OL_SHOT) await p.screenshot({ path: join(process.env.OL_SHOT, n) }); };
 const JS = readFileSync(join(PUB, "coder.js"), "utf8");
 
-test("OL1 source: one live line from the run start; a workflow's words; its progress is not a card in a local chat", () => {
-  // (A step held under its waiting card is named instead of the step before: the flow video, 2026-12-12.)
-  assert.match(JS, /stepLiveHTML\(cur \? cur\[0\] : held \|\| group\[group\.length - 1\]\[0\], Number\(group\[0\]\[0\]\.at\) \|\| 0,/);
-  assert.match(JS, /'Running workflow ' \+ wfNameOf\(e\) \+ \(cur \? ' · step '/);
-  assert.match(JS, /const VERB = \{ skill: 'loaded', workflow: 'ran', connector: 'queried' \};/);
+test("OL1 source: one live line; a workflow's words; its progress is not a card in a local chat", () => {
   assert.match(JS, /wfLinked\.has\(String\(e\.wfView\.runId \|\| ''\)\)\) return;/);
   assert.doesNotMatch(JS, />View progress<\/button>/);
 });
 
-test("OL2 page: words replaced on one line across 3 steps, timer never resets, summary at the end, answer below", skip, async () => {
+test("OL2 page: words replaced on one line across the steps, the skill's loading not one of them, summary at the end, answer below", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     await sendText(p, "Run count-repo-files.");
-    const seen = [], secs = [];
+    const seen = [];
     const t = Date.now();
     while (Date.now() - t < 12000) {
       // One read of the page at one moment: the live line can end between two separate reads (a busy machine, the deploy of 2026-12-11).
-      const now = await p.evaluate(() => { const L = document.querySelectorAll(".cd-log .cd-sf-live:not(.cd-thinkline)"), l = L[0];
-        const sh = l && l.querySelector(".cd-sf-sh"), bs = l && l.querySelector(".cd-boot-s");
-        return { n: L.length, sums: document.querySelectorAll(".cd-log .cd-sf-sum").length, w: sh ? sh.innerText.trim() : null, s: bs ? bs.innerText : null }; });
+      const now = await p.evaluate(() => { const L = document.querySelectorAll(".cd-log .tl-live"), l = L[0];
+        const sh = l && l.querySelector(".tl-now"), wt = l && l.querySelector(".tl-what");
+        return { n: L.length, sums: document.querySelectorAll(".cd-log .tl-done").length, w: sh ? (sh.innerText + " " + (wt ? wt.innerText : "")).trim() : null }; });
       const n = now.n, sums = now.sums;
-      if (n && now.w !== null && now.s !== null) { assert.equal(n, 1, "one live line"); assert.equal(sums, 0, "no summary while running");
+      if (n && now.w !== null) { assert.equal(n, 1, "one live line"); assert.equal(sums, 0, "no summary while running");
         const w = now.w; if (seen[seen.length - 1] !== w) seen.push(w);
-        secs.push(Number(now.s.replace("s", "")));
         if (/step 2 of 2/.test(w)) await shot(p, "oneline-1-midrun.png"); }
-      if (await p.locator(".cd-log .cd-sf-sum").count()) break;
+      if (await p.locator(".cd-log .tl-done").count()) break;
       await p.waitForTimeout(150);
     }
-    assert.deepEqual(seen.filter((w, i) => seen.indexOf(w) === i), ["Loading the workflow-authoring skill", "Running workflow count-repo-files · step 1 of 2 · counting files in the repo", "Running workflow count-repo-files · step 2 of 2 · writing the summary"]);
-    for (let i = 1; i < secs.length; i++) assert.ok(secs[i] >= secs[i - 1], "timer monotonic " + secs.join(","));
-    assert.ok(secs[secs.length - 1] >= 3, "timer counts across steps " + secs.join(","));
+    assert.deepEqual(seen.filter((w, i) => seen.indexOf(w) === i), ["Running a workflow count-repo-files · step 1 of 2 · counting files in the repo", "Running a workflow count-repo-files · step 2 of 2 · writing the summary"]);
     await p.locator(".cd-ai", { hasText: "42 files" }).waitFor();
-    assert.equal(await p.locator(".cd-log .cd-sf-live:not(.cd-thinkline)").count(), 0);
+    assert.equal(await p.locator(".cd-log .tl-live").count(), 0);
     assert.equal(await p.locator(".cd-log .cd-wfc").count(), 0, "no workflow card");
-    const sum = p.locator(".cd-log .cd-sf-sum");
+    const sum = p.locator(".cd-log .tl-done");
     assert.equal(await sum.count(), 1);
-    assert.equal(await txt(sum), "Loaded 1 skill, ran 1 workflow ›");
-    const order = await p.evaluate(() => { const a = document.querySelector(".cd-log .cd-sf-sum"), b = [...document.querySelectorAll(".cd-log .cd-ai")].pop(); return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING; });
+    assert.equal(await txt(sum), "Used 1 tool");
+    const order = await p.evaluate(() => { const a = document.querySelector(".cd-log .tl-done"), b = [...document.querySelectorAll(".cd-log .cd-ai")].pop(); return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING; });
     assert.ok(order, "answer below the summary");
     await shot(p, "oneline-2-finished.png");
     await sum.click();
-    await p.locator(".cd-sf-box .cd-sf-rh", { hasText: "Ran workflow" }).waitFor();
-    assert.match(await txt(p.locator(".cd-sf-box")), /Ran workflow count-repo-files · 2 steps · \d+s ›/);
+    await p.locator(".tl-list .tl-rh", { hasText: "Ran a workflow" }).waitFor();
+    assert.equal(await txt(p.locator(".tl-list")), "Ran a workflow count-repo-files");
     assert.equal(await p.locator(".cd-sf-wfv").count(), 0);
-    await p.locator(".cd-sf-box .cd-sf-rh", { hasText: "Ran workflow" }).click();
+    await p.locator(".tl-list .tl-rh", { hasText: "Ran a workflow" }).click();
+    assert.match(await txt(p.locator(".tl-box").nth(1)), /^1\. counting files in the repo.* 2\. writing the summary/);
     await shot(p, "oneline-3-open.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

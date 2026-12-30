@@ -137,6 +137,8 @@ test("HL10 browser: @ lists files, then agent types and running named helpers wi
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 }, serviceWorkers: "block", deviceScaleFactor: 2 });
+    // (Verbose since 2026-12-30: in the Normal view a helper is a step of the tool line, tool-line-page.test.mjs; this box is what Verbose shows.)
+    await ctx.addInitScript('try { localStorage.setItem("cd.tview", "verbose"); } catch (e) { /* none */ }');
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));

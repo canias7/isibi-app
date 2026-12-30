@@ -137,18 +137,18 @@ test("TK1 the agent sends the turn's running output tokens after each Grok call"
   assert.equal(tokensOut({ out: 3 }), 3); assert.equal(tokensOut({ output_tokens: 4 }), 4); assert.equal(tokensOut({ completion_tokens: 5 }), 5); assert.equal(tokensOut(null), 0);
 });
 
-test("TK2 the page (2026-12-12, owner): no time or token line over the chat box while Coder works, with or without a count; the steps line keeps its own timer; nothing in the chat", skip, async () => {
+test("TK2 the page (2026-12-12, owner): no time or token line over the chat box while Coder works, with or without a count; no seconds in the tool line either; nothing in the chat", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await sendText(p, "Do the live steps.");
-    await p.waitForSelector(".cd-sf-live [data-work-from]", { timeout: 15000 });
+    await p.waitForSelector(".tl-live", { timeout: 15000 });
     await p.evaluate(() => { window.__tok = 1149; });
     await p.waitForTimeout(1500);
     assert.ok(await p.locator("#cdStop").count(), "the turn still runs");
     assert.equal(await p.locator(".cd-turnline, .cd-turnhold, .cd-turntok").count(), 0, "no line over the box");
     assert.ok(!/tokens/.test(await p.locator("#gfApp").innerText()), "no count anywhere");
-    assert.match(await txt(p.locator(".cd-sf-live [data-work-from]").first()), /^\d+s$/, "the steps line's timer");
+    assert.doesNotMatch(await txt(p.locator(".tl-live").first()), /\d+s\b/, "no seconds in the tool line (2026-12-30)");
     assert.equal(await p.locator(".cd-wait-dots, .cd-wait, .cd-thinking").count(), 0, "no spinner, no dots");
     if (process.env.TOK_SHOT) await p.screenshot({ path: process.env.TOK_SHOT });
     assert.deepEqual(errors, []);

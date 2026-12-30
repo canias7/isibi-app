@@ -10,7 +10,7 @@
 :is(#gfApp, body) :is(button, a, summary, [role="button"], [role^="menuitem"], [role="option"], [role="tab"], [tabindex="0"], input[type="checkbox"], input[type="radio"], input[type="range"]):focus-visible { outline: 2px solid #2783f2 !important; outline-offset: 1px; }
 :is(#gfApp, body) .cx-switch input:focus-visible + span { outline: 2px solid #2783f2; outline-offset: 2px; }
 /* (In a list that scrolls or a box that cuts its edges off, the line is drawn inside.) */
-:is(#gfApp, body) :is([role="menu"] *, [role="listbox"] *, .gf-item, .cd-bgw *, .cd-sp-body *, .cx-click, .sk-row, .cd-sf-file, .cd-sf-sum, .cd-group-head, .cd-cmd-row, #cdLog):focus-visible { outline-offset: -2px; }
+:is(#gfApp, body) :is([role="menu"] *, [role="listbox"] *, .gf-item, .cd-bgw *, .cd-sp-body *, .cx-click, .sk-row, .cd-sf-file, .cd-group-head, .cd-cmd-row, #cdLog):focus-visible { outline-offset: -2px; }
 
 /* HIGH CONTRAST (Windows' contrast themes): the system's colours replace the page's grounds, so what is on, chosen or has the
    keyboard is told with a line or the system's own "chosen" colour. */

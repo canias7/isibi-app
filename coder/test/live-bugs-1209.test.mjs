@@ -287,11 +287,11 @@ test("L2 an edit waiting for its card: only the card, no \"waiting for you\" row
       await t.p.waitForFunction(() => document.body.innerText.includes("Fixed the total."), null, { timeout: 60000 });
       await idle(t.p);
       // (Finished steps fold into one line since 2026-12-11, mockup 40c: "Edited 1 file", its row "Edited cart.js".)
-      const nSum = await t.p.locator(".cd-sf-sum").count();
-      for (let k = 0; k < nSum; k++) await t.p.locator(".cd-sf-sum").nth(k).click();
-      const rows = await t.p.$$eval(".cd-sf-rh", (els) => els.map((e) => e.textContent.replace(/\s+/g, " ").trim()).filter((x) => /cart\.js/.test(x) && /^Edit/.test(x)));
+      const nSum = await t.p.locator(".tl-done").count();
+      for (let k = 0; k < nSum; k++) await t.p.locator(".tl-done").nth(k).click();
+      const rows = await t.p.$$eval(".tl-rh", (els) => els.map((e) => e.textContent.replace(/\s+/g, " ").trim()).filter((x) => /cart\.js/.test(x) && /^Edit/.test(x)));
       assert.equal(rows.length, 1, JSON.stringify(rows));
-      assert.match(rows[0], /^Edited cart\.js/);
+      assert.match(rows[0], /^Edited a file\s?cart\.js$/);
       assert.equal(readFileSync(join(t.c.proj, "cart.js"), "utf8"), "export const total = (a, b) => a + b;\n");
       assert.deepEqual(t.errors, []);
     } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }

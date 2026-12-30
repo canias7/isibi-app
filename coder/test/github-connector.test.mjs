@@ -185,7 +185,7 @@ test("GH5 page: the GitHub row (Web, Connected), its panel, a choice saved and s
   } finally { await browser.close(); }
 });
 
-test("GH6 page: dark mode; the Tools page has no GitHub group; a step reads GitHub · Create pull request", { skip }, async () => {
+test("GH6 page: dark mode; the Tools page has no GitHub group; a step reads Created a pull request, GitHub", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     let { page, errors } = await open(browser, { choices: {}, posts: [] }, { dark: true });
@@ -207,10 +207,10 @@ test("GH6 page: dark mode; the Tools page has no GitHub group; a step reads GitH
     const events = [{ type: "user", text: "make a PR" }, { type: "bash", id: "s1", tool: "pull_request", verb: "Pull request", command: "git push and open the pull request" }, { type: "result", id: "s1", code: 0, output: "ok" }, { type: "answer", text: "Opened." }];
     ({ page, errors } = await open(browser, { choices: {}, posts: [] }, { events }));
     // (Finished steps fold into one line since 2026-12-11: open it; each step's row names it.)
-    await page.click(".cd-sf-sum");
-    await page.waitForSelector(".cd-sf-rh");
-    const verbs = await page.$$eval(".cd-sf-rh", (x) => x.map((y) => y.textContent.replace(/\s*[›⌄]\s*$/, "").trim()));
-    assert.ok(verbs.includes("GitHub · Create pull request"), JSON.stringify(verbs));
+    await page.click(".tl-done");
+    await page.waitForSelector(".tl-rh");
+    const verbs = await page.$$eval(".tl-rh", (x) => x.map((y) => y.textContent.replace(/\s*[›⌄]\s*$/, "").trim()));
+    assert.ok(verbs.includes("Created a pull requestGitHub"), JSON.stringify(verbs));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "5-step-label.png") });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

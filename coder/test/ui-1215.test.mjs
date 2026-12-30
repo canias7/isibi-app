@@ -294,29 +294,29 @@ test("P2 Ctrl+O switches the transcript view: Verbose opens every step with its 
   try {
     const { p, errors } = await chat(browser);
     // Normal: the steps are one folded line.
-    await p.waitForSelector(".cd-sf:not(.is-open) .cd-sf-sum");
-    assert.equal(await p.$(".cd-sf-box"), null);
+    await p.waitForSelector(".tl:not(.is-open) .tl-done");
+    assert.equal(await p.$(".tl-list"), null);
     await p.focus("#cdIn");
     await p.keyboard.press("Control+o");
-    await p.waitForSelector(".cd-sf.is-open .cd-sf-box");
+    await p.waitForSelector(".tl-list");
     assert.match(await p.textContent(".cd-keyhint"), /Transcript view: Verbose/);
-    const rows = await p.$$eval(".cd-sf-row", (l) => l.map((r) => r.classList.contains("is-open")));
+    const rows = await p.$$eval(".tl-row", (l) => l.map((r) => r.classList.contains("is-open")));
     assert.deepEqual(rows, [true, true], "every step open");
-    const box = await p.textContent(".cd-sf-box");
-    assert.ok(box.includes("$ ls -la src"), "the command");
+    const box = await p.textContent(".tl-list");
+    assert.ok(box.includes("ls -la src"), "the command");
     assert.ok(box.includes("line 14"), "the whole output, past the first lines");
-    assert.equal(await p.$(".cd-sf-box .cd-sf-all"), null, "no Show all: it is all there");
-    const inp = await p.textContent(".cd-sf-in");
+    assert.equal(await p.$(".tl-list .tl-more"), null, "no Show all: it is all there");
+    const inp = await p.textContent(".tl-row:nth-child(2) .tl-box");
     assert.match(inp, /"path": "src\/app\.js",\s*"offset": 10,\s*"limit": 5/, "the read's whole input");
     await shot(p, "02-verbose");
     // A click still folds one.
-    await p.click(".cd-sf-row:nth-child(1) .cd-sf-rh");
-    await p.waitForFunction(() => !document.querySelector(".cd-sf-row").classList.contains("is-open"));
+    await p.click(".tl-row:nth-child(1) .tl-rh");
+    await p.waitForFunction(() => !document.querySelector(".tl-row").classList.contains("is-open"));
     // The choice is kept on this device for every chat (2026-12-15): `cd.tview` in the browser's storage.
     assert.equal(await p.evaluate(() => localStorage.getItem("cd.tview")), "verbose");
     await p.keyboard.press("Control+o");
-    await p.waitForSelector(".cd-sf:not(.is-open)");
-    assert.equal(await p.$(".cd-sf-in"), null);
+    await p.waitForSelector(".tl:not(.is-open)");
+    assert.equal(await p.$(".tl-in"), null);
     assert.match(await p.textContent(".cd-keyhint"), /Transcript view: Normal/);
     assert.equal(await p.evaluate(() => localStorage.getItem("cd.tview")), null, "Normal is the default: nothing kept");
     assert.deepEqual(errors, []);

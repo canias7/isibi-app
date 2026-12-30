@@ -6308,7 +6308,7 @@
   // line, "Running dynamic loading test"): its latest line to the owner this turn, else the step running now, else
   // "Thinking". Seen even when its steps are folded away.
   function statusLine(turn, results, asks = false) {
-    const run = turn.filter((e) => e.type === 'bash' && !results[e.id]).pop();
+    const run = turn.filter((e) => e.type === 'bash' && !results[e.id] && !stepUnseen(e)).pop();
     const said = turn.filter((e) => e.type === 'text' && typeof e.text === 'string' && e.text.trim()).pop();
     const first = (t) => { const one = String(t).replace(/\s+/g, ' ').trim(); const m = /^(.{8,140}?[.!?…])(\s|$)/.exec(one); return m ? m[1] : one.slice(0, 140); };
     // (A Mate's: its own file by its name, as in the row above it. 2026-12-28.)
@@ -6324,10 +6324,6 @@
     for (let i = evs.length - DRAW_STEPS; i >= 0; i--) if (evs[i].type === 'user') return i;
     return 0;
   }
-  // A RUN OF FINISHED STEPS, FOLDED (2026-12-11, mockup 40c; the finished helper's look, helperDoneHTML): one small grey line
-  // counting them by kind; it opens a rounded box with a grey row per step ("Wrote hello.txt +1 ›", "Ran ls -la ›"), and a
-  // row opens to its diff (line numbers, red and green lines) or "$ command" and its output, long ones cut with "Show all".
-  const SF_CUT = 8;
   // A BROWSER STEP IN PLAIN WORDS (live test 2026-12-12; mockup 44d): "Opened https://example.com", "Read the page text",
   // "Clicked on the page", "Ran a script on the page". Its tool's name is on the step (`chrome`, coder-chrome.mjs); older
   // steps are read from their verb and words.
@@ -6354,48 +6350,6 @@
   }
   const BR_ING = { Opened: 'Opening', Read: 'Reading', Looked: 'Looking', Ran: 'Running', Filled: 'Filling', Resized: 'Resizing', Made: 'Making', Started: 'Starting', Asked: 'Asking', Planned: 'Planning', Uploaded: 'Uploading', Took: 'Taking', Clicked: 'Clicking', 'Right-clicked': 'Right-clicking', 'Double-clicked': 'Double-clicking', Dragged: 'Dragging', Typed: 'Typing', Pressed: 'Pressing', Scrolled: 'Scrolling', Hovered: 'Hovering', Waited: 'Waiting for the page', Used: 'Using', Chose: 'Choosing', Went: 'Going' };
   const brLive = (e) => { const w = brWords(e), m = /^(\S+)(.*)$/.exec(w); return m && BR_ING[m[1]] ? (m[1] === 'Waited' ? BR_ING.Waited : BR_ING[m[1]] + m[2]) : w; };
-  // A COMMAND'S DESCRIPTION IN THE PAST ONCE IT HAS RUN (the owner's approved flow video, 2026-12-12): "Run the settings
-  // tests" reads "Ran the settings tests". Only a known leading verb changes; anything else is kept as written.
-  const PAST_IRREG = { Run: 'Ran', Build: 'Built', Make: 'Made', Find: 'Found', Write: 'Wrote', Read: 'Read', Get: 'Got', Set: 'Set', Put: 'Put', Take: 'Took', Show: 'Showed', Go: 'Went', Choose: 'Chose', Do: 'Did', Begin: 'Began', Send: 'Sent', Upload: 'Uploaded' };
-  const PAST_REG = /^(Install|Check|Start|Stop|List|Test|Fetch|Search|Open|Close|Clean|Lint|Format|Compile|Create|Delete|Remove|Update|Upgrade|Download|Print|Count|Look|Show|Add|Copy|Move|Rename|Restart|Deploy|Push|Pull|Commit|Clone|Merge|Rebase|Reset|Verify|Watch|Kill|Type|Click|Press|Scroll|Load|Save|Export|Import|Generate|Measure|Compare|Inspect|Serve|Bundle|Package|Publish|Uninstall|Ping|Query|Seed|Migrate|Profile|Benchmark|Preview|Validate|Configure|Change|Use|Refresh|Sort|Extract|Convert|Resize|Unzip|Zip|Tidy)$/;
-  function pastDesc(d) {
-    const s = String(d || '').trim(), m = /^([A-Z][a-z]+)\b(.*)$/s.exec(s);
-    if (!m) return s;
-    const w = m[1];
-    if (PAST_IRREG[w]) return PAST_IRREG[w] + m[2];
-    if (!PAST_REG.test(w)) return s;
-    return (/e$/.test(w) ? w + 'd' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ied' : /^(Stop|Ping|Zip|Unzip)$/.test(w) ? w + w.slice(-1) + 'ed' : w + 'ed') + m[2];
-  }
-  // (And while it runs, the -ing form: "Running the settings tests".)
-  function ingDesc(d) {
-    const s = String(d || '').trim(), m = /^([A-Z][a-z]+)\b(.*)$/s.exec(s);
-    if (!m || !(PAST_IRREG[m[1]] || PAST_REG.test(m[1]))) return s;
-    const w = m[1];
-    return (/^(Run|Set|Put|Get|Begin|Stop|Ping|Zip|Unzip)$/.test(w) ? w + w.slice(-1) : /[^e]e$/.test(w) ? w.slice(0, -1) : w) + 'ing' + m[2];
-  }
-  function stepFoldLabel(e, r) {
-    // (A page that was refused or did not load was not opened: "Didn’t open …", beside its Failed. 2026-12-22.)
-    if (e.tool === 'browser') { const w = brWords(e); return r && (Number(r.code) || r.ran === false) && /^Opened /.test(w) ? 'Didn\u2019t open ' + w.slice(7) : w; }
-    const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
-    const first = cmd.split('\n')[0];
-    if (r && typeof r.label === 'string' && r.label) return r.label;
-    if (!GLOOPY && GH_STEP[e.tool]) return 'GitHub · ' + (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]);
-    if (e.tool === 'write') return 'Wrote ' + stepFile(e);
-    if (e.tool === 'edit' || e.tool === 'notebook_edit') return 'Edited ' + (stepFile(e) || first);
-    if (e.tool === 'read') return 'Read ' + first;
-    // (A SKILL STEP FOLDS LIKE THE REST, owner-approved 2026-12-11, mockup 42b: "Loaded the <name> skill".)
-    if (e.tool === 'skill') return 'Loaded the ' + first + ' skill';
-    if (e.tool === 'workflow') return 'Ran workflow ' + wfNameOf(e);
-    if (!e.tool && typeof e.desc === 'string' && e.desc.trim()) return pastDesc(e.desc);
-    if (!e.tool) return 'Ran ' + first;
-    return String(e.verb || 'Did') + (first ? ' ' + first : '');
-  }
-  // (Its label as HTML: a command's hidden characters marked, as on its own row (seeAll), and "+N more lines".)
-  function stepFoldLabelHTML(e, r) {
-    const cmd = String(e.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, ''), n = cmd.split('\n').length - 1;
-    if (e.tool || (r && r.label) || (typeof e.desc === 'string' && e.desc.trim())) return esc(stepFoldLabel(e, r).slice(0, 160));
-    return 'Ran ' + seeAll(cmd.split('\n')[0].slice(0, 160)) + (n ? ' <span class="cd-cmd-lines">+' + n + ' more line' + (n === 1 ? '' : 's') + '</span>' : '');
-  }
   function stepFoldDiff(c) {
     const all = (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string');
     let o = 0, n = 1;
@@ -6412,126 +6366,86 @@
   }
   // THE TEXT A CHAT SENT ANOTHER CHAT (send_message's result `sent`), under its opened step row: escaped, as plain text.
   function sentHTML(r) { return '<div class="cd-sent"><div class="cd-sent-h">Message sent</div><div class="cd-sent-t">' + esc(String(r.sent)) + '</div></div>'; }
-  function stepFoldRow(e, r, failed, rk) {
-    const open = vOpen(rk), c = changeOf(r), all = vOpen(rk + ':all');
-    const counts = c && !c.big ? ' <span class="cd-add">+' + (Number(c.add) || 0) + '</span>' + (c.kind === 'update' && Number(c.del) > 0 ? ' <span class="cd-del">−' + Number(c.del) + '</span>' : '') : '';
-    let body = '', more = '';
-    // (A WORKFLOW ROW OPENS IN PLACE, owner-approved mockup 42o3, 2026-12-11: "· N steps · Ns" on its header, and in the grey
-    // box each step, bold "1. <name>" and its time, then its result; the running one shimmers. No View progress popup.)
-    const wv = e.tool === 'workflow' ? wfViewOf(e) : null;
-    if (wv) {
-      const ag = Array.isArray(wv.agents) ? wv.agents : [], tot = ag.reduce((t, a) => t + (Number(a.ms) || 0), 0);
-      const ms = r && Number(r.at) && Number(e.at) && Number(r.at) > Number(e.at) ? Number(r.at) - Number(e.at) : tot;
-      more = ' · ' + ag.length + ' step' + (ag.length === 1 ? '' : 's') + (ms ? ' · ' + hlTime(ms) : '');
-      if (open) body = '<div class="cd-sf-out cd-sf-wf">' + (ag.length ? ag.map((a, i) => {
-        const run = a.status === 'running', nm = (Number(a.n) || i + 1) + '. ' + String(a.label || 'step').trim();
-        const t = run ? '' : wfTime(a), res = String(a.result || (i === ag.length - 1 && wv.result ? wv.result : '')).trim();
-        return '<div class="cd-sf-ws">' + (run ? '<span class="cd-sf-sh"><b>' + esc(nm) + '</b></span>' : '<b>' + esc(nm) + '</b>') + (t ? ' <span class="cd-sf-wt">· ' + esc(t) + '</span>' : '') +
-          (a.status === 'failed' || a.status === 'stopped' || a.status === 'skipped' ? ' <span class="cd-sf-fail">' + esc(WF_STATUS[a.status]) + '</span>' : '') +
-          (Array.isArray(a.commands) ? a.commands.slice(0, 5).map((x) => '<div class="cd-sf-wc">$ ' + esc(String((x && x.command) || '')) + (x && x.output ? '\n' + esc(String(x.output).slice(0, 800)) : '') + '</div>').join('') : '') +
-          (res ? '<div class="cd-sf-wr">' + esc(res) + '</div>' : '') + '</div>';
-      }).join('') : '<div class="cd-sf-ws">No steps yet.</div>') + (wv.error ? '<div class="cd-sf-wr cd-sf-fail">' + esc(wv.error) + '</div>' : '') + '</div>';
-    } else if (open && r && typeof r.sent === 'string' && r.sent) {
-      // (A MESSAGE TO ANOTHER CHAT opens to the text that was sent, the owner, 2026-12-14; then what the tool answered.)
-      body = sentHTML(r) + '<div class="cd-sf-out"><div class="cd-sf-o">' + esc(noColor(String(r.output || '')).trim()) + '</div></div>';
-    } else if (open && e.tool === 'skill') {
-      // (A SKILL ROW opens to the skill's text: its first lines and "… N more lines", which shows the rest.)
-      const lines = r && String(r.output || '').trim() ? noColor(String(r.output)).replace(/\s+$/, '').split('\n') : [], cut = !all && lines.length > 4;
-      body = '<div class="cd-sf-out"><div class="cd-sf-o">' + (lines.length ? esc((cut ? lines.slice(0, 4) : lines).join('\n')) : '(no output)') + '</div>' +
-        (cut ? '<button type="button" class="cd-sf-all cd-sf-more" data-hd-tog="' + esc(rk + ':all') + '">… ' + (lines.length - 4) + ' more lines</button>' : '') + '</div>';
-    } else if (open) {
-      const rows = c && !c.big ? stepFoldDiff(c) : null;
-      if (rows && rows.length) {
-        const shown = all ? rows : rows.slice(0, SF_CUT);
-        body = '<div class="cd-sf-out cd-sf-diff">' + shown.map(([k, num, t]) => '<div class="cd-sf-dl is-' + k + '"><i>' + num + '</i><b>' + (k === 'add' ? '+' : k === 'del' ? '−' : ' ') + '</b><span>' + esc(t) + '</span></div>').join('') +
-          (shown.length < rows.length ? '<button type="button" class="cd-sf-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + rows.length + ' lines</button>' : '') + '</div>';
-      } else {
-        const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
-        const lines = r && String(r.output || '').trim() ? noColor(String(r.output)).replace(/\s+$/, '').split('\n') : [];
-        const cut = !all && lines.length > SF_CUT;
-        body = '<div class="cd-sf-out">' + (!e.tool ? '<div class="cd-sf-c">$ ' + seeAll(cmd) + '</div>' : stepInputHTML(e)) + (lines.length ? '<div class="cd-sf-o">' + esc((cut ? lines.slice(0, SF_CUT) : lines).join('\n')) + '</div>' : e.tool ? '<div class="cd-sf-o">(no output)</div>' : '') +
-          (cut ? '<button type="button" class="cd-sf-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
-      }
-    }
-    // (A helper's row, opened, still names its own worktree, as its step row did before the fold: worktree-chat-1130 WC9.)
-    if (open && e.tool === 'agent') body = helperWtLine(e.id) + (body || '');
-    // (An opened page's row has "Watch": the Browser pane opens on that page. Mockup 44d, 2026-12-12.)
-    const wu = e.tool === 'browser' && !GLOOPY ? brUrl(e) : '';
-    const watch = wu ? '<button type="button" class="cd-sf-watch" data-br-watch="' + esc(wu) + '" data-tip="Open the Browser pane on this page">Watch</button>' : '';
-    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + esc(more) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + (watch ? '' : ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span>') + '</button>' + watch + body + '</div>';
-  }
-  // THE SUMMARY LINE'S WORDS, short counts and no names (owner, 2026-12-11, as the reference app's "Read 2 files ›"): the steps
-  // by kind ("Created 1 file, edited 2 files", groupWords), then skills, workflows and connector reads counted ("Loaded 1 skill,
-  // ran 1 workflow"), "· 1 failed", and the lines added and taken out in all. Names are in the opened box's rows.
-  function stepFoldWords(items) {
-    const rest = [], more = new Map();
-    let add = 0, del = 0, bad = 0;
-    const n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
-    const count = (k) => more.set(k, (more.get(k) || 0) + 1);
-    const clones = [];
-    for (const it of items) {
-      if (it.failed) bad++;
-      // (THE CLONE THE CHAT STARTED WITH, 2026-12-12: "Cloned owner/repo", first in steps line 1.)
-      if (it.e.tool === 'clone') { clones.push('cloned ' + String(it.e.command || 'the repository')); continue; }
-      const c = changeOf(it.r);
-      if (c && !it.failed && /^(write|edit|notebook_edit)$/.test(String(it.e.tool || ''))) { if (!c.big) { add += n(c.add); del += n(c.del); } rest.push(it); continue; }
-      const fl = it.r && it.r.files && Array.isArray(it.r.files.files) ? it.r.files.files : [];
-      for (const x of fl) if (x && !x.binary) { add += n(x.add); del += n(x.del); }
-      if (it.e.tool === 'skill' && !it.failed) { count('skill'); continue; }
-      if (it.e.tool === 'workflow' && !it.failed) { count('workflow'); continue; }
-      if (it.e.tool === 'connector' && it.e.readOnly === true && !it.failed) { count('connector'); continue; }
-      rest.push(it);
-    }
-    const parts = clones.slice();
-    if (rest.length) { const g = groupWords(rest.map((it) => ({ tool: it.kind === 'browser' ? 'browser_used' : it.kind, failed: it.failed, file: stepFile(it.e), n: sentN(it.e, it.r) }))).line; parts.push(g.charAt(0).toLowerCase() + g.slice(1)); }
-    const VERB = { skill: 'loaded', workflow: 'ran', connector: 'queried' };
-    for (const [k, m] of more) parts.push(VERB[k] + ' ' + m + ' ' + (k === 'connector' ? 'connector' : k) + (m === 1 ? '' : 's'));
-    const line = parts.join(', ');
-    return { line: line.charAt(0).toUpperCase() + line.slice(1), bad, add, del };
-  }
-  // THE ONE LIVE LINE (owner-approved 2026-12-11, the step-fold video): the running step in plain words, shimmering, with
-  // its timer ("Counting lines in each file 3s ›"); no output while it runs.
   // (A WORKFLOW STEP AND ITS RUN, 2026-12-11, video 42-workflow-line3: the run is the first one whose progress comes after the
   // step; stepsHTML sets S.wfFor, step id -> run id, and S.wfViews, run id -> its newest view.)
   const wfViewOf = (e) => (e && e.tool === 'workflow' && S.wfFor && S.wfFor[e.id] && S.wfViews ? S.wfViews.get(S.wfFor[e.id]) || null : null);
   const wfNameOf = (e) => { const v = wfViewOf(e); return String((v && v.name) || String(e.command || '').split('\n')[0] || 'workflow').trim(); };
-  // (THE LIVE LINE OPENS TOO, owner 2026-12-12: a click shows the line's steps so far and the running one at the bottom,
-  // marked running, kept open and up to date; it has the finished line's key, so it stays open when the line folds.)
-  function stepLiveHTML(e, from, waiting, grp, results, only) {
-    const cmd = String(e.command || '').replace(/^“[^”]*” · /, ''), first0 = cmd.split('\n')[0];
-    // (A FILE'S NAME, NOT ITS WHOLE PATH, live test 2026-12-12: "Reading /root/.coder/projects/…/attached/fruit.csv" over two lines.)
-    const first = (/^(read|write|edit|notebook_edit)$/.test(e.tool || '') && /^(?:[A-Za-z]:)?[\\/]/.test(first0) ? first0.replace(/^.*[\\/]/, '') : first0).slice(0, 120);
-    const ing = { Read: 'Reading', Wrote: 'Writing', Edited: 'Editing', Searched: 'Searching', Used: 'Using', Fetched: 'Fetching', Found: 'Finding' };
-    const v = wfViewOf(e), ag = v && Array.isArray(v.agents) ? v.agents : [], cur = ag.filter((a) => a && a.status === 'running').pop();
-    const wfM = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
-    const label = e.tool === 'browser' ? brLive(e) : e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? ingDesc(e.desc) : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
-    if (only) return label;
-    const k = 'sf' + String((grp && grp.length ? grp[0][0].id || grp[0][1] : e.id) || ''), open = k !== 'sf' && vOpen(k);
-    const done = open && grp && results ? grp.filter(([x]) => x !== e && results[x.id]) : [];
-    const runCmd = String(e.command || '').replace(/^“[^”]*” · /, '');
-    // (RUN IN BACKGROUND STANDS AT THE FOOT OF THE OPENED STEP, right, with Running on the left: the owner, 2026-12-29. Closed, the line is
-    // only its words; the button is there unseen, for Ctrl+B. A helper Coder waits for has it too: 2026-12-07, AB10.)
-    const may = S.running && (e.tool === 'agent' ? e.movable === true : !e.tool && !e.noBg && !waiting);
-    const move = may ? '<button type="button" class="cd-bgmove"' + (open ? '' : ' hidden') + ' data-bg-move="1"' + (e.tool === 'agent' ? ' data-bg-agent="' + esc(e.id) + '"' : '') + ' data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '';
-    const box = open ? '<div class="cd-sf-box cd-sf-livebox">' + done.map(([x, i]) => stepFoldRow(x, results[x.id], !!(results[x.id] && (results[x.id].code > 0 || results[x.id].ran === false)), k + ':' + String(x.id || i))).join('') +
-      '<div class="cd-sf-row is-running" data-sf-running="1"><div class="cd-sf-rh"><span class="cd-sf-sh">' + esc(label) + '</span></div>' +
-      (!e.tool && runCmd ? '<div class="cd-sf-out"><div class="cd-sf-c">$ ' + esc(runCmd) + '</div></div>' : '') + '<div class="cd-sf-foot"><span class="cd-sf-runw">Running</span>' + move + '</div></div></div>' : '';
-    return '<div class="cd-sf-live' + (open ? ' is-open' : '') + '" role="status"><button type="button" class="cd-sf-livetog" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' + (open ? '' : move) + '</div>' + box;
+  // ── THE TOOL LINE ── (2026-12-30, tool-line.js): what Coder or a Mate does now, and what it did, one line and its list for both.
+  // THE STEPS NOT IN IT: loading tools and skills, a helper's own steps (they are in its transcript), and, in Coder's chat, what runs in the
+  // background while the "running tasks" window has it; what no list has any more is in the line, so nothing is lost. Verbose shows them all.
+  const slimSteps = () => tview() !== 'verbose';
+  let hlNow = null; const HL = () => hlNow || helperLines(S.events); // (read once for each drawing of the chat)
+  function bgHeld(e, r) {
+    if (GLOOPY || !e) return false;
+    const list = [...bgList(), ...bgFinishedList()], has = (id) => !!id && list.some((b) => b && (b.id === id || b.agentId === id));
+    const h = e.tool === 'agent' ? HL()[e.id] : null, v = wfViewOf(e);
+    if (h) return h.background === true && (helperState(h) === 'running' || !!helperRow(h) || has(h.agentId));
+    if (v && r) return (v.status === 'running' && S.running) || has(String(v.runId || ''));
+    return !!(r && r.background) && ((S.running && !S.bgEnded['#' + r.id]) || has(r.job));
   }
-  function stepFoldHTML(steps, results, kindOf, isBad) {
-    const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = vOpen(k);
-    const kind = (e) => { const t = kindOf(e), c = changeOf(results[e.id]); return t === 'write' && c && c.kind === 'create' ? 'create' : t; };
-    const w = stepFoldWords(steps.map(([e, i]) => ({ e, r: results[e.id], failed: isBad(e, i), kind: kind(e) })));
-    return '<div class="cd-sf' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-sum" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '">' + esc(w.line) + (w.bad ? ' · ' + w.bad + ' failed' : '') +
-      (w.add ? ' <span class="cd-add">+' + w.add + '</span>' : '') + (w.del ? ' <span class="cd-del">−' + w.del + '</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span>' + steps.map(([e]) => sbxOutMark(e)).join('') + '</button>' +
-      // (What the sandbox stopped a step from doing, and its notes, stay in sight under the line: 2026-12-05's marks.)
-      steps.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join('') +
-      (open ? '<div class="cd-sf-box">' + steps.map(([e, i]) => stepFoldRow(e, results[e.id], isBad(e, i), k + ':' + String(e.id || i))).join('') + '</div>' : '') + '</div>';
+  function stepUnseen(e, r) {
+    if (!e || !slimSteps()) return false;
+    if (e.tool === 'skill') return true;
+    if (e.tool === 'connector' && e.verb === 'Searched' && /^connectors for /.test(String(e.command || ''))) return true;
+    if (e.tool === 'mcp' && /^(?:Refresh tools|Wait for connectors)$/.test(String(e.verb || ''))) return true;
+    return !GLOOPY && ((!!e.parent && !!HL()[e.parent]) || bgHeld(e, r));
+  }
+  const noPreOf = (c) => String(c || '').replace(/^“[^”\n]*” · /, '');
+  // A Mate's helpers, or Coder's one: a row each, with its task and its answer. (An older chat's has no task kept: its name alone.)
+  function stepHelpers(e, r) {
+    const soft = window.ToolWords.soft;
+    if (e.tool === 'agent') {
+      const h = HL()[e.id]; if (!h && !/^(?:Started an agent|Forked the conversation)/.test(String(e.verb || ''))) return null;
+      const st = h ? helperState(h) : '';
+      return [{ name: String((h && (h.description || h.name)) || e.command || ''), task: String((h && h.prompt) || e.command || ''), out: r ? soft(noColor(String(r.output || ''))) : '', bad: st === 'failed' || !!(r && Number(r.code) > 0) }];
+    }
+    if (e.tool !== 'helpers') return null;
+    const said = {}, t = String((r && r.output) || ''), re = /(?:^|\n\n)HELPER “([^”\n]*)” \(([^)\n]*)\):\n([\s\S]*?)(?=\n\nHELPER “|$)/g; let m;
+    while ((m = re.exec(t))) said[m[1]] = { out: m[3], bad: !/^(?:finished|stopped at its step limit)/.test(m[2]) };
+    const given = Array.isArray(e.tasks) ? e.tasks.filter((x) => x && x.name) : [], names = given.length ? given.map((x) => String(x.name)) : Object.keys(said).length ? Object.keys(said) : String(e.command || 'Helper').split(', ');
+    return names.map((name, k) => ({ name, task: given[k] ? String(given[k].task || '') : name, out: said[name] ? soft(noColor(said[name].out)) : r ? noColor(t) : '', bad: said[name] ? said[name].bad : !!(r && Number(r.code) > 0) }));
+  }
+  /** A browser step's words: { past, now, url }. A Mate's come with its answer; what is typed into a page is never among them before that. */
+  function stepBrowser(e, r) {
+    if (!GLOOPY) { const u = brUrl(e); return { past: brWords(e), now: brLive(e), url: /^(?:back|forward)$/.test(u) ? '' : u }; }
+    const v = String(e.verb || 'Used the browser'), c = noRef(noPreOf(e.command)).trim(), bad = !!(r && Number(r.code)), said = r && typeof r.label === 'string' && r.label ? noRef(cardWords(noPreOf(r.label))) : '';
+    const bare = bad && BARE_STEP[v] ? (/^not done: /.test(String(r.output || '')) ? 'Didn’t ' : 'Couldn’t ') + BARE_STEP[v] : '';
+    return { past: said || bare || v + (c ? ' ' + c : ''), now: stepIng(v) + (c ? ' ' + c : ''), url: v === 'Opened' && /^(?:https?:\/\/\S+|[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?)$/i.test(c) ? c : '' };
+  }
+  const STEP_ING = { Sent: 'Sending', Got: 'Getting', Saved: 'Saving', Asked: 'Asking', Used: 'Using', Made: 'Making', Took: 'Taking', Looked: 'Looking', Changed: 'Changing', Read: 'Reading', Listed: 'Listing', Scheduled: 'Scheduling', Stopped: 'Stopping', Published: 'Publishing', Messaged: 'Messaging', Uploaded: 'Uploading', Paused: 'Pausing', Resumed: 'Resuming', Called: 'Calling', Found: 'Finding', Opened: 'Opening', Updated: 'Updating', Checked: 'Checking', Started: 'Starting' };
+  const stepIng = (v) => { const n = nowVerb(v); return n !== v ? n : v.replace(/^\S+/, (w) => STEP_ING[w] || w); };
+  /** A workflow's name, the step it is at, and each step with its result, as words. */
+  function stepWorkflow(e) {
+    const v = wfViewOf(e), ag = v && Array.isArray(v.agents) ? v.agents.filter(Boolean) : [], cur = ag.filter((a) => a.status === 'running').pop(), m = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
+    return { name: wfNameOf(e), at: cur ? 'step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + m + ' · ' + String(cur.label || '').trim() : '',
+      out: ag.map((a, i) => { const res = String(a.result || (i === ag.length - 1 && v.result ? v.result : '')).trim(), t = a.status === 'running' ? '' : wfTime(a); return (Number(a.n) || i + 1) + '. ' + String(a.label || 'step').trim() + (t ? ' · ' + t : '') + (/^(?:failed|stopped|skipped|running)$/.test(a.status) ? ' · ' + WF_STATUS[a.status] : '') + (res ? '\n' + res : ''); }).join('\n') + (v && v.error ? '\n' + v.error : '') };
+  }
+  // An app's logo: the one its card has, else our own copy by its name (mate-more.js), else its letter. (GitHub's is drawn here.)
+  const appLogo = (name) => {
+    if (/^github$/i.test(name)) return '<span class="tl-gh">' + GH_MARK(20) + '</span>';
+    const key = sgKey(name), c = [...((S.sgConn && S.sgConn.list) || []), ...(S.tlApps || [])].find((x) => x && sgKey(x.name) === key), own = window.MateMore && window.MateMore.logoNamed ? window.MateMore.logoNamed(name) : '';
+    if (!c && !own && !cxLogo(name) && !S.tlApps) { S.tlApps = []; call(cxFor('/connectors')).then((r) => { if (r && r.status === 200 && r.data && Array.isArray(r.data.connectors) && r.data.connectors.length) { S.tlApps = r.data.connectors; draw(); } }).catch(() => {}); } // (one added by its address: its own logo is asked for, once)
+    return cxBadge(name, (c && c.logo) || own, !!(c && c.custom));
+  };
+  const TL = typeof window !== 'undefined' && window.makeToolLine ? window.makeToolLine({ S, esc, draw: () => draw(), root: () => S.root, note: (t) => note(t), verbose: () => !slimSteps(), open: vOpen, toggle: vToggle, plain: noColor, see: seeAll, changeOf, diff: stepFoldDiff,
+    clean: (c, tool) => (!GLOOPY ? c : ownPath(tool === 'artifact' ? String(c).replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : c)), github: (e) => (!GLOOPY && GH_STEP[e.tool] ? (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : ''),
+    browser: stepBrowser, workflow: stepWorkflow, helpers: stepHelpers, logo: appLogo, pics: (r) => stepPics(r, S.events), mark: (e) => sbxOutMark(e), agentNote: (e) => helperWtLine(e.id), said: (r) => (r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(noPreOf(r.label))) : r.label) : ''), nowVerb: stepIng,
+    verbNow: (e, it, bad) => { const v = String(e.verb || 'Did a step'), p = presentVerb(v); return bad && p !== v ? 'Tried to ' + p.charAt(0).toLowerCase() + p.slice(1) : v; },
+    watches: () => !GLOOPY && DESKTOP_DESK && !!S.project, watch: (u) => brWatch(u) }) : null;
+  /** One line of steps in a row. `cur`: the step it names while it works, or null. */
+  function toolLine(group, results, stateOf, cur, waiting) {
+    const k = 'sf' + String(group[0][0].id || group[0][1]), may = cur && S.running && (cur.tool === 'agent' ? cur.movable === true : !cur.tool && !cur.noBg && !waiting);
+    // (RUN IN BACKGROUND STANDS AT THE FOOT OF THE OPENED STEP: the owner, 2026-12-29. Beside the line it is there unseen, for Ctrl+B. A helper
+    // Coder waits for has it too: 2026-12-07, AB10.)
+    const move = may ? '<button type="button" class="cd-bgmove" hidden data-bg-move="1"' + (cur.tool === 'agent' ? ' data-bg-agent="' + esc(cur.id) + '"' : '') + ' data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '';
+    const items = group.map(([e, i]) => { const r = results[e.id], v = r && wfViewOf(e), own = GLOOPY && !!r && (/\(stopped by the owner while it ran\)$/.test(String(r.output || '')) || (r.code === 137 && r.output === 'error: the tool could not be run')); return { e, i, r, rk: k + ':' + String(e.id || i), run: !!cur && (!r || !!(v && v.status === 'running')), stopped: own, bad: stateOf(e, i) === 'bad' && !own }; });
+    // (What the sandbox stopped a step from doing, and its notes, stay in sight under the line: 2026-12-05's marks.)
+    return TL.line(k, items, cur ? { e: cur } : null, move) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join('');
   }
   /** A step of a workflow's agent (its id under the run's agent, `wf_<run>-<agent>-…`): never drawn as the chat's own. */
   const wfAgentStep = (e) => !!e && (e.type === 'bash' || e.type === 'result') && /^wf_\d+-\d+-/.test(String(e.id || ''));
   function stepsHTML() {
-    S.permInline = [];
+    S.permInline = []; if (TL) TL.begin(); hlNow = helperLines(S.events);
     const out = [];
     const results = {};
     for (const e of S.events) if (e.type === 'result' && e.id) results[e.id] = forThem(e);
@@ -6633,30 +6547,36 @@
     // (A command you ran yourself, "! cmd", keeps its own "You ran" row.)
     // (A workflow whose run still goes counts as running, though its step said "launched".)
     const wfGoing = (e) => { const v = wfViewOf(e); return !!(v && v.status === 'running' && S.running); };
-    const doneStep = (e, i) => { const st = stateOf(e, i); return e.by !== 'owner' && !wfGoing(e) && (st === 'ok' || st === 'bad' || st === 'bgend') && !neverRan(results[e.id]); };
+    const doneStep = (e, i) => { const st = stateOf(e, i); return e.by !== 'owner' && !wfGoing(e) && (st === 'ok' || st === 'bad' || st === 'bgend' || (st === 'bg' && !GLOOPY && slimSteps()) || (st === 'gone' && GLOOPY)) && !(GLOOPY && ownRow(e)) && !neverRan(results[e.id]); };
+    // (What a Mate does in the background keeps its own row: its chat has no window for it.)
+    const ownRow = (e) => !!(results[e.id] && results[e.id].background);
+    let mateLine = null;
     const flush = () => {
       if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
-      if (!GLOOPY && !kidNow) {
+      if (!kidNow) {
         // ONE STEPS LINE (owner-approved 2026-12-11, video 42-workflow-line3): while the run goes, the one line says the step
         // running now, shimmering, its timer counting from the run's start; each next step's words replace it, and between
         // steps it keeps the last ones. When the run ends, the same line is the grey summary.
         // (WHILE AN ASK WAITS THE LINE STAYS LIVE, the owner's approved flow video, 2026-12-12: the step waiting for your yes is
         // the live step, "Running the settings tests 7s ›", and the grey summary comes only when the steps have finished.)
-        const live = (e, i) => e.by !== 'owner' && (stateOf(e, i) === 'run' || stateOf(e, i) === 'wait' || wfGoing(e));
+        const live = (e, i) => e.by !== 'owner' && (stateOf(e, i) === 'run' || (stateOf(e, i) === 'wait' && !GLOOPY) || wfGoing(e));
         if (group.every(([e, i]) => doneStep(e, i) || live(e, i))) {
+          // (A Mate's steps with nothing drawn between them are one line, whatever unseen event came there.)
+          if (GLOOPY && mateLine && mateLine.at === out.length - 1) { out.pop(); group = [...mateLine.group, ...group]; }
           const cur = group.find(([e, i]) => live(e, i));
-          // (A step held under its waiting card is the one the line names: "Running the settings tests", not the step before.)
-          const held = !cur && lastFlush ? S.events.slice(lastUser + 1).filter((x) => x && x.type === 'bash' && x.id && waitingIds.has(x.id) && x.by !== 'owner').pop() : null;
+          // (A step held under its waiting card is the one the line names: "Running npm test", not the step before.)
+          const held = !cur && !GLOOPY && lastFlush ? S.events.slice(lastUser + 1).filter((x) => x && x.type === 'bash' && x.id && waitingIds.has(x.id) && x.by !== 'owner' && !stepUnseen(x, results[x.id])).pop() : null;
           // (NOT ONCE CODER WRITES, live test 2026-12-12: the finished "ls" stayed the live step, with Run in background, while
-          // the answer streamed under it. Its words, as they stream, close the line as its written words do.)
-          if (cur || (lastFlush && S.running && !(S.drafting && S.drafting.text))) out.push(stepLiveHTML(cur ? cur[0] : held || group[group.length - 1][0], Number(group[0][0].at) || 0, !!held || (cur && stateOf(cur[0], cur[1]) === 'wait'), group, results) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join(''));
-          else out.push(stepFoldHTML(group, results, kindOf, (e, i) => stateOf(e, i) === 'bad'));
+          // the answer streamed under it. Its words, as they stream, close the line as its written words do. A Mate's line counts its steps
+          // as soon as they are done: its dots stand under it.)
+          const now = cur ? cur[0] : !GLOOPY && lastFlush && S.running && !(S.drafting && S.drafting.text) ? held || group[group.length - 1][0] : null;
+          out.push(toolLine(group, results, stateOf, now, !!held || (cur && stateOf(cur[0], cur[1]) === 'wait')));
+          mateLine = GLOOPY ? { at: out.length - 1, group } : null;
           group = []; if (plan) { out.push(plan); plan = ''; } return;
         }
         let k = 0; while (k < group.length && doneStep(group[k][0], group[k][1])) k++;
-        if (k) { out.push(stepFoldHTML(group.slice(0, k), results, kindOf, (e, i) => stateOf(e, i) === 'bad')); group = group.slice(k); }
-        // (ONE LIVE LINE WHILE A STEP RUNS: its words, shimmering, and a timer; no output until it ends and folds in.)
-        if (group.length && live(group[0][0], group[0][1])) { out.push(stepLiveHTML(group[0][0], 0, false, group.slice(0, 1), results)); group = group.slice(1).filter(([e, i]) => !live(e, i)); }
+        if (k) { out.push(toolLine(group.slice(0, k), results, stateOf, null)); group = group.slice(k); }
+        if (group.length && live(group[0][0], group[0][1])) { out.push(toolLine(group.slice(0, 1), results, stateOf, group[0][0])); group = group.slice(1).filter(([e, i]) => !live(e, i)); }
         if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
       }
       if (group.length === 1) {
@@ -6743,10 +6663,11 @@
         // run's agent (`wf_1-2-…`), showed under the turn as "no result was recorded". Its workflow's block and transcripts
         // hold it.)
         if (!GLOOPY && wfAgentStep(e)) return;
+        if (stepUnseen(e, results[e.id])) return;
         if (e.id && cardAfter[e.id] > i && !heldStep[e.id]) { heldStep[e.id] = [e, i]; return; }
         const kid = kidOf(e);
         if (kid && doneHl.has(kid)) return;
-        if (!GLOOPY && hlines[e.id]) { if (kid) asKid(() => out.push(helperLineHTML(hlines[e.id]))); else { flush(); out.push(helperLineHTML(hlines[e.id])); } return; }
+        if (!GLOOPY && hlines[e.id] && !slimSteps()) { if (kid) asKid(() => out.push(helperLineHTML(hlines[e.id]))); else { flush(); out.push(helperLineHTML(hlines[e.id])); } return; }
         // THE SETUP SCRIPT IS NOT A STEP IN THE CHAT (owner, 2026-11-16, like the reference app): the start-up line says it ran; it
         // shows here only if it failed.
         if (e.tool === 'setup' && !GLOOPY && !(results[e.id] && Number(results[e.id].code) !== 0)) return;
@@ -6763,6 +6684,7 @@
         if (kid) return asKid(() => group.push([e, i]));
         if (neverRan(results[e.id]) || (!GLOOPY && stateOf(e, i) === 'gone')) { flush(); group.push([e, i]); flush(); return; }
         if (!GLOOPY) return turnAdd([e, i]);
+        if (ownRow(e)) { flush(); group.push([e, i]); flush(); return; }
         group.push([e, i]);
         return;
       }
@@ -6795,7 +6717,7 @@
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
       else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
-      else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
+      else if (e.type === 'permission' && kidOf(e) && !slimSteps()) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       // (About its computer, the same line as before: said once in the chat.)
@@ -7222,14 +7144,14 @@
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
     // (Mate's too while its message is on its way, 2026-12-25: a slow start showed the message and nothing after it.)
-    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), h = statusLine(t, results, !!(S.project && S.project.here && schedWaiting(S.events || []))); out.push(GLS() ? GL.dots(h, !t.some((e) => e.type === 'text' && String(e.text || '').trim()) && t.some((e) => e.type === 'bash' && !results[e.id])) : h); }
+    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])); if (asks || !t.some((e) => e.type === 'bash' && !results[e.id] && !waitingIds.has(e.id) && !stepUnseen(e))) { const h = statusLine(t, results, asks); out.push(GLS() ? GL.dots(h, false) : h); } } // (a step that runs is the tool line's to say)
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
     // "Needs your input" line says it waits for you, as the reference app's question does.
     else if (waitsOnYou()) { /* nothing more */ }
     else if (S.running && !S.ending && !S.events.slice(lastUser + 1).some((e) => e.type !== 'user')) out.push(workingHTML(lastUser));
     // (While the message is still being sent: the same line, from what the chat's looks say meanwhile, watchSend.)
     else if (S.sending && !S.running && !GLOOPY) out.push(workingHTML(lastUser));
-    else if (S.running && !S.ending && !S.events.slice(lastUser + 1).some((e) => e.type === 'bash' && !results[e.id])) out.push(waitHTML(lastUser));
+    else if (S.running && !S.ending && !S.events.slice(lastUser + 1).some((e) => e.type === 'bash' && !results[e.id] && !stepUnseen(e))) out.push(waitHTML(lastUser));
     else if (S.running && !S.ending) out.push(stepLineHTML(lastUser, results));
     // A HELPER'S CARD AFTER THE CHAT'S TURN ENDED (2026-12-01; the reference app's sub-agents docs: "When a background subagent
     // reaches a tool call that needs permission, the reference app surfaces the prompt in your main session and names the subagent
@@ -7237,7 +7159,7 @@
     if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
     if (!GLOOPY && !S.running && !S.sending) out.push(bgWaitHTML());
     // (Two items: as one, the picture beside the waiting message went into the line under it, out of the window. 2026-12-28.)
-    out.push(queueHTML(), waitLineHTML());
+    out.push(queueHTML(), waitLineHTML()); hlNow = null;
     return chatAvatars(out).join('');
   }
   // CHAT AVATARS (owner-approved look, 2026-12-12): your messages on the right with your round picture beside them (the one
@@ -7423,7 +7345,10 @@
     S.turnFrom = from;
     // ("THINKING…" UNTIL THE FIRST STEP, owner bug 2026-12-12: with the line over the box gone, a turn with no step yet showed
     // nothing. It is the steps line's look, with its timer, under your message; the first step's line takes its place.)
-    if ((S.drafting && S.drafting.text) || S.events.slice(lastUser + 1).some((e) => e && e.type === 'bash')) return '';
+    // (A step that is not in the line, one started in the background or a skill being read, is none here: 2026-12-30.)
+    const turn = S.events.slice(lastUser + 1), got = {}; for (const e of turn) if (e && e.type === 'result' && e.id) got[e.id] = e;
+    const seen = (e) => e && e.type === 'bash' && !stepUnseen(e, got[e.id]), tail = turn.slice(turn.findLastIndex((e) => e && e.type === 'text') + 1);
+    if ((S.drafting && S.drafting.text) || tail.some(seen) || (turn.some(seen) && !tail.some((e) => e && e.type === 'bash'))) return '';
     return '<div class="cd-sf-live cd-thinkline" role="status"><span class="cd-sf-sh">Thinking…</span> ' + secsHTML(from) + '</div>';
   }
   // THE TURN'S LINE OVER THE CHAT BOX (owner-approved 2026-12-11, the final step video): "5s" while Coder works, no spinner,
@@ -7466,7 +7391,7 @@
     // (A helper's call and its steps: its header line says it is running, with its time; no second row. Mockup 38, 2026-12-11.)
     const hl = helperLines(S.events);
     const run = turn.filter((e) => e.type === 'bash' && !results[e.id] && !hl[e.id] && !(e.parent && hl[e.parent])).pop();
-    // (Every other running step is the one live line in the chat itself, stepLiveHTML, since 2026-12-11: only the setup script's here.)
+    // (Every other running step is the one live line in the chat itself, toolLine: only the setup script's here.)
     if (!run || run.tool !== 'setup') return '';
     // (A step waiting on its card has not run: no "Edited app.py 36s" line under the card. Live test, 2026-12-09.)
     const asked = new Set(S.events.filter((x) => x.type === 'permanswer').map((x) => x.pid));
@@ -7902,7 +7827,7 @@
   /** What it is doing now, in the chat's own words for it. */
   function phDoing() {
     const w = S.web; if (w.control || w.asleep || w.off || w.none) return '';
-    const e = turnNow().findLast((x) => x && x.type === 'bash'); return !S.running ? '' : e ? stepLiveHTML(e, 0, false, null, null, true).replace(/…?$/, '…') : 'Working…';
+    const e = turnNow().findLast((x) => x && x.type === 'bash'); return !S.running ? '' : e ? TL.words({ e, run: true, rk: '' }).replace(/…?$/, '…') : 'Working…';
   }
   /** The pill opens to the window, and _ (or the whole screen's ✕) leads back to it while the Mate is there. */
   function phBig(big) {
@@ -19702,7 +19627,7 @@
     if (planAt) { const t = root.querySelector('[data-plan-text="' + CSS.escape(planAt.pid) + '"]'); if (t) { t.focus({ preventScroll: true }); t.setSelectionRange(planAt.a, planAt.b, planAt.d || 'none'); t.scrollTop = planAt.top; } }
     const term = root.querySelector('#cdWebTerm');
     if (term) term.scrollTop = term.scrollHeight;
-    jumpSee(); logStays(nlog);
+    jumpSee(); logStays(nlog); if (TL) { if (S.phase !== 'chat') TL.begin(); TL.after(); }
     if (!GLOOPY && window.gfKeys) window.gfKeys.chat(S, root); // (what a screen reader hears: coder-keys.js)
     if (GLOOPY) setTimeout(hoSync, 0);
     if (window.gfMotion) window.gfMotion.drawn(root, S.phase + ' ' + ((S.project && S.project.id) || '')); // (on a phone a new message rises: phone-motion.js)

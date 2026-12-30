@@ -35,13 +35,13 @@ test("B4 a step Coder has moved past is not live while its answer streams", skip
   const { browser, p, errors } = await open();
   try {
     await send(p, "Read tour-data.csv and create summary.md with one line per row.");
-    await until(p, () => !!document.querySelector(".cd-sf-live .cd-bgmove"));
+    await until(p, () => !!document.querySelector(".tl .cd-bgmove"));
     // Grok writes again: every call of its round had its result, though this page has not seen it yet.
     await p.evaluate(() => { window.__draftOn = "Lisbon is the first row."; });
     await until(p, () => !!document.querySelector("#cdDraft") || /Lisbon is the first/.test(document.querySelector("#cdLog").textContent));
     await p.waitForTimeout(400);
-    assert.equal(!!(await p.$(".cd-sf-live .cd-bgmove")), false, "no Run in background for a step that has ended");
-    assert.equal(await p.$$eval(".cd-sf-live", (xs) => xs.filter((x) => /Read the CSV|Reading/.test(x.textContent)).length), 0);
+    assert.equal(!!(await p.$(".tl .cd-bgmove")), false, "no Run in background for a step that has ended");
+    assert.equal(await p.$$eval(".tl-live", (xs) => xs.filter((x) => /Read the CSV|Reading/.test(x.textContent)).length), 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -64,12 +64,12 @@ test("B6 a plain ls is a command, not a listed directory", skip, async () => {
   const { browser, p } = await open();
   try {
     await send(p, "Read tour-data.csv and create summary.md with one line per row.");
-    await until(p, () => !!document.querySelector(".cd-sf-live"));
+    await until(p, () => !!document.querySelector(".tl-live"));
     await p.evaluate(() => { window.__inj.push({ type: "bash", id: "l1", command: "ls", desc: "List files in the project folder" }, { type: "result", id: "l1", code: 0, output: "README.md\nnotes.txt" }); });
     await p.waitForTimeout(600);
     for (let k = 0; k < 3; k++) { await p.evaluate(() => window.__next()); await p.waitForTimeout(300); }
-    await until(p, () => !document.querySelector("#cdStop") && !!document.querySelector(".cd-sf-sum"));
-    const sum = await p.$$eval(".cd-sf-sum", (xs) => xs.map((x) => x.textContent).join(" | "));
+    await until(p, () => !document.querySelector("#cdStop") && !!document.querySelector(".tl-done"));
+    const sum = await p.$$eval(".tl-done", (xs) => xs.map((x) => x.textContent).join(" | "));
     assert.doesNotMatch(sum, /listed/i);
     assert.match(sum, /Ran 2 commands/);
   } finally { await browser.close(); }
@@ -81,14 +81,14 @@ test("B7 the live step names an attached file, not its whole path, on one line",
     // (CI 48944584664: events added before the send could ride a /state poll from before the turn and be dropped. Add them once
     // the turn's first step shows.)
     await send(p, "Read the attached file and the CSV, and tell me what is in each of them.");
-    await until(p, () => !!document.querySelector(".cd-sf-live"));
+    await until(p, () => !!document.querySelector(".tl-live"));
     await p.evaluate(() => { window.__inj.push({ type: "result", id: "c1", code: 0, output: "x" }, { type: "bash", id: "r9", tool: "read", verb: "Read", command: "/root/.coder/projects/-root--coder-repos-ana--shop/local-hk1.out/attached/fruit-and-vegetables-of-the-whole-year.csv" }); });
-    await until(p, () => /fruit-and-vegetables/.test((document.querySelector(".cd-sf-live") || {}).textContent || ""));
-    const t = await p.textContent(".cd-sf-live .cd-sf-sh");
-    assert.equal(t, "Reading fruit-and-vegetables-of-the-whole-year.csv");
-    const h = await p.$eval(".cd-sf-live", (x) => x.getBoundingClientRect().height);
-    assert.ok(h < 28, "one line: " + h);
-    assert.match(CSS, /\.cd-sf-live \.cd-sf-sh \{[^}]*text-overflow: ellipsis/);
+    await until(p, () => /fruit-and-vegetables/.test((document.querySelector(".tl-live") || {}).textContent || ""));
+    const t = await p.textContent(".tl-live .tl-what");
+    assert.equal(t, "fruit-and-vegetables-of-the-whole-year.csv");
+    const h = await p.$eval(".tl-live", (x) => x.getBoundingClientRect().height);
+    assert.ok(h < 40, "one line: " + h);
+    assert.match(readFileSync(new URL("../public/tool-line.css", import.meta.url), "utf8"), /\.tl-what \{[^}]*text-overflow: ellipsis/);
   } finally { await browser.close(); }
 });
 
@@ -176,9 +176,9 @@ test("MOVE a sent message never moves down while the reply comes in and the turn
 });
 
 // (The send, clone and chat flow in a browser left on 2026-12-24 with the repository list on this computer's new-chat screen.)
-test("B2 source: the first message's stand-in keeps the send's time; a clone step kept in an older chat still folds", () => {
+test("B2 source: the first message's stand-in keeps the send's time; a clone step kept in an older chat still has its words", () => {
   assert.match(fn("localSend"), /at: nlp \? Number\(nlp\.at\) : shown0 \? shown0\.at : Date\.now\(\)/);
-  assert.match(fn("stepFoldWords"), /'cloned ' \+/);
+  assert.match(readFileSync(new URL("../public/tool-line.js", import.meta.url), "utf8"), /clone: \['copy', 'a repository'\]/);
 });
 
 test("B6 unit: bashSearch leaves ls and tree as commands", () => {

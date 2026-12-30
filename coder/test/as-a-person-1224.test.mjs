@@ -53,7 +53,7 @@ test("AP2 /copy, /diff, /fork and /security-scan do their own thing in a cloud c
     const scan = asked.at(-1);
     assert.deepEqual((scan.tools || []).map((t) => t.function.name).sort(), ["glob", "grep", "read"], "the scan can only read");
     await p.waitForTimeout(800);
-    await o.send("/fork look at the cart"); await o.see("Fork");
+    await o.send("/fork look at the cart"); await o.see("Ran 1 helper");
     assert.ok(asked.slice(n).every((q) => !/^"\/fork/.test(words(q))));
     await o.idle();
     // (A name nothing fits: Esc closes the line that says so, and what was typed stays.)

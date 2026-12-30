@@ -229,8 +229,8 @@ test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree t
     // (Finished steps fold into one summary line since 2026-12-11; the helper's row, with its worktree, is in the box.)
     // (Its row opens to show it.)
     // (One line per turn since 2026-12-12: the worktree step and the helper are in the same line, keyed by its first step.)
-    if (await a.page.getAttribute('.cd-sf-sum[data-hd-tog="sfw1"]', "aria-expanded") !== "true") await a.page.locator('.cd-sf-sum[data-hd-tog="sfw1"]').click();
-    await a.page.locator('[data-hd-tog="sfw1:ag1"]').click();
+    if (await a.page.getAttribute('.tl-done[data-tl="sfw1"]', "aria-expanded") !== "true") await a.page.locator('.tl-done[data-tl="sfw1"]').click();
+    await a.page.locator('[data-tl-row^="sfw1:ag1"]').click();
     const line = a.page.locator(".cd-wt-line");
     await line.first().waitFor({ timeout: 5000 });
     assert.equal(await line.count(), 1);
@@ -257,7 +257,7 @@ test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree t
     assert.equal(await a.page.locator(".cd-head .cd-wt-tag").count(), 0);
     // (An answered ask leaves nothing in the chat since it became a window, owner-approved 2026-12-12: the step says it.)
     assert.equal(await a.page.locator('.cd-pl[data-perm="p1"], .cd-permin').count(), 0);
-    assert.match(await a.page.locator("#cdLog").innerText({ timeout: 10000 }), /Did 3 steps/, "the ask's tool shows as a normal step, folded");
+    assert.match(await a.page.locator("#cdLog").innerText({ timeout: 10000 }), /Used 2 tools, ran 1 helper/, "the ask's tool shows as a normal step, folded");
     await shot(a.page, "after");
     assert.deepEqual(a.errors, []);
     await a.ctx.close();

@@ -225,11 +225,11 @@ test("AB10 browser: a helper Coder waits for shows Run in background; clicking i
     await btn.waitFor({ state: "attached" }); assert.equal(await btn.isVisible(), false);
     await page.keyboard.press("Control+b"); await page.waitForFunction(() => document.querySelector('[data-bg-agent="call-1"]').disabled);
     assert.equal(posts.filter((p) => p.includes('"agent":"call-1"')).length, 1, "Ctrl+B on the closed line"); posts.length = 0;
-    await page.click(".cd-sf-livetog"); await btn.waitFor();
-    assert.equal(await btn.textContent(), "Run in background");
+    await page.click(".tl-live"); await page.click(".tl-row.is-run .tl-rh"); await page.locator(".tl-foot [data-bg-agent]").waitFor();
+    assert.equal(await page.locator(".tl-foot").innerText(), "Run in background");
     await shot(page, "helper-run-in-background");
-    await btn.click();
-    await page.waitForFunction(() => document.querySelector('[data-bg-agent="call-1"]') && document.querySelector('[data-bg-agent="call-1"]').disabled);
+    await page.click(".tl-foot [data-bg-agent]");
+    await page.waitForFunction(() => (document.querySelector('.tl-foot [data-bg-agent="call-1"]') || {}).disabled);
     assert.ok(posts.some((p) => p.startsWith("POST /api/coder/projects/c1/background") && p.includes('"move":true') && p.includes('"agent":"call-1"')), posts.join("\n"));
     // Ctrl+B presses the same button (once it is ready again after a redraw).
     const before = posts.length;
