@@ -207,7 +207,7 @@
       }
       const why = d.bad ? (r && r.timedOut ? 'Failed (timed out)' : d.kind === 'cmd' && r && Number(r.code) > 0 ? 'Failed (exit code ' + Number(r.code) + ')' : 'Failed') : it.stopped ? 'Stopped' : '';
       return '<div class="tl-in' + (fresh === rk ? ' is-new' : '') + '"><div>' + (e.tool === 'agent' ? X.agentNote(e) : '') + box(rk + ':in', { ...a, lab: 'Input' }) + (o ? box(rk + ':out', { ...o, lab: 'Output' }, d.bad) : '') + (why ? '<div class="tl-why' + (d.bad ? '' : ' is-still') + '">' + (d.bad ? I.warn : '') + esc(why) + '</div>' : '') +
-        (it.run && it.move ? '<div class="tl-foot">' + it.move + '</div>' : '') + (d.watch && X.watches() ? '<div class="tl-foot"><button type="button" class="tl-watch" data-tl-watch="' + esc(d.watch) + '" data-tip="Open the Browser pane on this page">Watch</button></div>' : '') + '</div></div>';
+        (it.run && (it.move || it.from) ? '<div class="tl-foot">' + (it.from ? '<span class="tl-time">Running · <span data-tl-from="' + it.from + '">' + esc(X.time(it.from)) + '</span></span>' : '') + (it.move || '') + '</div>' : '') + (d.watch && X.watches() ? '<div class="tl-foot"><button type="button" class="tl-watch" data-tl-watch="' + esc(d.watch) + '" data-tip="Open the Browser pane on this page">Watch</button></div>' : '') + '</div></div>';
     }
     function row(it) {
       const d = look(it), rk = it.rk, open = isOpen(rk);
@@ -218,7 +218,7 @@
     // ── THE LINE ── `items`: [{ e, i, r, bad, run, stopped, rk }]; `cur`: the one it names while it works, or null once all are done.
     function line(k, items, cur, move) {
       const all = spread(items), one = cur ? all.find((x) => x.e === cur.e && x.run) || all.find((x) => x.e === cur.e) || cur : null, done = all.filter((x) => !x.run), said = summary(done.map((x) => { const d = look(x); return { kind: d.kind, app: d.app, bad: x.bad }; })), d = one ? look(one) : null;
-      if (move) for (const x of all) if (x.e === cur.e) x.move = move.replace(' hidden', '');
+      if (cur) for (const x of all) if (x.e === cur.e) { x.from = Number(cur.from) || 0; if (move) x.move = move.replace(' hidden', ''); }
       const title = d && !said ? [d.nowIs || nowOf(d), d.what].filter(Boolean).join(' ') : said, open = inSheet() ? !!sheet && sheet.k === k : isOpen(k), bad = !d && all.some((x) => x.bad);
       lines.set(k, { title, rows: () => all.map((x) => [x.rk, row(x)]) });
       return '<div class="tl' + (d ? ' is-live' : '') + (open ? ' is-open' : '') + '"' + (d ? ' role="status"' : '') + '><button type="button" class="tl-line ' + (d ? 'tl-live' : 'tl-done') + '" data-tl="' + esc(k) + '" aria-expanded="' + open + '"' + (inSheet() ? ' aria-haspopup="dialog"' : '') + '>' +
@@ -239,7 +239,7 @@
       const list = box.querySelector('.tl-list'), rows = L.rows(), at = document.activeElement, was = at && list.contains(at) ? ['data-tl-row', 'data-tl-all', 'data-tl-copy'].map((a) => at.getAttribute(a) && '[' + a + '="' + CSS.escape(at.getAttribute(a)) + '"]').find(Boolean) || '' : null;
       let prev = null; const now = new Map();
       for (const [rk, html] of rows) {
-        let el = sheet.had.get(rk); if (!el || el.html !== html) { const t = document.createElement('template'); t.innerHTML = html; const n = t.content.firstChild; if (el) el.n.replaceWith(n); el = { n, html }; }
+        const same = html.replace(/(data-tl-from="\d+">)[^<]*/, '$1'); /* (its seconds tick on their own) */ let el = sheet.had.get(rk); if (!el || el.same !== same) { const t = document.createElement('template'); t.innerHTML = html; const n = t.content.firstChild; if (el) el.n.replaceWith(n); el = { n, same }; }
         const want = prev ? prev.nextSibling : list.firstChild; if (want !== el.n) list.insertBefore(el.n, want); prev = el.n; now.set(rk, el);
       }
       for (const [rk, el] of sheet.had) if (!now.has(rk)) el.n.remove(); sheet.had = now;
