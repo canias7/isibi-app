@@ -103,6 +103,24 @@ export function snapshotOf(body, clean, now = Date.now()) {
   const events = s.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(-SHARED_STEPS_MAX);
   return { title: clean(String(s.title || "").slice(0, 200)), at: now, events: events.map((e) => JSON.parse(JSON.stringify(e, (k, v) => (typeof v === "string" ? clean(v) : v)))) };
 }
+/**
+ * WHAT A SHARED CHAT'S PAGE SHOWS, AND ONLY THAT (2026-12-30; the page's own sharedHTML and storeForShare draw and keep the same): the messages, the
+ * answers, the notes, and each step's one line, with whether it failed. What a step was given and what it printed stay with the chat.
+ */
+export function sharedView(events) {
+  const list = (Array.isArray(events) ? events : []).filter((e) => e && typeof e === "object"), ends = new Map(list.filter((e) => e.type === "result" && e.id).map((e) => [e.id, e])), said = (e) => typeof e.text === "string", out = [];
+  for (const e of list) {
+    if (e.type === "user" && said(e)) out.push({ type: "user", at: e.at, text: e.text });
+    else if ((e.type === "text" || e.type === "done") && said(e) && e.quiet !== true) out.push({ type: e.type, at: e.at, text: e.text });
+    else if (e.type === "chatmsg") out.push({ type: "chatmsg", at: e.at, from: e.from, kind: e.kind, text: e.text });
+    else if (e.type === "note" && said(e) && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push({ type: "note", at: e.at, text: e.text });
+    else if (e.type === "bash") {
+      const r = ends.get(e.id); if (r && r.ran === false) continue;
+      out.push({ type: "bash", at: e.at, ...(e.verb ? { verb: e.verb } : {}), ...(e.tool ? { tool: e.tool } : {}), ...(e.failed === true || (r && Number(r.code) > 0 && !r.background) ? { failed: true } : {}), command: String(e.command || e.tool || "").split("\n")[0].slice(0, 200) });
+    }
+  }
+  return out;
+}
 export const readSnapshot = (bucket, uid, id) => getJson(bucket, key(uid, id, "shared.json"), null);
 export const saveSnapshot = (bucket, uid, id, snap) => putJson(bucket, key(uid, id, "shared.json"), snap);
 export const dropSnapshot = (bucket, uid, id) => bucket.delete(key(uid, id, "shared.json"));

@@ -19,6 +19,17 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: the tool line checked, its look on the website, phone and desktop (not live yet)
+
+- Every tool has plain words, also the apps' own ("Created an issue · Linear"). Many showed code names or broken grammar.
+- A step that failed says "Tried to send a message". It said "Sent a message".
+- A step you stopped is not counted as failed. A blocked or declined one says so in the line.
+- After "Asked you first", the line says what you answered.
+- One app with several accounts is counted once.
+- A chat with one broken step in it opens. It did not.
+- Characters that hide or reorder text show by their code in every step, so a file can't look like another type.
+- A shared chat's link sends only what its page shows, for chats in the cloud too.
+
 ## 2026-12-30: skills people send for the Marketplace, the server side (off, not live)
 
 - A person can send one of their own skills. An automatic check looks through it (no AI), and it goes into the Marketplace only after a yes on the admin site.

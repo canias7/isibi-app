@@ -314,7 +314,7 @@ import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder
 import { KEEP_CHATS, keepChatsOf, keepChatsAskedOf, sweepOldChats, chatPins, pinIds } from "./coder-retention.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { cloudActivity } from "./coder-cloudactivity.mjs";
-import { isKept, keptView, keptOn, keptMeta, keptRecord, snapshotOf, readSnapshot, saveSnapshot, dropSnapshot, KEPT } from "./coder-kept.mjs";
+import { isKept, keptView, keptOn, keptMeta, keptRecord, snapshotOf, readSnapshot, saveSnapshot, dropSnapshot, sharedView, KEPT } from "./coder-kept.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handleMateSkills, skillsForTurn, countTurn } from "./mate-skills.mjs";
 import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readSuggestCards } from "./coder-plugins.mjs";
@@ -1179,7 +1179,7 @@ async function sharedChat(bucket, id, viewer) {
   // key is hidden again.)
   // (A CHAT KEPT ON ITS COMPUTER, 2026-12-24: what the person sent when they shared it.)
   const snap = isKept(meta) ? (await readSnapshot(bucket, rec.uid, id).catch(() => null)) || { events: [] } : null;
-  const events = (snap ? snap.events || [] : await getJson(bucket, keyOf(rec.uid, id, "events.json"), [])).filter((e) => e && typeof e === "object").map((e) => JSON.parse(JSON.stringify(e, (k, v) => (typeof v === "string" ? scrub(v) : v))));
+  const events = sharedView(snap ? snap.events || [] : await getJson(bucket, keyOf(rec.uid, id, "events.json"), [])).map((e) => JSON.parse(JSON.stringify(e, (k, v) => (typeof v === "string" ? scrub(v) : v))));
   return json({ ok: true, shared: { id, title: String((snap && snap.title) || meta.title || meta.name || "").slice(0, 200), repo: meta.repo || "", branch: meta.branch || "", base: meta.base || "", at: Number(snap ? snap.at : meta.at) || 0, owner, mine: rec.uid === viewer }, events });
 }
 async function getJson(bucket, key, fallback) {
