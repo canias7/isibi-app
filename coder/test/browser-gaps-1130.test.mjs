@@ -90,16 +90,16 @@ const run = async (hub, name, args, more = {}) => {
   return { r, out: out[0] || "", cards, events };
 };
 
-test("BG4 sites: a new site asks; Auto skips the card and says so; rules first; update_plan approves its sites with one card", async () => {
+test("BG4 sites: a new site asks once in a chat (ask-site-1230); Auto skips the card and says so; rules first; update_plan approves its sites with one card", async () => {
   const hub = fakeHub();
   let x = await run(hub, "navigate", { url: "https://shop.example/a" }, { answers: [{ choice: "yes" }] });
   assert.equal(x.cards.length, 1);
   assert.deepEqual([x.cards[0].tool, x.cards[0].site, x.cards[0].what], ["browser_site", "shop.example", "Coder wants to use shop.example"]);
   assert.equal(hub.seen.filter((s) => s.action).at(-1).url, "https://shop.example/a", "allowed once: it went");
   x = await run(hub, "navigate", { url: "https://shop.example/b" }, { answers: [{ choice: "always" }] });
-  assert.equal(x.cards.length, 1, "once is once: asked again");
+  assert.equal(x.cards.length, 0, "the same site, in this chat");
   x = await run(hub, "navigate", { url: "https://shop.example/c" }, { answers: [{ choice: "yes" }] });
-  assert.equal(x.cards.length, 1);
+  assert.equal(x.cards.length, 0);
   const before = hub.seen.length;
   x = await run(hub, "navigate", { url: "https://evil.example/" }, { answers: [{ choice: "no" }] });
   assert.equal(x.r, "no");

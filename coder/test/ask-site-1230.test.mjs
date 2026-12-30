@@ -27,8 +27,8 @@ test("AS1 the host: with its port, http and https alike, not a parent, a sibling
 test("AS2 a web page on the real runner: asked once for a site, in the next message too; another host, another chat, Never and a rule on Ask later are each their own; nothing is saved", async () => {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "as1230-"))), home = join(top, "home"), dir = join(top, "shop"); for (const d of [join(home, ".coder"), dir]) mkdirSync(d, { recursive: true });
   let steps = []; const send = async (req) => (!(req.tools || []).length ? say("ok") : steps.shift() || say("Done.")), r = await RUN.makeLocalRunner({ folder: dir, home, send, login: {}, env: { PATH: process.env.PATH, HOME: home, SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux" }); S.setLocalSandbox(null);
-  const turn = async (project, urls, { answer = "yes", rules = {} } = {}) => {
-    steps = urls.map((u, i) => get(u, "w" + i)); const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode: "default", rules: { toolsPage: startingChoices(), ...rules } }); assert.equal(t.status, 200, JSON.stringify(t.body));
+  const turn = async (project, urls, { answer = "yes", rules = {}, cleared } = {}) => {
+    steps = urls.map((u, i) => get(u, "w" + i)); const t = await r.call("POST", "/turn", { project, text: "go", messages: [], cleared, mode: "default", rules: { toolsPage: startingChoices(), ...rules } }); assert.equal(t.status, 200, JSON.stringify(t.body));
     const cards = []; let st = null; for (let k = 0; k < 2000 && !(st && st.result); k++) { st = (await r.call("GET", "/state?project=" + project + "&since=0")).body; for (const e of (st && st.events) || []) if (e.type === "permission" && !cards.some((x) => x.pid === e.pid)) { cards.push(e); await r.call("POST", "/answer", { project, pid: e.pid, choice: answer }); } await sleep(15); }
     assert.ok(st && st.result); assert.equal(st.events.filter((e) => e.type === "rule").length, 0, "no rule"); assert.deepEqual((st.result.rulesAdded || []), []); return cards;
   };
@@ -36,7 +36,7 @@ test("AS2 a web page on the real runner: asked once for a site, in the next mess
   try {
     const one = await turn("local-as1", [A, B, C]); assert.deepEqual(one.map((e) => [e.url, e.forChat]), [[A, true], [C, true]], "the site once, another host for itself");
     assert.deepEqual((await turn("local-as1", [B, "http://shop.invalid/c"])).length, 0, "the chat's next message");
-    assert.equal((await turn("local-as2", [A])).length, 1, "a new chat asks"); assert.equal((await turn("local-as3", [A, B], { answer: "no" })).length, 1); assert.equal((await turn("local-as3", [B])).length, 1, "a no keeps nothing");
+    assert.equal((await turn("local-as1", [A], { cleared: true })).length, 1, "after /clear"); assert.equal((await turn("local-as2", [A])).length, 1, "a new chat asks"); assert.equal((await turn("local-as3", [A, B], { answer: "no" })).length, 1); assert.equal((await turn("local-as3", [B])).length, 1, "a no keeps nothing");
     assert.equal((await turn("local-as1", [A], { rules: { deny: ["WebFetch(domain:shop.invalid)"] } })).length, 0, "Never: refused, no card"); assert.equal((await turn("local-as1", [A], { rules: { ask: ["WebFetch(domain:shop.invalid)"] } })).length, 1, "a rule that asks, made later");
     assert.doesNotMatch(readdirSync(join(home, ".coder"), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /settings|rules|permissions/.test(f.name)).map((f) => readFileSync(join(f.parentPath || f.path, f.name), "utf8")).join("\n"), /shop\.invalid/, "nothing in a settings file");
   } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
