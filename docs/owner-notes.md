@@ -12,6 +12,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 ## 2026-12-30: words line up, question cards are one design, and three things the live test found
 
 - Everything outside the bubbles starts where the words inside them start: notes, "Notified you", errors, an app's question, "Needs your input", names on the phone. For Coder and Mates, on the website and the phone.
+- "Stopped." lines up with the words too; it stood alone in the middle.
 - A question card is the same for Coder and a Mate. Coder's own questions are in the same gray card. An app's question says "Supabase asks" with the app's logo, in Coder too.
 - The counter "0/32768" shows only when an answer is full.
 - "1 running task" opened an empty window when "Finished" was picked the last time. It opens on what runs.

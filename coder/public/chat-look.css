@@ -55,6 +55,8 @@ html.ph #gfApp .cd-meta-u { margin: 1px 4px 0 0; } #gfApp .cd-thread > .cd-meta-
 #gfApp#gfApp .cd-thread .cd-sf-files { margin-left: 14px; }
 /* (A Mate's too; and in both an app's own question, what was said no to, a command left running, an answer that was given, and "Needs your input". 2026-12-30.) */
 #gfGloopyApp.gls .cd-thread > :is(.cd-sf, .cd-sf-live, .cd-findings, .cd-goalline, .cd-gh, .cd-err, .cd-intr, .cd-localnote, .cd-qlines), :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > :is(.cd-cmd, .cd-perm:not(.gf-askc, .cd-plan), .cd-perm-done) { margin-left: 14px; }
+/* ("Stopped." stood in the middle, alone.) */
+:is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-note { margin-left: 14px; text-align: left; }
 #gfApp .cd-thread > .cd-qlines > .cd-qline { padding-left: 12px; } :is(#gfApp, #gfGloopyApp) .cd-thread > .cd-ask-wait { padding-left: 8px; }
 /* A QUESTION FOR YOU is one card for Coder and a Mate: gray like their words, its own words where theirs start. (Owner, 2026-12-30.) */
 :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-ask { box-sizing: border-box; width: fit-content; max-width: min(88%, 520px); min-width: 0; margin: 0; padding: 14px 14px 16px; border: 0; border-radius: 22px; background: var(--cl-say); box-shadow: none; color: var(--ph-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; }
