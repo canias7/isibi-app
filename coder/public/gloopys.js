@@ -666,21 +666,20 @@
       into.querySelectorAll('form').forEach((f) => { f.onsubmit = async (e) => { e.preventDefault(); e.stopPropagation(); const k = f.dataset.kind, b = f.querySelector('button'), out = f.querySelector('[role="status"]'); b.disabled = true; out.textContent = ''; const x = await call(kinds.find((y) => y[0] === k)[2], { method: 'POST', body: JSON.stringify({ [k]: f.querySelector('textarea').value }) }); b.disabled = false; out.textContent = x.status === 200 ? 'Saved' : say(x, 'It could not be saved. Try again.'); }; });
     }
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
-    // WHO SAID IT (2026-12-25), as in Coder's chat: on a computer the Mate's own figure left of the first bubble of each answer and the
-    // person's picture right of theirs; on a phone a small name over the first bubble of each turn as well, and the pictures once a turn, small (2026-12-30).
-    const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made|cd-filecard|gls-dots|tl)[ "]/;
+    // WHO SAID IT (2026-12-25), as in Coder's chat: the Mate's own figure left of each of its messages, a card too, none at the line of what it did
+    // (its dots have one while nothing is over them), and the person's picture right of each of theirs (every one since 2026-12-30); on a phone a small name over the first of each turn as well.
+    const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made|cd-filecard|gls-dots|tl)[ "]/, DID = /^<div[^>]* class="(?:[^"]* )?(?:tl|gls-dots)[ "]/;
     const myName = () => (window.gfHello && window.gfHello.first()) || 'You';
     function sides(out, me) {
-      const ph = PHU(), res = [], mark = () => '<div class="cd-aav gls-aav" aria-hidden="true">' + fig(28, faceOf(S.project)) + '</div>'; let who = '', shown = false;
+      const ph = PHU(), res = [], mark = () => '<div class="cd-aav gls-aav" aria-hidden="true">' + fig(28, faceOf(S.project)) + '</div>'; let who = '';
       for (const h of out) {
         if (!h) continue;
         if (/^<div class="(?:cd-user|mg-q is-you)/.test(h)) {
-          if (who !== 'you') shown = false; if (ph && who !== 'you') res.push('<p class="gls-nm is-you">' + esc(myName()) + '</p>');
-          who = 'you'; if (ph && !shown && h.includes('<div class="cd-user')) { shown = true; const [one, ...more] = h.split(/(?=<div class="cd-user[ "])/), i = one.startsWith('<div class="cd-user') ? 0 : 1; if (i) { more[0] = me(more[0]); res.push(one + more.join('')); } else res.push([me(one), ...more].join('')); continue; }
-          res.push(ph || !h.startsWith('<div class="cd-user') ? h : h.split(/(?=<div class="cd-user[ "])/).map(me).join('')); continue;
+          if (ph && who !== 'you') res.push('<p class="gls-nm is-you">' + esc(myName()) + '</p>');
+          who = 'you'; res.push(h.split(/(?=<div class="cd-user[ "])/).map((x) => (x.startsWith('<div class="cd-user') ? me(x) : x)).join('')); continue;
         }
         if (h.startsWith('<p class="gls-time">Scheduled: ')) who = ''; // (its own time came: a new answer)
-        else if (who !== 'mate' && ITS.test(h)) { who = 'mate'; if (ph) res.push('<p class="gls-nm">' + esc(nowName()) + '</p>'); res.push(mark()); }
+        else if (ITS.test(h)) { const first = who !== 'mate'; if (ph && first) res.push('<p class="gls-nm">' + esc(nowName()) + '</p>'); who = 'mate'; if (!DID.test(h) || (first && h.includes('gls-dots'))) res.push(mark()); }
         res.push(h);
       }
       return res;

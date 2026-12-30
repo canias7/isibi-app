@@ -31,12 +31,12 @@ async function open(o = {}, group = false) {
   const rows = () => p.$$eval(G + (group ? ".mg-thread > *" : ".cd-thread > *"), (l) => l.map((e) => (e.matches(".gls-aav") ? "figure:" + e.querySelector("svg").dataset.shape : e.matches(".gls-nm") ? "name:" + e.textContent : e.matches(".cd-user") ? "you" + (e.querySelector(".cd-uav") ? "+picture" : "") : e.matches(".cd-ai") ? "bubble" : e.matches(".mg-row") ? (e.classList.contains("is-first") ? "first:" + e.querySelector(".mg-name").textContent + (getComputedStyle(e.querySelector(".mg-face")).display === "none" ? "" : ":" + e.querySelector(".mg-face svg").dataset.shape) : "more" + (getComputedStyle(e.querySelector(".mg-face > *")).visibility === "hidden" ? "" : "+face")) : "")).filter(Boolean));
   return { ...x, p, rows, shot: async (n) => { if (SHOTS) await p.screenshot({ path: SHOTS + "/" + n + ".png" }); }, end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
 }
-test("WH1 on a computer: the Mate's own figure once for each answer, beside its start; the person's picture beside each of theirs; no names; everything inside the box's width", skip, async () => {
+test("WH1 on a computer: the Mate's own figure beside each of its messages, none at the tool line; the person's picture beside each of theirs; no names; everything inside the box's width", skip, async () => {
   for (const o of [{}, { dark: true }]) {
     const { p, rows, shot, end } = await open(o); await shot("web" + (o.dark ? "-dark" : ""));
-    assert.deepEqual(await rows(), ["you+picture", "figure:cat", "bubble", "bubble", "bubble", "you+picture", "figure:cat", "bubble", "figure:cat", "bubble"]);
-    const r = await p.evaluate(() => { const b = (e) => e.getBoundingClientRect(), q = (s) => document.querySelector("#gfGloopyApp " + s); const f = b(q(".gls-aav svg")), t = b(q(".tl")), u = b(q(".cd-user .cd-bubble")), v = b(q(".cd-uav")), c = b(q(".cd-compose")); return { f, t, u, v, c, hid: [...document.querySelectorAll("#gfGloopyApp :is(.gls-aav, .cd-uav)")].every((e) => e.getAttribute("aria-hidden") === "true"), over: document.documentElement.scrollWidth > innerWidth }; });
-    assert.ok(r.f.right < r.t.left && r.f.top >= r.t.top - 2 && r.f.bottom <= r.t.bottom + 2, "beside what the answer starts with: here the tool line"); assert.ok(r.v.left > r.u.right && r.v.top >= r.u.top && r.v.bottom <= r.u.bottom + 2); assert.ok(r.f.left >= r.c.left - 1 && r.v.right <= r.c.right + 1, "in line with the box"); assert.ok(r.hid && !r.over);
+    assert.deepEqual(await rows(), ["you+picture", "figure:cat", "bubble", "figure:cat", "bubble", "figure:cat", "bubble", "you+picture", "figure:cat", "bubble", "figure:cat", "bubble"]);
+    const r = await p.evaluate(() => { const b = (e) => e.getBoundingClientRect(), q = (s) => document.querySelector("#gfGloopyApp " + s); const f = b(q(".gls-aav svg")), t = b(q(".gls-aav + .cd-ai")), u = b(q(".cd-user .cd-bubble")), v = b(q(".cd-uav")), c = b(q(".cd-compose")); return { f, t, u, v, c, hid: [...document.querySelectorAll("#gfGloopyApp :is(.gls-aav, .cd-uav)")].every((e) => e.getAttribute("aria-hidden") === "true"), over: document.documentElement.scrollWidth > innerWidth }; });
+    assert.ok(r.f.right < r.t.left && r.f.top >= r.t.top - 2 && r.f.bottom <= r.t.bottom + 2, "beside its message"); assert.ok(r.v.left > r.u.right && r.v.top >= r.u.top && r.v.bottom <= r.u.bottom + 2); assert.ok(r.f.left >= r.c.left - 1 && r.v.right <= r.c.right + 1, "in line with the box"); assert.ok(r.hid && !r.over);
     assert.equal(await p.innerText(G + ".cd-uav"), "A"); await end();
   }
 });
@@ -47,13 +47,13 @@ test("WH2 the person's photo when there is one, at once when it is set", skip, a
 test("WH3 on a phone: the small pictures too; the names once for each turn, the Mate's at the left and the person's first name at the right, or You", skip, async () => {
   for (const o of [{ width: 393, height: 852, touch: true }, { width: 320, height: 568, touch: true, dark: true }]) {
     const { p, rows, shot, end } = await open(o); await shot("phone" + (o.dark ? "-small" : ""));
-    assert.deepEqual(await rows(), ["name:Ana", "you+picture", "name:Rosa", "figure:cat", "bubble", "bubble", "bubble", "name:Ana", "you+picture", "name:Rosa", "figure:cat", "bubble", "name:Rosa", "figure:cat", "bubble"]);
+    assert.deepEqual(await rows(), ["name:Ana", "you+picture", "name:Rosa", "figure:cat", "bubble", "figure:cat", "bubble", "figure:cat", "bubble", "name:Ana", "you+picture", "name:Rosa", "figure:cat", "bubble", "name:Rosa", "figure:cat", "bubble"]);
     const [a, u, m, t] = await Promise.all([".gls-nm.is-you", ".cd-user .cd-bubble", ".gls-nm:not(.is-you)", ".cd-ai"].map((s) => p.locator(G + s).first().boundingBox())); assert.ok(a.y + a.height <= u.y + 1 && m.y + m.height <= t.y + 1 && m.x < 60 && a.x + a.width > o.width - 60); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await p.evaluate(() => { window.gfHello.first = () => ""; window.GloopyView.show("gloopy-inbox"); }); await p.waitForTimeout(400); await p.evaluate(() => window.GloopyView.show("gloopy-rosa")); await p.waitForFunction(() => document.querySelector("#gfGloopyApp .gls-nm.is-you")?.textContent === "You"); await end();
   }
 });
-test("WH4 a group: the face of the one who speaks beside its first bubble and your picture, on a computer and on a phone; the names once", skip, async () => {
-  const a = await open({}, true); await a.shot("group-web"); assert.deepEqual(await a.rows(), ["you+picture", "you+picture", "first:Rosa:cat", "more", "first:Travel:bunny"]);
+test("WH4 a group: the face of the one who speaks beside each bubble and your picture, on a computer and on a phone; the names once", skip, async () => {
+  const a = await open({}, true); await a.shot("group-web"); assert.deepEqual(await a.rows(), ["you+picture", "you+picture", "first:Rosa:cat", "more+face", "first:Travel:bunny"]);
   const [f, t] = await Promise.all([".mg-face svg", ".mg-row .cd-ai"].map((s) => a.p.locator(G + s).first().boundingBox())); assert.ok(f.x + f.width < t.x && f.y >= t.y - 4 && f.y + f.height <= t.y + t.height + 4, JSON.stringify([f, t])); await a.end();
-  const b = await open({ width: 393, height: 852, touch: true }, true); await b.shot("group-phone"); assert.deepEqual(await b.rows(), ["name:Ana", "you+picture", "you", "first:Rosa:cat", "more", "first:Travel:bunny"]); await b.end();
+  const b = await open({ width: 393, height: 852, touch: true }, true); await b.shot("group-phone"); assert.deepEqual(await b.rows(), ["name:Ana", "you+picture", "you+picture", "first:Rosa:cat", "more+face", "first:Travel:bunny"]); await b.end();
 });

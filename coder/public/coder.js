@@ -7166,8 +7166,8 @@
     return chatAvatars(out).join('');
   }
   // CHAT AVATARS (owner-approved look, 2026-12-12): your messages on the right with your round picture beside them (the one
-  // the sidebar's footer shows); each of Coder's turns starts with its round </_ logo on the left (Gloopy's own on its tab),
-  // once per turn, and the rest of the turn lines up after it (coder.css, .cd-av-on). The last turn's logo waves while Coder works.
+  // the sidebar's footer shows); each of Coder's messages has its round </_ logo on the left (Gloopy's own on its tab),
+  // and the rest of the turn lines up after it (coder.css, .cd-av-on). The last one waves while Coder works.
   function meAvatarHTML() {
     if (window.gfProfile && window.gfProfile.avatarHTML) return window.gfProfile.avatarHTML('cd-uav');
     const src = document.getElementById('gfMeAv'), t = src ? (src.textContent || '').trim().slice(0, 1) : '';
@@ -7181,18 +7181,21 @@
   }
   /** Your picture, before the bubble it stands beside (under the message's files, if it has some). chat-look.css, "WHERE A LOGO STANDS". */
   function withMe(h, me) { const i = h.search(/<div(?: [^<>]*)? class="cd-bubble/); return i < 0 ? h.replace(/^<div[^>]*>/, (x) => x + me) : h.slice(0, i) + me + h.slice(i); }
+  const IT_SAYS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-paused)[ "]/, IT_DID = /^<div[^>]* class="(?:tl|cd-sf|cd-sf-live(?! cd-thinkline))[ "]/;
   function chatAvatars(out) {
     if (GLS()) return GL.sides(out, (h) => withMe(h, meAvatarHTML()));
     const me = meAvatarHTML(), res = [];
     let after = false, lastAt = -1;
     for (const h of out) {
       if (!h) continue;
-      if (h.startsWith('<div class="cd-user')) { after = true; res.push(withMe(h, me)); continue; }
+      if (h.startsWith('<div class="cd-user')) { after = true; lastAt = -1; res.push(withMe(h, me)); continue; }
       // (A message from another of your chats: on the right with Coder's logo already in it, chatMsgHTML; Coder's answer after it
       // starts a turn, with its logo on the left.)
-      if (h.startsWith('<div class="cd-peer')) { after = true; res.push(h); continue; }
-      if (after) { lastAt = res.length; res.push(aiAvatarHTML(false)); after = false; }
-      res.push(h);
+      if (h.startsWith('<div class="cd-peer')) { after = true; lastAt = -1; res.push(h); continue; }
+      // (A logo beside each of its messages, a question or a card too, 2026-12-30; none at the line of what it did. "Thinking…", a note
+      // or what went wrong has one only where an answer starts with it.)
+      if (IT_SAYS.test(h) || (after && !IT_DID.test(h))) { lastAt = res.length; res.push(aiAvatarHTML(false)); }
+      after = false; res.push(h);
     }
     if (lastAt >= 0 && S.running) res[lastAt] = aiAvatarHTML(true);
     return res;

@@ -46,10 +46,10 @@ test("CL5 the splitter: nothing in, words, a picture between words", skip, async
   const r = await c.p.evaluate(() => { const s = window.gfChatLook.say; return [s(""), s("", true), s("<p>a</p><p>b</p>"), s('<p>a</p><p><img alt="x"></p><ul><li>b</li></ul>'), s("just words")]; });
   assert.deepEqual(r, ["", '<div class="cl-say"></div>', '<div class="cl-say"><p>a</p><p>b</p></div>', '<div class="cl-say"><p>a</p></div><p><img alt="x"></p><div class="cl-say"><ul><li>b</li></ul></div>', '<div class="cl-say">just words</div>']); await c.end();
 });
-test("CL6 a Mate's chat has the small logos, once a turn; names and times stay", skip, async () => {
+test("CL6 a Mate's chat has the small logos, at each message; names once a turn, and times, stay", skip, async () => {
   const c = await open("mate", [u("One"), u("Two"), a("First"), a("Second"), u("Three"), end("Last")]);
   const n = await c.p.evaluate(() => { const q = (s) => document.querySelectorAll("#gfGloopyApp .cd-thread " + s).length; return { you: q(".cd-uav"), it: q(".gls-aav svg"), names: q(".gls-nm"), time: q(".gls-time") }; });
-  assert.deepEqual(n, { you: 2, it: 2, names: 4, time: 1 });
+  assert.deepEqual(n, { you: 3, it: 3, names: 4, time: 1 });
   const v = await c.box(".cd-uav"), g = await c.box(".gls-aav > .gls-g"), b = await c.box(".cd-user > .cd-bubble"), ai = await c.box(".cd-ai"), t = await c.box(".gls-time");
   assert.deepEqual([v.w, v.h, v.right], [24, 24, 374]); assert.deepEqual([g.w, g.h, g.x], [24, 24, 16]); assert.ok(b.right <= v.x - 6 && ai.x >= g.right + 6); assert.equal(t.x + t.right, 390, "the time stays in the middle of the screen"); await c.end();
   const k = await open("coder", [u("One"), end("Last")]), kv = await k.box(".cd-uav"), kg = await k.box(".cd-aav svg"); assert.deepEqual([kv.w, kv.right, kg.w, kg.x], [24, 374, 24, 16]); await k.end();

@@ -88,7 +88,7 @@ test("SB6 a chat on a phone: the arrow with its count, the pill in the middle be
     const m = await box("#gfGloopyApp #cdMenu"), c = await box(".gls-chip"), d = await box("#gfGloopyApp :is(#cdPc, .gls-nopc)"); assert.deepEqual([m.x, m.height, c.height, width - d.x - d.width].map(Math.round), [16, 38, 40, 16]); assert.ok(m.width >= 38 && m.width <= 90); assert.ok(Math.abs(c.x + c.width / 2 - (m.x + m.width + d.x) / 2) <= 1 && c.x > m.x + m.width && c.x + c.width < d.x);
     assert.deepEqual(await wider(p, ["#gfGloopyApp #cdMenu", "#gfGloopyApp :is(#cdPc, .gls-nopc)"]), [true, true]);
     assert.match(await p.getAttribute("#gfGloopyApp #cdMenu", "aria-label"), /^Back/); assert.equal((await box("#gfGloopyApp #cdLog")).y, 0, "the messages scroll behind the pill"); assert.ok((await box("#gfGloopyApp .gls-time")).y >= 60, "and start under it");
-    assert.deepEqual(await p.$$eval("#gfGloopyApp .gls-nm", (l) => l.map((e) => e.textContent)), ["Ana", name]); assert.equal(await p.locator("#gfGloopyApp .gls-aav").count(), 1, "its small figure (2026-12-30)");
+    assert.deepEqual(await p.$$eval("#gfGloopyApp .gls-nm", (l) => l.map((e) => e.textContent)), ["Ana", name]); assert.equal(await p.locator("#gfGloopyApp .gls-aav").count(), 2, "its small figure, at its words and at its card (2026-12-30)");
     const f = await misfits(p); assert.deepEqual([f.wide, f.out, f.small], [0, [], []]);
     await p.click("#gfGloopyApp #cdMenu"); await x.on(true); await p.click('[data-gl="gloopy-rosa"]'); await x.on(false); assert.equal(await p.locator("#gfGloopyApp #cdPhMore").count(), 0); await x.end();
   }
