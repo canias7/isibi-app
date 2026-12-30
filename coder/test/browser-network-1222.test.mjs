@@ -47,7 +47,7 @@ test("NW2 Auto asks before such an address, with the line that says why, on the 
   for (const u of [ROUTER, "http://3232235777/", "http://[::ffff:10.0.0.1]/", "http://169.254.169.254/", "http://printer.local/", "http://router/", "https://intranet.example.com/", "https://both.example.com/", "https://six.example.com/"]) {
     let h = hub(), r = await run(h, "navigate", { url: u });
     assert.deepEqual([r.cards.map((c) => c.tool), h.opened], [["browser_site"], []], u);
-    assert.equal(r.cards[0].ownNet, true); assert.match(r.cards[0].why, /is on your own network, like a router, a printer or a camera, so Coder asks first\.$/);
+    assert.equal(r.cards[0].ownNet, true); assert.equal(r.cards[0].forChat, undefined, "its Allow is not kept"); assert.match(r.cards[0].why, /is on your own network, like a router, a printer or a camera, so Coder asks first\.$/);
     h = hub(); r = await run(h, "navigate", { url: u }, { canAsk: () => false });
     assert.deepEqual([r.cards.length, h.opened.length], [0, 0], u); assert.match(r.out, /^error: Permission to use .* was not given/);
     h = hub(); r = await run(h, "navigate", { url: u }, { answers: [{ choice: "yes" }] });
@@ -56,6 +56,9 @@ test("NW2 Auto asks before such an address, with the line that says why, on the 
   // A Yes is that page; its steps don't ask again, opening it once more does.
   const h = hub(); await run(h, "navigate", { url: ROUTER }, { answers: [{ choice: "yes" }] });
   assert.equal((await run(h, "get_page_text", {})).cards.length, 0); assert.equal((await run(h, "navigate", { url: ROUTER })).cards.length, 1);
+  // (In Manual too, where every new site asks: an ordinary one once for the chat, this one each time. With the setting off it is an ordinary one.)
+  const man = async (ask) => { const m = hub(), n = []; for (const u of [ROUTER, ROUTER, "https://example.com/a", "https://example.com/b"]) n.push((await run(m, "navigate", { url: u }, { auto: false, allowAll: false, ownNetAsk: () => ask, answers: [{ choice: "yes" }] })).cards.length); return n; };
+  assert.deepEqual(await man(true), [1, 1, 1, 0]); assert.deepEqual(await man(false), [1, 0, 1, 0]);
 });
 
 test("NW3 not asked: this computer's own addresses, other sites, a name that doesn't resolve; the person's own allow rule; Bypass; the setting off. A deny rule still refuses", async () => {
@@ -163,12 +166,12 @@ test("NW9 the card on the page says it is on the person's own network; an ordina
   const b = await chromium.launch();
   try {
     const card = (more) => ({ tool: "browser_site", what: "x", why: "Coder's browser would open it for the first time in this chat.", ...more });
-    for (const [e, want] of [[card({ site: "192.168.1.1", url: "http://192.168.1.1/", ownNet: true, why: "192.168.1.1 is on your own network, like a router, a printer or a camera, so Coder asks first." }), true], [card({ site: "example.com", url: "https://example.com/" }), false]]) {
+    for (const [e, want] of [[card({ site: "192.168.1.1", url: "http://192.168.1.1/", ownNet: true, why: "192.168.1.1 is on your own network, like a router, a printer or a camera, so Coder asks first." }), true], [card({ site: "example.com", url: "https://example.com/", forChat: true }), false]]) {
       const { p, errors, answers } = await cardPage(b, e, { scale: SHOTS ? 2 : 1, text: "Open it" });
       const t = await p.$eval(".cd-pl", (x) => x.innerText.replace(/\s+/g, " "));
-      assert.ok(t.includes("Let Coder open " + e.url + "?"), t); assert.equal(/on your own network, like a router/.test(t), want, t);
+      assert.ok(t.startsWith("Open " + e.site + "?") && t.includes(e.url), t); assert.equal(/Allow is for this site/.test(t), !!e.forChat, t); assert.equal(/on your own network, like a router/.test(t), want, t);
       if (SHOTS && want) { await p.waitForTimeout(300); await p.locator(".cd-pl").first().screenshot({ path: join(SHOTS, "network-card.png") }); }
-      await p.getByRole("button", { name: "Yes" }).first().click().catch(() => p.getByText("Yes", { exact: true }).first().click()); await p.waitForFunction(() => window.__answers.length === 1); assert.equal((await answers())[0].choice, "yes");
+      await p.getByRole("button", { name: "Allow", exact: true }).first().click(); await p.waitForFunction(() => window.__answers.length === 1); assert.equal((await answers())[0].choice, "yes");
       assert.deepEqual(errors, []); await p.context().close();
     }
   } finally { await b.close(); }

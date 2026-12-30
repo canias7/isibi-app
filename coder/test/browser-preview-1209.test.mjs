@@ -111,7 +111,7 @@ test("BP4 request_access: the card asks Allow or Deny; Allow is remembered (rule
 
 test("BP5 page: the access card's words and choices; the desktop pane answers previewStart", () => {
   const js = read("public/coder.js");
-  assert.match(js, /if \(e\.tool === 'browser_access'\) return \[\[e\.scope === 'once' \? 'yes' : e\.keep \? 'forever' : 'always', 'Allow'\], \['no', 'Deny'\]\];/);
+  assert.match(read("public/ask-card.js"), /if \(e\.tool === 'browser_access'\) return w\('Use ' \+ \(e\.site \|\| 'this site'\) \+ ' in the browser\?'/); // (Allow and Decline alone since 2026-12-30)
   assert.match(js, /verb: 'Allow the browser to use', obj: \(e\.site \|\| ''\) \+ '\?'/);
   assert.match(js, /const BROWSER_CARDS = \['gloopy', 'browser_site', 'browser_access',/);
   const pane = read("desktop/browser-pane.js");

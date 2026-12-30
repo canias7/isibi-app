@@ -52,10 +52,10 @@ test("MISS-64 a card for the project's .coder folder offers Claude Code's 'Yes, 
   assert.equal(c.cards[0].claudeDir, undefined, "only for the .coder folder");
 });
 
-test("MISS-64 the page shows the option and its answer line", async () => {
+test("MISS-64 the page no longer offers it (Allow and Decline alone), and the program still takes it from an older page", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(src, /\['claudeDir', 'Yes, and allow Coder to edit its own settings for this session'\]/);
+  assert.doesNotMatch(src, /to edit its own settings for this session'/); // (the ask card has Allow and Decline alone since 2026-12-30; an older page may still send it)
   const srv = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(srv, /\["yes", "always", "claudeDir",/);
 });

@@ -407,7 +407,7 @@ test("CD393 (replaced 2026-12-24: a cloud chat has Manual, Plan and Auto) the Wo
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.doesNotMatch(page, /cdSetAutoOff/);
-  assert.match(page, /if \(typeof GLOOPY !== 'undefined' && GLOOPY && e\.toAuto && !S\.autoOff\) o\.push\(\['auto', 'Yes, and switch to auto mode'\]\);/);
+  assert.doesNotMatch(page, /Yes, and switch to auto mode/); // (the ask card has Allow and Decline alone since 2026-12-30)
 });
 
 test("CD394 an environment's blocked sites (Claude Code's sandbox.network.deniedDomains: \"always blocked, even if matched by allowedDomains\", \"refused in every permission mode\"): never reached in any network setting, Full included and with a saved key; Full with blocked sites goes through the gate; the gate refuses them in Coder's words; kept and edited in Environment", async () => {

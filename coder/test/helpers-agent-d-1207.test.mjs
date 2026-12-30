@@ -304,7 +304,7 @@ test("AD10 browser: the site card names the helper whose command asks; /doctor's
     const { page, errors } = await openChat(browser, { project, events });
     const line = page.getByText("Asked by the helper: Fetch the registry").first();
     await line.waitFor();
-    await page.getByText("Allow this site?").first().waitFor();
+    await page.getByText("Let this command reach registry.example.org?").first().waitFor();
     await shot(page, "site-card-helper");
     // /doctor: the event as the machine now makes it, drawn as an ordinary note.
     const made = (await doctorEvents()).find((e) => e.type === "note" && /named “reviewer”/.test(e.text));

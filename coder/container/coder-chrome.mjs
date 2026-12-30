@@ -497,8 +497,8 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
     throw new Error(blockedNote(host, s.blocked));
   }
   const financial = s.financial;
-  // (Its Allow is for this site in this chat, 2026-12-30; a financial site's for that page only: it always asks first.)
-  const card = { tool: "browser_site", ...(financial ? {} : { forChat: true }), id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : s.ownNet ? ownNetTold(host) : onPage ? "The page in Coder's browser is now on " + host + ", which you haven't allowed in this chat." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(onPage ? { onPage: true } : {}), ...(financial ? { financial: true } : {}), ...(s.ownNet ? { ownNet: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
+  // (Its Allow is for this site in this chat, 2026-12-30; a financial site's, or an address on the person's own network, for that page only: they ask each time.)
+  const card = { tool: "browser_site", ...(financial || ownNetAsks(st, host, ctx) ? {} : { forChat: true }), id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : s.ownNet ? ownNetTold(host) : onPage ? "The page in Coder's browser is now on " + host + ", which you haven't allowed in this chat." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(onPage ? { onPage: true } : {}), ...(financial ? { financial: true } : {}), ...(s.ownNet ? { ownNet: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
   const got = await askSite(ctx, card);
   // (Yes was that page only from 2026-12-17; since 2026-12-30 it is kept for the chat: chatYes. An Always allow saved as a rule
   // (Browser(domain:…), an older page's card) stands for the site from then on.)
@@ -524,7 +524,7 @@ function siteState(url, { st, ctx, lane = 0, onPage = false }) {
   const named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""));
   if ((cat === "adult" || cat === "piracy") && !named) return { host, ok: false, blocked: cat };
   if (rule.verdict === "allow" && (!financial || named)) return { host, ok: true };
-  if (!financial && rule.verdict !== "allow" && st.yes && st.yes.get(host) === ruleOf(url, ctx)) return { host, ok: true };
+  if (!financial && rule.verdict !== "allow" && st.yes && st.yes.get(host) === ruleOf(url, ctx) && !ownNetAsks(st, host, ctx)) return { host, ok: true };
   if (rule.verdict !== "ask") {
     // (AUTO ASKS BEFORE THE PERSON'S OWN NETWORK, 2026-12-22, O-BR1; Settings > General turns it off. Before `allowAll`, which Auto's
     // list has on from the start; not when the person has said yes to this site for the chat.)
@@ -540,6 +540,7 @@ function siteState(url, { st, ctx, lane = 0, onPage = false }) {
 const ruleOf = (url, ctx) => { const r = typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(url)) || {} : {}; return r.verdict === "ask" ? String(r.rule || "ask") : ""; };
 /** Whether Auto asks before the person's own network: on unless the setting is known to be off. */
 const asksOwnNet = (ctx) => { try { return !(typeof ctx.ownNetAsk === "function" && ctx.ownNetAsk() === false); } catch { return true; } };
+const ownNetAsks = (st, host, ctx) => asksOwnNet(ctx) && ownNetOf(st, host); // (each time: its Allow is never kept)
 const ownNetTold = (host) => host + " is on your own network, like a router, a printer or a camera, so Coder asks first.";
 const ownNetOf = (st, host) => ownNetworkHost(host) || !!(st.net && st.net.get(host) && st.net.get(host).own);
 /** The person's own yes to a site for this chat (not Auto's). */

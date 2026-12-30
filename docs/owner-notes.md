@@ -13,7 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - When Coder asks to open a website, Allow is for that site for the rest of that chat. It asked for each page.
 - It is that name only ("stripe.com" is not "docs.stripe.com"). Another site asks, also when a page sends Coder there. A new chat asks again, and nothing is saved on the Permissions page.
-- The card says so: "Allow is for this site in this chat." The same for Coder's own browser. A bank's or another money site in the browser still asks each time.
+- The card says so: "Allow is for this site in this chat." The same for Coder's own browser. A bank's or another money site, or an address on your own network (a router, a camera), still asks each time in the browser.
 - Never still wins, and a site or row you switch to Ask later asks again. Risky steps, passwords and everything else ask each time.
 - It is kept as long as the sites its browser was allowed: after the app is closed and opened again, it asks once more.
 - Nothing changes for your Mates. It is one small change, easy to take out.
