@@ -26,5 +26,5 @@ test("H8-9 Start pressed twice, or Coder and the person at once: one server, and
     assert.deepEqual([a.port, b.port, c.port], [port, port, port]);
     assert.deepEqual(up, [true, true, true], "opened only once it answers");
     assert.equal(desk.previewStop({ folder: d, name: "web" }).stopped, 1);
-  } finally { desk.stopAll(); rmSync(d, { recursive: true, force: true }); }
+  } finally { desk.stopAll(); rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } // (Windows holds the folder a moment after its server has ended.)
 });

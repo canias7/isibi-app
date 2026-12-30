@@ -17,6 +17,9 @@
   const FIND = svg('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', 16), DOWN = svg('<path d="M6 9l6 6 6-6"/>', 14);
   const TRUST = 'Only use connectors from developers you trust. Go Farther doesn’t check which tools they offer or whether they change.';
   const phone = () => !!(W.gfPhoneUI && W.gfPhoneUI.on());
+  /** A desktop app from before a sign-in could come back to it from the browser (before 0.1.102, 2026-12-30): what is said in place of opening one that
+   *  could never finish. "" for any other. */
+  const oldApp = () => (DESK && typeof DESK.connectorBack !== 'function' ? 'This version of the app can’t finish a sign-in. Update the app, or connect it at gofarther.dev in your browser: it then shows here too.' : '');
 
   // ── BACK FROM A SIGN-IN ── the address is the Mates' Connectors from the start, so that page opens.
   let come = null;
@@ -222,6 +225,7 @@
     function done(r, stay) {
       const c = r.data.connector; V.busy = '';
       if (c && V.list) V.list = own(c.id) ? V.list.map((y) => (y.id === c.id ? c : y)) : [...V.list, c];
+      if (r.data.signIn && oldApp()) { V.note = oldApp(); return draw(); }
       if (r.data.signIn) { V.note = W.gfPhone || DESK ? 'Finish signing in in your browser, then come back here.' : 'Opening its sign-in…'; if (!stay) draw(); X.signIn(r.data.signIn); return; }
       if (V.id) { V.note = c.status === 'ok' ? '' : V.note; return draw(); }
       V.tab = 'yours'; V.q = ''; V.note = c.status === 'ok' ? nameOf(c) + ' is connected.' : S.later && c.status === 'auth' ? nameOf(c) + ' is added. Sign in when you need it.' : nameOf(c) + ': ' + (c.error || 'not working'); draw(); logoSoon();
@@ -309,6 +313,6 @@
     const me = { word: 'Your connectors', root, open, back, end, at: () => V.id, cameBack, say: (t) => { V.note = t; draw(); }, told: (t) => { toList(); V.note = t; draw(); read(); } }; if (side) nowCoder = me; else now = me; return me;
   }
   let now = null, nowCoder = null;
-  window.MateConnectors = { make, wrongOne, accountOf, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; },
+  window.MateConnectors = { make, wrongOne, accountOf, oldApp, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; },
     /** What came of a sign-in, said on Coder's page as it is open; false when it isn't. */ told: (t) => { if (!nowCoder || !nowCoder.root.isConnected) return false; nowCoder.told(t); return true; } };
 })();

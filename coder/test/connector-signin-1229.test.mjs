@@ -22,10 +22,10 @@ test("SI2 the page's own look at an app whose sign-in has ended begins no sign-i
   assert.match((await go.back(href)).to, /connector=connected/); assert.ok((await go("POST", "/connectors/" + id + "?for=mates", {})).data.signIn);
 });
 
-test("SI3 one begun before each had a cookie of its own is finished with the one they shared; without either, or from another browser, it is not", async () => {
+test("SI3 one begun before each had a cookie of its own is finished with the one they shared; from another browser it is not, and without either it says so, never the front page", async () => {
   const { b, w, go } = rig(), add = async () => { for (const k of [...b.m.keys()]) if (!k.includes("pending")) b.m.delete(k); return (await go("POST", "/connectors", { name: "Notion", url: "https://notion.test/mcp" })).data.signIn; };
   let href = await add(), [name, nonce] = [...go.jar][0]; assert.equal(name, M.cookieFor(stateOf(href))); go.jar.clear(); go.jar.set(M.STATE_COOKIE, nonce); assert.match((await go.back(href)).to, /connector=connected/);
-  for (const other of [null, "somebody-elses"]) { go.jar.clear(); href = await add(); go.jar.clear(); if (other) go.jar.set(M.cookieFor(stateOf(href)), other); assert.match((await go.back(href)).to, /connector=failed/); assert.deepEqual(await names(b), ["Notion:auth"]); } assert.equal(w.n, 1);
+  for (const other of [null, "somebody-elses"]) { go.jar.clear(); href = await add(); const own = [...go.jar][0]; go.jar.clear(); if (other) go.jar.set(M.cookieFor(stateOf(href)), other); const r = await go.back(href); if (other) assert.match(r.to, /connector=failed/); else { assert.deepEqual([r.status, r.to], [200, null]); assert.match(r.page, /<h1>Not connected<\/h1><p>This sign-in was started somewhere else, like the Go Farther app, so it can’t be finished here\. Go back there and try again\./); assert.doesNotMatch(r.page, /code-|<a |<script/); go.jar.set(...own); assert.match((await go.back(href)).to, /connector=failed/, "and it is over: the right browser can't finish that one either"); } assert.deepEqual(await names(b), ["Notion:auth"]); } assert.equal(w.n, 1);
 });
 
 test("SI4 a slow app: its sign-in is kept before its tools are read, the return page loaded again says it is connected, on the right side, and the code is used once", async () => {
@@ -35,7 +35,7 @@ test("SI4 a slow app: its sign-in is kept before its tools are read, the return 
     const again = await go.back(href); assert.match(again.to, /connector=connected/); assert.equal(/for=mates/.test(again.to), side === "mates"); free(); assert.equal((await first).to, again.to); assert.equal((await go.back(href)).to, again.to, "and once more"); assert.equal(w.n, 1);
     assert.deepEqual((await list(b, side))[0].tools.map((t) => t.name), ["read_mail", "send_mail"]); assert.equal(pending(b).length, 1); assert.doesNotMatch(b.m.get(pending(b)[0]).v, /access-1|refresh-1|a@b/);
     // Not to another browser, nor long after.
-    const nonce = go.jar.get(M.cookieFor(stateOf(href))); go.jar.clear(); assert.match((await go.back(href)).to, /connector=failed/);
+    const nonce = go.jar.get(M.cookieFor(stateOf(href))); go.jar.clear(); assert.match((await go.back(href)).page, /<h1>Not connected<\/h1>/);
     await assert.rejects(M.finishSignIn(envOf(b), b, { state: stateOf(href), code: "x", nonce, fetchFn: w.fetchFn, now: Date.now() + 11 * 60_000 }), /has ended/); assert.equal(w.n, 1);
   }
 });

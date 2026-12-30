@@ -56,7 +56,7 @@ test("H19 limits: timed prompts kept for 500 chats and 50 in each, and the chat 
 test("H19 limits: files a chat sent: 500 a chat, 2,000 chats, 20 MB shown, 100 looked at, paths of 4,096", (t) => {
   const d = room(t), f = makeSentFiles({ file: join(d, "s.json") }), at = (n) => join(d, "f" + n + ".png");
   f.add("chat-a", Array.from({ length: 501 }, (_, i) => at(i))); assert.equal(f.allowed({ chat: "chat-a", path: at(0) }), ""); assert.equal(f.allowed({ chat: "chat-a", path: at(500) }), at(500));
-  for (const [n, ok] of [[4096, true], [4097, false]]) assert.equal(f.add("chat-b", ["/" + "p".repeat(n - 1)]), ok || process.platform === "win32");
+  for (const [n, ok] of [[4096, true], [4097, false]]) assert.equal(f.add("chat-b", ["/" + "p".repeat(n - 1)]), ok);
   for (const x of ODD) assert.equal(f.add("chat-b", [x]), false); assert.equal(f.add("chat-b", ["rel.png"]), false);
   for (const [n, ok] of [[20 * 1048576, true], [20 * 1048576 + 1, false]]) { fs.writeFileSync(at("big"), ""); fs.truncateSync(at("big"), n); f.add("chat-c", [at("big")]); const r = f.read({ chat: "chat-c", path: at("big") }); assert.equal(r.ok, ok); if (!ok) assert.match(r.error, /over 20 MB/); }
   assert.equal(Object.keys(f.check({ chat: "chat-a", paths: Array.from({ length: 200 }, (_, i) => at(i + 300)) }).paths).length, 100);

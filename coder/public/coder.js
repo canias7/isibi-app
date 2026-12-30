@@ -12354,6 +12354,7 @@
       say2('Connecting ' + id.name + '…');
       const x = await call(cxFor('/connectors'), { method: 'POST', body: JSON.stringify({ name: id.name, url: id.url }) });
       if (x.status !== 200) return say2((x.data && x.data.error) || id.name + ' could not be connected.');
+      if (x.data && x.data.signIn && window.MateConnectors.oldApp()) return say2(window.MateConnectors.oldApp());
       if (x.data && x.data.signIn) { say2('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
       if (S.sgConn) S.sgConn.q = {};
       S.sgConn.note = id.name + ' is connected.';
@@ -12377,6 +12378,7 @@
     say((act === 'connect' ? 'Connecting ' : 'Reconnecting ') + c.name + '…');
     const x = await call(cxFor('/connectors/' + encodeURIComponent(id)), { method: 'POST', body: '{}' });
     if (x.status !== 200) return say((x.data && x.data.error) || c.name + ' could not be connected.');
+    if (x.data && x.data.signIn && window.MateConnectors.oldApp()) return say(window.MateConnectors.oldApp());
     if (x.data && x.data.signIn) { say('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
     const k = x.data && x.data.connector;
     S.sgConn.note = k && k.status === 'ok' ? c.name + ' is connected.' : c.name + ': ' + ((k && k.error) || 'still can’t be reached.');

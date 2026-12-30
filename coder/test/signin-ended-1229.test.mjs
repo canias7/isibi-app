@@ -261,6 +261,17 @@ for (const [look, phone, dark] of [["website", false, false], ["phone-dark", tru
   } finally { if (y) await y.ctx.close(); r.stop(); }
 });
 
+test("SEP4b a desktop app from before a sign-in could come back to it (before 0.1.102) says so and opens nothing: on a chat's card and on both Connectors pages", skip, async () => {
+  const OLD = "This version of the app can’t finish a sign-in. Update the app, or connect it at gofarther.dev in your browser: it then shows here too.";
+  const { matePage } = await import("./fixtures/mate-page.mjs"), y = await matePage(await open(), { width: 1280, height: 820, tz: NY, init: FAST + "delete window.gofartherDesktop.connectorBack;" }), { p, r } = y; try {
+    const n = await ended(r, "mates"); await changeSchedules(r.bucket, UID, EMAIL, (d) => { d.items = [{ id: "sabcdefgh0", name: "Notion summary", task: "Send me a summary of my Notion tasks.", tz: NY, every: "day", time: "08:00", next: EIGHT, at: T - DAY, last: 0, runs: 0 }]; }); await signInsMinute(r.env, { fetchFn: n.w.fetchFn, now: T });
+    let went = 0; await p.route("https://auth.example.com/**", (route) => { went++; return route.fulfill({ status: 204, body: "" }); });
+    assert.equal(await p.evaluate(() => window.MateConnectors.oldApp()), OLD); await p.waitForSelector(CARD); await p.click(CARD + " .cd-card-yes"); await p.waitForFunction(([s, t]) => document.querySelector(s).innerText.includes(t), [CARD, OLD]);
+    n.w.dead.add("ana@x.y"); await p.evaluate(() => window.GloopyView.connectors()); await p.waitForSelector(".mcx"); await p.locator(".mcx button", { hasText: /^Sign in/ }).first().click(); await p.waitForFunction((t) => document.querySelector(".mcx").innerText.includes(t), OLD);
+    await p.waitForTimeout(300); assert.equal(went, 0, "no sign-in page that could never finish"); assert.deepEqual(y.errors, []);
+  } finally { await y.end(); }
+});
+
 for (const app of ["phone", "desktop"]) test("SEP4 in the " + app + " app the sign-in opens outside it, and its link back is finished in the same chat: the card goes", skip, async () => {
   const { matePage } = await import("./fixtures/mate-page.mjs"), phone = app === "phone", y = await matePage(await open(), phone ? { width: 390, height: 844, on: false, ua: IOS_UA, tz: NY, init: FAST + shell() } : { width: 1280, height: 820, tz: NY, init: FAST + "window.gofartherDesktop.connectorBack = (f) => { window.__back = f; };" }), { p, r } = y; try {
     const n = await ended(r, "mates"); await changeSchedules(r.bucket, UID, EMAIL, (d) => { d.items = [{ id: "sabcdefgh0", name: "Notion summary", task: "Send me a summary of my Notion tasks.", tz: NY, every: "day", time: "08:00", next: EIGHT, at: T - DAY, last: 0, runs: 0 }]; }); await signInsMinute(r.env, { fetchFn: n.w.fetchFn, now: T });

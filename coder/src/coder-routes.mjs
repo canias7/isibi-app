@@ -390,6 +390,7 @@ import { gitAccess } from "./coder-git.mjs";
 import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { whyNotConnected, whyNotConnectedCoder, whyNotWorking } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
+import { notePage } from "./coder-oauth.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
 import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, cancelGithub, userToken, setGithubOff, githubOffNow, GITHUB_OFF, gh, ghRead, branchNames, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, seal, unseal } from "./coder-github.mjs";
@@ -2256,6 +2257,9 @@ export async function handleCoder(request, env, ctx, deps) {
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
     if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=failed" + whose); }
+    // (Begun somewhere else: a browser without this one's mark, as when a desktop app from before 0.1.102 opened it. It went to the front page without a word.
+    // Not finished, as before; and said. 2026-12-30.)
+    if (!cookie && begun.uid) { await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: "", fetchFn }).catch(() => {}); return notePage("Not connected", "This sign-in was started somewhere else, like the Go Farther app, so it can’t be finished here. Go back there and try again. If it is the app, update it first."); }
     let id = "", how = "connected";
     try {
       // (Finished also when the page is closed meanwhile.)

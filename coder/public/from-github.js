@@ -161,6 +161,7 @@
     }
     async function connect(b) {
       const u = b.dataset.url, k = 'c:' + u; if (V.busy.has(k)) return; V.busy.add(k); V.note = ''; draw(); const c = V.conn && V.conn.get(X.mateConnectors.urlKey(u)), r = c ? await call('/connectors/' + encodeURIComponent(c.id), {}) : await call('/connectors', { name: b.dataset.key, url: u }); V.busy.delete(k); if (!alive()) return;
+      if (r && r.status === 200 && r.data.signIn && W.MateConnectors && W.MateConnectors.oldApp && W.MateConnectors.oldApp()) { V.note = W.MateConnectors.oldApp(); return draw(); }
       if (r && r.status === 200 && r.data.signIn) { V.note = W.gfPhone || W.gofartherDesktop ? 'Finish signing in in your browser, then come back here.' : 'Opening its sign-in…'; draw(); return X.mateConnectors.signIn(r.data.signIn); }
       const st = r && r.status === 200 && r.data.connector; V.note = st && st.status !== 'ok' ? b.dataset.name + ' could not be connected: ' + (st.error || 'it isn’t answering') + '.' : st ? '' : why(r, 'It could not be connected. Try again.'); draw(); conns();
     }

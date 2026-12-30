@@ -47,6 +47,7 @@
       const r = await post('/connectors/' + encodeURIComponent(c.connector) + '/accounts/' + encodeURIComponent(c.account) + (c.side === 'mates' ? '?for=mates' : ''), {}), url = r && r.status === 200 && r.data ? r.data.signIn : '';
       if (V.card !== c) return;
       if (!url) { V.busy = false; V.err = r && r.status === 200 ? '' : (r && r.status && r.status !== 404 && r.data && r.data.error) || 'Its sign-in couldn’t be opened. Try again in a minute.'; X.draw(); return look(); }
+      const old = window.MateConnectors && window.MateConnectors.oldApp ? window.MateConnectors.oldApp() : ''; if (old) { V.busy = false; V.err = old; return X.draw(); }
       // (In an app the sign-in opens in the browser, and this page stays: it can be pressed again.)
       const stays = !!window.gfPhone || !!window.gofartherDesktop; if (stays) { V.busy = false; V.note = 'Finish signing in in your browser, then come back here.'; }
       X.draw(); X.signIn(url); store.set({ chat, mates: !!X.mates, app: c.app || '', account: c.name || '', state: stateOf(url), of: whoNow(), at: Date.now() });

@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: signing in to a connector from the desktop app (not live yet)
+
+- In the desktop app that is out now, signing in to a connector opened the browser and never came back: the app still said "Sign in". Coming back is built into the app itself since 2026-12-26, so it needs the next version, 0.1.102.
+- An app from before that now says to update, or to connect it on gofarther.dev, and opens nothing. A browser that didn't start the sign-in says "Not connected" and why, where it used to show the front page.
+- The first try at the release (0.1.101) stopped on Windows because of two mistakes in the tests, not in the app. Nothing was released from it. Both are fixed.
+- The iPhone build of the same day never started: GitHub had no free Mac. It has to be started again.
+
 ## 2026-12-30: everything below is live on gofarther.dev
 
 - The new Allow / Decline cards, the tool line, the logos, the phone chat lists, the background window and the connector fixes went live at 06:07 UTC.
