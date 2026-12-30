@@ -109,10 +109,11 @@
       const lands = typeof e.lands === 'string' && e.lands ? X.home(e.lands) : '';
       return w((made ? 'Create ' : 'Edit ') + name + '?', [e.out === true ? 'Outside this chat’s folder: ' + (lands || X.home(path)) : /[\\/]/.test(at) ? X.home(at) : '', e.change ? counts(e.change) : '', why], e.change ? diff(X, e.change) : null);
     }
-    if (e.tool === 'web_fetch') return w('Open ' + (host(e.url) || 'this page') + '?', [why], code(X, String(e.url || '')));
+    const inChat = e.forChat === true ? 'Allow is for this site in this chat.' : ''; // (a web page's and the browser's: container/coder-chatsites.mjs)
+    if (e.tool === 'web_fetch') return w('Open ' + (host(e.url) || 'this page') + '?', [why, inChat], code(X, String(e.url || '')));
     if (e.tool === 'web_search') return w('Search the web?', [why], words(X, String(e.what || '').replace(/^[^:]{0,60}: /, '')));
     if (e.tool === 'monitor') return w('Watch this address?', [flat(e.desc), why], code(X, String(e.url || '')));
-    if (e.tool === 'browser_site') return w((e.onPage ? 'Use ' : 'Open ') + (e.site || host(e.url)) + '?', ['In Coder’s own browser', (e.ownNet || e.financial) && why ? why : ''], code(X, String(e.url || 'https://' + (e.site || '') + '/')));
+    if (e.tool === 'browser_site') return w((e.onPage ? 'Use ' : 'Open ') + (e.site || host(e.url)) + '?', ['In Coder’s own browser', (e.ownNet || e.financial) && why ? why : '', inChat], code(X, String(e.url || 'https://' + (e.site || '') + '/')));
     if (e.tool === 'browser_access') return w('Use ' + (e.site || 'this site') + ' in the browser?', [e.ownNet && e.site ? e.site + ' is on your own network, like a router, a printer or a camera' : ''], code(X, String(e.url || 'https://' + (e.site || '') + '/')));
     if (e.tool === 'browser_risk' && e.risk === 'upload') return w('Upload to ' + (e.site || 'the page in Coder’s browser') + '?', ['Asks even on an allowed site'], list(X, strs(e.files).length ? strs(e.files) : [String(e.what || '')]));
     if (e.tool === 'browser_risk') { const dl = e.risk === 'download' && /^Download /.test(e.what || ''); return w(dl ? 'Download this file?' : 'Do this in the browser?', [dl ? 'Saved in your Downloads folder' : '', 'Asks even on an allowed site'], words(X, dl ? String(e.what).slice(9) : String(e.what || ''))); }

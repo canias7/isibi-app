@@ -53,6 +53,7 @@ import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote,
 import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, fullGlobPattern, checkedAt } from "./coder-search.mjs";
 import { LSP_DESCRIPTION, LSP_PROPERTIES, LSP_REQUIRED, LSP_RESULT_MAX, needsKeeper, noticeText } from "./coder-lsp.mjs";
 import { WEB_SEARCH_TOOL, WEB_SEARCH_MODE_TOOL, WEB_SEARCH_NAME, SEARCH_UNGRANTED, searchDecision, searchAskText, searchBudget, searchMaxOf, searchRefillsOf, usedUpText, searchText, searchShown, runWebSearch, checkInput as checkSearchInput, searchModeTools, SEARCH_MODE_NOTE, hookParamsFor } from "./coder-websearch.mjs";
+import { chatSite } from "./coder-chatsites.mjs";
 import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as envSearchAsk } from "./coder-envnet.mjs";
 import { readOnlyChat, readOnlyKeeps, readOnlyRefusal, readOnlyTools, READ_ONLY_NOTE } from "./coder-readonly.mjs";
 // (Claude Code's task list: its TaskCreate, TaskGet, TaskList and TaskUpdate, in place of Coder's todo; the owner, 2026-11-14.)
@@ -11923,6 +11924,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // rule asks (no checker, past a hook's allow), its "always" saving a WebFetch(domain:…) rule; the row's Ask asks anyway.
         { const nr = c.name === "web_fetch" ? webRefusal("web_fetch", args) : ""; if (nr) { emit({ type: "result", id: c.id, code: -1, ran: false, output: scrub(nr).slice(0, 2000) }); reply(nr); continue; } }
         { const na = c.name === "web_fetch" && !github && fetchDec && !(fetchDec.verdict === "ask" && fetchDec.byRule) ? envFetchAsk(args, ownRules) : null; if (na) Object.assign(fetchDec, { verdict: "ask", byRule: true, why: na.why, suggest: na.suggest || fetchDec.suggest || null, host: na.host }); }
+        // A SITE ALLOWED ON ITS CARD, FOR THIS CHAT (2026-12-30, coder-chatsites.mjs): not asked about again. A Never above still wins, and what is judged in
+        // Auto still is. Coder's own chats only.
+        const siteYes = c.name === "web_fetch" && !github && !localGloopy && !gloopyRun && fetchDec && deps.chatSites ? chatSite(deps.chatSites, String(args.url || ""), fetchDec, { auto: normMode(modeT) === "auto" }) : null;
+        if (siteYes && siteYes.ok) fetchDec.verdict = "allow";
         if (emailNo) { const m = accountEmailRefused(emailTool); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
         // THE AUTO MODE CHECKER FOR A PAGE FETCH (coder-checker.mjs): in Auto, or a job from GitHub, a fetch that no allow rule
         // and none of the pre-approved documentation sites cover is judged before it runs (an address can carry data out). In
@@ -12077,6 +12082,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (A hook's allow skips a page fetch's question, never a rule's.)
         // (Nor one Plan's checker approved: it is not asked about again.)
         const fetchAsk = !!(fetchDec && fetchDec.verdict === "ask") && !(c.hook && c.hook.decision === "allow" && !fetchDec.byRule) && !(c.rerun && !fetchDec.byRule) && !(fetchChecked && !fetchDec.byRule);
+        if (fetchSwitched && siteYes && siteYes.ok) fetchSwitched = false;
+        const forChat = !!(siteYes && siteYes.may) && !fileAsk && !ruleAsk && !fetchLimit; // (the card says its Allow is for this site in this chat)
         if (!outsideFirst && (fileAsk || ruleAsk || fetchAsk || fetchLimit || fetchSwitched || hookEditAsk)) {
           const shownPath = guarded ? scrub(visibleChars(guarded)).slice(0, 300) : fileTarget ? scrub(visibleChars(projectPath(deps, fileTarget))).slice(0, 300) : "";
           // (A read card on a link names where it leads, as the write cards do: audit M-g-25.)
@@ -12099,7 +12106,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             ? { tool: c.name, id: c.id, path: shownPath, change: changeShown(), why: why && !(manualAsk && ownerAllowed(convo, guarded)) ? (linkTo ? sensitiveWhy(linkTo, targetFor(c.name, args)) : sensitiveWhy(fullFile)) : modeT === "default" ? manualWriteWhy(targetFor(c.name, args)) : planWriteWhy(targetFor(c.name, args)), ...(why && !linkTo && inClaudeDir(guarded) ? { claudeDir: true } : {}), ...(ownModes && !inCloud && manualAsk ? { toEdits: true } : {}), ...(hookLine || {}) }
             : ruleAsk
             ? { tool: c.name, id: c.id, ...(c.sure ? { sure: c.sure, strict: true } : c.mateAsk ? { perm: c.mateAsk } : {}), ...(c.name === "web_fetch" ? { url: scrub(String(args.url || "")).slice(0, 500) } : { path: shownPath + readLeads }), ...(editsFile ? { change: changeShown() } : {}), why: fileDec && fileDec.verdict === "ask" ? fileDec.why : "", ...(hookLine || {}), byRule: true }
-            : { tool: "web_fetch", id: c.id, url: scrub(String(args.url || "")).slice(0, 500), why: fetchLimit ? fetchLimit.why : fetchSwitched ? ccFetch.why : fetchDec.why, ...((ccFetch ? ccFetch.suggest : fetchDec && fetchDec.suggest) ? { rules: ccFetch ? ccFetch.suggest : fetchDec.suggest } : {}), ...(fetchLimit ? { told: "Coder requested permissions to use WebFetch, but you haven't granted it yet." } : {}) };
+            : { tool: "web_fetch", id: c.id, url: scrub(String(args.url || "")).slice(0, 500), why: fetchLimit ? fetchLimit.why : fetchSwitched ? ccFetch.why : fetchDec.why, ...((ccFetch ? ccFetch.suggest : fetchDec && fetchDec.suggest) ? { rules: ccFetch ? ccFetch.suggest : fetchDec.suggest } : {}), ...(forChat ? { forChat: true } : {}), ...(fetchLimit ? { told: "Coder requested permissions to use WebFetch, but you haven't granted it yet." } : {}) };
           // (Claude Code's words for a page fetch no one can approve, with nothing in front of them; its PermissionRequest hooks
           // decide first: noOneHooks, fix round 4, D5.)
           approval = canAsk() ? await askOwner(card, { hooks: !c.rerun }) : c.rerun ? null : await noOneHooks(card);
@@ -12113,6 +12120,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(approval), ...saidMarks(approval) }); reply(saidReply(approval)); continue; }
           if (o === "no") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); if (localGloopy) { reply(NO_HERE); continue; } reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
           if (approval.choice === "always") for (const r of card.rules || []) addRule(r);
+          if (approval.choice === "yes" && card.forChat) siteYes.keep();
           if (approval.choice === "claudeDir" && card.claudeDir) claudeDirOk = true;
           // (Claude Code's "Yes, allow all edits during this session": Manual becomes Accept edits.)
           if (approval.choice === "acceptEdits" && card.toEdits && modeNow() === "default") setMode("acceptEdits", "card");

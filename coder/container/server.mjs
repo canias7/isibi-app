@@ -7438,6 +7438,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
   // THE OWNER HAS TAKEN OVER CODER'S OWN BROWSER (owner, 2026-11-30: the Browser page): Coder's browser tools are refused
   // until they hand it back; then its next browser tool result says the owner changed the page.
   let coderControl = null, coderHandedBack = false;
+  const chatSites = new Map(), chatSitesOf = (id) => { if (!chatSites.has(id)) chatSites.set(id, new Map()); return chatSites.get(id); };
   const notWhileOwner = () => { if (ownerControl) throw new Error("the owner has taken over your browser: wait for their next message before you use it"); };
   // THROUGH THE OWNER'S OWN COMPUTER (the owner, 2026-11-11: "Yes do that"; Grok Bot's "Route traffic through this
   // computer"): the link from their Go Farther desktop app (a WebSocket that comes through Coder's Worker, with this
@@ -9568,6 +9569,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         ...(!gloopy && !gHere && !hasBrowser && LOCAL && previewHub ? { chrome: previewHub, ownNetAsk: () => (ownNetLive === null ? PREFS.ownNetAskOff !== true : ownNetLive) } : {}),
         // (A local chat, told to its helpers too, whose own turns carry no `local`: coder-agent.mjs localHelperText.)
         ...(LOCAL && !gloopy ? { localChat: true } : {}),
+        // (The sites allowed on a web page's card, for this chat: its helpers' too. As long as the browser's own, 2026-12-30.)
+        ...(!gloopy ? { chatSites: chatSitesOf(project) } : {}),
         ...(!gloopy && hasBrowser ? { chrome: coderBrowserHub(), chromeTaken: () => !!coderControl, chromeHandedBack: () => { const v = coderHandedBack; coderHandedBack = false; return v; }, ...(body.cleared === true ? { chromeReady: closeChromeTabs(coderBrowserHub()).catch(() => {}) } : {}) } : {}),
       };
       // (Kept for the chat's SessionEnd hooks, run when this machine stops: sessionEnd.)

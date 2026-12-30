@@ -351,7 +351,7 @@ const stateOf_ = new WeakMap();
 export function chromeState(hub) {
   let st = hub && stateOf_.get(hub);
   // (A helper's: the chat's own allowed sites, by an answer or by Auto; everything else is the helper's. O-BR3.)
-  if (!st && hub && hub.siteOf) { const up = chromeState(hub.siteOf); st = { tabs: new Set([0]), sites: up.sites, byAuto: up.byAuto || (up.byAuto = new Set()), shots: new Map(), shotSeq: 0, rec: new Set(), thumbs: null }; stateOf_.set(hub, st); }
+  if (!st && hub && hub.siteOf) { const up = chromeState(hub.siteOf); st = { tabs: new Set([0]), sites: up.sites, yes: up.yes || (up.yes = new Map()), byAuto: up.byAuto || (up.byAuto = new Set()), shots: new Map(), shotSeq: 0, rec: new Set(), thumbs: null }; stateOf_.set(hub, st); }
   if (!st) { st = { tabs: new Set([0]), sites: new Map(), shots: new Map(), shotSeq: 0, rec: new Set(), thumbs: null }; if (hub) stateOf_.set(hub, st); }
   return st;
 }
@@ -491,17 +491,19 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
   if (s.deny) throw new Error(denyTold(s));
   if (s.local) return;
   if (st.once && st.once.has(host)) { st.once.delete(host); okPage(st, lane, host); return; }
-  if (s.ok) return siteTaken(s, { st, ctx });
+  if (s.ok) { if (st.yes && (typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(url)) || {} : {}).verdict === "allow") st.yes.delete(host); return siteTaken(s, { st, ctx }); }
   if (s.blocked) {
     ctx.emit({ type: "note", warn: true, browserWarn: "blocked", text: "Coder's browser did not open " + host + ": it is " + CATEGORY_WORDS[s.blocked] + ", which is blocked. To let it through, add Browser(domain:" + host + ") to Always allow on the Permissions page." });
     throw new Error(blockedNote(host, s.blocked));
   }
   const financial = s.financial;
-  const card = { tool: "browser_site", id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : s.ownNet ? ownNetTold(host) : onPage ? "The page in Coder's browser is now on " + host + ", which you haven't allowed in this chat." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(onPage ? { onPage: true } : {}), ...(financial ? { financial: true } : {}), ...(s.ownNet ? { ownNet: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
+  // (Its Allow is for this site in this chat, 2026-12-30; a financial site's for that page only: it always asks first.)
+  const card = { tool: "browser_site", ...(financial ? {} : { forChat: true }), id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : s.ownNet ? ownNetTold(host) : onPage ? "The page in Coder's browser is now on " + host + ", which you haven't allowed in this chat." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(onPage ? { onPage: true } : {}), ...(financial ? { financial: true } : {}), ...(s.ownNet ? { ownNet: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
   const got = await askSite(ctx, card);
-  // (Yes is that page only: no per-chat allow from this card, the owner, 2026-12-17. An Always allow saved as a rule
-  // (Browser(domain:…), a card that offers it) stands for the site from then on.)
+  // (Yes was that page only from 2026-12-17; since 2026-12-30 it is kept for the chat: chatYes. An Always allow saved as a rule
+  // (Browser(domain:…), an older page's card) stands for the site from then on.)
   okPage(st, lane, host);
+  if (card.forChat && got === "once") (st.yes || (st.yes = new Map())).set(host, ruleOf(url, ctx));
   if (got === "forever") siteYes(st, host);
   if (got === "forever" && typeof ctx.addRule === "function") ctx.addRule("Browser(domain:" + host + ")");
 }
@@ -522,6 +524,7 @@ function siteState(url, { st, ctx, lane = 0, onPage = false }) {
   const named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""));
   if ((cat === "adult" || cat === "piracy") && !named) return { host, ok: false, blocked: cat };
   if (rule.verdict === "allow" && (!financial || named)) return { host, ok: true };
+  if (!financial && rule.verdict !== "allow" && st.yes && st.yes.get(host) === ruleOf(url, ctx)) return { host, ok: true };
   if (rule.verdict !== "ask") {
     // (AUTO ASKS BEFORE THE PERSON'S OWN NETWORK, 2026-12-22, O-BR1; Settings > General turns it off. Before `allowAll`, which Auto's
     // list has on from the start; not when the person has said yes to this site for the chat.)
@@ -533,6 +536,8 @@ function siteState(url, { st, ctx, lane = 0, onPage = false }) {
   }
   return { host, ok: false, financial };
 }
+/** What asked when a site was allowed for this chat: the rule's text, or "" for none. Another one later, a row switched to Ask, asks again. */
+const ruleOf = (url, ctx) => { const r = typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(url)) || {} : {}; return r.verdict === "ask" ? String(r.rule || "ask") : ""; };
 /** Whether Auto asks before the person's own network: on unless the setting is known to be off. */
 const asksOwnNet = (ctx) => { try { return !(typeof ctx.ownNetAsk === "function" && ctx.ownNetAsk() === false); } catch { return true; } };
 const ownNetTold = (host) => host + " is on your own network, like a router, a printer or a camera, so Coder asks first.";

@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: Coder's websites: Allow covers the site for the rest of the chat
+
+- When Coder asks to open a website, Allow is for that site for the rest of that chat. It asked for each page.
+- It is that name only ("stripe.com" is not "docs.stripe.com"). Another site asks, also when a page sends Coder there. A new chat asks again, and nothing is saved on the Permissions page.
+- The card says so: "Allow is for this site in this chat." The same for Coder's own browser. A bank's or another money site in the browser still asks each time.
+- Never still wins, and a site or row you switch to Ask later asks again. Risky steps, passwords and everything else ask each time.
+- It is kept as long as the sites its browser was allowed: after the app is closed and opened again, it asks once more.
+- Nothing changes for your Mates. It is one small change, easy to take out.
+
 ## 2026-12-30: one card for everything that asks
 
 - Whatever is set to Ask now asks on the same card, in Coder and in your Mates, on the website, on a computer and on phones: a gray bubble in the chat, under the last words, with its logo.
