@@ -38,13 +38,13 @@ test("LB12b-2 'unseen' refuses that one call with its own words and lets the hel
   assert.equal(outcome({ choice: "no" }, false), "no", "a No without words in the chat ends the turn");
   assert.equal(outcome({ choice: "no" }, true), "said", "a background helper goes on");
   // (And a.bySetting since 2026-12-15: a card answered No by a Permissions row set to Never while it waited, inlinecard-1215.)
-  assert.match(agent, /const saidReply = \(a\) => \(a && \(a\.denied \|\| a\.hookDenied \|\| a\.unseen \|\| a\.bySetting\) \? a\.comment/);
+  assert.match(agent, /const saidReply = \(a\) => \(a && \(a\.denied \|\| a\.hookDenied \|\| a\.unseen \|\| a\.bySetting \|\| a\.again\) \? a\.comment/); // (a.again: the same call straight after its No, 2026-12-30)
   assert.match(agent, /a && a\.unseen \? "Not run: the chat's turn had ended, so you could not be asked\."/);
 });
 test("LB12b-3 the panel drops an ended workflow's row; a Stop on one that ended clears it instead of erroring", () => {
   assert.match(page, /    const wfStillLive = \(w\) => S\.running \|\| bgList\(\)\.some\(\(b\) => b && b\.helper === 'workflow' && !b\.ended && b\.agentId === w\.wfRun\);/);
-  assert.match(page, /!\(S\.wfGone && S\.wfGone\[w\.wfRun\]\) && wfStillLive\(w\)/);
-  assert.match(page, /\/that workflow is not running\/\.test\(String\(r\.data\.error \|\| r\.data\.why \|\| ''\)\)\) \{ S\.wfGone = \{ \.\.\.\(S\.wfGone \|\| \{\}\), \[run\]: true \}; draw\(\); return; \}/);
+  assert.match(page, /!\(S\.wfGone && S\.wfGone\[\(S\.project && S\.project\.id\) \+ ' ' \+ w\.wfRun\]\) && wfStillLive\(w\)/);
+  assert.match(page, /\/that workflow is not running\/\.test\(String\(r\.data\.error \|\| r\.data\.why \|\| ''\)\)\) \{ wfOver\(id, run\); draw\(\); return true; \}/);
 });
 test("LB12b-4 one helper, one row: link and panel count the same list", () => {
   assert.match(page, /const list = bgOnce\(\[\.\.\.live, \.\.\.fin\]\);/);

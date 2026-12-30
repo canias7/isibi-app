@@ -104,6 +104,9 @@ export function scenarios(H) {
       ["enter_worktree", { path: join(w.top, "outside") }, "from inside, one outside .coder/worktrees: refused", err(/must be under/)],
       ["exit_worktree", { action: "keep" }, "back to the folder of before the first enter", then((v, x) => [samePath(J(x).originalCwd || "", v.folder) && !/worktrees/.test(J(x).originalCwd || ""), J(x).originalCwd])],
       ["enter_worktree", { path: join(w.top, "outside") }, "one outside: a card even with the row on Always allow and in Auto; No → stays", all(cards(1), lacks(/Switched to worktree/))],
+      // (The very same call straight after a No is not asked about again; once something else was done, it is. 2026-12-30.)
+      ["enter_worktree", { path: join(w.top, "outside") }, "again at once: not asked twice, stays", all(noCard, lacks(/Switched to worktree/))],
+      ["bash", { command: "echo between > between.txt", description: "Something else" }, "(recorded) something else in between", rec()],
       ["enter_worktree", { path: join(w.top, "outside") }, "Yes → entered", all(cards(1), has(/Switched to worktree/))],
       ["exit_worktree", { action: "remove", discard_changes: true }, "a worktree Coder didn't make is never removed", then((v, x) => [existsSync(join(v.top, "outside")), out(x).slice(0, 160)])],
       ["bash", { command: "pwd", description: "Where" }, "(recorded) where the commands are after that", rec()],
