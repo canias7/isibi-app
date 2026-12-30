@@ -186,3 +186,14 @@ test("BW15 a helper has one name for its kind and says how it ended: Explore whi
     await x.end();
   }
 }));
+
+test("BW16 the link with a number opens on what runs, whatever Show said the last time, for Coder and a Mate, site and phone; with nothing running the pick is as it was", skip, () => withBrowser(async (b) => {
+  for (const o of [{}, { width: 390, height: 844 }, { mate: true }, { mate: true, width: 390, height: 844 }]) {
+    const m = machine({ background: [job("job1", "npm run dev")], finished: [{ ...job("job0", "npm test"), ended: "completed", endedAt: Date.now() - 5000 }] }), x = await cloudChat(b, m, o), close = async () => { await x.p.keyboard.press("Escape"); await x.p.waitForSelector(x.A + ".cd-bgw-win", { state: "detached" }); };
+    assert.ok(await x.until(async () => (await x.link()) === "1 running task"), await x.link());
+    await x.openBg(); await x.show("finished"); assert.ok(await x.until(async () => (await x.cards()).some((c) => c.startsWith("npm test")))); await close();
+    await x.openBg(); const c = await x.cards(); assert.equal(c.length, 1, c.join(" / ")); assert.ok(c[0].startsWith("npm run dev"), c[0]);
+    assert.equal(await x.p.evaluate(() => localStorage.getItem("gf_bg_show")), "finished", "the pick itself is kept"); await close();
+    await x.p.evaluate(() => localStorage.setItem("gf_bg_show", "all")); await x.openBg(); assert.equal((await x.cards()).length, 2, "All shows both, as picked"); await x.end();
+  }
+}));

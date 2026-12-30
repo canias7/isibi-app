@@ -233,7 +233,8 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     await pg.waitForSelector(".cd-bglink", { timeout: 15000 });
     await pg.click(".cd-bglink");
     await pg.waitForSelector(".cd-bgw-win");
-    assert.match(await pg.textContent("[data-bg-showmenu]"), /Show: Finished/);
+    // (While something runs the window opens on what runs, 2026-12-30: with Finished it opened on an empty list. The pick itself is kept.)
+    assert.match(await pg.textContent("[data-bg-showmenu]"), /Show: Running/); assert.equal(await pg.evaluate(() => localStorage.getItem("gf_bg_show")), "finished");
     // All, by mouse.
     await pg.click("[data-bg-showmenu]");
     await pg.click('[data-bg-show="all"]');

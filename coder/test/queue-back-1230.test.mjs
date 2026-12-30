@@ -300,3 +300,15 @@ test("QB24 written while a Mate works on something that began by itself: the cou
     r.open(); await idle(r); once(r.users(), "and this");
   } finally { r.stop(); }
 });
+
+test("QB25 written while a Mate's computer wakes up: in line at once, with no word of a job that ends, and read in this turn, once", async () => {
+  const r = await mate([say("", [call("bash", { command: "ls", description: "Looks" }, "b1")]), say("Done.")]);
+  try {
+    let up = () => {}, asked = 0; const waking = new Promise((f) => { up = f; }); r.before = async () => { asked++; await waking; };
+    const first = r.send(M, "look at it", { body: { mid: "m-first-0001" } }); for (let i = 0; i < 100 && !asked; i++) await sleep(50); assert.ok(asked); await sleep(200);
+    const t = Date.now(), q = await r.send(M, "and say banana", { body: { mid: "m-second-001" } }), took = Date.now() - t;
+    assert.deepEqual([q.status, q.queued, q.notRead, q.error], [200, true, undefined, undefined], JSON.stringify(q).slice(0, 300)); assert.ok(took < 2500, took + " ms");
+    r.before = null; up(); assert.equal((await first).status, 200); await idle(r);
+    assert.equal(r.asks.length, 2, "one turn"); assert.match(r.said(1).join("\n") + r.said(0).join("\n"), /and say banana/); once(r.users(), "and say banana"); assert.deepEqual(r.waits(), []);
+  } finally { r.stop(); }
+});

@@ -3,7 +3,7 @@
 html { --ga-bg: #efefef; --ga-in: #e1e1e1; --ga-tx: #1a1a1a; --ga-dm: #5f5f5f; --ga-w: #fff; --ga-k: #161616; --ga-kx: #fff; --ga-del: #f3dcdc; --ga-add: #d9eadb; --ga-bad: #a3211a; --ga-warn: #7d4c00; --ga-ph: #707070; }
 html[data-theme="dark"] { --ga-bg: #313131; --ga-in: #242424; --ga-tx: #efefef; --ga-dm: #b8b8b8; --ga-w: #474747; --ga-k: #efefef; --ga-kx: #1b1b1b; --ga-del: #4d2c2c; --ga-add: #243f2b; --ga-bad: #ffa59b; --ga-warn: #edc070; --ga-ph: #b8b8b8; }
 
-:is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc { box-sizing: border-box; display: block; width: 100%; max-width: 430px; min-width: 0; margin: 0; padding: 14px 16px; border: 0; border-radius: 22px; background: var(--ga-bg); box-shadow: none; color: var(--ga-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; opacity: 1; }
+:is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc { box-sizing: border-box; display: block; width: 100%; max-width: 430px; min-width: 0; margin: 0; padding: 14px; border: 0; border-radius: 22px; background: var(--ga-bg); box-shadow: none; color: var(--ga-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; opacity: 1; }
 /* (Coder's, in the bubble a Mate's chat has for that job: no bubble in a bubble.) */
 #gfGloopyApp .gls-coder .gf-askc.gf-askc.gf-askc { width: 100%; margin: 8px 0 0; padding: 0; border-radius: 0; background: none; }
 html.ph :is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc { width: calc(100% - 8px); max-width: 430px; }

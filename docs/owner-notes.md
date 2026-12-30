@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: words line up, question cards are one design, and three things the live test found
+
+- Everything outside the bubbles starts where the words inside them start: notes, "Notified you", errors, an app's question, "Needs your input", names on the phone. For Coder and Mates, on the website and the phone.
+- A question card is the same for Coder and a Mate. Coder's own questions are in the same gray card. An app's question says "Supabase asks" with the app's logo, in Coder too.
+- The counter "0/32768" shows only when an answer is full.
+- "1 running task" opened an empty window when "Finished" was picked the last time. It opens on what runs.
+- A second message sent while the cloud computer was still waking up waited 18 seconds as "Not sent yet", then said the job was finishing. It waits in line at once and is read in the same turn.
+- Tried live with real Grok: a Mate deleting a test table (No, then Yes), its background task and Stop, Coder's three commands with one failing, a waiting message.
+
 ## 2026-12-30: the night's work is live
 
 - Everything below from this night went live on gofarther.dev. The Mac and Windows app 0.1.103 was started right after.

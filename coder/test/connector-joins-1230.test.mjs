@@ -42,7 +42,8 @@ P("CJ3 an app's question and its form, in plain words in Coder's chat and a Mate
   for (const who of ["coder", "mate"]) {
     const o = await openChat(b, who, [{ type: "user", text: "File it", at: AT }, form, page], { running: true }), card = (n) => o.p.locator(o.A + ".cd-elicit").nth(n);
     await card(1).waitFor(); const t = (await card(0).innerText()).replace(/\s+/g, " "), u = (await card(1).innerText()).replace(/\s+/g, " ");
-    const mate = who === "mate"; assert.match(t, mate ? /^L Linear asks While using Linear: Create issue Which project is it for\? Project key\* By when Decline Submit/ : /^“Linear” asks you something While using Linear: Create issue Which project is it for\? Project key\* By when Decline Submit/); assert.match(u, mate ? /^L Linear asks you to open a page While using Linear: Create issue Agree to its terms\./ : /^“Linear” asks you to open a page While using Linear: Create issue Agree to its terms\./);
+    // (One card for both, with the app's logo: here its letter, as no logo came with it. 2026-12-30.)
+    assert.match(t, /^L Linear asks While using Linear: Create issue Which project is it for\? Project key\* By when Decline Submit/); assert.match(u, /^L Linear asks you to open a page While using Linear: Create issue Agree to its terms\./);
     assert.doesNotMatch(t + u, CODE); await o.end();
   }
 });

@@ -53,6 +53,13 @@ html.ph #gfApp .cd-meta-u { margin: 1px 4px 0 0; } #gfApp .cd-thread > .cd-meta-
 /* (What it did between its words, and every other line with no ground of its own, starts where the words do.) */
 #gfApp .cd-thread > :is(.cd-sf, .cd-sf-live, .cd-status, .cd-probs, .cd-findings, .cd-goalline, .cd-gh, .cd-err, .cd-intr, .cd-localnote:not(.cd-sbx-test, .cd-note-status)) { margin-left: 14px; }
 #gfApp#gfApp .cd-thread .cd-sf-files { margin-left: 14px; }
+/* (A Mate's too; and in both an app's own question, what was said no to, a command left running, an answer that was given, and "Needs your input". 2026-12-30.) */
+#gfGloopyApp.gls .cd-thread > :is(.cd-sf, .cd-sf-live, .cd-findings, .cd-goalline, .cd-gh, .cd-err, .cd-intr, .cd-localnote, .cd-qlines), :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > :is(.cd-cmd, .cd-perm:not(.gf-askc, .cd-plan), .cd-perm-done) { margin-left: 14px; }
+#gfApp .cd-thread > .cd-qlines > .cd-qline { padding-left: 12px; } :is(#gfApp, #gfGloopyApp) .cd-thread > .cd-ask-wait { padding-left: 8px; }
+/* A QUESTION FOR YOU is one card for Coder and a Mate: gray like their words, its own words where theirs start. (Owner, 2026-12-30.) */
+:is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-ask { box-sizing: border-box; width: fit-content; max-width: min(88%, 520px); min-width: 0; margin: 0; padding: 14px 14px 16px; border: 0; border-radius: 22px; background: var(--cl-say); box-shadow: none; color: var(--ph-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; }
+:is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-elicit { max-width: 520px; } html.ph :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-ask { max-width: calc(88% + 28px); } html:not(.ph) :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-ask:has(.cd-ask-pv) { max-width: var(--cl-max, 636px); }
+:is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-ask .cd-ask-h { background: var(--ga-in); } :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-ask .cd-ask-cnt:not(.is-full) { display: none; } :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-ask .cd-ask-box:not(:has(.cd-ask-cnt.is-full)) > textarea { padding-right: 12px; }
 /* (The soft cursor of an answer that is coming stands after its last word, in the bubble.) */
 #gfApp .cd-draft.is-writing > .cl-say:last-child::after { content: none; }
 #gfApp .cd-draft.is-writing > .cl-say:last-child > :last-child::after, #gfApp .cd-draft.is-writing > .cl-say:last-child:empty::after { content: ""; display: inline-block; width: .5em; height: 1em; margin-left: 2px; vertical-align: -.12em; border-radius: 2px; background: currentColor; opacity: .35; animation: cd-caret 1.1s ease-in-out infinite; }
@@ -68,12 +75,12 @@ html.ph #gfGloopyApp.gls .cd-thread.cd-av-on { padding-left: 32px; }
 html.ph #gfGloopyApp.gls .cd-av-on > .cd-user { position: relative; margin: 4px 0 10px -32px; padding-right: 32px; }
 html.ph #gfGloopyApp.gls .cd-av-on > :is(.mg-q.is-you, .mg-re.is-you) { margin-right: 32px; }
 html.ph #gfGloopyApp.gls .cd-av-on > .gls-time { width: auto; margin-left: -32px; }
-html.ph #gfGloopyApp.gls .cd-av-on > .gls-nm { margin: 4px 0; } html.ph #gfGloopyApp.gls .cd-av-on > .gls-nm.is-you { margin-right: 32px; }
+html.ph #gfGloopyApp.gls .cd-av-on > .gls-nm { margin: 4px 14px; } html.ph #gfGloopyApp.gls .cd-av-on > .gls-nm.is-you { margin-right: 46px; } /* (a name starts where the words under it do, and yours ends where yours end) */
 html.ph #gfGloopyApp.gls .cd-av-on > :is(.cd-ai, .cd-secret, .cd-ask, .cd-todo, .cd-paused, .gls-dots) { max-width: calc(88% + 28px); }
 /* (A group has a face for each of its Mates already: the same small size here, and your picture.) */
 html.ph .mg-face { display: block; box-sizing: border-box; width: 32px; padding-left: 0; }
 html.ph .mg-face > .gls-g { width: 24px; height: 24px; border-radius: 50%; background: var(--cl-face); } html.ph .mg-face > .gls-g svg { width: auto; height: auto; max-width: 16px; max-height: 16px; } html.ph .mg-name { margin-left: 0; }
-html.ph #gfGloopyApp.gls .mg-thread > .cd-user { position: relative; padding-right: 32px; } html.ph #gfGloopyApp.gls .mg-thread > .gls-nm.is-you { margin: 4px 32px 4px 0; } html.ph #gfGloopyApp .mg-thread > :is(.mg-q, .mg-re).is-you { margin-right: 32px; }
+html.ph #gfGloopyApp.gls .mg-thread > .cd-user { position: relative; padding-right: 32px; } html.ph #gfGloopyApp.gls .mg-thread > .gls-nm.is-you { margin: 4px 46px 4px 0; } html.ph #gfGloopyApp .mg-thread > :is(.mg-q, .mg-re).is-you { margin-right: 32px; }
 
 /* ── WHERE A LOGO STANDS ── level with the first line of what it stands beside: the middle of the one is the middle of the other. One place for Coder and the
    Mates, phone and computer. It is worked out from that line's own sizes, so nothing is measured in script and larger letters move it too:

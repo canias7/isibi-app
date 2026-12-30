@@ -444,6 +444,19 @@ const goingNow = (x) => !!x && Date.now() - Number(x.going || 0) < STARTING_MAX_
 const notTyped = (t) => /^(?:\[Page comment sent to (?:Coder|you)\]|\((?:Self-paced \/loop wake-up: |Scheduled task |Cloud scheduled task “))/.test(String(t || ""));
 /** A CONNECTOR'S PROMPT OR RESOURCE NAMED IN A MESSAGE ("/linear:triage …", "@notion:notion://page/…"): fetched when a turn starts. */
 const CONNECTOR_REF = /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i;
+/**
+ * WRITTEN WHILE THE MACHINE WAS STARTING (live test, 2026-12-30: a second message, sent while the computer woke up, asked that computer first: it
+ * said "Not sent yet" for 18 seconds, then that the job was finishing, and was read only in the next turn). It waits in line at once, and the job is
+ * handed what came since its start (`since`) as soon as it has begun, so it reads it in this turn. What goes in a turn of its own stays in line.
+ */
+async function handWaiting(bucket, uid, id, post, since) {
+  const line = (await getJson(bucket, keyOf(uid, id, "queue.json"), []).catch(() => null)) || [], live = (Array.isArray(line) ? line : []).filter((x) => x && !goingNow(x)), stop = live.findIndex(goesAlone);
+  for (const x of (stop < 0 ? live : live.slice(0, stop)).filter((x) => !x.later && Number(x.at) >= Number(since))) await post("/queue", { project: id, qid: x.qid, text: x.text, ...(x.waits ? { waits: true } : {}) }).catch(() => null);
+}
+/** The chat's turn is marked as running, and no machine has said yet that it has it. */
+const notBegun = (m) => !!m && m.status === "running" && Date.now() - Number(m.at || 0) < START_GRACE_MS && (!!startingOf(m) || (isGloopy(m) ? m.took !== m.turn : !(m.timing && Number(m.timing.machine) > 0 && Number(m.timing.machine) >= Number(m.at || 0))));
+/** How long a message written then waits for that machine's own word before it is simply in line. */
+const START_HAND_MS = 1000;
 /** What goes out in a turn of its own, never joined with another nor handed to a running job. */
 const goesAlone = (x) => !!(x.shell || x.cmd || x.alone || x.card || notTyped(x.text) || CONNECTOR_REF.test(String(x.text || "")));
 /**
@@ -1762,7 +1775,7 @@ async function claimStart(bucket, uid, meta, metaKey, mid, said = "", { guard = 
   } else await saveMeta(bucket, uid, marked);
   const ours = (cur) => { const s = startingOf(cur); return !!s && s.id === id; };
   return {
-    id,
+    id, at,
     held: async () => ours(await getJson(bucket, metaKey, null)),
     // (Put back only over this start's own mark: a write refused because the chat changed meanwhile leaves the newer one.)
     release: async () => {
@@ -3197,8 +3210,13 @@ export async function handleCoder(request, env, ctx, deps) {
     const toJob = !entry.later && !goesAlone(entry);
     // (The person wrote again: what a Mate may ask of Coder, or call, counts from here (`chainFrom`), as when their message starts a turn. 2026-12-30.)
     if (toJob && isGloopy(meta)) await updateJson(bucket, metaKey, (m) => (m && m.status === "running" && Number(m.chainFrom) < Number(m.turn) ? { ...m, chainFrom: m.turn } : undefined)).catch(() => {});
-    if (toJob) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text, ...(waits ? { waits: true } : {}) }).then((r) => r.json()).catch(() => null);
-    if (toJob && !(handed && handed.ok === true)) await saveNow().catch(() => null);
+    const early = toJob && notBegun(meta);
+    if (toJob) {
+      const asks = post("/queue", { project: id, qid: entry.qid, text: entry.text, ...(waits ? { waits: true } : {}) }).then((r) => r.json()).catch(() => null);
+      if (early && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(asks);
+      handed = early ? await Promise.race([asks, new Promise((r) => setTimeout(() => r(null), START_HAND_MS))]) : await asks;
+    }
+    if (toJob && !early && !(handed && handed.ok === true)) await saveNow().catch(() => null);
     // SENT WHILE THE TURN WAS BEING SAVED (2026-11-15: the page frees the box as soon as the answer is shown): if the save
     // ended meanwhile and its look at what waits came before this message was put in line, it would wait for ever. So:
     // the turn saved and the message still in line, it goes out now, as the save would have sent it (its own id, `mid`,
@@ -3219,7 +3237,7 @@ export async function handleCoder(request, env, ctx, deps) {
         const why = String(went.got.error || "");
         return json({ ok: true, queued: true, qid: entry.qid, queue: went.left, project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200).replace(/\.$/, "") + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
       }
-    } else if (toJob && !(handed && handed.ok === true)) {
+    } else if (toJob && !early && !(handed && handed.ok === true)) {
       // (The save just made sent it as the next message: the page follows the chat.)
       const still = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
       if (Array.isArray(still) && !still.some((q) => q && q.qid === entry.qid)) return json({ ok: true, project: after || meta, queue: still, reload: true });
@@ -3954,6 +3972,7 @@ export async function handleCoder(request, env, ctx, deps) {
         return json({ error: r.status === 409 ? "Coder is still working on the last message" : "Coder could not open " + (meta.repo || "this chat") + " (" + r.status + (why ? ": " + why.slice(0, 200) : "") + ")" }, r.status === 409 ? 409 : 502);
       }
       // Coder's machine has the turn now: nothing undoes this start any more.
+      const since = claim ? claim.at : Date.now();
       claim = null;
       if (noticesUpto) await dropNotices(bucket, uid, id, noticesUpto).catch(() => false);
       // (The paused turn is taken up: its record goes. coder-park.mjs.)
@@ -3966,6 +3985,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // STOPPED WHILE THE MACHINE WAS SETTING UP (the chat was freed meanwhile): the machine stops it too.
       const nowMeta = await getJson(bucket, metaKey, null);
       if (!nowMeta || nowMeta.status !== "running" || nowMeta.turn !== next.turn) { await post("/stop", { project: id }).catch(() => {}); return json({ ok: true, project: nowMeta || meta }); }
+      await handWaiting(bucket, uid, id, post, since);
       return json({ ok: true, project: next });
     })().catch(async (e) => { if (claim) await claim.release().catch(() => {}); throw e; });
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(startRun.catch(() => {}));
@@ -5727,6 +5747,7 @@ async function startGloopy(g) {
   // Stopped while its machine was starting (the chat was freed meanwhile): the machine stops it too.
   const nowMeta = await getJson(bucket, metaKey, null);
   if (!nowMeta || nowMeta.status !== "running" || nowMeta.turn !== next.turn) { await post("/stop", { project: id }).catch(() => {}); return json({ ok: true, project: nowMeta || meta }); }
+  await handWaiting(bucket, uid, id, post, claim.at);
   return json({ ok: true, project: next });
 }
 

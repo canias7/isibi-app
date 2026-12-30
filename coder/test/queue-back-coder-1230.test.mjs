@@ -101,3 +101,25 @@ test("QBC7 a chat archived with messages waiting: they stay in it, none goes out
     assert.deepEqual(r.users().join("\n\n").split("\n\n"), ["begin", "first", "second", "third"]); assert.deepEqual(r.waits(), []);
   } finally { r.stop(); }
 });
+
+test("QBC8 written while the computer wakes up: it is in line at once, with no word of a job that ends, and is read in this turn, once", async () => {
+  const r = await chat([LOOK, say("Done.")]);
+  try {
+    let up = () => {}, asked = 0; const waking = new Promise((f) => { up = f; }); r.before = async () => { asked++; await waking; };
+    const first = r.write("look at it", { mid: "m-first-0001" }); for (let i = 0; i < 100 && !asked; i++) await sleep(50); assert.ok(asked); await sleep(200);
+    const t = Date.now(), q = await r.write("and say banana", { mid: "m-second-001" }), took = Date.now() - t;
+    assert.deepEqual([q.status, q.queued, q.notRead, q.error], [200, true, undefined, undefined], JSON.stringify(q).slice(0, 300)); assert.ok(took < 2500, took + " ms"); assert.deepEqual(r.waits(), ["and say banana"]);
+    r.before = null; up(); assert.equal((await first).status, 200); await r.idle();
+    assert.match(r.said(1).join("\n") + r.said(0).join("\n"), /and say banana/, "read in the first turn"); once(r.users(), "and say banana"); assert.deepEqual(r.waits(), []);
+  } finally { r.stop(); }
+});
+
+test("QBC9 the computer never started: what was written meanwhile is not lost, and goes with the next message in its order", async () => {
+  const r = await chat([say("Hello."), say("Fine.")]);
+  try {
+    let up = () => {}, asked = 0; const waking = new Promise((f) => { up = f; }); r.before = async () => { asked++; await waking; };
+    const first = r.write("hello", { mid: "m-first-0001" }); for (let i = 0; i < 100 && !asked; i++) await sleep(50); await sleep(200);
+    const q = await r.write("the second", { mid: "m-second-001" }); assert.equal(q.queued, true); r.before = null; r.turnSays = [500, { error: "no" }]; up(); assert.equal((await first).status, 502); await sleep(300); assert.deepEqual(r.waits(), ["the second"], "kept");
+    r.turnSays = null; assert.equal((await r.write("the third", { mid: "m-third-0001" })).status, 200); await r.idle(); assert.deepEqual(r.users().join("\n\n").split("\n\n"), ["the second", "the third"]); assert.deepEqual(r.waits(), []);
+  } finally { r.stop(); }
+});

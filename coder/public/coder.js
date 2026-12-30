@@ -11512,6 +11512,8 @@
     if (!S.bgClockT) S.bgClockT = setInterval(bgClockTick, 1000);
     stopBgTr(); const fresh = !S.bgPanel;
     if (fresh) { S.bgPanelNew = true; S.bgKind = ''; }
+    // ("1 running task" shows it: with Finished picked the last time, the window opened on an empty list. The pick itself is kept. 2026-12-30.)
+    if (fresh && !tr) { S.bgShow = ''; if (bgShowNow() === 'finished' && bgList().some((b) => !b.ended)) S.bgShow = 'running'; }
     if (kind) S.bgKind = kind;
     S.bgMenu = false; S.bgPanel = tr ? { tr } : {}; S.bgErr = '';
     bgPanelWatch();
@@ -12762,7 +12764,7 @@
     // (The question's own title when its server gives one, and its description under it: the reference app passes its cloud page
     // the title and description of the request's _meta["anthropic/permissionDisplay"]. Round 5.)
     const own = typeof e.title === 'string' && e.title.trim() ? e.title : '';
-    const head = own ? esc(own) : (GLOOPY ? esc(who) : '“' + esc(who) + '”') + ' ' + (url ? 'asks you to open a page' : GLOOPY ? 'asks' : 'asks you something');
+    const head = own ? esc(own) : esc(cxApp(who)) + ' ' + (url ? 'asks you to open a page' : 'asks'); // (the same card for Coder and a Mate: the app's name and logo. 2026-12-30)
     const sub = typeof e.description === 'string' && e.description.trim() ? '<p class="cd-el-sub">' + esc(e.description) + '</p>' : '';
     // (Its display name, the same permissionDisplay's "short tool/server label", at the heading's end as on a permission card.
     // Round 6.)
@@ -12779,7 +12781,7 @@
       ? '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button>' + (link ? '<a class="cd-el-open" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a><button type="button" class="cd-secret-save" data-el-accept>I’m done, continue</button>' : '') + '</div>'
       : '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button><button type="button" class="cd-secret-save" data-el-accept>Submit</button></div>';
     return '<div class="cd-perm cd-elicit' + (live ? ' is-live' : '') + '"' + (live ? ' data-elicit-pid="' + esc(e.pid) + '"' : '') + ' data-elicit-at="' + i + '">' +
-      '<div class="cd-perm-head">' + (GLOOPY ? askLogo(e.connector, e.logo) : '<span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span>') + '<b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
+      '<div class="cd-perm-head">' + askLogo(cxApp(who), e.logo) + '<b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
       (e.tool ? '<p class="cd-el-from">While using ' + esc(elTool(e.tool)) + (e.agent ? ', for the helper “' + esc(String(e.agent)) + '”' : '') + '</p>' : '') + body +
       (live ? (Number(e.expires) > 0 ? '<p class="cd-card-until">Waits for you until ' + esc(new Date(Number(e.expires)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</p>' : '') + '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>' : '');
