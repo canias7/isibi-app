@@ -10,7 +10,7 @@
   const NEWS = { calendar: ['New event', 'New or changed event'], linear: ['New issue', 'New or changed issue'], sentry: ['New error', 'New or changed error'], pagerduty: ['New incident', 'New or changed incident'], app: ['Something new', 'New or changed'] };
   const EVERY = [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [180, '3 hours'], [1440, '1 day']], STOP = [[1, '1 day'], [7, '1 week'], [30, '30 days'], [90, '90 days']];
   const opt = (esc, list, on) => list.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(on) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('');
-  const day = (t) => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric' });
+  const day = (t) => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 
   /** What there is to say of one, in plain words, '' when all is well: what is wrong first. */
   function status(x) {
