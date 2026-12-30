@@ -7404,7 +7404,7 @@
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
     // (Mate's too while its message is on its way, 2026-12-25: a slow start showed the message and nothing after it.)
-    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])); if (asks || !t.some((e) => e.type === 'bash' && !results[e.id] && !waitingIds.has(e.id) && !stepUnseen(e))) { const h = statusLine(t, results, asks); out.push(GLS() ? GL.dots(h, false) : h); } } // (a step that runs is the tool line's to say)
+    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])) || appAsks(lastUser); if (asks || !t.some((e) => e.type === 'bash' && !results[e.id] && !waitingIds.has(e.id) && !stepUnseen(e))) { const h = statusLine(t, results, asks); out.push(GLS() ? GL.dots(h, false) : h); } } // (a step that runs is the tool line's to say)
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
     // "Needs your input" line says it waits for you, as the reference app's question does.
     else if (waitsOnYou() || S.permInline.some((x) => x.own)) { /* nothing more */ }
@@ -7602,12 +7602,15 @@
   // setup" when a session starts from it and "Saving setup for next time" when a session makes it. 2026-11-18.)
   const BOOT_DONE = { container: 'Set up a cloud container', restored: 'Restored saved setup', saving: 'Saving setup for next time', clone: 'Cloned repository', fetch: 'Fetched repository', setup: 'Ran setup script' };
   const secsHTML = (from) => '<span class="cd-boot-s" aria-hidden="true" data-work-from="' + from + '">' + Math.max(0, Math.floor((Date.now() - from) / 1000)) + 's</span>';
+  const appAsks = (lastUser) => S.events.slice(lastUser + 1).some((e) => e && e.type === 'elicit' && e.pid && !cardAns(e));
   function waitHTML(lastUser) {
     const u = lastUser >= 0 ? S.events[lastUser] : null;
     if (!S.workFrom || S.workFrom.k !== lastUser) S.workFrom = { k: lastUser, at: Date.now() };
     // (A turn with no message of the owner's, started by a wake (another chat's message, a helper's end): counted from its own
     // start, not from the owner's last message. Live test 2026-12-11: "183s" on a turn that had just begun.)
     const from = Math.max(u && Number(u.at) > 0 && Number(u.at) <= Date.now() ? Number(u.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
+    // (AN APP'S OWN QUESTION IS WAITING FOR YOU: nobody thinks meanwhile, as under every other card that asks. 2026-12-30.)
+    if (appAsks(lastUser)) return '';
     if (GLOOPY) return '<div class="cd-thinking"><span></span><span></span><span></span></div>';
     S.turnFrom = from;
     // ("THINKING…" UNTIL THE FIRST STEP, owner bug 2026-12-12: with the line over the box gone, a turn with no step yet showed
@@ -12509,7 +12512,7 @@
     when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
     // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)
     answer: (id, note, by) => {
-      if (S.root) S.root.querySelectorAll('.gf-askc :is(button, textarea)').forEach((b) => { b.disabled = true; });
+      if (S.root) S.root.querySelectorAll('.gf-askc[data-ask] :is(button, textarea)').forEach((b) => { b.disabled = true; });
       if (by === 'gca') { HB.note(id, note); return; }
       if (by === 'approve') { if (S.askAnswer) S.askAnswer(id, note); return; }
       S.permNotes = { ...(S.permNotes || {}), [id]: note }; answerPerm(id, 'no'); delete S.permNotes[id];
@@ -12637,12 +12640,11 @@
   }
   // (An address that opens from the card: http or https only; any other is shown, with the reference app's words, and only Decline.)
   const elLink = (u) => { try { const x = new URL(String(u)); return x.protocol === 'https:' || x.protocol === 'http:' ? x : null; } catch (er) { return null; } };
+  /** How it ended: "Allowed" where there was nothing to fill in, "Submitted", "Done", "Declined"; the app stopped waiting; nobody answered. */
   const elDone = (e, ans) => {
-    const c = ans.choice;
-    if (c === 'accept') return '<span class="cd-perm-ok">✓ ' + (e.mode === 'url' ? 'Done, continued' : 'Submitted') + '</span>';
-    if (c === 'decline') return '<span class="cd-perm-no">✕ Declined</span>';
-    if (c === 'gone') return '<span class="cd-perm-no">Closed</span> · ' + (e && e.connector ? esc(e.connector) : 'the app') + ' stopped waiting for an answer';
-    return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
+    const c = ans && ans.choice, b = (t) => '<b>' + t + '</b>';
+    if (c === 'gone') return b('Closed') + ' ' + (e && e.connector ? esc(cxApp(e.connector)) : 'The app') + ' stopped waiting for an answer';
+    return b(c === 'accept' ? (e.mode === 'url' ? 'Done' : elNames(e).length ? 'Submitted' : 'Allowed') : c === 'decline' ? 'Declined' : c === 'stop' ? 'Stopped' : 'No answer');
   };
   // THE REFERENCE APP'S "SUGGESTED CONNECTORS" CARD (owner, 2026-11-16): after Coder searches for connector tools, the owner's
   // connectors, each with its logo, its name and one button: Connect (not signed in), Use (working but off in this chat),
@@ -12762,35 +12764,42 @@
   }
   // ("Linear: create_issue" → "Linear: Create issue", also from a machine that still sends the tool's code name.)
   const elTool = (t) => { const m = /^([^:]+: )([\s\S]+)$/.exec(String(t)); return m ? m[1] + cxTitle({ name: m[2] }) : String(t); };
+  /** THE SAME GRAY CARD AS AN ASK'S (ask-card.css; owner, 2026-12-30): the app's logo and "Supabase asks", what it asks, and the two buttons.
+   *  Nothing to fill in: its words stand in the darker box and the button says Allow. Answered: one quiet line, as an ask's. */
   function elicitHTML(e, i) {
     const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null);
     // (Live while its step waits: the job runs, the card is unanswered and the job that showed it has not ended.)
     const live = !!e.pid && S.running && !ans && !S.events.slice(i + 1).some((x) => x.type === 'done' || x.type === 'stopped');
-    const url = e.mode === 'url', who = String(e.connector || 'the connector');
+    const url = e.mode === 'url', who = String(e.connector || 'the connector'), see = typeof seeAll === 'function' ? seeAll : esc, msg = String(e.message || '');
+    if (!live) {
+      const t = msg.replace(/\s+/g, ' ').trim();
+      return '<p class="gf-askc-done" data-elicit-done="' + i + '">' + elDone(e, ans) + (ans && ans.choice === 'gone' ? '' : ' ' + esc(cxApp(who)) + (t ? ': ' + see(t.length > 160 ? t.slice(0, 159) + '…' : t) : '')) + '</p>';
+    }
     // (The question's own title when its server gives one, and its description under it: the reference app passes its cloud page
     // the title and description of the request's _meta["anthropic/permissionDisplay"]. Round 5.)
-    const own = typeof e.title === 'string' && e.title.trim() ? e.title : '';
-    const head = own ? esc(own) : esc(cxApp(who)) + ' ' + (url ? 'asks you to open a page' : 'asks'); // (the same card for Coder and a Mate: the app's name and logo. 2026-12-30)
-    const sub = typeof e.description === 'string' && e.description.trim() ? '<p class="cd-el-sub">' + esc(e.description) + '</p>' : '';
+    const own = typeof e.title === 'string' && e.title.trim() ? e.title : '', names = url ? [] : elNames(e), plain = !url && !names.length;
+    const head = own ? see(own) : esc(cxApp(who)) + ' ' + (url ? 'asks you to open a page' : 'asks'); // (the same card for Coder and a Mate: the app's name and logo. 2026-12-30)
+    const sub = typeof e.description === 'string' && e.description.trim() ? '<p class="gf-askc-l cd-el-sub">' + see(e.description) + '</p>' : '';
     // (Its display name, the same permissionDisplay's "short tool/server label", at the heading's end as on a permission card.
     // Round 6.)
     const dn = typeof e.displayName === 'string' ? e.displayName.trim() : '';
-    let body = '<p class="cd-el-msg">' + esc(String(e.message || '')) + '</p>';
+    // (Which tool asks is the line above it: said here only where the heading doesn't name the app, or a helper asks.)
+    const from = e.tool && (own || e.agent) ? '<p class="gf-askc-l cd-el-from">While using ' + esc(elTool(e.tool)) + (e.agent ? ', for the helper “' + esc(String(e.agent)) + '”' : '') + '</p>' : '';
+    let body = !msg.trim() ? '' : plain ? '<div class="gf-askc-in cd-el-msg">' + see(msg) + '</div>' : '<p class="gf-askc-l cd-el-msg">' + see(msg) + '</p>';
     const link = url ? elLink(e.url) : null;
     if (url) {
       // (The address with its host in bold, as the reference app shows it.)
       const raw = String(e.url || ''), host = link ? link.hostname : '', at = host ? raw.indexOf(host) : -1;
-      body += '<div class="cd-el-url">' + (at >= 0 ? esc(raw.slice(0, at)) + '<b>' + esc(host) + '</b>' + esc(raw.slice(at + host.length)) : esc(raw)) + '</div>' +
-        (link ? '' : '<p class="cd-el-warn">This isn’t a valid http or https link, so it won’t open from here.</p>');
-    } else if (live) body += '<div class="cd-el-form">' + elNames(e).map((n, k) => elFieldHTML(n, elProps(e)[n], elRequired(e).has(n), String(i) + '_' + k)).join('') + '</div>';
-    const btns = !live ? '' : url
-      ? '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button>' + (link ? '<a class="cd-el-open" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a><button type="button" class="cd-secret-save" data-el-accept>I’m done, continue</button>' : '') + '</div>'
-      : '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button><button type="button" class="cd-secret-save" data-el-accept>Submit</button></div>';
-    return '<div class="cd-perm cd-elicit' + (live ? ' is-live' : '') + '"' + (live ? ' data-elicit-pid="' + esc(e.pid) + '"' : '') + ' data-elicit-at="' + i + '">' +
-      '<div class="cd-perm-head">' + askLogo(cxApp(who), e.logo) + '<b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
-      (e.tool ? '<p class="cd-el-from">While using ' + esc(elTool(e.tool)) + (e.agent ? ', for the helper “' + esc(String(e.agent)) + '”' : '') + '</p>' : '') + body +
-      (live ? (Number(e.expires) > 0 ? '<p class="cd-card-until">Waits for you until ' + esc(new Date(Number(e.expires)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</p>' : '') + '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
-    '</div>' + (live ? '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>' : '');
+      body += '<div class="gf-askc-in cd-el-url">' + (at >= 0 ? esc(raw.slice(0, at)) + '<b>' + esc(host) + '</b>' + esc(raw.slice(at + host.length)) : esc(raw)) + '</div>' +
+        (link ? '' : '<p class="gf-askc-l gf-askc-w cd-el-warn">This isn’t a valid http or https link, so it won’t open from here.</p>');
+    } else if (names.length) body += '<div class="gf-askc-in cd-el-form">' + names.map((n, k) => elFieldHTML(n, elProps(e)[n], elRequired(e).has(n), String(i) + '_' + k)).join('') + '</div>';
+    const no = '<button type="button" class="gf-askc-no" data-el-decline>Decline</button>';
+    const btns = url
+      ? no + (link ? '<a class="cd-el-open" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a><button type="button" class="cd-el-go" data-el-accept>I’m done, continue</button>' : '')
+      : no + '<button type="button" class="gf-askc-yes" data-el-accept>' + (plain ? 'Allow' : 'Submit') + '</button>';
+    return '<div class="gf-askc cd-perm cd-elicit is-live" data-elicit-pid="' + esc(e.pid) + '" data-elicit-at="' + i + '" role="group" aria-label="' + esc(own || cxApp(who) + (url ? ' asks you to open a page' : ' asks')) + '">' +
+      '<div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + askLogo(cxApp(who), e.logo) + '</span><b class="gf-askc-q">' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub + from + body +
+      (Number(e.expires) > 0 ? '<p class="cd-card-until">Waits for you until ' + esc(new Date(Number(e.expires)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</p>' : '') + '<p class="gf-askc-err cd-el-said" role="alert" hidden></p><div class="gf-askc-b">' + btns + '</div></div>';
   }
   // (A field's message under it: the reference app's words for what is wrong, or none.)
   function elFieldSay(f, t) { const p = f.querySelector('.cd-el-err'); if (p) { p.textContent = t; p.hidden = !t; } f.classList.toggle('is-bad', !!t); }
@@ -20044,6 +20053,8 @@
     const keyAt = keyKept && keyKept.contains(document.activeElement) ? { id: document.activeElement.id, a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd } : null;
     // (A connector's question card while its step waits keeps its fields the same way: elicitHTML.)
     const elKept = [...root.querySelectorAll('.cd-elicit[data-elicit-pid]')];
+    // (Its Yes or No too: the fresh copy, in the page for a moment, has the app's own pick under the same name, and the browser then takes yours off. 2026-12-30.)
+    const elPicks = elKept.flatMap((c) => [...c.querySelectorAll('input[type="radio"]:checked')]);
     const elFocus = elKept.find((c) => c.contains(document.activeElement)) ? document.activeElement : null;
     let elSel = null;
     try { elSel = elFocus ? { a: elFocus.selectionStart, b: elFocus.selectionEnd } : null; } catch (er) { elSel = null; }
@@ -20098,7 +20109,7 @@
     for (const old of elKept) {
       const now = [...root.querySelectorAll('.cd-elicit[data-elicit-pid="' + CSS.escape(String(old.dataset.elicitPid || '')) + '"]')].find((c) => c !== old);
       if (!now) { old.remove(); continue; } // (closed meanwhile: it is drawn as closed, and its form goes)
-      now.replaceWith(old);
+      now.replaceWith(old); for (const r of elPicks) if (old.contains(r)) r.checked = true;
       if (elFocus && old.contains(elFocus)) { elFocus.focus({ preventScroll: true }); try { if (elSel && elSel.a != null) elFocus.setSelectionRange(elSel.a, elSel.b); } catch (er) { /* no cursor */ } }
     }
     if (GLOOPY && S.project) markGloopy(anyWaits());
@@ -20484,7 +20495,7 @@
     on('[data-approve]', 'click', (e) => {
       const d = e.currentTarget.dataset;
       if (!S.project || e.detail > 1) return;
-      root.querySelectorAll('[data-approve], .gf-askc button').forEach((b) => { b.disabled = true; });
+      root.querySelectorAll('[data-approve], .gf-askc[data-ask] button').forEach((b) => { b.disabled = true; });
       cardAnswer(d.card, 'approve', { decision: d.approve }, 'Your answer could not be sent.');
     });
     // THE NEW PASSWORD ON ITS CARD (2026-12-28): after the computer's own check, where it has one (Touch ID, in the app for Mac); gone again after a minute.

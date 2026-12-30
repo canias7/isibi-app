@@ -47,6 +47,20 @@ html.ph .gf-askc .gf-askc-f textarea { font-size: 16px; } /* (smaller, and an iP
 .gf-askc .gf-askc-err { margin-top: 9px; font-size: 14px; color: var(--ga-bad); } .gf-askc .cd-card-until, .gf-askc .cd-card-rule { margin-top: 6px; font-size: 13.5px; color: var(--ga-dm); }
 @media (pointer: coarse) { .gf-askc-b > button::after, .gf-askc .gf-askc-m::after { content: ""; position: absolute; inset: -3px -2px; } .gf-askc :is(.gf-askc-n, .gf-askc-all) { min-height: 44px; margin-bottom: -14px; margin-top: 0; } }
 
+/* AN APP'S OWN QUESTION in the middle of a step (coder.js elicitHTML; owner, 2026-12-30: the same card). What it asks, or its form, or its address, in the darker box. */
+.gf-askc :is(.cd-el-sub, .cd-el-msg) { white-space: pre-wrap; max-height: 320px; overflow: auto; } .gf-askc-h > .cd-perm-dn { line-height: 22px; }
+.gf-askc .gf-askc-in.cd-el-url { max-height: 160px; overflow: auto; word-break: break-all; } .gf-askc-in.cd-el-url b { display: inline; }
+.gf-askc .gf-askc-in.cd-el-form { display: flex; flex-direction: column; gap: 12px; max-height: none; padding: 11px 12px 12px; overflow: visible; white-space: normal; }
+.cd-el-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; } .cd-el-l { font-size: 14.5px; font-weight: 600; } .cd-el-req { margin-left: 3px; color: var(--ga-bad); } .cd-el-desc { font-size: 13.5px; line-height: 1.4; color: #575757; } html[data-theme="dark"] .cd-el-desc { color: #b0b0b0; }
+.gf-askc .cd-el-in { box-sizing: border-box; width: 100%; min-width: 0; min-height: 38px; margin: 0; padding: 8px 11px; border: 0; border-radius: 10px; outline: 0; background-color: var(--ga-w); color: var(--ga-tx); font: 15px/22px "DM Sans", "DM Sans wait", system-ui, sans-serif; box-shadow: none; }
+.gf-askc .cd-el-in:focus { box-shadow: 0 0 0 1.5px var(--ga-dm); } .gf-askc .cd-el-f.is-bad .cd-el-in { box-shadow: 0 0 0 1.5px var(--ga-bad); } html.ph .gf-askc .cd-el-in { font-size: 16px; } html[data-theme="dark"] .gf-askc .cd-el-in { color-scheme: dark; }
+.cd-el-row { display: flex; flex-wrap: wrap; gap: 6px; } .cd-el-pick { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 13px 7px 10px; border-radius: 19px; background: var(--ga-w); font-size: 14.5px; line-height: 20px; overflow-wrap: anywhere; cursor: pointer; }
+.cd-el-pick:has(input:checked) { box-shadow: inset 0 0 0 1.5px var(--ga-k); } .cd-el-pick:has(input:focus-visible) { outline: 2px solid var(--ga-dm); outline-offset: 1px; } .cd-el-pick input { flex: none; margin: 0; accent-color: var(--ga-k); }
+.gf-askc p.cd-el-err { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--ga-bad); }
+/* (An address: it opens first, then "I'm done" is the black one.) */
+.gf-askc-b > a.cd-el-open { box-sizing: border-box; display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: max-content; min-height: 38px; padding: 4px 10px; border-radius: 19px; font-size: 15px; font-weight: 550; line-height: 1.3; text-decoration: none; }
+.gf-askc.gf-askc:not(.is-opened) .cd-el-open, .gf-askc.is-opened.is-opened .cd-el-go { background: var(--ga-k); color: var(--ga-kx); } .gf-askc.is-opened.is-opened .cd-el-open, .gf-askc.gf-askc:not(.is-opened) .cd-el-go { background: var(--ga-w); color: var(--ga-tx); } .gf-askc a.cd-el-open:focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }
+
 /* Answered: one quiet line where it was. */
 .gf-askc-done { margin: 0; padding: 0 14px; font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ga-ld); overflow-wrap: anywhere; } .gf-askc-done b { font-weight: 600; } html { --ga-ld: #666; } html[data-theme="dark"] { --ga-ld: #aaa; }
 .gf-askc-done b + .gf-askc-dot { margin: 0 5px; }

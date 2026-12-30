@@ -103,7 +103,7 @@ const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z]+)*|gf-askc-(in|no|yes)( [^|]*)?|cd
 const SHOTS = process.env.FLOAT_SHOTS || "";
 const PLAYS = [
   ["ask", ".cd-ask.is-live"], ["plan", ".cd-permin .cd-plan"], ["perm", ".gf-askc.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
-  ["helperdone", ".cd-hd-sum"], ["workflow", ".cd-wfc"], ["bg", ".cd-group"], ["cards", ".cpx-card"], ["asks", ".cd-elicit"], ["notes", ".cd-goalline"],
+  ["helperdone", ".cd-hd-sum"], ["workflow", ".cd-wfc"], ["bg", ".cd-group"], ["cards", ".cpx-card"], ["asks", "[data-elicit-done]"], ["notes", ".cd-goalline"],
 ];
 for (const dark of [false, true]) {
   test("FC4 the page" + (dark ? ", dark" : "") + ": no box left in the chat for any kind of card", skip, async () => {
@@ -148,7 +148,7 @@ test("FC5 the key card and its family, and the plan card, keep their card (light
   assert.match(DARK, /#gfApp \.cd-permin > \.cd-perm\.cd-plan \{ background: #2d2d2d !important; border-color: #424242 !important;/);
 });
 
-const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote|cd-note|cd-cmd|cd-perm-done|cd-perm cd-elicit)( |$)/; // (chat-look.css)
+const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote|cd-note|cd-cmd|cd-perm-done)( |$)/; // (chat-look.css)
 for (const dark of [false, true]) {
   test("FC6 the page" + (dark ? ", dark" : "") + ": floating items start where Coder's words do and end on one right edge", skip, async () => {
     const browser = await chromium.launch();

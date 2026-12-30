@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: an app's own question is the same gray card as every other card
+
+- When an app asks something in the middle of a step ("Supabase asks: this may remove data. Apply it?"), it is the gray card with Decline and Allow, for Coder and Mates, on the website and the phone. It still asks the same things.
+- A form has its fields in the darker box, and Submit. A page to open has its address there, then Open link, then "I'm done, continue".
+- Answered, it is one quiet line: "Allowed Supabase: …" or "Declined Supabase: …".
+- Nothing says "Thinking…" under it while it waits for you.
+- Found while taking its pictures: a Yes or No already picked in an app's form was cleared each time the chat drew itself again, your own pick too. It stays.
+- The Mate's scheduled "Say the word hello." ran on time on the live site, and its answer came in the chat.
+
 ## 2026-12-30: words line up, question cards are one design, and three things the live test found
 
 - Everything outside the bubbles starts where the words inside them start: notes, "Notified you", errors, an app's question, "Needs your input", names on the phone. For Coder and Mates, on the website and the phone.

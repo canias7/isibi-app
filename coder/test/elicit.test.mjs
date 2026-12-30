@@ -589,9 +589,10 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   const S = { running: true, events: [{ type: "user", text: "go" }, ev] };
   const { elicitHTML, elFieldValue } = make(S);
   const html = elicitHTML(ev, 1);
-  assert.match(html, /<b>Linear asks<\/b>/);
-  assert.match(html, /While using Linear: Make issue/);
-  assert.match(html, /<p class="cd-el-msg">Which project\?\nPick one\.<\/p>/);
+  assert.match(html, /<b class="gf-askc-q">Linear asks<\/b>/);
+  assert.doesNotMatch(html, /While using/); // (the line above the card says which tool runs: 2026-12-30)
+  assert.match(make({ running: true, events: [{}, { ...ev, agent: "mail" }] }).elicitHTML({ ...ev, agent: "mail" }, 1), /While using Linear: Make issue, for the helper “mail”/);
+  assert.match(html, /<p class="gf-askc-l cd-el-msg">Which project\?\nPick one\.<\/p><div class="gf-askc-in cd-el-form">/);
   assert.match(html, /data-elicit-pid="p1abcdef"/);
   assert.match(html, /<label class="cd-el-l" for="cdEl1_0">Project key<span class="cd-el-req" data-tip="Required">\*<\/span><\/label><small class="cd-el-desc">Like DOCS<\/small><input id="cdEl1_0" class="cd-el-in" type="text" maxlength="10" value="" data-el-name="project" autocomplete="off"/);
   assert.match(html, /type="email"/);
@@ -600,25 +601,28 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   assert.match(html, /<input type="radio" name="cdEl1_4" value="true" data-el-name="ok" checked><span>Yes<\/span>/);
   assert.match(html, /<option value="web">Web team<\/option><option value="api">API team<\/option>/);
   assert.match(html, /<input type="checkbox" value="bug" data-el-name="tags"><span>bug<\/span>/); // (a checkbox, not a switch: a question's answers are not settings; drawn as a round marker like Yes/No, 2026-12-15)
-  assert.match(html, /<button type="button" class="cd-secret-no" data-el-decline>Decline<\/button><button type="button" class="cd-secret-save" data-el-accept>Submit<\/button>/);
-  assert.match(html, /<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input<\/span><span class="cd-ask-hint"> · answer above to continue<\/span><\/div>/);
+  assert.match(html, /<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-el-decline>Decline<\/button><button type="button" class="gf-askc-yes" data-el-accept>Submit<\/button><\/div>/);
+  assert.match(html, /^<div class="gf-askc cd-perm cd-elicit is-live"/); assert.doesNotMatch(html, /cd-ask-wait/); // (the ask cards' own look: 2026-12-30)
+  // Nothing to fill in: a yes or a no, its words in the darker box.
+  const yn = { ...ev, message: "This may remove data.\nApply it?", requestedSchema: { type: "object", properties: {} }, order: [] }, yh = make({ running: true, events: [{}, yn] }).elicitHTML(yn, 1);
+  assert.match(yh, /<div class="gf-askc-in cd-el-msg">This may remove data\.\nApply it\?<\/div>/); assert.match(yh, /data-el-decline>Decline<\/button><button type="button" class="gf-askc-yes" data-el-accept>Allow<\/button>/); assert.doesNotMatch(yh, /Submit|cd-el-form/);
   assert.doesNotMatch(html, /type="password"/);
   // A URL card: Open link (a new tab, nothing of Coder's page passed to it) and I'm done, continue; the host in bold.
   const u = { ...ev, mode: "url", url: "https://linear.example.com/oauth?state=abc", requestedSchema: undefined, order: undefined };
   const uh = make({ running: true, events: [{}, u] }).elicitHTML(u, 1);
-  assert.match(uh, /<b>Linear asks you to open a page<\/b>/);
-  assert.match(uh, /<div class="cd-el-url">https:\/\/<b>linear\.example\.com<\/b>\/oauth\?state=abc<\/div>/);
-  assert.match(uh, /<a class="cd-el-open" href="https:\/\/linear\.example\.com\/oauth\?state=abc" target="_blank" rel="noopener noreferrer" data-el-open>Open link<\/a><button type="button" class="cd-secret-save" data-el-accept>I’m done, continue<\/button>/);
+  assert.match(uh, /<b class="gf-askc-q">Linear asks you to open a page<\/b>/);
+  assert.match(uh, /<div class="gf-askc-in cd-el-url">https:\/\/<b>linear\.example\.com<\/b>\/oauth\?state=abc<\/div>/);
+  assert.match(uh, /<a class="cd-el-open" href="https:\/\/linear\.example\.com\/oauth\?state=abc" target="_blank" rel="noopener noreferrer" data-el-open>Open link<\/a><button type="button" class="cd-el-go" data-el-accept>I’m done, continue<\/button>/);
   const bad = { ...u, url: "javascript:alert(1)" };
   const bh = make({ running: true, events: [{}, bad] }).elicitHTML(bad, 1);
   assert.match(bh, /This isn’t a valid http or https link, so it won’t open from here\./);
   assert.doesNotMatch(bh, /Open link|data-el-accept|href=/);
   // How it ended (never the values), and no longer live once its job is over.
   const ended = (choice, e = ev) => make({ running: false, events: [{}, e, { type: "permanswer", pid: e.pid, choice }] }).elicitHTML(e, 1);
-  assert.match(ended("accept"), /<div class="cd-perm-done"><span class="cd-perm-ok">✓ Submitted<\/span><\/div>/);
-  assert.match(ended("accept", u), /✓ Done, continued/);
-  assert.match(ended("decline"), /✕ Declined/);
-  assert.match(ended("gone"), /Closed<\/span> · Linear stopped waiting for an answer/);
+  assert.match(ended("accept"), /^<p class="gf-askc-done" data-elicit-done="1"><b>Submitted<\/b> Linear: Which project\? Pick one\.<\/p>$/);
+  assert.match(ended("accept", u), /<b>Done<\/b> Linear: /); assert.match(ended("accept", yn), /<b>Allowed<\/b> Linear: This may remove data\. Apply it\?<\/p>/);
+  assert.match(ended("decline"), /<b>Declined<\/b> Linear: /);
+  assert.match(ended("gone"), /<b>Closed<\/b> Linear stopped waiting for an answer<\/p>/);
   assert.match(ended("stop"), /Stopped/);
   assert.doesNotMatch(ended("accept"), /cd-el-form|data-elicit-pid/);
   assert.doesNotMatch(make({ running: true, events: [{}, ev, { type: "done", text: "x" }] }).elicitHTML(ev, 1), /is-live/);
@@ -826,13 +830,13 @@ test("EL18 a question's own words for its card (its server's _meta[\"anthropic/p
   const make = (S) => new Function("S", "esc", "ICON", "CSS", "window", "GLOOPY", "askLogo", "cxApp", ui.match(/\n  const cxTitle = [^\n]+/)[0] + "\n" + ui.slice(from, to) + "\nreturn { elicitHTML };")(S, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (x) => x }, { addEventListener() {} }, false, (name, logo) => "[" + name + " " + (logo || "-") + "]", (x) => String(x));
   const ev = { type: "elicit", pid: "p1abcdef", connector: "Linear", tool: "Linear: make_issue", mode: "form", message: "Which project?", requestedSchema: FORM.requestedSchema, order: ["project", "urgent"], title: "Choose <where> the issue goes", description: PD.description };
   const html = make({ running: true, events: [{}, ev] }).elicitHTML(ev, 1);
-  assert.match(html, /<b>Choose &lt;where&gt; the issue goes<\/b><\/div><p class="cd-el-sub">The issue is made in the project you pick\.<\/p><p class="cd-el-from">While using Linear: Make issue<\/p>/);
+  assert.match(html, /<b class="gf-askc-q">Choose &lt;where&gt; the issue goes<\/b><\/div><p class="gf-askc-l cd-el-sub">The issue is made in the project you pick\.<\/p><p class="gf-askc-l cd-el-from">While using Linear: Make issue<\/p>/);
   assert.doesNotMatch(html, /Linear asks/);
   const u = { ...ev, mode: "url", url: "https://linear.example.com/oauth", requestedSchema: undefined, order: undefined, description: undefined };
-  assert.match(make({ running: true, events: [{}, u] }).elicitHTML(u, 1), /<b>Choose &lt;where&gt; the issue goes<\/b><\/div><p class="cd-el-from">/);
+  assert.match(make({ running: true, events: [{}, u] }).elicitHTML(u, 1), /<b class="gf-askc-q">Choose &lt;where&gt; the issue goes<\/b><\/div><p class="gf-askc-l cd-el-from">/);
   const plain = { ...ev, title: undefined, description: undefined };
-  assert.match(make({ running: true, events: [{}, plain] }).elicitHTML(plain, 1), /\[Linear -\]<b>Linear asks<\/b><\/div><p class="cd-el-from">/);
-  assert.match(readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), /\.cd-el-sub \{/);
+  assert.match(make({ running: true, events: [{}, plain] }).elicitHTML(plain, 1), /\[Linear -\]<\/span><b class="gf-askc-q">Linear asks<\/b><\/div>/);
+  assert.match(readFileSync(new URL("../public/ask-card.css", import.meta.url), "utf8"), /\.cd-el-sub, \.cd-el-msg\) \{ white-space: pre-wrap;/);
 });
 
 test("EL19 the server's own stream, as Claude Code 2.1.325's transport opens it: a GET (event stream only, with the session, the version and the sign-in) once the server accepts the initialized notice with 202; a question there during a tool call goes to the card and holds the call's idle timer, its answer POSTed back with the session; ping and roots/list answered; one while no tool call runs is cancelled; 405 is none; a stream that ends is opened again (Last-Event-ID, after its retry or 1 s then 1.5 s), given up after 2 failed tries; it closes with the session", async () => {
@@ -1234,7 +1238,7 @@ test("EL26 (round 6) a display name on the cards, as Claude Code sends its cloud
   const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice) {");
   const { elicitHTML } = new Function("S", "esc", "ICON", "CSS", "window", "GLOOPY", "askLogo", "cxApp", ui.match(/\n  const cxTitle = [^\n]+/)[0] + "\n" + ui.slice(from, to) + "\nreturn { elicitHTML };")({ running: true, events: [] }, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (v) => v }, { addEventListener() {} }, false, (name, logo) => "[" + name + " " + (logo || "-") + "]", (x) => String(x));
   const ev = { type: "elicit", pid: "p2", connector: "Linear", tool: "Linear: make_issue", mode: "form", message: "Which?", requestedSchema: FORM.requestedSchema, title: "Which project?", displayName: "Linear issue", description: "Pick one." };
-  assert.match(elicitHTML(ev, 0), /<b>Which project\?<\/b><span class="cd-perm-dn" data-tip="Linear issue">Linear issue<\/span><\/div><p class="cd-el-sub">Pick one\.<\/p>/);
+  assert.match(elicitHTML(ev, 0), /<b class="gf-askc-q">Which project\?<\/b><span class="cd-perm-dn" data-tip="Linear issue">Linear issue<\/span><\/div><p class="gf-askc-l cd-el-sub">Pick one\.<\/p>/);
   assert.doesNotMatch(elicitHTML({ ...ev, displayName: "  " }, 0), /cd-perm-dn/);
   assert.match(readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), /\.cd-perm-dn \{[^}]*margin-left: auto;/);
 });

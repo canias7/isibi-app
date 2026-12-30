@@ -184,7 +184,7 @@ P("MA8 the card in a Mate's chat on the website, at a phone's width and on a sec
     oneCall(x); const b = await browser(x.J), a = await x.J.open(b, { as: "ana@x.test", at: "/gloopy" });
     await a.p.locator(".gls-bot", { hasText: "Rosa" }).click(); await x.say("Delete the guests table"); const card = await x.ev("elicit"); assert.ok(card);
     const C = (o) => o.p.locator(".cd-elicit").first(); await C(a).waitFor({ timeout: 60_000 }); const words = line(await C(a).innerText());
-    assert.match(words, /^S Supabase asks While using Supabase: Execute sql This SQL includes destructive operations\. Run it on project shop\? Waits for you until \d+:\d\d [AP]M Decline Submit$/);
+    assert.match(words, /^S Supabase asks This SQL includes destructive operations\. Run it on project shop\? Waits for you until \d+:\d\d [AP]M Decline Allow$/);
     assert.doesNotMatch(words, /MCP|server|_/);
     if (process.env.PICS) await a.p.screenshot({ path: process.env.PICS + "/ma8.png" });
     const ph = await x.J.open(b, { as: "ana@x.test", at: "/gloopy", phone: true, size: [390, 844] }); await until(async () => (await C(ph).isVisible()) || (await ph.p.locator(".gls-bot:visible", { hasText: "Rosa" }).first().click({ timeout: 500 }).catch(() => {}), false)); await C(ph).waitFor(); assert.deepEqual(await ph.wide(), []);
@@ -192,7 +192,7 @@ P("MA8 the card in a Mate's chat on the website, at a phone's width and on a sec
     await a.p.reload(); await C(a).waitFor(); assert.equal(line(await C(a).innerText()), words);
     // The list, for this Mate and from another one's chat.
     const asking = async () => !!(await x.go("gloopy/chats")).chats.find((m) => m.id === x.id).asking; assert.equal(await asking(), true);
-    await C(ph).locator("[data-el-accept]").click(); await a.see("Submitted"); await ph.see("Submitted"); assert.equal(await C(a).locator("button").count(), 0);
+    await C(ph).locator("[data-el-accept]").click(); await a.see("Allowed Supabase: This SQL"); await ph.see("Allowed Supabase: This SQL"); assert.equal(await C(a).locator("button").count(), 0);
     await x.idle(); assert.equal(x.app.calls.length, 1); assert.deepEqual(x.app.answers, [{ action: "accept", content: {} }]); assert.deepEqual([...a.errors, ...ph.errors], []);
     assert.equal(await asking(), false);
   } finally { await x.end(); }
@@ -256,10 +256,10 @@ P("MA12 a Mate on this computer, in the desktop app's page: the card, the row an
     await p.context().addInitScript((f) => { window.gofartherDesktop.local.chats = (o) => window.__kept(o); window.gofartherDesktop.local.gloopy = async () => ({ on: true, offered: true, folder: f, label: "~/Documents/shop", allowed: [], was: [] }); }, g); await p.reload(); await p.waitForSelector("#cdSideNew:not([disabled])", { state: "attached" });
     if (process.env.PICS) { await sleep(3000); await p.screenshot({ path: process.env.PICS + "/ma12a.png" }); }
     await p.click('.gf-tab[data-agent="gloopy"]'); await p.locator(".gls-bot", { hasText: "Rosa" }).click(); await p.fill("#gfGloopyApp #cdIn", "Delete the guests table"); await p.keyboard.press("Enter");
-    const c = p.locator("#gfGloopyApp .cd-elicit"); await c.waitFor(); assert.match(line(await c.innerText()), /^Supabase asks While using Supabase: Execute sql This SQL includes destructive operations\. Run it on project shop\? Waits for you until \d+:\d\d [AP]M Decline Submit$/); assert.equal(await c.locator(".cd-perm-head img").count(), 1);
+    const c = p.locator("#gfGloopyApp .cd-elicit"); await c.waitFor(); assert.match(line(await c.innerText()), /^Supabase asks This SQL includes destructive operations\. Run it on project shop\? Waits for you until \d+:\d\d [AP]M Decline Allow$/); assert.equal(await c.locator(".gf-askc-h img").count(), 1);
     assert.match(await p.locator(".gls-bot", { hasText: "Rosa" }).innerText(), /Needs your OK/); await p.waitForTimeout(1800); // (redrawn meanwhile: the card stays the same one)
     if (process.env.PICS) await p.screenshot({ path: process.env.PICS + "/ma12.png" });
-    await c.locator("[data-el-accept]").click(); await p.waitForFunction(() => /Submitted/.test(document.querySelector("#gfGloopyApp .cd-elicit").innerText)); assert.deepEqual(sent.filter((y) => y[0] === "/answer").map(([, b]) => [b.pid, b.choice, b.content]), [["pask1", "accept", {}]]);
-    await p.waitForFunction(() => /The table is deleted/.test(document.body.innerText)); assert.equal(await c.locator("button").count(), 0); assert.doesNotMatch(await p.locator(".gls-bot", { hasText: "Rosa" }).innerText(), /Needs your OK/); assert.deepEqual(x.errors, []);
+    await c.locator("[data-el-accept]").click(); await p.waitForFunction(() => /Allowed Supabase: This SQL/.test((document.querySelector("#gfGloopyApp [data-elicit-done]") || {}).innerText)); assert.deepEqual(sent.filter((y) => y[0] === "/answer").map(([, b]) => [b.pid, b.choice, b.content]), [["pask1", "accept", {}]]);
+    await p.waitForFunction(() => /The table is deleted/.test(document.body.innerText)); assert.equal(await c.count(), 0); assert.doesNotMatch(await p.locator(".gls-bot", { hasText: "Rosa" }).innerText(), /Needs your OK/); assert.deepEqual(x.errors, []);
   } finally { await x.end(); await done(); }
 });

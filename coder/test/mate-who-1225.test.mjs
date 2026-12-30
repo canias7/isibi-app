@@ -48,7 +48,7 @@ test("WH3 on a phone: the small pictures too; the names once for each turn, the 
   for (const o of [{ width: 393, height: 852, touch: true }, { width: 320, height: 568, touch: true, dark: true }]) {
     const { p, rows, shot, end } = await open(o); await shot("phone" + (o.dark ? "-small" : ""));
     assert.deepEqual(await rows(), ["name:Ana", "you+picture", "name:Rosa", "figure:cat", "bubble", "figure:cat", "bubble", "figure:cat", "bubble", "name:Ana", "you+picture", "name:Rosa", "figure:cat", "bubble", "name:Rosa", "figure:cat", "bubble"]);
-    const [a, u, m, t] = await Promise.all([".gls-nm.is-you", ".cd-user .cd-bubble", ".gls-nm:not(.is-you)", ".cd-ai"].map((s) => p.locator(G + s).first().boundingBox())); assert.ok(a.y + a.height <= u.y + 1 && m.y + m.height <= t.y + 1 && m.x < 60 && a.x + a.width > o.width - 60); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const [a, u, m, t] = await Promise.all([".gls-nm.is-you", ".cd-user .cd-bubble", ".gls-nm:not(.is-you)", ".cd-ai"].map((s) => p.locator(G + s).first().boundingBox())); assert.ok(a.y + a.height <= u.y + 1 && m.y + m.height <= t.y + 1 && Math.abs(m.x - t.x - 14) <= 1.5 && Math.abs(u.x + u.width - a.x - a.width - 14) <= 1.5, JSON.stringify([a, u, m, t])) /* (over the words, not the bubble's edge: 2026-12-30) */; assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await p.evaluate(() => { window.gfHello.first = () => ""; window.GloopyView.show("gloopy-inbox"); }); await p.waitForTimeout(400); await p.evaluate(() => window.GloopyView.show("gloopy-rosa")); await p.waitForFunction(() => document.querySelector("#gfGloopyApp .gls-nm.is-you")?.textContent === "You"); await end();
   }
 });

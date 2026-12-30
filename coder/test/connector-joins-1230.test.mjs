@@ -43,7 +43,7 @@ P("CJ3 an app's question and its form, in plain words in Coder's chat and a Mate
     const o = await openChat(b, who, [{ type: "user", text: "File it", at: AT }, form, page], { running: true }), card = (n) => o.p.locator(o.A + ".cd-elicit").nth(n);
     await card(1).waitFor(); const t = (await card(0).innerText()).replace(/\s+/g, " "), u = (await card(1).innerText()).replace(/\s+/g, " ");
     // (One card for both, with the app's logo: here its letter, as no logo came with it. 2026-12-30.)
-    assert.match(t, /^L Linear asks While using Linear: Create issue Which project is it for\? Project key\* By when Decline Submit/); assert.match(u, /^L Linear asks you to open a page While using Linear: Create issue Agree to its terms\./);
+    assert.match(t, /^L Linear asks Which project is it for\? Project key\* By when Decline Submit/); assert.match(u, /^L Linear asks you to open a page Agree to its terms\./);
     assert.doesNotMatch(t + u, CODE); await o.end();
   }
 });
@@ -130,11 +130,11 @@ test("CJ8 a chat a team's admin reads: an app's question is no step of its own, 
   assert.deepEqual(got, [{ type: "user", text: "Add it" }, { type: "step", text: "Used Linear: Create issue" }, { type: "text", text: "Added." }]);
 });
 
-P("CJ9 one press on an app's question sends one answer, also after the chat was redrawn under it, in Coder's chat and a Mate's", async () => {
-  const b = await browser(), form = { type: "elicit", pid: "pform1", at: AT, connector: "Linear", tool: "Linear: create_issue", mode: "form", message: "Which project is it for?", requestedSchema: { type: "object", properties: { project: { type: "string" } } }, order: ["project"] };
+P("CJ9 one press on an app's question sends one answer, also after the chat was redrawn under it, in Coder's chat and a Mate's; the Yes or No picked in its form stays picked meanwhile", async () => {
+  const b = await browser(), form = { type: "elicit", pid: "pform1", at: AT, connector: "Linear", tool: "Linear: create_issue", mode: "form", message: "Which project is it for?", requestedSchema: { type: "object", properties: { project: { type: "string" }, urgent: { type: "boolean", default: true } } }, order: ["project", "urgent"] };
   for (const who of ["coder", "mate"]) {
     const o = await openChat(b, who, [{ type: "user", text: "File it", at: AT }, form], { running: true }), sent = []; o.p.on("request", (r) => { if (/\/answer$/.test(r.url())) sent.push(r.postDataJSON()); });
-    await o.p.locator(o.A + ".cd-elicit input").fill("DOCS"); for (let i = 0; i < 3; i++) { o.st.ev.push({ type: "text", text: "Looking " + i, at: AT }); await o.p.waitForFunction((t) => document.body.innerText.includes(t), "Looking " + i); }
-    await o.p.locator(o.A + "[data-el-accept]").click(); await o.p.waitForTimeout(600); assert.deepEqual(sent, [{ pid: "pform1", choice: "accept", content: { project: "DOCS" } }], who); await o.end();
+    await o.p.locator(o.A + ".cd-elicit input.cd-el-in").fill("DOCS"); assert.equal(await o.p.locator(o.A + '.cd-elicit input[value="true"]').isChecked(), true, "the app's own pick shows"); await o.p.locator(o.A + '.cd-elicit input[value="false"]').check(); for (let i = 0; i < 3; i++) { o.st.ev.push({ type: "text", text: "Looking " + i, at: AT }); await o.p.waitForFunction((t) => document.body.innerText.includes(t), "Looking " + i); }
+    await o.p.locator(o.A + "[data-el-accept]").click(); await o.p.waitForTimeout(600); assert.deepEqual(sent, [{ pid: "pform1", choice: "accept", content: { project: "DOCS", urgent: false } }], who); await o.end();
   }
 });

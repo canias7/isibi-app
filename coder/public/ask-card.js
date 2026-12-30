@@ -281,7 +281,7 @@
     n.open = false; X.draw(); if (focus) { const b = X.S.root && X.S.root.querySelector('[data-ask-add="' + CSS.escape(id) + '"]'); if (b) b.focus({ preventScroll: true }); } return true;
   }
   function wire(root, X) {
-    const { S, on } = X, live = [...root.querySelectorAll('.gf-askc.is-live')].map((c) => c.dataset.ask);
+    const { S, on } = X, live = [...root.querySelectorAll('.gf-askc.is-live[data-ask]')].map((c) => c.dataset.ask);
     if (rec && S.askNote && S.askNote[rec.id] && !live.includes(rec.id)) quiet(); // (answered, or another chat: nobody listens on)
     for (const b of root.querySelectorAll('.gf-askc [data-ask-in]:not(.is-all)')) { const a = b.nextElementSibling; if (a && a.matches('.gf-askc-all')) a.hidden = b.scrollHeight <= b.clientHeight + 2; b.classList.toggle('is-cut', !!a && !a.hidden); }
     for (const t of root.querySelectorAll('[data-ask-note]')) fit(t);
