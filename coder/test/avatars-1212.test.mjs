@@ -1,4 +1,4 @@
-// CHAT AVATARS (owner-approved look, 2026-12-12): your message on the right with your round picture beside it; Coder's round </_ logo once per turn on the left, the rest of the turn lined up after it. AV_SHOT=<dir> saves pictures.
+// CHAT AVATARS (owner-approved look, 2026-12-12): your message on the right with your round picture beside it; Coder's round </_ logo beside each of its messages on the left (2026-12-30; none at the tool line), the rest of the turn lined up after it. AV_SHOT=<dir> saves pictures.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -145,7 +145,7 @@ async function twoTurns(browser, W, H, init) {
   return s;
 }
 
-test("AV1 desktop: your bubble on the right with your round picture to its right; one round </_ logo per Coder turn on the left; the turn lined up after it", skip, async () => {
+test("AV1 desktop: your bubble on the right with your round picture to its right; a round </_ logo beside each of Coder's messages on the left; the turn lined up after it", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await twoTurns(browser, 1280, 800);
@@ -161,7 +161,7 @@ test("AV1 desktop: your bubble on the right with your round picture to its right
       assert.ok(u.bub.l > g.th.l + g.th.w / 2, "bubble on the right half");
       assert.ok(Math.abs(u.meta.r - u.bub.r) < 2, "meta right-aligned under the bubble");
     }
-    assert.equal(g.logos.length, 2, "one logo per turn");
+    assert.equal(g.logos.length, 3, "one logo per message of its own");
     for (const a of g.logos) {
       assert.equal(Math.round(a.svg.w), 30);
       assert.ok(Math.abs(a.svg.l - g.th.l) < 2, "logo at the left edge");
@@ -175,7 +175,7 @@ test("AV1 desktop: your bubble on the right with your round picture to its right
   } finally { await browser.close(); }
 });
 
-test("AV2 while Coder works: the logo is on the first item of the turn and only the live one waves", skip, async () => {
+test("AV2 while Coder works: no logo at the tool line, one at its words once they come, and none waves then", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, 1280, 800);

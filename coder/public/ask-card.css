@@ -6,7 +6,6 @@ html[data-theme="dark"] { --ga-bg: #313131; --ga-in: #242424; --ga-tx: #efefef; 
 :is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-ask.gf-ask { box-sizing: border-box; display: block; width: 100%; max-width: 430px; min-width: 0; margin: 0; padding: 14px 16px; border: 0; border-radius: 22px; background: var(--ga-bg); box-shadow: none; color: var(--ga-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; opacity: 1; }
 /* (Coder's, in the bubble a Mate's chat has for that job: no bubble in a bubble.) */
 #gfGloopyApp .gls-coder .gf-ask.gf-ask.gf-ask { width: 100%; margin: 8px 0 0; padding: 0; border-radius: 0; background: none; }
-html:not(.ph) #gfApp .cd-thread > .gf-ask { margin-top: -4px; } /* (8 under the words, as in a Mate's chat: the thread's own room is 12) */
 html.ph :is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-ask.gf-ask { width: calc(100% - 8px); max-width: 430px; }
 .gf-ask.gf-ask:focus { outline: none; } .gf-ask.gf-ask:focus-visible { outline: 2px solid var(--ga-rg); outline-offset: 2px; border-radius: 22px; } html { --ga-rg: #cfcfcf; } html[data-theme="dark"] { --ga-rg: #5a5a5a; } html.ph .gf-ask.gf-ask:focus-visible { outline: none; } /* (it has the keys, not a place to type) */
 .gf-ask p { margin: 0; }

@@ -97,9 +97,9 @@ test("FC3 the dark sheet has no box for them either", () => {
 
 // THE PAGE: each kind of card played into the chat (the desktop app's runner faked, no AI call), then every element in the
 // chat and in the ask above the box is checked for a box of its own. What may keep one: chips, icon tiles, the waiting
-// line's highlighter, output (a step's Input and Output), and the workflow's phases diagram.
+// line's highlighter, output (a step's Input and Output), and the workflow's phases diagram; and Coder's own words, a gray bubble since 2026-12-30.
 const BOXED = ".cd-secret, .cd-plan";
-const KEEP = /^(cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
+const KEEP = /^(cl-say|cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
 const SHOTS = process.env.FLOAT_SHOTS || "";
 const PLAYS = [
   ["ask", ".cd-ask.is-live"], ["plan", ".cd-permin .cd-plan"], ["perm", ".cd-permin .cd-pl.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
@@ -148,6 +148,7 @@ test("FC5 the key card and its family, and the plan card, keep their card (light
   assert.match(DARK, /#gfApp \.cd-permin > \.cd-perm\.cd-plan \{ background: #2d2d2d !important; border-color: #424242 !important;/);
 });
 
+const LINES = /^(cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote)( |$)/; // (chat-look.css)
 for (const dark of [false, true]) {
   test("FC6 the page" + (dark ? ", dark" : "") + ": floating items start where Coder's words do and end on one right edge", skip, async () => {
     const browser = await chromium.launch();
@@ -157,7 +158,8 @@ for (const dark of [false, true]) {
         await play(p, name, sel);
         const e = await edgesInChat(p, BOXED);
         if (e.ai !== null) assert.ok(Math.abs(e.ai - e.text) <= 1, name + ": Coder's words at " + e.ai + ", column at " + e.text);
-        for (const it of e.items) assert.ok(Math.abs(it.left - e.text) <= 1, name + ": " + it.name + " starts at " + it.left + ", Coder's words at " + e.text);
+        // (2026-12-30: the words are in a bubble with 14 px of room. A card starts at the bubble's edge, a line of words where the bubble's words do.)
+        for (const it of e.items) { const at = e.text + (LINES.test(it.name) ? 14 : 0); assert.ok(Math.abs(it.left - at) <= 1, name + ": " + it.name + " starts at " + it.left + ", not at " + at); }
         for (const r of e.rights) assert.ok(Math.abs(r.right - e.right) <= 1, name + ": " + r.name + " ends at " + r.right + ", the chat at " + e.right);
         if (name === "perm") assert.ok(e.items.some((it) => /above the box/.test(it.name)), "the ask above the box was measured");
         if (name === "cards") assert.ok(e.rights.some((r) => /cpx/.test(r.name)) && e.rights.some((r) => /pagecard/.test(r.name)), "plugin and page cards measured");

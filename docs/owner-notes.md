@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: a logo beside every message
+
+- Each message has its logo beside it: Coder's, a Mate's and your own picture, on the website, on a computer and on phones. It was one for each answer. Cards that ask you something have one too, and each Mate's messages in a group.
+- The line of what it did ("Ran 2 commands, used 2 tools") has none, also when an answer starts with it.
+- The room between messages is even.
+- Not live yet.
+
 ## 2026-12-30: one line for what the AI is doing, the same for Coder and your Mates
 
 - While it works, one line says what it does now: "Running npm test", "Creating a file shop.html", "Searching your pages Notion". A light moves over the words. No seconds in it any more.
@@ -19,7 +26,6 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - A connector's step is in plain words, with readable values. Ids and settings are behind "Show all".
 - Loading a skill or a connector's tools is not shown as a step any more. What Coder runs in the background is in the blue "running tasks" link, not in the line.
 - A Mate's helpers are listed one by one, each with its task and its answer.
-- The line's words are level with the logo beside them.
 - Old chats show the new line too. The Verbose view still shows more.
 - Tested with made-up chats on this machine, on a phone's and a computer's size, light and dark. No AI call. Not live yet.
 
@@ -78,7 +84,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - Coder's chat has the Mates' top: a round back button, a pill with Coder's logo, the chat's name and how it is going, and a round three-dots button. They float over the messages.
 - Your messages to Coder are black bubbles (white in dark), and its words are gray bubbles, the same size as with a Mate. Code, tables and pictures in an answer keep the whole width.
-- The Mates have small logos beside the messages, as Coder does: your picture at the right, the Mate's own figure at the left, once for each turn. Names and times stay. Groups too.
+- The Mates have small logos beside the messages, as Coder does: your picture at the right, the Mate's own figure at the left, at every message. Names and times stay. Groups too.
 - Coder's page is as white as the Mates' page.
 - Only on phones. On a computer nothing changed.
 - Tested on the real page with a pretend server. Not live yet.

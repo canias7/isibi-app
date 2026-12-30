@@ -161,7 +161,7 @@
       if (!ev) return V.lost ? '<p class="gls-time" role="alert">This group could not be read. Check your connection. <button type="button" class="gls-link" data-again>Try again</button></p>' : '<p class="gls-time" role="status">Loading…</p>';
       if (!ev.length && !V.wait) out.push('<div class="mg-hi">' + (g.members || []).map((m) => fig(52, shapeOf(m))).join('') + '<h2>' + esc(g.name) + '</h2><p>Write to them all. The one that fits answers; type @ to choose.</p></div>');
       const its = (by, inner, extra) => { const m = member(by), first = who !== by; who = by; out.push('<div class="mg-row' + (first ? ' is-first' : '') + (extra || '') + '"><span class="mg-face">' + fig(28, shapeOf(m)) + '</span><div class="mg-col">' + (first ? '<small class="mg-name">' + esc(m.name) + '</small>' : '') + inner + '</div></div>'); };
-      const mine = (h) => { if (PHONE() && who === 'you') h = h.replace(pic(), ''); if (PHONE() && who !== 'you') out.push('<p class="gls-nm is-you">' + esc((window.gfHello && window.gfHello.first()) || 'You') + '</p>'); who = 'you'; out.push(h); };
+      const mine = (h) => { if (PHONE() && who !== 'you') out.push('<p class="gls-nm is-you">' + esc((window.gfHello && window.gfHello.first()) || 'You') + '</p>'); who = 'you'; out.push(h); };
       const line = (t) => { who = ''; out.push('<p class="gls-time mg-line">' + t + '</p>'); };
       const lastNeed = (e) => !ev.some((x) => x !== e && x.at > e.at && x.by === e.by && ['need', 'said'].includes(x.type));
       for (const e of [...ev, ...(V.wait ? [V.wait] : [])]) {

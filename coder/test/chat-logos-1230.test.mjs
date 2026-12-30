@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { chromium, skip as noPw } from "./phone-site.mjs";
 import { openChat, T } from "./fixtures/phone-chat.mjs";
 import { level } from "./fixtures/logo-level.mjs";
+import { CODER, MATE, chatOf } from "./fixtures/ask-cards.mjs";
 
 const skip = { ...noPw, timeout: 120000 }; let B = null; const browser = async () => (B = B || await chromium.launch({ args: ["--no-sandbox"] }));
 test.after(async () => { if (B) await B.close(); });
@@ -22,7 +23,7 @@ for (const who of WHO) for (const [where, site] of WAYS) {
     const f = await open(who, [u("See this", { files: [{ id: "f1", name: "notes.pdf", size: 12000 }] }), end("Ok"), u("npm test", who === "coder" ? { shell: true } : {}), end("Passed")], { site }); await isLevel(f, 4, "files and a command"); await f.end();
   });
   test("LG2 " + who + ", " + where + ": what it does first, a card first, a waiting message, larger letters", skip, async () => {
-    const t = await open(who, [u("Go"), ...cmd("a"), ...cmd("b"), end("Done")], { site }); await isLevel(t, 2, "steps first");
+    const t = await open(who, [u("Go"), ...cmd("a"), ...cmd("b"), end("Done")], { site }); await isLevel(t, 2, "steps first: none there, one at its words");
     const line = t.p.locator(t.A + ":is(.cd-sf-sum, .tl-line)").first(); if (await line.count() && who === "coder" && where === "a computer") { await line.click(); await t.p.waitForTimeout(400); await isLevel(t, 2, "its list open"); } await t.end();
     const k = await open(who, [u("Go"), { type: "question", at: T, pid: "p1", questions: [{ header: "Color", text: "Which color?", options: [{ label: "Black" }, { label: "Blue" }] }] }], { site, project: { parked: { pid: "p1" } } }); await isLevel(k, 2, "a question first"); await k.end();
     const q = await open(who, [u("Go"), a("I am on it")], { site, running: true, queue: [{ qid: "q1", text: "And a footer", at: T }] }); await isLevel(q, 3, "a waiting message");
@@ -44,12 +45,12 @@ for (const [where, site] of WAYS) test("LG7 lines with no ground of their own, "
   const x = await c.p.evaluate(() => { const l = (e) => { const g = document.createTreeWalker(e, 4).nextNode(), q = document.createRange(); q.selectNodeContents(g); return Math.round(q.getBoundingClientRect().left); }, w = l(document.querySelector("#gfApp .cl-say")); return [...document.querySelectorAll("#gfApp .cd-thread > :is(.cd-err, .cd-localnote, .cd-goalline, .cd-gh)")].map((e) => (e.matches(".cd-gh") && e.querySelector("svg") ? Math.round(e.querySelector("svg").getBoundingClientRect().left) : l(e)) - w); });
   assert.equal(x.length, 8); assert.deepEqual(x.filter((d) => Math.abs(d) > 2), []); await c.end();
 });
-for (const [where, site] of WAYS) test("LG4 a group, " + where + ": a logo at each Mate's first bubble under its name, and yours", skip, async () => {
+for (const [where, site] of WAYS) test("LG4 a group, " + where + ": a logo at each bubble, under its name where a run starts, and yours", skip, async () => {
   const t0 = Date.now() - 6e5, G = { id: "group-0123456789ab", group: true, name: "Miami trip", at: t0, status: "idle", members: [{ id: "gloopy-rosa", name: "Rosa", look: { shape: "cat" } }, { id: "gloopy-travel", name: "Travel", look: { shape: "bunny" } }], working: "", needs: "", last: "Rosa: hi" };
   const ev = [{ type: "user", at: t0, text: "Find us a hotel near the beach, with a pool, a gym and a place to leave the car that is not too far from it" }, { type: "said", by: "gloopy-rosa", at: t0 + 10, text: "I found one" }, { type: "said", by: "gloopy-rosa", at: t0 + 20, text: "It is $180 a night" }, { type: "said", by: "gloopy-travel", at: t0 + 30, text: "And I have the flights. " + "They leave in the morning. ".repeat(6) }];
   const c = await open("mate", [u("Hi"), end("Hello")], { site, api: (k) => (k === "GET /api/coder/gloopy/groups" ? { ok: true, groups: [G] } : k.startsWith("GET /api/coder/gloopy/groups/") ? { ok: true, group: { ...G, queue: [], now: null, events: ev } } : undefined) });
   await c.p.evaluate(() => { if (window.gfPhoneUI.on()) window.gfPhoneUI.toList(); }); await c.p.waitForTimeout(500); await c.p.evaluate(() => { const e = [...document.querySelectorAll("#gfRecents *")].find((x) => x.textContent.trim() === "Miami trip"); (e.closest("button,[data-gl]") || e).click(); }); await c.p.waitForSelector("#gfGloopyApp .mg-row"); await c.p.waitForTimeout(500);
-  const r = (await level(c.p, "#gfGloopyApp .mg ")).filter((x) => x.off !== undefined), faces = await c.p.evaluate(() => [...document.querySelectorAll("#gfGloopyApp .mg-face > *")].map((e) => getComputedStyle(e).visibility)); assert.deepEqual(faces, ["visible", "hidden", "visible"]); assert.equal(r.length, 3, JSON.stringify(r)); assert.deepEqual(r.filter((x) => Math.abs(x.off) > 1), []); await c.end();
+  const r = (await level(c.p, "#gfGloopyApp .mg ")).filter((x) => x.off !== undefined), faces = await c.p.evaluate(() => [...document.querySelectorAll("#gfGloopyApp .mg-face > *")].map((e) => getComputedStyle(e).visibility)); assert.deepEqual(faces, ["visible", "visible", "visible"]); assert.equal(r.length, 4, JSON.stringify(r)); assert.deepEqual(r.filter((x) => Math.abs(x.off) > 1), []); await c.end();
 });
 test("LG5 Coder's messages on a computer are a Mate's: yours black, its own gray, code and tables at the whole width", skip, async () => {
   const ev = () => [u("Hi"), end("Look at this:\n\n```js\nconst a = 1;\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nThat is all."), u("npm test", { shell: true }), ...cmd("z"), end("ok")], K = ["fontSize", "lineHeight", "paddingTop", "paddingLeft", "borderTopLeftRadius", "backgroundColor", "color"], look = (c, q) => c.p.evaluate(([x, K]) => { const s = getComputedStyle(document.querySelector(x)); return K.map((k) => s[k]); }, [c.A + q, K]);
@@ -58,4 +59,15 @@ test("LG5 Coder's messages on a computer are a Mate's: yours black, its own gray
     const say = await c.box(".cl-say"), pre = await c.box(".cd-ai > .cd-pre"), table = await c.box(".cd-ai > .cd-table"), all = await c.box(".cd-ai"); assert.deepEqual([pre.w, table.w], [all.w, all.w]); assert.ok(say.w < 200);
     const words = await c.p.evaluate(() => { const x = (q) => { const e = document.querySelector("#gfApp " + q), g = document.createRange(); g.selectNodeContents(e); return Math.round(g.getBoundingClientRect().left); }; return [x(".cl-say > p"), x(":is(.cd-sf-sum, .tl-line)"), Math.round(document.querySelector("#gfApp .cd-meta-a svg").getBoundingClientRect().left)]; }); assert.ok(Math.abs(words[0] - words[1]) <= 1 && Math.abs(words[0] - words[2]) <= 2, "one line down the left: " + words);
     assert.equal(await c.p.locator("#gfApp .cl-top").count(), 0); assert.ok(await c.p.locator("#gfApp .cd-picks").count()); await c.end(); }
+});
+for (const who of WHO) for (const [where, site] of WAYS) test("LG8 " + who + ", " + where + ": a logo at every message, yours too, and none at the line of what it did; no more room over it than there was", skip, async () => {
+  const c = await open(who, [u("One"), u("Two"), a("First"), a("Second"), ...cmd("a"), a("Third"), ...cmd("b"), end("Done"), u("Again"), ...cmd("d"), end("Last")], { site });
+  assert.deepEqual(await c.p.evaluate((A) => [...document.querySelectorAll(A + ".cd-thread > *")].map((e) => (e.matches(".cd-aav") ? "logo" : e.matches(".cd-user") ? (e.querySelector(".cd-uav") ? "yours" : "bare") : e.matches(".tl") ? "line" : e.matches(".cd-ai") ? "says" : "")).filter(Boolean), c.A), ["yours", "yours", "logo", "says", "logo", "says", "line", "logo", "says", "line", "logo", "says", "yours", "line", "logo", "says"]); await isLevel(c, 8, "each");
+  const gaps = await c.p.evaluate((A) => { const l = [...document.querySelectorAll(A + ".cd-thread > :is(.cd-ai, .tl)")].slice(0, 6).map((e) => e.getBoundingClientRect()); return l.slice(1).map((r, i) => Math.round(r.top - l[i].bottom)); }, c.A); assert.equal(new Set(gaps).size, 1, "the same between all: " + gaps); await c.end();
+});
+for (const who of WHO) for (const [where, site] of WAYS) test("LG9 " + who + ", " + where + ": the card that asks is a message: a logo level with its question, after words and first in an answer; none at the quiet line once it is answered", skip, async () => {
+  for (const [name, says, e] of who === "coder" ? CODER.filter((x) => /^(?:command|connector)$/.test(x[0])) : MATE.filter((x) => /^(?:connector|edit)$/.test(x[0]))) for (const first of [false, true]) {
+    const k = chatOf(who, says, structuredClone(e)), c = await open(who, first ? [k.events[0], k.events[2]] : k.events, { ...k.o, site }), r = await isLevel(c, first ? 2 : 3, name); assert.equal(r.at(-1).first, "gf-ask"); assert.equal(r.at(-1).block, false, "by its question, not its top"); await c.end();
+  }
+  if (who === "mate") { const [, , e] = MATE[0], c = await open(who, [u("Go"), a("I will add it."), structuredClone(e), u("Denied: " + e.step, { card: true }), end("Left it.")], { site }); assert.equal(await c.p.locator(c.A + ".gf-ask-done").count(), 1); await isLevel(c, 3, "answered: yours, and one at each of its two messages"); await c.end(); }
 });

@@ -65,11 +65,11 @@ for (const mate of [false, true]) test("TP4 while a step runs: its words, the li
 /** Where the words of a line (its first row) and the logo beside them have their middles. */
 const mids = (p, A) => p.evaluate((q) => { const mid = (r) => r.top + r.height / 2, w = document.querySelector(q + ".tl :is(.tl-words, .tl-now)"), r = document.createRange(); r.selectNodeContents(w); const g = [...document.querySelectorAll(q + ".cd-aav > :is(svg, .gls-g)")].pop(), li = document.querySelector(q + ".tl-line").getBoundingClientRect(); return { words: mid(r.getClientRects()[0]), rows: r.getClientRects().length, logo: g ? mid(g.getBoundingClientRect()) : null, x: r.getClientRects()[0].left, h: li.height }; }, A);
 const starts = { running: [true, step("d1", "read", "Read", "notes.txt", null)], done: [false, step("d1", "", "", "ls", "x")], failed: [false, step("d1", "", "", "ls", "x", {}, { code: 1 })], "two rows": [false, [...step("d1", "", "", "ls", "x", {}, { code: 1 }), ...step("d2", "read", "Read", "a.txt", "x"), ...app("d3", "Notion: search", {}, "x"), ...app("d4", "Google Calendar: search", {}, "x"), ...step("d5", "", "", "ls", "x")]] };
-for (const mate of [false, true]) for (const width of [390, 1440]) test("TP5 an answer that starts with the line has it level with the logo, and opening it moves neither (" + (mate ? "a Mate" : "Coder") + ", " + width + ")", skip, async (t) => {
+for (const mate of [false, true]) for (const width of [390, 1440]) test("TP5 an answer that starts with the line has no logo there, and opening the line does not move it (" + (mate ? "a Mate" : "Coder") + ", " + width + ")", skip, async (t) => {
   for (const [k, [running, events]] of Object.entries(starts)) {
     const { p, A } = await open(t, { mate, width, running, events }), m = await mids(p, A);
     if (width === 390) assert.equal(m.rows, k === "two rows" ? 2 : 1, k);
-    if (m.logo !== null) assert.ok(Math.abs(m.words - m.logo) <= 1, k + ": words " + m.words + ", logo " + m.logo); else assert.ok(mate && width === 390, "only a Mate on a phone may have no logo");
+    assert.equal(m.logo, null, k + ": no logo at the line");
     if (m.rows === 1) assert.ok(Math.abs(m.h - 37.75) < 0.6, k + ": " + m.h);
     await p.locator(A + ".tl-line").click(); await wait(450); const n = await mids(p, A); assert.deepEqual([n.words, n.logo, n.x], [m.words, m.logo, m.x], k + ", opened");
   }

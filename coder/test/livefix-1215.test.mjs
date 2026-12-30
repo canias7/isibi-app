@@ -220,7 +220,7 @@ test("LF7 in Chromium: the running helper says Grok 4.7 · Low, the finished one
     const narrow = await pg.evaluate(() => { const t = document.getElementById("cdIn"); return { h: t.clientHeight, ov: getComputedStyle(t).overflowY, val: t.value }; });
     assert.equal(narrow.val, "");
     assert.equal(narrow.ov, "hidden", "an empty box never scrolls");
-    assert.ok(narrow.h > wide.h, "it grew for the wrapped placeholder: " + narrow.h + " > " + wide.h);
+    assert.equal(narrow.h, wide.h, "what it says while empty is one line, cut with … (2026-12-30)");
     await shot(pg, "3-narrow-placeholder");
     // Typing brings back the usual box, and wide again it shrinks back.
     await pg.fill("#cdIn", "hi");

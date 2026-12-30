@@ -82,10 +82,12 @@ html.ph #gfGloopyApp.gls .mg-thread > .cd-user { position: relative; padding-rig
 :is(#gfApp, #gfGloopyApp) :is(.cd-aav, .cd-uav, .mg-face) { --lv-s: 30px; --lv-p: 8px; --lv-l: 1.45em; --lv-y: calc(var(--lv-p) + var(--lv-l) / 2 - var(--lv-s) / 2); }
 html.ph :is(#gfApp, #gfGloopyApp) :is(.cd-aav, .cd-uav, .mg-face) { --lv-s: 24px; } html:not(.ph) #gfGloopyApp :is(.gls-aav, .mg-face) { --lv-s: 28px; }
 :is(#gfApp, #gfGloopyApp) :is(.cd-aav, .mg-face) { font-size: 15px; } #gfApp .cd-aav > svg, #gfGloopyApp .gls-aav > .gls-g { top: var(--lv-y); }
-#gfApp .cd-thread > .cd-aav { margin: var(--cl-gap) 0 calc(-1 * var(--cl-gap)); } #gfGloopyApp.gls .cd-thread > .gls-aav { margin: 0 0 -7px; } /* (no room of its own: it stands at the top of what comes next) */
+#gfApp .cd-thread > .cd-aav { margin: 0 0 calc(-1 * var(--cl-gap)); } #gfApp .cd-thread > :is(.cd-user, .cd-peer) + :is(.cd-aav, .tl) { margin-top: var(--cl-gap); } #gfGloopyApp.gls .cd-thread > .gls-aav { margin: 0 0 -7px; } /* (no room of its own: it stands at the top of what comes next) */
 /* (Not words in a bubble: a block; Coder's answer that starts with one, and a Mate's, whose bubble is round it.) */
-:is(#gfApp, #gfGloopyApp) .cd-aav:has(+ :not(.cd-ai, .tl, .cd-sf, .cd-sf-live, .cd-status, .cd-note, .cd-localnote, .cd-goalline, .cd-gh, .cd-err, .cd-intr)), #gfApp .cd-aav:has(+ .cd-ai > :first-child:not(.cl-say)) { --lv-y: 0px; } :is(#gfApp, #gfGloopyApp) .cd-aav + :not(.cd-ai, .tl, .cd-sf, .cd-sf-live, .cd-status, .cd-note) { margin-top: 0; }
+:is(#gfApp, #gfGloopyApp) .cd-aav:has(+ :not(.cd-ai, .gf-ask, .tl, .cd-sf, .cd-sf-live, .cd-status, .cd-note, .cd-localnote, .cd-goalline, .cd-gh, .cd-err, .cd-intr)), #gfApp .cd-aav:has(+ .cd-ai > :first-child:not(.cl-say)) { --lv-y: 0px; } :is(#gfApp, #gfGloopyApp) .cd-aav + :not(.cd-ai, .tl, .cd-sf, .cd-sf-live, .cd-status, .cd-note) { margin-top: 0; }
 #gfGloopyApp.gls .cd-aav:has(+ .cd-ai > :is(.cd-pre, .cd-table, p:has(> img:only-child)):first-child) { --lv-y: var(--lv-p); }
+/* (A card that asks: its question's line.) */
+:is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .gf-ask) { --lv-p: 14px; --lv-l: 22px; }
 /* (A plain line: what went wrong, a note, a goal, GitHub.) */
 :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ :is(.cd-localnote, .cd-goalline, .cd-gh, .cd-err, .cd-intr)) { --lv-p: 4px; --lv-l: 1.335em; } :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .cd-localnote) { --lv-p: 2px; --lv-l: 1.3em; } :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .cd-intr) { --lv-p: 0px; --lv-l: 1.257em; }
 /* (What it does, before its first words; a Mate's three dots.) */
@@ -96,5 +98,5 @@ html.ph :is(#gfApp, #gfGloopyApp.gls) .cd-user > .cd-uav { --lv-l: calc(21.75em 
 @media (max-width: 640px) { html:not(.ph) #gfApp :is(.cd-aav, .cd-uav), html:not(.ph) #gfApp .cd-peer > .cd-peer-av { --lv-s: 24px; } html:not(.ph) #gfApp .cd-user > .cd-uav { --lv-l: calc(21.75em / 11); margin-right: -32px; } html:not(.ph) #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 11); } } /* (half a split view: the small logos, coder.css) */
 /* (A message from another chat: its words are under a line of 16 with 6 below it.) */
 :is(#gfApp, #gfGloopyApp) .cd-peer > .cd-peer-av { --lv-s: 30px; top: calc(22px + 8px + 21.75px / 2 - var(--lv-s) / 2); } html.ph :is(#gfApp, #gfGloopyApp) .cd-peer > .cd-peer-av { --lv-s: 24px; }
-/* (In a group: under the name, which is over the first bubble of each run.) */
-#gfGloopyApp .mg-row.is-first > .mg-face { padding-top: calc(18.85em / 15 + 4px + var(--lv-y)); } #gfGloopyApp .mg-row:not(.is-first) > .mg-face { padding-top: 0; }
+/* (In a group: one at each bubble, under the name where a run starts.) */
+#gfGloopyApp .mg-row.is-first > .mg-face { padding-top: calc(18.85em / 15 + 4px + var(--lv-y)); } #gfGloopyApp .mg-row:not(.is-first) > .mg-face { padding-top: var(--lv-y); }
