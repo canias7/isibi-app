@@ -97,8 +97,8 @@ async function helperChat(browser) {
   const s = await site(browser);
   await s.p.fill("#cdIn", "Plan how to add a subtract function to a calculator file.");
   await s.p.press("#cdIn", "Enter");
-  // (2026-12-15, inlinecard-1215: the helper's ask waits in the chat just above the message box, as every ask does.)
-  await s.p.locator('.cd-composewrap > .cd-permin .cd-pl.is-live[data-perm="p1"]').waitFor({ timeout: 15000 });
+  // (2026-12-15, inlinecard-1215: the helper's ask is a card in the chat, as every ask is; ask-card-1230.)
+  await s.p.locator('.gf-askc.is-live[data-perm="p1"]').waitFor({ timeout: 15000 });
   return s;
 }
 
@@ -115,16 +115,15 @@ test("HK1 the header: Helper, the task, N steps, the time, View transcript on th
   } finally { await browser.close(); }
 });
 
-test("HK2 the steps sit under the header (the ask waits above the message box, 2026-12-15), indented, with a thin line on the left", skip, async () => {
+test("HK2 the steps sit under the header (the ask is a card of its own in the chat), indented, with a thin line on the left", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await helperChat(browser);
     const box = p.locator(".cd-hl-kids");
     assert.equal(await box.count(), 1, "one box for the helper's steps and ask");
     assert.equal(await box.locator(".cd-fold1").count(), 1);
-    // (2026-12-15, inlinecard-1215: the ask waits above the message box, not among the helper's steps.)
-    assert.equal(await box.locator(".cd-pl").count(), 0);
-    assert.equal(await p.locator(".cd-composewrap > .cd-permin .cd-pl").count(), 1);
+    assert.equal(await box.locator(".gf-askc").count(), 0);
+    assert.equal(await p.locator("#cdLog .gf-askc.is-live").count(), 1); assert.equal(await p.locator(".cd-permin").count(), 0);
     const [h, k] = await Promise.all([p.locator(".cd-hl").boundingBox(), box.boundingBox()]);
     assert.ok(k.x >= h.x + 4 && k.x <= h.x + 24, "indented: " + h.x + " " + k.x);
     const bl = await box.evaluate((el) => [getComputedStyle(el).borderLeftWidth, getComputedStyle(el).borderLeftStyle]);
@@ -133,48 +132,38 @@ test("HK2 the steps sit under the header (the ask waits above the message box, 2
   } finally { await browser.close(); }
 });
 
-test("HK3 the ask: three lines, a short question, Yes and No-and-tell, no From helper, no Tools page sentence", skip, async () => {
+test("HK3 the ask: it says that a helper asks, the command and its answers; no Tools page sentence", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await helperChat(browser);
-    const d = p.locator('.cd-pl[data-perm="p1"]');
-    assert.match((await d.locator(".cd-pl-t").innerText()).replace(/\s+/g, " ").trim(), /^Run rg -n -i .{0,40}…\s*Show command$/);
-    assert.equal(await d.locator(".cd-pl-q").innerText(), "Let the helper search the code?");
-    assert.deepEqual((await d.locator("[data-perm-choice]").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Yes ↵", "No, and tell Coder what to do differently esc"]);
-    assert.equal(await d.locator(".cd-pl-wait").innerText(), "Waiting for your approval");
+    const d = p.locator('.gf-askc[data-perm="p1"]');
+    assert.equal(await d.locator(".gf-askc-q").innerText(), "Run this command?");
+    assert.match(await d.innerText(), /helper/i); assert.match(await d.locator("[data-ask-in]").innerText(), /^rg -n -i /);
+    assert.deepEqual(await d.locator("[data-perm-choice]").allInnerTexts(), ["Decline", "Allow"]);
     assert.equal(await p.locator(".cd-perm-from").count(), 0);
     // No "Started an agent …" row under the helper's box: its header says it runs.
     assert.equal(await p.locator(".cd-boot-step").count(), 0);
     assert.doesNotMatch(await p.locator(".cd-log").innerText(), /Started an agent/);
-    assert.doesNotMatch(await d.innerText(), /Tools page|From helper|Its agent/);
-    // No asks for words: the box opens for them.
-    await d.locator('[data-perm-choice="no"]').click();
-    await p.locator('[data-perm-tell="p1"]').waitFor();
+    assert.doesNotMatch(await d.innerText(), /Tools page|From helper|Its agent/, "the helper is named once");
+    // The field for words opens from its own button.
+    await d.locator("[data-ask-add]").click();
+    await p.locator('[data-ask-note="p1"]').waitFor();
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("HK4 Show command opens the whole command in a grey mono box and becomes Hide command; Ran a command opens $ command and its output", skip, async () => {
+test("HK4 the whole command is in the darker box, with nothing to press for it; Ran a command opens $ command and its output", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await helperChat(browser);
     if (process.env.HELPER_SHOT) await p.screenshot({ path: join(process.env.HELPER_SHOT, "collapsed.png") });
-    const d = p.locator('.cd-pl[data-perm="p1"]');
-    await d.locator(".cd-pl-tog").click();
-    await p.locator('.cd-pl[data-perm="p1"] .cd-pl-more pre').waitFor();
-    assert.equal(await p.locator('.cd-pl[data-perm="p1"] .cd-pl-tog').innerText(), "Hide command");
-    const pre = p.locator('.cd-pl[data-perm="p1"] .cd-pl-more pre');
-    assert.match(await pre.innerText(), /--glob '!node_modules' src\/ lib\//);
-    // On a busy machine the style sheet can land a moment after the box (the deploy of 2026-12-11): wait for it.
-    await p.waitForFunction(() => { const el = document.querySelector('.cd-pl[data-perm="p1"] .cd-pl-more pre'); return el && getComputedStyle(el).fontFamily !== ""; }, null, { timeout: 10000 }).catch(() => {});
-    const st = await pre.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).fontFamily]);
-    assert.notEqual(st[0], "rgba(0, 0, 0, 0)"); assert.match(st[1], /Mono|monospace/);
-    // The grey box first, then the question, then the buttons.
-    const ys = await p.evaluate(() => [".cd-pl-more pre", ".cd-pl-q", ".cd-pl-opts"].map((q) => document.querySelector('.cd-pl[data-perm="p1"] ' + q).getBoundingClientRect().top));
-    assert.ok(ys[0] < ys[1] && ys[1] < ys[2], "box, question, buttons: " + ys);
-    const tog = await p.locator('.cd-pl[data-perm="p1"] .cd-pl-tog').evaluate((el) => getComputedStyle(el).textDecorationLine);
-    assert.equal(tog, "underline");
-    // (2026-12-12, permmodal-1212: the app behind the ask's window takes no click; the step is opened by its own handler.)
+    const box = p.locator('.gf-askc[data-perm="p1"] [data-ask-in]');
+    assert.match(await box.innerText(), /--glob '!node_modules' src\/ lib\//);
+    await p.waitForFunction(() => { const el = document.querySelector('.gf-askc[data-perm="p1"] [data-ask-in]'); return el && getComputedStyle(el).fontFamily !== ""; }, null, { timeout: 10000 }).catch(() => {});
+    assert.notEqual(await box.evaluate((el) => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
+    // The question first, then the box, then the buttons.
+    const ys = await p.evaluate(() => [".gf-askc-q", "[data-ask-in]", ".gf-askc-b"].map((q) => document.querySelector('.gf-askc[data-perm="p1"] ' + q).getBoundingClientRect().top));
+    assert.ok(ys[0] < ys[1] && ys[1] < ys[2], "question, box, buttons: " + ys);
     // (Verbose has it open.)
     const ran = p.locator(".cd-hl-kids .cd-hl-ran");
     await ran.waitFor();

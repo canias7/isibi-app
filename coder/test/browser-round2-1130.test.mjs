@@ -299,12 +299,12 @@ test("R2-8 page: the site ask, then (one window at a time, 2026-12-12) the high-
     await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfRecents [data-chat='c1']", { timeout: 15000 });
     // (A running chat opens by itself as the last chat, its window over the page; otherwise open it from the sidebar.)
-    if (!(await page.waitForSelector(".cd-permin", { timeout: 4000 }).catch(() => null))) await page.click("#gfRecents [data-chat='c1']");
-    await page.waitForSelector(".cd-permin [data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
+    if (!(await page.waitForSelector(".gf-askc.is-live", { timeout: 4000 }).catch(() => null))) await page.click("#gfRecents [data-chat='c1']");
+    await page.waitForSelector(".gf-askc[data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
     const words = async (loc) => (await loc.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim());
     const site = page.locator("[data-perm='pa1site']"), risk = page.locator("[data-perm='pa3risk']");
-    assert.deepEqual(await words(site), ["Yes", "No, and tell Coder what to do differently"]);
-    assert.equal(await page.locator(".cd-permin").count(), 1, "one window at a time");
+    assert.deepEqual(await words(site), ["Decline", "Allow"]);
+    assert.equal(await page.locator(".gf-askc.is-live").count(), 1, "one at a time");
     assert.equal(await risk.count(), 0, "the high-risk ask waits until the first is answered");
     const warns = page.locator(".cd-localnote.cd-note-warn");
     assert.equal(await warns.count(), 2);
@@ -315,15 +315,15 @@ test("R2-8 page: the site ask, then (one window at a time, 2026-12-12) the high-
     // (Waited for until the answer has reached the server, not a fixed 400 ms: too short on a slow machine.)
     for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa1site"); i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "yes"), JSON.stringify(answers));
-    await page.waitForSelector(".cd-permin [data-perm='pa3risk'] [data-perm-choice]", { timeout: 15000 });
-    assert.deepEqual(await words(risk), ["Allow once", "Deny"]);
+    await page.waitForSelector(".gf-askc[data-perm='pa3risk'] [data-perm-choice]", { timeout: 15000 });
+    assert.deepEqual(await words(risk), ["Decline", "Allow"]);
     // (No repaint loop while the window is up, 2026-12-12: across two polls the window and the sidebar's row stay the same nodes.)
-    assert.deepEqual(await page.evaluate(() => new Promise((ok) => { const m = document.querySelector(".cd-permin"), r = document.querySelector("#gfRecents [data-chat='c1']"); setTimeout(() => ok([m.isConnected, r.isConnected]), 3500); })), [true, true]);
-    assert.match(await risk.textContent(), /High-risk step in Coder’s browser:\s*Click "Delete account" \(a permanent deletion\)/);
+    assert.deepEqual(await page.evaluate(() => new Promise((ok) => { const m = document.querySelector(".gf-askc.is-live"), r = document.querySelector("#gfRecents [data-chat='c1']"); setTimeout(() => ok([m.isConnected, r.isConnected]), 3500); })), [true, true]);
+    assert.match(await risk.textContent(), /Do this in the browser\?.*Click "Delete account" \(a permanent deletion\)/);
     await risk.locator("[data-perm-choice='yes']").click();
     for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa3risk"); i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.ok(answers.some((a) => a.pid === "pa3risk" && a.choice === "yes"), JSON.stringify(answers));
-    await page.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live"), null, { timeout: 10000 });
     // The setting, inside the existing Settings window.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector("#cdSetBrowser", { timeout: 10000 });

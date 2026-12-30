@@ -74,10 +74,10 @@ test("SB5 a chat on a computer: the pill with its figure, name and state, its co
     assert.deepEqual([pill.x - app.x, pill.y, pill.height].map(Math.round), [20, 16, 42]); assert.deepEqual([app.x + app.width - pc.x - pc.width, pc.y, pc.width, pc.height].map(Math.round), [20, 21, 32, 32]); assert.deepEqual([form.width, form.height].map(Math.round), [720, 50]);
     assert.equal(await p.$eval(".gls-head", (e) => getComputedStyle(e).borderBottomWidth), "0px"); assert.equal(await p.innerText(".gls-chip small"), "Waiting for you"); assert.equal(await p.$eval(".gls-chip svg", (e) => e.dataset.tint), "pink");
     assert.equal(await p.getAttribute("#gfGloopyApp #cdIn", "placeholder"), "Ask Rosa"); assert.equal(await p.innerText("#gfGloopyApp .gls-wh"), "Cloud");
-    // What waits for an answer: a bubble like the others, with two round buttons, no card.
-    const ok = "#gfGloopyApp .gls-ok"; assert.deepEqual((await p.innerText(ok)).split(/\s*\n\s*/), ["Needs your OK", "Book this flight?", "$218 · card ending 4242", "Not now", "Allow"]); assert.ok((await box(ok + " .cd-card-yes")).x < (await box(ok + " .cd-card-no")).x, "Allow first");
+    // What waits for an answer: a bubble like the others, with two round buttons (the ask card, 2026-12-30).
+    const ok = "#gfGloopyApp .gf-askc"; assert.deepEqual((await p.innerText(ok)).split(/\s*\n\s*/).filter((l) => l !== "Show all"), ["Book this flight?", "$218 · card ending 4242", "Decline", "Allow", "Add a note instead"]); assert.ok((await box(ok + " .gf-askc-no")).x < (await box(ok + " .gf-askc-yes")).x, "Decline at the left");
     assert.deepEqual([...new Set(await bare(p, ok + ", #gfGloopyApp .cd-ai, #gfGloopyApp .cd-bubble"))], ["0px 0px none"]); assert.equal(await p.$eval(ok, (e) => getComputedStyle(e).backgroundColor), await p.$eval("#gfGloopyApp .cd-ai", (e) => getComputedStyle(e).backgroundColor));
-    for (const b of await p.locator(ok + " button").all()) assert.ok(parseFloat(await b.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)) >= (await b.boundingBox()).height / 2, "round");
+    for (const b of await p.locator(ok + " .gf-askc-b button").all()) assert.ok(parseFloat(await b.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)) >= (await b.boundingBox()).height / 2, "round");
     await p.mouse.click(pill.x + 20, pill.y + 25); await p.waitForSelector(".gls-dlg.is-mate"); await p.keyboard.press("Escape"); await p.focus(".gls-me"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-dlg.is-mate"); await x.end();
   }
 });

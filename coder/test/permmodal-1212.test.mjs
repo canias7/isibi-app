@@ -104,49 +104,49 @@ async function open(EVS, extra = AFTER_RAN, W = 1280, H = 800) {
   return { ...s, browser };
 }
 
-// (2026-12-15, inlinecard-1215: the ask is no longer a window over the app. It waits in its chat, just above the message box,
-// with nothing over the sidebar or the rest of the app: PM1, PM2 and PM6 hold that now. The rest is as before.)
-test("PM1 the ask waits in its chat just above the message box: no window, no backdrop, no blur; the same card", skip, async () => {
+// (2026-12-15, inlinecard-1215: the ask is no longer a window over the app. Since 2026-12-30 it is a bubble in the chat, under the last words,
+// ask-card-1230: PM1, PM2, PM3 and PM6 hold that now. The rest is as before.)
+test("PM1 the ask waits in the chat: no window, no backdrop, no blur, nothing above the message box", skip, async () => {
   const { p, browser, errors } = await open(BASH);
   try {
     await sendText(p, "Run the tests");
-    await p.waitForSelector(".cd-permin .cd-perm.is-live", { timeout: 10000 });
+    await p.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
     await p.waitForTimeout(300);
     const g = await p.evaluate(() => {
-      const m = document.querySelector(".cd-permin"), cs = getComputedStyle(m), form = document.querySelector("#cdForm");
-      return { pos: cs.position, blur: cs.backdropFilter || cs.webkitBackdropFilter || "none", inWrap: !!m.closest(".cd-composewrap"), nextIsForm: m.nextElementSibling === form,
-        above: m.getBoundingClientRect().bottom <= form.getBoundingClientRect().top + 1, inLog: !!document.querySelector("#cdLog .cd-perm"), txt: m.textContent, n: document.querySelectorAll(".cd-permin").length,
+      const m = document.querySelector(".gf-askc.is-live"), cs = getComputedStyle(m), form = document.querySelector("#cdForm");
+      return { pos: cs.position, blur: cs.backdropFilter || cs.webkitBackdropFilter || "none", inWrap: !!document.querySelector(".cd-composewrap .cd-permin, .cd-composewrap .gf-askc"),
+        above: m.getBoundingClientRect().bottom <= form.getBoundingClientRect().top + 1, inLog: !!document.querySelector("#cdLog .gf-askc"), txt: m.textContent, n: document.querySelectorAll(".cd-permin, .gf-askc.is-live").length,
         dialog: !!m.querySelector("[aria-modal]") || m.getAttribute("role") === "dialog", w: m.getBoundingClientRect().width, W: innerWidth };
     });
     assert.notEqual(g.pos, "fixed"); assert.equal(g.blur, "none");
-    assert.ok(g.inWrap && g.nextIsForm && g.above, JSON.stringify(g));
-    assert.equal(g.inLog, false); assert.equal(g.n, 1); assert.equal(g.dialog, false); assert.ok(g.w < g.W - 200, "not the whole window's width");
-    assert.match(g.txt, /npm test/); assert.match(g.txt, /Waiting for your approval/);
+    assert.ok(!g.inWrap && g.above, JSON.stringify(g));
+    assert.equal(g.inLog, true); assert.equal(g.n, 1); assert.equal(g.dialog, false); assert.ok(g.w < g.W - 200, "not the whole window's width");
+    assert.match(g.txt, /npm test/); assert.match(g.txt, /Run this command\?/);
     assert.equal(await p.evaluate(() => document.documentElement.classList.contains("cd-has-permmodal")), false);
     if (SHOT) await p.screenshot({ path: SHOT + "/1-command-ask.png" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("PM2 the rest of the app takes clicks and focus while the ask waits; Enter on the ask says Yes; nothing stays in the chat; the step shows", skip, async () => {
+test("PM2 the rest of the app takes clicks and focus while the ask waits; Enter on the ask says Allow; no card stays in the chat; the step shows", skip, async () => {
   const { p, browser } = await open(BASH);
   try {
     await sendText(p, "Run the tests");
-    await p.waitForSelector(".cd-permin .cd-perm.is-live", { timeout: 10000 });
+    await p.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
     const hit = await p.evaluate(() => { const i = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(i.left + 10, i.top + 10); return !!(el && el.closest("#cdForm")); });
     assert.ok(hit, "the composer is not covered");
     const side = await p.evaluate(() => { const r = document.querySelector('.gf-item[data-chat="local-hk1"]').getBoundingClientRect(); const el = document.elementFromPoint(r.left + 20, r.top + r.height / 2); return !!(el && el.closest(".gf-item")); });
     assert.ok(side, "the sidebar is not covered");
     await p.evaluate(() => document.querySelector("#cdIn").focus());
     assert.ok(await p.evaluate(() => document.activeElement && document.activeElement.id === "cdIn"), "focus stays where it was put: no trap");
-    await p.locator(".cd-permin .cd-perm.is-live").focus();
+    await p.locator(".gf-askc.is-live").focus();
     await p.keyboard.press("Enter");
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
     const a = await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2]);
     assert.equal(a.choice, "yes");
     await p.waitForSelector("text=All 3 tests pass.", { timeout: 10000 });
     await p.waitForTimeout(300);
-    const after = await p.evaluate(() => ({ modal: document.querySelectorAll(".cd-permin").length, cards: document.querySelectorAll(".cd-perm[data-perm]").length, txt: document.querySelector("#gfApp, body").innerText }));
+    const after = await p.evaluate(() => ({ modal: document.querySelectorAll(".cd-permin, .gf-askc.is-live").length, cards: document.querySelectorAll(".cd-perm[data-perm], .gf-askc").length, txt: document.querySelector("#gfApp, body").innerText }));
     assert.equal(after.modal, 0); assert.equal(after.cards, 0);
     assert.doesNotMatch(after.txt, /Allowed once|Waiting for your approval/);
     assert.match(after.txt, /Ran/);
@@ -154,45 +154,42 @@ test("PM2 the rest of the app takes clicks and focus while the ask waits; Enter 
   } finally { await browser.close(); }
 });
 
-test("PM3 Esc opens the No box in the window and Esc again says No; on a file edit the No box opens in the window and Esc in it just says No", skip, async () => {
+test("PM3 Esc says Decline; on a file edit the note field opens in the card, and Enter in it declines with the words", skip, async () => {
   {
     const { p, browser } = await open(BASH);
     try {
       await sendText(p, "Run the tests");
-      await p.waitForSelector(".cd-permin .cd-perm.is-live", { timeout: 10000 });
-      await p.keyboard.press("Escape");
-      // (Esc opens the No box, as on the card before; Esc in it just says No.)
-      await p.waitForSelector(".cd-permin [data-perm-tell]", { timeout: 5000 });
+      await p.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
       await p.keyboard.press("Escape");
       await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
       assert.equal(await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2].choice), "no");
       await p.waitForSelector("text=OK, I did not run it.", { timeout: 10000 });
-      assert.equal(await p.evaluate(() => document.querySelectorAll(".cd-permin, .cd-perm[data-perm]").length), 0);
+      assert.equal(await p.evaluate(() => document.querySelectorAll(".cd-permin, .cd-perm[data-perm], .gf-askc").length), 0);
     } finally { await browser.close(); }
   }
   const { p, browser } = await open(EDIT);
   try {
     await sendText(p, "Fix the total");
-    await p.waitForSelector(".cd-permin .cd-perm.is-live", { timeout: 10000 });
+    await p.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
     await p.waitForTimeout(200);
-    if (SHOT) { await p.click(".cd-permin [data-perm-open]").catch(() => {}); await p.waitForTimeout(200); await p.screenshot({ path: SHOT + "/2-edit-ask-diff.png" }); }
-    await p.click('.cd-permin [data-perm-choice="no"]');
-    await p.waitForSelector(".cd-permin [data-perm-tell]", { timeout: 5000 });
-    assert.ok(await p.evaluate(() => document.activeElement && document.activeElement.matches("[data-perm-tell]")));
+    if (SHOT) { await p.screenshot({ path: SHOT + "/2-edit-ask-diff.png" }); }
+    await p.click(".gf-askc [data-ask-add]");
+    await p.waitForSelector(".gf-askc [data-ask-note]", { timeout: 5000 });
+    assert.ok(await p.evaluate(() => document.activeElement && document.activeElement.matches("[data-ask-note]")));
     await p.keyboard.type("Use parseFloat instead");
     if (SHOT) await p.screenshot({ path: SHOT + "/3-no-text-box.png" });
     await p.keyboard.press("Enter");
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
     const a = await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2]);
     assert.equal(a.choice, "no"); assert.match(String(a.comment || ""), /parseFloat/);
-    await p.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live"), null, { timeout: 10000 });
   } finally { await browser.close(); }
 });
 
 test("PM4 a saved chat with answered asks draws no card after a reload", skip, async () => {
   const { p, browser } = await open([]);
   try {
-    const n = await p.evaluate(() => document.querySelectorAll(".cd-perm[data-perm], .cd-permin").length);
+    const n = await p.evaluate(() => document.querySelectorAll(".cd-perm[data-perm], .cd-permin, .gf-askc").length);
     assert.equal(n, 0);
   } finally { await browser.close(); }
   const src = readFileSync(PUB + "coder.js", "utf8");
@@ -203,7 +200,7 @@ test("PM5 a notification is sent when an ask comes and the window is not in fron
   const { p, browser } = await open(BASH, AFTER_RAN + " document.hasFocus = () => false;");
   try {
     await sendText(p, "Run the tests");
-    await p.waitForSelector(".cd-permin .cd-perm.is-live", { timeout: 10000 });
+    await p.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
     await p.waitForFunction(() => window.__notes.length > 0, null, { timeout: 10000 });
     const notes = await p.evaluate(() => window.__notes);
     assert.match(notes[0].title, /^Coder needs your approval/);

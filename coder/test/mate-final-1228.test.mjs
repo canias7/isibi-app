@@ -67,7 +67,7 @@ test("FN5 a changed schedule's card says its new name and that its task changes,
   try {
     const step = "Change “Morning news” to run every day at 07:30 (America/New_York), until Sun 31 Jan (now named “Early news”) with a new task";
     await waits(x, "post", { over: { kind: "schedule", card: undefined, sure: undefined, site: "", step, why: "Each run is a message for Robin.", detail: "Tell me the news and the weather." } });
-    await x.p.waitForSelector("#gfGloopyApp .cd-approve"); assert.equal(await x.p.locator("#gfGloopyApp .cd-approve .cd-secret-t").innerText(), step + "?");
+    await x.p.waitForSelector("#gfGloopyApp .gf-askc"); assert.equal(await x.p.locator("#gfGloopyApp .gf-askc .gf-askc-q").innerText(), step + "?");
   } finally { await x.end(); }
 });
 

@@ -90,22 +90,21 @@ const LONG = "Don't create notes.txt. Instead make a folder called docs, put a f
 
 async function openTell(s) {
   await sendText(s.p, "Create notes.txt with the line hello.");
-  await s.p.locator('.cd-pl.is-live[data-perm="p1"]').waitFor({ timeout: 15000 });
-  await s.p.click('.cd-pl.is-live [data-perm-choice="no"]');
-  const t = s.p.locator("[data-perm-tell]");
+  await s.p.locator('.gf-askc.is-live[data-perm="p1"]').waitFor({ timeout: 15000 });
+  await s.p.click(".gf-askc.is-live [data-ask-add]"); // ("Add a note instead", since 2026-12-30)
+  const t = s.p.locator("[data-ask-note]");
   await t.waitFor({ timeout: 5000 });
   return t;
 }
 const answers = (p) => p.evaluate(() => window.__calls.filter((c) => c[1] === "/answer").map((c) => [c[2].choice, c[2].comment || ""]));
 
-test("LF1 the No field: a textarea, grows then caps and scrolls; Shift+Enter a new line; Enter sends with the newline", skip, async () => {
+test("LF1 the note field: a textarea, grows then caps and scrolls; Shift+Enter a new line; Enter sends with the newline", skip, async () => {
   const browser = await chromium.launch();
   try {
     const s = await site(browser); const { p, errors } = s;
     const t = await openTell(s);
     assert.equal(await t.evaluate((el) => el.tagName), "TEXTAREA");
-    assert.match(await t.getAttribute("placeholder"), /Esc to just say No/);
-    assert.equal(await p.locator(".cd-pl-tellhint").innerText(), "Enter to send · Shift+Enter for a new line");
+    assert.equal(await t.getAttribute("placeholder"), "Tell Coder what to do instead");
     const h0 = (await t.boundingBox()).height;
     await t.click();
     await p.keyboard.type("first line");
@@ -116,9 +115,8 @@ test("LF1 the No field: a textarea, grows then caps and scrolls; Shift+Enter a n
     assert.ok(h1 > h0 + 10, "grows: " + h0 + " -> " + h1);
     await t.fill(Array.from({ length: 14 }, (_, i) => "line " + i).join("\n"));
     await t.dispatchEvent("input");
-    // (2026-12-12, permmodal-1212: the card is drawn at 1.3x in its window; the box's own height is measured unscaled.)
-    const h2 = (await t.boundingBox()).height / (await t.evaluate((el) => { const b = el.closest(".cd-permin"); return b ? Number(getComputedStyle(b).zoom) || 1 : 1; }));
-    assert.ok(h2 <= 146 && h2 >= 130, "caps near 6 lines: " + h2);
+    const h2 = (await t.boundingBox()).height;
+    assert.ok(h2 <= 146 && h2 >= 120, "caps near 6 lines: " + h2);
     assert.ok(await t.evaluate((el) => el.scrollHeight > el.clientHeight), "scrolls inside");
     await t.fill("a\nb");
     await t.press("Enter");
@@ -128,58 +126,51 @@ test("LF1 the No field: a textarea, grows then caps and scrolls; Shift+Enter a n
   } finally { await browser.close(); }
 });
 
-test("LF2 Esc in the No field just says No", skip, async () => {
+test("LF2 Esc in the note field closes it and answers nothing (it was a No before 2026-12-30); the words are there when it is opened again; Esc then is Decline", skip, async () => {
   const browser = await chromium.launch();
   try {
     const s = await site(browser); const { p } = s;
     const t = await openTell(s);
     await t.fill("never mind");
     await t.press("Escape");
+    await t.waitFor({ state: "detached", timeout: 5000 }); assert.deepEqual(await answers(p), []);
+    await p.click(".gf-askc.is-live [data-ask-add]"); assert.equal(await t.inputValue(), "never mind"); await t.press("Escape"); await t.waitFor({ state: "detached", timeout: 5000 });
+    await p.keyboard.press("Escape");
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"), null, { timeout: 5000 });
     assert.deepEqual(await answers(p), [["no", ""]]);
   } finally { await browser.close(); }
 });
 
-test("LF3 a long No with new lines goes whole with the answer; no Denied card stays (2026-12-12, the ask is a window): the step shows as not run and the next ask waits in its window", skip, async () => {
+test("LF3 a long No with new lines goes whole with the answer; no card stays: the words are under \"Declined\" (2026-12-30), the step shows as not run and the next ask waits", skip, async () => {
   const browser = await chromium.launch();
   try {
     const s = await site(browser); const { p, errors } = s;
     const t = await openTell(s);
     await t.fill(LONG);
     await t.press("Enter");
-    await p.waitForSelector('.cd-permin .cd-pl.is-live[data-perm="p2"]', { timeout: 15000 });
+    await p.waitForSelector('.gf-askc.is-live[data-perm="p2"]', { timeout: 15000 });
     const a = await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2]);
     assert.equal(a.choice, "no");
     assert.equal(a.comment, LONG);
-    assert.equal(await p.locator('.cd-pl[data-perm="p1"], .cd-pl-denied, [data-deny-more]').count(), 0, "nothing of the denied ask stays");
-    const chat = await p.evaluate(() => { const c = document.querySelector("#gfApp").cloneNode(true); c.querySelectorAll(".cd-permin").forEach((m) => m.remove()); return c.innerText; });
+    assert.equal(await p.locator('.gf-askc[data-perm="p1"], .cd-pl-denied, [data-deny-more]').count(), 0, "nothing of the denied ask stays");
+    const chat = await p.evaluate(() => { const c = document.querySelector("#gfApp").cloneNode(true); c.querySelectorAll(".gf-askc").forEach((m) => m.remove()); return c.innerText; });
     assert.match(chat, /notes\.txt/, "the denied step shows");
-    assert.doesNotMatch(chat, /And one more line\./, "the words are not drawn as a card");
+    assert.match(chat, /Declined/); assert.match(chat, /And one more line\./, "the whole note");
     if (process.env.LONGFB_SHOT) await p.screenshot({ path: process.env.LONGFB_SHOT });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("LF4 the live count N/2000 in the field's top-right corner, red at 2000", skip, async () => {
+test("LF4 the note takes 2000 characters and no more (there is no count in the field since 2026-12-30)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const s = await site(browser); const { p, errors } = s;
     const t = await openTell(s);
-    const c = p.locator(".cd-pl-count");
-    assert.equal(await c.innerText(), "0/2000");
-    // (Read once the page's styles have loaded: before them, the computed value is empty.)
-    await p.waitForFunction(() => { const el = document.querySelector(".cd-pl-count"); return !!el && getComputedStyle(el).fontSize === "12px"; }, null, { timeout: 15000 }).catch(() => {});
-    assert.equal(await c.evaluate((el) => getComputedStyle(el).color), "rgb(108, 108, 108)");
-    assert.equal(await c.evaluate((el) => getComputedStyle(el).fontSize), "12px");
-    await t.click(); await p.keyboard.type("hello");
-    assert.equal(await c.innerText(), "5/2000");
-    const [tb, cb] = await Promise.all([t.boundingBox(), c.boundingBox()]);
-    assert.ok(cb.x + cb.width <= tb.x + tb.width && cb.y >= tb.y && cb.y < tb.y + 24, "top-right inside the field");
-    assert.ok(parseFloat(await t.evaluate((el) => getComputedStyle(el).paddingRight)) >= cb.width + 8, "text never runs under it");
-    await t.evaluate((el) => { el.value = "x".repeat(2000); el.dispatchEvent(new Event("input", { bubbles: true })); });
-    assert.equal(await c.innerText(), "2000/2000");
-    assert.equal(await c.evaluate((el) => getComputedStyle(el).color), "rgb(207, 34, 46)");
     assert.equal(await t.getAttribute("maxlength"), "2000");
+    await t.evaluate((el) => { el.value = "x".repeat(1999); el.dispatchEvent(new Event("input", { bubbles: true })); el.setSelectionRange(1999, 1999); });
+    await t.focus(); await p.keyboard.type("yz"); assert.equal((await t.inputValue()).length, 2000);
+    await t.press("Enter"); await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"), null, { timeout: 5000 });
+    assert.equal((await answers(p))[0][1].length, 2000);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

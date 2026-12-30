@@ -297,7 +297,7 @@ test("SF15 sign-in values in addresses and the console are hidden; the rest of t
 
 // ── The upload's card, on the real page ──
 let chromium = null; try { chromium = require("playwright").chromium; } catch { chromium = null; }
-test("SF16 page: the upload's card names the site and each file, with Allow once and Deny", { skip: !chromium && "playwright not installed" }, async () => {
+test("SF16 page: the upload's card names the site and each file, with Allow and Decline", { skip: !chromium && "playwright not installed" }, async () => {
   const src = readFileSync(new URL("./browserask-1211.test.mjs", import.meta.url), "utf8");
   // (The page's own test site, with this card in the place of its site card.)
   const kit = src.slice(src.indexOf("const PUB ="), src.indexOf("const sendText")).replace(/tool: 'browser_site', site: 'example\.com', url: 'https:\/\/example\.com\/', what: 'Coder wants to use example\.com', why: 'x', keep: true/, "tool: 'browser_risk', risk: 'upload', site: 'example.com', files: ['report.pdf (48 KB)', 'photo.png (1.2 MB)'], what: 'Upload report.pdf (48 KB), photo.png (1.2 MB) to example.com', why: 'x'").replace("new URL(\"../public/\", import.meta.url).pathname", JSON.stringify(new URL("../public/", import.meta.url).pathname));
@@ -310,7 +310,7 @@ test("SF16 page: the upload's card names the site and each file, with Allow once
     await p.fill("#cdIn", "Send my report to example.com"); await p.press("#cdIn", "Enter");
     await p.waitForSelector('[data-perm-choice="yes"]', { timeout: 15000 });
     const words = (await p.locator("body").innerText()).replace(/\s+/g, " ");
-    assert.match(words, /Upload to example\.com\?/); assert.match(words, /report\.pdf \(48 KB\)/); assert.match(words, /photo\.png \(1\.2 MB\)/); assert.match(words, /Allow once/); assert.match(words, /Deny/);
+    assert.match(words, /Upload to example\.com\?/); assert.match(words, /report\.pdf \(48 KB\)/); assert.match(words, /photo\.png \(1\.2 MB\)/); assert.match(words, /Decline Allow Add a note instead/); assert.doesNotMatch(words, /this site in this chat/);
     if (process.env.BR_SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: join(process.env.BR_SHOT, "browser-1222-upload-card.png") }); }
     await p.locator('[data-perm-choice="yes"]').click();
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));

@@ -51,10 +51,17 @@ const SAY = {
   post: ["Post this review?", "Allow", "Don’t post"], login: ["Sign in to cityelectric.com?", "Allow", "Don’t sign in"], codes: ["Get the code from your email?", "Use the code", "I’ll type it"], password: ["Change your password?", "Allow", "I’ll type it"], close: ["Close this account?", "Allow", "Don’t close it"], signup: ["Make an account for you?", "Allow", "Don’t sign up"], account: ["Change this setting?", "Allow", "Don’t change it"], share: ["Share your details?", "Allow", "Don’t share"],
   keys: ["Paste your Sunny Shop key", "Save", "Not now"], upload: ["Upload this file?", "Allow", "Don’t send it"], download: ["Download this file?", "Allow", "Don’t download it"], hand: ["Do this step for me?", "Open the browser", "Not now"], write: ["Write this file?", "Allow", "Don’t write it"], edit: ["Edit this file?", "Allow", "Don’t edit it"],
 };
-each("PP4 each card: one, with its question first, the yes before the no, inside the screen, in a colour that can be read", async (x, p) => {
+// (The ask card, 2026-12-30: Decline, Allow and "Add a note instead". What the person does by hand keeps its own card and words.)
+const HAND = ["login", "codes", "password", "keys", "hand"], ask = G + ".gf-askc", NAME = { write: /^Write .+\?$/, edit: /^Edit .+\?$/ };
+each("PP4 each card: one, with its question first, both answers inside the screen, in a colour that can be read", async (x, p) => {
   assert.deepEqual(Object.keys(SAY).sort(), Object.keys(CARDS).sort());
   for (const [k, [title, yes, no]] of Object.entries(SAY)) {
-    await waits(x, k); const c = p.locator(G + ".gls-ask"); await p.waitForFunction((t) => [...document.querySelectorAll("#gfGloopyApp .gls-ask b")].some((b) => b.textContent === t), title);
+    await waits(x, k); if (!HAND.includes(k)) {
+      const d = p.locator(ask); await p.waitForFunction((t) => { const q = document.querySelector("#gfGloopyApp .gf-askc-q"); return !!q && new RegExp(t).test(q.textContent); }, NAME[k] ? NAME[k].source : "^" + title.replace(/[?.]/g, "\\$&") + "$");
+      assert.deepEqual([await d.count(), await p.locator(G + ".gls-ask").count()], [1, 0], k); assert.deepEqual(await d.locator("[data-approve], [data-ask-add]").allInnerTexts(), ["Decline", "Allow", "Add a note instead"], k);
+      const b = await d.boundingBox(); assert.ok(b.x >= 0 && b.x + b.width <= (await p.evaluate(() => innerWidth)), k); assert.ok(await fits(p), k); continue;
+    }
+    const c = p.locator(G + ".gls-ask"); await p.waitForFunction((t) => [...document.querySelectorAll("#gfGloopyApp .gls-ask b")].some((b) => b.textContent === t), title);
     assert.equal(await c.count(), 1, k); assert.equal(await c.locator("button").count(), 2, k);
     const at = async (w) => c.locator("button", { hasText: w }).boundingBox(), y = await at(yes), n = await at(no), b = await c.boundingBox(); assert.ok(y && n && (y.y < n.y - 5 || y.x < n.x), k + ": the yes is first"); assert.ok(b.x >= 0 && b.x + b.width <= (await p.evaluate(() => innerWidth)), k); assert.ok(await fits(p), k);
     const lum = await c.locator("b").first().evaluate((e) => { const L = (s) => { const [r, g, u] = s.match(/[\d.]+/g).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * u; }, a = L(getComputedStyle(e).color), z = L(getComputedStyle(e.closest(".gls-ask")).backgroundColor); return (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05); }); assert.ok(lum > 7, k + " " + lum);
@@ -63,8 +70,8 @@ each("PP4 each card: one, with its question first, the yes before the no, inside
 
 test("PP5 a card's words from a site are words: nothing of them is run or drawn; its answer goes once, and the card has no buttons after it", { skip, timeout: 120_000 }, () => open({}, async (x, p) => {
   const bad = '<img src=x onerror="window.__ran=1"><b id=bad>x</b>'; x.r.answer = (q) => ({ message: { role: "assistant", content: (q.tools || []).length ? "Done." : '{"decision":"allow","kind":"none","why":""}' }, usage: { in: 1, out: 1 } });
-  await waits(x, "post", { over: { card: { kind: "post", title: "Post this?", at: "On " + bad, lines: [bad], body: bad, yes: "Allow", no: bad, html: bad } } }); await p.waitForSelector(G + ".gls-ask .gls-said"); assert.equal(await p.locator("#bad").count(), 0); assert.equal(await p.evaluate(() => window.__ran), undefined); assert.ok((await p.innerText(G + ".gls-ask .gls-said")).includes("<img"));
-  await waits(x, "write"); await p.waitForFunction(() => /Write this file/.test(document.querySelector("#gfGloopyApp .gls-ask b")?.textContent)); await p.click(G + '[data-approve="once"]'); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp [data-approve]")); await x.r.settle();
+  await waits(x, "post", { over: { card: { kind: "post", title: "Post this?", at: "On " + bad, lines: [bad], body: bad, yes: "Allow", no: bad, html: bad } } }); await p.waitForFunction(() => /<img/.test(document.querySelector("#gfGloopyApp .gf-askc [data-ask-in]")?.textContent || "")); assert.equal(await p.locator("#bad").count(), 0); assert.equal(await p.evaluate(() => window.__ran), undefined); assert.ok((await p.innerText(ask + " [data-ask-in]")).includes("<img"));
+  await waits(x, "write"); await p.waitForFunction(() => /^Write /.test(document.querySelector("#gfGloopyApp .gf-askc-q")?.textContent || "")); await p.click(G + '[data-approve="once"]'); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp [data-approve]")); await x.r.settle();
   assert.equal(x.r.pageAsks.filter((q) => /^POST .*\/approve$/.test(q)).length, 1);
 }));
 

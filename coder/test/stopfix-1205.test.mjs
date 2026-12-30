@@ -283,7 +283,7 @@ for (const [k, what, where] of WINDOWS) {
       assert.equal(D.seen.length, 0, "the model was never asked");
       assert.equal(existsSync(join(c.proj, "notes.txt")), false);
       assert.equal(await p.locator("#cdStop").count(), 0, "it is not running");
-      assert.equal(await p.locator(".cd-pl.is-live, .cd-perm.is-live").count(), 0, "no card waits");
+      assert.equal(await p.locator(".gf-askc.is-live, .cd-perm.is-live").count(), 0, "no card waits");
       const t1 = await chatText(p);
       assert.equal(await stoppedShown(p), 1, "Stopped. is said once");
       assert.ok(t1.indexOf("Run the tests once and write the notes file") > 0 && t1.indexOf("Run the tests once and write the notes file") < t1.lastIndexOf("Stopped."), "the message stays in the chat, above Stopped.");
@@ -309,7 +309,7 @@ for (const [k, what, where] of WINDOWS) {
       const at = ["Run the tests once and write the notes file", "Stopped.", "Just say ok, nothing else.", "ok, second message answered."].map((x) => t2.indexOf(x));
       assert.ok(at.every((x) => x >= 0) && at.every((x, i) => i === 0 || x > at[i - 1]), "shown in the order sent: " + at);
       assert.equal(await p.locator("#cdStop").count(), 0);
-      assert.equal(await p.locator(".cd-pl.is-live, .cd-perm.is-live").count(), 0);
+      assert.equal(await p.locator(".gf-askc.is-live, .cd-perm.is-live").count(), 0);
       await shot(p, "1" + k + "-back");
       assert.deepEqual(errors, []);
     } finally { await browser.close(); await D.end(); c.done(); }

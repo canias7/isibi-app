@@ -1,6 +1,5 @@
-// Coder's approval card as design 16 (the owner, 2026-11-24): one quiet indented line, the tool's icon (GitHub's mark for
-// GitHub's tools), a short label with a grey line under it, pills "Allow ↵", "Always for <scope>", "Deny esc". Real clicks and
-// keys: Allow, Always (Cmd/Ctrl+Enter), Esc, a reply typed in the box (deny and tell Coder), the diff toggle, the answered line.
+// Coder's approval card in a cloud chat: the ask card since 2026-12-30 (ask-card-1230.test.mjs has each kind of it), a line above the message
+// box before. Real clicks and keys: Allow, Enter, Esc, several waiting; and Coder's question card (AC5 on), which is as it was.
 // ASKCARD_SHOTS=<folder> also saves screenshots, light and dark.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -56,19 +55,20 @@ async function openPage(browser, cards, { dark = false, scale = 0 } = {}) {
   return { page, st, errors, ctx };
 }
 const shot = async (page, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name + ".png") }); };
-const line = (page, pid) => page.locator('.cd-pl[data-perm="' + pid + '"]');
+const line = (page, pid) => page.locator('.gf-askc[data-perm="' + pid + '"]');
 // Answered: the quiet line, or no card at all after Allow once (as in Claude Code, 2026-12-04).
 const answered = (page, pid) => page.waitForFunction((pid) => { const c = document.querySelector('.cd-pl[data-perm="' + pid + '"]'); return !c || !!c.querySelector('.is-done .cd-pl-ans, .cd-pl-ans') && c.classList.contains('is-done'); }, pid, { timeout: 15000 });
 
-test("AC1 design 16: the line, its pills and the always scope; a click on Yes answers yes and the card goes", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC1 the card: its question, the command and its answers; a click on Allow answers yes and the card goes", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     for (const dark of SHOTS ? [false, true] : [false]) {
       const { page, st, errors, ctx } = await openPage(browser, [BASH], { dark });
       const l = line(page, "pbash");
-      assert.match(await l.locator(".cd-pl-t").innerText(), /^Run npm install express$/);
-      assert.match(await l.locator(".cd-pl-q").innerText(), /Install express/);
-      assert.deepEqual(await l.locator(".cd-pl-btn").evaluateAll((bs) => bs.map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.querySelector("kbd") ? b.querySelector("kbd").textContent : ""])), [["yes", "Yes", "↵"], ["no", "No, and tell Coder what to do differently", "esc"]]);
+      assert.equal(await l.locator(".gf-askc-q").innerText(), "Run this command?");
+      assert.equal(await l.locator("[data-ask-in]").innerText(), "npm install express");
+      assert.match(await l.locator(".gf-askc-l").first().innerText(), /Install express/);
+      assert.deepEqual(await l.locator("[data-perm-choice]").evaluateAll((bs) => bs.map((b) => [b.dataset.permChoice, b.textContent])), [["no", "Decline"], ["yes", "Allow"]]);
       // (While Coder works, the box queues a message and the card stays: queue-card-1202.test.mjs. No "reply to deny" hint.)
       assert.equal(await page.locator(".cd-permhint").count(), 0);
       assert.equal(await page.locator(".cd-pl .cd-perm-q, .cd-pl .cd-perm-note").count(), 0, "no old question line or note box");
@@ -85,66 +85,58 @@ test("AC1 design 16: the line, its pills and the always scope; a click on Yes an
   } finally { await browser.close(); }
 });
 
-test("AC2 keys: Enter allows, Cmd/Ctrl+Enter always (its scope in the answered line), Esc denies; several cards wait, one at a time", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC2 keys: Enter allows, Esc declines, Cmd/Ctrl+Enter does nothing (no lasting answer on the card since 2026-12-30); several cards wait, one at a time", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, st, errors } = await openPage(browser, [CONN, BASH, PR, EDIT]);
     // (2026-12-12, permmodal-1212: the asks come one at a time, in a window; once answered nothing of them stays.)
     assert.equal(await page.locator(".cd-pl.is-live").count(), 1);
-    await line(page, "pconn").waitFor(); await line(page, "pconn").focus(); await page.keyboard.press("Control+Enter");
+    await line(page, "pconn").waitFor(); await line(page, "pconn").focus(); await page.keyboard.press("Control+Enter"); await page.waitForTimeout(300); assert.deepEqual(st.answers, []); await page.keyboard.press("Enter");
     await answered(page, "pconn");
     await line(page, "pbash").waitFor(); await line(page, "pbash").focus(); await page.keyboard.press("Enter");
     await answered(page, "pbash");
     await line(page, "ppr").waitFor(); await line(page, "ppr").focus(); await page.keyboard.press("Escape");
-    await page.waitForTimeout(300); if (await page.locator('.cd-permin [data-perm-tell="ppr"]').count()) await page.keyboard.press("Escape");
     await answered(page, "ppr");
     await line(page, "pedit").waitFor(); await line(page, "pedit").focus(); await page.keyboard.press("Enter");
     await answered(page, "pedit");
-    assert.equal(await page.locator(".cd-pl, .cd-permin").count(), 0);
-    assert.deepEqual(st.answers.map((a) => [a.pid, a.choice]), [["pconn", "always"], ["pbash", "yes"], ["ppr", "no"], ["pedit", "yes"]]);
+    assert.equal(await page.locator(".cd-pl, .cd-permin, .gf-askc").count(), 0);
+    assert.deepEqual(st.answers.map((a) => [a.pid, a.choice]), [["pconn", "yes"], ["pbash", "yes"], ["ppr", "no"], ["pedit", "yes"]]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("AC3 the GitHub line has GitHub's mark; the message box is not covered while it waits (2026-12-15)", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC3 GitHub's card has GitHub's mark; the message box is not covered while it waits (2026-12-15)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     for (const dark of SHOTS ? [false, true] : [false]) {
       const { page, st, errors, ctx } = await openPage(browser, [PR], { dark });
       const l = line(page, "ppr");
-      assert.equal(await l.locator(".cd-pl-t").innerText(), "Create pull request Fix login redirect loop");
-      assert.equal(await l.locator(".cd-pl-ic.is-gh svg path").count(), 1);
+      assert.equal(await l.locator(".gf-askc-q").innerText(), "Open this pull request?"); assert.match(await l.locator("[data-ask-in]").innerText(), /Fix login redirect loop/);
+      assert.equal(await l.locator(".gf-askc-ic svg path").count(), 1);
       assert.equal(await l.locator('[data-perm-choice="always"]').count(), 0, "no rule from the server: no Always");
       await shot(page, "github-pr-" + (dark ? "dark" : "light"));
       if (dark) { await ctx.close(); continue; }
-      // (2026-12-15, inlinecard-1215: the ask waits above the message box; nothing covers the box or the rest of the app.)
-      const covered = await page.evaluate(() => { const r = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(r.left + 8, r.top + 8); return !!(el && el.closest(".cd-permin")); });
+      // (The ask waits in the chat; nothing covers the box or the rest of the app.)
+      const covered = await page.evaluate(() => { const r = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(r.left + 8, r.top + 8); return !!(el && el.closest(".gf-askc")); });
       assert.ok(!covered);
       assert.deepEqual(st.answers, []);
-      assert.equal(await page.locator('.cd-pl.is-live[data-perm="ppr"]').count(), 1);
+      assert.equal(await page.locator('.gf-askc.is-live[data-perm="ppr"]').count(), 1);
       assert.deepEqual(errors, []);
       await ctx.close();
     }
   } finally { await browser.close(); }
 });
 
-test("AC4 a file edit: Show changes opens the diff under the line and Hide changes closes it; it stays answerable", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC4 a file edit: its name, its counts and the change itself are shown at once, with no Show changes to press", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     for (const dark of SHOTS ? [false, true] : [false]) {
       const { page, st, errors, ctx } = await openPage(browser, [EDIT], { dark });
       const l = line(page, "pedit");
-      // (The file ask, 2026-12-11: the file's name, its counts and Show changes on one line; a plain question under it.)
-      assert.match(await l.locator(".cd-pl-t").innerText(), /^Edit login\.js\s*·\s*\+2 −1 lines\s*Show changes$/);
-      assert.equal(await l.locator(".cd-pl-q").innerText(), "Do you want to make this edit to login.js?");
-      assert.equal(await l.locator(".cd-perm-pre").count(), 0);
-      await l.locator("[data-perm-open]").click();
-      await page.waitForSelector('.cd-pl[data-perm="pedit"] .cd-perm-pre');
-      assert.equal(await l.locator(".cd-dl-add").count(), 2);
-      assert.equal(await l.locator("[data-perm-open]").innerText(), "Hide changes");
+      assert.equal(await l.locator(".gf-askc-q").innerText(), "Edit login.js?"); assert.match(await l.innerText(), /2 lines added, 1 taken out/);
+      assert.equal(await l.locator("[data-perm-open]").count(), 0);
+      assert.deepEqual([await l.locator("[data-ask-in] .is-add").count(), await l.locator("[data-ask-in] .is-del").count()], [2, 1]);
       await shot(page, "edit-diff-" + (dark ? "dark" : "light"));
-      await l.locator("[data-perm-open]").click();
-      await page.waitForFunction(() => !document.querySelector('.cd-pl[data-perm="pedit"] .cd-perm-pre'));
       await l.locator('[data-perm-choice="yes"]').click();
       await answered(page, "pedit");
       assert.deepEqual(st.answers.map((a) => a.choice), ["yes"]);

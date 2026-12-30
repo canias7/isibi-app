@@ -150,15 +150,15 @@ async function open(EVS, { after = AFTER_PAGES, saved = SAVED0 } = {}) {
   return { p, browser, errors, saves };
 }
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
-const ended = (p) => p.waitForFunction(() => !document.querySelector(".cd-permin") && !document.querySelector("#cdStop, [data-stop]") && window.__calls.filter((c) => c[1] === "/state").length > 4, null, { timeout: 15000 });
+const ended = (p) => p.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live") && !document.querySelector("#cdStop, [data-stop]") && window.__calls.filter((c) => c[1] === "/state").length > 4, null, { timeout: 15000 });
 const lastSave = async (p, saves) => { for (let i = 0; i < 100 && !saves.some((s) => !s.partial); i++) await p.waitForTimeout(100); return saves.filter((s) => !s.partial).pop(); };
 
 test("AD2 Allow on \"Use Pages\" sends yes; the turn goes on, its step and its answer show, and no card stays", skip, async () => {
   const { p, browser, errors, saves } = await open([PAGES_ASK]);
   try {
     await sendText(p, "Publish link-test.html as the Page.");
-    await p.waitForSelector(".cd-permin .cd-perm.is-live", { timeout: 10000 });
-    await p.click('.cd-permin [data-perm-choice="yes"]');
+    await p.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
+    await p.click('.gf-askc [data-perm-choice="yes"]');
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
     assert.equal(await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2].choice), "yes");
     await p.waitForSelector("text=The page is published.", { timeout: 10000 });
@@ -170,22 +170,22 @@ test("AD2 Allow on \"Use Pages\" sends yes; the turn goes on, its step and its a
   } finally { await browser.close(); }
 });
 
-test("AD3 Deny on \"Use Pages\": the turn ends, and one quiet \"Not run · rejected\" line (\"Denied\" until 2026-12-14) stays under the message, saved with the turn", skip, async () => {
+test("AD3 Deny on \"Use Pages\": the turn ends, and one quiet \"Not run · rejected\" line (\"Denied\" until 2026-12-14) stays under the message, saved with the turn (\"Declined\" since 2026-12-30)", skip, async () => {
   const { p, browser, errors, saves } = await open([PAGES_ASK]);
   try {
     await sendText(p, "Publish link-test.html as the Page.");
-    await p.waitForSelector(".cd-permin .cd-perm.is-live", { timeout: 10000 });
+    await p.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
     if (SHOT) await p.screenshot({ path: join(SHOT, "1-pages-ask.png") });
-    await p.click('.cd-permin [data-perm-choice="no"]');
+    await p.click('.gf-askc [data-perm-choice="no"]');
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
     assert.equal(await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2].choice), "no");
     await ended(p);
     await p.waitForSelector('.cd-rejline[data-perm="p1"]', { timeout: 10000 });
     const g = await p.evaluate(() => {
       const c = document.querySelector('.cd-rejline[data-perm="p1"]'), msgs = [...document.querySelectorAll(".cd-log *")].filter((x) => x.children.length === 0 && /Publish link-test\.html as the Page\./.test(x.textContent));
-      return { text: c.innerText.replace(/\s+/g, " ").trim(), modal: document.querySelectorAll(".cd-permin").length, buttons: c.querySelectorAll("button").length, under: !!(msgs[0] && (msgs[0].compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)), stop: !!document.querySelector("#cdStop") };
+      return { text: c.innerText.replace(/\s+/g, " ").trim(), modal: document.querySelectorAll(".cd-permin, .gf-askc.is-live").length, buttons: c.querySelectorAll("button").length, under: !!(msgs[0] && (msgs[0].compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)), stop: !!document.querySelector("#cdStop") };
     });
-    assert.match(g.text, /Use Pages/); assert.match(g.text, /Not run · rejected/);
+    assert.match(g.text, /Use Pages/); assert.match(g.text, /Declined/);
     assert.equal(g.modal, 0); assert.equal(g.buttons, 0, "a record, not a card to answer");
     assert.ok(g.under, "it stands under the message it belongs to");
     if (SHOT) await p.screenshot({ path: join(SHOT, "2-denied-line.png") });
@@ -206,24 +206,22 @@ test("AD4 after a reload the denied ask still shows its line; a denied ask whose
   const { p, browser, errors } = await open([], { saved });
   try {
     await p.waitForSelector("text=Published now.", { timeout: 10000 });
-    const g = await p.evaluate(() => ({ cards: [...document.querySelectorAll(".cd-perm[data-perm], .cd-rejline[data-perm]")].map((c) => c.dataset.perm + ":" + c.innerText.replace(/\s+/g, " ").trim()), modal: document.querySelectorAll(".cd-permin").length }));
+    const g = await p.evaluate(() => ({ cards: [...document.querySelectorAll(".cd-perm[data-perm], .cd-rejline[data-perm]")].map((c) => c.dataset.perm + ":" + c.innerText.replace(/\s+/g, " ").trim()), modal: document.querySelectorAll(".cd-permin, .gf-askc.is-live").length }));
     assert.equal(g.modal, 0, "an answered ask never opens the window again");
     assert.equal(g.cards.length, 1, JSON.stringify(g.cards));
-    assert.match(g.cards[0], /^p7:.*Use Pages.*Not run · rejected/);
+    assert.match(g.cards[0], /^p7:.*Use Pages.*Declined/);
     if (SHOT) await p.screenshot({ path: join(SHOT, "3-after-reload.png") });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("AD5 on an ask that is not a file edit the pills read Allow and Deny: told apart by data-perm-choice, not by their words", skip, async () => {
+test("AD5 the card's buttons read Decline and Allow, told apart by data-perm-choice", skip, async () => {
   const { p, browser } = await open([PAGES_ASK]);
   try {
     await sendText(p, "Publish link-test.html as the Page.");
-    await p.waitForSelector(".cd-permin .cd-perm.is-live", { timeout: 10000 });
-    const pills = await p.evaluate(() => [...document.querySelectorAll(".cd-permin [data-perm-choice]")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.textContent]));
-    assert.deepEqual(pills.map((x) => x.slice(0, 2)), [["yes", "Allow"], ["no", "Deny"]]);
-    // (What misled the live test: "Deny" and its key "esc" run together hold the letters y-e-s; the Allow pill does not.)
-    assert.match(pills[1][2], /yes/i); assert.doesNotMatch(pills[0][2], /yes/i);
+    await p.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
+    const pills = await p.evaluate(() => [...document.querySelectorAll(".gf-askc [data-perm-choice]")].map((b) => [b.dataset.permChoice, b.textContent]));
+    assert.deepEqual(pills, [["no", "Decline"], ["yes", "Allow"]]);
   } finally { await browser.close(); }
 });
 

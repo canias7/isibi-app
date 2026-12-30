@@ -32,7 +32,7 @@ test("CC1 a command holding a secret gets only a one-time Yes, and the secret is
   const permOptions = new Function("S", "esc", "ruleShown", "return " + ui.slice(a, b + 4).trim())({}, (x) => x, (x) => x);
   assert.deepEqual(permOptions({ tool: "bash", secret: true, rules: ["Bash(curl " + FAKE + ")"], toAuto: true }).map((o) => o[0]), ["yes", "no"]);
   assert.deepEqual(permOptions({ tool: "bash", lines: ["curl -H [hidden]"], rules: ["Bash(curl x)"] }).map((o) => o[0]), ["yes", "no"]);
-  assert.deepEqual(permOptions({ tool: "bash", lines: ["npm test"], rules: ["Bash(npm test)"] }).map((o) => o[0]), ["yes", "always", "no"]);
+  assert.deepEqual(permOptions({ tool: "bash", lines: ["npm test"], rules: ["Bash(npm test)"] }).map((o) => o[0]), ["yes", "no"]);
 });
 
 test("CC3 the read tool opens files in .git, as Claude Code's Read; writes there are still refused", async () => {

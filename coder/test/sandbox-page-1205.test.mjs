@@ -350,35 +350,34 @@ test("SP5 in the chat: the Sandboxed mark from the runner's event, \"outside the
 
     // A NEW SITE: the card. Allow (for this chat) and Deny, nothing else.
     await send(p, "site");
-    const card = await until(p, () => { const c = document.querySelector('.cd-pl.is-live[data-perm="p1"]'); return c ? { t: c.querySelector(".cd-pl-t").textContent, d: c.querySelector(".cd-pl-d").textContent, pills: [...c.querySelectorAll(".cd-pl-btn")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.dataset.tip]) } : false; });
-    assert.equal(card.t, "Allow this site? registry.yarnpkg.com");
-    // (The reason once, on two plain lines with no dots between: 2026-12-05.)
-    assert.equal(card.d, "A sandboxed command wants to reach it: npm installIt is not on your allowed sites. Allow is for this chat.");
-    assert.deepEqual(card.pills, [["yes", "Allow", "Allow this site for this chat"], ["no", "Deny", "Deny"]]);
+    const card = await until(p, () => { const c = document.querySelector('.gf-askc.is-live[data-perm="p1"]'); return c ? { q: c.querySelector(".gf-askc-q").textContent, l: [...c.querySelectorAll(".gf-askc-l")].map((x) => x.textContent), in: c.querySelector("[data-ask-in]").textContent, pills: [...c.querySelectorAll("[data-perm-choice]")].map((b) => b.textContent) } : false; });
+    assert.equal(card.q, "Let this command reach registry.yarnpkg.com?"); assert.equal(card.in, "npm install");
+    assert.deepEqual(card.l, ["It is not on your allowed sites. Allow is for this chat."], "the reason once");
+    assert.deepEqual(card.pills, ["Decline", "Allow"]);
     await shot("09-card-allow-this-site");
-    await p.click('.cd-pl.is-live[data-perm="p1"] [data-perm-choice="yes"]');
+    await p.click('.gf-askc.is-live[data-perm="p1"] [data-perm-choice="yes"]');
     await until(p, () => /The packages are installed\./.test(document.body.textContent));
     assert.deepEqual(await calls(p, "POST", "/answer"), [{ project: "local-shop1", pid: "p1", choice: "yes", comment: "" }]);
-    assert.equal(await p.evaluate(() => !!document.querySelector('.cd-pl[data-perm="p1"]')), false, "allowed: the card goes, the step shows what ran");
+    assert.equal(await p.evaluate(() => !!document.querySelector('.gf-askc[data-perm="p1"]')), false, "allowed: the card goes, the step shows what ran");
 
     // Deny: said so in one line.
     await send(p, "site");
-    await p.waitForFunction(() => !!document.querySelector('.cd-pl.is-live[data-perm="p1-2"]'));
-    await p.click('.cd-pl.is-live[data-perm="p1-2"] [data-perm-choice="no"]');
+    await p.waitForFunction(() => !!document.querySelector('.gf-askc.is-live[data-perm="p1-2"]'));
+    await p.click('.gf-askc.is-live[data-perm="p1-2"] [data-perm-choice="no"]');
     // (An answered ask leaves nothing in the chat since it became a window, owner-approved 2026-12-12: the step says it.)
     await until(p, () => /could not reach/.test(document.body.textContent));
-    assert.equal(await p.locator('.cd-pl[data-perm="p1-2"], .cd-permin').count(), 0, "denied: the window goes and nothing of it stays");
+    assert.equal(await p.locator('.gf-askc[data-perm="p1-2"], .cd-permin').count(), 0, "denied: the window goes and nothing of it stays");
 
     // A RETRY OUTSIDE THE SANDBOX: the failed step says what the sandbox blocked; the card has Allow and Deny only, even
     // though the runner offered a rule to keep.
     await send(p, "retry");
-    const retry = await until(p, () => { const c = document.querySelector('.cd-pl.is-live[data-perm="p2"]'); return c ? { t: c.querySelector(".cd-pl-t").textContent, d: c.querySelector(".cd-pl-d").textContent, pills: [...c.querySelectorAll(".cd-pl-btn")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.dataset.tip]) } : false; });
-    assert.equal(retry.t, "Run outside the sandbox? npm install -g pnpm");
-    assert.match(retry.d, /Install pnpm for this Mac·It failed inside the sandbox·Outside, it has your full access to this computer/);
-    assert.deepEqual(retry.pills, [["yes", "Allow", "Run it once outside the sandbox"], ["no", "Deny", "Deny"]]);
+    const retry = await until(p, () => { const c = document.querySelector('.gf-askc.is-live[data-perm="p2"]'); return c ? { q: c.querySelector(".gf-askc-q").textContent, l: [...c.querySelectorAll(".gf-askc-l")].map((x) => x.textContent).join(" "), in: c.querySelector("[data-ask-in]").textContent, pills: [...c.querySelectorAll("[data-perm-choice]")].map((b) => b.textContent) } : false; });
+    assert.equal(retry.q, "Run this command outside the sandbox?"); assert.equal(retry.in, "npm install -g pnpm");
+    assert.match(retry.l, /Install pnpm for this Mac.*It failed inside the sandbox\..*Outside, it has your full access to this computer\./);
+    assert.deepEqual(retry.pills, ["Decline", "Allow"]);
     assert.equal(await until(p, () => (document.querySelector(".cd-sbx-viol") || {}).textContent || false), "The sandbox blocked: file-write-create /usr/local/lib/node_modules/pnpm (Operation not permitted)");
     await shot("10-card-run-outside-the-sandbox");
-    await p.click('.cd-pl.is-live[data-perm="p2"] [data-perm-choice="yes"]');
+    await p.click('.gf-askc.is-live[data-perm="p2"] [data-perm-choice="yes"]');
     await until(p, () => /pnpm is installed\./.test(document.body.textContent));
     const after = await until(p, () => { const m = [...document.querySelectorAll(".cd-sbx-out")]; const last = m[m.length - 1]; return last && /failed inside the sandbox/.test(last.dataset.tip) ? [last.textContent, last.dataset.tip] : false; });
     assert.deepEqual(after, ["outside the sandbox", "It failed inside the sandbox and ran again outside it"]);
@@ -512,15 +511,15 @@ test("SP8 dark mode: the panel, the mark, the cards, the step's marks and the se
     assert.ok(lum(out[0]) < 80 && lum(out[1]) > 130, "the step's mark: " + out.join(" / "));
     await s.shot("08-ran-line-outside-the-sandbox");
     await send(s.p, "site");
-    await s.p.waitForFunction(() => !!document.querySelector('.cd-pl.is-live[data-perm="p1"]'));
+    await s.p.waitForFunction(() => !!document.querySelector('.gf-askc.is-live[data-perm="p1"]'));
     await s.shot("09-card-allow-this-site");
-    await s.p.click('.cd-pl.is-live[data-perm="p1"] [data-perm-choice="yes"]');
+    await s.p.click('.gf-askc.is-live[data-perm="p1"] [data-perm-choice="yes"]');
     await until(s.p, () => /The packages are installed\./.test(document.body.textContent));
     await send(s.p, "retry");
-    await s.p.waitForFunction(() => !!document.querySelector('.cd-pl.is-live[data-perm="p2"]') && !!document.querySelector(".cd-sbx-viol"));
+    await s.p.waitForFunction(() => !!document.querySelector('.gf-askc.is-live[data-perm="p2"]') && !!document.querySelector(".cd-sbx-viol"));
     assert.ok(lum(await s.p.evaluate(() => getComputedStyle(document.querySelector(".cd-sbx-viol")).color)) > 130);
     await s.shot("10-card-run-outside-the-sandbox");
-    await s.p.click('.cd-pl.is-live[data-perm="p2"] [data-perm-choice="no"]');
+    await s.p.click('.gf-askc.is-live[data-perm="p2"] [data-perm-choice="no"]');
     await until(s.p, () => /pnpm was not installed\./.test(document.body.textContent));
     await send(s.p, "/sandbox test");
     await s.p.waitForFunction(() => !!document.querySelector(".cd-sbx-test .is-fail"));

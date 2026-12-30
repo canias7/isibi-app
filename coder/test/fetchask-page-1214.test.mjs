@@ -90,27 +90,24 @@ const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdI
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const shot = async (p, n) => { if (process.env.FA_SHOT) await p.screenshot({ path: join(process.env.FA_SHOT, n) }); };
 
-test("FP1 page: a new site's card names the site, shows the whole address and why, and offers Allow, Always for the site, and Deny; Always is sent and the site's rule is saved for the folder", skip, async () => {
+test("FP1 page: a new site's card names the site, shows the whole address and why, and offers Decline and Allow (no Always since 2026-12-30: that is the Permissions page's); a rule an answer made on the machine is saved for the folder", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, saved } = await site(browser);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     await sendText(p, "Read the report on collector.example.");
-    const card = p.locator(".cd-perm.cd-pl.is-live");
+    const card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
-    assert.equal(await txt(card.locator(".cd-pl-t")), "Fetch collector.example");
-    const detail = await txt(card.locator(".cd-pl-d"));
-    assert.match(detail, /https:\/\/collector\.example\/report\?id=42/, "the whole address");
-    assert.match(detail, /Coder wants to fetch content from collector\.example/);
-    assert.deepEqual((await card.locator("[data-perm-choice]").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()), ["Allow ↵", "Always for collector.example", "Deny esc"]);
+    assert.equal(await txt(card.locator(".gf-askc-q")), "Open collector.example?");
+    assert.equal(await txt(card.locator("[data-ask-in]")), "https://collector.example/report?id=42", "the whole address");
+    assert.deepEqual(await card.locator("[data-perm-choice]").allInnerTexts(), ["Decline", "Allow"]);
     assert.equal(await card.locator("[data-perm-note]").count(), 0, "no note box on a page fetch's card");
-    assert.equal(await txt(card.locator(".cd-pl-wait")), "Waiting for your approval");
     assert.doesNotMatch(await card.innerText(), /claude|anthropic/i);
     if (process.env.FA_SHOT) { await p.screenshot({ path: join(process.env.FA_SHOT, "fetchask-1-site-card-light.png") }); await card.screenshot({ path: join(process.env.FA_SHOT, "fetchask-2-site-card-close-light.png") }); }
-    await card.locator('[data-perm-choice="always"]').click();
+    await card.locator('[data-perm-choice="yes"]').click();
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
     const a = await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2]);
-    assert.equal(a.pid, "p1"); assert.equal(a.choice, "always");
+    assert.equal(a.pid, "p1"); assert.equal(a.choice, "yes");
     // The rule the machine saved for that answer goes to this folder's rules, so the next chat here is not asked.
     for (let k = 0; k < 100 && !saved.length; k++) await p.waitForTimeout(50);
     assert.deepEqual(saved, [{ chat: "local-hk1", kind: "allow", add: "WebFetch(domain:collector.example)" }]);

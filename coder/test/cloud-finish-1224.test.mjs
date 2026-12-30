@@ -173,8 +173,8 @@ test("CF9 Activity on the website shows the cloud chats' lines, and a card says 
     await p.click('[data-cl-repo="ana/shop"]');
     await p.evaluate(() => { window.CoderView._state.mode = "default"; }); const id0 = o.asked.length;
     o.over = async (m, path, b) => { void id0; return null; };
-    await o.send("go"); await p.waitForFunction(() => /All done\./.test(document.body.innerText) || [...document.querySelectorAll("button")].some((b) => /^\s*Yes/.test(b.innerText)));
-    if (!(await p.evaluate(() => /All done\./.test(document.body.innerText)))) { const t = await p.innerText("#gfApp"); assert.match(t, /No, and tell Coder what to do differently/); await click(p, /^\s*Yes/); }
+    await o.send("go"); await p.waitForFunction(() => /All done\./.test(document.body.innerText) || [...document.querySelectorAll("button")].some((b) => /^\s*Allow$/.test(b.innerText)));
+    if (!(await p.evaluate(() => /All done\./.test(document.body.innerText)))) { const t = await p.innerText("#gfApp"); assert.match(t, /Run this command\?/); assert.match(t, /Add a note instead/); await click(p, /^\s*Allow$/); }
     await o.see("All done."); await o.idle(); await p.waitForTimeout(800);
     await p.goto("https://gofarther.test/settings/activity"); await p.waitForSelector(".cd-act-row[data-act-chat]");
     const t = await p.innerText(".cd-activity"); assert.match(t, /cloud chats/); assert.match(t, /made\.txt/); assert.doesNotMatch(t, /Open the desktop app/); assert.equal(await p.locator("[data-act-where]").count(), 0);

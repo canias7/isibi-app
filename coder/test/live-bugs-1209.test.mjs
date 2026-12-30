@@ -258,10 +258,10 @@ test("L1 (Manual back, 2026-12-15) \"Yes, and use Manual\": the switch shows Man
     try {
       assert.deepEqual(await choices(t.p), ["Yes, and use Auto", "Yes, and use Manual", "No, keep planning"]);
       await t.p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]");
-      await t.p.waitForSelector(".cd-perm.is-live:not(.cd-plan)", { timeout: 60000 });
+      await t.p.waitForSelector(".gf-askc.is-live", { timeout: 60000 });
       assert.match(await modeShown(t.p), /Manual/);
-      assert.match(await t.p.textContent(".cd-perm.is-live:not(.cd-plan)"), /Do you want to make this edit/);
-      await t.p.click(".cd-perm.is-live:not(.cd-plan) [data-perm-choice=yes]");
+      assert.match(await t.p.textContent(".gf-askc.is-live"), /Edit cart\.js\?/);
+      await t.p.click(".gf-askc.is-live [data-perm-choice=yes]");
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 60000 });
       await idle(t.p);
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
@@ -276,14 +276,14 @@ test("L2 an edit waiting for its card: only the card, no \"waiting for you\" row
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { noPlan: true, manual: true, scale: SHOT ? 2 : 1, after: [READ, EDIT, "Fixed the total."] });
     try {
-      await t.p.waitForSelector(".cd-perm.is-live:not(.cd-plan)", { timeout: 60000 });
+      await t.p.waitForSelector(".gf-askc.is-live", { timeout: 60000 });
       await sleep(600);
       assert.equal(await t.p.locator(".cd-st-wait").count(), 0, "no second waiting row");
       assert.equal(await t.p.locator(".cd-boot-step").count(), 0, "no running line under the card");
       const chat = await t.p.textContent("#cdChat, main");
       assert.doesNotMatch(chat, /Edited cart\.js/);
       if (SHOT) { mkdirSync(dirname(SHOT), { recursive: true }); await t.p.screenshot({ path: SHOT }); }
-      await t.p.click(".cd-perm.is-live:not(.cd-plan) [data-perm-choice=yes]");
+      await t.p.click(".gf-askc.is-live [data-perm-choice=yes]");
       await t.p.waitForFunction(() => document.body.innerText.includes("Fixed the total."), null, { timeout: 60000 });
       await idle(t.p);
       // (Finished steps fold into one line since 2026-12-11, mockup 40c: "Edited 1 file", its row "Edited cart.js".)

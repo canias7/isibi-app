@@ -78,18 +78,18 @@ for (const dark of [false, true]) for (const phone of [false, true]) test("GC3 C
   try {
     await p.waitForSelector(".gls-coder .is-working"); assert.match(await p.$eval(".gls-coder", (e) => e.innerText), /Coder is building: Workout tracker\s+Working · Wrote index\.html/); await m.shot("building");
     x.chats["chat-work0001"] = { title: "Workout tracker", state: "needs", kind: "permission", card: PERM }; await p.waitForSelector("[data-gca]", { timeout: 9000 });
-    assert.equal(await p.$eval(".gls-cw", (e) => e.textContent), PERM.lines.join("\n"), "all of what it would run");
-    const keys = await p.$$eval("[data-gca]", (l) => l.map((b) => b.dataset.gca)); assert.ok(keys[0] === "yes" && keys.at(-1) === "no" && !keys.some((k) => /clear|Dir/.test(k)), keys.join());
+    assert.equal(await p.$eval(".gls-coder [data-ask-in]", (e) => e.textContent), PERM.lines.join("\n"), "all of what it would run");
+    const keys = await p.$$eval("[data-gca]", (l) => l.map((b) => b.dataset.gca)); assert.deepEqual(keys, ["no", "yes"]);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".gls-coder").scrollWidth <= document.querySelector(".gls-coder").clientWidth + 1), "nothing runs off the side");
     await m.shot("card-step");
     // (Refused as already answered on another device: said, and nothing pretends it went.)
-    await p.click('[data-gca="yes"]'); await p.waitForSelector(".gls-coder .gls-err"); assert.match(await p.$eval(".gls-coder .gls-err", (e) => e.textContent), /already answered/);
+    await p.click('[data-gca="yes"]'); await p.waitForSelector(".gls-coder .gf-askc-err"); assert.match(await p.$eval(".gls-coder .gf-askc-err", (e) => e.textContent), /already answered/);
     no = false; await p.evaluate(() => { const b = document.querySelector('[data-gca="yes"]'); b.click(); b.click(); }); await p.waitForFunction(() => document.querySelector('[data-gca="yes"]').disabled);
     assert.deepEqual(x.answers.map((a) => [a[0], a[1].pid, a[1].choice]), [["chat-work0001", "perm0001", "yes"], ["chat-work0001", "perm0001", "yes"]], "a double tap is one answer");
     // (The command is said once, in its box, not also cut short above it. Live test 2026-12-29.)
     await p.evaluate(() => { window.CoderView._state.project = null; }); // (no chat open on Coder's side)
-    x.chats["chat-work0001"] = { title: "Workout tracker", state: "needs", kind: "permission", card: { ...PERM, pid: "perm0002", why: "This command requires approval" } }; await p.waitForFunction(() => /requires approval/.test(document.querySelector(".gls-cy")?.textContent || ""), null, { timeout: 9000 });
-    assert.equal(await p.$eval(".gls-ca", (e) => e.textContent), "Coder wants to run a command"); assert.equal(await p.$eval(".gls-cw", (e) => e.textContent), PERM.lines.join("\n"));
+    x.chats["chat-work0001"] = { title: "Workout tracker", state: "needs", kind: "permission", card: { ...PERM, pid: "perm0002", why: "This command requires approval" } }; await p.waitForFunction(() => /requires approval/.test(document.querySelector(".gls-coder .gf-askc")?.textContent || ""), null, { timeout: 9000 });
+    assert.equal(await p.$eval(".gls-coder .gf-askc-q", (e) => e.textContent), "Run this command?"); assert.equal(await p.$eval(".gls-coder [data-ask-in]", (e) => e.textContent), PERM.lines.join("\n"));
     // The question: what is typed and picked stays through the redraws of a live chat.
     x.chats["chat-work0001"] = { title: "Workout tracker", state: "needs", kind: "question", card: ASK }; await p.waitForSelector(".gls-cq", { timeout: 9000 });
     await p.click('[data-gca="answers"]'); assert.match(await p.$eval(".gls-coder .gls-err", (e) => e.textContent), /Pick an answer/);

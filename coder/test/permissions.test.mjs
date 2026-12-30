@@ -495,11 +495,9 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   assert.match(page, /\(S\.project && !GLOOPY \? modeHTML\(\) : ''\)/, "in the box's bottom row");
   assert.match(page, /if \(\(e\.ctrlKey \|\| e\.metaKey\) && e\.shiftKey && !e\.altKey && KEY\(e\) === 'm'\)/);
   assert.match(page, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/mode', \{ method: 'POST', body: JSON\.stringify\(\{ mode: m \}\) \}\)/);
-  // Claude Code's choices, and the plan's.
-  assert.match(page, /const o = \[\['yes', 'Yes'\]\];/);
-  assert.match(page, /o\.push\(\['always', 'Yes, and don\\'t ask again for ' \+/);
-  assert.match(page, /if \(typeof GLOOPY !== 'undefined' && GLOOPY && e\.toAuto && !S\.autoOff\) o\.push\(\['auto', 'Yes, and switch to auto mode'\]\);/);
-  assert.match(page, /o\.push\(\['no', e\.tool === 'web_fetch' \? 'No, and tell Coder what to do differently' : 'No'\]\);/);
+  // The ask card's two choices (2026-12-30: no "don't ask again" on it), and the plan's.
+  assert.match(page, /AK\(\)\.is\(e\)\) return \[\[e\.tool === 'browser_plan' \? 'always' : 'yes', 'Allow'\], \['no', 'Decline'\]\];/);
+  assert.doesNotMatch(page, /don\\'t ask again for ' \+/);
   // (The plan card's choices since 2026-12-08: test/exitplan-1208.test.mjs.)
   // (2026-12-11, mockup 41-two: two choices, no manual-edits one: test/plancode-1211.test.mjs.)
   assert.match(page, /return \[\['acceptEdits', 'Yes, and use Auto'\], \['no', 'No, keep planning'\]\];/);

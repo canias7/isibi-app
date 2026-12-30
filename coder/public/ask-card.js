@@ -90,7 +90,7 @@
   const OWN = ['plan', 'secret_scan', 'browser_password'], is = (e) => !!e && !OWN.includes(e.tool) && !(e.tool === 'exit_worktree' && e.keepRemove) && !(e.tool === 'gloopy' && e.kind !== 'step');
   function coder(e, X) {
     if (!is(e)) return null;
-    const why = reason(X.rel(e.why)), lines = strs(e.lines), shell = e.tool === 'bash' || e.tool === 'powershell', hosts = strs(e.hosts), helper = e.agent && !X.mate ? 'Asked by the helper “' + e.agent + '”' : '';
+    const why = reason(e.agent ? flat(X.rel(e.why)).replace(/^Its agent “[^”]*”: /, '') : X.rel(e.why)), lines = strs(e.lines), shell = e.tool === 'bash' || e.tool === 'powershell', hosts = strs(e.hosts), helper = e.agent && !X.mate ? 'Asked by the helper “' + e.agent + '”' : '';
     const w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [helper, ...l], box: box || null });
     if (e.sure && typeof e.sure === 'object') return w(asks(e.sure.title), strs(e.sure.lines), lines.length ? command(X, lines, e.more, hosts) : e.detail ? code(X, String(e.detail)) : null, lines.length ? CMD : TOOL);
     // (GitHub's own words first: a push or a pull request made by a command says where it goes, and what is posted.)

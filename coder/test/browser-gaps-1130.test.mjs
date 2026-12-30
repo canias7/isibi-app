@@ -90,7 +90,7 @@ const run = async (hub, name, args, more = {}) => {
   return { r, out: out[0] || "", cards, events };
 };
 
-test("BG4 sites: a new site asks (Allow once, Allow for this chat, Deny); Auto skips the card and says so; rules first; update_plan approves its sites with one card", async () => {
+test("BG4 sites: a new site asks; Auto skips the card and says so; rules first; update_plan approves its sites with one card", async () => {
   const hub = fakeHub();
   let x = await run(hub, "navigate", { url: "https://shop.example/a" }, { answers: [{ choice: "yes" }] });
   assert.equal(x.cards.length, 1);
@@ -98,9 +98,8 @@ test("BG4 sites: a new site asks (Allow once, Allow for this chat, Deny); Auto s
   assert.equal(hub.seen.filter((s) => s.action).at(-1).url, "https://shop.example/a", "allowed once: it went");
   x = await run(hub, "navigate", { url: "https://shop.example/b" }, { answers: [{ choice: "always" }] });
   assert.equal(x.cards.length, 1, "once is once: asked again");
-  // (2026-12-17, the owner: "we dont need the allow for this chat thing": the card's answer is that page only.)
   x = await run(hub, "navigate", { url: "https://shop.example/c" }, { answers: [{ choice: "yes" }] });
-  assert.equal(x.cards.length, 1, "no per-chat allow from the site card");
+  assert.equal(x.cards.length, 1);
   const before = hub.seen.length;
   x = await run(hub, "navigate", { url: "https://evil.example/" }, { answers: [{ choice: "no" }] });
   assert.equal(x.r, "no");
@@ -130,7 +129,6 @@ test("BG4 sites: a new site asks (Allow once, Allow for this chat, Deny); Auto s
   assert.equal((await run(hub, "navigate", { url: "https://shop.example/c" }, { answers: [{ choice: "yes" }] })).cards.length, 1, "asked again after /clear");
   // The card on the page: its own three choices, no Claude.
   const js = read("public/coder.js");
-  assert.match(js, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Yes'\], \['no', 'No, and tell Coder what to do differently'\]\];/);
   assert.match(read("container/server.mjs"), /chromeReady: closeChromeTabs\(coderBrowserHub\(\)\)/);
   assert.match(read("container/server.mjs"), /"\/browser\/close"/);
   assert.match(read("src/coder-routes.mjs"), /post\("\/browser\/close"/);
@@ -326,31 +324,31 @@ test("BG7 page: the site ask and the browser plan ask come one window at a time 
     await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfRecents [data-chat='c1']", { timeout: 15000 });
     // (A running chat opens by itself as the last chat, its window over the page; otherwise open it from the sidebar.)
-    if (!(await page.waitForSelector(".cd-permin", { timeout: 4000 }).catch(() => null))) await page.click("#gfRecents [data-chat='c1']");
-    await page.waitForSelector(".cd-permin [data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
+    if (!(await page.waitForSelector(".gf-askc.is-live", { timeout: 4000 }).catch(() => null))) await page.click("#gfRecents [data-chat='c1']");
+    await page.waitForSelector(".gf-askc[data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
     const site = page.locator("[data-perm='pa1site']");
-    assert.deepEqual((await site.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Yes", "No, and tell Coder what to do differently"]);
-    assert.match(await site.textContent(), /Browser\s*shop\.example/);
-    assert.equal(await page.locator(".cd-permin").count(), 1, "one window at a time");
+    assert.deepEqual((await site.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Decline", "Allow"]);
+    assert.match(await site.textContent(), /shop\.example\?/);
+    assert.equal(await page.locator(".gf-askc.is-live").count(), 1, "one at a time");
     assert.equal(await page.locator("[data-perm='pa2plan']").count(), 0, "the plan waits behind the site ask");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "browser-gaps-1130-site-card.png") });
     await site.locator("[data-perm-choice='yes']").click();
     for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa1site"); i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "yes"), JSON.stringify(answers));
     // The next ask shows once this one is answered.
-    await page.waitForSelector(".cd-permin [data-perm='pa2plan'] [data-perm-choice]", { timeout: 15000 });
+    await page.waitForSelector(".gf-askc[data-perm='pa2plan'] [data-perm-choice]", { timeout: 15000 });
     const plan = page.locator("[data-perm='pa2plan']");
     // (No repaint loop while the window is up, 2026-12-12: across two polls the window and the sidebar's row stay the same nodes.)
-    assert.deepEqual(await page.evaluate(() => new Promise((ok) => { const m = document.querySelector(".cd-permin"), r = document.querySelector("#gfRecents [data-chat='c1']"); setTimeout(() => ok([m.isConnected, r.isConnected]), 3500); })), [true, true]);
-    assert.deepEqual((await plan.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Approve plan", "Deny"]);
+    assert.deepEqual(await page.evaluate(() => new Promise((ok) => { const m = document.querySelector(".gf-askc.is-live"), r = document.querySelector("#gfRecents [data-chat='c1']"); setTimeout(() => ok([m.isConnected, r.isConnected]), 3500); })), [true, true]);
+    assert.deepEqual((await plan.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Decline", "Allow"]);
     assert.match(await plan.textContent(), /news\.example, docs\.example/);
     assert.match(await plan.textContent(), /1\. Open the news/);
     assert.equal(await page.locator("[data-perm='pa1site']").count(), 0, "the answered ask left nothing");
     for (const t of [await plan.textContent()]) assert.doesNotMatch(t, /Claude|Anthropic/);
-    await plan.locator("[data-perm-choice]").first().click();
+    await plan.locator("[data-perm-choice]").last().click();
     for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa2plan"); i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.ok(answers.some((a) => a.pid === "pa2plan" && a.choice !== "no"), JSON.stringify(answers));
-    await page.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live"), null, { timeout: 10000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

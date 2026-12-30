@@ -5976,8 +5976,7 @@
     // …" read as if its name was what it searched for).
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
     const what0 = who ? e.command.slice(who[0].length) : e.command, what = GLOOPY && e.tool && typeof what0 === 'string' ? ownPath(e.tool === 'artifact' ? what0.replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : what0) : what0;
-    // A STEP YOU SAID NO TO (the owner, 2026-12-14, as the reference app marks one): a command or other tool call reads "Not run ·
-    // rejected", a write or an edit "Rejected", in the faint grey of secondary text, with your words beside it when you gave
+    // A STEP YOU SAID NO TO (the owner, 2026-12-14, as the reference app marks one): it reads "Declined" (since 2026-12-30), in the faint grey of secondary text, with your words beside it when you gave
     // some; and a rejected write or edit shows a short preview of what it was going to write (rejPreview), folded shut until
     // its row is clicked and labelled "not written" (the owner's look, 2026-12-14). A rejected command shows the command.
     const rej = state === 'bad' ? rejectedStep(e, r) : null;
@@ -11618,14 +11617,14 @@
   /** A card's choices; Gloopy's on this computer in its name, with the folder it may always use when the app offers one. */
   function cardChoices(e) {
     const o = permOptions(e), dir = typeof e.allowFolder === 'string' ? e.allowFolder : '';
-    if (dir && !(AK() && AK().is(e))) o.splice(1, 0, ['allowFolder', 'Always allow ' + esc(homeShort(dir))]);
+    if (dir && !(typeof AK === 'function' && AK() && AK().is(e))) o.splice(1, 0, ['allowFolder', 'Always allow ' + esc(homeShort(dir))]);
     return whoName() === 'Coder' || GLOOPY ? o : o.map(([c, l]) => [c, forWho(l)]);
   }
   function permOptions(e) {
     // (Gloopy's own cards in a local chat: container/coder-agent.mjs hereCard.)
     if (e.sure && typeof e.sure === 'object') return [['yes', esc(e.sure.yes || 'Allow')], ['no', esc(e.sure.no || 'Deny')]];
     // (THE ASK CARD, 2026-12-30: this one time, or not. A browser plan's own yes is "always": its sites, in this chat.)
-    if (AK() && AK().is(e)) return [[e.tool === 'browser_plan' ? 'always' : 'yes', 'Allow'], ['no', 'Decline']];
+    if (typeof AK === 'function' && AK() && AK().is(e)) return [[e.tool === 'browser_plan' ? 'always' : 'yes', 'Allow'], ['no', 'Decline']];
     if (e.tool === 'gloopy') return [['yes', { step: 'Yes', saved: 'Yes' }[e.kind] || 'Done'], ['no', e.kind === 'handoff' ? 'I can’t' : e.kind === 'step' ? 'No, and tell Coder what to do differently' : 'No']];
     // (A plan too long to show withholds approval: only "No, keep planning", as the reference app's prompt. The owner, 2026-11-14.)
     if (e.tool === 'plan' && e.withheld) return [['no', 'No, keep planning']];
@@ -11939,8 +11938,8 @@
     if (L.detail.length > 1 && L.detail.some((d) => String(d).length > 60)) L.stack = true;
     const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(typeof chatRel === 'function' ? chatRel(d) : d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
     const fileCls = L.file ? ' cd-pl-file' + (L.wf ? ' cd-pl-wf' : '') + (L.br ? ' cd-pl-br' : '') : '';
-    // (An ask you said No to, shown only when its tool has no step of its own, permNoTrace: one grey line, "Not run ·
-    // rejected" or, for a file, "Rejected", with your words. 2026-12-14; before, a file ask had a red ✕ and "Denied.".)
+    // (An ask you said No to, shown only when its tool has no step of its own, permNoTrace: one grey line, "Declined",
+    // with your words. 2026-12-14, the word since 2026-12-30.)
     const ansHTML = !ans ? '' : '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>';
     // (A helper's opened command: the grey box first, then the question, then the buttons. Mockup 38, 2026-12-11.)
     const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '') + (L.file && L.helper && open ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
@@ -12057,16 +12056,16 @@
     const h = stepChange({ change: { kind: c.kind === 'update' ? 'update' : 'create', lines: c.lines, more: c.more } }, key + ':rej');
     return h ? h.replace('<div class="cd-wchg">', '<div class="cd-wchg cd-wchg-rej" data-rej-preview="1"><p class="cd-wchg-cap">not written</p>') : '';
   }
-  /** The grey mark of a No on a step's line: " · Declined", then your words. */
-  function rejMark(comment) {
-    return '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>' + 'Declined</span>' + (comment ? '<small class="cd-st-why" data-tip="' + esc(comment) + '">\u201c' + esc(String(comment)) + '\u201d</small>' : '');
+  /** The grey mark of a No on a step's line: " · Declined", then your words. (A plan has a card of its own, and its word.) */
+  function rejMark(comment, word = 'Declined') {
+    return '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>' + word + '</span>' + (comment ? '<small class="cd-st-why" data-tip="' + esc(comment) + '">\u201c' + esc(String(comment)) + '\u201d</small>' : '');
   }
-  /** An ask you said No to whose tool has no step: one grey line in the steps' style, "Use Pages · Not run · rejected". */
+  /** An ask you said No to whose tool has no step: one grey line in the steps' style, "Use Pages · Declined". */
   function rejLineHTML(e, ans) {
     const L = permLine(e), file = REJ_FILE.test(String(e.tool || ''));
     const name = e.tool === 'plan' ? 'Plan' : file ? L.verb + (L.obj ? ' ' + L.obj : '') : L.obj || L.verb;
     // (Refused because its row was set to Never on the Permissions page while it waited: that, in place of "rejected". 2026-12-15.)
-    const mark = ans && typeof ans.setting === 'string' && ans.setting ? '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>Not run</span><small class="cd-st-why">' + esc(settingNeverLine(ans.setting)) + '</small>' : rejMark(ans && ans.comment);
+    const mark = ans && typeof ans.setting === 'string' && ans.setting ? '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>Not run</span><small class="cd-st-why">' + esc(settingNeverLine(ans.setting)) + '</small>' : rejMark(ans && ans.comment, e.tool === 'plan' ? 'Rejected' : 'Declined');
     return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + mark + '</div></div>';
   }
   /** A plan you did not approve: one grey line, "Plan · Rejected" with your words (the plan's ask leaves nothing else in the chat). */

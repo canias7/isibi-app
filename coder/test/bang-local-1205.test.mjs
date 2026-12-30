@@ -271,18 +271,17 @@ const rectOf = (p, sel) => p.evaluate((s) => { const x = document.querySelector(
 const openPanel = async (p) => { await send(p, "/sandbox"); await p.waitForFunction(() => !!document.querySelector(".cd-sbx [data-sbx-pane]")); };
 const tab = async (p, k) => { await p.click('.cd-sbx [data-sbx-tab="' + k + '"]'); await p.waitForFunction((x) => { const b = document.querySelector('.cd-sbx [data-sbx-tab="' + x + '"]'); return !!b && b.getAttribute("aria-selected") === "true" && !!document.querySelector('.cd-sbx [data-sbx-pane="' + x + '"]'); }, k); };
 
-test("BL5 the site card says its reason once, on two plain lines with no dots; Allow and Deny are as before", skip, async () => {
+test("BL5 the sandbox's site card: the site, the command that wants it, and once that it is not on your list; Decline and Allow", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await send(p, "site");
-    const card = await until(p, () => { const c = document.querySelector('.cd-pl.is-live[data-perm="p1"]'); const d = c && c.querySelector(".cd-pl-d"); return d ? { t: c.querySelector(".cd-pl-t").textContent, lines: [...d.querySelectorAll("span")].map((s) => s.textContent), dots: d.querySelectorAll("i").length, stack: d.classList.contains("cd-pl-stack"), dir: getComputedStyle(d).flexDirection, pills: [...c.querySelectorAll(".cd-pl-btn")].map((b) => b.dataset.permChoice) } : false; });
-    assert.match(card.t, /Allow this site\?\s*example\.com/);
-    assert.deepEqual(card.lines, ['A sandboxed command wants to reach it: curl -sS -m 20 -o /dev/null -w "%{http_code}\\n" https://example.com', "It is not on your allowed sites. Allow is for this chat."]);
-    assert.equal(card.lines.join(" ").split("wants to reach").length - 1, 1, "the reason once");
-    assert.equal(card.dots, 0); assert.equal(card.stack, true); assert.equal(card.dir, "column");
-    assert.deepEqual(card.pills, ["yes", "no"]);
-    await p.click('.cd-pl.is-live[data-perm="p1"] .cd-pl-btn[data-perm-choice="yes"]');
+    const card = await until(p, () => { const c = document.querySelector('.gf-askc.is-live[data-perm="p1"]'); return c ? { q: c.querySelector(".gf-askc-q").textContent, lines: [...c.querySelectorAll(".gf-askc-l")].map((s) => s.textContent), box: c.querySelector("[data-ask-in]").textContent, pills: [...c.querySelectorAll("[data-perm-choice]")].map((b) => b.dataset.permChoice) } : false; });
+    assert.equal(card.q, "Let this command reach example.com?");
+    assert.match(card.box, /curl -sS -m 20 -o \/dev\/null .*https:\/\/example\.com/); assert.ok(card.lines.includes("It is not on your allowed sites. Allow is for this chat."), JSON.stringify(card.lines));
+    assert.equal(card.lines.join(" ").split("not on your allowed").length - 1, 1, "the reason once");
+    assert.deepEqual(card.pills, ["no", "yes"]);
+    await p.click('.gf-askc.is-live[data-perm="p1"] [data-perm-choice="yes"]');
     await idle(p, 1, "It answered 200.");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -462,9 +461,9 @@ test("BL8 screenshots of the three changes, for the owner", { skip: !SHOTS ? "se
     await p.waitForFunction(() => !!document.querySelector(".cd-bb") && document.querySelectorAll(".cd-rp-local .cd-rp-row").length >= 2);
     await p.screenshot({ path: join(SHOTS, TAG + "-4-browser-button-and-path.png") });
     await send(p, "site");
-    await p.waitForFunction(() => !!document.querySelector('.cd-pl.is-live[data-perm="p1"] .cd-pl-btn'));
+    await p.waitForFunction(() => !!document.querySelector('.gf-askc.is-live[data-perm="p1"]'));
     await p.screenshot({ path: join(SHOTS, TAG + "-2-site-card.png") });
-    await p.click('.cd-pl.is-live[data-perm="p1"] .cd-pl-btn[data-perm-choice="yes"]');
+    await p.click('.gf-askc.is-live[data-perm="p1"] [data-perm-choice="yes"]');
     await idle(p, 1, "It answered 200.");
     await openPanel(p);
     await p.screenshot({ path: join(SHOTS, TAG + "-3a-sandbox-mode.png") });

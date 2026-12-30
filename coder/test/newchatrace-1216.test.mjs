@@ -212,9 +212,9 @@ test("NR5 after a reload, a running chat shows the working dot and a waiting one
     assert.equal(await p.evaluate(() => window.CoderView._state.running), true);
     // The waiting chat opened: its card waits inline, once.
     await p.click(row("local-w"));
-    await p.waitForSelector('.cd-permin .cd-pl.is-live[data-perm="pw9"]', { timeout: 10000 });
+    await p.waitForSelector('.gf-askc.is-live[data-perm="pw9"]', { timeout: 10000 });
     await p.waitForTimeout(800);
-    assert.equal(await p.locator('.cd-pl[data-perm="pw9"]').count(), 1);
+    assert.equal(await p.locator('.gf-askc[data-perm="pw9"]').count(), 1);
     assert.equal((await p.textContent("#cdLog")).split("Make notes.txt").length - 1, 1);
     // (Each running turn is followed by one record only.)
     assert.deepEqual((await p.evaluate(() => window.CoderView.split.held())).sort(), ["local-r", "local-w"]);

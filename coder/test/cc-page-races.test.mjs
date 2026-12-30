@@ -75,9 +75,9 @@ test("a click on a permission card lands while the chat keeps redrawing", { skip
     await page.waitForSelector("[data-perm-choice]", { timeout: 15000 });
     // The chat really redraws under the card; since 2026-12-12 (smooth-1212) a redraw keeps the card's node, so it is the
     // same card through the redraws.
-    await page.evaluate(() => { window.__card = document.querySelector(".cd-perm.is-live"); window.__draws = 0; new MutationObserver(() => { window.__draws++; }).observe(document.querySelector("#cdLog") || document.body, { subtree: true, attributes: true, childList: true, characterData: true }); });
+    await page.evaluate(() => { window.__card = document.querySelector(".gf-askc.is-live"); window.__draws = 0; new MutationObserver(() => { window.__draws++; }).observe(document.querySelector("#cdLog") || document.body, { subtree: true, attributes: true, childList: true, characterData: true }); });
     await page.waitForTimeout(2500);
-    assert.equal(await page.evaluate(() => document.querySelector(".cd-perm.is-live") === window.__card), true, "the card was not drawn twice");
+    assert.equal(await page.evaluate(() => document.querySelector(".gf-askc.is-live") === window.__card), true, "the card was not drawn twice");
     // A press and a release with redraws between them still answer.
     const b = await page.locator('[data-perm-choice="yes"]').boundingBox();
     await page.mouse.move(b.x + 5, b.y + 5);
@@ -85,7 +85,7 @@ test("a click on a permission card lands while the chat keeps redrawing", { skip
     await page.waitForTimeout(1200);
     await page.mouse.up();
     // (2026-12-12, permmodal: the ask is a window that goes once it is answered.)
-    await page.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 5000 });
+    await page.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live"), null, { timeout: 5000 });
     assert.ok(st.answers.length >= 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

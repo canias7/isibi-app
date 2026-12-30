@@ -90,25 +90,24 @@ const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdI
 async function deniedChat(browser, W, H) {
   const s = await site(browser, W, H);
   await sendText(s.p, "Create notes.txt with the line hello.");
-  await s.p.locator('.cd-pl.is-live[data-perm="p1"]').waitFor({ timeout: 15000 });
-  await s.p.click('.cd-pl.is-live [data-perm-choice="no"]');
-  await s.p.locator("[data-perm-tell]").fill("Name it hello.txt instead");
+  await s.p.locator('.gf-askc.is-live[data-perm="p1"]').waitFor({ timeout: 15000 });
+  await s.p.click(".gf-askc.is-live [data-ask-add]");
+  await s.p.locator("[data-ask-note]").fill("Name it hello.txt instead");
   await s.p.keyboard.press("Enter");
-  await s.p.locator('.cd-pl.is-live[data-perm="p2"]').waitFor({ timeout: 15000 });
-  await s.p.waitForSelector('.cd-permin .cd-pl.is-live[data-perm="p2"]'); // (2026-12-12: the denied one leaves no card.)
+  await s.p.waitForSelector('.gf-askc.is-live[data-perm="p2"]'); // (2026-12-12: the denied one leaves no card.)
   return s;
 }
 
-test("DB1 a denied file ask leaves no card (2026-12-12, it was a window); the next one waits in its window", skip, async () => {
+test("DB1 a denied file ask leaves no card (2026-12-12, it was a window); the next one waits as a card (2026-12-30)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await deniedChat(browser);
     // (2026-12-12, permmodal-1212: an answered ask leaves no card in the chat; the denied step shows as a step.)
-    assert.equal(await p.locator('.cd-pl[data-perm="p1"]').count(), 0);
-    // The pending one: question, Yes, No-and-tell, waiting.
-    const w = p.locator('.cd-permin .cd-pl.is-live[data-perm="p2"]');
-    assert.equal(await w.locator(".cd-pl-q").innerText(), "Do you want to create hello.txt?");
-    assert.match(await w.locator(".cd-pl-wait").innerText(), /^Waiting for your approval$/);
+    assert.equal(await p.locator('.gf-askc[data-perm="p1"]').count(), 0);
+    // The pending one: its question and its two answers.
+    const w = p.locator('.gf-askc.is-live[data-perm="p2"]');
+    assert.equal(await w.locator(".gf-askc-q").innerText(), "Create hello.txt?");
+    assert.deepEqual(await w.locator("[data-perm-choice]").allInnerTexts(), ["Decline", "Allow"]);
     if (process.env.DENY_SHOT) await p.screenshot({ path: process.env.DENY_SHOT });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

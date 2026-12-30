@@ -134,12 +134,12 @@ test("GF10 (GH20, GH25) the page's cards: which pull request, every word that wo
       });
       await page.goto(ORIGIN + "/#/coder/c1", { waitUntil: "domcontentloaded" });
       await page.waitForFunction(() => window.CoderView && window.CoderView._state.projects); await page.evaluate(() => window.CoderView.split.open("c1")); // (a browser does not list a local chat: 2026-12-24)
-      const el = page.locator(".cd-perm.is-live"); await el.waitFor({ timeout: 15000 });
+      const el = page.locator(".gf-askc.is-live"); await el.waitFor({ timeout: 15000 });
       const text = await el.innerText();
       if (process.env.GITHUBCARD_SHOT) await page.screenshot({ path: join(process.env.GITHUBCARD_SHOT, "github-1222-card-" + name + (dark ? "-dark" : "") + ".png") });
-      if (name === "push") { assert.match(text, /Push to GitHub coder\/c1abcdef/); assert.match(text, /Pushing to github\.com asks first/); }
+      if (name === "push") { assert.match(text, /Push this branch\?/); assert.match(text, /coder\/c1abcdef/); assert.match(text, /Pushing to github\.com asks first/); }
       else {
-        assert.match(text, name === "pull-request" ? /Open a pull request/ : /pull request #7/, text);
+        assert.match(text, name === "pull-request" ? /Open this pull request\?/ : /pull request #7/, text);
         for (const p of card.post) assert.ok(text.includes(p.at) && text.replace(/\s+/g, " ").includes(p.text.replace(/\s+/g, " ")), p.at + ": " + text);
         const look = await page.locator(".cd-post").evaluate((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.borderTopWidth, s.boxShadow]; });
         assert.deepEqual(look, ["rgba(0, 0, 0, 0)", "0px", "none"], "it floats");

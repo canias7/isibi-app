@@ -295,16 +295,16 @@ test("MG1 in the page, on the real runner: one message carries a pasted picture,
     assert.ok(await waitFor(() => savesOf(api).filter((x) => x[2].partial !== true).length === 2), "the second turn was saved");
     await sleep(300);
 
-    // TWO COMMAND ASKS IN ONE TURN. (The command ask is the browser ask's Yes and No-and-tell since the owner's approved flow
+    // TWO COMMAND ASKS IN ONE TURN. (The command ask is Decline and Allow; no Always since the owner's approved flow
     // video, 2026-12-12: no Always on the card, the Tools page is where a command stops asking. So a Yes saves no rule.)
     await p.fill("#cdIn", "say one and two"); await p.press("#cdIn", "Enter");
     assert.ok(await waitFor(() => turnsOf(calls).length === 3), "the third turn reached the runner");
     assert.equal(turnsOf(calls)[2].mode, "default", "Manual: its commands ask first");
     for (const n of [1, 2]) {
-      await p.waitForSelector('.cd-perm.is-live [data-perm-choice="yes"]:not([disabled])', { timeout: 15000 });
-      assert.equal(await p.$('.cd-perm.is-live [data-perm-choice="always"]'), null, "no Always on the command ask " + n);
-      assert.match(await p.textContent('.cd-perm.is-live [data-perm-choice="no"]'), /No, and tell Coder what to do differently/);
-      await p.click('.cd-perm.is-live [data-perm-choice="yes"]:not([disabled])');
+      await p.waitForSelector('.gf-askc.is-live [data-perm-choice="yes"]:not([disabled])', { timeout: 15000 });
+      assert.equal(await p.$('.gf-askc.is-live [data-perm-choice="always"]'), null, "no Always on the command ask " + n);
+      assert.match(await p.textContent('.gf-askc.is-live [data-perm-choice="no"]'), /^Decline$/);
+      await p.click('.gf-askc.is-live [data-perm-choice="yes"]:not([disabled])');
       await sleep(300);
     }
     assert.ok(await waitFor(() => s.seen.length >= 6), "both commands ran and Coder is thinking");

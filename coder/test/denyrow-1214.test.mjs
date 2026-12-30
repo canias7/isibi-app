@@ -167,7 +167,7 @@ async function open({ ev = [], pid = "p1", after = "() => []", saved = SAVED0, d
   return { p, browser, errors, saves };
 }
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
-const ended = (p) => p.waitForFunction(() => !document.querySelector(".cd-permin") && !document.querySelector("#cdStop, [data-stop]") && window.__calls.filter((c) => c[1] === "/state").length > 4, null, { timeout: 15000 });
+const ended = (p) => p.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live") && !document.querySelector("#cdStop, [data-stop]") && window.__calls.filter((c) => c[1] === "/state").length > 4, null, { timeout: 15000 });
 // (The turn's steps are saved as they come, `partial`, and the rest with its end: the chat's record is all of them in order,
 // after what was saved before, as Coder's server keeps it.)
 const lastSave = async (p, saves) => { for (let i = 0; i < 100 && !saves.some((s) => !s.partial); i++) await p.waitForTimeout(100); const end = saves.filter((s) => !s.partial).pop(); return end ? { ...end, turn: saves.flatMap((s) => s.events || []), events: [...SAVED0, ...saves.flatMap((s) => s.events || [])] } : end; };
@@ -185,7 +185,7 @@ const look = (p) => p.evaluate(() => {
     intr: [...document.querySelectorAll(".cd-intr")].map((x) => ({ text: t(x), color: getComputedStyle(x).color, hint: !!x.querySelector("[data-intr-focus]") })),
     qlines: [...document.querySelectorAll(".cd-qline")].map(t),
     stopped: [...document.querySelectorAll(".cd-note")].map(t).filter((x) => /Stopped/.test(x)).length,
-    modal: document.querySelectorAll(".cd-permin").length,
+    modal: document.querySelectorAll(".cd-permin, .gf-askc.is-live").length,
     all: document.querySelector(".cd-thread") ? document.querySelector(".cd-thread").innerText : document.body.innerText,
   };
 });
@@ -206,7 +206,7 @@ async function deny(o, pick) {
   const r = await open(o);
   try {
     await sendText(r.p, o.text || "Do it");
-    await r.p.waitForSelector(o.live || ".cd-permin .cd-perm.is-live", { timeout: 10000 });
+    await r.p.waitForSelector(o.live || ".gf-askc.is-live", { timeout: 10000 });
     await pick(r.p);
     await r.p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"), null, { timeout: 10000 });
     await ended(r.p);
@@ -218,18 +218,18 @@ const CMD = [{ type: "bash", id: "c1", command: "rm notes.txt", desc: "Remove no
 const WRITE = [{ type: "bash", id: "c1", tool: "write", verb: "Wrote", command: "new.txt" }, { type: "permission", pid: "p1", tool: "write", id: "c1", path: "new.txt", change: { kind: "create", add: 14, del: 0, lines: LINES14.map((l) => "+" + l) }, why: "Do you want to make this edit to " + FOLDER + "/new.txt?", toEdits: true }];
 const EDIT = [{ type: "bash", id: "c1", tool: "edit", verb: "Edited", command: "notes.txt" }, { type: "permission", pid: "p1", tool: "edit", id: "c1", path: "notes.txt", change: { kind: "update", add: 1, del: 1, lines: ["-two", "+TWO"] }, why: "Do you want to make this edit to " + FOLDER + "/notes.txt?", toEdits: true }];
 const PAGES = [{ type: "permission", pid: "p1", tool: "artifact", id: "c1", what: "Use Pages", why: "Your Permissions page says to ask before Coder uses Pages." }];
-const plainNo = (p) => p.click('.cd-permin [data-perm-choice="no"]');
+const plainNo = (p) => p.click('.gf-askc [data-perm-choice="no"]');
 /** On a command's or a file's ask the No opens its words' box; Esc there sends the plain No. */
-const fileNo = async (p) => { await p.click('.cd-permin [data-perm-choice="no"]'); await p.waitForSelector(".cd-permin [data-perm-tell]"); await p.press(".cd-permin [data-perm-tell]", "Escape"); };
+const fileNo = plainNo; // (a file's No opened a field first until 2026-12-30)
 
-test("DR2 a denied command: its step reads \"Not run · rejected\" in grey, then \"Interrupted · What should Coder do instead?\"; saved, and the same after a reload", skip, async () => {
+test("DR2 a denied command: its step reads \"Declined\" in grey, then \"Interrupted · What should Coder do instead?\"; saved, and the same after a reload", skip, async () => {
   const { p, browser, errors, saves } = await deny({ ev: CMD, after: NO_ENDS, text: "Remove the notes" }, fileNo);
   try {
     await p.waitForSelector(".cd-intr", { timeout: 10000 });
     const g = await look(p);
     assert.equal(g.modal, 0);
-    assert.equal(g.steps.length, 1); assert.equal(g.steps[0], "Run rm notes.txt · Not run · rejected", "the command itself, then the mark, on one grey line");
-    assert.deepEqual(g.rej, [{ text: "· Not run · rejected", color: GREY, weight: "400" }], "faint grey, as secondary text");
+    assert.equal(g.steps.length, 1); assert.equal(g.steps[0], "Run rm notes.txt · Declined", "the command itself, then the mark, on one grey line");
+    assert.deepEqual(g.rej, [{ text: "· Declined", color: GREY, weight: "400" }], "faint grey, as secondary text");
     assert.equal(g.cards, 0);
     assert.equal(g.bad, 0, "no red ✕: it is not an error");
     assert.doesNotMatch(g.all, /you said no|✕ not run/);
@@ -250,13 +250,13 @@ test("DR2 a denied command: its step reads \"Not run · rejected\" in grey, then
   } finally { await browser.close(); }
 });
 
-test("DR3 a denied write: \"Rejected\", and a short preview of what it was going to write (8 lines, the rest behind \"Show 6 more lines\")", skip, async () => {
+test("DR3 a denied write: \"Declined\", and a short preview of what it was going to write (8 lines, the rest behind \"Show 6 more lines\")", skip, async () => {
   const { p, browser, errors, saves } = await deny({ ev: WRITE, after: NO_ENDS, text: "Write the lines" }, fileNo);
   try {
     await p.waitForSelector(".cd-intr", { timeout: 10000 });
     const g = await look(p);
-    assert.equal(g.steps.length, 1); assert.equal(g.steps[0], "Write new.txt · Rejected");
-    assert.deepEqual(g.rej, [{ text: "· Rejected", color: GREY, weight: "400" }]);
+    assert.equal(g.steps.length, 1); assert.equal(g.steps[0], "Write new.txt · Declined");
+    assert.deepEqual(g.rej, [{ text: "· Declined", color: GREY, weight: "400" }]);
     assert.equal(g.bad, 0);
     assert.deepEqual(g.preview, [], "the preview is folded shut until the row is clicked");
     assert.deepEqual(g.intr.map((x) => x.text), ["Interrupted · What should Coder do instead?"]);
@@ -281,13 +281,13 @@ test("DR3 a denied write: \"Rejected\", and a short preview of what it was going
   } finally { await browser.close(); }
 });
 
-test("DR4 a denied edit: \"Rejected\", with the lines it would have taken out and added", skip, async () => {
+test("DR4 a denied edit: \"Declined\", with the lines it would have taken out and added", skip, async () => {
   const { p, browser, errors, saves } = await deny({ ev: EDIT, after: NO_ENDS, text: "Shout the second line" }, fileNo);
   try {
     await p.waitForSelector(".cd-intr", { timeout: 10000 });
     const g = await look(p);
-    assert.equal(g.steps[0], "Edit notes.txt · Rejected");
-    assert.deepEqual(g.rej.map((x) => x.text), ["· Rejected"]);
+    assert.equal(g.steps[0], "Edit notes.txt · Declined");
+    assert.deepEqual(g.rej.map((x) => x.text), ["· Declined"]);
     assert.deepEqual(g.preview, []);
     await p.click(".cd-cmd.is-rej .cd-cmd-row");
     assert.deepEqual((await look(p)).preview.map((x) => [x.cap, ...x.rows.map((r) => r.replace(/^\d+/, ""))]), [["not written", "-two", "+TWO"]]);
@@ -301,15 +301,15 @@ test("DR4 a denied edit: \"Rejected\", with the lines it would have taken out an
   } finally { await browser.close(); }
 });
 
-test("DR5 a denied \"Use Pages\" (no step of its own): one line, \"Not run · rejected\", then Interrupted; the same after a reload", skip, async () => {
+test("DR5 a denied \"Use Pages\" (no step of its own): one line, \"Declined\", then Interrupted; the same after a reload", skip, async () => {
   const { p, browser, errors, saves } = await deny({ ev: PAGES, after: "() => [{ type: 'interrupted' }]", text: "Publish link-test.html as the Page." }, plainNo);
   try {
     await p.waitForSelector(".cd-intr", { timeout: 10000 });
     const g = await look(p);
     assert.equal(g.steps.length, 0);
-    assert.deepEqual(g.lines, ["Use Pages · Not run · rejected"]);
+    assert.deepEqual(g.lines, ["Use Pages · Declined"]);
     assert.equal(g.cards, 0, "a line in the steps' style, not a card");
-    assert.deepEqual(g.rej, [{ text: "· Not run · rejected", color: GREY, weight: "400" }]);
+    assert.deepEqual(g.rej, [{ text: "· Declined", color: GREY, weight: "400" }]);
     assert.equal(await p.evaluate(() => document.querySelectorAll(".cd-rejline button").length), 0, "a record, not something to answer");
     assert.deepEqual(g.intr.map((x) => x.text), ["Interrupted · What should Coder do instead?"]);
     await shot(p, "4-pages-light");
@@ -358,19 +358,19 @@ test("DR7 a rejected plan: one line, \"Plan · Rejected\"; Coder keeps planning,
   } finally { await browser.close(); }
 });
 
-test("DR8 \"No, and tell Coder…\" with words: \"Rejected\" with the words beside it and the preview; the turn goes on, no Interrupted row", skip, async () => {
+test("DR8 \"No, and tell Coder…\" with words: \"Declined\" with the words beside it and the preview; the turn goes on, no Interrupted row", skip, async () => {
   const { p, browser, errors, saves } = await deny({ ev: WRITE, after: NO_ENDS, text: "Write the lines" }, async (p) => {
-    const pills = await p.evaluate(() => [...document.querySelectorAll(".cd-permin [data-perm-choice]")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent]));
-    assert.deepEqual(pills, [["yes", "Yes"], ["no", "No, and tell Coder what to do differently"]]);
-    await p.click('.cd-permin [data-perm-choice="no"]');
-    await p.fill(".cd-permin [data-perm-tell]", "Use a different name");
-    await p.press(".cd-permin [data-perm-tell]", "Enter");
+    const pills = await p.evaluate(() => [...document.querySelectorAll(".gf-askc [data-perm-choice]")].map((b) => [b.dataset.permChoice, b.textContent]));
+    assert.deepEqual(pills, [["no", "Decline"], ["yes", "Allow"]]);
+    await p.click(".gf-askc [data-ask-add]");
+    await p.fill(".gf-askc [data-ask-note]", "Use a different name");
+    await p.press(".gf-askc [data-ask-note]", "Enter");
   });
   try {
     assert.deepEqual(await p.evaluate(() => { const b = window.__calls.find((c) => c[1] === "/answer")[2]; return [b.choice, b.comment]; }), ["no", "Use a different name"]);
     await p.waitForSelector("text=Then I will use another name.", { timeout: 10000 });
     const g = await look(p);
-    assert.equal(g.steps[0], "Write new.txt · Rejected “Use a different name”");
+    assert.equal(g.steps[0], "Write new.txt · Declined “Use a different name”");
     assert.deepEqual(g.preview, []);
     assert.deepEqual(g.intr, [], "with words the turn goes on: not interrupted");
     assert.deepEqual(g.lines, []);
@@ -387,7 +387,7 @@ test("DR9 never for what was not your No: a turn a reload cut off, a Stop, a hoo
   // A reload (or a quit) while the ask waited: no answer was given.
   const cut = await reloaded([...SAVED0, U("Write the lines"), ...WRITE], "8-cut-off-by-reload");
   assert.deepEqual(cut.rej, []); assert.deepEqual(cut.intr, []); assert.deepEqual(cut.preview, []); assert.deepEqual(cut.lines, []);
-  assert.doesNotMatch(cut.all, /Rejected|Declined|Not run · rejected|Interrupted/);
+  assert.doesNotMatch(cut.all, /Rejected|Declined|Interrupted/);
   // The same for a question and a plan that were cut off.
   const cutQ = await reloaded([...SAVED0, U("Paint it"), Q, U("Plan the fix"), ...PLAN]);
   assert.doesNotMatch(cutQ.all, /Rejected|Declined|Interrupted/); assert.deepEqual(cutQ.lines, []);
@@ -405,7 +405,7 @@ test("DR9 never for what was not your No: a turn a reload cut off, a Stop, a hoo
   // Once the next message is sent the hint goes; "Interrupted" stays in the conversation.
   const next = await reloaded([...SAVED0, U("Remove the notes"), ...CMD, { type: "permanswer", pid: "p1", choice: "no" }, { type: "result", id: "c1", code: -1, ran: false, output: "Not run: you said no." }, { type: "interrupted" }, U("Move it to the bin instead"), { type: "done", text: "Moved." }], "10-after-next-message");
   assert.deepEqual(next.intr.map((x) => [x.text, x.hint]), [["Interrupted", false]]);
-  assert.deepEqual(next.rej.map((x) => x.text), ["· Not run · rejected"]);
+  assert.deepEqual(next.rej.map((x) => x.text), ["· Declined"]);
 });
 
 test("DR9b live: sending the next message takes the hint away at once", skip, async () => {

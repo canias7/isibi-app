@@ -44,7 +44,7 @@ test("RW2 files, chat or both, at every point: a changed, a new, a deleted, a re
     const f = (x) => join(c.proj, x), cart = readFileSync(f("cart.js"), "utf8");
     await openChat(p, SHOP, "Fixed the cart total.");
     // (Every question is answered yes.)
-    let over = false; const yes = (async () => { while (!over) { await p.locator(".cd-perm.is-live button", { hasText: /^(Allow|Yes|Run)/ }).first().click({ timeout: 400 }).catch(() => {}); await sleep(100); } })();
+    let over = false; const yes = (async () => { while (!over) { await p.locator(".gf-askc.is-live button", { hasText: /^Allow$/ }).first().click({ timeout: 400 }).catch(() => {}); await sleep(100); } })();
     for (const t of ["edit it", "make it", "run it"]) { now = t; n = 0; await turn(p, t); }
     over = true; await yes;
     assert.match(readFileSync(f("cart.js"), "utf8"), /a \+ b[^]*\/\/ c/); assert.ok(existsSync(f("moved.js")) && !existsSync(f("new.js")));
@@ -143,17 +143,17 @@ test("SP1 a permission card in each pane at once: each answer goes to its own ch
     const f = await pane(p, BLOG); await f.waitForSelector("#cdIn");
     await p.click("#gfApp #cdLog"); await p.fill("#gfApp #cdIn", "do shop"); await p.press("#gfApp #cdIn", "Enter");
     await f.fill("#cdIn", "do blog"); await f.press("#cdIn", "Enter");
-    await p.waitForSelector("#gfApp .cd-perm.is-live"); await f.waitForSelector(".cd-perm.is-live");
-    assert.match(await p.textContent("#gfApp .cd-perm.is-live"), /from-shop/); assert.match(await f.textContent(".cd-perm.is-live"), /from-blog/);
-    await f.locator(".cd-perm.is-live button", { hasText: /^(Allow|Yes|Run)/ }).first().click();
+    await p.waitForSelector("#gfApp .gf-askc.is-live"); await f.waitForSelector(".gf-askc.is-live");
+    assert.match(await p.textContent("#gfApp .gf-askc.is-live"), /from-shop/); assert.match(await f.textContent(".gf-askc.is-live"), /from-blog/);
+    await f.locator(".gf-askc.is-live button", { hasText: /^Allow$/ }).first().click();
     await waitFor(() => existsSync(join(c.blog, "from-blog")), 8000);
     assert.ok(existsSync(join(c.blog, "from-blog"))); assert.equal(existsSync(join(c.proj, "from-shop")), false);
     await f.waitForFunction(() => /Finished blog/.test(document.body.innerText));
     // The left pane closes with its card waiting: the right chat takes the window, the card is still there in its chat.
     await p.click("#gfApp #cdLog"); await p.keyboard.press("Control+Alt+w");
     await p.waitForFunction(() => !document.querySelector("#gfSplit")); await seesText(p, "Finished blog.");
-    await p.click('.gf-item[data-chat="' + SHOP + '"]'); await p.waitForSelector("#gfApp .cd-perm.is-live");
-    await p.locator("#gfApp .cd-perm.is-live button", { hasText: /^(Allow|Yes|Run)/ }).first().click();
+    await p.click('.gf-item[data-chat="' + SHOP + '"]'); await p.waitForSelector("#gfApp .gf-askc.is-live");
+    await p.locator("#gfApp .gf-askc.is-live button", { hasText: /^Allow$/ }).first().click();
     await seesText(p, "Finished shop."); assert.ok(existsSync(join(c.proj, "from-shop")));
     assert.deepEqual(errors, []);
   }, { mode: "default" });
@@ -169,7 +169,7 @@ test("RW-APPS the rewind window says that what was sent through an app stays, on
     await withChat(() => plan.shift() || say("End."), async ({ p, c, SHOP, errors }) => {
       writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: { mail: { type: "http", url: "http://127.0.0.1:" + srv.address().port + "/mcp" } } }));
       await openChat(p, SHOP, "Fixed the cart total.");
-      let over = false; const yes = (async () => { while (!over) { await p.locator(".cd-perm.is-live button", { hasText: /^(Allow|Yes|Run)/ }).first().click({ timeout: 400 }).catch(() => {}); await sleep(100); } })();
+      let over = false; const yes = (async () => { while (!over) { await p.locator(".gf-askc.is-live button", { hasText: /^Allow$/ }).first().click({ timeout: 400 }).catch(() => {}); await sleep(100); } })();
       plan = [callTool("mcp__mail__send", {}), say("Sent.")]; await turn(p, "send it");
       plan = [callTool("mcp__mail__look", {}), say("Looked.")]; await turn(p, "look at it"); over = true; await yes;
       assert.deepEqual(await p.evaluate(() => window.CoderView._state.events.filter((e) => e.type === "bash" && e.tool === "connector").map((e) => !!e.readOnly)), [false, true]);

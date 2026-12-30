@@ -19,7 +19,7 @@ import { chromium, withChat, openChat, send, idle, say, callTool, sleep, waitFor
 const skip = { skip: !chromium && "playwright not installed" };
 const SHOTS = process.env.PERM_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-const CARD = ".cd-perm.cd-pl.is-live";
+const CARD = ".gf-askc.is-live"; // (the ask card, 2026-12-30)
 const card = (p, ms = 20000) => p.waitForSelector(CARD, { timeout: ms });
 const cardText = (p) => p.$eval(CARD, (e) => e.innerText);
 const pick = (p, c) => p.click(CARD + ' [data-perm-choice="' + c + '"]');
@@ -45,13 +45,13 @@ for (const [W, H, dark, one] of [[1280, 820, false, false], [390, 760, true, fal
     for (const what of ["LONGLINE", "MANYLINES", "LONGNAME"]) {
       await send(p, what); await card(p); await sleep(200);
       for (const open of [false, true]) {
-        const tog = await p.$(CARD + " [data-perm-open]");
-        if (open) { if (!tog) continue; if ((await tog.getAttribute("aria-expanded")) !== "true") await tog.click(); await sleep(150); }
-        const g = await p.evaluate((sel) => { const bs = [...document.querySelectorAll(sel + " [data-perm-choice]")], b = bs.map((x) => x.getBoundingClientRect()), seen = bs.every((x, i) => { const at = document.elementFromPoint(b[i].left + b[i].width / 2, b[i].top + b[i].height / 2); return !!at && x.contains(at); }); const box = document.querySelector("#cdIn").getBoundingClientRect(); return { n: b.length, seen, lines: getComputedStyle(document.querySelector(sel + " .cd-perm-pre") || document.body).textDecorationLine + ((x) => (x ? getComputedStyle(x).textDecorationLine : ""))(document.querySelector(sel + " .cd-pl-more")), inside: b.every((r) => r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5), wide: document.documentElement.scrollWidth <= innerWidth, tall: document.documentElement.scrollHeight <= innerHeight + 1, box: box.bottom <= innerHeight + 0.5 }; }, CARD);
+        const tog = await p.$(CARD + " [data-card-all]:not([hidden])");
+        if (open) { if (!tog) continue; await tog.click(); await sleep(150); }
+        const g = await p.evaluate((sel) => { const bs = [...document.querySelectorAll(sel + " [data-perm-choice]")], b = bs.map((x) => x.getBoundingClientRect()), seen = bs.every((x, i) => { const at = document.elementFromPoint(b[i].left + b[i].width / 2, b[i].top + b[i].height / 2); return !!at && x.contains(at); }); const box = document.querySelector("#cdIn").getBoundingClientRect(); return { n: b.length, seen, inside: b.every((r) => r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5), wide: document.documentElement.scrollWidth <= innerWidth, tall: document.documentElement.scrollHeight <= innerHeight + 1, box: box.bottom <= innerHeight + 0.5 }; }, CARD);
         if (SHOTS) await p.screenshot({ path: join(SHOTS, ["card", what.toLowerCase(), open ? "open" : "shut", W, dark ? "dark" : "light", one ? "new" : "today"].join("-") + ".png") });
-        assert.ok(g.n >= 2, what); assert.deepEqual({ ...g, n: 0 }, { n: 0, seen: true, lines: open ? "nonenone" : g.lines, inside: true, wide: true, tall: true, box: true }, what + (open ? " opened" : ""));
+        assert.ok(g.n >= 2, what); assert.deepEqual({ ...g, n: 0 }, { n: 0, seen: true, inside: true, wide: true, tall: true, box: true }, what + (open ? " opened" : ""));
       }
-      await pick(p, "no"); await p.keyboard.press("Escape").catch(() => {});
+      await pick(p, "no");
       assert.ok(await waitFor(async () => !(await p.$(CARD))), "the card is gone"); await idle(p);
     }
     assert.ok(!existsSync(join(c.proj, "one.txt")));
@@ -85,8 +85,8 @@ test("PC3 a Yes to a command is for that once: the same kind asks again; calls m
   await withChat(model, async ({ p, SHOP, errors, c, D }) => {
     await openChat(p, SHOP, "Fixed the cart total.");
     await send(p, "RUN touch b1 ;; touch b2"); await card(p);
-    // (Yes and No-and-tell only, the card's design; what always runs is set on the Permissions page.)
-    assert.deepEqual(await p.$$eval(CARD + " [data-perm-choice]", (l) => l.map((x) => x.dataset.permChoice)), ["yes", "no"]);
+    // (Decline and Allow only, the card's design; what always runs is set on the Permissions page.)
+    assert.deepEqual(await p.$$eval(CARD + " [data-perm-choice]", (l) => l.map((x) => x.dataset.permChoice)), ["no", "yes"]);
     await pick(p, "yes");
     await p.waitForFunction((s) => { const x = document.querySelector(s); return x && x.innerText.includes("b2"); }, CARD, { timeout: 15000 });
     assert.ok(existsSync(join(c.proj, "b1"))); assert.ok(!existsSync(join(c.proj, "b2")));

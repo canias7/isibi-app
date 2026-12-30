@@ -59,7 +59,7 @@ test("B19 I37 a permission card that comes while the Rename box is being typed i
     await page.waitForSelector("#cdTitleIn");
     await page.fill("#cdTitleIn", "New name ");
     st.card = true;
-    await page.waitForSelector(".cd-perm.is-live", { timeout: 10000 });
+    await page.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
     await page.waitForTimeout(300);
     // (2026-12-15, inlinecard-1215: the ask waits in the chat and no longer takes the keyboard from a box being typed in, as
     // before the window of 2026-12-12; what was typed in the Rename box stays, with its cursor.)
@@ -69,15 +69,15 @@ test("B19 I37 a permission card that comes while the Rename box is being typed i
     assert.deepEqual(errors, []);
     await page.context().close();
 
-    // Nothing being typed in: the card takes the keyboard, and 1 answers it.
+    // Nothing being typed in: the card takes the keyboard, and Enter answers it.
     ({ page, st, errors } = await openPage(browser, { running: true }));
     await page.waitForSelector("#cdTitleBar", { timeout: 15000 });
     await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
     st.card = true;
-    await page.waitForSelector(".cd-perm.is-live", { timeout: 10000 });
+    await page.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
     await page.waitForTimeout(300);
-    assert.equal(await page.evaluate(() => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest(".cd-perm"))), true);
-    await page.keyboard.press("1");
+    assert.equal(await page.evaluate(() => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest(".gf-askc"))), true);
+    await page.keyboard.press("Enter");
     for (let k = 0; k < 30 && !st.answers.length; k++) await page.waitForTimeout(100);
     assert.equal(st.answers.length, 1);
     assert.deepEqual(errors, []);

@@ -135,9 +135,9 @@ test("SG4 an older chat's screen card still says what was asked and can be answe
     await p.click('.gf-item[data-chat="local-cu1"]');
     await p.waitForSelector("#cdIn");
     await p.fill("#cdIn", "Put this month's totals into the budget spreadsheet in Excel."); await p.press("#cdIn", "Enter");
-    await p.waitForSelector(".cd-permin .cd-perm.is-live", { timeout: 15000 });
-    assert.match(await p.textContent(".cd-permin"), /Coder wants to use Microsoft Excel\. Allow\?/);
-    await p.click('.cd-permin [data-perm-choice="no"]');
+    await p.waitForSelector(".gf-askc.is-live", { timeout: 15000 });
+    assert.match(await p.textContent(".gf-askc.is-live"), /Microsoft Excel/);
+    await p.click('.gf-askc [data-perm-choice="no"]');
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

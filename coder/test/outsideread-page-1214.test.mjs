@@ -160,7 +160,7 @@ test("OP3 page: the outside-read card in a chat names the file and why, and No i
       await theme(p, t);
       await script(p, READ_CARD("/Users/ana"));
       await sendText(p, "Look at my ssh key.");
-      const card = p.locator(".cd-perm.cd-pl.is-live");
+      const card = p.locator(".gf-askc.is-live");
       await card.waitFor({ timeout: 15000 });
       assert.match(await txt(card), /\/Users\/ana\/\.ssh\/id_rsa/);
       assert.match(await txt(card), /which is outside the working folders/);
@@ -176,7 +176,7 @@ test("OP3 page: the outside-read card in a chat names the file and why, and No i
   } finally { await browser.close(); }
 });
 
-test("OP4 page: the web search card offers Allow, Always in this folder and Deny; Always saves WebSearch to this folder's rules", skip, async () => {
+test("OP4 page: the web search card offers Decline and Allow (no Always since 2026-12-30: that is the Permissions page's)", skip, async () => {
   const browser = await chromium.launch();
   try {
     let p, errors, saved;
@@ -185,17 +185,15 @@ test("OP4 page: the web search card offers Allow, Always in this folder and Deny
       await theme(p, t);
       await script(p, SEARCH_CARD);
       await sendText(p, "Which node is latest?");
-      const card = p.locator(".cd-perm.cd-pl.is-live");
+      const card = p.locator(".gf-askc.is-live");
       await card.waitFor({ timeout: 15000 });
       assert.match(await txt(card), /node latest/);
-      assert.deepEqual((await card.locator("[data-perm-choice]").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Allow ↵", "Always in this folder", "Deny esc"]);
+      assert.deepEqual(await card.locator("[data-perm-choice]").allInnerTexts(), ["Decline", "Allow"]);
       assert.doesNotMatch(await card.innerText(), /claude|anthropic/i);
       if (SHOT) await p.screenshot({ path: join(SHOT, "websearch-card-" + t + ".png") });
       if (t === "dark") { assert.deepEqual(errors, []); await p.context().close(); continue; }
-      await card.locator('[data-perm-choice="always"]').click();
-      for (let k = 0; k < 100 && !saved.length; k++) await p.waitForTimeout(50);
-      assert.deepEqual(saved, [{ chat: "local-hk1", kind: "allow", add: "WebSearch" }]);
-      await p.waitForTimeout(400);
+      await card.locator('[data-perm-choice="yes"]').click(); await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
+      assert.equal(await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2].choice), "yes");
     }
     // And the Permissions page's WebSearch row starts at Ask.
     await p.keyboard.press("Escape").catch(() => {});

@@ -256,7 +256,7 @@ test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree t
     assert.equal(await a.page.locator(".cd-head .cd-branch").count(), 0);
     assert.equal(await a.page.locator(".cd-head .cd-wt-tag").count(), 0);
     // (An answered ask leaves nothing in the chat since it became a window, owner-approved 2026-12-12: the step says it.)
-    assert.equal(await a.page.locator('.cd-pl[data-perm="p1"], .cd-permin').count(), 0);
+    assert.equal(await a.page.locator('.cd-pl[data-perm="p1"], .cd-permin, .gf-askc').count(), 0);
     assert.match(await a.page.locator("#cdLog").innerText({ timeout: 10000 }), /Used 2 tools, ran 1 helper/, "the ask's tool shows as a normal step, folded");
     await shot(a.page, "after");
     assert.deepEqual(a.errors, []);

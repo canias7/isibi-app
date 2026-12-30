@@ -54,13 +54,13 @@ test("QC2 in the browser (2026-12-15, the ask waits in the chat): Enter in the b
     });
     await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".cd-pl.is-live", { timeout: 15000 });
+    await page.waitForSelector(".gf-askc.is-live", { timeout: 15000 });
     assert.notEqual(await page.getAttribute("#cdIn", "placeholder"), "Tell Coder what to do instead");
     assert.equal(await page.locator(".cd-permhint").count(), 0);
-    await page.waitForSelector('.cd-permin .cd-pl.is-live[data-perm="pbash"]', { timeout: 15000 });
-    // (2026-12-15, inlinecard-1215: the ask waits above the box and covers nothing; as before 2026-12-12, Enter in the box with
+    await page.waitForSelector('.gf-askc.is-live[data-perm="pbash"]', { timeout: 15000 });
+    // (2026-12-15, inlinecard-1215: the ask covers nothing; as before 2026-12-12, Enter in the box with
     // text queues the message, the ask stays, and it is answered only on the ask.)
-    const covered = await page.evaluate(() => { const r = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(r.left + 8, r.top + 8); return !!(el && el.closest(".cd-permin")); });
+    const covered = await page.evaluate(() => { const r = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(r.left + 8, r.top + 8); return !!(el && el.closest(".gf-askc")); });
     assert.ok(!covered, "the box is not covered");
     await page.click("#cdIn");
     await page.keyboard.type("thanks");
@@ -69,10 +69,10 @@ test("QC2 in the browser (2026-12-15, the ask waits in the chat): Enter in the b
     for (let i = 0; i < 60 && !st.posts.length; i++) await page.waitForTimeout(50);
     assert.deepEqual(st.posts.map((m) => m.text), ["thanks"], "queued for Coder");
     assert.deepEqual(st.answers, [], "the ask is not answered by the box's Enter");
-    assert.equal(await page.locator('.cd-permin .cd-pl.is-live[data-perm="pbash"]').count(), 1, "the ask still waits");
-    await page.locator('.cd-permin .cd-pl.is-live[data-perm="pbash"]').focus();
+    assert.equal(await page.locator('.gf-askc.is-live[data-perm="pbash"]').count(), 1, "the ask still waits");
+    await page.locator('.gf-askc.is-live[data-perm="pbash"]').focus();
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 15000 });
+    await page.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live"), null, { timeout: 15000 });
     assert.deepEqual(st.answers.map((a) => a.choice), ["yes"]);
     await page.fill("#cdIn", "thanks");
     assert.equal(await page.inputValue("#cdIn"), "thanks", "the box works once the ask is answered");

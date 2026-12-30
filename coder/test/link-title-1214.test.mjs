@@ -110,7 +110,7 @@ async function openPage(browser, card) {
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector('.cd-pl.is-live[data-perm="' + card.pid + '"]', { timeout: 15000 });
+  await page.waitForSelector('.gf-askc.is-live[data-perm="' + card.pid + '"]', { timeout: 15000 });
   return { page, errors, ctx };
 }
 
@@ -119,23 +119,23 @@ test("LT3 the page: outside says outside and names the landing place; inside ask
   const typed = "/Users/ana/work/notes/desk/notes.txt", lands = "/Users/ana/Desktop/notes.txt";
   const why = typed + " resolves through a symlink to " + lands + ", which is outside the allowed working directories";
   const cases = [
-    [{ type: "permission", pid: "pw1", tool: "write", path: typed, why, out: true, lands }, "Do you want to create notes.txt outside this chat's folder (~/Desktop/notes.txt)?"],
-    [{ type: "permission", pid: "pe1", tool: "edit", path: typed, why, out: true, lands }, "Do you want to make this edit to notes.txt outside this chat's folder (~/Desktop/notes.txt)?"],
-    [{ type: "permission", pid: "pn1", tool: "notebook_edit", path: typed, why, out: true, lands: "C:\\Users\\ana\\Desktop\\a.ipynb" }, "Do you want to make this edit to notes.txt outside this chat's folder (~\\Desktop\\a.ipynb)?"],
-    [{ type: "permission", pid: "pw2", tool: "write", path: typed, why, out: true, lands: "/opt/shared/notes.txt" }, "Do you want to create notes.txt outside this chat's folder (/opt/shared/notes.txt)?"],
-    [{ type: "permission", pid: "pw3", tool: "write", path: typed, why: typed + " is a link that can't be followed", out: true }, "Do you want to create notes.txt outside this chat's folder?"],
-    [{ type: "permission", pid: "pi1", tool: "write", path: "notes.txt", why: "Do you want to create notes.txt?" }, "Do you want to create notes.txt?"],
-    [{ type: "permission", pid: "pi2", tool: "edit", path: "notes.txt", why: "Do you want to make this edit to notes.txt?", change: { kind: "update", lines: ["@@ -1 +1 @@", "-a", "+b"] } }, "Do you want to make this edit to notes.txt?"],
+    [{ type: "permission", pid: "pw1", tool: "write", path: typed, why, out: true, lands }, "Create notes.txt?", "~/Desktop/notes.txt"],
+    [{ type: "permission", pid: "pe1", tool: "edit", path: typed, why, out: true, lands }, "Edit notes.txt?", "~/Desktop/notes.txt"],
+    [{ type: "permission", pid: "pn1", tool: "notebook_edit", path: typed, why, out: true, lands: "C:\\Users\\ana\\Desktop\\a.ipynb" }, "Edit notes.txt?", "~\\Desktop\\a.ipynb"],
+    [{ type: "permission", pid: "pw2", tool: "write", path: typed, why, out: true, lands: "/opt/shared/notes.txt" }, "Create notes.txt?", "/opt/shared/notes.txt"],
+    [{ type: "permission", pid: "pw3", tool: "write", path: typed, why: typed + " is a link that can't be followed", out: true }, "Create notes.txt?", "~/work/notes/desk/notes.txt"],
+    [{ type: "permission", pid: "pi1", tool: "write", path: "notes.txt", why: "Do you want to create notes.txt?" }, "Create notes.txt?", ""],
+    [{ type: "permission", pid: "pi2", tool: "edit", path: "notes.txt", why: "Do you want to make this edit to notes.txt?", change: { kind: "update", lines: ["@@ -1 +1 @@", "-a", "+b"] } }, "Edit notes.txt?", ""],
   ];
   try {
-    for (const [card, q] of cases) {
+    for (const [card, q, at] of cases) {
       const { page, errors, ctx } = await openPage(browser, card);
-      const l = page.locator('.cd-pl.is-live[data-perm="' + card.pid + '"]');
-      assert.equal(await l.locator(".cd-pl-q").innerText(), q, card.pid);
+      const l = page.locator('.gf-askc.is-live[data-perm="' + card.pid + '"]');
+      assert.equal(await l.locator(".gf-askc-q").innerText(), q, card.pid); const all = await l.innerText();
+      if (at) assert.ok(all.includes("Outside this chat’s folder: " + at), all); else assert.doesNotMatch(all, /Outside/);
       // (One question on the card, 2026-12-15 permfix-1215: the runner's same question is not repeated under it.)
-      assert.equal((await l.innerText()).split("Do you want").length - 1, 1, card.pid);
+      assert.doesNotMatch(all, /Do you want/, card.pid);
       if (card.pid === "pw1") {
-        assert.match(await l.locator(".cd-pl-t").innerText(), /^Create notes\.txt/);
         assert.match(await l.innerText(), /resolves through a symlink to \/Users\/ana\/Desktop\/notes\.txt/);
         if (process.env.LINKTITLE_SHOT) await page.screenshot({ path: process.env.LINKTITLE_SHOT });
       }

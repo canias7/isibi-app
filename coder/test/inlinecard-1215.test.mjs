@@ -154,7 +154,7 @@ async function site({ W = 1400, H = 900 } = {}) {
   return { browser, p, errors, store };
 }
 const row = (id) => '#gfRecents .gf-item[data-chat="' + id + '"]';
-const CARD = '.cd-composewrap > .cd-permin .cd-pl.is-live[data-perm="pw1"]';
+const CARD = '.gf-askc.is-live[data-perm="pw1"]';
 const answers = (p) => p.evaluate(() => window.__calls.filter((c) => c[1] === "/answer").map((c) => ({ chat: c[2], ...c[3] })));
 const shows = (p) => p.evaluate(() => { const S = window.CoderView._state; return S.phase === "chat" && S.project ? S.project.id : ""; });
 async function waitCard(p) {
@@ -170,21 +170,20 @@ async function shot(p, name) {
 }
 const hitIs = (p, sel, inside) => p.evaluate(([s, i]) => { const e = document.querySelector(s); if (!e) return false; const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); return !!(t && t.closest(i)); }, [sel, inside]);
 
-test("IC2 the card waits in its chat just above the message box: same card, nothing over the sidebar, no blur, the box and the sidebar take clicks", skip, async () => {
+test("IC2 the card waits in its chat, under the last words (2026-12-30; it was a line above the message box): nothing over the sidebar, no blur, the box and the sidebar take clicks", skip, async () => {
   const { browser, p, errors } = await site();
   try {
     await waitCard(p);
     const g = await p.evaluate((sel) => {
-      const c = document.querySelector(sel), w = c.closest(".cd-permin"), form = document.querySelector("#cdForm"), side = document.querySelector("#gfSideWrap").getBoundingClientRect(), r = w.getBoundingClientRect();
-      return { next: w.nextElementSibling === form, above: r.bottom <= form.getBoundingClientRect().top + 1, leftOfSide: r.left >= side.right - 1, pos: getComputedStyle(w).position, blur: getComputedStyle(w).backdropFilter || "none",
-        t: c.querySelector(".cd-pl-t").innerText.replace(/\s+/g, " ").trim(), q: c.querySelector(".cd-pl-q").innerText, btns: [...c.querySelectorAll("[data-perm-choice]")].map((b) => b.innerText.replace(/\s+/g, " ").trim()),
-        wait: c.querySelector(".cd-pl-wait").innerText, icon: !!c.querySelector(".cd-pl-ic svg"), show: !!c.querySelector("[data-perm-open]"), inLog: !!document.querySelector("#cdLog .cd-perm") };
+      const c = document.querySelector(sel), w = c, form = document.querySelector("#cdForm"), side = document.querySelector("#gfSideWrap").getBoundingClientRect(), r = w.getBoundingClientRect();
+      return { above: r.bottom <= form.getBoundingClientRect().top + 1, leftOfSide: r.left >= side.right - 1, pos: getComputedStyle(w).position, blur: getComputedStyle(w).backdropFilter || "none",
+        t: c.querySelector("[data-ask-in]").innerText.trim(), q: c.querySelector(".gf-askc-q").innerText, btns: [...c.querySelectorAll("[data-perm-choice]")].map((b) => b.innerText.replace(/\s+/g, " ").trim()),
+        icon: !!c.querySelector(".gf-askc-ic svg"), inLog: !!c.closest("#cdLog"), over: document.querySelectorAll(".cd-permin").length };
     }, CARD);
-    assert.ok(g.next && g.above && g.leftOfSide, JSON.stringify(g));
-    assert.notEqual(g.pos, "fixed"); assert.equal(g.blur, "none"); assert.equal(g.inLog, false);
-    assert.match(g.t, /^Create notes\.txt/); assert.equal(g.q, "Do you want to create notes.txt?");
-    assert.deepEqual(g.btns, ["Yes ↵", "No, and tell Coder what to do differently esc"]);
-    assert.equal(g.wait, "Waiting for your approval"); assert.ok(g.icon); assert.ok(g.show, "Show changes");
+    assert.ok(g.above && g.leftOfSide, JSON.stringify(g));
+    assert.notEqual(g.pos, "fixed"); assert.equal(g.blur, "none"); assert.equal(g.inLog, true); assert.equal(g.over, 0);
+    assert.ok(g.t, "what would be written"); assert.equal(g.q, "Create notes.txt?");
+    assert.deepEqual(g.btns, ["Decline", "Allow"]); assert.ok(g.icon);
     assert.ok(await hitIs(p, "#cdIn", "#cdForm"), "the box is not covered");
     assert.ok(await hitIs(p, row("local-b"), ".gf-item"), "the sidebar is not covered");
     assert.ok(await hitIs(p, "#gfMeAv", "#gfMeAv, .gf-me, #gfSideWrap"), "the Settings avatar is not covered");
@@ -196,7 +195,7 @@ test("IC2 the card waits in its chat just above the message box: same card, noth
     await p.keyboard.press("Enter");
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
     assert.deepEqual((await answers(p)).map((a) => [a.chat, a.pid, a.choice]), [["local-a", "pw1", "yes"]]);
-    await p.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live"), null, { timeout: 10000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -255,14 +254,14 @@ test("IC3 while the card waits: Settings opens from the avatar and from Ctrl+, a
   } finally { await browser.close(); }
 });
 
-test("IC4 another chat opens while the card waits; its keys are its own (Enter there never answers); the first chat's row keeps the blue dot; back, the card still waits and Esc opens its No box", skip, async () => {
+test("IC4 another chat opens while the card waits; its keys are its own (Enter there never answers); the first chat's row keeps the blue dot; back, the card still waits and takes a note", skip, async () => {
   const { browser, p, errors } = await site();
   try {
     await waitCard(p);
     await p.click(row("local-b"));
     await p.waitForFunction(() => { const S = window.CoderView._state; return S.project && S.project.id === "local-b"; }, null, { timeout: 10000 });
     await p.waitForSelector("#cdIn");
-    assert.equal(await p.locator(".cd-permin").count(), 0, "the other chat has no card");
+    assert.equal(await p.locator(".cd-permin, .gf-askc").count(), 0, "the other chat has no card");
     await p.evaluate(() => document.activeElement && document.activeElement.blur());
     await p.keyboard.press("Enter");
     await p.keyboard.press("Escape");
@@ -274,12 +273,11 @@ test("IC4 another chat opens while the card waits; its keys are its own (Enter t
     assert.deepEqual(await answers(p), [], "nothing in the other chat answers the card");
     await p.waitForSelector(row("local-a") + " .gf-dot.is-wait", { timeout: 10000 });
     await shot(p, "inlinecard-1215-other-chat-sidebar-dot.png");
-    // Back: the card still waits; Esc on it opens the No box.
+    // Back: the card still waits, and takes a note.
     await p.click(row("local-a"));
     await p.waitForSelector(CARD, { timeout: 10000 });
-    await p.locator(CARD).focus();
-    await p.keyboard.press("Escape");
-    await p.waitForSelector(".cd-permin [data-perm-tell]", { timeout: 5000 });
+    await p.click(CARD + " [data-ask-add]");
+    await p.waitForSelector(".gf-askc [data-ask-note]", { timeout: 5000 });
     await p.keyboard.type("Call it shopping.txt");
     await p.keyboard.press("Enter");
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
@@ -301,7 +299,7 @@ test("IC5 split view: a card waiting in one pane blocks nothing in the other, wh
     await f.waitForSelector("#cdIn");
     assert.equal(await p.locator(CARD).count(), 1, "the left pane's card still waits");
     // What is under the right pane's box, from the window: the pane's frame, not a card.
-    const under = await p.evaluate(() => { const fr = document.querySelector("#gfSplit iframe.gf-splitframe").getBoundingClientRect(); const t = document.elementFromPoint(fr.left + fr.width / 2, fr.bottom - 60); return t ? (t.closest(".cd-permin") ? "card" : t.matches("iframe.gf-splitframe") ? "pane" : t.tagName) : ""; });
+    const under = await p.evaluate(() => { const fr = document.querySelector("#gfSplit iframe.gf-splitframe").getBoundingClientRect(); const t = document.elementFromPoint(fr.left + fr.width / 2, fr.bottom - 60); return t ? (t.closest(".gf-askc") ? "card" : t.matches("iframe.gf-splitframe") ? "pane" : t.tagName) : ""; });
     assert.equal(under, "pane");
     await f.click("#cdIn");
     await f.fill("#cdIn", "Fix the docs heading");
@@ -355,7 +353,7 @@ test("IC6 Permissions changed while the card waits: Always allow leaves it waiti
     await p.click(".cd-page-back");
     await p.waitForFunction(() => !document.querySelector(".cd-page"), null, { timeout: 10000 });
     await p.waitForSelector("text=Stopped: Write is now set to Never in Permissions.", { timeout: 10000 });
-    assert.equal(await p.locator(".cd-permin").count(), 0);
+    assert.equal(await p.locator(".cd-permin, .gf-askc").count(), 0);
     await shot(p, "inlinecard-1215-never-stopped-line.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

@@ -161,52 +161,43 @@ const curIs = (p, want) => p.waitForFunction((w) => { const s = document.querySe
 const turnModes = (p) => p.evaluate(() => window.__calls.filter((c) => c[0] === "POST" && c[1] === "/turn").map((c) => c[2].mode));
 const answers = (p) => p.evaluate(() => window.__calls.filter((c) => c[1] === "/answer").map((c) => [c[2].choice, c[2].schedMode || ""]));
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
-const turnsDone = (p, k) => p.waitForFunction((k) => window.__calls.filter((c) => c[1] === "/turn").length === k && !document.querySelector(".cd-pl.is-live") && /Answered|Done here/.test(document.body.textContent), k, { timeout: 15000 });
+const turnsDone = (p, k) => p.waitForFunction((k) => window.__calls.filter((c) => c[1] === "/turn").length === k && !document.querySelector(".gf-askc.is-live") && /Answered|Done here/.test(document.body.textContent), k, { timeout: 15000 });
 
-test("SM5 browser: the card shows mode: Manual, Plan, Auto with Auto picked; the owner picks Plan and clicks Create; the answer carries Plan", skip, async () => {
+test("SM5 browser: the card says when, what and in which mode (it is changed in the task's own form since 2026-12-30); Allow sends that mode", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await sendText(p, "schedule a daily review");
-    const card = p.locator(".cd-pl.is-live");
+    const card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
-    const modes = await card.locator("[data-sched-mode]").evaluateAll((b) => b.map((x) => x.textContent + (x.getAttribute("aria-checked") === "true" ? "*" : "")));
-    assert.deepEqual(modes, ["Manual", "Plan", "Auto*"]);
-    assert.match(await card.locator(".cd-pl-smode").textContent(), /^mode:/);
-    assert.doesNotMatch(await card.locator(".cd-pl-t").textContent(), /mode: Auto/, "the mode is the buttons, not repeated in the line");
-    assert.equal((await card.locator(".cd-pl-t").textContent()).trim(), "Create the scheduled task daily-review");
-    assert.deepEqual(await card.locator(".cd-pl-d span").allTextContents(), ["Weekdays at 9:00 AM", "Review yesterday’s commits.", "Your Permissions page asks before this."]);
+    assert.equal(await card.locator("[data-sched-mode]").count(), 0);
+    assert.equal(await card.locator(".gf-askc-q").innerText(), "Create this scheduled task?");
+    assert.match(await card.innerText(), /Weekdays at 9:00 AM, in Auto/); assert.match((await card.locator("[data-ask-in]").innerText()).replace(/\s+/g, " "), /^daily-review Review yesterday’s commits\.$/);
     const opts = await card.locator("[data-perm-choice]").evaluateAll((b) => b.map((x) => x.dataset.permChoice + "=" + x.textContent.trim()));
-    assert.equal(opts[0], "yes=Create↵");
+    assert.deepEqual(opts, ["no=Decline", "yes=Allow"]);
     if (process.env.SCHED_MODE_SHOT) await card.screenshot({ path: process.env.SCHED_MODE_SHOT });
-    await card.locator('[data-sched-mode="plan"]').click();
-    assert.equal(await card.locator('[data-sched-mode="plan"]').getAttribute("aria-checked"), "true");
-    if (process.env.SCHED_MODE_SHOT) await card.screenshot({ path: process.env.SCHED_MODE_SHOT.replace(/\.png$/, "-plan.png") });
     await card.locator('[data-perm-choice="yes"]').click();
     await turnsDone(p, 1);
-    assert.deepEqual(await answers(p), [["yes", "plan"]]);
+    assert.deepEqual(await answers(p), [["yes", "auto"]]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("SM6 browser: Create with nothing changed sends Coder's mode; No sends none", skip, async () => {
+test("SM6 browser: Enter on the card sends Coder's mode; No sends none", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await sendText(p, "schedule a daily review");
-    let card = p.locator(".cd-pl.is-live");
+    let card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
     await card.focus();
     await p.keyboard.press("Enter");
     await turnsDone(p, 1);
     assert.deepEqual(await answers(p), [["yes", "auto"]]);
     await sendText(p, "schedule another");
-    card = p.locator(".cd-pl.is-live");
+    card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
-    await card.locator('[data-sched-mode="default"]').click();
     await card.locator('[data-perm-choice="no"]').click();
-    const tell = p.locator(".cd-pl-tell");
-    if (await tell.count()) await p.keyboard.press("Escape");
     await turnsDone(p, 2);
     assert.deepEqual((await answers(p))[1], ["no", ""]);
     assert.deepEqual(errors, []);

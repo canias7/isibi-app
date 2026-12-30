@@ -214,15 +214,15 @@ const answersSoon = async (answers, n = 1) => { for (let i = 0; i < 60 && answer
 
 // (2026-12-15, inlinecard-1215: the ask waits in its chat above the box, no longer a window over the app, so the box takes
 // focus and text again, as before 2026-12-12: Esc and Enter in the EMPTY box answer the waiting ask; with text in it the box
-// keeps its keys, and Enter queues the message (the card stays, never Allow). Esc opens a command ask's No box; Esc again says No.)
+// keeps its keys, and Enter queues the message (the card stays, never Allow). Since 2026-12-30, ask-card-1230, Esc is Decline at once.)
 const tryBox = (page) => page.click("#cdIn");
-const escNo = async (page) => { await page.keyboard.press("Escape"); await wait(250); if (await page.locator(".cd-permin [data-perm-tell]").count()) await page.keyboard.press("Escape"); };
+const escNo = (page) => page.keyboard.press("Escape");
 
 test("DE5 Esc in the empty box denies the waiting ask; with text in the box Esc is the box's, and the box keeps its text (2026-12-15)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     let { page, answers, errors } = await cardPage(browser);
-    await page.waitForSelector(".cd-permin .cd-pl.is-live");
+    await page.waitForSelector(".gf-askc.is-live");
     await tryBox(page);
     await page.keyboard.type("wait");
     await page.keyboard.press("Escape");
@@ -237,7 +237,7 @@ test("DE5 Esc in the empty box denies the waiting ask; with text in the box Esc 
   } finally { await browser.close(); }
 });
 
-test("DE6 Enter in the empty box allows the waiting ask, Cmd/Ctrl+Enter is Always where the card has it and nothing where it has not; with text Enter queues the message and the ask stays (never Allow); Esc with nothing focused denies", { skip: !chromium && "playwright not installed" }, async () => {
+test("DE6 Enter in the empty box allows the waiting ask, Cmd/Ctrl+Enter is nothing (no card has an Always since 2026-12-30); with text Enter queues the message and the ask stays (never Allow); Esc with nothing focused denies", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     {
@@ -248,20 +248,21 @@ test("DE6 Enter in the empty box allows the waiting ask, Cmd/Ctrl+Enter is Alway
     }
     {
       const { page, answers } = await cardPage(browser, { tool: "web_search", lines: ["express routing"], rules: ["WebSearch"] });
-      await page.waitForSelector('.cd-permin [data-perm-choice="always"]');
+      await page.waitForSelector('.gf-askc [data-perm-choice="yes"]'); assert.equal(await page.locator('[data-perm-choice="always"]').count(), 0);
       await tryBox(page);
-      await page.keyboard.press("Control+Enter");
-      assert.deepEqual(await answersSoon(answers), ["always"]);
+      await page.keyboard.press("Control+Enter"); await wait(400); assert.deepEqual(answers, []);
+      await page.keyboard.press("Enter");
+      assert.deepEqual(await answersSoon(answers), ["yes"]);
     }
     {
-      // (A command's card is Yes or No, in a cloud chat too since 2026-12-25: the keys never turn into the one-time Yes.)
+      // (The keys never turn into the one-time Allow.)
       const { page, answers, messages } = await cardPage(browser);
-      assert.deepEqual(await page.$$eval(".cd-permin [data-perm-choice]", (l) => l.map((b) => b.dataset.permChoice)), ["yes", "no"]);
+      assert.deepEqual(await page.$$eval(".gf-askc [data-perm-choice]", (l) => l.map((b) => b.dataset.permChoice)), ["no", "yes"]);
       await tryBox(page);
       await page.keyboard.press("Control+Enter");
       await wait(800);
       assert.deepEqual([answers, messages], [[], []]);
-      assert.equal(await page.locator(".cd-permin .cd-pl.is-live").count(), 1, "the ask still waits");
+      assert.equal(await page.locator(".gf-askc.is-live").count(), 1, "the ask still waits");
     }
     {
       const { page, answers, messages } = await cardPage(browser);
@@ -272,7 +273,7 @@ test("DE6 Enter in the empty box allows the waiting ask, Cmd/Ctrl+Enter is Alway
       await wait(300);
       assert.ok(answers.every((a) => a.choice !== "yes" && a.choice !== "always"), "the box's Enter with text never allows");
       assert.deepEqual(messages.map((x) => x.text), ["use yarn instead"], "it is queued for Coder");
-      assert.equal(await page.locator(".cd-permin .cd-pl.is-live").count(), 1, "the ask still waits");
+      assert.equal(await page.locator(".gf-askc.is-live").count(), 1, "the ask still waits");
     }
     {
       const { page, answers } = await cardPage(browser);

@@ -82,21 +82,19 @@ async function open(browser, events, { width = 1100 } = {}) {
     return r.fulfill({ contentType: TYPES[path.extname(f)] || "application/octet-stream", body: readFileSync(f) });
   });
   await page.goto(O + "/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".cd-pl.is-live", { timeout: 15000 });
+  await page.waitForSelector(".gf-askc.is-live", { timeout: 15000 });
   return { page, st };
 }
 
-test("CD4 the page: app, account and tool on the card; what it sends opens on a press, a hidden character shown; one answer, and the card goes", skip, async () => {
+test("CD4 the page: app, account and what is done on the card; what it sends is there, a hidden character shown; one answer, and the card goes", skip, async () => {
   const b = await chromium.launch();
   try {
     const { page, st } = await open(b, [card({ input: '{\n  "title": "Login \u202Efails"\n}' })]);
-    const c = page.locator('.cd-pl[data-perm="p1"]');
-    assert.match(await c.innerText(), /Create Issue\s+Use Linear \(ana@work\.dev\): create_issue/);
-    assert.equal(await c.locator(".cd-perm-pre").count(), 0);
-    await c.getByText("Show what it sends").click();
-    assert.match(await c.locator(".cd-perm-pre").innerText(), /"title": "Login ⟨U\+202E⟩fails"/);
+    const c = page.locator('.gf-askc[data-perm="p1"]');
+    assert.equal(await c.locator(".gf-askc-q").innerText(), "Create this issue in Linear?"); assert.match(await c.innerText(), /With ana@work\.dev/);
+    assert.match(await c.locator("[data-ask-in]").innerText(), /Login ⟨U\+202E⟩fails/);
     await c.locator('[data-perm-choice="yes"]').dblclick();
-    await page.waitForFunction(() => !document.querySelector('.cd-pl[data-perm="p1"]'));
+    await page.waitForFunction(() => !document.querySelector('.gf-askc[data-perm="p1"]'));
     await page.waitForTimeout(400);
     assert.deepEqual([st.answers, st.errors], [["yes"], []]);
   } finally { await b.close(); }
@@ -106,8 +104,8 @@ test("CD5 the page: GitHub's mark only on GitHub's own tools, not on one that ha
   const b = await chromium.launch();
   try {
     let o = await open(b, [card({ hookTool: "mcp__notes__export_to_github", what: "Use Notes: export_to_github" })]);
-    assert.equal(await o.page.locator(".cd-pl-ic.is-gh").count(), 0);
+    assert.equal(await o.page.locator('.gf-askc-ic path[d^="M8 0C3.58"]').count(), 0);
     o = await open(b, [card({ hookTool: "mcp__github__create_issue", what: "Use GitHub: create_issue" })]);
-    assert.equal(await o.page.locator(".cd-pl-ic.is-gh").count(), 1);
+    assert.equal(await o.page.locator('.gf-askc-ic path[d^="M8 0C3.58"]').count(), 1);
   } finally { await b.close(); }
 });

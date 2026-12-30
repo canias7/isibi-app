@@ -17,7 +17,7 @@ async function open(more = {}, opts = {}) {
   p.on("request", (q) => { if (q.method() === "POST" && /projects\/gloopy-/.test(q.url())) x.posts.push([new URL(q.url()).pathname.split("/").slice(-2).join(" "), JSON.parse(q.postData() || "{}")]); });
   await p.route(/approve$/, async (r) => { if (x.gate) await x.gate; if (x.fail) return r.abort(); c.pending = null; c.waiting = null; if (!x.old) { g.events[TR].push({ type: "user", text: "Allowed: Use Gmail: Send email", card: true }, { type: "text", text: "Sent it to Ana." }); } return J(r, { ok: true, said: "Allowed: Use Gmail: Send email", ...(x.old ? {} : { went: true }), project: { ...c } }); });
   x.pick = async (id) => { await p.$eval('[data-gl="' + id + '"]', (e) => e.click()); await p.waitForSelector('[data-gl="' + id + '"][aria-current]', { state: "attached" }); };
-  await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]').catch(() => {}); await p.waitForSelector("#gfGloopyApp.gls #cdForm", { state: "attached" }); await x.pick(TR); await p.waitForSelector("#gfGloopyApp .cd-approve"); return x;
+  await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]').catch(() => {}); await p.waitForSelector("#gfGloopyApp.gls #cdForm", { state: "attached" }); await x.pick(TR); await p.waitForSelector("#gfGloopyApp .gf-askc"); return x;
 }
 const box = (p) => p.inputValue("#gfGloopyApp #cdIn"), log = (p) => p.innerText("#gfGloopyApp .cd-log");
 

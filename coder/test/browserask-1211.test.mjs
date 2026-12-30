@@ -88,35 +88,31 @@ const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const shot = async (p, n) => { if (process.env.BR_SHOT) await p.screenshot({ path: join(process.env.BR_SHOT, n) }); };
 const JS = readFileSync(join(PUB, "coder.js"), "utf8"), CSS = readFileSync(join(PUB, "coder.css"), "utf8");
 
-test("BR1 source: the browser ask is a three-line Yes / No-and-tell ask; no Allow for this chat or Always allow on it", () => {
-  assert.match(JS, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Yes'\], \['no', 'No, and tell Coder what to do differently'\]\];/);
+test("BR1 source: the browser ask; no Allow for this chat or Always allow on it", () => {
   assert.match(JS, /verb: 'Browser', obj: e\.site \|\| '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: \(e\.onPage \? 'Let Coder use ' : 'Let Coder open '\)/);
   assert.match(JS, /e\.script\) \|\| e\.tool === 'browser_site'\) && typeof GLOOPY/);
   assert.doesNotMatch(JS, /\['always', 'Allow for this chat'\]/);
   assert.match(CSS, /\.cd-pl-br \.cd-pl-ic \{ color: #6c6c6c; \}/);
 });
 
-test("BR2 page: the browser ask's lines and buttons; No opens the tell box and sends no with the words; Yes sends yes", skip, async () => {
+test("BR2 page: the browser ask's words and buttons; its note is sent with the no; Allow sends yes", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     await sendText(p, "Open example.com in your browser.");
-    const card = p.locator(".cd-pl-br.is-live");
+    const card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
-    assert.equal(await txt(card.locator(".cd-pl-t")), "Browser example.com · in Coder’s own browser");
-    assert.equal(await card.locator(".cd-pl-t").evaluate((el) => getComputedStyle(el).fontWeight), "600");
-    assert.equal(await card.locator(".cd-pl-ic svg circle").count(), 1);
-    assert.equal(await card.locator(".cd-pl-ic").evaluate((el) => getComputedStyle(el).color), "rgb(108, 108, 108)");
-    assert.equal(await txt(card.locator(".cd-pl-q")), "Let Coder open https://example.com/?");
-    assert.deepEqual((await card.locator("[data-perm-choice]").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()), ["Yes ↵", "No, and tell Coder what to do differently esc"]);
-    assert.equal(await txt(card.locator(".cd-pl-wait")), "Waiting for your approval");
+    assert.equal(await txt(card.locator(".gf-askc-q")), "Open example.com?"); assert.match(await txt(card), /In Coder’s own browser/);
+    assert.equal(await txt(card.locator("[data-ask-in]")), "https://example.com/", "the whole address");
+    assert.equal(await card.locator(".gf-askc-ic svg").count(), 1);
+    assert.deepEqual(await card.locator("[data-perm-choice]").allInnerTexts(), ["Decline", "Allow"]);
     assert.equal(await p.locator("text=Allow for this chat").count(), 0);
     await shot(p, "browserask-1-light.png");
-    await card.locator('[data-perm-choice="no"]').click();
-    const tell = card.locator("[data-perm-tell]");
+    await card.locator("[data-ask-add]").click();
+    const tell = card.locator("[data-ask-note]");
     await tell.waitFor();
-    assert.equal(await p.evaluate(() => window.__calls.filter((c) => c[1] === "/answer").length), 0, "No first opens the box");
+    assert.equal(await p.evaluate(() => window.__calls.filter((c) => c[1] === "/answer").length), 0, "the field answers nothing by itself");
     await tell.fill("Use the docs site instead");
     await tell.press("Enter");
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
@@ -126,12 +122,12 @@ test("BR2 page: the browser ask's lines and buttons; No opens the tell box and s
   } finally { await browser.close(); }
 });
 
-test("BR3 page: Yes sends a one-time yes", skip, async () => {
+test("BR3 page: Allow sends a one-time yes", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await sendText(p, "Open example.com in your browser.");
-    const card = p.locator(".cd-pl-br.is-live");
+    const card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
     await card.locator('[data-perm-choice="yes"]').click();
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));

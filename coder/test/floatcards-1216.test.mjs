@@ -99,10 +99,10 @@ test("FC3 the dark sheet has no box for them either", () => {
 // chat and in the ask above the box is checked for a box of its own. What may keep one: chips, icon tiles, the waiting
 // line's highlighter, output (a step's Input and Output), and the workflow's phases diagram; and Coder's own words, a gray bubble since 2026-12-30.
 const BOXED = ".cd-secret, .cd-plan";
-const KEEP = /^(cl-say|cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
+const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z]+)*|gf-askc-(in|no|yes)( [^|]*)?|cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
 const SHOTS = process.env.FLOAT_SHOTS || "";
 const PLAYS = [
-  ["ask", ".cd-ask.is-live"], ["plan", ".cd-permin .cd-plan"], ["perm", ".cd-permin .cd-pl.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
+  ["ask", ".cd-ask.is-live"], ["plan", ".cd-permin .cd-plan"], ["perm", ".gf-askc.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
   ["helperdone", ".cd-hd-sum"], ["workflow", ".cd-wfc"], ["bg", ".cd-group"], ["cards", ".cpx-card"], ["asks", ".cd-elicit"], ["notes", ".cd-goalline"],
 ];
 for (const dark of [false, true]) {
@@ -161,7 +161,7 @@ for (const dark of [false, true]) {
         // (2026-12-30: the words are in a bubble with 14 px of room. A card starts at the bubble's edge, a line of words where the bubble's words do.)
         for (const it of e.items) { const at = e.text + (LINES.test(it.name) ? 14 : 0); assert.ok(Math.abs(it.left - at) <= 1, name + ": " + it.name + " starts at " + it.left + ", not at " + at); }
         for (const r of e.rights) assert.ok(Math.abs(r.right - e.right) <= 1, name + ": " + r.name + " ends at " + r.right + ", the chat at " + e.right);
-        if (name === "perm") assert.ok(e.items.some((it) => /above the box/.test(it.name)), "the ask above the box was measured");
+        if (name === "perm") assert.ok(e.items.some((it) => /gf-askc/.test(it.name)), "the ask in the chat was measured");
         if (name === "cards") assert.ok(e.rights.some((r) => /cpx/.test(r.name)) && e.rights.some((r) => /pagecard/.test(r.name)), "plugin and page cards measured");
         if (SHOTS && !dark) { mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: join(SHOTS, "float-1216-" + name + "-after2.png") }); }
         await ctx.close();

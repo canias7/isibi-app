@@ -212,7 +212,7 @@ test("CD275 bash on the page: a command's description is its step's title and th
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   // (Since the denied rows, 2026-12-14: only a step refused at its ask (rej, which is null unless the step failed) leaves its
-  // description out, so it reads "Run <command> · Not run · rejected" (denyrow-1214 DR2); every other step is titled as before.)
+  // description out, so it reads "Run <command> · Declined" (denyrow-1214 DR2); every other step is titled as before.)
   assert.match(ui, /const rej = state === 'bad' \? rejectedStep\(e, r\) : null;/);
   assert.match(ui, /const desc = !rej && !e\.tool && typeof e\.desc === 'string' && e\.desc\.trim\(\) \? e\.desc\.trim\(\) : '';/);
   assert.match(ui, /\(desc \? '<span class="cd-cmd-desc">' \+ esc\(desc\) \+ '<\/span>' : '<span class="cd-cmd-verb">'/);

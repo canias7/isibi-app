@@ -46,7 +46,7 @@ async function openPage(browser, h) {
   return { page, errors, project };
 }
 
-test("F9-1 a step waiting for your yes shows only its card, reading 'Run …', not 'Ran …', and is left out of the group's count; a refused step reads 'Run …' too", { skip }, async () => {
+test("F9-1 a step waiting for your yes shows only its card, not 'Ran …' as well, and is left out of the group's count; a refused step reads 'Run …' too", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const at = Date.now();
@@ -59,11 +59,10 @@ test("F9-1 a step waiting for your yes shows only its card, reading 'Run …', n
     ];
     const { page, errors } = await openPage(browser, { events, running: true });
     // (ONLY THE CARD WHILE IT WAITS, live test 2026-12-09: the waiting step has no row of its own; its card names it.)
-    await page.waitForSelector(".cd-perm.is-live");
-    const wait = await page.textContent(".cd-perm.is-live");
-    assert.match(wait, /^\s*Run npm test/, wait);
+    await page.waitForSelector(".gf-askc.is-live");
+    const wait = await page.textContent(".gf-askc.is-live");
+    assert.match(wait, /^\s*Run this command\?npm test/, wait);
     assert.doesNotMatch(wait, /\bRan\b/);
-    assert.match(wait, /Waiting for your approval/);
     assert.equal(await page.$(".cd-cmd.is-wait"), null, "no second row for the waiting step");
     assert.doesNotMatch(await page.textContent(".cd-chat, body"), /Ran npm test/);
     // (WHILE THE ASK WAITS THE LINE STAYS LIVE, the owner's approved flow video, 2026-12-12: it names the waiting step, no

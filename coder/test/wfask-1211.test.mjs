@@ -98,33 +98,26 @@ test("WF1 source: no Run in background on a skill step; the workflow ask is a th
   assert.match(CSS, /\.cd-pl-wf \.cd-wf-raw \{[^}]*background: #f2f2f2;[^}]*Geist Mono[^}]*white-space: pre-wrap/);
 });
 
-test("WF2 page: only the ask while it waits (a skill's loading is not shown); its lines, Show script / Hide script, Yes sends the same answer", skip, async () => {
+test("WF2 page: only the ask while it waits (a skill's loading is not shown); its question and the script itself; Allow sends the same answer", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     await sendText(p, "Use your workflow tool to run a tiny 2-step workflow.");
-    const card = p.locator(".cd-pl-wf.is-live");
+    const card = p.locator(".gf-askc.is-live");
     try { await card.waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await p.locator(".cd-log").innerText().catch(() => "?"), errors); throw er; }
     assert.equal(await p.locator(".tl-done").count(), 0, "no grey summary while the ask waits");
     assert.equal(await p.locator(".tl-live").count(), 0, "nothing ran yet: the ask says it all");
     assert.equal(await p.locator(".cd-log .cd-bgmove").count(), 0, "no Run in background");
-    assert.equal(await txt(card.locator(".cd-pl-t")), "Workflow Count files, then summarize Show script");
-    assert.equal(await card.locator(".cd-pl-t").evaluate((el) => getComputedStyle(el).fontWeight), "600");
-    assert.equal(await txt(card.locator(".cd-pl-q")), "Let Coder run this workflow?");
-    assert.deepEqual((await card.locator("[data-perm-choice]").allInnerTexts()).map((t) => t.replace(/\s+/g, "")), ["Yes↵", "No,andtellCoderwhattododifferentlyesc"]); // (spaces ignored: the gap before the key depends on when the style sheet applies, flaky in the full run)
-    assert.equal(await txt(card.locator(".cd-pl-wait")), "Waiting for your approval");
-    assert.equal(await card.locator(".cd-wf-raw").count(), 0);
+    assert.equal(await txt(card.locator(".gf-askc-q")), "Run this workflow?"); assert.match(await txt(card), /Count files, then summarize/);
+    assert.deepEqual(await card.locator("[data-perm-choice]").allInnerTexts(), ["Decline", "Allow"]);
     assert.equal(await p.locator("text=View raw script").count(), 0);
     await shot(p, "wfask-1-closed.png");
-    await card.locator(".cd-pl-tog").click();
-    const pre = card.locator(".cd-wf-raw");
+    const pre = card.locator("[data-ask-in]");
     await pre.waitFor();
     assert.match(await pre.innerText(), /ctx\.agent\('Count the files in this repo'\)/);
-    assert.equal(await pre.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(242, 242, 242)");
     assert.equal(await pre.evaluate((el) => getComputedStyle(el).whiteSpace), "pre-wrap");
     assert.match(await pre.evaluate((el) => getComputedStyle(el).fontFamily), /Geist Mono/);
-    assert.equal(await txt(card.locator(".cd-pl-tog")), "Hide script");
     await shot(p, "wfask-2-script.png");
     await card.locator('[data-perm-choice="yes"]').click();
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));

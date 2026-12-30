@@ -127,17 +127,17 @@ const curIs = (p, want) => p.waitForFunction((w) => { const s = document.querySe
 const turnModes = (p) => p.evaluate(() => window.__calls.filter((c) => c[0] === "POST" && c[1] === "/turn").map((c) => c[2].mode));
 const answers = (p) => p.evaluate(() => window.__calls.filter((c) => c[1] === "/answer").map((c) => [c[2].choice, c[2].comment || ""]));
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
-const turnsDone = (p, k) => p.waitForFunction((k) => window.__calls.filter((c) => c[1] === "/turn").length === k && !document.querySelector(".cd-pl.is-live") && /Answered|Done here/.test(document.body.textContent), k, { timeout: 15000 });
+const turnsDone = (p, k) => p.waitForFunction((k) => window.__calls.filter((c) => c[1] === "/turn").length === k && !document.querySelector(".gf-askc.is-live") && /Answered|Done here/.test(document.body.textContent), k, { timeout: 15000 });
 
-test("EC4 browser: the card has only Yes and \"No, and tell Coder what to do differently\"; Enter is Yes; the chat stays in Auto", skip, async () => {
+test("EC4 browser: the card has only Decline and Allow; Enter is Allow; the chat stays in Auto", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await sendText(p, "edit the cart");
-    const card = p.locator(".cd-pl.is-live");
+    const card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
     const opts = await card.locator("[data-perm-choice]").evaluateAll((b) => b.map((x) => x.dataset.permChoice + "=" + x.textContent.trim()));
-    assert.deepEqual(opts, ["yes=Yes↵", "no=No, and tell Coder what to do differentlyesc"]);
+    assert.deepEqual(opts, ["no=Decline", "yes=Allow"]);
     if (process.env.EDIT_CARD_SHOT) await card.screenshot({ path: process.env.EDIT_CARD_SHOT });
     await card.focus();
     await p.keyboard.press("Shift+Tab");
@@ -153,27 +153,25 @@ test("EC4 browser: the card has only Yes and \"No, and tell Coder what to do dif
   } finally { await browser.close(); }
 });
 
-test("EC5 browser: Esc opens \"tell Coder what to do differently\"; Enter sends No with the words; Esc there sends a plain No", skip, async () => {
+test("EC5 browser: \"Add a note instead\"; Enter sends the No with the words; Esc on the card sends a plain No", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await sendText(p, "edit the cart");
-    const card = p.locator(".cd-pl.is-live");
+    const card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
-    await card.focus();
-    await p.keyboard.press("Escape");
-    const tell = p.locator("[data-perm-tell]");
+    await card.locator("[data-ask-add]").click();
+    const tell = p.locator("[data-ask-note]");
     await tell.waitFor({ timeout: 5000 });
-    await p.waitForFunction(() => document.activeElement && document.activeElement.dataset.permTell === "p1", null, { timeout: 5000 });
+    await p.waitForFunction(() => document.activeElement && document.activeElement.dataset.askNote === "p1", null, { timeout: 5000 });
     await tell.fill("use tax.js instead");
     await p.keyboard.press("Enter");
     await turnsDone(p, 1);
     assert.deepEqual(await answers(p), [["no", "use tax.js instead"]]);
     await curIs(p, "auto");
     await sendText(p, "edit it again");
-    await p.locator(".cd-pl.is-live").waitFor({ timeout: 15000 });
-    await p.click('.cd-pl.is-live [data-perm-choice="no"]');
-    await p.locator("[data-perm-tell]").waitFor({ timeout: 5000 });
+    await p.locator(".gf-askc.is-live").waitFor({ timeout: 15000 });
+    await p.locator(".gf-askc.is-live").focus();
     await p.keyboard.press("Escape");
     await turnsDone(p, 2);
     assert.deepEqual((await answers(p))[1], ["no", ""]);
@@ -183,6 +181,6 @@ test("EC5 browser: Esc opens \"tell Coder what to do differently\"; Enter sends 
 
 test("EC6 the page: a local edit card has no allow-all-edits or don't-ask-again option; no vendor names", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.ok(js.includes("if (typeof isEditCard === 'function' && isEditCard(e)) return [['yes', 'Yes'], ...(e.claudeDir === true ? [['claudeDir', 'Yes, and allow Coder to edit its own settings for this session']] : []), ['no', 'No, and tell Coder what to do differently']];"));
+  assert.ok(js.includes("if (typeof AK === 'function' && AK() && AK().is(e)) return [[e.tool === 'browser_plan' ? 'always' : 'yes', 'Allow'], ['no', 'Decline']];"));
   assert.ok(!/Claude|Anthropic/.test(js));
 });

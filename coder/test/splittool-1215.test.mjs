@@ -275,7 +275,7 @@ test("ST-P1 page: \"list\" answers this computer's chats (not this one, not anot
     assert.deepEqual(list.value.self, { id: "local-a", title: "Cart page" });
     assert.deepEqual(list.value.chats.map((x) => [x.id, x.title]), [["local-b", "Auth fix"], ["local-c", "Docs page"]]);
     assert.equal(await paneShows(p), "", "nothing on screen changes for list");
-    const card = p.locator(".cd-perm.cd-pl.is-live");
+    const card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
     assert.match(await card.innerText(), /Open Auth fix in split view\?/);
     assert.doesNotMatch(await card.innerText(), /claude|anthropic/i);

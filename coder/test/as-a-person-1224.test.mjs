@@ -74,7 +74,7 @@ test("AP4 while a permission card waits, the live stream waits too: it asked the
     R.answer = async (q) => (q.messages.at(-1).role === "tool" ? say("All done.") : run("echo hi > made.txt"));
     const o = await openPage(await browser(), R), { p } = o;
     await p.click('[data-cl-repo="ana/shop"]'); await p.click("#cdNlPlan"); await p.click('[data-mdd="cdNlPlan"][data-sw="default"]');
-    await o.send("make the file"); await o.see("Waiting for your approval");
+    await o.send("make the file"); await o.see("Add a note instead");
     const id = await p.evaluate(() => window.CoderView._state.project.id);
     await p.waitForTimeout(1000);
     const res = await handleCoder(new Request("https://gofarther.dev/api/coder/projects/" + id + "/stream?since=999", { headers: { "x-user": "u1" } }), R.env, { waitUntil: () => {} }, R.deps);
@@ -83,7 +83,7 @@ test("AP4 while a permission card waits, the live stream waits too: it asked the
     while (Date.now() < end) { const x = await Promise.race([rd.read(), new Promise((r) => setTimeout(() => r(null), Math.max(1, end - Date.now())))]); if (!x || x.done) break; got += dec.decode(x.value); }
     rd.cancel().catch(() => {});
     assert.ok(got.split("data: ").length - 1 <= 2, "sent " + (got.split("data: ").length - 1) + " times in 2.5 s");
-    await p.locator("button:visible", { hasText: /^\s*Yes/ }).first().click(); await o.see("All done."); await o.idle();
+    await p.locator("button:visible", { hasText: /^\s*Allow$/ }).first().click(); await o.see("All done."); await o.idle();
     assert.deepEqual(o.errors, []);
     await o.ctx.close();
   } finally { R.stop(); }
@@ -103,7 +103,7 @@ test("AP5 a live stream over a message that is still starting says so once and r
   } finally { R.stop(); }
 });
 
-test("AP6 a card's keys are not shown on a phone, and no dot is left alone at the end of its line", skip, async () => {
+test("AP6 a card names no keys, on a phone or a computer, and no line of it has a dot between its parts", skip, async () => {
   for (const phone of [false, true]) {
     const R = await world(); try {
       R.answer = async (q) => (q.messages.at(-1).role === "tool" ? say("All done.") : run("echo hi > made.txt"));
@@ -111,16 +111,8 @@ test("AP6 a card's keys are not shown on a phone, and no dot is left alone at th
       if (phone) await p.waitForTimeout(300); // (a phone opens on New chat)
       await p.click('[data-cl-repo="ana/shop"]'); if (phone) { await p.click("#cdNlIn"); await p.click("[data-cb-open]"); await p.click('.cs [data-to="mode"]'); await p.click('.cs [data-mode="default"]'); await p.click(".cs-back"); } // (on a phone the mode is in "Chat settings", 2026-12-30)
       else { await p.click("#cdNlPlan"); await p.click('[data-mdd="cdNlPlan"][data-sw="default"]'); }
-      await o.send("make the file"); await o.see("Waiting for your approval");
-      assert.equal(await p.locator(".cd-pl.is-live kbd:visible").count(), phone ? 0 : 2);
-      assert.equal(await p.locator(".cd-pl.is-live .cd-pl-d i:visible").count(), 0);
-      // (A cloud card says the same as a local one since 2026-12-24, so this one has no such line: another card's is put in it.)
-      if (phone) {
-        await p.locator(".cd-pl.is-live").evaluate((e) => e.insertAdjacentHTML("beforeend", '<div class="cd-pl-d"><span>One part</span><i>·</i><span>Another part</span></div>'));
-        const d = p.locator(".cd-pl.is-live .cd-pl-d").last(); assert.equal(await d.locator("i:visible").count(), 0);
-        const tops = await d.locator("span").evaluateAll((xs) => xs.map((x) => Math.round(x.getBoundingClientRect().top)));
-        assert.ok(tops[1] > tops[0], "each on a line of its own");
-      }
+      await o.send("make the file"); await o.see("Add a note instead");
+      const card = p.locator(".gf-askc.is-live"); assert.equal(await card.locator("kbd").count(), 0); assert.doesNotMatch(await card.innerText(), / · |↵|\besc\b/);
       assert.deepEqual(o.errors, []);
       await o.ctx.close();
     } finally { R.stop(); }
