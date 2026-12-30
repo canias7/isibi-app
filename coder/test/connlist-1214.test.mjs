@@ -1,4 +1,4 @@
-// THE CONNECTORS TAB IN THE DESKTOP APP (2026-12-14; the page of 2026-12-27, public/coder-connectors.js): GitHub first, this computer's
+// THE CONNECTORS TAB IN THE DESKTOP APP (2026-12-14; the page of 2026-12-27, public/coder-connectors.js): GitHub first, then from A to Z this computer's
 // connectors (Type Local) and the account's in one list; one + Add with a menu (Custom connector, Local connector); the two Add windows
 // (Advanced, Escape and Cancel close them; each sends the right body to the right place); a local connector's page; the secret keys' switch;
 // no local chat: no Local rows, and the menu says why. CONN_SHOT=<dir> saves the states, light and dark.
@@ -146,7 +146,7 @@ test("CL1 one list: GitHub and Linear are Web, this computer's are Local, each w
       const { p, errors, ctx } = await site(b, { dark });
       await openConnectors(p);
       await p.waitForSelector(LOCAL, { timeout: 15000 });
-      assert.deepEqual(await rowsOf(p), [["GitHub", "Web", "Connected", "Manage"], ["postgres", "Local", "Connected", "Manage"], ["files", "Local", "Connected", "Manage"], ["Linear", "Web", "Connected", "Manage"]]);
+      assert.deepEqual(await rowsOf(p), [["GitHub", "Web", "Connected", "Manage"], ["files", "Local", "Connected", "Manage"], ["Linear", "Web", "Connected", "Manage"], ["postgres", "Local", "Connected", "Manage"]]);
       const pane = await p.textContent(".mcx");
       assert.doesNotMatch(pane, /On this computer|Built in|Claude|Anthropic/);
       assert.equal(await p.$(".cx-lm-head"), null); assert.equal(await p.$('[data-act="ladd"]'), null); assert.equal(await p.$('[data-act="limport"]'), null);
@@ -342,8 +342,9 @@ test("CL7 each state of a connector on this computer has its words and its butto
   try {
     const { p, errors, ctx } = await site(b, { init: "window.__mcps = " + JSON.stringify(MANY) + ";" }), sent = () => p.evaluate(() => window.__calls.filter((c) => c[0] === "POST" && c[1] === "/mcp").map((c) => { const { project, ...x } = c[2]; return x; }));
     await openConnectors(p); await p.waitForSelector(LOCAL);
-    assert.deepEqual((await rowsOf(p)).slice(1), [["ready", "Local", "Connected", "Manage"], ["nolist", "Local", "Tools didn’t load", "Reconnect"], ["locked", "Local", "Needs sign-in", "Sign in"], ["asks", "Local", "Waiting for approval", "Manage"], ["off", "Local", "Off", "Manage"], ["no", "Local", "Not used", "Manage"], ["bad", "Local", "Not working", "Reconnect"],
-      ["same", "Local", "Connected", "Manage"], ["query", "From GitHub", "Connected", "Manage"], ["W".repeat(48), "Local", "Connecting…", "Manage"], ["Linear", "Web", "Hidden", "Manage"]]);
+    const by = (l) => l.sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: "base" })); // (from A to Z)
+    assert.deepEqual((await rowsOf(p)).slice(1), by([["ready", "Local", "Connected", "Manage"], ["nolist", "Local", "Tools didn’t load", "Reconnect"], ["locked", "Local", "Needs sign-in", "Sign in"], ["asks", "Local", "Waiting for approval", "Manage"], ["off", "Local", "Off", "Manage"], ["no", "Local", "Not used", "Manage"], ["bad", "Local", "Not working", "Reconnect"],
+      ["same", "Local", "Connected", "Manage"], ["query", "From GitHub", "Connected", "Manage"], ["W".repeat(48), "Local", "Connecting…", "Manage"], ["Linear", "Web", "Hidden", "Manage"]]));
     assert.ok(await p.$eval('[data-row="local:off"]', (e) => e.classList.contains("is-off")));
     await p.click('.mcx-row[data-row="local:ready"] button'); await p.waitForSelector(".mcx-local .cx-tool"); assert.equal(await p.locator(".mcx-local .cx-tool").count(), 2);
     await shot(p, "7-local-page.png");

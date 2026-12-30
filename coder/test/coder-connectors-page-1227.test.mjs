@@ -16,11 +16,11 @@ const kept = async (x) => JSON.parse(x.bucket.m.get("coder/u1/tools.json") || "{
 const now = (p, n) => p.locator('[data-cx-tool="github:' + n + '"] input:checked').getAttribute("value"), set = (p, n, v) => p.locator('[data-cx-tool="github:' + n + '"] input[value="' + v + '"]').evaluate((e) => e.click()), all = (p, g) => p.innerText('.mcx-sb[data-g="' + g + '"]');
 const opened = async (o = {}) => { const x = await connectors({ gh: "on", have: HAVE(), ...o }); await x.p.click(G + " button"); await x.p.waitForSelector(".mcx-m li"); return x; };
 
-T("CCP1 GitHub is first and says only Connected; not signed in: Needs sign-in and Sign in; off: Off; a plugin's connector is From GitHub under its own name; no maker's name", async () => {
+T("CCP1 GitHub is first, the rest from A to Z; it says only Connected; not signed in: Needs sign-in and Sign in; off: Off; a plugin's connector is From GitHub under its own name; no maker's name", async () => {
   for (const phone of [false, true]) for (const [gh, row] of [["on", ["GitHub", "Web", "Connected", "Manage"]], ["out", ["GitHub", "Web", "Needs sign-in", "Sign in"]], ["off", ["GitHub", "Web", "Off", "Manage"]]]) {
     const x = await connectors({ gh, have: HAVE(), phone, dark: phone && gh === "on" }), { p } = x; await p.waitForSelector(G + " .mcx-st");
     await p.waitForFunction(() => !/Loading/.test(document.querySelector(".mcx").textContent));
-    assert.deepEqual(await list(p), [row, ["query", "From GitHub", "Connected", "Manage"], ["Airtable", "Web", "Connected", "Manage"], ["Linear", "Web", "Needs sign-in", "Sign in"], ["Stripe", "Web", "Off", "Manage"]]);
+    assert.deepEqual(await list(p), [row, ["Airtable", "Web", "Connected", "Manage"], ["Linear", "Web", "Needs sign-in", "Sign in"], ["query", "From GitHub", "Connected", "Manage"], ["Stripe", "Web", "Off", "Manage"]]);
     const t = await p.innerText(".mcx"); assert.doesNotMatch(t, /as ana|Built in|Made by|Import|Hide my secret keys/); assert.equal(await p.locator(G + ".is-off").count(), gh === "off" ? 1 : 0);
     const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []]); await end(x);
   }
@@ -63,7 +63,9 @@ T("CCP5 Disconnect: the words, Escape and Cancel keep it, then GitHub waits for 
 
 T("CCP6 Turn off all connectors turns GitHub off for Coder too, says it, and leaves the Mates alone", async () => {
   const x = await connectors({ gh: "on", have: HAVE() }), { p } = x; await p.waitForSelector(G + " .is-ok"); await p.click("[data-cx-all]"); await note(p, "All connectors are off."); await until(() => githubOff(x.bucket, "u1"), "GitHub counts as off"); await p.reload(); await p.waitForSelector(G); assert.ok(await p.isChecked("[data-cx-all]"));
-  assert.equal((await (await x.raw("GET", "/connectors?for=mates")).json()).allOff, false); await p.click("[data-cx-all]"); await note(p, "Connectors are back on."); await until(async () => !(await githubOff(x.bucket, "u1")), "on"); await end(x);
+  const said = async () => (await list(p)).map((r) => r[0] + ": " + r[2]); await p.waitForFunction(() => !/Loading/.test(document.querySelector(".mcx").textContent)); assert.deepEqual(await said(), ["GitHub: Off", "Airtable: Off", "Linear: Needs sign-in", "query: Off", "Stripe: Off"]);
+  assert.equal((await (await x.raw("GET", "/connectors?for=mates")).json()).allOff, false); await p.click("[data-cx-all]"); await note(p, "Connectors are back on."); await until(async () => !(await githubOff(x.bucket, "u1")), "on");
+  await until(async () => (await said()).join() === "GitHub: Connected,Airtable: Connected,Linear: Needs sign-in,query: Connected,Stripe: Off", "each as it was"); await end(x);
 });
 
 T("CCP7 + Add on the website: Custom connector, and Local connector greyed with Only in the desktop app; on a phone it opens Custom at once", async () => {

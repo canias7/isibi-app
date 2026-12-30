@@ -344,6 +344,7 @@
         }
         const app = (id, name) => ({ id, name, pic: logoOf(id, name) }), was = x && x.kind === 'app' ? x.connector : '', those = [{ id: '', name: 'A web page', pic: '<span class="mts-lg">' + svg(GLOBE, 22, 1.8) + '</span>' }, ...cs.map((c) => ({ ...app(c.id, c.name), ...(c.why && c.id !== was ? { off: true, why: c.why } : {}) }))], said = x ? saysOf(x) : '';
         if (was && !those.some((c) => c.id === was)) those.push(app(was, x.app || was)); // (turned off, or signed out of, since)
+        those.push(...those.splice(1).sort((m, n) => String(m.name).localeCompare(String(n.name), undefined, { sensitivity: 'base', numeric: true }))); // (A to Z, as every list of connectors)
         const w = form(title, x, '<div class="mts-what"></div><div class="mts-link"><label class="gls-l" for="glwUrl">Link</label><input id="glwUrl" class="gls-in" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" placeholder="https://" value="' + esc(x && x.url ? x.url : '') + '"></div>' +
           '<label class="gls-l" for="mtsWhen">What to do</label><textarea id="mtsWhen" class="gls-in mts-grow" rows="1">' + esc(said) + '</textarea>' + W.often('', x, esc, true, 'every') + notifyHTML(x) +
           '<button type="button" class="mts-more" aria-expanded="false" aria-controls="mtsMore">More options' + svg(DOWN, 14, 2) + '</button><div id="mtsMore" hidden>' + W.often('', x, esc, x ? x.again !== false : true, 'rest') + '</div>', (chat, stop, $) => {

@@ -333,11 +333,11 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### Adding one
 
-- In the sidebar, Plugins, then Connectors at the top. Yours is one list: GitHub first, then in the desktop app the ones that run on this computer for the chat’s folder (type Local), and your web connectors (type Web, or Custom for one you added by its address). One that came with a plugin says From GitHub; you sign in to it yourself. Discover lists about 200 ready ones with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): one list from A to Z, with a search by name or what it does. Each company is one connector: Cloudflare, for example, is its whole account through one server. The one exception is Pipeboard, which has a connector for each of its four ad networks: Meta Ads, Google Ads, Snapchat Ads and TikTok Ads.
+- In the sidebar, Plugins, then Connectors at the top. Yours is one list: GitHub first, then the rest from A to Z: in the desktop app the ones that run on this computer for the chat’s folder (type Local), and your web connectors (type Web, or Custom for one you added by its address). One that came with a plugin says From GitHub; you sign in to it yourself. Discover lists about 200 ready ones with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): one list from A to Z, with a search by name or what it does. Each company is one connector: Cloudflare, for example, is its whole account through one server. The one exception is Pipeboard, which has a connector for each of its four ad networks: Meta Ads, Google Ads, Snapchat Ads and TikTok Ads.
 
 - + Add opens a menu: Custom connector takes any MCP server's address on the internet, and Local connector takes a web address or a command run on this computer, in the desktop app. On a phone, + Add opens Custom connector at once. Under Advanced, a custom connector has when to sign in, your own OAuth client and scopes; a local one has its name, keys and other choices. Left empty, the name comes from the address or the command.
 
-- Manage opens a connector. Its switch turns it Off and keeps your sign-in and settings; Disconnect removes it and signs out at the service too, where the service allows it; nothing of yours there is deleted. Turn off all connectors, over the list, turns them all off for Coder, GitHub too.
+- Manage opens a connector. Its switch turns it Off and keeps your sign-in and settings; Disconnect removes it and signs out at the service too, where the service allows it; nothing of yours there is deleted. Turn off all connectors, over the list, turns them all off for Coder, GitHub too: each says Off until you turn them back on. One on this computer stays on.
 
 - Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.
 
@@ -1273,13 +1273,13 @@ What you can do with one Mate or several.
 
 - A connector lets your Mates use another service, such as Notion, Linear or Stripe. Press Plugins, then Connectors at the top. They are apart from Coder’s: connecting, turning off or disconnecting one here changes nothing in Coder. What you had connected before 26 December 2026 is in both, and each keeps its own settings from then on.
 
-- Yours is what your Mates can use, newest first. Discover lists ready ones from A to Z: press Connect and sign in.
+- Yours is what your Mates can use, from A to Z. Discover lists ready ones: press Connect and sign in.
 
 - + Add connects a tool that isn’t in the list by its web address (its MCP server). The name is optional. If it needs a sign-in, its own page opens and you come back to your list. A tool that needs its own app codes to sign in can’t be added this way.
 
 - Manage opens one. Each tool is on Allow (your Mates use it without asking), Ask (they ask you first) or Never. Every tool starts on Ask, one that only reads too, and so does one the service adds later. What runs with nobody there to ask, an alert or a number on a live page, needs its tool on Allow, and says so. The menu beside a group sets all its tools at once, and says Custom while they differ.
 
-- The switch turns it off and keeps your settings. Disconnect removes it from your Mates, and signs out at the service too when Coder doesn’t use it either; nothing of yours there is deleted. Turn off all connectors, over the list, turns them all off for your Mates.
+- The switch turns it off and keeps your settings. Disconnect removes it from your Mates, and signs out at the service too when Coder doesn’t use it either; nothing of yours there is deleted. Turn off all connectors, over the list, turns them all off for your Mates: each says Off until you turn them back on.
 
 - Two accounts of one service: Manage, then + Add another account. Tick the ones your Mates may use. See More than one account; it works the same here.
 

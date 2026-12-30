@@ -10034,6 +10034,7 @@
         + (all ? '<div class="cd-mcp-acts">' + all + '</div>' : '') + '</li>';
     };
     const paint = () => {
+      list.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true })); // (A to Z, as every list of connectors)
       wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-btn cd-mcp-add" data-mcpadd="1">+ Add a connector</button>' + (list.some((x) => x.scope === 'project') ? '<button type="button" class="cd-mcp-btn" data-mcpreset="1" data-tip="Forget your approvals and rejections of this folder’s shared connectors">Reset choices</button>' : '') + '<button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
         + '<p class="cd-mcp-sub">From your MCP settings, this folder\'s .mcp.json, your plugins and your connectors. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
         + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. + Add a connector runs one here, or type /mcp add &lt;name&gt; &lt;web address or command&gt;.</p>') + '</div>';

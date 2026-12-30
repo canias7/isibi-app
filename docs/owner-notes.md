@@ -17,6 +17,8 @@ The version with all the fixes was used in a real browser, on a computer and a p
 - **A scheduled step you allowed whose answer got lost** says it may have gone through, not "Nothing was done".
 - **When an app doesn't work**, Plugins says so in plain words and what to do. No more "the MCP server answered 503".
 - **Live pages.** A number that can't be refreshed has a "Why?" next to Refresh. The reason only showed under a mouse before, so not on a phone.
+- **Your connectors are listed from A to Z** in Plugins, on the Permissions pages, in the /mcp window and wherever you pick one for a task or an alert. For Coder, GitHub stays first.
+- **"Turn off all connectors":** each one that works now says a grey Off instead of a green Connected, and goes back when you turn them on again. One that needs you to sign in still says so. Coder's connectors on this computer stay on with that switch, so they keep saying Connected.
 
 ## 2026-12-29: connectors, last round of fixes
 

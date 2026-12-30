@@ -69,7 +69,7 @@ test("MS9 all of them off: said, each one Off, and turned on again from here; no
   const e = await page({ phone: true }); assert.match(await e.p.innerText(".mts-none"), /No tasks yet\s+Your Mates can do things for you at the time you choose\./); assert.ok(await e.fits()); await e.p.click('[data-mts-top="alerts"]'); assert.match(await e.p.innerText(".mts-none"), /No alerts yet/); assert.equal(await e.p.innerText(".mts-h h2"), ""); await e.end();
 });
 
-const CONS = [["linear", "Linear"], ["notion", "Notion"], ["stripe", "Stripe"]].map(([id, name]) => ({ id, name })), newAlert = async (o) => { const x = await page({ cons: CONS, ...o }); await x.p.click('[data-mts-top="alerts"]'); await x.p.click("#mtsNew"); await x.p.waitForSelector(".mts-form"); return x; };
+const CONS = [["notion", "Notion"], ["stripe", "Stripe"], ["linear", "Linear"]].map(([id, name]) => ({ id, name })), newAlert = async (o) => { const x = await page({ cons: CONS, ...o }); await x.p.click('[data-mts-top="alerts"]'); await x.p.click("#mtsNew"); await x.p.waitForSelector(".mts-form"); return x; };
 const send = (p) => p.click('.gls-dlg [type="submit"]'), sent = async (x, n) => { for (let i = 0; i < 60 && x.s.sent.length < n; i++) await x.p.waitForTimeout(40); return x.s.sent[n - 1]; };
 
 test("MS10 What to watch is a list in the open, one at a time: arrow keys, one stop of the Tab key, and a check on the picked one", async () => {

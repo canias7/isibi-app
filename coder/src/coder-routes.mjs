@@ -387,7 +387,7 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics, dropJobTools } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { whyNotConnected, whyNotConnectedCoder, whyNotWorking } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
@@ -2444,7 +2444,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!cid && request.method === "GET") {
       const [mine, { allOff }] = await Promise.all([readConnectors(bucket, uid, side), readConnectorSettings(bucket, uid, side)]), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
       if (soon.length) ctx.waitUntil(lookUnlooked(bucket, uid, soon, { fetchFn, now })); // (logos never looked for, after the answer: it says they are coming)
-      return json({ ok: true, for: side, allOff, connectors: mine.map((c) => out(soon.includes(c.id) ? { ...c, logoAsk: now } : c, now)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+      return json({ ok: true, for: side, allOff, connectors: byName(mine).map((c) => out(soon.includes(c.id) ? { ...c, logoAsk: now } : c, now)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
     }
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
@@ -3872,7 +3872,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const off = Array.isArray(meta.connectorsOff) ? meta.connectorsOff : [], toolsOff = Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
     // (With ?q=, the Suggested connectors card's query: which of them, and which of the catalog's others, match it.)
     const q = request.method === "GET" ? String(url.searchParams.get("q") || "").slice(0, 100) : "";
-    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid, side)).allOff, connectors: list.map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
+    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid, side)).allOff, connectors: byName(list).map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
       tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", on: !toolsOff.includes(c.id + ":" + t.name), blocked: (c.perms || {})[t.name] === "block" })) })) });
   }
   // THE OWNER'S ANSWER ON A CARD A STEP WAITS ON (Claude Code's permission prompt; a plan's approval), for the running job.
@@ -6488,7 +6488,7 @@ async function gloopyPermissions(g) {
   const team = await sharedFor(bucket, uid);
   const now = await readPermissions(bucket, uid);
   // (Each plugin connected, with its tools: the choices are the connector's own, the Mates' side; one nobody set is on Ask. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
-  const plugins = async () => (await readConnectors(bucket, uid, "mates")).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = mateMode(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : p, ...(asks ? { always: true } : {}) }; }) }));
+  const plugins = async () => byName(await readConnectors(bucket, uid, "mates")).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = mateMode(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
   const off = { ...linesOff(g.env, g.user), ...(team && team.off.computer === true ? { t_screen: TEAM_OFF } : {}) }, row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
   const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.filter((x) => onPage(x.key)).map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first && onPage(t.key)).map(row), locked: LOCKED_ROWS, earlier: earlierRows(await getJson(bucket, gloopyPermsKey(uid), {})).map((x) => ({ ...x, label: permissionLabel(x.key) })), plugins: await plugins(), on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: teamPerms(team.perms) } : {}) });

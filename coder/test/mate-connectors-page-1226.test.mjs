@@ -14,11 +14,11 @@ const arrow = (p) => p.innerText("#gfGloopyApp .mks-page .cd-page-back"), dead =
 const add = async (x, url, name = "") => { const { p } = x; if (!(await p.locator(".mcx-add").count())) { await p.click('[data-cx="add"]'); } await p.fill("#mcxName", name); await p.fill("#mcxUrl", url); await p.click(".mcx-add [type=submit]"); };
 const said = async (p) => { await p.waitForSelector(".mcx-e:not([hidden])", { timeout: 40_000 }); return p.innerText(".mcx-e"); };
 
-T("MCX1 Yours: newest first, Type says Web or Custom, the status words, GitHub not there, one switched off greyed; values stand under their titles, on a phone under the name", async () => {
+T("MCX1 Yours: from A to Z, Type says Web or Custom, the status words, GitHub not there, one switched off greyed; values stand under their titles, on a phone under the name", async () => {
   for (const phone of [false, true]) {
     const x = await connectors({ have: HAVE(), phone }), { p } = x; await p.waitForSelector(".mcx-row[data-row]");
-    assert.deepEqual(await names(p), ["Company calendar", "Airtable", "Linear", "Stripe"]);
-    assert.deepEqual(await p.$$eval(".mcx-row[data-row]", (l) => l.map((r) => [r.querySelector(".mcx-ty").textContent, r.querySelector(".mcx-st").textContent, r.querySelector("button").textContent, r.classList.contains("is-off")])), [["Custom", "Connected", "Manage", false], ["Web", "Connected", "Manage", false], ["Web", "Needs sign-in", "Sign in", false], ["Web", "Off", "Manage", true]]);
+    assert.deepEqual(await names(p), ["Airtable", "Company calendar", "Linear", "Stripe"]);
+    assert.deepEqual(await p.$$eval(".mcx-row[data-row]", (l) => l.map((r) => [r.querySelector(".mcx-ty").textContent, r.querySelector(".mcx-st").textContent, r.querySelector("button").textContent, r.classList.contains("is-off")])), [["Web", "Connected", "Manage", false], ["Custom", "Connected", "Manage", false], ["Web", "Needs sign-in", "Sign in", false], ["Web", "Off", "Manage", true]]);
     const at = await p.$$eval(".mcx-row", (l) => l.map((r) => [...r.children].slice(1, 3).map((c) => Math.round(c.getBoundingClientRect().left)))); if (!phone) for (const a of at) assert.deepEqual(a, at[0]);
     assert.deepEqual(await p.$$eval(".mcx-head > div", (l) => l.map((e) => e.textContent)), ["Connector", "Type", "Status", ""]); assert.equal(await p.locator('.mcx:has-text("GitHub")').count(), 0);
     if (phone) { const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []]); assert.ok(await p.$$eval(".mcx-row[data-row]", (l) => l.every((r) => { const [n, ty, st, bt] = [...r.children].map((c) => c.getBoundingClientRect()), mid = (b) => b.top + b.height / 2; return mid(ty) > mid(n) && Math.abs(mid(ty) - mid(st)) < 4 && st.left >= ty.right && st.right <= bt.left; })), "on a phone the kind and the state are on one line under the name (2026-12-29)"); }
@@ -31,7 +31,7 @@ T("MCX2 Discover: one list from A to Z with no groups and no Status title; a con
   const l = await names(p); assert.ok(l.length > 100, String(l.length)); assert.deepEqual(l, [...l].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }))); assert.equal(new Set(l).size, l.length, "each name once");
   assert.deepEqual(await p.$$eval(".mcx-head > div", (e) => e.map((d) => d.textContent)), ["Connector", "Type", ""]); assert.equal(await p.locator(".mcx .cx-chip, .mcx .cx-group").count(), 0);
   assert.equal(await x.row("Airtable").locator(".mcx-st.is-ok").innerText(), "Connected"); assert.equal(await x.row("Linear").locator("button").innerText(), "Sign in"); assert.equal(await x.row("Stripe").locator(".mcx-st").innerText(), "Off");
-  await p.fill(".cx-search input", "sentry"); await p.click('.mcx-row [data-cx="connect"]'); await note(p, "Sentry is connected."); assert.equal(await p.getAttribute('[data-cx-tab="yours"]', "aria-selected"), "true"); assert.equal((await names(p))[0], "Sentry");
+  await p.fill(".cx-search input", "sentry"); await p.click('.mcx-row [data-cx="connect"]'); await note(p, "Sentry is connected."); assert.equal(await p.getAttribute('[data-cx-tab="yours"]', "aria-selected"), "true"); assert.deepEqual(await names(p), ["Airtable", "Company calendar", "Linear", "Sentry", "Stripe"]);
   assert.ok((await x.list("mates")).includes("Sentry")); assert.ok(!(await x.list("coder")).includes("Sentry")); await dead(x);
 });
 
@@ -91,8 +91,8 @@ T("MCX8 Add custom connector: its words, name first, no Advanced; what is wrong 
 
 T("MCX9 added: straight to Yours with '<Name> is connected.'; no name gives its own; the longest, emoji and right-to-left names stay in their row; pressed twice it is added once; the window closed meanwhile keeps the list right", async () => {
   for (const phone of [false, true]) {
-    const x = await connectors({ phone }), { p } = x; await add(x, "https://one.example.com/mcp", "Team wiki"); await note(p, "Team wiki is connected."); assert.equal(await p.locator(".mcx-add").count(), 0); await add(x, "https://two.example.com/mcp"); await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 2); const own = (await names(p))[0]; assert.ok(own && !/undefined/.test(own), own);
-    await add(x, "https://three.example.com/mcp", "W".repeat(60)); await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 3); assert.equal((await names(p))[0].length, 40); await add(x, "https://four.example.com/mcp", "تقويم الشركة 📅"); await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 4); const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []]);
+    const x = await connectors({ phone }), { p } = x; await add(x, "https://one.example.com/mcp", "Team wiki"); await note(p, "Team wiki is connected."); assert.equal(await p.locator(".mcx-add").count(), 0); await add(x, "https://two.example.com/mcp"); await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 2); const own = (await names(p)).find((n) => n !== "Team wiki"); assert.ok(own && !/undefined/.test(own), own);
+    await add(x, "https://three.example.com/mcp", "W".repeat(60)); await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 3); assert.ok((await names(p)).some((n) => n.length === 40)); await add(x, "https://four.example.com/mcp", "تقويم الشركة 📅"); await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 4); const m = await misfits(p); assert.deepEqual([m.wide, m.out], [0, []]);
     x.slow = 600; await p.click('[data-cx="add"]'); await p.fill("#mcxUrl", "https://five.example.com/mcp"); await p.evaluate(() => { const f = document.querySelector(".mcx-add form"); f.requestSubmit(); f.requestSubmit(); }); await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 5); assert.equal(x.asked.filter((k) => /^POST \/connectors\?/.test(k)).length, 5);
     await add(x, "https://six.example.com/mcp", "Six"); await p.click(".mcx-add [data-no]"); await p.waitForFunction(() => document.querySelectorAll(".mcx-row[data-row]").length === 6); assert.deepEqual(await x.list("coder"), []); await dead(x);
   }
@@ -122,6 +122,17 @@ T("MCX12 when the answer is slow, broken, missing or signed out: the page says s
     const x = await connectors({ have: HAVE(), slow: 0 }), { p } = x; await p.waitForSelector(".mcx-row[data-row]"); x.answer = a; await p.reload(); await p.waitForSelector(".mcx-none button"); assert.match(await p.innerText(".mcx-none"), re, what); assert.doesNotMatch(await p.innerText(".mcx-none"), /undefined|\[object/); x.answer = null; await p.click(".mcx-none button"); await p.waitForSelector(".mcx-row[data-row]"); await dead(x);
   }
   const x = await connectors({ have: HAVE() }), { p } = x; await p.waitForSelector(".mcx-row[data-row]"); await x.ctx.setOffline(true); await x.ctx.route("**/api/coder/connectors**", (r) => r.abort()); await add(x, "https://one.example.com/mcp", "One"); assert.ok(await said(p)); assert.equal(await p.inputValue("#mcxUrl"), "https://one.example.com/mcp"); await x.end();
+});
+
+T("MCX17 Turn off all connectors: at once each that works says a grey Off, in Discover too; one that needs a sign-in still says so; back on, or not saved, each says what it was", async () => {
+  for (const phone of [false, true]) {
+    const x = await connectors({ have: HAVE(), phone }), { p } = x, l = () => p.$$eval(".mcx-row[data-row]", (e) => e.map((r) => [r.querySelector(".mcx-st").textContent, r.querySelector(".mcx-st").className, r.classList.contains("is-off"), r.querySelector("button").textContent])); await p.waitForSelector(".mcx-row[data-row]");
+    const was = await l(), OFF = ["Off", "mcx-st is-off", true, "Manage"], off = [OFF, OFF, was[2], OFF]; assert.deepEqual(was.map((r) => r[0]), ["Connected", "Connected", "Needs sign-in", "Off"]);
+    x.slow = 1500; await p.click("[data-cx-all]"); assert.deepEqual(await l(), off, "before the answer"); x.slow = 0; await note(p, "All connectors are off."); assert.deepEqual(await l(), off); assert.equal(await p.locator(".mcx .is-ok").count(), 0);
+    await p.reload(); await p.waitForSelector(".mcx-row[data-row]"); assert.deepEqual(await l(), off, "after a reload"); await p.click('[data-cx-tab="discover"]'); assert.equal(await x.row("Airtable").locator(".mcx-st").innerText(), "Off"); assert.equal(await p.locator(".mcx .is-ok").count(), 0); await p.click('[data-cx-tab="yours"]');
+    await p.click("[data-cx-all]"); await note(p, "Connectors are back on."); assert.deepEqual(await l(), was);
+    x.answer = (k) => (/settings/.test(k) ? [500, { error: "Storage is busy." }] : null); await p.click("[data-cx-all]"); await note(p, "Storage is busy."); assert.deepEqual(await l(), was, "not saved"); await x.end();
+  }
 });
 
 T("MCX13 Turn off all is the Mates' own; two windows: what the other did is there when this one comes back; one gone meanwhile leaves its page", async () => {
