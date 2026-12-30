@@ -115,3 +115,16 @@ exports.together = async (c) => {
   await press('[data-mg-routine="add"]'); await until(() => js("(document.querySelector('#gfGloopyApp .mg-routine') || {}).innerText.includes('Added to Schedule')"), "added"); out.jobs = await js("window.gfLocalGloopys.schedules('/projects/gloopy-main/schedules', undefined, async () => ({ status: 200, data: { ok: true, schedules: [] } })).then((r) => r.data.schedules.map((s) => s.task))");
   out.last = await chat(money);
 };
+
+/** Stop in the middle of its work: the command it waits for ends, what it runs in the background goes on, and the next message is answered. */
+exports.stopped = async (c) => {
+  const { out, js, until, send, idle, wait, HOME, setPerms } = c, dir = path.join(HOME, "Documents", "Mate");
+  const pid = (n) => until(() => { try { return Number(fs.readFileSync(path.join(dir, n), "utf8")) || null; } catch { return null; } }, "it began: " + n), alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+  await setPerms({ t_bg: "allow", t_bash: "allow" });
+  await send("start-server"); const server = await pid("server.txt"); await idle("Server is up.");
+  await send("long-check"); const check = await pid("check.txt");
+  await js("document.querySelector('#gfGloopyApp #cdStop').click(), true"); await until(() => !alive(check), "its command ended"); await wait(5000);
+  out.server = alive(server); out.said = await js("(document.querySelector('#gfGloopyApp').innerText.match(/^\\s*Stopped\\.?\\s*$/gm) || []).length");
+  await send("still-there"); await idle("Yes, here."); out.after = alive(server);
+  out.gone = await js("window.gfLocalGloopys.remove('" + c.money + "')"); await until(() => !alive(server), "deleted, it ended"); out.end = alive(server);
+};

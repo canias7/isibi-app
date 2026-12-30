@@ -139,7 +139,7 @@ test("BH5b the Background window: each kind's cards with icon, name, type and ti
   assert.match(html, /role="dialog"[^>]*aria-label="Background"/);
   assert.match(html, /data-bg-close="1" aria-label="Close">&#10005;<\/button><div class="cd-bgp-title">Background<\/div>/);
   assert.doesNotMatch(html, /data-bg-sec=/, "no Running or Finished headings: the Show menu instead");
-  const cardsOf = (kind) => bgHTMLWith(LIST(), { project: { id: "p1" }, bgPanel: {}, bgShow: "all", bgKind: kind }).split('<div class="cd-bgp-card">').slice(1);
+  const cardsOf = (kind) => bgHTMLWith(LIST(), { project: { id: "p1" }, bgPanel: {}, bgShow: "all", bgKind: kind }).split(/<div id="cdbg-[^"]+" class="cd-bgp-card">/).slice(1); // (each card has its task's id: bg-window-1230)
   const cmd = cardsOf("commands"), mon = cardsOf("monitors"), hel = cardsOf("helpers"), wf = cardsOf("workflows");
   assert.match(cmd[0], /cd-bgp-icon" aria-hidden="true"><svg [\s\S]*m5 7 5\.5 5L5 17[\s\S]*npm run dev<\/div><div class="cd-bgp-meta"><span class="cd-bgp-type">Shell<\/span><span class="cd-bgp-when"[^>]*>6m 36s<\/span>/);
   assert.match(mon[0], /cd-bgp-type">Monitor</);

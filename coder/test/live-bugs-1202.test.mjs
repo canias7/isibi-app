@@ -64,7 +64,7 @@ test("LB12-5 a restart starts the agent over at once and cuts the old run", () =
   assert.match(agents, /stopReq: \(\) => record\.stopReq \|\| stalled \|\| cut \|\|/);
 });
 test("LB12-6 Stop all stops a workflow through its own background row when it has one", () => {
-  assert.match(page, /if \(b\.wfRun && !b\.bgId\) await wfControl\(b\.wfRun, \{ stop: true \}, null, p\);\s*else await stopBg\(bgStopId\(b\), null, p\);/);
+  assert.match(page, /b\.wfRun && !b\.bgId \? await wfControl\(b\.wfRun, \{ stop: true \}, null, p\) : await stopBg\(bgStopId\(b\), null, p\);/);
   assert.match(page, /b\.wfRun && !b\.bgId \? 'data-wf-stop="' \+ esc\(b\.wfRun\) : 'data-bg-stop="' \+ esc\(bgStopId\(b\)\)/);
 });
 
@@ -80,7 +80,7 @@ test("LB12-7 a workflow's machine row folds into its block's row", () => {
   // (While the turn runs; once it is over, the machine's ended row is the only one: live-bugs-1202b.)
   assert.equal(fn(() => [{ id: "wf:wf-1", wfRun: "wf-1" }], () => [{ id: "h3", helper: "workflow", agentId: "wf-1", ended: "stopped" }], { running: true }).length, 2);
   assert.deepEqual(fn(() => [{ id: "wf:wf-1", wfRun: "wf-1" }], () => [{ id: "h3", helper: "workflow", agentId: "wf-1", ended: "stopped" }], {}).map((b) => b.id), ["h3"]);
-  assert.deepEqual(fn(() => [{ id: "wf:wf-1", wfRun: "wf-1" }], () => [{ id: "h3", helper: "workflow", agentId: "wf-1" }], { wfGone: { "wf-1": true } }).map((b) => b.id), ["h3"]);
+  assert.deepEqual(fn(() => [{ id: "wf:wf-1", wfRun: "wf-1" }], () => [{ id: "h3", helper: "workflow", agentId: "wf-1" }], { project: { id: "c1" }, wfGone: { "c1 wf-1": true } }).map((b) => b.id), ["h3"]);
   assert.equal((page.match(/\[\.\.\.wfRows\(\), \.\.\.bgList\(\)\]/g) || []).length, 0, "the panel and Stop all both use bgLive");
 });
 

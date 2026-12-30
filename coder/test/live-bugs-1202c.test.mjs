@@ -195,7 +195,7 @@ test("LB2c-B3/B4 a helper's transcript carries its refused calls' reasons, and i
   assert.match(src, /\.\.\.\(x && x\.refused \? \{ refused: String\(x\.refused\)\.slice\(0, 300\) \} : \{\}\)/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   // (Always asked of the machine since 2026-12-30, by the id it runs under; a refusal is in the step's output there: helper-transcript-1230.)
-  assert.match(page, /'\/background\?output=' \+ encodeURIComponent\(ask\)/);
+  assert.match(page, /bgAsk\(id, '\?output=' \+ encodeURIComponent\(ask\)/);
   assert.match(page, /\(x\.refused \? '<div class="cd-bgp-note cd-bgp-refused">Not run: '/);
 });
 

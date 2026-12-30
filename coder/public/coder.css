@@ -2170,6 +2170,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-bgp-icon svg { display: block; }
 #gfApp .cd-bgp-main { flex: 1; min-width: 0; }
 #gfApp .cd-bgw-err { margin: 0 0 8px; }
+#gfApp .cd-bgw-old { margin: 0 0 10px; color: #606060; font-size: 13.5px; }
 #gfApp .cd-bgp-name { color: #545454; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-bgp-meta { display: flex; gap: 10px; margin-top: 2px; font-size: 13.5px; }
 #gfApp .cd-bgp-type { color: #181818; }

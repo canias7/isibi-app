@@ -35,7 +35,15 @@
     const log = () => { const r = X.root(); return r && r.querySelector('.hc-log'); }, box = () => document.getElementById('hcIn');
     const drafts = new Map(), keyOf = (o) => ((S.project && S.project.id) || '') + ' ' + o.id;
     /** Drawn again; what was at its end stays there (always, with `end`). */
-    function follow(end) { const l = log(), at = end || !l || l.scrollHeight - l.scrollTop - l.clientHeight < 60; X.draw(); const n = log(); if (n && at) n.scrollTop = n.scrollHeight; }
+    function follow(end) { const l = log(), at = end || !l || l.scrollHeight - l.scrollTop - l.clientHeight < 60; X.draw(); const n = log(); if (n && at) n.scrollTop = n.scrollHeight; kept(n); }
+    // (Its newest words stay in sight as the phone's keyboard opens, as in the chat: they went behind it. 2026-12-30.)
+    let RO = null, seen = null, atEnd = false;
+    function kept(l) {
+      if (!l) return; atEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 60;
+      if (l === seen || typeof ResizeObserver !== 'function') return;
+      if (RO) RO.disconnect(); else RO = new ResizeObserver(() => { const n = log(); if (n && n === seen && atEnd) n.scrollTop = n.scrollHeight; });
+      seen = l; RO.observe(l); l.addEventListener('scroll', () => { atEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 60; }, { passive: true });
+    }
 
     function mine(e) {
       const why = e.state === 'waiting' ? 'It reads this at its next step' : e.state === 'missed' ? 'It ended before reading this' : e.state === 'unsent' ? 'Not sent: it had already ended' : '';

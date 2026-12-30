@@ -63,7 +63,7 @@ test("LF2 a finished helper kept from earlier: its description and type, never i
   const earlier = [{ id: "earlier-1", name: "", type: "general-purpose", desc: "List folder files", prompt: "List the files", status: "failed", endedAt: 1 }];
   const html = bgHTMLWith([], { project: P, bgPanel: {}, bgShow: "finished", bgEarlier: earlier, bgEarlierFor: "p1" });
   const shown = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  assert.match(shown, /List folder files general-purpose Ended/);
+  assert.match(shown, /List folder files general-purpose Failed/); // (it failed: "Ended" until 2026-12-30)
   assert.doesNotMatch(shown, /earlier-1/, "the key only in the buttons' data");
   assert.match(html, /data-bg-etr="earlier-1"/);
   // (Named: name · description; with neither, the prompt's first line; a name alone stands.)

@@ -19,6 +19,18 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: background tasks, the page side (not live yet)
+
+The Background window, on the website, the phone and the desktop app:
+
+- Stop ends what Coder is doing now and leaves what runs in the background, in a chat on the computer too. It ended the dev server as well.
+- Connector tasks show on the website and the phone, a running helper counts once, and the list no longer stops at 20.
+- Each row says how it ended: Completed, Failed or Stopped. All helpers said "Ended". A failed one says why in its output.
+- The open window follows a cloud chat within 5 seconds; it took up to 20.
+- Without a connection it says the list may be old, and a Stop that didn't get through says so.
+- A task that ends no longer moves the keyboard to another task's Stop or an open output back to its start.
+- "Run in background" pressed twice moves one step, not the next one too.
+
 ## 2026-12-30: messages that wait, the page side (not live yet)
 
 Website, phone and desktop apps:

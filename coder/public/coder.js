@@ -4757,7 +4757,7 @@
     stopBgWatch(); stopBgOut(); S.bgOut = null; S.bgUntold = 0;
     // (THE LAST CHAT'S BACKGROUND WORK GOES WITH IT, 2026-12-22: a chat on this computer whose own program was not running kept
     // showing the last chat's commands and helpers, their count and their Stop, whose ids ("job1") are the same in every chat.)
-    if (!(S.project && S.project.id === id)) { S.background = undefined; S.bgFinished = undefined; S.bgErr = ''; if (S.bgPanel) { stopBgTr(); S.bgPanel = null; S.bgTr = null; S.bgMenu = false; } }
+    if (!(S.project && S.project.id === id)) { S.background = undefined; S.bgFinished = undefined; S.bgErr = ''; S.bgStale = false; if (S.bgPanel) { stopBgTr(); S.bgPanel = null; S.bgTr = null; S.bgMenu = false; } }
     // (`running` goes too, 2026-12-30: a chat opened from one at work showed that one's dots and Stop until its own answer came, and no Try again when none did.)
     S.phase = 'chat'; S.project = null; S.running = false; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = lost((S.sendFailed && S.sendFailed[id]) || againWhy(id)); if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
@@ -6026,9 +6026,13 @@
     if (!S.project || S.project.id !== id) return;
     // (A STOP ON A WORKFLOW THAT HAS ENDED, live test 2026-12-02 b: "that workflow is not running" showed as an error and the
     // row stayed. Its row is cleared instead: it is already over.)
-    if (what.stop && r.data && r.data.ok !== true && /that workflow is not running/.test(String(r.data.error || r.data.why || ''))) { S.wfGone = { ...(S.wfGone || {}), [run]: true }; draw(); return; }
-    if (!(r.status === 200 && r.data && r.data.ok)) { bgSaid((r.data && r.data.error) || (what.stop ? 'It could not be stopped.' : 'It could not be skipped.')); draw(); }
+    if (what.stop && r.data && r.data.ok !== true && /that workflow is not running/.test(String(r.data.error || r.data.why || ''))) { wfOver(id, run); draw(); return true; }
+    if (r.status === 200 && r.data && r.data.ok) return true;
+    bgSaid(r.status === 0 ? BG_LOST : (r.data && r.data.error) || (what.stop ? 'It could not be stopped.' : 'It could not be skipped.'), r.status === 0); draw(); return false;
   }
+  const BG_LOST = 'That didn’t get through. Check your connection and try again.';
+  // (By chat, 2026-12-30: every chat's first workflow is "wf_1", so one stopped here hid another chat's running one.)
+  const wfOver = (chat, run) => { S.wfGone = { ...(S.wfGone || {}), [chat + ' ' + run]: true }; };
   function monitorHTML(m) {
     const lines = Array.isArray(m.lines) ? m.lines.filter((l) => typeof l === 'string').slice(-40) : [];
     const end = m.end && typeof m.end === 'object' ? ((GLOOPY && MATE_END[m.end.why]) || MONITOR_END[m.end.why] || MONITOR_END.exit)(m.end) : '';
@@ -6641,12 +6645,15 @@
   const tlTime = (from) => secsWords(Math.max(0, Math.floor((Date.now() - from) / 1000)));
   /** A step your Stop ended while it ran: it did not fail, in Coder's chat as in a Mate's (2026-12-30; Coder's line said "(1 failed)"). */
   const stoppedByYou = (r) => !!r && (window.ToolWords.STOPPED.test(String(r.output || '')) || /^Not (?:done|run): stopped\.$/.test(String(r.output || '')) || (GLOOPY && r.code === 137 && r.output === 'error: the tool could not be run'));
+  // (PRESSED ONCE, MOVED ONCE, 2026-12-30: a redraw while the answer was on its way gave the button back, and a second press moved the next command,
+  // or said "no command of Coder's is running now". It stays pressed for its step until the answer is no.)
+  const bgMoving = (step) => !!step && S.bgMoving === (S.project && S.project.id) + ' ' + step;
   /** One line of steps in a row. `cur`: the step it names while it works, or null. */
   function toolLine(group, results, stateOf, cur, waiting) {
     const k = 'sf' + String(group[0][0].id || group[0][1]), may = cur && S.running && (cur.tool === 'agent' ? cur.movable === true : !cur.tool && !cur.noBg && !waiting);
     // (RUN IN BACKGROUND STANDS AT THE FOOT OF THE OPENED STEP: the owner, 2026-12-29. Beside the line it is there unseen, for Ctrl+B. A helper
     // Coder waits for has it too: 2026-12-07, AB10.)
-    const move = may ? '<button type="button" class="cd-bgmove" hidden data-bg-move="1"' + (cur.tool === 'agent' ? ' data-bg-agent="' + esc(cur.id) + '"' : '') + ' data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '';
+    const move = may ? '<button type="button" class="cd-bgmove" hidden data-bg-move="1"' + (cur.tool === 'agent' ? ' data-bg-agent="' + esc(cur.id) + '"' : '') + ' data-bg-step="' + esc(String(cur.id || '')) + '"' + (bgMoving(cur.id) ? ' disabled' : '') + ' data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">' + (bgMoving(cur.id) ? 'Moving…' : 'Run in background') + '</button>' : '';
     const items = group.map(([e, i]) => { const r = results[e.id], v = r && wfViewOf(e), own = stoppedByYou(r); return { e, i, r, rk: k + ':' + String(e.id || i), run: !!cur && (!r || !!(v && v.status === 'running')), stopped: own, bad: stateOf(e, i) === 'bad' && !own }; });
     // (What the sandbox stopped a step from doing, and its notes, stay in sight under the line: 2026-12-05's marks.)
     return TL.line(k, items, cur ? { e: cur, from: S.running && !waiting ? stepFrom(cur) : 0 } : null, move) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join('');
@@ -11093,12 +11100,24 @@
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
   // (WHICH CHAT, 2026-12-22: Stop, Stop all and a workflow's controls act on the chat they were pressed in, also when another
   // chat is opened before they are done; the ids are the same in every chat, so Stop all went on in the chat opened next.)
-  const bgPost = (p, body) => { const init = { method: 'POST', body: JSON.stringify(body) }; return p.where === 'local' && localHere(p) && DESKTOP_LOCAL ? localBackground(init, new URLSearchParams(''), p) : call('/projects/' + encodeURIComponent(p.id) + '/background', init); };
+  const bgPost = (p, body) => { const init = { method: 'POST', body: JSON.stringify(body) }; return bgSoon(p.where === 'local' && localHere(p) && DESKTOP_LOCAL ? localBackground(init, new URLSearchParams(''), p) : call('/projects/' + encodeURIComponent(p.id) + '/background', init)); };
+  // (AN ANSWER THAT NEVER COMES IS NO ANSWER, 2026-12-30: with a connection that hangs, a pressed Stop stayed grey for good, and the list was never looked at again.)
+  const BG_ANSWER_MS = 25000;
+  const bgSoon = (asked) => { let t = 0; return Promise.race([Promise.resolve(asked).catch(() => ({ status: 0, data: {} })), new Promise((ok) => { t = setTimeout(() => ok({ status: 0, data: {} }), BG_ANSWER_MS); })]).finally(() => clearTimeout(t)); };
+  const bgAsk = (id, more) => bgSoon(call('/projects/' + encodeURIComponent(id) + '/background' + (more || '')));
   // (Being stopped now, by chat and id: its button stays pressed through a redraw, and a second press asks for nothing.)
   const bgStoppingKey = (id, chat) => String(chat || (S.project && S.project.id) || '') + ' ' + id;
   const bgStoppingNow = (id) => S.bgStopping instanceof Set && S.bgStopping.has(bgStoppingKey(id));
   // (What went wrong with one is said in the Background window when that is open: the line above the message box is behind it.)
-  const bgSaid = (text) => { if (S.bgPanel) S.bgErr = text; else S.error = text; };
+  const bgSaid = (text, lost) => { if (S.bgPanel) { S.bgErr = text; S.bgErrLost = lost ? Date.now() : 0; } else S.error = text; };
+  // (NOT KNOWN IS NOT RUNNING, 2026-12-30: while the machine can't be asked, the window says that its list may be old; the first answer takes that
+  // away, and what was said of a Stop that didn't get through, once there was time to read it. Not for a chat of another computer, which is never asked.)
+  function bgLooked(r) {
+    if (r && r.data && r.data.local) return;
+    S.bgStale = !(r && r.status === 200);
+    if (!S.bgStale && S.bgErrLost && Date.now() - S.bgErrLost > 5000) { S.bgErr = ''; S.bgErrLost = 0; }
+  }
+  const BG_OLD = 'This can’t be updated right now, so it may be out of date.';
   const bgStopAllOf = (running) => (Array.isArray(running) ? running : []).filter((b) => b && !b.ended && (b.wfRun || bgIsHelper(b)));
   // (Live test 2026-12-02: Stop all on two helpers took only one off the panel, as each stop's answer put the list back as
   // the machine had it, the other one still in it. Now every one stopped stays off until the machine says how it ended. And
@@ -11111,15 +11130,16 @@
     if (!p || S.bgStoppingAll === p.id) return;
     S.bgStoppingAll = p.id;
     if (btn) { btn.disabled = true; btn.textContent = 'Stopping…'; }
-    const gone = new Set();
+    const gone = new Set(); let said = '';
     try { for (const b of list) {
-      if (b.wfRun && !b.bgId) await wfControl(b.wfRun, { stop: true }, null, p);
-      else await stopBg(bgStopId(b), null, p);
+      const over = b.wfRun && !b.bgId ? await wfControl(b.wfRun, { stop: true }, null, p) : await stopBg(bgStopId(b), null, p);
       if (!S.project || S.project.id !== p.id) continue;
+      if (!over) { said = S.bgErr || said; continue; } // (one that could not be stopped still runs: its row stays, and why is said once the others are done. 2026-12-30.)
       gone.add(b.bgId || b.id);
-      if (b.wfRun) S.wfGone = { ...(S.wfGone || {}), [b.wfRun]: true };
+      if (b.wfRun) wfOver(p.id, b.wfRun);
       S.background = bgList().filter((x) => !gone.has(x.id));
     } } finally { if (S.bgStoppingAll === p.id) S.bgStoppingAll = ''; }
+    if (said && S.bgPanel && S.project && S.project.id === p.id) S.bgErr = said;
     draw();
   }
   // ONE WORKFLOW, ONE ROW (live test 2026-12-02: a workflow left running after the answer showed twice, "Workflow · name"
@@ -11163,7 +11183,7 @@
   }
   function bgLive() {
     const wfStillLive = (w) => S.running || bgList().some((b) => b && b.helper === 'workflow' && !b.ended && b.agentId === w.wfRun);
-    const wf = wfRows().filter((w) => !(S.wfGone && S.wfGone[w.wfRun]) && wfStillLive(w));
+    const wf = wfRows().filter((w) => !(S.wfGone && S.wfGone[(S.project && S.project.id) + ' ' + w.wfRun]) && wfStillLive(w));
     const rest = bgList().filter((b) => {
       const w = b && b.helper === 'workflow' && !b.ended && b.agentId ? wf.find((x) => x.wfRun === b.agentId) : null;
       if (!w) return true;
@@ -11244,6 +11264,9 @@
     connectors: '<path d="M9 3v5M15 3v5M6 8h12v3.5a6 6 0 0 1-12 0zM12 17.5V21"/>',
   };
   const bgIcon = (k) => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (BG_IC[k] || BG_IC.commands) + '</svg>';
+  // (EACH CARD IS ITS OWN TASK'S THROUGH A REDRAW, 2026-12-30: with no id of its own, a task that ended gave its card to the one below it, so the
+  // keyboard stood on another task's Stop, and an open output went back to its start.)
+  const bgCardId = (id) => 'cdbg-' + esc(id);
   function bgCardHTML(b) {
     if (b.sched) {
       const asking = S.bgAsk === b.id;
@@ -11253,7 +11276,7 @@
         (asking ? '<div class="cd-bgp-note">Stop this? <button type="button" class="cd-bgp-link" data-bg-xyes="' + esc(b.id) + '">Yes</button> <button type="button" class="cd-bgp-link" data-bg-xno="1">No</button></div>' : '') + '</div>' +
         (asking ? '' : '<button type="button" class="cd-bgp-stop" data-bg-x="' + esc(b.id) + '" aria-label="Stop ' + esc(b.desc) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
     }
-    return '<div class="cd-bgp-card' + (b._depth ? ' cd-bgp-nest' : '') + '"' + (b._depth ? ' style="margin-left:' + Math.min(4, b._depth) * 18 + 'px"' : '') + '>' + (b._depth ? '<span class="cd-bgp-branch" aria-hidden="true">└</span>' : '') + '<span class="cd-bgp-icon" aria-hidden="true">' + bgIcon(bgKindOf(b)) + '</span><div class="cd-bgp-main">' +
+    return '<div id="' + bgCardId(b.id) + '" class="cd-bgp-card' + (b._depth ? ' cd-bgp-nest' : '') + '"' + (b._depth ? ' style="margin-left:' + Math.min(4, b._depth) * 18 + 'px"' : '') + '>' + (b._depth ? '<span class="cd-bgp-branch" aria-hidden="true">└</span>' : '') + '<span class="cd-bgp-icon" aria-hidden="true">' + bgIcon(bgKindOf(b)) + '</span><div class="cd-bgp-main">' +
       '<div class="cd-bgp-name" data-tip="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(modelEffortLabel(b.model, b.effort)) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
@@ -11265,17 +11288,20 @@
   // helpers its machine keeps (earlier-N), each with View transcript (its prompt) and Message, which starts a message to it
   // in the box; Coder's send_message resumes it. background-1201d.
   const bgEarlierList = () => (Array.isArray(S.bgEarlier) && S.bgEarlierFor === (S.project && S.project.id) ? S.bgEarlier : []);
+  // (HOW IT ENDED, IN THE MACHINE'S OWN WORDS (statusWords, coder-agents.mjs) as well as the chat's: "completed", "failed (stalled)", "stopped by the
+  // owner". Only "done" and "stopped" were known here, so every helper that had finished read "Ended". 2026-12-30.)
+  const bgEndWord = (s) => { const w = String(s || ''); return /^(?:done|completed)/.test(w) ? 'Completed' : /^failed/.test(w) ? 'Failed' : /^stopped/.test(w) ? 'Stopped' : w ? 'Ended' : ''; };
   function bgEarlierCardHTML(p) {
     const nest = p._depth ? ' style="margin-left:' + Math.min(4, p._depth) * 18 + 'px"' : '', more = p._more > 0 ? ' <span class="cd-bgp-more">(+' + p._more + ')</span>' : '';
     // (A nested helper from the chat's lines: its transcript is the chat's; the machine keeps no Message for it.)
-    if (p.kid) return '<div class="cd-bgp-card cd-bgp-nest"' + nest + '><span class="cd-bgp-branch" aria-hidden="true">└</span><span class="cd-bgp-icon" aria-hidden="true">' + bgIcon('helpers') + '</span><div class="cd-bgp-main">' +
+    if (p.kid) return '<div id="' + bgCardId(p.id) + '" class="cd-bgp-card cd-bgp-nest"' + nest + '><span class="cd-bgp-branch" aria-hidden="true">└</span><span class="cd-bgp-icon" aria-hidden="true">' + bgIcon('helpers') + '</span><div class="cd-bgp-main">' +
       '<div class="cd-bgp-name" data-tip="' + esc(p.desc) + '">' + esc(p.desc) + more + '</div>' +
-      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.agentType)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : 'Ended') + '</span></div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.agentType)) + '</span><span class="cd-bgp-when">' + esc(bgEndWord(p.status) || 'Ended') + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(p.id) + '">View transcript</button></div></div>';
-    return '<div class="cd-bgp-card"' + nest + '><span class="cd-bgp-icon" aria-hidden="true">' + bgIcon('helpers') + '</span><div class="cd-bgp-main">' +
+    return '<div id="' + bgCardId(p.id) + '" class="cd-bgp-card"' + nest + '><span class="cd-bgp-icon" aria-hidden="true">' + bgIcon('helpers') + '</span><div class="cd-bgp-main">' +
       // (Its name and description, never the machine's key for it, "earlier-N": live fix 1215.)
       '<div class="cd-bgp-name" data-tip="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name && p.desc && p.name !== p.desc ? p.name + ' · ' : '') + (p.desc || p.name || String(p.prompt || '').split('\n')[0].slice(0, 80) || 'Helper')) + more + '</div>' +
-      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.type)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : p.status ? 'Ended' : '') + '</span></div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.type)) + '</span><span class="cd-bgp-when">' + esc(bgEndWord(p.status)) + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-etr="' + esc(p.id) + '">View transcript</button> <button type="button" class="cd-bgp-link" data-bg-emsg="' + esc(p.id) + '">Message</button></div></div>';
   }
   // THE "BACKGROUND" WINDOW (owner, 2026-12-15, from his drawing; filter option B): the kinds on the left, each with its count
@@ -11318,7 +11344,7 @@
     return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background</div></div>' +
       '<div class="cd-bgw-body"><nav class="cd-bgw-nav" aria-label="Kinds">' + nav + '</nav><div class="cd-bgw-list" data-bg-for="' + kind + '">' +
       '<div class="cd-bgw-bar"><div class="cd-bgw-h" aria-hidden="true">' + k.name + '</div>' + all + '<div class="cd-bgw-dd"><button type="button" class="cd-bgw-showb' + (S.bgMenu ? ' open' : '') + '" data-bg-showmenu="1" aria-haspopup="menu" aria-expanded="' + (S.bgMenu ? 'true' : 'false') + '">Show: <b>' + word + '</b> <span class="cd-bgw-car" aria-hidden="true">&#9662;</span></button>' + menu + '</div></div>' +
-      (S.bgErr ? '<p class="cd-errline cd-bgw-err" role="alert">' + esc(S.bgErr) + '</p>' : '') +
+      (S.bgErr ? '<p class="cd-errline cd-bgw-err" role="alert">' + esc(S.bgErr) + '</p>' : '') + (S.bgStale && list.some((b) => !b.ended) ? '<p class="cd-bgw-old" role="status">' + BG_OLD + '</p>' : '') +
       (mine.html || '<div class="cd-bgw-empty"><div class="cd-bgw-empty-t">' + empty + '</div><div class="cd-bgw-empty-h">' + esc(k.hint) + '</div></div>') + '</div></div>';
   }
   // (The workflow filter's order and names, as the machine's WORKFLOW_FILTERS: all, running, done, failed.)
@@ -11435,7 +11461,7 @@
       return true;
     };
     const slow = o.loaded ? 0 : setTimeout(() => { if (S.bgTr === o && !o.loaded && mine()) { o.loaded = true; again(true); } }, 900);
-    const r = ask ? await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(ask) + (o.chat ? '&rev=' + encodeURIComponent(o.chat.rev || '') : '')).catch(() => ({ status: 0 })) : { status: 0 };
+    const r = ask ? await bgAsk(id, '?output=' + encodeURIComponent(ask) + (o.chat ? '&rev=' + encodeURIComponent(o.chat.rev || '') : '')) : { status: 0 };
     clearTimeout(slow);
     if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id || S.bgTr !== o) return;
     const d = r.status === 200 && r.data && r.data.ok ? r.data : null, c = d && d.chat && typeof d.chat === 'object' && (Array.isArray(d.chat.events) || (d.chat.same && o.chat)) ? d.chat : null, first = !o.loaded || !o.chat;
@@ -11466,16 +11492,36 @@
   }
   // (WHILE IT IS OPEN IT LOOKS EVERY FEW SECONDS, 2026-12-22: a command that ended stayed under Running, its clock going, for up
   // to 20 seconds, and for as long as Coder worked. A chat on this computer only: it asks the chat's own program there.)
+  // (IN THE CLOUD TOO, 2026-12-30: the open window showed one that had ended for up to 20 seconds, and a finished one not at all while Coder worked.
+  // Only while something runs, so an open window keeps no idle computer awake; while Coder works its own looks bring what runs, and the finished
+  // ones are asked for when one of them has left.)
+  const BG_CLOUD_MS = 5000, bgIds = () => bgList().filter((b) => !b.ended).map((b) => b.id).join(' ');
   function bgPanelWatch() {
     clearTimeout(S.bgPanelT); S.bgPanelT = 0;
-    if (!S.bgPanel || !isLocalChat()) return;
-    S.bgPanelT = setTimeout(async () => { S.bgPanelT = 0; if (!S.bgPanel) return; if (document.visibilityState === 'visible') await bgFinishedNow(); if (!S.bgPanelT) bgPanelWatch(); }, BG_OUT_POLL_MS);
+    if (!S.bgPanel || !S.project || GLOOPY) return;
+    const here = isLocalChat(), due = () => here || (S.running ? bgIds() !== S.bgIdsWas : bgList().length > 0);
+    S.bgPanelT = setTimeout(async () => { S.bgPanelT = 0; if (!S.bgPanel) return; if (document.visibilityState === 'visible' && due()) await bgFinishedNow(); if (!S.bgPanelT) bgPanelWatch(); }, here ? BG_OUT_POLL_MS : BG_CLOUD_MS);
   }
   const bgFocus = (sel) => { const el = S.root && S.root.querySelector('.cd-bgp ' + sel); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable now */ } };
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
   // (A Mate in the cloud has none, and is not asked: every load got a refusal. 2026-12-25.)
   const bgNone = () => GLOOPY && !(S.project && S.project.where === 'local');
-  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id || bgNone()) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (S.project.where === 'local' && Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold); if (r.data.project) S.project = r.data.project; if (!S.running || S.bgPanel) draw(); }
+  async function bgFinishedNow() {
+    const id = S.project && S.project.id; if (!id || bgNone()) return;
+    const r = await bgAsk(id); if (!S.project || S.project.id !== id) return;
+    const was = S.bgStale; bgLooked(r);
+    if (r.status !== 200 || !r.data) { if (S.bgPanel && S.bgStale !== was) draw(); return; }
+    if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished;
+    if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; }
+    if (Array.isArray(r.data.background)) S.background = r.data.background;
+    S.bgIdsWas = bgIds();
+    if (S.project.where === 'local' && Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold);
+    // (A turn began meanwhile, to tell Coder that one ended: followed, as bgTick does. Its record alone, taken here, hid it from the next look. 2026-12-30.)
+    const news = !!r.data.project && S.project.where !== 'local' && !S.running && !(S.sending && S.sendingFor === id) && turnMark(r.data.project) !== turnMark(S.project);
+    if (r.data.project && !news) S.project = r.data.project;
+    if (!S.running || S.bgPanel) draw();
+    if (news) reloadChat(id);
+  }
   function closeBgPanel() { clearTimeout(S.bgPanelT); S.bgPanelT = 0; S.bgErr = ''; stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; S.bgMenu = false; draw(); }
   // (The Show menu: arrow keys, Home and End move between its choices, Enter picks one, Esc or a click elsewhere closes it.)
   function bgMenuClose(back) { if (!S.bgMenu) return; S.bgMenu = false; draw(); if (back) bgFocus('[data-bg-showmenu]'); }
@@ -11484,12 +11530,15 @@
   // told it; ask Coder to read it for the rest).
   const BG_COPY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="11" height="11" rx="2"/><path d="M18 9h0a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v0"/></svg>';
   const BG_COPIED = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  // (WHY ONE FAILED, 2026-12-30: its card said only "Failed", though its machine sends the reason with its output.)
+  const BG_WHY = { limit: 'It reached its time limit.', size: 'It wrote too much output, so it was stopped.', memory: 'The computer was low on memory, so it was stopped.', lost: 'It ended when its computer stopped.', flood: 'It wrote too many lines, so it was stopped.' };
+  const bgWhy = (e) => (!e || e.code === 0 ? '' : BG_WHY[e.why] || (e.why === 'exit' ? (Number.isInteger(e.code) ? 'It failed with exit code ' + e.code + '.' : 'It failed.') : ''));
   function bgOutHTML(job) {
     const o = S.bgOut;
     if (!o || o.id !== job) return '';
     const body = o.error && !o.lines.length ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>'
       : !o.loaded ? '<div class="cd-bg-outnote">Loading…</div>'
-      : (o.lines.length ? '<pre class="cd-bg-outlines">' + esc(noColor(o.lines.join('\n'))) + '</pre>' : '<div class="cd-bg-outnote">No output yet.</div>') + (o.error ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>' : '');
+      : (o.lines.length ? '<pre class="cd-bg-outlines">' + esc(noColor(o.lines.join('\n'))) + '</pre>' : '<div class="cd-bg-outnote">' + (o.ended ? 'It wrote no output.' : 'No output yet.') + '</div>') + (bgWhy(o.ended) ? '<div class="cd-bg-outnote">' + esc(bgWhy(o.ended)) + '</div>' : '') + (o.error && !S.bgStale ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>' : '');
 // (AS THE TOOL LINE'S OUTPUT, 2026-12-30: "Output" and its copy button over its see-through box, as wide as the card. Where the whole of
     // it is, only when these are the last lines of a longer one.)
     const has = o.lines.length > 0, done = o.copied > Date.now();
@@ -11500,10 +11549,11 @@
     stopBgOut();
     const o = S.bgOut, id = S.project && S.project.id;
     if (!o || !id) return;
-    const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(o.id)).catch(() => ({ status: 0 }));
+    const r = await bgAsk(id, '?output=' + encodeURIComponent(o.id));
     if (S.bgOut !== o || !S.project || S.project.id !== id) return;
-    if (r.status === 200 && r.data && r.data.ok) { o.lines = Array.isArray(r.data.lines) ? r.data.lines : []; o.file = String(r.data.file || ''); o.error = ''; }
-    else o.error = (r.data && r.data.error) || 'Its output could not be read.';
+    if (r.status === 200 && r.data && r.data.ok) { o.lines = Array.isArray(r.data.lines) ? r.data.lines : []; o.file = String(r.data.file || ''); o.ended = r.data.ended && typeof r.data.ended === 'object' ? r.data.ended : null; o.error = ''; }
+    // (One whose machine started again since keeps its row, not its output: said so, not that "that background command is not running". 2026-12-30.)
+    else o.error = /is not running$/.test(String((r.data && r.data.error) || '')) ? 'Its output is no longer kept.' : (r.data && r.data.error) || 'Its output could not be read.';
     // (Newest at the bottom, followed there; a person reading further up is left where they are. 2026-12-22.)
     const was = S.root.querySelector('.cd-bg-outlines'), top = was ? was.scrollTop : 0, end = !o.loaded || !was || was.scrollHeight - was.clientHeight - top < 8;
     o.loaded = true;
@@ -11603,8 +11653,9 @@
       return startBgWatch();
     }
     if (bgNone()) { S.background = []; return; }
-    const r = await call('/projects/' + encodeURIComponent(id) + '/background');
+    const r = await bgAsk(id);
     if (!S.project || S.project.id !== id || S.running) return;
+    { const was = S.bgStale; bgLooked(r); if (S.bgPanel && S.bgStale !== was) draw(); }
     // (A LOCAL CHAT: news Coder was not told of starts the turn that tells it, here; its runner holds no saved chat to reload.)
     if (S.project.where === 'local') {
       if (r.status === 200 && r.data && r.data.ok) { const was = bgKey(); S.background = r.data.background || []; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; if (bgKey() !== was || Date.now() - bgDrawn >= BG_POLL_MS) { bgDrawn = Date.now(); draw(); } if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
@@ -11631,15 +11682,19 @@
     if (btn) { btn.disabled = true; if (!btn.classList.contains('cd-bgp-stop')) btn.textContent = 'Stopping…'; }
     let r = null;
     try { r = await bgPost(p, { id: job }); } catch (e) { r = null; } finally { S.bgStopping.delete(key); }
-    if (!S.project || S.project.id !== id) return;
+    let over = !!(r && r.status === 200 && r.data && r.data.ok);
+    if (!S.project || S.project.id !== id) return over;
     // (Coder is told it was stopped, in a turn of its own: the page goes on looking until then.)
     if (r && r.status === 200 && r.data && r.data.ok) { S.background = (r.data.background || []).filter((b) => b.id !== job); if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Math.max(1, Number(r.data.untold) || 0); S.bgErr = ''; if (r.data.project) S.project = r.data.project; }
     // (IT ENDED BY ITSELF MEANWHILE, 2026-12-22: "that background command is not running" showed as an error and its row stayed.
     // The list is looked at again instead; what it asked for is so.)
-    else if (r && r.data && /is not running$/.test(String(r.data.error || ''))) { S.background = bgList().filter((b) => b.id !== job); await bgFinishedNow(); }
-    else bgSaid((r && r.data && r.data.error) || 'It could not be stopped.');
-    if (!S.project || S.project.id !== id) return;
+    else if (r && r.data && /is not running$/.test(String(r.data.error || ''))) { over = true; S.background = bgList().filter((b) => b.id !== job); await bgFinishedNow(); }
+    else { const lost = !r || r.status === 0; bgSaid(lost ? BG_LOST : r.data && r.data.error || 'It could not be stopped.', lost); }
+    if (!S.project || S.project.id !== id) return over;
     draw(); startBgWatch();
+    // (Its card went with it: the keyboard goes to the picked kind, not out of the window. 2026-12-30.)
+    if (S.bgPanel && !S.bgPanel.tr && document.activeElement === document.body) bgFocus('.cd-bgw-kind.on');
+    return over;
   }
 
 
@@ -14663,7 +14718,7 @@
       }
       await lstopHooksWait(get);
     }
-    await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
+    await ltLetGo(id, r);
     if (!run.evs.some((e) => e && e.type === 'stopped')) run.evs.push({ at: Date.now(), type: 'note', text: 'Stopped.' });
     return ltEnd(run, null);
   }
@@ -16228,14 +16283,14 @@
       if (!(opts && opts.auto)) devSet(SCHED_TELL_KEY + p.id, ''); // (yours, not the task's run's)
       const body = ltBody(p, st, { ...secFoundIn(S.project && S.project.id === p.id ? S.events : []), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), ...(parts && !shown ? { parts } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.nobody === true ? { auto: true } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
       me.sent = true;
-      let r = await localCall('POST', '/turn', body, p.id);
+      let r = await (me.asked = localCall('POST', '/turn', body, p.id));
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
       // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
       // gone, the desktop app's reason shows: its start's error, or what it printed as it stopped.)
       // (Not when Stop was pressed: the runner is gone because Stop ended it.)
       if (!me.stop && r && r.body && r.body.notRunning) { await localRunner(p); if (!me.stop) r = await localCall('POST', '/turn', body, p.id); }
-      // (Stop pressed while the turn was on its way: Stop ended the runner, and the turn with it.)
-      if (me.stop) return localSendStopped(me);
+      // (Stop pressed while the turn was on its way: Stop ended the runner, and the turn with it; or the turn alone, ltSendStop.)
+      if (me.stop) { await me.stopP; return localSendStopped(me); }
       // THE RUNNER IS STILL IN A TURN THIS PAGE NO LONGER FOLLOWS ("busy", 2026-12-05): not a red line and a lost message.
       // The turn it is in is followed again, and this message waits for it as one typed while Coder works does.
       if (r && r.status === 409 && r.body && r.body.error === 'busy' && (own || waited) && (waited || (!pics.length && !att.length)) && !(opts && opts.loop)) {
@@ -16254,7 +16309,7 @@
       ltStart(p, shown || text, { head: settled, sum: sum0, msgs: convo0, loop: opts && opts.loop }).stand = me.stand;
     } catch (er) {
       // (Stop ended the runner while it was starting: the message was stopped, it did not fail.)
-      if (me.stop) return localSendStopped(me);
+      if (me.stop) { await me.stopP; return localSendStopped(me); }
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
       // stays in the chat with its error, and both are saved, so the chat is listed and shows what happened.
       // (Only on this chat's own screen: with another chat shown by now, its steps, its error line and the box are left
@@ -16339,7 +16394,7 @@
     const base = Array.isArray(me.msgs) ? me.msgs : on ? S.localMsgs || [] : null, told = me.bang || me.sum || /^\//.test(String(me.text).trim()) ? [] : me.parts || [String(me.text)];
     const convo = base && told.length ? [...base, ...told.map((x) => ({ role: 'user', content: x })), { role: 'user', content: '[Request interrupted by the owner]' }] : base;
     if (on && convo) S.localMsgs = convo;
-    const save = localSave(me.id, { events: localEvsKept(evs), ...(convo ? { messages: localMsgsKept(convo) } : {}), title: me.text }).catch(() => null).then((r) => {
+    const save = localSave(me.id, { events: localEvsKept(evs), ...(convo ? { messages: localMsgsKept(convo) } : {}), title: me.text, ...(me.turnAt ? { turnAt: me.turnAt } : {}) }).catch(() => null).then((r) => {
       if (LT_STOPSAVE.get(me.id) === save) LT_STOPSAVE.delete(me.id);
       if (r && r.status === 200 && r.data && r.data.project) lsApplied(me.id, r.data.project, !on);
     });
@@ -18143,13 +18198,40 @@
   }
   if (!GLOOPY && DESKTOP_LOCAL) setTimeout(pageInboxTick, PAGE_INBOX_MS);
   // Stop: the turn is told to stop, then the runner and every command it started are ended.
+  // (WHAT RUNS IN THE BACKGROUND GOES ON, 2026-12-30, as in the cloud: a Stop also ended the dev server started an hour before. With something
+  // still in the background, the runner stays once its turn has ended. One that doesn't answer, or whose turn doesn't end, is ended as before.)
+  // → what its list says (/bgstate), when it was left running; else null, and it is ended.
+  const LSTOP_ANSWER_MS = 5000, LSTOP_KEEP_MS = 10_000;
+  const ltInTime = (asked, ms = LSTOP_ANSWER_MS) => { let t = 0; return Promise.race([Promise.resolve(asked).catch(() => null), new Promise((ok) => { t = setTimeout(() => ok(null), ms); })]).finally(() => clearTimeout(t)); };
+  async function ltTasks(id) {
+    const r = await ltInTime(ltCall(id, 'GET', '/bgstate?project=' + encodeURIComponent(id))), b = r && r.status === 200 && r.body && r.body.ok === true ? r.body : null;
+    return b && Array.isArray(b.background) && b.background.some((x) => x && !x.ended) ? b : null;
+  }
+  /** Stop while a message is on its way and something runs in the background: the turn is stopped once the runner has it; not handed over yet, it never is. */
+  async function ltSendStop(snd, how) {
+    if (!(await ltTasks(snd.id))) return DESKTOP_LOCAL.stop({ chat: snd.id });
+    if (!snd.sent) return;
+    await ltInTime(snd.asked, LSTOP_KEEP_MS);
+    const stopped = await ltInTime(ltCall(snd.id, 'POST', '/stop', how && typeof how === 'object' ? how : STOP_HERE)), st = await ltInTime(ltCall(snd.id, 'GET', '/state?since=999999999&project=' + encodeURIComponent(snd.id)));
+    // (Its turn's own time, kept with the chat: a page loaded again doesn't take it for one that was never saved.)
+    if (st && st.status === 200 && st.body && Number(st.body.started) > 0) snd.turnAt = Number(st.body.started);
+    return ltLetGo(snd.id, stopped);
+  }
+  async function ltLetGo(id, stopped) {
+    const t0 = Date.now();
+    let b = stopped && stopped.status === 200 ? await ltTasks(id) : null;
+    while (b && b.running === true && Date.now() - t0 < LSTOP_KEEP_MS) { await new Promise((ok) => setTimeout(ok, LSTOP_WAIT_MS)); b = await ltTasks(id); }
+    if (b && b.running !== true) return b;
+    await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
+    return null;
+  }
   // (Stopping the turn of a chat that is not on screen: a scheduled run that waited too long for an answer.)
   async function ltStopAway(id) {
     const run = LT.get(id); if (!run) return;
     run.stopping = true;
-    await ltCall(id, 'POST', '/stop', STOP_SYSTEM).catch(() => null);
+    const stopped = await ltCall(id, 'POST', '/stop', STOP_SYSTEM).catch(() => null);
     await lstopHooksWait((path) => ltCall(id, 'GET', path + '&project=' + encodeURIComponent(id)));
-    await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
+    await ltLetGo(id, stopped);
     return ltEnd(run, null);
   }
   const skillBgPrompt = (name) => '/subtask Finish the /' + name + ' skill that was running in the conversation, from where it stopped, following its instructions. Then report what you did.';
@@ -18188,14 +18270,15 @@
     // last cards added are read once more before it goes, so a stopped turn keeps its "Always allow".)
     const run = LT.get(p.id);
     // (THE MESSAGE IS STILL ON ITS WAY TO THE RUNNER, 2026-12-05: its send is marked, so it never hands the turn over; the
-    // runner is ended, as Stop always ends it, and the chat says "Stopped." once nothing of the turn can run: at once when
+    // runner is ended (or, with something in the background, its turn alone: ltSendStop), and the chat says "Stopped." once nothing of the turn can run: at once when
     // the turn was not handed over yet, else when the ended runner has answered for it. localSend, localSendStopped.)
     const snd = run ? null : LT_SENDING.get(p.id);
     if (snd) {
       if (snd.stop) return;
-      const sent = snd.sent;
+      const sent = snd.sent, had = bgList().some((b) => !b.ended);
       snd.stop = true; snd.quiet = !!quiet;
-      await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
+      snd.stopP = (had ? ltSendStop(snd, how) : DESKTOP_LOCAL.stop({ chat: p.id })).catch(() => null);
+      await snd.stopP;
       if (!sent) localSendStopped(snd);
       return;
     }
@@ -18203,7 +18286,8 @@
     const since = run ? run.next : 0;
     // (EVERY CALL NAMES THE CHAT STOP WAS PRESSED IN, and the screen is changed only while that chat is still the one shown:
     // before, with another chat opened during these waits, that chat was sent the stop and got the "Stopped." line. 2026-12-13.)
-    const last = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + since, null, p.id).catch(() => null);
+    // (A runner that hangs is given up on after LSTOP_KEEP_MS, not after the minute any other question may take.)
+    const last = await ltInTime(localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + since, null, p.id), LSTOP_KEEP_MS);
     if (run && last && last.body && Array.isArray(last.body.events) && run.next > since) last.body.events = last.body.events.slice(run.next - since);
     for (const e of (last && last.body && Array.isArray(last.body.events) ? last.body.events : [])) if (e && e.type === 'rule' && typeof e.rule === 'string') saveRuleOf(p.id, e.rule);
     // (THE STEPS SINCE THE LAST LOOK ARE KEPT, audit 2026-12-12: what the runner did in the last moments before Stop was read
@@ -18218,7 +18302,7 @@
         S.events = S.events.concat(shown);
       }
     }
-    const stopped = await localCall('POST', '/stop', how && typeof how === 'object' ? how : STOP_HERE, p.id).catch(() => null);
+    const stopped = await ltInTime(localCall('POST', '/stop', how && typeof how === 'object' ? how : STOP_HERE, p.id), LSTOP_KEEP_MS);
     // WHAT CODER DID BEFORE STOP IS REMEMBERED (the reliability audit, 2026-12-13, R4). Stop ended the runner at once and the
     // chat's saved conversation stayed as it was before the turn: "continue" then met a Coder that knew neither your message
     // nor what it had just done, with the steps still on screen. The runner hands back the conversation so far once its
@@ -18237,7 +18321,8 @@
       }
     }
     if (stopped && stopped.status === 200) await lstopHooksWait((path) => localCall('GET', path + '&project=' + encodeURIComponent(p.id), null, p.id));
-    await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
+    const left = await ltLetGo(p.id, stopped);
+    if (ltOn(p.id)) { S.background = left ? left.background : []; if (left && Array.isArray(left.finished)) S.bgFinished = left.finished; }
     if (run && convo) run.stopMsgs = convo;
     const shownStill = ltOn(p.id);
     // (ONE "Stopped." A TURN, 2026-12-22: a look on its way when Stop was pressed can come back with the turn's own "Stopped." line; this
@@ -19788,7 +19873,7 @@
     const olds = [...a.childNodes].filter((n) => !morphLeft(n)), news = [...b.childNodes];
     const used = new Set();
     let i = 0, prev = null;
-    const byId = new Map();
+    const byId = new Map(), newIds = new Set(news.map((n) => (n.nodeType === 1 && n.id) || ''));
     for (const o of olds) if (o.nodeType === 1 && o.id) byId.set(o.id, o);
     for (let j = 0; j < news.length; j++) {
       const n = news[j];
@@ -19803,7 +19888,9 @@
         else if (morphSame(c, n) && !(c.nodeType === 1 && c.id && c.id !== 'cdDraft')) m = c;
       }
       if (m) { used.add(m); morphNode(m, n); } else m = n;
-      const want = prev ? prev.nextSibling : a.firstChild;
+      let want = prev ? prev.nextSibling : a.firstChild;
+      // (One with an id that is gone is taken out first, 2026-12-30: moving the next one over it took the keyboard off what stands in that, and put a box scrolled in it back at its start.)
+      while (want && want !== m && m.id && m.parentNode === a && want.nodeType === 1 && want.id && !newIds.has(want.id) && !used.has(want) && !morphLeft(want)) { const gone = want; want = want.nextSibling; gone.remove(); used.add(gone); }
       if (want !== m) a.insertBefore(m, want);
       prev = m;
     }
@@ -20265,9 +20352,19 @@
     on('[data-bg-move]', 'click', async (e) => {
       const b = e.currentTarget, id = S.project && S.project.id;
       if (!id) return;
+      const p = S.project, step = b.dataset.bgStep || '', mark = id + ' ' + step;
+      if (step && S.bgMoving === mark) return;
+      if (step) S.bgMoving = mark;
       b.disabled = true; b.textContent = 'Moving…';
-      const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ move: true, ...(b.dataset.bgAgent ? { agent: b.dataset.bgAgent } : {}) }) });
-      if (!(r.status === 200 && r.data && r.data.ok) && S.project && S.project.id === id) { S.error = (r.data && r.data.error) || 'It could not be moved.'; draw(); }
+      const r = await bgPost(p, { move: true, ...(b.dataset.bgAgent ? { agent: b.dataset.bgAgent } : {}) });
+      // (Moved: its step ends at the next look. Should it still stand there after a while, it can be pressed again.)
+      if (r.status === 200 && r.data && r.data.ok) { setTimeout(() => { if (S.bgMoving === mark) { S.bgMoving = ''; draw(); } }, 15000); return; }
+      if (S.bgMoving === mark) S.bgMoving = '';
+      if (!S.project || S.project.id !== id) return;
+      // (It ended by itself as it was pressed: nothing is left to move, and nothing went wrong.)
+      const why = String((r.data && r.data.error) || '');
+      if (!/is running now$|is no longer waited for$/.test(why)) S.error = r.status === 0 ? BG_LOST : why || 'It could not be moved.';
+      draw();
     });
     on('[data-runask-no]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskNo)]; if (x) { e.currentTarget.disabled = true; send(x.kind === 'protected' && Array.isArray(x.paths) && x.paths.length ? 'Don\'t change ' + x.paths.join(', ') + '.' : 'Don\'t run that command.'); } });
     // GLOOPY'S CARDS (2026-11-09): the answer goes to the Worker, which goes on with Gloopy's next turn by itself (`go`, 2026-12-29: the page did,
