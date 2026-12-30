@@ -3648,9 +3648,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const evCountP = soon(async () => (await getJson(bucket, keyOf(uid, id, "events.json"), [])).length);
       const queuedP = takeUp ? soon(() => getJson(bucket, keyOf(uid, id, "queue.json"), [])) : null;
       const passP = soon(() => Promise.all([egressPass(env, uid + "/" + id, meta.turn + 1), env.CODER_PUBLIC_URL ? livePass(env, uid + "/" + id, meta.turn + 1) : "", modelAccess(env, uid, id, meta.turn + 1), emailMark(user && user.email)]));
-      // (Work a Mate handed over keeps the Mates' own Never and off, and so do the turns that go on with it; a message of the person's own ends that. 2026-12-30.)
-      const byMate = byGloopy || (meta.byMate === true && (wake || takeUp || compactJob)) ? true : undefined;
-      const connP = soon(() => jobConnectors(bucket, uid, id, meta.turn + 1, { ...meta, byMate }, body.fromGithub === true, { tell: true }));
+      const connP = soon(() => jobConnectors(bucket, uid, id, meta.turn + 1, meta, body.fromGithub === true, { tell: true }));
       // (Asked while the rest is read: on the own host, a machine that sleeps wakes meanwhile.)
       const readyP = ccloud ? soon(cloudReady) : null;
       const t = await tokenP;
@@ -3724,7 +3722,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // to review comment threads"): only one GitHub's news started the job for; kept for its end.
       const rt = body.autofix === true && body.fromGithub === true && body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null;
       const replyTo = rt && Number.isInteger(rt.pr) && rt.pr > 0 && Array.isArray(rt.ids) ? { ...(typeof rt.repo === "string" && fixOf(meta, rt.repo) ? { repo: fixOf(meta, rt.repo).repo } : {}), pr: rt.pr, ids: rt.ids.filter((x) => Number.isInteger(x) && x > 0).slice(0, 10) } : null;
-      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, byMate, startAt: Date.now(), ...(mid ? { mid } : {}), waiting: null, parked: null, ...triesNext(meta, { autofix: body.autofix === true, repo: typeof body.fixRepo === "string" ? body.fixRepo : "" }), marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
+      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, startAt: Date.now(), ...(mid ? { mid } : {}), waiting: null, parked: null, ...triesNext(meta, { autofix: body.autofix === true, repo: typeof body.fixRepo === "string" ? body.fixRepo : "" }), marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
       // (THE JOB OF AN ALERT, or of a task with a notification of its own (2026-12-27): this turn, and the ones that take it up again after a card.)
       { const al = !isGloopy(meta) ? cleanAl(body.alert) : null; if (al) next.alert = { ...al, turn: next.turn }; else if (takeUp && alertTurn(meta)) next.alert = { ...meta.alert, turn: next.turn }; }
       // (The chat's scheduled prompts and the owner's cloud scheduled tasks, for cron_list and remote_trigger: src/coder-schedules.mjs.)

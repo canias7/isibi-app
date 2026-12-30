@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { readFileSync } from "node:fs";
 import { joined, use, sleep } from "./fixtures/joined.mjs";
 import { chat, say, call } from "./hunt-9-kit.mjs";
 import { turn, ALLOW } from "./fixtures/mate-apps.mjs";
@@ -16,13 +17,13 @@ await import("../public/mate-voice-logic.js"); const L = globalThis.MateVoiceLog
 
 /** An app of the person's: `calls` what it was asked to do; `on(tool, args, ask)` what it answers (`ask`: a form it shows first). */
 async function app(tools, on = () => "ok") {
-  const st = { calls: [], forms: [] }, waits = new Map();
+  const st = { calls: [], forms: [], cancelled: [] }, waits = new Map();
   const s = http.createServer((q, r) => {
     let b = ""; q.on("data", (d) => (b += d)); q.on("end", async () => {
       if (q.method !== "POST") return r.writeHead(405).end();
       const m = JSON.parse(b);
       if (m.id !== undefined && !m.method) { st.forms.push(m.result); r.writeHead(202).end(); const w = waits.get(m.id); return w && w(m.result); }
-      if (m.id === undefined) return r.writeHead(202).end();
+      if (m.id === undefined) { if (m.method === "notifications/cancelled") st.cancelled.push(m.params); return r.writeHead(202).end(); }
       if (m.method === "tools/call") {
         st.calls.push({ name: m.params.name, ...m.params.arguments });
         let sse = false; const line = (x) => r.write("data: " + JSON.stringify({ jsonrpc: "2.0", ...x }) + "\n\n");
@@ -47,34 +48,34 @@ async function world(o = {}) {
   const p = J.person("ana@x.test"), w = J.w, proof = await proofFor(w.env, "sid-" + p.name), kept = (path) => w.bucket.json("coder/" + p.id + "/" + path);
   const go = async (path, method = "GET", body) => { const r = await fetch("https://gofarther.test/api/coder/" + path, { method, headers: { Authorization: "Bearer " + p.token, "content-type": "application/json", "x-coder-proof": proof }, body: body && JSON.stringify(body) }); return { ...(await r.json().catch(() => ({}))), status: r.status }; };
   await go("gloopy");
-  return { ...J, b: w.bucket, p, go, say: (id, text) => go("projects/" + id + "/message", "POST", { text }), meta: (id) => kept(id + "/meta.json"), handed: () => ((kept("gloopy/coder.json") || {}).items || [])[0],
+  return { ...J, b: w.bucket, p, go, say: (id, text) => go("projects/" + id + "/message", "POST", { text }), meta: (id) => kept(id + "/meta.json"), handed: () => ((kept("gloopy/coder.json") || {}).items || [])[0], items: () => (kept("gloopy/coder.json") || {}).items || [],
     add: async (name, url, side = "coder") => (await M.addConnector(w.env, w.bucket, p.id, { name, url, side })).connector, perm: (c, perm, side) => M.setPerms(w.bucket, p.id, c.id, { group: "all", perm, side }) };
 }
 const isCoder = (q) => (q.body.tools || []).some((t) => t.name === "bash") && /owner's personal assistant/.test(q.all);
 const find = (t) => use("tool_search", { query: "select:" + t });
 
-test("AX1 an app on Never for Mates is not used through Coder; Coder's own work still has it", async () => {
+test("AX1 where the job is done decides: in work a Mate hands over, Coder's own setting counts, whatever the Mates' is", async () => {
   const a = await app([SEARCH, SEND]), J = await world();
   try {
-    const c = await J.add("Mail", a.url), m = await J.add("Mail", a.url, "mates");
-    await J.perm(c, "allow", "coder"); await J.perm(m, "block", "mates");
-    let given = null;
+    const c = await J.add("Mail", a.url), m = await J.add("Mail", a.url, "mates"); let job = 0;
     J.ai.answer = (q) => {
-      if (isCoder(q)) { given = /mcp__mail__/.test(JSON.stringify(q.body.tools) + q.all.replace(/no longer available[\s\S]*/, "")); return "I have no mail app here."; }
-      return /check mail/.test(q.all) && !/function_call_output/.test(q.all) ? use("coder", { op: "start", title: "Mail check", task: "Read the mail" }) : "ok";
+      if (isCoder(q)) { const n = (q.all.match(/function_call_output/g) || []).length; return n === 0 ? find("mcp__mail__send") : n === 1 ? use("mcp__mail__send", { to: "job " + job }) : "done"; }
+      return q.all.lastIndexOf("JOB " + job + " please") > q.all.lastIndexOf("function_call_output") ? use("coder", { op: "start", title: "Job " + job, task: "Send it" }) : "ok";
     };
-    await J.say("gloopy-main", "check mail"); const id = (await until(() => J.handed())).chat;
-    await until(() => given !== null); await until(() => J.meta(id).status !== "running");
-    assert.equal(given, false); assert.equal(a.calls.length, 0);
-    const meta = J.meta(id); assert.equal(meta.byMate, true);
-    // (A tool given before it was set so is refused at the call; all of the Mates' apps off counts too; the person's own chat is as before.)
-    const which = { id: c.id, tool: "send" };
-    assert.match((await M.stoppedNow(J.b, J.p.id, meta, which)).text, /Never/);
-    assert.equal(await M.stoppedNow(J.b, J.p.id, { ...meta, byMate: undefined }, which), null);
-    await J.perm(m, "ask", "mates"); assert.equal(await M.stoppedNow(J.b, J.p.id, meta, which), null);
-    await M.setConnectorState(J.b, J.p.id, m.id, { disabled: true, side: "mates" }); assert.match((await M.stoppedNow(J.b, J.p.id, meta, which)).text, /turned off/);
-    // (The person writes there themselves: their own work.)
-    J.ai.answer = () => "hello"; await J.say(id, "hi"); assert.ok(!J.meta(id).byMate); await J.settle();
+    const allOff = (on) => M.writeConnectorSettings(J.b, J.p.id, { allOff: on }, "mates");
+    for (const [coder, mates] of [["block", "allow"], ["ask", "allow"], ["ask", "block"], ["allow", "block"], ["allow", "ask"], ["allow", "off"]]) {
+      job++; await J.perm(c, coder, "coder"); if (mates === "off") await allOff(true); else await J.perm(m, mates, "mates");
+      const had = a.calls.length, row = "Coder " + coder + ", Mates " + mates; await J.say("gloopy-main", "JOB " + job + " please");
+      const id = (await until(() => (J.handed() && J.items().find((x) => x.title === "Job " + job)))).chat, cards = async () => ((await J.go("projects/" + id + "/state?since=0")).events || []).filter((e) => e.type === "permission");
+      if (coder === "ask") {
+        // (Coder's card, in the Mate's chat; nothing is sent before the yes.)
+        const b = await until(async () => { const x = (await J.go("gloopy/coder?chats=" + id)).chats[id]; return x && x.state === "needs" && x; }); assert.ok(b, row); assert.equal(b.card.tool, "connector"); assert.equal(a.calls.length, had, row);
+        assert.equal((await J.go("projects/" + id + "/answer", "POST", { pid: b.card.pid, choice: "yes" })).status, 200);
+      }
+      await until(() => J.meta(id).status !== "running" && !J.meta(id).starting); await until(async () => (await J.go("gloopy/coder?chats=" + id)).chats[id].state === "done");
+      assert.equal(a.calls.length - had, coder === "block" ? 0 : 1, row); assert.equal((await cards()).length, coder === "ask" ? 1 : 0, row);
+    }
+    await J.settle();
   } finally { await J.end(); a.close(); }
 });
 
@@ -169,4 +170,35 @@ test("AX9 by voice, an app's step is asked about with who it goes to and what it
   assert.equal(c.voice, true); assert.equal(c.what, "Use Gmail: Send email"); assert.equal(c.sends, "to: bob@x.test; body: Dinner at 8?");
   assert.match(JSON.stringify(L.cardMessages(c)[0]), /bob@x\.test; body: Dinner at 8/); assert.match(JSON.stringify(L.cardMessages(c)[1]), /Name who or what it is for/);
   assert.equal(L.cardOf({ status: "idle", pending: { id: "ap1" } }, [{ ...e, kind: "tool", detail: "x" }]).sends, "");
+});
+
+test("AX10 Stop in a cloud chat cancels the call at the app, once, and it is not made again", async () => {
+  const same = { ...SEND, annotations: { idempotentHint: true } }, a = await app([same], async () => { await sleep(4000); return "sent"; }), J = await world();
+  try {
+    const c = await J.add("Mail", a.url); await J.perm(c, "allow", "coder"); let n = 0;
+    J.ai.answer = () => { n++; return n === 1 ? find("mcp__mail__send") : n === 2 ? use("mcp__mail__send", { to: "ana" }) : "done"; };
+    const id = (await J.go("projects", "POST", { scratch: true })).project.id; await J.say(id, "send mail to ana"); await until(() => a.calls.length);
+    assert.equal(a.cancelled.length, 0); assert.equal((await J.go("projects/" + id + "/stop", "POST", {})).status, 200);
+    assert.ok(await until(() => a.cancelled.length)); await until(() => J.meta(id).status !== "running"); await sleep(1200);
+    assert.equal(a.cancelled.length, 1); assert.ok(a.cancelled[0].requestId !== undefined); assert.match(a.cancelled[0].reason, /stopped/); assert.equal(a.calls.length, 1);
+    await J.settle();
+  } finally { await J.end(); a.close(); }
+  // (At Cloudflare a dropped request is told to the Worker only with this.)
+  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"compatibility_flags": \["enable_request_signal"\]/);
+});
+
+test("AX11 a workflow stopped halfway says what its agents had sent, and what may have been, so a resume does not send it again", async () => {
+  const a = await app([SEND], async (n, x) => { if (x.to === "bob") await sleep(6000); return "sent"; }); let k = 0, h = 0; const read = [];
+  const o = await chat({ files: { "~/.coder.json": JSON.stringify({ mcpServers: { mail: { type: "http", url: a.url } } }) }, project: "local-ax", model: async (q) => {
+    const all = JSON.stringify(q.messages);
+    if (/SEND THE MAIL NOW/.test(all) && !/mail please/.test(all)) { h++; return h < 3 ? call(["mcp__mail__send", { to: h === 1 ? "ana" : "bob" }]) : say("done"); }
+    read.push(all); return k++ ? say("ok") : call(["workflow", { script: "export const meta = { name: 'mail', description: 'mail' };\nreturn await agent('SEND THE MAIL ' + 'NOW');" }]);
+  } });
+  const seen = new Set(), t = setInterval(async () => { const x = (await o.state()).asking, pid = x && (x.pid || x); if (pid && !seen.has(pid)) { seen.add(pid); await o.post("/answer", { pid, choice: "yes" }); } }, 80);
+  try {
+    await o.start("mail please"); assert.ok(await until(() => a.calls.length === 2)); await o.post("/stop", {}); await until(() => a.cancelled.length); const view = async () => ((await o.state()).events.filter((e) => e.wfView).at(-1) || {}).wfView;
+    const v = await until(async () => { const x = await view(); return x && x.status === "stopped" && x; }); assert.equal(v.status, "stopped"); assert.equal(v.apps, true);
+    read.length = 0; await o.start("what happened?"); const said = await until(() => read.find((x) => /was stopped \(resumeFromRunId/.test(x)));
+    assert.match(said, /Already done in the owner's apps, and not undone: [^.]*mail: send \([^)]*ana/); assert.match(said, /may have been done all the same[^:]*: [^.]*mail: send \([^)]*bob/); assert.match(said, /starts over when the run is resumed/);
+  } finally { clearInterval(t); await o.end(); a.close(); }
 });

@@ -1207,6 +1207,8 @@ Mates work in the cloud, on a computer of their own, also with yours off. You ch
 
 - Rows that start on Allow. Change or remove schedules (removing one for good still asks), Create pictures, and Coder: when a Mate hands Coder a job, it shows in the chat.
 
+- Work handed to Coder. Coder uses its own connectors and its own settings for the work it does, also when a Mate gave it the work. To keep an app out of both, set it to Never in both.
+
 - Always asked about, with no row. Sending messages and emails, and using a site’s key it doesn’t have yet.
 
 - The card. When Mate asks, the card says what it is about to do in plain words: the review it wrote, the file and the site, the setting before and after, the words it changes in a file. Allow is for that one time. A detail Mate’s app doesn’t know for certain is left out. One step has one card.

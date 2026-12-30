@@ -159,6 +159,29 @@ test("SP1 a permission card in each pane at once: each answer goes to its own ch
   }, { mode: "default" });
 });
 
+test("RW-APPS the rewind window says that what was sent through an app stays, only when a step after that message did more than read", skip, async () => {
+  const http = await import("node:http"), tools = [{ name: "send", description: "Send", inputSchema: { type: "object", properties: {} } }, { name: "look", description: "Look", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }];
+  const srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { if (q.method !== "POST") return r.writeHead(405).end(); const m = JSON.parse(b); if (m.id === undefined) return r.writeHead(202).end(); const result = m.method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "s", version: "1" } } : m.method === "tools/list" ? { tools } : { content: [{ type: "text", text: "ok" }] }; r.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: m.id, ...(/^(initialize|tools\/)/.test(m.method) ? { result } : { error: { code: -32601, message: "no" } }) })); }); });
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  let plan = []; const words = async (p, t) => { await rewindList(p); await pick(p, t); await choices(p); const x = await p.evaluate(() => (document.querySelector(".cd-sure-more") || {}).textContent || ""); return x; };
+  const shut = async (p) => { await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector(".cd-sure")); };
+  try {
+    await withChat(() => plan.shift() || say("End."), async ({ p, c, SHOP, errors }) => {
+      writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: { mail: { type: "http", url: "http://127.0.0.1:" + srv.address().port + "/mcp" } } }));
+      await openChat(p, SHOP, "Fixed the cart total.");
+      let over = false; const yes = (async () => { while (!over) { await p.locator(".cd-perm.is-live button", { hasText: /^(Allow|Yes|Run)/ }).first().click({ timeout: 400 }).catch(() => {}); await sleep(100); } })();
+      plan = [callTool("mcp__mail__send", {}), say("Sent.")]; await turn(p, "send it");
+      plan = [callTool("mcp__mail__look", {}), say("Looked.")]; await turn(p, "look at it"); over = true; await yes;
+      assert.deepEqual(await p.evaluate(() => window.CoderView._state.events.filter((e) => e.type === "bash" && e.tool === "connector").map((e) => !!e.readOnly)), [false, true]);
+      assert.equal(await words(p, "look at it"), ""); await shut(p);
+      assert.equal(await words(p, "send it"), "What was sent or changed in your apps stays."); if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, "rewind-site.png") });
+      await p.setViewportSize({ width: 390, height: 844 }); const w = await p.evaluate(() => { const r = document.querySelector(".cd-sure-more").getBoundingClientRect(), b = document.querySelector(".cd-sure-box").getBoundingClientRect(); return [r.width > 0, b.left >= 0 && b.right <= innerWidth, r.right <= b.right]; });
+      assert.deepEqual(w, [true, true, true]); if (process.env.SHOTS) { await sleep(1200); await p.screenshot({ path: join(process.env.SHOTS, "rewind-phone.png") }); }
+      await shut(p); assert.deepEqual(errors, []);
+    });
+  } finally { srv.closeAllConnections(); srv.close(); }
+});
+
 test("SP2 what is typed in a pane is kept when split view ends: closed, or the window made narrow", skip, async () => {
   await withChat(() => say("Ok."), async ({ p, SHOP, BLOG, errors }) => {
     await openChat(p, SHOP, "Fixed the cart total.");

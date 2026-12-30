@@ -282,7 +282,7 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   if (body && body.coderSkillFile) return coderSkillFile(bucket, uid, body.coderSkillFile);
   if (body && body.mateSkillFile) return skillFile(bucket, uid, body.mateSkillFile);
   if (body && typeof body.mateSkillUsed === "string") { if (!isPrivateChat(chat)) try { await countUses(bucket, uid, { [body.mateSkillUsed]: 1 }, now); } catch { return err(STORE_TROUBLE, 503); } return json({ ok: true }); }
-  return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now });
+  return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now, signal: request.signal, ctx: deps.ctx });
 }
 
 /** What a connector's question in a private chat is answered with. */

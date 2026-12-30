@@ -151,6 +151,15 @@
       const pages = [...m.values()].slice(-3).reverse(), pic = pages.length ? '' : evs.flatMap((e) => (e && e.type === 'result' && Array.isArray(e.thumbs) ? e.thumbs : [])).filter((u) => typeof u === 'string' && u.length <= 60000 && PIC.test(u)).pop() || '';
       return { ...(pages.length ? { pages } : {}), ...(pic ? { pic } : {}) };
     }
+    /** What a stopped one had already done in the person's apps, and what may have been (as container/gloopy-coder.mjs stoppedWords): else it is done twice. */
+    function inApps(turn) {
+      const went = [], maybe = [], cut = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; }, some = (l) => l.slice(0, 10).join('; ') + (l.length > 10 ? ' and ' + (l.length - 10) + ' more' : '') + '.';
+      for (const b of turn) if (b && b.type === 'bash' && b.tool === 'connector' && b.verb === 'Used' && b.readOnly !== true) {
+        const r = turn.find((e) => e && e.type === 'result' && e.id === b.id), word = cut(b.command, 120) + (b.input ? ' (' + cut(typeof b.input === 'string' ? b.input : JSON.stringify(b.input), 160) + ')' : '');
+        if (!r || (r.code === -1 && r.ran !== false) || /^Still running after |^Running as MCP task /.test(String(r.output || ''))) maybe.push(word); else if (!r.code) went.push(word);
+      }
+      return [went.length ? 'Already done in the owner’s apps, and not undone: ' + some(went) : '', maybe.length ? 'Stopped while an app was at it, so it may have been done all the same (look in the app before doing it again): ' + some(maybe) : ''].filter(Boolean).join('\n');
+    }
     /** How one of them is doing: { state, title, kind?, text?, card?, now?, pages?, pic? }. */
     async function stateOf(x) {
       if (x.folder && x.wait) return { state: 'needs', kind: 'trust', title: x.title };
@@ -168,7 +177,8 @@
       const evs = r.data.events || []; let from = evs.length - 1;
       while (from > 0 && !(evs[from] && ['user', 'chatmsg'].includes(evs[from].type))) from--;
       const turn = evs.slice(from), last = (f) => [...turn].reverse().find((e) => e && !e.agent && f(e)), bad = last((e) => e.type === 'stopped' || e.type === 'error'), done = last((e) => e.type === 'done' && e.text);
-      return { state: bad || !done || r.data.project.turnOpen ? 'stopped' : 'done', title, text: String((done && done.text) || (bad && bad.text) || '').slice(0, 6000), ...resultOf(evs) };
+      const over = bad || !done || r.data.project.turnOpen;
+      return { state: over ? 'stopped' : 'done', title, text: [String((done && done.text) || (bad && bad.text) || '').slice(0, 6000), over ? inApps(turn) : ''].filter(Boolean).join('\n'), ...resultOf(evs) };
     }
     async function states(ids) {
       const out = {};
@@ -200,7 +210,8 @@
       if (a.op === 'stop') {
         patch(x.chat, { hold: null, open: false, wait: false, ...(x.wait ? { no: true } : {}) }); files.delete(x.chat);
         if (busy(x.chat) && !(await X.stop(x.chat))) { patch(x.chat, { open: true }); return { error: 'Coder could not be stopped just now: try again' }; }
-        return { ok: true, chat: x.chat, title: x.title, state: 'stopped' };
+        const s = x.wait || x.no ? null : await stateOf(x).catch(() => null);
+        return { ok: true, chat: x.chat, title: x.title, state: 'stopped', ...(s && s.state === 'stopped' && s.text ? { text: s.text } : {}) };
       }
       if ((read().chain[gid] || 0) >= CHAIN_MAX) return { error: 'you have asked Coder ' + CHAIN_MAX + ' times since the owner last wrote: say where things stand and wait for them' };
       const s = x ? await stateOf(x) : null;

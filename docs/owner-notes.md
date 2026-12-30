@@ -11,7 +11,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-30: connectors where they meet the rest
 
-- A plugin turned off or set to Never for your Mates is now also not used when a Mate hands the work to Coder.
+- What counts is where the job is done: a Mate follows the Mates' settings for an app, and Coder follows Coder's, also when a Mate gave it the job. If Coder's setting is Ask, its card shows in the Mate's chat. The guide says so.
 - When Coder is stopped halfway, your Mate is told what was already sent, so it is not sent again.
 - A Yes given late only counts for the app its card was about, not for another one connected under the same name since.
 - A purchase through an app that takes minutes is now settled in your spending list.
@@ -19,6 +19,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Code Mode: an app's failed step no longer counts as done, and Coder is told what went through before an error.
 - By voice, your Mate says who a message goes to and what it says before it asks for your yes.
 - What Coder reports, and an app's late answer, now count as outside words when your Mate checks who asked for a step.
+- Stop in a cloud chat now also cancels the call at the app, as chats on your computer do. It still says that the step may have been done.
+- The rewind window says "What was sent or changed in your apps stays." when a later step went through an app.
+- A workflow stopped halfway says what its helpers had already sent, so going on with it does not send it again.
+- A tool on Never in Coder no longer shows a card when Coder names it anyway.
 - Tested with pretend apps only. Not live yet.
 
 ## 2026-12-29: connectors, last round of fixes

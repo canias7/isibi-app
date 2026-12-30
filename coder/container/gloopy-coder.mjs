@@ -12,6 +12,7 @@ import { ownOf, visible } from "./mate-core.mjs";
 
 import { PHONE_HEAD } from "./gloopy-phonetools.mjs";
 import { isLineReport } from "./gloopy-lines.mjs";
+import { appsSaid } from "./coder-mcperr.mjs";
 
 export const HANDED_MAX = 3;
 export const CHAIN_MAX = 5;
@@ -122,13 +123,7 @@ export function coderReport({ chat, title, state, text, pages = [], here = false
 export function stoppedWords(turn) {
   const l = (Array.isArray(turn) ? turn : []).filter((e) => e && typeof e === "object"), no = l.filter((e) => e.type === "permanswer" && e.choice === "no").at(-1), asked = no && l.find((e) => e.type === "permission" && e.pid === no.pid);
   const files = [...new Set(l.filter((e) => e.type === "result" && e.change && !e.code).map((e) => l.find((b) => b.type === "bash" && b.id === e.id)).filter(Boolean).map((b) => line(b.command, 120)).filter(Boolean))], said = l.filter((e) => e.type === "text" && String(e.text || "").trim()).at(-1);
-  const went = [], maybe = [];
-  for (const b of l) if (b.type === "bash" && b.tool === "connector" && b.verb === "Used" && b.readOnly !== true) {
-    const r = l.find((e) => e.type === "result" && e.id === b.id), word = line(b.command, 120) + (b.input ? " (" + line(typeof b.input === "string" ? b.input : JSON.stringify(b.input), 160) + ")" : "");
-    if (!r || r.code === -1 && r.ran !== false || /^Still running after |^Running as MCP task /.test(String(r.output || ""))) maybe.push(word); else if (!r.code) went.push(word);
-  }
-  const some = (x) => x.slice(0, 10).join("; ") + (x.length > 10 ? " and " + (x.length - 10) + " more" : "") + ".";
-  return [went.length ? "Already done in the owner's apps, and not undone: " + some(went) : "", maybe.length ? "Stopped while an app was at it, so it may have been done all the same (look in the app before doing it again): " + some(maybe) : "", no ? "It stopped because the owner said no to this step: " + (line((asked && (asked.what || asked.command || asked.path)) || "", 200) || "the last one it asked about") + "." : "", files.length ? "Made or changed before that, and still there in its chat: " + files.slice(0, 10).join(", ") + (files.length > 10 ? " and " + (files.length - 10) + " more" : "") + "." : "", said ? "Its last words: " + String(said.text).trim().slice(0, 1000) : ""].filter(Boolean).join("\n");
+  return [...appsSaid(l, line), no ? "It stopped because the owner said no to this step: " + (line((asked && (asked.what || asked.command || asked.path)) || "", 200) || "the last one it asked about") + "." : "", files.length ? "Made or changed before that, and still there in its chat: " + files.slice(0, 10).join(", ") + (files.length > 10 ? " and " + (files.length - 10) + " more" : "") + "." : "", said ? "Its last words: " + String(said.text).trim().slice(0, 1000) : ""].filter(Boolean).join("\n");
 }
 /** The line in Gloopy's chat above that answer. */
 export const reportShown = ({ title, state }) => (state === "done" ? "Coder finished “" : state === "failed" ? "Coder could not start “" : "Coder stopped on “") + line(title, 80) + "”";

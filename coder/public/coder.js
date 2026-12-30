@@ -4359,12 +4359,24 @@
   }
 
   // CODER'S OWN BOX WITH SEVERAL CHOICES (Rewind's three, like the reference app's).
-  function askPick(title, text, choices) {
+  /** THE REWIND WINDOW'S LINE ABOUT APPS (2026-12-30): said only when a step after that message went through a connected app and did, or may have done, more than read. */
+  const appsStay = (ev) => {
+    const l = S.events.slice(Math.max(0, ev)), out = (r) => String(r.output || '');
+    return l.some((b) => {
+      if ((b.type === 'agent' && b.apps === true) || (b.wfView && b.wfView.apps === true)) return true; // (a helper's or a workflow's steps are not in the chat)
+      if (b.type !== 'bash' || b.tool !== 'connector' || b.verb !== 'Used' || b.readOnly === true) return false;
+      const r = l.find((e) => e.type === 'result' && e.id === b.id);
+      return !r || r.ran !== false && (!r.code || r.code === -1 || /may have (gone|been|run)/.test(out(r)));
+    }) ? 'What was sent or changed in your apps stays.' : '';
+  };
+  /** (`more`: one more line under the text, its own paragraph.) */
+  function askPick(title, text, choices, more = '') {
     return new Promise((done) => {
       const wrap = document.createElement('div'); wrap.className = 'cd-sure';
       const box = document.createElement('div'); box.className = 'cd-sure-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
       const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
+      if (more) { const q = document.createElement('p'); q.className = 'cd-sure-more'; q.textContent = more; p.append(q); }
       const col = document.createElement('div'); col.className = 'cd-pick-col';
       const end = (v) => { document.removeEventListener('keydown', key); wrap.remove(); done(v); };
       const key = (e) => { if (e.key === 'Escape') end(null); };
@@ -4452,7 +4464,7 @@
     const kept = S.project.readOnly ? 'kept on Coder\'s machine (you can\'t push to this repository, so nothing goes to GitHub)' : 'on the branch, never deleted from GitHub';
     // (the reference app's checkpoints, batch 6, M-a-08: "Rewinding puts the files back on the disk and makes no commit".)
     const keptFiles = S.project.readOnly ? 'They are put back on Coder\'s machine with no new commit (you can\'t push to this repository, so nothing goes to GitHub). ' : 'They are put back on Coder\'s machine with no new commit, as checkpoints do; your next message\'s save takes them to the branch. ';
-    const pick = given || await askPick('Rewind to this message?', (noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the chat can go back. To restore the code from that turn, rewind to the message that started it. ' : changed ? (exact ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. ' + keptFiles : 'Restoring goes back to how things were before you sent it. Code changes are undone with new commits ' + kept + '. ') : exact && commits.some((c) => Number(c.turn) >= turn) ? 'Only commands changed files after this message, and those stay as they are, so only the chat can go back. ' : 'No job changed files after this message, so only the chat can go back. ') + 'Summarizing turns that part of the conversation into a summary for Coder, to free room; files stay as they are and the chat still shows everything.', choices);
+    const pick = given || await askPick('Rewind to this message?', (noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the chat can go back. To restore the code from that turn, rewind to the message that started it. ' : changed ? (exact ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. ' + keptFiles : 'Restoring goes back to how things were before you sent it. Code changes are undone with new commits ' + kept + '. ') : exact && commits.some((c) => Number(c.turn) >= turn) ? 'Only commands changed files after this message, and those stay as they are, so only the chat can go back. ' : 'No job changed files after this message, so only the chat can go back. ') + 'Summarizing turns that part of the conversation into a summary for Coder, to free room; files stay as they are and the chat still shows everything.', choices, appsStay(markEv(mark)));
     if (!pick || !S.project) return;
     let body;
     if (pick === 'sumfrom' || pick === 'sumupto') {
@@ -15788,7 +15800,7 @@
     const choices = [...(c.code && chatOk ? [['both', 'Restore code and conversation']] : []), ...(chatOk ? [['chat', 'Restore conversation']] : []), ...(c.code ? [['code', 'Restore code']] : []),
       ...(chatOk ? [['sumfrom', 'Summarize from here'], ...(first ? [] : [['sumupto', 'Summarize up to here']])] : [])];
     if (!choices.length) return note('Nothing to restore for this message: its files are as they were, and the conversation was summarized after it.');
-    const pick = await askPick('Rewind to this message?', (c.code ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. Nothing is committed. ' : '') + (c.noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the conversation can go back. To restore the code from that turn, rewind to the message that started it. ' : '') + (chatOk ? '' : 'The conversation was summarized after this message, so only the code can go back.'), choices);
+    const pick = await askPick('Rewind to this message?', (c.code ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. Nothing is committed. ' : '') + (c.noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the conversation can go back. To restore the code from that turn, rewind to the message that started it. ' : '') + (chatOk ? '' : 'The conversation was summarized after this message, so only the code can go back.'), choices, appsStay(Number.isInteger(c.ev) ? c.ev : -1));
     if (!pick || !S.project || S.project.id !== p.id) return;
     // (A background command's end, or a waiting message, may have started a turn while the window was open. 2026-12-22.)
     if (S.running) return note('Coder is still working: /rewind once it is done.');

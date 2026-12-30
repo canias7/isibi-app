@@ -5,6 +5,8 @@
   // (worker.js, and beside it the admin site's door, which has no internet address: entry.js.)
   "main": "entry.js",
   "compatibility_date": "2026-07-02",
+  // (A dropped request says so to the Worker: Stop in a chat cancels its call at the connected app. 2026-12-30, src/coder-mcp.mjs.)
+  "compatibility_flags": ["enable_request_signal"],
   // Its addresses. Its bucket keeps only chats and GitHub connections; the
   // code itself lives in GitHub.
   "routes": [

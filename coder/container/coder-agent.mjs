@@ -9083,6 +9083,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // (Code Mode's code can search with them by default, as the reference's: "code can search with them without running a
       // `Bash` command".)
       if (!offered && SEARCH_NAMES.has(c.name) && !chatHas(c.name) && !c.repl) { reply("Error: No such tool available: " + c.name); continue; }
+      // (A connector's tool on Never is not offered; named all the same, there is nothing to ask the person about. 2026-12-30.)
+      if (!offered && !mcpByName.has(c.name) && Object.hasOwn(tsGone, c.name) && tsGone[c.name] === "denied") { reply("Error: No such tool available: " + c.name); continue; }
       // (A TOOL A LOCAL CHAT DOES NOT HAVE, called anyway, LOCAL_OFF_TOOLS: the same answer, instead of a cloud-only step that
       // fails halfway, as send_user_file did until 2026-12-17. 2026-12-04.)
       if (!offered && ((isLocal && (localToolOff(c.name, deps) || localCronGone(c.name))) || cloudGhOff(c.name, isLocal) || (triggersOff && c.name === "remote_trigger"))) { reply("Error: No such tool available: " + c.name); continue; }
