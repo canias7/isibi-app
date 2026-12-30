@@ -134,7 +134,7 @@ test("BGP2 the window open while things end: a command that ended goes from Runn
   await go("c1"); await until(async () => (await link(p)) === "1 running task");
   await openBg(p, "commands"); await p.click("[data-bg-out=job1]");
   await p.waitForSelector(".cd-bg-outlines");
-  assert.match(await p.textContent(".cd-bg-out"), /listening on 3000[\s\S]*Full output: \/h\/job1\.log/);
+  assert.match(await p.textContent(".cd-bg-out"), /Output[\s\S]*Copy[\s\S]*listening on 3000/); assert.equal(await p.$(".cd-bg-file"), null, "all of it is here: no file named");
   const r = s.runners.c1; r.background = []; r.finished = [job("job1", "npm run dev", { ended: "failed", endedAt: Date.now() })]; r.outs.job1 = { lines: ["listening on 3000", "crashed"], file: "/h/job1.log", ended: { code: 1, why: "exit" } };
   assert.ok(await until(async () => (await link(p)) === "0 running tasks", 6000), "the open window notices within seconds: " + await link(p));
   await p.click("[data-bg-showmenu]"); await p.click("[data-bg-show=finished]");
