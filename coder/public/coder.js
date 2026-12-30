@@ -5218,6 +5218,9 @@
     }
     S.fails = 0;
     if (r.status === 200 && r.data) {
+      // (ANOTHER JOB RUNS NOW THAN THE ONE IT FOLLOWED, 2026-12-30: that one ended, and the next began, while the phone slept or the connection was
+      // away. The place it asked from was in the job before, so what came is the new one's middle: the chat is loaded, then followed from its start.)
+      if (S.next > 0 && r.data.project && S.project && Number(r.data.project.turn) > Number(S.project.turn)) r.data.reload = true;
       if (r.data.reload) { if (r.data.project) S.project = r.data.project; S.running = false; S.ending = false; syncEntry(); draw(); reloadChat(id); return false; }
       // The message shown when it was sent is not drawn twice, nor a step the page already has (mergeEvents).
       const fresh = mergeEvents(S.events, r.data.events || []);
