@@ -19,6 +19,17 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: permission cards checked, the server half (not live yet)
+
+- A permission set to Never while its card waits now holds, even if Allow is pressed on the old card.
+- A saved choice the app can't read asks. It could count as Always allow.
+- One card answered on two devices at once: the first answer counts, and the other device is told.
+- A step you just declined is not asked about again. After a note ("say 6, not 5"), the corrected step gets its own card; a cloud Mate refused it.
+- One push to GitHub in Auto shows one card, not two.
+- A Mate's safety look that names no kind of step can't skip your setting.
+- What a waiting connector card would send stays on the server; the page gets only what the card shows.
+- When you decline a step in work a Mate gave to Coder on the computer, the Mate is told which step.
+
 ## 2026-12-30: Schedule checked, its pages on the website, phone and desktop (not live yet)
 
 - Recents say how each run went, on a small phone too ("Running now" was cut).
