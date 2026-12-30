@@ -29,7 +29,7 @@ export function bucket() {
       m.set(k, { b, v: ++v, at: Date.now(), custom: o.customMetadata, http: o.httpMetadata }); return out(k, m.get(k));
     },
     async delete(k) { for (const x of Array.isArray(k) ? k : [k]) m.delete(x); },
-    async list({ prefix = "", cursor, limit = 1000 } = {}) { const all = [...m.keys()].filter((k) => k.startsWith(prefix)).sort(), from = Number(cursor) || 0, page = all.slice(from, from + limit), next = from + page.length; return { objects: page.map((k) => out(k, m.get(k))), delimitedPrefixes: [], truncated: next < all.length, ...(next < all.length ? { cursor: String(next) } : {}) }; },
+    async list({ prefix = "", cursor, startAfter = "", limit = 1000 } = {}) { const all = [...m.keys()].filter((k) => k.startsWith(prefix) && k > startAfter).sort(), from = Number(cursor) || 0, page = all.slice(from, from + limit), next = from + page.length; return { objects: page.map((k) => out(k, m.get(k))), delimitedPrefixes: [], truncated: next < all.length, ...(next < all.length ? { cursor: String(next) } : {}) }; },
   };
 }
 

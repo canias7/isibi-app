@@ -8,6 +8,8 @@ import { CATEGORIES, DAY_MAX, LIVE_KEY, QUEUE, WAIT_MAX, adjust, checkAgain, dec
 import { MARKET, categoryOf } from "../src/mate-market.mjs";
 import { isCategory } from "../src/skill-market.mjs";
 import { skillsForMate } from "../src/mate-skills.mjs";
+import { accountDeleteRoute, planFor } from "../src/coder-account-delete.mjs";
+import { classify } from "../delete-accounts.mjs";
 
 const ANA = "11111111-1111-4111-8111-111111111111", BEN = "22222222-2222-4222-8222-222222222222", CAT = "33333333-3333-4333-8333-333333333333";
 const FORM = { about: "Splits the rent fairly.", category: "money", by: "Ana Silva", mine: true };
@@ -180,4 +182,13 @@ test("Coder's: sent, approved, added, updated and renamed the same way", async (
   const e = (await ben.one("own-better-names")).skill; await ben.call("PUT", "/own-better-names", { name: "better-names", when: e.when, text: "Mine now.", rev: e.rev }); const x = (await ben.one("own-better-names")).skill; assert.deepEqual([x.from, x.edited, x.reviewed], [id, true, false]);
   // Settings at its top or a command that runs when it is opened never go.
   for (const text of ["---\nallowed-tools: Bash\n---\nHi there", "Now: !`git status`"]) { const { saveSkill } = await import("../src/coder-plugins.mjs"); await saveSkill(b, ANA, { name: "bad-one", description: "x", body: text, replace: true }); const n = await send("own-bad-one"); assert.equal(n.status, 400, text + JSON.stringify(n)); }
+});
+
+test("an account deleted: what it sent goes, waiting or live; copies stay with who added them; nobody else's is touched or read", async () => {
+  const w = setup(), { b, env, ana, ben, cat } = w, { id, skill } = await live(w, ana, { files: [(await ana.up("a.txt", "x")).file.id] }), other = await live(w, cat, { name: "Cat's", text: "A quite different text about cats and their food." }), a = await ben.call("POST", "/market/" + id + "/add", {}); await ben.call("POST", "/market/" + id + "/report", { why: "Rude" });
+  await ana.save((await ana.one(skill.id)).skill, { text: "Newer words." }); await ana.call("POST", "/" + skill.id + "/submit", FORM); await sentBy(ana, { name: "Second", text: "One more that waits for its answer here." }); assert.equal((await waitingCount(b)).n, 2);
+  const read = [], get = b.get; b.get = (k, ...r) => { read.push(k); return get(k, ...r); }; const p = await planFor(env, b, ANA, "ana@x.y"); b.get = get; assert.ok(!read.some((k) => k.startsWith("coder/skill-market/items/") || k.startsWith("coder/skill-market/files/")), "read"); const theirs = p.remove.filter((k) => k.startsWith("coder/skill-market/")); assert.equal(theirs.length, 2 + 2 + 2 + 1, theirs.join()); assert.ok(theirs.every((k) => k.includes(ANA)));
+  const ask = () => accountDeleteRoute(new Request("https://gofarther.dev/api/coder/account/delete", { method: "POST", body: JSON.stringify({ confirm: "DELETE" }) }), env, b, { id: ANA, email: "ana@x.y" }, { fetchFn: async () => new Response("{}"), now: 5 }); assert.equal((await ask()).status, 200);
+  assert.equal(b.keys().filter((k) => k.includes(ANA) && !k.startsWith("coder/deleted/")).length, 0); assert.deepEqual((await ben.list()).market.filter((m) => m.by !== "Go Farther").map((m) => m.id), [other.id]); assert.equal((await ben.one(a.skill.id)).skill.text, "Ask who lives there. Split the rent by room size."); assert.equal((await waitingCount(b)).n, 0); assert.ok(await given(b, other.id)); const rep = b.keys("coder-feedback/").map((k) => b.json(k)); assert.equal(rep.length, 1); assert.deepEqual(rep[0].skill, { id, name: "Rent helper" }); assert.ok(!JSON.stringify(b.json(LIVE_KEY)).includes(ANA));
+  for (const k of b.keys("coder/skill-market/")) assert.equal(classify(k).category, "coder/skill-market", k); assert.equal(classify("coder-shared/skill-market/settings.json"), null);
 });

@@ -58,7 +58,7 @@ export const hashOf = (side, c) => sha(JSON.stringify(["go-farther-skill-1", sid
 
 // ── THE RECORD ──
 /** What a list shows of a record, kept beside it (its metadata), so that a list is read without opening each. */
-const cardOf = (r) => ({ id: r.id, uid: r.uid, for: r.for, source: r.source || "", state: stateOf(r), live: !!r.live, name: (r.wait || r.live || r.down || r).name, by: (r.wait || r.live || r.down || r).by, category: (r.wait || r.live || r.down || {}).category || "", v: (r.wait || r.live || r.down || r).v || 0, light: (r.wait && r.wait.check && r.wait.check.light) || "", reason: r.wait ? r.wait.reason || "" : r.live ? "" : (r.down && r.down.reason) || "", at: r.at, sentAt: r.wait ? r.wait.at : 0, liveAt: r.live ? r.live.approvedAt : 0, updatedAt: r.updatedAt, reports: list(r.reports).length });
+const cardOf = (r) => ({ id: r.id, uid: r.uid, for: r.for, source: r.source || "", state: stateOf(r), live: !!r.live, name: (r.wait || r.live || r.down || r).name, by: (r.wait || r.live || r.down || r).by, category: (r.wait || r.live || r.down || {}).category || "", v: (r.wait || r.live || r.down || r).v || 0, light: (r.wait && r.wait.check && r.wait.check.light) || "", reason: r.wait ? r.wait.reason || "" : r.live ? "" : (r.down && r.down.reason) || "", at: r.at, sentAt: r.wait ? r.wait.at : 0, liveAt: r.live ? r.live.approvedAt : 0, updatedAt: r.updatedAt, featured: r.featured === true, reports: list(r.reports).length });
 /** review, changes, refused (of the version that waits); live; down; back (taken back or removed by the person). */
 export const stateOf = (r) => (r.wait ? r.wait.state : r.live ? "live" : r.down ? "down" : "back");
 const packed = (o) => { let s = ""; for (const b of enc.encode(JSON.stringify(o))) s += String.fromCharCode(b); return btoa(s); };
@@ -296,16 +296,21 @@ export async function reportSkill(bucket, user, m, { why, details }, now = Date.
 // ── THE ADMIN SITE'S LISTS ──
 /** How many wait, up to a thousand (`more` says there are others). */
 export async function waitingCount(bucket) { const p = await io("read", QUEUE, bucket.list({ prefix: QUEUE, limit: 1000 })); return { n: (p.objects || []).length, more: !!p.truncated }; }
-/** Those that wait, oldest first: { cards, cursor }. A mark whose skill doesn't wait any more is taken away on the way. */
-export async function waiting(bucket, { cursor = "", limit = 30 } = {}, now = Date.now()) {
-  const p = await io("read", QUEUE, bucket.list({ prefix: QUEUE, limit, ...(cursor ? { cursor } : {}) })), cards = await Promise.all((p.objects || []).map(async (o) => {
+/** Those that wait, oldest first: { cards, cursor }; `after`: the cursor of the page before. A mark whose skill doesn't wait any more is taken away on the way. */
+export async function waiting(bucket, { after = "", limit = 30 } = {}, now = Date.now()) {
+  const p = await io("read", QUEUE, bucket.list({ prefix: QUEUE, limit, ...(after ? { startAfter: QUEUE + after } : {}) })), all = p.objects || [], cards = await Promise.all(all.map(async (o) => {
     const [at, uid, id] = o.key.slice(QUEUE.length).split("~"), r = await readItem(bucket, uid || "", id || "").catch((e) => { if (e.code === "bad") return null; throw e; });
-    if (r && r.wait && r.wait.state === "review" && r.wait.at === Number(at)) return cardOf(r); if (now - Number(at) > 600_000) await bucket.delete(o.key).catch(() => {}); return null; })); return { cards: cards.filter(Boolean), cursor: p.truncated ? p.cursor : "" };
+    if (r && r.wait && r.wait.state === "review" && r.wait.at === Number(at)) return cardOf(r); if (now - Number(at) > 600_000) await bucket.delete(o.key).catch(() => {}); return null; })); return { cards: cards.filter(Boolean), cursor: p.truncated && all.length ? all.at(-1).key.slice(QUEUE.length) : "" };
 }
-/** All of them (or one person's), a page at a time, those `keep` says yes to. A page may be short with more to come. */
-export async function allCards(bucket, { uid = "", cursor = "", limit = 30, keep = () => true, lists = 8 } = {}) {
-  const cards = []; let at = cursor;
-  for (let i = 0; i < lists && cards.length < limit; i++) { const p = await io("read", itemsOf(uid), bucket.list({ prefix: itemsOf(uid), include: ["customMetadata"], limit: Math.max(10, limit), ...(at ? { cursor: at } : {}) })); for (const o of p.objects || []) { const c = await card(bucket, o); if (c && keep(c)) cards.push(c); } at = p.truncated ? p.cursor : ""; if (!at) break; } return { cards, cursor: at };
+/**
+ * Every one of them, by their lines alone: { cards, whole }. With many, they are listed in sixteen equal parts, six at a time (an account's id begins with
+ * any of sixteen signs). `whole` false: there are more than `pages` lists hold (about 20,000).
+ */
+export async function allCards(bucket, { pages = 240 } = {}) {
+  const top = itemsOf(), cards = []; let left = pages, out = false;
+  const go = async (prefix, one) => { let cursor; do { if (left-- <= 0) { out = true; return true; } const p = await io("read", prefix, bucket.list({ prefix, include: ["customMetadata"], ...(cursor ? { cursor } : {}) })); if (one && p.truncated) return false; for (const o of p.objects || []) { const c = await card(bucket, o); if (c) cards.push(c); } cursor = p.truncated ? p.cursor : undefined; } while (cursor); return true; };
+  if (!(await go(top, true))) { const parts = [..."0123456789abcdef"]; await Promise.all(Array.from({ length: 6 }, async () => { for (let d; (d = parts.shift()); ) await go(top + d); })); }
+  return { cards, whole: !out };
 }
 
 // ── AN ACCOUNT THAT GOES ── (coder-account-delete.mjs)

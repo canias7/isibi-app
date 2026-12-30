@@ -141,7 +141,10 @@ export async function planFor(env, bucket, uid, email = "") {
   for (const k of await listAll(bucket, "coder-feedback/")) {
     if (reads >= READS_MAX) continue;
     reads++;
-    if (names(await readJson(bucket, k), uid)) remove.add(k);
+    const r = await readJson(bucket, k);
+    if (names(r, uid)) remove.add(k);
+    // (Somebody else's report about a skill of this account: theirs stays, without whose skill it was.)
+    else if (r && r.skill && r.skill.uid === uid) rewrite[k] = { ...r, skill: { id: r.skill.id, name: r.skill.name } };
   }
   // (Never anything outside the account's own data: a last check on every key.)
   for (const k of [...remove]) if (!(own.has(k) || begun.has(k) || k.startsWith("coder-shared/") || k.startsWith("coder-feedback/") || [...PERSON_DIRS].some((d) => k.startsWith("coder/" + d + "/")))) remove.delete(k);
@@ -203,6 +206,8 @@ export async function accountDeleteRoute(request, env, bucket, user, { fetchFn =
   { const out = Promise.all([cancelLetGo(env, signedIn, new Map(), { fetchFn, first: end(true) }), hub && hub.box && githubReady(env) ? cancelGithub(env, hub, fetchFn) : false]); if (later) later(out); }
   // (Anything the app wrote while this ran: its own keys once more, now that nothing more can be written.)
   await ownKeys(bucket, uid).then((keys) => removeAll(bucket, keys)).catch(() => 0);
+  // (And a skill approved in that same moment.)
+  await leaveMarket(bucket, uid).catch(() => 0);
   await eraseAlerts(env, uid).catch(() => 0);
 
   // Every session ended, everywhere (Supabase's logout with scope global ends all of the account's renewal tokens).

@@ -1,11 +1,13 @@
 /**
  * THE ADMIN SITE'S DOOR (2026-12-29). The admin site is another Worker with no storage, no keys and no database: all it can do is call the methods
  * below on this one, over a line inside Cloudflare that has no internet address (coder/entry.js, `AdminDoor`). So the list of methods is the whole
- * of what somebody who broke into that site could do or see: how things are, who has an account, the reports people sent, and blocking an account.
- * Never here: a chat's title or words, files, memory, connectors, keys, or the conversation added to a report.
+ * of what somebody who broke into that site could do or see: how things are, who has an account, the reports people sent, blocking an account, and the
+ * skills people sent for the Marketplace (what they sent, whole, with its files: they gave it to be read and shown) with the answer they get.
+ * Never here: a chat's title or words, any other file, a skill that was not sent, memory, connectors, keys, or the conversation added to a report.
  *
  * Each takes (env, one plain object) and answers { ok: true, … } or { ok: false, error: "plain words" }; none throws. Everything given is checked here
- * again, whatever the site checked. Everything stored that a person may have written is cut and cleaned on its way out.
+ * again, whatever the site checked. Everything stored that a person may have written is cut and cleaned on its way out. One exception: the words of a
+ * skill that was sent go out exactly as they are, hidden characters too, because those very words are what is approved; the site shows what can't be seen.
  *
  * THE RECORD: coder-admin/log/<time, counted down>-<random>.json, one small file for each thing done, written BEFORE it is done: what can't be written
  * down isn't done. A second one says so when it then failed. Nothing here changes or deletes one, and the prefix is outside what the
@@ -28,6 +30,11 @@ import { coderCloudOf } from "./coder-cloud.mjs";
 import { skipMissed as skipMates } from "./gloopy-schedules.mjs";
 import { skipMissed as skipCoder } from "./coder-schedules.mjs";
 import { renewLines } from "./messages-config.mjs";
+import { accountDeleted } from "./coder-account-scope.mjs";
+import { keepNews, notifyOwner } from "./coder-push.mjs";
+import { readAdds } from "./mate-skills.mjs";
+import { readFile } from "./skill-files.mjs";
+import { HASH, MARKET_ID, MOVED, NOTE_MAX, adjust, allCards, bytesOf, checkAgain, decide, isCategory, CATEGORIES, ownCards, readItem, readSender, readSettings, setSenderBlocked, setStopped, stateOf, submitOn, takeDown, waiting, waitingCount } from "./skill-market.mjs";
 
 export const LOG_PREFIX = "coder-admin/log/";
 export const NOTES = Object.freeze(["signed-in", "sign-in-refused", "passkey-added", "passkey-removed", "signed-out"]);
@@ -58,7 +65,7 @@ const given = (x) => {
   if (x === undefined || x === null) return {};
   if (typeof x !== "object" || Array.isArray(x)) return told(ODD);
   const out = Object.create(null);
-  for (const k of ["q", "cursor", "limit", "uid", "why", "by", "state", "id", "done", "what"]) {
+  for (const k of ["q", "cursor", "limit", "uid", "why", "by", "state", "id", "done", "what", "v", "hash", "file", "category", "on", "note"]) {
     const d = Object.getOwnPropertyDescriptor(x, k), v = d ? d.value : undefined;
     if (v === undefined || v === null) continue;
     if (!["string", "number", "boolean"].includes(typeof v) || (typeof v === "string" && v.length > 4000)) told(ODD);
@@ -100,8 +107,8 @@ async function record(env, { by, what, target = null, why = null }, now) {
   }
   throw new Error("record");
 }
-/** What was written down could not be done: said too. (That can fail with the same storage; the first line then stands alone, and the answer says it failed.) */
-const failed = (env, line, now) => record(env, line, now).catch(() => console.log("admin door: a failure could not be written down"));
+/** What was written down could not be done: said too. (That can fail with the same storage; the first line then stands alone, and the answer says it failed.) A moment later than the first, so the two are always in order. */
+const failed = (env, line, now) => record(env, line, now + 1).catch(() => console.log("admin door: a failure could not be written down"));
 
 // ── PEOPLE ──
 /**
@@ -229,9 +236,10 @@ export const overview = door(async (env, a, { now = Date.now() } = {}) => {
     return { total: first.size, newWeek: [...first.values()].includes(null) ? null : [...first.values()].filter((t) => now - t < WEEK).length };
   };
   const reports = async () => { const l = await reportList(bucket); return l.whole ? { open: l.list.filter((r) => !r.done).length, total: l.list.length } : { open: null, total: null }; };
-  const [who, blocked, sent, tick] = await Promise.all([people(), count(bucket, BLOCKED, (o) => !isPlace(o.key.slice(BLOCKED.length, -5))), reports(), getJson(bucket, TICK_KEY, null)]);
+  const skills = async () => { const [w, s] = await Promise.all([waitingCount(bucket), readSettings(bucket)]); return { on: submitOn(env), waiting: w.more ? null : w.n, stopped: !!s.stopped }; };
+  const [who, blocked, sent, tick, sk] = await Promise.all([people(), count(bucket, BLOCKED, (o) => !isPlace(o.key.slice(BLOCKED.length, -5))), reports(), getJson(bucket, TICK_KEY, null), skills()]);
   const set = !!(gloopyCloudOf(env) || coderCloudOf(env)), heard = time(Number(tick && tick.at));
-  return { people: { ...who, blocked }, reports: sent, cloud: { set, lastHeardAt: heard, on: set && heard !== null && now - heard < HEARD_MS }, plans: plansMode(env), teams: teamsOn(env) ? "on" : "off", at: now };
+  return { people: { ...who, blocked }, reports: sent, skills: sk, cloud: { set, lastHeardAt: heard, on: set && heard !== null && now - heard < HEARD_MS }, plans: plansMode(env), teams: teamsOn(env) ? "on" : "off", at: now };
 });
 
 /** People, a page at a time, in the order of their files (no order a person would know). */
@@ -334,7 +342,9 @@ async function reportList(bucket) {
   } while (cursor);
   return { list: [...all].map(([id, at]) => ({ id, at, done: done.has(id) })).sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1)), whole: true };
 }
-const reportOut = (id, r, done, people) => ({ id, at: time(Number(r.at)), title: line(r.title, 200), area: line(r.area, 80), email: (people.get(r.uid) || {}).email || null, uid: typeof r.uid === "string" && UID.test(r.uid) ? r.uid : "", done, hasConversation: Array.isArray(r.transcript) && r.transcript.length > 0 });
+const reportOut = (id, r, done, people) => ({ id, at: time(Number(r.at)), title: line(r.title, 200), area: line(r.area, 80), email: (people.get(r.uid) || {}).email || null, uid: typeof r.uid === "string" && UID.test(r.uid) ? r.uid : "", done, hasConversation: Array.isArray(r.transcript) && r.transcript.length > 0, skill: aboutSkill(r.skill) });
+/** The skill a report is about ("Report this skill"): one of ours has no uid. */
+const aboutSkill = (s) => (s && typeof s === "object" && typeof s.id === "string" ? { id: line(s.id, 80), name: line(s.name, 100), by: line(s.by, 80), uid: typeof s.uid === "string" && UID.test(s.uid) && MARKET_ID.test(s.id) ? s.uid : "" } : null);
 const readReport = async (bucket, id) => { const r = await getJson(bucket, reportKey(id), null).catch((e) => { if (e.code === "bad") return null; throw e; }); return r && typeof r === "object" ? r : null; };
 const wholeReport = async (env, id) => {
   const bucket = env.CODER_BUCKET, r = await readReport(bucket, id);
@@ -365,6 +375,99 @@ export const reportDone = door(async (env, a, { now = Date.now() } = {}) => {
   return { report: { ...r, done: a.done } };
 });
 
+// ── SKILLS ── (what people send for the Marketplace. skill-market.mjs keeps them and decides; here is who may, and the line in the record)
+const SKILL_TARGET = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/(cs-[0-9a-f]{16})(?:\/|$)/, NO_SKILL = "That skill isn’t there any more.", SKILL_STATES = ["waiting", "live", "changes", "refused", "down", "back", "all"];
+const skillId = (a) => (typeof a.id === "string" && MARKET_ID.test(a.id) ? a.id : told("That is not a skill’s id."));
+/** One exact version: its number and its hash, both. */
+const versionOf = (a) => (Number.isInteger(a.v) && a.v > 0 && a.v < 1e6 && typeof a.hash === "string" && HASH.test(a.hash) ? { v: a.v, hash: a.hash } : told(ODD));
+const targetOf = (uid, id, c) => uid + "/" + id + (c ? "/v" + c.v + "-" + c.hash.slice(0, 12) : "");
+/** Words exactly as they were sent (a half of a character, which no text can have, becomes a mark: every place stays where it is). */
+const exact = (t, max) => String(typeof t === "string" ? t.slice(0, max) : "").toWellFormed(), whole = (x) => (Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0), listed = (x, max) => (Array.isArray(x) ? x.slice(0, max) : []);
+const LIGHTS = ["green", "yellow", "red"], light = (x) => (LIGHTS.includes(x) ? x : "none");
+const skillRow = (c, adds, who) => ({ id: c.id, uid: c.uid, email: (who.get(c.uid) || {}).email || null, for: c.for === "coder" ? "coder" : "mates", name: line(c.name, 100), by: line(c.by, 80), category: line(c.category, 40), v: whole(c.v), state: c.state, live: c.live === true, featured: c.featured === true, light: c.state === "review" ? light(c.light) : null, sentAt: time(c.sentAt), liveAt: time(c.liveAt), updatedAt: time(c.updatedAt), adds: whole((adds[c.id] || {}).adds), reports: whole(c.reports) });
+/** The skills sent, a page at a time. Waiting: the oldest first. The others: the last changed first. "all": those that wait, then the others. */
+export const skills = door(async (env, a, { now = Date.now() } = {}) => {
+  mayLook(env, a);
+  const bucket = env.CODER_BUCKET, limit = pageSize(a), state = a.state === undefined ? "waiting" : a.state, q = a.q === undefined ? "" : typeof a.q === "string" ? line(a.q, 255).toLowerCase() : told(ODD); if (!SKILL_STATES.includes(state)) told(ODD); if (q.length > 254) told("That is too long to look for.");
+  const [set, adds] = await Promise.all([readSettings(bucket), readAdds(bucket, now).catch(() => ({}))]);
+  const page = async (cards, cursor) => ({ skills: await byIds(bucket, new Set(cards.map((c) => c.uid))).then((who) => cards.map((c) => skillRow(c, adds, who))), cursor, on: submitOn(env), stopped: set.stopped ? { at: time(set.stopped.at), why: line(set.stopped.why, WHY_MAX) } : null });
+  if (state === "waiting" && !q) { const r = await waiting(bucket, { after: cursorOf(a, /^\d{14}~[\w-]{1,80}~cs-[0-9a-f]{16}$/), limit }, now); return page(r.cards, r.cursor || null); }
+  const after = cursorOf(a, /^[01]\d{14}cs-[0-9a-f]{16}$/), { cards, whole: every } = await allCards(bucket); if (!every) told("There are more skills than can be gone through here.");
+  // (By its name, its maker's, its id, or the account's id or address.)
+  const person = q && cleanEmail(q) ? await byEmail(bucket, q) : null, fits = (c) => !q || (person && c.uid === person.uid) || c.uid === q || c.id === q || String(c.name).toLowerCase().includes(q) || String(c.by).toLowerCase().includes(q);
+  const is = (c) => (state === "all" ? c.state !== "back" || q : state === "waiting" ? c.state === "review" : state === "live" ? c.live : c.state === state), key = (c) => (c.state === "review" ? "0" + String(whole(c.sentAt)).padStart(14, "0") : "1" + String(LAST - whole(c.updatedAt)).padStart(14, "0")) + c.id;
+  const rest = cards.filter((c) => MARKET_ID.test(c.id) && UID.test(c.uid) && is(c) && fits(c)).map((c) => [key(c), c]).filter(([k]) => k > after).sort((x, y) => (x[0] < y[0] ? -1 : 1)), some = rest.slice(0, limit); return page(some.map((x) => x[1]), rest.length > limit ? some.at(-1)[0] : null);
+});
+const PARTS = ["name", "when", "about", "by", "text", "file"];
+const checkOut = (k) => (k ? { light: light(k.light), at: time(k.at), more: whole(k.more), sites: listed(k.does && k.does.sites, 60).map((x) => line(x, 120)), tools: listed(k.does && k.does.tools, 60).map((x) => line(x, 80)), commands: !!(k.does && k.does.commands), sends: !!(k.does && k.does.sends),
+  found: listed(k.found, 300).map((f) => { const w = f.where || {}; return { kind: line(f.kind, 20), level: ["red", "yellow", "note"].includes(f.level) ? f.level : "yellow", says: line(f.says, 400), shown: line(f.shown, 200), part: PARTS.includes(w.part) ? w.part : "text", file: Number.isInteger(w.file) ? w.file : null, line: whole(w.line), from: whole(w.from), to: whole(w.to) }; }) } : null);
+const versionOut = (c, more = {}) => (c ? { v: whole(c.v), hash: String(c.hash || ""), name: exact(c.name, 200), when: exact(c.when, 1000), about: exact(c.about, 1000), by: exact(c.by, 200), category: line(c.category, 40), text: exact(c.text, 60_000), files: listed(c.files, 60).map((f) => ({ id: line(f.id, 40), name: exact(f.name, 200), size: whole(f.size), sha256: line(f.sha256, 64) })), sentAt: time(c.at), check: checkOut(c.check), ...more } : null);
+/** One skill whole: every version there is, the check, its story, who sent it. null when it isn't there. */
+async function wholeSkill(env, uid, id, now) {
+  const bucket = env.CODER_BUCKET, r = await readItem(bucket, uid, id); if (!r) return null;
+  const [who, me, set, adds, mark, mine] = await Promise.all([byIds(bucket, [uid]), readSender(bucket, uid), readSettings(bucket), readAdds(bucket, now).catch(() => ({})), markOf(bucket, uid), ownCards(bucket, uid)]), w = r.wait, l = r.live, d = r.down;
+  return { id, uid, email: (who.get(uid) || {}).email || null, for: r.for === "coder" ? "coder" : "mates", state: stateOf(r), featured: r.featured === true, note: text(r.note, NOTE_MAX), adds: whole((adds[id] || {}).adds), addsWeek: whole((adds[id] || {}).week), firstSentAt: time(r.at), categories: CATEGORIES[r.for === "coder" ? "coder" : "mates"].map((c) => ({ id: c.id, name: c.name })),
+    waiting: versionOut(w, { state: w && w.state, reason: text(w && w.reason, WHY_MAX), decidedAt: time(w && w.decidedAt) }), live: versionOut(l, { approvedAt: time(l && l.approvedAt) }), down: versionOut(d, { takenAt: time(d && d.at), reason: text(d && d.reason, WHY_MAX) }),
+    history: listed(r.history, 60).map((h) => ({ at: time(h.at), what: line(h.what, 60), who: h.who === "admin" ? "admin" : "maker", v: h.v === undefined ? null : whole(h.v), reason: h.reason === undefined ? null : text(h.reason, WHY_MAX) })).reverse(), reports: listed([...listed(r.reports, 500)].reverse(), 50).map((x) => ({ id: line(x.receipt, 60), at: time(x.at) })), reportCount: listed(r.reports, 500).length,
+    sender: { blocked: blockedOf(me.blocked), sent: mine.length, accountBlocked: !!mark }, on: submitOn(env), stopped: !!set.stopped };
+}
+export const skill = door(async (env, a, { now = Date.now() } = {}) => { mayLook(env, a); return { skill: (await wholeSkill(env, accountId(a), skillId(a), now)) || told(NO_SKILL) }; });
+/** One of its files as plain words (never run, never drawn), as the check read it. A picture's own bytes go too: it can only be looked at. */
+export const skillFile = door(async (env, a) => {
+  mayLook(env, a); const uid = accountId(a), id = skillId(a), r = await readItem(env.CODER_BUCKET, uid, id), f = r ? [r.wait, r.live, r.down].filter(Boolean).flatMap((c) => c.files).find((x) => x.id === a.file) : null; if (!f) told("That file isn’t there any more.");
+  const bytes = await bytesOf(env.CODER_BUCKET, uid, id, f); if (!bytes) told("This file can’t be read, or it is not the one that was sent."); const w = await readFile(f.name, bytes); if (w.no) told(line(w.no, 300));
+  let data = ""; if (w.picture) { let s = ""; for (let i = 0; i < bytes.length; i += 8190) s += btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + 8190))); data = s; }
+  return { file: { id: f.id, name: exact(f.name, 200), size: f.size, kind: w.kind, words: exact(w.words, 400_000), picture: w.picture ? { type: w.picture.type, w: whole(w.picture.w), h: whole(w.picture.h), data } : null } };
+});
+/** The person is told: a notification on their devices, and in the desktop app that is open. (Not while people see nothing of all this.) */
+const TELL = { approve: ["Your skill is in the Marketplace", (n) => "“" + n + "” was approved. Anyone can add it now."], changes: ["Your skill needs changes", (n, why) => "“" + n + "”: " + why], refuse: ["Your skill wasn’t approved", (n, why) => "“" + n + "”: " + why], down: ["Your skill was taken out of the Marketplace", (n, why) => "“" + n + "”: " + why] };
+async function tellMaker(env, uid, what, name, why, { fetchFn, now }) {
+  if (!submitOn(env)) return; const p = { kind: "decides", title: TELL[what][0], body: TELL[what][1](line(name, 60), line(why, 160)) };
+  await notifyOwner(env, uid, p, { ...(fetchFn ? { fetchFn } : {}), now }).catch(() => console.log("admin door: a notification did not go")); await keepNews(env.CODER_BUCKET, uid, "", [], [p], now);
+}
+/**
+ * A DECISION on one version. Looked at first (is it still that one?), written down, then done by skill-market.mjs, which asks the same again at the moment it
+ * writes: sent again, taken back or decided meanwhile, nothing happens and the record says so.
+ */
+const decision = (what, needsWhy) => door(async (env, a, { now = Date.now(), later, fetchFn } = {}) => {
+  const by = byOf(env, a), uid = accountId(a), id = skillId(a), ver = versionOf(a), why = needsWhy ? whyOf(a) : null, bucket = env.CODER_BUCKET, r = await readItem(bucket, uid, id); if (!r) told(NO_SKILL);
+  const is = (c) => !!c && c.v === ver.v && c.hash === ver.hash, target = targetOf(uid, id, ver), act = () => (what === "down" ? takeDown(bucket, uid, id, { ...ver, reason: why, now }) : decide(bucket, uid, id, { ...ver, what, reason: why || "", now })), done = async () => ({ skill: (await wholeSkill(env, uid, id, now)) || told(NO_SKILL) });
+  // (Done already, and perhaps not whole: storage failed half-way. Finished, with the line that is there.)
+  if ((what === "approve" && is(r.live) && !is(r.wait)) || (what === "down" && !r.live && is(r.down))) { const x = await act(); return x.error ? told(x.error) : done(); }
+  if (what === "down" ? !is(r.live) : !is(r.wait) || r.wait.state !== "review") told(MOVED);
+  if (what === "approve") { if (await markOf(bucket, uid)) told("This person’s account is blocked. Unblock it first, or don’t approve the skill."); if (await accountDeleted(env, uid)) told("This person’s account was deleted."); }
+  await record(env, { by, what: "skill-" + what, target, why }, now); const no = (reason) => failed(env, { by, what: "skill-" + what + "-failed", target, why: reason }, now);
+  let x; try { x = await act(); } catch (e) { await no("Storage did not answer. It may or may not be done."); throw e; } if (x.error) { await no(x.error); told(x.error); }
+  if (!x.already) { const t = tellMaker(env, uid, what, (x.item[what === "approve" ? "live" : what === "down" ? "down" : "wait"] || x.item).name, why, { fetchFn, now }).catch(() => {}); if (typeof later === "function") later(t); else await t; } return done();
+});
+export const skillApprove = decision("approve", false), skillChanges = decision("changes", true), skillRefuse = decision("refuse", true), skillDown = decision("down", true);
+/** What isn't part of what was approved. */
+const adjusting = (what, read) => door(async (env, a, { now = Date.now() } = {}) => {
+  const by = byOf(env, a), uid = accountId(a), id = skillId(a), r = await readItem(env.CODER_BUCKET, uid, id); if (!r) told(NO_SKILL); const x = read(a, r), target = targetOf(uid, id); await record(env, { by, what: x.what || what, target, why: x.why ?? null }, now);
+  try { const n = await adjust(env.CODER_BUCKET, uid, id, x.set, now); if (n.error) told(n.error); } catch (e) { await failed(env, { by, what: "skill-change-failed", target, why: "It was not kept." }, now); throw e; } return { skill: (await wholeSkill(env, uid, id, now)) || told(NO_SKILL) };
+});
+export const skillCategory = adjusting("skill-category", (a, r) => (typeof a.category === "string" && isCategory(r.for, a.category) ? { set: { category: a.category }, why: "To " + a.category } : told("That is not one of the categories.")));
+export const skillFeature = adjusting("", (a, r) => { if (typeof a.on !== "boolean") told(ODD); if (a.on && !r.live) told("Only a skill that is in the Marketplace can stand first."); return { what: a.on ? "skill-feature" : "skill-unfeature", set: { featured: a.on } }; });
+export const skillNote = adjusting("skill-note", (a) => { const n = typeof a.note === "string" ? text(a.note, NOTE_MAX + 1) : told(ODD); return n.length > NOTE_MAX ? told("A note can have " + NOTE_MAX + " characters at most.") : { set: { note: n } }; });
+/** The automatic check, once more, on a version that waits. */
+export const skillCheck = door(async (env, a, { now = Date.now(), check } = {}) => {
+  const by = byOf(env, a), uid = accountId(a), id = skillId(a), ver = versionOf(a), r = await readItem(env.CODER_BUCKET, uid, id); if (!r) told(NO_SKILL); if (!r.wait || r.wait.v !== ver.v || r.wait.hash !== ver.hash) told(MOVED);
+  await record(env, { by, what: "skill-check", target: targetOf(uid, id, ver) }, now); const x = await checkAgain(env.CODER_BUCKET, uid, id, { ...ver, now, ...(check ? { check } : {}) }); if (x.error) told(x.error); if (!x.ran) told("The check could not run. The skill still waits."); return { skill: (await wholeSkill(env, uid, id, now)) || told(NO_SKILL) };
+});
+/** One person can't send skills any more, or can again. Their account stays as it is, and so do their skills. */
+const sending = (blocked) => door(async (env, a, { now = Date.now() } = {}) => {
+  const by = byOf(env, a), uid = accountId(a), why = whyOf(a), bucket = env.CODER_BUCKET, was = await readSender(bucket, uid), what = blocked ? "sender-block" : "sender-unblock"; if (!!was.blocked === blocked) told(blocked ? "This person can’t send skills already." : "This person can send skills already.");
+  if (blocked && !(await byIds(bucket, [uid])).has(uid) && !(await ownCards(bucket, uid)).length) told(NOBODY); await record(env, { by, what, target: uid, why }, now);
+  try { await setSenderBlocked(bucket, uid, blocked, why, now); } catch (e) { await failed(env, { by, what: what + "-failed", target: uid, why: "Storage did not take it." }, now); throw e; } return { sender: { uid, blocked: blockedOf((await readSender(bucket, uid)).blocked) } };
+});
+export const senderBlock = sending(true), senderUnblock = sending(false);
+/** The one switch: nobody can send a new skill, or everybody can again. What waits stays, and what is in the Marketplace too. */
+const switching = (stop) => door(async (env, a, { now = Date.now() } = {}) => {
+  const by = byOf(env, a), why = whyOf(a), bucket = env.CODER_BUCKET, what = stop ? "skills-stop" : "skills-open"; if (!!(await readSettings(bucket)).stopped === stop) told(stop ? "New skills are stopped already." : "New skills can be sent already."); await record(env, { by, what, why }, now);
+  try { await setStopped(bucket, stop, why, now); } catch (e) { await failed(env, { by, what: what + "-failed", why: "Storage did not take it." }, now); throw e; } const s = (await readSettings(bucket)).stopped; return { stopped: s ? { at: time(s.at), why: line(s.why, WHY_MAX) } : null };
+});
+export const skillsStop = switching(true), skillsOpen = switching(false);
+
 // ── WHAT WAS DONE ──
 /** The record, newest first. (A person's address is looked up as it is now, not kept here: it goes when their account does.) */
 export const history = door(async (env, a) => {
@@ -373,8 +476,10 @@ export const history = door(async (env, a) => {
   const page = await bucket.list({ prefix: LOG_PREFIX, limit: limit + 1, ...(cur ? { startAfter: LOG_PREFIX + cur + ".json" } : {}) });
   const ids = (page.objects || []).map((o) => o.key.slice(LOG_PREFIX.length, -5)), now = ids.slice(0, limit);
   const got = await Promise.all(now.map((id) => getJson(bucket, LOG_PREFIX + id + ".json", null).catch((e) => { if (e.code === "bad") return {}; throw e; })));
-  const who = await byIds(bucket, new Set(got.map((e) => e && e.target).filter((t) => typeof t === "string" && !REPORT_ID.test(t))));
-  const entries = now.map((id, i) => { const e = got[i] || {}; return { id, at: time(e.at) || time(LAST - Number(id.slice(0, 13))), by: line(e.by, 254), what: line(e.what, 40), target: typeof e.target === "string" ? line(e.target, 80) : null, targetEmail: (who.get(e.target) || {}).email || null, why: typeof e.why === "string" ? line(e.why, WHY_MAX) : null }; });
+  // (A skill's line says whose it is, which skill and which version: its name is looked up too, as it is now.)
+  const skillAt = (e) => { const m = e && typeof e.target === "string" ? SKILL_TARGET.exec(e.target) : null; return m ? { uid: m[1], id: m[2] } : null; }, names = await Promise.all(got.map(async (e) => { const s = skillAt(e), r = s ? await readItem(bucket, s.uid, s.id).catch(() => null) : null; return r ? line(r.name, 100) : null; }));
+  const who = await byIds(bucket, new Set(got.map((e) => { const s = skillAt(e); return s ? s.uid : e && e.target; }).filter((t) => typeof t === "string" && !REPORT_ID.test(t))));
+  const entries = now.map((id, i) => { const e = got[i] || {}; return { id, at: time(e.at) || time(LAST - Number(id.slice(0, 13))), by: line(e.by, 254), what: line(e.what, 40), target: typeof e.target === "string" ? line(e.target, 80) : null, targetEmail: (who.get((skillAt(e) || {}).uid || e.target) || {}).email || null, targetName: names[i], why: typeof e.why === "string" ? line(e.why, WHY_MAX) : null }; });
   return { entries, cursor: ids.length > limit || page.truncated ? now.at(-1) || null : null };
 });
 /** The site's own events. (Somebody refused is written down by the address they came with, or none.) */
@@ -387,4 +492,4 @@ export const note = door(async (env, a, { now = Date.now() } = {}) => {
 });
 
 /** Every method there is. The entrypoint has these and nothing else (coder/entry.js; test/admin-door-1229.test.mjs holds the two together). */
-export const METHODS = Object.freeze({ overview, people, person, block, unblock, reports, report, reportDone, history, note });
+export const METHODS = Object.freeze({ overview, people, person, block, unblock, reports, report, reportDone, skills, skill, skillFile, skillApprove, skillChanges, skillRefuse, skillDown, skillCategory, skillFeature, skillNote, skillCheck, senderBlock, senderUnblock, skillsStop, skillsOpen, history, note });
