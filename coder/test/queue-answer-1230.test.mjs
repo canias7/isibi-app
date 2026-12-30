@@ -87,7 +87,10 @@ test("QN5 the page says which it is: a message written while it works says that 
   const q = { type: "question", pid: "p1" };
   assert.deepEqual(run(true, { events: [q] }), { waits: true }); assert.deepEqual(run(false, { events: [] }), { waits: true }); assert.deepEqual(run(false, { events: [q] }), { waits: true });
   assert.deepEqual(run(false, { events: [q], askOwn: { p1: true } }), {}, "their own answer"); assert.deepEqual(run(false, { events: [q, { type: "permanswer", pid: "p1" }], askOwn: { p1: true } }), { waits: true }, "that one is answered");
-  assert.match(src, /JSON\.stringify\(\{ text, mid: qmid, \.\.\.onlyWaits\(\) \}\)/); assert.match(src, /localCall\('POST', '\/queue', \{ qid, text, \.\.\.onlyWaits\(\) \}, p\.id\)/); assert.match(src, /mid: q\.mid \|\| \(q\.mid = newMid\(\)\), waits: true \}\)/);
+  assert.match(src, /localCall\('POST', '\/queue', \{ qid, text, \.\.\.onlyWaits\(\) \}, p\.id\)/);
+  // (A cloud chat's go to the server from one place, `outPut`'s line, or from the box and the new chat's line each: said with every one of them.)
+  const one = [/waits: !!onlyWaits\(\)\.waits \}\)\)/, /mid: q\.mid, \.\.\.\(q\.waits === false \? \{\} : \{ waits: true \}\)/], each = [/JSON\.stringify\(\{ text, mid: qmid, \.\.\.onlyWaits\(\) \}\)/, /mid: q\.mid \|\| \(q\.mid = newMid\(\)\), waits: true \}\)/];
+  assert.ok(one.every((x) => x.test(src)) || each.every((x) => x.test(src)), "the page says it with each message");
 });
 
 test("QN6 a local chat's line: what nobody typed (a pull request's news) goes out in a turn of its own, never made one text with the person's words", () => {
