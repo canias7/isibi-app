@@ -216,13 +216,14 @@
     }
 
     // ── THE LINE ── `items`: [{ e, i, r, bad, run, stopped, rk }]; `cur`: the one it names while it works, or null once all are done.
+    // (Words only, so it starts where the bubble's words do: a step's icon is in the opened list. 2026-12-30.)
     function line(k, items, cur, move) {
       const all = spread(items), one = cur ? all.find((x) => x.e === cur.e && x.run) || all.find((x) => x.e === cur.e) || cur : null, done = all.filter((x) => !x.run), said = summary(done.map((x) => { const d = look(x); return { kind: d.kind, app: d.app, bad: x.bad }; })), d = one ? look(one) : null;
       if (cur) for (const x of all) if (x.e === cur.e) { x.from = Number(cur.from) || 0; if (move) x.move = move.replace(' hidden', ''); }
       const title = d && !said ? [d.nowIs || nowOf(d), d.what].filter(Boolean).join(' ') : said, open = inSheet() ? !!sheet && sheet.k === k : isOpen(k), bad = !d && all.some((x) => x.bad);
       lines.set(k, { title, rows: () => all.map((x) => [x.rk, row(x)]) });
       return '<div class="tl' + (d ? ' is-live' : '') + (open ? ' is-open' : '') + '"' + (d ? ' role="status"' : '') + '><button type="button" class="tl-line ' + (d ? 'tl-live' : 'tl-done') + '" data-tl="' + esc(k) + '" aria-expanded="' + open + '"' + (inSheet() ? ' aria-haspopup="dialog"' : '') + '>' +
-        (d ? icon(d) + '<span class="tl-now">' + esc(d.nowIs || nowOf(d)) + '</span>' + (d.what ? ' <span class="tl-what">' + (d.innSee ? X.see(d.what.slice(0, 200)) : esc(d.what.slice(0, 200))) + '</span>' : '') : '<span class="tl-words">' + esc(said) + '</span>' + (bad ? warn : '')) + chev + items.map((x) => X.mark(x.e)).join('') + '</button>' + (move ? move : '') + '</div>' +
+        (d ? '<span class="tl-now">' + esc(d.nowIs || nowOf(d)) + '</span>' + (d.what ? ' <span class="tl-what">' + (d.innSee ? X.see(d.what.slice(0, 200)) : esc(d.what.slice(0, 200))) + '</span>' : '') : '<span class="tl-words">' + esc(said) + '</span>' + (bad ? warn : '')) + chev + items.map((x) => X.mark(x.e)).join('') + '</button>' + (move ? move : '') + '</div>' +
         (open && !inSheet() ? '<div class="tl-list" data-tl-list="' + esc(k) + '">' + all.map(row).join('') + '</div>' : '');
     }
 
