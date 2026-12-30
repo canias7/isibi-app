@@ -28,7 +28,7 @@ html[data-theme="dark"] .tl-i.is-app .cx-badge.cx-logo { background: #ffffff; pa
 .tl-list { --tl-nm: 14px; --tl-lb: 13px; --tl-cd: 12.5px; --tl-wd: 14px; --tl-gap: 10px; --tl-pad: 28px; color: var(--tl-tx); min-width: 0; max-width: 100%; }
 .tl-row { min-width: 0; }
 .tl-list .tl-rh { display: flex; align-items: center; gap: var(--tl-gap); width: 100%; min-height: 44px; padding: 3px 6px; border-radius: 8px; }
-.tl-list .tl-rh .tl-i svg:not(.tl-gh svg) { width: 18px; height: 18px; stroke-width: 1.7; } .tl-i { color: var(--tl-ic); } .tl-line > .tl-i { color: inherit; }
+.tl-list .tl-rh .tl-i svg:not(.tl-gh svg) { width: 18px; height: 18px; stroke-width: 1.7; } .tl-i { color: var(--tl-ic); } .tl-line > .tl-i { color: inherit; } .tl > .tl-line > .tl-i:not(.is-app), .tl-list .tl-rh > .tl-i:not(.is-app) { transform: translateX(-2.5px); } /* (their drawing has room at its sides: so it starts where the bubble's words do) */
 .tl-list .tl-rh > .tl-i { width: 18px; }
 .tl-rt { flex: 1; min-width: 0; display: flex; flex-direction: column; } .tl-nm, .tl-dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-nm { font-size: var(--tl-nm); line-height: 1.42; } .tl-nm:not(.tl-now) { color: var(--tl-tx); } .tl-dt { font-size: var(--tl-nm); line-height: 1.35; color: var(--tl-dm); }
