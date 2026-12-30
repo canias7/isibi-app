@@ -43,9 +43,9 @@ test("H20-8 the download page at a phone's width: each button shows its words", 
     }
   } finally { await b.close(); }
 });
-test("H20-9 the guide's own links: each leads to a part that is there, and each part's name is used once; nothing of teams while they are off", async () => {
+test("H20-9 the guide's own links: each leads to a part that is there, and each part's name is used once; nothing of the teams' Messages while they are off", async () => {
   const html = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8").replace(/<!--[\s\S]*?-->/g, "");
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]), to = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(to.filter((x) => !ids.includes(x)), []); assert.deepEqual(ids.filter((x, i) => ids.indexOf(x) !== i), []);
-  assert.doesNotMatch(html, /\b(in a team|your team’s|this team|Company sign-in)\b/);
+  assert.doesNotMatch(html, /Messages in a team|your team’s messages/); assert.match(html, /<h2>A team's security<\/h2>/); // (Teams are on since 2026-12-30.)
 });
