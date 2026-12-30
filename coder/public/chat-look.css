@@ -52,6 +52,7 @@ html.ph #gfApp .cd-meta-u { margin: 1px 4px 0 0; } #gfApp .cd-thread > .cd-meta-
 .cl-say > :first-child { margin-top: 0; } .cl-say > :last-child { margin-bottom: 0; } :is(.cl-say, #gfGloopyApp.gls .cd-ai) > :is(ul, ol):first-child > li:first-child { margin-top: 0; } :is(.cl-say, #gfGloopyApp.gls .cd-ai) > :is(ul, ol):last-child > li:last-child { margin-bottom: 0; } .cl-say:empty { min-height: calc(16px + 1.45em); }
 /* (What it did between its words, and every other line with no ground of its own, starts where the words do.) */
 #gfApp .cd-thread > :is(.cd-sf, .cd-sf-live, .cd-status, .cd-probs, .cd-findings, .cd-goalline, .cd-gh, .cd-err, .cd-intr, .cd-localnote:not(.cd-sbx-test, .cd-note-status)) { margin-left: 14px; }
+#gfApp#gfApp .cd-thread .cd-sf-files { margin-left: 14px; }
 /* (The soft cursor of an answer that is coming stands after its last word, in the bubble.) */
 #gfApp .cd-draft.is-writing > .cl-say:last-child::after { content: none; }
 #gfApp .cd-draft.is-writing > .cl-say:last-child > :last-child::after, #gfApp .cd-draft.is-writing > .cl-say:last-child:empty::after { content: ""; display: inline-block; width: .5em; height: 1em; margin-left: 2px; vertical-align: -.12em; border-radius: 2px; background: currentColor; opacity: .35; animation: cd-caret 1.1s ease-in-out infinite; }

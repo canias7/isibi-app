@@ -63,3 +63,11 @@ test("BP7 \"0 running tasks\" starts where the box's words do, and on a computer
   const c = await open("coder", { phone: true }); let r = await at(c); near(r.task, r.words, "phone");
   await c.p.locator("#gfApp #cdIn").click(); await c.p.waitForSelector("#gfApp #cdForm.is-wide"); await c.p.waitForTimeout(250); r = await at(c); near(r.task, r.words, "phone, two rows"); await c.end();
 });
+
+test("BP8 the list of the files it changed starts where the bubble's words do, and ends inside the messages", skip, async () => {
+  const ev = [{ type: "user", text: "Make it", at: T }, { type: "bash", id: "w", tool: "write", verb: "Wrote", command: "shop.html", at: T + 1 }, { type: "result", id: "w", code: 0, output: "Wrote", change: { kind: "create", add: 1, del: 0, lines: ["+<h1>Shop</h1>"] }, at: T + 2 }, { type: "done", text: "Done.", at: T + 9 }];
+  for (const o of [{}, { phone: true }]) {
+    const c = await open("coder", o, ev), r = await c.p.evaluate(() => { const x = (q) => { const g = document.createRange(); g.selectNodeContents(document.querySelector("#gfApp " + q)); return g.getClientRects()[0].left; }; return { head: x(".cd-sf-fhead span"), said: x(".cl-say p"), end: document.querySelector("#gfApp .cd-sf-files").getBoundingClientRect().right, wide: document.querySelector("#gfApp .cd-thread").getBoundingClientRect().right }; });
+    assert.ok(Math.abs(r.head - r.said) <= 1, r.head + " " + r.said); assert.ok(r.end <= r.wide + 1, r.end + " " + r.wide); await c.end();
+  }
+});
