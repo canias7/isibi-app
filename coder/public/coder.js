@@ -453,12 +453,15 @@
   // or invisible Unicode can no longer hide part of the command from the approval dialog"): a character that draws nothing or
   // reorders the text (zero-width, bidi, control, tag and variation characters, a carriage return) shows as a marked code such
   // as ⟨U+200B⟩ or ⟨CR⟩, and a run of 16 or more blanks as its count, so every character that will run can be seen.
-  const HIDDEN_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb]|\udb40[\udc00-\udfff]/;
-  const HIDDEN_ALL = new RegExp(HIDDEN_RE.source, 'g');
-  const hiddenIn = (s) => HIDDEN_RE.test(String(s == null ? '' : s));
-  const seeAll = (s) => String(s == null ? '' : s).split(/([ \t]{16,})/).map((part, k) => k % 2
+  // (An emoji's own invisible parts, "❤️" and "👩‍🚀", and the joiners Persian, Hindi and scripts like them are written with, are part of what
+  // is seen: no code for those. A blank a keyboard's space key doesn't make, Braille's and the wide ones, counts as a blank. 2026-12-30.)
+  const HIDDEN_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/u;
+  const SEEN_RE = /[0-9#*]\ufe0f?\u20e3|\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?(?:\u200d\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?)*|[\p{Script=Arabic}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gujarati}\p{Script=Gurmukhi}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Oriya}\p{Script=Sinhala}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Khmer}\p{Script=Myanmar}][\u200c\u200d](?=[\p{L}\p{M}])/u;
+  const HIDDEN_ALL = new RegExp('(' + SEEN_RE.source + ')|' + HIDDEN_RE.source, 'gu');
+  const hiddenIn = (s) => { let hid = false; String(s == null ? '' : s).replace(HIDDEN_ALL, (c, seen) => { if (!seen) hid = true; return c; }); return hid; };
+  const seeAll = (s) => String(s == null ? '' : s).split(/([ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u2800\u3000]{16,})/).map((part, k) => k % 2
     ? '<span class="cd-hid">⟨' + part.length + ' blanks⟩</span>'
-    : esc(part).replace(HIDDEN_ALL, (c) => '<span class="cd-hid">⟨' + (c === '\r' ? 'CR' : 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')) + '⟩</span>')).join('');
+    : esc(part).replace(HIDDEN_ALL, (c, seen) => (seen ? c : '<span class="cd-hid">⟨' + (c === '\r' ? 'CR' : 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')) + '⟩</span>'))).join('');
   // TERMINAL COLOR CODES (live test of PowerShell hooks, 2026-11-13; the owner: "yea fix both"). A program or a hook that
   // prints in color writes codes such as ESC "[31;1m", which a terminal turns into colors and this page showed as text
   // ("[31;1mGet-Item:"). The page leaves them out wherever it shows output, or Coder's or Grok's words. What Grok is given
@@ -6735,7 +6738,7 @@
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + inBubbles(proseKept(e.text)) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
-      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); if (askHere(out, e, got)) return; out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
+      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null); if (askHere(out, e, got)) return; out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e) && !slimSteps()) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
@@ -12993,7 +12996,10 @@
   // as Deny, with the reply as what Coder should do instead.
   function permWaiting() {
     if (GLOOPY || !S.project || !Array.isArray(S.events)) return null;
-    return [...S.events].reverse().find((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && (S.running || helperAskHeld(x) || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) || null;
+    const open = S.events.filter((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && !(S.permGone && S.permGone[x.pid]) && (S.running || helperAskHeld(x) || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null));
+    // (With several, the one on screen: a reply answered the last of them while the first was the card the person read. 2026-12-30.)
+    const on = Array.isArray(S.permInline) ? S.permInline.find((p) => p && open.some((x) => x.pid === p.pid)) : null;
+    return (on && open.find((x) => x.pid === on.pid)) || open[0] || null;
   }
   // A PERMISSIONS CHOICE CHANGED WHILE A CARD WAITS (2026-12-15). The reference app's docs say a rule change applies from the
   // next tool call in the same turn, and say nothing of a prompt already showing. Coder's safe rule:

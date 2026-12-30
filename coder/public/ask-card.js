@@ -25,9 +25,16 @@
   const reason = (t) => { const s = flat(t); return !s || PLAIN.test(s) ? '' : s; };
   const asks = (t) => { const s = flat(t).replace(/[.:]+$/, ''); return !s ? '' : /[?]$/.test(s) ? cap(s) : cap(s) + '?'; };
 
+  /** Where "what: which" is parted: the first ": " that is not inside “a name”, or -1. ("Publish the page “Sales: March”: …" is not a page called “Sales”.) */
+  const colon = (t) => { for (let i = 0, q = 0; i < t.length; i++) { if (t[i] === '“') q++; else if (t[i] === '”') q = Math.max(0, q - 1); else if (!q && t[i] === ':' && t[i + 1] === ' ') return i; } return -1; };
+
   // ── WHAT IS IN THE BOX ──
   const code = (X, t) => ({ cls: ' is-code', html: X.see(t), hid: X.hidden(t) }), words = (X, t) => ({ cls: '', html: X.see(t), hid: X.hidden(t) }), rest = (n) => (n > 0 ? '<p class="gf-askc-left">' + plural(n, 'more line') + (n === 1 ? ' is' : ' are') + ' too long to show here.</p>' : '');
   const list = (X, l) => ({ cls: '', html: l.map((t) => '<div>' + X.see(t) + '</div>').join(''), hid: l.some((t) => X.hidden(t)) });
+  // (A text as long as the most its card is sent, `most`, was cut there: said so, and never left to look whole.)
+  const ends = (box, t, most) => (box && String(t == null ? '' : t).length >= most ? { ...box, after: (box.after || '') + '<p class="gf-askc-left">The rest is too long to show here.</p>' } : box);
+  /** Files by their names, ten at most: `all`, how many there are. */
+  const files = (X, l, all) => ({ ...list(X, l), after: all > l.length ? '<p class="gf-askc-left">And ' + (all - l.length) + ' more</p>' : '' });
   function command(X, lines, more, hosts) {
     const t = lines.join('\n');
     return { cls: ' is-code', html: X.see(t), hid: X.hidden(t), after: rest(Number(more) || 0) + (hosts.length ? '<p class="gf-askc-left">Also opens, for this command only: ' + hosts.map((h) => '<code>' + X.esc(h) + '</code>').join(', ') + '</p>' : '') };
@@ -60,12 +67,14 @@
     return (v === 'create' && INTO.test(last) ? 'Add ' : cap(v) + ' ') + it + (['add', 'append', 'insert', 'upload', 'import'].includes(v) || (v === 'create' && INTO.test(last)) ? ' to ' : ['delete', 'remove'].includes(v) ? ' from ' : ' in ') + app + '?';
   }
   const label = (k) => cap(String(k).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()), WRAP = /^(?:properties|fields|data|args|arguments|input|params|parameters|attributes|payload)$/i, TITLE = /^(?:title|subject|name|summary|headline)$/i, BODY = /^(?:body|text|content|message|description|markdown|html|comment|note|notes)$/i;
+  /** A moment written for computers ("2026-12-31T15:00:00Z") in the person's own time; one with no zone of its own is not one, and stays. */
+  const moment = (t) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/.test(t)) return t; const d = new Date(t); return Number.isFinite(d.getTime()) ? d.toLocaleString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' (your time)' : t; };
   /** What is sent, in plain words: every value, each with its field's name. Not to be read as fields (cut short, or no fields at all): as it is. */
   function fields(X, input) {
     const t = String(input || ''); let a; try { a = JSON.parse(t); } catch (e) { a = null; }
     if (!t.trim() || t.trim() === '{}') return null;
     if (!a || typeof a !== 'object' || Array.isArray(a)) return code(X, t);
-    const rows = [], say = (v) => (v === null || v === undefined || v === '' ? '(empty)' : v === true ? 'Yes' : v === false ? 'No' : String(v));
+    const rows = [], say = (v) => (v === null || v === undefined || v === '' ? '(empty)' : v === true ? 'Yes' : v === false ? 'No' : moment(String(v)));
     const walk = (v, path, deep) => {
       const key = path[path.length - 1] || '';
       if (v === null || typeof v !== 'object') { rows.push([path, key, say(v)]); return; }
@@ -111,25 +120,26 @@
     }
     const inChat = e.forChat === true ? 'Allow is for this site in this chat.' : ''; // (a web page's and the browser's: container/coder-chatsites.mjs)
     if (e.tool === 'web_fetch') return w('Open ' + (host(e.url) || 'this page') + '?', [why, inChat], code(X, String(e.url || '')));
-    if (e.tool === 'web_search') return w('Search the web?', [why], words(X, String(e.what || '').replace(/^[^:]{0,60}: /, '')));
+    if (e.tool === 'web_search') return w('Search the web?', [why], ends(words(X, String(e.what || '').replace(/^[^:]{0,60}: /, '')), e.what, 600));
     if (e.tool === 'monitor') return w('Watch this address?', [flat(e.desc), why], code(X, String(e.url || '')));
-    if (e.tool === 'browser_site') return w((e.onPage ? 'Use ' : 'Open ') + (e.site || host(e.url)) + '?', ['In Coder’s own browser', (e.ownNet || e.financial) && why ? why : '', inChat], code(X, String(e.url || 'https://' + (e.site || '') + '/')));
-    if (e.tool === 'browser_access') return w('Use ' + (e.site || 'this site') + ' in the browser?', [e.ownNet && e.site ? e.site + ' is on your own network, like a router, a printer or a camera' : ''], code(X, String(e.url || 'https://' + (e.site || '') + '/')));
-    if (e.tool === 'browser_risk' && e.risk === 'upload') return w('Upload to ' + (e.site || 'the page in Coder’s browser') + '?', ['Asks even on an allowed site'], list(X, strs(e.files).length ? strs(e.files) : [String(e.what || '')]));
-    if (e.tool === 'browser_risk') { const dl = e.risk === 'download' && /^Download /.test(e.what || ''); return w(dl ? 'Download this file?' : 'Do this in the browser?', [dl ? 'Saved in your Downloads folder' : '', 'Asks even on an allowed site'], words(X, dl ? String(e.what).slice(9) : String(e.what || ''))); }
-    if (e.tool === 'browser_plan') return { ...w('Follow this plan in the browser?', [e.financial ? why : '', strs(e.sites).length ? 'Allow covers these sites in this chat: ' + strs(e.sites).join(', ') : ''], list(X, strs(e.steps).map((s, i) => (i + 1) + '. ' + s))), yes: 'always' };
-    if (e.tool === 'connector_file') { const f = strs(e.files), app = flat(e.app) || 'the connector'; return w('Send ' + (f.length > 1 ? 'these files' : 'this file') + ' to ' + app + '?', ['From your computer'], list(X, f.length ? f : [flat(e.what)]), X.badge(app, typeof e.logo === 'string' ? e.logo : '')); }
-    if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && ![80, 443].includes(Number(e.port)) ? ':' + Number(e.port) : ''; return w('Let this command reach ' + (e.host || 'this site') + port + '?', [e.asker ? 'Asked by the helper: ' + cut(flat(e.asker), 120) : '', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why], e.what ? code(X, String(e.what)) : null, CMD); }
+    if (e.tool === 'browser_site') return w((e.onPage ? 'Use ' : 'Open ') + (e.site || host(e.url)) + '?', ['In Coder’s own browser', (e.ownNet || e.financial) && why ? why : '', inChat], ends(code(X, String(e.url || 'https://' + (e.site || '') + '/')), e.url, 500));
+    if (e.tool === 'browser_access') return w('Use ' + (e.site || 'this site') + ' in the browser?', [e.ownNet && e.site ? e.site + ' is on your own network, like a router, a printer or a camera' : '', e.financial && e.site ? e.site + ' looks like a financial site' : '', e.scope === 'once' ? 'Allow is for the next time it opens only.' : e.scope === 'site' && !e.ownNet && !e.financial ? 'Allow is for this site in this chat.' : ''], ends(code(X, String(e.url || 'https://' + (e.site || '') + '/')), e.url, 500));
+    if (e.tool === 'browser_risk' && e.risk === 'upload') return w('Upload to ' + (e.site || 'the page in Coder’s browser') + '?', ['Asks even on an allowed site'], strs(e.files).length ? files(X, strs(e.files), Number((/ put (\d+) files /.exec(flat(e.why)) || [])[1]) || 0) : list(X, [String(e.what || '')]));
+    if (e.tool === 'browser_risk') { const dl = e.risk === 'download' && /^Download /.test(e.what || ''); return w(dl ? 'Download this file?' : 'Do this in the browser?', [dl ? 'Saved in your Downloads folder' : '', e.risk === 'checker' ? why : 'Asks even on an allowed site'], words(X, dl ? String(e.what).slice(9) : String(e.what || ''))); }
+    if (e.tool === 'browser_plan') return { ...w('Follow this plan in the browser?', [e.financial || / is on your own network/.test(why) ? why.replace(/ ?Approving lets Coder[’']s browser use these sites in this chat without asking again\.$/, '') : '', strs(e.sites).length ? 'Allow covers these sites in this chat: ' + strs(e.sites).join(', ') : ''], list(X, strs(e.steps).map((s, i) => (i + 1) + '. ' + s))), yes: 'always' };
+    if (e.tool === 'connector_file') { const f = strs(e.files), app = flat(e.app) || 'the connector'; return w('Send ' + (f.length > 1 ? 'these files' : 'this file') + ' to ' + app + '?', ['From your computer'], f.length ? files(X, f, 3 + (Number((/ and (\d+) more to /.exec(flat(e.what)) || [])[1]) || 0)) : list(X, [flat(e.what)]), X.badge(app, typeof e.logo === 'string' ? e.logo : '')); }
+    if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && ![80, 443].includes(Number(e.port)) ? ':' + Number(e.port) : ''; return w('Let this command reach ' + (e.host || 'this site') + port + '?', [e.asker ? 'Asked by the helper: ' + cut(flat(e.asker), 120) : '', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why], e.what ? ends(code(X, String(e.what)), e.what, 300) : null, CMD); }
     if (/^(?:read|grep|glob|lsp)$/.test(e.tool || '')) return w(/^Send you /.test(e.what || '') ? 'Send you this file?' : { read: 'Read this file?', grep: 'Search in here?', glob: 'Look for files here?', lsp: 'Look up code in this file?' }[e.tool], [why], code(X, String(e.path || '')));
     if (e.tool === 'connector') { const c = connector(X, e, e.what, e.input); return w(c.q, [...c.l, why], c.box, c.ic); }
     if (e.tool === 'create_scheduled_task') {
       const m = /^Create the scheduled task “([^”]*)”, ((?:[^:]|:(?! ))*?)(?:: ([\s\S]*?))?(?: · mode: (?:Manual|Plan|Auto))?$/.exec(String(e.what || '')), mode = { default: 'Manual', plan: 'Plan', auto: 'Auto' }[e.schedMode];
       if (m) return w('Create this scheduled task?', [[X.when(m[2]), mode ? 'in ' + mode : ''].filter(Boolean).join(', '), why], { cls: '', html: '<b>' + X.see(m[1]) + '</b>' + (m[3] ? '<div>' + X.see(m[3]) + '</div>' : ''), hid: X.hidden(m[1] + (m[3] || '')) });
     }
-    const t = flat(e.what).replace(/^(?:Coder|Mate) wants to /, ''), k = t.indexOf(': '), caps = X.caps(e);
-    if (typeof e.script === 'string' && e.script) return w(e.tool === 'workflow' ? 'Run this workflow?' : 'Run this code?', [k > 0 && e.tool === 'workflow' ? t.slice(k + 2) : '', why], code(X, e.script), CMD);
-    const box = k > 0 && k <= 90 ? words(X, e.tool === 'artifact' ? cap(t.slice(k + 2)) : t.slice(k + 2)) : t.length > 90 ? words(X, t) : null;
-    return w(k > 0 && k <= 90 ? asks(t.slice(0, k)) : t.length > 90 || !t ? 'Go ahead with this?' : asks(t), [why], caps ? { cls: '', html: (box ? '<div>' + box.html + '</div>' : '') + caps, hid: !!box && box.hid } : box);
+    if (e.tool === 'cron_create') { const m = /^Schedule a prompt \(([^)]*)\): ([\s\S]*)$/.exec(flat(e.what)); if (m) return w('Schedule this message?', [X.when('on ' + m[1]), why], ends(words(X, m[2]), e.what, 300)); }
+    const t = flat(e.what).replace(/^(?:Coder|Mate) wants to /, ''), k = colon(t), caps = X.caps(e);
+    if (typeof e.script === 'string' && e.script) return w(e.tool === 'workflow' ? 'Run this workflow?' : 'Run this code?', [k > 0 && e.tool === 'workflow' ? t.slice(k + 2) : '', why], ends(code(X, e.script), e.script, 20000), CMD);
+    const box = ends(k > 0 && k <= 90 ? words(X, e.tool === 'artifact' ? cap(t.slice(k + 2)) : t.slice(k + 2)) : t.length > 90 ? words(X, t) : null, e.what, 300);
+    return w(k > 0 && k <= 90 ? asks(t.slice(0, k)) : t.length > 90 || !t ? 'Go ahead with this?' : asks(t), [why], caps ? { cls: '', html: (box ? '<div>' + box.html + '</div>' : '') + caps, hid: !!box && box.hid, after: box && box.after } : box);
   }
 
   // ── A MATE'S ── its card's own words where the app has them (container/mate-cards.mjs), else its step.
@@ -138,7 +148,7 @@
     if (!e || e.order || (e.sure && typeof e.sure === 'object' && (!SURE.includes(e.sure.kind) || e.sure.clean)) || ['price', 'order'].includes(e.kind) || ['login', 'security'].includes(e.cat)) return null;
     const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', warn = flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), why = reason(X.say(e.why)), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
     const same = (t) => flat(t).replace(/[’']/g, '’'), w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [...l.filter((t) => !warn || same(t) !== same(warn)), rule], box: box || null, warn: X.say(warn) });
-    if (e.sure && typeof e.sure === 'object' && !(e.card && typeof e.card === 'object')) { const l = strs(e.lines), m = strs(e.sure.lines); return w(asks(e.sure.title), [on && ![e.sure.title, ...m].some((t) => String(t).includes(e.site)) ? on : '', ...m], l.length ? command(X, l, e.more, []) : e.detail ? (e.kind === 'connector' ? fields(X, e.detail) : code(X, String(e.detail))) : null, l.length || e.sure.kind !== 'delete' ? CMD : TOOL); }
+    if (e.sure && typeof e.sure === 'object' && !(e.card && typeof e.card === 'object')) { const l = strs(e.lines), m = strs(e.sure.lines); return w(asks(e.sure.title), [on && ![e.sure.title, ...m].some((t) => String(t).includes(e.site)) ? on : '', ...m], l.length ? command(X, l, e.more, []) : e.detail ? (e.kind === 'connector' ? fields(X, e.detail) : ends(code(X, String(e.detail)), e.detail, 1500)) : null, l.length || e.sure.kind !== 'delete' ? CMD : TOOL); }
     if (e.card && typeof e.card === 'object') {
       const c = e.card, l = strs(c.lines), at = flat(c.at); if (KEEP.includes(c.kind)) return null;
       const file = /^(Edit|Write) this file\?$/.exec(String(c.title || ''));
@@ -151,9 +161,9 @@
     }
     const step = flat(X.plain(e.step || e.what)), detail = e.detail ? String(e.detail) : '';
     if (e.kind === 'connector') { const c = connector(X, e, step, detail); return w(c.q, [...c.l, why], c.box, c.ic); }
-    const k = step.indexOf(': '), head = k > 0 ? step.slice(0, k) : step, tail = k > 0 ? step.slice(k + 2) : '', run = /^Run a command(?: in the background)?$/i.exec(head);
-    if (run) return w(/background/i.test(head) ? 'Run this command in the background?' : 'Run this command?', [on, why], code(X, detail || tail), CMD);
-    const long = head.length > 100, box = detail ? (e.request || e.form ? code : words)(X, detail) : tail ? words(X, tail) : long ? words(X, step) : null;
+    const k = colon(step), head = k > 0 ? step.slice(0, k) : step, tail = k > 0 ? step.slice(k + 2) : '', run = /^Run a command(?: in the background)?$/i.exec(head);
+    if (run) return w(/background/i.test(head) ? 'Run this command in the background?' : 'Run this command?', [on, why], detail ? ends(code(X, detail), detail, 1500) : ends(code(X, tail), step, 300), CMD);
+    const long = head.length > 100, box = detail ? ends((e.request || e.form ? code : words)(X, detail), detail, 1500) : ends(tail ? words(X, tail) : long ? words(X, step) : null, step, 300);
     // (Nothing of the step is left out: what neither the question nor the box says stands between them.)
     const both = e.kind === 'schedule' && detail && tail && !detail.includes(tail), left = !detail ? '' : long ? step : !both && tail && !flat(detail).includes(tail.replace(/…$/, '')) ? tail : '';
     return w(long ? (e.kind === 'schedule' && /^Change /.test(head) ? 'Change this schedule?' : 'Go ahead with this?') : asks(both ? step : head), [left, on, why], box);

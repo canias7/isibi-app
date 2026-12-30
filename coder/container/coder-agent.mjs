@@ -9066,7 +9066,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
           reply("waiting for the owner's OK to: " + step + " (" + (sure ? sure.does : "their Permissions page says to ask first") + "). Your turn ends here; their answer comes as the next message.");
           for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-          emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: sure ? "" : "Your Permissions page says to ask first.", ...(what.length > 200 ? { detail: what.slice(0, 1500) } : {}), ...(sure ? { sure: sure.card } : {}), ...(!sure && ["t_write", "t_edit"].includes(t.key) ? { card: ["write", "edit"].includes(c.name) ? await fileCard(c) : await byCommand(c) } : {}) });
+          emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: sure ? "" : "Your Permissions page says to ask first.", ...(what.length > 200 || (/\s\s|[\n\t]/.test(what.trim()) && ["bash", "powershell", "monitor"].includes(c.name)) ? { detail: what.slice(0, 1500) } : {}), ...(sure ? { sure: sure.card } : {}), ...(!sure && ["t_write", "t_edit"].includes(t.key) ? { card: ["write", "edit"].includes(c.name) ? await fileCard(c) : await byCommand(c) } : {}) });
           approvalRequest = { id, kind: "tool", step, site: "", url: "", tool: { key: t.key, grant: want }, ...(sure ? { sure: sure.card.kind } : {}) };
           return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
         }
