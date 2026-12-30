@@ -14957,7 +14957,7 @@
     // As a cloud chat's queue did, nextQueued in src/coder-routes.mjs.)
     // (And a helper started from /btw's Fork, `solo`, 2026-12-15: its /subtask goes out by itself, never joined to other words.)
     // (And a command, `cmd`, by itself too; a message still on its way to the runner, `wait`, is not decided yet. 2026-12-22.)
-    const cut = left.findIndex((q) => q.shell || q.solo || q.cmd || q.wait || q.pics);
+    const cut = left.findIndex((q) => q.shell || q.solo || q.cmd || q.wait || q.pics || q.nobody); // (`nobody`: not the person's words, 2026-12-30.)
     const now = cut === 0 && left[0].wait ? [] : cut === 0 ? left.slice(0, 1) : cut < 0 ? left : left.slice(0, cut);
     S.localQ = (S.localQ || []).filter((q) => q.id !== id).concat(left.slice(now.length));
     return { text: now.map((q) => String(q.text).trim()).join('\n\n'), items: now };

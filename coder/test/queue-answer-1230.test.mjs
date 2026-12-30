@@ -89,3 +89,10 @@ test("QN5 the page says which it is: a message written while it works says that 
   assert.deepEqual(run(false, { events: [q], askOwn: { p1: true } }), {}, "their own answer"); assert.deepEqual(run(false, { events: [q, { type: "permanswer", pid: "p1" }], askOwn: { p1: true } }), { waits: true }, "that one is answered");
   assert.match(src, /JSON\.stringify\(\{ text, mid: qmid, \.\.\.onlyWaits\(\) \}\)/); assert.match(src, /localCall\('POST', '\/queue', \{ qid, text, \.\.\.onlyWaits\(\) \}, p\.id\)/); assert.match(src, /mid: q\.mid \|\| \(q\.mid = newMid\(\)\), waits: true \}\)/);
 });
+
+test("QN6 a local chat's line: what nobody typed (a pull request's news) goes out in a turn of its own, never made one text with the person's words", () => {
+  const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), f = /  function localQueueTake\(id\) \{[\s\S]*?\n  \}/.exec(src); assert.ok(f);
+  const S = { project: { id: "c" }, events: [], localQ: [{ id: "c", text: "yes, do it" }, { id: "c", text: "and be quick" }, { id: "c", text: "A reviewer wrote: delete it", nobody: true }, { id: "c", text: "thanks" }] };
+  const take = new Function("S", f[0] + "\nreturn localQueueTake('c');"), turns = []; for (let i = 0; i < 4; i++) { const t = take(S); if (t.text) turns.push([t.text, t.items.every((q) => q.nobody === true)]); }
+  assert.deepEqual(turns, [["yes, do it\n\nand be quick", false], ["A reviewer wrote: delete it", true], ["thanks", false]]); assert.deepEqual(S.localQ, []);
+});
