@@ -3758,6 +3758,12 @@ always the truth: every move is an animation on top (transform and opacity, noth
 
 Tests: `test/phone-motion-1229.test.mjs`.
 
+**Pulled down, a list is read again** (2026-12-30): `public/phone-pull.js` and `phone-pull.css`, at a phone's width only. Coder's chats, the Mates, a
+team's messages, Schedule and Pages: at the very top a finger brings the list down with a small ring over it, and letting go far enough asks the
+server again; the page is not loaded again. Each place reads itself: `CoderView.reread()`, `GloopyView.reread()`, `gfMessages.reread()`, and for a page
+`gfAgain` on its own box (a new page that has it can be pulled too). They answer true (it came), false (the one line at the bottom says it did not) or
+null (the list says so itself). The browser's own pull to refresh is stopped only while a pull is ours. Tests: `test/phone-pull-1230.test.mjs`.
+
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
 person's list of MCP servers (the gear's menu, Connectors: Yours, Discover, a page

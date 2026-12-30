@@ -1,0 +1,9 @@
+/* PULL DOWN TO READ A LIST AGAIN (2026-12-30; phone-pull.js): the small ring over the list, in the page's own two greys. */
+.php { position: fixed; z-index: 62; left: 0; right: 0; height: 130px; overflow: hidden; display: flex; justify-content: center; pointer-events: none; }
+.php > span { display: block; width: 28px; height: 28px; opacity: 0; } .php svg { display: block; } .php circle { stroke: var(--ph-bx); } .php path { stroke: var(--ph-tx); }
+.php.is-on svg { animation: php-turn .8s linear infinite; }
+@keyframes php-turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .php.is-on svg { animation: php-fade 1.6s ease-in-out infinite alternate; } }
+@keyframes php-fade { from { opacity: 1; } to { opacity: .45; } }
+.php-say { position: fixed; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html.ph .cd-page.php-in { overscroll-behavior-y: contain; }

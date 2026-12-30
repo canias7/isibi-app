@@ -129,6 +129,13 @@
   function again(slow) { clearTimeout(L.t); L.tries++; L.t = setTimeout(connect, slow ? 60000 : Math.min(30000, 700 * 2 ** Math.min(L.tries, 6)) * (0.8 + Math.random() * 0.4)); if (!L.poll) L.poll = setInterval(look, 8000); drawState(); }
   function drop() { const ws = L.ws; L.ws = null; L.up = false; clearTimeout(L.t); clearInterval(L.poll); L.poll = 0; clearInterval(L.beat); clearTimeout(L.old); if (ws && ws.close) { try { ws.close(1000); } catch (e) { /* closed */ } } }
   async function look() { if (L.up || !live() || !seen()) return; const team = A.team, r = await get('/changes?since=' + (A.rev || 0)).catch(() => null); if (team !== A.team || L.up || !r) return; if (r.status === 403) return left(why(r), r); if (r.status !== 200) { if (!A.loaded) { A.error = why(r); draw(); } return; } if (!r.data.same) fresh(r.data); }
+  /** The chats read again by a pull on a phone (phone-pull.js), the line up or not: whether they came. */
+  async function reread() {
+    if (!live()) return false; if (!A.loaded) { await start(); return A.loaded ? true : null; }
+    const team = A.team, r = await get('/changes?since=' + (A.rev || 0)).catch(() => null); if (team !== A.team) return null;
+    if (r && r.status === 403) { left(why(r), r); return null; } if (!r || r.status !== 200) return false;
+    if (!r.data.same) fresh(r.data); if (!L.up) { L.tries = 0; connect(); } return true;
+  }
   const tellLine = (o) => { if (L.up && L.ws && L.ws.readyState === 1) { try { L.ws.send(JSON.stringify(o)); return true; } catch (e) { /* closing */ } } return false; };
   const here = () => { tellLine({ t: 'at', vis: seen(), chat: shown() ? A.open : '' }); };
   function heard(d) {
@@ -596,5 +603,5 @@
     const one = window.gofartherDesktop && window.gofartherDesktop.one; if (one && one.onPlace) { one.onPlace((id) => { if (id !== placeWas && id !== 'screen') hide(true); placeWas = id; }); }
     addEventListener('pagehide', saveDraft); if (location.pathname === '/messages' || (placed() && store.get('place', 0) && location.pathname === '/' && !location.search)) show();
   }
-  window.gfMessages = { use, show, hide, on: live, shown, unread };
+  window.gfMessages = { use, show, hide, on: live, shown, unread, reread };
 })();

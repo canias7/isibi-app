@@ -366,7 +366,9 @@
       // (Past midnight, today is another day.)
       clock = setInterval(() => { const t = +mid(Date.now()); if (t === today) return; if (+week === +weekOf(today)) { week = weekOf(t); if (+day === today) day = mid(t); } today = t; paint(); }, 3e4);
       if (S.glOff) return;
-      call(AT).then(wset); const [r] = await Promise.all([call(base()), refresh()]); set(r);
+      // (`gfAgain`: read again by a pull on a phone, phone-pull.js. What did not come is said over what is there.)
+      const read = async () => { const [a, r] = await Promise.all([call(AT).then(wset), Promise.all([call(base()), refresh()]).then(([x]) => set(x))]); return (tab === 'tasks' ? r : a).status === 200 ? true : tab === 'tasks' || wBad ? null : false; };
+      wrap.gfAgain = read; await read();
     }
     return { open };
   };

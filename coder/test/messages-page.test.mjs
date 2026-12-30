@@ -180,3 +180,9 @@ run("the phone layout: its tab in the middle, Mates, #, Coder and the profile, f
   await p.click('.gf-tab[data-agent="coder"]'); await p.waitForFunction(() => document.getElementById("gfMessages").hidden); await p.waitForSelector("#gfApp .ph-home:visible"); assert.equal(new URL(p.url()).pathname, "/");
   await p.click(b); await p.waitForSelector("#gfMsgSide .ms-row:visible"); await p.click('.gf-tab[data-agent="gloopy"]'); await p.waitForFunction(() => location.pathname === "/gloopy" && !document.getElementById("gfGloopyApp").hidden && document.getElementById("gfMessages").hidden); assert.deepEqual(await wide(p), []);
 });
+run("the phone's list pulled down (phone-pull.js): asked again with the line down too; one line when it does not come", busy, async (s) => {
+  const x = await s.page(s.ana, { where: "phone" }), { p } = x; await p.waitForSelector("#gfMsgSide .ms-row:visible"); await p.waitForTimeout(500); const c = await x.ctx.newCDPSession(p), touch = (type, y) => c.send("Input.dispatchTouchEvent", { type, touchPoints: y ? [{ x: 200, y }] : [] });
+  const pull = async () => { await touch("touchStart", 250); for (let y = 262; y < 420; y += 12) await touch("touchMove", y); await p.waitForTimeout(60); assert.ok(await p.$(".php"), "the ring"); await touch("touchEnd"); await p.waitForFunction(() => !document.querySelector(".php"), null, { timeout: 15000 }); };
+  x.net.down = true; for (const l of [...x.net.lines]) l.drop(); await s.m.mia.say(s.dm, "Written while the line was down"); await pull(); await x.see("Written while the line was down", "#gfMsgSide"); assert.ok(await p.evaluate(() => window.gfPhoneUI.listOpen()));
+  x.ctl.down = true; await pull(); assert.match(await p.innerText(".gf-ph-toast"), /^Couldn’t reload/); assert.equal((await rows(p)).length, 6); x.ctl.down = false;
+});

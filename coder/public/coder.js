@@ -1130,12 +1130,13 @@
       document.addEventListener('keydown', key); b2.focus();
     });
   }
+  /** The chat list read again -> whether it came. */
   async function refreshProjects() {
-    if (GLOOPY || S.refreshingProjects) return;
+    if (GLOOPY || S.refreshingProjects) return false;
     S.refreshingProjects = true;
     let r;
     try { [r] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]); } finally { S.refreshingProjects = false; }
-    if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) return;
+    if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) return false;
     retentionAfter(r.data);
     const mine = onlyHere(r.data.projects), fresh = new Map(mine.map((x) => [x.id, x]));
     // (A private chat is never on the server's list: kept while this page holds it. PRIV.)
@@ -1151,6 +1152,7 @@
     drawSide();
     if (S.projectsTimer) clearTimeout(S.projectsTimer);
     S.projectsTimer = S.projects.some((x) => x.status === 'running' && !(S.project && S.project.id === x.id && S.running)) ? setTimeout(refreshProjects, 20000) : 0;
+    return true;
   }
 
   // GITHUB'S STATUS, ASKED FOR WHEN UNKNOWN OR OLD (live bug, 2026-12-10: in the desktop app, with a restored chat open,
@@ -2047,12 +2049,16 @@
     const byWhen = (a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0);
     const sortBys = { updated: byWhen, opened: (a, b) => (b.opened || 0) - (a.opened || 0) || byWhen(a, b), name: (a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base', numeric: true }) || byWhen(a, b), newest: (a, b) => (b.at || 0) - (a.at || 0) || byWhen(a, b) };
     const sortPages = (l) => l.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (sortBys[sortBy] || byWhen)(a, b));
+    // (`gfAgain`: read again by a pull on a phone, phone-pull.js; one that did not come is said over the list, which stays.)
+    const load = async () => {
     const r = await call('/pages');
-    if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
+    if (r.status !== 200 || !r.data) { paint((r.data && r.data.error) || 'Your pages could not be read.'); return null; }
     all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];
     pagesSeen(r.data.pages || []); read = true;
     shared = (Array.isArray(r.data.shared) ? r.data.shared : []).filter((p) => p && pageLinkOk(p.url)); pausedAll = !!r.data.pausedAll;
-    paint();
+    paint(); return true;
+    };
+    PAGE.cur.wrap.gfAgain = load; await load();
   }
   // THE SCHEDULE PAGE, LAYOUT C+2 (owner-approved, 2026-12-01): the cloud scheduled tasks as a list on the left (search;
   // All, On, Off, Failed; each card its name, when, its last 5 runs as dots and its next run) and the chosen task on the right
@@ -21378,6 +21384,15 @@
       return { ...c, title: (txt(L.verb) + ' ' + txt(L.obj)).trim(), ask: txt(L.ask), why: [...(Array.isArray(L.detail) ? L.detail : []), L.count].filter((x) => typeof x === 'string' && x && x !== L.ask && !/^\d+ lines$/.test(x)).join(' · '), body: lines.length ? lines.join('\n') : ch.length ? (e.path || '') + '\n' + ch.join('\n') : c.what && c.what !== L.obj ? c.what : txt(e.path), cut: Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) };
     },
     newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!ghHere() && (GH.may || (await ghHere().list().catch(() => [])).length > 0); }, gloopyMay: () => GH.may, permissions: () => { if (GLS()) GL.permissions(); },
+    /** The list read again by a pull on a phone (phone-pull.js) -> true, it came; false, it did not; null, it did not and the list says so itself. */
+    async reread() {
+      if (S.glOff) return true;
+      if (S.phase === 'error' || S.phase === 'off') { await load(); return S.phase === 'error' || S.phase === 'off' ? null : true; }
+      if (GLOOPY) return GLS() ? GL.refresh(true) : true;
+      if (S.projectsFailed) return (await projectsRetry()) || null;
+      for (let n = 0; S.refreshingProjects && n < 200; n++) await new Promise((ok) => setTimeout(ok, 100));
+      return refreshProjects();
+    },
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
