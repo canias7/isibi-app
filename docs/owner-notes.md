@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: connectors, one more check (not live yet)
+
+- An app can ask you something itself in the middle of a step ("Really delete this table?"). In a Mate's chat it was cancelled before you saw it, so a Mate could never delete a table. Now its card shows there, with the app's name and logo and until when it waits.
+- What you allow on a Mate's card for a connector is done by the Mate's own computer, once, with exactly what the card said.
+- An app's form that asks for a password, a code, a key or card details is never shown in a Mate's chat: the Mate tells you to do that step in the app.
+- After a Decline, or no answer in time, a Mate doesn't ask the same thing again in that turn, and never says it was done.
+- On the computer, nobody was told that an app asked something, and a scheduled run waited for good. A notification says it now, and the tasks after it go on.
+- Desktop app: a sign-in that came back while the app was closed was lost. It is kept until the app opens.
+- A suggested connector's card stayed on "Opening its sign-in…" for good. It hears how it ended.
+- Tools have plain names in steps, cards and questions ("Create issue"), and a connector's logo stands beside its step.
+- With many connectors every message started slowly (up to 25 seconds in the test with 20 big ones). It takes a fifth of a second.
+- A wrong address, or a sign-in that ended, is said in plain words.
+- Pressing once on an app's question sent the answer twice.
+
 ## 2026-12-30: permission cards, the page side (not live yet)
 
 The cards that ask first, on the website, phone and desktop apps, for Coder and for Mates:
