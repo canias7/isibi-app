@@ -132,7 +132,7 @@ test("DE2 the Worker's save adds only the steps the chat does not hold yet (newS
   assert.deepEqual(newSteps([a], [{ ...a, text: "go again" }]), [{ ...a, text: "go again" }], "a different step at the same time is kept");
   assert.deepEqual(newSteps([{ type: "note", text: "x" }], [{ type: "note", text: "x" }]), [{ type: "note", text: "x" }], "no time: kept as before");
   assert.deepEqual(newSteps(null, null), []);
-  assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), /const fresh = newSteps\(old, Array\.isArray\(all\.events\) \? all\.events : \[\]\);/);
+  assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), /const own = newSteps\(\[\], hideIn\(Array\.isArray\(all\.events\) \? all\.events : \[\], hidden\)\), fresh = newSteps\(old, own\);/);
 });
 
 /** A first message whose start takes a while (a new machine), with the job's steps on the machine as it goes (`since`). */

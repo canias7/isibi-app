@@ -394,3 +394,25 @@ test("CD123 a save that broke off after the steps were kept, tried again: each s
   assert.equal(JSON.parse(bucket.m.get(at("meta.json"))).status, "idle");
   assert.equal(bucket.m.has(at("hide.json")), false);
 });
+
+test("CD124 a save tried again still knows what the job ended on: its question waits, the mode the person picked stays; a very long chat says its earlier steps are gone", async () => {
+  const { bucket, machine, go } = await chatWithMachine();
+  const at = (f) => "coder/" + UID + "/" + ID + "/" + f;
+  assert.equal((await go("projects/" + ID + "/message", { method: "POST", body: JSON.stringify({ text: "Fix it" }) })).status, 200);
+  const now = Date.now(), many = Array.from({ length: 4100 }, (_, i) => ({ at: now + 1 + i, type: "text", text: "line " + i }));
+  machine.events = [{ at: now, type: "user", text: "Fix it" }, { at: now, type: "mode", mode: "acceptEdits", by: "card" }, ...many, { at: now + 5000, type: "question", id: "q1", question: "Which?", questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] }];
+  machine.result = { status: "done", messages: [{ role: "user", content: "Fix it" }, { role: "assistant", content: "Which?" }], usage: [], summary: "" };
+  const put = bucket.put; let broke = false;
+  bucket.put = async (k, v, o) => { if (!broke && k === at("meta.json") && bucket.m.has(at("events.json"))) { broke = true; throw new Error("the store did not answer"); } return put.call(bucket, k, v, o); };
+  await go("projects/" + ID + "/state?since=0").catch(() => null);
+  assert.equal(broke, true);
+  const once = JSON.parse(bucket.m.get(at("events.json")));
+  await go("projects/" + ID + "/state?since=0");
+  const meta = JSON.parse(bucket.m.get(at("meta.json"))), kept = JSON.parse(bucket.m.get(at("events.json")));
+  assert.equal(meta.status, "idle"); assert.equal(meta.waiting, "question"); assert.equal(meta.mode, "acceptEdits");
+  assert.equal(kept.length, 4000); assert.match(kept[0].text, /only its last 4,000 steps are kept/); assert.equal(kept.findLast((e) => e.type !== "github").type, "question", JSON.stringify(kept.slice(-4)));
+  assert.equal(kept.filter((e) => e.trimmed).length, 1);
+  const lines = kept.filter((e) => e.type === "text").map((e) => Number(e.text.slice(5)));
+  assert.deepEqual(lines, lines.slice().sort((a, b) => a - b)); assert.equal(new Set(lines).size, lines.length, "in order, none twice");
+  assert.equal(once.length, 4000);
+});
