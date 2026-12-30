@@ -5586,7 +5586,7 @@
     return true;
   }
   /** Coder's words on a phone: in bubbles, as a Mate's; what is no words between them keeps the whole width (chat-look.js). */
-  const inBubbles = (h, writing) => (!GLOOPY && PHU() && window.gfChatLook ? window.gfChatLook.say(h, writing) : h);
+  const inBubbles = (h, writing) => (!GLOOPY && window.gfChatLook ? window.gfChatLook.say(h, writing) : h);
   // (AN ANSWER THAT IS THERE ALREADY is not worked out again at each redraw, 2026-12-29: a long chat has dozens, and only the last one is new.)
   const PROSE = new Map();
   function proseKept(t) {

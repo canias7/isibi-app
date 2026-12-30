@@ -59,6 +59,6 @@ test("CL7 the narrowest phone: nothing runs past the side, long words and other 
   for (const who of ["coder", "mate"]) { const c = await open(who, ev, { site: { width: 320, height: 640 } });
     const r = await c.p.evaluate((A) => { const l = document.querySelector(A + ".cd-log"); return [l.scrollWidth - l.clientWidth, document.documentElement.scrollWidth, [...document.querySelectorAll(A + ".cd-bubble," + A + ".cl-say," + A + ".cd-head > *")].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 1 && (b.left < 0 || b.right > 320); }).length]; }, c.A); assert.deepEqual(r, [0, 320, 0], who); await c.end(); }
 });
-test("CL8 on a computer Coder's chat keeps its own look", skip, async () => {
-  const c = await open("coder", [u("Hi"), end(RICH)], { site: { width: 1280, height: 800, touch: false, ua: undefined } }); assert.deepEqual(await c.p.evaluate(() => [document.documentElement.classList.contains("ph"), document.querySelectorAll(".cl-say, .cl-chip").length]), [false, 0]); await c.end();
+test("CL8 on a computer only Coder's messages change: words in bubbles (chat-logos-1230), the rest its own look", skip, async () => {
+  const c = await open("coder", [u("Hi"), end(RICH)], { site: { width: 1280, height: 800, touch: false, ua: undefined } }); assert.deepEqual(await c.p.evaluate(() => [document.documentElement.classList.contains("ph"), document.querySelectorAll(".cl-chip").length, document.querySelectorAll("#gfApp .cl-say").length > 0]), [false, 0, true]); await c.end();
 });

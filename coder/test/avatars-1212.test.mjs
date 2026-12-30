@@ -169,7 +169,7 @@ test("AV1 desktop: your bubble on the right with your round picture to its right
       assert.equal(a.round, "50px");
     }
     await shot(p, "avatars-desktop.png");
-    for (const x of g.ai) assert.ok(Math.abs(x.l - (g.th.l + 42)) < 6, "the turn's items line up after the logo (the thumbs row keeps its own small pull-back)");
+    for (const x of g.ai) assert.ok(x.l - (g.th.l + 42) > -2 && x.l - (g.th.l + 42) < 16, "the turn's items line up after the logo, those with no bubble where its words start (2026-12-30)");
     assert.equal(g.over, 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

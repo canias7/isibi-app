@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: Coder's messages are bubbles on a computer too
+
+- On a computer Coder's words are in gray bubbles and yours in black ones, the same as with a Mate there. Code, tables and pictures keep the whole width.
+- The line of what it did, and the row with copy and the thumbs, start where the bubble's words start.
+- The top of the chat, the message box and the rest of the computer's page are as they were.
+- Tested on the real page with a pretend server. Not live yet.
+
 ## 2026-12-30: the logos beside the messages stand level with the first line
 
 - The middle of a logo is the middle of the first line it stands beside: Coder's, a Mate's and yours, on phones and on a computer, in groups too. They were up to 9 px too high on phones and about 2 px off on a computer.

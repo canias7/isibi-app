@@ -1,4 +1,4 @@
-// WHERE THE LOGOS BESIDE THE MESSAGES STAND (2026-12-30; public/chat-look.css): the middle of a logo is the middle
+// WHERE THE LOGOS BESIDE THE MESSAGES STAND, AND CODER'S BUBBLES ON A COMPUTER (2026-12-30; public/chat-look.css): the middle of a logo is the middle
 // of the first line it stands beside, for Coder and the Mates, on a phone and on a computer. Measured on the real page; no AI call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,10 +34,28 @@ for (const who of WHO) for (const [where, site] of WAYS) {
     assert.equal(new Set(seen).size, 1, "it moved: " + seen); assert.ok(first === null || Math.abs(first - seen[0]) <= 8, first + " and " + seen[0]); await c.end();
   });
 }
+for (const [where, site] of WAYS) test("LG6 a message from another chat, " + where + ": its logo is level with its first line", skip, async () => {
+  const c = await open("coder", [u("Hi"), end("Hello"), { type: "chatmsg", at: T + 20, text: "The menu page is ready.", from: "Bakery site", chat: "c-other", kind: "chat" }, { type: "chatmsg", at: T + 21, text: "It has a price list and a map, and I wrote the opening hours under the address too. ".repeat(3), from: "Bakery site", chat: "c-other", kind: "chat" }], { site });
+  assert.equal(await c.p.locator("#gfApp .cd-peer-av").count(), 2); await isLevel(c, 4, "from another chat"); await c.end();
+});
+for (const [where, site] of WAYS) test("LG7 lines with no ground of their own, " + where + ": they start where the words do, and the logo is level with one that comes first", skip, async () => {
+  const P = () => [{ type: "error", text: "The connection was lost." }, { type: "note", text: "A note for you." }, { type: "goal", state: "met", condition: "All tests pass" }, { type: "github", text: "Pull request #4 was merged" }].map((e) => ({ ...e, at: (at += 1000) }));
+  const c = await open("coder", [...P().flatMap((e) => [u("Hi"), e]), u("Last"), a("Words first"), ...P()], { site }), n = await isLevel(c, 10, "a line first"); assert.equal(n.filter((x) => x.block).length, 0);
+  const x = await c.p.evaluate(() => { const l = (e) => { const g = document.createTreeWalker(e, 4).nextNode(), q = document.createRange(); q.selectNodeContents(g); return Math.round(q.getBoundingClientRect().left); }, w = l(document.querySelector("#gfApp .cl-say")); return [...document.querySelectorAll("#gfApp .cd-thread > :is(.cd-err, .cd-localnote, .cd-goalline, .cd-gh)")].map((e) => (e.matches(".cd-gh") && e.querySelector("svg") ? Math.round(e.querySelector("svg").getBoundingClientRect().left) : l(e)) - w); });
+  assert.equal(x.length, 8); assert.deepEqual(x.filter((d) => Math.abs(d) > 2), []); await c.end();
+});
 for (const [where, site] of WAYS) test("LG4 a group, " + where + ": a logo at each Mate's first bubble under its name, and yours", skip, async () => {
   const t0 = Date.now() - 6e5, G = { id: "group-0123456789ab", group: true, name: "Miami trip", at: t0, status: "idle", members: [{ id: "gloopy-rosa", name: "Rosa", look: { shape: "cat" } }, { id: "gloopy-travel", name: "Travel", look: { shape: "bunny" } }], working: "", needs: "", last: "Rosa: hi" };
   const ev = [{ type: "user", at: t0, text: "Find us a hotel near the beach, with a pool, a gym and a place to leave the car that is not too far from it" }, { type: "said", by: "gloopy-rosa", at: t0 + 10, text: "I found one" }, { type: "said", by: "gloopy-rosa", at: t0 + 20, text: "It is $180 a night" }, { type: "said", by: "gloopy-travel", at: t0 + 30, text: "And I have the flights. " + "They leave in the morning. ".repeat(6) }];
   const c = await open("mate", [u("Hi"), end("Hello")], { site, api: (k) => (k === "GET /api/coder/gloopy/groups" ? { ok: true, groups: [G] } : k.startsWith("GET /api/coder/gloopy/groups/") ? { ok: true, group: { ...G, queue: [], now: null, events: ev } } : undefined) });
   await c.p.evaluate(() => { if (window.gfPhoneUI.on()) window.gfPhoneUI.toList(); }); await c.p.waitForTimeout(500); await c.p.evaluate(() => { const e = [...document.querySelectorAll("#gfRecents *")].find((x) => x.textContent.trim() === "Miami trip"); (e.closest("button,[data-gl]") || e).click(); }); await c.p.waitForSelector("#gfGloopyApp .mg-row"); await c.p.waitForTimeout(500);
   const r = (await level(c.p, "#gfGloopyApp .mg ")).filter((x) => x.off !== undefined), faces = await c.p.evaluate(() => [...document.querySelectorAll("#gfGloopyApp .mg-face > *")].map((e) => getComputedStyle(e).visibility)); assert.deepEqual(faces, ["visible", "hidden", "visible"]); assert.equal(r.length, 3, JSON.stringify(r)); assert.deepEqual(r.filter((x) => Math.abs(x.off) > 1), []); await c.end();
+});
+test("LG5 Coder's messages on a computer are a Mate's: yours black, its own gray, code and tables at the whole width", skip, async () => {
+  const ev = () => [u("Hi"), end("Look at this:\n\n```js\nconst a = 1;\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nThat is all."), u("npm test", { shell: true }), ...cmd("z"), end("ok")], K = ["fontSize", "lineHeight", "paddingTop", "paddingLeft", "borderTopLeftRadius", "backgroundColor", "color"], look = (c, q) => c.p.evaluate(([x, K]) => { const s = getComputedStyle(document.querySelector(x)); return K.map((k) => s[k]); }, [c.A + q, K]);
+  for (const dark of [false, true]) { const m = await open("mate", ev(), { site: { ...PC, dark } }), you = await look(m, ".cd-user > .cd-bubble"), it = await look(m, ".cd-ai"); await m.end();
+    const c = await open("coder", ev(), { site: { ...PC, dark } }); assert.deepEqual(await look(c, ".cd-user > .cd-bubble"), you); assert.deepEqual(await look(c, ".cd-ai > .cl-say"), it);
+    const say = await c.box(".cl-say"), pre = await c.box(".cd-ai > .cd-pre"), table = await c.box(".cd-ai > .cd-table"), all = await c.box(".cd-ai"); assert.deepEqual([pre.w, table.w], [all.w, all.w]); assert.ok(say.w < 200);
+    const words = await c.p.evaluate(() => { const x = (q) => { const e = document.querySelector("#gfApp " + q), g = document.createRange(); g.selectNodeContents(e); return Math.round(g.getBoundingClientRect().left); }; return [x(".cl-say > p"), x(":is(.cd-sf-sum, .tl-line)"), Math.round(document.querySelector("#gfApp .cd-meta-a svg").getBoundingClientRect().left)]; }); assert.ok(Math.abs(words[0] - words[1]) <= 1 && Math.abs(words[0] - words[2]) <= 2, "one line down the left: " + words);
+    assert.equal(await c.p.locator("#gfApp .cl-top").count(), 0); assert.ok(await c.p.locator("#gfApp .cd-picks").count()); await c.end(); }
 });
