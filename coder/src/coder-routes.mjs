@@ -3152,9 +3152,9 @@ export async function handleCoder(request, env, ctx, deps) {
    * kept with the chat (queue.json) and handed to the running job, which reads it once its running tool calls finish; what is
    * left when the job ends goes out next, by itself (the state routes). `shell`: a `!` command (Coder's), or null.
    */
-  const queueWhileWorking = async ({ meta, said, shell = null, mid = "", later = false }) => {
+  const queueWhileWorking = async ({ meta, said, shell = null, mid = "", later = false, waits = false }) => {
     const who = isGloopy(meta) ? "Mate" : "Coder";
-    const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(later ? { later: true } : {}), ...(mid ? { mid } : {}) };
+    const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(later ? { later: true } : {}), ...(waits ? { waits: true } : {}), ...(mid ? { mid } : {}) };
     const { queue: waiting, twin, full } = await nowWaits(bucket, uid, id, entry);
     // (The same message again, already waiting: answered as its first copy was.)
     if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue: waiting, project: meta });
@@ -3165,7 +3165,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // once, and the check below sends the message as the save would have; Claude Code never drops a sent message.)
     let handed = null;
     const toJob = !entry.later && !goesAlone(entry);
-    if (toJob) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text }).then((r) => r.json()).catch(() => null);
+    if (toJob) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text, ...(waits ? { waits: true } : {}) }).then((r) => r.json()).catch(() => null);
     if (toJob && !(handed && handed.ok === true)) await saveNow().catch(() => null);
     // SENT WHILE THE TURN WAS BEING SAVED (2026-11-15: the page frees the box as soon as the answer is shown): if the save
     // ended meanwhile and its look at what waits came before this message was put in line, it would wait for ever. So:
@@ -3237,7 +3237,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (queue[0] && goesAlone(queue[0])) return interrupt("command");
     // The ones queued for later go to the running job now, as a plain message does when it is sent.
     const handed = queue.filter((x) => x && x.later && !goesAlone(x));
-    for (const x of handed) await post("/queue", { project: id, qid: x.qid, text: x.text }).catch(() => null);
+    for (const x of handed) await post("/queue", { project: id, qid: x.qid, text: x.text, ...(x.waits ? { waits: true } : {}) }).catch(() => null);
     if (handed.length) {
       const ids = new Set(handed.map((x) => x.qid));
       await changeWaiting(bucket, uid, id, (q) => q.map((x) => (ids.has(x.qid) ? (({ later: _l, ...rest }) => rest)(x) : x)));
@@ -3612,7 +3612,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // (A /compact waits too, as a command, for the job's end, and goes out alone then: audit M-b-24.)
         const queueable = !review && !wake && !byGloopy && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said;
         if (!queueable) return json({ error: att.files.length ? "Coder is still working: send files once it is done" : pics.images.length || notes ? "Coder is still working: send pictures or line comments once it is done" : "Coder is still working on the last message" }, 409);
-        return queueWhileWorking({ meta, said, shell, mid, later: laterOf(body, shell, said) });
+        return queueWhileWorking({ meta, said, shell, mid, later: laterOf(body, shell, said), waits: body.waits === true });
       }
       // A MESSAGE WHILE A PAUSED TURN'S CARD WAITS (coder-park.mjs): to a question card, the owner's reply to it (Claude Code's
       // "replied_in_chat", "The user responded: …"), which takes the turn up again at that call; to a permission card or the
@@ -3628,14 +3628,15 @@ export async function handleCoder(request, env, ctx, deps) {
       // the message is answered at once). Any message of the owner's, a review, a /compact or pictures too; not a job from
       // GitHub nor a background command's news. What waited in line for the card goes first, in the order typed, this
       // message with it when it can wait in line (the next of what waits goes out, as after any job's end).
-      if (waitingOn && CLOSED_BY_MESSAGE.includes(waitingOn.kind) && !wake && body.fromGithub !== true && body.autofix !== true) {
+      // (`waits`: written while Coder worked, before the person saw it pause: it only waits, 2026-12-30.)
+      if (waitingOn && CLOSED_BY_MESSAGE.includes(waitingOn.kind) && body.waits !== true && !wake && body.fromGithub !== true && body.autofix !== true) {
         const closing = await closeParkedWith(bucket, uid, (await getJson(bucket, metaKey, null)) || meta, "new_input");
         meta = closing.meta;
         closedShown = closing.shown;
       } else if (waitingOn) {
         const queueable = !review && !wake && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said && !/^\/compact\b/i.test(said) && !isClearCmd(said);
         if (!queueable) return json({ error: att.files.length ? "Coder is waiting for your answer on its card: send files once it is done" : pics.images.length || notes ? "Coder is waiting for your answer on its card: send pictures or line comments once it is done" : "Coder is waiting for your answer on its card" }, 409);
-        if (waitingOn.kind === "question" && shell === null && !ref) {
+        if (waitingOn.kind === "question" && shell === null && !ref && body.waits !== true) {
           const got = await parkedTake(waitingOn.pid, { choice: "chat", text: said, qid: newQid() });
           if (got.error) return got.error;
           takeUp = got;
@@ -3644,7 +3645,7 @@ export async function handleCoder(request, env, ctx, deps) {
           const { queue: waiting, twin, full } = await nowWaits(bucket, uid, id, entry);
           if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue: waiting, project: meta });
           if (full) return json({ error: QUEUE_MAX + " messages are already waiting for Coder. Wait for it to read them." }, 429);
-          return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta });
+          return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta, ...(body.waits === true ? { reload: true } : {}) });
         }
       }
       // WHAT WAITED IN LINE GOES FIRST, in the order typed, and this message with it (2026-12-30: with no card too; a message left in line by a
@@ -5471,7 +5472,13 @@ async function startGloopy(g) {
     // goes out when the job ends (gloopyState), with the tab open or not.
     const queueable = !body.scheduled && !lineRec && !pics.images.length && !attached.length && !marked && !taught && !!text && typeof g.queueWhileWorking === "function";
     if (!queueable) return json({ error: attached.length ? "Mate is still working: send files once it is done" : pics.images.length ? "Mate is still working: send pictures once it is done" : "Mate is still working on the last message" }, 409);
-    return g.queueWhileWorking({ meta, said: text, mid, later: body.later === true && !isCompactCmd(text) });
+    return g.queueWhileWorking({ meta, said: text, mid, later: body.later === true && !isCompactCmd(text), waits: body.waits === true });
+  }
+  // WRITTEN WHILE IT WORKED, THERE ONLY AFTER ITS CARD OR ITS QUESTION CAME UP (`waits`, said by the page, 2026-12-30): the person had not seen
+  // it, so the message neither answers nor closes it. It waits behind it.
+  if (body.waits === true && !waited && !nobody && !woke && body.card !== true && text && !pics.images.length && !attached.length && !marked && !taught && cardUp(meta)) {
+    const w = await nowWaits(bucket, uid, id, { qid: newQid(), text, at: Date.now(), ...(isCompactCmd(text) ? { cmd: "compact" } : {}), ...(mid ? { mid } : {}) });
+    return w.full ? json({ error: QUEUE_MAX + " messages are already waiting for your Mate." }, 429) : json({ ok: true, queued: true, reload: true, project: meta, queue: w.queue });
   }
   // WHAT WAITED IN LINE GOES FIRST, in the order typed, and this message with it (2026-12-30: it went out after the ones written later).
   if (!waited && !nobody && !woke && body.card !== true && text && !comment && !pics.images.length && !attached.length && !marked && !taught && !body.reply && typeof g.sendBehind === "function") {

@@ -4974,7 +4974,7 @@
       // (Its own id, so the same message is never started twice: 2026-11-15.)
       const qkey = sendKey(id, text);
       const qmid = midFor(qkey);
-      const q = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text, mid: qmid }) });
+      const q = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text, mid: qmid, ...onlyWaits() }) });
       S.queueSending = false; S.queueGoing = null;
       const taken = q.status === 200 && q.data && (q.data.queued || (q.data.project && (q.data.reload || (q.data.ok && !q.data.error))));
       if (!S.project || S.project.id !== id) {
@@ -12989,6 +12989,14 @@
     if (!pid || (S.permSent && S.permSent[pid]) || (S.askOwn && S.askOwn[pid])) return '';
     return S.running || (S.project.parked && S.project.parked.pid === pid) ? pid : '';
   }
+  /**
+   * What is said with a message written while it works: `waits`, it only waits, and is never the answer to a question or a card that came up
+   * before it arrived (2026-12-30). Not when the person chose "Type my own answer" on the question that is up: then it is the answer.
+   */
+  function onlyWaits() {
+    const own = !GLOOPY && S.askOwn && (S.events || []).some((e) => e && e.type === 'question' && e.pid && S.askOwn[e.pid] && !cardAns(e));
+    return own ? {} : { waits: true };
+  }
   // AN APPROVAL LINE WAITING ON YOU (design 16): the first one still open in Coder's chat. A reply typed in the box answers it
   // as Deny, with the reply as what Coder should do instead.
   function permWaiting() {
@@ -14127,7 +14135,7 @@
     // (The first one came back to the box: so do these, under it.)
     let why = (on() && !S.running) || (S.sendFailed && S.sendFailed[id]) ? 'first' : '';
     while (w.length && !why) {
-      const q = w[0], r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid || (q.mid = newMid()) }) });
+      const q = w[0], r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid || (q.mid = newMid()), waits: true }) });
       if (!w.includes(q)) continue;
       if (r.status !== 200) { why = sendFailText(r, true); break; }
       w.shift();
@@ -14901,7 +14909,7 @@
       // runner with no turn; it now waits for that look, and goes out as the next message when nothing runs.)
       for (let k = 0; k < 200 && LT_LOOKING.has(p.id); k++) await new Promise((ok) => setTimeout(ok, 50));
       const turn = LT.has(p.id) || LT_SENDING.has(p.id) || (ltOn(p.id) && S.running);
-      const r = heldFirst || !turn ? null : await localCall('POST', '/queue', { qid, text }, p.id).catch(() => null);
+      const r = heldFirst || !turn ? null : await localCall('POST', '/queue', { qid, text, ...onlyWaits() }, p.id).catch(() => null);
       if (r && r.body && r.body.ok) it.qid = qid;
       it.wait = null;
     });

@@ -9496,7 +9496,9 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
               if (t.stop) return { choice: "stop" };
               const a = t.answers.get(String(pid));
               if (a) { t.answers.delete(String(pid)); return a; }
-              if (chat) { const q = t.queue.find((x) => !x.read && x.at >= shownAt); if (q) { q.read = true; return { choice: "chat", text: q.text, qid: q.qid }; } }
+              // (NOT ONE WRITTEN BEFORE THE QUESTION WAS SEEN (`waits`, said by the page), NOR ONE NOBODY TYPED (`auto`), 2026-12-30: a "yes" to something
+              // else, or a pull request's news, was the owner's answer to it. Those are read after it.)
+              if (chat) { const q = t.queue.find((x) => !x.read && x.at >= shownAt && !x.waits && !x.auto); if (q) { q.read = true; return { choice: "chat", text: q.text, qid: q.qid }; } }
               if (gone && gone()) return { choice: "gone" };
               // (A HELPER'S CARD AFTER THE CHAT'S TURN ENDED, live test 2026-12-02 b: a restarted workflow agent's Bash card got
               // null here, read as the owner's No, and the run ended "stopped: the owner said no". No page shows a card of an ended
@@ -10073,7 +10075,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // (`voice: true`: voice mode's message while Coder works, read as the voice's, like another chat's. 2026-12-17.)
         // (A FULL LIST SAYS SO, 2026-12-22: the 51st message pushed the oldest one out, unread, with no word. The page keeps it and sends it next.)
         if (!t.queue.some((q) => q.qid === qid) && t.queue.filter((q) => !q.read).length >= 50) return send(200, { ok: false, full: true });
-        if (!t.queue.some((q) => q.qid === qid)) { t.queue.push({ qid, text, at: Date.now(), read: false, ...(body.auto === true ? { auto: true } : {}), ...(body.voice === true ? { peer: { fromName: VOICE_NAME, fromRef: "voice", fromChat: "", kind: "voice" } } : {}) }); }
+        if (!t.queue.some((q) => q.qid === qid)) { t.queue.push({ qid, text, at: Date.now(), read: false, ...(body.auto === true ? { auto: true } : {}), ...(body.waits === true ? { waits: true } : {}), ...(body.voice === true ? { peer: { fromName: VOICE_NAME, fromRef: "voice", fromChat: "", kind: "voice" } } : {}) }); }
         // A COMMAND THAT LEADS WITH A LONG sleep MOVES TO THE BACKGROUND WHEN A MESSAGE COMES (Claude Code 2.1.349: "they move to
         // the background at their timeout, or when you send a message"), so Coder reads the message without waiting it out.
         for (const fn of [...(t.movers || [])]) { if (fn && fn.longSleep === true) { try { fn("message"); } catch { /* ended meanwhile */ } } }
