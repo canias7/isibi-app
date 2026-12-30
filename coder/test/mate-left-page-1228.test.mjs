@@ -45,7 +45,7 @@ for (const dark of [false, true]) for (const phone of [false, true]) {
     });
     const about = page("shop.example", { role: "button", name: "Cancel order", near: "Order #4417 Garden chair", nearHeading: "Garden chair" });
     await chat("cancel-order", await asks(click, { about, verdict: { decision: "allow", kind: "delete", forever: "yes", gone: "order 4417", why: "It cancels." } }), async (p) => {
-      const t = await p.innerText(CARD); for (const w of [/^Cancel this order\?/, /On shop\.example/, /Order 4417: Garden chair\./, /This can’t be undone\./]) assert.match(t, w); assert.deepEqual(await p.$$eval(CARD + " [data-approve]", (l) => l.map((b) => b.textContent)), ["Decline", "Allow"]);
+      const t = await p.innerText(CARD); for (const w of [/^Cancel this order\?/, /On shop\.example/, /Order 4417: Garden chair\./]) assert.match(t, w); assert.equal(t.split(/can[’']t be undone/).length, 2, "said once"); assert.deepEqual(await p.$$eval(CARD + " [data-approve]", (l) => l.map((b) => b.textContent)), ["Decline", "Allow"]);
     });
   });
   test("MP2 the forms and the lines, " + as + ": this Mate's name, and switches for the Vault", { skip, timeout: 180_000 }, async () => {

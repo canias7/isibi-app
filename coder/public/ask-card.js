@@ -137,8 +137,8 @@
   function mate(e, X) {
     if (!e || e.order || (e.sure && typeof e.sure === 'object' && (!SURE.includes(e.sure.kind) || e.sure.clean)) || ['price', 'order'].includes(e.kind) || ['login', 'security'].includes(e.cat)) return null;
     const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', warn = flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), why = reason(X.say(e.why)), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
-    const w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [...l, rule], box: box || null, warn: X.say(warn) });
-    if (e.sure && typeof e.sure === 'object') { const l = strs(e.lines); return w(asks(e.sure.title), strs(e.sure.lines), l.length ? command(X, l, e.more, []) : e.detail ? (e.kind === 'connector' ? fields(X, e.detail) : code(X, String(e.detail))) : null, l.length || e.sure.kind !== 'delete' ? CMD : TOOL); }
+    const same = (t) => flat(t).replace(/[’']/g, '’'), w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [...l.filter((t) => !warn || same(t) !== same(warn)), rule], box: box || null, warn: X.say(warn) });
+    if (e.sure && typeof e.sure === 'object' && !(e.card && typeof e.card === 'object')) { const l = strs(e.lines), m = strs(e.sure.lines); return w(asks(e.sure.title), [on && ![e.sure.title, ...m].some((t) => String(t).includes(e.site)) ? on : '', ...m], l.length ? command(X, l, e.more, []) : e.detail ? (e.kind === 'connector' ? fields(X, e.detail) : code(X, String(e.detail))) : null, l.length || e.sure.kind !== 'delete' ? CMD : TOOL); }
     if (e.card && typeof e.card === 'object') {
       const c = e.card, l = strs(c.lines), at = flat(c.at); if (KEEP.includes(c.kind)) return null;
       const file = /^(Edit|Write) this file\?$/.exec(String(c.title || ''));

@@ -3140,7 +3140,7 @@ test("GL68 (2026-11-10) runs the owner did not start, on Coder's Worker: the mac
   const { readFileSync } = await import("node:fs");
   const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /const cardOpen = \(i, e\) => !S\.running && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'user' && !x\.voice\) && !expiredOf\(i, e\) && waitedOn\(e\);/);
-  for (const t of ["approval", "signin", "pay", "handoff"]) assert.match(ui, new RegExp("else if \\(e\\.type === '" + t + "'\\) \\{[\\s\\S]{0,700}const live = cardOpen\\(i, e\\);[\\s\\S]{0,4000}until\\(i, e\\) \\+ gone\\(i, e\\)"), t);
+  for (const t of ["approval", "signin", "pay", "handoff"]) assert.match(ui, new RegExp("else if \\(e\\.type === '" + t + "'\\) \\{[\\s\\S]{0,700}const live = cardOpen\\(i, e\\)[;,][\\s\\S]{0,6000}until\\(i, e\\) \\+ gone\\(i, e\\)"), t);
   assert.match(ui, /'<p class="cd-card-until">Waits for you until '/);
   // (Since the second docs check, 2026-11-10, also what a browser step's form holds: GL95.)
   assert.match(ui, /\(e\.request \|\| e\.form\) && e\.detail \? '<span class="cd-secret-l">What it sends<\/span><pre class="cd-envchange-pre cd-approve-body">' \+ esc\(e\.detail\) \+ '<\/pre>'/);
