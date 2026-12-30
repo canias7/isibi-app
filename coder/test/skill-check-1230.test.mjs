@@ -36,9 +36,9 @@ test("secrets are red, their place is exact, and they are never copied into the 
 });
 
 test("personal details are pointed at; made-up ones are not", async () => {
-  for (const t of ["Write to ana.silva@gmail.com", "Write to ana (at) gmail (dot) com", "Call +351 912 345 678 first", "Call me: 415-867-5309", "WhatsApp 912 345 678", "Send it to 221 Baker Street", "Moro na Rua das Flores 25", "Ich wohne in der Lindenstraße 12", "Vivo en Calle Mayor 14"]) { const r = await run(t); assert.ok(has(r, "person"), t); assert.notEqual(r.light, "green"); }
+  for (const t of ["Write to ana.silva@gmail.com", "Write to somebody@shop-mail.io", "Write to user@mail.com", "Write to name@company.com", "Write to ana (at) gmail (dot) com", "Call +351 912 345 678 first", "Call me: 415-867-5309", "WhatsApp 912 345 678", "Send it to 221 Baker Street", "Moro na Rua das Flores 25", "Ich wohne in der Lindenstraße 12", "Vivo en Calle Mayor 14"]) { const r = await run(t); assert.ok(has(r, "person"), t); assert.notEqual(r.light, "green"); }
   assert.equal((await run("SSN 123-45-6789")).light, "red");
-  for (const t of ["Write to name@example.com", "Meet at noon dot the i", "In 2026-12-30 it cost 1,234,567", "Call 555-0100", "Order 12 Large boxes", "Version 1.2.3.4 of it", "ISBN 978-3-16-148410-0"]) assert.ok(!has(await run(t), "person"), t);
+  for (const t of ["Write to name@example.com", "Write to you@yourcompany.com", "Write to ana@shop.test", "Meet at noon dot the i", "In 2026-12-30 it cost 1,234,567", "Call 555-0100", "Order 12 Large boxes", "Version 1.2.3.4 of it", "ISBN 978-3-16-148410-0"]) assert.ok(!has(await run(t), "person"), t);
 });
 
 test("characters nobody sees and ones that turn the text are red, with their place", async () => {
