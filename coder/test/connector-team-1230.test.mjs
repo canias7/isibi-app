@@ -83,3 +83,25 @@ test("CT6 a sign-in that comes back in another tab opens where it was begun; som
     const e = await K.open(x.w, who, { at: "/" }), p = await e.ctx.newPage(); await p.goto(to); await p.waitForFunction(() => !location.search); await p.waitForTimeout(800); assert.equal(await on(p), "|", who.name); await e.ctx.close();
   }
 });
+
+test("CT7 one's own sign-in can be ended in a team that isn't paid for, and before agreeing; nothing else can be written there", async (t) => {
+  for (const how of ["unpaid", "agree"]) {
+    const x = await team(t, { GITHUB_APP_CLIENT_ID: "x", GITHUB_APP_CLIENT_SECRET: "x" }), { w, A } = x, leo = w.as("leo"), who = how === "agree" ? x.ana : x.mia, o = { team: x.id }; await w.join({ id: x.id }, x.ana, leo, { kind: "premium" });
+    const c = await A.connect(who, x.id, "Notion", N), m = await A.connect(who, x.id, "Notion", N, { side: "mates", as: "shop@x.com" }), place = (await who.get("/team")).d.teams[0].place; await w.bucket.put("coder/" + place + "/github.json", JSON.stringify({ login: "gh", at: 1 }));
+    if (how === "unpaid") { w.stripe.renew(false); w.forward(40 * 864e5); for (let i = 0; i < 3; i++) await x.ana.get("/team?paid=1"); } else await x.ana.post(x.T + "/hand", { uid: leo.id });
+    for (const [method, path, body] of [["POST", "/connectors", { name: "L", url: L }], ["POST", "/connectors/" + c.id, {}], ["POST", "/connectors/" + c.id + "/state", { disabled: true }], ["DELETE", "/connectors"], ["DELETE", "/connectors/" + c.id + "/state"], ["POST", "/github/connect", {}]]) { const r = await who.call(method, path, body, o); assert.equal(r.status, 403, how + " " + method + " " + path); assert.equal(r.d.place, how); }
+    assert.equal(A.alive().length, 2); const seat = await who.call("DELETE", "/connectors/" + c.id, undefined, { ...o, headers: { "x-coder-seat": x.mia.id } }); assert.equal(seat.status, 403, "never from somebody's opened seat");
+    for (const p of ["/connectors/" + c.id, "/connectors/" + m.id + "?for=mates"]) assert.equal((await who.call("DELETE", p, undefined, o)).status, 200, how + " " + p);
+    assert.equal((await who.post("/github/disconnect", {}, o)).status, 200); assert.equal((w.bucket.json("coder/" + place + "/github.json") || {}).login, undefined); assert.deepEqual(A.alive(), []); assert.deepEqual(await x.list(who, x.id), []);
+    A.end(); w.end();
+  }
+});
+
+test("CT8 an address the team shares already isn't shared twice, however it is written: it says which one is there", async (t) => {
+  const x = await team(t), share = (name, url) => x.ana.post(x.T + "/connector", { name, url });
+  assert.equal((await share("Our Linear", L)).status, 200);
+  for (const url of [L, L + "/", "https://mcp.linear.app/sse", "https://MCP.linear.app/mcp"]) { const r = await share("Linear 2", url); assert.equal(r.status, 409, url); assert.equal(r.d.error, "Your team shares that address already, as “Our Linear”."); }
+  await x.ana.post(x.T + "/connector", { name: "Our Linear", on: false }); assert.equal((await share("Linear 2", L)).d.error, "Your team shares that address already, as “Our Linear”. It is switched off: switch it on instead.");
+  const two = await Promise.all([share("Notion A", N), share("Notion B", N)]); assert.deepEqual(two.map((r) => r.status).sort(), [200, 409], "two at the same moment"); assert.equal((await share("Our Linear", L)).status, 200, "the same one again is that one");
+  const shared = x.B.json("coder/teams/" + x.id + ".json").connectors; assert.equal(shared.length, 2);
+});

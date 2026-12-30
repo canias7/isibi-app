@@ -95,6 +95,8 @@ export async function enterPlace(env, user, teamId, request = null) {
   return { id: person.place, email: user.how && user.how.sso ? person.email : user.email, person: user.id, place: person };
 }
 
+/** Ending a sign-in of their own there: a connector's, one of its accounts', GitHub's. It is theirs, whether the team is paid for or they agreed to anything. 2026-12-30. */
+const OWN_OUT = (method, parts) => (method === "DELETE" && parts[0] === "connectors" && !!parts[1] && (parts.length === 2 || (parts.length === 4 && parts[2] === "accounts"))) || (method === "POST" && parts[0] === "github" && parts[1] === "disconnect" && parts.length === 2);
 /** What may still be done in a place where nothing new may be written: stopping what runs, and taking a copy. */
 const STILL = (parts) => parts[0] === "projects" && parts.length === 3 && (parts[2] === "stop" || parts[2] === "seen");
 /**
@@ -111,7 +113,7 @@ export async function placeStop(env, user, method, parts) {
   user.place = person; user.person = person.uid;
   if (method === "GET" || method === "HEAD") return parts[2] === "local-setup" ? mayWrite(person) : null;
   // (Their own name and picture can be put there before they agree to who reads their chats.)
-  return STILL(parts) || (parts[0] === "profile" && person.works) ? null : mayWrite(person);
+  return STILL(parts) || OWN_OUT(method, parts) || (parts[0] === "profile" && person.works) ? null : mayWrite(person);
 }
 /** May new work be written here? Null, or why not. */
 export const mayWrite = (person) => (!person.works ? new PlaceStop("unpaid", person) : !person.agreed ? new PlaceStop("agree", person) : null);

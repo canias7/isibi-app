@@ -9,7 +9,7 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-30: connectors in teams, 11 fixes
+## 2026-12-30: connectors in teams, 13 fixes
 
 - A team that was deleted and brought back: alerts, schedules and tasks really run again. Before, they said On and never ran.
 - Somebody invited again finds theirs paused, and turns on what they still want.
@@ -18,6 +18,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - A sign-in that comes back in a new tab opens where you began it, Personal or the team. If somebody else is signed in by then, it says nothing to them.
 - When the team's admin turned an app off, alerts, live pages and answers say that it was the admin.
 - An admin can't share an address on a private network any more, as nobody could connect to it. A shared app is listed once.
+- You can always disconnect your own apps and GitHub, also in a team that isn't paid for or whose terms you haven't agreed to yet. Nothing else can be changed there.
+- An admin can't share the same address twice. It says which one is there already.
+- Tried whole, for Mates and Coder: the admin turns an app off, a seat changes, or somebody is removed, while a card waits or a job is running. Nothing is done that shouldn't be, and nothing hangs.
 - Tested with pretend apps only. Not live yet.
 
 ## 2026-12-29: connectors, last round of fixes

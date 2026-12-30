@@ -5399,6 +5399,7 @@ asks the team, on every request, whether this person is in it: `memberNow` in `s
 **Connectors in two places.** Somebody may sign in to the same account of an app in Personal and in their team, and at some services that is one sign-in. So
 what is let go of in one place is cancelled at the service only when none of their other places may be using it (`heldElsewhere`, `src/connector-signout.mjs`).
 A sign-in's return says whose list it went to (`pageAt`: `&at=`, `&by=`), and the tab it comes back in goes there (`public/auth.js`).
+Ending one's own sign-in (a connector's, GitHub's) is the one thing that can still be done in a team that isn't paid for or agreed to (`OWN_OUT`, `src/team-place.mjs`).
 
 **One team for each person.** Who is in a team can't make or join another: they leave first, or use another email address (`src/team-one.mjs`; asked when
 making, joining, coming in with a company's sign-in and bringing a deleted team back; two at the same moment are kept apart by a note in `teams.json`).
