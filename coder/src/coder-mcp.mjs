@@ -501,7 +501,7 @@ export function fullToolName(connectorName, tool) {
 // (`left`, 2026-12-15: the tools left out because their full name is over Grok's 64 characters, [{ name, tool, why }]; Claude
 // Code leaves such a tool out and says why, errors.md "MCP tool name over 128 characters". Before, the name was cut, and
 // two cut names could be the same.)
-export function toolsFor(list, off = [], toolsOff = [], { allOff = false, side = "coder" } = {}) {
+export function toolsFor(list, off = [], toolsOff = [], { allOff = false, side = "coder", uid = "" } = {}) {
   const tools = [], map = {}, gone = {}, later = [], left = [];
   const used = new Set();
   // (The number goes inside the 20 characters a connector's name has here: after a longer name it was cut off again, every
@@ -525,7 +525,8 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false, side =
       const always = asksAlways(c, t);
       // (`connector`: the connector's name, its MCP server's in the hooks' mcp_server: D2 of recheck 3. `server` is its id.
       // `tool`: the tool's own name, for its display name on the permission card, as Claude Code makes it: round 6.)
-      tools.push({ name, label: c.name + ": " + (t.title || t.name), readOnly: !!t.readOnly, perm: permOf(c, t, side), server: c.id, connector: c.name, ...(c.accounts ? { accountArg: accountArg(schema), accounts: c.accounts.map((a) => ({ id: a.id, name: a.name, ...(a.status === "auth" ? { out: true } : {}) })) } : c.only ? { only: c.only } : {}), tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
+      const logo = badgeOf(uid, c).logo || "";
+      tools.push({ name, ...(logo ? { logo } : {}), label: c.name + ": " + (t.title || t.name), readOnly: !!t.readOnly, perm: permOf(c, t, side), server: c.id, connector: c.name, ...(c.accounts ? { accountArg: accountArg(schema), accounts: c.accounts.map((a) => ({ id: a.id, name: a.name, ...(a.status === "auth" ? { out: true } : {}) })) } : c.only ? { only: c.only } : {}), tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
         description: ("From the " + c.name + " connector (MCP). " + String(t.description || t.title || t.name)).slice(0, DESCRIPTION_MAX), parameters: params });
     }
   }
@@ -2480,7 +2481,7 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub, { t
     // Connectors on for this chat whose last check failed: no tools, and Coder is told with their errors (Claude Code's failed
     // MCP servers; 2026-11-14).
     const failed = mine.filter((c) => c.status === "error" && on(c)).slice(0, 20).map((c) => ({ name: c.name, ...(c.error ? { error: errText(c.error) } : {}) }));
-    const ct = toolsFor(mine, off, toolsOff, { allOff, side });
+    const ct = toolsFor(mine, off, toolsOff, { allOff, side, uid });
     const told = { ...(waiting.length ? { connectorsWaiting: waiting } : {}), ...(failed.length ? { connectorsFailed: failed } : {}), ...(Object.keys(ct.gone).length ? { connectorsGone: ct.gone } : {}), ...(ct.left.length ? { connectorsLeftOut: ct.left } : {}) };
     // (Its skills, Skills over MCP: those of the connectors on for this chat, signed in and working, for the skill tool.)
     const skills = mine.filter((c) => on(c) && c.status !== "auth" && c.status !== "error" && Array.isArray(c.skills)).flatMap((c) => c.skills.slice(0, 100).map((s) => ({ connector: c.name, skill: s.name, uri: s.uri, description: s.description, version: s.version, ...(s.dynamic ? { dynamic: true } : { files: s.files }) })));

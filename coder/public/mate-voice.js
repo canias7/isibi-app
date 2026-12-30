@@ -371,7 +371,7 @@
     function cardHTML() {
       const c = R.card; if (!c) return '';
       return '<div class="mv-card" role="group" aria-label="' + esc(name()) + ' needs you"><small>' + (c.voice ? 'Needs your OK' : 'Needs you') + '</small><b>' + esc(c.what) + '</b>' + (c.sends ? '<p>' + esc(c.sends) + '</p>' : c.e.site ? '<p>' + esc(c.e.site) + '</p>' : '') + (R.cardErr ? '<p role="alert">' + esc(R.cardErr) + '</p>' : '') + '<div>' +
-        (c.voice ? '<button type="button" class="gls-pill is-main" data-mv="yes">Allow</button><button type="button" class="gls-pill" data-mv="no">Not now</button>' : '<button type="button" class="gls-pill is-main" data-mv="card">Show the card</button>') + '</div></div>';
+        (c.voice ? '<button type="button" class="gls-pill" data-mv="no">Decline</button><button type="button" class="gls-pill is-main" data-mv="yes">Allow</button>' : '<button type="button" class="gls-pill is-main" data-mv="card">Show the card</button>') + '</div></div>';
     }
     // (The words as they are heard: what was said, then what comes next, lighter.)
     const said = (l) => { const h = R.head.heard(l.item, clock()), all = R.head.sent(l.item), t = l.text; if (!playing() || !all || h >= all) return [t, '']; const a = L.heardWords(t, h, all).replace(/[\s….]+$/, ''), n = a && t.startsWith(a) ? a.length : 0; return [t.slice(0, n), t.slice(n)]; };

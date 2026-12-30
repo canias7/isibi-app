@@ -22,7 +22,7 @@
 // message continues from the same messages.
 import { branchNameOk, branchWord } from "./coder-branch.mjs";
 import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderInCommand } from "./coder-toolchoices.mjs";
-import { localFilesIn, ownFileTools, approvedConnectors, rememberConnector, fileAskLine, fileRefused, fileNoOne } from "./coder-connfile.mjs";
+import { localFilesIn, ownFileTools, approvedConnectors, fileAskLine, fileRefused, fileNoOne } from "./coder-connfile.mjs";
 import { isMemoryPath, isMemoryDir, memoryDirOf, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "./memory-files.mjs";
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
@@ -2228,6 +2228,7 @@ export function connectorTools(list) {
       ...(typeof t.server === "string" && t.server ? { server: t.server.slice(0, 64) } : {}),
       ...(typeof t.connector === "string" && t.connector.trim() ? { connector: t.connector.trim().slice(0, 64) } : {}),
       ...(typeof t.tool === "string" && t.tool ? { tool: t.tool.slice(0, 100) } : {}),
+      ...(typeof t.logo === "string" && t.logo ? { logo: t.logo.slice(0, 300) } : {}), // (its app's own logo, for its card: 2026-12-30)
       // (Its accounts, when there are several: connector-accounts.mjs. 2026-12-27.)
       ...cleanToolAccounts(t),
       ...(t.failed === true ? { failed: true } : {}),
@@ -4071,13 +4072,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // it, and only Any other command goes to it, Claude Code's way.)
   const guardAllOn = () => !!(ownRules.toolChoices && ownRules.toolChoices.guardAll === true);
   // A FILE SENT FROM THIS COMPUTER TO A CONNECTOR (coder-connfile.mjs; Claude Code's "Approve files sent to a connector",
-  // 2026-12-19): the first file to each connector asks, in every mode, Auto and Bypass too; once the person says Send, that
-  // connector doesn't ask again on this computer. Google Drive, Gmail and Microsoft 365 never ask. The Permissions page's
+  // 2026-12-19): a file to a connector asks, in every mode, Auto and Bypass too. (Each time since 2026-12-30: the card's Allow is for
+  // that one time. A connector allowed before then, while its first Send was kept on this computer, still doesn't ask.) Google Drive, Gmail and Microsoft 365 never ask. The Permissions page's
   // switch "Ask before sending a file to a connector" (on unless turned off) turns the asking off. Local chats only.
   const connFilesOn = () => isLocal && (!offered || localGloopy) && !(ownRules.toolChoices && ownRules.toolChoices.connFileAsk === false);
   const connFileName = (t) => String((t && t.label) || "").split(":")[0].trim() || "the connector";
   const connFileKey = (t, name) => String((t && (t.fileKey || t.server || t.connector)) || (mcpParts(name) || {}).server || name);
-  const connFilesOk = new Set();
   /** The local files call `c` would send to connector tool `t` that need the person's OK first ([] when none does). */
   const connFilesToAsk = (c, t) => {
     if (!connFilesOn() || !t || !c || !c.args || typeof c.args !== "object") return [];
@@ -4085,7 +4085,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (Mate: by its own page. A file of its folder, or of a folder always allowed, goes; the rest is "Files outside its folder".)
     if (localGloopy) return perms.t_outside === "allow" ? [] : localFilesIn(c.args, { full: (p) => toolFullPath(deps, p) }).filter((f) => { let to = ""; try { to = realPath(f.full) || ""; } catch { to = ""; } return !workdirs.some((d) => [f.full, to || f.full].every((p) => { const a = winShown(p, workdirs), b = winShown(d, workdirs); return a === b || a.startsWith(b.replace(/[\\/]+$/, "") + "/") || a.startsWith(b.replace(/[\\/]+$/, "") + "\\"); })); });
     const key = connFileKey(t, c.name);
-    if (connFilesOk.has(key) || approvedConnectors(local && local.home).has(key)) return [];
+    if (approvedConnectors(local && local.home).has(key)) return [];
     return localFilesIn(c.args, { full: (p) => toolFullPath(deps, p) });
   };
   /** The files of this computer an input names, read: { name, full, data, put(input, base64) → whether a copy with that in it took its place }. */
@@ -8489,8 +8489,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (o === "stop") { const files = soFar ? await soFar().catch(() => ({})) : null; emit({ type: "result", id: c.id, code: -1, ...(files ? { output: "(stopped by the owner while it ran)", ...(files.files ? { files } : {}) } : { ran: false, output: "Not done: stopped." }) }); return { end: stopNow(reply, files ? STOPPED_RUNNING : "") }; }
       if (o === "go") return { yes: a };
       if (card.kind === "step") denied.add(String(card.what).slice(0, 300));
-      const words = a.comment ? " They added: " + a.comment : "";
-      return { refused: o !== "time", said: words, no: (o === "time" ? "not done: no answer came in time." : { step: "not done: the owner said no to this (" + card.what + "). Don't do it another way; say what you would have done, and go on without it.", handoff: "the owner can't do that now." }[card.kind] || "the owner said no to this card.") + words };
+      // (A note on the card, 2026-12-30: what the owner wants instead, as their own words. Only the step they declined stays refused.)
+      const words = a.comment ? " What they want instead, in their own words (do that now; each step of it follows its own permission):\n" + a.comment : "";
+      return { refused: o !== "time", said: words, no: (o === "time" ? "not done: no answer came in time." : { step: "not done: the owner said no to this (" + card.what + "). Don't do it another way" + (words ? "." : "; say what you would have done, and go on without it."), handoff: "the owner can't do that now." }[card.kind] || "the owner said no to this card.") + words };
     };
     /**
      * A MATE'S PAGE CALL (2026-12-28; mate-page.mjs): what it gives Coder's page tools in place of a Coder chat's own pieces. Its card ends the
@@ -12979,6 +12980,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             if (!a) { failed.push(path + ": " + dec.why); continue; }
             const o = answerOutcome(a);
             if (o === "stop") { ended = "stop"; break; }
+            if (o === "said") { failed.push(path + ": " + saidReply(a)); continue; }
             if (o !== "go") { failed.push(path + ": the owner said no"); continue; }
           }
           if (f.error) { failed.push(path + ": " + f.error); continue; }
@@ -13168,7 +13170,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         reply(r.text + c.keepTail, { toolsLoaded: r.loaded, ...(r.defs.length ? { toolDefs: r.defs } : {}) });
       } else if (PLUGIN_TOOL_NAMES.includes(c.name) && !github && (!offered || isSubHere())) {
         // (Claude Code's plugin, skill and onboarding tools: coder-plugins.mjs, 2026-11-23.)
-        const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, descChars: skillSet && skillSet.descChars, root: deps.root, canAsk, noPrompts: denyInstead === true, askOwner, answerOutcome,
+        const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, descChars: skillSet && skillSet.descChars, root: deps.root, canAsk, noPrompts: denyInstead === true, askOwner, saidReply, answerOutcome,
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }) });
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");
@@ -13227,7 +13229,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const o = await chromeTool(c.name, { args: c.args || {}, asked: askedByRule, stepCheck: browserStepCheck(c),
           typedText: typedKept.text(c), typedStep: (n, sName, sInput) => typedKept.step(c, n, sName, sInput), typedWas: (is, n) => typedKept.was(c, n, is), unattended: turnScheduled || skipAsks === true || github,
           // (A file on a page asks in Manual, Accept edits and Plan's place: not when the person's own rule or Always allow lets it, or a hook's allow. BR34.)
-          uploadFree: (n) => pickedFor(picked.allow, n) || !!wholeRule(ownRules, "allow", ccTool(n)) || !!plainToolRule(ownRules, "allow", ccTool(n)) || (n === c.name && !!c.hook && c.hook.decision === "allow"), id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome, review: browserReview,
+          uploadFree: (n) => pickedFor(picked.allow, n) || !!wholeRule(ownRules, "allow", ccTool(n)) || !!plainToolRule(ownRules, "allow", ccTool(n)) || (n === c.name && !!c.hook && c.hook.decision === "allow"), id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, saidReply, answerOutcome, review: browserReview,
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }),
           auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), addRule, ownNetAsk: deps.ownNetAsk,
           // (The Permissions page's Browser row on Always allow: no site card, 2026-12-17; financial sites, blocked kinds and
@@ -13306,7 +13308,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
             reply("asked the owner on a card (" + (t.always ? "this connector's server asks for their OK every time" : bits ? SURE_WHY[bits.sure.kind] : byPage ? "their Permissions page says to ask first" : "this connector tool is set to Ask on their Permissions page") + "). Your turn ends here; the next message says what they decided, with the tool's answer if they allowed it, so don't call it again.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-            emit({ type: "approval", id, step, site: app, url: "", why: [t.always && !bits ? "This connector's server asks for your approval every time." : byPage || bits ? pageWhy : PAGE_ASKS, limitWords].filter(Boolean).join(" "), detail: secret.length && !cleaned ? "" : (connInput(sentArgs(t, cleaned || args), { whole: true }) || "{}"), request: true, kind: "connector", ...(t.always || byPage || bits ? { every: true } : {}), ...(seen.kind && !(seen.failed && seen.kind === "none") ? { cat: seen.kind } : {}), ...(bits || {}) });
+            emit({ type: "approval", id, step, site: app, url: "", why: [t.always && !bits ? "This connector's server asks for your approval every time." : byPage || bits ? pageWhy : PAGE_ASKS, limitWords].filter(Boolean).join(" "), detail: secret.length && !cleaned ? "" : (connInput(sentArgs(t, cleaned || args), { whole: true }) || "{}"), request: true, kind: "connector", ...(t.logo ? { logo: t.logo } : {}), ...(t.always || byPage || bits ? { every: true } : {}), ...(seen.kind && !(seen.failed && seen.kind === "none") ? { cat: seen.kind } : {}), ...(bits || {}) });
             approvalRequest = { id, kind: "connector", step, site: app, url: "", connector: { tool: c.name, args, ...(cleaned && bits.sure.clean ? { clean: cleaned } : {}), ...(t.always || byPage || bits ? { every: true } : {}) }, ...sureOf(bits), ...(sending ? { purchase: sending.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner to allow: " + step });
           }
@@ -13351,7 +13353,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (Its display name, Claude Code's display_name for an MCP tool's permission request: round 6, toolDisplayName.)
         // (A tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers its card; one on Needs
         // approval: an allow with a changed input does not, hookYesIgnored.)
-        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: localGloopy && !hereWhy ? (t.always ? "This plugin asks for your OK every time." : PAGE_ASKS) : askWhy, ...(hereSure ? { sure: hereSure, strict: true, ...(secretHere.length ? {} : { detail: connInput(sentArgs(tool, c.args), { whole: localGloopy }) || "{}" }) } : {}), ...(localGloopy && !t.always && !hereSure ? (herePerm || (!hereWhy && t.perm === "ask" && t.server) ? { perm: herePerm || "plugin:" + t.server + ":" + t.tool } : {}) : {}), ...(hereSure || !connInput(c.args) ? {} : { input: connInput(sentArgs(tool, c.args), { whole: localGloopy }) }), ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
+        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), ...(t.logo ? { logo: t.logo } : {}), why: localGloopy && !hereWhy ? (t.always ? "This plugin asks for your OK every time." : PAGE_ASKS) : askWhy, ...(hereSure ? { sure: hereSure, strict: true, ...(secretHere.length ? {} : { detail: connInput(sentArgs(tool, c.args), { whole: localGloopy }) || "{}" }) } : {}), ...(localGloopy && !t.always && !hereSure ? (herePerm || (!hereWhy && t.perm === "ask" && t.server) ? { perm: herePerm || "plugin:" + t.server + ":" + t.tool } : {}) : {}), ...(hereSure || !connInput(c.args) ? {} : { input: connInput(sentArgs(tool, c.args), { whole: localGloopy }) }), ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
         // (Where no one can answer, its PermissionRequest hooks decide first, and it is refused only when none does: noOneHooks,
         // fix round 4, D5. Whatever asks, Needs approval too since follow-up 2.)
         const noOneAsks = !canAsk() && !!askWhy;
@@ -13388,7 +13390,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (files.length) {
             const app = connFileName(t);
             if (!canAsk() || turnScheduled || modeNow() === "dontAsk") { emit({ type: "note", text: "Not sent: " + files.map((f) => f.name).join(", ") + " to " + app + " needs your OK the first time, and no one was here to give it.", denied: true }); reply(fileNoOne(files, app)); continue; }
-            const a = await askOwner({ tool: "connector_file", hookTool: c.name, id: c.id, what: scrub(fileAskLine(files, app)).slice(0, 300), app: scrub(app).slice(0, 80), files: files.slice(0, 10).map((f) => scrub(f.name).slice(0, 200)), paths: files.slice(0, 10).map((f) => scrub(f.full).slice(0, 500)), why: "The first file from your computer to " + scrub(app).slice(0, 80) + " asks you first, in every mode.", ...(localGloopy ? { why: "It is outside its folder.", perm: "t_outside" } : {}), told: fileNoOne(files, app), hooksMayAllow: false, strict: true });
+            const a = await askOwner({ tool: "connector_file", hookTool: c.name, id: c.id, what: scrub(fileAskLine(files, app)).slice(0, 300), app: scrub(app).slice(0, 80), ...(t.logo ? { logo: t.logo } : {}), files: files.slice(0, 10).map((f) => scrub(f.name).slice(0, 200)), paths: files.slice(0, 10).map((f) => scrub(f.full).slice(0, 500)), why: "A file from your computer to " + scrub(app).slice(0, 80) + " asks you first, in every mode.", ...(localGloopy ? { why: "It is outside its folder.", perm: "t_outside" } : {}), told: fileNoOne(files, app), hooksMayAllow: false, strict: true });
             const o = answerOutcome(a);
             if (o === "stop") return stopNow(reply);
             if (localGloopy && o === "time") { reply(NO_TIME_HERE); continue; }
@@ -13396,8 +13398,6 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             if (o === "said") { reply(fileRefused(files, app) + "\n\n" + saidReply(a)); continue; }
             // (Don't send refuses this call alone, with its reason, and Coder goes on to answer: the owner's brief, 2026-12-19.)
             if (o === "no") { reply(a && a.unseen ? fileNoOne(files, app) : fileRefused(files, app)); continue; }
-            const key = connFileKey(t, c.name);
-            if (!localGloopy) { connFilesOk.add(key); rememberConnector(local && local.home, key); }
           }
         }
         emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}), ...stepInput(c.args) });

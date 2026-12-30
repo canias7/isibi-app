@@ -78,7 +78,7 @@ async function computer({ folderServers = null } = {}) {
   return { top, home, proj, box, r, share, turn, done: async () => { try { await r.close(); } catch { /* closed */ } rmSync(top, { recursive: true, force: true }); } };
 }
 
-test("CF1 the first file to a connector asks: “Send `q3.pdf` to linear?”, Send runs it; a second file to the same connector doesn't ask; a different connector asks", async () => {
+test("CF1 a file to a connector asks: “Send `q3.pdf` to linear?”, Allow sends it, that one time (2026-12-30): a second file asks again; a connector allowed before then still doesn't", async () => {
   const c = await computer();
   try {
     const a = await c.turn("default", [callTool("mcp__linear__Attach", { path: "reports/q3.pdf" })]);
@@ -87,13 +87,16 @@ test("CF1 the first file to a connector asks: “Send `q3.pdf` to linear?”, Se
     assert.equal(a.fileCards[0].app, "linear");
     assert.deepEqual(a.fileCards[0].files, ["q3.pdf"]);
     assert.match(a.out, /attached:reports\/q3\.pdf/, "it ran after Send");
-    // Remembered on this computer, as Claude Code's "files sent in later sessions on the same computer".
-    assert.ok(existsSync(join(c.home, ".coder", "connector-files.json")));
-    assert.ok(CF.approvedConnectors(c.home).has("linear"));
-    // A second file, to the same connector, in another chat: no ask.
+    assert.equal(existsSync(join(c.home, ".coder", "connector-files.json")), false, "nothing is kept");
+    // A second file, to the same connector: it asks again.
     const b = await c.turn("default", [callTool("mcp__linear__Attach", { path: join(c.proj, "notes.txt") })]);
-    assert.equal(b.fileCards.length, 0, "the same connector doesn't ask again");
+    assert.equal(b.fileCards.length, 1, "the same connector asks again");
     assert.match(b.out, /attached:.*notes\.txt/);
+    // One allowed on this computer before the card's yes was for one time: still no ask.
+    writeFileSync(join(c.home, ".coder", "connector-files.json"), JSON.stringify({ approved: ["linear"] }));
+    const e = await c.turn("default", [callTool("mcp__linear__Attach", { path: "notes.txt" })]);
+    assert.equal(e.fileCards.length, 0, "allowed earlier");
+    rmSync(join(c.home, ".coder", "connector-files.json"));
     // A different connector asks.
     const d = await c.turn("default", [callTool("mcp__jira__Attach", { path: "notes.txt" })]);
     assert.equal(d.fileCards.length, 1, "another connector asks");
@@ -146,7 +149,7 @@ test("CF4 Don't send refuses the call with a plain reason; nothing is remembered
     // It asks again next time.
     const b = await c.turn("auto", [callTool("mcp__linear__Attach", { path: "reports/q3.pdf" })], { answer: "no", comment: "use the summary" });
     assert.equal(b.fileCards.length, 1);
-    assert.match(b.told, /use the summary/);
+    assert.match(b.told, /To tell you how to proceed, the owner said:\\+nuse the summary/, "the note, as the owner's own words");
   } finally { await c.done(); }
 });
 
@@ -173,7 +176,7 @@ test("CF6 what counts as a file: localFilesIn and the approvals file", () => {
     assert.equal(CF.ownFileTools("Microsoft 365"), true);
     assert.equal(CF.ownFileTools("Linear"), false);
     assert.equal(CF.fileAskLine([{ name: "q3.pdf" }], "Linear"), "Send `q3.pdf` to Linear?");
-    assert.equal(CF.rememberConnector(top, "linear"), true);
+    mkdirSync(join(top, ".coder")); writeFileSync(CF.approvalsPath(top), JSON.stringify({ approved: ["linear"] }));
     assert.deepEqual([...CF.approvedConnectors(top)], ["linear"]);
   } finally { rmSync(top, { recursive: true, force: true }); }
 });
@@ -189,11 +192,11 @@ test("CF7 the switch is a saved choice (on, off, default) and reaches the machin
   assert.equal(applyToolChoices({ allow: [] }, {}, { starting: true }).toolChoices.connFileAsk, true, "on by default");
 });
 
-test("CF8 the page: the Permissions page's switch under Connectors (a switch, not a tick box), the card's Send and Don't send, and the guide", () => {
+test("CF8 the page: the Permissions page's switch under Connectors (a switch, not a tick box), and the guide", () => {
   assert.match(PUBLIC, /id="cdPmConnFile" aria-label="Ask before sending a file to a connector"/);
   assert.match(PUBLIC, /class="cd-switch" role="switch" id="cdPmConnFile"/);
   assert.match(PUBLIC, /foldHTML\('conns', 'Connectors', 'plug', connFileHTML\(\)/);
-  assert.match(PUBLIC, /if \(e\.tool === 'connector_file'\) return \[\['yes', 'Send'\], \['no', 'Don\\u2019t send'\]\];/);
+  // (Its card is the ask card, with Decline and Allow: ask-card-1230.test.mjs.)
   assert.match(PUBLIC, /saveChoice\('connFileAsk'/);
   assert.match(DOCS, /Ask before sending a file to a connector/);
   assert.doesNotMatch(DOCS.match(/Ask before sending a file to a connector[\s\S]{0,800}/)[0], /Claude|Anthropic/);

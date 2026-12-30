@@ -338,7 +338,7 @@ export async function pluginTool(name, ctx) {
     if (!a) return done(card.told, false);
     const o = ctx.answerOutcome(a);
     if (o === "stop") return "stop";
-    if (o === "said") return done("The owner said no to sharing: " + String(a.comment || ""), false);
+    if (o === "said") return done(typeof ctx.saidReply === "function" ? ctx.saidReply(a) : "The owner said no to sharing: " + String(a.comment || ""), false);
     if (o === "no" || o === "time") { emit({ type: "result", id, code: -1, ran: false, output: "Not shared: you said no." }); reply("The owner said no: the guide was not shared."); return "no"; }
     const r = await api({ action: "guide_share", name: g.path.split("/").pop(), text });
     if (!r.url) return done(r.error || "error: the guide could not be shared", false);

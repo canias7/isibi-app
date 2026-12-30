@@ -428,7 +428,7 @@ export async function chromeTool(name, ctx) {
     if (!a) return say(card.told, false);
     const o = ctx.answerOutcome(a);
     if (o === "stop") return "stop";
-    if (o === "said") return say("The owner said no: " + String(a.comment || ""), false);
+    if (o === "said") { reply(noWith(ctx, a)); emit({ type: "result", id, code: -1, ran: false, output: "Not run: you said no." }); return ""; }
     if (o === "no" || o === "time") { reply("The owner said no: no tab was opened."); emit({ type: "result", id, code: -1, ran: false, output: "Not run: you said no." }); return "no"; }
     planned = true;
   }
@@ -448,6 +448,7 @@ export async function chromeTool(name, ctx) {
     return say(back + out);
   } catch (e) {
     if (e && e.ownerStop) return "stop";
+    if (e && e.ownerSaid) { reply(back + e.message); emit({ type: "result", id, code: -1, ran: false, output: "Not run: you said no." }); return ""; }
     if (e && e.ownerNo) { reply(e.message); emit({ type: "result", id, code: -1, ran: false, output: "Not run: you said no." }); return "no"; }
     // (Blocked by the safety checker, reviewGate: the step was not done; Coder is told why, in Auto's words.)
     if (e && e.reviewBlock) { emit({ type: "result", id, code: -1, ran: false, output: String(e.shown || e.message).slice(0, 2000), ...(e.notRun ? { notRun: e.notRun } : {}) }); reply(back + e.message); return ""; }
@@ -456,6 +457,8 @@ export async function chromeTool(name, ctx) {
 }
 
 class OwnerAnswer extends Error {}
+/** A no with the owner's own words on what to do instead, as every other tool gives it to Coder (saidReply). */
+const noWith = (ctx, a) => (typeof ctx.saidReply === "function" ? ctx.saidReply(a) : "The owner said no: " + String((a && a.comment) || ""));
 /** The owner's answer to a site's or a plan's card → "chat" | "once" (or throws: no, stop). */
 async function askSite(ctx, card, { yesOnly = false } = {}) {
   const can = typeof ctx.askOwner === "function" && (typeof ctx.canAsk !== "function" || ctx.canAsk());
@@ -463,7 +466,7 @@ async function askSite(ctx, card, { yesOnly = false } = {}) {
   if (!a) throw new Error(card.told);
   const o = typeof ctx.answerOutcome === "function" ? ctx.answerOutcome(a) : a.choice === "no" ? "no" : "go";
   if (o === "stop") throw Object.assign(new OwnerAnswer("stopped"), { ownerStop: true });
-  if (o === "said") throw new Error("The owner said no: " + String(a.comment || ""));
+  if (o === "said") throw Object.assign(new OwnerAnswer(noWith(ctx, a)), { ownerSaid: true });
   if (o === "no" || o === "time") throw Object.assign(new OwnerAnswer("The owner said no: " + card.told), { ownerNo: true });
   // (A question only a plain Yes answers: a password's.)
   if (yesOnly && a.choice !== "yes") throw new Error(card.told);

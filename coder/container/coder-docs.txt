@@ -259,13 +259,13 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Special permissions, Ask or Never only: the Safety checker (it now looks at anything that would run without you saying yes, in every mode; Ask shows you its reason, Never refuses), with a switch Check every Always allow command (on: every command row on Always allow is checked; off: only Any other command); Password and key folders (~/.ssh, ~/.aws, ~/.config/gcloud, ~/.azure, ~/.okta, ~/.vault-token, Terraform credentials, ~/.gnupg); Changing files outside this chat's folders (Ask in both lists to start, so Coder asks before it writes or edits anywhere else, in Auto too); Editing safety hook scripts (Ask in both lists to start); Deleting important folders. Commands that only look always run without a check.
 
-- A question about a command or a file is a card with Yes (this one time) and No, and tell Coder what to do differently. Enter is Yes and Esc is No. One press answers one card: a double-click or a key held down never answers the next. To stop being asked, set that action to Always allow on the Permissions page. The card waits as long as you like, also after the app was closed.
+- Anything set to Ask asks on one kind of card, in the chat under Coder's last words. It says what it is about, and the box in it shows exactly what will be run or sent (Show all opens the rest of a long one). Allow does it, this one time. Decline doesn't, and Coder stops and waits for you. Add a note instead opens a field for what you want done instead: with Decline and send the step isn't done, and Coder goes on with your words. Enter is Allow and Esc is Decline, while you aren't typing. One press answers one card: a double-click or a key held down never answers the next. To stop being asked, set that action to Always allow on the Permissions page. The card waits as long as you like, also after the app was closed.
 
-- A web page: Coder asks the first time it wants to open a site, once for each new site, and the card shows the whole address. Allow opens it that once; Always remembers the site for this folder (it becomes a rule like WebFetch(domain:docs.example.com)). Well-known documentation sites, and sites a rule of yours allows, open without asking; a site a rule denies is never opened; Deny on the card stops that step. On the Permissions page, the WebFetch row can be set to Always allow (any site, no question) or Never.
+- A web page: Coder asks before it opens one, and the card shows the whole address. Allow opens it that once. Well-known documentation sites, and sites a rule of yours allows (such as WebFetch(domain:docs.example.com)), open without asking; a site a rule denies is never opened. On the Permissions page, the WebFetch row can be set to Always allow (any site, no question) or Never.
 
 - Blocked sites: Coder never fetches a site on its blocked list (adult and pirated content, the same list as its browser's), even when a page redirects there. To let one through, add your own rule naming it, such as WebFetch(domain:example.com), to Allow; a rule for every site doesn't count. Addresses on your private network are never fetched.
 
-- A web search: Coder asks before it searches. Allow searches that once; Always in this folder stops the question in this folder (it becomes a WebSearch rule in your Permission rules); Deny stops that step. On the Permissions page, the WebSearch row can be set to Always allow (no question) or Never.
+- A web search: Coder asks before it searches. Allow searches that once. On the Permissions page, the WebSearch row can be set to Always allow (no question) or Never.
 
 - Reading a file outside your folders follows Folders, "Reading files outside this chat's folders": reading, searching or listing anywhere outside the chat's folder and the folders you added. In Manual it starts on Ask (Always allow and Never too); in Auto on Always allow (or Never). It counts for commands that name such a file too (cat ../other/notes.txt), not only for Coder's own reading. The password and key folders, such as ~/.ssh, also follow their own special permission, however a command gets to them. Files inside the folder are read without asking, a .env too; to keep one from Coder, add a rule like Read(.env) set to Deny.
 
@@ -277,7 +277,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Permissions in Settings (or type /permissions in a chat; on the website, in the sidebar under More) lists your rules at the bottom, under Rules: Allow, Ask and Deny, such as Bash(npm test *) or WebFetch(domain:docs.example.com). A Deny wins over an Ask, and an Ask over an Allow.
 
-- The Always button on a web page's or a web search's card adds an Allow rule for you. Rules are kept per folder on your computer, up to 1,000 of each kind; a full list says so and never drops one.
+- To stop being asked about one site or one command, add an Allow rule for it there (Add a rule): the cards in a chat have no button for that. Rules are kept per folder on your computer, up to 1,000 of each kind; a full list says so and never drops one.
 
 - A rule for a command is also checked inside commands that run another one, such as bash -c, eval or cmd /c. A rule for git counts whatever stands before git's command (git -C folder push, git --no-pager push) and for a git alias Coder can see. One whose program name is worked out while it runs can't be read beforehand and counts as Any other command: set that to Ask to see each one.
 
@@ -389,11 +389,11 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### Sending a file from your computer
 
-- The first time a chat would send a file from your computer to a connector, Coder asks: Send `q3.pdf` to Linear?, with Send and Don't send. It asks in every mode, Auto too.
+- Before a chat sends a file from your computer to a connector, Coder asks: Send this file to Linear?, with the file's name. It asks in every mode, Auto too.
 
 - A file counts when the tool's input names a file on your computer: its path (from the chat's folder, from ~/ or in full) or a file:// address. Web addresses, folders and files that don't exist don't count.
 
-- After Send, that connector doesn't ask again on this computer, in any chat. Don't send stops that one call, and Coder is told you chose not to send it. Google Drive, Gmail and Microsoft 365 never ask.
+- Allow sends it, this one time. Decline stops that one call, and Coder is told you chose not to send it. Google Drive, Gmail and Microsoft 365 never ask.
 
 - Where no one can answer, such as a scheduled task's run, the file isn't sent and Coder is told why.
 
@@ -413,7 +413,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### In Mate's chat
 
-- A tool on Allow runs right away. One on Ask asks on Mate's card, with what it would send: Allow, for that one time, or Not now. After Not now, Mate doesn't ask about it again until your next message.
+- A tool on Allow runs right away. One on Ask asks on Mate's card, with what it would send: Allow, for that one time, or Decline. After Decline, Mate skips that step, goes on, and doesn't ask about it again until your next message. Add a note instead declines it too, and tells Mate in your own words what to do instead.
 
 - To let a tool run without asking, set it to Allow on its connector's page: press Plugins, then Connectors, then Manage. The card can't do that.
 
@@ -499,7 +499,7 @@ In the desktop app, Coder can open websites in the Browser pane, read them and a
 
 - Reading a page, taking a screenshot, scrolling and opening a page are not checked. Neither are your local dev servers (localhost) and your project's own files.
 
-- If the check thinks a step is risky, the step doesn't happen and Coder is told why, as in Auto. After 3 blocked steps in a row, or 20 in a chat, you are asked instead: Allow once or Deny. If the check can't be reached, the step doesn't happen and Coder is told to try again later.
+- If the check thinks a step is risky, the step doesn't happen and Coder is told why, as in Auto. After 3 blocked steps in a row, or 20 in a chat, you are asked instead: Allow (this one time) or Decline. If the check can't be reached, the step doesn't happen and Coder is told to try again later.
 
 - Each checked step is one small extra Grok call. With Auto mode turned off in Settings, or in Bypass permissions, there is no check.
 
@@ -545,7 +545,7 @@ In the desktop app, Coder can open websites in the Browser pane, read them and a
 
 - A link that opens a new window, and a sign-in pop-up, get a tab of their own. The page that opened it stays, and a pop-up that closes itself takes its tab with it.
 
-- When a page offers Coder a file, you are asked first, in every mode. Allow once saves it in your Downloads folder; otherwise it is dropped. A file you download yourself in the pane asks you where to save it.
+- When a page offers Coder a file, you are asked first, in every mode. Allow saves it in your Downloads folder; otherwise it is dropped. A file you download yourself in the pane asks you where to save it.
 
 - An alert that opens while Coder works is closed and Coder is told what it said. A page's question is answered Cancel: Coder never says yes for you. If you want OK, do that step yourself in the pane. One you bring up yourself waits for you.
 
@@ -1151,7 +1151,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - When it needs my OK. Stop and wait for me (the default, and what every older task does): a run that needs your OK waits; not answered in 5 minutes, it stops and Recents says "Needs your answer". Skip that step and keep going: a step that needs your OK is not run. Coder is told it was skipped and carries on with the rest of the task. Nothing that needs your OK runs, and steps your Permissions page blocks stay blocked. When the run ends, its row in Recents and its chat list them under "Skipped because they needed your OK:".
 
-- Always allowed in the task's folder, on a task's page: what you approved with Always allow during a run of any task in that folder. It is kept for the folder, so every scheduled task working there shares it: later runs don't ask again; Remove takes one back for all of them. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
+- Always allowed in the task's folder, on a task's page: what is allowed for that folder by a rule of its own. It is kept for the folder, so every scheduled task working there shares it: runs don't ask about it; Remove takes one back for all of them. Click Run now after making a task to see what it asks, and set those to Always allow on the Permissions page, so its scheduled runs don't stop waiting for you.
 
 - Show completed, under the list: a one-time task that already ran is kept there.
 

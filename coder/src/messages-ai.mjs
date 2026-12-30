@@ -119,6 +119,9 @@ export async function sendAsk(bucket, coder, who, job) {
 /** The person's line the page writes when a card is answered ("Allowed: Run a command: …"), right after that card: no message of their own. */
 function okd(evs, i) {
   const card = evs.slice(0, i).findLast((e) => e && !["tokens", "text", "note"].includes(e.type)), m = /^(?:Allowed|Always allow|Denied): ([\s\S]+)$/.exec(String(evs[i].text || "")), step = card && card.type === "approval" ? String(card.step || "") : "";
+  // (With a note under it, 2026-12-30: the first line is the card's, on one line.)
+  const one = (t) => t.replace(/\s+/g, " ").trim(), head = m && m[1].includes("\n\n") ? one(m[1].split("\n\n")[0]) : "";
+  if (head && step && (head === one(step) || (head.endsWith("…") && head.length > 60 && one(step).startsWith(head.slice(0, -1).trimEnd())))) return true;
   return !!m && !!step && (m[1].startsWith(step) || (m[1].endsWith("…") && m[1].length > 60 && step.startsWith(m[1].slice(0, -1).trimEnd())));
 }
 /**

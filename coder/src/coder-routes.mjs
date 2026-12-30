@@ -6055,6 +6055,8 @@ async function cardGoesOn(g, p, go, res) {
   }
   return json({ ...d, went: true, project: now || d.project, late: String(s.error || "Your answer is kept, but your Mate could not go on. Write it a message to go on.").slice(0, 400) });
 }
+/** What a person typed on a card, as text: at most 2,000 characters, and nothing that isn't shown. */
+const cardWords = (t) => (typeof t === "string" ? t.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim().slice(0, 2000).trimEnd() : "");
 /** The cards that ask whatever the Permissions page says: container/mate-sure.mjs. */
 const SURE_KINDS = ["delete", "install", "money", "secrets", "certificate"];
 /** (An answer still on its way after this long was lost with the Worker that had it: the card can be answered again.) */
@@ -6372,6 +6374,10 @@ async function answerCard(g, action, body, meta, p) {
   // A handoff done says where the browser is now, so the plainer "the owner used your browser" note is not needed too.
   // A step the owner said no to is not tried or asked about again until their own next message (the docs, 2026-11-10).
   const saidNo = action === "approve" && body.decision !== "once" && body.decision !== "always";
+  // (A NOTE WITH THE NO, 2026-12-30: what the owner typed on the card, "do this instead". It goes on as their own words, under the line that says what they
+  // declined. That step stays refused, as with any no; what they ask for now is done under its own permission.)
+  const words = saidNo && body.decision === "deny" && said.startsWith("Denied: ") ? cardWords(body.note) : "";
+  if (words) note = note.replace(/: say what you would have done, and stop or go on without it\.\)$/, ".)").replace(/\)$/, " That is about this one step. What they want instead is in their message, in their own words: do that now; each step of it follows its own permission.)");
   const answered = (cur) => ({ ...cur, ...(cur.pending && cur.pending.id !== p.id ? {} : { pending: null, waiting: null }), note, cardAnswer: came, grant, ...(action === "handoff" && body.skip !== true ? { used: false } : {}), ...(saidNo ? { denied: [...(Array.isArray(cur.denied) ? cur.denied : []), p.connector ? noTo(p.step, p.connector.args) : String(p.step || ""), p.purchase && p.order ? orderStep({ kind: p.book ? "book" : "buy", total: p.order === "Free" ? "" : p.order }, String(p.site || "")) : ""].filter(Boolean).slice(-20) } : {}), at: Date.now() });
   // (On the chat as it is now: a name or a setting changed while this went on stays.)
   // (An answer that comes after it was taken for lost still counts, while the Mate hasn't heard.)
@@ -6388,7 +6394,8 @@ async function answerCard(g, action, body, meta, p) {
   // The form's result goes back to the open page too, which shows it on the card at once (live test, 2026-11-13: "Could not
   // fill into the page" showed only after a reload, as the page's chat updates carry the machine's steps, not this).
   // (Its line in the chat stays a line: a long command is on its card in full.)
-  return json({ ok: true, said: said.length > 160 ? said.slice(0, 140).trimEnd() + "…" : said, project: next, ...(filledEv ? { filled: filledEv } : {}), ...(action === "card" ? { cards: cardList(await readCards(env, bucket, uid)) } : {}) });
+  const line = words ? said.replace(/\s+/g, " ") : said;
+  return json({ ok: true, said: (line.length > 160 ? line.slice(0, 140).trimEnd() + "…" : line) + (words ? "\n\n" + words : ""), project: next, ...(filledEv ? { filled: filledEv } : {}), ...(action === "card" ? { cards: cardList(await readCards(env, bucket, uid)) } : {}) });
 }
 
 /**

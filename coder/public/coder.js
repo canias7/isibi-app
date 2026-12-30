@@ -1314,7 +1314,7 @@
   const meSay = (t) => (GLS() ? String(t == null ? '' : t).replace(/“[^”]*”|"[^"\n]*"|`[^`]*`|(\b(?:an?|your|this|that|the|other|another|which|no|new|first|main|each|every|one)\s+)?\bMate\b(?!\s+settings\b)/gi, (x, a) => (/^Mate$/.test(x) && !a ? me() : x)) : t);
   // (Replies, reactions, hand-overs and suggested routines in a Mate's chat: mate-touch.js, 2026-12-25.)
   const MM = () => (GLS() ? GL.marks : null), userPut = (out, e, i, h) => (MM() ? MM().user(out, e, i, h) : out.push(h));
-  const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '', outcome: () => '' };
+  const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw(), askX: () => ({ ...askX(), mate: false, who: () => 'Coder' }) }) : { html: () => '', outcome: () => '' };
   // (Its phone calls and meetings: gloopy-calls.js.)
   const LB = GL && window.makeLineBubbles ? window.makeLineBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '' };
   /** Saves one of Gloopy's files on this computer: the button names it (the chat's file card, and Settings' Files). */
@@ -5982,7 +5982,7 @@
     // its row is clicked and labelled "not written" (the owner's look, 2026-12-14). A rejected command shows the command.
     const rej = state === 'bad' ? rejectedStep(e, r) : null;
     const tail = state === 'run' ? '<span class="cd-st"><span class="cd-spin" aria-label="working"></span></span>'
-      : rej ? rejMark(REJ_FILE.test(String(e.tool || '')), rej.ans && rej.ans.comment)
+      : rej ? rejMark(rej.ans && rej.ans.comment)
       // (Not run because auto mode's check had no usable answer: dim, not an error, as the reference app shows it; Bash docs pass 8.)
       // (A step not run says why, on hover and in a short line beside it: the frontend audit of 2026-11-24.)
       // (Set to Never on Mate's Permissions page, 2026-12-25: not done, as the person chose; no error.)
@@ -6704,6 +6704,9 @@
       if (GLS()) { if (i === 0 && e.hello) out.push(GL.hi()); const t = GL.timeLine(e, i, from); if (t) out.push(t); if (e.type === 'hello') return out.push(GL.hello(e, i)); }
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
+      // (The words a card's button wrote, "Allowed: …", "Denied: …": one quiet line where the card was, and the person's note as their own message. ask-card.js.)
+      const cd = e.type === 'user' && GLS() && AK() ? askedJust(i) : null, ansd = cd && AK().answered(e.text, cd.step);
+      if (ansd) { out.push(askLine(cd, ansd.how, cardWords('Denied: ' + ansd.what).slice(8))); if (!ansd.note) return; e = { ...e, text: ansd.note }; }
       let ups = null;
       // (Coder's outcome came, for work Gloopy handed over: a line of its own, not something the person wrote. gloopy-coder.js.)
       const said = MM() ? MM().line(e, i) : null;
@@ -6718,7 +6721,7 @@
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + inBubbles(proseKept(e.text)) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
-      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
+      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); if (askHere(out, e, got)) return; out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e) && !slimSteps()) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
@@ -6851,7 +6854,14 @@
         // A BROWSER STEP WAITING FOR YOUR OK (Gloopy, 2026-11-09; like Grok Bot's approval cards and dots' Auto-review):
         // the step, the site and why it asks; Allow once, Always allow (a rule for steps like it) or Deny. Live on the last card.
         // A request one of Gloopy's commands sent with a saved key (`request`, the audit, 2026-11-10) shows what it sends.
-        const live = cardOpen(i, e);
+        const live = cardOpen(i, e), A = GLS() && AK() ? AK().mate(e, askX()) : null;
+        // (THE ASK CARD, 2026-12-30, ask-card.js: the one card for everything set to Ask. Once answered, the line its answer wrote stands for it.)
+        if (A) {
+          const next = S.events.slice(i + 1).find((x) => x.type === 'user' && !x.voice), x = expiredOf(i, e), q = A.q.replace(/\?$/, '');
+          if (live) out.push(AK().card(e.id, A, askX(), { by: 'approve', sent: S.cardGoing === e.id, foot: until(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '' }));
+          else if (!(next && AK().answered(next.text, e.step))) out.push(doing(e) ? AK().line(q, 'You allowed this. ' + me() + ' is doing it now.', askX()) : AK().line(q, x && !next ? x.text || 'Expired.' : 'No longer waiting', askX()));
+          return;
+        }
         const step = String(e.step || '');
         // A card a rule of the owner's asked for (Grok Bot's: "Allow" and "Not now"); one that offers no rule (a schedule, a
         // webhook, a change to one): "Allow" only. A warning by what the step does (the docs, 2026-11-10).
@@ -7150,7 +7160,7 @@
     if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])); if (asks || !t.some((e) => e.type === 'bash' && !results[e.id] && !waitingIds.has(e.id) && !stepUnseen(e))) { const h = statusLine(t, results, asks); out.push(GLS() ? GL.dots(h, false) : h); } } // (a step that runs is the tool line's to say)
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
     // "Needs your input" line says it waits for you, as the reference app's question does.
-    else if (waitsOnYou()) { /* nothing more */ }
+    else if (waitsOnYou() || S.permInline.some((x) => x.own)) { /* nothing more */ }
     else if (S.running && !S.ending && !S.events.slice(lastUser + 1).some((e) => e.type !== 'user')) out.push(workingHTML(lastUser));
     // (While the message is still being sent: the same line, from what the chat's looks say meanwhile, watchSend.)
     else if (S.sending && !S.running && !GLOOPY) out.push(workingHTML(lastUser));
@@ -7160,6 +7170,8 @@
     // reaches a tool call that needs permission, the reference app surfaces the prompt in your main session and names the subagent
     // that is asking"): from the background list's look, kept with the chat (project.lateCards), so a reload shows it too.
     if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
+    // (The first ask that waits, at the end of its chat; the others wait their turn. One with a card of its own stands over the message box.)
+    if (!GLOOPY && S.permInline[0] && S.permInline[0].ask) out.push(S.permInline[0].html);
     if (!GLOOPY && !S.running && !S.sending) out.push(bgWaitHTML());
     // (Two items: as one, the picture beside the waiting message went into the line under it, out of the window. 2026-12-28.)
     out.push(queueHTML(), waitLineHTML()); hlNow = null;
@@ -11603,12 +11615,14 @@
   /** A card's choices; Gloopy's on this computer in its name, with the folder it may always use when the app offers one. */
   function cardChoices(e) {
     const o = permOptions(e), dir = typeof e.allowFolder === 'string' ? e.allowFolder : '';
-    if (dir) o.splice(1, 0, ['allowFolder', 'Always allow ' + esc(homeShort(dir))]);
+    if (dir && !(AK() && AK().is(e))) o.splice(1, 0, ['allowFolder', 'Always allow ' + esc(homeShort(dir))]);
     return whoName() === 'Coder' || GLOOPY ? o : o.map(([c, l]) => [c, forWho(l)]);
   }
   function permOptions(e) {
     // (Gloopy's own cards in a local chat: container/coder-agent.mjs hereCard.)
     if (e.sure && typeof e.sure === 'object') return [['yes', esc(e.sure.yes || 'Allow')], ['no', esc(e.sure.no || 'Deny')]];
+    // (THE ASK CARD, 2026-12-30: this one time, or not. A browser plan's own yes is "always": its sites, in this chat.)
+    if (AK() && AK().is(e)) return [[e.tool === 'browser_plan' ? 'always' : 'yes', 'Allow'], ['no', 'Decline']];
     if (e.tool === 'gloopy') return [['yes', { step: 'Yes', saved: 'Yes' }[e.kind] || 'Done'], ['no', e.kind === 'handoff' ? 'I can’t' : e.kind === 'step' ? 'No, and tell Coder what to do differently' : 'No']];
     // (A plan too long to show withholds approval: only "No, keep planning", as the reference app's prompt. The owner, 2026-11-14.)
     if (e.tool === 'plan' && e.withheld) return [['no', 'No, keep planning']];
@@ -11617,50 +11631,14 @@
     // (One switch, 2026-11-28: approving the plan turns Plan off; then the Tools page decides each tool.)
     if (e.tool === 'plan' && typeof GLOOPY !== 'undefined' && GLOOPY) return [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto'));
     if (e.tool === 'plan') return planOptions(e);
-    // (Coder's browser, a site the first time in a chat and a browser plan: the reference app in Chrome's own choices. 2026-11-30.)
-    // ("Always allow" saves Browser(domain:site) to this repository's rules, shown on the Permission rules page. Round 2, 2026-11-30; the page named, live retest 1130c.)
-    // (THE BROWSER ASK, owner-approved 2026-12-11, mockup 44h: only Yes (once) and No-and-tell, as the workflow ask; the Tools
-    // page keeps the per-tool Always.)
-    // (Yes covers the page Coder opens in that tab until it opens another, 2026-12-17; the owner kept Yes and No only: "we dont
-    // need the allow for this chat thing".)
-    if (e.tool === 'browser_site') return [['yes', 'Yes'], ['no', 'No, and tell Coder what to do differently']];
-    // (request_access, the reference app's built-in browser, 2026-12-09: Allow or Deny; Allow is remembered unless asked once.)
-    if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
-    if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
     // (A password, 2026-12-22: Yes or No, every time; no "always".)
     if (e.tool === 'browser_password') return [['yes', 'Yes'], ['no', 'No']];
     // (A POSSIBLE SECRET IN A COMMIT OR A PUSH, owner-approved 2026-12-19: "It's fine, continue" runs this one command once;
     // "Remove it" tells Coder to take the secret out and try again. No "always": it asks every time.)
     if (e.tool === 'secret_scan' && secretNone(e)) return [['yes', 'Continue'], ['no', 'Don\u2019t ' + String(e.action || 'commit')]];
     if (e.tool === 'secret_scan') return [['yes', 'It\u2019s fine, continue'], ['no', 'Remove it']];
-    if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
-    // (A FILE FROM THIS COMPUTER TO A CONNECTOR, the first to that connector, 2026-12-19: Send or Don't send.)
-    if (e.tool === 'connector_file') return [['yes', 'Send'], ['no', 'Don\u2019t send']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
-    // (THE SANDBOX'S TWO CARDS, the owner, 2026-12-05: Allow and Deny only. A site: Allow is for this chat, the lasting list
-    // is in /sandbox. A retry outside the sandbox: once.)
-    if (e.tool === 'sandbox_host') return [['yes', 'Allow this site for this chat'], ['no', 'Deny']];
-    if ((e.tool === 'bash' || e.tool === 'powershell') && e.outside === 'retry') return [['yes', 'Run it once outside the sandbox'], ['no', 'Deny']];
-    // (A LOCAL CHAT'S FILE EDIT, the owner, 2026-12-07: "Lets just do yes and no and tell coder what to do differently, if they
-    // want it to allow for the session then they can leave it in always allow". Only Yes and No-and-tell; the Tools page's
-    // Always allow is how to stop being asked. The .claude folder's own option stays, as the reference app's card has it.)
-    if (typeof isEditCard === 'function' && isEditCard(e)) return [['yes', 'Yes'], ...(e.claudeDir === true ? [['claudeDir', 'Yes, and allow Coder to edit its own settings for this session']] : []), ['no', 'No, and tell Coder what to do differently']];
-    const o = [['yes', 'Yes']];
-    // (Not everything could be shown: only a one-time Yes, as the reference app withholds "don't ask again" then.)
-    // (A command holding a secret-looking value: only a one-time Yes, as the reference app, and never the secret in an option's
-    // text. Round 6, 2026-11-21: the "don't ask again" line showed the whole token. Also when the machine hid part of it.)
-    const partial = Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) || e.secret === true || (Array.isArray(e.lines) && e.lines.some((l) => String(l).includes('[hidden]')));
-    if (partial) { o.push(['no', e.tool === 'web_fetch' ? 'No, and tell Coder what to do differently' : 'No']); return o; }
-    // (A connector's skill, Skills over MCP: the reference app's "Allow this version", until its server changes the skill's files.)
-    if (Array.isArray(e.rules) && e.rules.length && e.alwaysLabel === 'Allow this version') o.push(['always', 'Allow this version']);
-    else if (Array.isArray(e.rules) && e.rules.length) o.push(['always', 'Yes, and don\'t ask again for ' + e.rules.map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ')]);
-    // (the reference app's option on a card for its .claude folder: "Yes, and allow the reference app to edit its own settings for this session".)
-    if (e.claudeDir === true) o.push(['claudeDir', 'Yes, and allow Coder to edit its own settings for this session']);
-    // (Gloopy keeps its own modes; Coder's chats have one Plan switch, 2026-11-28.)
-    if (typeof GLOOPY !== 'undefined' && GLOOPY && e.toAuto && !S.autoOff) o.push(['auto', 'Yes, and switch to auto mode']);
-    if (typeof GLOOPY !== 'undefined' && GLOOPY && e.toEdits) o.push(['acceptEdits', 'Yes, allow all edits during this session']);
-    o.push(['no', e.tool === 'web_fetch' || (typeof isEditCard === 'function' && isEditCard(e)) ? 'No, and tell Coder what to do differently' : 'No']);
-    return o;
+    return [['yes', 'Yes'], ['no', 'No']];
   }
   function permDone(e, ans) {
     const c = ans.choice;
@@ -11914,7 +11892,7 @@
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
     if (e.tool === 'secret_scan' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Continued once</span> · you said the ' + esc(String(e.action || 'commit')) + ' is fine' + said : '<span class="cd-perm-no cd-perm-rej">Not run' + (secretNone(e) ? '' : ' · remove it') + '</span>' + said;
     if (c === 'yes' && e.tool === 'sandbox_host') return '<span class="cd-perm-ok">Allowed for this chat</span>' + said;
-    if (c === 'yes' && e.tool === 'connector_file') return '<span class="cd-perm-ok">Sent</span> · ' + esc(e.app || '') + ' won\u2019t ask again on this computer' + said;
+    if (c === 'yes' && e.tool === 'connector_file') return '<span class="cd-perm-ok">Sent</span> · ' + esc(e.app || '') + said;
     if (c === 'no' && e.tool === 'connector_file') return '<span class="cd-perm-no cd-perm-rej">Not sent</span>' + said;
     if (e.tool === 'browser_password' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Yes</span> \u00b7 this one time' + said : '<span class="cd-perm-no cd-perm-rej">Not typed</span>' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
@@ -11927,8 +11905,7 @@
     if (c === 'acceptEdits') return '<span class="cd-perm-ok">Allowed</span> · Accept edits from now on';
     if (c === 'claudeDir') return '<span class="cd-perm-ok">Allowed</span> · Coder may edit its own settings for this session';
     if (c === 'auto') return '<span class="cd-perm-ok">Allowed</span> · switched to Auto';
-    // (Your own No, 2026-12-14, in the reference app's words for it: a write or an edit "Rejected", any other call "Not run · rejected".)
-    if (c === 'no') return '<span class="cd-perm-no cd-perm-rej">' + (/^(write|edit|notebook_edit)$/.test(String(e.tool || '')) ? 'Rejected' : 'Not run · rejected') + '</span>' + said;
+    if (c === 'no') return '<span class="cd-perm-no cd-perm-rej">' + 'Declined</span>' + said;
     if (c === 'none' && Number(e.blockAt) > 0) return '<span class="cd-perm-no">Blocked</span> · no answer within 2 minutes';
     return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
   }
@@ -11943,16 +11920,6 @@
     const f = String((S.project && S.project.folder) || '').replace(/[\\/]+$/, '');
     if (f) t = t.split(f + '/').join('').split(f + '\\').join('');
     return t.replace(/(?:[A-Za-z]:)?[\\/](?:[^\s\\/?]+[\\/])*?\.coder[\\/]worktrees[\\/][^\s\\/]+[\\/][^\s\\/]+[\\/]/g, '');
-  }
-  // A NEW SCHEDULED TASK'S MODE ON ITS CARD (the owner, 2026-12-15): Coder may set it to Manual, Plan or Auto; the card shows
-  // it and the owner can change it before Create. Kept per card until answered (S.schedModePick); sent with the Yes.
-  const SCHED_CARD_MODES = [['default', 'Manual'], ['plan', 'Plan'], ['auto', 'Auto']];
-  const schedModePicked = (e) => (S.schedModePick && S.schedModePick[e.pid]) || e.schedMode;
-  function schedModeHTML(e, sent) {
-    if (!e.schedMode || !SCHED_CARD_MODES.some((x) => x[0] === e.schedMode)) return '';
-    const cur = schedModePicked(e);
-    return '<div class="cd-pl-smode" role="radiogroup" aria-label="Mode for this task’s runs"><span class="cd-pl-smode-l">mode:</span>' +
-      SCHED_CARD_MODES.filter(([m]) => !(S.autoOff && m === 'auto' && cur !== 'auto')).map(([m, n]) => '<button type="button" role="radio" aria-checked="' + (m === cur) + '" class="cd-pl-smode-b' + (m === cur ? ' is-on' : '') + '" data-sched-mode-pid="' + esc(e.pid) + '" data-sched-mode="' + m + '"' + (sent ? ' disabled' : '') + '>' + n + '</button>').join('') + '</div>';
   }
   function permLineHTML(e, ans, live, sent, body) {
     const L = permLine(e);
@@ -11979,7 +11946,7 @@
     if (!live) return '<div class="cd-perm cd-pl' + fileCls + ' is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + ansHTML + '</div></div>';
     const opts = cardChoices(e);
     const pill = ([c, label]) => {
-      const words = e.sure ? label : c === 'yes' && e.schedMode ? 'Create' : c === 'allowFolder' ? label : BROWSER_CARDS.includes(e.tool) || e.tool === 'secret_scan' || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
+      const words = e.sure ? label : BROWSER_CARDS.includes(e.tool) || e.tool === 'secret_scan' || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
       // (The worktree card: Enter keeps, as removing loses work; Esc keeps too.)
       const wtCard = e.tool === 'exit_worktree' && e.keepRemove;
       const key = c === 'yes' && !wtCard ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>' + (wtCard ? '↵' : 'esc') + '</kbd>' : '';
@@ -11987,10 +11954,7 @@
       return '<button type="button" class="cd-perm-opt cd-pl-btn is-' + c + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '" data-tip="' + esc(tip) + '"' + (sent ? ' disabled' : '') + '><span>' + words + '</span>' + key + '</button>';
     };
     return '<div class="cd-perm cd-pl' + fileCls + ' is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="' + whoName() + ' asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
-      schedModeHTML(e, sent) +
       '<div class="cd-perm-opts cd-pl-opts">' + opts.map(pill).join('') + '</div>' +
-      // (The No's words, the reference app's "tell Coder what to do differently": typed here, sent with the No.)
-      (S.permTell && S.permTell[e.pid] && !sent ? '<div class="cd-pl-tellwrap">'+'<textarea class="cd-perm-note cd-pl-tell" data-perm-tell="' + esc(e.pid) + '" rows="1" maxlength="2000" autocomplete="off" placeholder="Tell ' + whoName() + ' what to do differently (Esc to just say No)" aria-label="Tell ' + whoName() + ' what to do differently">' + esc((S.permNotes && S.permNotes[e.pid]) || '') + '</textarea><span class="cd-pl-count" aria-hidden="true"></span></div><div class="cd-pl-tellhint">Enter to send \u00b7 Shift+Enter for a new line</div>' : '') +
       (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') +
       '<div class="cd-ask-wait cd-pl-wait">Waiting for your approval</div></div></div>';
   }
@@ -12014,7 +11978,7 @@
       if (!d || d.project !== id || !d.choice) continue;
       delete S.lateDone[pid];
       if (S.events.some((x) => x.type === 'permission' && x.pid === pid)) continue;
-      out.push({ ...d.card, at: Number(d.card.at) || Date.now() }, { type: 'permanswer', pid, choice: d.choice, at: Date.now() });
+      out.push({ ...d.card, at: Number(d.card.at) || Date.now() }, { type: 'permanswer', pid, choice: d.choice, ...(d.comment ? { comment: d.comment } : {}), at: Date.now() });
     }
     return out;
   }
@@ -12031,6 +11995,11 @@
   // shows "Waiting for you", and the card is there when the chat is shown again. Nothing of the ask stays once it is
   // answered (or sent): the tool shows as its normal step. One ask at a time (permInlineHTML). Gloopy keeps its cards.
   function permHTML(e) {
+    const st = permState(e), A = !GLOOPY && AK() && st.live ? AK().coder(e, askX()) : null;
+    if (A) {
+      if (!st.sent && !S.permInline.some((x) => x.pid === e.pid)) S.permInline.push({ pid: e.pid, ask: true, own: !e.agent && !e.late, html: AK().card(e.pid, A, askX(), { err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' }) });
+      return '';
+    }
     const h = permCardHTML(e);
     if (GLOOPY || !h) return h;
     // (A plan you rejected: its one line. 2026-12-14.)
@@ -12085,16 +12054,16 @@
     const h = stepChange({ change: { kind: c.kind === 'update' ? 'update' : 'create', lines: c.lines, more: c.more } }, key + ':rej');
     return h ? h.replace('<div class="cd-wchg">', '<div class="cd-wchg cd-wchg-rej" data-rej-preview="1"><p class="cd-wchg-cap">not written</p>') : '';
   }
-  /** The grey mark of a No on a step's line: " · Rejected" (a file) or " · Not run · rejected", then your words. */
-  function rejMark(file, comment) {
-    return '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>' + (file ? 'Rejected' : 'Not run · rejected') + '</span>' + (comment ? '<small class="cd-st-why" data-tip="' + esc(comment) + '">\u201c' + esc(String(comment).split('\n')[0].slice(0, 200)) + '\u201d</small>' : '');
+  /** The grey mark of a No on a step's line: " · Declined", then your words. */
+  function rejMark(comment) {
+    return '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>' + 'Declined</span>' + (comment ? '<small class="cd-st-why" data-tip="' + esc(comment) + '">\u201c' + esc(String(comment)) + '\u201d</small>' : '');
   }
   /** An ask you said No to whose tool has no step: one grey line in the steps' style, "Use Pages · Not run · rejected". */
   function rejLineHTML(e, ans) {
     const L = permLine(e), file = REJ_FILE.test(String(e.tool || ''));
     const name = e.tool === 'plan' ? 'Plan' : file ? L.verb + (L.obj ? ' ' + L.obj : '') : L.obj || L.verb;
     // (Refused because its row was set to Never on the Permissions page while it waited: that, in place of "rejected". 2026-12-15.)
-    const mark = ans && typeof ans.setting === 'string' && ans.setting ? '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>Not run</span><small class="cd-st-why">' + esc(settingNeverLine(ans.setting)) + '</small>' : rejMark(file || e.tool === 'plan', ans && ans.comment);
+    const mark = ans && typeof ans.setting === 'string' && ans.setting ? '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>Not run</span><small class="cd-st-why">' + esc(settingNeverLine(ans.setting)) + '</small>' : rejMark(ans && ans.comment);
     return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + mark + '</div></div>';
   }
   /** A plan you did not approve: one grey line, "Plan · Rejected" with your words (the plan's ask leaves nothing else in the chat). */
@@ -12124,15 +12093,47 @@
    *  clicks and keys while it waits. In the markup itself (not moved after a draw), so the redraws keep its node and focus. */
   function permInlineHTML() {
     if (GLOOPY || !Array.isArray(S.permInline) || !S.permInline.length) return '';
-    return S.permInline[0].html;
+    return S.permInline[0].ask ? '' : S.permInline[0].html;
   }
   /** Whether a page (Settings, Pages, Schedule, Plugins, Memory) is open over the chat: its waiting card takes no keys then. */
   const pageOverChat = () => !!document.querySelector('.cd-page');
-  function permCardHTML(e) {
-    const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
+  /** How an ask stands: its answer, whether it can still be answered, and what was just sent for it. */
+  function permState(e) {
+    const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice, comment: S.lateDone[e.pid].comment || '' } : null;
     const ans = lateAns || (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);
     const live = (S.running || !!e.late || helperAskHeld(e) || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
-    const sent = S.permSent && S.permSent[e.pid];
+    return { ans, live, sent: S.permSent && S.permSent[e.pid] };
+  }
+  // ── THE ASK CARD ── (2026-12-30, ask-card.js): what it is lent of this page, and where its answers go.
+  const AK = () => window.gfAsk || null;
+  const askX = () => ({
+    S, esc, on: null, mate: GLOOPY, see: seeAll, hidden: hiddenIn, draw: () => draw(), who: () => (GLOOPY ? me() : 'Coder'), say: meSay, plain: noRef, rel: chatRel, home: (t) => (GLOOPY && typeof homeShort === 'function' ? permHome(homeShort(t)) : permHome(t)),
+    badge: (n, logo) => cxBadge(n, logo, true), mark: ICON.gh, gh: plIsGitHub, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
+    busy: () => voiceActive() || cvAny() || VF.paused(Date.now()) || !!(window.gfMateVoice && window.gfMateVoice.on()),
+    when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
+    // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)
+    answer: (id, note, by) => {
+      if (S.root) S.root.querySelectorAll('.gf-ask :is(button, textarea)').forEach((b) => { b.disabled = true; });
+      if (by === 'gca') { HB.note(id, note); return; }
+      if (by === 'approve') { if (S.askAnswer) S.askAnswer(id, note); return; }
+      S.permNotes = { ...(S.permNotes || {}), [id]: note }; answerPerm(id, 'no'); delete S.permNotes[id];
+    },
+  });
+  /** The Mate's ask a message right after it answers, or null. */
+  function askedJust(i) { for (let k = i - 1; k >= 0 && S.events[k].type !== 'user'; k--) if (S.events[k].type === 'approval') return S.events[k]; return null; }
+  /** The quiet line of an answered ask: how it ended, and its question's own words. */
+  const askLine = (e, how, what) => { const A = AK().mate(e, askX()); return AK().line(how, A ? A.q : what, askX()); };
+  /** An ask of a Mate's on this computer: its card, or its line and your note. False: it has a card of its own. */
+  function askHere(out, e, got) {
+    const A = AK() ? AK().here(e, askX()) : null; if (!A) return false;
+    if (S.running && !got) { out.push(AK().card(e.pid, A, askX(), { err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); return true; }
+    const c = got ? got.choice : '';
+    out.push(AK().line({ yes: 'Allowed', no: 'Declined', always: 'Always allowed', allowFolder: 'Always allowed', clean: 'Allowed' }[c] || 'No longer waiting', A.q, askX()));
+    if (c === 'no' && got.comment) out.push('<div class="cd-user"><div class="cd-bubble">' + esc(got.comment) + '</div></div>');
+    return true;
+  }
+  function permCardHTML(e) {
+    const { ans, live, sent } = permState(e);
     // (A CARD THAT IS NO LONGER WAITING, S.permGone above (live test 2026-12-02: a helper's card said so, and its Allow, Always
     // and Deny stayed clickable): drawn as done, "No longer waiting", its buttons gone.)
     const plan = e.tool === 'plan';
@@ -12449,22 +12450,6 @@
   // (Both wordings: the machine's "no longer waiting for an answer" and the chat's "not waiting for an answer any more" (live
   // test 2026-12-02: the second kept the card's Allow and Deny live, and it was offered again and again until a reload).)
   const permGoneSaid = (r) => !!(r && r.data && /no longer waiting for an answer|not waiting for an answer any more/i.test(String(r.data.error || r.data.why || '')));
-  /** The No's field grows with its words, up to its max-height (about 6 lines), then scrolls inside. */
-  function tellFit(t) { if (!t) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px';
-    // (The live count in the field's top-right corner, "N/2000", red at the limit. Owner, 2026-12-11, mockup 33c-count.)
-    const c = t.parentElement && t.parentElement.querySelector('.cd-pl-count'); if (c) { const n = t.value.length; c.textContent = n + '/2000'; c.classList.toggle('is-full', n >= 2000); } }
-  /** A card's option picked. On a local chat's file-edit card, No first opens the field to tell Coder what to do differently. */
-  function permPick(pid, choice) {
-    const card = S.events.find((x) => x.type === 'permission' && x.pid === pid) || lateCardOf(pid);
-    if (choice === 'no' && isEditCard(card) && !(S.permTell && S.permTell[pid]) && !(S.permSent && S.permSent[pid])) {
-      S.permTell = { ...(S.permTell || {}), [pid]: true };
-      draw();
-      const f = S.root && S.root.querySelector('[data-perm-tell="' + CSS.escape(pid) + '"]');
-      if (f) f.focus();
-      return;
-    }
-    return answerPerm(pid, choice);
-  }
   async function answerPerm(pid, choice) {
     if (!S.project || (S.permSent && S.permSent[pid])) return;
     // ("Yes, clear context and ...", 2026-12-08: the plan is approved into Auto or Manual, and when the turn ends the
@@ -12501,7 +12486,7 @@
       if (!S.project || S.project.id !== planBack.id) return;
     }
     draw();
-    const schedMode = card && card.schedMode && (choice === 'yes' || choice === 'always') ? schedModePicked(card) : '';
+    const schedMode = card && card.schedMode && (choice === 'yes' || choice === 'always') ? card.schedMode : '';
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}), ...(clear ? { clear: true } : {}), ...(schedMode ? { schedMode } : {}) }) });
     if (r.status !== 200 && S.planClear && S.planClear.pid === pid) S.planClear = null;
     if (planBack && (r.status !== 200 || (r.data && r.data.ok === false)) && S.project && S.project.id === planBack.id) {
@@ -12512,7 +12497,7 @@
     }
     if (r.status !== 200) { delete S.permSent[pid]; if (permGoneSaid(r)) S.permGone = { ...(S.permGone || {}), [pid]: true }; else S.permErr = { pid, text: (r.data && r.data.error) || 'Your answer could not be sent. Try again.' }; }
     // (A helper's card shown after the turn ended: it stays, answered, until the next turn.)
-    else if (card && card.late) S.lateDone = { ...(S.lateDone || {}), [pid]: { project: S.project.id, card, choice } };
+    else if (card && card.late) S.lateDone = { ...(S.lateDone || {}), [pid]: { project: S.project.id, card, choice, ...(comment ? { comment } : {}) } };
     // (A card Coder's paused job left open: its answer started the job that takes the turn up again.)
     if (followTakenUp(r)) return;
     draw();
@@ -14341,7 +14326,7 @@
     // (The person's answer from Gloopy's chat, as if given on that chat's own card; first answer wins.)
     answer: async (id, a) => {
       const v = vmEvents(id), c = vmWaiting(v).find((y) => y.pid === a.pid); if (!c) return { error: 'That question was already answered.' };
-      if (c.kind !== 'question') return vmAnswer(id, a.choice, c.kind === 'plan', '', a.pid);
+      if (c.kind !== 'question') return vmAnswer(id, a.choice, c.kind === 'plan', a.comment || '', a.pid);
       if (v.open) S.permSent = { ...(S.permSent || {}), [a.pid]: a.choice };
       const r = await ltCall(id, 'POST', '/answer', { pid: a.pid, choice: a.choice, ...(a.answers ? { answers: a.answers } : {}) }).catch(() => null), ok = !!r && r.status === 200;
       if (v.open) { if (!ok) delete S.permSent[a.pid]; draw(); }
@@ -17598,7 +17583,7 @@
       const ev = (open ? S.events : RC.cache[id] || []).find((e) => e && e.pid === c.pid);
       // (FIRST ANSWER WINS: a card already answered here is left as it is.)
       if (!ev || (open && S.permSent && S.permSent[c.pid]) || (open ? S.events : RC.cache[id] || []).some((y) => y && y.type === 'permanswer' && y.pid === c.pid)) return;
-      if (open && ev.type === 'permission') return permPick(c.pid, c.choice);
+      if (open && ev.type === 'permission') { S.permNotes = { ...(S.permNotes || {}), [c.pid]: c.comment || '' }; return answerPerm(c.pid, c.choice); }
       if (open) S.permSent = { ...(S.permSent || {}), [c.pid]: c.choice };
       return ltCall(id, 'POST', '/answer', { pid: c.pid, choice: c.choice, ...(c.answers ? { answers: c.answers } : {}), ...(c.comment ? { comment: c.comment } : {}) }).catch(() => null);
     }
@@ -17728,12 +17713,16 @@
     if (!e) return '';
     return '<div class="cd-rc-error" role="alert"><b>' + esc(e[0]) + '</b><p>' + esc(e[1]) + '</p><button type="button" id="cdRcvFix" data-reason="' + esc(d.reason || (e[0] === RC_ERRORS.off[0] ? 'off' : 'offline')) + '">' + esc(e[2]) + '</button></div>';
   }
+  /** The ask card in the phone's view of a computer's chat: its own open notes, and its answers go to that computer. */
+  const rcvAskX = (V) => ({ ...askX(), voice: null, S: (V.ask = V.ask || { root: V.wrap }), draw: () => rcpPaint(V), answer: (id, note) => (V.answer ? V.answer(id, 'no', { comment: note }) : null) });
   function rcpCardHTML(c, V) {
     if (c.kind === 'question') {
       return '<div class="cd-perm is-live cd-rcv-card" data-rcv-pid="' + esc(c.pid) + '">' + c.questions.map((q, k) => '<div class="cd-ask-one"><b>' + esc(q.header || q.text) + '</b>' + (q.header ? '<p>' + esc(q.text) + '</p>' : '') +
         q.options.map((o, n) => '<label class="cd-rcv-opt"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="rcq' + k + '" data-q="' + k + '" value="' + n + '"' + ((V.picks[c.pid] || {})[k + ':' + n] ? ' checked' : '') + '> ' + esc(o) + '</label>').join('') + '</div>').join('') +
         '<div class="cd-perm-opts"><button type="button" class="cd-perm-opt" data-rcv-ans="answers">Submit</button><button type="button" class="cd-perm-opt is-no" data-rcv-ans="skip">Skip</button></div></div>';
     }
+    const ev = c.kind === 'permission' && AK() ? ((V.data && V.data.chat && V.data.chat.events) || []).find((x) => x && x.type === 'permission' && x.pid === c.pid) : null, A = ev ? AK().coder(ev, rcvAskX(V)) : null;
+    if (A) return '<div data-rcv-pid="' + esc(c.pid) + '">' + AK().card(c.pid, A, rcvAskX(V), { by: 'rcv' }) + '</div>';
     return '<div class="cd-perm is-live cd-rcv-card' + (c.kind === 'plan' ? ' cd-plan' : '') + '" data-rcv-pid="' + esc(c.pid) + '"><div class="cd-perm-head"><b>' + esc(c.kind === 'plan' ? 'Coder’s plan' : (PERM_TITLE[c.tool] || 'Coder asks')) + '</b></div>' +
       (c.plan ? '<div class="cd-plan-body">' + prose(c.plan) + '</div>' : '<pre class="cd-perm-pre">' + esc(c.what) + '</pre>') +
       '<div class="cd-perm-opts">' + (c.options || []).map(([ch, label]) => '<button type="button" class="cd-perm-opt' + (ch === 'no' ? ' is-no' : '') + '" data-rcv-ans="' + esc(ch) + '">' + esc(label) + '</button>').join('') + '</div></div>';
@@ -17756,6 +17745,7 @@
   function rcpPaint(V) {
     if (RCP.view !== V || !V.wrap.isConnected) return;
     const d = V.data || {}, c = d.chat || null;
+    const at = document.activeElement, noteAt = at && V.wrap.contains(at) && at.matches('[data-ask-note]') ? [at.id, at.selectionStart, at.selectionEnd] : null;
     const keep = V.wrap.querySelector('#cdRcvIn'), draft = keep ? keep.value : V.draft || '';
     const mode = c ? c.mode : 'default';
     const html = '<div class="cd-rcv-head"><b class="cd-rcv-title">' + esc(c ? c.title || c.name || 'Local chat' : 'Loading…') + '</b>' +
@@ -17774,6 +17764,7 @@
     V.html = html;
     V.wrap.innerHTML = html;
     const box = V.wrap.querySelector('#cdRcvIn'); if (box) box.value = draft;
+    const nf = noteAt && document.getElementById(noteAt[0]); if (nf) { nf.focus({ preventScroll: true }); nf.setSelectionRange(noteAt[1], noteAt[2]); }
     // (AN ANSWER AND STOP CLEAR AT ONCE, as the mode buttons do (live test, 2026-12-10: 1.5 s for a card, 0.9 s for Stop): the
     // card or Stop goes before the command is sent, held up to RCP_PEND_MS, and comes back with the error if it fails.)
     const cmd = async (body) => {
@@ -17796,14 +17787,15 @@
     on('#cdRcvStop', 'click', async () => { await cmd({ kind: 'stop' }); rcpPaint(V); });
     on('[data-rcv-mode]', 'click', async (e) => { const m = e.currentTarget.dataset.rcvMode, cc = (V.data && V.data.chat) || c; if (cc) cc.mode = m; rcpPaint(V); await cmd({ kind: 'mode', mode: m }); rcpPaint(V); });
     on('.cd-rcv-opt input', 'change', (e) => { const card = e.currentTarget.closest('[data-rcv-pid]').dataset.rcvPid, q = e.currentTarget.dataset.q; const p = V.picks[card] = V.picks[card] || {}; if (e.currentTarget.type === 'radio') for (const k of Object.keys(p)) if (k.startsWith(q + ':')) delete p[k]; p[q + ':' + e.currentTarget.value] = e.currentTarget.checked; });
-    on('[data-rcv-ans]', 'click', async (e) => {
-      const card = e.currentTarget.closest('[data-rcv-pid]'), pid = card.dataset.rcvPid, choice = e.currentTarget.dataset.rcvAns;
+    if (AK()) { AK().wire(V.wrap, { ...rcvAskX(V), on }); on('.gf-ask [data-card-all]', 'click', (e) => { V.ask.cardAll = { ...(V.ask.cardAll || {}), [e.currentTarget.dataset.cardAll]: true }; rcpPaint(V); }); }
+    on('[data-rcv-ans]', 'click', (e) => (e.detail < 2 ? V.answer(e.currentTarget.closest('[data-rcv-pid]').dataset.rcvPid, e.currentTarget.dataset.rcvAns) : null));
+    V.answer = async (pid, choice, more) => {
       const cc = (V.data && V.data.chat) || c, q = (cc.cards || []).find((x) => x.pid === pid);
       const answers = choice === 'answers' && q && q.questions ? q.questions.map((qq, k) => ({ options: Object.entries(V.picks[pid] || {}).filter(([kk, v]) => v && kk.startsWith(k + ':')).map(([kk]) => Number(kk.split(':')[1])), other: '' })) : null;
-      const r = await cmd({ kind: 'answer', pid, choice, ...(answers ? { answers } : {}) });
+      const r = await cmd({ kind: 'answer', pid, choice, ...(answers ? { answers } : {}), ...(more || {}) });
       if (r.status === 200 || r.status === 409) { const c2 = (V.data && V.data.chat) || cc; c2.cards = (c2.cards || []).filter((x) => x.pid !== pid); if (r.status === 409) V.note = 'Already answered.'; }
       rcpPaint(V);
-    });
+    };
     on('#cdRcvFix', 'click', async (e) => {
       const why = e.currentTarget.dataset.reason;
       if (why === 'off') return PAGE.close();
@@ -19424,7 +19416,7 @@
   // its cursor: `{ id, a, b }` (id '' for one with no id, such as a window on the page's body), or null.
   function typingNow() {
     const a = document.activeElement;
-    if (!a || a === document.body || a.id === 'cdIn' || (a.closest && a.closest('.cd-perm'))) return null;
+    if (!a || a === document.body || a.id === 'cdIn' || (a.closest && a.closest('.cd-perm') && !a.matches('.gf-ask textarea'))) return null;
     const editable = a.isContentEditable || (a.matches && a.matches('textarea, select, input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])'));
     if (!editable) return null;
     let a0 = null, b0 = null;
@@ -19842,7 +19834,7 @@
     // (Submit with nothing chosen did nothing, and said nothing.)
     const askNothing = () => { const b = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-btns'); if (b && !b.parentElement.querySelector('.cd-ask-none')) b.insertAdjacentHTML('beforebegin', '<p class="cd-secret-err cd-ask-none" role="alert">Choose an answer, or press Skip.</p>'); };
     const askCount = () => { const c = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-count'); if (c && S.ask) c.textContent = askCountText(S.ask); };
-    // (The boxes grow with their words, as the No field's does (tellFit), with the count top-right, red at the limit.)
+    // (The boxes grow with their words, with the count top-right, red at the limit.)
     const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); const max = el.classList.contains('cd-ask-note') ? ASK_NOTES_MAX : ASK_BOX_MAX; if (c) { c.textContent = askCnt(el.value, max); c.classList.toggle('is-full', el.value.length >= max); } };
     root.querySelectorAll('.cd-ask.is-live .cd-ask-in, .cd-ask.is-live .cd-ask-note').forEach(askBoxCount);
     const askOf = (el) => { const one = el.closest('.cd-ask-one'); return S.ask && one ? S.ask.answers[Number(one.dataset.q)] : null; };
@@ -20004,10 +19996,12 @@
       stopPoll(); S.running = false; syncEntry(); return reloadChat(pid0);
     };
     if (GLOOPY && window.MateShop) window.MateShop.wire(root, { S, send, draw });
+    S.askAnswer = (id, note) => (S.project ? cardAnswer(id, 'approve', { decision: 'deny', note }, 'Your answer could not be sent.') : null);
+    if (AK()) AK().wire(root, { ...askX(), on });
     on('[data-approve]', 'click', (e) => {
       const d = e.currentTarget.dataset;
-      if (!S.project) return;
-      root.querySelectorAll('[data-approve]').forEach((b) => { b.disabled = true; });
+      if (!S.project || e.detail > 1) return;
+      root.querySelectorAll('[data-approve], .gf-ask button').forEach((b) => { b.disabled = true; });
       cardAnswer(d.card, 'approve', { decision: d.approve }, 'Your answer could not be sent.');
     });
     // THE NEW PASSWORD ON ITS CARD (2026-12-28): after the computer's own check, where it has one (Touch ID, in the app for Mac); gone again after a minute.
@@ -20661,25 +20655,11 @@
     on('[data-rules-open]', 'click', () => showRules());
     // (ONE ANSWER A CARD, 2026-12-22: the second click of a double-click, or a key still held down, had answered the card that
     // came next in the same place before it could be read.)
-    on('[data-perm-choice]', 'click', (e) => { if (e.detail < 2) permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice); });
-    on('[data-sched-mode]', 'click', (e) => { e.stopPropagation(); const pid = e.currentTarget.dataset.schedModePid; if (S.permSent && S.permSent[pid]) return; S.schedModePick = { ...(S.schedModePick || {}), [pid]: e.currentTarget.dataset.schedMode }; draw(); });
+    on('[data-perm-choice]', 'click', (e) => { if (e.detail < 2) answerPerm(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice); });
     // (The hint on an Interrupted row: the answer goes in the normal message box.)
     on('[data-intr-focus]', 'click', () => { const box = S.root && S.root.querySelector('#cdIn'); if (box) box.focus(); });
-    // (The No's field on a file edit's card: Enter sends No with the words, Esc sends a plain No.)
-    // (LONG WORDS, owner-approved 2026-12-11, mockup 33c: the field grows with the words up to about 6 lines, then scrolls inside;
-    // a long "Denied." shows 3 lines with "Show more".)
-    root.querySelectorAll('[data-perm-tell]').forEach(tellFit);
-    on('[data-perm-tell]', 'input', (e) => tellFit(e.currentTarget));
     root.querySelectorAll('.cd-pl-denied .cd-pl-dt').forEach((t) => { const b = t.parentElement.querySelector('[data-deny-more]'); if (b) b.hidden = !(t.classList.contains('is-open') || t.scrollHeight > t.clientHeight + 1); });
     on('[data-deny-more]', 'click', (e) => { const pid = e.currentTarget.dataset.denyMore; S.denyOpen = { ...(S.denyOpen || {}), [pid]: !(S.denyOpen && S.denyOpen[pid]) }; draw(); });
-    on('[data-perm-tell]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permTell]: e.currentTarget.value }; });
-    on('[data-perm-tell]', 'keydown', (e) => {
-      const pid = e.currentTarget.dataset.permTell;
-      if (e.isComposing) return;
-      if (e.key === 'Enter' && e.shiftKey) { e.stopPropagation(); return; }
-      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); answerPerm(pid, 'no'); }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); S.permNotes = { ...(S.permNotes || {}), [pid]: '' }; answerPerm(pid, 'no'); }
-    });
     on('[data-perm-note]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permNote]: e.currentTarget.value };
       // (The plan card's box counts like the No box, "N/2000". Owner, 2026-12-11, mockup 41-two.)
       const c = e.currentTarget.parentElement && e.currentTarget.parentElement.querySelector('.cd-pl-count'); if (c) { const n = e.currentTarget.value.length; c.textContent = n + '/2000'; c.classList.toggle('is-full', n >= 2000); } });
@@ -20703,19 +20683,17 @@
       if (e.repeat && (e.key === 'Enter' || e.key === 'Escape' || /^[1-9]$/.test(e.key)) && !(e.target.matches && e.target.matches('textarea, input'))) { e.preventDefault(); e.stopPropagation(); return; }
       const opts = e.currentTarget.querySelectorAll('[data-perm-choice]');
       const k = Number(e.key);
-      if (k >= 1 && k <= opts.length && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); opts[k - 1].click(); return; }
+      if (k >= 1 && k <= opts.length && !e.currentTarget.matches('.gf-ask') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); opts[k - 1].click(); return; }
       // (Esc on Coder's plan card keeps planning, 2026-12-08, as the reference app's prompt.)
       if (e.key === 'Escape' && e.currentTarget.classList.contains('cd-plan') && !e.ctrlKey && !e.metaKey) { const b = e.currentTarget.querySelector('[data-perm-choice="no"]:not(:disabled)'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } return; }
       // (The approval line's keys, design 16: Enter allows once, Cmd or Ctrl+Enter always, Esc denies.)
       if (!e.currentTarget.classList.contains('cd-pl')) return;
-      const pick = (c) => e.currentTarget.querySelector('[data-perm-choice="' + c + '"]:not(:disabled)');
-      const b = e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? pick('always') : e.key === 'Enter' && !e.altKey && !e.shiftKey && !(e.target.matches && e.target.matches('button')) ? pick(e.currentTarget.classList.contains('cd-pl-wt') ? 'no' : 'yes') : e.key === 'Escape' ? pick('no') : null;
+      const pick = (c) => e.currentTarget.querySelector((c === 'yes' && e.currentTarget.matches('.gf-ask') ? '.gf-ask-yes[data-perm-choice]' : '[data-perm-choice="' + c + '"]') + ':not(:disabled)');
+      const b = e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.currentTarget.matches('.gf-ask') ? null : pick('always')) : e.key === 'Enter' && !e.altKey && !e.shiftKey && !(e.target.matches && e.target.matches('button')) ? pick(e.currentTarget.classList.contains('cd-pl-wt') ? 'no' : 'yes') : e.key === 'Escape' ? pick('no') : null;
       if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }
     });
     // (A file edit's changes, or a long command, opened under its approval line.)
     on('[data-perm-open]', 'click', (e) => { const pid = e.currentTarget.dataset.permOpen; S.permOpen = { ...(S.permOpen || {}), [pid]: e.currentTarget.getAttribute('aria-expanded') !== 'true' }; draw(); const c = S.root.querySelector('.cd-pl[data-perm="' + CSS.escape(pid) + '"]'); if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } });
-    // (The No's field on a file edit's card keeps the focus through redraws while it is open.)
-    { const tf = root.querySelector('[data-perm-tell]'), ae = document.activeElement; if (tf && (!ae || ae === document.body || (ae.closest && ae.closest('.cd-perm')))) try { tf.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } }
     // A card that just came: in front, unless the owner is typing a message or a page is open over the chat (then it waits
     // there without taking the focus or the keys: Settings and the others keep theirs).
     const liveCard = root.querySelector('.cd-perm.is-live');

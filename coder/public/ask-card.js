@@ -1,0 +1,253 @@
+// THE ASK CARD (2026-12-30; ask-card.css): one card for everything set to Ask, Coder's and the Mates', on the site and on phones. A grey bubble in
+// the chat under the last words: what it is about in one short question, one grey line when it helps, and in the darker box exactly what will be run
+// or sent. Under it Decline and Allow (this one time), and "Add a note instead", which opens a field in the card: its words go along with the no.
+// Payments, sign-ins, codes, keys, questions and plans have cards of their own and never come here.
+//   window.gfAsk.coder(e, X)      the words for one of Coder's asks (a `permission` event), or null when it has a card of its own
+//   .mate(e, X)                   the same for a Mate's (an `approval` event); .here(e, X) for a Mate's on this computer
+//   .is(e)                        whether one of Coder's asks is drawn as this card
+//   .card(id, words, X, how)      the card. `how`: { live, sent, err, foot, by }; `by`, where its answer goes: 'perm' and 'approve' (coder.js), 'gca' (Coder's card in a Mate's chat), 'rcv' (Remote Control)
+//   .wire(root, X)                after each draw (coder.js wire)
+//   .back()                       closes the open note; true when there was one (a phone's way back)
+//   .answered(text, step)             a message a card's button wrote, "Denied: …" → { ok, how, what, note }
+// `X` is what coder.js lends it: { S, esc, see, hidden, draw, who, badge, gh, posts, caps, rel, home, when, answer, call, voice … }.
+(function () {
+  'use strict';
+  const D = document, svg = (d, n) => '<svg viewBox="0 0 24 24" width="' + (n || 20) + '" height="' + (n || 20) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  /** THE ICONS, here and nowhere else: a command, and every other tool. (A connector has its own logo.) */
+  const CMD = svg('<path d="m5 7 5.5 5L5 17M12.5 18H19.5"/>'), TOOL = svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>');
+  const MIC = svg('<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', 18), STOP = svg('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>', 18);
+  const NOTE_MAX = 2000, TOUCH = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+  const flat = (t) => String(t == null ? '' : t).replace(/\s+/g, ' ').trim(), cap = (t) => t.charAt(0).toUpperCase() + t.slice(1), strs = (l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
+  const cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t), base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || '', plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const host = (u) => { try { return new URL(String(u)).host; } catch (e) { return String(u || ''); } };
+  // (A reason that only says the row is set to Ask, or asks the card's own question again, is left out: the card is that. Every other one stays.)
+  const PLAIN = /^(?:Your (?:Permissions|Tools|Connectors) page says to ask (?:first|before (?:Coder|Mate) uses .+)\.|(?:Coder|Mate) wants to (?:use|fetch content from|search the web for:?) .+|Do you want to (?:create|make this edit to) .+\?)$/;
+  const reason = (t) => { const s = flat(t); return !s || PLAIN.test(s) ? '' : s; };
+  const asks = (t) => { const s = flat(t).replace(/[.:]+$/, ''); return !s ? '' : /[?]$/.test(s) ? cap(s) : cap(s) + '?'; };
+
+  // ── WHAT IS IN THE BOX ──
+  const code = (X, t) => ({ cls: ' is-code', html: X.see(t), hid: X.hidden(t) }), words = (X, t) => ({ cls: '', html: X.see(t), hid: X.hidden(t) }), rest = (n) => (n > 0 ? '<p class="gf-ask-left">' + plural(n, 'more line') + (n === 1 ? ' is' : ' are') + ' too long to show here.</p>' : '');
+  const list = (X, l) => ({ cls: '', html: l.map((t) => '<div>' + X.see(t) + '</div>').join(''), hid: l.some((t) => X.hidden(t)) });
+  function command(X, lines, more, hosts) {
+    const t = lines.join('\n');
+    return { cls: ' is-code', html: X.see(t), hid: X.hidden(t), after: rest(Number(more) || 0) + (hosts.length ? '<p class="gf-ask-left">Also opens, for this command only: ' + hosts.map((h) => '<code>' + X.esc(h) + '</code>').join(', ') + '</p>' : '') };
+  }
+  /** A file's change, line by line: what goes in red, what comes in green. */
+  function diff(X, c) {
+    const lines = strs(c && c.lines), t = lines.join('\n');
+    return { cls: ' is-diff', html: lines.map((l) => { const s = l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''; return '<div class="' + (s ? 'is-' + s : '') + '">' + (s ? l[0] + ' ' + X.see(l.slice(1)) : X.see(l)) + '</div>'; }).join('') || '<div>' + (c && c.kind === 'update' ? '(nothing)' : '(an empty file)') + '</div>', hid: X.hidden(t), after: rest(Number(c && c.more) || 0) };
+  }
+  function counts(c) {
+    const l = strs(c && c.lines), upd = !!c && c.kind === 'update', own = !!c && Number.isInteger(c.add) && Number.isInteger(c.del), add = own ? c.add : upd ? l.filter((x) => x[0] === '+').length : l.length, del = !upd ? 0 : own ? c.del : l.filter((x) => x[0] === '-').length;
+    if (!c) return ''; if (!upd) return add ? 'A new file, ' + plural(add, 'line') : 'A new, empty file';
+    return !add && !del ? '' : add === del ? plural(add, 'line') + ' changed' : [add ? plural(add, 'line') + ' added' : '', del ? (add ? del : plural(del, 'line')) + ' taken out' : ''].filter(Boolean).join(', ');
+  }
+
+  // ── A CONNECTOR'S STEP ── the question from its tool's own name ("create_issue" → "Create this issue in Linear?"), and what it is given by field.
+  const READ = { search: 'Search', find: 'Search', query: 'Search', list: 'List', get: 'Read', read: 'Read', fetch: 'Read', retrieve: 'Read', view: 'Read', look: '' };
+  const DO = 'create add insert append post send upload update edit change set delete remove archive move copy duplicate share invite cancel close open reopen merge publish schedule reply assign start stop run rename complete convert import export draft book approve reject resolve restore enable disable comment label tag pin mark star follow join leave save write replace trash'.split(' ');
+  const INTO = /^(?:page|row|record|item|card|entry|contact|note|task|event|comment|file)s?$/, one = (w) => w.replace(/ies$/, 'y').replace(/(ss|sh|ch|x)es$/, '$1').replace(/([^s])s$/, '$1');
+  function ofTool(tool, app, args) {
+    const own = new Set(flat(app).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)), raw = flat(String(tool || '').replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')), all = raw.toLowerCase().split(' ').filter(Boolean);
+    let w = all.filter((x) => !own.has(x)); const v = w[0] || '', of = w.slice(1).filter((x, i) => !(i === 0 && /^(?:an?|the|this|new)$/.test(x))), name = 'Use “' + cut(cap(raw), 60) + '” in ' + app + '?';
+    if (!raw || !/^[a-z][a-z ]*$/.test(w.join(' '))) return name;
+    const many = (x) => /[^s]s$/.test(x) && !/(?:us|is)$/.test(x), what = of.join(' '), last = of[of.length - 1] || '';
+    if (Object.hasOwn(READ, v)) return !READ[v] ? name : !of.length ? (READ[v] === 'Search' ? 'Search ' + app + '?' : name) : READ[v] + (READ[v] === 'Read' && !many(last) ? ' this ' : ' ') + what + ' in ' + app + '?';
+    if (!DO.includes(v) || !of.length) return name;
+    if (of.length > 2 || of.some((x) => /^(?:to|from|in|on|of|for|by|with|as|and|or)$/.test(x))) return cap(v) + ' ' + what + ' in ' + app + '?';
+    // (Several by its name, but only one is sent: "Add this page", not "these pages".)
+    const l = args && typeof args === 'object' ? Object.entries(args).find(([k, x]) => k.toLowerCase() === last && Array.isArray(x)) : null, single = !many(last) || (l && l[1].length === 1), it = (single ? 'this ' : 'these ') + [...of.slice(0, -1), single ? one(last) : last].join(' ');
+    return (v === 'create' && INTO.test(last) ? 'Add ' : cap(v) + ' ') + it + (['add', 'append', 'insert', 'upload', 'import'].includes(v) || (v === 'create' && INTO.test(last)) ? ' to ' : ['delete', 'remove'].includes(v) ? ' from ' : ' in ') + app + '?';
+  }
+  const label = (k) => cap(String(k).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()), WRAP = /^(?:properties|fields|data|args|arguments|input|params|parameters|attributes|payload)$/i, TITLE = /^(?:title|subject|name|summary|headline)$/i, BODY = /^(?:body|text|content|message|description|markdown|html|comment|note|notes)$/i;
+  /** What is sent, in plain words: every value, each with its field's name. Not to be read as fields (cut short, or no fields at all): as it is. */
+  function fields(X, input) {
+    const t = String(input || ''); let a; try { a = JSON.parse(t); } catch (e) { a = null; }
+    if (!t.trim() || t.trim() === '{}') return null;
+    if (!a || typeof a !== 'object' || Array.isArray(a)) return code(X, t);
+    const rows = [], say = (v) => (v === null || v === undefined || v === '' ? '(empty)' : v === true ? 'Yes' : v === false ? 'No' : String(v));
+    const walk = (v, path, deep) => {
+      const key = path[path.length - 1] || '';
+      if (v === null || typeof v !== 'object') { rows.push([path, key, say(v)]); return; }
+      if (deep > 7) { rows.push([path, key, JSON.stringify(v)]); return; }
+      if (Array.isArray(v)) { if (v.every((x) => x === null || typeof x !== 'object')) rows.push([path, key, v.map(say).join(', ') || '(empty)']); else v.forEach((x, i) => walk(x, v.length > 1 ? [...path, String(i + 1)] : path, deep + 1)); return; }
+      const k = Object.keys(v); if (!k.length) rows.push([path, key, '(empty)']); for (const x of k) walk(v[x], [...path, x], deep + 1);
+    };
+    walk(a, [], 0);
+    const head = rows.findIndex((r) => TITLE.test(r[1]) && r[2].length <= 200 && r[2] !== '(empty)'), long = rows.filter((r) => BODY.test(r[1]) && r[2] !== '(empty)'), body = long.length === 1 ? rows.indexOf(long[0]) : -1;
+    const name = (p) => p.filter((k) => !WRAP.test(k)).map((k, i) => (i ? label(k).toLowerCase() : label(k))).join(', ') || label(p[p.length - 1] || 'Value');
+    const row = (r) => '<div><span class="gf-ask-k">' + X.see(name(r[0])) + ':</span> ' + X.see(r[2]) + '</div>';
+    return { cls: '', html: (head >= 0 ? '<b>' + X.see(rows[head][2]) + '</b>' : '') + rows.map((r, i) => (i === head || i === body ? '' : row(r))).join('') + (body >= 0 ? '<div>' + X.see(rows[body][2]) + '</div>' : ''), hid: X.hidden(rows.map((r) => r[0].join() + r[2]).join('')) };
+  }
+  const parsed = (t) => { try { return JSON.parse(String(t || '')); } catch (e) { return null; } };
+  /** "Use Notion (ana@work.dev): Create page" → its app, its account and its tool. */
+  function connector(X, e, what, input) {
+    const m = /^(?:Use )?([^:]+?)(?: \(([^()]*)\))?: ([\s\S]+)$/.exec(flat(what)), app = m ? m[1] : flat(e.app || e.site || 'the connector'), acct = m && m[2] ? m[2] : '', tool = m ? m[3] : flat(what);
+    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, input) };
+  }
+
+  // ── CODER'S ── by the tool, in plain words. Null: it has a card of its own.
+  const OWN = ['plan', 'secret_scan', 'browser_password'], is = (e) => !!e && !OWN.includes(e.tool) && !(e.tool === 'exit_worktree' && e.keepRemove) && !(e.tool === 'gloopy' && e.kind !== 'step');
+  function coder(e, X) {
+    if (!is(e)) return null;
+    const why = reason(X.rel(e.why)), lines = strs(e.lines), shell = e.tool === 'bash' || e.tool === 'powershell', hosts = strs(e.hosts), helper = e.agent && !X.mate ? 'Asked by the helper “' + e.agent + '”' : '';
+    const w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [helper, ...l], box: box || null });
+    if (e.sure && typeof e.sure === 'object') return w(asks(e.sure.title), strs(e.sure.lines), lines.length ? command(X, lines, e.more, hosts) : e.detail ? code(X, String(e.detail)) : null, lines.length ? CMD : TOOL);
+    // (GitHub's own words first: a push or a pull request made by a command says where it goes, and what is posted.)
+    const git = e.kind === 'push' ? (/^mcp__github__(push_branch|pull_request)$/.exec(String(e.hookTool || '')) || [])[1] : '';
+    if (git || /^(?:push_branch|pull_request|pr_update|pr_comments|auto_fix|pr_read|reply_review|review)$/.test(e.tool || '')) {
+      const t = flat(e.what), at = t.indexOf(': '), posts = X.posts(e), kind = git || e.tool, own = { push_branch: 'Push this branch?', pull_request: 'Open this pull request?' }[kind];
+      const said = posts ? '' : shell && lines.length ? lines.join('\n') : own ? (at > 0 && !own ? t.slice(at + 2) : t) : at > 0 ? t.slice(at + 2) : '';
+      return w(own || asks(at > 0 ? t.slice(0, at) : t) || 'Do this on GitHub?', [why], posts ? { cls: '', html: posts } : said ? code(X, said) : null, X.mark);
+    }
+    if (shell) {
+      const out = e.outside === 'retry' || e.outside === 'excluded';
+      return w(out ? 'Run this command outside the sandbox?' : e.tool === 'powershell' ? 'Run this PowerShell command?' : 'Run this command?', [flat(e.desc), ...(out ? [e.outside === 'retry' ? 'It failed inside the sandbox.' : 'Your settings list it to run outside.', 'Outside, it has your full access to this computer.'] : []), why], command(X, lines, e.more, hosts), CMD);
+    }
+    if (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') {
+      const path = String(e.path || ''), qm = /^Do you want to (create|make this edit to) (.+)\?$/.exec(flat(e.why)), name = base(path) || (qm ? base(qm[2]) : '') || 'this file', made = e.change ? e.tool === 'write' && e.change.kind !== 'update' : qm ? qm[1] === 'create' : e.tool === 'write', at = X.rel(path);
+      const lands = typeof e.lands === 'string' && e.lands ? X.home(e.lands) : '';
+      return w((made ? 'Create ' : 'Edit ') + name + '?', [e.out === true ? 'Outside this chat’s folder: ' + (lands || X.home(path)) : /[\\/]/.test(at) ? X.home(at) : '', e.change ? counts(e.change) : '', why], e.change ? diff(X, e.change) : null);
+    }
+    if (e.tool === 'web_fetch') return w('Open ' + (host(e.url) || 'this page') + '?', [why], code(X, String(e.url || '')));
+    if (e.tool === 'web_search') return w('Search the web?', [why], words(X, String(e.what || '').replace(/^[^:]{0,60}: /, '')));
+    if (e.tool === 'monitor') return w('Watch this address?', [flat(e.desc), why], code(X, String(e.url || '')));
+    if (e.tool === 'browser_site') return w((e.onPage ? 'Use ' : 'Open ') + (e.site || host(e.url)) + '?', ['In Coder’s own browser', (e.ownNet || e.financial) && why ? why : ''], code(X, String(e.url || 'https://' + (e.site || '') + '/')));
+    if (e.tool === 'browser_access') return w('Use ' + (e.site || 'this site') + ' in the browser?', [e.ownNet && e.site ? e.site + ' is on your own network, like a router, a printer or a camera' : ''], code(X, String(e.url || 'https://' + (e.site || '') + '/')));
+    if (e.tool === 'browser_risk' && e.risk === 'upload') return w('Upload to ' + (e.site || 'the page in Coder’s browser') + '?', ['Asks even on an allowed site'], list(X, strs(e.files).length ? strs(e.files) : [String(e.what || '')]));
+    if (e.tool === 'browser_risk') { const dl = e.risk === 'download' && /^Download /.test(e.what || ''); return w(dl ? 'Download this file?' : 'Do this in the browser?', [dl ? 'Saved in your Downloads folder' : '', 'Asks even on an allowed site'], words(X, dl ? String(e.what).slice(9) : String(e.what || ''))); }
+    if (e.tool === 'browser_plan') return { ...w('Follow this plan in the browser?', [e.financial ? why : '', strs(e.sites).length ? 'Allow covers these sites in this chat: ' + strs(e.sites).join(', ') : ''], list(X, strs(e.steps).map((s, i) => (i + 1) + '. ' + s))), yes: 'always' };
+    if (e.tool === 'connector_file') { const f = strs(e.files), app = flat(e.app) || 'the connector'; return w('Send ' + (f.length > 1 ? 'these files' : 'this file') + ' to ' + app + '?', ['From your computer'], list(X, f.length ? f : [flat(e.what)]), X.badge(app, typeof e.logo === 'string' ? e.logo : '')); }
+    if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && ![80, 443].includes(Number(e.port)) ? ':' + Number(e.port) : ''; return w('Let this command reach ' + (e.host || 'this site') + port + '?', [e.asker ? 'Asked by the helper: ' + cut(flat(e.asker), 120) : '', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why], e.what ? code(X, String(e.what)) : null, CMD); }
+    if (/^(?:read|grep|glob|lsp)$/.test(e.tool || '')) return w(/^Send you /.test(e.what || '') ? 'Send you this file?' : { read: 'Read this file?', grep: 'Search in here?', glob: 'Look for files here?', lsp: 'Look up code in this file?' }[e.tool], [why], code(X, String(e.path || '')));
+    if (e.tool === 'connector') { const c = connector(X, e, e.what, e.input); return w(c.q, [...c.l, why], c.box, c.ic); }
+    if (e.tool === 'create_scheduled_task') {
+      const m = /^Create the scheduled task “([^”]*)”, ((?:[^:]|:(?! ))*?)(?:: ([\s\S]*?))?(?: · mode: (?:Manual|Plan|Auto))?$/.exec(String(e.what || '')), mode = { default: 'Manual', plan: 'Plan', auto: 'Auto' }[e.schedMode];
+      if (m) return w('Create this scheduled task?', [[X.when(m[2]), mode ? 'in ' + mode : ''].filter(Boolean).join(', '), why], { cls: '', html: '<b>' + X.see(m[1]) + '</b>' + (m[3] ? '<div>' + X.see(m[3]) + '</div>' : ''), hid: X.hidden(m[1] + (m[3] || '')) });
+    }
+    const t = flat(e.what).replace(/^(?:Coder|Mate) wants to /, ''), k = t.indexOf(': '), caps = X.caps(e);
+    if (typeof e.script === 'string' && e.script) return w(e.tool === 'workflow' ? 'Run this workflow?' : 'Run this code?', [k > 0 && e.tool === 'workflow' ? t.slice(k + 2) : '', why], code(X, e.script), CMD);
+    const box = k > 0 && k <= 90 ? words(X, e.tool === 'artifact' ? cap(t.slice(k + 2)) : t.slice(k + 2)) : t.length > 90 ? words(X, t) : null;
+    return w(k > 0 && k <= 90 ? asks(t.slice(0, k)) : t.length > 90 || !t ? 'Go ahead with this?' : asks(t), [why], caps ? { cls: '', html: (box ? '<div>' + box.html + '</div>' : '') + caps, hid: !!box && box.hid } : box);
+  }
+
+  // ── A MATE'S ── its card's own words where the app has them (container/mate-cards.mjs), else its step.
+  const SURE = ['delete', 'install', 'certificate'], KEEP = ['password', 'codes', 'login', 'keys', 'handoff'];
+  function mate(e, X) {
+    if (!e || e.order || (e.sure && typeof e.sure === 'object' && (!SURE.includes(e.sure.kind) || e.sure.clean)) || ['price', 'order'].includes(e.kind) || ['login', 'security'].includes(e.cat)) return null;
+    const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', warn = flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), why = reason(X.say(e.why)), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
+    const w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [...l, rule], box: box || null, warn: X.say(warn) });
+    if (e.sure && typeof e.sure === 'object') { const l = strs(e.lines); return w(asks(e.sure.title), strs(e.sure.lines), l.length ? command(X, l, e.more, []) : e.detail ? (e.kind === 'connector' ? fields(X, e.detail) : code(X, String(e.detail))) : null, l.length || e.sure.kind !== 'delete' ? CMD : TOOL); }
+    if (e.card && typeof e.card === 'object') {
+      const c = e.card, l = strs(c.lines), at = flat(c.at); if (KEEP.includes(c.kind)) return null;
+      const file = /^(Edit|Write) this file\?$/.exec(String(c.title || ''));
+      if (file && at) return w(file[1] + ' ' + (base(at) || at) + '?', [/[\\/]/.test(at) ? at : '', ...(c.kind === 'edit' && !c.command ? l.slice(1) : l)], c.command ? code(X, String(c.command)) : c.kind === 'edit' && l[0] ? words(X, l[0].replace(/\.$/, '')) : null, c.command ? CMD : TOOL);
+      if (c.command) return w(asks(c.title), [at, ...l], code(X, String(c.command)), CMD);
+      if (c.body) return w(asks(c.title), [at, ...l], words(X, String(c.body)));
+      // (What goes, or what changes, in the box; what it means under the question.)
+      const inBox = ['upload', 'download'].includes(c.kind) ? 1 : ['share', 'account'].includes(c.kind) ? l.filter((x) => !/^This changes how you/.test(x)).length : c.kind === 'delete' && l[0] && !/^This can’t/.test(l[0]) ? 1 : 0;
+      return w(asks(c.title), [at, ...l.slice(inBox)], inBox ? list(X, l.slice(0, inBox)) : null);
+    }
+    const step = flat(X.plain(e.step || e.what)), detail = e.detail ? String(e.detail) : '';
+    if (e.kind === 'connector') { const c = connector(X, e, step, detail); return w(c.q, [...c.l, why], c.box, c.ic); }
+    const k = step.indexOf(': '), head = k > 0 ? step.slice(0, k) : step, tail = k > 0 ? step.slice(k + 2) : '', run = /^Run a command(?: in the background)?$/i.exec(head);
+    if (run) return w(/background/i.test(head) ? 'Run this command in the background?' : 'Run this command?', [on, why], code(X, detail || tail), CMD);
+    const long = head.length > 100, box = detail ? (e.request || e.form ? code : words)(X, detail) : tail ? words(X, tail) : long ? words(X, step) : null;
+    return w(long ? 'Go ahead with this?' : asks(e.kind === 'schedule' && detail && tail && !detail.includes(tail) ? step : head), [on, why], box);
+  }
+  /** One of a Mate's on this computer, where the card waits in its turn. */
+  function here(e, X) {
+    if (!e || (e.sure && typeof e.sure === 'object' && (!SURE.includes(e.sure.kind) || e.sure.clean))) return null;
+    if (e.tool === 'gloopy') return e.kind === 'step' && !e.order ? mate({ ...e, kind: '', step: e.what }, X) : null;
+    const w = coder(e, { ...X, mate: true }); if (!w) return null;
+    const dir = typeof e.allowFolder === 'string' && e.allowFolder ? X.home(e.allowFolder) : '', mine = (t) => String(t || '').replace(/\bCoder\b/g, X.who()).replace(/\bthis chat[’']s folders?\b/g, 'its own folder');
+    const l = w.l.map((t) => (/outside the working director|Allowing runs the command/.test(t) || (dir && /outside/i.test(t)) ? '' : mine(t))), out = w.l.some((t) => /outside the working director|Allowing runs the command/.test(t));
+    return { ...w, q: mine(w.q), l: [...l, dir ? 'In ' + dir + ', outside its own folder' : out ? 'This uses files outside its own folder.' : ''] };
+  }
+
+  // ── THE CARD ──
+  const noteOf = (S, id) => (S.askNote && S.askNote[id]) || null;
+  function card(id, w, X, { live = true, sent = '', err = '', foot = '', by = 'perm' } = {}) {
+    const { S, esc } = X, n = noteOf(S, id), open = live && !sent && !!(n && n.open), at = esc(id), who = X.who(), off = sent ? ' disabled' : '', b = w.box, key = 'ask:' + id, all = !!(b && (b.hid || (S.cardAll && S.cardAll[key])));
+    const answer = (yes) => (by === 'gca' || by === 'rcv' ? ' data-' + (by === 'gca' ? by : 'rcv-ans') + '="' + (yes ? (yes === true ? 'yes' : yes) : 'no') + '"' : by === 'approve' ? ' data-approve="' + (yes ? 'once' : 'deny') + '" data-card="' + at + '"' : ' data-perm-pid="' + at + '" data-perm-choice="' + (yes ? yes === true ? 'yes' : yes : 'no') + '"');
+    const l = w.l.map(flat).filter((t, i, a) => t && a.indexOf(t) === i);
+    return '<div class="gf-ask' + (by === 'perm' && !X.mate ? ' cd-perm cd-pl' : '') + (live ? ' is-live' : '') + (open ? ' is-note' : '') + '" id="gfAsk-' + at + '" data-ask="' + at + '"' + (by === 'perm' ? ' data-perm="' + at + '"' : '') + ' data-who="' + esc(who) + '" role="group" tabindex="-1" aria-label="' + esc(w.q) + '">' +
+      '<div class="gf-ask-h"><span class="gf-ask-ic" aria-hidden="true">' + w.ic + '</span><b class="gf-ask-q">' + X.see(w.q) + '</b></div>' +
+      (w.warn ? '<p class="gf-ask-l gf-ask-w">' + X.see(w.warn) + '</p>' : '') + l.map((t) => '<p class="gf-ask-l">' + X.see(t) + '</p>').join('') +
+      (b ? '<div class="gf-ask-in' + b.cls + (all ? ' is-all' : '') + '" data-ask-in' + (all ? ' tabindex="0"' : '') + '>' + b.html + '</div><button type="button" class="gf-ask-all" data-card-all="' + esc(key) + '" hidden>Show all</button>' + (b.after || '') : '') + foot +
+      (live && err ? '<p class="gf-ask-err" role="alert">' + esc(err) + '</p>' : '') +
+      (!live ? '' : open ? '<div class="gf-ask-f"><textarea id="gfAskNote-' + at + '" data-ask-note="' + at + '" rows="1" maxlength="' + NOTE_MAX + '" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to do instead" aria-label="Tell ' + esc(who) + ' what to do instead">' + esc(n.text || '') + '</textarea>' + micHTML(id, X) + '</div>' + (rec && rec.id === id && rec.say ? '<p class="gf-ask-l gf-ask-mic" role="status">' + esc(rec.say) + '</p>' : '') +
+          '<div class="gf-ask-b"><button type="button" class="gf-ask-no" data-ask-back="' + at + '">Back</button><button type="button" class="gf-ask-yes" data-ask-send="' + at + '" data-by="' + by + '"' + (flat(n.text) ? '' : ' disabled') + '>Decline and send</button></div>'
+        : '<div class="gf-ask-b"><button type="button" class="gf-ask-no"' + answer(false) + off + '>Decline</button><button type="button" class="gf-ask-yes"' + answer(w.yes || true) + off + '>Allow</button></div><button type="button" class="gf-ask-n" data-ask-add="' + at + '"' + off + '>Add a note instead</button>') + '</div>';
+  }
+  /** One quiet line where a card was: how it ended, and what it was about. */
+  const line = (how, what, X) => '<p class="gf-ask-done"><b>' + X.esc(how) + '</b>' + (what ? ' ' + X.see(cut(flat(what).replace(/\?$/, ''), 160)) : '') + '</p>';
+  /** A message a card's button wrote: "Allowed: …", "Denied: …", and the person's own words under it. */
+  function answered(text, step = '') {
+    const m = /^(Allowed|Always allow|Denied): ([^]+)$/.exec(String(text || '')); if (!m) return null;
+    // (`step`: the card's own words, so a step of several lines isn't taken for a step and a note.)
+    const k = m[2].indexOf('\n\n'), whole = k < 0 || (!!step && flat(step).startsWith(flat(m[2]).replace(/…$/, '')));
+    return { ok: m[1] !== 'Denied', how: m[1] === 'Denied' ? 'Declined' : m[1] === 'Allowed' ? 'Allowed' : 'Always allowed', what: flat(whole ? m[2] : m[2].slice(0, k)), note: whole ? '' : m[2].slice(k).trim() };
+  }
+
+  // ── THE NOTE'S MICROPHONE ── pressed once it listens, pressed again its words are put in at the cursor. One at a time, and never beside another recording.
+  let rec = null; // { id, r, phase: 'rec' | 'busy' | 'said', say, S }
+  const micHTML = (id, X) => { if (!X.voice) return ''; const on = rec && rec.id === id ? rec.phase : ''; return '<button type="button" class="gf-ask-m' + (on === 'rec' ? ' is-on' : '') + '" data-ask-mic="' + X.esc(id) + '" aria-pressed="' + (on === 'rec') + '" aria-label="' + (on === 'rec' ? 'Stop dictating' : on === 'busy' ? 'Transcribing' : 'Dictate') + '"' + (on === 'busy' ? ' disabled' : '') + '>' + (on === 'rec' ? STOP : MIC) + '</button>'; };
+  function quiet() { const r = rec; rec = null; if (r && r.r) try { r.r.cancel(); } catch (e) { /* it had ended */ } }
+  const field = (X, id) => (X.S.root ? X.S.root.querySelector('[data-ask-note="' + CSS.escape(id) + '"]') : null);
+  async function mic(id, X) {
+    const V = X.voice, say = (t) => { rec = { id, phase: 'said', say: t }; X.draw(); };
+    if (rec && rec.id === id && rec.phase === 'rec') {
+      const now = rec, r = now.r; now.phase = 'busy'; now.say = 'Transcribing…'; X.draw();
+      const got = await r.stop().catch(() => null); if (rec !== now) return;
+      if (!got || !got.heard) return say(got ? 'No audio detected from microphone' : 'The recording stopped unexpectedly. Try again.');
+      const a = await X.call('/transcribe?s=' + got.seconds + '&lang=' + encodeURIComponent(X.lang()) + '&r=' + now.rid, { method: 'POST', raw: got.blob }).catch(() => null); if (rec !== now) return;
+      const heard = a && a.status === 200 && a.data ? String(a.data.text || '').trim() : ''; if (!heard) return say(a && a.status === 200 ? 'No speech detected' : (a && a.data && a.data.error) || 'Voice connection failed');
+      const n = noteOf(X.S, id), f = field(X, id); rec = null; if (!n || !n.open) return X.draw();
+      const t = String(n.text || ''), put = V.insertAt(t, f ? f.selectionStart : t.length, f ? f.selectionEnd : t.length, heard); n.text = put.value.slice(0, NOTE_MAX); X.draw();
+      const g = field(X, id); if (g) { g.value = n.text; g.focus({ preventScroll: true }); try { g.setSelectionRange(put.pos, put.pos); } catch (e) { /* no cursor */ } fit(g); } return;
+    }
+    if ((rec && rec.phase !== 'said') || X.busy()) return;
+    const r = V.recorder(() => {}, { onError: () => { if (rec && rec.r === r) say('The recording stopped unexpectedly. Try again.'); }, onEnded: () => { if (rec && rec.r === r) mic(id, X); } });
+    rec = { id, r, phase: 'rec', say: 'Listening…', rid: V.recId() }; X.draw();
+    try { await r.start(); } catch (e) { if (rec && rec.r === r) say(String((e && e.message) || e)); return; }
+    if (!rec || rec.r !== r) try { r.cancel(); } catch (e) { /* it had ended */ }
+  }
+
+  // ── WHAT IT DOES ──
+  const fit = (t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+  /** The field and its two buttons, over the keyboard. */
+  function see(c) { const log = c.closest('.cd-log'); if (!log) return; const a = c.getBoundingClientRect(), v = log.getBoundingClientRect(), vv = window.visualViewport, end = Math.min(v.bottom, vv ? vv.offsetTop + vv.height : v.bottom) - 10; if (a.bottom > end) log.scrollTop += a.bottom - end; }
+  let last = null;
+  function shut(X, id, focus = true) {
+    const n = noteOf(X.S, id); if (!n || !n.open) return false; if (rec && rec.id === id) quiet();
+    n.open = false; X.draw(); if (focus) { const b = X.S.root && X.S.root.querySelector('[data-ask-add="' + CSS.escape(id) + '"]'); if (b) b.focus({ preventScroll: true }); } return true;
+  }
+  function wire(root, X) {
+    const { S, on } = X, live = [...root.querySelectorAll('.gf-ask.is-live')].map((c) => c.dataset.ask);
+    if (rec && S.askNote && S.askNote[rec.id] && !live.includes(rec.id)) quiet(); // (answered, or another chat: nobody listens on)
+    for (const b of root.querySelectorAll('.gf-ask [data-ask-in]:not(.is-all)')) { const a = b.nextElementSibling; if (a && a.matches('.gf-ask-all')) a.hidden = b.scrollHeight <= b.clientHeight + 2; b.classList.toggle('is-cut', !!a && !a.hidden); }
+    for (const t of root.querySelectorAll('[data-ask-note]')) fit(t);
+    on('[data-ask-add]', 'click', (e) => {
+      const id = e.currentTarget.dataset.askAdd; S.askNote = { ...(S.askNote || {}), [id]: { text: '', ...(noteOf(S, id) || {}), open: true } }; last = X; X.draw();
+      const f = field(X, id); if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(f.value.length, f.value.length); } catch (er) { /* no cursor */ } see(f.closest('.gf-ask')); }
+    });
+    on('[data-ask-back]', 'click', (e) => shut(X, e.currentTarget.dataset.askBack));
+    on('[data-ask-mic]', 'click', (e) => mic(e.currentTarget.dataset.askMic, X));
+    const send = (id, by) => { const n = noteOf(S, id), t = n ? String(n.text || '').trim().slice(0, NOTE_MAX) : ''; if (!t) return; if (rec && rec.id === id) quiet(); X.answer(id, t, by); };
+    on('[data-ask-send]', 'click', (e) => { if (e.detail < 2) send(e.currentTarget.dataset.askSend, e.currentTarget.dataset.by); });
+    on('[data-ask-note]', 'input', (e) => {
+      const t = e.currentTarget, n = noteOf(S, t.dataset.askNote); if (!n) return; n.text = t.value; fit(t);
+      const b = t.closest('.gf-ask').querySelector('[data-ask-send]'); if (b) b.disabled = !t.value.trim(); if (rec && rec.id === t.dataset.askNote && rec.phase === 'said') { rec = null; const m = t.closest('.gf-ask').querySelector('.gf-ask-mic'); if (m) m.remove(); } see(t.closest('.gf-ask'));
+    });
+    on('.gf-ask.is-note', 'keydown', (e) => {
+      if (e.isComposing) return; const id = e.currentTarget.dataset.ask, f = e.target.matches && e.target.matches('[data-ask-note]');
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(X, id); }
+      else if (f && e.key === 'Enter') { e.stopPropagation(); if (e.shiftKey || (TOUCH && !e.metaKey && !e.ctrlKey)) return; e.preventDefault(); if (!e.repeat) { const b = e.currentTarget.querySelector('[data-ask-send]'); send(id, b && b.dataset.by); } }
+    });
+    on('[data-ask-note]', 'focus', (e) => { const c = e.currentTarget.closest('.gf-ask'); setTimeout(() => { if (c.isConnected && c.contains(D.activeElement)) see(c); }, 300); });
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { const a = D.activeElement, c = a && a.matches && a.matches('[data-ask-note]') ? a.closest('.gf-ask') : null; if (c) see(c); });
+  const back = () => { const c = D.querySelector('.gf-ask.is-note'); return !!c && !!last && c.getClientRects().length > 0 && shut(last, c.dataset.ask, false); };
+  window.gfAsk = { is, coder, mate, here, card, line, answered, wire, back, ofTool, icons: { command: CMD, tool: TOOL } };
+})();

@@ -13,8 +13,8 @@
   // (The answers its chat's bubble may send: a card's others, like "and allow Coder to edit its own settings", are given in Coder.)
   const CHOICES = ['yes', 'always', 'forever', 'auto', 'acceptEdits', 'no'];
 
-  /** `S`: the Gloopy view's state; `call`: its way to the server; `redraw`. */
-  window.makeHandedBubbles = function ({ S, call, esc, redraw }) {
+  /** `S`: the Gloopy view's state; `call`: its way to the server; `redraw`; `askX`: what the ask card is lent (coder.js). */
+  window.makeHandedBubbles = function ({ S, call, esc, redraw, askX }) {
     // `drafts`: what is picked and typed on a question, by its card; `sent`: an answer on its way or given; `errs`: why one was not taken.
     const seen = new Map(), drafts = new Map(), sent = new Map(), errs = new Map(), asked = new Set(); let timer = null, asking = false, missed = 0;
     const ids = () => [...new Set((S.events || []).filter((e) => e && e.type === 'coder' && e.chat).map((e) => e.chat))].slice(-20);
@@ -61,12 +61,15 @@
       const top = '<div class="gls-cc" data-gc-chat="' + esc(chat) + '" data-gc-pid="' + esc(c.pid) + '">', end = '</div>' + (err ? '<p class="gls-err" role="alert">' + esc(err) + '</p>' : '') + '</div>';
       const go = '<button type="button" class="cd-card-no" data-coder-open="' + esc(chat) + '">Open in Coder</button>';
       if (c.kind === 'question') return top + questionHTML(c, off) + go + end;
+      // (THE ASK CARD, 2026-12-30: the same card as in Coder's own chat, in this bubble. ask-card.js.)
+      const ev = (seen.get(chat) || {}).card, A = c.kind === 'permission' && window.gfAsk && askX ? window.gfAsk.coder(ev, askX()) : null;
+      if (A) return top + window.gfAsk.card(c.pid, A, askX(), { by: 'gca', sent: off, err: err || '' }) + '<div class="cd-secret-btns">' + go + '</div></div>';
       const opts = (c.options || []).filter(([k]) => CHOICES.includes(k));
       return top + '<p class="gls-ca">' + esc(c.kind === 'plan' ? 'Coder’s plan is ready. Go ahead?' : askOf(c)) + '</p>' + (c.body ? '<pre class="gls-cw" tabindex="0">' + esc(c.body) + '</pre>' : '') + (c.why ? '<p class="gls-cy">' + esc(c.why) + '</p>' : '') +
         (c.cut ? '<p class="gls-cy">Not all of it fits here: see the rest in Coder.</p>' : '') +
         '<div class="cd-secret-btns">' + opts.map(([k, label], n) => '<button type="button" class="' + (n ? 'cd-card-no' : 'cd-card-yes') + '" data-gca="' + esc(k) + '"' + off + '>' + esc(k === 'no' && c.kind !== 'plan' ? 'No' : say(label)) + '</button>').join('') + go + end;
     }
-    async function answer(chat, pid, choice) {
+    async function answer(chat, pid, choice, note) {
       const x = seen.get(chat), c = cardOf(x); if (!c || c.pid !== pid || sent.has(pid)) return;
       let answers = null;
       if (choice === 'answers') {
@@ -74,14 +77,14 @@
         if (!answers.some((a) => a.options.length || a.other)) { errs.set(pid, 'Pick an answer, or write your own.'); return redraw(); }
       }
       sent.set(pid, choice); errs.delete(pid); redraw();
-      const a = { pid, choice, ...(answers ? { answers } : {}) };
+      const a = { pid, choice, ...(answers ? { answers } : {}), ...(note ? { comment: note } : {}) };
       let r = null;
       try { r = here() ? await window.gfHanded.answer(chat, a) : await call('/projects/' + encodeURIComponent(chat) + '/answer', { method: 'POST', body: JSON.stringify(a) }).then((y) => (y.status === 200 ? { ok: true } : { error: (y.data && y.data.error) || '' })); } catch (e) { r = null; }
       if (!r || !r.ok) { sent.delete(pid); errs.set(pid, (r && r.error) || 'Your answer could not be sent. Try again.'); redraw(); }
       look();
     }
     const at = (el) => { const b = el && el.closest && el.closest('.gls-cc'); return b && S.root && S.root.contains(b) ? b : null; };
-    document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-gca]'), c = at(b); if (c) answer(c.dataset.gcChat, c.dataset.gcPid, b.dataset.gca); });
+    document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-gca]'), c = at(b); if (c && e.detail < 2) answer(c.dataset.gcChat, c.dataset.gcPid, b.dataset.gca); });
     document.addEventListener('input', (e) => {
       const el = e.target, c = at(el); if (!c || !el.dataset) return;
       if (errs.delete(c.dataset.gcPid)) { const p = c.querySelector('.gls-err'); if (p) p.remove(); }
@@ -115,7 +118,9 @@
         (st === 'done' && lastOutcome(e.chat) < i ? resultHTML(x) : '') +
         (st === 'deleted' ? '' : '<div class="cd-secret-btns"><button type="button" class="' + (st === 'needs' ? 'cd-card-yes' : 'cd-card-no') + '" data-coder-open="' + esc(e.chat) + '">Open in Coder</button></div>')) + '</div>';
     }
-    return { html, outcome, look };
+    /** The words of the note on one of these cards, with its no. */
+    const note = (pid, words) => { const x = [...seen].find(([, v]) => v && v.card && v.card.pid === pid); return x ? answer(x[0], pid, 'no', words) : null; };
+    return { html, outcome, look, note };
   };
   /** Coder's page with that chat open (its question is in it). */
   function open(id) {
