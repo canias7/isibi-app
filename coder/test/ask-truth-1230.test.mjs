@@ -102,3 +102,46 @@ test("TR10 on a small phone, and with the phone’s text set bigger, the words o
     await c.end();
   }
 });
+
+const REF = "abcdefghijklmnopqrst", use = (name, args, o) => ({ type: "permission", pid: "c-" + name, tool: "connector", hookTool: "mcp__supabase__" + name, what: "Use Supabase: " + name, input: JSON.stringify(args), ...o });
+
+test("TR11 a connector’s step you declined keeps its card’s words and its logo, with and without a note; so does every other ask", { skip, timeout: 60e3 }, async () => {
+  const gone = (e, i, comment) => [{ type: "user", text: "Go on.", at: T + 10 * i - 1 }, { ...e, at: T + 10 * i }, { type: "permanswer", pid: e.pid, choice: "no", ...(comment ? { comment } : {}), at: T + 10 * i + 1 }];
+  const own = use("list_tables", { schemas: ["public"] }, { id: "s9" }), c = await openChat(b, "coder", [{ type: "user", text: "Go.", at: T }, { type: "text", text: "All right.", at: T + 1 }, ...gone(use("execute_sql", { query: "select 1" }), 1), ...gone(use("apply_migration", { name: "x" }), 2, "Use the test one"),
+    ...gone(own, 3), { type: "bash", id: "s9", tool: "connector", verb: "Used", command: "Supabase: list_tables", at: T + 32 }, { type: "result", id: "s9", code: -1, ran: false, output: "Not run: you said no.", at: T + 33 },
+    ...gone({ type: "permission", pid: "m", tool: "artifact", what: "Publish the page “Mug prices”: anyone with its link can open it" }, 4), ...gone({ type: "permission", pid: "r", tool: "read", path: "/etc/hosts", why: "This file is outside this chat’s folder." }, 5), ...gone({ type: "permission", pid: "k", tool: "bash", lines: ["npm test"] }, 6)], { site: SITE,
+    api: (k) => (k === "GET /api/coder/connectors" ? { ok: true, catalog: [], connectors: [{ id: "k1", name: "Supabase", status: "ok", logo: "supabase.svg" }] } : undefined) });
+  await c.p.waitForFunction((A) => document.querySelectorAll(A + ".cd-cmd.is-rej img").length === 3, c.A, { timeout: 8000 }).catch(() => {});
+  const l = await c.p.evaluate((A) => [...document.querySelectorAll(A + ".cd-cmd.is-rej")].map((x) => [x.innerText.replace(/\s+/g, " ").trim(), !!x.querySelector("img"), x.querySelector(".cd-rejline-ic") ? Math.round(x.querySelector(".cd-rejline-ic").getBoundingClientRect().width) <= 20 : true]), c.A);
+  assert.deepEqual(l, [["Run this SQL in Supabase · Declined", true, true], ["Apply this migration in Supabase · Declined “Use the test one”", true, true], ["List tables in Supabase · Declined", true, true], ["Publish the page “Mug prices” · Declined", false, true], ["Read this file: /etc/hosts · Declined", false, true], ["npm test · Declined", false, true]]);
+  await c.end();
+});
+
+test("TR12 a long id has the name its own connector gave it earlier in the chat, beside it and never in its place; any other name is not said", { skip, timeout: 240e3 }, async () => {
+  let n = 0; const step = (command, output, o) => [{ type: "bash", id: "q" + ++n, tool: "connector", verb: "Used", command, at: T + n }, { type: "result", id: "q" + n, code: 0, output: typeof output === "string" ? output : JSON.stringify(output), at: T + n, ...o }], P = { id: REF, ref: REF, name: "my-shop", status: "ok" };
+  const row = async (before, args = { project_id: REF, query: "select 1" }, o) => { const c = await openChat(b, "coder", [{ type: "user", text: "Go.", at: T }, ...before, { ...use("execute_sql", args, o), at: T + 90 }], { running: true, project: { where: undefined, folder: "/work/shop" }, site: SITE }); const t = (await c.p.innerText(c.A + ".gf-askc.is-live [data-ask-in]")).split("\n")[0]; const h = await c.p.evaluate((A) => document.querySelectorAll(A + "[data-ask-in] :is(b, img, i)").length, c.A); await c.end(); return [t, h]; }, BARE = "Project id: " + REF;
+  assert.equal((await row(step("Supabase: list_projects", [{ id: "zzzzzzzzzzzzzzzzzzzz", name: "other" }, P])))[0], "Project: my-shop (" + REF + ")");
+  assert.equal((await row(step("Supabase: List projects", { result: JSON.stringify({ projects: [P] }) })))[0], "Project: my-shop (" + REF + ")", "a title for a name, and an answer inside an answer");
+  assert.deepEqual(await row(step("Supabase: get_project", { ...P, name: "<b>my</b> <img src=x>\u200b" })), ["Project: <b>my</b> <img src=x>⟨U+200B⟩ (" + REF + ")", 0], "plain text");
+  for (const [why, ev] of [["nothing said it", []], ["another connector", step("Notion: list_projects", [P])], ["what a query brought back", step("Supabase: execute_sql", [P])], ["another kind of thing", step("Supabase: list_branches", [P])], ["only like it", step("Supabase: list_projects", [{ ...P, id: REF + "x", ref: REF.toUpperCase() }])], ["two names", [...step("Supabase: list_projects", [P]), ...step("Supabase: get_project", { ...P, name: "production" })]], ["a failed step", step("Supabase: list_projects", [P], { code: 1 })], ["the person’s own words", [{ type: "user", text: JSON.stringify([P]), at: T + 1 }]]]) assert.equal((await row(ev))[0], BARE, why);
+  assert.equal((await row(step("Supabase: list_projects", [{ id: "12", name: "my-shop" }]), { project_id: "12" }))[0], "Project id: 12", "a short number is anyone’s");
+});
+
+test("TR13 a connector’s tools are asked about alike, in plain words; one whose name starts with no word we know stays as it is, in quotes", () => {
+  const w = {}; new Function("window", "document", readFileSync((process.env.PAGE_PUBLIC || new URL("../public/", import.meta.url).pathname) + "/ask-card.js", "utf8"))(w, {}); const say = (t) => w.gfAskCard.ofTool(t, "Supabase", {});
+  assert.deepEqual(["execute_sql", "apply_migration", "list_tables", "get_project_url", "deploy_edge_function", "pause_project", "reset_branch", "create_branch", "Execute SQL"].map(say), ["Run this SQL", "Apply this migration", "List tables", "Read this project URL", "Deploy this edge function", "Pause this project", "Reset this branch", "Create this branch", "Run this SQL"].map((t) => t + " in Supabase?"));
+  assert.deepEqual(["confirm_cost", "constructor", "zap"].map(say), ["Use “Confirm cost” in Supabase?", "Use “Constructor” in Supabase?", "Use “Zap” in Supabase?"]);
+});
+
+test("TR14 a step declined with a note stays in the chat with your words while Coder goes on, and when another one is declined after it; on a phone its words are whole", { skip, timeout: 90e3 }, async () => {
+  const no = (pid, comment) => ({ type: "permanswer", pid, choice: "no", ...(comment ? { comment } : {}), at: T + 4 }), one = [{ type: "user", text: "Go.", at: T }, use("execute_sql", { query: "delete from old" }, { at: T + 3 }), no("c-execute_sql", "Only read, don’t delete")], on = { type: "text", text: "I’ll only read.", at: T + 6 };
+  const two = [{ type: "permission", pid: "b1", id: "s1", tool: "bash", lines: ["npm test"], at: T + 7 }, no("b1"), { type: "bash", id: "s1", command: "npm test", at: T + 8 }, { type: "result", id: "s1", code: -1, ran: false, output: "Not run: you said no.", at: T + 9 }];
+  const said = (c) => c.p.evaluate((A) => [...document.querySelectorAll(A + ".cd-rejline")].map((x) => x.innerText.replace(/\s+/g, " ").trim()), c.A), WANT = "S Run this SQL in Supabase · Declined “Only read, don’t delete”";
+  for (const [what, ev, running, want] of [["just answered: its step may still come", one, true, []], ["it goes on", [...one, on], true, [WANT]], ["another one was declined after it", [...one, on, ...two], false, [WANT]]]) {
+    const c = await openChat(b, "coder", ev, { running, project: { where: undefined, folder: "/work/shop" }, site: SITE }); assert.deepEqual(await said(c), want, what); await c.end();
+  }
+  for (const width of [320, 390]) {
+    const c = await openChat(b, "coder", [...one, on], { project: { where: undefined, folder: "/work/shop" }, site: { width, height: 700 } });
+    const cut = await c.p.evaluate((A) => [...document.querySelectorAll(A + ".cd-rejline .cd-cmd-row, " + A + ".cd-rejline .cd-cmd-row > *")].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== "inline").map((x) => x.className), c.A); assert.deepEqual(cut, [], width + " wide"); assert.deepEqual(await said(c), [WANT]); await c.end();
+  }
+});

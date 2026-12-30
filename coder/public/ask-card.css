@@ -11,6 +11,8 @@ html.ph :is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc { width: calc(10
 .gf-askc p { margin: 0; }
 .gf-askc-h { display: flex; align-items: flex-start; gap: 9px; } .gf-askc-ic { flex: none; display: grid; place-items: center; width: 20px; height: 22px; } .gf-askc-ic svg { display: block; width: 20px; height: 20px; }
 .gf-askc .gf-askc-ic .cx-badge { width: 20px; height: 20px; border: 0; border-radius: 5px; font-size: 12px; } .gf-askc .gf-askc-ic .cx-badge.cx-logo { background: none; } .gf-askc .gf-askc-ic .cx-badge img { width: 20px; height: 20px; border-radius: 5px; }
+/* (The line a declined ask leaves has the same logo, as small as its other icons.) */
+.cd-rejline-ic .cx-badge { width: 16px; height: 16px; border: 0; border-radius: 4px; font-size: 10px; } .cd-rejline-ic .cx-badge.cx-logo { background: none; } .cd-rejline-ic .cx-badge.cx-logo img { width: 16px; height: 16px; } html[data-theme="dark"] .cd-rejline-ic .cx-badge.cx-logo { background: #efefef; } html[data-theme="dark"] .cd-rejline-ic .cx-badge.cx-logo img { width: 13px; height: 13px; }
 html[data-theme="dark"] .gf-askc .gf-askc-ic .cx-badge.cx-logo { background: #efefef; } html[data-theme="dark"] .gf-askc .gf-askc-ic .cx-badge.cx-logo img { width: 16px; height: 16px; border-radius: 3px; }
 .gf-askc-q { flex: 1 1 auto; min-width: 0; font-weight: 650; font-size: 15.5px; line-height: 22px; overflow-wrap: anywhere; }
 .gf-askc .gf-askc-l { margin-top: 4px; font-size: 14px; line-height: 1.4; color: var(--ga-dm); overflow-wrap: anywhere; } .gf-askc .gf-askc-w { color: var(--ga-warn); font-weight: 550; }

@@ -52,25 +52,51 @@
 
   // ── A CONNECTOR'S STEP ── the question from its tool's own name ("create_issue" → "Create this issue in Linear?"), and what it is given by field.
   const READ = { search: 'Search', find: 'Search', query: 'Search', list: 'List', get: 'Read', read: 'Read', fetch: 'Read', retrieve: 'Read', view: 'Read', look: '' };
-  const DO = 'create add insert append post send upload update edit change set delete remove archive move copy duplicate share invite cancel close open reopen merge publish schedule reply assign start stop run rename complete convert import export draft book approve reject resolve restore enable disable comment label tag pin mark star follow join leave save write replace trash'.split(' ');
+  const DO = 'create add insert append post send upload update edit change set delete remove archive move copy duplicate share invite cancel close open reopen merge publish schedule reply assign start stop run rename complete convert import export draft book approve reject resolve restore enable disable comment label tag pin mark star follow join leave save write replace trash apply deploy generate pause reset rebase test'.split(' '), SAME = { execute: 'run', invoke: 'run', modify: 'change', patch: 'change' }; // (Another word for one of them.)
+  const CAPS = /^(?:id|url|sql|api|pdf|csv|html|css|json|xml|svg|sms|dns)$/, up = (t) => t.split(' ').map((x) => (CAPS.test(x) ? x.toUpperCase() : x)).join(' ');
   const INTO = /^(?:page|row|record|item|card|entry|contact|note|task|event|comment|file)s?$/, one = (w) => w.replace(/ies$/, 'y').replace(/(ss|sh|ch|x)es$/, '$1').replace(/([^s])s$/, '$1');
   function ofTool(tool, app, args) {
     const own = new Set(flat(app).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)), raw = flat(String(tool || '').replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')), all = raw.toLowerCase().split(' ').filter(Boolean);
-    let w = all.filter((x) => !own.has(x)); const v = w[0] || '', of = w.slice(1).filter((x, i) => !(i === 0 && /^(?:an?|the|this|new)$/.test(x))), name = 'Use “' + cut(cap(raw), 60) + '” in ' + app + '?';
+    let w = all.filter((x) => !own.has(x)); const v = Object.hasOwn(SAME, w[0] || '') ? SAME[w[0]] : w[0] || '', of = w.slice(1).filter((x, i) => !(i === 0 && /^(?:an?|the|this|new)$/.test(x))), name = 'Use “' + cut(cap(raw), 60) + '” in ' + app + '?';
     if (!raw || !/^[a-z][a-z ]*$/.test(w.join(' '))) return name;
-    const many = (x) => /[^s]s$/.test(x) && !/(?:us|is)$/.test(x), what = of.join(' '), last = of[of.length - 1] || '';
+    const many = (x) => /[^s]s$/.test(x) && !/(?:us|is)$/.test(x), what = up(of.join(' ')), last = of[of.length - 1] || '';
     if (Object.hasOwn(READ, v)) return !READ[v] ? name : !of.length ? (READ[v] === 'Search' ? 'Search ' + app + '?' : name) : READ[v] + (READ[v] === 'Read' && !many(last) ? ' this ' : ' ') + what + ' in ' + app + '?';
     if (!DO.includes(v) || !of.length) return name;
     if (of.length > 2 || of.some((x) => /^(?:to|from|in|on|of|for|by|with|as|and|or)$/.test(x))) return cap(v) + ' ' + what + ' in ' + app + '?';
     // (Several by its name, but only one is sent: "Add this page", not "these pages".)
-    const l = args && typeof args === 'object' ? Object.entries(args).find(([k, x]) => k.toLowerCase() === last && Array.isArray(x)) : null, single = !many(last) || (l && l[1].length === 1), it = (single ? 'this ' : 'these ') + [...of.slice(0, -1), single ? one(last) : last].join(' ');
+    const l = args && typeof args === 'object' ? Object.entries(args).find(([k, x]) => k.toLowerCase() === last && Array.isArray(x)) : null, single = !many(last) || (l && l[1].length === 1), it = (single ? 'this ' : 'these ') + [...of.slice(0, -1), single ? one(last) : last].map(up).join(' ');
     return (v === 'create' && INTO.test(last) ? 'Add ' : cap(v) + ' ') + it + (['add', 'append', 'insert', 'upload', 'import'].includes(v) || (v === 'create' && INTO.test(last)) ? ' to ' : ['delete', 'remove'].includes(v) ? ' from ' : ' in ') + app + '?';
   }
   const label = (k) => cap(String(k).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()), WRAP = /^(?:properties|fields|data|args|arguments|input|params|parameters|attributes|payload)$/i, TITLE = /^(?:title|subject|name|summary|headline)$/i, BODY = /^(?:body|text|content|message|description|markdown|html|comment|note|notes)$/i;
   /** A moment written for computers ("2026-12-31T15:00:00Z") in the person's own time; one with no zone of its own is not one, and stays. */
   const moment = (t) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/.test(t)) return t; const d = new Date(t); return Number.isFinite(d.getTime()) ? d.toLocaleString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' (your time)' : t; };
+  /**
+   * WHAT A LONG ID IS CALLED (2026-12-30: "Project id: <20 letters>" told nobody which project): the name this connector itself gave for that very id,
+   * earlier in this chat, or "". Only from an answer of a tool for that kind of thing ("list_projects" for a project's id), never from what a query or a
+   * search brought back; only the exact id; and none when it was given two names. The card says it beside the id, never in its place: others write names.
+   */
+  const ONE = (t) => one(t.toLowerCase());
+  function called(X, e, app, key, id) {
+    const kind = (/^(.+?)[_\s-]*(?:id|ref)$/i.exec(String(key).replace(/([a-z\d])([A-Z])/g, '$1_$2')) || [])[1], TW = window.ToolWords;
+    if (!kind || typeof id !== 'string' || id.length < 8 || !/^[\w.:-]+$/.test(id) || !X.before || !TW) return '';
+    const noun = ONE(kind.split(/[_\s-]+/).pop()), evs = X.before(e), names = new Set(), key2 = flat(app).toLowerCase();
+    const look = (v, deep) => {
+      if (typeof v === 'string') { if (deep < 3 && /^\s*[[{]/.test(v) && v.includes(id)) look(TW.json(v), deep + 1); return; }
+      if (!v || typeof v !== 'object' || deep > 6) return;
+      if (Array.isArray(v)) { v.forEach((x) => look(x, deep + 1)); return; }
+      if ((v.id === id || v.ref === id) && typeof v.name === 'string' && flat(v.name)) names.add(flat(v.name));
+      for (const x of Object.values(v)) look(x, deep + 1);
+    };
+    for (const s of evs) {
+      if (!s || s.type !== 'bash' || s.tool !== 'connector' || !s.id) continue;
+      const m = /^([^:]+?): ([\s\S]+)$/.exec(flat(s.command)); if (!m || m[1].toLowerCase() !== key2) continue;
+      const w = m[2].replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); if (!w.some((x) => /^(?:list|get|read|fetch|retrieve|create)$/.test(x)) || ONE(w[w.length - 1] || '') !== noun) continue;
+      const got = evs.find((x) => x && x.type === 'result' && x.id === s.id); if (got && !Number(got.code) && String(got.output || '').includes(id)) look(String(got.output), 0);
+    }
+    return names.size === 1 ? cut([...names][0], 60) : '';
+  }
   /** What is sent, in plain words: every value, each with its field's name. Not to be read as fields (cut short, or no fields at all): as it is. */
-  function fields(X, input) {
+  function fields(X, input, name0) {
     const t = String(input || ''); let a; try { a = JSON.parse(t); } catch (e) { a = null; }
     if (!t.trim() || t.trim() === '{}') return null;
     if (!a || typeof a !== 'object' || Array.isArray(a)) return code(X, t);
@@ -85,14 +111,14 @@
     walk(a, [], 0);
     const head = rows.findIndex((r) => TITLE.test(r[1]) && r[2].length <= 200 && r[2] !== '(empty)'), long = rows.filter((r) => BODY.test(r[1]) && r[2] !== '(empty)'), body = long.length === 1 ? rows.indexOf(long[0]) : -1;
     const name = (p) => p.filter((k) => !WRAP.test(k)).map((k, i) => (i ? label(k).toLowerCase() : label(k))).join(', ') || label(p[p.length - 1] || 'Value');
-    const row = (r) => '<div><span class="gf-askc-k">' + X.see(name(r[0])) + ':</span> ' + X.see(r[2]) + '</div>';
+    const row = (r) => { const n = name0 ? name0(r[1], r[2]) : ''; return '<div><span class="gf-askc-k">' + X.see(n ? name(r[0]).replace(/ (?:id|ref)$/i, '') : name(r[0])) + ':</span> ' + X.see(n ? n + ' (' + r[2] + ')' : r[2]) + '</div>'; };
     return { cls: '', html: (head >= 0 ? '<b>' + X.see(rows[head][2]) + '</b>' : '') + rows.map((r, i) => (i === head || i === body ? '' : row(r))).join('') + (body >= 0 ? '<div>' + X.see(rows[body][2]) + '</div>' : ''), hid: X.hidden(rows.map((r) => r[0].join() + r[2]).join('')) };
   }
   const parsed = (t) => { try { return JSON.parse(String(t || '')); } catch (e) { return null; } };
   /** "Use Notion (ana@work.dev): Create page" → its app, its account and its tool. */
   function connector(X, e, what, input) {
     const m = /^(?:Use )?([^:]+?)(?: \(([^()]*)\))?: ([\s\S]+)$/.exec(flat(what)), app = m ? m[1] : flat(e.app || e.site || 'the connector'), acct = m && m[2] ? m[2] : '', tool = m ? m[3] : flat(what);
-    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, input) };
+    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, input, (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
   }
 
   // ── CODER'S ── by the tool, in plain words. Null: it has a card of its own.

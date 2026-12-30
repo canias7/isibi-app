@@ -5980,7 +5980,9 @@
     const verb = esc(ghVerb || (state === 'bad' && FAILED_VERB[verbOwn] ? presentVerb(verbOwn) : verbOwn)); // (2026-12-18: the step's own verb is text too.)
     // WHAT A BROWSER STEP DID, said in words once it is done ("Clicked “Go”"), in place of its verb and the element's number.
     const bare = GLOOPY && state === 'bad' && e.tool === 'browser' && BARE_STEP[e.verb] ? (/^not done: /.test(String((r && r.output) || '')) ? 'Didn’t ' : 'Couldn’t ') + BARE_STEP[e.verb] : '';
-    const said = r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(r.label)) : r.label) : bare;
+    const rej = state === 'bad' ? rejectedStep(e, r) : null;
+    const as = rej && rej.card && e.tool === 'connector' ? askedAs(rej.card) : null; // (A connector's: its card's words and logo.)
+    const said = as && as.say ? as.say : r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(r.label)) : r.label) : bare;
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
     // …" read as if its name was what it searched for).
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
@@ -5988,7 +5990,6 @@
     // A STEP YOU SAID NO TO (the owner, 2026-12-14, as the reference app marks one): it reads "Declined" (since 2026-12-30), in the faint grey of secondary text, with your words beside it when you gave
     // some; and a rejected write or edit shows a short preview of what it was going to write (rejPreview), folded shut until
     // its row is clicked and labelled "not written" (the owner's look, 2026-12-14). A rejected command shows the command.
-    const rej = state === 'bad' ? rejectedStep(e, r) : null;
     const tail = state === 'run' ? '<span class="cd-st"><span class="cd-spin" aria-label="working"></span></span>'
       : rej ? rejMark(rej.ans && rej.ans.comment)
       // (Not run because auto mode's check had no usable answer: dim, not an error, as the reference app shows it; Bash docs pass 8.)
@@ -6012,7 +6013,7 @@
     const desc = !rej && !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
     return '<div class="cd-cmd is-' + state + (rej ? ' is-rej' : '') + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
-        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
+        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + (as ? '<span class="cd-rejline-ic">' + as.ic + '</span>' : stepIcon(e)) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
         sbxOutMark(e) +
         changeCounts(r) + tail +
       '</button>' +
@@ -12093,8 +12094,12 @@
     const k = S.events.findIndex((y) => y && y.type === 'permanswer' && y.pid === e.pid), ans = S.events[k];
     if (!ans || ans.choice !== 'no' || ans.hook === true) return false;
     if (e.id && S.events.some((x) => x && x.id === e.id && x.type !== 'permission' && x.type !== 'permanswer')) return false;
+    // (A No to another ask later in the same turn is that one's: this one's line, and the words sent with it, stay. 2026-12-30.)
+    const another = (id) => !!id && S.events.some((x) => x && x.type === 'permission' && x.id === id && x.pid !== e.pid);
     let n = k + 1;
-    for (; n < S.events.length && !(S.events[n] && S.events[n].type === 'user'); n++) if (S.events[n] && S.events[n].type === 'result' && S.events[n].ran === false && /^Not run: you said no/i.test(String(S.events[n].output || ''))) return false;
+    for (; n < S.events.length && !(S.events[n] && S.events[n].type === 'user'); n++) if (S.events[n] && S.events[n].type === 'result' && S.events[n].ran === false && /^Not run: you said no/i.test(String(S.events[n].output || '')) && !another(S.events[n].id)) return false;
+    // (Coder went on after your words: they are not held back until it is done. 2026-12-30.)
+    if (S.running && S.events.slice(k + 1, n).some((x) => x && /^(?:text|bash|permission)$/.test(x.type))) return true;
     // (Its turn is still going: what comes next may show it.)
     return !(S.running && n >= S.events.length);
   }
@@ -12127,13 +12132,22 @@
   function rejMark(comment, word = 'Declined') {
     return '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>' + word + '</span>' + (comment ? '<small class="cd-st-why" data-tip="' + esc(comment) + '">\u201c' + esc(String(comment)) + '\u201d</small>' : '');
   }
+  /** What was asked, in its card's own words and with its card's icon (2026-12-30: under "Run this SQL in Supabase?" the line said "Execute Sql"):
+   *  { ic, say }. A command and a file's change keep their own words, "" then. Null: a card with a look of its own. */
+  function askedAs(e) {
+    const A = AK() && e && e.tool !== 'plan' ? AK().coder(e, askX()) : null; if (!A) return null;
+    if (REJ_FILE.test(String(e.tool || '')) || (Array.isArray(e.lines) && e.lines.length && /^Run this /.test(A.q))) return { ic: A.ic, say: '' };
+    // (Which one, where the question says only "this file" or "this branch": what its line had.)
+    const q = String(A.q || '').replace(/\?$/, ''), obj = e.tool === 'connector' ? '' : String(permLine(e).obj || '').replace(/\?$/, '');
+    return { ic: A.ic, say: q + (obj && !q.includes(obj) && !/[“”]/.test(q) ? ': ' + obj : '') };
+  }
   /** An ask you said No to whose tool has no step: one grey line in the steps' style, "Use Pages · Declined". */
   function rejLineHTML(e, ans) {
     const L = permLine(e), file = REJ_FILE.test(String(e.tool || ''));
-    const name = e.tool === 'plan' ? 'Plan' : file ? L.verb + (L.obj ? ' ' + L.obj : '') : L.obj || L.verb;
+    const as = askedAs(e), name = as && as.say ? as.say : e.tool === 'plan' ? 'Plan' : file ? L.verb + (L.obj ? ' ' + L.obj : '') : L.obj || L.verb;
     // (Refused because its row was set to Never on the Permissions page while it waited: that, in place of "rejected". 2026-12-15.)
     const mark = ans && typeof ans.setting === 'string' && ans.setting ? '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>Not run</span><small class="cd-st-why">' + esc(settingNeverLine(ans.setting)) + '</small>' : rejMark(ans && ans.comment, e.tool === 'plan' ? 'Rejected' : 'Declined');
-    return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + mark + '</div></div>';
+    return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : as ? as.ic : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + mark + '</div></div>';
   }
   /** A plan you did not approve: one grey line, "Plan · Rejected" with your words (the plan's ask leaves nothing else in the chat). */
   function planRejHTML(e) {
@@ -12177,7 +12191,7 @@
   const AK = () => window.gfAskCard || null;
   const askX = () => ({
     S, esc, on: null, mate: GLOOPY, see: seeAll, hidden: hiddenIn, draw: () => draw(), who: () => (GLOOPY ? me() : 'Coder'), say: meSay, plain: noRef, rel: chatRel, home: (t) => (GLOOPY && typeof homeShort === 'function' ? permHome(homeShort(t)) : permHome(t)),
-    badge: (n, logo) => askLogo(n, logo), mark: ICON.gh, gh: plIsGitHub, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
+    badge: (n, logo) => askLogo(n, logo), before: (e) => { const k = S.events.indexOf(e); return k < 0 ? S.events : S.events.slice(0, k); }, mark: ICON.gh, gh: plIsGitHub, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
     busy: () => voiceActive() || cvAny() || VF.paused(Date.now()) || !!(window.gfMateVoice && window.gfMateVoice.on()),
     when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
     // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)
