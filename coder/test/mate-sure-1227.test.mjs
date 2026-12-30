@@ -139,10 +139,10 @@ test("MS11 the server: whatever is pressed on such a card, the yes is for that s
   s.wait({ step: "Click the button “Delete forever”", site: "shop.example", sure: "delete", url: "https://shop.example/", args: { action: "click", ref: "e1" } }); await s.go(s.P + "approve", { id: "ap1", decision: "always" });
   assert.deepEqual((s.meta().browserRules || []), []); assert.doesNotMatch(JSON.stringify([...s.m.values()].filter((v) => /"rules"/.test(v))), /Delete forever.*"allow"/);
 });
-test("MS12 the page: what goes, that it is for good, Delete and Don't delete and nothing else, at 1280 and on a phone; and on this computer", { skip: pw ? false : "no browser here" }, async () => {
+test("MS12 the page: what goes, that it is for good, Decline and Allow and nothing lasting, at 1280 and on a phone; and on this computer", { skip: pw ? false : "no browser here" }, async () => {
   const card = { kind: "tool", step: "Click the button “Empty Trash now”", site: "mail.google.com", why: "It empties the trash.", sure: foreverCard({ gone: "214 emails in the trash", step: "Click the button “Empty Trash now”", site: "mail.google.com" }) };
-  const r = await sureOnPage({ name: "delete", said: "Clean up my mailbox, please", card, press: "Delete" });
-  for (const x of [r.wide, r.phone]) { assert.deepEqual(x.buttons, ["Don't delete", "Delete"]); assert.match(x.text, /Delete 214 emails in the trash forever\?/); assert.match(x.text, /You can't get this back\./); assert.doesNotMatch(x.text, /Always/); assert.equal(x.fits, true); assert.deepEqual(x.errors, []); }
+  const r = await sureOnPage({ name: "delete", said: "Clean up my mailbox, please", card, press: "Allow" });
+  for (const x of [r.wide, r.phone]) { assert.deepEqual(x.buttons, ["Decline", "Allow"]); assert.match(x.text, /Delete 214 emails in the trash forever\?/); assert.match(x.text, /You can't get this back\./); assert.doesNotMatch(x.text, /Always/); assert.equal(x.fits, true); assert.deepEqual(x.errors, []); }
   assert.deepEqual(r.wide.posts, [{ id: "a1", decision: "once" }]);
   const w = { addEventListener() {} }; vm.runInNewContext(readFileSync(new URL("../public/gloopy-here.js", import.meta.url), "utf8"), { window: w, document: { addEventListener() {} } });
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"), ask = (o) => w.gloopyHereAsk({ tool: "bash", pid: "p1", lines: ["rm beach.jpg"], sure: foreverCard({ gone: "beach.jpg" }) }, { esc, line: { verb: "Run", detail: [] }, live: true, ...o });

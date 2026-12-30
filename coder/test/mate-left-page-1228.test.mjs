@@ -13,6 +13,7 @@ import { ALL_KEYS } from "../container/gloopy-permissions.mjs";
 import { hasBrowser } from "../container/gloopy-browser.mjs";
 
 const need = process.env.CODER_TESTS_NEED_BROWSER === "1", skip = pw || need ? false : "no browser here", TR = "gloopy-chat-travel000001", SHOTS = process.env.LEFT_SHOTS || "", G = "#gfGloopyApp ";
+const CARD = "#gfGloopyApp .gf-askc"; // (the ask card, 2026-12-30)
 const ALLOW = Object.fromEntries(ALL_KEYS.map((k) => [k, "allow"]));
 const asks = async (step, o) => (await turn([step, say("no")], { permissions: ALLOW, called: "Travel", ...o })).asked[0];
 let browser; test.before(async () => { if (pw) browser = await createRequire(import.meta.url)(pw).chromium.launch(); }); test.after(() => browser && browser.close());
@@ -33,18 +34,18 @@ for (const dark of [false, true]) for (const phone of [false, true]) {
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing is wider than the page"); assert.deepEqual(x.errors, []);
     } finally { await x.ctx.close(); }
   };
-  test("MP1 the cards, " + as + ": the certificate, a file a command writes (its command behind a press), an order to cancel", { skip, timeout: 180_000 }, async () => {
+  test("MP1 the cards, " + as + ": the certificate, a file a command writes, with its command, an order to cancel", { skip, timeout: 180_000 }, async () => {
     await chat("certificate", await asks(say("", [call("bash", { command: "curl -k https://a.example/list.csv -o list.csv" })])), async (p) => {
-      const t = await p.innerText(G + ".gls-ok"); assert.match(t, /really a\.example/); assert.deepEqual(await p.$$eval(G + ".gls-ok .cd-secret-btns button", (l) => l.map((b) => b.textContent)), ["Don’t do it", "Go on without it"]);
+      const t = await p.innerText(CARD); assert.match(t, /really a\.example/); assert.deepEqual(await p.$$eval(CARD + " [data-approve]", (l) => l.map((b) => b.textContent)), ["Decline", "Allow"]);
     });
     await chat("file-by-command", await asks(say("", [call("bash", { command: "curl -o December-bill.pdf https://cityelectric.com/bills/december.pdf" })]), { permissions: { ...ALLOW, t_write: "ask" } }), async (p) => {
-      assert.match(await p.innerText(G + ".gls-ok"), /Write this file\?[\s\S]*December-bill\.pdf[\s\S]*It comes from cityelectric\.com\.[\s\S]*Show the command/); assert.equal(await p.locator(G + ".gls-cmd pre").isVisible(), false);
-      if (SHOTS) await p.screenshot({ path: join(SHOTS, "file-by-command-closed-" + as + ".png") });
-      await p.click(G + ".gls-cmd summary"); assert.match(await p.innerText(G + ".gls-cmd pre"), /^curl -o December-bill\.pdf/);
+      assert.match(await p.innerText(CARD), /^Write December-bill\.pdf\?[\s\S]*It comes from cityelectric\.com\./);
+      if (SHOTS) await p.screenshot({ path: join(SHOTS, "file-by-command-" + as + ".png") });
+      assert.match(await p.innerText(CARD + " [data-ask-in]"), /^curl -o December-bill\.pdf/);
     });
     const about = page("shop.example", { role: "button", name: "Cancel order", near: "Order #4417 Garden chair", nearHeading: "Garden chair" });
     await chat("cancel-order", await asks(click, { about, verdict: { decision: "allow", kind: "delete", forever: "yes", gone: "order 4417", why: "It cancels." } }), async (p) => {
-      assert.match(await p.innerText(G + ".gls-ok"), /Cancel this order\?[\s\S]*On shop\.example[\s\S]*Order 4417: Garden chair\.[\s\S]*This can’t be undone\./); assert.deepEqual(await p.$$eval(G + ".gls-ok .cd-secret-btns button", (l) => l.map((b) => b.textContent)), ["Don’t cancel", "Cancel order"]);
+      const t = await p.innerText(CARD); for (const w of [/^Cancel this order\?/, /On shop\.example/, /Order 4417: Garden chair\./, /This can’t be undone\./]) assert.match(t, w); assert.deepEqual(await p.$$eval(CARD + " [data-approve]", (l) => l.map((b) => b.textContent)), ["Decline", "Allow"]);
     });
   });
   test("MP2 the forms and the lines, " + as + ": this Mate's name, and switches for the Vault", { skip, timeout: 180_000 }, async () => {

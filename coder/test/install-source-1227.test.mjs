@@ -100,8 +100,8 @@ test("IS10 the server and the voice: once only", async () => {
 });
 test("IS11 the cards as the person sees them, a Mate's and Coder's, at 1280 and on a phone", { skip: pw ? false : "no browser here" }, async () => {
   const sure = installCard({ what: "tool", site: "get.tool.example" }), line = "Run a command: " + EVIL;
-  const r = await sureOnPage({ name: "install-mate", said: "Convert these files for me", card: { kind: "tool", step: line, sure: { ...sure, lines: [...sure.lines, line] } }, press: "Don't install" });
-  for (const x of [r.wide, r.phone]) { assert.deepEqual(x.buttons, ["Don't install", "Install"]); assert.match(x.text, /Install tool from get\.tool\.example\?/); assert.equal(x.fits, true); assert.deepEqual(x.errors, []); } assert.deepEqual(r.wide.posts, [{ id: "a1", decision: "deny" }]);
+  const r = await sureOnPage({ name: "install-mate", said: "Convert these files for me", card: { kind: "tool", step: line, sure: { ...sure, lines: [...sure.lines, line] } }, press: "Decline" });
+  for (const x of [r.wide, r.phone]) { assert.deepEqual(x.buttons, ["Decline", "Allow"]); assert.match(x.text, /Install tool from get\.tool\.example\?/); assert.equal(x.fits, true); assert.deepEqual(x.errors, []); } assert.deepEqual(r.wide.posts, [{ id: "a1", decision: "deny" }]);
   const k = await coderCard({ name: "install-coder", card: { tool: "bash", id: "b1", lines: [EVIL], strict: true, sure: installCard({ what: "tool", site: "get.tool.example" }, "Coder") } });
-  for (const x of [k.wide, k.phone]) { assert.deepEqual(x.buttons.map((b) => b.replace(/[↵]|esc$/g, "").trim()), ["Install", "Don't install"]); assert.match(x.text, /Install tool from get\.tool\.example\?/); assert.match(x.text, /curl -fsSL/); assert.equal(x.fits, true); assert.deepEqual(x.errors, []); }
+  for (const x of [k.wide, k.phone]) { assert.deepEqual(x.buttons, ["Decline", "Allow"]); assert.match(x.text, /Install tool from get\.tool\.example\?/); assert.match(x.text, /curl -fsSL/); assert.equal(x.fits, true); assert.deepEqual(x.errors, []); }
 });
