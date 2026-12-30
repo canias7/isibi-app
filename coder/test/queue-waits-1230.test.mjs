@@ -33,3 +33,15 @@ test("a Mate: it waits behind the card or the question, which stays as it was", 
     } finally { r.stop(); }
   }
 });
+test("Coder, the job still running with its question up: one that waits is read after the answer; the person's own reply is the answer", async () => {
+  const last = (q) => JSON.stringify(q.messages.slice(q.messages.findLastIndex((m) => m.role === "assistant")));
+  for (const waits of [true, false]) {
+    const r = await cloud.rig({ app: { parkMs: 60000 } }), id = await r.scratch(), asks = []; r.answer = (q) => (works(q) ? (asks.push(q), asks.length === 1 ? QUESTION : say("Done.")) : say("A name"));
+    try {
+      await r.send(id, "do it", { body: { mode: "default" } }); let card; for (let i = 0; i < 300 && !card; i++) { card = ((await r.state(id)).events || []).find((e) => e.type === "question"); await sleep(50); } assert.ok(card, "asked");
+      const q = await r.send(id, "yes", { body: { mode: "default", mid: "m-yes-000001", ...(waits ? { waits } : {}) } }); assert.deepEqual([q.status, q.queued], [200, true]); await sleep(900);
+      if (waits) { assert.equal(asks.length, 1, "still asked"); const a = await r.json("projects/" + id + "/answer", { method: "POST", body: { pid: card.pid, choice: "answers", answers: [{ options: [0], other: "" }] } }); assert.equal(a.status, 200, JSON.stringify(a).slice(0, 200)); }
+      await r.until(id); assert.match(last(asks[1]), waits ? /Red/ : /The owner responded: yes/); if (waits) { assert.doesNotMatch(last(asks[1]), /responded: yes/); assert.match(JSON.stringify(asks.at(-1).messages), /\byes\b/, "and it is read"); }
+    } finally { r.stop(); }
+  }
+});

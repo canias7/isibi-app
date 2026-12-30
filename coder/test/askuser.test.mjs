@@ -305,6 +305,9 @@ test("AQ8 Coder's machine: the step waits on the question card; /answer takes th
     await post("/turn", { project: "shop-aq8", text: "again", messages: st.result.messages, mode: "auto", rules: { allow: [] } });
     const card2 = await waitFor((s) => s.events.find((e) => e.type === "question" && e.pid && e.pid !== card.pid));
     assert.ok(card2);
+    // (One nobody typed, and one the person was writing as the question came up, are no reply to it: 2026-12-30.)
+    for (const [qid, more] of [["qauto001", { auto: true }], ["qwait001", { wait: true }]]) assert.deepEqual(await post("/queue", { project: "shop-aq8", qid, text: "Not an answer.", ...more }), { ok: true });
+    await new Promise((ok) => setTimeout(ok, 500));
     assert.deepEqual(await post("/queue", { project: "shop-aq8", qid: "qreply01", text: "Use MySQL." }), { ok: true });
     st = await waitFor((s) => s.result && s);
     assert.equal(st.result.messages.find((m) => m.role === "tool" && m.tool_call_id === "q2").content, "The owner responded: Use MySQL.");

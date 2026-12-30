@@ -3063,7 +3063,7 @@ export async function handleCoder(request, env, ctx, deps) {
    * kept with the chat (queue.json) and handed to the running job, which reads it once its running tool calls finish; what is
    * left when the job ends goes out next, by itself (the state routes). `shell`: a `!` command (Coder's), or null.
    */
-  const queueWhileWorking = async ({ meta, said, shell = null, mid = "", later = false }) => {
+  const queueWhileWorking = async ({ meta, said, shell = null, mid = "", later = false, waits = false }) => {
     const who = isGloopy(meta) ? "Mate" : "Coder";
     const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(later ? { later: true } : {}), ...(mid ? { mid } : {}) };
     const { queue: waiting, twin, full } = await nowWaits(bucket, uid, id, entry);
@@ -3075,7 +3075,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // ended, was answered "not running" and waited for ever, shown as sent with no reply. Now the ended job is saved at
     // once, and the check below sends the message as the save would have; Claude Code never drops a sent message.)
     let handed = null;
-    if (!entry.shell && !entry.cmd && !entry.later) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text }).then((r) => r.json()).catch(() => null);
+    if (!entry.shell && !entry.cmd && !entry.later) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text, ...(waits ? { wait: true } : {}) }).then((r) => r.json()).catch(() => null);
     if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) await saveNow().catch(() => null);
     // SENT WHILE THE TURN WAS BEING SAVED (2026-11-15: the page frees the box as soon as the answer is shown): if the save
     // ended meanwhile and its look at what waits came before this message was put in line, it would wait for ever. So:
@@ -3511,7 +3511,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // (A /compact waits too, as a command, for the job's end, and goes out alone then: audit M-b-24.)
         const queueable = !review && !wake && !byGloopy && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said;
         if (!queueable) return json({ error: att.files.length ? "Coder is still working: send files once it is done" : pics.images.length || notes ? "Coder is still working: send pictures or line comments once it is done" : "Coder is still working on the last message" }, 409);
-        return queueWhileWorking({ meta, said, shell, mid, later: laterOf(body, shell, said) });
+        return queueWhileWorking({ meta, said, shell, mid, later: laterOf(body, shell, said), waits: body.waits === true });
       }
       // A MESSAGE WHILE A PAUSED TURN'S CARD WAITS (coder-park.mjs): to a question card, the owner's reply to it (Claude Code's
       // "replied_in_chat", "The user responded: …"), which takes the turn up again at that call; to a permission card or the
