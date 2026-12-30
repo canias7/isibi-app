@@ -1831,7 +1831,7 @@ export function lastJobFor(meta) {
 }
 
 /** A chat's title: the first words of its first message. */
-/** A chat's background commands still running, as its machine lists them (tool 4, part 2), checked: at most 20. */
+/** A chat's background commands still running, as its machine lists them (tool 4, part 2), checked: at most 100. */
 /** The machine's finished shells and monitors for the panel's Finished section (live fixes 1130b): at most 50, shown only. */
 export function finishedListOf(x) {
   return (Array.isArray(x) ? x : []).slice(0, 50).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ["completed", "failed", "stopped"].includes(b.ended)).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, ended: b.ended, ...(Number(b.endedAt) > 0 ? { endedAt: Number(b.endedAt) } : {}), ...(b.monitor === true ? { monitor: true } : {}) }));
@@ -1861,7 +1861,7 @@ export function lateCardsOf(x) {
 /** The most one late card may weigh, as JSON (a command's card shows at most a screenful). */
 export const LATE_CARD_MAX = 20_000;
 export function bgListOf(x) {
-  return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(typeof b.by === "string" && b.by ? { by: b.by.slice(0, 120) } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
+  return (Array.isArray(x) ? x : []).slice(0, 100).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && ["agent", "workflow", "mcp"].includes(b.helper)))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(typeof b.by === "string" && b.by ? { by: b.by.slice(0, 120) } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:a[0-9a-f]{16}|agent-[0-9a-z-]{1,40}|wf[-_][0-9a-z-]{1,40})$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
 }
 export function chatTitle(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();

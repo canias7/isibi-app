@@ -1127,6 +1127,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-bgp-more { color: #a0a0a0 }
 #gfApp .cd-bgp-path { color: #a0a0a0 }
 #gfApp .cd-bgp-icon { color: #b5b5b5 }
+#gfApp .cd-bgw-old { color: #a9a9a9 }
 #gfApp .cd-bgp-name { color: #b5b5b5 }
 #gfApp .cd-bgp-type { color: #ededed }
 #gfApp .cd-bgp-when { color: #9c9c9c }
