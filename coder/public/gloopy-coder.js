@@ -184,7 +184,8 @@
       while (from > 0 && !(evs[from] && ['user', 'chatmsg'].includes(evs[from].type))) from--;
       const turn = evs.slice(from), last = (f) => [...turn].reverse().find((e) => e && !e.agent && f(e)), bad = last((e) => e.type === 'stopped' || e.type === 'error'), done = last((e) => e.type === 'done' && e.text);
       const over = bad || !done || r.data.project.turnOpen;
-      return { state: over ? 'stopped' : 'done', title, text: [String((done && done.text) || (bad && bad.text) || '').slice(0, 6000), over ? inApps(turn) : ''].filter(Boolean).join('\n'), ...resultOf(evs) };
+      const no = last((e) => e.type === 'permanswer' && e.choice === 'no' && !e.comment && !e.setting), asked = no && turn.find((e) => e && e.type === 'permission' && e.pid === no.pid); // (which step they declined, as container/gloopy-coder.mjs stoppedWords)
+      return { state: over ? 'stopped' : 'done', title, text: [String((done && done.text) || (bad && bad.text) || '').slice(0, 6000), over ? inApps(turn) : '', over && no ? 'It stopped because the owner said no to this step: ' + (String((asked && (asked.what || (asked.lines || []).join(' ') || asked.path)) || '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'the last one it asked about') + '.' : ''].filter(Boolean).join('\n'), ...resultOf(evs) };
     }
     async function states(ids) {
       const out = {};

@@ -87,3 +87,11 @@ test("GX6 files go with the task, never into the browser's store; lost by a relo
   const again = here({ store: h.store }); again.chats = h.chats; await again.C._tick(); assert.equal(again.turns[0][1].localFiles, undefined); assert.match(again.turns[0][1].text, /^also this\n\n\(A file meant to come with this could not be passed on/);
   h.trustAnswer = true; const b = await h.start("Shop", { folder: "shop", attach: f }); await h.C.trust(b.chat); assert.equal(h.turns.at(-1)[1].localFiles.length, 1, "kept while the folder waits for its yes");
 });
+
+test("GX7 a Decline on Coder's card ends its work, and the Mate on the computer is told which step it was, as one in the cloud is; a note, or Coder's own no, is not said as the reason (2026-12-30)", async () => {
+  const end = (h, a, answer) => { h.chats[a.chat].events.push({ type: "permission", pid: "p1", tool: "bash", what: "npm publish" }, { type: "permanswer", pid: "p1", ...answer }, { type: "result", id: "b1", code: -1, ran: false, output: "Not run: you said no." }); h.end(a.chat, { type: "interrupted" }); };
+  for (const [answer, said] of [[{ choice: "no" }, true], [{ choice: "no", comment: "Later" }, false], [{ choice: "no", setting: "Commands" }, false], [{ choice: "yes" }, false]]) {
+    const h = here(), a = await h.start("Shop"); end(h, a, answer); await h.C._tick(); const told = h.turns.at(-1)[1].byCoder; assert.equal(told.state, "stopped");
+    assert.equal(/owner said no to this step: npm publish\./.test(told.text), said, JSON.stringify(answer)); assert.equal(/owner said no to this step: npm publish\./.test(stoppedWords(h.chats[a.chat].events)), said, "the same in the cloud");
+  }
+});

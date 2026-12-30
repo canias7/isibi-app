@@ -121,9 +121,9 @@ export function coderReport({ chat, title, state, text, pages = [], here = false
  * doing when it stopped (2026-12-30): with nothing said of a message already sent, it would be sent again.
  */
 export function stoppedWords(turn) {
-  const l = (Array.isArray(turn) ? turn : []).filter((e) => e && typeof e === "object"), no = l.filter((e) => e.type === "permanswer" && e.choice === "no").at(-1), asked = no && l.find((e) => e.type === "permission" && e.pid === no.pid);
+  const l = (Array.isArray(turn) ? turn : []).filter((e) => e && typeof e === "object"), no = l.filter((e) => e.type === "permanswer" && e.choice === "no" && !e.comment && !e.setting).at(-1), asked = no && l.find((e) => e.type === "permission" && e.pid === no.pid);
   const files = [...new Set(l.filter((e) => e.type === "result" && e.change && !e.code).map((e) => l.find((b) => b.type === "bash" && b.id === e.id)).filter(Boolean).map((b) => line(b.command, 120)).filter(Boolean))], said = l.filter((e) => e.type === "text" && String(e.text || "").trim()).at(-1);
-  return [...appsSaid(l, line), no ? "It stopped because the owner said no to this step: " + (line((asked && (asked.what || asked.command || asked.path)) || "", 200) || "the last one it asked about") + "." : "", files.length ? "Made or changed before that, and still there in its chat: " + files.slice(0, 10).join(", ") + (files.length > 10 ? " and " + (files.length - 10) + " more" : "") + "." : "", said ? "Its last words: " + String(said.text).trim().slice(0, 1000) : ""].filter(Boolean).join("\n");
+  return [...appsSaid(l, line), no ? "It stopped because the owner said no to this step: " + (line((asked && (asked.what || asked.command || (Array.isArray(asked.lines) && asked.lines.join(" ")) || asked.path)) || "", 200) || "the last one it asked about") + "." : "", files.length ? "Made or changed before that, and still there in its chat: " + files.slice(0, 10).join(", ") + (files.length > 10 ? " and " + (files.length - 10) + " more" : "") + "." : "", said ? "Its last words: " + String(said.text).trim().slice(0, 1000) : ""].filter(Boolean).join("\n");
 }
 /** The line in Gloopy's chat above that answer. */
 export const reportShown = ({ title, state }) => (state === "done" ? "Coder finished “" : state === "failed" ? "Coder could not start “" : "Coder stopped on “") + line(title, 80) + "”";

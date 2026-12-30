@@ -485,7 +485,8 @@ test("GL16 (2026-11-09) the job loop checks a step that could change something: 
   const card = events.find((e) => e.type === "approval");
   assert.match(card.id, /^ap[a-z0-9]+$/);
   assert.deepEqual({ ...card, id: "", at: 0 }, { type: "approval", cat: "buy", id: "", at: 0, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart", why: "This would place the order and charge your card.", warn: "This spends money." }, "(2026-12-25: a last button counts as buying even when the check names no kind)");
-  assert.deepEqual(out.approvalRequest, { id: card.id, args: { action: "click", ref: "e5" }, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart" });
+  assert.match(out.approvalRequest.call, /^[0-9a-f]{32}$/);
+  assert.deepEqual(out.approvalRequest, { id: card.id, args: { action: "click", ref: "e5" }, call: out.approvalRequest.call, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart" });
   assert.equal(events.find((e) => e.type === "result" && e.id === "c2").label, "Asked you first: " + STEP_ORDER);
   assert.match(out.messages.find((m) => m.tool_call_id === "c2").content, /^waiting for the owner's OK to: Click the button “Place order” \(This would place the order and charge your card\.\)\. Your turn ends here/);
   assert.equal(out.messages.find((m) => m.tool_call_id === "c3").content, "not run: you asked the owner first");
@@ -734,7 +735,8 @@ test("GL19 (2026-11-09) all of it, for real (where Chromium is installed): Mate 
     const ap = events().find((e) => e.type === "approval");
     assert.deepEqual([ap.step, ap.site, ap.why], [STEP_ORDER, host, "This would place the order."]);
     assert.match(ap.url, /\/account$/);
-    assert.deepEqual({ ...st.project.pending, at: 0 }, { kind: "approval", id: ap.id, step: STEP_ORDER, site: host, order: "€72.00", purchase: st.project.pending.purchase, at: 0 });
+    assert.match(st.project.pending.call, /^[0-9a-f]{32}$/);
+    assert.deepEqual({ ...st.project.pending, at: 0 }, { kind: "approval", id: ap.id, call: st.project.pending.call, step: STEP_ORDER, site: host, order: "€72.00", purchase: st.project.pending.purchase, at: 0 });
     assert.equal(checks.length, 1, "only the click was checked (not the open or the look)");
     assert.match(checks[0].messages[1].content, /- Signed in to 127\.0\.0\.1:\d+\n\nTHE OWNER'S RULES:\n\(none\)\n\nWHAT MATE READ BEFORE THIS STEP [\s\S]*?\nREAD>>>\n\nWHAT THE PAGE SHOWS WITH PRICES, as Mate last looked at it [^\n]*\n<<<PRICES\n[^\n]*Total €72\.00\nPRICES>>>\n\nTHE PAGE: Your account — http:\/\/127\.0\.0\.1:\d+\/account\n\nTHE STEP: Click the button “Place order” \(in a form that sends to http:\/\/127\.0\.0\.1:\d+\/order\)\n\nHOW MATE'S APP DOES THIS STEP: [^\n]*$/);
     // 4. You allow it: done by Gloopy's machine, and Gloopy is told.
@@ -6080,7 +6082,7 @@ test("GL119 (2026-11-11) hardware security keys, from Mate's step to the card an
   const b = fakeBrowser({ ...ELS, e10: { name: "Use security key", tag: "button", type: "button" } });
   const act0 = b.act;
   b.act = async (a) => { const r = await act0(a); return a.action === "click" && a.ref === "e10" ? { ...r, keyRequest: { site: "github.com", origin: "https://github.com", request: req } } : r; };
-  const g = withChecks([say("", [call("browser", { action: "click", ref: "e10" }, "k1"), call("browser", { action: "look" }, "k2")]), say("never said")], [{ decision: "allow", why: "x" }]);
+  const g = withChecks([say("", [call("browser", { action: "click", ref: "e10" }, "k1"), call("browser", { action: "look" }, "k2")]), say("never said")], [{ decision: "allow", kind: "none", why: "x" }]);
   const out = await runCoder({ send: g.send, exec: async () => ({ code: 0, output: "" }), browser: b, emit: (e) => events.push(e) }, { text: "sign in to github", ...GLOOPY });
   const card = events.find((e) => e.type === "key");
   assert.match(card.id, /^sk[a-z0-9]+$/);

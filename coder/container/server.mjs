@@ -10253,7 +10253,9 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (choice === "answers" && !picks) return send(400, { ok: false, why: "bad answer" });
         if ((choice === "approved" || choice === "refused") && !(typeof body.result === "string" && body.result)) return send(400, { ok: false, why: "bad answer" });
         // (A HELPER'S CARD SHOWN AFTER THE TURN ENDED: its answer goes to the step waiting on it, in the ended turn: LATE_CARDS.)
-        const lateRow = lateCardOf(project, pid);
+        const lateRow = lateCardOf(project, pid), had = ((lateRow && lateRow.t) || t || {}).answers, was = had && typeof had.get === "function" ? had.get(pid) : null;
+        // (ANSWERED ALREADY, and the step has not taken it yet: the first answer holds, from whatever device the next one comes. 2026-12-30.)
+        if (was) return send(200, was.choice === choice && (was.comment || "") === (typeof body.comment === "string" ? body.comment.slice(0, 2000) : "") ? { ok: true } : { ok: false, why: "That card was answered already." });
         if (lateRow && ["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no", "clean"].includes(choice)) { lateRow.t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "" }); return send(200, { ok: true, late: true }); }
         if (t && !t.running && t.result && t.result.parked && t.result.parked.pid === pid) return send(200, { ok: false, parked: true, why: "Coder paused while that card waited; your answer takes it up again." });
         if (!t || !t.running || t.result || (t.asking !== pid && !(t.askingAll && t.askingAll.has(pid)))) return send(200, { ok: false, why: "That card is no longer waiting for an answer." });
