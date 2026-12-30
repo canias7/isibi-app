@@ -1,7 +1,7 @@
-/* CODER'S CHAT BOX ON PHONES, AND "CHAT SETTINGS" (2026-12-30; chat-box.js). Everything is under `html.ph`; a computer keeps its own box.
+/* CODER'S CHAT BOX, AND "CHAT SETTINGS" ON PHONES (2026-12-30; chat-box.js). `html.ph` is a phone; the computer's box is at the end.
    The box has a Mate's sizes (phone-view.css, "SMALLER ON A PHONE TOO"): one line, and two rows while you write (`.is-wide`). */
-html { --cb-btn: #f0f0f0; --cb-off: #757575; --cs-bg: #f4f4f4; --cs-g: #fff; --cs-ln: #ececec; --cs-dm: #666; --cs-warn: #8a5a08; --cb-dot: #c98a1b; }
-html[data-theme="dark"] { --cb-btn: #313131; --cb-off: #9a9a9a; --cs-bg: #1b1b1b; --cs-g: #2a2a2a; --cs-ln: #3a3a3a; --cs-dm: #acacac; --cs-warn: #e3b566; --cb-dot: #e3b566; }
+html { --cb-btn: #f0f0f0; --cb-hov: #e6e6e6; --cb-off: #757575; --cs-bg: #f4f4f4; --cs-g: #fff; --cs-ln: #ececec; --cs-dm: #666; --cs-warn: #8a5a08; --cb-dot: #c98a1b; }
+html[data-theme="dark"] { --cb-btn: #313131; --cb-hov: #3d3d3d; --cb-off: #9a9a9a; --cs-bg: #1b1b1b; --cs-g: #2a2a2a; --cs-ln: #3a3a3a; --cs-dm: #acacac; --cs-warn: #e3b566; --cb-dot: #e3b566; }
 
 html.ph #gfApp .cd-composewrap { width: calc(100% - 32px); margin: 6px auto 0; padding-bottom: 0; } html.ph.ph-keys #gfApp .cd-composewrap { padding-bottom: 10px; }
 html.ph #gfApp#gfApp .cd-compose:not(.is-cvoice, .is-voicerec) { display: flex; flex-flow: row wrap; align-items: center; align-content: flex-end; justify-content: flex-start; gap: 0 7px; width: 100%; max-width: none; min-height: 50px; margin: 0; padding: 7px 8px; border: 1px solid var(--ph-rl); border-radius: 26px; background: var(--ph-top); }
@@ -9,7 +9,10 @@ html.ph #gfApp#gfApp .cd-compose:not(.is-cvoice, .is-voicerec):not(.is-shell) { 
 html.ph #gfApp#gfApp .cd-compose:not(.is-cvoice, .is-voicerec) > * { order: 3; }
 html.ph #gfApp#gfApp .cd-compose:not(.is-cvoice, .is-voicerec) > .cd-boxatt { order: 0; flex: 1 0 100%; padding: 4px 2px 8px; }
 html.ph #gfApp#gfApp .cd-compose:not(.is-cvoice, .is-voicerec) > textarea { order: 2; flex: 1 1 0; min-width: 0; min-height: 0; margin: 0; padding: 5px 6px; font-size: 16px; line-height: 22px; color: var(--ph-tx); }
-html.ph #gfApp#gfApp .cd-compose:not(.is-cvoice, .is-voicerec) > textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (What it says while it is empty, a suggested message too, is one line and ends in …: said on the box as well, as "…" isn't drawn otherwise.) */
+#gfApp :is(#cdForm, html.ph #cdNlForm) > textarea:placeholder-shown { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } #gfApp :is(#cdForm, html.ph #cdNlForm) > textarea::placeholder { overflow: inherit; white-space: inherit; text-overflow: inherit; }
+/* (While you are in it the browser draws no …: a suggestion that is too long fades out at its end instead.) */
+#gfApp #cdForm > textarea.has-suggest:placeholder-shown:focus { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
 html.ph #gfApp#gfApp .cd-compose.is-wide:not(.is-cvoice, .is-voicerec) { padding-top: 9px; } html.ph #gfApp#gfApp .cd-compose.is-wide:not(.is-cvoice, .is-voicerec) > textarea { order: 1; flex: 1 0 100%; padding: 4px 7px 12px; }
 /* (Its buttons: +, the settings, then the microphone and send, voice or stop at the right. All 34, each pressed on 44.) */
 html.ph #gfApp#gfApp .cd-compose:not(.is-cvoice, .is-voicerec) > :is(.cd-attach, .cb-open, .cd-mic, .cd-vmode, .cd-send) { position: relative; z-index: 2; inset: auto; flex: none; box-sizing: border-box; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; border-radius: 50%; place-items: center; }
@@ -50,3 +53,17 @@ html.ph #gfApp#gfApp .cd-nl > .cd-nl-form { position: sticky; bottom: 0; } html.
 .cs-bd li.cd-ctxc-memf { padding: 2px 56px 2px 36px; font-size: 13px; color: var(--cs-dm); overflow-wrap: anywhere; } .cs .cd-ctxc-sk { margin: 0; padding: 12px 0; font-size: 13px; line-height: 18px; color: var(--cs-dm); }
 .cs .cd-ctxc-sq { flex: none; width: 11px; height: 11px; border-radius: 3px; background: var(--ph-tx); } .cs .cd-ctxc-g1 { opacity: .85; } .cs .cd-ctxc-g2 { opacity: .7; } .cs .cd-ctxc-g3 { opacity: .56; } .cs .cd-ctxc-g4 { opacity: .44; } .cs .cd-ctxc-g5 { opacity: .33; } .cs .cd-ctxc-g6 { opacity: .22; } .cs .cd-ctxc-sqfree { background: none; box-shadow: inset 0 0 0 1.5px #8a8a8a; } .cs .cd-ctxc-sqbuf { background: repeating-linear-gradient(135deg, #8a8a8a 0 2px, transparent 2px 4px); }
 @media (prefers-reduced-motion: no-preference) { .cs-in.is-on { animation: cs-on .2s ease-out; } .cs-in.is-up { animation: cs-up .2s ease-out; } @keyframes cs-on { from { transform: translateX(28px); opacity: 0; } } @keyframes cs-up { from { transform: translateX(-28px); opacity: 0; } } html.ph #gfApp .cd-compose.is-wide > .cb-open { animation: cb-in .19s ease-out; } @keyframes cb-in { from { opacity: 0; } } }
+
+/* ── THE BOX ON A COMPUTER ── a Mate's one line (gloopys.css): +, the words, the microphone, then voice, send or stop. It grows with its words and what is
+   attached; its row underneath stays. A new chat's box, the voice view and a recording keep their own. */
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) { flex-flow: row wrap; align-items: center; justify-content: flex-start; gap: 8px; min-height: 50px; padding: 8px 9px; border-radius: 26px; background: var(--gl-bx); }
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec):not(.is-shell) { border-color: var(--gl-ln); box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .2); } html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec):not(.is-shell):focus-within { border-color: var(--gl-dm); }
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > * { order: 3; } html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > .cd-boxatt { order: 0; }
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > textarea { order: 2; flex: 1 1 0; min-width: 0; margin: 0; padding: 4px 6px; color: var(--gl-tx); } html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec):not(.is-shell) > textarea { font-size: 15px; line-height: 1.45; }
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > textarea::placeholder { color: var(--gl-dm); }
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send) { position: static; flex: none; box-sizing: border-box; width: 32px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 50%; place-items: center; }
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > :is(.cd-attach, .cd-mic:not(.is-rec)) { display: grid; background: var(--gl-it); color: var(--gl-tx); } html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > .cd-attach { order: 1; } html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > :is(.cd-attach, .cd-mic:not(.is-rec)):hover { background: var(--cb-hov); }
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > :is(.cd-attach, .cd-mic, .cd-vmode) svg { width: 18px; height: 18px; } html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > .cd-stop svg { width: 15px; height: 15px; }
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > :is(.cd-vmode, .cd-send) { background: var(--gl-you); color: var(--gl-yout); }
+/* (Voice while there is nothing in it, send once there is, stop in the place of both.) */
+html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec):is(.has-text, :has(> :is(.cd-boxatt, .cd-stop))) > .cd-vmode { display: none; } html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec):has(> .cd-boxatt) > .cd-main-send { display: grid; }

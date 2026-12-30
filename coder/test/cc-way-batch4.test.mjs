@@ -229,7 +229,7 @@ test("M-d-12 the page (updated 2026-12-02, the owner's option 3): Ctrl+Enter sen
   assert.match(ui, /: 'Queued'\) : 'Not sent yet'/);
   assert.doesNotMatch(ui, /data-sendnow|Waiting for Coder'|Queued for later/);
   assert.match(ui, /JSON\.stringify\(\{ now: qid \}\)/);
-  assert.match(ui, /'Queue another message…'/);
+  assert.match(ui, /'Mate is working… you can close this tab' : 'Ask Coder'\)/);
 });
 
 // ── M-d-14: files of any kind attached in Coder's chat ───────────────────────

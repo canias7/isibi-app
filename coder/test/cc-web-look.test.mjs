@@ -66,7 +66,7 @@ test("the code: the working line, the rows under messages, the queue's words and
   const js = read("public/coder.js"), css = read("public/coder.css");
   // (The cloud start-up steps are gone, 2026-12-03: the working line is the wait line.)
   assert.match(js, /const workingHTML = \(lastUser\) => waitHTML\(lastUser\);/);
-  assert.match(js, /'Queue another message…'/);
+  assert.match(js, /'Mate is working… you can close this tab' : 'Ask Coder'\)/);
   assert.match(js, /\(GLOOPY \? '' : userMetaHTML\(e, i, mark\)\)/);
   assert.match(js, /\(GLOOPY \? hereUndoHTML\(i\) : aiMetaHTML\(e, i\)\)/);
   assert.match(js, /function rpOpen\(\) \{ return false; \}/); // (no side panel since 2026-12-11)
@@ -123,7 +123,7 @@ test("in Chromium: rows under messages, copy, thumbs, rewind, Working… counter
     assert.equal(await page.locator("#gfApp .cd-turnline").count(), 0);
     // (Waited for until it has counted two seconds on, not read once after a fixed 2.6 s: on a slow machine the count starts
     // again when the server's answer to the message lands late, and the one read saw "0s → 1s".)
-    assert.equal(await page.getAttribute("#cdIn", "placeholder"), "Queue another message…");
+    assert.equal(await page.getAttribute("#cdIn", "placeholder"), "Ask Coder");
     assert.equal(await page.locator("#gfApp #cdStop").count(), 1);
     assert.equal(await page.locator("#gfApp .cd-meta-u .cd-meta-t").last().textContent(), "✓ Just now");
     await shot(page, "p-working.png");

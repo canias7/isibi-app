@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: Coder's chat box on a computer is one line
+
+- In a chat, Coder's box on a computer is the Mates' one line: a round gray +, the words, the microphone, and voice, send or stop at the right. It grows with long words and with pictures and files, as theirs does.
+- It says "Ask Coder", also while Coder works; a message sent then still waits its turn. A suggested next message shows there in gray, on one line that is cut with …. Tab or → takes it, and the box grows to show all of it. The same words are on phones.
+- When it says something real, that stays: answer the question above, tell Coder what to do instead, talk or type here, saving to the branch.
+- "0 running tasks" is still above it, and the repository, branch, model, mode and context are still under it.
+- With words in it, send is in the place of voice; while Coder works, stop is.
+- Fixed on the way: a word that starts with @ in a Mate's box made that box tall and its words narrow.
+- A new chat's own box is as it was.
+- Tested on the real page: light and dark, wide and narrow, with a pane open. Not live yet.
+
 ## 2026-12-30: the top of a Coder chat on a computer is a pill
 
 - An open Coder chat has the Mates' rounded pill at the top left: Coder's logo, the chat's name and how it is going, Ready, Working on it… or Waiting for you, the words the phone has.

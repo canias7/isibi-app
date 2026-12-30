@@ -17,7 +17,7 @@ const at = Date.now();
 test("QU1 the code: 'Queued' with ✕ only, one button picked by has-text, a short placeholder, Mate's own queue", () => {
   assert.match(UI, /: 'Queued'\) : 'Not sent yet'/);
   assert.doesNotMatch(UI, /data-sendnow|'Waiting for Coder'|'Queued for later'|Ctrl\+Enter to queue for later/);
-  assert.match(UI, /'Queue another message…'/);
+  assert.match(UI, /'Mate is working… you can close this tab' : 'Ask Coder'\)/);
   assert.match(UI, /form\.classList\.toggle\('has-text', !!input\.value\.trim\(\)\)/);
   // (Gloopy's queue is kept on the Worker, as Coder's, since 2026-12-01: test/gloopy-queue-1202.test.mjs.)
   assert.doesNotMatch(UI, /gloopyQueueNext/);
@@ -64,7 +64,7 @@ test("QU2 in the browser: Stop then Send as you type; Enter queues in grey with 
     await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#cdStop", { timeout: 15000 });
-    assert.equal(await page.getAttribute("#cdIn", "placeholder"), "Queue another message…");
+    assert.equal(await page.getAttribute("#cdIn", "placeholder"), "Ask Coder");
     assert.ok(await page.isVisible("#cdStop"), "Stop shows with an empty box");
     assert.ok(!(await page.isVisible(".cd-queue-send")), "Send hides with an empty box");
     await page.click("#cdIn");

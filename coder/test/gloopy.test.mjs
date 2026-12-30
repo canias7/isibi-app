@@ -230,7 +230,7 @@ test("GL9 (2026-11-09) the Mate tab opens Mate's chat (no more \"Coming soon\"),
   assert.match(ui, /const g = await call\('\/gloopy'\);/, "Mate's tab asks for your Mate");
   assert.match(ui, /if \(!S\.root \|\| S\.root\.hidden\) return;/, "only the tab that shows draws the side");
   assert.match(ui, /<b>Hi, I’m Mate<\/b>/);
-  assert.match(ui, /whoName\(\) === 'Mate' \? 'Ask Mate anything' : 'Ask Coder to build, fix or explain something · @ for a file'/);
+  assert.match(ui, /whoName\(\) === 'Mate' \? 'Ask Mate anything' : 'Ask Coder'/);
   assert.match(ui, /\(mark && !GLOOPY && S\.rewindPick \? '<button type="button" class="cd-rewind"/, "no Rewind in Mate's chat (it rewinds a branch)");
 });
 

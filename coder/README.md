@@ -3731,6 +3731,9 @@ under the box (`.cd-picks`, `.cd-nl-row`) isn't drawn on a phone: the button in 
 opens "Chat settings", a `gfPhoneUI.panel` with one list and an inner screen for each row. `coder.js` gives it what to show and do (`boxNow` and
 `gfChatBox.use`), with the same functions as a computer's menus. A panel can go a step back in itself: `panel(cls, label, html, { back, closed })`.
 Tests: `test/chat-box-1230.test.mjs`.
+On a computer an open chat's box is a Mate's one line too (the end of `chat-box.css`, `#cdForm`); its row stays under it, and a new chat's box, the voice
+view and a recording keep their own. While it is empty it says "Ask Coder", a suggested message or what it waits for, on one line that ends in ….
+Tests: `test/chat-box-pc-1230.test.mjs`.
 
 **How it moves on a phone** (2026-12-29): `public/phone-motion.js` and `phone-motion.css`, only at a phone's width (`html.ph`); the computer
 layout has none of it. It looks at the page after it changed (one look a frame, `changed`) and moves the new screen over the old: a tab
