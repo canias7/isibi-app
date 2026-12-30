@@ -708,14 +708,16 @@
     }
     return out;
   }
+  /** Each step's result, by the step's id. */
+  const stepEnds = (events) => Object.fromEntries((Array.isArray(events) ? events : []).filter((e) => e && e.type === 'result' && e.id).map((e) => [e.id, e]));
   /** What a shared chat's link shows (sharedHTML), and only that: messages, answers, and each step's one line, never what it printed. */
   function storeForShare(events) {
-    const out = [];
+    const out = [], ends = stepEnds(events);
     for (const e of Array.isArray(events) ? events : []) {
       if (!e || typeof e !== 'object') continue;
       if ((e.type === 'user' || e.type === 'done' || e.type === 'text') && typeof e.text === 'string') { if (e.quiet !== true) out.push({ type: e.type, at: e.at, text: e.text }); }
       else if (e.type === 'chatmsg') out.push(e);
-      else if (e.type === 'bash') out.push({ type: 'bash', at: e.at, ...(e.verb ? { verb: e.verb } : {}), command: String(e.command || e.tool || '').split('\n')[0].slice(0, 200) });
+      else if (e.type === 'bash') { const r = ends[e.id]; if (!(r && r.ran === false)) out.push({ type: 'bash', at: e.at, ...(e.verb ? { verb: e.verb } : {}), ...(e.tool ? { tool: e.tool } : {}), ...(r && Number(r.code) > 0 && !r.background ? { failed: true } : {}), command: String(e.command || e.tool || '').split('\n')[0].slice(0, 200) }); }
       else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push({ type: 'note', at: e.at, text: e.text });
     }
     return out;
@@ -2799,13 +2801,19 @@
   }
   // A SHARED CHAT, READ ONLY: your messages, Coder's answers, and each step as one line; nothing in it can be answered or changed.
   function sharedHTML() {
-    const d = S.shared || {}, c = d.shared || {}, out = [];
+    const d = S.shared || {}, c = d.shared || {}, out = [], ends = stepEnds(d.events);
+    // (A step in the tool line's words: "Created an issue Linear", not "Used Linear: create_issue"; one that failed says it tried, one that never ran is not there. 2026-12-30.)
+    const stepWords = (e) => {
+      const r = ends[e.id], bad = e.failed === true || !!(r && Number(r.code) > 0 && !r.background), app = e.tool === 'connector' || (!e.tool && e.verb === 'Used' && /^[^:\n]{1,80}: [\w.-]+$/.test(String(e.command || '')));
+      const own = String((e.verb || 'Ran') + ' ' + String(e.command || e.tool || '').split('\n')[0]);
+      return !TL || !(app || (bad && e.tool)) ? own : TL.named({ e: app ? { ...e, tool: 'connector' } : e, r: null, bad, run: true, rk: '', i: 0 }, 'done').filter(Boolean).join(' ');
+    };
     for (const e of Array.isArray(d.events) ? d.events : []) {
       if (!e || typeof e !== 'object') continue;
       if (e.type === 'user' && typeof e.text === 'string') out.push('<div class="cd-user"><div class="cd-bubble">' + esc(e.text) + '</div></div>');
       else if ((e.type === 'text' || e.type === 'done') && typeof e.text === 'string' && e.text.trim() && e.quiet !== true) out.push('<div class="cd-ai">' + prose(e.text) + '</div>');
       else if (e.type === 'chatmsg') out.push(chatMsgHTML(e, true));
-      else if (e.type === 'bash') out.push('<div class="cd-shared-step">' + esc(String((e.verb || 'Ran') + ' ' + String(e.command || e.tool || '').split('\n')[0]).slice(0, 200)) + '</div>');
+      else if (e.type === 'bash') { if (!(ends[e.id] && ends[e.id].ran === false)) out.push('<div class="cd-shared-step">' + seeAll(stepWords(e).slice(0, 200)) + '</div>'); }
       else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push('<div class="cd-localnote">' + esc(noColor(e.text)) + '</div>');
     }
     return '<div class="cd-shared"><div class="cd-shared-head"><b>' + esc(c.title || 'Shared chat') + '</b><span>' + (!c.repo && c.project ? 'Project: ' + esc(c.project) : c.repo ? ICON.gh + ' ' + esc(c.repo) + (c.branch ? ' · ' + esc(c.branch) : '') : '') + '</span><span class="cd-shared-by">Shared by ' + esc(c.owner || 'a Coder user') + ' · Read only</span>' + (c.guide && c.mine ? '<button type="button" class="cd-btn-2" data-cpx="guide-stop" data-cpx-guide="' + esc(c.id) + '">Stop sharing</button>' : '') + '<a class="cd-btn-2" href="/">Your chats</a></div>' +
@@ -5979,7 +5987,9 @@
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
     // …" read as if its name was what it searched for).
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
-    const what0 = who ? e.command.slice(who[0].length) : e.command, what = GLOOPY && e.tool && typeof what0 === 'string' ? ownPath(e.tool === 'artifact' ? what0.replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : what0) : what0;
+    const what0 = who ? e.command.slice(who[0].length) : e.command == null ? '' : String(e.command), what = GLOOPY && e.tool && typeof what0 === 'string' ? ownPath(e.tool === 'artifact' ? what0.replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : what0) : what0;
+    // (AN APP'S STEP, OR ONE KNOWN BY ITS CODE NAME ALONE, in the tool line's words: "Create an issue · Linear", not "Use Linear: create_issue". 2026-12-30.)
+    const plain = TL && !said && !ghVerb && (e.tool === 'connector' || e.tool === 'mcp' || (e.tool && e.verb === e.tool)) ? TL.named({ e, r: null, bad: false, run: true, rk: '', i: 0 }, state === 'run' || state === 'bg' ? 'ing' : state === 'ok' || state === 'bgend' ? 'past' : '') : null;
     // A STEP YOU SAID NO TO (the owner, 2026-12-14, as the reference app marks one): it reads "Declined" (since 2026-12-30), in the faint grey of secondary text, with your words beside it when you gave
     // some; and a rejected write or edit shows a short preview of what it was going to write (rejPreview), folded shut until
     // its row is clicked and labelled "not written" (the owner's look, 2026-12-14). A rejected command shows the command.
@@ -5992,7 +6002,7 @@
       : GLOOPY && state === 'bad' && /^(?:Couldn’t|Didn’t) /.test(said) ? '' // (Its words say it.)
       : GLOOPY && state === 'bad' && r && /^not done: /.test(String(r.output || '')) ? '<span class="cd-st cd-st-notrun">not done</span>'
       // (The person's own Stop, in a Mate's chat: no error of the step's.)
-      : GLOOPY && state === 'bad' && r && (/\(stopped by the owner while it ran\)$/.test(String(r.output || '')) || (r.code === 137 && r.output === 'error: the tool could not be run')) ? '<span class="cd-st cd-st-stopped">stopped</span>'
+      : state === 'bad' && stoppedByYou(r) ? '<span class="cd-st cd-st-stopped">stopped</span>'
       : state === 'bad' && r && typeof r.notRun === 'string' && r.notRun ? '<span class="cd-st cd-st-notrun" data-tip="' + esc(notRunWhy(r)) + '">not run</span>' + notRunLine(r)
       : state === 'bad' ? '<span class="cd-st cd-st-bad"' + (r.ran === false && notRunWhy(r) ? ' data-tip="' + esc(notRunWhy(r)) + '"' : '') + '>✕ ' + (r.timedOut ? 'timed out' : autoBlockOf(r) ? 'blocked' : hookBlockOf(r) ? 'blocked by hook' : r.hookDenied === true ? 'denied by hook' : r.denied === true ? 'refused' : r.ran === false ? 'not run' : e.tool ? 'error' : 'exit ' + esc(r.code)) + '</span>' + (r.ran === false && !r.timedOut && !autoBlockOf(r) && !hookBlockOf(r) && r.hookDenied !== true && r.denied !== true ? notRunLine(r) : '')
       : state === 'bg' ? '<span class="cd-st cd-st-bg"><i></i>running</span>'
@@ -6007,7 +6017,7 @@
     const desc = !rej && !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
     return '<div class="cd-cmd is-' + state + (rej ? ' is-rej' : '') + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
-        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
+        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + (plain ? esc(plain[0]) : verb)) + '</span>' + (plain ? (plain[1] ? ' <span class="cd-cmd-app">' + seeAll(plain[1]) + '</span>' : '') : said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
         sbxOutMark(e) +
         changeCounts(r) + tail +
       '</button>' +
@@ -6442,20 +6452,27 @@
     return cxBadge(name, got.length === 1 ? got[0] : '', true);
   };
   const TL = typeof window !== 'undefined' && window.makeToolLine ? window.makeToolLine({ S, esc, draw: () => draw(), root: () => S.root, note: (t) => note(t), verbose: () => !slimSteps(), open: vOpen, toggle: vToggle, plain: noColor, see: seeAll, changeOf, diff: stepFoldDiff,
-    clean: (c, tool) => (!GLOOPY ? c : ownPath(tool === 'artifact' ? String(c).replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : c)), github: (e) => (!GLOOPY && GH_STEP[e.tool] ? (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : ''),
-    browser: stepBrowser, workflow: stepWorkflow, helpers: stepHelpers, logo: appLogo, pics: (r) => stepPics(r, S.events), mark: (e) => sbxOutMark(e), agentNote: (e) => helperWtLine(e.id), said: (r) => (r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(noPreOf(r.label))) : r.label) : ''), nowVerb: stepIng, time: (from) => tlTime(from),
-    verbNow: (e, it, bad) => { const v = String(e.verb || 'Did a step'), p = presentVerb(v); return bad && p !== v ? 'Tried to ' + p.charAt(0).toLowerCase() + p.slice(1) : v; },
+    clean: (c, tool) => { const t = tool === 'artifact' ? String(c || '').replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : c; return GLOOPY ? ownPath(t) : t; }, github: (e) => (!GLOOPY && GH_STEP[e.tool] ? (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : ''),
+    // (What became of a step a Mate asked about first: its card, and the message the card's button wrote.)
+    asked: ({ e, i }) => {
+      let k = S.events.findIndex((x) => x && x.type === 'approval' && x.id === e.id); if (k < 0) k = S.events.findIndex((x, j) => j > i && x && x.type === 'approval');
+      const card = S.events[k], next = S.events.slice(Math.max(k, i) + 1).find((x) => x && x.type === 'user' && !x.voice), a = next && window.gfAskCard ? window.gfAskCard.answered(next.text, card ? card.step : '') : null;
+      return a ? (a.ok ? 'You allowed it' : 'You declined it') : next || (card && S.events.some((x) => x && x.type === 'expired' && x.id === card.id)) ? 'No longer waiting' : 'Waiting for your OK';
+    },
+    browser: stepBrowser, workflow: stepWorkflow, helpers: stepHelpers, logo: appLogo, pics: (r) => stepPics(r, S.events), mark: (e) => sbxOutMark(e), agentNote: (e) => helperWtLine(e.id), said: (r) => (r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(noPreOf(r.label))) : r.label) : ''), time: (from) => tlTime(from),
     watches: () => !GLOOPY && DESKTOP_DESK && !!S.project, watch: (u) => brWatch(u) }) : null;
   /** When a step began to run: when it was sent, or at your yes, if it asked you first. */
   const stepFrom = (e) => { const own = new Set(S.events.filter((x) => x.type === 'permission' && x.id && x.id === e.id).map((x) => x.pid)); return Math.max(Number(e.at) || 0, ...S.events.filter((x) => x.type === 'permanswer' && own.has(x.pid)).map((x) => Number(x.at) || 0)); };
   const tlTime = (from) => secsWords(Math.max(0, Math.floor((Date.now() - from) / 1000)));
+  /** A step your Stop ended while it ran: it did not fail, in Coder's chat as in a Mate's (2026-12-30; Coder's line said "(1 failed)"). */
+  const stoppedByYou = (r) => !!r && (window.ToolWords.STOPPED.test(String(r.output || '')) || (GLOOPY && r.code === 137 && r.output === 'error: the tool could not be run'));
   /** One line of steps in a row. `cur`: the step it names while it works, or null. */
   function toolLine(group, results, stateOf, cur, waiting) {
     const k = 'sf' + String(group[0][0].id || group[0][1]), may = cur && S.running && (cur.tool === 'agent' ? cur.movable === true : !cur.tool && !cur.noBg && !waiting);
     // (RUN IN BACKGROUND STANDS AT THE FOOT OF THE OPENED STEP: the owner, 2026-12-29. Beside the line it is there unseen, for Ctrl+B. A helper
     // Coder waits for has it too: 2026-12-07, AB10.)
     const move = may ? '<button type="button" class="cd-bgmove" hidden data-bg-move="1"' + (cur.tool === 'agent' ? ' data-bg-agent="' + esc(cur.id) + '"' : '') + ' data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '';
-    const items = group.map(([e, i]) => { const r = results[e.id], v = r && wfViewOf(e), own = GLOOPY && !!r && (/\(stopped by the owner while it ran\)$/.test(String(r.output || '')) || (r.code === 137 && r.output === 'error: the tool could not be run')); return { e, i, r, rk: k + ':' + String(e.id || i), run: !!cur && (!r || !!(v && v.status === 'running')), stopped: own, bad: stateOf(e, i) === 'bad' && !own }; });
+    const items = group.map(([e, i]) => { const r = results[e.id], v = r && wfViewOf(e), own = stoppedByYou(r); return { e, i, r, rk: k + ':' + String(e.id || i), run: !!cur && (!r || !!(v && v.status === 'running')), stopped: own, bad: stateOf(e, i) === 'bad' && !own }; });
     // (What the sandbox stopped a step from doing, and its notes, stay in sight under the line: 2026-12-05's marks.)
     return TL.line(k, items, cur ? { e: cur, from: S.running && !waiting ? stepFrom(cur) : 0 } : null, move) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join('');
   }

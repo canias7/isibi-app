@@ -211,7 +211,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Press the line to see every step in order, also while it works. On a computer they open under the line, on a phone in a panel from the bottom.
 
-- Press a step to see its Input (what the tool was given) and its Output (what came back), each with a button to copy it. A long one shows its first lines; press more lines or Show all for the rest. A step that failed says so under its output. The step that runs now says for how long, for example Running · 56s, beside Run in background.
+- Press a step to see its Input (what the tool was given) and its Output (what came back), each with a button to copy it. A long one shows its first lines; press more lines or Show all for the rest. A step that failed says so under its output; one that you stopped or declined, or that your settings blocked, says that instead, and is not counted as failed. The step that runs now says for how long, for example Running · 56s, beside Run in background.
 
 - What Coder runs in the background is not in this line: it is in the Background window.
 

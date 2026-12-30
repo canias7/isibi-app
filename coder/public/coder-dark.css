@@ -365,6 +365,7 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd .cd-cmd-row { color: #ebebeb }
 .cd .cd-cmd-verb { color: #ebebeb }
 .cd .cd-cmd-text { color: #c8c8c8 }
+.cd .cd-cmd-app { color: #c8c8c8 }
 .cd .cd-cmd-desc { color: #ebebeb }
 .cd-cmd .cd-cmd-in { border: 1px solid #3a3a3a; background: #1b1b1b; color: #ebebeb }
 .cd-st { color: #9d9d9d }

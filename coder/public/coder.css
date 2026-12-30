@@ -569,6 +569,7 @@
 .cd .cd-cmd-row{gap:8px;color:#1e1e1e}
 .cd .cd-cmd-verb{font-weight:600;color:#1e1e1e}
 .cd .cd-cmd-text{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#414141}
+.cd .cd-cmd-app{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#414141}
 /* A COMMAND'S DESCRIPTION as its step's title (tool 4, like the reference app's app), and the command itself, as typed at a
    terminal, above its output when the step is opened. */
 .cd .cd-cmd-desc{font:14px/1.4 "DM Sans", "DM Sans wait",system-ui,sans-serif;color:#1e1e1e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
