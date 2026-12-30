@@ -10,7 +10,7 @@ import { isAppPath } from "../../src/coder-page.mjs";
 const PUB = process.env.PAGE_PUBLIC || fileURLToPath(new URL("../../public/", import.meta.url));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const CID = "0123456789abcdef0123456789abcdef";
-const AUTH = "window.Auth = { inApp: true, ready: Promise.resolve(), isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'sam@example.com', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {} };";
+const AUTH = "window.Auth = { inApp: true, ready: Promise.resolve(), isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'sam@example.com', userId: () => 'u1', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {} };";
 const VOICES = createRequire(import.meta.url)("../../desktop/voice-logic.js").VOICES.map((v) => ({ id: v.toLowerCase(), name: v }));
 export const bridge = (o) => `(() => {
   const F = [{ path: '/Users/sam/my-shop', label: '~/my-shop', name: 'my-shop', trusted: true }];
