@@ -13,6 +13,8 @@
 // Its sign-in is OAuth 2.1 with PKCE, the server found from the MCP server's protected-resource metadata (RFC 9728), and
 // Coder registered as a client on the fly (RFC 7591).
 import { connectorsHere } from "./team-shared.mjs";
+import { isPlace, placeShut } from "./team-place.mjs";
+import { cancelLetGo } from "./connector-signout.mjs";
 import { bucketBlocked } from "./coder-account-scope.mjs";
 import { seal, unseal, keyBytes } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
@@ -411,6 +413,8 @@ export async function writeConnectorSettings(bucket, uid, v, side = "coder") {
 }
 /** The connectors of one side as they may be used with no chat (a watch, a live page): all off reads as each one off. */
 export async function connectorsNow(bucket, uid, side = "coder") { const [s, list] = await Promise.all([readConnectorSettings(bucket, uid, side), readConnectors(bucket, uid, side)]); return s.allOff ? list.map((c) => ({ ...c, disabled: true })) : list; }
+/** A connector that is off, in the words an alert or a page says it with: by whom, as in a team only its admin can turn on what they turned off. */
+export const offWords = (c, name = c.name) => name + (c.teamOff ? " is turned off by your team’s admin." : " is turned off in Plugins.");
 /** Switch a whole connector off or on (Claude's "disabled"), or mark its tool changes seen. */
 export async function setConnectorState(bucket, uid, id, { disabled, seen, side = "coder" }) {
   return changeSetting(bucket, uid, id, side, (c) => {
@@ -1672,6 +1676,8 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
   }
   catch (e) { if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_storage_failure", connector: c.name, at: now }).catch(() => {}); throw e; }
   if (!saved) { if (![...(await signInsHeld(bucket, p.uid)).keys()].some((k) => k.startsWith(c.id + "/"))) await back(); throw new Error("that connector was removed"); }
+  // (Its person left the team while the service answered: what they had there was signed out just before this one was saved. 2026-12-30.)
+  if (isPlace(p.uid) && (await placeShut(env, p.uid)) === true) { await forgetSignIns(bucket, p.uid); await back(); throw new Error("that team is not theirs any more"); }
   await told("connected", { name: c.name });
   // (For Coder's Notification hooks; a Mate has none.)
   if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
@@ -1738,6 +1744,8 @@ const unsaved = new Map();
 const SAVE_WAITS = [150, 400, 1000];
 /** A renewed sign-in saved in the place of the one it came from (`from`), not over one made meanwhile (that one is the newer: null). */
 const saveRenewed = (bucket, uid, c, from, box) => changeConnector(bucket, uid, c.id, (all) => { const x = accountIn(all, c.aid); if (!x || !x.box || x.box.ct !== from) return false; x.box = box; if (x.status === "auth" && !x.needScope) x.status = "ok"; return undefined; });
+/** Nobody has a sign-in of this one any more. */
+const letGo = async (bucket, uid, c) => { const all = await recordNow(bucket, uid, c.id), a = all && accountIn(all, c.aid); return !a || !a.box; };
 async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.now(), force = false } = {}) {
   if (!c.box) return "";
   // (One renewed here a moment ago that could not be saved then: used, and saved now if that works.)
@@ -1790,11 +1798,14 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
       throw e;
     }
     const next = { ...cur, ...tokenRecord(j, now, cur) }, box = await seal(env, { oauth: next }), from = c.box.ct;
+    let lost = null;
     // (The old one is spent, so a save that fails is tried again; and if it goes on failing the new one is used all the same, and saved later: `unsaved`.)
     for (let i = 0; ; i++) {
-      try { if (!(await saveRenewed(bucket, uid, c, from, box)) && await newer().then((n) => n && (cur = n))) return cur.access; break; }
+      try { if (!(await saveRenewed(bucket, uid, c, from, box)) && await newer().then((n) => n && (cur = n))) return cur.access; if (await letGo(bucket, uid, c)) lost = box; break; }
       catch { if (i < SAVE_WAITS.length) { await pause(SAVE_WAITS[i]); continue; } unsaved.set(mine, { from, box, turn }); over = false; break; }
     }
+    // (Disconnected, or its person left the team, while it was renewed: nobody has the new one, so it is not used, and cancelled at the service. 2026-12-30.)
+    if (lost) { await cancelLetGo(env, new Map([["", { url: c.url, name: c.name, as: c.as || "", box: lost }]]), await signInsHeld(bucket, uid), { fetchFn, uid }); throw new Error("that connector was removed"); }
     c.box = box;
     return next.access;
   } finally { if (over) await turn.free(); }
@@ -2225,7 +2236,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
   // SWITCHED OFF WHILE THE WORK GOES ON (2026-12-26): this connector, or all of them (or by the team), after the job was given its tools.
   let off = !!c.disabled;
   if (!off) { try { off = (await readConnectorSettings(bucket, uid, side)).allOff; } catch { return { text: "error: the connectors' switches could not be read; try again in a minute", isError: true }; } }
-  if (off) return { text: "not done: the " + c.name + " connector is switched off. Don't do it another way; say that it is off.", isError: true };
+  if (off) return { text: "not done: the " + c.name + " connector is switched off" + (c.teamOff ? " by the team's admin" : "") + ". Don't do it another way; say that it is off.", isError: true };
   let meta = (c.tools || []).find((t) => t.name === tool) || {};
   const whose = accountForCall(c, meta, args && typeof args === "object" && !Array.isArray(args) ? args : {}, { account, one });
   if (whose.error) return { text: whose.error, isError: true };

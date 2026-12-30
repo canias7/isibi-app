@@ -369,8 +369,8 @@ import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } 
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
 import { dropDraft, leaveAll, mayLeaveAll } from "./team-routes.mjs";
-import { placeShut, placeStop, stopAnswer } from "./team-place.mjs";
-import { permsHere, teamPerms, sharedFor, partStop, connectorOff, TEAM_OFF } from "./team-shared.mjs";
+import { placeShut, placeStop, stopAnswer, pageAt } from "./team-place.mjs";
+import { permsHere, teamPerms, sharedFor, partStop, connectorOff, oneServer, TEAM_OFF } from "./team-shared.mjs";
 import { markChat } from "./team-chats.mjs";
 import { rememberPerson, peekNotices, dropNotices } from "./coder-artifact-share.mjs";
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
@@ -2249,11 +2249,13 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Started in the phone app: finished there, as GitHub's above.)
     // (`for=mates`: it goes back to the Mates' page, where it was begun. 2026-12-26.)
     const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "";
+    // (Whose list it went to is said, as the page may come back in another tab: public/auth.js. 2026-12-30.)
+    const to = async (q) => Response.redirect(back + q + (await pageAt(env, begun.uid)), 302);
     // (Of a place that shut while they were away signing in: nothing is kept in it.)
-    if (begun.uid && (await placeShut(env, begun.uid))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return Response.redirect(back + "?connector=failed" + whose, 302); }
+    if (begun.uid && (await placeShut(env, begun.uid))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return to("?connector=failed" + whose); }
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
-    if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return Response.redirect(back + "?connector=failed" + whose, 302); }
+    if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=failed" + whose); }
     let id = "", how = "connected";
     try {
       // (Finished also when the page is closed meanwhile.)
@@ -2262,8 +2264,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const d = await work.catch((e) => { if (e && e.done) return e.done; throw e; }); id = d.id; if (d.unread) how = "unread"; logoLater(d.uid, d.id, { icons: d.icons || [] });
     }
     // (Which account it was goes by its id: the page has its name in the list.)
-    catch (e) { return Response.redirect(back + "?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed") + whose, 302); }
-    return Response.redirect(back + "?connector=" + how + (whose ? whose + "&id=" + id : ""), 302);
+    catch (e) { return to("?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed") + whose); }
+    return to("?connector=" + how + (whose ? whose + "&id=" + id : ""));
   }
 
   // ── @CODER IN GITHUB COMMENTS: GitHub's signed notification (coder-mentions.mjs).
@@ -2433,11 +2435,11 @@ export async function handleCoder(request, env, ctx, deps) {
   // (`?for=mates`: the Mates' own; without it, Coder's. Each side has its list, its on and off and its permissions: coder-mcp.mjs SIDES. 2026-12-26.)
   if (parts[0] === "connectors") {
     const side = sideFrom(url.searchParams.get("for")), out = (c, now = Date.now()) => connectorOut(c, uid, now, side);
-    // (One alone, after a change: the name it is typed by comes from the whole list. Read only when it has something to type.)
-    const outOne = async (c) => out((c.prompts || []).length || (c.resources || []).length ? { ...c, typed: ((await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || {}).typed } : c);
+    // (One alone, after a change: the name it is typed by comes from the whole list. Read only when it has something to type; in a team always, for what its admin has off.)
+    const outOne = async (c0) => { const c = shared ? (await readConnectors(bucket, uid, side)).find((x) => x.id === c0.id) || c0 : c0; return out((c.prompts || []).length || (c.resources || []).length ? { ...c, typed: ((await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || {}).typed } : c); };
     const cid = parts[1] || "", shared = await sharedFor(bucket, uid);
     // (In a team: what it shares comes first in the list, and what its Owner has off can't be added or switched on.)
-    const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), at = (u) => String(u).replace(/\/+$/, ""), has = new Set(own.map((c) => at(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(at(k.url))).map(off)]; };
+    const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), has = new Set(own.map((c) => oneServer(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(oneServer(k.url))).map(off)]; };
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
     if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } if (typeof b2.allOff !== "boolean") return json({ error: "On or off?" }, 400); await writeConnectorSettings(bucket, uid, { allOff: b2.allOff }, side); return json({ ok: true, allOff: b2.allOff === true }); }
     if (!cid && request.method === "GET") {

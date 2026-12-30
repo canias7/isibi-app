@@ -195,5 +195,18 @@ export async function restAlerts(env, uid) {
   if (!alertsDb(env)) return;
   await step(env, [["UPDATE alerts SET next = NULL, claim = 0, claim_by = '', v = v + 1 WHERE side IN ('mates', 'coder') AND uid = ?1", uid], ["DELETE FROM news WHERE uid = ?1", uid], ["DELETE FROM gh_alerts WHERE uid = ?1", uid]]);
 }
+/** The place is there again: each alert has its next look once more, and GitHub's news finds it. `where`: each side's, as changeAlerts has it. */
+export async function wakeAlerts(env, uid, where) {
+  if (!alertsDb(env)) return;
+  for (const [side, at] of Object.entries(where)) {
+    const sql = [];
+    for (const { id, item } of (await readAlerts(env, side, uid)).list) {
+      const w = at(item);
+      if (w.next !== null && Number.isFinite(w.next)) sql.push(["UPDATE alerts SET next = ?2 WHERE id = ?1 AND next IS NULL", id, Math.round(w.next)]);
+      for (const repo of w.repos) sql.push(["INSERT INTO gh_alerts (repo, id, side, uid) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING", repo, id, side, uid]);
+    }
+    if (sql.length) await step(env, sql);
+  }
+}
 /** Old marks, and the counts of days gone by. */
 export const sweepAlerts = (env, now = Date.now()) => step(env, [["DELETE FROM marks WHERE at < ?1 AND key <> 'moved'", now - MARKS_MS], ["DELETE FROM counters WHERE day < ?1", Math.floor(now / DAY) - 2]]);

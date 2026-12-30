@@ -4,6 +4,10 @@
 // or refuses never holds up or fails a disconnect.
 import { unseal } from "./coder-github.mjs";
 import { cancelSignIn, discover, signInsHeld, whoSigned } from "./coder-mcp.mjs";
+import { isPlace, teamOf } from "./team-place.mjs";
+import { team } from "./team-ledger.mjs";
+import { teamsOn } from "./plan-config.mjs";
+import { listOf } from "./team-one.mjs";
 
 const opened = async (env, x) => { try { return (await unseal(env, x.box)).oauth || null; } catch { return null; } };
 const sameApp = (o, x) => !!x && x.endpoint === o.endpoint && ((x.client || {}).id || "") === ((o.client || {}).id || "");
@@ -25,16 +29,26 @@ async function sharer(o, x, kept, { fetchFn }) {
   return null;
 }
 
+/** What the same person's other places hold (Personal, and theirs in a team): signed in to with the same account there, one of these may be the same sign-in too. 2026-12-30. */
+async function heldElsewhere(env, uid) {
+  if (!uid || !teamsOn(env)) return [];
+  const bucket = env.CODER_BUCKET, me = isPlace(uid) ? ((await team(env, teamOf(uid), "seats", {})).seats.find((p) => p.place === uid) || {}).uid : uid;
+  if (!me) return [];
+  const all = [me, ...(await Promise.all((await listOf(bucket, me)).teams.map(async (id) => ((await team(env, id, "seats", { uid: me })).seats[0] || {}).place)))].filter((x) => x && x !== uid);
+  return (await Promise.all(all.map(async (x) => [...(await signInsHeld(bucket, x)).values()]))).flat();
+}
+
 /**
  * The sign-ins of `before` that are in `after` no more (both signInsHeld's), each cancelled at its service. → how many were taken. Never throws.
  * `left(l)`: as soon as it is known, those that are not cancelled because another connector here may be using the same one: [{ name, other }].
+ * `uid`: whose they were, so that what they have in their other places goes on (heldElsewhere).
  */
-export async function cancelLetGo(env, before, after, { fetchFn = fetch, left = null } = {}) {
+export async function cancelLetGo(env, before, after, { fetchFn = fetch, left = null, uid = "" } = {}) {
   let n = 0;
   try {
     const gone = [...before].filter(([k]) => !after.has(k)).map(([, x]) => x);
     if (!gone.length) return 0;
-    const kept = await Promise.all([...after.values()].map(async (x) => ({ x, o: await opened(env, x) })));
+    const kept = await Promise.all([...after.values(), ...(await heldElsewhere(env, uid))].map(async (x) => ({ x, o: await opened(env, x) })));
     const all = await Promise.all(gone.map(async (x) => { const o = await opened(env, x); return { x, o, by: o ? await sharer(o, x, kept, { fetchFn }) : null }; }));
     if (left) left(all.filter((g) => g.by).map((g) => ({ name: g.x.name || "", other: g.by.x.name || "" })));
     await Promise.all(all.map(async ({ x, o, by }) => {
@@ -50,13 +64,13 @@ export async function cancelLetGo(env, before, after, { fetchFn = fetch, left = 
 const TELL_MS = 4000;
 /**
  * `work()`, which may take connectors off a person's lists; then what no side has any more is cancelled, behind the answer (`later`: ctx.waitUntil).
- * `tell(l)`: before it returns, those that stay signed in at their service (cancelLetGo's `left`), for the page to say.
+ * `all`: their other places are let go of as well (the account is deleted). `tell(l)`: before it returns, those that stay signed in at their service (cancelLetGo's `left`), for the page to say.
  */
-export async function lettingGo(env, bucket, uid, work, { fetchFn = fetch, later = null, tell = null } = {}) {
+export async function lettingGo(env, bucket, uid, work, { fetchFn = fetch, later = null, tell = null, all = false } = {}) {
   const before = await signInsHeld(bucket, uid).catch(() => new Map()), r = await work();
   if (!before.size) return r;
   let known = () => {}; const said = new Promise((ok) => { known = ok; });
-  const p = signInsHeld(bucket, uid).then((after) => cancelLetGo(env, before, after, { fetchFn, left: known })).catch(() => 0).finally(() => known([]));
+  const p = signInsHeld(bucket, uid).then((after) => cancelLetGo(env, before, after, { fetchFn, left: known, uid: all ? "" : uid })).catch(() => 0).finally(() => known([]));
   if (later) later(p);
   if (tell) { let t; tell(await Promise.race([said, new Promise((ok) => { t = setTimeout(() => ok([]), TELL_MS); })])); clearTimeout(t); }
   return r;

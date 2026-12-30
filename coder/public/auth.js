@@ -408,6 +408,15 @@ const Auth = (() => {
 
 
   load();
+  // BACK FROM A CONNECTOR'S SIGN-IN, WHERE IT WAS BEGUN (2026-12-30): a service may end it in a new tab, and a new tab opens where the last one
+  // was, so Personal said "Signed in" of what went to the team. `at`: whose list it went to, `by`: whose place in a team that is. This tab goes there; somebody else's is nothing to say here.
+  if (!DESK) try {
+    const u = new URL(location.href), at = u.searchParams.get('connector') ? u.searchParams.get('at') || '' : '', me = (session && session.user && session.user.id) || '', t = /^([0-9a-f]{8})-([0-9a-f]{4})-8[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/.exec(at);
+    if (at && me && at !== (placeNow() ? place.uid : me)) {
+      if (at === me || (t && u.searchParams.get('by') === me)) { place = t ? okPlace({ id: t[1] + t[2], uid: at, person: me }) : null; sessionStorage.setItem(PLACE_KEY, JSON.stringify(place)); }
+      else history.replaceState(null, '', location.pathname);
+    }
+  } catch (e) { /* the page opens where this tab was */ }
   // (The desktop app's session, asked for once at the start; app.js waits for it. Then every change: a renewed token is kept;
   //  signed in or out reloads the page, as a sign-in in another tab does on the web.)
   const ready = DESK ? Promise.resolve().then(() => DESK.get()).then((s) => { session = usable(s); }, () => { session = null; }).then(async () => {

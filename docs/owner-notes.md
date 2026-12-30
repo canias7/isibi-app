@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: connectors in teams, 11 fixes
+
+- A team that was deleted and brought back: alerts, schedules and tasks really run again. Before, they said On and never ran.
+- Somebody invited again finds theirs paused, and turns on what they still want.
+- The same app account in Personal and in a team: disconnecting it in one no longer signs you out in the other.
+- Removed from a team, or disconnected, in the middle of a sign-in: nothing stays signed in at the app.
+- A sign-in that comes back in a new tab opens where you began it, Personal or the team. If somebody else is signed in by then, it says nothing to them.
+- When the team's admin turned an app off, alerts, live pages and answers say that it was the admin.
+- An admin can't share an address on a private network any more, as nobody could connect to it. A shared app is listed once.
+- Tested with pretend apps only. Not live yet.
+
 ## 2026-12-29: connectors, last round of fixes
 
 - When you press Allow, the step is done once, even if you press again or the line drops. Your Mate goes on by itself, also with the page closed.

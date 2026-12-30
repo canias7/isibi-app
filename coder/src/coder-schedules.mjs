@@ -359,8 +359,8 @@ export async function runCoderCrons(env, deps, now = Date.now()) {
  * A BLOCKED ACCOUNT IS ABOUT TO BE OPENED AGAIN (2026-12-29, admin-door.mjs): what came due while it was blocked does not all start at once. A repeating
  * one goes on from its next time; one meant to run once is over, and its history or chat says so; a loop's wake-up comes, a few minutes apart.
  */
-export async function skipMissed(bucket, uid, now = Date.now()) {
-  const why = "The account was blocked"; let n = 0, loops = 0;
+export async function skipMissed(bucket, uid, now = Date.now(), why = "The account was blocked") {
+  let n = 0, loops = 0;
   const rec = await getJson(bucket, trigDueKey(uid), null);
   if (rec && Number(rec.next) <= now) {
     const t = await readTriggers(bucket, uid);
@@ -378,13 +378,29 @@ export async function skipMissed(bucket, uid, now = Date.now()) {
     for (const c of late) {
       const next = nextCron(c.cron, Math.max(now, c.next), c.tz), over = !c.recurring || next === null || (Number.isFinite(c.expires) && now >= c.expires);
       n++;
-      if (over) { d.items = d.items.filter((x) => x !== c); await note(bucket, uid, r.chat, "Skipped scheduled task " + c.id + ": the account was blocked.", now); }
+      if (over) { d.items = d.items.filter((x) => x !== c); await note(bucket, uid, r.chat, "Skipped scheduled task " + c.id + ": " + why[0].toLowerCase() + why.slice(1) + ".", now); }
       else { delete c.fire; c.next = next; Object.assign(c, cleanCron(c) || {}); }
     }
     if (d.wake && d.wake.at <= now) { n++; d.wake = { ...d.wake, at: now + 5 * 60_000 * ++loops }; }
     await writeCrons(bucket, uid, r.email, r.chat, d);
   }
   return n;
+}
+
+/**
+ * SOMEBODY IS BACK IN A TEAM THEY HAD LEFT (team-back.mjs): their tasks are turned off, to turn on again. A chat's repeating prompts have no switch,
+ * so they are over, and the chat says so.
+ */
+export async function turnTasksOff(bucket, uid, email, now = Date.now()) {
+  const t = await readTriggers(bucket, uid);
+  if (t.items.some((x) => x.enabled)) { for (const x of t.items) if (x.enabled) { x.enabled = false; x.next = null; delete x.held; } await writeTriggers(bucket, uid, email, t); }
+  for (const key of await listKeys(bucket, "coder/" + uid + "/")) {
+    const chat = key.endsWith("/crons.json") ? key.split("/")[2] : ""; if (!CHAT.test(chat) || key !== cronsKey(uid, chat)) continue;
+    const d = await readCrons(bucket, uid, chat); if (!d.items.length && !d.wake) continue;
+    d.items = []; d.wake = null; delete d.loopRun;
+    await writeCrons(bucket, uid, email, chat, d);
+    await note(bucket, uid, chat, "This chat’s scheduled prompts ended when you left the team. Ask for them again to go on.", now);
+  }
 }
 
 /** A run's own id, the same each time it is sent: a tick cut off after its start and before its note never starts it twice (2026-12-29). */

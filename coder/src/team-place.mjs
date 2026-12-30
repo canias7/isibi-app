@@ -125,5 +125,12 @@ export async function placeShut(env, uid, { shared = false } = {}) {
   if (!teamsOn(env)) return true;
   return !(await team(env, teamOf(uid), "open", { place: uid, shared })).open;
 }
+/** Where a page goes for this account's own list: "&at=<account>", and in a team's place whose it is ("&by=<person>"). "" without teams, or when nobody has that place now. */
+export async function pageAt(env, uid) {
+  if (!uid || !teamsOn(env)) return "";
+  if (!isPlace(uid)) return "&at=" + encodeURIComponent(uid);
+  const { person } = await team(env, teamOf(uid), "member", { place: uid }).catch(() => ({}));
+  return person ? "&at=" + uid + "&by=" + encodeURIComponent(person.uid) : "";
+}
 /** The same for a "<uid>/<chat>" name. */
 export const chatShut = (env, chat) => placeShut(env, String(chat || "").split("/")[0]);
