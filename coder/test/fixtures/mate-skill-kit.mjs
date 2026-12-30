@@ -3,6 +3,7 @@
 import { deflateRawSync } from "node:zlib";
 import { bucket } from "../team-fakes.mjs";
 import { handleMateSkills } from "../../src/mate-skills.mjs";
+import { handleCoderSkills } from "../../src/coder-skills-page.mjs";
 import { crc32 } from "../../src/mate-skill-read.mjs";
 
 /** The bucket, with `fail(what, key)` → true where it breaks. */
@@ -13,11 +14,12 @@ export function shaky() {
   const put = b.put; let line = Promise.resolve(); b.put = (...a) => { const r = line.then(() => put(...a)); line = r.catch(() => {}); return r; };
   return { b, s };
 }
-export function person(b, id = "u1", more = {}) {
+/** `o`: { env, check, side: "coder" for /coder-skills } */
+export function person(b, id = "u1", more = {}, o = {}) {
   const user = { id, email: id + "@x.y", ...more };
   const p = { id, user, now: undefined, async raw(method, path, body) {
-    const url = new URL("https://gofarther.dev/api/coder/mate-skills" + path), parts = url.pathname.replace(/^\/api\/coder\//, "").split("/").filter(Boolean);
-    return handleMateSkills(new Request(url, { method, ...(body === undefined ? {} : { body: typeof body === "string" || body instanceof Uint8Array ? body : JSON.stringify(body), duplex: "half" }) }), b, user, parts, p.now ? { now: p.now } : {});
+    const url = new URL("https://gofarther.dev/api/coder/" + (o.side === "coder" ? "coder-skills" : "mate-skills") + path), parts = url.pathname.replace(/^\/api\/coder\//, "").split("/").filter(Boolean);
+    return (o.side === "coder" ? handleCoderSkills : handleMateSkills)(new Request(url, { method, ...(body === undefined ? {} : { body: typeof body === "string" || body instanceof Uint8Array ? body : JSON.stringify(body), duplex: "half" }) }), b, user, parts, { ...(p.now ? { now: p.now } : {}), ...(o.env ? { env: o.env } : {}), ...(o.check ? { check: o.check } : {}) });
   }, async call(...a) { const r = await p.raw(...a); return { status: r.status, ...(await r.json()) }; } };
   p.list = () => p.call("GET", ""); p.one = (x) => p.call("GET", "/" + x); p.make = (o = {}) => p.call("POST", "", { name: "A skill", when: "sometimes", text: "Do it.", ...o });
   p.save = (s, o) => p.call("PUT", "/" + s.id, { name: s.name, when: s.when, text: "Do it.", rev: s.rev, ...o });

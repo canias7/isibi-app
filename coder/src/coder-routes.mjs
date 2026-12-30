@@ -2800,9 +2800,9 @@ export async function handleCoder(request, env, ctx, deps) {
   }
 
   // (THE MATES' OWN SKILLS and their Marketplace: mate-skills.mjs, 2026-12-26. Coder's are the next line's.)
-  { const p = await handleMateSkills(request, bucket, user, parts); if (p) return p; }
+  { const p = await handleMateSkills(request, bucket, user, parts, { env }); if (p) return p; }
   // (Coder's Skills page, 2026-12-27: coder-skills-page.mjs.)
-  { const p = await handleCoderSkills(request, bucket, user, parts); if (p) return p; }
+  { const p = await handleCoderSkills(request, bucket, user, parts, { env }); if (p) return p; }
   // (Plugins and the owner's saved skills, and a shared onboarding guide: coder-plugins.mjs, 2026-11-23.)
   { const p = await handlePluginRoutes(request, bucket, uid, parts, { env, ctx, fetchFn }); if (p) return p; }
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); if (isGuideId(parts[1])) return json({ error: GUIDE_GONE }, 404); }

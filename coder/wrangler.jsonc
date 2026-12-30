@@ -31,6 +31,8 @@
     "CODER_TEAMS": "off",
     // THE TEAMS' MESSAGES (2026-12-25; src/messages-config.mjs): "on" or "off", a switch of their own. Nothing while CODER_TEAMS is "off".
     "CODER_MESSAGES": "off",
+    // PEOPLE'S SKILLS IN THE MARKETPLACE (2026-12-30; src/skill-market.mjs, README.md): "on" or "off". Off, nobody sees or can send anything new.
+    "SKILL_SUBMIT": "off",
     // Sign-in (Supabase); the anon key is the public one the browser holds.
     "SUPABASE_URL": "https://auth.gofarther.dev",
     "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqcnFkbW10Y3B0dmltYXpsaG9tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3ODUyNTUsImV4cCI6MjA5NDM2MTI1NX0.F-af9iC-BWTZN2hQ5cD1Keke8qXARhqPwxOgSHhNLK4",

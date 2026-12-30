@@ -9,6 +9,9 @@
 //   POST   /coder-skills/upload?name=    a file, kept until its skill is saved;   POST /coder-skills/read?name=   a whole skill in a file
 //   GET    /coder-skills/<id>/files/<f>  a file
 //
+// PEOPLE'S SKILLS (2026-12-30, off until SKILL_SUBMIT is "on"): the addresses for sending one's own and for the Marketplace, and what the list says more,
+// are those of the Mates' (skill-market-page.mjs). `market` is then what people made for Coder.
+//
 // An id is gf-<name> (ours), own-<name> (the person's) or team-<name> (the team's).
 //
 // OURS: the ones built into the agent (BUILTINS, their texts copied here by make-builtin-skills.mjs), the four of SKILL_CATALOG and the seven that
@@ -21,10 +24,12 @@
 import { sharedFor } from "./team-shared.mjs";
 import { getJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { BUILTIN_SKILL_NAMES, splitSkill } from "../container/coder-skill-names.mjs";
-import { fail, fileIdsIn, fileOut, io, names, sendFile, uploadRoute, waitingFiles, unmark } from "./mate-skills.mjs";
+import { countAdd, dropFiles, fail, fileIdsIn, fileOut, io, marketFiles, names, readAdds, sendFile, stage, uploadRoute, waitingFiles, unmark } from "./mate-skills.mjs";
+import { firstAdd, given, sourceGone, sourceMoved, submitOn } from "./skill-market.mjs";
+import { listMore, marketAddresses, openMore, ownAddresses } from "./skill-market-page.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { typeOf } from "./mate-skill-read.mjs";
-import { PLUGIN_CATALOG, SKILL_CATALOG, SAVED_SKILLS_MAX, cleanSkill, isEnabled, readPlugins, readSavedSkills, removeSkill, saveSkill, setPluginEnabled, skillForForm, skillFileKey, switchSaved, SKILL_FILES } from "./coder-plugins.mjs";
+import { PLUGIN_CATALOG, SKILL_CATALOG, SAVED_SKILLS_MAX, cleanSkill, isEnabled, readPlugins, readSavedSkills, removeSkill, saveCopy, saveSkill, setPluginEnabled, skillForForm, skillFileKey, switchSaved, SKILL_FILES } from "./coder-plugins.mjs";
 import TEXTS from "./coder-builtin-skills.json" with { type: "json" };
 
 export const GF = "Go Farther";
@@ -93,17 +98,17 @@ export const teamSkillOff = (off, name) => off.has("team:" + low(name));
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const GONE = "That skill isn’t there any more.", full = () => "You have " + SAVED_SKILLS_MAX + " skills of your own, the most there can be. Delete one first.";
 const oursOut = (s, on) => ({ id: "gf-" + s.name, name: s.name, when: s.when, by: GF, mine: false, ours: true, on, at: 0, files: 0, rev: "" });
-const ownOut = (s, who) => ({ id: "own-" + low(s.name), name: s.name, when: s.description, by: who.me, mine: true, on: s.off !== true, at: s.at || 0, files: (s.files || []).length, rev: skillForForm(s).rev });
+const ownOut = (s, who) => ({ id: "own-" + low(s.name), name: s.name, when: s.description, by: s.by || who.me, mine: !s.from, ...(s.from ? { from: s.from, reviewed: s.edited !== true, edited: s.edited === true } : {}), on: s.off !== true, at: s.at || 0, files: (s.files || []).length, rev: skillForForm(s).rev });
 const teamOut = (s, off, who) => ({ id: "team-" + low(s.name), name: s.name, when: s.description, by: who.team, mine: false, team: true, on: !teamSkillOff(off, s.name), at: 0, files: 0, rev: "" });
 async function teamSkills(bucket, uid) { const s = await sharedFor(bucket, uid); return s ? s.skills.filter((x) => x && x.on !== false).map(cleanSkill).filter(Boolean) : []; }
 
 /** Every /coder-skills address, signed in; null when the path is not one. */
-export async function handleCoderSkills(request, bucket, user, parts, { now = Date.now() } = {}) {
+export async function handleCoderSkills(request, bucket, user, parts, { now = Date.now(), env = null, check } = {}) {
   if (parts[0] !== "coder-skills") return null;
   if (!bucket) return json({ error: "storage is not available" }, 503);
-  try { return await routes(request, bucket, user, parts, now); } catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
+  try { return await routes(request, bucket, user, parts, now, env, check); } catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
 }
-async function routes(request, bucket, user, parts, now) {
+async function routes(request, bucket, user, parts, now, env, check) {
   const m = request.method, uid = user.id, what = parts[2] || "", none = () => json({ error: "not found" }, 404), method = () => json({ error: "method" }, 405);
   let id = ""; try { id = low(decodeURIComponent(parts[1] || "")); } catch { return none(); }
   const say = (r, more = {}) => { const { status = 400, ...rest } = r; return r.error ? json(rest, status) : json({ ok: true, ...more }); };
@@ -120,13 +125,34 @@ async function routes(request, bucket, user, parts, now) {
     const r = await saveSkill(bucket, uid, { name, description, body: text, fresh: !was, ...(ids.ids ? { files: ids.ids, waiting } : {}), ...(was ? { edit: { name: was, rev: String(v.rev || "") } } : {}) }, now);
     if (!r.ok) return say({ ...r, was: undefined, now: undefined, status: r.gone ? 404 : r.exists || r.changed || r.taken ? 409 : r.status || 400, ...(/the most there can be/.test(r.error) ? { error: full() } : r.exists ? { error: "You already have a skill called " + name + ". Pick another name." } : {}) });
     await unmark(bucket, uid, waiting.keys(), SKILL_FILES);
+    // (Its id is its name: one that was sent to the Marketplace is found by the new one.)
+    if (was && low(was) !== low(r.skill.name) && !user.place) await sourceMoved(bucket, "coder", uid, "own-" + low(was), "own-" + low(r.skill.name), now).catch(() => {});
     return json({ ok: true, skill: ownOut(r.skill, await who()) });
+  };
+  /** A copy of a person's skill put in the list, or a copy made its newer version (`over`). */
+  const copy = async (g, o) => {
+    const files = await marketFiles(bucket, g); if (!files) return say(fail("This skill can’t be added just now. Try again later.", 409)); const put = await stage(bucket, uid, files, now, SKILL_FILES); if (put.error) return say(put);
+    // (Not known whether it was kept: its files stay, and are cleaned in a day if no skill has them.)
+    const r = await saveCopy(bucket, uid, g, put.files, o, now); if (!r.ok || r.already) await dropFiles(bucket, uid, put.files, now, SKILL_FILES); if (!r.ok) return say({ ...r, status: r.gone ? 404 : 409 }); await unmark(bucket, uid, put.files.map((f) => f.id), SKILL_FILES);
+    if (!r.already && !o.over && (await firstAdd(bucket, user.person || uid, g).catch(() => false))) await countAdd(bucket, g.id, now);
+    return json({ ok: true, skill: ownOut(r.skill, await who()), ...(r.already ? { already: true } : {}) });
   };
   if (!id) {
     if (m === "POST") return save(""); if (m !== "GET") return method();
     const [saved, team, off, plugins, w] = await Promise.all([readSavedSkills(bucket, uid), teamSkills(bucket, uid), readOff(bucket, uid), readPlugins(bucket, uid), who()]);
     const have = new Set(saved.map((s) => low(s.name))), theirs = team.filter((s) => !have.has(low(s.name))); for (const s of theirs) have.add(low(s.name));
-    return json({ ok: true, upload: true, skills: [...saved.map((s) => ownOut(s, w)), ...theirs.map((s) => teamOut(s, off, w)), ...ours().filter((s) => !have.has(s.name)).map((s) => oursOut(s, isOn(s, off, plugins)))], market: [] });
+    const adds = submitOn(env) ? await readAdds(bucket, now) : {}, sid = (s) => "own-" + low(s.name), more = await listMore(env, bucket, user, "coder", { has: saved.filter((s) => s.from).map((s) => ({ ...s, id: sid(s) })), adds, own: new Map(saved.filter((s) => !s.from).map((s) => [sid(s), s.at])), who: w, now }), also = (s) => { const sent = more && more.sent(sid(s)); return { ...(sent ? { sent } : {}), ...(more && more.update(sid(s)) ? { update: true } : {}) }; };
+    return json({ ok: true, upload: true, skills: [...saved.map((s) => ({ ...ownOut(s, w), ...also(s) })), ...theirs.map((s) => teamOut(s, off, w)), ...ours().filter((s) => !have.has(s.name)).map((s) => oursOut(s, isOn(s, off, plugins)))], market: more ? more.market : [], ...(more ? more.more : {}) });
+  }
+  if (id === "market") {
+    const p = await marketAddresses({ request, env, bucket, user, side: "coder", parts, now, added: async () => new Set((await readSavedSkills(bucket, uid)).map((s) => s.from)), add: async (g) => copy(g, {}) }); return p || none();
+  }
+  // (Sent to the Marketplace, taken back, removed from it: skill-market-page.mjs.)
+  const whose = async () => { const s = id.startsWith("own-") ? (await readSavedSkills(bucket, uid)).find((x) => "own-" + low(x.name) === id) : null; return s ? { source: id, name: s.name, when: s.description, text: s.body, files: s.files || [], theirs: !!s.from } : null; };
+  { const p = await ownAddresses({ request, env, bucket, user, side: "coder", parts, now, own: whose, bytes: async (f) => { const o = await io("read", f.id, bucket.get(skillFileKey(uid, f.id))); return o ? new Uint8Array(await io("read", f.id, o.arrayBuffer())) : null; }, check }); if (p) return p; }
+  if (parts.length === 3 && what === "update" && submitOn(env)) {
+    if (m !== "POST") return method(); const b = await body(); if (b.error) return say(b); const s = (await readSavedSkills(bucket, uid)).find((x) => x.from && "own-" + low(x.name) === id), g = s ? await given(bucket, s.from, "coder") : null; if (!s) return json({ error: GONE }, 404);
+    return g ? copy(g, { over: s.name, evenEdited: b.v.over === true }) : json({ error: "That skill isn’t in the Marketplace any more. Your copy stays as it is." }, 404);
   }
   const k = /^(gf|own|team)-(.+)$/.exec(id), name = k ? k[2] : ""; if (!k) return json({ error: GONE }, 404);
   const own = k[1] === "own" ? (await readSavedSkills(bucket, uid)).find((s) => low(s.name) === name) : null, team = k[1] === "team" ? (await teamSkills(bucket, uid)).find((s) => low(s.name) === name) : null, our = k[1] === "gf" ? one(name) : null;
@@ -143,7 +169,7 @@ async function routes(request, bucket, user, parts, now) {
   }
   if (parts.length !== 2) return none();
   if (m === "GET") {
-    if (own) { const f = skillForForm(own); return json({ ok: true, skill: { ...ownOut(own, await who()), text: f.text, settings: f.settings, files: (own.files || []).map(fileOut) } }); }
+    if (own) { const f = skillForForm(own); return json({ ok: true, skill: { ...ownOut(own, await who()), text: f.text, settings: f.settings, files: (own.files || []).map(fileOut), ...(own.from ? {} : await openMore(env, bucket, user, "coder", { source: id, name: own.name, when: own.description, text: own.body, files: own.files || [] }, now)) } }); }
     if (team) return json({ ok: true, skill: { ...teamOut(team, await readOff(bucket, uid), await who()), text: splitSkill(team.body).text, settings: [], files: [] } });
     return json({ ok: true, skill: { ...oursOut(our, isOn(our, await readOff(bucket, uid), await readPlugins(bucket, uid))), text: our.text, settings: [], files: [] } });
   }
@@ -151,7 +177,7 @@ async function routes(request, bucket, user, parts, now) {
   if (our) return json({ error: "This skill is made by Go Farther. You can switch it off." }, 409);
   if (team) return json({ error: "Your team’s admin looks after this skill." }, 409);
   if (m === "PUT") return save(name);
-  const r = await removeSkill(bucket, uid, own.name); return r.ok ? json({ ok: true }) : json({ error: GONE }, 404);
+  const r = await removeSkill(bucket, uid, own.name); if (r.ok && !own.from && !user.place) await sourceGone(bucket, "coder", uid, id, now).catch(() => {}); return r.ok ? json({ ok: true }) : json({ error: GONE }, 404);
 }
 /** One file's bytes for Coder's agent, which loaded its skill: only of a skill of this account's that is on. */
 export async function coderSkillFile(bucket, uid, ask) {

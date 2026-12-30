@@ -1172,3 +1172,10 @@ Rules:
 ];
 const BY_ID = new Map(MARKET.map((m) => [m.id, m]));
 export const marketSkill = (id) => BY_ID.get(String(id)) || null;
+/** Each one's category (the list of them: CATEGORIES in skill-market.mjs). Shown once people can send skills of their own. */
+const IN = Object.entries({
+  everyday: "reply-in-my-style home-repair workout-plan inbox-tidy day-plan plain-words party-planner moving-home decision-helper remove-my-data get-tickets", money: "budget-check shared-costs receipts-to-table complaint-letter subscriptions where-money-goes",
+  travel: "trip-planner", food: "meal-plan recipe-scaler book-a-table order-food", work: "weekly-report meeting-notes job-application interview-practice", school: "study-buddy language-practice", shopping: "best-price gift-finder track-package try-on-clothes gift-list",
+}).flatMap(([c, ids]) => ids.split(" ").map((id) => [id, c]));
+const CATEGORY = new Map(IN);
+export const categoryOf = (id) => CATEGORY.get(String(id)) || "everyday";
