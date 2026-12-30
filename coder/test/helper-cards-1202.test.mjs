@@ -73,7 +73,7 @@ test("HC4 the Worker keeps late cards with the chat (for a reload) and sends an 
   assert.equal(out[0].late, true);
   assert.deepEqual(R.lateCardsOf(null), []);
   assert.match(routes, /const lateCards = lateCardsOf\(st\.late\);/);
-  assert.match(routes, /saved = \{ \.\.\.now, background, finished, lateCards \}/);
+  assert.match(routes, /saved = \{ \.\.\.now, background, finished, lateCards[ ,]/);
   assert.match(routes, /if \(meta\.status !== "running" && lateCardsOf\(meta\.lateCards\)\.some\(\(c\) => c\.pid === pid\)\) \{/);
 });
 

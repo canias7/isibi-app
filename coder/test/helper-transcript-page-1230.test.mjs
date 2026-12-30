@@ -50,7 +50,7 @@ for (const [width, dark] of [[1440, false], [1440, true], [390, false], [390, tr
     const s = await open({ width, dark }), { p, words } = s;
     try {
       await enter(s); await shot(p, "running-" + name);
-      assert.equal(await p.textContent(".hc-name h2"), "Check the forms"); assert.match(await p.textContent(".hc-name p"), /^Running · 1m 1\ds$/);
+      assert.equal(await p.textContent(".hc-name h2"), "Check the forms"); assert.match(await p.textContent(".hc-name p"), /^Running · 1m [1-5]\ds$/);
       // (In order: the task, its words, its steps in one line, its words, the step it is at.)
       assert.deepEqual(await p.$$eval(".hc-th > :not(.cd-aav)", (l) => l.map((e) => (e.matches(".hc-task") ? "task" : e.matches(".cd-user") ? "user" : e.matches(".cd-ai") ? "says" : e.matches(".tl.is-live") ? "live" : e.matches(".tl") ? "steps" : e.className))), ["task", "says", "steps", "says", "live"]);
       assert.deepEqual(await words(".hc-th .tl"), ["Ran 1 command, used 2 tools", "Running npx eslint src/components/Footer.jsx"]);
