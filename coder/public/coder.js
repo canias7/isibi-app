@@ -5989,7 +5989,7 @@
     const bare = GLOOPY && state === 'bad' && e.tool === 'browser' && BARE_STEP[e.verb] ? (/^not done: /.test(String((r && r.output) || '')) ? 'Didn’t ' : 'Couldn’t ') + BARE_STEP[e.verb] : '';
     const rej = state === 'bad' ? rejectedStep(e, r) : null;
     const as = rej && rej.card && e.tool === 'connector' ? askedAs(rej.card) : null; // (A connector's: its card's words and logo.)
-    const said = as && as.say ? as.say : r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(r.label)) : r.label) : bare;
+    const said = r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(r.label)) : r.label) : bare;
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
     // …" read as if its name was what it searched for).
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
@@ -6020,7 +6020,7 @@
     const desc = !rej && !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
     return '<div class="cd-cmd is-' + state + (rej ? ' is-rej' : '') + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
-        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + (as ? '<span class="cd-rejline-ic">' + as.ic + '</span>' : stepIcon(e)) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
+        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + (as ? '<span class="cd-rejline-ic">' + as.ic + '</span><span class="cd-cmd-verb"><span class="cd-cmd-said" data-tip="' + esc(as.say) + '">' + esc(as.say) + '</span></span>' : stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : '')))) +
         sbxOutMark(e) +
         changeCounts(r) + tail +
       '</button>' +
