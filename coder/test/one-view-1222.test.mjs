@@ -171,13 +171,15 @@ test("O9 Coder's voice in the message box: +, wave, word, options, mute, ✕; th
   for (const [width, open] of [[1440, "local-w"], [1024, "local-w"], [640, "local-w"], [1440, "c1"], [1440, "new"]]) {
     const { p, ctx, errors } = await site({ width, height: 800, open }), tag = width + " " + open, form = open === "new" ? "#cdNlForm" : "#cdForm", input = open === "new" ? "#cdNlIn" : "#cdIn";
     const before = await box(p, form);
-    await p.click("#cdVoiceMode"); await p.waitForSelector(".is-cvoice");
+    // (2026-12-30: while Coder works, Stop has voice's place in the box, as with a Mate: here the voice was on already when the work began.)
+    if (open === "c1") { assert.equal(await p.isVisible("#cdVoiceMode"), false); assert.equal(await p.isVisible("#cdStop"), true); await p.evaluate(() => { window.gfOne.voice.start(); }); } else await p.click("#cdVoiceMode");
+    await p.waitForSelector(".is-cvoice");
     assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "voice"), [["voice", "start", undefined]], tag);
     const stop = open === "c1" ? ["Stop"] : [];
     assert.deepEqual(await row(p), ["Attach files", "Voice options", "Mute", ...stop, "End voice mode"], tag);
     assert.equal(await p.$("#cdMic"), null, tag + ": no dictation while it is on");
     assert.equal(await p.getAttribute(input, "placeholder"), open === "new" ? "Describe a task or ask a question" : "Talk, or type here");
-    assert.ok(Math.abs((await box(p, form)).h - before.h) <= (open === "new" ? 40 : 10), tag + ": the box keeps its size: " + before.h + " → " + (await box(p, form)).h);
+    assert.ok(Math.abs((await box(p, form)).h - before.h) <= 40, tag + ": the one line (2026-12-30) grows to two rows, no more: " + before.h + " → " + (await box(p, form)).h);
     await live(p, { word: "Speaking", who: "ai", text: "Okay, I'm on it." });
     assert.equal(await p.innerText("#gfCvWord"), "Speaking"); assert.match(await p.innerText("#gfCvLine"), /^Coder\s+Okay, I'm on it\.$/);
     await live(p, { who: "person", text: "<b>make it bigger</b>" }); assert.match(await p.innerText("#gfCvLine"), /^You\s+<b>make it bigger<\/b>$/);
@@ -188,7 +190,7 @@ test("O9 Coder's voice in the message box: +, wave, word, options, mute, ✕; th
     bs.forEach((a, i) => bs.slice(i + 1).forEach((b) => assert.ok(!meets(a, b), tag))); assert.ok(Math.max(...bs.map((b) => b.y)) - Math.min(...bs.map((b) => b.y)) < 5, tag + ": one line " + JSON.stringify(bs.map((b) => b.y)));
     assert.deepEqual(await covered(p, form), [], tag);
     await p.click("#gfCvMute"); assert.equal(await p.getAttribute("#gfCvMute", "aria-label"), "Unmute");
-    await p.click("#gfCvEnd"); await p.waitForSelector("#cdVoiceMode"); assert.equal(await p.inputValue(input), "typed too");
+    await p.click("#gfCvEnd"); await p.waitForSelector(form + ":not(.is-cvoice)"); assert.equal(await p.inputValue(input), "typed too"); if (open !== "new") assert.equal(await p.isVisible(".cd-queue-send, .cd-main-send"), true, tag + ": Send, as there are words"); await p.fill(input, ""); if (open !== "c1") assert.equal(await p.isVisible("#cdVoiceMode"), true, tag);
     assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "voice").slice(1), [["voice", "mute", true], ["voice", "stop", undefined]], tag);
     assert.deepEqual(errors, [], tag);
     await ctx.close();

@@ -160,7 +160,7 @@ test("KA8 the keyboard's place is always marked: every button on every screen, i
     const bare = new Set();
     for (const h of ["", ...PAGES]) {
       if (h) await go(p, h);
-      const q = await p.evaluate(() => { const out = []; for (const e of document.querySelectorAll("button, a[href], summary, [role=button], input[type=checkbox], input[type=radio]")) { if (e.disabled || e.tabIndex < 0 || !e.checkVisibility()) continue; e.focus({ focusVisible: true }); if (document.activeElement !== e) continue; const s = getComputedStyle(e), n = e.nextElementSibling && getComputedStyle(e.nextElementSibling); if (!(s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 1.5) && !(n && n.outlineStyle !== "none" && parseFloat(n.outlineWidth) >= 1.5)) out.push(e.id || String(e.className) || e.tagName); } return out; });
+      const q = await p.evaluate(() => { const out = []; for (const e of document.querySelectorAll("button, a[href], summary, [role=button], input[type=checkbox], input[type=radio]")) { if (e.disabled || e.tabIndex < 0 || !e.checkVisibility()) continue; e.focus({ focusVisible: true }); if (document.activeElement !== e) continue; const s = getComputedStyle(e, e.matches(".cl-pill .cd-title-bar") ? "::after" : null), n = e.nextElementSibling && getComputedStyle(e.nextElementSibling); /* (a chat's name: the line goes round the whole pill, 2026-12-30) */ if (!(s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 1.5) && !(n && n.outlineStyle !== "none" && parseFloat(n.outlineWidth) >= 1.5)) out.push(e.id || String(e.className) || e.tagName); } return out; });
       q.forEach((x) => bare.add(x));
     }
     assert.deepEqual([...bare], [], theme);
