@@ -9,7 +9,7 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-30: a connector's card shows its logo (not live yet)
+## 2026-12-30: a connector's card shows its logo (LIVE)
 
 - A card that asks about a connector ("List projects in Supabase?") showed a letter in place of the logo when the cloud computer has older code. The page now finds the logo on your own list of connectors. One you added yourself under a famous name never gets the famous logo.
 - The gray line with the tool's code name ("Coder requested permissions to use…") is gone from the card.
@@ -24,9 +24,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - In cloud chats a helper's transcript could miss its steps, because of the ids helpers have had since 2026-12-14. Fixed.
 - A helper on an app or a cloud machine with older code shows its task and its steps in the same look, without what they gave back and without the box.
 - A workflow's transcript is as it was.
-- Not live yet.
+- Live since 2026-12-30, 07:15 UTC.
 
-## 2026-12-30: signing in to a connector from the desktop app (not live yet)
+## 2026-12-30: signing in to a connector from the desktop app (LIVE; needs the desktop app 0.1.102)
 
 - In the desktop app that is out now, signing in to a connector opened the browser and never came back: the app still said "Sign in". Coming back is built into the app itself since 2026-12-26, so it needs the next version, 0.1.102.
 - An app from before that now says to update, or to connect it on gofarther.dev, and opens nothing. A browser that didn't start the sign-in says "Not connected" and why, where it used to show the front page.
