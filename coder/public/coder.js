@@ -1463,7 +1463,7 @@
   const agoOf = (ms) => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : s < 86400 * 30 ? (Math.floor(s / 86400) === 1 ? '1 day ago' : Math.floor(s / 86400) + ' days ago') : new Date(ms).toLocaleDateString(); };
   function listPage(hash, title, cls) {
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    wrap.innerHTML = '<div class="cd-sure-box cd-list-box ' + cls + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="cd-sure-title">' + esc(title) + '</div><div class="cd-list-body"><p class="cd-list-none cd-list-wait">Loading…</p></div></div>';
+    wrap.innerHTML = '<div class="cd-sure-box cd-list-box ' + cls + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="cd-sure-title">' + esc(title) + '</div><div class="cd-list-body"><p class="cd-list-none cd-list-wait" role="status">Loading…</p></div></div>';
     PAGE.mount(wrap, hash, () => wrap.remove());
     window.dispatchEvent(new CustomEvent('gf:side', { detail: false }));
     return wrap.querySelector('.cd-list-body');
@@ -4717,7 +4717,8 @@
     // (THE LAST CHAT'S BACKGROUND WORK GOES WITH IT, 2026-12-22: a chat on this computer whose own program was not running kept
     // showing the last chat's commands and helpers, their count and their Stop, whose ids ("job1") are the same in every chat.)
     if (!(S.project && S.project.id === id)) { S.background = undefined; S.bgFinished = undefined; S.bgErr = ''; if (S.bgPanel) { stopBgTr(); S.bgPanel = null; S.bgTr = null; S.bgMenu = false; } }
-    S.phase = 'chat'; S.project = null; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = lost((S.sendFailed && S.sendFailed[id]) || ''); if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
+    // (`running` goes too, 2026-12-30: a chat opened from one at work showed that one's dots and Stop until its own answer came, and no Try again when none did.)
+    S.phase = 'chat'; S.project = null; S.running = false; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = lost((S.sendFailed && S.sendFailed[id]) || ''); if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
     // (Only when split view is on: a single chat opens exactly as before.)

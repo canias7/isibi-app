@@ -65,7 +65,7 @@
     const getHTML = (p) => (p.id ? '<span class="fg-ok">Installed</span>' : '<button type="button" class="cx-btn cx-btn-dark" data-fg="get" data-id="' + esc(p.name) + '" aria-label="Install ' + esc(p.title) + '"' + (V.busy.has('l:' + p.name) ? ' disabled' : '') + '>' + (V.busy.has('l:' + p.name) ? 'Installing…' : 'Install') + '</button>');
     function rowsHTML() {
       const none = (t) => '<div class="mcx-none">' + t + '</div>', yo = V.tab === 'yours';
-      if (!V.mine) return V.err ? none(esc(V.err) + '<br><button type="button" class="cx-btn" data-fg="again">Try again</button>') : none('Loading…');
+      if (!V.mine) return V.err ? none(esc(V.err) + '<br><button type="button" class="cx-btn" data-fg="again">Try again</button>') : '<div class="mcx-none phs" role="status">Loading…</div>';
       const all = yo ? V.mine : V.list, w = words(), l = w.length ? all.filter((p) => has(p, w)) : all;
       if (!l.length) return none(w.length && all.length ? (yo ? 'No plugin of yours matches “' : 'No plugin in Discover matches “') + esc(V.q.trim()) + '”.' + (yo ? '' : ' With + Add you can use a GitHub link.') : yo ? '<b>No plugins yet</b>Get one from Discover, or add a GitHub link.' : 'Nothing here yet.');
       return l.map((p) => (yo ? rowHTML({ ...p, key: 'i:' + p.id }, sw(p)) : rowHTML({ ...p, key: 'l:' + p.name }, getHTML(p)))).join('');
@@ -91,7 +91,7 @@
     function pageHTML(p) {
       const g = p.got, off = p.mine && !p.enabled, k = V.id, busy = V.busy.has(k), dim = off ? ' inert' : '';
       const act = p.mine ? sw(p) + '<button type="button" class="cx-btn mcx-dis" data-fg="remove">Remove</button>' : '<button type="button" class="cx-btn cx-btn-dark fg-get" data-fg="install"' + (busy || !g.p ? ' disabled' : '') + '>' + (busy ? 'Installing…' : 'Install') + '</button>';
-      const inside = g.err ? '<div class="mcx-none">' + esc(g.err) + (g.gone ? '' : '<br><button type="button" class="cx-btn" data-fg="reread">Try again</button>') + '</div>' : !g.p ? '<div class="mcx-none" role="status">Loading what’s inside…</div>' : insideHTML(g.p, p.mine && !off ? connHTML : null);
+      const inside = g.err ? '<div class="mcx-none">' + esc(g.err) + (g.gone ? '' : '<br><button type="button" class="cx-btn" data-fg="reread">Try again</button>') + '</div>' : !g.p ? '<div class="mcx-none phs is-one" role="status">Loading what’s inside…</div>' : insideHTML(g.p, p.mine && !off ? connHTML : null);
       return '<div class="mcx-m fg-m' + (off ? ' is-off' : '') + '"><div class="mcx-hd"><div class="mcx-who">' + icon(PLUG) + '<h1 dir="auto" tabindex="-1">' + esc(p.title) + '</h1></div>' + act + '</div>' + noteHTML() +
         '<div class="mcx-dim"' + dim + '>' + (p.by ? '<p class="fg-p">' + by(p) + '</p>' : '') + (p.description ? '<p class="fg-about" dir="auto">' + esc(p.description) + '</p>' : '') + (p.mine && p.notLoaded ? '<p class="fg-p fg-bad">It isn’t working: ' + esc(p.notLoaded) + '</p>' : '') + (p.mine && !off && p.hooksLeftOut ? '<p class="fg-p">Its automatic parts don’t run, because ' + esc((V.mine.find((x) => x.id === p.hooksLeftOut) || {}).title || p.hooksLeftOut) + ' has the same name. Remove one of the two.</p>' : '') + (hereOff(p) && !off ? '<p class="fg-p">It is off on this computer. Turn it on under Settings.</p>' : '') +
         (p.mine && p.newer && !off ? '<div class="fg-up"><span>A new version is ready.</span><button type="button" class="cx-btn cx-btn-dark" data-fg="update"' + (V.busy.has('u:' + p.id) ? ' disabled' : '') + '>' + (V.busy.has('u:' + p.id) ? 'Updating…' : 'Update') + '</button></div>' : '') + inside + (g.p && g.p.runs && !p.mine ? '<p class="fg-warn">' + RUNS + '</p>' : '') + (g.p ? settingsHTML(p) : '') + '</div>' + (p.see ? '<p class="fg-foot">' + see(p) + '</p>' : '') + '</div>';
@@ -105,7 +105,7 @@
       const p = V.id && V.mine ? cur() : null, at = p && V.n >= 0 ? p.got.p && p.got.p.inside[V.n] : null;
       if (V.id && V.mine && !p) { V.id = ''; V.n = -1; if (!V.note) V.note = 'This plugin isn’t installed any more.'; unstep(0); top(); }
       if (p && V.n >= 0 && p.got.p && !at) { V.n = -1; unstep(1); top(); }
-      root.innerHTML = !V.id ? listHTML() : !p || (V.n >= 0 && !at && !p.got.err) ? '<div class="mcx-none">' + (V.err ? esc(V.err) + '<br><button type="button" class="cx-btn" data-fg="again">Try again</button>' : 'Loading…') + '</div>' : at ? insidePage(p) : pageHTML(p);
+      root.innerHTML = !V.id ? listHTML() : !p || (V.n >= 0 && !at && !p.got.err) ? '<div class="mcx-none' + (V.err ? '">' : ' phs is-one" role="status">') + (V.err ? esc(V.err) + '<br><button type="button" class="cx-btn" data-fg="again">Try again</button>' : 'Loading…') + '</div>' : at ? insidePage(p) : pageHTML(p);
       const nf = $('.fg-cfg form'); if (nf) { nf.dataset.id = V.id; for (const [k, v] of typed) { const x = D.getElementById(k); if (x) { if (x.type === 'checkbox') x.checked = v; else x.value = v; } } }
       const n = f && $(f); if (n) { n.focus({ preventScroll: true }); if (typeof i === 'number' && n.matches('input:not([type=checkbox])')) try { n.setSelectionRange(i, i); } catch (er) { /* none */ } }
     }

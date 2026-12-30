@@ -218,7 +218,7 @@
     function rows() {
       const m = V.tab === 'market', words = X.fold(V.q[V.tab]).split(/\s+/).filter(Boolean);
       if (V.err) return '<div class="mks-none" role="alert"><p>' + esc(V.err) + '</p><button type="button" class="mks-b" data-mks="again">Try again</button></div>';
-      if (!V.skills) return '<p class="mks-none" role="status">Loading…</p>';
+      if (!V.skills) return '<p class="mks-none phs" role="status">Loading…</p>';
       const l = (m ? V.market : V.skills).filter((s) => { const t = X.fold([nm(s), s.by, s.when].join('\n')); return words.every((w) => t.includes(w)); });
       if (C && m && !V.market.length) return '<div class="mks-none is-empty" role="status"><span class="mks-ic">' + svg(I.book, 22) + '</span><h2>No skills here yet</h2><p>Skills made by other people will show up here.</p></div>';
       if (l.length) return '<div role="list" aria-label="' + (m ? MARKET : 'Your skills') + '">' + l.map((s) => row(s, m)).join('') + '</div>';
@@ -265,7 +265,7 @@
         (has ? '<div class="mks-acts">' + (A.market ? addHTML(find(A.id, true) || s, true) : own ? '<button type="button" class="mks-r" data-mks="edit" aria-label="Edit ' + esc(nm(s)) + '" data-tip="Edit">' + svg(I.pen, 18) + '</button><button type="button" class="mks-r is-bin" data-mks="delete" aria-label="Delete ' + esc(nm(s)) + '" data-tip="Delete">' + svg(I.bin, 18) + '</button>' : '') + '</div>' : '') + '</div>' +
         (has && !s.edited && (s.reviewed || A.market) ? '<div class="mks-rev">' + svg(I.shield, 17) + '<span>Reviewed by Go Farther</span><button type="button" class="mks-i" data-mks="info" aria-label="About the review" aria-expanded="false" aria-describedby="mksTip">' + svg(I.info, 16) + '</button><span class="mks-tip" role="tooltip" id="mksTip">' + REVIEW + '</span></div>' : '') +
         '<p class="mks-err" role="alert"' + (V.say ? '>' + esc(V.say) : ' hidden>') + '</p>' +
-        (A.err ? '<div class="mks-none" role="alert"><p>' + esc(A.err) + '</p><button type="button" class="mks-b" data-mks="reopen">Try again</button></div>' : !has ? '<p class="mks-none" role="status">Loading…</p>' :
+        (A.err ? '<div class="mks-none" role="alert"><p>' + esc(A.err) + '</p><button type="button" class="mks-b" data-mks="reopen">Try again</button></div>' : !has ? '<p class="mks-none phs is-one" role="status">Loading…</p>' :
           (s.when ? '<h2>When to use it</h2><div class="mks-tx" dir="auto">' + esc(s.when) + '</div>' : '') + '<h2>Instructions</h2><div class="mks-tx" dir="auto">' + bolded(s.text) + '</div>' + keeps(s.settings) +
           (files.length ? '<h2>Files</h2><div class="mks-files">' + files.map((f) => '<button type="button" class="mks-f" data-mks="file" data-id="' + esc(f.id) + '" aria-label="' + esc(f.name + ', ' + kindOf(f)) + '">' + fileHTML(f) + '</button>').join('') + '</div>' : ''));
     }

@@ -3768,6 +3768,12 @@ null (the list says so itself). The browser's own pull to refresh is stopped onl
 drags the messages down 32 points lets go of the box, and the phone puts its keyboard away by itself; what was typed stays. It takes no touch from
 the page and needs nothing of the app (`@capacitor/keyboard` is not asked). Tests: `test/phone-keys-1230.test.mjs`.
 
+**Gray shapes while things load** (2026-12-30): `public/phone-shapes.css` alone, at a phone's width. What says "Loading…" on the page keeps its words (a
+computer and a screen reader have them) and is drawn as the rows, cards or bubbles that are about to come, through a mask, in their size and place; not
+for the first 150 ms. Coder's list, a chat that opens, Schedule and Pages are found by the classes they had; a box that shares its class with other
+words says it with `phs` (`phs is-one`: one thing opened, lines of text). A row whose height changes changes in that file too: the test measures both.
+Tests: `test/phone-shapes-1230.test.mjs` (its slow server: `test/fixtures/phone-slow.mjs`).
+
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
 person's list of MCP servers (the gear's menu, Connectors: Yours, Discover, a page
