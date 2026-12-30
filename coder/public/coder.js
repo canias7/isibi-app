@@ -11527,13 +11527,15 @@
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
   // (A Mate with nothing left running is not asked at every load: only when something runs, or in the open window. 2026-12-30.)
   const bgNone = () => GLOOPY && !bgBusy() && !S.bgPanel;
+  /** The chat's finished helpers, with every answer that has them: whichever look saw one end first, it is in the open window's Finished. */
+  const bgEarlierOf = (r, id) => { if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } };
   async function bgFinishedNow() {
     const id = S.project && S.project.id; if (!id || bgNone()) return;
     const r = await bgAsk(id); if (!S.project || S.project.id !== id) return;
     const was = S.bgStale, idle = !bgBusy(); bgLooked(r);
     if (r.status !== 200 || !r.data) { if (S.bgPanel && S.bgStale !== was) draw(); return; }
     if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished;
-    if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; }
+    bgEarlierOf(r, id);
     if (Array.isArray(r.data.background)) S.background = r.data.background;
     S.bgIdsWas = bgIds();
     if (Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold);
@@ -11685,11 +11687,11 @@
     { const was = S.bgStale; bgLooked(r); if (S.bgPanel && S.bgStale !== was) draw(); }
     // (A LOCAL CHAT: news Coder was not told of starts the turn that tells it, here; its runner holds no saved chat to reload.)
     if (S.project.where === 'local') {
-      if (r.status === 200 && r.data && r.data.ok) { const was = bgKey(); S.background = r.data.background || []; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; if (bgKey() !== was || Date.now() - bgDrawn >= BG_POLL_MS) { bgDrawn = Date.now(); draw(); } if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
+      if (r.status === 200 && r.data && r.data.ok) { const was = bgKey(); bgEarlierOf(r, id); S.background = r.data.background || []; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; if (bgKey() !== was || Date.now() - bgDrawn >= BG_POLL_MS) { bgDrawn = Date.now(); draw(); } if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
       return startBgWatch();
     }
     if (r.status === 200 && r.data && r.data.ok) {
-      const was = bgKey();
+      const was = bgKey(); bgEarlierOf(r, id);
       S.background = r.data.background || [];
       // (Finished shells and monitors, for the panel's Finished section: live fixes 1130b.)
       if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished;
