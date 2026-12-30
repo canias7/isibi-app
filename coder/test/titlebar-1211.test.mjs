@@ -76,9 +76,9 @@ test("TB1 click the title: a box in place with the name selected and a hint; Ent
     assert.equal(await p.evaluate(() => { const i = document.activeElement; return i.value.slice(i.selectionStart, i.selectionEnd); }), "Fix the cart", "all selected");
     assert.equal(await p.textContent(".cd-title-hint"), "Enter to save · Esc to cancel");
     const st = await p.$eval("#cdTitleIn", (i) => { const c = getComputedStyle(i); return [c.backgroundColor, c.borderTopColor, c.fontSize, c.fontWeight]; });
-    assert.deepEqual(st, ["rgb(255, 255, 255)", "rgb(21, 21, 21)", "14.5px", "600"]);
-    // (1.5px in the style sheet; at scale 1 the browser draws it as 1px, at 2x as 1.5px.)
-    assert.match(readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), /\.cd-title-in \{[^}]*border: 1\.5px solid #151515/);
+    // (In the pill since 2026-12-30: the pill is its box, with a dark line while you write; chat-look.css.)
+    assert.deepEqual([st[0], ...st.slice(2)], ["rgba(0, 0, 0, 0)", "15px", "600"]);
+    assert.equal(await p.$eval("#gfApp .cl-pill.is-edit", (e) => e.contains(document.activeElement) && getComputedStyle(e).borderTopColor), "rgb(30, 30, 30)");
     if (SHOTS) await p.screenshot({ path: join(SHOTS, "tb-renaming.png") });
     // Esc cancels.
     await p.fill("#cdTitleIn", "Nope"); await p.press("#cdTitleIn", "Escape");
@@ -149,12 +149,12 @@ test("TB5 the bar shows at most 30 characters of a long name, then …; the full
   } finally { await browser.close(); }
 });
 
-test("TB6 Share sits right after the chat's name (short or cut long name); Remote Control and the rest stay on the right", skip, async () => {
+test("TB6 Share sits right after the pill with the chat's name (short or cut long name); Remote Control and the rest stay on the right", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { init: desktop });
     await p.waitForSelector("#cdRcToggle");
-    const geo = () => p.evaluate(() => { const t = document.querySelector("#cdTitleBar").getBoundingClientRect(), s = document.querySelector("#cdShare").getBoundingClientRect(), r = document.querySelector(".cd-rc-sw-wrap").getBoundingClientRect(), o = document.querySelector("#cdOpenIn").getBoundingClientRect(); return { gap: s.left - t.right, after: document.querySelector("#cdTitleBar").nextElementSibling.id, rcRight: r.left > 640, order: s.right < r.left && r.right < o.left }; });
+    const geo = () => p.evaluate(() => { const t = document.querySelector(".cl-pill:has(#cdTitleBar)").getBoundingClientRect(), s = document.querySelector("#cdShare").getBoundingClientRect(), r = document.querySelector(".cd-rc-sw-wrap").getBoundingClientRect(), o = document.querySelector("#cdOpenIn").getBoundingClientRect(); return { gap: s.left - t.right, after: document.querySelector(".cl-pill").nextElementSibling.id, rcRight: r.left > 640, order: s.right < r.left && r.right < o.left }; });
     let g = await geo();
     assert.ok(g.after === "cdShare" && g.gap >= 0 && g.gap <= 12 && g.rcRight && g.order, JSON.stringify(g));
     await p.click("#cdTitleBar"); await p.fill("#cdTitleIn", "Make the checkout page remember the cart between visits"); await p.press("#cdTitleIn", "Enter");

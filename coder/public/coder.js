@@ -6431,9 +6431,12 @@
   };
   const TL = typeof window !== 'undefined' && window.makeToolLine ? window.makeToolLine({ S, esc, draw: () => draw(), root: () => S.root, note: (t) => note(t), verbose: () => !slimSteps(), open: vOpen, toggle: vToggle, plain: noColor, see: seeAll, changeOf, diff: stepFoldDiff,
     clean: (c, tool) => (!GLOOPY ? c : ownPath(tool === 'artifact' ? String(c).replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : c)), github: (e) => (!GLOOPY && GH_STEP[e.tool] ? (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : ''),
-    browser: stepBrowser, workflow: stepWorkflow, helpers: stepHelpers, logo: appLogo, pics: (r) => stepPics(r, S.events), mark: (e) => sbxOutMark(e), agentNote: (e) => helperWtLine(e.id), said: (r) => (r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(noPreOf(r.label))) : r.label) : ''), nowVerb: stepIng,
+    browser: stepBrowser, workflow: stepWorkflow, helpers: stepHelpers, logo: appLogo, pics: (r) => stepPics(r, S.events), mark: (e) => sbxOutMark(e), agentNote: (e) => helperWtLine(e.id), said: (r) => (r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(noPreOf(r.label))) : r.label) : ''), nowVerb: stepIng, time: (from) => tlTime(from),
     verbNow: (e, it, bad) => { const v = String(e.verb || 'Did a step'), p = presentVerb(v); return bad && p !== v ? 'Tried to ' + p.charAt(0).toLowerCase() + p.slice(1) : v; },
     watches: () => !GLOOPY && DESKTOP_DESK && !!S.project, watch: (u) => brWatch(u) }) : null;
+  /** When a step began to run: when it was sent, or at your yes, if it asked you first. */
+  const stepFrom = (e) => { const own = new Set(S.events.filter((x) => x.type === 'permission' && x.id && x.id === e.id).map((x) => x.pid)); return Math.max(Number(e.at) || 0, ...S.events.filter((x) => x.type === 'permanswer' && own.has(x.pid)).map((x) => Number(x.at) || 0)); };
+  const tlTime = (from) => secsWords(Math.max(0, Math.floor((Date.now() - from) / 1000)));
   /** One line of steps in a row. `cur`: the step it names while it works, or null. */
   function toolLine(group, results, stateOf, cur, waiting) {
     const k = 'sf' + String(group[0][0].id || group[0][1]), may = cur && S.running && (cur.tool === 'agent' ? cur.movable === true : !cur.tool && !cur.noBg && !waiting);
@@ -6442,7 +6445,7 @@
     const move = may ? '<button type="button" class="cd-bgmove" hidden data-bg-move="1"' + (cur.tool === 'agent' ? ' data-bg-agent="' + esc(cur.id) + '"' : '') + ' data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '';
     const items = group.map(([e, i]) => { const r = results[e.id], v = r && wfViewOf(e), own = GLOOPY && !!r && (/\(stopped by the owner while it ran\)$/.test(String(r.output || '')) || (r.code === 137 && r.output === 'error: the tool could not be run')); return { e, i, r, rk: k + ':' + String(e.id || i), run: !!cur && (!r || !!(v && v.status === 'running')), stopped: own, bad: stateOf(e, i) === 'bad' && !own }; });
     // (What the sandbox stopped a step from doing, and its notes, stay in sight under the line: 2026-12-05's marks.)
-    return TL.line(k, items, cur ? { e: cur } : null, move) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join('');
+    return TL.line(k, items, cur ? { e: cur, from: S.running && !waiting ? stepFrom(cur) : 0 } : null, move) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join('');
   }
   /** A step of a workflow's agent (its id under the run's agent, `wf_<run>-<agent>-…`): never drawn as the chat's own. */
   const wfAgentStep = (e) => !!e && (e.type === 'bash' || e.type === 'result') && /^wf_\d+-\d+-/.test(String(e.id || ''));
@@ -7481,7 +7484,10 @@
       (open ? '<ul class="cd-init-list">' + steps.map((x) => '<li><span>' + BOOT_DONE[x.k] + '</span>' + (x.ms === null ? '' : '<b>' + secsWords(x.ms / 1000) + '</b>') + '</li>' + (x.k === 'setup' && setupOut ? '<li class="cd-init-outi"><pre class="cd-init-out">' + esc(setupOut) + '</pre></li>' : '')).join('') + '</ul>' : '') + '</div>';
   }
   // (The counter and the times tick on their own, between redraws.)
+  /** How long the step that runs has run, in Coder and with a Mate; also in a phone's panel, which is outside the chat. */
+  function stepTick() { document.querySelectorAll('[data-tl-from]').forEach((n) => { const t = tlTime(Number(n.dataset.tlFrom)); if (n.textContent !== t) n.textContent = t; }); }
   function metaTick() {
+    stepTick();
     if (!S.root || !S.root.isConnected) return;
     S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; if (n.textContent !== t) n.textContent = t; });
     S.root.querySelectorAll('[data-rel-at]').forEach((n) => { const t = (n.closest('.cd-meta-u') ? '✓ ' : '') + relTime(Number(n.dataset.relAt)); if (n.textContent !== t) n.textContent = t; });
@@ -19618,7 +19624,7 @@
     if (PAGE.cur && PAGE.cur.where === root && !PAGE.cur.page.isConnected) { root.append(PAGE.cur.page); PAGE.cur.page.scrollTop = pageTop; if (pageFocus) try { pageFocus.focus({ preventScroll: true }); } catch (e) {} }
     if (PAGE.cur && PAGE.cur.where === root) PAGE.under(root, true);
     // (Four times a second, so the turn's seconds never skip one: a 1-second tick drifts against the clock. 2026-12-12.)
-    if (!GLOOPY && !S.metaTimer) S.metaTimer = setInterval(metaTick, 250);
+    if (!S.metaTimer) S.metaTimer = setInterval(GLOOPY ? stepTick : metaTick, 250);
     drawSide();
     wireKept = kept.filter((k) => k && k.isConnected && root.contains(k));
     try { wire(root); } finally { wireKept = []; }

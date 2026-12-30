@@ -21,14 +21,13 @@ html.ph .tl-now { animation-timing-function: steps(40); }
 .tl-i.is-app .cx-badge, .tl-i .tl-gh { box-sizing: border-box; flex: none; display: inline-flex !important; width: 20px; height: 20px; border: 0; border-radius: 4px; font-size: 11px; line-height: 1; }
 .tl-i.is-app .cx-badge.cx-logo { background: none; } .tl-i.is-app .cx-badge img { width: 100%; height: 100%; object-fit: contain; border-radius: 4px; }
 .tl-gh { color: var(--tl-tx); align-items: center; justify-content: center; } .tl-gh svg { width: 100%; height: 100%; }
-.tl-line > .tl-i.is-app .cx-badge, .tl-line > .tl-i .tl-gh { width: 16px; height: 16px; font-size: 10px; }
 html[data-theme="dark"] .tl-i.is-app .cx-badge.cx-logo { background: #ffffff; padding: 1px; }
 
 /* THE LIST OF STEPS: under the line on a computer, in the panel on a phone (bigger there). */
 .tl-list { --tl-nm: 14px; --tl-lb: 13px; --tl-cd: 12.5px; --tl-wd: 14px; --tl-gap: 10px; --tl-pad: 28px; color: var(--tl-tx); min-width: 0; max-width: 100%; }
 .tl-row { min-width: 0; }
 .tl-list .tl-rh { display: flex; align-items: center; gap: var(--tl-gap); width: 100%; min-height: 44px; padding: 3px 6px; border-radius: 8px; }
-.tl-list .tl-rh .tl-i svg:not(.tl-gh svg) { width: 18px; height: 18px; stroke-width: 1.7; } .tl-i { color: var(--tl-ic); } .tl-line > .tl-i { color: inherit; }
+.tl-list .tl-rh .tl-i svg:not(.tl-gh svg) { width: 18px; height: 18px; stroke-width: 1.7; } .tl-i { color: var(--tl-ic); } .tl-list .tl-rh > .tl-i:not(.is-app) { transform: translateX(-2.5px); } /* (their drawing has room at its sides: so it starts where the bubble's words do) */
 .tl-list .tl-rh > .tl-i { width: 18px; }
 .tl-rt { flex: 1; min-width: 0; display: flex; flex-direction: column; } .tl-nm, .tl-dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-nm { font-size: var(--tl-nm); line-height: 1.42; } .tl-nm:not(.tl-now) { color: var(--tl-tx); } .tl-dt { font-size: var(--tl-nm); line-height: 1.35; color: var(--tl-dm); }
@@ -46,7 +45,7 @@ html[data-theme="dark"] .tl-i.is-app .cx-badge.cx-logo { background: #ffffff; pa
 .tl-diff { margin: 0 -13px; } .tl-dl { padding: 0 13px; } .tl-dl.is-add { background: var(--tl-add); } .tl-dl.is-del { background: var(--tl-del); }
 .tl-box img { max-width: 100%; height: auto; border-radius: 8px; }
 .tl-why { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--tl-wd); font-weight: 600; color: var(--tl-bad); } .tl-why.is-still { color: var(--tl-dm); } .tl-why svg { width: 16px; height: 16px; stroke-width: 1.8; }
-.tl-foot { display: flex; justify-content: flex-end; margin-top: 8px; } .tl-list .tl-foot button { width: auto; min-height: 32px; margin: 0; padding: 4px 2px; border: 0; border-radius: 4px; background: none; font-size: var(--tl-lb); font-weight: 500; color: var(--tl-tx); }
+.tl-foot { display: flex; align-items: center; justify-content: flex-end; margin-top: 8px; } .tl-time { margin-right: auto; font-size: var(--tl-lb); color: var(--tl-dm); font-variant-numeric: tabular-nums; } .tl-list .tl-foot button { width: auto; min-height: 32px; margin: 0; padding: 4px 2px; border: 0; border-radius: 4px; background: none; font-size: var(--tl-lb); font-weight: 500; color: var(--tl-tx); }
 .tl :is(button):focus-visible, .tl-list button:focus-visible, .tl-top button:focus-visible { outline: 2px solid var(--tl-tx); outline-offset: 2px; border-radius: 6px; } .tl-list .tl-rh:focus-visible { outline-offset: -2px; }
 @media (hover: hover) { .tl > .tl-line:hover { color: var(--tl-tx); } .tl-list .tl-rh:hover { background: var(--tl-hv); box-shadow: -6px 0 var(--tl-hv), 6px 0 var(--tl-hv); } .tl-list :is(.tl-cp, .tl-more):hover { color: var(--tl-tx); } .tl-list .tl-foot button:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
