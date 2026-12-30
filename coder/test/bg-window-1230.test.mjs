@@ -144,3 +144,16 @@ test("BW12 Run in background, pressed again while its answer is on its way, by k
     await x.end();
   }
 }));
+
+test("BW13 a helper's transcript on a phone: as the keyboard opens its newest words stay in sight, and one read further up stays there", skip, () => withBrowser(async (b) => {
+  const T = Date.now() - 5e4, events = [{ type: "task", text: "Find the slow query" }, ...Array.from({ length: 60 }, (_, i) => ({ type: "text", text: "Line " + i }))];
+  const m = machine({ background: [helper(1, { agentId: HID })], outs: { h1: { chat: { title: "Find", state: "running", startedAt: T, canStop: true, canMessage: true, rev: "1", events } } } }), x = await cloudChat(b, m, { width: 390, height: 844 });
+  await x.until(async () => (await x.link()) === "1 running task"); await x.openBg("helpers"); await x.p.click(x.A + ".cd-bgp-card [data-bg-tr]"); await x.p.waitForFunction(() => /Line 59/.test((document.querySelector(".hc-log") || { innerText: "" }).innerText)); await wait(300);
+  const end = () => x.p.$eval(".hc-log", (l) => Math.round(l.scrollHeight - l.clientHeight - l.scrollTop));
+  assert.ok((await end()) < 4, "opens at its end"); await x.p.focus("#hcIn"); await x.p.setViewportSize({ width: 390, height: 500 }); await wait(400);
+  assert.ok((await end()) < 4, "the last words over the box: " + await end());
+  const box = await x.p.locator("#hcIn").boundingBox(); assert.ok(box.y + box.height <= 500, "the box over the keyboard");
+  await x.p.$eval(".hc-log", (l) => { l.scrollTop = 200; }); await wait(150); await x.p.setViewportSize({ width: 390, height: 844 }); await wait(400);
+  assert.equal(await x.p.$eval(".hc-log", (l) => l.scrollTop), 200);
+  await x.end();
+}));
