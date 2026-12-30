@@ -81,6 +81,14 @@ test("NT1 a chat not on screen: an approval, a question and the finish are told 
   assert.deepEqual(s.errors, []);
 }));
 
+test("NT1b an app's own question in a chat not on screen is told too, with the app's name (the job waited and nothing was said)", skip, inBrowser(async (b) => {
+  const s = await desk(b), id = await s.run("nightly");
+  await s.say(id, [{ type: "elicit", pid: "e1", connector: "Linear", tool: "Linear: Create issue", mode: "form", message: "Which project?", requestedSchema: { type: "object", properties: { key: { type: "string" } } } }]); await s.until(1);
+  await s.say(id, [{ type: "permanswer", pid: "e1", choice: "accept" }, { type: "elicit", pid: "e2", connector: "Linear", tool: "Linear: Create issue", mode: "url", message: "Agree.", url: "https://linear.example/x" }]); await s.until(2);
+  const got = await s.quiet(); assert.match(got[0], /^Coder needs your input · .+ \| Linear asks you something\. Answer it to continue\.$/); assert.match(got[1], /^Coder needs your input · .+ \| Linear asks you to open a page\. Answer it to continue\.$/);
+  assert.equal(got.length, 2); assert.deepEqual(s.errors, []);
+}));
+
 test("NT2 three chats at once: each finish is told, each with its own mark, and a click opens that chat", skip, inBrowser(async (b) => {
   const s = await desk(b), ids = [];
   for (const n of ["one", "two", "three"]) ids.push(await s.run(n));

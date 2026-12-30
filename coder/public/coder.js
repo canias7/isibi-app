@@ -2340,7 +2340,7 @@
   // with what it asked, and the other tasks go on. (The reference app leaves such a run stalled; there each run has its own
   // session, so nothing else waits on it.)
   const SCHED_CARD_MS = SCHED_CARD_MIN * 60000;
-  const schedWaiting = (evs) => [...evs].reverse().find((x) => x && (x.type === 'permission' || x.type === 'question') && !goneCard(x) && x.pid && !(S.permSent && S.permSent[x.pid]) && !evs.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null;
+  const schedWaiting = (evs) => [...evs].reverse().find((x) => x && ['permission', 'question', 'elicit'].includes(x.type) && !goneCard(x) && x.pid && !(S.permSent && S.permSent[x.pid]) && !evs.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null; // (an app's own question too: a run waited on one for good, and held the tasks after it. 2026-12-30.)
   function watchScheduled(run, chat) {
     const waitMs = Number(DESKTOP_SCHED.cardWaitMs) > 0 ? Number(DESKTOP_SCHED.cardWaitMs) : SCHED_CARD_MS;
     let pid = '', since = 0;
@@ -2353,9 +2353,9 @@
       if (!w) pid = '';
       else if (w.pid !== pid) { pid = w.pid; since = Date.now(); }
       else if (Date.now() - since >= waitMs) {
-        const what = w.type === 'question' ? 'a question' : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
+        const what = w.type === 'question' ? 'a question' : w.type === 'elicit' ? 'a question from ' + (w.connector || 'a connector') : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
         const mins = Math.max(1, Math.round(waitMs / 60000));
-        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. ' + (isGloopyChat(chat) ? 'To let it work without you, choose “Always allow” when it asks, or set it on the Permissions page.' : 'To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).') };
+        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on.' + (w.type === 'elicit' ? '' : ' ' + (isGloopyChat(chat) ? 'To let it work without you, choose “Always allow” when it asks, or set it on the Permissions page.' : 'To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).')) };
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         if (isGloopyChat(chat) && ghPage) ghPage.unanswered(chat, w);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
@@ -4286,6 +4286,8 @@
     }
     if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? me() : 'Coder · ' + name, body: e.text });
     else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? me() : 'Coder') + '\'s plan is ready' : (GLOOPY ? me() : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
+    // (An app's own question: the job waits on it as on any other card, and this computer said nothing. 2026-12-30.)
+    else if (e.type === 'elicit' && info.actions !== false) showLocal({ id, title: 'Coder needs your input · ' + name, body: (e.connector || 'A connector') + (e.mode === 'url' ? ' asks you to open a page.' : ' asks you something.') + ' Answer it to continue.' });
     else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? me() + ' needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
   }
   // WHICH NOTIFICATIONS ARE ON, asked again until the server says (2026-12-22: asked once as the app opened; with the server away
@@ -5234,7 +5236,7 @@
       } else if (!GLOOPY && localNotifyOn() && !(document.visibilityState === 'visible' && document.hasFocus()) && 'Notification' in window && Notification.permission === 'granted') {
         // (AN ASK, IN THE BROWSER TOO, 2026-12-12: the window in the middle waits for you, so you are told.)
         const info = S.pushInfo || { decides: true, actions: true };
-        for (const e of fresh) if (e && e.type === 'permission') stepNotify(e, id, S.project.title || S.project.repo, info);
+        for (const e of fresh) if (e && (e.type === 'permission' || e.type === 'elicit')) stepNotify(e, id, S.project.title || S.project.repo, info);
       }
       S.next = r.data.next || S.next;
       if (r.data.project) S.project = keepWanted(r.data.project);
