@@ -31,7 +31,7 @@ export const probeMsFor = (startMs) => Math.max(200, Math.min(PROBE_MS_MAX, Math
 /** Whether the probe is on for this chat's environment (Claude Code: MCP_SDK_GENERATION=v1 or MCP_PROTOCOL_NEGOTIATION=legacy turn it off). */
 export const negotiateOn = (env = {}) => String(env.MCP_PROTOCOL_NEGOTIATION || "").toLowerCase() !== "legacy" && String(env.MCP_SDK_GENERATION || "").toLowerCase() !== "v1";
 export const META_VERSION = "io.modelcontextprotocol/protocolVersion", META_CLIENT = "io.modelcontextprotocol/clientInfo", META_CAPS = "io.modelcontextprotocol/clientCapabilities";
-export const UNSUPPORTED_PROTOCOL = -32022;
+export const UNSUPPORTED_PROTOCOL = -32022, HEADER_MISMATCH = -32020;
 /** Multi round-trip requests: at most 10 rounds, 250 ms before a retry that answers nothing (Claude Code's inputRequired.maxRounds). */
 export const ROUNDS_MAX = 10, EMPTY_ROUND_MS = 250;
 /** An MCP task's status is asked for this often unless the server says otherwise (its pollInterval), within these bounds. */

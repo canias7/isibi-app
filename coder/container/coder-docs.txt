@@ -373,6 +373,8 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - Two connectors on this computer at the same address each have a sign-in of their own.
 
+- The official filesystem connector works in the chat's folder, and any folder you added to the chat, in place of the folders you set for it: Coder tells it which ones the chat has, and it uses those.
+
 - A tool on Never is not offered, and is refused if it is called anyway. A tool whose service asks for your OK every time always asks, whatever it's set to. A page asks for each call of one too, and shows what the call sends.
 
 ### Sending a file from your computer

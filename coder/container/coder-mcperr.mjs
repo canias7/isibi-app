@@ -58,7 +58,9 @@ export const errText = (text, values = []) => headTail(redact(text, values));
  * error_description or error, a plain message or detail), else its text with tags taken out, on one line; "" when it said
  * nothing. Read up to BODY_READ_MAX.
  */
-export async function bodyWords(res) {
+export const bodyWords = async (res) => wordsOf(await bodyText(res));
+/** The body itself, as far as it is read (BODY_READ_MAX). */
+export async function bodyText(res) {
   let raw = "";
   try {
     if (res && res.body && typeof res.body.getReader === "function") {
@@ -66,7 +68,7 @@ export async function bodyWords(res) {
       for (;;) { const { value, done } = await reader.read(); if (done) break; raw += dec.decode(value, { stream: true }); if (raw.length >= BODY_READ_MAX) { reader.cancel().catch(() => {}); break; } }
     } else if (res && typeof res.text === "function") raw = await res.text();
   } catch { /* nothing more */ }
-  return wordsOf(raw.slice(0, BODY_READ_MAX));
+  return raw.slice(0, BODY_READ_MAX);
 }
 /** The words of a body already read (bodyWords). */
 export function wordsOf(raw) {
@@ -157,3 +159,26 @@ export function promptNamed(said, keys, has) {
   const low = m[1].toLowerCase(), fits = [...new Set(keys)].filter((k) => low.startsWith(k + "__")).sort((a, b) => b.length - a.length).map((k) => ({ server: k, prompt: m[1].slice(k.length + 2), args }));
   return fits.find((x) => has(x.server, x.prompt)) || fits[0] || null;
 }
+
+/**
+ * A TOOL'S STRUCTURED CONTENT BESIDE ITS TEXT: said after the text unless the text says it already, whole, as the same JSON, or as the one
+ * thing it holds ({ "result": … }, { "content": … }: how many apps wrap an answer that is only text; a file read came twice until
+ * 2026-12-30). For the account's connectors (src/coder-mcp.mjs resultText) and this computer's (coder-agentmcp.mjs contentOf).
+ */
+export function withStructured(text, sc) {
+  const json = (v) => { try { return JSON.stringify(v) || ""; } catch { return ""; } };
+  const j = sc === undefined || sc === null ? "" : json(sc);
+  if (!text || !j) return text || j;
+  let same = ""; try { same = json(JSON.parse(text)); } catch { /* words */ }
+  const says = (v) => (typeof v === "string" ? text.includes(v) : text.includes(json(v)) || same === json(v));
+  const only = typeof sc === "object" && !Array.isArray(sc) && Object.keys(sc).length === 1 ? Object.values(sc)[0] : undefined;
+  if (says(sc) || (only !== undefined && (typeof only === "string" || typeof only === "object") && (says(only) || (Array.isArray(only) && only.length > 0 && only.every((x) => typeof x === "string" && says(x)))))) return text;
+  return text + "\n\nStructured content:\n" + j;
+}
+/** A prompt's messages (prompts/get) as one text. What is no text (a picture, a sound, a file) is named, not left out without a word. */
+export const promptSaid = (r) => (r && Array.isArray(r.messages) ? r.messages : []).map((m) => {
+  const c = (m && m.content) || {}, res = (c.type === "resource" && c.resource) || {};
+  if (c.type === "text") return String(c.text || "");
+  if (c.type === "resource" && typeof res.text === "string") return res.text;
+  return c.type ? "[" + ({ image: "a picture", audio: "a sound", resource: "a file: " + String(res.uri || "").slice(0, 300), resource_link: "a link: " + String(c.uri || "").slice(0, 300) }[c.type] || String(c.type).slice(0, 40)) + ", not shown]" : "";
+}).filter(Boolean).join("\n\n");

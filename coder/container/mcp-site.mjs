@@ -22,3 +22,15 @@ export function siteOfHost(raw) {
 const siteOf = (u) => { try { return siteOfHost(new URL(u).hostname).site; } catch { return ""; } };
 /** Whether two addresses are one company's. */
 export const sameSite = (a, b) => { const x = siteOf(a); return !!x && x === siteOf(b); };
+
+/**
+ * THE NAME A SIGN-IN'S ANSWER MUST GIVE (RFC 9207 `iss`): the one the sign-in server's settings give for themselves, when their token
+ * address is on that name's own site; else the one the settings were looked up under (`asked`), as RFC 8414 wants the two to be the same.
+ * (Google's name and its token address are on two sites of its own.)
+ */
+export function issuerOf(settings, asked) {
+  const named = settings && typeof settings.issuer === "string" ? settings.issuer : "";
+  const token = String((settings && settings.token_endpoint) || "");
+  const own = !token || sameSite(named, token) || (named === "https://accounts.google.com" && token.startsWith("https://oauth2.googleapis.com/"));
+  return named && (named === asked || own) ? named : asked;
+}

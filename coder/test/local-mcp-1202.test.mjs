@@ -69,7 +69,9 @@ test("MC1 the scopes and their precedence: local over project over user by name,
     assert.equal(by.elsewhere, undefined, "another project's local server");
     assert.equal(by.team.type, "http", "streamable-http is http");
     assert.equal(by.team.status, "pending", "a .mcp.json server waits for approval");
-    assert.equal(by["plugin:p1:dup"].status, "skipped", "a plugin's server with the same endpoint is a duplicate");
+    assert.equal(by["plugin:p1:dup"].status, "ready", "until the folder's is approved, the plugin's goes on");
+    const yes = M.readServers({ home: c.home, folder: c.proj, env: {}, plugins: [{ plugin: "p1", id: "p1@m", root: "/r", data: "/d", servers: { dup: { type: "http", url: "https://TEAM.example:443/mcp/" } } }], choices: { approved: ["team"], rejected: [], disabled: [], enabled: [] } });
+    assert.equal(yes.find((r) => r.name === "plugin:p1:dup").status, "skipped", "a plugin's server with the same endpoint is a duplicate");
     assert.equal(by["plugin:p1:own"].config.command, "/r/bin/srv");
     assert.deepEqual(by["plugin:p1:own"].config.args, [c.proj]);
     assert.equal(by["plugin:p1:own"].key, "plugin_p1_own");

@@ -178,7 +178,8 @@ export function fitConnectors({ query = "", request = "", owned = [], have = [],
   for (const n of new Set(parts.flatMap(needsRequest))) app(n.app, n.like, 30);
   const out = [];
   for (const { k, score, apps } of hits.values()) {
-    const c = mine.find((x) => sameServer(x.url, k.url)) || mine.find((x) => fold(x.name) === fold(k.name));
+    // (Two accounts of one app: the one that works counts, not the first in the list. 2026-12-30.)
+    const same = mine.filter((x) => sameServer(x.url, k.url)), c = same.find(connected) || same[0] || mine.find((x) => fold(x.name) === fold(k.name));
     const names = [k.name, k.company, ...(ALIASES[k.name] || [])].map(fold);
     if (c ? connected(c) || c.disabled : [...have, ...known].some((n) => names.includes(fold(n)))) continue;
     out.push({ score, name: k.name, url: k.url, ...(c ? { id: c.id } : {}), ...(k.logo ? { logo: k.logo } : {}), ...(apps.length ? { for: apps } : {}) });

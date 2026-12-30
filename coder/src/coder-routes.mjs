@@ -3240,7 +3240,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (@server:uri RESOURCE MENTIONS IN A LOCAL CHAT, 2026-12-09, as the cloud send route attaches them: `?mention=<the message>`,
       // the resources read with the account's sign-ins and attached; Claude Code's "@server:protocol://resource/path".)
       const said = String(url.searchParams.get("mention") || "").slice(0, 100_000);
-      const ref = said && MENTION_RE.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn, mentionsOnly: true, meta: url.searchParams.get("agent") === "gloopy" ? { ...meta, mate: true } : meta }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) })) : null;
+      const ref = said && MENTION_RE.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn, chat: id, mentionsOnly: true, meta: url.searchParams.get("agent") === "gloopy" ? { ...meta, mate: true } : meta }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) })) : null;
       // (THE ACCOUNT'S OWN SETTINGS, 2026-12-04: the Settings page's hooks and its choices that apply on the person's
       // computer, and the chat's /autocompact window, as a cloud turn is given them. The runner uses them with the files on
       // the computer: container/coder-local.mjs withAccount.)
@@ -3470,7 +3470,7 @@ export async function handleCoder(request, env, ctx, deps) {
       if (shell === "") return json({ error: "write a command after !" }, 400);
       // A CONNECTOR'S PROMPT ("/linear:triage …") OR RESOURCE ("@notion:notion://page/…") in the owner's own message (never
       // from GitHub): the prompt's text, or the resource attached (coder-mcp.mjs, expandConnectorRefs).
-      const ref = shell === null && !review && !wake && !byGloopy && body.fromGithub !== true && /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn, meta }) : null;
+      const ref = shell === null && !review && !wake && !byGloopy && body.fromGithub !== true && /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn, chat: id, meta }) : null;
       if (ref && ref.error) return json({ error: ref.error }, 400);
       const notes = commentsText(body.comments);
       const asked = ref ? ref.text : said;
@@ -5376,7 +5376,7 @@ async function startGloopy(g) {
   }
   // A CONNECTOR'S PROMPT ("/linear:triage …") OR RESOURCE ("@notion:notion://page/…") IN THE PERSON'S OWN MESSAGE (2026-12-29): the page offers
   // them for Mates too, and a cloud Mate was given only the words as typed. What the connector gave goes along beside the message.
-  const ref = !sched && !woke && !lineRec && body.card !== true && /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i.test(text) ? await expandConnectorRefs(env, bucket, uid, text, { fetchFn: g.fetchFn || fetch, meta, apart: true }) : null;
+  const ref = !sched && !woke && !lineRec && body.card !== true && /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i.test(text) ? await expandConnectorRefs(env, bucket, uid, text, { fetchFn: g.fetchFn || fetch, chat: id, meta, apart: true }) : null;
   if (ref && ref.error) return json({ error: ref.error }, 400);
   // MARKED AS STARTING FIRST (live test, 2026-11-12): what follows can take a while (a long chat's summary), and another
   // message meanwhile is told Gloopy is busy. Any way this start ends without Gloopy's machine taking it, the chat is put
@@ -6140,7 +6140,7 @@ async function answerCard(g, action, body, meta, p) {
       // off meanwhile, alone or with all the others: not used either. 2026-12-26.)
       const stop = which && !g.again ? await stoppedNow(bucket, uid, meta, which) : null;
       if (g.did && which && !stop) g.did.called = true;
-      const r = g.again ? { text: "", isError: true, lost: true } : stop ? stop : which ? await callTool(env, bucket, uid, which.id, which.tool, clean ? p.connector.clean : p.connector.args, { fetchFn: g.fetchFn || fetch, side: "mates", one: oneOf(which), money }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
+      const r = g.again ? { text: "", isError: true, lost: true } : stop ? stop : which ? await callTool(env, bucket, uid, which.id, which.tool, clean ? p.connector.clean : p.connector.args, { fetchFn: g.fetchFn || fetch, side: "mates", chat: id, one: oneOf(which), money }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
         : { text: "error: that connector tool is not there any more (it was removed, or turned off)", isError: true };
       if (which && !stop && r && !r.isError) await noteUse(env, bucket, uid, id, meta, which, clean ? p.connector.clean : p.connector.args, oneOf(which)); // (a schedule's own run: signin-ended.mjs)
       // (Coder's own words, when the app was not asked at all.)

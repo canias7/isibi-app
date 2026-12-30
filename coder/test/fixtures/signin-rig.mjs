@@ -11,7 +11,7 @@ export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export function store() {
   const m = new Map(); let n = 0;
   const b = { m, fail: null, async get(k) { const o = m.get(k); return o ? { etag: o.tag, httpEtag: '"' + o.tag + '"', text: async () => o.v } : null; }, async head(k) { return m.has(k) ? {} : null; },
-    async put(k, v, o = {}) { if (b.fail && b.fail(k)) throw new Error("a bad moment"); const h = o.onlyIf, was = m.get(k); if (h && ((h.get("if-none-match") === "*" && was) || (h.get("if-match") && (!was || '"' + was.tag + '"' !== h.get("if-match"))))) return null; m.set(k, { v: typeof v === "string" ? v : Buffer.from(v).toString(), tag: "e" + ++n, uploaded: new Date() }); return {}; },
+    async put(k, v, o = {}) { if (b.fail && b.fail(k)) throw new Error("a bad moment"); const h = o.onlyIf, was = m.get(k); if (h && ((h.get("if-none-match") === "*" && was) || (h.get("if-match") && (!was || '"' + was.tag + '"' !== h.get("if-match"))))) return null; m.set(k, { v: typeof v === "string" ? v : Buffer.from(v).toString(), tag: "e" + ++n, uploaded: new Date() }); return { etag: "e" + n, httpEtag: "\"e" + n + "\"" }; },
     async delete(k) { for (const x of [k].flat()) m.delete(x); }, async list({ prefix = "" } = {}) { return { objects: [...m].filter(([k]) => k.startsWith(prefix)).map(([key, o]) => ({ key, uploaded: o.uploaded })), truncated: false }; } };
   return b;
 }

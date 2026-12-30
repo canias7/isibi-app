@@ -114,7 +114,7 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   // (Coder's page_comments tool, group B 2026-11-30: src/coder-artifact-live.mjs.)
   if (body.action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id }));
   if ((body.action === "mcp_resources" || body.action === "mcp_wait") && (meta.jobFromGithub === true || meta.kind === "gloopy")) return answer({ error: "error: connectors are not used in a job started from GitHub" }, 403);
-  if (body.action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
+  if (body.action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body, { chat: id }));
   if (body.action === "mcp_wait") return answer(await connectorWait(env, bucket, uid, id, turn, meta, body));
   // (A FILE OF A MATE'S SKILL, 2026-12-26: its bytes, for the machine to put beside the skill's words.)
   if (body.mateSkillFile && meta.kind === "gloopy" && meta.jobFromGithub !== true) return skillFile(bucket, uid, body.mateSkillFile);
@@ -183,7 +183,7 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);
   if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
-  if (action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
+  if (action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body, { chat: id }));
   // (MATE ON THIS COMPUTER, 2026-12-25: a picture or a video made for it; the file goes back and nothing of it is kept here.)
   if (action === "mate_media" && !priv) return answer(await makeMedia(env, bucket, { uid, local: true }, body.ask, { now, fetchFn: metered(env, uid, { fetchFn: (deps && deps.fetchFn) || fetch, who: "media", email: who.user.email, ctx: deps && deps.ctx }) }));
   if (action === "mate_watch" && !priv) return answer(await watchAsk(env, bucket, { uid, email: who.user.email, chat: id }, body.ask, { now, fetchFn: (deps && deps.fetchFn) || fetch, ctx: deps && deps.ctx }));
