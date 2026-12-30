@@ -332,7 +332,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   }
   const allowedOf = (t) => (t && Array.isArray(allowedBy[String(t.folder || "")]) ? allowedBy[String(t.folder || "")] : []);
   const running = new Map(); // name -> { id, chat, at }
-  const waiting = new Set(); // (a Mate's tasks whose time came while others ran)
+  const waiting = new Set(); // (the tasks whose time came while others ran)
   let timer = null;
   const save = () => {
     if (unread) return;
@@ -407,6 +407,16 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     return { title, connectors, tell, description: description || prompt.replace(/\s+/g, " ").slice(0, 120), prompt, folder, schedule: sc.schedule, mode, model, effort, worktree, onAsk };
   }
 
+  const titled = (o) => String((o && (o.title || o.name)) || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  /** The new task's own name (its folder's). In letters that name can't have (Japanese, Russian), it is "task" or what is left, with a number while
+   *  that is taken; the name as typed is its title. It was refused as having no name (2026-12-30). */
+  const nameFor = (o) => {
+    const typed = String((o && o.name) || "").trim(), name = kebab(typed);
+    if (!/[\p{L}\p{N}]/u.test(typed.normalize("NFKD").replace(/[\u0300-\u036fa-z0-9]/gi, ""))) return name;
+    const title = titled(o), same = tasks.find((t) => titleOf(t) === title); if (same) return same.name;
+    const base = (name || "task").slice(0, 55); let n = base; for (let i = 2; find(n); i++) n = base + "-" + i;
+    return n;
+  };
   const api = {
     tasksDir,
     list: () => tasks.map(view),
@@ -414,10 +424,10 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     create(o) {
       if (unread) load();
       if (unread) return { error: "Your scheduled tasks could not be read just now. Close the app, open it again and retry." };
-      const name = kebab(o && o.name);
+      const name = nameFor(o);
       if (!name) return { error: "Give the task a name." };
-      if (find(name)) return { error: "A task named " + name + " already exists. Names must be unique." };
-      const f = fields(o);
+      if (find(name)) return { error: "A task named " + (kebab(o.name) || String(o.name).trim()) + " already exists. Names must be unique." };
+      const f = fields({ ...o, title: o.title || (kebab(o.name) === name ? "" : titled(o)) });
       if (f.error) return f;
       const t = { name, ...(f.title && f.title !== name ? { title: f.title } : {}), description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [], ...(f.worktree ? { worktree: true } : {}), ...(f.onAsk === "skip" ? { onAsk: "skip" } : {}), ...(f.connectors ? { connectors: f.connectors } : {}), ...(f.tell.notifyOn === null ? {} : f.tell), ...(o && o.byChat === true ? { byChat: true } : {}), ...(gloopyOf(o) ? { gloopy: gloopyOf(o) } : {}) };
       try { writeSkill(t, f.prompt); } catch (e) { return { error: "The task's file could not be written: " + String((e && e.message) || e).slice(0, 120) }; }
@@ -604,9 +614,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       for (const s of due.slice(0, -1).slice(-20)) if (!(t.history || []).some((x) => x.status === "skipped" && x.scheduledFor === s)) log(t, { status: "skipped", why: SKIP_WHY.asleep, scheduledFor: s, via: "schedule" });
       // (A late one found by the ordinary check, not at a start or wake, is still the one catch-up run.)
       const waited = waiting.has(t.name), r = start(t, { via: "schedule", scheduledFor: latest, catchUp: !waited && (late || (wake && due.length > 1)) });
-      // A MATE'S WAITS ITS TURN (2026-12-26): with others running it was left out until its next time, a day later. Tried again each
-      // minute, noted once, until it runs or its next time comes.
-      if (r && r.skipped === SKIP_WHY.full && t.gloopy) { t.lastFor = latest - 1; if (waited) t.history.shift(); waiting.add(t.name); } else waiting.delete(t.name);
+      // IT WAITS ITS TURN (a Mate's 2026-12-26, every task 2026-12-30): with others running it was left out until its next time, a day later.
+      // Tried again each minute, noted once, until it runs or its next time comes.
+      if (r && r.skipped === SKIP_WHY.full) { t.lastFor = latest - 1; if (waited) t.history.shift(); waiting.add(t.name); } else waiting.delete(t.name);
       // NOR WHEN THE WINDOW COULD NOT TAKE IT (on a Mac, the app open with its window closed): as a one-time task, tried again each minute, noted once.
       if (r && r.skipped === SKIP_WHY.page) { t.lastFor = latest - 1; if (t.history.slice(1).some((x) => x.status === "skipped" && x.why === r.skipped && x.scheduledFor === latest)) t.history.shift(); }
     }

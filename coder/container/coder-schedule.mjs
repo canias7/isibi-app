@@ -93,12 +93,14 @@ export function parseCron(expr) {
   return { min, hour, dom, month, dow, domAll: dom.size === 31, dowAll: dow.size === 7, text: parts.join(" ") };
 }
 
-/** The first time the cron matches strictly after `after` (in `tz`, UTC by default), or null within a year and a day. */
-export function nextCron(expr, after, tz = "UTC") {
+const YEAR_DAYS = 367;
+/** The first time the cron matches strictly after `after` (in `tz`, UTC by default), or null within `days`: past the longest gap between two 29 Februaries
+ *  (8 years; it was a year, so a task on that day was refused, or stood On with no next time. 2026-12-30). A chat's own timer: YEAR_DAYS. */
+export function nextCron(expr, after, tz = "UTC", days = 3000) {
   const c = typeof expr === "string" ? parseCron(expr) : expr;
   const start = localParts(after, tz);
   const mins = [...c.min].sort((a, b) => a - b), hours = [...c.hour].sort((a, b) => a - b);
-  for (let i = 0; i < 367; i++) {
+  for (let i = 0; i < days; i++) {
     const day = new Date(Date.UTC(start.y, start.m - 1, start.d + i));
     const y = day.getUTCFullYear(), m = day.getUTCMonth() + 1, d = day.getUTCDate(), wd = day.getUTCDay();
     if (!c.month.has(m)) continue;
@@ -133,7 +135,8 @@ export function cronInstant(y, m, d, h, mi, tz) {
 /** The shortest gap, in minutes, between its next `n` runs after `from` (Infinity when it runs once or never); the first one under `under` ends the look. */
 export function shortestGap(expr, from, n = 60, tz = "UTC", under = 0) {
   let prev = nextCron(expr, from, tz), gap = Infinity;
-  for (let i = 0; i < n && prev !== null; i++) { const t = nextCron(expr, prev, tz); if (t === null) break; gap = Math.min(gap, (t - prev) / MIN); if (gap < under) break; prev = t; }
+  const end = prev === null ? 0 : prev + YEAR_DAYS * DAY; // (a year of its runs says it: a 29 February's would be looked for hundreds of years on)
+  for (let i = 0; i < n && prev !== null && prev < end; i++) { const t = nextCron(expr, prev, tz); if (t === null) break; gap = Math.min(gap, (t - prev) / MIN); if (gap < under) break; prev = t; }
   return gap;
 }
 
@@ -204,7 +207,7 @@ export function checkCron(raw, now = Date.now(), limits = cronLimits(), tz = "UT
   const c = parseCron(x.cron);
   const recurring = x.recurring !== false;
   const zone = zoneOf(tz);
-  const next = nextCron(c, now, zone);
+  const next = nextCron(c, now, zone, YEAR_DAYS);
   if (next === null) throw new Error("cron: “" + c.text + "” never matches in the next year");
   if (recurring && limits.minMinutes > 1 && shortestGap(c, now, 60, "UTC", limits.minMinutes) < limits.minMinutes) throw new Error("cron: at most once every " + limits.minMinutes + " minutes");
   const job = { id: hex(8), cron: c.text, prompt, recurring, durable: x.durable === true, tz: zone, at: now, next, ...(recurring ? { expires: now + RECURRING_DAYS * DAY } : {}) };
@@ -331,7 +334,7 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
     // so scheduled tasks spread across the hour"): only when it is asked for, for "0 * * * *" and "0 */N * * *".
     if (askedCron && /^0 (\*|\*\/\d+) \* \* \*$/.test(cron)) cron = String(localParts(now, zone).mi) + cron.slice(1);
     const c = parseCron(cron);
-    if (nextCron(c, now, zone) === null) throw new Error("cron: “" + cron + "” never matches in the next year");
+    if (nextCron(c, now, zone) === null) throw new Error("cron: “" + cron + "” never matches: there is no such date");
     // (By the clock's own hours, no zone: the hour left out as daylight saving starts brings two runs closer once, and is no reason to refuse.)
     if (shortestGap(c, now, 200, "UTC", limits.triggerMinHours * 60) < limits.triggerMinHours * 60) throw new Error("cron_expression: a cloud scheduled task runs at most once every " + (limits.triggerMinHours === 1 ? "hour" : limits.triggerMinHours + " hours") + " (“" + cron + "” runs more often)");
     cron = c.text;
@@ -519,7 +522,7 @@ export function cleanTrigger(x) {
   if (!x || typeof x !== "object" || !TRIGGER_ID.test(String(x.id || ""))) return null;
   let t;
   try { t = checkTrigger({}, Number(x.at) || 0, { ...cronLimits(), triggerMinHours: 1 }, x); } catch { return null; }
-  const runs = (Array.isArray(x.runs) ? x.runs : []).filter((r) => r && Number.isFinite(r.at)).map((r) => ({ at: r.at, result: String(r.result || "").slice(0, 20), ...(r.chat ? { chat: String(r.chat).slice(0, 80) } : {}), ...(r.why ? { why: String(r.why).slice(0, 200) } : {}), ...(r.via ? { via: String(r.via).slice(0, 20) } : {}) })).slice(-50);
+  const runs = (Array.isArray(x.runs) ? x.runs : []).filter((r) => r && Number.isFinite(r.at)).map((r) => ({ at: r.at, result: String(r.result || "").slice(0, 20), ...(r.chat ? { chat: String(r.chat).slice(0, 80) } : {}), ...(r.why ? { why: String(r.why).slice(0, 200) } : {}), ...(r.via ? { via: String(r.via).slice(0, 20) } : {}), ...(r.open === true ? { open: true } : {}) })).slice(-50);
   const hooks = (Array.isArray(x.hooks) ? x.hooks : []).map(cleanHook).filter(Boolean).slice(0, HOOKS_PER_TRIGGER);
   return { id: x.id, ...t, ...(Number.isFinite(x.ghOff) && !(t.enabled === true && x.ended === "github_disconnected") ? { ghOff: Number(x.ghOff) } : {}), at: Number(x.at) || 0, next: Number.isFinite(x.next) ? Number(x.next) : null, runs, hooks };
 }
@@ -528,7 +531,7 @@ export const newHookId = () => "hook_" + base36(16);
 /** The inbound address of a webhook trigger. */
 export const hookUrl = (base, id) => String(base || "https://gofarther.dev").replace(/\/+$/, "") + "/api/coder/trigger-hook/" + id;
 /** A task's last_run, as the remote scheduled-task tools give it: { status, fired_at, session_id? }, or null. */
-const lastRun = (t) => { const r = (t.runs || []).filter((x) => x.via !== "rearm").at(-1); return r ? { status: r.result === "started" ? "SUCCEEDED" : r.result === "skipped" ? "SKIPPED" : "FAILED", fired_at: new Date(r.at).toISOString(), ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) } : null; };
+const lastRun = (t) => { const r = (t.runs || []).filter((x) => x.via !== "rearm").at(-1); return r ? { status: r.result === "started" ? (r.open ? "RUNNING" : "SUCCEEDED") : r.result === "cancelled" ? "CANCELLED" : r.result === "skipped" ? "SKIPPED" : "FAILED", fired_at: new Date(r.at).toISOString(), ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) } : null; };
 /** A task's schedule in words: "once at <time>" for a one-shot, else its cron in words. */
 export const triggerWhen = (t) => (Number.isFinite(t.once) ? "once at " + iso(t.once, t.tz) : !t.cron ? "no schedule (runs on its events, its web address and Run now)" : cronWords(t.cron, t.tz));
 export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), has_schedule: !!t.cron || Number.isFinite(t.once), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, model: t.model || null, effort: t.effort, environment_id: t.env || "default", connectors: Array.isArray(t.connectors) ? [...(t.gh === true ? ["github"] : []), ...t.connectors] : "all", github: t.gh === true || !!t.repo, mode: t.mode || "default", notifyOn: t.notifyOn !== false, notify: t.notify || "", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), github_disconnected_at: Number.isFinite(t.ghOff) ? new Date(t.ghOff).toISOString() : null, webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });

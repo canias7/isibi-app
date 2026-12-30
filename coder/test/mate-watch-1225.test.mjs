@@ -122,6 +122,19 @@ it("MW4 a page that can't be read says why; at most 5 pages and 8 things a Mate;
   } finally { r.stop(); }
 });
 
+it("MW21 a page that begins to ask for a sign-in is no news: “no longer says” and “changes” aren't told, and the alert says why it can't look", async () => {
+  const r = await on([]), ACC = "https://shop.example.com/login/help";
+  try {
+    r.pages["https://shop.example.com/login"] = "Sign in to go on"; r.pages[ACC] = "How to sign in";
+    for (const x of [{ on: "gone", text: "Sold out", name: "Gone" }, { on: "changed", name: "Any" }]) { const a = await r.ask({ action: "add", kind: "page", url: SHOP, task: "Say so.", ...x }); assert.ok(a.watch || a.ok, JSON.stringify(a)); }
+    r.pages[SHOP] = () => new Response(null, { status: 302, headers: { location: "/login?next=%2Fjacket" } });
+    assert.deepEqual(await r.later(), { looked: 2, found: 0 }); for (const w of r.watches()) { assert.match(w.trouble, /sign-in/); assert.equal(w.ended, undefined); }
+    r.pages[SHOP] = "Sold out"; assert.deepEqual(await r.later(), { looked: 2, found: 0 }); for (const w of r.watches()) assert.equal(w.trouble, undefined, "back, and nothing had changed");
+    // (A page about signing in that somebody asked for is read as any other.)
+    assert.ok((await readPage(ACC, r.deps.fetchFn)).lines);
+  } finally { r.stop(); }
+});
+
 it("MW5 new email: through the person's own connected app, once each, its words only data; another account's are its own", async () => {
   const r = await on();
   try {

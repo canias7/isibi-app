@@ -62,7 +62,7 @@ test("no repository: kept by the Worker as none; its run opens a chat with no re
   assert.equal(t.items[0].repo, "");
   const calls = [];
   await runCoderCrons(env, deps(calls), Date.UTC(2026, 10, 30, 9, 7, 30) + 86400000);
-  assert.deepEqual(calls[0].body, { noRepo: true, scheduled: true });
+  { const { cid, ...rest } = calls[0].body; assert.deepEqual(rest, { noRepo: true, scheduled: true }); assert.match(cid, /^sched-trig_[a-z0-9]+-[a-z0-9]+$/); } // (its own name, so asked twice it is one chat)
   assert.match(calls[1].url, /projects\/newchat1\/message$/);
   // A task with a repository still asks for that repository's chat.
   const st2 = cronState({ repo: "o/r" });
@@ -70,7 +70,7 @@ test("no repository: kept by the Worker as none; its run opens a chat with no re
   await applyCronTurn(env, bucket, "u2", "e", "c2", cronResult(st2), "o/r", T0);
   const c2 = [];
   await runCoderCrons(env, deps(c2), Date.UTC(2026, 10, 30, 9, 9, 30) + 86400000);
-  assert.deepEqual(c2[0].body, { repo: "o/r" });
+  { const { cid, ...rest } = c2[0].body; assert.deepEqual(rest, { repo: "o/r" }); assert.ok(cid); }
 });
 
 test("no repository: the page's create takes a task with none", async () => {
