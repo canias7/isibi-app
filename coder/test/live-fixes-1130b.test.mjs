@@ -6,6 +6,7 @@
 // 3. A site card's "Always allow" is taken as an answer (it was read as none, so the site was refused).
 // 4. Open in chat and Copy link: the link is waited for and tried again, and a click lost to a redraw still acts.
 import { test } from "node:test";
+import { appsSaid } from "../container/coder-mcperr.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -71,6 +72,10 @@ test("LF1b taggedEmit: a background agent's steps go to its own list (capped); c
   assert.deepEqual(out.map((e) => e.type), ["permission"]);
   for (let i = 0; i < AG.STEPS_KEPT + 5; i++) em({ type: "bash", id: "n" + i, command: "x" });
   assert.equal(own.steps.length, AG.STEPS_KEPT);
+  // (What it did in the person's apps is kept all the same, 2026-12-30: a run stopped after many steps must still say what was sent.)
+  em({ type: "bash", id: "m1", tool: "connector", verb: "Used", command: "Mail: send" }); em({ type: "result", id: "m1", code: 0, output: "sent" });
+  for (let i = 0; i < AG.STEPS_KEPT + 5; i++) em({ type: "bash", id: "o" + i, command: "x" });
+  assert.equal(own.steps.length, AG.STEPS_KEPT); assert.match(appsSaid(own.steps).join(), /not undone: “Look” · Mail: send/);
   const fg = [];
   AG.taggedEmit((e) => fg.push(e), "agent-2-", "Fg", { background: () => false, steps: [] })({ type: "bash", id: "c1", command: "ls" });
   assert.equal(fg.length, 1);

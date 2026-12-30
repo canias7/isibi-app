@@ -9474,8 +9474,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
               // page reads with the background list, and waits there, never auto-resolved (no park: the turn is over). Refused
               // "unseen" only where nobody can answer, as Claude Code refuses there (changelog: "it may now ask, or be refused
               // where nobody can answer"; -p and the SDK): a job started from GitHub, which has no owner's page.)
-              // (A helper's connector's question has no card after the turn: not answered.)
-              if (t.over && turnOnly) return null;
+              // (A helper's connector's question has no card once Coder has answered: not answered, or the turn would be held open for it.)
+              if ((t.over || t.settling) && turnOnly) return null;
               if (t.over) {
                 if (body.github === true) return { choice: "unseen" };
                 lateCardAdd(project, String(pid), t);

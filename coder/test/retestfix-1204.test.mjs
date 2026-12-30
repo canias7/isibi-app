@@ -388,6 +388,22 @@ test("RT1b a question and a plan left waiting by Stop: the question says Stopped
 // ── RT2: A NAME GIVEN BY HAND STAYS ─────────────────────────────────────────────────────────────────────────────────────────
 const headerName = (p) => p.getAttribute(".cd-title-bar", "data-tip"); // (the full name: the bar shows 30 characters since 2026-12-11)
 const sideName = (p, id) => p.textContent('.gf-item[data-chat="' + id + '"] .gf-item-t');
+test("RT1c a connector's form that a helper showed is closed by Stop too, and has no buttons while the next turn runs (2026-12-30)", { skip: !chromium && "playwright not installed", timeout: 180000 }, () => withBrowser(async (browser) => {
+  let turn = 0;
+  const R = stubRunner(() => (++turn === 1 ? [{ type: "elicit", pid: "e1", agent: "mail", connector: "Mail", tool: "Mail: send", mode: "form", message: "Which account?", requestedSchema: { type: "object", properties: { acc: { type: "string" } } }, order: ["acc"] }, { type: "done", text: "never said" }] : [{ type: "text", text: "Looking." }, { type: "done", text: "Second answer." }]));
+  // (And one left behind by a turn whose machine died: nothing in the chat says that it stopped.)
+  const OLD = [{ at: 10, type: "user", text: "Fix the cart" }, { at: 11, type: "elicit", pid: "e0", agent: "mail", connector: "Mail", tool: "Mail: send", mode: "form", message: "Which one?", requestedSchema: { type: "object", properties: { acc: { type: "string" } } }, order: ["acc"] }, { at: 12, type: "error", text: "The machine went away." }, { at: 13, type: "user", text: "go on" }, { at: 14, type: "text", text: "Fixed the cart total." }];
+  const { p, errors, saved, chats } = await site(browser, { runner: R.handler, events: OLD, scale: SCALE });
+  await first(p); R.held.add("local-shop1");
+  await send(p, "Send the mails"); await p.waitForSelector(".cd-elicit.is-live"); assert.equal(await p.locator(".cd-elicit.is-live").count(), 1, "only this turn's"); assert.match(await p.textContent(".cd-elicit.is-live"), /for the helper “mail”/);
+  await p.click("#cdStop", { timeout: 10000 }); await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
+  assert.ok(await waitFor(() => saved.some((s) => s.chat === "local-shop1" && !s.partial)));
+  assert.deepEqual(chats.get("local-shop1").events.filter((e) => e.type === "permanswer").map((e) => e.pid + ":" + e.choice).filter((x) => x !== "e0:stop"), ["e1:stop"]);
+  await send(p, "go on"); await p.waitForFunction(() => document.body.textContent.includes("Looking."), null, { timeout: 15000 });
+  assert.equal(await p.locator(".cd-elicit.is-live, [data-el-accept]").count(), 0, "not open again");
+  assert.deepEqual(errors, []);
+}));
+
 test("RT2 approving a plan does not rename a chat the owner named by hand: no 'Renamed chat' step, and header and sidebar keep the owner's name; a chat with no name of its own is named after its plan, header and sidebar alike", skip, async () => {
   const c = computer();
   const plan = "# Add a discount argument to total()\n\n1. Add the argument\n2. Run the tests\n";

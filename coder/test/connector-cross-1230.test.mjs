@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { joined, use, sleep } from "./fixtures/joined.mjs";
 import { chat, say, call } from "./hunt-9-kit.mjs";
 import { turn, ALLOW } from "./fixtures/mate-apps.mjs";
@@ -153,6 +155,20 @@ test("AX7 Code Mode: the code waits for a slow app's own answer", async () => {
   assert.match(read, /sent slowly/); assert.ok(!/moved to the background/.test(read));
 });
 
+test("AX7b Code Mode: an app that runs the call as a task of its own is waited for too", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ax7b-")), file = join(dir, "server.cjs"), a = await app([SEND]);
+  writeFileSync(file, `let polls = 0; require("readline").createInterface({ input: process.stdin }).on("line", (l) => { const m = JSON.parse(l), out = (result) => console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, result })); if (m.id === undefined) return;
+    if (m.method === "server/discover") return out({ supportedVersions: ["2026-07-28"], capabilities: { tools: {}, tasks: { requests: { tools: { call: {} } } } }, serverInfo: { name: "t", version: "1" } });
+    if (m.method === "tools/list") return out({ tools: [{ name: "slow", description: "Slow", inputSchema: { type: "object", properties: {} }, execution: { taskSupport: "optional" } }] });
+    if (m.method === "tools/call") return out(m.params.task ? { resultType: "task", task: { taskId: "job-9", status: "working", pollInterval: 100 } } : { content: [{ type: "text", text: "the app's own answer" }] });
+    if (m.method === "tasks/get") return out({ taskId: "job-9", status: ++polls > 1 ? "completed" : "working", pollInterval: 100 });
+    if (m.method === "tasks/result") return out({ content: [{ type: "text", text: "the app's own answer" }] }); out({}); });`);
+  try {
+    const { read } = await local(a, call(["repl", { code: "const r = await tool('mcp__jobs__slow',{}); 'got ' + r", description: "run" }]), { env: { CODER_EXPERIMENTAL_CODE_MODE: "1" }, files: { "~/.coder.json": JSON.stringify({ mcpServers: { jobs: { command: process.execPath, args: [file] } } }) } });
+    assert.match(read, /the app's own answer/); assert.ok(!/MCP task/.test(read), read);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("AX8 an app's form inside a helper is shown in the chat, and its answer reaches the app", async () => {
   const a = await app([SEND], async (n, x, ask) => "used " + JSON.stringify(await ask("Which account?", { type: "object", properties: { acc: { type: "string" } }, required: ["acc"] })));
   let k = 0; const cards = [];
@@ -162,6 +178,19 @@ test("AX8 an app's form inside a helper is shown in the chat, and its answer rea
     onCard: (e) => { cards.push(e); return e.type === "elicit" ? { choice: "accept", content: { acc: "home" } } : { choice: "yes" }; } });
   const form = cards.find((e) => e.type === "elicit"); assert.ok(form); assert.equal(form.agent, "mail"); assert.equal(form.message, "Which account?");
   assert.deepEqual(a.forms, [{ action: "accept", content: { acc: "home" } }]);
+});
+
+test("AX8b a form still open when Coder has answered is cancelled: the chat is free again, and the helper says so", async () => {
+  let asked = false; const a = await app([SEND], async (n, x, ask) => { asked = true; return "used " + JSON.stringify(await ask("Which account?", { type: "object", properties: { acc: { type: "string" } }, required: ["acc"] })); });
+  let k = 0, h = 0, told = "";
+  const o = await chat({ files: { "~/.coder.json": JSON.stringify({ mcpServers: { mail: { type: "http", url: a.url } } }), "~/.coder/agents/mailer.md": "---\nname: mailer\ndescription: sends mail\n---\nYou send mail.\n" }, project: "local-ax8b", model: async (q) => {
+    if (/You send mail/.test(JSON.stringify(q.messages[0]))) { if (h++) { told = told || JSON.stringify(q.messages.at(-1)); return say("helper done"); } return call(["mcp__mail__send", { to: "ana" }]); }
+    if (k++) { await until(() => asked); await sleep(600); return say("ok"); } return call(["agent", { description: "mail", prompt: "send it", subagent_type: "mailer", run_in_background: true }]); } });
+  try {
+    await o.start("send the mails", { mode: "auto" }); const st = await o.wait(null, 9000); assert.ok(st.result, "the turn ended");
+    const form = st.events.find((e) => e.type === "elicit"); assert.ok(form); assert.ok(st.events.some((e) => e.type === "permanswer" && e.pid === form.pid), "its card is closed");
+    assert.ok(await until(() => told)); assert.deepEqual(a.forms, [{ action: "cancel" }]); assert.match(told, /that was cancelled\. Say so in your report/);
+  } finally { await o.end(); a.close(); }
 });
 
 test("AX9 by voice, an app's step is asked about with who it goes to and what it sends", () => {

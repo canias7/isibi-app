@@ -1,5 +1,7 @@
 // WHAT A LOCAL GLOOPY HANDS TO CODER, ITS RULES (2026-12-24; public/gloopy-coder.js makeGloopyCoder), with made-up chats and no app.
 import test from "node:test";
+import { MAY_HAVE_RUN } from "../container/coder-mcperr.mjs";
+import { stoppedWords } from "../container/gloopy-coder.mjs";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
@@ -72,8 +74,11 @@ test("GX5 its card and its result reach the Mate's chat; the person's answer goe
   assert.match((await h.C.ask(G2, { op: "stop", chat: a.chat })).error, /no chat with that id/);
   // (Stopped halfway, 2026-12-30: what was already sent, and what may have been, is told.)
   h.end(a.chat); h.C.person(G); const m = await h.start("Mails"), step = (id, to, r) => h.chats[m.chat].events.push({ type: "bash", id, tool: "connector", verb: "Used", command: "Mail: send", input: JSON.stringify({ to }) }, ...(r ? [{ type: "result", id, ...r }] : []));
-  step("1", "ana", { code: 0 }); step("2", "bob", { code: -1 }); h.end(m.chat, { type: "stopped", text: "Stopped." });
-  assert.match((await h.C.ask(G, { op: "stop", chat: m.chat })).text, /not undone: Mail: send \(.*ana.*\)\.\nStopped while an app[^:]*: Mail: send \(.*bob/);
+  step("1", "ana", { code: 0 }); step("2", "bob", { code: -1 }); step("3", "carl", { code: 1, output: "The connection was lost. " + MAY_HAVE_RUN });
+  h.chats[m.chat].events.push({ type: "agent", id: "4", background: true, description: "chase invoices", apps: true }, { type: "agent", id: "5", background: false, description: "in the chat already", apps: true }, { type: "note", workflow: "w1", text: "Workflow tidy", wfView: { runId: "w1", name: "tidy", apps: true } }); h.end(m.chat, { type: "stopped", text: "Stopped." });
+  const said = (await h.C.ask(G, { op: "stop", chat: m.chat })).text;
+  assert.match(said, /not undone: Mail: send \(.*ana.*\)\.\nStopped while an app[^:]*: Mail: send \(.*bob[^.]*Mail: send \(.*carl/);
+  assert.match(said, /in the background[^:]*: chase invoices; tidy\.$/); assert.equal(said.replace(/’/g, "'").slice(said.indexOf("Already")), stoppedWords(h.chats[m.chat].events), "the same words as for a cloud chat");
 });
 
 test("GX6 files go with the task, never into the browser's store; lost by a reload, that is said (2026-12-25)", async () => {

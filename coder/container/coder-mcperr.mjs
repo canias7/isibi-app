@@ -92,7 +92,8 @@ export const MAY_HAVE_RUN = "The tool may have run: check whether it did before 
 export const mayHaveRun = (text) => { const t = String(text || "").trim(); return t.includes(MAY_HAVE_RUN) ? t : t.replace(/\.$/, "") + ". " + MAY_HAVE_RUN; };
 /**
  * WHAT WORK THAT STOPPED HAD DONE IN THE PERSON'S CONNECTED APPS (2026-12-30), from its steps: what went through, and what may have (an app was at it).
- * With nothing said of it, a message already sent is sent again. `line(text, max)`: cuts a step's words to one line. → a sentence for each, or none.
+ * With nothing said of it, a message already sent is sent again. A helper in the background and a workflow have their steps to themselves: only which
+ * one it was is known here. `line(text, max)`: cuts a step's words to one line. → a sentence for each, or none.
  */
 export function appsSaid(steps, line = (s, n) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n)) {
   const l = (Array.isArray(steps) ? steps : []).filter((e) => e && typeof e === "object"), went = [], maybe = [];
@@ -100,8 +101,9 @@ export function appsSaid(steps, line = (s, n) => String(s || "").replace(/\s+/g,
     const r = l.find((e) => e.type === "result" && e.id === b.id), word = line(b.command, 120) + (b.input ? " (" + line(typeof b.input === "string" ? b.input : JSON.stringify(b.input), 160) + ")" : ""), out = String((r && r.output) || "");
     if (!r || r.code === -1 && r.ran !== false || /^Still running after |^Running as MCP task /.test(out) || out.includes(MAY_HAVE_RUN)) maybe.push(word); else if (!r.code) went.push(word);
   }
+  const apart = [...new Set(l.map((e) => (e.type === "agent" && e.background === true && e.apps === true ? line(e.description || e.name, 80) || "a helper" : e.type === "note" && e.wfView && e.wfView.apps === true ? line(e.wfView.name, 80) || "a workflow" : "")).filter(Boolean))];
   const some = (x) => x.slice(0, 10).join("; ") + (x.length > 10 ? " and " + (x.length - 10) + " more" : "") + ".";
-  return [went.length ? "Already done in the owner's apps, and not undone: " + some(went) : "", maybe.length ? "Stopped while an app was at it, so it may have been done all the same (look in the app before doing it again): " + some(maybe) : ""].filter(Boolean);
+  return [went.length ? "Already done in the owner's apps, and not undone: " + some(went) : "", maybe.length ? "Stopped while an app was at it, so it may have been done all the same (look in the app before doing it again): " + some(maybe) : "", apart.length ? "Did something in the owner's apps too, or may have, in the background (look in the app before doing it again): " + some(apart) : ""].filter(Boolean);
 }
 /** Whether a request surely never reached the other side: refused, no such address, no way there, or no safe line made. */
 export const neverLeft = (e) => {
@@ -176,14 +178,14 @@ export function promptNamed(said, keys, has) {
 /**
  * A TOOL'S STRUCTURED CONTENT BESIDE ITS TEXT: said after the text unless the text says it already, whole, as the same JSON, or as the one
  * thing it holds ({ "result": … }, { "content": … }: how many apps wrap an answer that is only text; a file read came twice until
- * 2026-12-30). For the account's connectors (src/coder-mcp.mjs resultText) and this computer's (coder-agentmcp.mjs contentOf).
+ * 2026-12-30), on lines of its own: an invoice's number "12" is not said by "Total: $1200". For the account's connectors (src/coder-mcp.mjs resultText) and this computer's (coder-agentmcp.mjs contentOf).
  */
 export function withStructured(text, sc) {
   const json = (v) => { try { return JSON.stringify(v) || ""; } catch { return ""; } };
   const j = sc === undefined || sc === null ? "" : json(sc);
   if (!text || !j) return text || j;
   let same = ""; try { same = json(JSON.parse(text)); } catch { /* words */ }
-  const says = (v) => (typeof v === "string" ? text.includes(v) : text.includes(json(v)) || same === json(v));
+  const says = (v) => (typeof v === "string" ? ("\n" + text + "\n").includes("\n" + v + "\n") : text.includes(json(v)) || same === json(v));
   const only = typeof sc === "object" && !Array.isArray(sc) && Object.keys(sc).length === 1 ? Object.values(sc)[0] : undefined;
   if (says(sc) || (only !== undefined && (typeof only === "string" || typeof only === "object") && (says(only) || (Array.isArray(only) && only.length > 0 && only.every((x) => typeof x === "string" && says(x)))))) return text;
   return text + "\n\nStructured content:\n" + j;

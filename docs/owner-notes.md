@@ -64,6 +64,12 @@ The version with all the fixes was used in a real browser, on a computer and a p
 - The rewind window says "What was sent or changed in your apps stays." when a later step went through an app.
 - A workflow stopped halfway says what its helpers had already sent, so going on with it does not send it again.
 - A tool on Never in Coder no longer shows a card when Coder names it anyway.
+- A last look at these fixes found and fixed:
+  - An app's form left open inside a helper when Coder had already answered kept the chat busy, with no buttons to answer it. It is now cancelled then, as said above, and the chat is free. After Stop, such a form stays closed; it came back with your next message.
+  - Short invoice numbers that an app gives separately ("12") reach your Mate and Coder too, also when the same digits are somewhere in its words ("Total: $1200").
+  - A stopped Coder job also tells your Mate which helpers in the background and which workflows did something in your apps. On this computer it now also names a step whose answer got lost.
+  - A long workflow no longer forgets what it sent early on.
+  - Code Mode also waits for an app that runs the step as a task of its own.
 - Tested with pretend apps only. Not live yet.
 
 ## 2026-12-29: connectors, last round of fixes
