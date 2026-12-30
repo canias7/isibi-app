@@ -11002,6 +11002,16 @@
   const bgByWords = (by) => 'started by ' + String(by || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   // (THE AGENTS INSIDE A WORKFLOW, the Background window, 2026-12-15: each of its agents under its card, with its state.)
   const bgWfAgentsHTML = (b) => (Array.isArray(b.agents) && b.agents.length ? '<div class="cd-bgp-agents">' + b.agents.map((a) => '<div class="cd-bgp-agent"><span class="cd-bgp-branch" aria-hidden="true">└</span><span class="cd-bgp-agent-n">' + esc(a.label) + '</span>' + (a.status ? '<span class="cd-bgp-when">' + esc(a.status === 'done' || a.status === 'cached' ? 'Completed' : a.status.charAt(0).toUpperCase() + a.status.slice(1)) + '</span>' : '') + '</div>').join('') + '</div>' : '');
+  // (THE KINDS' ICONS, 2026-12-30: the tool line's two people for helpers and ">_" for commands; a tree, an eye and a plug for
+  // workflows, monitors and connectors. On the cards, and on a phone in place of the kinds' names.)
+  const BG_IC = {
+    helpers: '<circle cx="9.3" cy="8.3" r="3.5"/><path d="M2.8 19.5c.5-3.6 3-5.4 6.5-5.4s6 1.8 6.5 5.4M15.5 5.1a3.5 3.5 0 0 1 0 6.4M17.8 14.6c1.9.7 3.1 2.3 3.4 4.9"/>',
+    workflows: '<rect x="9" y="3.5" width="6" height="5" rx="1.5"/><rect x="3" y="15.5" width="6" height="5" rx="1.5"/><rect x="15" y="15.5" width="6" height="5" rx="1.5"/><path d="M12 8.5V12M6 15.5V12h12v3.5"/>',
+    commands: '<path d="m5 7 5.5 5L5 17M12.5 18H19.5"/>',
+    monitors: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    connectors: '<path d="M9 3v5M15 3v5M6 8h12v3.5a6 6 0 0 1-12 0zM12 17.5V21"/>',
+  };
+  const bgIcon = (k) => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (BG_IC[k] || BG_IC.commands) + '</svg>';
   function bgCardHTML(b) {
     if (b.sched) {
       const asking = S.bgAsk === b.id;
@@ -11011,7 +11021,7 @@
         (asking ? '<div class="cd-bgp-note">Stop this? <button type="button" class="cd-bgp-link" data-bg-xyes="' + esc(b.id) + '">Yes</button> <button type="button" class="cd-bgp-link" data-bg-xno="1">No</button></div>' : '') + '</div>' +
         (asking ? '' : '<button type="button" class="cd-bgp-stop" data-bg-x="' + esc(b.id) + '" aria-label="Stop ' + esc(b.desc) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
     }
-    return '<div class="cd-bgp-card' + (b._depth ? ' cd-bgp-nest' : '') + '"' + (b._depth ? ' style="margin-left:' + Math.min(4, b._depth) * 18 + 'px"' : '') + '>' + (b._depth ? '<span class="cd-bgp-branch" aria-hidden="true">└</span>' : '') + '<span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
+    return '<div class="cd-bgp-card' + (b._depth ? ' cd-bgp-nest' : '') + '"' + (b._depth ? ' style="margin-left:' + Math.min(4, b._depth) * 18 + 'px"' : '') + '>' + (b._depth ? '<span class="cd-bgp-branch" aria-hidden="true">└</span>' : '') + '<span class="cd-bgp-icon" aria-hidden="true">' + bgIcon(bgKindOf(b)) + '</span><div class="cd-bgp-main">' +
       '<div class="cd-bgp-name" data-tip="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(modelEffortLabel(b.model, b.effort)) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
@@ -11026,11 +11036,11 @@
   function bgEarlierCardHTML(p) {
     const nest = p._depth ? ' style="margin-left:' + Math.min(4, p._depth) * 18 + 'px"' : '', more = p._more > 0 ? ' <span class="cd-bgp-more">(+' + p._more + ')</span>' : '';
     // (A nested helper from the chat's lines: its transcript is the chat's; the machine keeps no Message for it.)
-    if (p.kid) return '<div class="cd-bgp-card cd-bgp-nest"' + nest + '><span class="cd-bgp-branch" aria-hidden="true">└</span><span class="cd-bgp-icon" aria-hidden="true">&#9671;</span><div class="cd-bgp-main">' +
+    if (p.kid) return '<div class="cd-bgp-card cd-bgp-nest"' + nest + '><span class="cd-bgp-branch" aria-hidden="true">└</span><span class="cd-bgp-icon" aria-hidden="true">' + bgIcon('helpers') + '</span><div class="cd-bgp-main">' +
       '<div class="cd-bgp-name" data-tip="' + esc(p.desc) + '">' + esc(p.desc) + more + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.agentType)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : 'Ended') + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(p.id) + '">View transcript</button></div></div>';
-    return '<div class="cd-bgp-card"' + nest + '><span class="cd-bgp-icon" aria-hidden="true">&#9671;</span><div class="cd-bgp-main">' +
+    return '<div class="cd-bgp-card"' + nest + '><span class="cd-bgp-icon" aria-hidden="true">' + bgIcon('helpers') + '</span><div class="cd-bgp-main">' +
       // (Its name and description, never the machine's key for it, "earlier-N": live fix 1215.)
       '<div class="cd-bgp-name" data-tip="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name && p.desc && p.name !== p.desc ? p.name + ' · ' : '') + (p.desc || p.name || String(p.prompt || '').split('\n')[0].slice(0, 80) || 'Helper')) + more + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.type)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : p.status ? 'Ended' : '') + '</span></div>' +
@@ -11038,8 +11048,8 @@
   }
   // THE "BACKGROUND" WINDOW (owner, 2026-12-15, from his drawing; filter option B): the kinds on the left, each with its count
   // (the items of that kind the "Show" choice lets through), and the picked kind's cards on the right; "Show: Running ▾" at its
-  // top right picks Running, Finished or All, kept in this browser. Only this chat. On a phone the kinds wrap as round buttons
-  // above the cards. bgwin-1215.
+  // top right picks Running, Finished or All, kept in this browser. Only this chat. On a phone it is the same window with only
+  // the kinds' icons on the left, a small count on each that has something, and the picked kind's name over the cards (2026-12-30). bgwin-1215.
   const BG_KINDS = [
     { id: 'helpers', name: 'Helpers', noun: 'helpers or forks', hint: 'Helpers are sub-agents this chat starts: Explore, Plan, general-purpose or your own. A fork of this chat (/fork, /subtask or from a /btw answer) is here too.' },
     { id: 'workflows', name: 'Workflows', noun: 'workflows', hint: 'A workflow runs several agents together; each one shows under it.' },
@@ -11067,7 +11077,7 @@
     let kind = BG_KINDS.some((x) => x.id === S.bgKind) ? S.bgKind : '';
     if (!kind) { const f = BG_KINDS.find((x) => per[x.id].run.length); kind = S.bgKind = f ? f.id : 'helpers'; }
     const k = BG_KINDS.find((x) => x.id === kind), mine = per[kind];
-    const nav = BG_KINDS.map((x) => '<button type="button" class="cd-bgw-kind' + (x.id === kind ? ' on' : '') + '" data-bg-kind="' + x.id + '" aria-pressed="' + (x.id === kind ? 'true' : 'false') + '"><span class="cd-bgw-kname">' + x.name + '</span><span class="cd-bgw-n' + (per[x.id].n ? ' some' : '') + '">' + per[x.id].n + '</span></button>').join('');
+    const nav = BG_KINDS.map((x) => '<button type="button" class="cd-bgw-kind' + (x.id === kind ? ' on' : '') + '" data-bg-kind="' + x.id + '" aria-pressed="' + (x.id === kind ? 'true' : 'false') + '"><span class="cd-bgw-ki" aria-hidden="true">' + bgIcon(x.id) + '</span><span class="cd-bgw-kname">' + x.name + '</span><span class="cd-bgw-n' + (per[x.id].n ? ' some' : '') + '">' + per[x.id].n + '</span></button>').join('');
     // (Stop all, for the running helpers and workflows: on Helpers and Workflows, from two of them.)
     const all = ['helpers', 'workflows'].includes(kind) && bgStopAllOf(bgTree(list.filter((b) => !b.ended))).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1"' + (S.project && S.bgStoppingAll === S.project.id ? ' disabled>Stopping…' : '>Stop all') + '</button>' : '';
     const word = (BG_SHOWS.find((x) => x[0] === show) || BG_SHOWS[0])[1];
@@ -11075,7 +11085,7 @@
     const empty = show === 'running' ? k.run || 'No ' + k.noun + ' running in this chat' : show === 'finished' ? 'No finished ' + k.noun + ' in this chat' : 'Nothing in ' + k.name + ' in this chat';
     return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background</div></div>' +
       '<div class="cd-bgw-body"><nav class="cd-bgw-nav" aria-label="Kinds">' + nav + '</nav><div class="cd-bgw-list" data-bg-for="' + kind + '">' +
-      '<div class="cd-bgw-bar">' + all + '<div class="cd-bgw-dd"><button type="button" class="cd-bgw-showb' + (S.bgMenu ? ' open' : '') + '" data-bg-showmenu="1" aria-haspopup="menu" aria-expanded="' + (S.bgMenu ? 'true' : 'false') + '">Show: <b>' + word + '</b> <span class="cd-bgw-car" aria-hidden="true">&#9662;</span></button>' + menu + '</div></div>' +
+      '<div class="cd-bgw-bar"><div class="cd-bgw-h" aria-hidden="true">' + k.name + '</div>' + all + '<div class="cd-bgw-dd"><button type="button" class="cd-bgw-showb' + (S.bgMenu ? ' open' : '') + '" data-bg-showmenu="1" aria-haspopup="menu" aria-expanded="' + (S.bgMenu ? 'true' : 'false') + '">Show: <b>' + word + '</b> <span class="cd-bgw-car" aria-hidden="true">&#9662;</span></button>' + menu + '</div></div>' +
       (S.bgErr ? '<p class="cd-errline cd-bgw-err" role="alert">' + esc(S.bgErr) + '</p>' : '') +
       (mine.html || '<div class="cd-bgw-empty"><div class="cd-bgw-empty-t">' + empty + '</div><div class="cd-bgw-empty-h">' + esc(k.hint) + '</div></div>') + '</div></div>';
   }

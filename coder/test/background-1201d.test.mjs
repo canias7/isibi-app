@@ -53,7 +53,7 @@ test("BG1201d-d Earlier in this session: listed in the panel with View transcrip
   const earlier = [{ id: "earlier-1", name: "", desc: "Find the bug", prompt: "look", status: "done" }, { id: "earlier-2", name: "rev", desc: "Review", status: "done" }];
   // (Since 2026-12-15: under Finished of Helpers in the Background window. bgwin-1215.)
   const html = bgHTMLWith([], { project: P, bgEarlier: earlier, bgEarlierFor: "p1", bgPanel: {}, bgShow: "finished" });
-  assert.match(html, /data-bg-kind="helpers"[^>]*><span class="cd-bgw-kname">Helpers<\/span><span class="cd-bgw-n some">2</);
+  assert.match(html, /data-bg-kind="helpers"[^>]*>[\s\S]*?<span class="cd-bgw-kname">Helpers<\/span><span class="cd-bgw-n some">2</);
   assert.ok(html.indexOf("earlier-2") < html.indexOf("earlier-1"), "newest first");
   assert.match(html, /data-bg-etr="earlier-1">View transcript/);
   assert.match(html, /data-bg-emsg="earlier-1">Message/);

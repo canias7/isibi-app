@@ -139,9 +139,9 @@ test("BH5b the Background window: each kind's cards with icon, name, type and ti
   assert.doesNotMatch(html, /data-bg-sec=/, "no Running or Finished headings: the Show menu instead");
   const cardsOf = (kind) => bgHTMLWith(LIST(), { project: { id: "p1" }, bgPanel: {}, bgShow: "all", bgKind: kind }).split('<div class="cd-bgp-card">').slice(1);
   const cmd = cardsOf("commands"), mon = cardsOf("monitors"), hel = cardsOf("helpers"), wf = cardsOf("workflows");
-  assert.match(cmd[0], /&gt;_<\/span>[\s\S]*npm run dev<\/div><div class="cd-bgp-meta"><span class="cd-bgp-type">Shell<\/span><span class="cd-bgp-when"[^>]*>6m 36s<\/span>/);
+  assert.match(cmd[0], /cd-bgp-icon" aria-hidden="true"><svg [\s\S]*m5 7 5\.5 5L5 17[\s\S]*npm run dev<\/div><div class="cd-bgp-meta"><span class="cd-bgp-type">Shell<\/span><span class="cd-bgp-when"[^>]*>6m 36s<\/span>/);
   assert.match(mon[0], /cd-bgp-type">Monitor</);
-  assert.match(hel[0], /&#9671;<\/span>[\s\S]*cd-bgp-type">Helper<\/span><span class="cd-bgp-when"[^>]*>2m 14s<\/span>[\s\S]*data-bg-tr="h1">View transcript/);
+  assert.match(hel[0], /cd-bgp-icon" aria-hidden="true"><svg [\s\S]*cx="9\.3"[\s\S]*cd-bgp-type">Helper<\/span><span class="cd-bgp-when"[^>]*>2m 14s<\/span>[\s\S]*data-bg-tr="h1">View transcript/);
   for (const c of [cmd[0], mon[0], hel[0]]) assert.match(c, /class="cd-bgp-stop" data-bg-stop="/);
   assert.match(wf[0], /cd-bgp-type">Workflow<\/span><span class="cd-bgp-when">Failed</);
   assert.ok(!wf[0].includes("data-bg-stop") && wf[0].includes("View transcript"));
