@@ -7803,6 +7803,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     });
   }
   try {
+  // WHAT WAITS IS READ BEFORE A MATE'S FIRST STEP (2026-12-30): written before the card whose answer began this turn, or while it was starting.
+  // It was read after the first step, and that step could be the one it was about.
+  if (offered && !helperRun && typeof deps.queuedWaiting === "function" && deps.queuedWaiting()) await takeQueued();
   while (true) {
     // (A round taken up again after its job paused: no new answer from Grok; its calls go on from the one that waited.)
     const back = again; again = null;

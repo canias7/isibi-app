@@ -425,8 +425,29 @@ async function changeWaiting(bucket, uid, id, fn) {
   const { value } = await updateJson(bucket, keyOf(uid, id, "queue.json"), (q) => fn(Array.isArray(q) ? q.filter(Boolean) : []), { tries: 12 });
   return Array.isArray(value) ? value.filter(Boolean) : [];
 }
-/** What has gone out (or was read) leaves the line. */
-const noLongerWaits = (bucket, uid, id, qids) => { const gone = qids instanceof Set ? qids : new Set(qids); return changeWaiting(bucket, uid, id, (q) => (q.some((x) => gone.has(x.qid)) ? q.filter((x) => !gone.has(x.qid)) : undefined)); };
+/** What has gone out (or was read) leaves the line. Its page's own id for it is kept (`mids.json`): the same message sent again, its answer lost on the way, is known. */
+const midsKey = (uid, id) => ["coder", uid, id, "mids.json"].join("/"), MIDS_MAX = 80;
+async function noLongerWaits(bucket, uid, id, qids) {
+  const gone = qids instanceof Set ? qids : new Set(qids); let mids = [];
+  const left = await changeWaiting(bucket, uid, id, (q) => { const out = q.filter((x) => gone.has(x.qid)); mids = out.map((x) => x.mid).filter((m) => typeof m === "string" && m); return out.length ? q.filter((x) => !gone.has(x.qid)) : undefined; });
+  if (mids.length) await updateJson(bucket, midsKey(uid, id), (d) => [...(Array.isArray(d) ? d.filter((m) => !mids.includes(m)) : []), ...mids].slice(-MIDS_MAX)).catch(() => {});
+  return left;
+}
+/** Whether this message was read, or went out, from the line before. */
+const wentBefore = async (bucket, uid, id, mid) => { const d = mid ? await getJson(bucket, midsKey(uid, id), null).catch(() => null) : null; return Array.isArray(d) && d.includes(mid); };
+/** One of the line being sent right now (`going`: since when), by one sender alone: not sent by another meanwhile, nor taken back. */
+const goingNow = (x) => !!x && Date.now() - Number(x.going || 0) < STARTING_MAX_MS;
+/** A page's comment sent to Coder or a Mate, or a task of Coder's own that is due (coder-schedule.mjs cronRunText): a turn of its own, never one text with what the person wrote. */
+const notTyped = (t) => /^(?:\[Page comment sent to (?:Coder|you)\]|\((?:Self-paced \/loop wake-up: |Scheduled task |Cloud scheduled task “))/.test(String(t || ""));
+/** A CONNECTOR'S PROMPT OR RESOURCE NAMED IN A MESSAGE ("/linear:triage …", "@notion:notion://page/…"): fetched when a turn starts. */
+const CONNECTOR_REF = /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i;
+/** What goes out in a turn of its own, never joined with another nor handed to a running job. */
+const goesAlone = (x) => !!(x.shell || x.cmd || x.alone || x.card || notTyped(x.text) || CONNECTOR_REF.test(String(x.text || "")));
+/**
+ * A CARD OR A QUESTION WAITS FOR THE PERSON'S ANSWER, with no job running (2026-12-30): what waits in line stays there until it is answered or
+ * closed. A message written before it was up never closes it and never answers it.
+ */
+const cardUp = (m) => !!m && m.status !== "running" && !!(isGloopy(m) ? m.pending || m.waiting : parkedOf(m));
 /** One more waits: { queue }, with `twin` when this same message waits already (`mid`), or `full`. */
 async function nowWaits(bucket, uid, id, entry) {
   let twin = null, full = false;
@@ -462,10 +483,11 @@ export function nextQueued(queue) {
   // (A /compact waits like a `!` command, alone: audit M-b-24, Claude Code queues a command sent while it answers and runs it
   // after the turn ends.)
   // (`alone`, 2026-12-29: its machine may have it already, so it goes again as it was, never joined with a later one.)
-  const single = (x) => x.shell || x.cmd || x.alone;
-  if (single(q[0])) return [q[0]];
-  const cut = q.findIndex(single);
-  return cut < 0 ? q.slice() : q.slice(0, cut);
+  if (goesAlone(q[0])) return [q[0]];
+  // (And only as many as one message may hold: more than that was refused as too long, and none of them ever went. 2026-12-30.)
+  const out = []; let n = 0;
+  for (const x of q) { const len = String(x.text || "").length + (out.length ? 2 : 0); if (goesAlone(x) || (out.length && n + len > MAX_TEXT)) break; n += len; out.push(x); }
+  return out;
 }
 // IMAGES IN THE CHAT (owner, 2026-11-05, "16"): up to 4 pictures a message, each up to 1.5 MB.
 export const MAX_IMAGES = 4;
@@ -1216,7 +1238,7 @@ export async function dropBranchRecords(bucket, uid, id, meta, only = "") {
  */
 export async function dropChatRecords(bucket, uid, id, meta) {
   if (typeof bucket.delete !== "function") throw new Error("no delete");
-  for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json", "suggest-cards.json", "btw.json", "page-lines.json", "shared.json", ...(isGloopy(meta) ? ["memory.md", "reacts.json", "card-answer.json"] : [])]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
+  for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json", "mids.json", "suggest-cards.json", "btw.json", "page-lines.json", "shared.json", ...(isGloopy(meta) ? ["memory.md", "reacts.json", "card-answer.json"] : [])]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
   await dropLive(bucket, uid, id).catch(() => {}); await dropJobTools(bucket, uid, id).catch(() => {});
   await dropPics(bucket, uid, id).catch(() => {});
   await closeNews(bucket, uid, id, { gone: true });
@@ -1760,11 +1782,13 @@ export function queuedMid(first) {
   const ids = list.map((q) => String(q.mid || q.qid || "")).filter(Boolean);
   return ids.length === list.length ? { mid: "qs" + ids.join("").replace(/[^A-Za-z0-9]/g, "").slice(-40) } : {};
 }
+/** The ids of the messages that started this chat's last turns, this one's too. */
+const midsOf = (meta, mid) => [...(Array.isArray(meta.mids) ? meta.mids : [meta.mid]).filter((x) => x && x !== mid), mid].slice(-20);
 async function sameMessage(bucket, metaKey, meta, mid, pause = (ms) => new Promise((ok) => setTimeout(ok, ms))) {
   let cur = meta;
   for (const until = Date.now() + STARTING_MAX_MS; mid && cur; ) {
     const s = startingOf(cur);
-    if (!s && cur.mid === mid) return { done: json({ ok: true, project: cur }) };
+    if (!s && (cur.mid === mid || (Array.isArray(cur.mids) && cur.mids.includes(mid)))) return { done: json({ ok: true, project: cur }) };
     if (!s || s.mid !== mid || Date.now() > until) break;
     await pause(1000);
     cur = await getJson(bucket, metaKey, null);
@@ -2722,7 +2746,10 @@ export async function handleCoder(request, env, ctx, deps) {
     if (gloopyPaused) return pausedAnswer(true);
     let g = named(await getJson(bucket, keyOf(uid, GLOOPY_ID, "meta.json"), null));
     if (!isGloopy(g)) { g = newGloopy(); await saveMeta(bucket, uid, g); }
+    const open = g;
     g = await expireCard(bucket, uid, GLOOPY_ID, g, Date.now(), { env, user, ctx, rawFetch: deps.fetchFn || fetch });
+    // (What waited behind it goes out now.)
+    if (g !== open) { await flushChat({ bucket, uid, other: (path, init) => handleCoder(new Request(url.origin + "/api/coder/projects/" + path, init), env, ctx, { ...deps, authUser: async () => user }) }, GLOOPY_ID); g = named(await getJson(bucket, keyOf(uid, GLOOPY_ID, "meta.json"), g)); }
     // Only whether it waits for the owner (the page's mark on Gloopy's tab, the docs 2026-11-10).
     // (Of all its chats: the first that waits, else the first chat.)
     const chats = await gloopyChats(bucket, uid);
@@ -3014,15 +3041,77 @@ export async function handleCoder(request, env, ctx, deps) {
   const self = (path, body) => { const headers = new Headers(request.headers); headers.set("content-type", "application/json"); return handleCoder(new Request(new URL(request.url).origin + "/api/coder/projects/" + encodeURIComponent(id) + path, body === undefined ? { method: "GET", headers } : { method: "POST", headers, body: JSON.stringify(body) }), env, ctx, deps); };
   // WHAT WAITS IN LINE GOES OUT NEXT after a lost job too (batch 21, L-ops-08; Claude Code: "If you have messages queued,
   // Claude Code sends them next"), in the order typed; the ones the lost job had read are dropped, never sent again.
-  const sendQueuedNext = async (readQids = []) => {
-    const read = new Set(readQids);
-    const waiting = await noLongerWaits(bucket, uid, id, read);
-    const first = nextQueued(waiting);
-    if (!first.length) return false;
-    const r2 = await self("/message", { text: first.map((q) => q.text).join("\n\n"), fromQueue: true, ...(first.some((q) => q.card) ? { card: true } : {}), ...queuedMid(first) }).catch(() => null);
-    if (!r2 || r2.status !== 200) return false;
-    await noLongerWaits(bucket, uid, id, first.map((q) => q.qid));
-    return true;
+  const sendQueuedNext = async (readQids = []) => (await sendLine(readQids)).sent;
+  /** A start that never finished (its server was cut off) and carried what waits in line: nothing of it is lost, so nothing is said; it goes again. null: it was another. */
+  const lineAgain = async (starting, back) => {
+    const mine = (await getJson(bucket, keyOf(uid, id, "queue.json"), [])).filter((x) => x && x.going);
+    if (!mine.length || !starting.mid || queuedMid(mine).mid !== starting.mid) return null;
+    await saveMeta(bucket, uid, back);
+    await sendQueuedNext();
+    const now = (await getJson(bucket, metaKey, null)) || back;
+    return json({ ok: true, events: [], next: 0, running: false, project: now, reload: true });
+  };
+  /**
+   * The same, with what came of it: { sent, first, got: the start's answer, status, left: the line now, notes }. Marked as being sent first
+   * (`going`), so two senders at once send it once and it can't be taken back half-way. What starts no job (a Mate's /compact, /clear) is
+   * followed by the next at once, and a command that can't run leaves the line with its reason in the chat: neither holds up what waits
+   * behind it. `over`: the person's own new message is in it, which closes a card as one sent alone does. `more`: its model and the like.
+   */
+  const sendLine = async (readQids = [], { over = false, more = {} } = {}) => {
+    const out = { sent: false, first: [], got: {}, status: 0, left: await noLongerWaits(bucket, uid, id, new Set(readQids)), notes: [] };
+    for (let i = 0; i <= QUEUE_MAX && out.left.length; i++) {
+      const cur = await getJson(bucket, metaKey, null);
+      if (!cur || cur.status === "running") break;
+      let first = [];
+      out.left = await changeWaiting(bucket, uid, id, (q) => {
+        first = nextQueued(q);
+        if (!first.length || first.some(goingNow) || (!over && cardUp(cur) && !first[0].card)) { first = []; return undefined; }
+        const ids = new Set(first.map((x) => x.qid)), at = Date.now();
+        return q.map((x) => (ids.has(x.qid) ? { ...x, going: at } : x));
+      });
+      if (!first.length) break;
+      const ids = first.map((q) => q.qid);
+      const r2 = await self("/message", { ...more, text: first.map((q) => q.text).join("\n\n"), fromQueue: true, ...(over ? { over: true } : {}), ...(first[0].card ? { card: true } : {}), ...queuedMid(first) }).catch(() => null);
+      const got = r2 ? (await r2.json().catch(() => null)) || {} : {}, status = r2 ? r2.status : 0;
+      if (status === 200) {
+        out.left = await noLongerWaits(bucket, uid, id, ids);
+        Object.assign(out, { sent: true, first: [...out.first, ...first], got, status });
+        if (got.compacted || got.cleared || got.handled) continue;
+        break;
+      }
+      if ((status === 400 || got.over === true) && goesAlone(first[0])) {
+        out.left = await noLongerWaits(bucket, uid, id, ids);
+        const note = { at: Date.now(), type: "note", text: String(got.error || "The /" + (first[0].cmd || "command") + " could not run.").slice(0, 300) };
+        await putJson(bucket, keyOf(uid, id, "events.json"), [...(await getJson(bucket, keyOf(uid, id, "events.json"), [])), note].slice(-MAX_EVENTS));
+        out.notes.push(note);
+        continue;
+      }
+      out.left = await changeWaiting(bucket, uid, id, (q) => q.map((x) => { if (!ids.includes(x.qid)) return x; const { going: _g, ...rest } = x; return rest; }));
+      if (!out.sent) Object.assign(out, { first, got, status });
+      break;
+    }
+    return out;
+  };
+  /**
+   * A NEW MESSAGE WHILE OLDER ONES STILL WAIT AND NOTHING WORKS (Coder's and a Mate's alike, 2026-12-30): it takes its place behind them and the
+   * line goes out at once, so they are read in the order they were written. null: nothing waits. Not started: this message is given back.
+   */
+  const sendBehind = async ({ said, shell = null, mid = "", over = false, more = {} }) => {
+    const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
+    if (!Array.isArray(queue) || !queue.some((x) => x && !goingNow(x))) return null;
+    // (Waiting for a computer: that line has its own way.)
+    if ((await (isGloopy(meta) ? readLine : readCloudLine)(bucket, uid)).some((x) => x.id === id)) return null;
+    const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(mid ? { mid } : {}) };
+    const { full } = await nowWaits(bucket, uid, id, entry);
+    if (full) return { status: 429, data: { error: QUEUE_MAX + " messages are already waiting. Take one back, or wait for them to be read." } };
+    const went = await sendLine([], { over, more });
+    const project = went.got.project || (await getJson(bucket, metaKey, null)) || meta;
+    if (went.sent) return { status: 200, data: { ...went.got, ok: true, project, queue: went.left, reload: true, ...(went.left.some((x) => x.qid === entry.qid) ? { queued: true, qid: entry.qid } : {}) } };
+    if (!went.left.some((x) => x.qid === entry.qid)) return { status: 200, data: { ok: true, project, queue: went.left, reload: true } };
+    // (No computer now: the chat has joined that line, with all that waits in it.)
+    if (went.status === 503 && went.got.waiting === true) return { status: 200, data: { ok: true, queued: true, qid: entry.qid, project, queue: went.left, reload: true } };
+    const left = await changeWaiting(bucket, uid, id, (q) => q.filter((x) => x.qid !== entry.qid));
+    return { status: went.status && went.status !== 200 ? went.status : 502, data: { ...went.got, error: went.got.error || (isGloopy(meta) ? "Your Mate" : "Coder") + " could not start. Try again in a minute.", queue: left } };
   };
   // (A job that ended on the machine and is not saved yet is saved now, as the page's next look saves it: the chat as it is then.)
   /** The machine's job the chat no longer follows, stopped: true once the machine runs no job (at most ~10 seconds). */
@@ -3075,8 +3164,9 @@ export async function handleCoder(request, env, ctx, deps) {
     // ended, was answered "not running" and waited for ever, shown as sent with no reply. Now the ended job is saved at
     // once, and the check below sends the message as the save would have; Claude Code never drops a sent message.)
     let handed = null;
-    if (!entry.shell && !entry.cmd && !entry.later) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text }).then((r) => r.json()).catch(() => null);
-    if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) await saveNow().catch(() => null);
+    const toJob = !entry.later && !goesAlone(entry);
+    if (toJob) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text }).then((r) => r.json()).catch(() => null);
+    if (toJob && !(handed && handed.ok === true)) await saveNow().catch(() => null);
     // SENT WHILE THE TURN WAS BEING SAVED (2026-11-15: the page frees the box as soon as the answer is shown): if the save
     // ended meanwhile and its look at what waits came before this message was put in line, it would wait for ever. So:
     // the turn saved and the message still in line, it goes out now, as the save would have sent it (its own id, `mid`,
@@ -3085,15 +3175,19 @@ export async function handleCoder(request, env, ctx, deps) {
     if (after && after.status !== "running") {
       const still = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
       if (Array.isArray(still) && still.some((q) => q && q.qid === entry.qid)) {
-        const left = await noLongerWaits(bucket, uid, id, [entry.qid]);
-        const r2 = await self("/message", { text: said, fromQueue: true, ...(mid ? { mid } : {}) }).catch(() => null);
-        if (r2 && r2.status === 200) { const got = await r2.json().catch(() => ({})); return json({ ...got, queue: left, reload: true }); }
-        // (Not started: back in line, as it was, and the owner told why, never shown as sent with no reply.)
-        const back = await changeWaiting(bucket, uid, id, (q) => { const at = q.findIndex((x) => x.at > entry.at); return at < 0 ? [...q, entry] : [...q.slice(0, at), entry, ...q.slice(at)]; });
-        const why = r2 ? await r2.clone().json().then((x) => String((x && x.error) || ""), () => "") : "";
-        return json({ ok: true, queued: true, qid: entry.qid, queue: back, project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200).replace(/\.$/, "") + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
+        // (THE JOB ENDED ON A CARD OR A QUESTION, 2026-12-30: this message was written before it was up, so it waits behind it. Until then it was
+        // sent on, closed the card, and to a question it was the answer.)
+        if (cardUp(after)) return json({ ok: true, queued: true, qid: entry.qid, queue: still, project: after, reload: true });
+        const went = await sendLine();
+        const now = (await getJson(bucket, metaKey, null)) || after, mine = went.left.find((q) => q.qid === entry.qid);
+        if (!mine) return json({ ...went.got, ok: true, project: went.got.project || now, queue: went.left, reload: true });
+        // (An older one went first, or another look is sending the line now: it follows.)
+        if (went.sent || now.status === "running" || goingNow(mine)) return json({ ok: true, queued: true, qid: entry.qid, queue: went.left, project: now, reload: true });
+        // (Not started: it stays in line, as it was, and the owner told why, never shown as sent with no reply.)
+        const why = String(went.got.error || "");
+        return json({ ok: true, queued: true, qid: entry.qid, queue: went.left, project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200).replace(/\.$/, "") + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
       }
-    } else if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) {
+    } else if (toJob && !(handed && handed.ok === true)) {
       // (The save just made sent it as the next message: the page follows the chat.)
       const still = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
       if (Array.isArray(still) && !still.some((q) => q && q.qid === entry.qid)) return json({ ok: true, project: after || meta, queue: still, reload: true });
@@ -3113,7 +3207,8 @@ export async function handleCoder(request, env, ctx, deps) {
    * and what waits goes out next. `qid`: the message whose Send now was pressed (it must still wait).
    */
   const sendNow = async (qid, queue) => {
-    if (!queue.some((x) => x && x.qid === qid)) return json({ ok: false, error: "That message is no longer waiting: Coder has it.", queue }, 409);
+    const who = isGloopy(meta) ? "Your Mate" : "Coder";
+    if (!queue.some((x) => x && x.qid === qid)) return json({ ok: false, error: "That message is no longer waiting: " + who + " has it.", queue }, 409);
     // WHAT WAITS GOES OUT NOW, NEVER STRANDED (live test 1202c, B1: Ctrl+Enter while a permission card waited stopped the job,
     // but the job had paused on the card, so its save kept the card and held the message for it, "Not sent yet" for ever).
     // The job's end is saved first; then what still waits is sent as the owner's next message, which closes a permission or
@@ -3129,19 +3224,19 @@ export async function handleCoder(request, env, ctx, deps) {
     const cardTakesIt = (p) => !!p && CLOSED_BY_MESSAGE.includes(p.kind);
     if (meta.status !== "running") {
       if (cardTakesIt(parkedOf(meta))) { await queueOut(); return json({ ok: true, sent: true, reload: true, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []) }); }
-      return json({ ok: false, error: parkedOf(meta) ? "Coder is waiting for your answer on its card." : "Coder is not working now: it goes out by itself.", queue }, 409);
+      return json({ ok: false, error: who + (cardUp(meta) ? " is waiting for your answer first: your message goes out after it." : " is not working now: it goes out by itself."), queue }, 409);
     }
     const interrupt = async (why) => {
       const r = await self("/stop", {}).catch(() => null);
-      if (!r || r.status !== 200) return json({ ok: false, error: "Coder's machine could not be reached. Try again in a moment.", queue }, 502);
+      if (!r || r.status !== 200) return json({ ok: false, error: isGloopy(meta) ? "Your Mate's computer could not be reached. Try again in a moment." : "Coder's machine could not be reached. Try again in a moment.", queue }, 502);
       const got = await r.json().catch(() => ({}));
       // (A queued `!` command or /compact waits for the job's end and goes out then, as before; plain messages go out now.)
       if (why === "busy") await queueOut();
       return json({ ...got, ok: true, stopped: true, why, reload: true, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []) });
     };
-    if (queue[0] && (queue[0].shell || queue[0].cmd)) return interrupt("command");
+    if (queue[0] && goesAlone(queue[0])) return interrupt("command");
     // The ones queued for later go to the running job now, as a plain message does when it is sent.
-    const handed = queue.filter((x) => x && x.later && !x.shell && !x.cmd);
+    const handed = queue.filter((x) => x && x.later && !goesAlone(x));
     for (const x of handed) await post("/queue", { project: id, qid: x.qid, text: x.text }).catch(() => null);
     if (handed.length) {
       const ids = new Set(handed.map((x) => x.qid));
@@ -3298,7 +3393,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const awake = gcloud ? () => gcloud.awake(uid) : typeof deps.awake === "function" ? () => deps.awake(uid + "-" + GLOOPY_ID) : null;
     // (Another of Gloopy's chats asked something, as this person: its own route.)
     const other = (path, init) => handleCoder(new Request(url.origin + "/api/coder/projects/" + path, init), env, ctx, { ...deps, authUser: async () => user });
-    const g = { request, env, ctx, bucket, uid, user, id, meta, metaKey, url, call, post, summarizeFn, awake, fetchFn, rawFetch: deps.fetchFn || fetch, gcloud, ccloud, other, moveLine: () => moveLine(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user), moveMates: async () => movePerson(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user, await matesOf(bucket, uid)), queueWhileWorking, sendQueuedNext, scanFn: typeof deps.scanCard === "function" ? deps.scanCard : (img) => scanCard(env, img, { fetchFn }) };
+    const g = { request, env, ctx, bucket, uid, user, id, meta, metaKey, url, call, post, summarizeFn, awake, fetchFn, rawFetch: deps.fetchFn || fetch, gcloud, ccloud, other, moveLine: () => moveLine(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user), sendBehind, lineAgain, moveMates: async () => movePerson(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user, await matesOf(bucket, uid)), queueWhileWorking, sendQueuedNext, scanFn: typeof deps.scanCard === "function" ? deps.scanCard : (img) => scanCard(env, img, { fetchFn }) };
     // A START, OR A CARD'S ANSWER, GOES ON WHEN THE PAGE GOES (live test, 2026-11-13: the test browser closed while the
     // message after a card's answer was being started, and the start was cut off half-way with it): Cloudflare lets it
     // finish, up to 30 seconds after the page has gone.
@@ -3409,6 +3504,8 @@ export async function handleCoder(request, env, ctx, deps) {
       // its first copy was, never started or queued twice.
       const mid = cleanMid(body.mid);
       if (mid) { const same = await sameMessage(bucket, metaKey, meta, mid); if (same.done) return same.done; meta = same.meta; }
+      // (Or read, or sent, from the line before: looked up beside the chat's own reading below. 2026-12-30.)
+      const beforeP = mid && body.fromQueue !== true && !body.resume ? soon(() => wentBefore(bucket, uid, id, mid)) : null;
       // THE MODE THE PAGE SHOWS goes with the message (the page's mode menu also changes it at once, /mode). And /plan (Claude
       // Code: "prefixing a single prompt with /plan" enters plan mode): the chat goes to Plan mode, and the rest is the
       // message; /plan alone only changes the mode. Never from GitHub, where strangers write.
@@ -3476,7 +3573,7 @@ export async function handleCoder(request, env, ctx, deps) {
       if (shell === "") return json({ error: "write a command after !" }, 400);
       // A CONNECTOR'S PROMPT ("/linear:triage …") OR RESOURCE ("@notion:notion://page/…") in the owner's own message (never
       // from GitHub): the prompt's text, or the resource attached (coder-mcp.mjs, expandConnectorRefs).
-      const ref = shell === null && !review && !wake && !byGloopy && body.fromGithub !== true && /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn, chat: id, meta }) : null;
+      const ref = shell === null && !review && !wake && !byGloopy && body.fromGithub !== true && CONNECTOR_REF.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn, chat: id, meta }) : null;
       if (ref && ref.error) return json({ error: ref.error }, 400);
       const notes = commentsText(body.comments);
       const asked = ref ? ref.text : said;
@@ -3502,7 +3599,11 @@ export async function handleCoder(request, env, ctx, deps) {
       if (text.length > maxText) return json({ error: "The message is over " + maxText.toLocaleString("en-US") + " characters. Send it in parts, or attach it as a file." }, 413);
       if (shell && body.fromQueue !== true) await rememberShell(bucket, uid, meta.repo, shell).catch(() => {});
       // (The chat as it is now: another message may have started while this one was read.)
-      meta = (await getJson(bucket, metaKey, null)) || meta;
+      const [asNow, before] = await Promise.all([getJson(bucket, metaKey, null), beforeP]);
+      meta = asNow || meta;
+      if (before) return json({ ok: true, project: meta, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), reload: true });
+      // (WHAT WAITED IN LINE NEVER ANSWERS A CARD, NOR CLOSES IT, and never joins the line a second time: it stays where it is. 2026-12-30.)
+      if (body.fromQueue === true && (meta.status === "running" || parkedOf(meta))) return json({ error: parkedOf(meta) ? "Coder is waiting for your answer on its card" : "Coder is still working on the last message", busy: true }, 409);
       if (meta.status === "running") {
         // QUEUED WHILE CODER WORKS (Claude Code's queue): the owner's message, or `!` command, typed in the page; not a review,
         // a /compact, pictures or line comments, nor anything from GitHub. A message goes to the running job at once (Coder
@@ -3531,19 +3632,6 @@ export async function handleCoder(request, env, ctx, deps) {
         const closing = await closeParkedWith(bucket, uid, (await getJson(bucket, metaKey, null)) || meta, "new_input");
         meta = closing.meta;
         closedShown = closing.shown;
-        const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-        const inLine = !review && !notes && !pics.images.length && !att.files.length && !!said && !/^\/compact\b/i.test(said);
-        if (Array.isArray(queue) && queue.length && inLine) {
-          const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(mid ? { mid } : {}) };
-          const first = nextQueued([...queue, entry]);
-          await changeWaiting(bucket, uid, id, (q) => [...q, entry]);
-          const r2 = await self("/message", { text: first.map((q) => q.text).join("\n\n"), fromQueue: true, ...(mid && first.includes(entry) ? { mid } : {}) }).catch(() => null);
-          const got = r2 ? await r2.json().catch(() => ({})) : { error: "Coder's machine could not be started. Try again in a minute." };
-          const sent = new Set(r2 && r2.status === 200 ? first.map((q) => q.qid) : [entry.qid]);
-          const left = await noLongerWaits(bucket, uid, id, sent);
-          // (Started: the page loads the chat, as after a job's end; not started: this message is given back, the others wait.)
-          return r2 && r2.status === 200 ? json({ ...got, queue: left, reload: true }) : json({ ...got, closed: closedShown }, r2 ? r2.status : 502);
-        }
       } else if (waitingOn) {
         const queueable = !review && !wake && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said && !/^\/compact\b/i.test(said) && !isClearCmd(said);
         if (!queueable) return json({ error: att.files.length ? "Coder is waiting for your answer on its card: send files once it is done" : pics.images.length || notes ? "Coder is waiting for your answer on its card: send pictures or line comments once it is done" : "Coder is waiting for your answer on its card" }, 409);
@@ -3558,6 +3646,12 @@ export async function handleCoder(request, env, ctx, deps) {
           if (full) return json({ error: QUEUE_MAX + " messages are already waiting for Coder. Wait for it to read them." }, 429);
           return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta });
         }
+      }
+      // WHAT WAITED IN LINE GOES FIRST, in the order typed, and this message with it (2026-12-30: with no card too; a message left in line by a
+      // start that failed went out after the ones written later).
+      if (body.fromQueue !== true && !takeUp && !review && !wake && !byGloopy && body.fromGithub !== true && body.autofix !== true && !body.alert && !fromNotice && !notes && !pics.images.length && !att.files.length && !!said) {
+        const behind = await sendBehind({ said, shell, mid });
+        if (behind) return behind.status === 200 ? json(behind.data) : json({ ...behind.data, ...(closedShown.length ? { closed: closedShown } : {}) }, behind.status);
       }
       // /clear (/reset, /new), CLAUDE CODE'S (batch 6, MISS-61): "Starts a fresh conversation with empty context in the same
       // cloud session". Nothing goes to Grok and no machine is started: what Coder reads (messages.json) becomes empty, its
@@ -3619,7 +3713,7 @@ export async function handleCoder(request, env, ctx, deps) {
         const same = await sameMessage(bucket, metaKey, now, mid);
         if (same.done) return same.done;
         const queueable = now.status === "running" && !review && !wake && !takeUp && !byGloopy && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said;
-        if (!queueable) return json({ error: "Coder is still working on the last message" }, 409);
+        if (!queueable || body.fromQueue === true) return json({ error: "Coder is still working on the last message" }, 409);
         const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(laterOf(body, shell, said) ? { later: true } : {}), ...(mid ? { mid } : {}) };
         const { queue: waiting, twin, full } = await nowWaits(bucket, uid, id, entry);
         if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue: waiting, project: now });
@@ -3730,7 +3824,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // to review comment threads"): only one GitHub's news started the job for; kept for its end.
       const rt = body.autofix === true && body.fromGithub === true && body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null;
       const replyTo = rt && Number.isInteger(rt.pr) && rt.pr > 0 && Array.isArray(rt.ids) ? { ...(typeof rt.repo === "string" && fixOf(meta, rt.repo) ? { repo: fixOf(meta, rt.repo).repo } : {}), pr: rt.pr, ids: rt.ids.filter((x) => Number.isInteger(x) && x > 0).slice(0, 10) } : null;
-      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, startAt: Date.now(), ...(mid ? { mid } : {}), waiting: null, parked: null, ...triesNext(meta, { autofix: body.autofix === true, repo: typeof body.fixRepo === "string" ? body.fixRepo : "" }), marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
+      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, startAt: Date.now(), ...(mid ? { mid, mids: midsOf(meta, mid) } : {}), waiting: null, parked: null, ...triesNext(meta, { autofix: body.autofix === true, repo: typeof body.fixRepo === "string" ? body.fixRepo : "" }), marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
       // (THE JOB OF AN ALERT, or of a task with a notification of its own (2026-12-27): this turn, and the ones that take it up again after a card.)
       { const al = !isGloopy(meta) ? cleanAl(body.alert) : null; if (al) next.alert = { ...al, turn: next.turn }; else if (takeUp && alertTurn(meta)) next.alert = { ...meta.alert, turn: next.turn }; }
       // (The chat's scheduled prompts and the owner's cloud scheduled tasks, for cron_list and remote_trigger: src/coder-schedules.mjs.)
@@ -3977,6 +4071,8 @@ export async function handleCoder(request, env, ctx, deps) {
       // (THE START-UP'S STEP, 2026-11-16: the Worker is getting the machine, "Setting up a cloud container" on the page.)
       if (Date.now() - Number(starting.at || meta.at || 0) < STARTING_MAX_MS) return json({ ok: true, events: [], next: since, running: true, project: meta, phase: "container", phaseAt: Number(starting.at) || 0 });
       const back = { ...meta, status: typeof starting.was === "string" && starting.was !== "running" ? starting.was : "idle", starting: null, at: Date.now() };
+      const again = await lineAgain(starting, back);
+      if (again) return again;
       const said = typeof starting.said === "string" && starting.said ? " (“" + starting.said + "”)" : "";
       const ev = { at: Date.now(), type: "error", lost: true, text: "Your last message" + said + " didn't reach Coder: sending it stopped half-way. Send it again." };
       // (The message itself stays in the chat, before the error: 2026-11-15.)
@@ -4410,29 +4506,11 @@ export async function handleCoder(request, env, ctx, deps) {
       // queued, they go out without another key press, in the order you typed them"): the next message starts now, and the
       // page loads the chat to follow it.
       const read = new Set(Array.isArray(s.result.readQueued) ? s.result.readQueued : []);
-      // (Written only when something left the line: 2026-11-16.)
-      let waiting = await noLongerWaits(bucket, uid, id, read);
       // (Not while a card its job paused on waits: they go to Coder in the turn its answer takes up again.)
-      const first = parkRec ? [] : nextQueued(waiting);
-      if (first.length) {
-        const headers = new Headers(request.headers); headers.set("content-type", "application/json");
-        const r2 = await handleCoder(new Request(new URL(request.url).origin + "/api/coder/projects/" + encodeURIComponent(id) + "/message", { method: "POST", headers, body: JSON.stringify({ text: first.map((q) => q.text).join("\n\n"), fromQueue: true, ...queuedMid(first) }) }), env, ctx, deps).catch(() => null);
-        if (r2 && r2.status === 200) {
-          waiting = await noLongerWaits(bucket, uid, id, first.map((q) => q.qid));
-          const nowMeta = await getJson(bucket, metaKey, ended);
-          return json({ ok: true, events: [...(s.events || []), ...(pushNote ? [fresh.at(-1)] : [])], next: s.next || since, running: false, project: nowMeta, queue: waiting, reload: true });
-        }
-        // (A queued /compact that cannot run, the chat too short for one, leaves the line with its reason as a note, so it
-        // never waits for ever: audit M-b-24.)
-        if (first.length === 1 && first[0].cmd && r2 && r2.status === 400) {
-          const why = await r2.json().catch(() => ({}));
-          waiting = await noLongerWaits(bucket, uid, id, [first[0].qid]);
-          const nev = { at: Date.now(), type: "note", text: String((why && why.error) || "The /compact could not run.").slice(0, 300) };
-          const evs0 = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-          await putJson(bucket, keyOf(uid, id, "events.json"), [...evs0, nev].slice(-MAX_EVENTS));
-          return json({ ok: true, events: [...(s.events || []), ...(pushNote ? [fresh.at(-1)] : []), nev], next: (s.next || since), running: false, project: ended, queue: waiting, reload: true });
-        }
-      }
+      // (A queued /compact that cannot run, the chat too short for one, leaves the line with its reason as a note, so it
+      // never waits for ever: audit M-b-24. sendLine.)
+      const went = parkRec ? { sent: false, notes: [], left: await noLongerWaits(bucket, uid, id, read) } : await sendLine(read), waiting = went.left;
+      if (went.sent || went.notes.length) return json({ ok: true, events: [...(s.events || []), ...(pushNote ? [fresh.at(-1)] : []), ...went.notes], next: s.next || since, running: false, project: went.sent ? await getJson(bucket, metaKey, ended) : ended, queue: waiting, reload: true });
       // THE SAFETY NET (owner, 2026-11-16): unpushed work is pushed in the background once there are PUSH_AFTER_COMMITS commits
       // or the oldest has waited PUSH_AFTER_MS, so nothing stays only on Coder's machine for long. (Not while a next message
       // starts: its end pushes or counts again.)
@@ -4452,14 +4530,18 @@ export async function handleCoder(request, env, ctx, deps) {
     const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
     if (body.now !== undefined) return sendNow(String(body.now || ""), queue);
     const q = queue.find((x) => x && x.qid === String(body.remove || ""));
-    if (!q) return json({ ok: false, error: "That message is no longer waiting: Coder has it.", queue }, 409);
+    const who = isGloopy(meta) ? "Your Mate" : "Coder", itReads = (l) => json({ ok: false, read: true, error: who + " has already read it, so it stays in the conversation.", queue: l }, 409);
+    if (!q) return json({ ok: false, error: "That message is no longer waiting: " + who + " has it.", queue }, 409);
     // (One queued for later never reached the running job: nothing to take back there.)
     if (!q.shell && !q.later && meta.status === "running") {
       const m = await post("/unqueue", { project: id, qid: q.qid }).then((x) => x.json()).catch(() => null);
-      if (!m) return json({ ok: false, error: "Coder's machine could not be reached. Try again in a moment.", queue }, 502);
-      if (m.read === true) return json({ ok: false, read: true, error: "Coder has already read it, so it stays in the conversation.", queue }, 409);
+      if (!m) return json({ ok: false, error: (isGloopy(meta) ? "Your Mate's computer" : "Coder's machine") + " could not be reached. Try again in a moment.", queue }, 502);
+      if (m.read === true) return itReads(queue);
     }
-    const left = await noLongerWaits(bucket, uid, id, [q.qid]);
+    // (Being sent at this very moment: its turn has it. Taken back then, it was in the box and in the chat both. 2026-12-30.)
+    let taken = false;
+    const left = await changeWaiting(bucket, uid, id, (l) => { const x = l.find((y) => y.qid === q.qid); taken = !!x && !goingNow(x); return taken ? l.filter((y) => y !== x) : undefined; });
+    if (!taken) return itReads(left);
     return json({ ok: true, removed: true, text: q.text, queue: left });
   }
 
@@ -5180,7 +5262,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     // (And a paused turn's record: coder-park.mjs.)
     // (And what else is the chat's own: its side questions, cards, waiting lines and shared copy. 2026-12-24.)
-    for (const k of ["meta.json", "messages.json", "events.json", "parked.json", "queue.json", "btw.json", "suggest-cards.json", "page-lines.json", "shared.json", "term.json", "card-answer.json"]) if (typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, k));
+    for (const k of ["meta.json", "messages.json", "events.json", "parked.json", "queue.json", "mids.json", "btw.json", "suggest-cards.json", "page-lines.json", "shared.json", "term.json", "card-answer.json"]) if (typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, k));
     await dropLive(bucket, uid, id).catch(() => {}); if (typeof bucket.delete === "function") await dropJobTools(bucket, uid, id).catch(() => {});
     // (And its pictures, kept apart from the saved chat: coder-live.mjs.)
     await dropPics(bucket, uid, id).catch(() => {});
@@ -5209,12 +5291,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // away").
     if (meta.status !== "running" && parkedOf(meta)) {
       await closeParkedCard(bucket, uid, meta);
-      const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-      const first = nextQueued(queue);
-      if (first.length) {
-        const r2 = await self("/message", { text: first.map((q) => q.text).join("\n\n"), fromQueue: true, ...queuedMid(first) }).catch(() => null);
-        if (r2 && r2.status === 200) await noLongerWaits(bucket, uid, id, first.map((q) => q.qid));
-      }
+      await sendQueuedNext();
       return json({ ok: true, reload: true });
     }
     let st = null;
@@ -5268,6 +5345,58 @@ async function gloopyMessage(g) {
   const h = { ...g, claim: null };
   try { return await startGloopy(h); } catch (e) { if (h.claim) await h.claim.release().catch(() => {}); throw e; }
 }
+/** The answer to one of the person's own commands, or null when the message is none. */
+async function ownCommand(g, meta, text) {
+  const { env, bucket, uid, user, id } = g;
+  // THE OWNER'S COMMANDS FOR GLOOPY'S BACKGROUND WORK (the audit, 2026-11-10), as /compact is: no job runs. /pause and
+  // /resume (schedules, wake-ups and webhook calls), /schedules (each one, with Run now and Pause, and the last runs).
+  // /signins and /signout <site> (the audit, 2026-11-10): where Gloopy's browser is signed in, and signing it out of one.
+  const outCmd = /^\/(signins|signout)(?:\s+(\S+))?\s*$/i.exec(text);
+  if (outCmd) {
+    let ev;
+    if (outCmd[1].toLowerCase() === "signins") ev = { at: Date.now(), type: "signins", sites: await readSignins(bucket, uid), saved: loginList(await readLogins(env, bucket, uid)) };
+    else if (!outCmd[2]) ev = { at: Date.now(), type: "note", text: "Type the site after /signout, like /signout shop.example. /signins shows where Mate is signed in." };
+    else { const r = await signGloopyOut(g, outCmd[2]); ev = { at: Date.now(), type: "note", text: r.ok ? r.said : "Not signed out: " + r.error }; }
+    const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
+    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), ev].slice(-MAX_EVENTS));
+    return json({ ok: true, project: await getJson(bucket, keyOf(uid, id, "meta.json"), meta), events: [ev], handled: true });
+  }
+  const command = /^\/(pause|resume|schedules)\s*$/i.exec(text);
+  if (command) {
+    const what = command[1].toLowerCase();
+    const sd = await readSchedules(bucket, uid);
+    let ev;
+    if (what === "schedules") ev = { at: Date.now(), type: "schedules", items: schedulesForTurn(sd), ...(sd.paused ? { paused: true } : {}), log: (sd.log || []).slice(-8) };
+    else if (what === "pause") {
+      await changeSchedules(bucket, uid, user.email, (d) => { pauseAll(d, true, Date.now()); });
+      ev = { at: Date.now(), type: "note", text: "Paused Mate's background work: schedules, wake-ups and webhook calls won't run until you type /resume. You can still talk to Mate." };
+    } else {
+      const was = !!sd.paused;
+      const { out: skipped } = await changeSchedules(bucket, uid, user.email, (d) => pauseAll(d, false, Date.now()));
+      const named = [...new Set(skipped)].map((n) => "“" + n + "”" + (skipped.filter((x) => x === n).length > 1 ? " ×" + skipped.filter((x) => x === n).length : ""));
+      ev = { at: Date.now(), type: "note", text: !was ? "Mate's background work wasn't paused." : "Mate's background work is going again." + (named.length ? " Skipped while paused: " + named.join(", ") + "." : "") };
+    }
+    const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
+    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), ev].slice(-MAX_EVENTS));
+    return json({ ok: true, project: meta, events: [ev], handled: true });
+  }
+  return null;
+}
+/**
+ * WHAT THE PERSON WROTE GOES BEFORE A RUN NOBODY TYPED (2026-12-30): true when it waits in line and its turn has begun. A card or a question
+ * still up is over then, as that run would have ended it; what was written before it answers nothing.
+ */
+async function personFirst(g) {
+  const { bucket, uid, id, metaKey } = g, line = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
+  if (!Array.isArray(line) || !line.length) return false;
+  const cur = await getJson(bucket, metaKey, null);
+  if (!cur || cur.status === "running") return !!cur;
+  if (await gloopyReady({ ...g, claim: true })) return false;
+  if (cur.pending) await closeCard(bucket, uid, id, cur, cur.pending, cur.pending.sent ? LOST_CARD : "Expired: not answered before Mate's next run. Nothing was done.", cur.pending.sent ? lostNote(cur.pending) : unansweredNote(cur.pending, "before your next run was due"), Date.now(), "It was still waiting for you when Mate's next run was due.");
+  else if (cur.waiting) await updateJson(bucket, metaKey, (m) => (m && m.status !== "running" && !m.pending && m.waiting ? { ...m, waiting: null, note: [m.note, "(Note from Mate's app, not the owner: your question was not answered before your next run was due. What the owner writes after this was written before they saw it.)"].filter(Boolean).join("\n\n") } : undefined));
+  await flushGloopy(g);
+  return ((await getJson(bucket, metaKey, null)) || {}).status === "running";
+}
 async function startGloopy(g) {
   const { request, env, bucket, uid, user, id, metaKey, post, summarizeFn } = g;
   let meta = g.meta;
@@ -5294,8 +5423,18 @@ async function startGloopy(g) {
   // (What a group's member is given holds what several of them said: mate-core.mjs keeps it to GROUP_WORDS_MAX and a few notes.)
   if (text.length > (body.fromGroup ? GROUP_WORDS_MAX + MAX_TEXT : MAX_TEXT) && !lineRec) return json({ error: "The message is over " + MAX_TEXT.toLocaleString("en-US") + " characters." }, 413);
   // THE SAME MESSAGE AGAIN (live test, 2026-11-12): answered as its first copy was, never started twice.
-  const mid = cleanMid(body.mid);
+  const mid = cleanMid(body.mid), waited = body.fromQueue === true;
   if (mid) { const same = await sameMessage(bucket, metaKey, meta, mid); if (same.done) return same.done; meta = same.meta; }
+  if (mid && !waited && (await wentBefore(bucket, uid, id, mid))) return json({ ok: true, project: (await getJson(bucket, metaKey, null)) || meta, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), reload: true });
+  // (WHAT WAITED IN LINE NEVER ANSWERS A CARD OR A QUESTION, NOR CLOSES IT, and never joins the line a second time: it stays where it is.
+  // `over`: the person's own new message is with it. 2026-12-30.)
+  if (waited && (meta.status === "running" || (cardUp(meta) && body.card !== true && body.over !== true))) return json({ error: cardUp(meta) ? "Mate is waiting for your answer first" : "Mate is still working on the last message", busy: true }, 409);
+  // A RUN THE PERSON DID NOT TYPE (a schedule, an alert, a group's turn, work handed over, Coder's or the phone's news): never read as their
+  // words, and what they wrote themselves goes first. It is tried again a little later.
+  const nobody = !!(body.scheduled || body.fromCoder || body.fromGroup || body.fromMate || body.fromPhone || lineRec);
+  // THE PERSON'S OWN COMMANDS (/pause, /schedules …), done at once while the Mate works too: they waited for its AI, as plain words.
+  const cmd = nobody || woke || body.card === true || pics.images.length || attached.length ? null : await ownCommand(g, meta, text);
+  if (cmd) return cmd;
   // THIS CHAT WAITS FOR A COMPUTER ALREADY (2026-12-24): the message goes behind what waits, and the line is tried at once.
   if (meta.status !== "running" && !body.scheduled && body.fromQueue !== true && (await readLine(bucket, uid)).some((x) => x.id === id)) {
     if (!text || pics.images.length || attached.length || marked || taught) return json({ error: "Mate is waiting for a computer: only typed messages can wait with it. Send this once it has answered.", waiting: true }, 409);
@@ -5320,6 +5459,12 @@ async function startGloopy(g) {
     const w = await nowWaits(bucket, uid, id, { qid: newQid(), text, at: Date.now(), later: true, ...(isCompactCmd(text) ? { cmd: "compact" } : {}), ...(mid ? { mid } : {}) });
     return w.full ? json({ error: QUEUE_MAX + " messages are already waiting for Mate." }, 429) : json({ ok: true, queued: true, reload: true, project: meta, queue: w.queue });
   }
+  const busyNow = (error = "Mate is still working on the last message") => (body.scheduled || woke || lineRec ? json({ error, busy: true }, 409) : json({ waiting: true, why: "busy", error }, 503));
+  if (nobody && !(meta.status !== "running" && beingAnswered(meta.pending || {}))) {
+    if (await personFirst(g)) return busyNow("Mate is reading what you wrote first.");
+    meta = (await getJson(bucket, metaKey, null)) || meta;
+    if (meta.status === "running") return busyNow();
+  }
   if (meta.status === "running") {
     // QUEUED WHILE GLOOPY WORKS (2026-12-01, as Coder's queue): a typed message, no pictures or files, nor a scheduled run, is
     // kept with Gloopy's chat and handed to its running job, which reads it once its running tool calls finish; what is left
@@ -5328,13 +5473,18 @@ async function startGloopy(g) {
     if (!queueable) return json({ error: attached.length ? "Mate is still working: send files once it is done" : pics.images.length ? "Mate is still working: send pictures once it is done" : "Mate is still working on the last message" }, 409);
     return g.queueWhileWorking({ meta, said: text, mid, later: body.later === true && !isCompactCmd(text) });
   }
+  // WHAT WAITED IN LINE GOES FIRST, in the order typed, and this message with it (2026-12-30: it went out after the ones written later).
+  if (!waited && !nobody && !woke && body.card !== true && text && !comment && !pics.images.length && !attached.length && !marked && !taught && !body.reply && typeof g.sendBehind === "function") {
+    const behind = await g.sendBehind({ said: text, mid, over: cardUp(meta), more: { model: body.model, effort: body.effort, tz: body.tz } });
+    if (behind) return json(behind.data, behind.status);
+  }
   const compact = /^\/compact(?:\s+([\s\S]*))?$/i.exec(text);
   if (compact && !pics.images.length) {
     const msgs = await getJson(bucket, keyOf(uid, id, "messages.json"), []);
     if (!Array.isArray(msgs) || !msgs.length) return json({ error: "There is nothing to summarize yet." }, 400);
     const focus = String(compact[1] || "").replace(/\s+/g, " ").trim().slice(0, 300);
     const sum = await summarizeFn(msgs, focus, { gloopy: true });
-    if (!sum) return json({ error: "The summary could not be made. Try again in a minute." }, 502);
+    if (!sum) return json({ error: "The summary could not be made. Try again in a minute.", over: true }, 502);
     const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
     const ev = { at: Date.now(), type: "note", text: "Compacted: the conversation so far is now a summary for Mate" + (focus ? " (kept in focus: " + focus.slice(0, 160) + ")" : "") + ". The chat still shows it all." };
     await putJson(bucket, keyOf(uid, id, "messages.json"), [summaryMessage(sum, "the conversation before the owner's /compact" + (focus ? ", focused on: " + focus : ""), filesTouched(msgs), msgs, { gloopy: true })]);
@@ -5357,46 +5507,23 @@ async function startGloopy(g) {
     : comment ? { id: "", name: "Page comment", when: "", passed: true, comment: oneLine(JSON.parse(comment[1]), 80) }
     : woke ? { id: "", name: "Background command", when: "", woke: true } : lineRec ? { id: "", name: lineRec.title, when: "", line: lineRec } : null;
   const away = !!sched && !sched.passed; // (a run with nobody there)
-  // THE OWNER'S COMMANDS FOR GLOOPY'S BACKGROUND WORK (the audit, 2026-11-10), as /compact is: no job runs. /pause and
-  // /resume (schedules, wake-ups and webhook calls), /schedules (each one, with Run now and Pause, and the last runs).
-  // /signins and /signout <site> (the audit, 2026-11-10): where Gloopy's browser is signed in, and signing it out of one.
-  const outCmd = !sched && !pics.images.length && !attached.length ? /^\/(signins|signout)(?:\s+(\S+))?\s*$/i.exec(text) : null;
-  if (outCmd) {
-    let ev;
-    if (outCmd[1].toLowerCase() === "signins") ev = { at: Date.now(), type: "signins", sites: await readSignins(bucket, uid), saved: loginList(await readLogins(env, bucket, uid)) };
-    else if (!outCmd[2]) ev = { at: Date.now(), type: "note", text: "Type the site after /signout, like /signout shop.example. /signins shows where Mate is signed in." };
-    else { const r = await signGloopyOut(g, outCmd[2]); ev = { at: Date.now(), type: "note", text: r.ok ? r.said : "Not signed out: " + r.error }; }
-    const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), ev].slice(-MAX_EVENTS));
-    return json({ ok: true, project: await getJson(bucket, keyOf(uid, id, "meta.json"), meta), events: [ev], handled: true });
-  }
-  const command = !sched && !pics.images.length && !attached.length ? /^\/(pause|resume|schedules)\s*$/i.exec(text) : null;
-  if (command) {
-    const what = command[1].toLowerCase();
-    const sd = await readSchedules(bucket, uid);
-    let ev;
-    if (what === "schedules") ev = { at: Date.now(), type: "schedules", items: schedulesForTurn(sd), ...(sd.paused ? { paused: true } : {}), log: (sd.log || []).slice(-8) };
-    else if (what === "pause") {
-      await changeSchedules(bucket, uid, user.email, (d) => { pauseAll(d, true, Date.now()); });
-      ev = { at: Date.now(), type: "note", text: "Paused Mate's background work: schedules, wake-ups and webhook calls won't run until you type /resume. You can still talk to Mate." };
-    } else {
-      const was = !!sd.paused;
-      const { out: skipped } = await changeSchedules(bucket, uid, user.email, (d) => pauseAll(d, false, Date.now()));
-      const named = [...new Set(skipped)].map((n) => "“" + n + "”" + (skipped.filter((x) => x === n).length > 1 ? " ×" + skipped.filter((x) => x === n).length : ""));
-      ev = { at: Date.now(), type: "note", text: !was ? "Mate's background work wasn't paused." : "Mate's background work is going again." + (named.length ? " Skipped while paused: " + named.join(", ") + "." : "") };
-    }
-    const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), ev].slice(-MAX_EVENTS));
-    return json({ ok: true, project: meta, events: [ev], handled: true });
-  }
   // A CONNECTOR'S PROMPT ("/linear:triage …") OR RESOURCE ("@notion:notion://page/…") IN THE PERSON'S OWN MESSAGE (2026-12-29): the page offers
   // them for Mates too, and a cloud Mate was given only the words as typed. What the connector gave goes along beside the message.
-  const ref = !sched && !woke && !lineRec && body.card !== true && /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i.test(text) ? await expandConnectorRefs(env, bucket, uid, text, { fetchFn: g.fetchFn || fetch, chat: id, meta, apart: true }) : null;
+  const ref = !sched && !woke && !lineRec && body.card !== true && CONNECTOR_REF.test(text) ? await expandConnectorRefs(env, bucket, uid, text, { fetchFn: g.fetchFn || fetch, chat: id, meta, apart: true }) : null;
   if (ref && ref.error) return json({ error: ref.error }, 400);
   // MARKED AS STARTING FIRST (live test, 2026-11-12): what follows can take a while (a long chat's summary), and another
   // message meanwhile is told Gloopy is busy. Any way this start ends without Gloopy's machine taking it, the chat is put
   // back as it was (only while it is still this start's).
-  const claim = await claimStart(bucket, uid, meta, metaKey, mid, sched ? "" : text);
+  const claim = await claimStart(bucket, uid, meta, metaKey, mid, sched ? "" : text, { guard: true });
+  // ANOTHER MESSAGE STARTED AT THE SAME INSTANT (as Coder's, 2026-12-30): its mark stays and this one waits in line. Until then the second
+  // took the first one's place, and the first was lost.
+  if (!claim) {
+    const now = (await getJson(bucket, metaKey, null)) || meta, same = await sameMessage(bucket, metaKey, now, mid);
+    if (same.done) return same.done;
+    if (sched && !comment) return busyNow();
+    if (waited || now.status !== "running" || !text || pics.images.length || attached.length || marked || taught || typeof g.queueWhileWorking !== "function") return json({ error: "Mate is still working on the last message", busy: true }, 409);
+    return g.queueWhileWorking({ meta: now, said: text, mid, later: !!comment || (body.later === true && !isCompactCmd(text)) });
+  }
   g.claim = claim;
   // A COMPUTER FIRST (2026-12-24): nothing below happens until there is one; otherwise the message waits (gloopy-cloud.mjs).
   const noComputer = await gloopyReady(g);
@@ -5490,7 +5617,7 @@ async function startGloopy(g) {
   // (THE MESSAGE ITSELF IS KEPT WITH THE CHAT until its answer is saved, 2026-12-25: a computer that stops before it sent a step
   // took the message with it: endLostJob. `took`: its computer has it: gloopyState.)
   const shownText = text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)");
-  const next = { ...meta, effortLevel, jobOks: grants, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, startAt: Date.now(), given: typeof meta.grant === "string" ? meta.grant : "", ...(mid ? { mid } : {}), waiting: null, pending: null, note: "", cardAnswer: "", grant: "", used: false, cut: false, ran: [], marks, group, root, ...(!sched || !(sched.coder || sched.wake || sched.by || sched.line || sched.woke) ? { chainFrom: meta.turn + 1 } : {}), asked: sched ? null : { turn: meta.turn + 1, at: Date.now(), text: shownText }, took: 0, bg: away, denied, run, ...(tz ? { tz } : {}) };
+  const next = { ...meta, effortLevel, jobOks: grants, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, startAt: Date.now(), given: typeof meta.grant === "string" ? meta.grant : "", ...(mid ? { mid, mids: midsOf(meta, mid) } : {}), waiting: null, pending: null, note: "", cardAnswer: "", grant: "", used: false, cut: false, ran: [], marks, group, root, ...(!sched || !(sched.coder || sched.wake || sched.by || sched.line || sched.woke) ? { chainFrom: meta.turn + 1 } : {}), asked: sched ? null : { turn: meta.turn + 1, at: Date.now(), text: shownText }, took: 0, bg: away, denied, run, ...(tz ? { tz } : {}) };
   const rules = await readRules(bucket, uid);
   // GLOOPY'S KEYS (2026-11-09, as Coder's): its machine gets where they apply and this job's pass for the Worker's egress,
   // which adds them; their values are kept sealed here to hide them in its chat.
@@ -5513,9 +5640,13 @@ async function startGloopy(g) {
   const connOn = await jobConnectors(bucket, uid, id, next.turn, next, false, { tell: true });
   if (((connOn.connectors || []).length || (connOn.connectorsFailed || []).length) && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch, logos: true, side: "mates" }).catch(() => {}));
   let r;
+  // WHAT THEY WROTE BEFORE THEY ANSWERED THE CARD is read with the answer, before the next step (2026-12-30: it waited for the end of that turn,
+  // so "wait, not that one" was read once the rest was done). Not what was kept for later, nor what goes in a turn of its own.
+  const ahead = body.card === true ? (await getJson(bucket, keyOf(uid, id, "queue.json"), []).catch(() => [])).filter((x) => x && !goingNow(x)) : [], stop = ahead.findIndex(goesAlone);
+  const along = (stop < 0 ? ahead : ahead.slice(0, stop)).filter((x) => !x.later).map((x) => ({ qid: x.qid, text: x.text, at: x.at }));
   try {
     const came = await cardAnswer(bucket, uid, id, meta.cardAnswer);
-    r = await post("/turn", { agent: "gloopy", ...(came ? { cardAnswer: came } : {}), ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...(mid ? { mid } : {}), ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.comment ? "Comment on the page “" + sched.comment + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · " + (howOf(sched.id) === howOf("") ? howOf("") : "what it watches for happened") : sched.page ? "Started from the page: “" + sched.name + "”" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await matePages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), signedAs: signedAsOf(await readSignins(bucket, uid), loginList(await readLogins(env, bucket, uid))), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), ...((await readPermissions(bucket, uid)).share === "deny" ? { lookFor: contactList(await readContacts(env, bucket, uid)).map(({ id: c, email, phone, line1 }) => ({ id: c, email, phone, line1 })) } : {}), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
+    r = await post("/turn", { agent: "gloopy", ...(along.length ? { queued: along } : {}), ...(came ? { cardAnswer: came } : {}), ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...(mid ? { mid } : {}), ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.comment ? "Comment on the page “" + sched.comment + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · " + (howOf(sched.id) === howOf("") ? howOf("") : "what it watches for happened") : sched.page ? "Started from the page: “" + sched.name + "”" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await matePages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), signedAs: signedAsOf(await readSignins(bucket, uid), loginList(await readLogins(env, bucket, uid))), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), ...((await readPermissions(bucket, uid)).share === "deny" ? { lookFor: contactList(await readContacts(env, bucket, uid)).map(({ id: c, email, phone, line1 }) => ({ id: c, email, phone, line1 })) } : {}), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
   } catch (e) {
     await notStarted();
     return json({ error: "Mate's computer could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
@@ -5565,6 +5696,8 @@ async function keepForLater(g, meta, { text, mid, card = false, alone = false })
     const list = Array.isArray(q) ? q : [];
     full = false;
     if (mid && list.some((x) => x && x.mid === mid)) return undefined;
+    // (A card's answer goes before what waited for it, and always has its place.)
+    if (card) return [entry, ...list];
     if (list.length >= QUEUE_MAX) { full = true; return undefined; }
     return [...list, entry];
   });
@@ -5701,7 +5834,8 @@ async function gloopyState(g) {
   const { env, bucket, uid, user, id, url, call, post } = g;
   // A card whose time is up (a run the owner did not start) is over; the page reloads the chat to show it.
   const meta = await expireCard(bucket, uid, id, g.meta, Date.now(), g);
-  if (meta !== g.meta) return json({ ok: true, events: [], next: Math.max(0, Number(url.searchParams.get("since")) || 0), running: false, project: meta, reload: true });
+  // (What waited behind it goes out now.)
+  if (meta !== g.meta) { await flushGloopy(g).catch(() => {}); return json({ ok: true, events: [], next: Math.max(0, Number(url.searchParams.get("since")) || 0), running: false, project: (await getJson(bucket, g.metaKey, null)) || meta, reload: true }); }
   if (url.searchParams.get("seen") === "1") {
     const was = await getJson(bucket, seenKey(uid), null);
     if (!was || was.id !== id || Date.now() - Number(was.at) > 15_000) await putJson(bucket, seenKey(uid), { id, at: Date.now() }).catch(() => {});
@@ -5714,6 +5848,8 @@ async function gloopyState(g) {
   if (starting) {
     if (Date.now() - Number(starting.at || meta.at || 0) < STARTING_MAX_MS) return json({ ok: true, events: [], next: since, running: true, project: meta });
     const back = { ...meta, status: typeof starting.was === "string" && starting.was !== "running" ? starting.was : "idle", starting: null, at: Date.now() };
+    const again = await g.lineAgain(starting, back);
+    if (again) return again;
     // Which message (live test, 2026-11-13: the one after a card's answer, which the owner never typed).
     const said = typeof starting.said === "string" && starting.said ? " (“" + starting.said + "”)" : "";
     const ev = { at: Date.now(), type: "error", text: "Your last message" + said + " didn't reach Mate: sending it stopped half-way. Send it again." };
@@ -5994,11 +6130,17 @@ const countCard = async (bucket, uid, run, card, user) => { const v = cardVerdic
  * settings also closes open cards"): a card asked under the old settings is not answered under the new ones. Its "Always
  * allow next time" stays. Answers the meta as it now is.
  */
-async function closeForSettings(bucket, uid, id, meta) {
-  // (In every one of Gloopy's chats: the settings are the account's.)
-  for (const c of await gloopyChats(bucket, uid)) if (c.id !== id) await closeForSettingsIn(bucket, uid, c.id, c);
-  return closeForSettingsIn(bucket, uid, id, meta);
+async function closeForSettings(g, meta) {
+  const { bucket, uid, id } = g;
+  // (In every one of Gloopy's chats: the settings are the account's. What waited behind a card that closed goes out.)
+  for (const c of await gloopyChats(bucket, uid)) if (c.id !== id && (await closeForSettingsIn(bucket, uid, c.id, c)) !== c) await flushChat(g, c.id);
+  const now = await closeForSettingsIn(bucket, uid, id, meta);
+  if (now === meta) return meta;
+  await flushChat(g, id);
+  return (await getJson(bucket, g.metaKey, null)) || now;
 }
+/** What waits in one of the account's Mates' chats goes out now, when it can. */
+const flushChat = async (g, chat) => { if ((await getJson(g.bucket, keyOf(g.uid, chat, "queue.json"), []).catch(() => [])).length) await g.other(encodeURIComponent(chat) + "/queue", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ flush: true }) }).catch(() => null); };
 async function closeForSettingsIn(bucket, uid, id, meta) {
   const p = meta && meta.pending && typeof meta.pending === "object" ? meta.pending : null;
   if (!p || p.kind !== "approval" || meta.status === "running" || p.sent) return meta;
@@ -6019,6 +6161,7 @@ async function gloopyCard(g, action) {
   // Its time up (a card from a run the owner did not start): over, and said so.
   const was = g.meta.pending && typeof g.meta.pending === "object" ? g.meta.pending : null;
   const meta = await expireCard(bucket, uid, id, g.meta, Date.now(), g);
+  if (was && !meta.pending) await flushChat(g, id);
   if (was && !meta.pending && String(was.id || "") === String(body.id || "")) return json({ error: was.sent ? LOST_CARD : "This card has expired: it waited 30 minutes for you. Nothing was done.", expired: true, project: meta }, 409);
   const p = meta.pending && typeof meta.pending === "object" ? meta.pending : null;
   const kind = { approve: "approval", signin: "signin", handoff: "handoff", card: "card", key: "key" }[action];
@@ -6534,7 +6677,7 @@ async function gloopyPermissions(g) {
   const next = await readPermissions(bucket, uid);
   const diff = Object.fromEntries(ALL_KEYS.filter((k) => next[k] !== now[k]).map((k) => [k, next[k]]));
   const before = Object.keys(diff).length ? await getJson(bucket, keyOf(uid, g.id, "meta.json"), g.meta) : null;
-  const meta = before ? await closeForSettings(bucket, uid, g.id, before) : null;
+  const meta = before ? await closeForSettings(g, before) : null;
   // Kept for Gloopy's next message (changedNote): what the owner changed, as it is now.
   if (Object.keys(diff).length) await tellPermissions(g, next);
   if (Object.keys(diff).length) await updateJson(bucket, gloopyChangedKey(uid), (was) => ({ ...(was && typeof was === "object" ? was : {}), ...diff }), { fallback: {}, tries: 10 });
@@ -6576,7 +6719,7 @@ async function gloopyRules(g) {
   } else return json({ error: "Give add, change or remove." }, 400);
   await putJson(bucket, gloopyRulesKey(uid), list);
   const before = await getJson(bucket, keyOf(uid, g.id, "meta.json"), g.meta);
-  const meta = await closeForSettings(bucket, uid, g.id, before);
+  const meta = await closeForSettings(g, before);
   return json({ ...(await out(list).json()), ...(meta !== before ? { closed: true, project: meta } : {}) });
 }
 
@@ -6607,7 +6750,7 @@ async function gloopySites(g) {
   } else return json({ error: "Give set or remove." }, 400);
   await putJson(bucket, gloopySitesKey(uid), list);
   const before = await getJson(bucket, keyOf(uid, g.id, "meta.json"), g.meta);
-  const meta = await closeForSettings(bucket, uid, g.id, before);
+  const meta = await closeForSettings(g, before);
   return json({ ...(await out(list).json()), ...(meta !== before ? { closed: true, project: meta } : {}) });
 }
 
