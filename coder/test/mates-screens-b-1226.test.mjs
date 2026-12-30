@@ -95,7 +95,7 @@ test("SB6 a chat on a phone: the arrow with its count, the pill in the middle be
 });
 
 test("SB7 while it works: Working on it…, three dots, or the tool line once a step runs, and stop in place of voice; the dots stand still with reduced motion", skip, async () => {
-  for (const [events, words, reduced] of [[STEP.slice(0, 1), "", false], [STEP.slice(0, 1), "", true], [STEP, "Open flights.example", true]]) {
+  for (const [events, words, reduced] of [[STEP.slice(0, 1), "", false], [STEP.slice(0, 1), "", true], [STEP, "Opening flights.example", true]]) {
     const x = await chat({ reduced, api: rosa(events, true) }), { p } = x; await p.waitForSelector("#gfGloopyApp " + (words ? ".tl-live" : ".gls-dots"));
     assert.equal(await p.innerText(".gls-chip small"), "Working on it…");
     if (words) { assert.equal(await p.locator(".gls-dots").count(), 0, "one of the two"); assert.equal((await p.innerText(".tl-live")).replace(/\s+/g, " ").trim(), words); assert.equal(await p.$eval(".tl-live .tl-now", (e) => getComputedStyle(e).animationName), "none"); }
