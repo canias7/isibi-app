@@ -4861,7 +4861,7 @@
           const l = outTake(id); outBack(id, l, null, l.length > 1 ? 'This page was closed before your messages were sent. Your messages are back in the box.' : 'This page was closed before your message was sent. Your message is back in the box.'); break;
         }
         q.went = true; q.had = on() ? userSays(q.text) : -1;
-        const r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid, ...(q.reply ? {} : { waits: true }), model: S.pick.model, effort: S.pick.effort, tz: deviceZone() }) }), d = r.data || {};
+        const r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid, ...(q.waits === false ? {} : { waits: true }), model: S.pick.model, effort: S.pick.effort, tz: deviceZone() }) }), d = r.data || {};
         if (r.status !== 200 || !(d.queued || (d.project && (d.reload || (d.ok && !d.error))))) { outBack(id, outTake(id), r); break; }
         if (!on()) { q.qid = d.queued ? d.qid || '' : ''; done(q); continue; }
         // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
@@ -5131,8 +5131,7 @@
       // (IN ITS PLACE AT ONCE, 2026-12-29, and the next one can be typed and sent right away, 2026-12-30: outPut. `line`: it did not come from the box.)
       S.error = '';
       if (!(opts && opts.line)) boxEmpty();
-      const reply = answersIt();
-      return outPut(S.project.id, (sameAgain(text) || [{ text }]).map((q) => (reply ? { ...q, reply } : q)), opts && opts.now);
+      return outPut(S.project.id, (sameAgain(text) || [{ text }]).map((q) => ({ ...q, waits: !!onlyWaits().waits })), opts && opts.now);
     }
     if (GLOOPY) desktopRouteKick();
     const lines = own ? S.comments : [];
@@ -13140,6 +13139,17 @@
     const t = last && last.type === 'suggest' && typeof last.text === 'string' ? last.text.trim() : last && last.type === 'done' && typeof last.suggest === 'string' ? last.suggest.trim() : '';
     return t && S.suggestGone !== (S.project.id + '|' + t) ? t : '';
   }
+  // A QUESTION THAT COMES WHILE A MESSAGE IS BEING TYPED (2026-12-30): the box went dead under the person's fingers, the rest of the words was
+  // lost, and a number in them picked that answer on the card. The box stays theirs until that message is sent or taken out again; it
+  // waits in line and is not the card's answer (send).
+  function typedOver(pid) {
+    const now = performance.now(), fresh = () => now - (S.typedAt || -9e9) < TYPED_JUST_MS;
+    if (S.askSeen !== pid) { S.askSeen = pid; const a = document.activeElement; S.askOver = a && a.id === 'cdIn' && S.root && S.root.contains(a) && (a.value.trim() || fresh()) ? pid : ''; }
+    if (S.askOver !== pid) return false;
+    if (String(S.draft || '').trim()) return true;
+    if (fresh()) { clearTimeout(S.askOverT); S.askOverT = setTimeout(draw, TYPED_JUST_MS + 50); return true; }
+    S.askOver = ''; return false;
+  }
   // Coder's running job waits on a question card of yours, the newest step in the chat, still unanswered.
   function waitsOnYou() {
     if (GLOOPY || S.ending) return false;
@@ -13159,18 +13169,13 @@
     if (typedOver(pid)) return '';
     return S.running || (S.project.parked && S.project.parked.pid === pid) ? pid : '';
   }
-  /** What is written now is the person's own answer to the question that waits ("Type my own answer"), not a message that waits in line behind it. */
-  const answersIt = () => waitsOnYou() && !S.askOver;
-  // A QUESTION THAT COMES WHILE A MESSAGE IS BEING TYPED (2026-12-30): the box went dead under the person's fingers, the rest of the words was
-  // lost, and a number in them picked that answer on the card. The box stays theirs until that message is sent or taken out again; it
-  // waits in line and is not the card's answer (send).
-  function typedOver(pid) {
-    const now = performance.now(), fresh = () => now - (S.typedAt || -9e9) < TYPED_JUST_MS;
-    if (S.askSeen !== pid) { S.askSeen = pid; const a = document.activeElement; S.askOver = a && a.id === 'cdIn' && S.root && S.root.contains(a) && (a.value.trim() || fresh()) ? pid : ''; }
-    if (S.askOver !== pid) return false;
-    if (String(S.draft || '').trim()) return true;
-    if (fresh()) { clearTimeout(S.askOverT); S.askOverT = setTimeout(draw, TYPED_JUST_MS + 50); return true; }
-    S.askOver = ''; return false;
+  /**
+   * What is said with a message written while it works: `waits`, it only waits, and is never the answer to a question or a card that came up
+   * before it arrived (2026-12-30). Not when the person chose "Type my own answer" on the question that is up: then it is the answer.
+   */
+  function onlyWaits() {
+    const own = !GLOOPY && S.askOwn && (S.events || []).some((e) => e && e.type === 'question' && e.pid && S.askOwn[e.pid] && !cardAns(e));
+    return own ? {} : { waits: true };
   }
   // AN APPROVAL LINE WAITING ON YOU (design 16): the first one still open in Coder's chat. A reply typed in the box answers it
   // as Deny, with the reply as what Coder should do instead.
@@ -15055,7 +15060,7 @@
     const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     // (SHOWN FROM THE KEY PRESS ON, 2026-12-22, `wait` until the runner has answered for it; one after the other, so they are read
     // in the order they were typed. One the runner did not take, as its list is full, is held here, and so are those after it.)
-    const it = { id: p.id, qid: '', qidNow: qid, lid: localLid(), text }, wait = !answersIt();
+    const it = { id: p.id, qid: '', qidNow: qid, lid: localLid(), text };
     const before = LQ_POST.get(p.id) || Promise.resolve();
     it.wait = before.then(async () => {
       const list = S.localQ || [], at = list.indexOf(it);
@@ -15064,7 +15069,7 @@
       // runner with no turn; it now waits for that look, and goes out as the next message when nothing runs.)
       for (let k = 0; k < 200 && LT_LOOKING.has(p.id); k++) await new Promise((ok) => setTimeout(ok, 50));
       const turn = LT.has(p.id) || LT_SENDING.has(p.id) || (ltOn(p.id) && S.running);
-      const r = heldFirst || !turn ? null : await localCall('POST', '/queue', { qid, text, wait }, p.id).catch(() => null);
+      const r = heldFirst || !turn ? null : await localCall('POST', '/queue', { qid, text, ...onlyWaits() }, p.id).catch(() => null);
       if (r && r.body && r.body.ok) it.qid = qid;
       it.wait = null;
     });

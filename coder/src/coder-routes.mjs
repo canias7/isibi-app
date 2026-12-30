@@ -3063,7 +3063,7 @@ export async function handleCoder(request, env, ctx, deps) {
    * kept with the chat (queue.json) and handed to the running job, which reads it once its running tool calls finish; what is
    * left when the job ends goes out next, by itself (the state routes). `shell`: a `!` command (Coder's), or null.
    */
-  const queueWhileWorking = async ({ meta, said, shell = null, mid = "", later = false, waits = false }) => {
+  const queueWhileWorking = async ({ meta, said, shell = null, mid = "", later = false }) => {
     const who = isGloopy(meta) ? "Mate" : "Coder";
     const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(later ? { later: true } : {}), ...(mid ? { mid } : {}) };
     const { queue: waiting, twin, full } = await nowWaits(bucket, uid, id, entry);
@@ -3075,7 +3075,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // ended, was answered "not running" and waited for ever, shown as sent with no reply. Now the ended job is saved at
     // once, and the check below sends the message as the save would have; Claude Code never drops a sent message.)
     let handed = null;
-    if (!entry.shell && !entry.cmd && !entry.later) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text, ...(waits ? { wait: true } : {}) }).then((r) => r.json()).catch(() => null);
+    if (!entry.shell && !entry.cmd && !entry.later) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text }).then((r) => r.json()).catch(() => null);
     if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) await saveNow().catch(() => null);
     // SENT WHILE THE TURN WAS BEING SAVED (2026-11-15: the page frees the box as soon as the answer is shown): if the save
     // ended meanwhile and its look at what waits came before this message was put in line, it would wait for ever. So:
@@ -3511,7 +3511,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // (A /compact waits too, as a command, for the job's end, and goes out alone then: audit M-b-24.)
         const queueable = !review && !wake && !byGloopy && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said;
         if (!queueable) return json({ error: att.files.length ? "Coder is still working: send files once it is done" : pics.images.length || notes ? "Coder is still working: send pictures or line comments once it is done" : "Coder is still working on the last message" }, 409);
-        return queueWhileWorking({ meta, said, shell, mid, later: laterOf(body, shell, said), waits: body.waits === true });
+        return queueWhileWorking({ meta, said, shell, mid, later: laterOf(body, shell, said) });
       }
       // A MESSAGE WHILE A PAUSED TURN'S CARD WAITS (coder-park.mjs): to a question card, the owner's reply to it (Claude Code's
       // "replied_in_chat", "The user responded: …"), which takes the turn up again at that call; to a permission card or the
@@ -3527,9 +3527,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // the message is answered at once). Any message of the owner's, a review, a /compact or pictures too; not a job from
       // GitHub nor a background command's news. What waited in line for the card goes first, in the order typed, this
       // message with it when it can wait in line (the next of what waits goes out, as after any job's end).
-      // (`waits`: the page sent it as one that waits, while the work still showed as going on, 2026-12-30: written before the card was there, so it
-      // closes none and answers none. It waits, as one sent a moment earlier does.)
-      if (waitingOn && CLOSED_BY_MESSAGE.includes(waitingOn.kind) && body.waits !== true && !wake && body.fromGithub !== true && body.autofix !== true) {
+      if (waitingOn && CLOSED_BY_MESSAGE.includes(waitingOn.kind) && !wake && body.fromGithub !== true && body.autofix !== true) {
         const closing = await closeParkedWith(bucket, uid, (await getJson(bucket, metaKey, null)) || meta, "new_input");
         meta = closing.meta;
         closedShown = closing.shown;
@@ -3549,7 +3547,7 @@ export async function handleCoder(request, env, ctx, deps) {
       } else if (waitingOn) {
         const queueable = !review && !wake && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said && !/^\/compact\b/i.test(said) && !isClearCmd(said);
         if (!queueable) return json({ error: att.files.length ? "Coder is waiting for your answer on its card: send files once it is done" : pics.images.length || notes ? "Coder is waiting for your answer on its card: send pictures or line comments once it is done" : "Coder is waiting for your answer on its card" }, 409);
-        if (waitingOn.kind === "question" && body.waits !== true && shell === null && !ref) {
+        if (waitingOn.kind === "question" && shell === null && !ref) {
           const got = await parkedTake(waitingOn.pid, { choice: "chat", text: said, qid: newQid() });
           if (got.error) return got.error;
           takeUp = got;
@@ -5309,9 +5307,8 @@ async function startGloopy(g) {
   // A COMMENT SENT TO IT FROM ONE OF ITS PAGES (2026-12-28, coder-artifact-comments.mjs commentTurnText): a turn of its own, never taken for
   // the owner's words. While a card or a question waits it stays in the chat's queue, as a message of the owner's would close the card.
   const comment = /^\[Page comment sent to you\] page ("(?:[^"\\]|\\.)*")[\s\S]*<\/page-comment>$/.exec(text);
-  // (And what the page sent as one that waits, while the work still showed as going on: written before the card was there. 2026-12-30.)
-  if ((comment || (body.waits === true && text)) && meta.status !== "running" && (meta.pending || meta.waiting)) {
-    const w = await nowWaits(bucket, uid, id, { qid: newQid(), text, at: Date.now(), ...(comment ? { later: true } : {}), ...(mid ? { mid } : {}) });
+  if (comment && meta.status !== "running" && (meta.pending || meta.waiting)) {
+    const w = await nowWaits(bucket, uid, id, { qid: newQid(), text, at: Date.now(), later: true, ...(mid ? { mid } : {}) });
     return w.full ? json({ error: QUEUE_MAX + " messages are already waiting for Mate." }, 429) : json({ ok: true, queued: true, project: meta, queue: w.queue });
   }
   // A STEP THE OWNER ALLOWED IS BEING DONE (2026-12-29): a message typed meanwhile waits for it, as one sent while the Mate works does, and goes
