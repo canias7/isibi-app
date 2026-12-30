@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: everything below is live on gofarther.dev
+
+- The new Allow / Decline cards, the tool line, the logos, the phone chat lists, the background window and the connector fixes went live at 06:07 UTC.
+- A new iPhone build with the small vibrations was started the same hour (build 19).
+
 ## 2026-12-30: a deploy's tests are split in 19 parts, and dealt more evenly
 
 - The tests before a deploy run on 19 machines at once (it was 16; GitHub gives 20 at most, and one more has its own tests).
@@ -35,18 +40,18 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - What asks more often because of that: commands, web searches, connectors, files outside a folder, the browser's access to a site, and a file sent to a connector (it was once for each connector).
 - Payments, sign-ins, codes, keys, questions, plans and "Keep or remove" keep their own cards.
 - Keys on a computer: Enter is Allow, Esc is Decline, while you aren't typing.
-- Tested on the real page with made-up chats, on a phone's and a computer's size, light and dark, and with the real chat program and made-up answers. No AI call. Not live yet.
+- Tested on the real page with made-up chats, on a phone's and a computer's size, light and dark, and with the real chat program and made-up answers. No AI call. Live since 2026-12-30.
 
 ## 2026-12-30: Coder's chat list on a phone looks as the Mates' does
 
 - Each chat has a small cloud at the left, its name and time, and under it "Working on it…", "Waiting for you" (with a dot) or its project. A thin line between two, and the Mates' white search box.
 - "Today", "This week", the branch and the green dot are gone from it. Pinned chats stay first, with a small pin by the time.
-- Not live yet.
+- Live since 2026-12-30.
 
 ## 2026-12-30: a thin line between Mates on a phone
 
 - The Mates list on a phone has a thin line between one chat and the next, from the names to the times.
-- Not live yet.
+- Live since 2026-12-30.
 
 ## 2026-12-30: the Background window on a phone
 
@@ -54,14 +59,14 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The cards have the tool line's icons now, on a computer too: two people for helpers, the prompt sign for commands.
 - "View output" opens in the tool line's look: "Output" with a copy button over a see-through box with a thin line, as wide as the card. It was a small black box. The file with the whole output is named only when the lines shown are the last of a longer one.
 - Tests that still expected the old look were brought up to date.
-- Not live yet.
+- Live since 2026-12-30.
 
 ## 2026-12-30: a logo beside every message
 
 - Each message has its logo beside it: Coder's, a Mate's and your own picture, on the website, on a computer and on phones. It was one for each answer. Cards that ask you something have one too, and each Mate's messages in a group.
 - The line of what it did ("Ran 2 commands, used 2 tools") has none, also when an answer starts with it.
 - The room between messages is even.
-- Not live yet.
+- Live since 2026-12-30.
 
 ## 2026-12-30: one line for what the AI is doing, the same for Coder and your Mates
 
@@ -75,7 +80,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Loading a skill or a connector's tools is not shown as a step any more. What Coder runs in the background is in the blue "running tasks" link, not in the line.
 - A Mate's helpers are listed one by one, each with its task and its answer.
 - Old chats show the new line too. The Verbose view still shows more.
-- Tested with made-up chats on this machine, on a phone's and a computer's size, light and dark. No AI call. Not live yet.
+- Tested with made-up chats on this machine, on a phone's and a computer's size, light and dark. No AI call. Live since 2026-12-30.
 
 ## 2026-12-30: Coder's chat box on a computer is one line
 
@@ -86,7 +91,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - With words in it, send is in the place of voice; while Coder works, stop is.
 - Fixed on the way: a word that starts with @ in a Mate's box made that box tall and its words narrow.
 - A new chat's own box is as it was.
-- Tested on the real page: light and dark, wide and narrow, with a pane open. Not live yet.
+- Tested on the real page: light and dark, wide and narrow, with a pane open. Live since 2026-12-30.
 
 ## 2026-12-30: the top of a Coder chat on a computer is a pill
 
@@ -95,20 +100,20 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - A click anywhere on the pill renames the chat, right there: Enter saves, Esc cancels. A long name is cut with …, and the mouse on it shows the whole name.
 - Share is right after it. See changes, Files, Terminal, Preview, the three dots and the rest are where they were.
 - A new chat keeps its own top.
-- Tested on the real page: light and dark, wide and narrow, with a pane open. Not live yet.
+- Tested on the real page: light and dark, wide and narrow, with a pane open. Live since 2026-12-30.
 
 ## 2026-12-30: the buttons under Coder's message box on a computer are plain text
 
 - The model and effort, the mode and the context have no line round them and no gray ground. The effort is gray beside the model, with no dot between, and the little arrow is a thin one.
 - A light gray ground shows with the mouse on one, with the keyboard on it and while its menu is open. Plan is still blue, and a nearly full context still amber.
 - Their menus, words and places are as they were. A new chat's screen has the same buttons.
-- Tested on the real page, light and dark. Not live yet.
+- Tested on the real page, light and dark. Live since 2026-12-30.
 
 ## 2026-12-30: Coder's messages are bubbles on a computer too
 
 - On a computer Coder's words are in gray bubbles and yours in black ones, the same as with a Mate there. Code, tables and pictures keep the whole width.
 - The line of what it did, and the row with copy and the thumbs, start where the bubble's words start.
-- Tested on the real page with a pretend server. Not live yet.
+- Tested on the real page with a pretend server. Live since 2026-12-30.
 
 ## 2026-12-30: the logos beside the messages stand level with the first line
 
@@ -116,7 +121,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - It holds for words, a title, a list, the line of what it did and the three dots. When an answer starts with code, a table, a picture or a card, the tops are level.
 - Your picture stands beside your words, also when files or "Queued" are over them (it was up at the files).
 - It stays where it is while an answer comes in, and larger letters move it along.
-- Tested by measuring it on the real page. Not live yet.
+- Tested by measuring it on the real page. Live since 2026-12-30.
 
 ## 2026-12-30: Coder's chat box on phones is one line, and "Chat settings" is one sheet
 
@@ -126,7 +131,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Context has how full the chat is, "Compact now" and what fills it.
 - A new chat has the same box and the same sheet, where Repo and Branch are choices.
 - A Mate's box is as it was.
-- Tested on the real page with a pretend server. Not live yet.
+- Tested on the real page with a pretend server. Live since 2026-12-30.
 
 ## 2026-12-30: Coder's chat and the Mates' chats look the same on phones
 
@@ -135,7 +140,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The Mates have small logos beside the messages, as Coder does: your picture at the right, the Mate's own figure at the left, at every message. Names and times stay. Groups too.
 - Coder's page is as white as the Mates' page.
 - Only on phones. On a computer nothing changed.
-- Tested on the real page with a pretend server. Not live yet.
+- Tested on the real page with a pretend server. Live since 2026-12-30.
 
 ## 2026-12-30: connectors in teams, 13 fixes
 
@@ -150,7 +155,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - You can always disconnect your own apps and GitHub, also in a team that isn't paid for or whose terms you haven't agreed to yet. Nothing else can be changed there.
 - An admin can't share the same address twice. It says which one is there already.
 - Tried whole, for Mates and Coder: the admin turns an app off, a seat changes, or somebody is removed, while a card waits or a job is running. Nothing is done that shouldn't be, and nothing hangs.
-- Tested with pretend apps only. Not live yet.
+- Tested with pretend apps only. Live since 2026-12-30.
 
 ## 2026-12-30: connectors, tried against the official example apps
 
@@ -170,7 +175,7 @@ Until now every connector test used apps we wrote ourselves. This time Coder's r
 
 ## 2026-12-30: connectors, used as a person would
 
-The version with all the fixes was used in a real browser, on a computer and a phone, light and dark, for Mates and Coder. Pretend apps only. Not live yet.
+The version with all the fixes was used in a real browser, on a computer and a phone, light and dark, for Mates and Coder. Pretend apps only. Live since 2026-12-30.
 
 - **Allow.** The screen you press it on now says "You allowed this. Mate is doing it now." at once, as your other devices did.
 - **A scheduled step you allowed whose answer got lost** says it may have gone through, not "Nothing was done".
@@ -200,7 +205,7 @@ The version with all the fixes was used in a real browser, on a computer and a p
   - A stopped Coder job also tells your Mate which helpers in the background and which workflows did something in your apps. On this computer it now also names a step whose answer got lost.
   - A long workflow no longer forgets what it sent early on.
   - Code Mode also waits for an app that runs the step as a task of its own.
-- Tested with pretend apps only. Not live yet.
+- Tested with pretend apps only. Live since 2026-12-30.
 
 ## 2026-12-29: connectors, last round of fixes
 
@@ -212,7 +217,7 @@ The version with all the fixes was used in a real browser, on a computer and a p
 - Disconnect also ends the sign-in at the app when it can be told apart from others. When it can't, the page says so and what to do.
 - Who leaves a team takes their own connector sign-ins with them.
 - Alerts show at once when a problem is fixed, and live pages find their app again after the same account is connected again.
-- Tested with pretend apps only. Not live yet.
+- Tested with pretend apps only. Live since 2026-12-30.
 
 ## 2026-12-29: Coder's connectors, 19 fixes
 
@@ -277,7 +282,7 @@ A run of all of Coder's tests had failures. All were tests that had not followed
 
 ## 2026-12-29: The connectors, checked through and fixed
 
-The code of the connectors was read and tried from end to end, for Mates and for Coder, against pretend apps. Not live yet.
+The code of the connectors was read and tried from end to end, for Mates and for Coder, against pretend apps. Live since 2026-12-30.
 
 - **Asking.** In Mates every tool starts on Ask, also the ones that only read. What was chosen before stays. What runs with nobody there (alerts,
   numbers on live pages, helpers, sign-in codes from email) says which tool to put on Always allow. In Coder, a tool that asks keeps asking until
@@ -320,7 +325,7 @@ left. Now the smaller of the two counts: with less than 60 GB on Windows' disk n
 
 ## 2026-12-29: The app's side of the admin site
 
-Built and tested, not live yet. The admin site itself is separate; this is the small door in the app that it uses.
+Built and tested, live since 2026-12-30. The admin site itself is separate; this is the small door in the app that it uses.
 
 - **What it can see:** how many people there are, who has an account, whether the cloud computers are on, and the reports people send. Never a chat, a file, a password or the conversation in a report.
 - **Block an account:** it stops everywhere at once: signing in, the desktop and phone apps, the AI, schedules, alerts, GitHub, its cloud computer, its places in teams and its shared pages. Nothing is deleted. The person reads: "This account is blocked. If you think that is a mistake, write to us."
