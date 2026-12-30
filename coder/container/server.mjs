@@ -672,7 +672,7 @@ export async function startPluginMonitors(project, plugins, trigger, { run, cwd 
     const id = nextJobId(project);
     const base = { project, id, command: cmd, desc: monitor.description, cwd, at: startedAt, mark, moved: false, box: false, told: false, stopping: "", noReap, monitor: true, readAt: 0, part: "", pending: [], dropped: 0, plugin: { id: String(plugin.id || ""), name: monitor.name }, ...(errLog ? { errLog } : {}) };
     if (r && r.background && r.pid) {
-      JOBS.set(r.pid, { ...base, pid: r.pid, log: r.log, deadline: Infinity, end: null, ...(r.inBox ? { box: true } : {}) });
+      freePid(r.pid); JOBS.set(r.pid, { ...base, pid: r.pid, log: r.log, deadline: Infinity, end: null, ...(r.inBox ? { box: true } : {}) });
       out.push({ id, name: monitor.name });
     } else if (r && typeof r.output === "string" && bgDir) {
       // (Ended in its first second: its lines are still its events, then its end, as for one that ran longer.)
@@ -1097,6 +1097,15 @@ export function nextJobId(project) {
   JOB_IDS.set(project, n);
   return "job" + n;
 }
+/**
+ * A NEW COMMAND WITH THE NUMBER OF ONE THAT ENDED (2026-12-30; a computer gives a process number out again, a Mac within hours): the ended
+ * one took its place in JOBS with it, so Coder was never told how it went. It keeps its row under a name no process has.
+ */
+export function freePid(pid) {
+  const j = JOBS.get(pid);
+  if (!j || !j.end) return;
+  JOBS.delete(pid); j.pid = "ended:" + j.project + ":" + j.id; JOBS.set(j.pid, j);
+}
 /** Of these background commands the chat last saw running, the ones this machine knows nothing of: it was restarted, or slept. */
 export const lostJobs = (project, ids) => ids.filter((id) => /^job\d{1,6}$/.test(id) && ![...JOBS.values()].some((j) => j.project === project && j.id === id) && !(FINISHED.get(project) || []).some((x) => x.id === id));
 /** Why the rest of a background command's output could not be kept ("ENOSPC": the disk was full), or "". And the line that says so. */
@@ -1114,8 +1123,10 @@ export function jobEnded(pid, code, why = "") {
   if (j.hook) { j.hookPending = true; j.told = !(j.hook.rewake && j.end.code === 2); }
   else finishedAdd(j.project, finishedRowOf(j));
 }
+/** A row's command, its first line, with no key and no secret value of the chat's environment in it, as in its output (2026-12-30). */
+const rowCommand = (j) => hideForPage(scrub(String(j.command || "").split("\n")[0])).slice(0, 200);
 /** An ended job's row for the panel's Finished section. (An exit 1 that is no failure for its command, a search that found nothing, is "completed", as the chat's line says: 2026-12-30.) */
-export const finishedRowOf = (j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 || (Number.isInteger(j.end.code) && j.command && !exitMeaning(String(j.command), j.end.code).isError) ? "completed" : "failed", endedAt: j.end.at });
+export const finishedRowOf = (j) => ({ id: j.id, desc: j.desc, command: rowCommand(j), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 || (Number.isInteger(j.end.code) && j.command && !exitMeaning(String(j.command), j.end.code).isError) ? "completed" : "failed", endedAt: j.end.at });
 /**
  * A JOB LISTED ALREADY ENDED (live 2026-12-09: a background command that exited in its first second, job1 with exit 127, never
  * reached the Background tasks panel's Finished section, because only jobEnded added rows there): kept, and listed as finished.
@@ -1175,7 +1186,7 @@ export const rewakeHooksOf = (project) => [...JOBS.values()].filter((j) => j.pro
 // hooks to list a Monitor's script as `monitor`"), so the chat's list can name it: background-1130.)
 // (`by`: the helper that started it, its label, as the reference's /tasks names the subagent behind each background command;
 // none for the chat's own. Batch 7, 2026-12-09.)
-export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, deadline: j.deadline, ...(j.monitor ? { monitor: true } : {}), ...(j.by ? { by: j.by } : {}) }));
+export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: j.desc, command: rowCommand(j), at: j.at, deadline: j.deadline, ...(j.monitor ? { monitor: true } : {}), ...(j.by ? { by: j.by } : {}) }));
 /**
  * BACKGROUND HELPERS AFTER CODER'S ANSWER (2026-11-30; Claude Code's sub-agents docs: "Background subagents run concurrently
  * while you continue working", and "A background subagent's results reach Claude as a completion notification in a later
@@ -9202,7 +9213,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
             if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn);
             if (r && r.background && r.pid) {
               const n = 1 + Math.max(0, ...[...JOBS.values()].filter((j) => j.project === project && j.hook).map((j) => Number(String(j.id).slice(4)) || 0));
-              JOBS.set(r.pid, { project, id: "hook" + n, pid: r.pid, log: r.log, command: String(hookAsync.label || "hook").slice(0, 300), desc: "", cwd: startedIn, at: startedAt, mark: hmark, moved: false, deadline: hookAsync.rewake ? Date.now() + Math.max(1, Number(timeoutS) || 600) * 1000 : t.bgForever ? Infinity : Date.now() + t.tmo.bgMaxMs, box: !!r.inBox, end: null, told: false, stopping: "", noReap: t.noReap === true, hook: { event: String(hookAsync.event || ""), mark: String(hookAsync.mark || ""), rewake: hookAsync.rewake === true } });
+              freePid(r.pid); JOBS.set(r.pid, { project, id: "hook" + n, pid: r.pid, log: r.log, command: String(hookAsync.label || "hook").slice(0, 300), desc: "", cwd: startedIn, at: startedAt, mark: hmark, moved: false, deadline: hookAsync.rewake ? Date.now() + Math.max(1, Number(timeoutS) || 600) * 1000 : t.bgForever ? Infinity : Date.now() + t.tmo.bgMaxMs, box: !!r.inBox, end: null, told: false, stopping: "", noReap: t.noReap === true, hook: { event: String(hookAsync.event || ""), mark: String(hookAsync.mark || ""), rewake: hookAsync.rewake === true } });
               return { code: -1, background: true };
             }
             return r;
@@ -9314,7 +9325,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           if (r && r.background && r.pid && !tool) {
             const id = nextJobId(project);
             // (`at`: when the command started, for "running for"; its time limit counts from the move to the background.)
-            JOBS.set(r.pid, { project, id, pid: r.pid, log: r.log, command: String(asked), desc: String(desc || "").slice(0, 200), ...(typeof asker === "string" && asker ? { by: asker.slice(0, 120) } : {}), cwd: startedIn, at: startedAt, mark, moved: !inBg, ...(pass ? { closePass: () => px.closeFor(pass) } : {}), deadline: monitor ? Date.now() + monitorMs(limitMs) : t.bgForever ? Infinity : Date.now() + (inBg ? bgLimitMs(limitMs, t.tmo) : t.tmo.bgDefaultMs), ...(monitor ? { limitMs: monitorMs(limitMs) } : {}), box: !!r.inBox, end: null, told: false, stopping: "", noReap: t.noReap === true, ...(monitor ? { monitor: true, readAt: 0, part: "", pending: [], dropped: 0, ...(errLog ? { errLog } : {}), ...(ws ? { ws: true } : {}) } : {}) });
+            freePid(r.pid); JOBS.set(r.pid, { project, id, pid: r.pid, log: r.log, command: String(asked), desc: String(desc || "").slice(0, 200), ...(typeof asker === "string" && asker ? { by: asker.slice(0, 120) } : {}), cwd: startedIn, at: startedAt, mark, moved: !inBg, ...(pass ? { closePass: () => px.closeFor(pass) } : {}), deadline: monitor ? Date.now() + monitorMs(limitMs) : t.bgForever ? Infinity : Date.now() + (inBg ? bgLimitMs(limitMs, t.tmo) : t.tmo.bgDefaultMs), ...(monitor ? { limitMs: monitorMs(limitMs) } : {}), box: !!r.inBox, end: null, told: false, stopping: "", noReap: t.noReap === true, ...(monitor ? { monitor: true, readAt: 0, part: "", pending: [], dropped: 0, ...(errLog ? { errLog } : {}), ...(ws ? { ws: true } : {}) } : {}) });
             r.jobId = id;
           }
           // ONE ASKED TO RUN IN THE BACKGROUND THAT ENDED IN ITS FIRST SECOND (Bash docs pass 9; Claude Code answers at once with
@@ -9434,7 +9445,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
             if (!j || j.project !== project) return { alive: false };
             if (!j.end && groupAlive(pid)) return { alive: true };
             if (!j.end) jobEnded(pid, BG_EXITS.has(pid) ? BG_EXITS.get(pid) : null);
-            return { alive: false, ...(Number.isInteger(j.end.code) ? { code: j.end.code } : {}), why: j.end.why };
+            return { alive: false, ...(Number.isInteger(j.end.code) ? { code: j.end.code } : {}), why: j.end.why, ...(j.end.lost ? { lost: lostOutputLine(j.end.lost) } : {}) };
           },
           // stop_job: asked to stop, then ended (the whole process group); Coder stopped it itself, so no notice follows.
           stop: async (pid) => {

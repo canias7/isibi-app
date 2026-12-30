@@ -8183,7 +8183,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             j.done = true;
             const why = typeof st.why === "string" && st.why ? st.why : "exit";
             const ec = Number.isInteger(st.code) ? st.code : why === "exit" ? await exitFromLog(deps, j.log) : null;
-            const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs });
+            const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs, lost: st.lost });
             emit({ type: "note", text: ((localGloopy || gloopyRun) && n.plain) || n.said, job: id, end: n.end });
             notes.push(n.note);
             try { if (deps.bg && typeof deps.bg.told === "function") await deps.bg.told(j.pid); } catch { /* best effort */ }
@@ -13659,7 +13659,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       j.done = true;
       const why = typeof st.why === "string" && st.why ? st.why : "exit";
       const ec = Number.isInteger(st.code) ? st.code : why === "exit" ? await exitFromLog(deps, j.log) : null;
-      const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs });
+      const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs, lost: st.lost });
       emit({ type: "note", text: ((localGloopy || gloopyRun) && n.plain) || n.said, job: id, end: n.end });
       roundNotes.push(n.note);
       // Told now: the machine starts no turn of its own for it.

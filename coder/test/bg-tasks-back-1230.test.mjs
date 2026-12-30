@@ -64,6 +64,8 @@ test("BGB1: the disk full while a background command writes: it goes on to its e
   await c.turn([], "and?");
   const said = JSON.stringify(c.asked.at(-1).messages);
   assert.match(said, /failed with exit code 3/); assert.match(said, /The disk was full: the rest of its output was not kept\./);
+  const again = fullDisk(t, 100), two = await c.turn([[{ command: "sleep 1.2; seq 1 3000; true", description: "Ends while Coder works", run_in_background: true }], [{ command: "sleep 1.5" }]]); again();
+  assert.match(JSON.stringify(two.result.messages), /Ends while Coder works[^"]*completed[^"]*The disk was full|Ends while Coder works.{0,600}The disk was full: the rest/);
 });
 
 test("BGB2: no output file can be made at all: the command still runs in the background, and its end is told with its exit code", async (t) => {
@@ -114,6 +116,22 @@ test("BGB6: a new background command never gets the number of one the chat still
   assert.equal(S.nextJobId(p), "job3", "forgotten after three hours, its number is not used again");
   S.usedJobIds("bgb6b", 7); assert.equal(S.nextJobId("bgb6b"), "job8", "the machine started again: the chat's saved lists say how far it was");
   S.usedJobIds("bgb6b", "x"); S.usedJobIds("bgb6b", -1); S.usedJobIds("bgb6b", 3); assert.equal(S.nextJobId("bgb6b"), "job9");
+});
+
+test("BGB10: a new command given the process number of one that ended: how the ended one went is still told", () => {
+  const p = "bgb10", pid = 2_000_000_123; S.JOBS.set(pid, { project: p, id: "job1", pid, at: 1, end: { code: 1, why: "exit", at: Date.now() }, told: false, stopping: "" });
+  S.freePid(pid); S.JOBS.set(pid, { project: p, id: "job2", pid, at: 2, deadline: Infinity, end: null, told: false, stopping: "" });
+  assert.deepEqual([S.untoldOf(p).map((j) => j.id), S.jobsOf(p).map((j) => j.id)], [["job1"], ["job2"]]);
+  S.freePid(pid); assert.equal(S.JOBS.get(pid).id, "job2", "one that runs keeps its place");
+  for (const [k, j] of S.JOBS) if (j.project === p) S.JOBS.delete(k);
+});
+
+test("BGB11: a key or a secret value of the chat's environment in a command is hidden in the window's rows too, running and finished", async (t) => {
+  const { setHiddenValues } = await import("../container/coder-checks.mjs"); t.after(() => setHiddenValues({}));
+  setHiddenValues({ API_SECRET: "blue-horse-9917-staple" });
+  const j = { project: "bgb11", id: "job1", pid: "k11", at: 1, deadline: 9, command: "curl -u me:blue-horse-9917-staple -H 'x: ghp_" + "a".repeat(30) + "' https://x.example\nsecond line", stopping: "" };
+  S.JOBS.set("k11", { ...j, end: null }); const run = S.jobsOf("bgb11")[0].command, done = S.finishedRowOf({ ...j, end: { code: 0, why: "exit", at: 2 } }).command; S.JOBS.delete("k11");
+  assert.equal(run, "curl -u me:[hidden] -H 'x: [hidden]' https://x.example"); assert.equal(done, run);
 });
 
 test("BGB9: a search that found nothing is Completed in the Background window, as the chat says; a real failure is Failed", () => {
