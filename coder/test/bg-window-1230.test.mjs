@@ -157,3 +157,14 @@ test("BW13 a helper's transcript on a phone: as the keyboard opens its newest wo
   assert.equal(await x.p.$eval(".hc-log", (l) => l.scrollTop), 200);
   await x.end();
 }));
+
+test("BW14 split view: each side has its own chat's tasks, and Stop in the second stops nothing in the first", skip, () => withBrowser(async (b) => {
+  const a = machine({ background: [job("job1", "one"), job("job2", "two")] }), c = machine({ background: [job("job1", "three")] }), x = await deskChat(b, { c1: a, c2: c }, { width: 1440 });
+  await x.until(async () => (await x.link()) === "2 running tasks"); await x.p.click('#gfRecents [data-chat="c2"]', { modifiers: ["Alt"] });
+  const f = await x.until(() => x.p.frames().find((q) => /\/pane/.test(q.url())), 9000), link = () => f.evaluate(() => (document.querySelector("#gfApp .cd-bglink") || {}).textContent);
+  assert.ok(await x.until(async () => (await link()) === "1 running task", 12000), await link()); assert.equal(await x.link(), "2 running tasks");
+  await f.click(".cd-bglink"); await f.click('[data-bg-kind="commands"]'); assert.match((await f.locator(".cd-bgp-card").allInnerTexts()).join("|"), /^three[^|]*$/);
+  await f.click('[data-bg-stop="job1"]'); assert.ok(await x.until(async () => (await link()) === "0 running tasks")); await wait(2500);
+  assert.deepEqual([a.posts.length, c.posts.length, await x.link()], [0, 1, "2 running tasks"]);
+  await x.end();
+}));
