@@ -36,3 +36,8 @@ test("the job pauses on that question before the message is sent: it still waits
   await type(c, "wait "); await asked(c); c.st.running = false; c.st.project = { ...c.st.project, status: "idle", parked: { pid: QUESTION.pid, kind: "question" }, waiting: "question" }; await c.p.waitForFunction(() => !window.CoderView._state.running, null, { timeout: 20000 });
   await type(c, "for me\n"); await until(() => c.s.asks.length === 1, "it went"); assert.deepEqual(c.s.asks.map((g) => [g.text, g.waits]), [["wait for me", true]]);
 }, /coder website/));
+test("“Add a note instead” with another message waiting and words in the box: the note alone is the card's answer, the one that waits stays in line and the words stay in the box", opt, () => each(async (c) => {
+  await type(c, "later\n"); await until(() => c.s.got.length === 1, "it waits"); await card(c); await c.p.focus(c.A + "#cdIn"); await type(c, "half"); await c.p.click(c.A + ".gf-askc.is-live [data-ask-add]"); await c.p.waitForSelector(c.A + "[data-ask-note]:focus"); await type(c, "use the blue one"); await c.p.click(c.A + "[data-ask-send]");
+  await until(() => c.st.sent.some(([, b]) => JSON.stringify(b || {}).includes("use the blue one")), "the note went", async () => c.st.sent.slice(-3)); await sleep(300);
+  const l = await c.look(), said = c.st.sent.filter(([, b]) => /use the blue one|later/.test(JSON.stringify(b || {}))); assert.equal(said.length, 2, JSON.stringify(said)); assert.match(said[1][0], /answer|approv|permission|pending/); assert.equal(l.box, "half"); assert.deepEqual(c.s.texts().filter((t) => t !== "Answered."), ["later"]); /* (a Mate's card is answered by a message of its own, with the note in it) */
+}, /coder website|mate phone/));

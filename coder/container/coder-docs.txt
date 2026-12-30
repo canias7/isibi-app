@@ -643,7 +643,7 @@ You don't have to wait for Coder to finish before you write the next message.
 
 - Press Enter as always. The message shows in the chat as Queued until Coder reads it, right after the step it is on.
 
-- A message with pictures or files waits until Coder has answered, and then goes by itself, with them.
+- A message with pictures or files waits until Coder has answered, and then goes by itself, with them. In a cloud chat, send those once Coder is done: until then they stay in the box, and it says so.
 
 - Commands, such as /review, and your own ! commands show Runs when Coder is done. They run one at a time, in the order you sent them.
 
@@ -653,7 +653,9 @@ You don't have to wait for Coder to finish before you write the next message.
 
 - Esc, or the Stop button, stops Coder. What is still queued then goes next.
 
-- If you close the app while messages are queued, they are back in the chat's message box the next time you open it. They are not sent by themselves.
+- If you close the app while messages are queued, they are back in the chat's message box the next time you open it. They are not sent by themselves. In a cloud chat they stay in line, and Coder reads them with the app closed too.
+
+- A message you wrote while Coder worked never answers a card or a question that came up meanwhile. It waits until you have answered that yourself.
 
 ## Working with GitHub
 

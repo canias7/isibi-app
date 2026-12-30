@@ -1446,7 +1446,7 @@
     if (k.out && typeof k.out === 'object') S.outWas = Object.fromEntries(Object.entries(k.out).map(([id, l]) => [id, (Array.isArray(l) ? l : []).filter((q) => q && typeof q.text === 'string' && q.text && typeof q.mid === 'string').map((q) => ({ text: q.text, mid: q.mid, at: Number(q.at) || 0 }))]));
     return cold ? null : k.at;
   }
-  function placeWatch() { if (S.placeOn || PANE) return; S.placeOn = true; window.addEventListener('pagehide', placeKeep); setInterval(placeKeep, 1000); }
+  function placeWatch() { if (S.placeOn || PANE) return; S.placeOn = true; window.addEventListener('pagehide', placeKeep); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') placeKeep(); }); setInterval(placeKeep, 1000); } // (hidden: a phone may close the app from there without a word)
   async function showPicker(mode, own) {
     navMark(own);
     // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
@@ -7710,7 +7710,7 @@
     const gone = was.waits.filter((x) => !now.waits.includes(x)), say = now.err && now.err !== was.err ? meSay(now.err) : now.waits.length > was.waits.length ? 'Queued: ' + now.waits.at(-1) : gone.length ? (now.said > was.said ? 'Sent: ' : 'Back in the message box: ') + gone.join(', ') : '';
     if (!say) return;
     let el = document.getElementById('gfHear'); if (!el) { el = document.createElement('div'); el.id = 'gfHear'; el.className = 'gf-sr'; el.setAttribute('role', 'status'); document.body.append(el); }
-    el.textContent = say;
+    el.textContent = say; clearTimeout(S.heardT); S.heardT = setTimeout(() => { el.textContent = ''; }, 2000); // (said once; not left there to be read again)
   }
   function queueHTML() {
     const list = queuedNow();

@@ -121,7 +121,7 @@
         drafts.set(id, { text: [said, t].filter((y) => y.trim()).join('\n') });
       }
     }
-    window.addEventListener('pagehide', keep); setInterval(keep, 1000);
+    window.addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); }); setInterval(keep, 1000);
     const drafts = new Map(), newMid = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     const $ = (s) => V.el.querySelector(s), member = (id) => [...(V.g.members || []), ...(V.g.left || [])].find((m) => m.id === id) || { id, name: 'A Mate that left', look: {} };
     const active = () => !!(V && V.g && (V.g.now || (V.g.queue || []).length));

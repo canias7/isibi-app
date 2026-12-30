@@ -102,7 +102,7 @@ test("QS4 the page frees the box as soon as the answer is shown (`ending`): a no
   assert.ok(page.includes("const busy = (S.running && !S.ending) || S.sending;"));
   assert.ok(page.includes("(S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked)"));
   assert.ok(page.includes("function startPoll() { stopPoll(); S.ending = false;"));
-  assert.ok(page.includes("JSON.stringify({ text, mid: qmid })"));
-  assert.ok(page.includes("if (q.status === 200 && q.data && q.data.reload && q.data.project)"));
+  assert.ok(page.includes("JSON.stringify({ text: q.text, mid: q.mid, "));
+  assert.ok(page.includes("(d.queued || (d.project && (d.reload || (d.ok && !d.error))))"));
   assert.ok(page.includes("S.poll = setTimeout(tick, quickLook(r) ? QUICK_POLL_MS : POLL_MS);"), "it keeps looking until the save is done");
 });

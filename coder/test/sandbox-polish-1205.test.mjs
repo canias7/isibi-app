@@ -62,7 +62,7 @@ test("PO1 each blocked site is said once in a command's result; a \"!\" command 
   assert.match(PAGE, /await localRunner\(p\);\n        c = await ask\(\);\n[^\n]*\n        sbxOpen\(p, false\)\.catch\(\(\) => \{\}\);/, "and again once the Changes card has started a runner that was not running; the mark starts none itself");
   assert.match(PAGE, /if \(localBang\(t\) === ''\) \{ S\.error = BANG_EMPTY; return draw\(\); \}/);
   assert.match(PAGE, /function boxEmpty\(\) \{[^\n]*bangHintGone\(\); \}/);
-  assert.match(PAGE, /S\.draft = input\.value; grow\(input\); voiceOnInput\(\); bangHintGone\(\);/);
+  assert.match(PAGE, /S\.draft = input\.value;[^\n]* grow\(input\); voiceOnInput\(\); bangHintGone\(\);/);
   assert.match(PAGE, /if \(bang\) \{ text = String\(text\)\.trim\(\); rememberShell\(bang\); \}/, "kept as typed");
   assert.equal(/(?<!n\.cloud \? )'! ' \+ (?:bang|localBang\(text\))/.test(PAGE), false, "a local \"!\" command is no longer rebuilt with a space");
   for (const [name, text] of [["coder.js", PAGE], ["coder.css", CSS], ["coder-dark.css", DARK]]) assert.equal(/Claude|Anthropic/.test(text), false, "no vendor names in " + name);

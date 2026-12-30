@@ -61,3 +61,8 @@ test("a press meant for Stop, as the work ends by itself, starts nothing else", 
   c.s.end(); await c.p.evaluate(() => window.__left); await go(); await sleep(700);
   assert.equal(await c.p.evaluate((a) => document.querySelectorAll(a + ".cd-vmode-tip, .vm-screen, .mv").length, c.A), 0); assert.equal(c.s.stops, 0);
 }, { delay: 60 }));
+
+test("the phone goes to another app the moment the words are typed: they are kept already (it may never come back)", opt, () => each(async (c) => {
+  const kept = await c.p.evaluate((a) => { const i = document.querySelector(a + "#cdIn"); i.value = "last words"; i.dispatchEvent(new Event("input", { bubbles: true })); Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); return Object.keys(localStorage).filter((k) => /^gf_place.*_app$/.test(k)).map((k) => localStorage.getItem(k)).join(); }, c.A);
+  assert.match(kept, /last words/);
+}, {}, /phone/));
