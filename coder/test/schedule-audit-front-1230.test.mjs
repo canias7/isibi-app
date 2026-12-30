@@ -123,3 +123,12 @@ test("SF18 the desktop app's own notifications (a caught-up run, one that could 
 test("SF19 read again with nothing new, the page is not drawn again: what the pointer or a reader is on stays the same thing", async () => {
   const { p, s, end } = await coder({ ...LOOK, tasks: [T("Daily")] }); await p.evaluate(() => { window.__it = document.querySelector(".mts-it"); }); await p.waitForTimeout(1200); assert.equal(await p.evaluate(() => window.__it.isConnected), true); s.tasks = [T("Daily", { name: "Nightly" })]; await p.waitForFunction(() => !window.__it.isConnected && /Nightly/.test(document.querySelector(".mts-it").textContent)); await end();
 });
+
+test("SF20 the date and the time chosen show whole, on a small phone, a phone and a computer", async () => {
+  // (What a box needs: the same box as wide as it likes.)
+  const tight = (p) => p.evaluate(() => [...document.querySelectorAll('.gls-dlg input[type="datetime-local"], .gls-dlg input[type="time"], .gls-when > select, .cds-line > select')].filter((e) => e.getClientRects().length).map((e) => { const c = e.cloneNode(); c.removeAttribute("id"); if (e.tagName === "SELECT") { c.replaceChildren(e.selectedOptions[0].cloneNode(true)); } else c.value = e.value; c.style.cssText = "position:absolute;visibility:hidden;width:max-content;min-width:0"; e.parentNode.append(c); const need = c.getBoundingClientRect().width, has = e.getBoundingClientRect().width; c.remove(); return Math.round(has - need); }).filter((n) => n < 0)), side = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  for (const [w, h, phone] of [[320, 568, true], [390, 844, true], [1180, 800, false]]) {
+    const { p, end } = await coder({ phone }); await p.setViewportSize({ width: w, height: h }); await p.click("#mtsNew"); for (const often of ["once", "daily"]) { await p.selectOption("#cdsOften", often); if (often === "daily") await p.click("[data-more]"); assert.deepEqual(await tight(p), [], often + " at " + w); } assert.equal(await side(p), true); await end();
+    const m = await mates({ phone }); await m.p.setViewportSize({ width: w, height: h }); await m.p.click("#mtsNew"); for (const often of ["once", "month", "day", "week"]) { await m.p.selectOption("#glsEvery", often); assert.deepEqual(await tight(m.p), [], "a Mate's, " + often + " at " + w); } await m.end();
+  }
+});
