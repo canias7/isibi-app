@@ -191,14 +191,16 @@
       if (p.turnOpen && !busy(id) && !X.saving(id)) events = await X.cutOff(id, events, r.data.messages || []);
       shown.set(id, LT.get(id) || null);
       if (GH.may && queueOf(id).length && !busy(id) && !X.goingOut(id)) X.goOn(id);
-      return ok({ project: project(p), events: worded(events, id), queue: queueOf(id) });
+      // (What it left running, asked of its own program when that is there: as `leftOn` in the cloud. 2026-12-30.)
+      const bg = await X.ltCall(id, 'GET', '/bgstate?project=' + uri(id)).catch(() => null), left = bg && bg.status === 200 && bg.body && Array.isArray(bg.body.background) ? bg.body.background : [];
+      return ok({ project: { ...project(p), ...(left.length ? { leftOn: left } : {}) }, events: worded(events, id), queue: queueOf(id) });
     }
     /** What is new since `since`. A turn that ended, or another one begun meanwhile, has the page read the chat again. */
     async function state(id, since) {
       const run = LT.get(id), p = rows().find((x) => x.id === id);
       if (run && p && (since === 0 || shown.get(id) === run)) {
         shown.set(id, run);
-        return ok({ project: project(p), events: worded(run.evs.slice(since), id), next: run.evs.length, running: true, quick: true, ending: !!run.answered, drafting: run.draft || null, queue: queueOf(id) });
+        return ok({ project: project(p), events: worded(run.evs.slice(since), id), next: run.evs.length, running: true, quick: true, ending: !!run.answered, drafting: run.draft || null, ...(run.background ? { background: run.background } : {}), queue: queueOf(id) });
       }
       // (A message that waited goes out as the turn ends: its own turn is waited for, so the chat does not look idle between them.)
       if (queueOf(id).length && !busy(id)) await sleep(60);
@@ -246,6 +248,12 @@
       const r = await Promise.resolve().then(() => X.undo(p, Number(since) || 0)).catch(() => null);
       return r ? ok(r) : bad(503, 'The files could not be put back. Try again.');
     }
+    /** What it runs in the background, from its own program: as a chat of Coder's on this computer (localBackground), in a Mate's words. */
+    async function background(id, init, q) {
+      const p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Mate was deleted.');
+      const r = await X.background(init, q, { id }), d = r.data || {};
+      return { status: r.status, data: { ...d, ...(d.project ? { project: project(p) } : {}), ...(d.error ? { error: mateWords(d.error) } : {}) } };
+    }
     async function put(raw) {
       if (!raw || raw.size > 25 * 1048576) return bad(413, 'That file is over 25 MB.');
       const data = await X.readB64(raw); if (data === null) return bad(400, 'That file could not be read.');
@@ -270,6 +278,7 @@
       if (act === 'message' && post) return message(id, { ...b, passed: false });
       if (act === 'react' && post && T()) { const run = LT.get(id), S1 = window.GloopyView && window.GloopyView._state, e = ((run && run.evs) || []).concat((S1 && S1.project && S1.project.id === id && S1.events) || []).find((x) => x && x.at === b.at && typeof x.text === 'string'); return T().react(id, b, e && e.text); }
       if (act === 'queue') return queue(id, b);
+      if (act === 'background') return background(id, init, q);
       if (act === 'stop') return stop(id);
       if (act === 'undo' && post) return undo(id, b.since);
       if (act === 'files' && init && init.method === 'PUT') return put(init.raw);

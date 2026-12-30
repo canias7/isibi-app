@@ -55,6 +55,6 @@
 
 /* A FINGER needs more room than a line of small words: the small buttons take a press a little around them too (nothing drawn). */
 @media (pointer: coarse) {
-  #gfApp :is(.cd-bglink, #cdDirChip, #cdModelEff, #cdPlanSw, #cdCtxChip, .cd-pl-tog, .cd-card-no, .cd-card-yes, .cd-finding-top, #cdSetNameEd, #cdSetPhoto) { position: relative; }
-  #gfApp :is(.cd-bglink, #cdDirChip, #cdModelEff, #cdPlanSw, #cdCtxChip, .cd-pl-tog, .cd-card-no, .cd-card-yes, .cd-finding-top, #cdSetNameEd, #cdSetPhoto)::after { content: ""; position: absolute; inset: -6px -3px; }
+  :is(#gfGloopyApp .cd-bglink, #gfApp :is(.cd-bglink, #cdDirChip, #cdModelEff, #cdPlanSw, #cdCtxChip, .cd-pl-tog, .cd-card-no, .cd-card-yes, .cd-finding-top, #cdSetNameEd, #cdSetPhoto)) { position: relative; }
+  :is(#gfGloopyApp .cd-bglink, #gfApp :is(.cd-bglink, #cdDirChip, #cdModelEff, #cdPlanSw, #cdCtxChip, .cd-pl-tog, .cd-card-no, .cd-card-yes, .cd-finding-top, #cdSetNameEd, #cdSetPhoto))::after { content: ""; position: absolute; inset: -6px -3px; }
 }

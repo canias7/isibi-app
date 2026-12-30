@@ -11,14 +11,14 @@ export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const step = (id, tool, verb, command, output, more = {}, res = {}) => [{ type: "bash", id, ...(tool ? { tool, verb } : {}), command, ...more }, ...(output === null ? [] : [{ type: "result", id, code: 0, output, ...res }])];
 export const app = (id, tool, input, output, res) => step(id, "connector", "Used", tool, output, { input: JSON.stringify(input) }, res);
 /** `st.events` may be added to while it is open: the page asks for what is new. */
-export async function chat(b, { mate = false, events = [], running = false, dark = false, width = 390, height = 844, prefs = null, ask = "Please have a look.", scale = 1, more = null, app: inApp = "" } = {}) {
+export async function chat(b, { mate = false, events = [], running = false, dark = false, width = 390, height = 844, prefs = null, ask = "Please have a look.", scale = 1, more = null, app: inApp = "", mine = () => ({}), looks = () => ({}) } = {}) {
   const desk = DESK[inApp], own = !!desk && !mate, id = mate ? "gloopy-rosa" : "c2", st = { running, events: [{ type: "user", text: ask }, ...events] }; let n = 0;
   const all = () => st.events.map((e) => { if (!e.at) e.at = Date.now() - 6e4 + n++ * 10; return e; });
-  const project = () => ({ ...(mate ? { id, name: "Rosa", look: { shape: "cat" }, title: "Rosa", kind: "gloopy", agent: "gloopy" } : { id, title: "Add dark mode", repo: "ana/my-shop", branch: "dark-mode", base: "main", mode: "default", ...(own ? { repo: "", branch: "", base: "", where: "local", computer: desk[0], computerId: CID, folder: desk[2] } : {}) }), at: Date.now() - 6e5, turn: 1, status: st.running ? "running" : "idle" });
+  const project = () => ({ ...(mate ? { id, name: "Rosa", look: { shape: "cat" }, title: "Rosa", kind: "gloopy", agent: "gloopy" } : { id, title: "Add dark mode", repo: "ana/my-shop", branch: "dark-mode", base: "main", mode: "default", ...(own ? { repo: "", branch: "", base: "", where: "local", computer: desk[0], computerId: CID, folder: desk[2] } : {}) }), at: Date.now() - 6e5, turn: 1, status: st.running ? "running" : "idle", ...mine() });
   const f = phoneApi({});
   const api = async (key, body, u) => {
     if (key === "GET /api/coder/projects/" + id) return { project: project(), events: all(), messages: [], queue: [] };
-    if (key === "GET /api/coder/projects/" + id + "/state") { const l = all(); return { running: st.running, events: l.slice(Number(u.searchParams.get("since")) || 0), next: l.length, project: project(), queue: [], ...(st.drafting ? { drafting: st.drafting } : {}) }; }
+    if (key === "GET /api/coder/projects/" + id + "/state") { const l = all(); return { running: st.running, events: l.slice(Number(u.searchParams.get("since")) || 0), next: l.length, project: project(), queue: [], ...(st.drafting ? { drafting: st.drafting } : {}), ...looks() }; }
     if (more) { const r = more(key, body, u); if (r) return r; }
     if (prefs && key === "GET /api/coder/settings") return { prefs };
     if (own && key === "GET /api/coder/projects/" + id + "/local-setup") return { ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" };
