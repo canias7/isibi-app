@@ -1,0 +1,132 @@
+// THE ASK CARD ON THE PAGE (2026-12-30, public/ask-card.js): one card for everything set to Ask, Coder's and the Mates', on a phone and on a computer, in
+// light and dark: what it says, its three answers, the note, the keys and what stays when it is answered. In Chromium with a stand-in server.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "./phone-site.mjs";
+import { openChat, T } from "./fixtures/phone-chat.mjs";
+import { CODER, MATE, chatOf } from "./fixtures/ask-cards.mjs";
+
+const NEED = process.env.CODER_TESTS_NEED_BROWSER, skip = chromium ? false : NEED ? false : "no browser here";
+let b; before(async () => { if (chromium) b = await chromium.launch(); }); after(async () => { if (b) await b.close(); });
+const SITE = (o = {}) => ({ width: 1180, height: 800, touch: false, ua: undefined, ...o }), of = (l, n) => structuredClone(l.find((x) => x[0] === n)), clone = (x) => structuredClone(x);
+const open = (who, name, o = {}) => { const [, says, e] = of(who === "mate" ? MATE : CODER, name), c = chatOf(who, says, e); return openChat(b, who, c.events, { ...c.o, ...o, project: { ...c.o.project, ...o.project } }); };
+/** What a card says and looks like. */
+const look = (c) => c.p.evaluate((A) => {
+  const e = document.querySelector(A + ".gf-ask.is-live"); if (!e) return null;
+  const t = (q) => [...e.querySelectorAll(q)].map((x) => x.innerText.trim()), r = e.getBoundingClientRect(), box = e.querySelector("[data-ask-in]");
+  return { q: t(".gf-ask-q")[0], lines: t(".gf-ask-l"), box: box ? box.innerText : "", buttons: t("button:not([hidden])"), role: e.getAttribute("role"), name: e.getAttribute("aria-label"), icon: e.querySelector(".gf-ask-ic").innerHTML.replace(/<svg[^>]*>/g, ""), wide: e.scrollWidth <= e.clientWidth + 1 && r.right <= innerWidth && r.left >= 0,
+    n: document.querySelectorAll(A + ".gf-ask.is-live").length, old: document.querySelectorAll(A + ".cd-permin, " + A + ".cd-approve, " + A + ".cd-pl-opts").length };
+}, c.A);
+const icons = (c) => c.p.evaluate(() => Object.fromEntries(Object.entries(window.gfAsk.icons).map(([k, h]) => { const d = document.createElement("div"); d.innerHTML = h; return [k, d.innerHTML.replace(/<svg[^>]*>/g, "")]; })));
+const answers = (c, re) => c.st.sent.filter(([k]) => re.test(k)).map((x) => x[1]);
+const NOT_THERE = /don.t ask again|always|for this session|not now|allow once|\bYes\b/i;
+
+const CODER_SAYS = {
+  command: ["Run this command?", "command", /^npm install stripe$/], "long-command": ["Run this command?", "command", /^echo step 1\n/], edit: ["Edit cart.js?", "tool", /^- total = sum - off - off\n\+ total = sum - off$/], create: ["Create prices.js?", "tool", /mug: 12/],
+  "outside-file": ["Create list.txt?", "tool", /Mugs: 12/], "read-outside": ["Read this file?", "tool", /^\/Users\/ana\/Documents\/notes\.txt$/], "web-page": ["Open docs.stripe.com?", "tool", /^https:\/\/docs\.stripe\.com\/payments\/checkout\?lang=node$/], "web-search": ["Search the web?", "tool", /^stripe checkout with express$/],
+  browser: ["Open shop.example.com?", "tool", /^https:\/\/shop\.example\.com\/cart\?item=mug$/], "browser-step": ["Upload to shop.example.com?", "tool", /^mug\.png$/], connector: ["Create this issue in Linear?", "logo", /The discount is taken off twice[\s\S]*Priority: 2[\s\S]*Seen in cart\.js/], "connector-file": ["Send this file to Linear?", "logo", /^report\.pdf$/],
+  push: ["Push this branch?", "", /git push origin fix-discount/], "pull-request": ["Open this pull request?", "", /Take the discount off once[\s\S]*The total took it off twice/], page: [/^Publish the page “Mug prices”\?$/, "tool", /^Anyone with its link can open it[\s\S]*downloads/i], schedule: ["Create this scheduled task?", "tool", /Check the shop[\s\S]*Open the shop and say whether it works/],
+  "wake-up": ["Wake up the loop later?", "tool", /see whether the build finished/], memory: ["Keep in memory?", "tool", /^Prices are in euros$/], helper: ["Run this command?", "command", /^wc -w notes\.md$/], "outside-sandbox": ["Run this command outside the sandbox?", "command", /^docker compose up -d$/], "sandbox-site": ["Let this command reach registry.example.com?", "command", /^npm install mugs$/],
+};
+const MATE_SAYS = {
+  connector: ["Add this page to Notion?", "logo", /^Miami packing list\nHat, towel, sunscreen, charger$/], edit: ["Edit Miami packing list.md?", "tool", /^Adds “Sunscreen”$/], command: ["Run this command?", "command", /^mogrify -resize 1200 \*\.jpg$/], post: ["Post this review?", "tool", /Great pasta/], upload: ["Upload this file?", "tool", /passport\.jpg/],
+  cancel: ["Cancel this booking?", "tool", /Booking 48213/], step: ["Click “Send request”?", "tool", /Name: Ana Silva\nPhone: 555 0100/], schedule: ["Run “Morning news” every day at 8:00 AM?", "tool", /Tell me the news in three lines/], page: ["Make this page public?", "tool", null], delete: ["Delete the folder old forever?", null, /rm -r old/],
+};
+function check(name, x, [q, icon, box], ic) {
+  assert.ok(x, name + ": the card is there"); if (q instanceof RegExp) assert.match(x.q, q, name); else assert.equal(x.q, q, name);
+  assert.deepEqual([x.role, x.name, x.n, x.old, x.wide], ["group", x.q, 1, 0, true], name + ": one card, named by its question, inside the chat");
+  assert.deepEqual(x.buttons.filter((t) => t !== "Show all"), ["Decline", "Allow", "Add a note instead"], name);
+  if (box) assert.match(x.box, box, name); assert.doesNotMatch([x.q, ...x.lines, ...x.buttons].join("\n"), NOT_THERE, name);
+  if (icon === "logo") assert.match(x.icon, /cx-badge/, name); else if (icon) assert.equal(x.icon, ic[icon], name + ": " + icon);
+}
+
+for (const [where, site] of [["phone", {}], ["computer", SITE()]]) {
+  test("AC1 " + where + ": every kind of thing Coder asks: its question, its icon, exactly what will be run or sent, and the same three answers", { skip, timeout: 240e3 }, async () => {
+    const c = await open("coder", CODER[0][0], { site }), ic = await icons(c);
+    for (const [i, [name, , e]] of CODER.entries()) {
+      if (i) c.st.ev.push({ type: "permanswer", pid: CODER[i - 1][2].pid, choice: "yes", at: T + 4000 + i }, clone(e));
+      await c.p.waitForSelector(c.A + '.gf-ask.is-live[data-ask="' + e.pid + '"]', { timeout: 20000 }); check(name, await look(c), CODER_SAYS[name], ic);
+    }
+    await c.end();
+  });
+  test("AC2 " + where + ": the Mates' the same, with every warning and fact kept", { skip, timeout: 240e3 }, async () => {
+    for (const [name] of where === "phone" ? MATE : MATE.slice(0, 3)) {
+      const c = await open("mate", name, { site }), x = await look(c); check(name, x, MATE_SAYS[name], await icons(c)); const all = x.lines.join("\n");
+      for (const t of { step: ["This sends something in your name.", "On clinic.example.com", "It sends your name and phone number.", "Your setting for clinic.example.com says to ask first."], cancel: ["This can’t be undone.", "On hotel.example.com"], upload: ["It has your name and ID number in it.", "To airline.example.com"], post: ["On google.com. Anyone can see it."], delete: ["12 files. You can’t get them back."], page: ["“Miami trip”", "Anyone with the link can open it."] }[name] || []) assert.ok(all.includes(t), name + " says: " + t + " in " + all);
+      await c.end();
+    }
+  });
+}
+
+test("AC3 Coder: Allow and Decline each send one answer, a double press too, and nothing else; Decline opens no field", { skip, timeout: 120e3 }, async () => {
+  for (const [name, press, choice] of [["command", "Allow", "yes"], ["edit", "Decline", "no"], ["connector", "Decline", "no"]]) {
+    const c = await open("coder", name, { site: SITE() }), e = of(CODER, name)[2];
+    await c.p.dblclick(c.A + ".gf-ask button:text-is('" + press + "')"); await c.p.waitForTimeout(400);
+    const got = answers(c, /\/answer$/); assert.equal(got.length, 1, name); assert.deepEqual([got[0].pid, got[0].choice, got[0].comment || ""], [e.pid, choice, ""]);
+    assert.equal(await c.p.$(c.A + "[data-ask-note]"), null, "no field by itself"); assert.equal(await c.p.$(c.A + ".gf-ask.is-live"), null, "no card stays");
+    await c.end();
+  }
+});
+
+test("AC4 the note, Coder's and a Mate's, on a phone and a computer, light and dark: the field has the keys, Back and Escape keep its words, and “Decline and send” sends them once", { skip, timeout: 240e3 }, async () => {
+  for (const [who, name, w, dark] of [["coder", "command", "phone", false], ["coder", "edit", "site", true], ["mate", "connector", "phone", true], ["mate", "edit", "site", false]]) {
+    const c = await open(who, name, { site: w === "phone" ? { dark } : SITE({ dark }) }), { p, A } = c, at = [who, name, w].join(" "), F = A + "[data-ask-note]", SEND = A + "[data-ask-send]", whom = who === "mate" ? "Travel" : "Coder";
+    await p.click(A + "[data-ask-add]"); assert.equal(await p.getAttribute(F, "placeholder"), "Tell " + whom + " what to do instead", at); assert.ok(await p.evaluate((q) => document.activeElement === document.querySelector(q), F), at + ": it has the keys");
+    assert.deepEqual((await look(c)).buttons.filter(Boolean), ["Back", "Decline and send"], at); assert.equal(await p.isDisabled(SEND), true, "no words yet"); await p.keyboard.type("   "); assert.equal(await p.isDisabled(SEND), true, "only spaces");
+    await p.fill(F, "Use the test keys"); assert.equal(await p.isDisabled(SEND), false);
+    await p.click(A + "[data-ask-back]"); assert.equal(await p.$(F), null); assert.ok(await p.evaluate((q) => document.activeElement === document.querySelector(q), A + "[data-ask-add]"), at + ": the focus is back on its button");
+    await p.click(A + "[data-ask-add]"); assert.equal(await p.inputValue(F), "Use the test keys", at + ": kept"); await p.keyboard.press("Escape"); assert.equal(await p.$(F), null); assert.deepEqual(answers(c, /\/(answer|approve)$/), [], at + ": Escape only closes it");
+    await p.click(A + "[data-ask-add]"); const h = (await c.box("[data-ask-note]")).h; await p.keyboard.type(", and add a line about them to the readme, please, where the other keys are, with a short example of each of the two that we use now."); const g = await c.box("[data-ask-note]"); assert.ok(g.h > h, at + ": it grows");
+    if (w === "phone") assert.equal(await c.css("[data-ask-note]", "fontSize"), "16px", "an iPhone doesn't zoom in");
+    // (A redraw while typing: the words, the cursor and the keys stay.)
+    await p.evaluate((q) => document.querySelector(q).setSelectionRange(3, 3), F); c.st.ev.push({ type: "note", text: "Still here.", at: T + 5000 }); await p.waitForTimeout(who === "coder" ? 2500 : 500);
+    assert.deepEqual(await p.evaluate((q) => { const f = document.querySelector(q); return [document.activeElement === f, f.selectionStart, f.value.startsWith("Use the test keys, and")]; }, F), [true, 3, true], at);
+    const s = await p.evaluate((q) => { const rgb = (x) => x.match(/[\d.]+/g).slice(0, 3).map(Number), lum = (c) => { const [r, g, b] = c.map((v) => ((v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; }, ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+      const e = document.querySelector(q), cs = (s) => getComputedStyle(e.querySelector(s)), bg = getComputedStyle(e).backgroundColor, l = e.querySelector(".gf-ask-l:not(.gf-ask-w)"); return { bg, field: ratio(cs("[data-ask-note]").color, cs(".gf-ask-f").backgroundColor), send: ratio(cs("[data-ask-send]").color, cs("[data-ask-send]").backgroundColor), back: ratio(cs("[data-ask-back]").color, cs("[data-ask-back]").backgroundColor), line: l ? ratio(getComputedStyle(l).color, bg) : 9 }; }, A + ".gf-ask");
+    assert.equal(s.bg, dark ? "rgb(49, 49, 49)" : "rgb(239, 239, 239)", at); for (const k of ["field", "send", "back", "line"]) assert.ok(s[k] >= 4.5, at + " " + k + " " + s[k]);
+    await p.dblclick(SEND); await p.waitForTimeout(400); const got = answers(c, /\/(answer|approve)$/); assert.equal(got.length, 1, at + ": once");
+    if (who === "coder") assert.deepEqual([got[0].choice, got[0].comment.slice(0, 22)], ["no", "Use the test keys, and"], at); else assert.deepEqual([got[0].id, got[0].decision, got[0].note.slice(0, 22)], [of(MATE, name)[2].id, "deny", "Use the test keys, and"], at);
+    await c.end();
+  }
+});
+
+test("AC5 the keys: Enter is Allow and Escape is Decline while nothing is typed in; not in the message box, and in the note Enter sends it", { skip, timeout: 120e3 }, async () => {
+  for (const [key, choice] of [["Enter", "yes"], ["Escape", "no"]]) {
+    const c = await open("coder", "command", { site: SITE() }); await c.p.evaluate(() => document.activeElement && document.activeElement.blur()); await c.p.keyboard.press(key); await c.p.waitForTimeout(400);
+    assert.deepEqual(answers(c, /\/answer$/).map((x) => x.choice), [choice], key); await c.end();
+  }
+  const c = await open("coder", "command", { site: SITE() }), { p, A } = c;
+  await p.keyboard.press("1"); await p.keyboard.press("2"); await p.waitForTimeout(200); assert.deepEqual(answers(c, /\/answer$/), [], "a digit does nothing");
+  await p.click(A + "[data-ask-add]"); await p.keyboard.type("One"); await p.keyboard.press("Shift+Enter"); await p.keyboard.type("Two"); assert.equal(await p.inputValue(A + "[data-ask-note]"), "One\nTwo"); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+  assert.deepEqual(answers(c, /\/answer$/).map((x) => [x.choice, x.comment]), [["no", "One\nTwo"]]); await c.end();
+});
+
+test("AC6 something long: its first rows and “Show all”, then all of it in a box the keyboard can scroll", { skip, timeout: 60e3 }, async () => {
+  const c = await open("coder", "long-command", {}), { p, A } = c, cut = await c.box("[data-ask-in]"); assert.ok(cut.h <= 220, String(cut.h)); assert.equal((await p.innerText(A + ".gf-ask-all")).trim(), "Show all");
+  await p.click(A + ".gf-ask-all"); const all = await c.box("[data-ask-in]"); assert.ok(all.h > cut.h); assert.equal(await p.getAttribute(A + "[data-ask-in]", "tabindex"), "0"); assert.equal(await p.isVisible(A + ".gf-ask-all"), false);
+  assert.match((await look(c)).lines.join() + (await p.innerText(A + ".gf-ask")), /Also opens, for this command only: api\.example\.com/); await c.end();
+});
+
+test("AC7 answered: a quiet line and the note as the person's words, no card; old chats' lines read well too", { skip, timeout: 120e3 }, async () => {
+  const cmd = of(CODER, "command")[2], con = of(MATE, "connector")[2]; cmd.id = "s1";
+  const c = await openChat(b, "coder", [{ type: "user", text: "Go.", at: T }, { type: "bash", id: "s1", tool: "bash", command: "npm install stripe", at: T + 1 }, cmd, { type: "permanswer", pid: cmd.pid, choice: "no", comment: "Use the version we already have.", at: T + 2 }, { type: "result", id: "s1", code: -1, ran: false, output: "Not run: you said no.", at: T + 3 }, { type: "done", text: "All right.", at: T + 4 }], { site: SITE() });
+  const t = await c.p.innerText(c.A + ".cd-thread"); assert.match(t, /Declined/); assert.match(t, /“Use the version we already have\.”/); assert.doesNotMatch(t, /rejected/i); assert.equal(await c.p.$(c.A + ".gf-ask"), null); await c.end();
+  const old = (s) => ({ type: "user", text: s, at: T + 2, card: true }), m = await openChat(b, "mate", [{ type: "user", text: "Go.", at: T }, con, old("Denied: " + con.step + "\n\nPut it in my notes."), { type: "done", text: "Done.", at: T + 3 }, { ...of(MATE, "command")[2] }, old("Denied: " + of(MATE, "command")[2].step), { type: "done", text: "Left it.", at: T + 4 }, { ...of(MATE, "edit")[2] }, old("Allowed: " + of(MATE, "edit")[2].step), { type: "done", text: "It’s in.", at: T + 5 }], {});
+  const lines = await m.p.$$eval(m.A + ".gf-ask-done", (l) => l.map((x) => x.innerText.trim())); assert.deepEqual(lines, ["Declined Add this page to Notion", "Declined Run this command", "Allowed Edit Miami packing list.md"]);
+  assert.match(await m.p.innerText(m.A + ".cd-thread .cd-user:nth-of-type(n) .cd-bubble >> nth=1"), /^Put it in my notes\.$/); assert.doesNotMatch(await m.p.innerText(m.A + ".cd-thread"), /Denied:|Allowed:/); await m.end();
+});
+
+test("AC8 two at once: each has its own card or waits its turn, one press answers one; a card of its own (a plan, a payment, a code) is not this one", { skip, timeout: 60e3 }, async () => {
+  const [, says, e] = of(CODER, "command"), h = of(CODER, "helper")[2], ch = chatOf("coder", says, e), c = await openChat(b, "coder", [...ch.events, h], { ...ch.o, site: SITE() });
+  await c.p.click(c.A + ".gf-ask.is-live .gf-ask-yes >> nth=0"); await c.p.waitForTimeout(400); assert.equal(answers(c, /\/answer$/).length, 1); assert.ok(await c.p.$(c.A + ".gf-ask.is-live"), "the other still waits");
+  assert.deepEqual(await c.p.evaluate(() => [{ tool: "plan" }, { tool: "secret_scan" }, { tool: "browser_password" }, { tool: "exit_worktree", keepRemove: true }, { tool: "gloopy", kind: "saved" }, { tool: "bash" }].map(window.gfAsk.is)), [false, false, false, false, false, true]);
+  assert.deepEqual(await c.p.evaluate(() => { const X = { say: String, plain: String, see: String, hidden: () => false }; return [{ kind: "price", step: "x" }, { kind: "tool", order: {}, step: "x" }, { cat: "login", step: "x" }, { cat: "security", step: "x" }, { card: { kind: "codes", title: "x" }, step: "x" }].map((x) => window.gfAsk.mate(x, X)); }), [null, null, null, null, null]);
+  await c.end();
+});
+
+test("AC9 at 360 wide and in a narrow window nothing is cut off, with the note open too", { skip, timeout: 90e3 }, async () => {
+  for (const [who, name, site] of [["coder", "pull-request", { width: 360 }], ["mate", "step", { width: 360 }], ["coder", "edit", SITE({ width: 900 })], ["mate", "upload", SITE({ width: 1440 })]]) {
+    const c = await open(who, name, { site }), fits = () => c.p.evaluate((A) => { const e = document.querySelector(A + ".gf-ask"), r = e.getBoundingClientRect(); return [...e.querySelectorAll("button:not([hidden]), .gf-ask-q, .gf-ask-l, textarea")].filter((x) => { const q = x.getBoundingClientRect(); return q.left < r.left - 1 || q.right > r.right + 1 || (x.tagName === "BUTTON" && x.scrollWidth > x.clientWidth + 3); }).map((x) => x.className); }, c.A);
+    assert.deepEqual(await fits(), [], name); await c.p.click(c.A + "[data-ask-add]"); assert.deepEqual(await fits(), [], name + ", the note"); await c.end();
+  }
+});
