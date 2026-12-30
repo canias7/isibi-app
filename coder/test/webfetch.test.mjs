@@ -740,7 +740,7 @@ test("WEB12 a failed fetch's text in Claude Code's words is told whole (its word
   assert.deepEqual([r.code, r.out], [1, "error: " + got.message]);
 });
 
-test("WEB14 an ask rule's question still carries the domain's allow rule as its suggestion, as Claude Code 2.1.325's WebFetch does (its checkPermissions adds `suggestions` to a rule's ask: W7 of the recheck of 2026-11-14, round 5): PermissionRequest hooks see it in permission_suggestions, the card offers \"Yes, and don't ask again\" for it, as Claude Code's prompt does, and the ask rule still asks the next time", async () => {
+test("WEB14 an ask rule's question still carries the domain's allow rule as its suggestion, as Claude Code 2.1.325's WebFetch does (its checkPermissions adds `suggestions` to a rule's ask: W7 of the recheck of 2026-11-14, round 5): PermissionRequest hooks see it in permission_suggestions, the card has only Allow and Decline, and the ask rule still asks the next time", async () => {
   assert.deepEqual(P.fetchDecision("https://api.example.com/a", { mode: "auto", rules: { ask: ["WebFetch(domain:api.example.com)"] } }), { verdict: "ask", rule: "WebFetch(domain:api.example.com)", why: "Coder wants to fetch content from api.example.com", suggest: ["WebFetch(domain:api.example.com)"], byRule: true, host: "api.example.com" });
   assert.deepEqual(P.fetchDecision("https://example.com/x", { mode: "acceptEdits", rules: { ask: ["WebFetch"] } }).suggest, ["WebFetch(domain:example.com)"], "a rule on the whole tool: the URL's domain, as Claude Code's");
   const two = [say("", [call("web_fetch", { url: "https://example.com/a", prompt: "p" }, "w1")]), say("", [call("web_fetch", { url: "https://example.com/b", prompt: "p" }, "w2")]), say("done")];
@@ -770,9 +770,9 @@ test("WEB14 an ask rule's question still carries the domain's allow rule as its 
   assert.equal(t.cards.length, 2, "asked again");
   assert.deepEqual(t.r.rulesAdded, ["WebFetch(domain:example.com)"]);
   assert.equal(t.execs.length, 2);
-  // The card shows it as Claude Code's prompt does ("Yes, and don't ask again for <domain>").
+  // (The card itself has Allow and Decline alone since 2026-12-30; what always runs is set in Permissions.)
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /if \(Array\.isArray\(e\.rules\) && e\.rules\.length\) o\.push\(\['always', 'Yes, and don\\'t ask again for ' \+/);
+  assert.doesNotMatch(ui, /don\\'t ask again for ' \+/);
 });
 
 test("R6R3 (round 6) a hook's `if` on WebFetch or WebSearch, as Claude Code 2.1.325 matches it (the owner: \"do what claude code does\"): what follows the tool's name goes to the tool's own matcher for hooks, and neither tool has one (only Read, Edit, Write, NotebookEdit, Grep, Glob, Bash, Monitor and PowerShell do), so `WebFetch(domain:example.com)`, or anything else in the brackets, runs its hook for no call; `WebFetch`, `WebFetch()` and `WebFetch(*)` for every call; WebSearch's the same; on every tool event", async () => {

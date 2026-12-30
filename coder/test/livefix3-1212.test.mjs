@@ -135,7 +135,7 @@ test("B9 the edit ask names the file from the chat's folder", skip, async () => 
       await p.evaluate((w) => { window.__inj.push({ type: "permission", pid: "p7", id: "c1", tool: "write", why: w, lines: ["notes.txt"] }); }, why);
       await until(p, () => !!document.querySelector('[data-perm="p7"]'));
       const t = await p.textContent('[data-perm="p7"]');
-      assert.match(t, /Do you want to make this edit to notes\.txt\?/);
+      assert.match(t, /^(Edit|Change|Create) notes\.txt\?/); // (the ask card's own words, 2026-12-30)
       assert.doesNotMatch(t, /\/Users\/ana|\.coder\/worktrees/);
     } finally { await browser.close(); }
   }
