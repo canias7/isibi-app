@@ -1380,6 +1380,11 @@ export function partsOf(parts, text) {
  */
 export const QUEUED_HEAD = "The owner sent a new message while you were working:\n";
 export const queuedNote = (text) => QUEUED_HEAD + String(text) + "\n\nThis is how Coder's app surfaces messages the owner sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.";
+/** What the owner sent while Coder worked and the model has not been given yet: after its last answer. A summary keeps these whole after it. */
+export function unreadQueued(msgs) {
+  const list = Array.isArray(msgs) ? msgs : [];
+  return list.slice(list.findLastIndex((m) => m && m.role === "assistant") + 1).filter((m) => m && m.role === "user" && typeof m.content === "string" && (m.groupNote === true || m.content.startsWith(QUEUED_HEAD)));
+}
 /**
  * THE OWNER'S OWN MESSAGES IN CODER'S HISTORY, as Claude Code counts them for plan mode's reminder (its user messages that are
  * neither its own notes nor a call's result): not a note of Coder's app, a summary, nor a message sent while Coder worked
@@ -3299,6 +3304,7 @@ export function ruleHoldsSecret(rule) {
 export const DRAFT_EVERY_MS = 40;
 /** Why a card of Mate's on the person's own computer asks, where its Permissions page says so, and what it is told on a No: the job goes on. */
 const PAGE_ASKS = "Your Permissions page says to ask first.";
+const READ_FIRST = "not done: the owner just wrote to you, and you have not read it yet, so nothing was paid, booked or sent. Their message comes right after this step: read it first, then do this again only if it is still what they want.";
 const MAYBE_WENT = "\n(It isn't known whether this went through, so it counts as if it did. Never do it again: look in the app whether it was done, and tell the owner. They can settle it under Purchases in their Vault.)";
 const NO_HERE = "not done: the owner said no to this. Don't do it another way; say what you would have done, and go on without it.";
 const NO_TIME_HERE = "not done: no answer came in time. Say what is needed, and go on without it.";
@@ -3640,6 +3646,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     if (r.no) return { no: r.no };
     return { d: r.unknown && d === "allow" ? "ask" : d, v, order: r.order, only: !!r.unknown && d === "allow", says: [r.over ? overCard(r.over) : r.unknown ? NO_PRICE : "", r.twice || ""].filter(Boolean).join(" ") };
   };
+  /**
+   * WHAT THE OWNER JUST WROTE COMES BEFORE MONEY (2026-12-30): "wait, not that one", sent while Mate decided on that very step, was read only
+   * after the order was placed. A step that buys, books or sends money is not done, and not asked about, while their message waits unread: it
+   * is read right after this step, and only then does Mate decide again. (A yes they gave on a card in the meantime is newer than the message.)
+   */
+  const readFirst = () => { try { return typeof deps.queuedWaiting === "function" && deps.queuedWaiting() ? READ_FIRST : ""; } catch { return ""; } };
+  const spends = (v) => isMoney(v) || ["buy", "book"].includes(v && v.kind);
   /** What a checked step comes to; one Mate takes, of a kind that matters, gets at least medium effort from here on. */
   // (Words over what a card or the Vault holds are said, never cut: the person would have read, or kept, only the start of them. 2026-12-26.)
   const overWords = (args, most) => { for (const [k, n] of Object.entries(most)) if (typeof args[k] === "string" && plain(args[k]).length > n) return "error: " + k + " is over " + n + " characters: say it shorter"; return ""; };
@@ -5854,6 +5867,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // counts it as the owner being there. coder-agents.mjs tellHelper.)
       if (q.person === true) { emit({ type: "user", by: "person", qid: String(q.qid || ""), text: q.text.trim() }); convo.push({ role: "user", appNote: true, agentNote: true, content: inboxNote({ ...q, text: q.text.trim() }) }); continue; }
       if (typeof q.from === "string") { emit({ type: "note", ...(subagent ? { fromAgent: q.from.split(" (")[0].slice(0, 80), said: scrub(q.text.trim()).slice(0, 12_000) } : {}), text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", agentNote: true, content: midRunNote(q.from, q.text.trim()) }); continue; }
+      // (WRITTEN IN THE MATE'S GROUP WHILE IT WORKS, mate-core.mjs groupNote: the group shows it, this chat does not.)
+      if (q.group === true) { personHere = true; convo.push({ role: "user", groupNote: true, content: q.text.trim() }); continue; }
       emit({ type: "user", text: q.text.trim(), queued: true, ...(q.qid ? { qid: String(q.qid) } : {}) });
       // (Claude Code runs UserPromptSubmit hooks on a message sent while it works too, and one can block it: audit M-c-05.)
       const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: q.text.trim(), ...titleOn() }) : null;
@@ -7445,6 +7460,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (!v.failed) writeVerdicts.set(sig, v); // (One the AI did not answer is asked about again.)
     }
     let d0 = judged(v), sends = null;
+    if (spends(v) && (d0 === "allow" || d0 === "ask")) { const w = readFirst(); if (w) return { go: false, text: "Not sent: " + w.replace(/^not done: /, "") }; }
     // (A password or a key in what it sends, 2026-12-27: asked about, whatever the rows say. The card covers it.)
     const secret = d0 === "deny" || d0 === "handoff" ? [] : await secretsOf(filesInBody(type, bytes));
     if (secret.length) { d0 = "ask"; v = { ...v, why: LEAVE_WHY, leave: leavingCard({ files: secret, to: site }) }; }
@@ -7834,6 +7850,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     convo.splice(0, convo.length, { ...summaryMessage(scrub(text), "the conversation so far", [], part, { auto: true, headCut: made.headCut }), compactBoundary: compactBoundary(L.chars ? Math.ceil(before / CHARS_PER_TOKEN) : before) });
     // (AGENT REPORTS AND MESSAGES NOT YET READ stay whole after the summary, 2026-12-09.)
     for (const m of unreadAgentNotes(part)) convo.push(m);
+    // (AND WHAT THE OWNER SENT WHILE CODER WORKED, read this very moment, 2026-12-30: a "stop, not that one" reached Coder only as the summary put it.)
+    for (const m of unreadQueued(part)) convo.push(m);
     // (The skills invoked before it, re-attached after the summary: coder-compact.mjs skillsReattached.)
     if (!offered) for (const m of skillsReattached(part)) convo.push(m);
     jobStart = 0;
@@ -7894,6 +7912,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     });
   }
   try {
+  // WHAT WAITS IS READ BEFORE A MATE'S FIRST STEP (2026-12-30): written before the card whose answer began this turn, or while it was starting.
+  // It was read after the first step, and that step could be the one it was about.
+  if (offered && !helperRun && typeof deps.queuedWaiting === "function" && deps.queuedWaiting()) await takeQueued();
   while (true) {
     // (A round taken up again after its job paused: no new answer from Grok; its calls go on from the one that waited.)
     const back = again; again = null;
@@ -7949,7 +7970,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (text) {
           // (THE SKILLS A MATE HAD LOADED in those steps go on with it: mate-skills.mjs.)
           const skillsBack = typeof ownSkills === "function" ? skillsAgain(convo.slice(jobStart + 1, cutAt), { rest: [...convo.slice(0, jobStart + 1), ...convo.slice(cutAt)], isOn: ownSkills.isOn, most: Math.min(AGAIN_MOST, Math.floor(room * 0.15)) }) : [];
-          const keepUnread = unreadAgentNotes(convo).filter((m) => { const i = convo.indexOf(m); return i > jobStart && i < cutAt; });
+          const keepUnread = [...unreadAgentNotes(convo), ...unreadQueued(convo)].filter((m) => { const i = convo.indexOf(m); return i > jobStart && i < cutAt; });
           convo.splice(jobStart + 1, cutAt - jobStart - 1, { ...summaryMessage(scrub(text), "the earlier steps of this job, summarized to make room", [], convo.slice(jobStart + 1, cutAt), { gloopy: true }), ...(subagent ? { compactBoundary: compactBoundary(Math.ceil(sizeNow / CHARS_PER_TOKEN)) } : {}) });
           // (A subagent's transcript logs it at once, Claude Code's compact_boundary entry.)
           if (subagent) transcriptNow();
@@ -10528,7 +10549,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const no = (m, work) => { const label = failed(m); emit({ type: "result", id: c.id, code: 1, output: forPerson(m), ...(label ? { label } : {}), ...(work ? { quiet: true } : {}) }); reply(m); };
         const hub = deps.browser;
         if (!hub || typeof hub.act !== "function") { no("error: there is no browser on this computer: use web_search and web_fetch instead"); continue; }
-        let placing = null, orderKind = ""; // (The order whose last button this step presses: gloopy-buying.mjs.)
+        let placing = null, saidNow = false, orderKind = ""; // (The order whose last button this step presses: gloopy-buying.mjs.)
         if (await stopped()) { reply("stopped by the owner"); emit({ type: "stopped" }); return end("stopped"); }
         if (now() - started > maxMs) { reply("not run: " + who + " ran out of time"); emit({ type: "error", text: who + " ran out of time." }); return end("time"); }
         // AN UPLOAD (owner, 2026-11-10: "yes go ahead", fix 3): the file read from the work folder as `dev` (readOwnFile),
@@ -10640,6 +10661,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (d === "ask" && v.kind === "share" && !v.rule && !bySite && buying && typeof buying.agreed === "function" && act.action !== "upload") { const l = detailsIn(about.fields), o = deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null; if (l.length && l.every((x) => x === "name" || x === "address") && o && o.shipTo && (await buying.agreed(where.site))) d = "allow"; }
           if (secret.length && d !== "handoff") { d = "ask"; v = { ...v, why: LEAVE_WHY, leave: leavingCard({ files: secret, to: where.site, clean: !!act.cleaned }) }; }
           // (Money sent to somebody: written down by the app from what the check read, never by Mate.)
+          if (spends(v) && !asHelper && d !== "handoff") { const w = readFirst(); if (w) { no(w); continue; } }
           if (isMoney(v) && !asHelper) { const s = await moneyStep(v, d, { site: where.site, step }); if (s.no) { no(s.no); continue; } d = s.d; v = s.v; placing = s.order; orderKind = placing ? "send" : ""; }
           // BUYING AND BOOKING (2026-12-25; gloopy-buying.mjs): the last button is pressed only for an order written down on Coder's
           // server, whose total the page still shows; marked as being placed right before it, so it is never pressed twice.
@@ -10666,6 +10688,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
               if (ans.no && ans.refused && placing && placing.kind !== "send") { denied.add(orderStep(placing, where.site)); await buying.cancel(placing.id); orderOff(c, reply, "not done: " + ORDER_NO + ans.said); continue; }
               if (ans.no) { no(ans.no); continue; }
               if (act.cleaned) { if (ans.yes.choice === "clean") act.staged = act.cleaned; delete act.cleaned; }
+              saidNow = true;
               // (The page is still the one the person said yes to: it may have changed while the card waited.)
               let still = null;
               try { still = await hub.describe(pageRef); } catch { still = null; }
@@ -10695,6 +10718,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
           }
         }
+        if (placing && !saidNow) { const w = readFirst(); if (w) { no(w); continue; } }
         if (placing) { const p = await buying.place(placing.id, orderKind); if (p.no) { no(p.no); continue; } }
         let r;
         // (THE OWNER'S STOP ENDS A STEP THAT WAITS FOR ITS PAGE, 2026-12-26: it had waited for a slow page first, half a minute and more. Never the
@@ -11215,6 +11239,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // (Where it ships is on the order's card too: another address than the one they said yes to is another order.)
           const was = deps.order && typeof deps.order.get === "function" ? deps.order.get(site) : null, moved = !was || !sameAddress(was.shipTo, plain(scrub(String(args.ship_to || ""))).slice(0, 300));
           if (denied.has(orderStep({ kind: book ? "book" : "buy", total, currency: String(args.currency || "").trim().toUpperCase() }, site))) { orderOff(c, reply, "not done: " + ORDER_NO); continue; }
+          { const w = readFirst(); if (w) { no(w); continue; } }
           const r = await buying.start({ moved, site, total, currency: String(args.currency || "").trim().toUpperCase(), kind: book ? "book" : "buy", what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), coupon, under: plain(scrub(String(args.booked_for || ""))).slice(0, 120), again: String(args.again).toLowerCase() === "true", priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
           if (r.no) { no(r.no, r.work); continue; }
           if (r.price) {
@@ -13402,6 +13427,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             let v = await toolCheck(t, c.args, step);
             const g = granted.indexOf(step);
             byPage = g >= 0 && !isMoney(v) ? "allow" : judged(v); pageWhy = v.why;
+            { const w = !asHelper && byPage !== "deny" && (spends(v) || pays(v, t, c.args)) ? readFirst() : ""; if (w) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: w }); reply(w); continue; } }
             if (isMoney(v) && !asHelper) { const s = await moneyStep(v, byPage, { app: plain(t.label).split(":")[0].trim(), step }); if (s.no) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: s.no }); reply(s.no); continue; } byPage = s.d; v = s.v; sending = s.order; }
             else { const s = await buyStep(v, byPage, t, c.args, t.perm === "ask" || !!t.always, step); if (s.no) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: s.no }); reply(s.no); continue; } byPage = s.d; sending = s.order; limitWords = s.says || ""; if (s.only) pageWhy = ""; }
             seen = v;
@@ -13435,6 +13461,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (localGloopy && !subagent && kindLook(t, c.args)) {
           const step = ("Use " + t.label).slice(0, 300); let v = await toolCheck(t, c.args, step);
           let d = judged(v);
+          { const w = d !== "deny" && (spends(v) || pays(v, t, c.args)) ? readFirst() : ""; if (w) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: w }); reply(w); continue; } }
           if (isMoney(v)) { const s = await moneyStep(v, d, { app: plain(t.label).split(":")[0].trim(), step }); if (s.no) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: s.no }); reply(s.no); continue; } d = s.d; v = s.v; sending = s.order; }
           else { const s = await buyStep(v, d, t, c.args, t.perm === "ask" || !!t.always, step); if (s.no) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: s.no }); reply(s.no); continue; } d = s.d; sending = s.order; if (s.says && (d !== "allow" || t.perm === "ask" || t.always)) hereWhy = (s.only ? "" : (v.why || PAGE_ASKS) + " ") + s.says; }
           if (d === "deny") { const m = notDone(v, step); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
@@ -13517,6 +13544,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           }
         }
         emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}), ...stepInput(c.args) });
+        if (sending && !c.asked) { const w = readFirst(); if (w) { emit({ type: "result", id: c.id, code: 1, output: w }); reply(w); continue; } }
         if (sending) { const p = await ledger.place(sending.id, sending.kind === "send" ? "send" : "app"); if (p.no) { emit({ type: "result", id: c.id, code: 1, output: p.no }); reply(p.no); continue; } }
         let r;
         // (Gloopy's started with its round, Coder's at its group's start, coder-parallel.mjs; else now: mcpRun, above.)

@@ -210,6 +210,9 @@ export async function groupRoutes({ request, parts, bucket, user, coder, mates, 
   const here = mates.filter((m) => g.members.includes(m.id));
   if (!here.length) return json({ error: "Everyone left this group. Add a Mate first." }, 409);
   await watch(bucket, user);
-  await change(bucket, uid, id, (x) => { const r = M.personSays(x, { text, mid, reply: M.cleanReply(b.reply), files }, here); return r.same ? undefined : r.group; });
+  let fresh = null;
+  await change(bucket, uid, id, (x) => { const r = M.personSays(x, { text, mid, reply: M.cleanReply(b.reply), files }, here); fresh = r.same ? null : r.group; return r.same ? undefined : r.group; });
+  // (The one at work reads it before its next step: mate-core.mjs groupNote.)
+  if (fresh && fresh.now) { const at = fresh.now.to, m = await getJson(bucket, metaKeyOf(uid, at), null); if (works(m) && m.group && m.group.id === id) await ask(coder, user, at + "/queue", { group: M.groupNote(fresh, text) }).catch(() => null); }
   return goOn(move(id));
 }

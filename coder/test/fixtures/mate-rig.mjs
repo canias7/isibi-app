@@ -25,7 +25,7 @@ export const say = (content, calls = []) => ({ message: { role: "assistant", con
 /** Storage with versions and conditional writes, as the live one has. */
 export function bucketOf() {
   const m = new Map(); let n = 0;
-  const cond = (o, k) => { const h = o && o.onlyIf instanceof Headers ? o.onlyIf : null, cur = m.get(k); if (!h) return true; if (h.get("if-none-match") === "*") return !cur; const e = h.get("if-match"); return !e || (cur && '"' + cur.etag + '"' === e); };
+  const cond = (o, k) => { if (o && o.onlyIf && !(o.onlyIf instanceof Headers) && o.onlyIf.etagMatches) return !!m.get(k) && m.get(k).etag === o.onlyIf.etagMatches; const h = o && o.onlyIf instanceof Headers ? o.onlyIf : null, cur = m.get(k); if (!h) return true; if (h.get("if-none-match") === "*") return !cur; const e = h.get("if-match"); return !e || (cur && '"' + cur.etag + '"' === e); };
   return { m, read: (k) => (m.has(k) ? JSON.parse(m.get(k).text) : null),
     async get(k, how) { const o = m.get(k), g = how && how.range; if (o && o.raw) { const b = g ? o.raw.subarray(g.offset, g.offset + g.length) : o.raw; return { etag: o.etag, httpEtag: '"' + o.etag + '"', size: b.length, body: b, text: async () => o.text, arrayBuffer: async () => b }; } return o ? { etag: o.etag, httpEtag: '"' + o.etag + '"', size: o.text.length, text: async () => o.text, json: async () => JSON.parse(o.text), arrayBuffer: async () => Buffer.from(o.text) } : null; },
     async head(k) { return m.has(k) ? { etag: m.get(k).etag } : null; },

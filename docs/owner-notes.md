@@ -19,6 +19,18 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: messages that wait, the server side (not live yet)
+
+What you write while Coder or a Mate works waits in line. Fixed:
+
+- A waiting message is read before a Mate pays, books or sends money, so "wait, not that one" arrives in time. In a group too.
+- It never answers a card or a question that came up after you wrote it, and never closes one.
+- Messages go in the order you wrote them, each once, even when the answer was lost on the way or two were sent at the same moment.
+- Nothing gets stuck: a command that failed, many long messages, an expired card or a start that was cut off no longer hold up the rest.
+- When a message can't go out (the plan is used up), the chat says why, once.
+- Scheduled tasks, other Mates and pull request news are no longer mixed with your words, and yours go first.
+- /pause and /schedules work at once while a Mate works.
+
 ## 2026-12-30: five new things on a phone (not live yet)
 
 In the phone apps and on the website at a phone's width. No new app is needed.
