@@ -59,7 +59,7 @@ test("V4 in Electron: opens in a normal window, the first time on Mates; Mates a
 test("V6 in Electron, Coder's voice: its own tools and rules; it never speaks first; it follows the chat on screen; going to Mates ends it", { skip: !runnable && "no Electron to run (or no display)", timeout: 120000 }, () => {
   const o = run({ voice: true });
   // (Send stands where the voice button was once there are words: public/chat-box.js, 2026-12-30.)
-  for (const [l, n] of [[o.lineEmpty, 3], [o.lineWords, 3]]) assert.ok(l.length === n && Math.max(...l) - Math.min(...l) <= 1, "+, mic, and voice or Send, on one line: " + l); assert.equal(o.under, true, "under the words");
+  for (const [l, n] of [[o.lineEmpty, 3], [o.lineWords, 3]]) assert.ok(l.length === n && Math.max(...l) - Math.min(...l) <= 1, "+, mic, and voice or Send, on one line: " + l); assert.equal(o.beside, true, "beside the words, never under or over them");
   assert.deepEqual([o.quiet.lines, o.quiet.shown, o.quiet.window], [0, false, true], "on, but no line and nothing said until the person talks; its own window never shows");
   assert.deepEqual(o.coder.tools.slice().sort(), ["answer_approval", "approve_plan", "change_settings", "list_chats", "read_chat2", "send_to_chat", "start_chat", "stop_chat2", "stop_updates", "switch_chat", "web_search", "x_search"]);
   assert.match(o.coder.instructions, /Booking app/); assert.doesNotMatch(o.coder.instructions, /do_on_screen|screen Model/); assert.equal(o.coder.asked, 0, "it doesn't speak first");

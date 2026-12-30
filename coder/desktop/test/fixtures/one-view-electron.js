@@ -98,7 +98,7 @@ async function voices(o) {
   await click(p, ".gf-item[data-chat=local-a]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the voice button"); await wait(2500);
   // (The box's one line of buttons: the middle of each, empty and with words of several lines.)
   const middles = () => js(p, "[...document.querySelectorAll('.cd-compose > .cd-attach, .cd-compose > .cd-mic, .cd-compose > .cd-vmode, .cd-compose > .cd-send')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => Math.round(r.top + r.height / 2))"), put = (t) => js(p, "(() => { cdIn.value = " + JSON.stringify(t) + "; cdIn.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()");
-  o.lineEmpty = await middles(); await put("one\ntwo\nthree\nfour"); await wait(200); o.lineWords = await middles(); o.under = await js(p, "cdIn.getBoundingClientRect().bottom <= document.querySelector('#cdMic').getBoundingClientRect().top"); await put(""); await wait(200);
+  o.lineEmpty = await middles(); await put("one\ntwo\nthree\nfour"); await wait(200); o.lineWords = await middles(); o.beside = await js(p, "cdIn.getBoundingClientRect().right <= document.querySelector('#cdMic').getBoundingClientRect().left && document.querySelector('.cd-compose > .cd-attach').getBoundingClientRect().right <= cdIn.getBoundingClientRect().left"); await put(""); await wait(200);
   await click(p, "#cdVoiceMode"); await until(() => js(p, "!!document.querySelector('.is-cvoice')"), "the voice in the box");
   const v = await until(over, "the engine"); await until(async () => (await now()).mics === 1, "the microphone"); await wait(700);
   o.quiet = { ...(await now()), shown: v.isVisible(), window: win().isVisible() };
