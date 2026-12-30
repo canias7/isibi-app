@@ -11,7 +11,7 @@ function bucketOf(start = {}) {
   let n = 0; const tag = new Map([...m.keys()].map((k) => [k, "e" + ++n]));
   const of = (k) => ({ text: async () => m.get(k), json: async () => JSON.parse(m.get(k)), etag: tag.get(k), httpEtag: '"' + tag.get(k) + '"' });
   return { m, puts: [], async get(k) { return m.has(k) ? of(k) : null; },
-    async put(k, v, o) { const c = o && o.onlyIf, at = c && c.get("if-match"); if (c && ((at && at !== '"' + tag.get(k) + '"') || (c.get("if-none-match") === "*" && m.has(k)))) return null; m.set(k, String(v)); tag.set(k, "e" + ++n); this.puts.push(k); return of(k); },
+    async put(k, v, o) { const w = o && o.onlyIf, c = w && (typeof w.get === "function" ? w : new Headers({ "if-match": '"' + w.etagMatches + '"' })), at = c && c.get("if-match"); if (c && ((at && at !== '"' + tag.get(k) + '"') || (c.get("if-none-match") === "*" && m.has(k)))) return null; m.set(k, String(v)); tag.set(k, "e" + ++n); this.puts.push(k); return of(k); },
     async delete(k) { for (const x of [].concat(k)) m.delete(x); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
 const j = (v, s = 200, h = {}) => new Response(JSON.stringify(v), { status: s, headers: { "content-type": "application/json", ...h } });
