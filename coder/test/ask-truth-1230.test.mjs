@@ -76,3 +76,9 @@ test("TR7 a Mate’s command of several lines stands on its card line by line, n
     const e = r.events(G).find((x) => x.type === "approval"); assert.ok(e, "asked"); assert.equal(e.detail, "echo one\necho two");
   } finally { r.stop(); }
 });
+
+test("TR8 a Mate’s card on the person’s own computer that no longer waits says so, with nothing left to press", { skip, timeout: 60e3 }, async () => {
+  const c = await openChat(b, "mate", [{ type: "user", text: "Go.", at: T }, { type: "permission", pid: "h1", at: T + 1, tool: "bash", lines: ["ls -la"] }], { running: true, project: { here: true }, site: SITE, api: (k) => (/\/answer$/.test(k) ? [409, { ok: false, error: "That card is no longer waiting for an answer." }] : undefined) });
+  await c.p.click(c.A + ".gf-askc-yes"); await c.p.waitForFunction((A) => !document.querySelector(A + ".gf-askc"), c.A, { timeout: 5000 });
+  assert.match((await c.p.innerText(c.A + ".cd-thread")).replace(/\s+/g, " "), /No longer waiting Run this command/); await c.end();
+});
