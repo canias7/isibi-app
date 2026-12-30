@@ -11,6 +11,7 @@ import http from "node:http";
 import { joined, use, sleep } from "./fixtures/joined.mjs";
 import { proofFor } from "../src/coder-auth.mjs";
 import * as M from "../src/coder-mcp.mjs";
+import { readable } from "../src/team-chats.mjs";
 import { toolTitle } from "../container/connector-input.mjs";
 const P = (n, f) => test(n, { skip: !chromium && "playwright not installed", timeout: 180_000 }, f);
 let br; const browser = async () => (br ||= await chromium.launch()); after(async () => { await done(); if (br) await br.close(); });
@@ -116,4 +117,9 @@ test("CJ7 twenty connectors of a hundred tools each: the catalog is gone through
   const Real = globalThis.URL; let n = 0; globalThis.URL = class extends Real { constructor(...a) { super(...a); n++; } };
   try { assert.equal(M.toolsFor(list).tools.length, 2000); } finally { globalThis.URL = Real; }
   assert.ok(n < 60000, n + " addresses read");
+});
+
+test("CJ8 a chat a team's admin reads: an app's question is no step of its own, and nothing it asked or was told is there", () => {
+  const got = readable([{ type: "user", text: "Add it" }, { type: "bash", tool: "connector", verb: "Used", command: "Linear: Create issue" }, { type: "elicit", pid: "p1a", connector: "Linear", tool: "Linear: Create issue", mode: "form", message: "Which team?" }, { type: "permanswer", pid: "p1a", choice: "yes" }, { type: "done", text: "Added." }]);
+  assert.deepEqual(got, [{ type: "user", text: "Add it" }, { type: "step", text: "Used Linear: Create issue" }, { type: "text", text: "Added." }]);
 });
