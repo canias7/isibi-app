@@ -941,9 +941,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-picks .cd-pick-ro { color: #979797 }
 #gfApp .cd-changes-loading { color: #9d9d9d }
 #gfApp .cd-st-why { color: #9d9d9d }
-#gfApp .cd-ctxchip { background: #323232; color: #ebebeb }
-#gfApp .cd-ctxchip:hover, #gfApp .cd-ctxchip[aria-expanded="true"] { background: #363636 }
-#gfApp .cd-ctxchip.is-amber { background: #48443b; color: #e9d0a9 }
 #gfApp .cd-ctxc { background: #262626; border: 1px solid #3d3d3d; box-shadow: 0 10px 32px rgba(0, 0, 0, 0.12); color: #ebebeb }
 #gfApp .cd-ctxc-h span { color: #9f9f9f }
 #gfApp .cd-ctxc-fold { color: #ebebeb }
@@ -976,9 +973,12 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-plan-sw.is-on .cd-seg.is-cur { color: #84add5 }
 #gfApp .cd-plan-sw.is-auto .cd-seg.is-cur { color: #e7d19f }
 #gfApp .cd-plan-sw:hover { border-color: #4c4c4c }
-#gfApp .cd-mdd-btn { border: 1px solid #3d3d3d; background: #262626; color: #ededed }
-#gfApp .cd-mdd-btn.is-plan { color: #84add5 }
-#gfApp .cd-mdd-btn:hover { border-color: #4c4c4c }
+#gfApp .cd-tx { color: #ededed }
+#gfApp .cd-tx:hover, #gfApp .cd-tx:focus-visible, #gfApp .cd-tx[aria-expanded="true"] { background: #333333 }
+#gfApp .cd-tx em { color: #a3a3a3 }
+#gfApp .cd-tx-v { color: #9a9a9a }
+#gfApp .cd-tx.is-plan { color: #84add5 }
+#gfApp .cd-tx.is-amber { color: #e6ca9b }
 #gfApp .cd-mdd { background: #262626; border: 1px solid #3d3d3d; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }
 #gfApp .cd-mdd-row { color: #ededed }
 #gfApp .cd-mdd-row:hover, #gfApp .cd-mdd-row.is-on { background: #313131 }

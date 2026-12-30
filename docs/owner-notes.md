@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: the buttons under Coder's message box on a computer are plain text
+
+- The model and effort, the mode and the context have no line round them and no gray ground. The effort is gray beside the model, with no dot between, and the little arrow is a thin one.
+- A light gray ground shows with the mouse on one, with the keyboard on it and while its menu is open. Plan is still blue, and a nearly full context still amber.
+- Their menus, words and places are as they were. A new chat's screen has the same buttons.
+- Tested on the real page, light and dark. Not live yet.
+
 ## 2026-12-30: Coder's messages are bubbles on a computer too
 
 - On a computer Coder's words are in gray bubbles and yours in black ones, the same as with a Mate there. Code, tables and pictures keep the whole width.

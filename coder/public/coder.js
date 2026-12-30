@@ -9584,7 +9584,7 @@
   function ctxChipHTML() {
     const c = S.project && S.project.context, p = ctxPctUsed(c), r = 5.5, len = 2 * Math.PI * r;
     const ring = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="' + ((len * p) / 100).toFixed(2) + ' ' + len.toFixed(2) + '" transform="rotate(-90 7 7)"/></svg>';
-    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" data-tip="Context window">' + ring + '<span>' + p + '%</span></button></div>';
+    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip cd-tx' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" data-tip="Context window">' + ring + '<span>' + p + '%</span></button></div>';
   }
   /** The card; `bare`: its pieces, for "Chat settings" on a phone (chat-box.js). */
   function ctxCardHTML(c, bare) {
@@ -11553,20 +11553,22 @@
   // (Gloopy on this computer: Manual and Auto, no Plan.)
   const localModeItems = () => (isGloopyHere(S.project) && S.phase === 'chat' ? [['default', 'Manual', 'Asks before each step that changes something'], ['auto', 'Auto', 'Works on its own; the safety checker asks you when it is unsure']] : LOCAL_MODE_ITEMS);
   /** The mode dropdown of a Coder chat, local or cloud (and of the new-chat screen): Manual, Plan or Auto. */
+  // (Closed, these three are plain text on a computer, 2026-12-30: no line round them and no ground; `.cd-tx` in coder.css.)
+  const TX_CARET = '<svg class="cd-tx-v" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg>';
   function localSwitchHTML(id, cur, offName, tip) {
     const c = cur === 'plan' || (cur === 'auto' && !S.autoOff) ? cur : 'default', isPlan = c === 'plan', open = S.mddOpen === id;
     const label = isPlan ? 'Plan' : c === 'auto' ? 'Auto' : offName || 'Manual';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + c + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" data-tip="' + esc(tip) + '"><span>' + esc(label) + '</span>' + NL_CARET + '</button>' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn cd-tx' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + c + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" data-tip="' + esc(tip) + '"><span>' + esc(label) + '</span>' + TX_CARET + '</button>' +
       (open ? '<div class="cd-mdd" role="menu" aria-label="Mode">' + localModeItems().filter(([m]) => !(S.autoOff && m === 'auto')).map(([m, n, d]) => { const on = m === c; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
       '</div>';
   }
-  // ONE MODEL AND EFFORT BUTTON (owner, 2026-12-11): "Grok 4.7 · Low ▾" opens upward a small menu, Model then Effort, each
+  // ONE MODEL AND EFFORT BUTTON (owner, 2026-12-11): "Grok 4.7 Low" opens upward a small menu, Model then Effort, each
   // with a tick on the current one. Only the model's own efforts are listed ("max" never is).
   const EFFORT_HINT = { low: 'fastest', medium: 'balanced', high: 'thinks longer', xhigh: 'thinks longest' };
   function modelEffortHTML(m) {
     const open = S.mddOpen === 'cdModelEff', eff = m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort;
     const row = (attr, on, label) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" ' + attr + '><span>' + label + '</span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort: ' + esc(modelEffortLabel(m.id, eff)) + '" data-tip="Model and effort"><span>' + esc(modelEffortLabel(m.id, eff)) + '</span>' + NL_CARET + '</button>' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn cd-tx" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort: ' + esc(modelEffortLabel(m.id, eff)) + '" data-tip="Model and effort"><span>' + esc(modelNameOf(m.id)) + (eff ? ' <em>' + esc(EFFORT_NAME[eff] || eff) + '</em>' : '') + '</span>' + TX_CARET + '</button>' +
       (open ? '<div class="cd-mdd cd-mdd-me" role="menu" aria-label="Model and effort"><div class="cd-mdd-h">Model</div>' +
         MODELS.map((x) => row('data-me-model="' + esc(x.id) + '"', x.id === m.id, esc(x.name))).join('') +
         '<div class="cd-mdd-sep"></div><div class="cd-mdd-h">Effort</div>' +

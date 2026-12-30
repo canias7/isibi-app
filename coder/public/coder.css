@@ -1801,9 +1801,7 @@ label.cd-gset-row{cursor:pointer}
 /* THE CONTEXT WINDOW CARD (design 3, 2026-11-25): the chip at the end of the composer's row, the card above it. Greyscale,
    no blue; the chip amber from 80%. */
 #gfApp .cd-ctxw { position: relative; display: inline-flex; }
-#gfApp .cd-ctxchip { display: inline-flex; align-items: center; gap: 6px; border: 0; background: #f1f1f1; border-radius: 999px; padding: 3px 10px 3px 7px; font: 500 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; cursor: pointer; font-variant-numeric: tabular-nums; }
-#gfApp .cd-ctxchip:hover, #gfApp .cd-ctxchip[aria-expanded="true"] { background: #eaeaea; }
-#gfApp .cd-ctxchip.is-amber { background: #f6e2b8; color: #7a4d06; }
+#gfApp .cd-ctxchip { display: inline-flex; align-items: center; cursor: pointer; font-variant-numeric: tabular-nums; }
 #gfApp .cd-ctxc { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 30; width: 400px; max-width: calc(100vw - 32px); background: #fff; border: 1px solid #e8e8e8; border-radius: 18px; box-shadow: 0 10px 32px rgba(0,0,0,.12); padding: 20px 22px 16px; color: #1e1e1e; text-align: left; cursor: default; }
 #gfApp .cd-ctxc-h { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
 #gfApp .cd-ctxc-h b { flex: 1; font-size: 16px; font-weight: 600; }
@@ -1848,9 +1846,15 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-plan-sw.is-on .cd-seg.is-cur { color: #2f5d8a; }
 #gfApp .cd-plan-sw.is-auto .cd-seg.is-cur { color: #7a5a12; }
 #gfApp .cd-plan-sw:hover { border-color: #d3d3d3; }
-#gfApp .cd-mdd-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #e8e8e8; background: #fff; border-radius: 8px; padding: 3px 9px; font: 500 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; cursor: pointer; white-space: nowrap; }
-#gfApp .cd-mdd-btn.is-plan { color: #2f5d8a; }
-#gfApp .cd-mdd-btn:hover { border-color: #d3d3d3; }
+#gfApp .cd-mdd-btn { display: inline-flex; align-items: center; cursor: pointer; white-space: nowrap; }
+/* PLAIN TEXT UNDER THE BOX (2026-12-30): the model and effort, the mode and the context, closed. A quiet ground on hover, with the keyboard on it and while its menu is open. */
+#gfApp .cd-tx { box-sizing: border-box; height: 28px; gap: 5px; padding: 0 8px; border: 0; border-radius: 14px; background: none; font: 500 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; }
+#gfApp .cd-tx:hover, #gfApp .cd-tx:focus-visible, #gfApp .cd-tx[aria-expanded="true"] { background: #efefef; }
+#gfApp .cd-tx em { margin-left: 2px; font-style: normal; color: #666666; }
+#gfApp .cd-tx-v { flex: none; color: #6f6f6f; }
+#gfApp .cd-mode-wrap + :is(.cd-mode-wrap, .cd-ctxw) { margin-left: -2px; } /* (4px between them: each has room of its own) */
+#gfApp .cd-tx.is-plan { color: #2f5d8a; }
+#gfApp .cd-tx.is-amber { color: #8a5a08; }
 #gfApp .cd-mdd { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; width: 290px; padding: 6px; background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
 #gfApp .cd-mdd-row { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; text-align: left; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; }
 #gfApp .cd-mdd-row:hover, #gfApp .cd-mdd-row.is-on { background: #f2f2f2; }
