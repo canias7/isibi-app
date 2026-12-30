@@ -8,6 +8,10 @@ import { GLOOPY_ID } from "../src/coder-routes.mjs";
 import { WATCH_PREFIX, WATCH_MAX_MS, WATCH_LAST_MS, runWatchedJobs, watchJob } from "../src/coder-watch.mjs";
 import { writeCrons } from "../src/coder-schedules.mjs";
 
+// The clock of this file starts a minute after a five-minute mark, wherever the real one is: a time that comes during a test is a run of its own.
+const RealDate = Date, FIVE = 5 * 60_000, ahead = (FIVE + 60_000 - (RealDate.now() % FIVE)) % FIVE;
+globalThis.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + ahead); } static now() { return RealDate.now() + ahead; } };
+
 const { sleep } = coder, HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
 const watched = (r) => [...r.bucket.m.keys()].filter((k) => k.startsWith(WATCH_PREFIX));
 test("OH1 a power cut in the middle of a job, and three hours off: the job is ended and said at the first minute back", async () => {
