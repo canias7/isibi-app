@@ -19,6 +19,18 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: background tasks checked, the server half (not live yet)
+
+- A full disk while a task wrote its output ended the whole machine. The task goes on, and Coder and "View output" say the rest was not kept.
+- Closing the desktop app could leave programs running, and so could a chat's runner that was killed. They are ended (Mac and Linux).
+- After a cloud computer started again, or the app was closed, Coder went on as if its server still ran. The chat names what ended, and Coder is told at your next message.
+- More than 20 tasks: the newest were in no list, and archiving left them running. The list holds 100 and archiving stops all.
+- A connector's slow step in the background was missing from the window in cloud chats.
+- The cloud computer could go to sleep under a task just started, when an older one had run for hours.
+- "View output" of a finished task stays with its row; odd output (one very long line, half letters) shows properly.
+- A key written inside a command is hidden in the window's rows too.
+- A search that found nothing said Failed in the window. It says Completed.
+
 ## 2026-12-30: connectors tried with a real app on gofarther.dev
 
 - Supabase was tried for real, on the live site, in Coder and with a Mate. Nothing was paid, and only small test tables of our own were made.
