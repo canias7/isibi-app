@@ -13,6 +13,7 @@ import { startPurchase, placePurchase, donePurchase, limitSays } from "./gloopy-
 import { plainLook, foreverLook } from "../container/gloopy-check.mjs";
 import { permissionLabel } from "../container/gloopy-permissions.mjs";
 import { priceGiven, moneyWent, overCard, NO_PRICE } from "../container/gloopy-money.mjs";
+import { toolTitle } from "../container/connector-input.mjs";
 import { isWho, keyOf as fieldOf } from "../container/mate-no.mjs";
 import { isMail, blankCodes, codesMode } from "../container/gloopy-codes.mjs";
 
@@ -68,12 +69,12 @@ const hidden = (text, tool, perms) => (text && isMail(tool, text) ? blankCodes(t
  * Run beside what it does, which is the answer to Ask; Never still holds, and so do the spending limits. → { never } | { pay?, total?, what? }
  */
 function stepOf(c, t, input, perms) {
-  const tool = { label: c.name + ": " + (t.title || t.name), description: t.description, args: input }, own = plainLook({ tool: { ...tool, label: t.title || t.name } }), kinds = new Set(t.readOnly === true ? own.filter((k) => k === "transfer") : own);
+  const tool = { label: c.name + ": " + toolTitle(t), description: t.description, args: input }, own = plainLook({ tool: { ...tool, label: toolTitle(t) } }), kinds = new Set(t.readOnly === true ? own.filter((k) => k === "transfer") : own);
   if (t.readOnly !== true && foreverLook({ tool })) kinds.add("delete");
   const never = [...kinds].find((k) => perms[k] === "deny"); if (never) return { never: permissionLabel(never) + " is set to Never in Permissions." };
   const pay = kinds.has("transfer") ? "send" : kinds.has("buy") ? "buy" : ""; if (!pay) return {};
   const who = (Object.entries(input).find(([k, v]) => typeof v === "string" && v.trim() && isWho(fieldOf(k))) || [])[1];
-  return { pay, total: priceGiven(input), what: pay === "send" ? "To " + String(who || "somebody").slice(0, 120) : t.title || t.name };
+  return { pay, total: priceGiven(input), what: pay === "send" ? "To " + String(who || "somebody").slice(0, 120) : toolTitle(t) };
 }
 /** What the owner's window is given: the values, and what each button really does. */
 export async function liveFor(bucket, uid, id, schedules, { fetchFn = fetch } = {}) {
@@ -87,7 +88,7 @@ export async function liveFor(bucket, uid, id, schedules, { fetchFn = fetch } = 
     const who = c && c.every && (c.every.find((a) => a.id === (at.account || c.id)) || {}).name;
     const step = t ? stepOf(c, t, b.input, perms) : {}; if (step.never) return { id: b.id, name: b.name, gone: step.never };
     const limit = await says(step);
-    return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + (who ? " · " + who : "") + ": " + (t.title || t.name) + "." + (limit ? " " + limit : ""), detail: Object.entries(b.input).filter(([, v]) => !b.account || v !== b.account).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more. Connected again? Ask your Mate to update this page." }) };
+    return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + (who ? " · " + who : "") + ": " + toolTitle(t) + "." + (limit ? " " + limit : ""), detail: Object.entries(b.input).filter(([, v]) => !b.account || v !== b.account).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more. Connected again? Ask your Mate to update this page." }) };
   })) };
 }
 /** A connected app's tool, asked as the owner: { text } or { error }. The app's own Never holds; for a value, so does Ask (nobody is there to answer). */
@@ -95,7 +96,7 @@ async function ask(env, bucket, uid, x, { value, perms, fetchFn, now, call = cal
   const l = await connectorsNow(bucket, uid, "mates"), at = appOf(x, l), c = at && !at.c.disabled ? at.c : null, t = c && (c.tools || []).find((y) => y.name === x.tool);
   if (!t) return { error: at && at.c.disabled ? offWords(at.c, "Its app") : "Its app isn’t connected any more. Connected again? Ask your Mate to update this page." };
   // (A button on Ask is its own question: it runs only after the owner pressed Run beside what it does.)
-  const mode = mateMode(c, t), what = c.name + ": " + (t.title || t.name);
+  const mode = mateMode(c, t), what = c.name + ": " + toolTitle(t);
   if (mode === "block") return { error: what + " is set to Never in Permissions." };
   if (value && mode !== "allow") return { error: what + " is set to Ask in Permissions, and a number refreshes with nobody there to ask." + (asksAlways(c, t) ? "" : " Set it to Always allow there to keep it fresh.") };
   if (value && !t.readOnly) return { error: "It can change things, so it is not read by itself." };

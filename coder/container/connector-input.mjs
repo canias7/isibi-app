@@ -38,3 +38,10 @@ export function whoFirst(args) {
   const place = ([k, x]) => (isWho(keyOf(k)) ? 0 : long(x) ? 2 : 1);
   return Object.fromEntries(all.map((e, i) => [place(e), i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]));
 }
+/** What a tool is called where a person reads it: its app's own words for it, else its code name as words ("create_page" → "Create page"). The page's
+ *  own (coder.js cxTitle) does the same, so a sentence and the Permissions page say one name. 2026-12-30. */
+export function toolTitle(t) {
+  const own = String((t && t.title) || "").trim(); if (/\s/.test(own)) return own;
+  const s = own || String((t && t.name) || "").trim(), w = (/^[a-z]/.test(s) ? s.replace(/([a-z\d])([A-Z])/g, "$1 $2") : s).replace(own ? /[_-]+/g : /[_\-./]+/g, " ").trim();
+  return w ? w.charAt(0).toUpperCase() + w.slice(1) : s;
+}

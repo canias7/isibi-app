@@ -212,7 +212,7 @@ test("GC5 (2026-11-13) the Worker: Mate's turn gets the owner's connectors for t
   // one too, 2026-12-29), kept for that turn only.
   await send("File a bug called Bug");
   assert.equal(lastTurn().agent, "gloopy");
-  assert.deepEqual(lastTurn().connectors.map((x) => [x.name, x.perm, x.label]), [["mcp__fake__list_issues", "ask", "Fake: list_issues"], ["mcp__fake__create_issue", "ask", "Fake: create_issue"]]);
+  assert.deepEqual(lastTurn().connectors.map((x) => [x.name, x.perm, x.label]), [["mcp__fake__list_issues", "ask", "Fake: List issues"], ["mcp__fake__create_issue", "ask", "Fake: Create issue"]]);
   const job = JSON.parse(bucket.m.get(jobToolsKey("u1", GLOOPY_ID)));
   assert.equal(String(job.turn), String(meta().turn), "for this turn");
   assert.deepEqual(job.map.mcp__fake__create_issue.tool, "create_issue");

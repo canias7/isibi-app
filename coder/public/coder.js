@@ -3908,7 +3908,8 @@
   const GH_MARK = (n) => '<svg width="SZ" height="SZ" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'.split('SZ').join(String(n));
   // (Its tools' names in steps and cards: "GitHub · Create pull request".)
   const GH_STEP = { push_branch: 'Push branch', pull_request: 'Create pull request', pr_update: 'Update pull request', pr_read: 'Read pull request', pr_comments: 'Post review comments', reply_review: 'Reply to a review comment', auto_fix: 'Auto-fix', review: 'Review', pull: 'Pull from GitHub' };
-  const cxTitle = (t) => t.title || String(t.name || '').replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  // (As container/connector-input.mjs toolTitle: what the server says of a tool, and this page, use one name.)
+  const cxTitle = (t) => { const own = String(t.title || '').trim(); if (/\s/.test(own)) return own; const s = own || String(t.name || '').trim(), w = (/^[a-z]/.test(s) ? s.replace(/([a-z\d])([A-Z])/g, '$1 $2') : s).replace(own ? /[_-]+/g : /[_\-./]+/g, ' ').trim(); return w ? w.charAt(0).toUpperCase() + w.slice(1) : s; };
   // (The URL's key for matching a web connector with one on this computer: container/mcp-endpoint.mjs urlKey, the same rule.)
   function cxUrlKey(url) {
     let u; try { u = new URL(String(url || '').trim()); } catch (e) { return ''; }
@@ -12266,7 +12267,7 @@
   // A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, container/coder-elicit.mjs; X1 of the recheck of 2026-11-14, the owner:
   // "yes pls all of that"): the reference app's cloud card, "Form mode: fill in the fields, then click Submit", "URL mode: click Open
   // link, finish the flow it opens, then click I'm done, continue", "To refuse the request, click Decline". Its header names
-  // the connector that asks (the reference app's own words: "MCP server “…” requests your input", "… wants to open a URL"), unless
+  // the connector that asks ("“…” asks you something", "“…” asks you to open a page"), unless
   // the question gives its own title (its server's _meta["anthropic/permissionDisplay"]: then that, its description under). The
   // fields are the server's: nothing is filled in for you but a default the server gave, and the browser fills nothing in
   // either. While Coder's step waits, the card keeps its own fields through the page's redraws (as the key card does), so
@@ -12287,7 +12288,7 @@
   // (A date-time's default, for the browser's local date-time box: its local "YYYY-MM-DDTHH:MM".)
   const elLocal = (v) => { const d = new Date(String(v)); if (isNaN(d)) return ''; const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
   function elFieldHTML(name, s, need, k) {
-    const id = 'cdEl' + k, kind = elKind(s), title = String(s.title || name);
+    const id = 'cdEl' + k, kind = elKind(s), title = cxTitle({ title: s.title, name });
     const label = '<label class="cd-el-l" for="' + id + '">' + esc(title) + (need ? '<span class="cd-el-req" data-tip="Required">*</span>' : '') + '</label>';
     const desc = s.description ? '<small class="cd-el-desc">' + esc(String(s.description)) + '</small>' : '';
     const at = ' data-el-name="' + esc(name) + '"';
@@ -12309,7 +12310,7 @@
     const c = ans.choice;
     if (c === 'accept') return '<span class="cd-perm-ok">✓ ' + (e.mode === 'url' ? 'Done, continued' : 'Submitted') + '</span>';
     if (c === 'decline') return '<span class="cd-perm-no">✕ Declined</span>';
-    if (c === 'gone') return '<span class="cd-perm-no">Closed</span> · the MCP server stopped waiting for an answer';
+    if (c === 'gone') return '<span class="cd-perm-no">Closed</span> · ' + (e && e.connector ? esc(e.connector) : 'the app') + ' stopped waiting for an answer';
     return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
   };
   // THE REFERENCE APP'S "SUGGESTED CONNECTORS" CARD (owner, 2026-11-16): after Coder searches for connector tools, the owner's
@@ -12424,6 +12425,8 @@
     S.sgConn.note = k && k.status === 'ok' ? c.name + ' is connected.' : c.name + ': ' + ((k && k.error) || 'still can’t be reached.');
     sgLoad(true);
   }
+  // ("Linear: create_issue" → "Linear: Create issue", also from a machine that still sends the tool's code name.)
+  const elTool = (t) => { const m = /^([^:]+: )([\s\S]+)$/.exec(String(t)); return m ? m[1] + cxTitle({ name: m[2] }) : String(t); };
   function elicitHTML(e, i) {
     const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null);
     // (Live while its step waits: the job runs, the card is unanswered and the job that showed it has not ended.)
@@ -12432,7 +12435,7 @@
     // (The question's own title when its server gives one, and its description under it: the reference app passes its cloud page
     // the title and description of the request's _meta["anthropic/permissionDisplay"]. Round 5.)
     const own = typeof e.title === 'string' && e.title.trim() ? e.title : '';
-    const head = own ? esc(own) : 'MCP server “' + esc(who) + '” ' + (url ? 'wants to open a URL' : 'requests your input');
+    const head = own ? esc(own) : '“' + esc(who) + '” ' + (url ? 'asks you to open a page' : 'asks you something');
     const sub = typeof e.description === 'string' && e.description.trim() ? '<p class="cd-el-sub">' + esc(e.description) + '</p>' : '';
     // (Its display name, the same permissionDisplay's "short tool/server label", at the heading's end as on a permission card.
     // Round 6.)
@@ -12450,7 +12453,7 @@
       : '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button><button type="button" class="cd-secret-save" data-el-accept>Submit</button></div>';
     return '<div class="cd-perm cd-elicit' + (live ? ' is-live' : '') + '"' + (live ? ' data-elicit-pid="' + esc(e.pid) + '"' : '') + ' data-elicit-at="' + i + '">' +
       '<div class="cd-perm-head"><span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span><b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
-      (e.tool ? '<p class="cd-el-from">While using ' + esc(String(e.tool)) + (e.agent ? ', for the helper “' + esc(String(e.agent)) + '”' : '') + '</p>' : '') + body +
+      (e.tool ? '<p class="cd-el-from">While using ' + esc(elTool(e.tool)) + (e.agent ? ', for the helper “' + esc(String(e.agent)) + '”' : '') + '</p>' : '') + body +
       (live ? '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>' : '');
   }
@@ -12693,7 +12696,7 @@
     const connFact = () => (connErr ? esc(connErr) : !conns ? 'Reading your connectors…' : !connTools().length ? 'No connectors with tools yet. Add one on Plugins, then Connectors.' : 'Each connector’s choices are the same in Manual and Auto. Connectors on this computer keep theirs on Plugins, then Connectors.');
     const connHTML = () => {
       return connTools().map((c) => foldHTML('conn:' + c.id, c.name, 'plug', c.tools.map((t) => {
-        const now = busy === 'c:' + c.id + ':' + t.name && want ? want : connVal(t), name = t.title || t.name;
+        const now = busy === 'c:' + c.id + ':' + t.name && want ? want : connVal(t), name = cxTitle(t);
         return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(c.name) + ' asks to always confirm this</small>' : '') + '</div>' +
           pickHTML('data-cpick', name, ['allow', 'ask', 'deny'], now, busy === 'c:' + c.id + ':' + t.name, !!t.always) + '</div>';
       }).join(''), ' data-pm-conn="' + esc(c.id) + '"')).join('');

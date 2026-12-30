@@ -26,6 +26,7 @@ import { issuerOf } from "../container/mcp-site.mjs";
 // (A chat's session with an app, kept between its calls. 2026-12-30.)
 import { chatSession, endSession, openSessions, TOUCH_MS } from "./connector-sessions.mjs";
 import { isAppNonce } from "./coder-appback.mjs";
+import { toolTitle } from "../container/connector-input.mjs";
 import { ACCOUNTS_MAX, cleanAccountName, accountArg, withAccountArg } from "../container/connector-accounts.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootPaths, UNANSWERED } from "../container/coder-elicit.mjs";
@@ -526,7 +527,7 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false, side =
       // (`connector`: the connector's name, its MCP server's in the hooks' mcp_server: D2 of recheck 3. `server` is its id.
       // `tool`: the tool's own name, for its display name on the permission card, as Claude Code makes it: round 6.)
       const logo = badgeOf(uid, c).logo || "";
-      tools.push({ name, ...(logo ? { logo } : {}), label: c.name + ": " + (t.title || t.name), readOnly: !!t.readOnly, perm: permOf(c, t, side), server: c.id, connector: c.name, ...(c.accounts ? { accountArg: accountArg(schema), accounts: c.accounts.map((a) => ({ id: a.id, name: a.name, ...(a.status === "auth" ? { out: true } : {}) })) } : c.only ? { only: c.only } : {}), tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
+      tools.push({ name, ...(logo ? { logo } : {}), label: c.name + ": " + toolTitle(t), readOnly: !!t.readOnly, perm: permOf(c, t, side), server: c.id, connector: c.name, ...(c.accounts ? { accountArg: accountArg(schema), accounts: c.accounts.map((a) => ({ id: a.id, name: a.name, ...(a.status === "auth" ? { out: true } : {}) })) } : c.only ? { only: c.only } : {}), tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
         description: ("From the " + c.name + " connector (MCP). " + String(t.description || t.title || t.name)).slice(0, DESCRIPTION_MAX), parameters: params });
     }
   }

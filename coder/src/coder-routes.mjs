@@ -389,6 +389,7 @@ import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, 
 import { gitAccess } from "./coder-git.mjs";
 import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { outputIdOk, stopIdOk, helperChatOf, helperMessageOf } from "./coder-helperchat.mjs";
+import { toolTitle } from "../container/connector-input.mjs";
 import { whyNotConnected, whyNotConnectedCoder, whyNotWorking } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 import { notePage } from "./coder-oauth.mjs";
@@ -5956,7 +5957,7 @@ const unansweredNote = (p, when) => "(Note from Mate's app, not the owner: your 
 async function askedOnly(bucket, uid, id, meta, p) {
   if (!p.connector || p.sure || p.purchase || p.connector.every === true) return "";
   const which = await jobTool(bucket, uid, id, meta.turn, p.connector.tool).catch(() => null), c = which && (await readConnectors(bucket, uid, "mates").catch(() => [])).find((x) => x.id === which.id), t = c && (c.tools || []).find((x) => x.name === which.tool);
-  return t && !asksAlways(c, t) && mateMode(c, t) === "ask" ? " To let it go on without you, set " + c.name + ": “" + (t.title || t.name) + "” to Always allow in Permissions." : "";
+  return t && !asksAlways(c, t) && mateMode(c, t) === "ask" ? " To let it go on without you, set " + c.name + ": “" + toolTitle(t) + "” to Always allow in Permissions." : "";
 }
 /**
  * A CARD NOT ANSWERED IN TIME (the audit, owner 2026-11-10: "do all of that"; Grok Bot's cards from background work
@@ -6511,7 +6512,7 @@ async function gloopyPermissions(g) {
   const team = await sharedFor(bucket, uid);
   const now = await readPermissions(bucket, uid);
   // (Each plugin connected, with its tools: the choices are the connector's own, the Mates' side; one nobody set is on Ask. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
-  const plugins = async () => byName(await readConnectors(bucket, uid, "mates")).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = mateMode(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : p, ...(asks ? { always: true } : {}) }; }) }));
+  const plugins = async () => byName(await readConnectors(bucket, uid, "mates")).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = mateMode(c, t); return { name: t.name, label: toolTitle(t), hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
   const off = { ...linesOff(g.env, g.user), ...(team && team.off.computer === true ? { t_screen: TEAM_OFF } : {}) }, row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
   const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.filter((x) => onPage(x.key)).map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first && onPage(t.key)).map(row), locked: LOCKED_ROWS, earlier: earlierRows(await getJson(bucket, gloopyPermsKey(uid), {})).map((x) => ({ ...x, label: permissionLabel(x.key) })), plugins: await plugins(), on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: teamPerms(team.perms) } : {}) });
