@@ -57,7 +57,7 @@ test("HS4 a day of the month of */1 or 1-31 is every day, so with a day of the w
 
 test("HS5 every setting of a task at its limits: taken at the edge, refused in words past it", () => rig(new Date(2026, 11, 18, 8, 0).getTime(), ({ s, folder, clock }) => {
   const make = (o) => s.create({ name: "t" + Math.random().toString(36).slice(2), prompt: "x", folder, schedule: { kind: "manual" }, ...o }), bad = (o, re) => assert.match(make(o).error, re, JSON.stringify(o).slice(0, 80)), now = clock.t;
-  for (const n of [undefined, "", "   ", "!!!", "日本"]) bad({ name: n }, /Give the task a name/); assert.equal(make({ name: "Ünï Code_1" }).task.name, "uni-code-1"); bad({ name: "uni code 1" }, /already exists/); assert.equal(make({ name: "n".repeat(70) }).task.name.length, 60);
+  for (const n of [undefined, "", "   ", "!!!"]) bad({ name: n }, /Give the task a name/); assert.equal(make({ name: "日本" }).task.title, "日本", "(a name in any letters is one: sched-names-1230.test.mjs)"); assert.equal(make({ name: "Ünï Code_1" }).task.name, "uni-code-1"); bad({ name: "uni code 1" }, /already exists/); assert.equal(make({ name: "n".repeat(70) }).task.name.length, 60);
   for (const p of [undefined, "", " \n"]) bad({ prompt: p }, /Write the instructions/); assert.equal(make({ prompt: "p".repeat(20000) }).task.prompt.length, 20000); bad({ prompt: "p".repeat(20001) }, /20,001 characters, and 20,000 is the most/);
   bad({ folder: "" }, /Choose a folder/); assert.equal(make({ description: "d".repeat(400) }).task.description.length, 300); bad({ worktree: true }, /Git repository/);
   const sc = (o) => make({ schedule: o }); for (const x of [undefined, null, 5, {}, { kind: "yearly" }]) bad({ schedule: x }, /how often/);

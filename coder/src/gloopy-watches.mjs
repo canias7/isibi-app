@@ -104,13 +104,15 @@ export function readsOf(env, w, now) {
 }
 
 // ── LOOKING ──
+/** Whether an address is a sign-in page's (2026-12-30): a page that sends everybody there is not a page that changed, or that no longer says something. */
+const asksIn = (u) => { try { const x = new URL(u); return /^(login|signin|auth|sso|accounts?)\./i.test(x.hostname) || /\/(log-?in|sign-?in|sso|authenticate|authorize)(\.\w+)?(\/|$)/i.test(x.pathname); } catch { return false; } };
 /** A page's lines, or { trouble }. Only public https addresses, checked again at each move. */
 export async function readPage(url, fetchFn) {
   let at = url;
   try {
     for (let i = 0; i <= PAGE_HOPS; i++) {
       const r = await fetchFn(at, { redirect: "manual", headers: { accept: "text/html,text/plain;q=0.9,*/*;q=0.5", "accept-language": "en", "user-agent": "Mozilla/5.0 (compatible; GoFartherMate/1.0; +https://gofarther.dev)" }, signal: AbortSignal.timeout(PAGE_MS) });
-      if ([301, 302, 303, 307, 308].includes(r.status)) { at = pageAddress(new URL(String(r.headers.get("location") || ""), at).href, okHost); if (!at) return { trouble: "The page moved to an address that can't be watched." }; continue; }
+      if ([301, 302, 303, 307, 308].includes(r.status)) { at = pageAddress(new URL(String(r.headers.get("location") || ""), at).href, okHost); if (!at) return { trouble: "The page moved to an address that can't be watched." }; if (asksIn(at) && !asksIn(url)) return { trouble: "The page doesn't let Mate read it. It may need a sign-in." }; continue; }
       if (r.status === 401 || r.status === 403) return { trouble: "The page doesn't let Mate read it. It may need a sign-in." };
       if (r.status === 404 || r.status === 410) return { trouble: "There is no page at that address any more." };
       if (!r.ok) return { trouble: "The page didn't answer." };

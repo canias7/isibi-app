@@ -1367,7 +1367,7 @@ The icons in the bar at the top left of the desktop app switch between its two p
 
 - Pictures: ask for one, or send a picture and say what to change. Five shapes: square, 4:3, 3:4, 16:9 and 9:16. Videos: 1 to 15 seconds (6 unless you say), from words, a first picture or pictures to go by. They show in the chat with Download. A job makes at most 10 pictures and 3 videos, a day at most 50 and 10.
 
-- Alerts: say “tell me when this is back in stock”, or open Schedule, then Alerts, and press New. Choose a web page or one of your connectors (one of its reading tools must be on Allow), and write in your own words when to alert you. If it is true already, you are told at once.
+- Alerts: say “tell me when this is back in stock”, or open Schedule, then Alerts, and press New. Choose a web page or one of your connectors (one of its reading tools must be on Allow), and write in your own words when to alert you. If it is true already, you are told at once. A page that stops answering or starts asking for a sign-in is not news: the alert says so on the Schedule page instead.
 
 - A page is looked at every 15 minutes or less often, a connector every 15 minutes or less often. The Mate reads it only when something on it changed, at most 20 times a day for each alert, and writes to you only when it is what you asked for. Pages must open without signing in; your Mates watch up to 5 pages.
 
