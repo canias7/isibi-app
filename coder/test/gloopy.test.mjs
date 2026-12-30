@@ -6199,7 +6199,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   const { readFileSync } = await import("node:fs");
   const ui = pageWords();
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.ok(ui.includes("out.push('<div class=\"cd-ai\"' + (MM() ? MM().its(e) : '') + '>' + proseKept(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));"));
+  assert.ok(ui.includes("out.push('<div class=\"cd-ai\"' + (MM() ? MM().its(e) : '') + '>' + inBubbles(proseKept(e.text)) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));"));
   assert.match(ui, /e\.shots\.filter\(\(u\) => typeof u === 'string' && u\.length <= 60000 && \/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/\]\+=\*\$\/\.test\(u\)\)\.slice\(0, 2\)/, "only the machine's own small JPEGs, two at most");
   assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), h = statusLine(t, results, !!(S.project && S.project.here && schedWaiting(S.events || []))); out.push(GLS() ? GL.dots(h, "));
   assert.match(ui, /      if \(e\.type === 'text' && e\.quiet === true\) return;\n(      (\/\/[^\n]*|if \(!GLOOPY [^\n]*)\n)*      flush\(\);/, "a quiet line is left out of the chat");
@@ -6257,7 +6257,7 @@ test("GL121 (2026-11-12) the hand-off card shows Mate's browser live, as Grok Bo
   run({ webOK: false, web: null, running: false, project: { pending: { kind: "handoff", id: "ho1" } } });
   run({ webOK: true, web: null, running: true, project: { pending: { kind: "handoff", id: "ho1" } } });
   assert.deepEqual(did, [["open", false, true], ["close"]], "opened once for the card, closed once answered; never the view you opened, never while Mate works");
-  assert.match(ui, /\n    if \(GLOOPY\) setTimeout\(hoSync, 0\);\n(?:    if \(window\.gfMotion\) [^\n]*\n)?  \}\n/, "checked after each drawing: at the end of it, before only what moves on a phone");
+  assert.match(ui, /\n    if \(GLOOPY\) setTimeout\(hoSync, 0\);\n(?:    if \((?:window\.gfMotion|BOX\(\))\) [^\n]*\n)*  \}\n/, "checked after each drawing: at the end of it, before only what moves on a phone");
   assert.match(css, /\.cd-ho-screen\{[^}]*aspect-ratio:16\/10/);
 });
 

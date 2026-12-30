@@ -3721,6 +3721,13 @@ create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `te
 between them at the whole width (`inBubbles` in `coder.js`, also for an answer that is coming). The Mates have the small logos (`sides` in
 `gloopys.js`, `its` in `mate-groups.js`). Tests: `test/chat-look-1230.test.mjs`.
 
+**Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
+is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row
+under the box (`.cd-picks`, `.cd-nl-row`) isn't drawn on a phone: the button in the box (`OPENER` holds its icon, and a word if one is wanted)
+opens "Chat settings", a `gfPhoneUI.panel` with one list and an inner screen for each row. `coder.js` gives it what to show and do (`boxNow` and
+`gfChatBox.use`), with the same functions as a computer's menus. A panel can go a step back in itself: `panel(cls, label, html, { back, closed })`.
+Tests: `test/chat-box-1230.test.mjs`.
+
 **How it moves on a phone** (2026-12-29): `public/phone-motion.js` and `phone-motion.css`, only at a phone's width (`html.ph`); the computer
 layout has none of it. It looks at the page after it changed (one look a frame, `changed`) and moves the new screen over the old: a tab
 fades across in 200 ms while the highlight glides to it, a step deeper slides in from the right in 340 ms and Back turns it round. The page's own classes are

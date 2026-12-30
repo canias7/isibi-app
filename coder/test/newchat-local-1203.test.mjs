@@ -18,7 +18,7 @@ const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"
 const DARK = readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8");
 
 test("NC1 the new-chat screen's parts are in the page: box first, the chips, both menus, the no-folder message", () => {
-  assert.match(PAGE, /placeholder="Describe a task or ask a question"/);
+  assert.match(PAGE, /placeholder="' \+ \(BOX\(\) \? 'Ask Coder' : 'Describe a task or ask a question'\)/);
   assert.doesNotMatch(PAGE, /Choose a folder to work in/, "the card is gone (owner, 2026-12-10)");
   assert.match(PAGE, /What do you want to work on\?/);
   assert.match(PAGE, /placeholder="Search environments"/);

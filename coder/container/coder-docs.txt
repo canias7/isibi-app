@@ -231,7 +231,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 ### When Coder asks first
 
-- The mode under the message box decides (Ctrl/⌘ + Shift + M goes Manual, Plan, Auto):
+- The mode under the message box (on a phone: Chat settings, Mode) decides (Ctrl/⌘ + Shift + M goes Manual, Plan, Auto):
 
 - Manual: Coder follows your Manual list on the Permissions page: it asks before each action set to Ask.
 
@@ -889,6 +889,8 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Coder's chats and Mates' chats look the same: the name and how it is going in the middle at the top, your messages in black, the answers in gray, and a small picture beside each. Code, tables and pictures in an answer use the whole width.
 
+- Coder's message box is one line. Tap it to write, and it gets a second row with the Chat settings button (two sliders). It opens a list: the model, the effort, the repository, its branch, the mode (Manual, Plan or Auto) and the context, with Compact now. On a computer these are under the box. A dot on the button means that the chat is nearly full or a repository could not be added.
+
 - The list of Mates has your first Mate beside the search, then your other Mates and groups; a black dot means there is something new. + makes a new Mate or group. The round button with two lines opens Schedule, Plugins and Permissions.
 
 - Coder's list has a search and your chats. + starts a new chat, and the button with two lines opens Pages, Schedule, Plugins, Memory and Permissions.
@@ -939,7 +941,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Several repositories: once one is chosen, Add repository puts up to three more in the same chat, each with the branch it starts from. Coder can change all of them in one go. Each has the chat's branch in its own repository, its own changes (See changes has a repository list), and its own pull request line with its own Auto-fix switch.
 
-- In a chat that is going, the repositories are listed under the message box. The + adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The ✕ takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Taking one out stops its Auto-fix.
+- In a chat that is going, the repositories are listed under the message box (on a phone: Chat settings, Repo). The + adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The ✕ takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Taking one out stops its Auto-fix.
 
 - Start from scratch: an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.
 
@@ -1003,7 +1005,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 ### Cloud environments
 
-- An environment is what a cloud chat starts with: its network access, its variables, its setup script and its saved keys. Every account has Default. Pick another with the button beside Cloud under the message box; its menu has a pencil to edit each one, and New environment. You can have 30.
+- An environment is what a cloud chat starts with: its network access, its variables, its setup script and its saved keys. Every account has Default. Pick another with the button beside Cloud under the message box (on a phone: Chat settings, Environment); its menu has a pencil to edit each one, and New environment. You can have 30.
 
 - Network access: None, Limited (the websites you list, one per line, with *. for all of a website's subdomains, and, with Allow package managers on, places like npm, PyPI and GitHub) or Full. It is about the commands Coder runs.
 

@@ -68,11 +68,13 @@ const fits = (p, sel) => p.evaluate((s) => { const W = document.documentElement.
 for (const [where, dark] of [["web", false], ["web", true], ["desktop", false], ["phone", false], ["phone", true]]) test("the button beside Cloud, its menu, a new environment with every setting, a key, and the chat that gets it: " + where + (dark ? ", dark" : ""), skip, async () => {
   const o = await open({ where, dark }), { p } = o, tag = where + (dark ? "-dark" : "");
   try {
-    await o.newChat(); await p.waitForSelector("[data-ce-btn]");
-    assert.deepEqual(await words(p, "[data-ce-btn] .ce-nm"), ["Default"]);
-    assert.ok(await p.evaluate(() => document.querySelector('[data-ro="coder"]').nextElementSibling.matches("[data-ce]")), "right beside the Cloud button");
-    await p.click("[data-ce-btn]"); await p.waitForSelector("[data-ce-pick]");
-    assert.deepEqual(await words(p, ".ce-menu b"), ["Default"]); await p.click('[data-ce-edit=""]');
+    // (On a phone it is a row of "Chat settings", 2026-12-30.)
+    const ph = where === "phone", menu = async () => { if (!ph) { await p.click("[data-ce-btn]"); return p.waitForSelector("[data-ce-pick]"); } await p.click("#cdNlIn"); await p.click("[data-cb-open]"); await p.click('.cs [data-to="env"]'); await p.waitForSelector(".cs [data-env]"); await p.waitForTimeout(300); }, NAMES = ph ? ".cs [data-env] .cs-n" : ".ce-menu b";
+    const now = async (n) => { if (!ph) return assert.deepEqual(await words(p, "[data-ce-btn] .ce-nm"), [n]); await p.click("#cdNlIn"); await p.click("[data-cb-open]"); await p.waitForFunction((n) => (document.querySelector('.cs [data-to="env"] .cs-v') || {}).textContent === n, n); await p.click(".cs-back"); await p.waitForFunction(() => !document.querySelector(".cs")); };
+    await o.newChat(); await p.waitForSelector(ph ? "[data-cb-open]" : "[data-ce-btn]", { state: "attached" }); await now("Default");
+    if (!ph) assert.ok(await p.evaluate(() => document.querySelector('[data-ro="coder"]').nextElementSibling.matches("[data-ce]")), "right beside the Cloud button");
+    await menu();
+    assert.deepEqual(await words(p, NAMES), ["Default"]); await p.click(ph ? '.cs [data-envedit=""]' : '[data-ce-edit=""]');
     await p.waitForSelector("#ceName"); assert.equal(await p.textContent("#ceT"), "New environment");
     assert.equal(await p.getAttribute('[data-net="limited"]', "aria-checked"), "true"); assert.ok(await p.isChecked("#cePkgs"), "package managers are allowed to begin with");
     assert.equal(await p.$$eval('.ce-veil input[type="checkbox"]:not([role="switch"])', (x) => x.length), 0, "sliding switches, no tick boxes");
@@ -82,10 +84,10 @@ for (const [where, dark] of [["web", false], ["web", true], ["desktop", false], 
     assert.equal(await p.inputValue("#ceScript"), "apt-get install -y ffmpeg", "nothing typed is lost");
     await p.fill("#ceVars", "SHOP=blue\nPATH=/x"); await shot(p, "new-" + tag); assert.deepEqual(await fits(p, ".ce-veil"), []);
     await p.click('[data-f="save"]'); await p.waitForSelector(".ce-veil", { state: "detached" });
-    assert.deepEqual(await words(p, "[data-ce-btn] .ce-nm"), ["Shop tools"], "a new one is the one picked");
-    await p.click("[data-ce-btn]"); await p.waitForSelector("[data-ce-pick]"); assert.deepEqual(await words(p, ".ce-menu b"), ["Default", "Shop tools"]);
-    await shot(p, "menu-" + tag); assert.deepEqual(await fits(p, ".ce-menu"), []);
-    await p.click(".ce-row:nth-child(2) .ce-pen"); await p.waitForSelector("#ceName");
+    await now("Shop tools"); // (a new one is the one picked)
+    await menu(); assert.deepEqual(await words(p, NAMES), ["Default", "Shop tools"]);
+    await shot(p, "menu-" + tag); assert.deepEqual(await fits(p, ph ? ".cs" : ".ce-menu"), []);
+    await p.click(ph ? '.cs [data-envedit^="shop-tools"]' : ".ce-row:nth-child(2) .ce-pen"); await p.waitForSelector("#ceName");
     assert.equal(await p.inputValue("#ceHosts"), "api.example.com\n*.example.org"); assert.match(await p.textContent(".ce-veil"), /Not used, because the computer sets it itself: PATH/); assert.match(await p.textContent("#ceWhen"), /about a minute[^]*next message[^]*only in new chats/);
     await p.click('[data-f="keyadd"]'); await p.fill("#ceKHost", "https://api.shop.dev/v1"); await p.click('[data-f="keysave"]'); assert.match(await p.textContent("#ceKErr"), /Paste the key/);
     await p.fill("#ceKVal", "shop-secret-value-1"); await p.fill("#ceKName", "Shop"); await shot(p, "key-" + tag); await p.click('[data-f="keysave"]'); await p.waitForSelector(".ce-key");

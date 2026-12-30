@@ -3,6 +3,7 @@
 // Control hidden. The real page in a real browser; Coder's server and the desktop app are stand-ins; no AI, no network.
 //
 //   RUNS_SHOTS=<folder> node --test test/runs-on-1224.test.mjs    also saves pictures, two pixels to the point
+import { sheet, shutSheet, line } from "./fixtures/chat-sheet.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
@@ -195,14 +196,14 @@ test("RO4 the website and the phone: cloud chats only, so Cloud is a plain label
 
     const f = await open(await browser(), { where: "phone", dark });
     await f.newChat();
-    await label(f.p, ".cd-nl-left");
+    assert.equal(await f.p.locator("#gfApp [data-ro]").count(), 0, "nothing under the box on a phone: \"Chat settings\" (2026-12-30)");
     assert.deepEqual(await inside(f.p), []);
     await shot(f.p, "phone-picker-" + (dark ? "dark" : "light"));
     await f.p.click(".cd-nl-ptitle"); await f.p.waitForSelector('[data-cl-repo="ana/shop"]'); assert.deepEqual(await inside(f.p), []);
-    await f.p.click('[data-cl-repo="ana/shop"]'); await f.p.waitForFunction(() => /main/.test((document.querySelector("#cdClBranch") || {}).textContent || ""));
+    await f.p.click('[data-cl-repo="ana/shop"]'); await f.p.waitForSelector("#cdNlGhPicked"); await f.p.waitForTimeout(300); assert.equal(await line(f.p, "branch"), "main");
     assert.deepEqual(await inside(f.p), []);
     await shot(f.p, "phone-project-" + (dark ? "dark" : "light"));
-    await f.p.click("#cdClBranch"); await f.p.waitForSelector('[data-cl-branch="next"]'); assert.deepEqual(await inside(f.p), []);
+    await sheet(f.p, "branch"); await f.p.waitForSelector('.cs [data-branch="next"]'); assert.deepEqual(await inside(f.p), []);
     assert.deepEqual(f.errors, []); await f.ctx.close();
   }
 });
@@ -315,11 +316,12 @@ test("RO10 a new cloud chat: the repositories in the middle with a search, any p
     await shot(p, "new-cloud-" + tag);
     await p.fill("#cdNlRepoQ", "rec"); assert.deepEqual(await p.$$eval("[data-cl-repo]", (x) => x.map((e) => e.dataset.clRepo)), ["ana/recipes"]);
     assert.equal(await p.evaluate(() => document.activeElement.id), "cdNlRepoQ", "still typing in the search");
-    await p.press("#cdNlRepoQ", "Enter"); await p.waitForFunction(() => /main/.test((document.querySelector("#cdClBranch") || {}).textContent || ""));
+    await p.press("#cdNlRepoQ", "Enter"); const ph = where === "phone"; if (ph) { await p.waitForSelector("#cdNlGhPicked"); await p.waitForTimeout(300); assert.equal(await line(p, "branch"), "main"); } else await p.waitForFunction(() => /main/.test((document.querySelector("#cdClBranch") || {}).textContent || ""));
     assert.equal(await p.innerText("#cdNlGhPicked"), "ana/recipes"); assert.equal(await p.$("#cdNlRepoList"), null, "the list closes");
-    assert.ok(await p.$(".cd-nl-row #cdClBranch"), "its branch is under the box"); assert.deepEqual(await inside(p), []);
+    if (!ph) assert.ok(await p.$(".cd-nl-row #cdClBranch"), "its branch is under the box"); assert.deepEqual(await inside(p), []);
     await shot(p, "new-cloud-chosen-" + tag);
-    await p.click("#cdClBranch"); await p.click('[data-cl-branch="next"]'); assert.match(await p.innerText("#cdClBranch"), /next/);
+    if (ph) { await sheet(p, "branch"); await p.click('.cs [data-branch="next"]'); await p.waitForTimeout(300); await shutSheet(p); assert.equal(await line(p, "branch"), "next"); }
+    else { await p.click("#cdClBranch"); await p.click('[data-cl-branch="next"]'); assert.match(await p.innerText("#cdClBranch"), /next/); }
     // The list again, the chosen one ticked.
     await p.click("#cdNlGhTab"); await p.fill("#cdNlRepoQ", ""); assert.equal(await p.getAttribute('[data-cl-repo="ana/recipes"]', "aria-pressed"), "true");
     await p.fill("#cdNlPubIn", "not one"); await p.click("#cdNlPubOpen"); assert.match(await p.innerText("#cdNlPubErr"), /owner\/name/);
@@ -360,7 +362,13 @@ test("RO11 a new chat on this computer has a folder and no GitHub, and the messa
 test("RO12 an open cloud chat on a repository shows it and its branch under the box, not in the bar; the mode menu is Local's, and Auto off in Settings takes Auto away", { ...skip, timeout: 120000 }, async () => {
   for (const [where, dark] of [["desktop", false], ["desktop", true], ["web", false], ["phone", false]]) {
     const o = await open(await browser(), { where, dark }), { p } = o;
-    const openIt = async () => { await p.waitForSelector('.gf-item[data-chat="shop-aaaa1"]', { state: "attached" }); await p.evaluate(() => document.querySelector('.gf-item[data-chat="shop-aaaa1"]').click()); await p.waitForSelector("#cdPlanSw"); };
+    const openIt = async () => { await p.waitForSelector('.gf-item[data-chat="shop-aaaa1"]', { state: "attached" }); await p.evaluate(() => document.querySelector('.gf-item[data-chat="shop-aaaa1"]').click()); await p.waitForSelector(where === "phone" ? "[data-cb-open]" : "#cdPlanSw", { state: "attached" }); };
+    if (where === "phone") { // (the same in "Chat settings", 2026-12-30)
+      await openIt(); await p.waitForTimeout(300); assert.equal(await p.locator("#gfApp .cd-picks").count(), 0); assert.deepEqual([await line(p, "repo"), await line(p, "branch"), await line(p, "mode")], ["ana/shop", "coder/shop-aaaa1", "Manual"]); assert.doesNotMatch(await p.innerText(".cd-head"), /ana\/shop|coder\/shop/);
+      await sheet(p, "mode"); assert.deepEqual(await p.$$eval(".cs [data-mode]", (x) => x.map((e) => e.dataset.mode)), ["default", "plan", "auto"]); await p.click('.cs [data-mode="auto"]'); await p.waitForTimeout(300); await shutSheet(p); assert.equal(await line(p, "mode"), "Auto");
+      await p.fill("#cdIn", "Go on"); await p.press("#cdIn", "Enter"); await p.waitForFunction(() => /All set\./.test(document.querySelector("#cdLog").innerText)); assert.equal(o.posts().at(-1)[2].mode, "auto", "the message goes in it");
+      await p.reload(); await openIt(); await p.waitForTimeout(300); assert.equal(await line(p, "mode"), "Auto", "kept with the chat"); assert.deepEqual(o.errors, []); await o.ctx.close(); continue;
+    }
     await openIt();
     assert.match((await p.innerText(".cd-picks #cdGhLine")).replace(/\s+/g, " ").trim(), /^ana\/shop coder\/shop-aaaa1$/);
     assert.equal(await p.locator("#cdGhBranch > svg").count(), 1, "the fork icon"); assert.equal(await p.$(".cd-pick-branch"), null, "the branch once");

@@ -364,7 +364,7 @@
 
         <h3 id="bash-asks">When Coder asks first</h3>
         <ul>
-          <li>The mode under the message box decides (<code>Ctrl</code>/<code>&#8984;</code> + <code>Shift</code> + <code>M</code> goes Manual, Plan, Auto):
+          <li>The mode under the message box (on a phone: <b>Chat settings</b>, <b>Mode</b>) decides (<code>Ctrl</code>/<code>&#8984;</code> + <code>Shift</code> + <code>M</code> goes Manual, Plan, Auto):
             <ul>
               <li><b>Manual</b>: Coder follows your <b>Manual list</b> on the Permissions page: it asks before each action set to Ask.</li>
               <li><b>Plan</b>: Coder only looks around, then shows you its plan. Approve it, and Coder goes ahead in Auto or in Manual, as you pick on the card.</li>
@@ -934,6 +934,7 @@
           <li>On a phone, in the app and on the website, you start ready to type. The tabs at the bottom are <b>Mates</b>, <b>Coder</b> and your profile<!-- (with teams:), with <b>#</b> for your team’s messages between them when you are in a team -->. They stay in chats and on every page, and make room for the keyboard.</li>
           <li>In a chat, the arrow at the top left goes back to the list; on Mates, the number beside it is how many other chats have something new. Your phone's own Back does the same. So does tapping the lit tab.</li>
           <li>Coder's chats and Mates' chats look the same: the name and how it is going in the middle at the top, your messages in black, the answers in gray, and a small picture beside each. Code, tables and pictures in an answer use the whole width.</li>
+          <li>Coder's message box is one line. Tap it to write, and it gets a second row with the <b>Chat settings</b> button (two sliders). It opens a list: the model, the effort, the repository, its branch, the mode (Manual, Plan or Auto) and the context, with <b>Compact now</b>. On a computer these are under the box. A dot on the button means that the chat is nearly full or a repository could not be added.</li>
           <li>The list of Mates has your first Mate beside the search, then your other Mates and groups; a black dot means there is something new. <b>+</b> makes a new Mate or group. The round button with two lines opens <b>Schedule</b>, <b>Plugins</b> and <b>Permissions</b>.</li>
           <li>Coder's list has a search and your chats. <b>+</b> starts a new chat, and the button with two lines opens <b>Pages</b>, <b>Schedule</b>, <b>Plugins</b>, <b>Memory</b> and <b>Permissions</b>.</li>
           <li>The last tab is your profile: your photo and name with <b>Edit profile</b>, then <b>General</b>, <b>Mate settings</b>, <b>Help</b> and <b>Sign out</b>.<!-- (with teams:) If you are in a team, you also switch between the team and <b>Personal</b> there, and open <b>Team</b> and <b>You and this team</b>. --></li>
@@ -965,7 +966,7 @@
         <ul>
           <li><b>A GitHub repository:</b> choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.</li>
           <li><b>Several repositories:</b> once one is chosen, <b>Add repository</b> puts up to three more in the same chat, each with the branch it starts from. Coder can change all of them in one go. Each has the chat's branch in its own repository, its own changes (<b>See changes</b> has a repository list), and its own pull request line with its own <b>Auto-fix</b> switch.</li>
-          <li>In a chat that is going, the repositories are listed under the message box. The <b>+</b> adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The <b>✕</b> takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Taking one out stops its Auto-fix.</li>
+          <li>In a chat that is going, the repositories are listed under the message box (on a phone: <b>Chat settings</b>, <b>Repo</b>). The <b>+</b> adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The <b>✕</b> takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Taking one out stops its Auto-fix.</li>
           <li><b>Start from scratch:</b> an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.</li>
           <li>Each cloud chat has its own folder, so two chats never change each other's files.</li>
         </ul>
@@ -1018,7 +1019,7 @@
 
         <h3 id="cl-env">Cloud environments</h3>
         <ul>
-          <li>An environment is what a cloud chat starts with: its network access, its variables, its setup script and its saved keys. Every account has <b>Default</b>. Pick another with the button beside <b>Cloud</b> under the message box; its menu has a pencil to edit each one, and <b>New environment</b>. You can have 30.</li>
+          <li>An environment is what a cloud chat starts with: its network access, its variables, its setup script and its saved keys. Every account has <b>Default</b>. Pick another with the button beside <b>Cloud</b> under the message box (on a phone: <b>Chat settings</b>, <b>Environment</b>); its menu has a pencil to edit each one, and <b>New environment</b>. You can have 30.</li>
           <li><b>Network access</b>: <b>None</b>, <b>Limited</b> (the websites you list, one per line, with <code>*.</code> for all of a website's subdomains, and, with <b>Allow package managers</b> on, places like npm, PyPI and GitHub) or <b>Full</b>. It is about the commands Coder runs.</li>
           <li><b>Environment variables</b>: one <code>NAME=value</code> per line. Commands can read them, so don't put passwords there.</li>
           <li><b>Setup script</b>: runs as admin in a new chat, before its first message, for at most 5 minutes, for example to install a program. What it installs is kept for about two days, so the next chats start with it and it doesn't run again. It does run again when you change the script or the network access. The kept result is not used when the script failed or wrote into the project's own folder.</li>

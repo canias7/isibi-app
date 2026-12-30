@@ -67,7 +67,7 @@ test("PL3 what is hidden stands still, what is in sight still moves", skip, asyn
 });
 
 test("PL4 the message box still grows and shrinks with its words, also while Coder works", skip, async (t) => {
-  const { p, st, A } = await chat(t, "coder"); const h = () => p.$eval(A + "#cdIn", (e) => e.offsetHeight), one = await h();
+  const { p, st, A } = await chat(t, "coder"); await p.focus(A + "#cdIn"); await wait(150); const h = () => p.$eval(A + "#cdIn", (e) => e.offsetHeight), one = await h(); // (written in, it is two rows: 2026-12-30)
   await p.fill(A + "#cdIn", "many words in the box ".repeat(12)); const tall = await h(); assert.ok(tall > one + 40, one + " to " + tall);
   st.extra.push({ type: "text", text: "Step while typing.", at: Date.now() }); await p.waitForFunction((q) => document.querySelector(q + ".cd-thread").innerText.includes("Step while typing."), A); await wait(200);
   assert.equal(await h(), tall, "a redraw keeps its height"); await p.fill(A + "#cdIn", ""); await wait(100); assert.equal(await h(), one);
@@ -119,10 +119,10 @@ async function trial(t, path, { dark = false, height = 800 } = {}) {
 const loose = (p) => p.evaluate(() => [...document.querySelectorAll("button, summary")].filter((e) => { const a = getComputedStyle(e, "::after"); return e.getClientRects().length && a.content === '""' && a.position === "absolute" && getComputedStyle(e).position === "static"; }).map((e) => e.id || e.className));
 
 for (const who of ["mate", "coder"]) test("PL8 the small things round a chat take a finger, and none covers its neighbour (" + who + ")", skip, async (t) => {
-  const { p, A } = await chat(t, who, { width: 360, height: 800, running: false }); assert.deepEqual(await loose(p), []);
-  const r = await p.evaluate((q) => [...document.querySelectorAll(q + ":is(#cdIn, #cdAttach, #cdMic, #cdVoiceMode, #cdModelEff, #cdPlanSw, #cdCtxChip, #cdRepoAdd)")].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return [e.id, at && (at === e || e.contains(at))]; }), A);
+  const { p, A } = await chat(t, who, { width: 360, height: 800, running: false }); if (who === "coder") await p.tap(A + "#cdIn"); await wait(300); assert.deepEqual(await loose(p), []);
+  const r = await p.evaluate((q) => [...document.querySelectorAll(q + ":is(#cdIn, #cdAttach, #cdMic, #cdVoiceMode, #cdStop, [data-cb-open], .cd-send)")].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return [e.id, at && (at === e || e.contains(at))]; }), A);
   assert.ok(r.length >= 4); assert.deepEqual(r.filter((x) => !x[1]), []);
-  if (who === "coder") assert.deepEqual(await p.evaluate(() => ["cdModelEff", "cdPlanSw"].map((id) => { const e = document.getElementById(id), b = e.getBoundingClientRect(), x = b.left + b.width / 2; return [b.top - 4, b.bottom + 12].every((y) => e.contains(document.elementFromPoint(x, y))); })), [true, true]);
+  if (who === "coder") assert.equal(await p.evaluate(() => { const e = document.querySelector("[data-cb-open]"), b = e.getBoundingClientRect(), x = b.left + b.width / 2; return [b.top - 4, b.bottom + 4].every((y) => e.contains(document.elementFromPoint(x, y))); }), true, "Chat settings, where the row under the box was (2026-12-30)");
 });
 
 test("PL9 Coder's question: its answers are as tall as a finger and none is cut", skip, async (t) => {

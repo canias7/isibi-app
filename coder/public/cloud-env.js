@@ -194,5 +194,7 @@
     keysDraw(typed());
   }
 
-  window.gfCloudEnv = { use: (f) => { ask = f; }, html, now, menuItem, edit: (id) => edit(id), shut: () => shut() };
+  window.gfCloudEnv = { use: (f) => { ask = f; }, html, now, menuItem, edit: (id) => edit(id), shut: () => shut(),
+    // (For Coder's "Chat settings" on a phone, chat-box.js: the same choice, drawn there.)
+    choice: (repo) => { if (off) return null; if (!list && !failed) setTimeout(load, 0); const cur = now(repo) || DEFAULT; return { cur, name: nameOf(cur), list, failed }; }, pick: (id) => { keep(id); tell(); } };
 })();

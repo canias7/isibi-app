@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: Coder's chat box on phones is one line, and "Chat settings" is one sheet
+
+- Coder's box on a phone is one line, as a Mate's: +, "Ask Coder", the microphone and voice. Tap it and it grows to two rows, with a new round button (two sliders). Empty and left alone, it is one line again.
+- The button opens one sheet from the bottom, "Chat settings", with one plain list: Model, Effort, Repo, Branch, Mode and Context. Each opens its choices in the same sheet, and the new value shows when you are back.
+- Nothing is under the box on phones any more. A small dot on the button says when the chat is nearly full or a repository could not be added, and the sheet says which.
+- Context has how full the chat is, "Compact now" and what fills it.
+- A new chat has the same box and the same sheet, where Repo and Branch are choices.
+- A Mate's box and the computer are as they were.
+- Tested on the real page with a pretend server. Not live yet.
+
 ## 2026-12-30: Coder's chat and the Mates' chats look the same on phones
 
 - Coder's chat has the Mates' top: a round back button, a pill with Coder's logo, the chat's name and how it is going, and a round three-dots button. They float over the messages.
