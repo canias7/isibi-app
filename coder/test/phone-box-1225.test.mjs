@@ -66,6 +66,7 @@ test("PX4 a new Coder chat's two tabs are whole on a small phone and with large 
   for (const [w, h, big, dark] of [[320, 568, "", false], [320, 568, "", true], [320, 640, "#gfApp .cd-nl-ptab{font-size:21px!important}", false], [393, 852, "", false], [393, 852, "#gfApp .cd-nl-ptab{font-size:21px!important}", true], [1280, 800, "", false]]) {
     const x = await open({ w, h, dark, touch: w < 800 }), { p } = x; if (big) await p.addStyleTag({ content: big }); await x.go(...NEW);
     const t = await p.$$eval(".cd-nl-ptab .cd-ell", (l) => l.map((e) => [e.textContent, e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight + 1])); assert.deepEqual(t, [["GitHub repository", true], ["Start from scratch", true]], w + big); assert.deepEqual((await misfits(p)).out, []);
+    if (w < 800) { assert.equal(await p.locator('#gfApp [data-ro="coder"]').count(), 0, "nothing under the box on a phone (2026-12-30)"); await x.end(); continue; }
     const l = p.locator('#gfApp [data-ro="coder"]'); assert.equal((await l.innerText()).trim(), "Cloud"); assert.equal(await l.locator("button").count(), 0); await x.end();
   }
 });

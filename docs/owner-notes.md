@@ -23,6 +23,66 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Old chats show the new line too. The Verbose view still shows more.
 - Tested with made-up chats on this machine, on a phone's and a computer's size, light and dark. No AI call. Not live yet.
 
+## 2026-12-30: Coder's chat box on a computer is one line
+
+- In a chat, Coder's box on a computer is the Mates' one line: a round gray +, the words, the microphone, and voice, send or stop at the right. It grows with long words and with pictures and files, as theirs does.
+- It says "Ask Coder", also while Coder works; a message sent then still waits its turn. A suggested next message shows there in gray, on one line that is cut with …. Tab or → takes it, and the box grows to show all of it. The same words are on phones.
+- When it says something real, that stays: answer the question above, tell Coder what to do instead, talk or type here, saving to the branch.
+- "0 running tasks" is still above it, and the repository, branch, model, mode and context are still under it.
+- With words in it, send is in the place of voice; while Coder works, stop is.
+- Fixed on the way: a word that starts with @ in a Mate's box made that box tall and its words narrow.
+- A new chat's own box is as it was.
+- Tested on the real page: light and dark, wide and narrow, with a pane open. Not live yet.
+
+## 2026-12-30: the top of a Coder chat on a computer is a pill
+
+- An open Coder chat has the Mates' rounded pill at the top left: Coder's logo, the chat's name and how it is going, Ready, Working on it… or Waiting for you, the words the phone has.
+- There is no line under the top any more. The messages go under a soft fade as you scroll, and the first one is never hidden.
+- A click anywhere on the pill renames the chat, right there: Enter saves, Esc cancels. A long name is cut with …, and the mouse on it shows the whole name.
+- Share is right after it. See changes, Files, Terminal, Preview, the three dots and the rest are where they were.
+- A new chat keeps its own top.
+- Tested on the real page: light and dark, wide and narrow, with a pane open. Not live yet.
+
+## 2026-12-30: the buttons under Coder's message box on a computer are plain text
+
+- The model and effort, the mode and the context have no line round them and no gray ground. The effort is gray beside the model, with no dot between, and the little arrow is a thin one.
+- A light gray ground shows with the mouse on one, with the keyboard on it and while its menu is open. Plan is still blue, and a nearly full context still amber.
+- Their menus, words and places are as they were. A new chat's screen has the same buttons.
+- Tested on the real page, light and dark. Not live yet.
+
+## 2026-12-30: Coder's messages are bubbles on a computer too
+
+- On a computer Coder's words are in gray bubbles and yours in black ones, the same as with a Mate there. Code, tables and pictures keep the whole width.
+- The line of what it did, and the row with copy and the thumbs, start where the bubble's words start.
+- Tested on the real page with a pretend server. Not live yet.
+
+## 2026-12-30: the logos beside the messages stand level with the first line
+
+- The middle of a logo is the middle of the first line it stands beside: Coder's, a Mate's and yours, on phones and on a computer, in groups too. They were up to 9 px too high on phones and about 2 px off on a computer.
+- It holds for words, a title, a list, the line of what it did and the three dots. When an answer starts with code, a table, a picture or a card, the tops are level.
+- Your picture stands beside your words, also when files or "Queued" are over them (it was up at the files).
+- It stays where it is while an answer comes in, and larger letters move it along.
+- Tested by measuring it on the real page. Not live yet.
+
+## 2026-12-30: Coder's chat box on phones is one line, and "Chat settings" is one sheet
+
+- Coder's box on a phone is one line, as a Mate's: +, "Ask Coder", the microphone and voice. Tap it and it grows to two rows, with a new round button (two sliders). Empty and left alone, it is one line again.
+- The button opens one sheet from the bottom, "Chat settings", with one plain list: Model, Effort, Repo, Branch, Mode and Context. Each opens its choices in the same sheet, and the new value shows when you are back.
+- Nothing is under the box on phones any more. A small dot on the button says when the chat is nearly full or a repository could not be added, and the sheet says which.
+- Context has how full the chat is, "Compact now" and what fills it.
+- A new chat has the same box and the same sheet, where Repo and Branch are choices.
+- A Mate's box is as it was.
+- Tested on the real page with a pretend server. Not live yet.
+
+## 2026-12-30: Coder's chat and the Mates' chats look the same on phones
+
+- Coder's chat has the Mates' top: a round back button, a pill with Coder's logo, the chat's name and how it is going, and a round three-dots button. They float over the messages.
+- Your messages to Coder are black bubbles (white in dark), and its words are gray bubbles, the same size as with a Mate. Code, tables and pictures in an answer keep the whole width.
+- The Mates have small logos beside the messages, as Coder does: your picture at the right, the Mate's own figure at the left, once for each turn. Names and times stay. Groups too.
+- Coder's page is as white as the Mates' page.
+- Only on phones. On a computer nothing changed.
+- Tested on the real page with a pretend server. Not live yet.
+
 ## 2026-12-30: connectors in teams, 13 fixes
 
 - A team that was deleted and brought back: alerts, schedules and tasks really run again. Before, they said On and never ran.

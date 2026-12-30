@@ -101,7 +101,7 @@
   let skip = false, going = false, came = true;
   window.addEventListener('popstate', (e) => {
     if (!on()) return; if (skip) { skip = false; return e.stopImmediatePropagation(); }
-    if (shut) { e.stopImmediatePropagation(); shut(); skip = true; return history.forward(); }
+    if (shut) { e.stopImmediatePropagation(); stepBack(); skip = true; return history.forward(); }
     if (going && (mine || !listOpen())) { going = false; e.stopImmediatePropagation(); skip = true; return history.forward(); } // (a row or the profile was tapped before the step back to the list was done)
     const s = history.state || {}, own = going || !listOpen(), at = /^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder'; going = false; came = own || !!mine || last !== at;
     if (s.ph === 'menu' && /^(gloopy|coder)$/.test(last) && last !== at && !mine && own && !R.classList.contains('gf-msg') && !(window.CoderPage && window.CoderPage.cur) && /^\/(gloopy\/?)?$/.test(location.pathname)) history.replaceState(s, '', last === 'gloopy' ? '/gloopy' : '/');
@@ -178,14 +178,15 @@
   }
 
   // ── A PANEL OVER THE PAGE ── from the bottom: a tap beside it, Escape, the phone's Back or a pull closes it.
-  let shut = null;
-  function panel(cls, label, html) {
+  // (`more.back()` true: it went a step back in itself and stays; `more.closed()` once it is gone. chat-box.js)
+  let shut = null, inner = null; const stepBack = () => { if (!(inner && inner())) shut(); };
+  function panel(cls, label, html, more = {}) {
     if (shut) shut();
     const from = D.activeElement, v = D.createElement('div'); v.className = 'ph-veil'; v.innerHTML = '<div class="' + cls + '" role="dialog" aria-modal="true" aria-label="' + esc(label) + '" tabindex="-1">' + html + '</div>';
-    const box = v.firstChild, rows = () => [...box.querySelectorAll('button')];
-    const close = () => { if (shut !== close) return; shut = null; D.removeEventListener('keydown', key, true); v.remove(); D.querySelectorAll('#gfSideBtn, [data-ph-two]').forEach((b) => b.removeAttribute('aria-expanded')); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
+    const box = v.firstChild, rows = () => [...box.querySelectorAll('button:not(:disabled), input')];
+    const close = () => { if (shut !== close) return; shut = inner = null; D.removeEventListener('keydown', key, true); v.remove(); D.querySelectorAll('#gfSideBtn, [data-ph-two]').forEach((b) => b.removeAttribute('aria-expanded')); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (more.closed) more.closed(); };
     const key = (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return stepBack(); }
       const b = rows(), i = b.indexOf(D.activeElement); if (!b.length) return;
       if (e.key === 'Tab' && (e.shiftKey ? i <= 0 : i === b.length - 1)) { e.preventDefault(); b[e.shiftKey ? b.length - 1 : 0].focus(); }
     };
@@ -193,7 +194,7 @@
     v.addEventListener('touchstart', (e) => { at = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
     v.addEventListener('touchend', (e) => { if (!at) return; const t = e.changedTouches[0], dx = t.clientX - at[0], dy = t.clientY - at[1]; at = null; if (dy > 60 && Math.abs(dx) < 90 && box.scrollTop <= 0 && !(window.gfMotion && window.gfMotion.on() && box.matches('.ph-sheet'))) close(); }, { passive: true });
     v.addEventListener('click', (e) => { if (e.target === v) close(); });
-    shut = close; D.addEventListener('keydown', key, true); D.body.append(v); box.focus({ preventScroll: true });
+    shut = close; inner = more.back || null; D.addEventListener('keydown', key, true); D.body.append(v); box.focus({ preventScroll: true });
     return { box, close };
   }
   /** The place's pages, in a small menu over the button of two lines. */
@@ -258,5 +259,5 @@
   }
   if (mq.addEventListener) mq.addEventListener('change', sized);
   R.classList.toggle('ph', on());
-  window.gfPhoneUI = { on, lit, listOpen, home, toList, left, menu, you, pill, back, arm, seed, none, topBar, side, start, popped, place, leads, pageOpens, pageClosed, sheet, panel, who, when, span, ic, pair, groups, shut: () => !!shut && (shut(), true) };
+  window.gfPhoneUI = { on, lit, listOpen, home, toList, left, menu, you, pill, back, arm, seed, none, topBar, side, start, popped, place, leads, pageOpens, pageClosed, sheet, panel, who, when, span, ic, pair, groups, shut: () => !!shut && (stepBack(), true) };
 })();

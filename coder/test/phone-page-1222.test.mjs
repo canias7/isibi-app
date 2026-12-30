@@ -87,11 +87,12 @@ test("PH6 typing: the keyboard up with a long message keeps the box and its row 
   const s = await site(b, { ua: PHONE_UA }), p = s.page; await p.waitForSelector("#cdIn"); await p.tap("#cdIn");
   await p.setViewportSize({ width: 390, height: 460 }); const long = "a line of text that is long\n".repeat(60);
   await p.fill("#cdIn", long); await p.waitForTimeout(300); await shot(p, "keyboard");
-  const i = await box(p, "#cdIn"), m = await box(p, "#cdPlanSw"); assert.ok(i.top > 0 && i.h > 60 && m.bottom <= 461, JSON.stringify({ i, m }));
+  const i = await box(p, "#cdIn"), m = await box(p, "[data-cb-open]"); // (its row is in the box since 2026-12-30)
+  assert.ok(i.top > 0 && i.h > 60 && m.bottom <= 461, JSON.stringify({ i, m }));
   await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(300); assert.equal(await p.inputValue("#cdIn"), long, "turned: the words are kept"); await fits(p, "turned");
   await p.setViewportSize({ width: 390, height: 844 }); await p.fill("#cdIn", "");
-  for (const [q, menu] of [["#cdModelEff", ".cd-mdd-menu, .cd-mdd-pop, [role=menu]"], [".cd-bglink", ".cd-bgp"]]) {
-    await p.tap(q); await p.waitForTimeout(300); const r = await p.evaluate((x) => { const n = [...document.querySelectorAll(x)].find((y) => y.checkVisibility()); const c = n && n.getBoundingClientRect(); return c && [c.left >= 0, c.right <= innerWidth, c.top >= 0, c.bottom <= innerHeight + 1]; }, menu);
+  for (const [q, menu] of [["[data-cb-open]", ".cs"], [".cd-bglink", ".cd-bgp"]]) {
+    if (q === "[data-cb-open]") await p.tap("#cdIn"); await p.tap(q); await p.waitForTimeout(500); const r = await p.evaluate((x) => { const n = [...document.querySelectorAll(x)].find((y) => y.checkVisibility()); const c = n && n.getBoundingClientRect(); return c && [c.left >= 0, c.right <= innerWidth, c.top >= 0, c.bottom <= innerHeight + 1]; }, menu);
     assert.deepEqual(r, [true, true, true, true], q); await fits(p, q); await p.keyboard.press("Escape"); await p.waitForTimeout(200);
   }
   await p.fill("#cdIn", "/"); await p.waitForTimeout(400); await fits(p, "the / list");

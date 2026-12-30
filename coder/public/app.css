@@ -308,8 +308,8 @@ html:not(.ph) .gf-tab.on { background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0,
    .cd-head-fold3 lets the name give way further. Outside split view none of this applies and "⋯" never shows. */
 .gf-shell.gf-split > #gfApp .cd > .cd-head, html.gf-pane #gfApp .cd > .cd-head { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding-left: 16px; padding-right: 16px; }
 .gf-shell.gf-split > #gfApp .cd > .cd-head > *, html.gf-pane #gfApp .cd > .cd-head > * { flex: none; }
-.gf-shell.gf-split > #gfApp .cd > .cd-head > .cd-title-bar, html.gf-pane #gfApp .cd > .cd-head > .cd-title-bar { flex: 0 1 auto; min-width: 9ch; max-width: 34ch; }
-.gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold3 > .cd-title-bar, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold3 > .cd-title-bar { min-width: 4ch; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head > .cl-pill, html.gf-pane #gfApp .cd > .cd-head > .cl-pill { flex: 0 1 auto; --cl-few: 9ch; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold3 > .cl-pill, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold3 > .cl-pill { --cl-few: 4ch; }
 .gf-shell.gf-split > #gfApp .cd > .cd-head > .cd-head-sp, html.gf-pane #gfApp .cd > .cd-head > .cd-head-sp { flex: 1 1 auto; min-width: 4px; }
 .gf-shell.gf-split > #gfApp .cd-head .cd-rc-sw-wrap > span, html.gf-pane #gfApp .cd-head .cd-rc-sw-wrap > span { display: none; }
 .gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold > .cd-term-btn, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold > .cd-term-btn { display: none; }

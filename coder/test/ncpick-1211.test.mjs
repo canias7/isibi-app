@@ -47,7 +47,8 @@ test("NCP5 one model and effort button opens a Model / Effort menu; no old selec
   const h = fn("modelEffortHTML");
   assert.match(h, /id="cdModelEff"/);
   // (Its words, "Grok 4.7 · Low", from the page's one label function since live fix 1215: the Background window uses it too.)
-  assert.match(h, /esc\(modelEffortLabel\(m\.id, eff\)\)/);
+  // (The button's own words since 2026-12-30: the model, then the effort in gray; the name read out loud is still that label.)
+  assert.match(h, /esc\(modelEffortLabel\(m\.id, eff\)\)/); assert.match(h, /esc\(modelNameOf\(m\.id\)\) \+ \(eff \? ' <em>'/);
   assert.match(JS, /const modelEffortLabel = \(id, effort\) => modelNameOf\(id\) \+ \(effort \? ' · ' \+ \(EFFORT_NAME\[effort\]/);
   assert.match(h, /cd-mdd-h">Model/);
   assert.match(h, /cd-mdd-sep/);
@@ -55,7 +56,7 @@ test("NCP5 one model and effort button opens a Model / Effort menu; no old selec
   assert.match(h, /filter\(\(e\) => e !== 'max'\)/);
   assert.match(JS, /EFFORT_HINT = \{ low: 'fastest', medium: 'balanced', high: 'thinks longer', xhigh: 'thinks longest' \}/);
   assert.doesNotMatch(JS, /<select id="cdModel"|<select id="cdEffort"/);
-  assert.match(JS, /on\('\[data-me-effort\]', 'click'[^\n]*S\.pick = \{ \.\.\.S\.pick, effort:[^\n]*savePick\(\)/);
+  assert.match(JS, /on\('\[data-me-effort\]', 'click'[^\n]*pickEffort\(/); assert.match(JS, /function pickEffort\(e\) \{ S\.pick = \{ \.\.\.S\.pick, effort:[^\n]*savePick\(\)/);
   assert.match(JS, /modelEffortHTML\(m\) \+\s*\n\s*localSwitchHTML\('cdNlPlan'/);
   assert.match(CSS, /\.cd-mdd-me \{ width: 220px; \}/);
   assert.match(JS, /e\.key === 'Escape' && \(S\.ctxOpen \|\| S\.mddOpen\)/);

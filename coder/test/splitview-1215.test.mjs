@@ -6,6 +6,7 @@
 // model call, every step replayed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { level } from "./fixtures/logo-level.mjs";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -142,6 +143,9 @@ test("SV1 right-click a chat: Open in › Split view opens it beside the one on 
     assert.match(await f.textContent("#cdLog"), /Earlier answer in Docs page/);
     assert.match(await p.textContent("#gfApp #cdLog"), /Earlier answer in Auth fix/);
     await p.waitForTimeout(400);
+    // (2026-12-30) The logos in the narrow half are the small ones, level with the first line, and yours ends where the messages end.
+    assert.deepEqual((await level(f, "#gfApp ")).filter((x) => Math.abs(x.off) > 1), []);
+    assert.deepEqual(await f.evaluate(() => { const r = (q) => document.querySelector("#gfApp " + q).getBoundingClientRect(); return [r(".cd-uav").width, r(".cd-uav").right - r(".cd-thread").right]; }), [24, 0]);
     await shot(p, "2-split-view-left-dimmed.png");
     // The pane borrowed the window's bridge, without what only the window does once.
     const br = await f.evaluate(() => ({ has: !!window.gofartherDesktop, wake: typeof window.gofartherDesktop.local.onWake, run: typeof window.gofartherDesktop.scheduled.onRun, remote: typeof window.gofartherDesktop.remote, call: typeof window.gofartherDesktop.local.call }));
@@ -431,7 +435,7 @@ test("SV10 a single chat's bar is exactly as it was: before split view and after
 test("SV11 the code: the split bar's rules are scoped to split view; the fold is drawn only in split view", () => {
   assert.match(CSS, /#gfApp \.cd-head > \.cd-desk-wrap\.cd-head-more \{ display: none; \}/);
   assert.match(CSS, /\.gf-shell\.gf-split > #gfApp \.cd-head \.cd-rc-sw-wrap > span, html\.gf-pane #gfApp \.cd-head \.cd-rc-sw-wrap > span \{ display: none; \}/);
-  assert.match(PAGE, /'<div class="cd-head' \+ headFoldCls\(S\.headFold\) \+ '">'/);
+  assert.match(PAGE, /'<div class="cd-head' \+ headFoldCls\(S\.headFold\) \+ ' cl-bar">'/);
   assert.match(PAGE, /function headFoldCls\(n\) \{ return n && splitHere\(\) \?/);
   // (The ⋯ button is not one of the pane icons: CF1's order of .cd-term-btn stays >_ · Changes · globe · Files.)
   assert.match(PAGE, /class="cd-hbtn cd-more-btn" data-desk="menu-more"/);

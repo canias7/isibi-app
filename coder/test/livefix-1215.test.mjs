@@ -55,7 +55,7 @@ test("LF1 a helper's model and effort as the composer shows them: Grok 4.7 · Lo
   assert.match(html, /<span class="cd-bgp-type">Grok 4\.7 · Low<\/span>/);
   assert.doesNotMatch(html, /grok-4\.7|· low/);
   // (The composer's button uses the same function.)
-  assert.match(page, /<span>' \+ esc\(modelEffortLabel\(m\.id, eff\)\) \+ '<\/span>' \+ NL_CARET/);
+  assert.match(page, /aria-label="Model and effort: ' \+ esc\(modelEffortLabel\(m\.id, eff\)\)/, "the button's name read out loud; its own words have no dot since 2026-12-30");
   assert.match(page, /esc\(modelEffortLabel\(b\.model, b\.effort\)\)/);
 });
 
@@ -201,7 +201,7 @@ test("LF7 in Chromium: the running helper says Grok 4.7 · Low, the finished one
     assert.match(run, /Grok 4\.7 · Low/);
     assert.doesNotMatch(run, /grok-4\.7/);
     const composer = (await pg.textContent("#cdModelEff > span")).trim();
-    assert.equal(composer, "Grok 4.7 · Low", "the same words as the composer's button");
+    assert.equal(composer, "Grok 4.7 Low", "the same words as the composer's button (no dot there since 2026-12-30)");
     await shot(pg, "1-running-model");
     // 2. Finished: no earlier-N.
     await pg.click("[data-bg-showmenu]");

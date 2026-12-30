@@ -12,7 +12,7 @@ test("N1 after a page publish nothing page-shaped is drawn under the box: no pil
   assert.doesNotMatch(JS, /pagePillHTML|pagePillOpen|cd-pagepill|data-pagepill-list/);
   assert.doesNotMatch(CSS + DARK, /cd-pagepill/);
   // Between the shell-mode line and the picks row (repository and branch) there is nothing else.
-  assert.match(JS, /Tab completes<\/div>' \+\s*'<div class="cd-picks">'/);
+  assert.match(JS, /Tab completes<\/div>' \+\s*(?:\/\/[^\n]*\s*)*\(BOX\(\) \? '' : '<div class="cd-picks">'/);
 });
 
 test("N2 the page card in the chat stream keeps Copy link and Open in chat", () => {

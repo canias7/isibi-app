@@ -114,7 +114,7 @@ test("PB1 a message from another chat sits on the right in a purple bubble with 
         assert.ok(x.rightGap < x.leftGap, "right-aligned");
         assert.ok(x.logo, "Coder's own logo"); assert.equal(x.avW, 30);
         assert.ok(x.avRight <= 1, "the logo sits at the right edge, where the owner's picture sits");
-        assert.ok(Math.abs(x.avTopToBubble) <= 2, "the logo level with the bubble's top (" + x.avTopToBubble + ")");
+        assert.ok(x.avTopToBubble >= 3 && x.avTopToBubble <= 7, "the logo level with the bubble's first line, 2026-12-30 (" + x.avTopToBubble + ")");
         assert.ok(!x.letter, "never the owner's letter");
         assert.ok(!x.ownerBubble, "never the owner's grey bubble");
         assert.match(x.meta, /ago|Just now/); assert.doesNotMatch(x.meta, /✓/, "the time only");

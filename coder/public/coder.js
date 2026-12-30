@@ -342,10 +342,10 @@
   const PHU = () => (typeof window !== 'undefined' && window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null);
   /** The left side gives way to the chat that opens. (On a phone only for one the person opened: `own` is the page's own, under the list.) */
   const sideShut = (own) => { if (PHU() && (own === true || S.phStay)) return; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); };
-  /** The way to the list, on a phone's empty home (phone-view.js). */
+  /** The way to the list, on a phone (phone-view.js). */
   const homeMenu = () => '<button type="button" class="gf-rb ph-bk" id="cdMenu" aria-label="Back">' + PHU().pill(0) + '</button>';
   const phHome = () => !!PHU() && ['pick', 'error', 'off'].includes(S.phase);
-  const menuBtn = (label) => (phHome() ? homeMenu() : PHU() ? '<button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + PHU().ic('back', 25, 2.2) + '</button>' : '<button type="button" class="cd-menu" id="cdMenu" aria-label="' + label + '">☰</button>');
+  const menuBtn = (label) => (PHU() ? homeMenu() : '<button type="button" class="cd-menu" id="cdMenu" aria-label="' + label + '">☰</button>');
   const POLL_MS = 1500;
   // While a message is still being sent, how often the chat is looked at for an ending already saved and for the start-up's
   // step (watchSend). FAST (live, 2026-11-16: polled every 4 s, the first look came after "Setting up a cloud container" was
@@ -1627,6 +1627,7 @@
   }
   /** Cmd+Shift+I / Cmd+Shift+E: the model and effort menu, open, with the keyboard on its Model or Effort part. */
   function meMenuKey(part) {
+    if (BOX()) return S.root && S.root.querySelector('#cdForm, #cdNlForm') ? BOX().open(part) : false;
     if (!S.root || !S.root.querySelector('#cdModelEff')) return false;
     S.mddOpen = 'cdModelEff'; S.mddPart = part; draw();
     const r = S.root.querySelector(part === 'effort' ? '[data-me-effort].is-on, [data-me-effort]' : '[data-me-model].is-on, [data-me-model]');
@@ -5571,7 +5572,7 @@
     return t.slice(0, S.draftLen || 0);
   }
   // (A soft cursor at the end of the words while they come, is-writing; gone once the answer's own step is drawn.)
-  function draftHTML() { const t = draftShown(); if (S.running && S.drafting && (S.draftLen || 0) < S.drafting.text.length) setTimeout(draftSoon, 0); return '<div class="cd-ai cd-draft is-writing" id="cdDraft">' + prose(t) + '</div>'; }
+  function draftHTML() { const t = draftShown(); if (S.running && S.drafting && (S.draftLen || 0) < S.drafting.text.length) setTimeout(draftSoon, 0); return '<div class="cd-ai cd-draft is-writing" id="cdDraft">' + inBubbles(prose(t), true) + '</div>'; }
   // (true: the box is there and will be redrawn; false: the chat is drawn whole instead.)
   function draftSoon() {
     const root = S.root, box = root && root.querySelector('#cdDraft');
@@ -5588,7 +5589,7 @@
       const log = S.root.querySelector('#cdLog');
       const atBottom = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
       // (Only the words that changed: the paragraphs already shown keep their nodes, 2026-12-12.)
-      const tpl = document.createElement('template'); tpl.innerHTML = prose(S.drafting.text.slice(0, next)); morphKids(el, tpl.content);
+      const tpl = document.createElement('template'); tpl.innerHTML = inBubbles(prose(S.drafting.text.slice(0, next)), true); morphKids(el, tpl.content);
       if (log && atBottom) log.scrollTop = log.scrollHeight;
       jumpSee();
       if (next < S.drafting.text.length) S.draftTimer = setTimeout(tick, DRAFT_DRAW_MS);
@@ -5596,6 +5597,8 @@
     S.draftTimer = setTimeout(tick, DRAFT_DRAW_MS);
     return true;
   }
+  /** Coder's words on a phone: in bubbles, as a Mate's; what is no words between them keeps the whole width (chat-look.js). */
+  const inBubbles = (h, writing) => (!GLOOPY && window.gfChatLook ? window.gfChatLook.say(h, writing) : h);
   // (AN ANSWER THAT IS THERE ALREADY is not worked out again at each redraw, 2026-12-29: a long chat has dozens, and only the last one is new.)
   const PROSE = new Map();
   function proseKept(t) {
@@ -6713,7 +6716,7 @@
       else if (e.type === 'user' && (ups = userPastes(spokenText(GLOOPY && window.MateShop ? window.MateShop.words(cardWords(e.text)) : e.text), e.pastes), true)) userPut(out, e, i, '<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       // (An answer with no words, 2026-12-25: said so, never an empty bubble.)
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
-      else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + proseKept(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
+      else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + inBubbles(proseKept(e.text)) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
       else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
@@ -7176,13 +7179,15 @@
     const art = GLOOPY ? (window.gloopyHTML ? window.gloopyHTML(22) : '') : (window.coderMarkHTML ? window.coderMarkHTML(30) : '');
     return art ? '<div class="cd-aav' + (GLOOPY ? ' cd-aav-g' : '') + (live ? ' is-live' : '') + '" aria-hidden="true">' + art + '</div>' : '';
   }
+  /** Your picture, before the bubble it stands beside (under the message's files, if it has some). chat-look.css, "WHERE A LOGO STANDS". */
+  function withMe(h, me) { const i = h.search(/<div(?: [^<>]*)? class="cd-bubble/); return i < 0 ? h.replace(/^<div[^>]*>/, (x) => x + me) : h.slice(0, i) + me + h.slice(i); }
   function chatAvatars(out) {
-    if (GLS()) return GL.sides(out, meAvatarHTML);
+    if (GLS()) return GL.sides(out, (h) => withMe(h, meAvatarHTML()));
     const me = meAvatarHTML(), res = [];
     let after = false, lastAt = -1;
     for (const h of out) {
       if (!h) continue;
-      if (h.startsWith('<div class="cd-user')) { after = true; res.push(h.replace(/<\/div>$/, me + '</div>')); continue; }
+      if (h.startsWith('<div class="cd-user')) { after = true; res.push(withMe(h, me)); continue; }
       // (A message from another of your chats: on the right with Coder's logo already in it, chatMsgHTML; Coder's answer after it
       // starts a turn, with its logo on the left.)
       if (h.startsWith('<div class="cd-peer')) { after = true; res.push(h); continue; }
@@ -7366,6 +7371,8 @@
   function jumpSee() {
     const log = S.root && S.root.querySelector('#cdLog'), b = S.root && S.root.querySelector('#cdJump');
     if (!log || !b) return;
+    // (Its room has just changed, by the keyboard say, and logStays has not seen it yet: that is not you scrolling up. 2026-12-30.)
+    if (!S.jumpShown && S.logSeen === log && S.logH !== log.clientHeight) return;
     const away = log.scrollHeight - log.scrollTop - log.clientHeight > 80;
     S.jumpShown = away;
     if (b.hidden === away) b.hidden = !away;
@@ -7373,8 +7380,8 @@
   // (At the newest words, the chat stays there when its room changes: a phone's keyboard comes up, the box grows by a line. 2026-12-28.)
   function logStays(log) {
     if (!log || typeof ResizeObserver !== 'function') return;
-    if (!S.logRO) S.logRO = new ResizeObserver(() => { const l = S.root && S.root.querySelector('#cdLog'); if (l && !S.jumpShown) { l.scrollTop = l.scrollHeight; jumpSee(); } });
-    if (S.logSeen !== log) { S.logRO.disconnect(); S.logRO.observe(log); S.logSeen = log; }
+    if (!S.logRO) S.logRO = new ResizeObserver(() => { const l = S.root && S.root.querySelector('#cdLog'); if (l) S.logH = l.clientHeight; if (l && !S.jumpShown) { l.scrollTop = l.scrollHeight; jumpSee(); } });
+    if (S.logSeen !== log) { S.logRO.disconnect(); S.logRO.observe(log); S.logSeen = log; S.logH = log.clientHeight; }
   }
   // (A picture that loads after its line was drawn makes the chat longer under you: at the newest words before it, you still are after it, or the next
   // card waits out of sight. 2026-12-28.)
@@ -8371,19 +8378,22 @@
       (S.view ? viewHTML() : '') +
       // (A picture sent in a local chat, full size over the page: 2026-12-17.)
       (S.sentView ? sentLightboxHTML() : '');
-    if (PHU()) return '<div class="cd-head">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() + '<span class="cd-cl-av" aria-hidden="true">' + coderFig(30) + '</span>' +
-      (!p ? '' : S.renaming ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"></span>'
-        : '<span class="ph-who"><b>' + esc(title) + '</b><small role="status">' + (permWaiting() ? 'Waiting for you' : S.running || S.sending ? 'Working' : 'Ready') + '</small></span>' + PH_DOTS) + '</div>' + under();
+    // (ON A PHONE THE SAME TOP AS A MATE'S, 2026-12-30: a pill with its logo, the chat's name and how it is, between two round buttons. chat-look.css)
+    const say = () => '<small role="status">' + (permWaiting() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small>';
+    if (PHU()) return '<div class="cd-head cl-top">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() +
+      (!p ? '' : '<span class="cl-chip' + (S.renaming ? ' is-edit' : ' ph-who') + '"><span class="cd-cl-av" aria-hidden="true">' + coderFig(30) + '</span>' + (S.renaming ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"></span></span>'
+        : '<span><b>' + esc(title) + '</b>' + say() + '</span></span>' + PH_DOTS)) + '</div>' + under();
     // (IN SPLIT VIEW, owner-approved 2026-12-15: when the bar has no room, headFit folds the four pane icons into "⋯".)
-    return '<div class="cd-head' + headFoldCls(S.headFold) + '">' +
+    // (AND ON A COMPUTER, 2026-12-30: the same pill, first in the bar; no line under it, the messages go under a soft fade. chat-look.css)
+    return '<div class="cd-head' + headFoldCls(S.headFold) + ' cl-bar">' +
       (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + // (the chat's name as the page's heading, for a screen reader)
       menuBtn('Chats') +
-      '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
+      (p ? '<span class="cl-pill' + (S.renaming ? ' is-edit' : '') + '">' : '') + '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
       (p ? (S.renaming
         // INLINE RENAME (owner, 2026-12-11): a click on the title turns it into a text box in its place; Enter or a click away saves,
         // Esc cancels, an empty name cancels. A small hint sits under it while editing.
-        ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"><span class="cd-title-hint" aria-hidden="true">Enter to save · Esc to cancel</span></span>'
-        : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" data-tip="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
+        ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"><span class="cd-title-hint" aria-hidden="true">Enter to save · Esc to cancel</span></span></span>'
+        : '<span class="cl-pill-w"><b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" data-tip="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>' + say() + '</span></span>') +
         // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
         // (A PRIVATE CHAT, 2026-12-19: a small "Private" chip where Share is; it can't be shared.)
         (S.renaming ? '' : isPrivate(p) ? '<span class="cd-priv-chip" id="cdPrivChip" data-tip="' + esc(PRIVATE_NOTE) + '">' + LOCK_IC + 'Private</span>' : keptAway(p) && p.visibility !== 'public' ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" data-tip="Share">' + SHARE_IC + '</button>') +
@@ -8413,7 +8423,7 @@
     '</div>' + under();
   }
   // THE THREE DOTS IN A CHAT'S BAR ON A PHONE (2026-12-25): what the bar and the row's ⋯ have, in the panel from the bottom.
-  const PH_DOTS = '<button type="button" class="ph-dots" id="cdPhMore" aria-label="More for this chat" aria-haspopup="dialog">' + (window.gfPhoneUI ? window.gfPhoneUI.ic('dots', 23, 2.6) : '') + '</button>';
+  const PH_DOTS = '<button type="button" class="gf-rb ph-dots" id="cdPhMore" aria-label="More for this chat" aria-haspopup="dialog">' + (window.gfPhoneUI ? window.gfPhoneUI.ic('dots', 23, 2.6) : '') + '</button>';
   function phChatMenu(id) {
     const U = PHU(), here = !U.listOpen() && !!S.project && S.project.id === id, x = (S.projects || []).find((q) => q.id === id) || (here ? S.project : null);
     if (!x) return;
@@ -9513,11 +9523,13 @@
   function ctxChipHTML() {
     const c = S.project && S.project.context, p = ctxPctUsed(c), r = 5.5, len = 2 * Math.PI * r;
     const ring = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="' + ((len * p) / 100).toFixed(2) + ' ' + len.toFixed(2) + '" transform="rotate(-90 7 7)"/></svg>';
-    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" data-tip="Context window">' + ring + '<span>' + p + '%</span></button></div>';
+    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip cd-tx' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" data-tip="Context window">' + ring + '<span>' + p + '%</span></button></div>';
   }
-  function ctxCardHTML(c) {
-    const fold = !!S.ctxFolded, has = c && Number(c.window) > 0;
+  /** The card; `bare`: its pieces, for "Chat settings" on a phone (chat-box.js). */
+  function ctxCardHTML(c, bare) {
+    const fold = !bare && !!S.ctxFolded, has = c && Number(c.window) > 0;
     const chev = '<button type="button" class="cd-ctxc-fold" id="cdCtxFold" aria-label="' + (fold ? 'Show the breakdown' : 'Hide the breakdown') + '" aria-expanded="' + (!fold) + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (fold ? 'M6 9l6 6 6-6' : 'M18 15l-6-6-6 6') + '"/></svg></button>';
+    if (!has && bare) return { used: 0, foot: 'The breakdown shows after Coder\'s first answer.', bar: '<div class="cd-ctxc-bar"></div>', can: false, list: '', tokens: '' };
     if (!has) return '<div class="cd-ctxc" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>0% used</span>' + chev + '</div><div class="cd-ctxc-bar"></div><p class="cd-ctxc-n">No messages yet</p>' + (fold ? '' : '<p class="cd-ctxc-foot">The breakdown shows after Coder\'s first answer.</p>') + '</div>';
     const w = Number(c.window), by = Object.fromEntries((c.parts || []).map((x) => [x.name, Number(x.tokens) || 0]));
     const rows = CTX_CARD.map(([k, label], i) => ({ k, label, n: by[k] || 0, i }));
@@ -9558,8 +9570,10 @@
     const list = '<ul class="cd-ctxc-list">' + rows.map(memRow).join('') + row('cd-ctxc-sqfree', 'Free space', c.free) + (c.buffer > 0 ? row('cd-ctxc-sqbuf', 'Autocompact buffer', c.buffer) : '') + '</ul>';
     const at = Number(c.autoPct) || (c.buffer > 0 ? Math.round(((w - c.buffer) / w) * 100) : 0);
     const can = !!(S.project && S.project.turn && !S.running && !S.sending);
-    const foot = '<div class="cd-ctxc-foot"><span>' + (at ? 'Coder summarises the chat at ' + at + '%, keeping your files and decisions.' : 'Auto-compact is off for this chat.') + '</span>' + (can ? '<button type="button" class="cd-ctxc-compact" id="cdCtxCompact">Compact now</button>' : '') + '</div>';
-    return '<div class="cd-ctxc' + (fold ? ' is-folded' : '') + '" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>' + ctxPctUsed(c) + '% used</span>' + chev + '</div>' + bar + '<p class="cd-ctxc-n">' + esc(CTX_FMT(Number(c.used))) + ' of ' + esc(CTX_FMT(w)) + ' tokens</p>' + (fold ? '' : list + (c.skillsListed && c.skillsListed.listed > 0 ? '<p class="cd-ctxc-sk">' + esc(skillsListedLine(c.skillsListed)) + '</p>' : '') + foot) + '</div>';
+    const why = at ? 'Coder summarises the chat at ' + at + '%, keeping your files and decisions.' : 'Auto-compact is off for this chat.', skills = c.skillsListed && c.skillsListed.listed > 0 ? '<p class="cd-ctxc-sk">' + esc(skillsListedLine(c.skillsListed)) + '</p>' : '';
+    if (bare) return { used: ctxPctUsed(c), foot: why, bar, can, list: list + skills, tokens: CTX_FMT(Number(c.used)) + ' of ' + CTX_FMT(w) + ' tokens' };
+    const foot = '<div class="cd-ctxc-foot"><span>' + why + '</span>' + (can ? '<button type="button" class="cd-ctxc-compact" id="cdCtxCompact">Compact now</button>' : '') + '</div>';
+    return '<div class="cd-ctxc' + (fold ? ' is-folded' : '') + '" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>' + ctxPctUsed(c) + '% used</span>' + chev + '</div>' + bar + '<p class="cd-ctxc-n">' + esc(CTX_FMT(Number(c.used))) + ' of ' + esc(CTX_FMT(w)) + ' tokens</p>' + (fold ? '' : list + skills + foot) + '</div>';
   }
   // THE SCHEDULES VIEW (/scheduled): the Worker's list (src/coder-schedules.mjs schedulesRoute), drawn in the chat.
   const whenOf = (ms) => { try { return new Date(ms).toLocaleString(); } catch (x) { return ''; } };
@@ -11478,26 +11492,30 @@
   // (Gloopy on this computer: Manual and Auto, no Plan.)
   const localModeItems = () => (isGloopyHere(S.project) && S.phase === 'chat' ? [['default', 'Manual', 'Asks before each step that changes something'], ['auto', 'Auto', 'Works on its own; the safety checker asks you when it is unsure']] : LOCAL_MODE_ITEMS);
   /** The mode dropdown of a Coder chat, local or cloud (and of the new-chat screen): Manual, Plan or Auto. */
+  // (Closed, these three are plain text on a computer, 2026-12-30: no line round them and no ground; `.cd-tx` in coder.css.)
+  const TX_CARET = '<svg class="cd-tx-v" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg>';
   function localSwitchHTML(id, cur, offName, tip) {
     const c = cur === 'plan' || (cur === 'auto' && !S.autoOff) ? cur : 'default', isPlan = c === 'plan', open = S.mddOpen === id;
     const label = isPlan ? 'Plan' : c === 'auto' ? 'Auto' : offName || 'Manual';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + c + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" data-tip="' + esc(tip) + '"><span>' + esc(label) + '</span>' + NL_CARET + '</button>' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn cd-tx' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + c + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" data-tip="' + esc(tip) + '"><span>' + esc(label) + '</span>' + TX_CARET + '</button>' +
       (open ? '<div class="cd-mdd" role="menu" aria-label="Mode">' + localModeItems().filter(([m]) => !(S.autoOff && m === 'auto')).map(([m, n, d]) => { const on = m === c; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
       '</div>';
   }
-  // ONE MODEL AND EFFORT BUTTON (owner, 2026-12-11): "Grok 4.7 · Low ▾" opens upward a small menu, Model then Effort, each
+  // ONE MODEL AND EFFORT BUTTON (owner, 2026-12-11): "Grok 4.7 Low" opens upward a small menu, Model then Effort, each
   // with a tick on the current one. Only the model's own efforts are listed ("max" never is).
   const EFFORT_HINT = { low: 'fastest', medium: 'balanced', high: 'thinks longer', xhigh: 'thinks longest' };
   function modelEffortHTML(m) {
     const open = S.mddOpen === 'cdModelEff', eff = m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort;
     const row = (attr, on, label) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" ' + attr + '><span>' + label + '</span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort: ' + esc(modelEffortLabel(m.id, eff)) + '" data-tip="Model and effort"><span>' + esc(modelEffortLabel(m.id, eff)) + '</span>' + NL_CARET + '</button>' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn cd-tx" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort: ' + esc(modelEffortLabel(m.id, eff)) + '" data-tip="Model and effort"><span>' + esc(modelNameOf(m.id)) + (eff ? ' <em>' + esc(EFFORT_NAME[eff] || eff) + '</em>' : '') + '</span>' + TX_CARET + '</button>' +
       (open ? '<div class="cd-mdd cd-mdd-me" role="menu" aria-label="Model and effort"><div class="cd-mdd-h">Model</div>' +
         MODELS.map((x) => row('data-me-model="' + esc(x.id) + '"', x.id === m.id, esc(x.name))).join('') +
         '<div class="cd-mdd-sep"></div><div class="cd-mdd-h">Effort</div>' +
         m.efforts.filter((e) => e !== 'max').map((e) => row('data-me-effort="' + esc(e) + '"', e === eff, esc(EFFORT_NAME[e] || e) + (EFFORT_HINT[e] ? ' · ' + EFFORT_HINT[e] : ''))).join('') + '</div>' : '') +
       '</div>';
   }
+  function pickModel(id) { const m = MODELS.find((x) => x.id === id) || MODELS[0]; if (m.id !== S.pick.model) S.modelVia = 'picker'; S.pick = { ...S.pick, model: m.id, effort: m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); }
+  function pickEffort(e) { S.pick = { ...S.pick, effort: e }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); }
   function modeHTML() {
     // (A local chat has the menu too, with its own modes and Manual first: the pill shows the mode the turn really goes in.)
     if (!GLOOPY) return planSwitchHTML();
@@ -13395,13 +13413,13 @@
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + styleViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
-      turnLineHTML() + permInlineHTML() + (MM() ? MM().bar() : '') + (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose' + (cvOn() ? ' is-cvoice' : '') + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
-        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above' + (TOUCH_ONLY ? '' : ', or press Esc to skip') : permWaiting() && !S.running ? 'Tell ' + whoName() + ' what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? (S.project && S.project.repo && !S.project.noRepo ? 'Saving to the branch… a message now goes out right after' : 'Saving your work… a message now goes out right after') : busy ? (GLS() ? 'Ask ' + esc(GL.name() === 'Mate' ? 'your Mate' : GL.name()) : GLOOPY ? 'Mate is working… you can close this tab' : 'Queue another message…') : GLS() ? 'Ask ' + esc(GL.name() === 'Mate' ? 'your Mate' : GL.name()) : whoName() === 'Mate' ? 'Ask Mate anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+      turnLineHTML() + permInlineHTML() + (MM() ? MM().bar() : '') + (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose' + (cvOn() ? ' is-cvoice' : '') + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + boxWide() + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
+        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above' + (TOUCH_ONLY ? '' : ', or press Esc to skip') : permWaiting() && !S.running ? 'Tell ' + whoName() + ' what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? (S.project && S.project.repo && !S.project.noRepo ? 'Saving to the branch… a message now goes out right after' : 'Saving your work… a message now goes out right after') : busy ? (GLS() ? 'Ask ' + esc(GL.name() === 'Mate' ? 'your Mate' : GL.name()) : GLOOPY ? 'Mate is working… you can close this tab' : 'Ask Coder') : GLS() ? 'Ask ' + esc(GL.name() === 'Mate' ? 'your Mate' : GL.name()) : whoName() === 'Mate' ? 'Ask Mate anything' : 'Ask Coder') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" data-tip="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
         // "remove connectors from here"); they are on the Plugins page's Connectors tab.)
-        '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' +
+        '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' + (BOX() && !cvOn() ? BOX().button(boxDot(), nlShown()) : '') +
         (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (locked || S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>', busy || (S.project && S.project.parked)) :
         micHTML() +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
@@ -13418,7 +13436,8 @@
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command ' + bangWhere() + ', then Coder answers what it printed · Tab completes</div>' +
-      '<div class="cd-picks">' + (GLS() ? GL.where() : '') + placeChipHTML() +
+      // (ON A PHONE NOTHING IS UNDER CODER'S BOX, 2026-12-30: all of this row is behind the box's own button. chat-box.js)
+      (BOX() ? '' : '<div class="cd-picks">' + (GLS() ? GL.where() : '') + placeChipHTML() +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
         // vanished on a reload. The frontend audit of 2026-11-24.)
         // (A LOCAL GITHUB CHAT, owner 2026-12-11: on the left, the repository, then the branch its copy is on now with its pull
@@ -13438,7 +13457,7 @@
         // THIS CHAT'S CONNECTORS (the reference app: "+", then "Connectors", for each conversation).
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
-      '</div>' + jumpHTML() +
+      '</div>') + jumpHTML() +
     '</div>';
   }
 
@@ -13720,19 +13739,19 @@
       ((cloud ? S.clErr : L.error) ? '<p class="cd-errline" role="alert" id="cdNlErr">' + esc(cloud ? S.clErr : L.error) + '</p>' : '') +
       // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
       slashHTML() +
-      (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose cd-nl-form' + (cvOn() ? ' is-cvoice' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdNlForm">' + boxAttHTML() +
+      (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose cd-nl-form' + (cvOn() ? ' is-cvoice' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + boxWide() + '" id="cdNlForm">' + boxAttHTML() +
         // (ATTACHMENTS HERE TOO, the owner's approved flow video, 2026-12-12, as in a chat: the + for files and pictures, their
         // chips inside the box, a long paste as a "Pasted text" chip. They go with the first message.)
         '<div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
-        '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
+        '<textarea id="cdNlIn" rows="' + (BOX() ? 1 : 2) + '" placeholder="' + (BOX() ? 'Ask Coder' : 'Describe a task or ask a question') + '" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" data-tip="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
-        '<input type="file" id="cdFile" multiple hidden>' +
+        '<input type="file" id="cdFile" multiple hidden>' + (BOX() && !cvOn() ? BOX().button('') : '') +
         // (Voice mode here too: its start_chat begins a chat from this screen.)
         (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + '' + '>' + ICON.send + '</button>', false)
         : micHTML() + (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + '' + '>' + ICON.send + '</button>'))) +
       '</form>' + voiceLine() +
-      '<div class="cd-nl-row">' +
+      (BOX() ? '' : '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
           // (LOCAL OR CLOUD, 2026-12-24, first; then what the chat works on: the environment and folder, or, in the cloud, the environment and the repository's branch.)
           (window.gfRunsOn ? window.gfRunsOn.html('coder') : '') +
@@ -13749,7 +13768,7 @@
           modelEffortHTML(m) +
           localSwitchHTML('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP) +
         '</div>' +
-      '</div>' +
+      '</div>') +
       '<p class="cd-local-conn">' + (cloud ? 'Runs in the cloud, even with this ' + (window.gfPhone ? 'app' : 'page') + ' closed' : L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
     '</div>' + envDialogHTML();
   }
@@ -15232,9 +15251,7 @@
     on('#cdRepoAdd', 'click', (e) => {
       e.stopPropagation();
       if (a && a.open) { S.repoAdd = null; return draw(); }
-      S.repoAdd = { open: true, q: '', of: null, busy: '' }; S.repoErr = ''; if (S.reposErr) { S.repos = null; S.reposErr = ''; }
-      if (ghKnown()) nlLoadRepos(); else ghEnsure().then(() => { nlLoadRepos(); draw(); });
-      draw(); focus('#cdRepoQ');
+      repoBegin(); draw(); focus('#cdRepoQ');
       const off = (ev) => { if (S.repoAdd && ev.target.closest && (ev.target.closest('#cdRepoMenu, #cdRepoAdd') || !ev.target.isConnected)) return; document.removeEventListener('click', off, true); if (S.repoAdd) { S.repoAdd = null; draw(); } };
       document.addEventListener('click', off, true);
     });
@@ -15249,11 +15266,41 @@
     on('[data-repo-from]', 'click', (e) => repoPut(a.of.repo, e.currentTarget.dataset.repoFrom));
     on('#cdRepoBack', 'click', () => { a.of = null; draw(); focus('#cdRepoQ'); });
     on('[data-repo-br]', 'click', (e) => {
-      const x = a.of = { repo: e.currentTarget.dataset.repoBr, def: '', branches: null }; draw(); focus('#cdRepoBack');
-      call('/github/branches?repo=' + encodeURIComponent(x.repo)).then((r) => { const ok = r.status === 200 && r.data && Array.isArray(r.data.branches); x.branches = ok ? r.data.branches : { error: (r.data && r.data.error) || 'The branches could not be loaded.' }; x.def = (ok && r.data.base) || ''; if (S.repoAdd === a && a.of === x) draw(); });
+      repoBranches(e.currentTarget.dataset.repoBr); focus('#cdRepoBack');
     });
     on('[data-repo-out]', 'click', (e) => repoOut(e.currentTarget.dataset.repoOut));
   }
+  /** One more repository is about to be chosen: the account's, read once. */
+  function repoBegin() { S.repoAdd = { open: true, q: '', of: null, busy: '' }; S.repoErr = ''; if (S.reposErr) { S.repos = null; S.reposErr = ''; } if (ghKnown()) nlLoadRepos(); else ghEnsure().then(() => { nlLoadRepos(); draw(); }); }
+  function repoBranches(repo) {
+    const a = S.repoAdd, x = a.of = { repo, def: '', branches: null }; draw();
+    call('/github/branches?repo=' + encodeURIComponent(repo)).then((r) => { const ok = r.status === 200 && r.data && Array.isArray(r.data.branches); x.branches = ok ? r.data.branches : { error: (r.data && r.data.error) || 'The branches could not be loaded.' }; x.def = (ok && r.data.base) || ''; if (S.repoAdd === a && a.of === x) draw(); });
+  }
+  // "CHAT SETTINGS" ON A PHONE (2026-12-30; chat-box.js draws it): what the row under the box shows and does on a computer, as one list.
+  const BOX = () => (!GLOOPY && PHU() && window.gfChatBox) || null;
+  const boxWide = () => (BOX() && BOX().wide(!!String(S.draft || '').trim() || !!boxAttHTML()) ? ' is-wide' : '');
+  /** Why the box's button has a dot: a repository that didn't come, or a chat that is nearly full (as the percent's amber). */
+  const boxDot = () => (S.repoErr ? S.repoErr : S.project && ctxPctUsed(S.project.context) >= 80 ? 'the chat is nearly full' : '');
+  function boxNow() {
+    const fresh = S.phase === 'pick', p = S.project; if (!BOX() || (!fresh && (S.phase !== 'chat' || !p || nlShown()))) return null;
+    const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0], effort = m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort, c = CL(), a = S.repoAdd, mo = fresh ? nlModeNow() : chatMode();
+    const mode = mo === 'plan' || (mo === 'auto' && !S.autoOff) ? mo : 'default', modes = LOCAL_MODE_ITEMS.filter(([x]) => !(S.autoOff && x === 'auto')).map(([id, name, note]) => ({ id, name, note })), more = (fresh ? c.more : p.repos) || [];
+    return { fresh, models: MODELS, model: m.id, modelName: m.name, efforts: m.efforts.filter((e) => e !== 'max').map((e) => ({ id: e, name: EFFORT_NAME[e] || e, note: EFFORT_HINT[e] })), effort, effortName: EFFORT_NAME[effort] || effort, modes, mode, modeName: modes.find((x) => x.id === mode).name,
+      repo: fresh ? c.repo : p.repo || '', more: more.length, branch: fresh ? c.branch : p.branch, branches: c.branches, def: c.def, canRepo: fresh || (S.cloudOn && isCloudChat(p)), repoErr: fresh ? '' : S.repoErr || '',
+      repos: fresh ? [] : [{ repo: p.repo, base: p.base, ro: p.readOnly, branch: p.branch }, ...more.map((x) => ({ repo: x.repo, base: x.base, ro: x.readOnly, branch: x.branch || p.branch, out: true }))], canAdd: more.length < REPOS_MORE, busy: !fresh && (S.running || S.sending || p.status === 'running' || !!p.parked), adding: (a && a.busy) || '', from: a && a.of,
+      env: fresh && window.gfCloudEnv ? window.gfCloudEnv.choice(c.repo) : null, context: fresh ? null : ctxCardHTML(p.context, true) };
+  }
+  if (!GLOOPY && window.gfChatBox) window.gfChatBox.use(boxNow, {
+    model: pickModel, effort: pickEffort, mode: (m) => (S.phase === 'pick' ? nlSetMode(m) : m !== chatMode() && setChatMode(m)), compact: () => send('/compact'), part: (k) => { S.ctxOpenParts = S.ctxOpenParts || {}; S.ctxOpenParts[k] = !S.ctxOpenParts[k]; },
+    repo: (n) => { CL().adding = false; if (!n) { CL().tab = 'scratch'; CL().more = []; } clPick(n); }, branch: (b) => { const c = CL(); c.branch = b; c.cid = ''; draw(); }, env: (id) => window.gfCloudEnv.pick(id), envEdit: (id) => window.gfCloudEnv.edit(id),
+    addBegin: () => { repoBegin(); }, addEnd: () => { if (S.repoAdd && !S.repoAdd.busy) S.repoAdd = null; }, from: repoBranches, put: repoPut, out: repoOut,
+    repos: (q) => {
+      if (!ghKnown()) nlAskGh(); else nlLoadRepos();
+      const fresh = S.phase === 'pick', p = S.project, has = (fresh ? CL().more.map((x) => x.repo) : [p.repo, ...(p.repos || []).map((x) => x.repo)]).map((x) => String(x).toLowerCase()), k = q.trim().toLowerCase(), typed = rpName(q);
+      const names = (S.repos || []).map((x) => x.repo).filter((n) => !has.includes(n.toLowerCase()) && (!k || n.toLowerCase().includes(k)));
+      if (fresh && !k && CL().repo && !names.includes(CL().repo)) names.unshift(CL().repo); // (one that was typed)
+      return { off: ghKnown() && !(S.github && S.github.connected), loading: S.repos == null, err: S.reposErr || '', names, typed: typed && !has.includes(typed.toLowerCase()) && !names.some((n) => n.toLowerCase() === typed.toLowerCase()) ? typed : '', notes: nlReposNote().split('</p>').map((t) => t.replace(/<[^>]*>/g, '')).filter(Boolean) };
+    } });
   /** The chat as the server has it after a repository came or went. */
   function reposTook(id, r, why) {
     const ok = r && r.status === 200 && r.data && r.data.project;
@@ -19630,6 +19677,7 @@
     jumpSee(); logStays(nlog); if (TL) { if (S.phase !== 'chat') TL.begin(); TL.after(); }
     if (!GLOOPY && window.gfKeys) window.gfKeys.chat(S, root); // (what a screen reader hears: coder-keys.js)
     if (GLOOPY) setTimeout(hoSync, 0);
+    if (BOX()) BOX().drawn(); // (its open "Chat settings": chat-box.js)
     if (window.gfMotion) window.gfMotion.drawn(root, S.phase + ' ' + ((S.project && S.project.id) || '')); // (on a phone a new message rises: phone-motion.js)
   }
   // THE HAND-OFF CARD'S LIVE SCREEN (2026-11-12): while a hand-off waits for you, the live view's pictures come for the
@@ -20576,8 +20624,8 @@
     // (The pick keeps its other parts, the mode new chats start in too: before, changing the model dropped it, and the
     // settings read at load could put back an older pick over one just made. The frontend audit of 2026-11-24.)
     on('#cdModelEff', 'click', (e) => { e.stopPropagation(); S.mddOpen = S.mddOpen === 'cdModelEff' ? '' : 'cdModelEff'; S.mddPart = ''; draw(); });
-    on('[data-me-model]', 'click', (e) => { e.stopPropagation(); const m = MODELS.find((x) => x.id === e.currentTarget.dataset.meModel) || MODELS[0]; if (m.id !== S.pick.model) S.modelVia = 'picker'; S.pick = { ...S.pick, model: m.id, effort: m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); });
-    on('[data-me-effort]', 'click', (e) => { e.stopPropagation(); S.pick = { ...S.pick, effort: e.currentTarget.dataset.meEffort }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); });
+    on('[data-me-model]', 'click', (e) => { e.stopPropagation(); pickModel(e.currentTarget.dataset.meModel); });
+    on('[data-me-effort]', 'click', (e) => { e.stopPropagation(); pickEffort(e.currentTarget.dataset.meEffort); });
     on('#cdRpToggle', 'click', () => { rpSet(!rpOpen()); draw(); });
     on('[data-copy-ev]', 'click', (e) => { const ev = S.events[Number(e.currentTarget.dataset.copyEv)]; const b = e.currentTarget; if (!ev) return; try { navigator.clipboard.writeText(String(ev.text || '')).then(() => { b.classList.add('is-done'); setTimeout(() => b.classList.remove('is-done'), 1200); }, () => {}); } catch (er) { /* not allowed */ } });
     on('[data-report]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.report)]; feedbackForm('', { title: 'A reported answer', area: 'Answers', details: 'What is wrong with it:\n\n\nThe answer:\n' + String((x && x.text) || '').slice(0, 1500) }); });
@@ -20691,7 +20739,7 @@
         // (A "/" typed at the start: the chat's skills asked again from its runner, so the list is as they are now. 2026-12-06.)
         if (input.value === '/') refreshChatSkills();
         const wrap = input.closest('.cd-composewrap'); bangSync(wrap);
-        if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
+        if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);
         const m = GLOOPY ? null : /(^|\s)@([\p{L}\p{N}\p{M}_./:-]*)$/u.exec(before);
@@ -20717,7 +20765,7 @@
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
       { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'), ut = input.parentNode && input.parentNode.querySelector('.cd-in-ut');
         utBind(input, ut);
-        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@&quot;(?:(?!&quot;)[^\n])+&quot;|@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
+        const paint = () => { if (!hl) return; const v = input.value; if (GLOOPY || !/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; { const cs = getComputedStyle(input); hl.style.font = cs.font; hl.style.padding = cs.padding; hl.style.letterSpacing = cs.letterSpacing; } hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@&quot;(?:(?!&quot;)[^\n])+&quot;|@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));
@@ -20725,7 +20773,7 @@
         if (voiceKey(e, input)) return;
         // (A suggestion is taken with Tab, or → in the empty box; Enter then sends it, as in the reference app.)
         if (input.dataset.suggest && !input.value && !e.isComposing && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Tab' || e.key === 'ArrowRight')) {
-          e.preventDefault(); const t = input.dataset.suggest; S.suggestGone = S.project.id + '|' + t; input.value = t; S.draft = t; delete input.dataset.suggest; input.classList.remove('has-suggest'); grow(input); input.setSelectionRange(t.length, t.length); return;
+          e.preventDefault(); const t = input.dataset.suggest; S.suggestGone = S.project.id + '|' + t; input.value = t; S.draft = t; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder'; if (form) form.classList.add('has-text'); grow(input); input.setSelectionRange(t.length, t.length); return;
         }
         const sl = slashMatches();
         if (sl.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); S.slashSel = ((S.slashSel || 0) + (e.key === 'ArrowDown' ? 1 : sl.length - 1)) % sl.length; return draw(); }

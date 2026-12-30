@@ -161,14 +161,14 @@
       if (!ev) return V.lost ? '<p class="gls-time" role="alert">This group could not be read. Check your connection. <button type="button" class="gls-link" data-again>Try again</button></p>' : '<p class="gls-time" role="status">Loading…</p>';
       if (!ev.length && !V.wait) out.push('<div class="mg-hi">' + (g.members || []).map((m) => fig(52, shapeOf(m))).join('') + '<h2>' + esc(g.name) + '</h2><p>Write to them all. The one that fits answers; type @ to choose.</p></div>');
       const its = (by, inner, extra) => { const m = member(by), first = who !== by; who = by; out.push('<div class="mg-row' + (first ? ' is-first' : '') + (extra || '') + '"><span class="mg-face">' + fig(28, shapeOf(m)) + '</span><div class="mg-col">' + (first ? '<small class="mg-name">' + esc(m.name) + '</small>' : '') + inner + '</div></div>'); };
-      const mine = (h) => { if (PHONE() && who !== 'you') out.push('<p class="gls-nm is-you">' + esc((window.gfHello && window.gfHello.first()) || 'You') + '</p>'); who = 'you'; out.push(h); };
+      const mine = (h) => { if (PHONE() && who === 'you') h = h.replace(pic(), ''); if (PHONE() && who !== 'you') out.push('<p class="gls-nm is-you">' + esc((window.gfHello && window.gfHello.first()) || 'You') + '</p>'); who = 'you'; out.push(h); };
       const line = (t) => { who = ''; out.push('<p class="gls-time mg-line">' + t + '</p>'); };
       const lastNeed = (e) => !ev.some((x) => x !== e && x.at > e.at && x.by === e.by && ['need', 'said'].includes(x.type));
       for (const e of [...ev, ...(V.wait ? [V.wait] : [])]) {
         if (e.type === 'user' && Number(e.at) - last > 36e5) line('<time datetime="' + new Date(e.at).toISOString() + '">' + esc(long(e.at)) + '</time>');
         last = Number(e.at) || last;
         if (e.type === 'user') {
-          mine((e.reply ? Q.quote(esc, e.reply, true) : '') + '<div class="cd-user' + (e.local ? ' is-going' : '') + '">' + ((e.files || []).length ? '<div class="mg-sent">' + e.files.map((f) => '<span>' + svg(I.doc, 14) + esc(f.name) + '</span>').join('') + '</div>' : '') + '<div class="cd-bubble"' + (e.local ? '' : Q.attr(e.at)) + '>' + esc(e.text).replace(/\n/g, '<br>') + '</div>' + (PHONE() ? '' : pic()) + '</div>' + reacts(e, true));
+          mine((e.reply ? Q.quote(esc, e.reply, true) : '') + '<div class="cd-user' + (e.local ? ' is-going' : '') + '">' + ((e.files || []).length ? '<div class="mg-sent">' + e.files.map((f) => '<span>' + svg(I.doc, 14) + esc(f.name) + '</span>').join('') + '</div>' : '') + pic() + '<div class="cd-bubble"' + (e.local ? '' : Q.attr(e.at)) + '>' + esc(e.text).replace(/\n/g, '<br>') + '</div></div>' + reacts(e, true));
         } else if (e.type === 'said') its(e.by, '<div class="cd-ai"' + Q.attr(e.at) + '>' + G.prose(e.text) + '</div>' + reacts(e, false));
         else if (e.type === 'need') its(e.by, '<div class="cd-ai mg-need"><p>' + esc(e.text) + '</p>' + ((g.waits || {})[e.by] && lastNeed(e) ? '<button type="button" class="gls-pill is-main" data-go="' + esc(e.by) + '">Answer in ' + esc(member(e.by).name) + '’s chat</button>' : '<small>Answered</small>') + '</div>');
         else if (e.type === 'error') its(e.by, '<div class="cd-ai mg-bad"><p>' + esc(e.text) + '</p></div>');

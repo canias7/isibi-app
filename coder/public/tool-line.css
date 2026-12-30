@@ -50,13 +50,9 @@ html[data-theme="dark"] .tl-i.is-app .cx-badge.cx-logo { background: #ffffff; pa
 .tl :is(button):focus-visible, .tl-list button:focus-visible, .tl-top button:focus-visible { outline: 2px solid var(--tl-tx); outline-offset: 2px; border-radius: 6px; } .tl-list .tl-rh:focus-visible { outline-offset: -2px; }
 @media (hover: hover) { .tl > .tl-line:hover { color: var(--tl-tx); } .tl-list .tl-rh:hover { background: var(--tl-hv); box-shadow: -6px 0 var(--tl-hv), 6px 0 var(--tl-hv); } .tl-list :is(.tl-cp, .tl-more):hover { color: var(--tl-tx); } .tl-list .tl-foot button:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
-/* WHERE IT STANDS: in line with Coder's text; in line with the words in a Mate's bubbles. */
-html:not(.ph) #gfApp .tl { --tl-fs: 13px; --tl-row: 28px; }
-/* (First in an answer, right under Coder's logo, whose words have no bubble here: up, so that the middle of its first row is the logo's.) */
-html:not(.ph) #gfApp .cd-aav + .tl { margin-top: -5px; }
-html.ph #gfApp .cd-aav + .tl { margin-top: -12.5px; }
+/* WHERE IT STANDS: in line with the words in the bubbles. (First in an answer, beside the logo: chat-look.css.) */
 html:not(.ph) .tl-list { margin: -2px 0 4px; } html:not(.ph) .tl-list .tl-rh { padding-left: 0; padding-right: 0; } html:not(.ph) .tl-in { padding-left: var(--tl-pad); padding-right: 0; }
-:is(#gfGloopyApp, html.ph #gfApp) .tl { margin-left: 14px; } html:not(.ph) #gfGloopyApp .tl-list { margin-left: 14px; }
+:is(#gfGloopyApp, #gfApp) .tl { margin-left: 14px; } html:not(.ph) :is(#gfGloopyApp, #gfApp) .tl-list { margin-left: 14px; }
 html.ph :is(#gfApp, #gfGloopyApp) .tl-list { margin-left: 8px; }
 
 /* THE PANEL ON A PHONE */

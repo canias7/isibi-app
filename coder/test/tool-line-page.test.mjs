@@ -70,13 +70,13 @@ for (const mate of [false, true]) for (const width of [390, 1440]) test("TP5 an 
     const { p, A } = await open(t, { mate, width, running, events }), m = await mids(p, A);
     if (width === 390) assert.equal(m.rows, k === "two rows" ? 2 : 1, k);
     if (m.logo !== null) assert.ok(Math.abs(m.words - m.logo) <= 1, k + ": words " + m.words + ", logo " + m.logo); else assert.ok(mate && width === 390, "only a Mate on a phone may have no logo");
-    if (m.rows === 1) assert.ok(Math.abs(m.h - (mate || width === 390 ? 37.75 : 28)) < 0.6, k + ": " + m.h);
+    if (m.rows === 1) assert.ok(Math.abs(m.h - 37.75) < 0.6, k + ": " + m.h);
     await p.locator(A + ".tl-line").click(); await wait(450); const n = await mids(p, A); assert.deepEqual([n.words, n.logo, n.x], [m.words, m.logo, m.x], k + ", opened");
   }
 });
 
 test("TP6 the line's words start where a bubble's words do", skip, async (t) => {
-  for (const width of [390, 1440]) { const { p, A } = await open(t, { mate: true, width, events: [...step("d1", "", "", "ls", "x"), { type: "text", text: "Done." }] }); const at = await p.evaluate((q) => ["." + "tl-words", ".cd-ai p"].map((s) => { const r = document.createRange(); r.selectNodeContents(document.querySelector(q + s)); return r.getClientRects()[0].left; }), A); assert.ok(Math.abs(at[0] - at[1]) <= 1, at.join(" ")); }
+  for (const mate of [false, true]) for (const width of [390, 1440]) { const { p, A } = await open(t, { mate, width, events: [...step("d1", "", "", "ls", "x"), { type: "text", text: "Done." }] }); const at = await p.evaluate((q) => ["." + "tl-words", ".cd-ai p"].map((s) => { const r = document.createRange(); r.selectNodeContents(document.querySelector(q + s)); return r.getClientRects()[0].left; }), A); assert.ok(Math.abs(at[0] - at[1]) <= 1, at.join(" ")); }
 });
 
 test("TP7 not in the line: loading a skill or an app's tools, and in Coder what runs in the background while its window has it; what no window has is counted", skip, async (t) => {
