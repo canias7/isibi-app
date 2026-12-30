@@ -6465,7 +6465,7 @@
   const stepFrom = (e) => { const own = new Set(S.events.filter((x) => x.type === 'permission' && x.id && x.id === e.id).map((x) => x.pid)); return Math.max(Number(e.at) || 0, ...S.events.filter((x) => x.type === 'permanswer' && own.has(x.pid)).map((x) => Number(x.at) || 0)); };
   const tlTime = (from) => secsWords(Math.max(0, Math.floor((Date.now() - from) / 1000)));
   /** A step your Stop ended while it ran: it did not fail, in Coder's chat as in a Mate's (2026-12-30; Coder's line said "(1 failed)"). */
-  const stoppedByYou = (r) => !!r && (window.ToolWords.STOPPED.test(String(r.output || '')) || (GLOOPY && r.code === 137 && r.output === 'error: the tool could not be run'));
+  const stoppedByYou = (r) => !!r && (window.ToolWords.STOPPED.test(String(r.output || '')) || r.output === 'Not done: stopped.' || (GLOOPY && r.code === 137 && r.output === 'error: the tool could not be run'));
   /** One line of steps in a row. `cur`: the step it names while it works, or null. */
   function toolLine(group, results, stateOf, cur, waiting) {
     const k = 'sf' + String(group[0][0].id || group[0][1]), may = cur && S.running && (cur.tool === 'agent' ? cur.movable === true : !cur.tool && !cur.noBg && !waiting);

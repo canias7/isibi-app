@@ -18,6 +18,10 @@ test("TS11 a database's query is called SQL, a search is what it is looking for"
   const k = (o) => JSON.stringify(T.values(o).rows.map((r) => r[0])); assert.equal(k({ query: "select * from orders" }), '["SQL"]'); assert.equal(k({ query: "update orders set paid = true" }), '["SQL"]'); assert.equal(k({ query: "select a gift for Ana" }), '["Looking for"]'); assert.equal(k({ query: "launch notes" }), '["Looking for"]');
 });
 
+test("TS14 one of a thing is counted as one", () => {
+  const h = (k) => T.answer(JSON.stringify({ [k]: [{ name: "A" }] }), "", true).head; assert.deepEqual(["branches", "addresses", "companies", "issues", "databases", "boxes"].map(h), ["Found 1 branch", "Found 1 address", "Found 1 company", "Found 1 issue", "Found 1 database", "Found 1 box"]);
+});
+
 test("TS1 an app's tool reads as a sentence: articles, joined verbs, other apps' names in front, a name that begins with its noun, and no code left in it", () => {
   const is = { gmail_find_email: "Looked for an email in Gmail", create_or_update_file: "Created or updated a file", reply_to_email: "Replied to an email", add_attendee_s_to_event: "Added attendees to an event", createJiraIssue: "Created a Jira issue", list_users_v2: "Looked at users", list_my_issues: "Looked at your issues", get_me: "Looked at your profile", remove_member: "Removed a member", "bookings.cancel": "Cancelled a booking", "move-item-to-folder": "Moved an item to a folder", delete_event: "Deleted an event" };
   for (const [k, v] of Object.entries(is)) assert.equal(say(k)[1], v, k);
@@ -65,6 +69,10 @@ for (const mate of [false, true]) test("TS7 what your Stop ended did not fail: n
   const S = "(stopped by the owner while it ran)", x = await open(t, { mate, events: [...app("a", "Supabase: execute_sql", { query: "select 1" }, S, { code: -1 }), ...step("b", "", "", "npm test", "one\n" + S, {}, { code: 143 }), ...step("c", "write", "Wrote", "a.txt", S, {}, { code: -1 }), { type: "stopped" }] });
   assert.deepEqual(await x.words(x.A + ".tl-line"), ["Ran 1 command, used Supabase, used 1 tool"]); assert.equal(await x.p.locator(x.A + ".tl-line .tl-w").count(), 0); const l = await opened(x); assert.equal(l[2], "Tried to create a file | a.txt");
   for (const [i, out] of [[0, "No output"], [1, "one"], [2, "No output"]]) { await x.p.locator(x.A + ".tl-rh").nth(i).click(); assert.equal((await x.p.locator(x.A + ".tl-box").last().innerText()).trim(), out); assert.equal((await x.p.innerText(x.A + ".tl-why")).trim(), "Stopped"); }
+});
+
+test("TS15 a step your Stop ended while its question was open is stopped, not an error", { ...skip, timeout: 60000 }, async (t) => {
+  const x = await open(t, { events: [...app("a", "Linear: create_issue", { title: "x" }, "Not done: stopped.", { code: -1, ran: false }), { type: "stopped" }] }); assert.deepEqual(await x.words(x.A + ".cd-cmd"), ["Create an issue Linear stopped"]); assert.equal(await x.p.locator(x.A + ".cd-cmd .cd-st-bad").count(), 0);
 });
 
 test("TS8 a step with no answer in a chat that is over is not said to be done", { ...skip, timeout: 60000 }, async (t) => {

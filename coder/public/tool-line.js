@@ -152,7 +152,7 @@
     if (list) {
       if (!list.length) return { text: 'Nothing found', hid: true };
       const l = list.map((x) => (isObj(x) ? mainOf(x) : plainly(x))).filter(Boolean);
-      if (l.length) { const many = !/^(?:results?|items?|data|values?|entries|records?|list|content|objects?|nodes|edges|hits|matches)$/.test(name) && /s$/.test(name) ? name : /[^s]s$/.test(noun || '') ? noun : 'results', n = list.length; return { head: (looked ? 'Found ' : '') + n + ' ' + (n === 1 ? many.replace(/ies$/, 'y').replace(/s$/, '') : many), text: l.join('\n'), hid: true }; }
+      if (l.length) { const many = !/^(?:results?|items?|data|values?|entries|records?|list|content|objects?|nodes|edges|hits|matches)$/.test(name) && /s$/.test(name) ? name : /[^s]s$/.test(noun || '') ? noun : 'results', n = list.length; return { head: (looked ? 'Found ' : '') + n + ' ' + (n === 1 ? many.replace(/ies$/, 'y').replace(/(ch|sh|ss|x)es$/, '$1').replace(/([^s])s$/, '$1') : many), text: l.join('\n'), hid: true }; }
       return { text: s, hid: false };
     }
     if (!isObj(o)) return { text: s, hid: false };
