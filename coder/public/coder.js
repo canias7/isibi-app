@@ -1285,9 +1285,11 @@
   }
 
   /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
-  const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
+  // (Working, its cards wait in the turn: every one of a Mate on this computer, and in the cloud what an app asks in the middle of a step.)
+  const asksHere = () => { const w = S.running && S.project ? schedWaiting(S.events || []) : null; return !!w && (!!S.project.here || w.type === 'elicit'); };
+  const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || asksHere() || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => { draw(true); lookNow(); }, waits: gloopyWaits, doing: stepOn, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => { draw(true); lookNow(); }, waits: gloopyWaits, doing: stepOn, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => asksHere(), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV, badge: (...a) => cxBadge(...a),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -4283,8 +4285,8 @@
   function stepNotify(e, id, name, info) {
     if (!e || goneCard(e)) return;
     if (isGloopyChat(id)) {
-      const ask = ['permission', 'question', 'secret'].includes(e.type);
-      if (e.type === 'notify' ? info.decides !== false : ask && info.actions !== false) showLocal({ id, title: ask ? name + ' needs you' : name, body: String(e.text || e.what || (Array.isArray(e.lines) && e.lines[0]) || e.path || e.url || 'Open the chat to answer.').slice(0, 200) });
+      const ask = ['permission', 'question', 'secret', 'elicit'].includes(e.type);
+      if (e.type === 'notify' ? info.decides !== false : ask && info.actions !== false) showLocal({ id, title: ask ? name + ' needs you' : name, body: String(e.type === 'elicit' ? (e.connector || 'An app') + (e.mode === 'url' ? ' asks you to open a page.' : ' asks you something.') + ' Answer it to continue.' : e.text || e.what || (Array.isArray(e.lines) && e.lines[0]) || e.path || e.url || 'Open the chat to answer.').slice(0, 200) });
       return;
     }
     if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? me() : 'Coder · ' + name, body: e.text });
@@ -12446,7 +12448,7 @@
     // (The question's own title when its server gives one, and its description under it: the reference app passes its cloud page
     // the title and description of the request's _meta["anthropic/permissionDisplay"]. Round 5.)
     const own = typeof e.title === 'string' && e.title.trim() ? e.title : '';
-    const head = own ? esc(own) : '“' + esc(who) + '” ' + (url ? 'asks you to open a page' : 'asks you something');
+    const head = own ? esc(own) : (GLOOPY ? esc(who) : '“' + esc(who) + '”') + ' ' + (url ? 'asks you to open a page' : GLOOPY ? 'asks' : 'asks you something');
     const sub = typeof e.description === 'string' && e.description.trim() ? '<p class="cd-el-sub">' + esc(e.description) + '</p>' : '';
     // (Its display name, the same permissionDisplay's "short tool/server label", at the heading's end as on a permission card.
     // Round 6.)
@@ -12463,9 +12465,9 @@
       ? '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button>' + (link ? '<a class="cd-el-open" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a><button type="button" class="cd-secret-save" data-el-accept>I’m done, continue</button>' : '') + '</div>'
       : '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button><button type="button" class="cd-secret-save" data-el-accept>Submit</button></div>';
     return '<div class="cd-perm cd-elicit' + (live ? ' is-live' : '') + '"' + (live ? ' data-elicit-pid="' + esc(e.pid) + '"' : '') + ' data-elicit-at="' + i + '">' +
-      '<div class="cd-perm-head"><span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span><b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
+      '<div class="cd-perm-head">' + (GLOOPY ? askLogo(e.connector, e.logo) : '<span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span>') + '<b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
       (e.tool ? '<p class="cd-el-from">While using ' + esc(elTool(e.tool)) + (e.agent ? ', for the helper “' + esc(String(e.agent)) + '”' : '') + '</p>' : '') + body +
-      (live ? '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
+      (live ? (Number(e.expires) > 0 ? '<p class="cd-card-until">Waits for you until ' + esc(new Date(Number(e.expires)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</p>' : '') + '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>' : '');
   }
   // (A field's message under it: the reference app's words for what is wrong, or none.)
@@ -19557,7 +19559,7 @@
   function morphInto(root, html, kept) {
     morphKeep = kept || [];
     const keep = [];
-    for (const x of MORPH_LISTENERS.splice(0)) { if (x[0].isConnected && morphLeft(x[0])) keep.push(x); else x[0].removeEventListener(x[1], x[2], x[3]); }
+    for (const x of MORPH_LISTENERS.splice(0)) { if (x[0].isConnected && morphLeft(x[0])) keep.push(x); else { x[0].removeEventListener(x[1], x[2], x[3]); WIRED.delete(x[0]); } }
     MORPH_LISTENERS.push(...keep);
     const t = document.createElement('template');
     t.innerHTML = html;
@@ -19820,7 +19822,8 @@
   let wireKept = [];
   function wire(root) {
     const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => {
-      if (wireKept.length && wireKept.some((k) => k === el || k.contains(el))) { const w = WIRED.get(el) || new Set(); if (w.has(sel + '|' + ev)) return; w.add(sel + '|' + ev); WIRED.set(el, w); }
+      // (Noted at every draw, not only once it is kept: a card kept from its second draw on answered each press twice. 2026-12-30.)
+      const w = WIRED.get(el) || new Set(), key = sel + '|' + ev; if (w.has(key) && wireKept.some((k) => k === el || k.contains(el))) return; w.add(key); WIRED.set(el, w);
       el.addEventListener(ev, fn);
     });
     on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprPush', 'click', () => cprDo('push')); on('#cdZip', 'click', zipGet);

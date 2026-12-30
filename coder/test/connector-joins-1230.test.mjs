@@ -42,7 +42,7 @@ P("CJ3 an app's question and its form, in plain words in Coder's chat and a Mate
   for (const who of ["coder", "mate"]) {
     const o = await openChat(b, who, [{ type: "user", text: "File it", at: AT }, form, page], { running: true }), card = (n) => o.p.locator(o.A + ".cd-elicit").nth(n);
     await card(1).waitFor(); const t = (await card(0).innerText()).replace(/\s+/g, " "), u = (await card(1).innerText()).replace(/\s+/g, " ");
-    assert.match(t, /^“Linear” asks you something While using Linear: Create issue Which project is it for\? Project key\* By when Decline Submit/); assert.match(u, /^“Linear” asks you to open a page While using Linear: Create issue Agree to its terms\./);
+    const mate = who === "mate"; assert.match(t, mate ? /^L Linear asks While using Linear: Create issue Which project is it for\? Project key\* By when Decline Submit/ : /^“Linear” asks you something While using Linear: Create issue Which project is it for\? Project key\* By when Decline Submit/); assert.match(u, mate ? /^L Linear asks you to open a page While using Linear: Create issue Agree to its terms\./ : /^“Linear” asks you to open a page While using Linear: Create issue Agree to its terms\./);
     assert.doesNotMatch(t + u, CODE); await o.end();
   }
 });
@@ -66,17 +66,20 @@ async function asking() {
 }
 const until = async (f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms;) { const x = await f(); if (x) return x; await sleep(60); } return null; };
 
-test("CJ4 an app that asks something in the middle of a Mate's step: the Mate is told what it asked and that the person never saw it, on Allow and after a card's yes; it is not taken for their no", { timeout: 120_000 }, async () => {
-  for (const perm of ["allow", "ask"]) { const a = await asking(), J = await joined({}); J.beat(); try {
-    const p = J.person("ana@x.test"), w = J.w, proof = await proofFor(w.env, "sid-" + p.name);
+test("CJ4 an app that asks something where its question can't be shown (an older cloud computer, an older page): the Mate is told what it asked and that the person never saw it; it is not taken for their no; where it can be shown: mate-asks-1230", { timeout: 120_000 }, async () => {
+  for (const old of ["computer", "page"]) { const a = await asking(), J = await joined({}); J.beat(); try {
+    const p = J.person("ana@x.test"), w = J.w, proof = await proofFor(w.env, "sid-" + p.name), key = "coder/" + p.id + "/gloopy-main/meta.json";
     const go = async (path, method = "GET", body) => { const r = await fetch("https://gofarther.test/api/coder/" + path, { method, headers: { Authorization: "Bearer " + p.token, "content-type": "application/json", "x-coder-proof": proof }, body: body && JSON.stringify(body) }); return { ...(await r.json().catch(() => ({}))), status: r.status }; };
-    await go("gloopy"); const c = (await M.addConnector(w.env, w.bucket, p.id, { name: "Tables", url: a.url, side: "mates" })).connector, meta = () => w.bucket.json("coder/" + p.id + "/gloopy-main/meta.json"); let told = "";
+    await go("gloopy"); const c = (await M.addConnector(w.env, w.bucket, p.id, { name: "Tables", url: a.url, side: "mates" })).connector, meta = () => w.bucket.json(key); let told = "";
     J.ai.answer = (q) => { if (/The user cancelled/.test(q.all)) { told = q.all; return "It needs the number of guests. How many?"; } return !/function_call_output/.test(q.all) ? use("tool_search", { query: "select:mcp__tables__book_table" }) : use("mcp__tables__book_table", {}); };
-    await M.setPerms(w.bucket, p.id, c.id, { group: "all", perm, side: "mates" }); await go("projects/gloopy-main/message", "POST", { text: "Book a table, " + perm });
-    if (perm === "ask") { const m = await until(async () => { await go("projects/gloopy-main/state?since=0"); return meta().pending && meta(); }); assert.equal(m.pending.step, "Use Tables: Book table"); await go("projects/gloopy-main/approve", "POST", { id: m.pending.id, decision: "once", go: { model: "", effort: "" } }); }
-    assert.ok(await until(() => told), perm); const n = told.lastIndexOf("The user cancelled"), t = told.slice(n);
-    assert.match(t, /How many guests\? Between 1 and 8/, perm); assert.match(t, /the app asked the owner a question/); assert.match(t, /the owner did not see it and did not say no/); assert.deepEqual(a.forms.at(-1), { action: "cancel" });
-  } finally { J.end(); a.close(); } }
+    await M.setPerms(w.bucket, p.id, c.id, { group: "all", perm: "ask", side: "mates" }); await go("projects/gloopy-main/message", "POST", { text: "Book a table" });
+    const m = await until(async () => { await go("projects/gloopy-main/state?since=0"); return meta().pending && meta(); }); assert.equal(m.pending.step, "Use Tables: Book table"); assert.equal(m.pending.connector.own, true);
+    // (An older computer never says that it can ask; an older page doesn't say what the next turn runs with.)
+    if (old === "computer") { delete m.pending.connector.own; await w.bucket.put(key, JSON.stringify(m)); }
+    await go("projects/gloopy-main/approve", "POST", { id: m.pending.id, decision: "once", ...(old === "page" ? {} : { go: { model: "", effort: "" } }) }); if (old === "page") await go("projects/gloopy-main/message", "POST", { text: "Allowed: Use Tables: Book table" });
+    assert.ok(await until(() => told), old); const n = told.lastIndexOf("The user cancelled"), t = told.slice(n); assert.equal(w.bucket.json("coder/" + p.id + "/gloopy-main/card-call.json") || null, null);
+    assert.match(t, /How many guests\? Between 1 and 8/, old); assert.match(t, /the app asked the owner a question/); assert.match(t, /the owner did not see it and did not say no/); assert.deepEqual(a.forms, [{ action: "cancel" }]);
+  } finally { await J.end(); a.close(); } }
 });
 
 P("CJ5 the app on a card and at a step is called by its own name with its own logo: one that came with a plugin, one of several accounts, one with a colon in its name; one added by its address never looks like the company it is named after", async () => {
@@ -122,4 +125,13 @@ test("CJ7 twenty connectors of a hundred tools each: the catalog is gone through
 test("CJ8 a chat a team's admin reads: an app's question is no step of its own, and nothing it asked or was told is there", () => {
   const got = readable([{ type: "user", text: "Add it" }, { type: "bash", tool: "connector", verb: "Used", command: "Linear: Create issue" }, { type: "elicit", pid: "p1a", connector: "Linear", tool: "Linear: Create issue", mode: "form", message: "Which team?" }, { type: "permanswer", pid: "p1a", choice: "yes" }, { type: "done", text: "Added." }]);
   assert.deepEqual(got, [{ type: "user", text: "Add it" }, { type: "step", text: "Used Linear: Create issue" }, { type: "text", text: "Added." }]);
+});
+
+P("CJ9 one press on an app's question sends one answer, also after the chat was redrawn under it, in Coder's chat and a Mate's", async () => {
+  const b = await browser(), form = { type: "elicit", pid: "pform1", at: AT, connector: "Linear", tool: "Linear: create_issue", mode: "form", message: "Which project is it for?", requestedSchema: { type: "object", properties: { project: { type: "string" } } }, order: ["project"] };
+  for (const who of ["coder", "mate"]) {
+    const o = await openChat(b, who, [{ type: "user", text: "File it", at: AT }, form], { running: true }), sent = []; o.p.on("request", (r) => { if (/\/answer$/.test(r.url())) sent.push(r.postDataJSON()); });
+    await o.p.locator(o.A + ".cd-elicit input").fill("DOCS"); for (let i = 0; i < 3; i++) { o.st.ev.push({ type: "text", text: "Looking " + i, at: AT }); await o.p.waitForFunction((t) => document.body.innerText.includes(t), "Looking " + i); }
+    await o.p.locator(o.A + "[data-el-accept]").click(); await o.p.waitForTimeout(600); assert.deepEqual(sent, [{ pid: "pform1", choice: "accept", content: { project: "DOCS" } }], who); await o.end();
+  }
 });

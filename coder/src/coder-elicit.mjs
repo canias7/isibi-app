@@ -28,7 +28,7 @@ export const ELICIT_POLL_MS = 1000;
 export const STREAM_BEAT_MS = 25_000;
 /** Where the machine's answer waits for its call: beside the chat's other files. */
 /**
- * AN APP'S QUESTION THAT COULD NOT BE SHOWN (a Mate's tools have no card for it, 2026-12-30): it is cancelled, and the app then says the person
+ * AN APP'S QUESTION THAT COULD NOT BE SHOWN (a Mate's, where nobody can be asked, or its computer or the page is an older one, 2026-12-30): it is cancelled, and the app then says the person
  * cancelled, which they never did. So the Mate is told, to ask it in the chat. `u`: serverTalk's `unasked`; `said`: the app's own words with it
  * (left out where they would stand outside what is marked as the app's).
  */
@@ -36,8 +36,13 @@ export function unaskedNote(u, said = "") {
   return "(Note from Mate's app: while it ran, the app " + (u.page ? "wanted the owner to open a page" : "asked the owner a question") + (said ? ", in its own words: “" + said + "”" : "") + ". It can't be shown in this chat, so it was cancelled for them: the owner did not see it and did not say no. " + (u.page ? "Tell them to do that step in the app itself." : "Ask them yourself, then use the tool again with their answer if it takes one; if not, tell them to do this step in the app itself.") + " Look first whether anything was done.)";
 }
 export const unaskedWords = (u) => String(u.message || "").replace(/\s+/g, " ").trim().slice(0, 300).replace(/[“”]/g, "'");
-/** A call's answer for the job that made it: that note at its end. */
-export function withUnasked(r) { if (!r || !r.unasked) return r; const { unasked: u, ...rest } = r; return { ...rest, text: String(rest.text || "") + "\n\n" + unaskedNote(u, unaskedWords(u)) }; }
+/** A call's answer for the job that made it: that note at its end, for a Mate. What the app gave beside its words (its blocks, its files; not enumerable, resultText) stays. */
+export function withUnasked(r, mate = true) {
+  if (!r || !r.unasked) return r;
+  const { unasked: u, ...rest } = r, out = mate ? { ...rest, text: String(rest.text || "") + "\n\n" + unaskedNote(u, unaskedWords(u)) } : rest;
+  for (const k of ["content", "fileBlocks"]) if (Array.isArray(r[k])) Object.defineProperty(out, k, { value: r[k], enumerable: false });
+  return out;
+}
 export const elicitKey = (uid, id, eid) => "coder/" + uid + "/" + id + "/elicit/" + eid + ".json";
 
 const newEid = () => { const b = crypto.getRandomValues(new Uint8Array(24)); let s = "e"; for (const x of b) s += "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]; return s; };

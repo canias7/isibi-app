@@ -27,6 +27,7 @@ import { issuerOf } from "../container/mcp-site.mjs";
 import { chatSession, endSession, openSessions, TOUCH_MS } from "./connector-sessions.mjs";
 import { isAppNonce } from "./coder-appback.mjs";
 import { toolTitle, appTitle } from "../container/connector-input.mjs";
+import { takeCardCall } from "./mate-card-call.mjs";
 import { ACCOUNTS_MAX, cleanAccountName, accountArg, withAccountArg } from "../container/connector-accounts.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootPaths, UNANSWERED } from "../container/coder-elicit.mjs";
@@ -2383,7 +2384,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     }
     // A tool the server no longer has: its list is read again, for the next job.
     if (r.isError && /unknown tool|tool not found|not found: ?tool/i.test(r.text)) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
-    return talk.unasked() ? { ...r, unasked: talk.unasked() } : r;
+    return talk.unasked() ? Object.assign(r, { unasked: talk.unasked() }) : r; // (not a copy: its blocks and files are not enumerable)
   }
   catch (e) {
     if (/unknown tool|tool not found/i.test(String(e && e.message))) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
@@ -2830,7 +2831,11 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   const stop = await stoppedNow(bucket, uid, meta, which, { free: body.free === true });
   if (stop) return answer(stop);
   // (A Mate in the cloud whose machine has an older copy of the agent doesn't say `free`: its card makes its call from the Worker, never through here.)
-  if (cloud && side === "mates") {
+  // (THE CALL THE OWNER SAID YES TO ON ITS CARD, 2026-12-30, mate-card-call.mjs: once, with what they saw, and with its money written down.)
+  const yes = typeof body.card === "string" && body.card ? (cloud && side === "mates" ? await takeCardCall(bucket, uid, id, turn, body.card, which, { fetchFn, now }) : { no: { text: "not done: that card is not this chat's", isError: true } }) : null;
+  if (yes && yes.no) return answer(yes.no);
+  const args = yes ? yes.args : body.args;
+  if (cloud && side === "mates" && !yes) {
     const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === which.id), t = (c && (c.tools || []).find((x) => x.name === which.tool)) || { name: which.tool };
     if (c && !asksAlways(c, t) && permOf(c, t, side) === "ask") return answer({ text: "not done: this plugin's tool is set to Ask on the owner's Permissions page now. Say what you were about to do and stop; it asks them on a card in your next message.", isError: true });
   }
@@ -2841,11 +2846,12 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   // (The chat's headersHelper output, sent by Coder's machine: authentication-style names only, container/coder-mcphelper.mjs.)
   const extraHeaders = helperHeadersIn(body.headers);
   // (A schedule's own run: that it uses this connector is kept, for the day its sign-in ends. signin-ended.mjs.)
-  const went = async (r) => { if (used && r && !r.isError) await used(env, bucket, uid, id, meta, which, body.args, oneOf(which), now); return r; };
+  const went = async (r) => { if (used && r && !r.isError) await used(env, bucket, uid, id, meta, which, args, oneOf(which), now); return yes ? yes.over(r) : r; };
   // (STOP, 2026-12-30: the machine drops this request (`signal`), and the app is told the call is cancelled; the Worker is kept for that moment only.)
   const call = (...a) => { const p = callTool(...a); if (signal && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.then(() => {}, () => {})); return p; };
-  if (body.ask === true) return streamedCall((send) => call(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));
-  return answer(withBlocks(withUnasked(await went(await call(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}) })))));
+  if (body.ask === true) return streamedCall((send) => call(env, bucket, uid, which.id, which.tool, args, { ...(yes ? { money: yes.money } : {}), fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));
+  // (What it asked where nobody could be asked is said to a Mate; in Coder's chat its computer asks, or says so itself.)
+  return answer(withBlocks(withUnasked(await went(await call(env, bucket, uid, which.id, which.tool, args, { ...(yes ? { money: yes.money } : {}), fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}) })), side === "mates")));
 }
 
 // Spaces, dashes and underscores are ignored: Coder has written "lt13_deepwiki" and "lt13-deepwiki" for "LT13 DeepWiki".

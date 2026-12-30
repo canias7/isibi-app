@@ -254,7 +254,7 @@ export function pushesFor(events, meta, now = Date.now()) {
     const until = Number(e.expires) > now ? " · answer within " + Math.max(1, Math.round((Number(e.expires) - now) / 60000)) + " min" : "";
     // A card filled in from the owner's Vault (2026-11-13) waits for nothing.
     if (e.type === "pay" && e.filled) continue;
-    if (until && ["approval", "signin", "pay", "handoff"].includes(e.type)) { const one = pushesFor([{ ...e, expires: 0 }], meta, now)[0]; if (one) out.push({ ...one, title: one.title + until }); continue; }
+    if (until && ["approval", "signin", "pay", "handoff", "elicit"].includes(e.type)) { const one = pushesFor([{ ...e, expires: 0 }], meta, now)[0]; if (one) out.push({ ...one, title: one.title + until }); continue; }
     if (e.type === "notify" && e.text) out.push({ kind: "decides", title: who + tail, body: e.text });
     else if (e.type === "question") out.push({ kind: "actions", title: who + " needs your answer" + tail, body: (e.text || "") + (Array.isArray(e.questions) && e.questions.length > 1 ? " (and " + (e.questions.length - 1) + " more)" : "") });
     // THE ORDER CARD (2026-11-13): what it would pay, and where.

@@ -1337,6 +1337,10 @@ stays Never, a helper is refused, and a scheduled run waits on the card.
   An answer that doesn't say how it went stays to be settled (`moneyWent`). Tests: `connector-limits-1229`.
 - **A connector's card** shows every field, long values shortened, whom it goes to always whole (`container/connector-input.mjs`), and the kind of step (`cat`), so buying or deleting is
   never answered by voice. A No covers that person or thing, not every call of the tool (`container/mate-no.mjs`). Tests: `connector-input-1229`, `mate-no-1229`, `mate-origin-1229`.
+- **What an app asks in the middle of a Mate's step** (2026-12-30, an MCP elicitation, a form or a page to open; `container/mate-asks.mjs`) has its card in the Mate's chat, in the cloud and on the
+  computer, for its look-up helper too, and waits at most 29 minutes inside the turn. The call the person allowed on its card is therefore made first in the Mate's next turn, by its own computer: the
+  Worker keeps what was allowed (`src/mate-card-call.mjs`, `card-call.json` beside the chat) and sends only that, once. A form for a password, a code, a key or card details is never shown. No yes: not
+  asked again in that turn. An older computer (no `own` on its card), an older page or an alert's own look: cancelled, and the Mate is told what was asked (`unaskedNote`). Tests: `mate-asks-1230`.
 
 - **A site's certificate not checked** (2026-12-28; `certOff`, `certCard`, tests `mate-left-1228`): `curl -k`, `git -c http.sslVerify=false`, `NODE_TLS_REJECT_UNAUTHORIZED=0` and the like,
   in a command, a script in it or one the chat wrote. Not for localhost. A scheduled run or a helper doesn't do it and says so.
