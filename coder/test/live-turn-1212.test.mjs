@@ -98,9 +98,8 @@ async function site(browser, W = 1280, H = 800) {
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const shot = async (p, n) => { if (process.env.LIVE_SHOT) await p.screenshot({ path: join(process.env.LIVE_SHOT, n) }); };
-const secs = async (p) => Number((/(\d+)s/.exec(await txt(p.locator(".cd-sf-live:not(.cd-thinkline)"))) || [])[1]);
 
-test("LS1 a real-shaped local turn: words, steps line 1, words, steps line 2 (live, its own timer), words; each line its own summary; no second Changes card", skip, async () => {
+test("LS1 a real-shaped local turn: words, steps line 1, words, steps line 2 (live), words; each line its own summary; no second Changes card", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -108,53 +107,51 @@ test("LS1 a real-shaped local turn: words, steps line 1, words, steps line 2 (li
     await sendText(p, "Read tour-data.csv and create summary.md with one line per row.");
     // The ask card waits: the step is not drawn on its own row, and nothing else is in its place.
     await p.locator(".cd-perm.is-live").waitFor({ timeout: 15000 });
-    assert.equal(await p.locator(".cd-sf-sum").count(), 0);
+    assert.equal(await p.locator(".tl-done").count(), 0);
     await p.evaluate(() => window.__next());
-    await p.locator(".cd-sf-live:not(.cd-thinkline)").waitFor({ timeout: 15000 });
-    assert.equal(await p.locator(".cd-sf-live:not(.cd-thinkline)").count(), 1, "one live line");
+    await p.locator(".tl-live").waitFor({ timeout: 15000 });
+    assert.equal(await p.locator(".tl-live").count(), 1, "one live line");
     // Coder's words closed steps line 1 (its summary); the write runs on steps line 2, below the words.
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 1 command ›"]);
-    assert.match(await txt(p.locator(".cd-sf-live:not(.cd-thinkline)")), /^Writing summary\.md \d+s ›/);
-    const t1 = await secs(p);
-    assert.ok(t1 < 1, "steps line 2 has its own timer, from its own first step: " + t1);
-    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .cd-sf-sum, .cd-sf-live:not(.cd-thinkline)")].map((n) => n.className.split(" ")[0]));
-    assert.deepEqual(order.slice(-4), ["cd-ai", "cd-sf-sum", "cd-ai", "cd-sf-live"]);
+    assert.deepEqual(await Promise.all((await p.locator(".tl-done").all()).map(txt)), ["Ran 1 command"]);
+    assert.match(await txt(p.locator(".tl-live")), /^Creating a file summary\.md$/);
+    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .tl-done, .tl-live")].map((n) => n.className.split(" ")[0]));
+    assert.deepEqual(order.slice(-4), ["cd-ai", "tl-line", "cd-ai", "tl-line"]);
     await shot(p, "live-1-running.png");
     await p.evaluate(() => window.__next());
     await p.locator(".cd-ai", { hasText: "one line per data row" }).waitFor({ timeout: 15000 });
-    await p.waitForFunction(() => !document.querySelector(".cd-sf-live:not(.cd-thinkline)"), null, { timeout: 15000 });
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 1 command ›", "Created 1 file +3 ›"]);
-    const done = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .cd-sf-sum")].map((n) => n.className.split(" ")[0]));
-    assert.deepEqual(done.slice(-5), ["cd-ai", "cd-sf-sum", "cd-ai", "cd-sf-sum", "cd-ai"]);
+    await p.waitForFunction(() => !document.querySelector(".tl-live"), null, { timeout: 15000 });
+    assert.deepEqual(await Promise.all((await p.locator(".tl-done").all()).map(txt)), ["Ran 1 command", "Used 1 tool"]);
+    const done = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .tl-done")].map((n) => n.className.split(" ")[0]));
+    assert.deepEqual(done.slice(-5), ["cd-ai", "tl-line", "cd-ai", "tl-line", "cd-ai"]);
     assert.equal(await p.locator(".cd-perm").count(), 0, "the answered card folded into the line");
     // One files card under the answer; the folder's Changes card is not drawn again under it.
     await p.waitForFunction(() => window.__calls.filter((c) => c[1] === "/git/changes").length >= 1, null, { timeout: 15000 });
     await p.waitForTimeout(400);
     assert.equal(await p.locator(".cd-thread #cdLpr").count(), 0, "no CHANGES card repeating the files card");
-    await p.locator(".cd-sf-sum").first().click();
-    await p.locator(".cd-sf-sum").nth(1).click();
-    await p.waitForFunction(() => document.querySelectorAll(".cd-sf-box").length === 2);
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Read the CSV ›", "Wrote summary.md +3 ›"]);
+    await p.locator(".tl-done").first().click();
+    await p.locator(".tl-done").nth(1).click();
+    await p.waitForFunction(() => document.querySelectorAll(".tl-list").length === 2);
+    assert.deepEqual(await Promise.all((await p.locator(".tl-rh").all()).map(txt)), ["Ran a command cat tour-data.csv", "Created a file summary.md"]);
     await shot(p, "live-2-done.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("LS2 a browser turn: one live line, then \"Used the browser 2 times\"; rows \"Opened <url>\" with Watch and \"Read the page text\"; the pane opens by itself while Coder works, keeps the message box's focus, and stays closed once you close it in that turn; Watch opens it", skip, async () => {
+test("LS2 a browser turn: one live line, then \"Used 2 tools\"; rows \"Opened a web page\", with Watch in it, and \"Read the page text\"; the pane opens by itself while Coder works, keeps the message box's focus, and stays closed once you close it in that turn; Watch opens it", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     await sendText(p, "Open https://example.com in your browser tool and tell me the heading.");
-    await p.locator(".cd-sf-live:not(.cd-thinkline)").waitFor({ timeout: 15000 });
-    assert.match(await txt(p.locator(".cd-sf-live:not(.cd-thinkline)")), /^Opening https:\/\/example\.com \d+s ›/);
+    await p.locator(".tl-live").waitFor({ timeout: 15000 });
+    assert.match(await txt(p.locator(".tl-live")), /^Opening a web page example\.com$/);
     const paneShown = () => p.evaluate(() => { const b = document.getElementById("cdBrowser"); return !!b && !b.hidden && b.getClientRects().length > 0; });
     assert.equal(await paneShown(), false);
     // The desktop app says Coder's browser is in use: the pane opens at once, while the step still runs, beside the chat.
     await p.focus("#cdIn");
     await p.evaluate(() => window.__onBrowser && window.__onBrowser({ folder: "/Users/ana/work/calc", url: "https://example.com/", title: "Example Domain", open: true }));
     await p.waitForFunction(() => { const b = document.getElementById("cdBrowser"); return !!b && !b.hidden && b.getClientRects().length > 0; }, null, { timeout: 3000 });
-    assert.equal(await p.locator(".cd-sf-live:not(.cd-thinkline)").count(), 1, "open while Coder works, not when it ends");
+    assert.equal(await p.locator(".tl-live").count(), 1, "open while Coder works, not when it ends");
     assert.equal(await p.inputValue("#cdBrwUrl"), "https://example.com/");
     assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.id), "cdIn", "the message box keeps its focus");
     await shot(p, "live-3a-pane-opened.png");
@@ -162,8 +159,8 @@ test("LS2 a browser turn: one live line, then \"Used the browser 2 times\"; rows
     await p.click("#cdBrwClose");
     assert.equal(await paneShown(), false);
     await p.evaluate(() => window.__next());
-    await p.waitForFunction(() => /^Reading the page text/.test((document.querySelector(".cd-sf-live:not(.cd-thinkline)") || {}).textContent || ""), null, { timeout: 15000 });
-    assert.equal(await p.locator(".cd-sf-live:not(.cd-thinkline)").count(), 1);
+    await p.waitForFunction(() => /^Reading the page text/.test((document.querySelector(".tl-live") || {}).textContent || ""), null, { timeout: 15000 });
+    assert.equal(await p.locator(".tl-live").count(), 1);
     await p.evaluate(() => window.__onBrowser && window.__onBrowser({ folder: "/Users/ana/work/calc", url: "https://example.com/", title: "Example Domain", open: true }));
     // (Another folder's chat using its browser never opens this chat's pane.)
     await p.evaluate(() => window.__onBrowser && window.__onBrowser({ folder: "/Users/ana/work/other", url: "https://other.test/", title: "Other", open: true }));
@@ -171,14 +168,15 @@ test("LS2 a browser turn: one live line, then \"Used the browser 2 times\"; rows
     assert.equal(await paneShown(), false, "closed by you in this turn: stays closed");
     await p.evaluate(() => window.__next());
     await p.locator(".cd-ai", { hasText: "Example Domain" }).waitFor({ timeout: 15000 });
-    await p.waitForFunction(() => !document.querySelector(".cd-sf-live:not(.cd-thinkline)"), null, { timeout: 15000 });
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Used the browser 2 times ›"]);
-    await p.locator(".cd-sf-sum").click();
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Opened https://example.com", "Read the page text ›"]);
-    assert.equal(await txt(p.locator(".cd-sf-watch")), "Watch");
+    await p.waitForFunction(() => !document.querySelector(".tl-live"), null, { timeout: 15000 });
+    assert.deepEqual(await Promise.all((await p.locator(".tl-done").all()).map(txt)), ["Used 2 tools"]);
+    await p.locator(".tl-done").click();
+    assert.deepEqual(await Promise.all((await p.locator(".tl-rh").all()).map(txt)), ["Opened a web page example.com", "Read the page text"]);
+    await p.locator(".tl-rh").first().click();
+    assert.equal(await txt(p.locator(".tl-watch")), "Watch");
     await shot(p, "live-3-browser-done.png");
     assert.equal(await p.locator(".cd-thread #cdLpr").count(), 0);
-    await p.locator(".cd-sf-watch").click();
+    await p.locator(".tl-watch").click();
     await p.waitForFunction(() => { const b = document.getElementById("cdBrowser"); return !!b && !b.hidden; }, null, { timeout: 5000 });
     // A new turn: Coder using the browser opens it again (closed first, by you, in the last turn).
     await p.click("#cdBrwClose");

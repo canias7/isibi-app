@@ -93,30 +93,27 @@ const JS = readFileSync(join(PUB, "coder.js"), "utf8");
 
 test("WF1 source: no View progress on the workflow row; it opens in place", () => {
   assert.doesNotMatch(JS, /cd-sf-wfv/);
-  assert.match(JS, /'<div class="cd-sf-out cd-sf-wf">'/);
+  assert.match(JS, /function stepWorkflow\(e\)/);
 });
 
-test("WF2 page: the workflow row opens in place with numbered steps and results; the skill row with its first lines", skip, async () => {
+test("WF2 page: the workflow row opens in place with numbered steps and results; the skill's loading is no row", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     await sendText(p, "Run count-repo-files.");
     await p.locator(".cd-ai", { hasText: "42 files" }).waitFor({ timeout: 15000 });
-    await p.locator(".cd-log .cd-sf-sum").click();
-    const wf = p.locator(".cd-sf-box .cd-sf-rh", { hasText: "Ran workflow" });
-    assert.match(await txt(wf), /^Ran workflow count-repo-files · 2 steps · \d+s ›$/);
+    await p.locator(".cd-log .tl-done").click();
+    const wf = p.locator(".tl-list .tl-rh", { hasText: "Ran a workflow" });
+    assert.equal(await txt(wf), "Ran a workflow count-repo-files");
     await wf.click();
-    const box = p.locator(".cd-sf-box .cd-sf-wf");
+    const box = p.locator(".tl-list .tl-box").nth(1);
     await box.waitFor();
     assert.equal(await txt(box), "1. Count files · 6s 38 2. Summarize in one line · 3s This repo has 38 files.");
     assert.equal(await p.locator(".cd-bgp, .cd-sf-wfv").count(), 0, "no popup");
-    await p.locator(".cd-sf-box .cd-sf-rh", { hasText: "Loaded the workflow-authoring skill" }).click();
-    const sk = p.locator(".cd-sf-box .cd-sf-row.is-open", { hasText: "Loaded the" });
-    assert.match(await txt(sk), /# workflow-authoring .* line 4 … 2 more lines$/);
+    assert.equal(await p.locator(".tl-list .tl-rh").count(), 1);
+    assert.doesNotMatch(await txt(p.locator(".cd-log")), /Loaded|workflow-authoring/);
     if (process.env.WF_SHOT) await p.screenshot({ path: join(process.env.WF_SHOT, "wfinline-1211.png") });
-    await sk.locator(".cd-sf-more").click();
-    assert.match(await txt(p.locator(".cd-sf-box .cd-sf-row.is-open", { hasText: "Loaded the" })), /line 6/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

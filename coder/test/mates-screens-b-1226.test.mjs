@@ -94,11 +94,13 @@ test("SB6 a chat on a phone: the arrow with its count, the pill in the middle be
   }
 });
 
-test("SB7 while it works: Working on it…, three dots with the step beside them, and stop in place of voice; the dots stand still with reduced motion", skip, async () => {
-  for (const [events, words, reduced] of [[STEP.slice(0, 1), "", false], [STEP, "Open flights.example", true]]) {
-    const x = await chat({ reduced, api: rosa(events, true) }), { p } = x; await p.waitForSelector("#gfGloopyApp .gls-dots");
-    assert.equal(await p.innerText(".gls-chip small"), "Working on it…"); assert.equal(await p.locator(".gls-dots .mg-dotsb i").count(), 3); assert.equal(await p.locator(".gls-dots.is-bare").count(), words ? 0 : 1); if (words) assert.equal(await p.innerText(".gls-dots .cd-status-t"), words);
-    assert.equal(await p.getAttribute(".gls-dots", "role"), "status"); assert.equal(await p.$eval(".gls-dots .mg-dotsb i", (e) => getComputedStyle(e).animationName), reduced ? "none" : "mg-dot");
+test("SB7 while it works: Working on it…, three dots, or the tool line once a step runs, and stop in place of voice; the dots stand still with reduced motion", skip, async () => {
+  for (const [events, words, reduced] of [[STEP.slice(0, 1), "", false], [STEP.slice(0, 1), "", true], [STEP, "Open flights.example", true]]) {
+    const x = await chat({ reduced, api: rosa(events, true) }), { p } = x; await p.waitForSelector("#gfGloopyApp " + (words ? ".tl-live" : ".gls-dots"));
+    assert.equal(await p.innerText(".gls-chip small"), "Working on it…");
+    if (words) { assert.equal(await p.locator(".gls-dots").count(), 0, "one of the two"); assert.equal((await p.innerText(".tl-live")).replace(/\s+/g, " ").trim(), words); assert.equal(await p.$eval(".tl-live .tl-now", (e) => getComputedStyle(e).animationName), "none"); }
+    else { assert.equal(await p.locator(".gls-dots .mg-dotsb i").count(), 3); assert.equal(await p.locator(".gls-dots.is-bare").count(), 1);
+    assert.equal(await p.getAttribute(".gls-dots", "role"), "status"); assert.equal(await p.$eval(".gls-dots .mg-dotsb i", (e) => getComputedStyle(e).animationName), reduced ? "none" : "mg-dot"); }
     assert.deepEqual(await p.$$eval("#gfGloopyApp #cdForm button", (l) => l.filter((e) => e.getClientRects().length).map((e) => e.getAttribute("aria-label")).slice(-1)), ["Stop"]); assert.equal(await p.locator("#gfGloopyApp #cdVoiceMode:visible").count(), 0); await x.end();
   }
 });

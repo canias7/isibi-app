@@ -11259,7 +11259,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // service); their steps show in the chat under their names; their answers come back together.
         const args = c.args || {};
         const list = (Array.isArray(args.tasks) ? args.tasks : []).slice(0, HELPERS_MAX).map((t, k) => ({ name: plain(String((t && t.name) || "")).slice(0, 40) || "Helper " + (k + 1), task: String((t && t.task) || "").trim().slice(0, 4000) })).filter((t) => t.task);
-        emit({ type: "bash", id: c.id, tool: "helpers", verb: "Started helpers", command: list.map((t) => t.name).join(", ").slice(0, 300) });
+        emit({ type: "bash", id: c.id, tool: "helpers", verb: "Started helpers", command: list.map((t) => t.name).join(", ").slice(0, 300), tasks: list.map((t) => ({ name: scrub(t.name), task: scrub(visibleChars(t.task)).slice(0, 2000) })) }); // (each one's task: the chat shows it when its step is opened)
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (!helper || typeof helper.system !== "string" || !Array.isArray(helper.tools)) { no("error: helpers are not available here"); continue; }
         if (!list.length || (Array.isArray(args.tasks) && args.tasks.length > HELPERS_MAX)) { no("error: give tasks: 1 to " + HELPERS_MAX + ", each with a name and a task"); continue; }

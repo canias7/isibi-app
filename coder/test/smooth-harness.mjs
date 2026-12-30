@@ -90,11 +90,11 @@ export async function site(chromium, { W = 1280, H = 800, video = "", skew = 0 }
 
 // THE PROBE: watches the chat for every frame of the turn. Counts message nodes taken out of the chat (a redraw of the whole
 // chat takes them all out), the timer's values, the chat's scroll and the time a sent message took to show.
-export const PROBE = `(() => { const P = window.__probe = { removed: 0, timer: [], scroll: [], draft: [], sentAt: 0, shownAt: 0, userNodes: new Set() };
+export const PROBE = `(() => { const P = window.__probe = { removed: 0, line: [], scroll: [], draft: [], sentAt: 0, shownAt: 0, userNodes: new Set() };
   const isMsg = (n) => n.nodeType === 1 && (n.matches('.cd-user, .cd-ai') || !!n.querySelector('.cd-user, .cd-ai'));
   new MutationObserver((ms) => { for (const m of ms) for (const n of m.removedNodes) if (isMsg(n) && !n.isConnected) P.removed++; }).observe(document.body, { childList: true, subtree: true });
-  const frame = () => { const log = document.querySelector('#cdLog'); const t = document.querySelector('.cd-sf-live [data-work-from]');
-    if (t) P.timer.push(Number(t.textContent.replace(/s$/, '')));
+  const frame = () => { const log = document.querySelector('#cdLog'); const t = document.querySelector('.tl-live');
+    if (t) P.line.push(t.textContent);
     if (log) P.scroll.push({ top: log.scrollTop, gap: log.scrollHeight - log.scrollTop - log.clientHeight });
     const d = document.querySelector('#cdDraft'); P.draft.push(d ? d.textContent.length : -1);
     if (P.sentAt && !P.shownAt) { const u = [...document.querySelectorAll('.cd-log .cd-user')].pop(); if (u && /Read tour-data/.test(u.textContent)) P.shownAt = performance.now(); }

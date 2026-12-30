@@ -107,7 +107,7 @@ test("CP1 the steps of lsp, stop_job and memory, and the problems row that opens
     const { p, errors } = await site(browser);
     await sendText(p, "Fix the types and stop the server.");
     await p.locator(".cd-ai", { hasText: DONE }).waitFor({ timeout: 15000 });
-    for (const s of await p.locator(".cd-sf-sum").all()) await s.click();
+    for (const s of await p.locator(".tl-done").all()) await s.click();
     const log = await p.locator(".cd-log").innerText();
     await shot(p, "code-1222-steps.png");
     assert.match(log, /Found 1 new diagnostic issue in 1 file/);
@@ -131,7 +131,7 @@ test("CP3 the problems row floats like the other rows, in light and in dark (O-F
       await p.locator(".cd-probs-row").first().click();
       const seen = await p.evaluate(() => {
         const of = (q) => { const e = document.querySelector(q), c = getComputedStyle(e); return { border: c.borderTopWidth, background: c.backgroundColor, image: c.backgroundImage, shadow: c.boxShadow, x: Math.round(e.getBoundingClientRect().left) }; };
-        return { box: of(".cd-probs"), row: of(".cd-probs-row"), list: of(".cd-probs-list"), words: of(".cd-sf-sum").x, page: getComputedStyle(document.body).backgroundColor };
+        return { box: of(".cd-probs"), row: of(".cd-probs-row"), list: of(".cd-probs-list"), words: of(".tl-done").x, page: getComputedStyle(document.body).backgroundColor };
       });
       assert.equal(Number(/\d+/.exec(seen.page)[0]) < 100, dark, "the page is " + (dark ? "dark" : "light") + ": " + seen.page);
       for (const k of ["box", "row", "list"]) assert.deepEqual(seen[k], { border: "0px", background: "rgba(0, 0, 0, 0)", image: "none", shadow: "none", x: seen.words }, k + (dark ? " (dark)" : " (light)"));

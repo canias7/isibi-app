@@ -68,10 +68,10 @@ test("F9-1 a step waiting for your yes shows only its card, reading 'Run …', n
     assert.doesNotMatch(await page.textContent(".cd-chat, body"), /Ran npm test/);
     // (WHILE THE ASK WAITS THE LINE STAYS LIVE, the owner's approved flow video, 2026-12-12: it names the waiting step, no
     // grey summary yet and no Run in background.)
-    const head = await page.textContent(".cd-sf-live");
+    const head = await page.textContent(".tl-live");
     assert.match(head, /Running npm test/, head);
-    assert.equal(await page.$(".cd-sf-sum"), null);
-    assert.equal(await page.$(".cd-sf-live .cd-bgmove"), null);
+    assert.equal(await page.$(".tl-done"), null);
+    assert.equal(await page.$(".tl .cd-bgmove"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
   const b2 = await chromium.launch();
@@ -100,7 +100,7 @@ test("F9-2 the chat stays where you scrolled while Coder works when a new step c
     await page.evaluate(() => { document.querySelector("#cdLog").scrollTop = 1200; });
     // A new step arrives with the next look.
     extra.push({ type: "bash", id: "n1", command: "npm test", at: Date.now() });
-    await page.waitForSelector('.cd-sf-live', { timeout: 10000 }); // (the running step's one live line, 2026-12-11)
+    await page.waitForSelector('.tl-live', { timeout: 10000 }); // (the running step's one live line, 2026-12-11)
     await page.waitForTimeout(400);
     const top = await page.evaluate(() => document.querySelector("#cdLog").scrollTop);
     assert.ok(Math.abs(top - 1200) < 5, "stayed where it was scrolled, at " + top);

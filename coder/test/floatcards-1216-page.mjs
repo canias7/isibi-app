@@ -122,6 +122,8 @@ const LOCALP = { id: "local-fc1", name: "shop", repo: "", title: "Shop", base: "
 /** A browser page on the chat; `dark` draws it in the dark theme. Returns { ctx, p, errors }. */
 export async function chatPage(browser, { W = 1400, H = 900, dark = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", colorScheme: dark ? "dark" : "light", deviceScaleFactor: 1, userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/130 GoFartherDesktop/1.0" });
+  // (Verbose since 2026-12-30: in the Normal view a helper is a step of the tool line, tool-line-page.test.mjs; this box is what Verbose shows.)
+  await ctx.addInitScript('try { localStorage.setItem("cd.tview", "verbose"); } catch (e) { /* none */ }');
   await ctx.addInitScript(BRIDGE(SCENARIOS));
   await ctx.addInitScript(() => { try { localStorage.removeItem("gf_theme"); } catch (e) { /* none */ } });
   const errors = [];

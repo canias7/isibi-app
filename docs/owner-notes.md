@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: one line for what the AI is doing, the same for Coder and your Mates
+
+- While it works, one line says what it does now: "Running npm test", "Creating a file shop.html", "Searching your pages Notion". A light moves over the words. No seconds in it any more.
+- When it is done, the line counts: "Ran 3 commands (1 failed), used 6 tools". Connectors are named: "Used Notion and Calendly". A small warning sign shows only when something failed. The line is never cut, it takes a second row.
+- Tap it to see every step. On a phone a panel comes up from the bottom, on a computer the steps open under the line. It works while the AI is still busy too.
+- Tap a step to see Input and Output, each with a copy button. A changed file shows red and green lines, a long output its first four lines. A failed step has a light red box and says Failed.
+- Three icons only: a wrench for tools, >_ for commands, two people for helpers. A connector has its own logo.
+- A connector's step is in plain words, with readable values. Ids and settings are behind "Show all".
+- Loading a skill or a connector's tools is not shown as a step any more. What Coder runs in the background is in the blue "running tasks" link, not in the line.
+- A Mate's helpers are listed one by one, each with its task and its answer.
+- The line's words are level with the logo beside them.
+- Old chats show the new line too. The Verbose view still shows more.
+- Tested with made-up chats on this machine, on a phone's and a computer's size, light and dark. No AI call. Not live yet.
+
 ## 2026-12-30: connectors in teams, 13 fixes
 
 - A team that was deleted and brought back: alerts, schedules and tasks really run again. Before, they said On and never ran.

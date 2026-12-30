@@ -404,6 +404,8 @@ try {
   await part("helpers", "a background helper in Manual: its card, No for that step alone, its row; a message after Stop", async () => {
     SCRIPT.push({ mark: "HELPER-WRITES", steps: [["write", { file_path: join(proj, "one.txt"), content: "one\n" }], ["write", { file_path: join(proj, "two.txt"), content: "two\n" }], ["subagent_handback", { message: "HELPER-DONE" }]], end: "HELPER-DONE" });
     const words = "HELPER-WRITES. With the write tool make " + join(proj, "one.txt") + " with the text one, then " + join(proj, "two.txt") + " with the text two. If one is refused, do not try it again; go on with the next. Then report HELPER-DONE.";
+    // (The helper's own card is what the Verbose view shows since 2026-12-30.)
+    await st(p, "localStorage.setItem('cd.tview', 'verbose'); S.tviewNow = ''; return true;");
     await newChat(p, "Hello, say ok."); await idle(p);
     await setMode(p, "default");
     await type(p, task("SETUP-HELPER", [["agent", { description: "writes two files", prompt: words, run_in_background: true, subagent_type: "general-purpose" }]]));
@@ -426,6 +428,7 @@ try {
     await p.click("[data-bg-tr]"); await sleep(1500); await p.shot("helper-transcript");
     check("View transcript shows its steps, the refused one too", await until(async () => { const t = await p.run("return document.body.innerText;"); return /one\.txt[^]*two\.txt/.test(t.slice(t.indexOf("Then say Done"))) || null; }, 8000));
     for (let k = 0; k < 2; k++) { await p.key("Escape", "Escape", 27); await sleep(400); } // (From the transcript to the list of tasks, then out.)
+    await st(p, "localStorage.removeItem('cd.tview'); S.tviewNow = ''; return true;");
   });
 
   await part("web", "web_fetch in Manual: the card, and Always allow for this site kept for the next chat", async () => {

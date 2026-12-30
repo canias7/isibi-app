@@ -208,7 +208,7 @@ test("NR5 after a reload, a running chat shows the working dot and a waiting one
     await p.waitForTimeout(1200);
     const log = await p.textContent("#cdLog");
     assert.equal(log.split("Fix the cart total").length - 1, 1, "the turn's message once");
-    assert.equal(log.split("Running step in r").length - 1, 1, "the turn's step once");
+    assert.equal(log.split("Running npm test").length - 1, 1, "the turn's step once");
     assert.equal(await p.evaluate(() => window.CoderView._state.running), true);
     // The waiting chat opened: its card waits inline, once.
     await p.click(row("local-w"));

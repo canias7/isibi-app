@@ -11,6 +11,7 @@
 //   V10 A sent message: chips above the bubble for every attachment (picture, file, Pasted text), only the words inside.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import vm from "node:vm";
 import { readFileSync } from "node:fs";
 
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
@@ -25,25 +26,16 @@ test("V1 each Recents row starts with where it runs", () => {
 });
 
 test("V2 finished steps read in the past, running ones in -ing", () => {
-  const src = grab("  const PAST_IRREG", "  function stepFoldLabel(");
-  const { pastDesc, ingDesc } = new Function(src + "; return { pastDesc, ingDesc };")();
-  assert.equal(pastDesc("Run the settings tests"), "Ran the settings tests");
-  assert.equal(pastDesc("Install the packages"), "Installed the packages");
-  assert.equal(pastDesc("Settings tests"), "Settings tests");
-  assert.equal(ingDesc("Run the settings tests"), "Running the settings tests");
-  assert.equal(ingDesc("Compile the app"), "Compiling the app");
-  assert.match(PAGE, /return pastDesc\(e\.desc\);/);
+  // (Their words are the tool line's since 2026-12-30: tool-line-words.test.mjs.)
+  const box = { window: {}, document: {}, MutationObserver: class { observe() {} } }; vm.runInNewContext(readFileSync(new URL("../public/tool-line.js", import.meta.url), "utf8"), box);
+  const T = box.window.ToolWords;
+  assert.deepEqual([T.ended(T.TOOLS.edit, false), T.words(T.TOOLS.edit, "ing"), T.ended(["run", "a command"], false), T.words(["run", "a command"], "ing")], ["Edited a file", "Editing a file", "Ran a command", "Running a command"]);
   const br = grab("  const BR_NAMES", "  const BR_ING");
   const brWords = new Function(br + grab("  function brWords(e)", "  const BR_ING") + "; return brWords;")();
   assert.equal(brWords({ tool: "browser", chrome: "left_click", verb: "Click", command: "Dark mode" }), "Clicked “Dark mode”");
   assert.notEqual(brWords({ tool: "browser", chrome: "left_click", command: "Dark mode" }), "Used the browser");
-  // A page that was refused or did not load was not "Opened" (2026-12-22, BR33); back and forward are said as such.
-  const label = new Function(br + grab("  function brWords(e)", "  const BR_ING") + grab("  function stepFoldLabel(", "    const cmd = String(e.command") + "}; return stepFoldLabel;")();
-  const nav = { tool: "browser", chrome: "navigate", verb: "Open", command: "https://a.test/" };
-  assert.equal(label(nav, { code: 0 }), "Opened https://a.test/");
-  assert.equal(label(nav, { code: 1 }), "Didn\u2019t open https://a.test/");
-  assert.equal(label(nav, { code: -1, ran: false }), "Didn\u2019t open https://a.test/");
-  assert.equal(label({ ...nav, command: "back" }, { code: 0 }), "Went back");
+  // A page that was refused or did not load was not "Opened" (2026-12-22, BR33).
+  assert.equal(T.ended(["open", "a web page"], true), "Tried to open a web page");
 });
 
 test("V3 the command ask is the browser ask's three lines with Yes and No-and-tell", () => {
@@ -53,10 +45,10 @@ test("V3 the command ask is the browser ask's three lines with Yes and No-and-te
 });
 
 test("V4 a waiting ask keeps the steps line live", () => {
-  assert.match(PAGE, /stateOf\(e, i\) === 'wait' \|\| wfGoing\(e\)\)/);
+  assert.match(PAGE, /\(stateOf\(e, i\) === 'wait' && !GLOOPY\) \|\| wfGoing\(e\)\)/);
   assert.doesNotMatch(PAGE, /lastFlush && S\.events\.some\(\(x, k\) => k > lastUser && \(x\.type === 'permission'/);
-  assert.match(PAGE, /const held = !cur && lastFlush \?/);
-  assert.match(PAGE, /const may = S\.running && \(e\.tool === 'agent' \? e\.movable === true : !e\.tool && !e\.noBg && !waiting\);/);
+  assert.match(PAGE, /const held = !cur && !GLOOPY && lastFlush \?/);
+  assert.match(PAGE, /may = cur && S\.running && \(cur\.tool === 'agent' \? cur\.movable === true : !cur\.tool && !cur\.noBg && !waiting\);/);
 });
 
 test("V5 the files card's diff shows 10 lines, then Show all and Show less", () => {

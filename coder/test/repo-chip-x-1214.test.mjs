@@ -131,7 +131,7 @@ const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdI
 async function chat(browser) {
   const s = await site(browser);
   await sendText(s.p, "Make hello.txt and save todos in JSON.");
-  try { await s.p.locator(".cd-ai", { hasText: "Changed app.py" }).waitFor({ timeout: 15000 }); await s.p.locator(".cd-sf-sum").first().waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await s.p.locator(".cd-log").innerText().catch(() => "?"), s.errors); throw er; }
+  try { await s.p.locator(".cd-ai", { hasText: "Changed app.py" }).waitFor({ timeout: 15000 }); await s.p.locator(".tl-done").first().waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await s.p.locator(".cd-log").innerText().catch(() => "?"), s.errors); throw er; }
   return s;
 }
 const shot = async (p, n) => { if (process.env.REPOX_SHOT) { mkdirSync(process.env.REPOX_SHOT, { recursive: true }); await p.screenshot({ path: join(process.env.REPOX_SHOT, n) }); } };

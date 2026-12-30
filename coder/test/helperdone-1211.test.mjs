@@ -58,6 +58,8 @@ const LOCALP = { id: "local-hk1", name: "calc", repo: "", title: "Calc", base: "
 
 async function site(browser, W = 1280, H = 800) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2 });
+  // (Verbose since 2026-12-30: in the Normal view a helper is a step of the tool line, tool-line-page.test.mjs; this box is what Verbose shows.)
+  await ctx.addInitScript('try { localStorage.setItem("cd.tview", "verbose"); } catch (e) { /* none */ }');
   await ctx.addInitScript(bridge());
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -101,8 +103,10 @@ async function doneChat(browser) {
   const s = await site(browser);
   await sendText(s.p, "Find the calculator files with a helper.");
   try { await s.p.locator(".cd-hd .cd-hd-sum").waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await s.p.locator(".cd-log").innerText().catch(() => "?"), s.errors); throw er; }
+  await s.p.click(".cd-hd-sum"); await s.p.locator(".cd-hd-box").waitFor({ state: "detached" }); // (Verbose has it open)
   return s;
 }
+const openSum = async (p) => { await p.click(".cd-hd-sum"); for (let k = await p.locator(".cd-hd-row.is-open").count(); k > 0; k--) await p.locator(".cd-hd-row.is-open .cd-hd-rh").first().click(); };
 const shot = async (p, n) => { if (process.env.HELPER_SHOT) await p.screenshot({ path: join(process.env.HELPER_SHOT, n) }); };
 
 test("HD1 closed: Helper, the task, the time, View transcript; the summary counts by kind; no steps, no green, no check", skip, async () => {
@@ -130,7 +134,7 @@ test("HD2 the summary opens its steps, floating (no box, no lines between since 
   const browser = await chromium.launch();
   try {
     const { p, errors } = await doneChat(browser);
-    await p.click(".cd-hd-sum");
+    await openSum(p);
     await p.locator(".cd-hd-box").waitFor();
     assert.match(await p.locator(".cd-hd-sum").innerText(), /⌄$/);
     const st = await p.locator(".cd-hd-box").evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopWidth, c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor]; });
@@ -142,11 +146,11 @@ test("HD2 the summary opens its steps, floating (no box, no lines between since 
   } finally { await browser.close(); }
 });
 
-test("HD3 a row opens: dark label with ⌄, $ command and output in a soft grey box, no border; long output cut", skip, async () => {
+test("HD3 a row opens: dark label with ⌄, $ command and output in a soft grey box, no border; long output whole", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await doneChat(browser);
-    await p.click(".cd-hd-sum");
+    await openSum(p);
     await p.locator(".cd-hd-rh").first().click();
     const out = p.locator(".cd-hd-row.is-open .cd-hd-out");
     await out.waitFor();
@@ -158,11 +162,7 @@ test("HD3 a row opens: dark label with ⌄, $ command and output in a soft grey 
     assert.notEqual(lr, dr, "open label is darker");
     await shot(p, "helperdone-3-step.png");
     await p.locator(".cd-hd-rh").nth(1).click();
-    const all = p.locator(".cd-hd-all");
-    await all.waitFor();
-    assert.equal(await all.innerText(), "Show all 12 lines");
-    await all.click();
-    await p.waitForFunction(() => !document.querySelector(".cd-hd-all"));
+    // (Verbose shows a long output whole.)
     assert.match(await p.locator(".cd-hd-row.is-open").nth(1).innerText(), /line 12/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

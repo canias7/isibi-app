@@ -250,9 +250,9 @@ test("SF4+SF6 page: a reopened chat draws the picture inline under \"Sent 2 file
   try {
     const { p, errors } = await site(browser);
     await p.waitForSelector(".cd-sentf-img img");
-    // The steps line counts the files: "Ran 1 command, sent 3 files" (the two calls' files), the files below it.
-    const line = await txt(p.locator(".cd-sf-sum").first());
-    assert.match(line, /^Ran 1 command, sent 3 files ›/);
+    // The tool line counts the two calls, the files below it.
+    const line = await txt(p.locator(".tl-done").first());
+    assert.match(line, /^Ran 1 command, used 2 tools$/);
     const block = p.locator(".cd-sentf").first();
     assert.equal(await txt(block.locator(".cd-sentf-cap")), "Load time before and after the fix");
     // The picture: about 240px wide, its aspect kept, under the caption; its line under it.

@@ -202,5 +202,7 @@
     }
     draw(); ['logins', 'cards', 'contacts', ...(here ? [] : ['keys'])].forEach(load); never();
   }
-  window.MateMore = { vault, shell, over, svg, I, esc, quoted, why };
+  /** An app's logo by its name ("Notion", "Google Drive"), or ''. */
+  const logoNamed = (name) => { const n = String(name || '').trim().toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); return SVG.includes(n) ? n + '.svg' : PNG.includes(n) ? n + '.png' : ''; };
+  window.MateMore = { logoNamed, vault, shell, over, svg, I, esc, quoted, why };
 })();

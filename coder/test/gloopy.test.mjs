@@ -6201,7 +6201,8 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.ok(ui.includes("out.push('<div class=\"cd-ai\"' + (MM() ? MM().its(e) : '') + '>' + proseKept(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));"));
   assert.match(ui, /e\.shots\.filter\(\(u\) => typeof u === 'string' && u\.length <= 60000 && \/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/\]\+=\*\$\/\.test\(u\)\)\.slice\(0, 2\)/, "only the machine's own small JPEGs, two at most");
-  assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), h = statusLine(t, results, !!(S.project && S.project.here && schedWaiting(S.events || []))); out.push(GLS() ? GL.dots(h, "));
+  assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])); if (asks || !t.some("));
+  assert.ok(ui.includes("const h = statusLine(t, results, asks); out.push(GLS() ? GL.dots(h, "));
   assert.match(ui, /      if \(e\.type === 'text' && e\.quiet === true\) return;\n(      (\/\/[^\n]*|if \(!GLOOPY [^\n]*)\n)*      flush\(\);/, "a quiet line is left out of the chat");
   assert.match(GLOOPY_SYSTEM, /Its card shows your browser live, so a QR code can be scanned right from it: hand it off rather than telling the\n  owner to look at your browser\./);
   assert.match(css, /\.cd-result-pics img \{[^}]*width: min\(320px, 100%\)/);
@@ -6209,7 +6210,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   // The status line's words, run as the page runs them.
   const src = ui.slice(ui.indexOf("  const nowVerb = "), ui.indexOf("\n", ui.indexOf("  const nowVerb = ")) + 1) + ui.slice(ui.indexOf("  function statusLine("), ui.indexOf("  function stepsHTML() {"));
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const statusLine = new Function("esc", "const GLOOPY = true, ownPath = (t) => String(t);\n" + src + "\nreturn statusLine;")(esc);
+  const statusLine = new Function("esc", "const GLOOPY = true, ownPath = (t) => String(t), tview = () => 'normal';\n" + src + "\nreturn statusLine;")(esc);
   const words = (turn, results = {}) => /<span class="cd-status-t">([^<]*)<\/span>/.exec(statusLine(turn, results))[1];
   assert.equal(words([{ type: "text", text: "On it, opening the order form now. Then the rest." }, { type: "bash", id: "x", verb: "Opening", command: "shop.example" }]), "On it, opening the order form now.");
   assert.equal(words([{ type: "bash", id: "x", verb: "Opening", command: "shop.example\nmore" }]), "Opening shop.example");
