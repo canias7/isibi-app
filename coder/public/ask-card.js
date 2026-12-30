@@ -21,7 +21,7 @@
   const cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t), base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || '', plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   const host = (u) => { try { return new URL(String(u)).host; } catch (e) { return String(u || ''); } };
   // (A reason that only says the row is set to Ask, or asks the card's own question again, is left out: the card is that. Every other one stays.)
-  const PLAIN = /^(?:Your (?:Permissions|Tools|Connectors) page says to ask (?:first|before (?:Coder|Mate) uses .+)\.|(?:Coder|Mate) wants to (?:use|fetch content from|search the web for:?) .+|Do you want to (?:create|make this edit to) .+\?)$/;
+  const PLAIN = /^(?:Your (?:Permissions|Tools|Connectors) page says to ask (?:first|before (?:Coder|Mate) uses .+)\.|(?:Coder|Mate) wants to (?:use|fetch content from|search the web for:?) .+|Do you want to (?:create|make this edit to) .+\?|Coder requested permissions to (?:use|read from|write to|edit) .+, but you haven[’']t granted it yet\.)$/;
   const reason = (t) => { const s = flat(t); return !s || PLAIN.test(s) ? '' : s; };
   const asks = (t) => { const s = flat(t).replace(/[.:]+$/, ''); return !s ? '' : /[?]$/.test(s) ? cap(s) : cap(s) + '?'; };
 

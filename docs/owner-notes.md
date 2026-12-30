@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: a connector's card shows its logo (not live yet)
+
+- A card that asks about a connector ("List projects in Supabase?") showed a letter in place of the logo when the cloud computer has older code. The page now finds the logo on your own list of connectors. One you added yourself under a famous name never gets the famous logo.
+- The gray line with the tool's code name ("Coder requested permissions to use…") is gone from the card.
+- The sidebar said "No chats yet" for a moment while your chats were loading. It says "Loading your chats…".
+
 ## 2026-12-30: a helper's transcript is a chat
 
 - "View transcript" on a helper's card opens a real chat now, in the same look as the chat behind it: the task it was given in a black bubble with Coder's logo, what the helper wrote in gray bubbles with its own logo, and its steps in the same line as in the chat ("Ran 1 command, used 2 tools"), which opens to the same list with Input and Output. Its answer is at the end.

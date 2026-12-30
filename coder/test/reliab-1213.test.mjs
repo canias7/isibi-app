@@ -542,6 +542,13 @@ run("RC2p the page: a 3-second save whose answer was lost is sent again marked `
   assert.deepEqual(H.errors, []);
 });
 
+run("RD1b while the chats are still on their way the sidebar says it is loading them, never 'No chats yet'", async (H) => {
+  await H.p.addInitScript(() => { window.__none = 0; new MutationObserver(() => { if (/No chats yet/.test(document.body ? document.body.textContent : "")) window.__none++; }).observe(document, { childList: true, subtree: true, characterData: true }); });
+  await H.p.route(/\/api\/coder\/projects$/, async (route) => { if (route.request().method() === "GET") await wait(1500); return route.fallback(); });
+  await H.reload(); await H.p.waitForFunction(() => { const e = document.querySelector(".gf-none"); return e && /^Loading your chats…$/.test(e.textContent.trim()); }, null, { timeout: 15000 });
+  await H.p.waitForSelector('.gf-item[data-chat="' + A + '"]', { timeout: 15000 }); assert.equal(await H.p.evaluate(() => window.__none), 0); assert.deepEqual(H.errors, []);
+});
+
 run("RD1 the chat list fails at the start: the sidebar says so with Try again (never 'No chats yet'), asks again by itself, and shows the chats once it answers", async (H) => {
   let fail = true, asked = 0;
   await H.p.route(/\/api\/coder\/projects$/, (route) => { if (route.request().method() !== "GET") return route.fallback(); asked++; return fail ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "storage" }) }) : route.fallback(); });

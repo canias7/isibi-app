@@ -58,6 +58,16 @@ for (const [where, site] of [["phone", {}], ["computer", SITE()]]) {
   });
 }
 
+test("AC2b a connector's card from a machine with older code: its logo is found on the person's own list, once, never by a name alone; and no code words for why", { skip, timeout: 240e3 }, async () => {
+  const card = () => ({ tool: "connector", hookTool: "mcp__supabase__list_projects", what: "Use Supabase: List projects", input: "{}", why: "Coder requested permissions to use mcp__supabase__list_projects, but you haven't granted it yet."});
+  for (const [what, list, src] of [["the catalog's", [{ id: "c1", name: "Supabase", status: "ok", logo: "supabase.svg" }], "/logos/supabase.svg"], ["one of their own with that name", [{ id: "c1", name: "Supabase", status: "ok", custom: true }], ""], ["two with that name", [{ id: "c1", name: "Supabase", status: "ok", logo: "supabase.svg" }, { id: "c2", name: "Supabase", status: "ok", custom: true }], ""], ["not on the list", [{ id: "c1", name: "Linear", status: "ok", logo: "linear.svg" }], ""]]) {
+    let asked = 0; const base = of(CODER, "connector")[2], e = { ...base, ...card() }; delete e.logo; delete e.displayName; const ch = chatOf("coder", "I’ll look.", e);
+    const c = await openChat(b, "coder", ch.events, { ...ch.o, site: SITE(), api: (k) => { if (k === "GET /api/coder/connectors") { asked++; return { ok: true, connectors: list, catalog: [] }; } return undefined; } });
+    await c.p.waitForSelector(c.A + ".gf-askc.is-live"); if (src) await c.p.waitForSelector(c.A + '.gf-askc-ic img[src="' + src + '"]'); else await c.p.waitForTimeout(700);
+    const x = await look(c); assert.equal(x.q, "List projects in Supabase?", what); assert.deepEqual(x.lines.filter(Boolean), [], what + ": no computer talk"); assert.equal(/<img/.test(x.icon), !!src, what); if (process.env.SHOT && src) await c.p.screenshot({ path: process.env.SHOT }); assert.ok(asked <= 2, what + ": asked for once (" + asked + ")"); await c.end();
+  }
+});
+
 test("AC3 Coder: Allow and Decline each send one answer, a double press too, and nothing else; Decline opens no field", { skip, timeout: 120e3 }, async () => {
   for (const [name, press, choice] of [["command", "Allow", "yes"], ["edit", "Decline", "no"], ["connector", "Decline", "no"]]) {
     const c = await open("coder", name, { site: SITE() }), e = of(CODER, name)[2];

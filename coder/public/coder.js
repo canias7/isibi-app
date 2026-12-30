@@ -1226,24 +1226,25 @@
     // next went into that old chat. `nav0`: the person's navigations so far (navMark). One made meanwhile, New chat, a chat in
     // the sidebar, cancels the chat this load would open; the list is still drawn.)
     const nav0 = S.navSeq || 0, back = placeBack();
-    S.phase = 'loading'; draw();
+    // (`projectsWait`: the chats were asked for and are not here yet, so the sidebar doesn't say there are none. 2026-12-30.)
+    S.phase = 'loading'; S.projectsWait = true; draw();
     // (PRIVATE CHATS LEFT FROM BEFORE, 2026-12-19: this page held them in memory, so after a reload they are gone; their
     // runners are ended and their temporary folders deleted. Split view's second pane shares the first one's chats.)
     if (DESKTOP_LOCAL && !PANE && typeof DESKTOP_LOCAL.dropPrivate === 'function') Promise.resolve().then(() => DESKTOP_LOCAL.dropPrivate()).catch(() => null);
     const g = await call('/github');
-    if (g.status === 404) { S.phase = 'off'; return draw(); }
-    if (g.status === 403) { S.phase = 'error'; S.error = (g.data && g.data.place && g.data.error) || 'Coder is not open to this account yet.'; return draw(); }
+    if (g.status === 404) { S.phase = 'off'; S.projectsWait = false; return draw(); }
+    if (g.status === 403) { S.projectsWait = false; S.phase = 'error'; S.error = (g.data && g.data.place && g.data.error) || 'Coder is not open to this account yet.'; return draw(); }
     // (Coder's server can't be reached, but this computer keeps its chats: they open all the same. GitHub's state is asked again
     // when it is needed, ghEnsure. 2026-12-24.)
     if (g.status !== 200) {
       const l = storeOn() && !(g.status > 0 && g.status < 500 && g.status !== 408 && g.status !== 429) ? await storeAsk({ op: 'list' }) : null;
-      if (!l || !l.ok || !l.chats.length) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
+      if (!l || !l.ok || !l.chats.length) { S.projectsWait = false; S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
       S.ghFail = true;
     } else { S.github = g.data; S.ghAt = Date.now(); S.ghFail = false; }
     // NO GITHUB WALL (owner, 2026-12-03, with cloud gone): local chats work from a folder, so GitHub is optional (pull requests).
     await S.lcReady; // (the chats' timed prompts, back from the desktop app: retentionInUse names them)
     const [p] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]);
-    S.projects = onlyHere(p.data && p.data.projects);
+    S.projects = onlyHere(p.data && p.data.projects); S.projectsWait = false;
     // (Whether cloud chats are on: the new-chat screen's Cloud, and what the website and the phone say. 2026-12-24.)
     cloudTake(p.data);
     if (S.projects.some((x) => x.status === 'running')) { if (S.projectsTimer) clearTimeout(S.projectsTimer); S.projectsTimer = setTimeout(refreshProjects, 20000); }
@@ -6432,6 +6433,14 @@
     if (!c && !own && !cxLogo(name) && !S.tlApps) { S.tlApps = []; call(cxFor('/connectors')).then((r) => { if (r && r.status === 200 && r.data && Array.isArray(r.data.connectors) && r.data.connectors.length) { S.tlApps = r.data.connectors; draw(); } }).catch(() => {}); } // (one added by its address: its own logo is asked for, once)
     return cxBadge(name, (c && c.logo) || own, !!(c && c.custom));
   };
+  // The logo on an ask card: the one it came with; else (a computer or a machine with older code sends none, 2026-12-30) that of the connector of this name on the
+  // person's own list, read once for each name. Never by the name alone: a connector somebody called "Supabase" must not look like the real one.
+  const askLogo = (name, logo) => {
+    if (logo) return cxBadge(name, logo, true);
+    const key = sgKey(name), got = [...new Set([...((S.sgConn && S.sgConn.list) || []), ...(S.tlApps || [])].filter((x) => x && sgKey(x.name) === key).map((x) => x.logo || ''))], asked = S.askApps || (S.askApps = new Set());
+    if (!got.length && !asked.has(key)) { asked.add(key); call(cxFor('/connectors')).then((r) => { if (r && r.status === 200 && r.data && Array.isArray(r.data.connectors) && r.data.connectors.length) { S.tlApps = r.data.connectors; draw(); } }).catch(() => {}); }
+    return cxBadge(name, got.length === 1 ? got[0] : '', true);
+  };
   const TL = typeof window !== 'undefined' && window.makeToolLine ? window.makeToolLine({ S, esc, draw: () => draw(), root: () => S.root, note: (t) => note(t), verbose: () => !slimSteps(), open: vOpen, toggle: vToggle, plain: noColor, see: seeAll, changeOf, diff: stepFoldDiff,
     clean: (c, tool) => (!GLOOPY ? c : ownPath(tool === 'artifact' ? String(c).replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : c)), github: (e) => (!GLOOPY && GH_STEP[e.tool] ? (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : ''),
     browser: stepBrowser, workflow: stepWorkflow, helpers: stepHelpers, logo: appLogo, pics: (r) => stepPics(r, S.events), mark: (e) => sbxOutMark(e), agentNote: (e) => helperWtLine(e.id), said: (r) => (r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(noPreOf(r.label))) : r.label) : ''), nowVerb: stepIng, time: (from) => tlTime(from),
@@ -8594,13 +8603,13 @@
     };
     const phList = () => {
       const by = [...live].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
-      const busy = S.phase === 'loading' || (!S.projectsFailed && S.github === null && S.phase !== 'error' && S.phase !== 'off');
+      const busy = S.phase === 'loading' || S.projectsWait || (!S.projectsFailed && S.github === null && S.phase !== 'error' && S.phase !== 'off');
       return rcSideHTML() + pinned.map(phRow).join('') + starting + by.map(phRow).join('') +
         (live.length || pinned.length || starting ? '' : '<p class="gf-none" role="status">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Coder is not switched on yet.') + (S.phase === 'error' ? ' <button type="button" id="cdSideListRetry">Try again</button>' : '')
           : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : busy ? '<span class="gf-loading">Loading your chats…</span>' : 'No chats yet. Press + to start one.') + '</p>') +
         (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(phRow).join('') : '') : '');
     };
-    const recNew = sideSet(sd.recents, U ? phList() : rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
+    const recNew = sideSet(sd.recents, U ? phList() : rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : S.projectsWait ? '<span class="gf-loading">Loading your chats…</span>' : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : ''));
     // PINNED (owner, 2026-12-11): its own group above Recents, made once before the Recents heading.
     const pinBox = sidePinned(sd);
@@ -12163,7 +12172,7 @@
   const AK = () => window.gfAskCard || null;
   const askX = () => ({
     S, esc, on: null, mate: GLOOPY, see: seeAll, hidden: hiddenIn, draw: () => draw(), who: () => (GLOOPY ? me() : 'Coder'), say: meSay, plain: noRef, rel: chatRel, home: (t) => (GLOOPY && typeof homeShort === 'function' ? permHome(homeShort(t)) : permHome(t)),
-    badge: (n, logo) => cxBadge(n, logo, true), mark: ICON.gh, gh: plIsGitHub, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
+    badge: (n, logo) => askLogo(n, logo), mark: ICON.gh, gh: plIsGitHub, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
     busy: () => voiceActive() || cvAny() || VF.paused(Date.now()) || !!(window.gfMateVoice && window.gfMateVoice.on()),
     when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
     // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)

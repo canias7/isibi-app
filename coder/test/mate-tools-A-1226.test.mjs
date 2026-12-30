@@ -98,6 +98,6 @@ test("A9 a command left running is lost with its computer's service: Mate and th
 walk("A8 the chat's lines: what failed is never said as done, and no inner words are shown", DESK, async (x) => {
   const { p } = x, t = (name, args) => say("", [pageCall(name, args, "p" + ++n)]);
   x.steps([t("tool_search", { query: "select:stop_job" }), t("stop_job", { job: "job99" }), t("stop_job", { job: 4 }), t("files", { action: "send", path: "missing.pdf" }), say("Those did not work.")]);
-  await x.send("Try"); await x.see("Those did not work."); const said = await p.innerText("#gfGloopyApp .cd-log");
-  assert.match(said, /Stop\s+something that isn’t running/); assert.match(said, /Send you a file\s+missing\.pdf/); assert.doesNotMatch(said, /Stopped|Sent you|InputValidationError|stop_job/);
+  await x.send("Try"); await x.see("Those did not work."); await p.click("#gfGloopyApp .tl-done"); await p.waitForSelector("#gfGloopyApp .tl-list"); const said = await p.innerText("#gfGloopyApp .cd-log"); // (the steps are in the tool line, opened)
+  assert.match(said, /Tried to stop a background task\s+something that isn’t running/); assert.match(said, /Tried to send you a file\s+missing\.pdf/); assert.doesNotMatch(said, /Stopped|Sent you|InputValidationError|stop_job/);
 });
