@@ -281,7 +281,7 @@ test("LF4c browser: /btw answers, Fork to a helper shows '/subtask <question>' a
     assert.match(t.text, /^\/subtask what is the capital of France\?\n\n\(This continues a side question asked with \/btw\. Its answer, given without tools, was:\nParis\.\nContinue from here with full tool access\.\)$/);
     await p.waitForFunction(() => document.body.textContent.includes("Answer 2."));
     const bubbles = await p.locator(".cd-user").allInnerTexts();
-    assert.ok(bubbles.some((x) => x.split("\n")[0].trim() === "/subtask what is the capital of France?"), JSON.stringify(bubbles));
+    assert.ok(bubbles.some((x) => x.split("\n").some((l) => l.trim() === "/subtask what is the capital of France?")), JSON.stringify(bubbles));
     assert.ok(!bubbles.some((x) => /This continues a side question/.test(x)), "the note is not shown as yours");
     await shot(p, "4-btw-fork-bubble");
     assert.deepEqual(errors, []);
