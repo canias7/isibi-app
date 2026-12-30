@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: connectors tried with a real app on gofarther.dev
+
+- Supabase was tried for real, on the live site, in Coder and with a Mate. Nothing was paid, and only one small test table of our own was made and deleted again.
+- In Coder: listing projects, making a table, adding a row, changing it, showing it, and deleting the table. Each step asked first, on the new card with Supabase's logo.
+- Decline stops Coder. "Add a note instead" makes it go on the way the note says. Stop ended a slow step in under 5 seconds, and a message that was waiting went out right after.
+- A tool set to Never is not used, and Coder says so. It then asked to get the same answer another way, on a card of its own.
+- With a Mate: Allow, Decline and a note. A job handed to Coder used Coder's own connector and Coder's own card, and the Mate passed on the answer about a minute later.
+- "View transcript" opened for a real helper.
+- Found, being fixed now: a step the person stopped is counted as "1 failed"; the line after Decline uses the tool's code name ("Execute Sql"); a card shows only the project's id, not its name; a helper's row says "Helper" while it runs and "Explore" afterwards.
+
 ## 2026-12-30: a connector's card shows its logo (LIVE)
 
 - A card that asks about a connector ("List projects in Supabase?") showed a letter in place of the logo when the cloud computer has older code. The page now finds the logo on your own list of connectors. One you added yourself under a famous name never gets the famous logo.
