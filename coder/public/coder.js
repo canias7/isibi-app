@@ -4861,7 +4861,7 @@
           const l = outTake(id); outBack(id, l, null, l.length > 1 ? 'This page was closed before your messages were sent. Your messages are back in the box.' : 'This page was closed before your message was sent. Your message is back in the box.'); break;
         }
         q.went = true; q.had = on() ? userSays(q.text) : -1;
-        const r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid, waits: true, model: S.pick.model, effort: S.pick.effort, tz: deviceZone() }) }), d = r.data || {};
+        const r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid, ...(q.reply ? {} : { waits: true }), model: S.pick.model, effort: S.pick.effort, tz: deviceZone() }) }), d = r.data || {};
         if (r.status !== 200 || !(d.queued || (d.project && (d.reload || (d.ok && !d.error))))) { outBack(id, outTake(id), r); break; }
         if (!on()) { q.qid = d.queued ? d.qid || '' : ''; done(q); continue; }
         // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
@@ -5131,7 +5131,8 @@
       // (IN ITS PLACE AT ONCE, 2026-12-29, and the next one can be typed and sent right away, 2026-12-30: outPut. `line`: it did not come from the box.)
       S.error = '';
       if (!(opts && opts.line)) boxEmpty();
-      return outPut(S.project.id, sameAgain(text) || [{ text }], opts && opts.now);
+      const reply = answersIt();
+      return outPut(S.project.id, (sameAgain(text) || [{ text }]).map((q) => (reply ? { ...q, reply } : q)), opts && opts.now);
     }
     if (GLOOPY) desktopRouteKick();
     const lines = own ? S.comments : [];
@@ -13158,6 +13159,8 @@
     if (typedOver(pid)) return '';
     return S.running || (S.project.parked && S.project.parked.pid === pid) ? pid : '';
   }
+  /** What is written now is the person's own answer to the question that waits ("Type my own answer"), not a message that waits in line behind it. */
+  const answersIt = () => waitsOnYou() && !S.askOver;
   // A QUESTION THAT COMES WHILE A MESSAGE IS BEING TYPED (2026-12-30): the box went dead under the person's fingers, the rest of the words was
   // lost, and a number in them picked that answer on the card. The box stays theirs until that message is sent or taken out again; it
   // waits in line and is not the card's answer (send).
@@ -15052,7 +15055,7 @@
     const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     // (SHOWN FROM THE KEY PRESS ON, 2026-12-22, `wait` until the runner has answered for it; one after the other, so they are read
     // in the order they were typed. One the runner did not take, as its list is full, is held here, and so are those after it.)
-    const it = { id: p.id, qid: '', qidNow: qid, lid: localLid(), text };
+    const it = { id: p.id, qid: '', qidNow: qid, lid: localLid(), text }, wait = !answersIt();
     const before = LQ_POST.get(p.id) || Promise.resolve();
     it.wait = before.then(async () => {
       const list = S.localQ || [], at = list.indexOf(it);
@@ -15061,7 +15064,7 @@
       // runner with no turn; it now waits for that look, and goes out as the next message when nothing runs.)
       for (let k = 0; k < 200 && LT_LOOKING.has(p.id); k++) await new Promise((ok) => setTimeout(ok, 50));
       const turn = LT.has(p.id) || LT_SENDING.has(p.id) || (ltOn(p.id) && S.running);
-      const r = heldFirst || !turn ? null : await localCall('POST', '/queue', { qid, text }, p.id).catch(() => null);
+      const r = heldFirst || !turn ? null : await localCall('POST', '/queue', { qid, text, wait }, p.id).catch(() => null);
       if (r && r.body && r.body.ok) it.qid = qid;
       it.wait = null;
     });
@@ -15250,9 +15253,13 @@
     return 'ok';
   }
   /** Take what waits back into the box, before what is typed there (✕ takes one, the Up key all of them). A "!" command only comes back into an empty box with nothing else waiting. */
-  async function localTakeBack(items) {
-    const id = S.project && S.project.id, back = [], pics = [], att = [];
-    if (!id || S.takingBack || !items.length) return;
+  // (One after the other: a second ✕ pressed while the first was still coming back did nothing. 2026-12-30.)
+  function localTakeBack(items) {
+    const id = S.project && S.project.id; if (!id || !items.length) return;
+    const run = (S.localTaking || Promise.resolve()).then(() => localTakeNow(id, items)).catch(() => {}); S.localTaking = run; return run;
+  }
+  async function localTakeNow(id, items) {
+    const back = [], pics = [], att = [];
     S.takingBack = true;
     let read = false;
     try { for (const it of items) { const got = await localUnqueue(it); if (got === 'ok') { LQ_OUT.set(id, [...(LQ_OUT.get(id) || []), it]); back.push(it.pics && it.text === filesOnly(it.pics, it.att) ? '' : it.text); pics.push(...(it.pics || [])); att.push(...(it.att || [])); } else if (got === 'read') read = true; } } finally { S.takingBack = false; LQ_OUT.delete(id); }

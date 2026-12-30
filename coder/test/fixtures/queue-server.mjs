@@ -19,7 +19,7 @@ export function queueServer(o = {}) {
     const m = /^(POST|GET) \/api\/coder\/projects\/[^/]+(?:\/(message|queue|stop|state))?$/.exec(k), at = m && m[1] + (m[2] ? " " + m[2] : "");
     if (o.chats && k === "GET /api/coder/projects") return { projects: [pj(), { id: "c2", title: "Add dark mode", repo: "ana/my-shop", branch: "dark-mode", base: "main", status: "idle", turn: 1, at: T - 1 }], cloud: true };
     if (/\/projects\/c2(\/state)?$/.test(k)) { const p = { id: "c2", title: "Add dark mode", repo: "ana/my-shop", branch: "dark-mode", base: "main", status: "idle", turn: 1, at: T - 1 }, events = [{ type: "user", text: "Add dark mode", at: T - 1 }]; return { ok: true, project: p, events, running: false, next: 1, messages: [], queue: [] }; }
-    if (!at) return;
+    if (!at || k.split("/")[4] !== pj().id) return; // (another chat's, or another Mate's: not this one's)
     if (s.cut) return "offline";
     if (at === "GET" || at === "GET state") {
       const list = [...st.queue], ev = [...st.ev], run = st.running; await sleep(s.old);
