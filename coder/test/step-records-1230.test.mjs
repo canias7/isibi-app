@@ -91,3 +91,15 @@ test("SR7 a call that breaks inside has its end, a failure; a connector nobody c
   const note = r.evs.find((e) => e.type === "note" && e.warn).text;
   assert.equal(note, "Permission to use Shop: Buy has been denied.");
 });
+
+test("SR8 a chat on a Windows computer: PowerShell's steps have one end each, ok, failed, broken inside, refused by a rule and declined; Windows paths and line ends are kept as they came", async () => {
+  const { fakeParse } = await import("./ps-fake.mjs");
+  const go = (o = {}) => runSteps([[call("powershell", { command: "Get-ChildItem C:\\Users\\sam\\shop", description: "List" }, "p1")], "Done."], { ...o, deps: { psParse: async (c) => fakeParse(c), ...o.deps }, opts: { powershell: { bypass: true }, mode: "bypassPermissions", ...o.opts } });
+  const end = (r) => { assert.deepEqual(wrongSteps(r.evs), []); assert.equal(r.steps.length, 1); return [r.results[0].code, r.results[0].ran === false]; };
+  let r = await go({ deps: { exec: async () => ({ code: 0, output: "a.txt\r\nC:\\Users\\sam\\shop\\b.txt\r\n" }) } });
+  assert.deepEqual(end(r), [0, false]); assert.match(r.results[0].output, /^a\.txt\r?\nC:\\Users\\sam\\shop\\b\.txt/); assert.equal(r.steps[0].command, "Get-ChildItem C:\\Users\\sam\\shop");
+  assert.deepEqual(end(await go({ deps: { exec: async () => ({ code: 5, output: "no\r\n" }) } })), [5, false]);
+  assert.deepEqual(end(await go({ deps: { exec: async () => { throw new TypeError("x"); } } })), [-1, false]);
+  assert.deepEqual(end(await go({ opts: { rules: { allow: [], ask: [], deny: ["PowerShell"] } } })), [-1, true]);
+  assert.deepEqual(end(await go({ answer: async () => ({ choice: "no" }), opts: { mode: "default", rules: { allow: [], ask: ["PowerShell"], deny: [] } } })), [-1, true]);
+});
