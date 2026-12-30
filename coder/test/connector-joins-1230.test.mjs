@@ -6,6 +6,7 @@ import { chromium } from "./phone-site.mjs";
 import { connectors, rec, net, done } from "./fixtures/connectors-page.mjs";
 import { openChat, T as AT } from "./fixtures/phone-chat.mjs";
 import { readFileSync } from "node:fs";
+import { oneSite } from "./fixtures/one-site.mjs";
 import http from "node:http";
 import { joined, use, sleep } from "./fixtures/joined.mjs";
 import { proofFor } from "../src/coder-auth.mjs";
@@ -91,4 +92,21 @@ P("CJ5 the app on a card and at a step is called by its own name with its own lo
     await o.p.waitForFunction(() => document.querySelector('.tl-i img[src="/logos/airtable.svg"]'), null, { timeout: 8000 }); assert.equal(await o.p.locator('.tl-i img[src="/logos/stripe.svg"]').count(), 0, who);
     await o.end();
   }
+});
+
+P("CJ6 a connector connected from a suggestion in the desktop app: the card says to finish in the browser, and back in the app it says how the connector stands, given up or signed in", async () => {
+  const b = await browser(), st = { in: false, had: false }; let asked = 0;
+  const one = () => ({ connectors: st.had ? [{ id: "c1", name: "Airtable", url: "https://mcp.airtable.com/mcp", logo: "airtable.svg", on: true, status: st.in ? "ok" : "auth", tools: [] }] : [] });
+  const events = [{ type: "user", text: "Look in my base", at: AT }, { type: "connectors_suggest", query: "", at: AT, fit: [{ name: "Airtable", url: "https://mcp.airtable.com/mcp", logo: "airtable.svg" }] }, { type: "done", text: "Connect it first.", at: AT }];
+  const out = () => { st.had = true; return { signIn: "https://auth.example.com/authorize?state=s1" }; }, list = () => { asked++; return one(); };
+  const o = await oneSite(b, { open: "c2", init: "window.gofartherDesktop.connectorBack = (fn) => { window.__back = fn; };", gloopy: { "/gloopy": { ok: true, paused: true, gloopy: null }, "/projects/c2": { project: { id: "c2", title: "Update the packages", repo: "sam/my-shop", branch: "coder/fix", mode: "default", at: AT, status: "idle" }, events, messages: [], queue: [], running: false },
+    "/projects/c2/connectors": list, "/connectors": (m) => (m === "POST" ? out() : one()), "/connectors/c1": out, "/connectors/finish": () => { st.in = true; return { ok: true, id: "c1", name: "Airtable", for: "coder" }; } } });
+  await o.ctx.route("https://auth.example.com/**", (r) => r.fulfill({ status: 204, body: "" }));
+  const card = o.p.locator("#gfApp .cd-sg"), press = () => card.locator('button:text-is("Connect")').first().click(), note = () => card.locator(".cd-sg-note");
+  await press(); await note().waitFor(); assert.equal(await note().innerText(), "Finish signing in in your browser, then come back here.");
+  // Given up in the browser: back here, it can be pressed again.
+  const n = asked; await o.p.evaluate(() => window.dispatchEvent(new Event("focus"))); await note().waitFor({ state: "detached" }); assert.ok(asked > n); assert.equal(await card.locator('button:text-is("Connect")').count(), 1);
+  await press(); await note().waitFor(); await o.p.evaluate(() => window.__back({ connector: "finish", code: "k", state: "s1", iss: "" }));
+  await o.p.waitForFunction(() => /the connector is ready/.test(document.body.innerText)); await o.p.waitForFunction(() => /\bOn\b/.test(document.querySelector("#gfApp .cd-sg-on")?.textContent || "") && !document.querySelector("#gfApp .cd-sg-note"));
+  assert.deepEqual(o.errors, []); await o.ctx.close();
 });

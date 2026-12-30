@@ -987,6 +987,7 @@
     const ok = r.status === 200, bad = (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || '', mates = ok || bad ? r.data.for === 'mates' : !!q && q.for === 'mates', want = mates ? 'assistant' : 'coder';
     if (window.gfOne && window.gfOne.place() !== want) { window.gfOne.to(want); await new Promise((d) => setTimeout(d, 300)); }
     if (mates) { window.MateConnectors.back({ how: ok ? (r.data.unread ? 'unread' : 'connected') : bad ? r.data.why : 'failed', account: bad ? r.data.account : '', id: ok || bad ? r.data.id : '', name: ok || bad ? r.data.name : '' }); window.GloopyView.connectors(true); } else window.CoderView.connectors(false, ok && !r.data.unread ? 'Signed in: the connector is ready.' : bad || 'The sign-in did not finish. Try again.');
+    window.dispatchEvent(new CustomEvent('gf:signin-done'));
   }
   const ghStart = async () => { const r = await call('/github/start').catch(() => null); if (r && r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return { status: 200 }; } return r && r.status !== 200 ? r : { status: 0, data: { error: 'GitHub could not be opened. Try again.' } }; };
   async function connectGithub() {
@@ -12393,6 +12394,10 @@
       (s && s.note ? '<div class="cd-sg-note" role="status">' + esc(s.note) + '</div>' : '') +
       '<button type="button" class="cd-sg-more" data-sg-act="browse">Browse more connectors <span aria-hidden="true">↗</span></button></div>';
   }
+  // (In an app the sign-in opens in the browser and this chat stays: the card said "Opening its sign-in…" for good, given up or signed in. Back here, it is
+  // asked again how each connector stands. 2026-12-30.)
+  const sgOut = () => { S.sgConn.wait = true; return window.gfPhone || window.gofartherDesktop ? 'Finish signing in in your browser, then come back here.' : 'Opening its sign-in…'; };
+  for (const ev of ['focus', 'pageshow', 'gf:signin-closed', 'gf:signin-done']) window.addEventListener(ev, () => { const s = S.sgConn; if (!s || !(s.wait || ev === 'gf:signin-done') || !S.project || S.project.id !== s.id) return; if (s.wait) s.note = ''; s.wait = false; s.q = {}; sgLoad(true); draw(); });
   async function sgPress(act, id) {
     if (act === 'browse') return showConnectors();
     if (act === 'add') {
@@ -12402,7 +12407,7 @@
       const x = await call(cxFor('/connectors'), { method: 'POST', body: JSON.stringify({ name: id.name, url: id.url }) });
       if (x.status !== 200) return say2((x.data && x.data.error) || id.name + ' could not be connected.');
       if (x.data && x.data.signIn && window.MateConnectors.oldApp()) return say2(window.MateConnectors.oldApp());
-      if (x.data && x.data.signIn) { say2('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
+      if (x.data && x.data.signIn) { say2(sgOut()); outSignIn(x.data.signIn); return; }
       if (S.sgConn) S.sgConn.q = {};
       S.sgConn.note = id.name + ' is connected.';
       (S.sgConn.shown = S.sgConn.shown || {})['+' + sgKey(id.name)] = true;
@@ -12426,7 +12431,7 @@
     const x = await call(cxFor('/connectors/' + encodeURIComponent(id)), { method: 'POST', body: '{}' });
     if (x.status !== 200) return say((x.data && x.data.error) || cxApp(c.name) + ' could not be connected.');
     if (x.data && x.data.signIn && window.MateConnectors.oldApp()) return say(window.MateConnectors.oldApp());
-    if (x.data && x.data.signIn) { say('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
+    if (x.data && x.data.signIn) { say(sgOut()); outSignIn(x.data.signIn); return; }
     const k = x.data && x.data.connector;
     S.sgConn.note = k && k.status === 'ok' ? cxApp(c.name) + ' is connected.' : cxApp(c.name) + ': ' + ((k && k.error) || 'still can’t be reached.');
     sgLoad(true);
