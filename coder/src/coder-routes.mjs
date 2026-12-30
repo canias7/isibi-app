@@ -1831,7 +1831,7 @@ export function lastJobFor(meta) {
 }
 
 /** A chat's title: the first words of its first message. */
-/** A chat's background commands still running, as its machine lists them (tool 4, part 2), checked: at most 20. */
+/** A chat's background commands still running, as its machine lists them (tool 4, part 2), checked: at most 100 (20 until 2026-12-30: the newest of more were in no list, and archiving left them running). */
 /** The machine's finished shells and monitors for the panel's Finished section (live fixes 1130b): at most 50, shown only. */
 export function finishedListOf(x) {
   return (Array.isArray(x) ? x : []).slice(0, 50).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ["completed", "failed", "stopped"].includes(b.ended)).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, ended: b.ended, ...(Number(b.endedAt) > 0 ? { endedAt: Number(b.endedAt) } : {}), ...(b.monitor === true ? { monitor: true } : {}) }));
@@ -1861,7 +1861,7 @@ export function lateCardsOf(x) {
 /** The most one late card may weigh, as JSON (a command's card shows at most a screenful). */
 export const LATE_CARD_MAX = 20_000;
 export function bgListOf(x) {
-  return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(typeof b.by === "string" && b.by ? { by: b.by.slice(0, 120) } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
+  return (Array.isArray(x) ? x : []).slice(0, 100).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(typeof b.by === "string" && b.by ? { by: b.by.slice(0, 120) } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
 }
 export function chatTitle(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();
@@ -3037,7 +3037,15 @@ export async function handleCoder(request, env, ctx, deps) {
     return st.running === false;
   };
   /** The chat's background commands stopped, as their own Stop does (an archived chat's). */
-  const stopBackground = async (list) => { for (const b of bgListOf(list)) await self("/background", { id: b.id }).catch(() => null); };
+  // (Then as the machine lists them now, 2026-12-30: one started since the last look was left running. With none on the list, a computer asleep is not woken to be asked.)
+  const stopBackground = async (list) => {
+    const asked = new Set();
+    for (let rows = bgListOf(list), i = 0; i < 4 && rows.length; i++) {
+      for (const b of rows) if (!asked.has(b.id) && !b.ended) { asked.add(b.id); await self("/background", { id: b.id }).catch(() => null); }
+      const now = await self("/background").then((r) => r.json()).catch(() => null);
+      rows = bgListOf(now && now.background).filter((b) => !asked.has(b.id) && !b.ended);
+    }
+  };
   /** One of the chat's other repositories pushed on its own: { meta } once GitHub has its commits, or { why }. */
   const pushExtra = async (repo) => {
     const p = pushAnswer(await post("/push", { project: id, repo: meta.repo, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn), message: "", ...(await commitWho(env, bucket, uid, meta, id)), extra: extraFor(meta), onlyExtra: repo }).then((r) => r.json()).catch(() => ({ ok: false, why: "Coder's machine could not be reached" })));
@@ -3752,7 +3760,10 @@ export async function handleCoder(request, env, ctx, deps) {
       // (Not one queued for later: it waits for the turn's end, M-d-12.)
       const takeUpOn = takeUp ? { resume: { ...takeUp.rec, answer: takeUp.ans }, queued: (await queuedP).filter((q) => q && !q.shell && !q.later && typeof q.text === "string").map((q) => ({ qid: q.qid, text: q.text, at: q.at })) } : {};
       // ITS BACKGROUND COMMANDS AS THE CHAT LAST SAW THEM: one its machine no longer knows (it was restarted, or slept) is said lost.
-      const bgOn = bgListOf(meta.background).length ? { background: bgListOf(meta.background) } : {};
+      // (`bgLost`: those a look at the Background window found lost since the last message; the look had taken them off the list, and Coder was
+      // never told. `lastJob`: the highest number the chat's lists hold, so a new one never gets an old one's. 2026-12-30.)
+      const bgSeen = [...bgListOf(meta.background), ...bgListOf(meta.bgLost)], lastJob = Math.max(0, ...[...bgSeen, ...finishedListOf(meta.finished)].map((b) => Number(/^job(\d+)$/.exec(b.id)?.[1]) || 0));
+      const bgOn = { ...(bgSeen.length ? { background: bgSeen } : {}), ...(lastJob ? { lastJob } : {}) };
       // WHEN THE CHAT LAST HAD AN ANSWER (its last activity), for a resumed chat's SessionStart hooks (Bash docs pass 8).
       const lastAtOn = messages.length && Number(meta.at) > 0 ? { lastAt: Number(meta.at) } : {};
       // THE OWNER'S CONNECTORS' TOOLS (coder-mcp.mjs, jobConnectors): names and descriptions only, never in a job from GitHub.
@@ -4358,7 +4369,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const knownShas = new Set((Array.isArray(meta.commits) ? meta.commits : []).map((c) => c && c.sha));
       const firstNew = meta.restoredPrior && typeof meta.restoredPrior === "object" ? commits.find((c) => c && !knownShas.has(c.sha)) : null;
       if (firstNew) commits = commits.map((c) => (c === firstNew ? { ...c, prior: meta.restoredPrior } : c));
-      const ended = { ...meta, ...modeNow, ...hookTitle, ...planTitle, ...(sessionRules ? { sessionRules } : {}), ...(typeof s.result.modelKept === "string" && s.result.modelKept ? { lastModel: s.result.modelKept.slice(0, 100) } : {}), background, saved: meta.turn, ...(cwd ? { cwd } : {}), attribution, pr, prs, pushed, commits, ...(work ? { repoWork: work } : {}), ...(firstNew ? { restoredPrior: undefined } : {}), unpushed, unpushedSince: unpushed ? unpushedSince : 0, refetch: false, ...(keptHere ? { kept: true } : {}), waiting: asked ? asked.type : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), usage: usageSummary(s.result.usage, meta.turn), ...(contextKept(s.result.context) ? { context: contextKept(s.result.context) } : {}), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), jobReplyTo: null, ...afMeta, convoEnded: undefined, ...goalAfter(meta.goal, s.result.goal) };
+      const ended = { ...meta, ...modeNow, ...hookTitle, ...planTitle, ...(sessionRules ? { sessionRules } : {}), ...(typeof s.result.modelKept === "string" && s.result.modelKept ? { lastModel: s.result.modelKept.slice(0, 100) } : {}), background, bgLost: undefined, saved: meta.turn, ...(cwd ? { cwd } : {}), attribution, pr, prs, pushed, commits, ...(work ? { repoWork: work } : {}), ...(firstNew ? { restoredPrior: undefined } : {}), unpushed, unpushedSince: unpushed ? unpushedSince : 0, refetch: false, ...(keptHere ? { kept: true } : {}), waiting: asked ? asked.type : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), usage: usageSummary(s.result.usage, meta.turn), ...(contextKept(s.result.context) ? { context: contextKept(s.result.context) } : {}), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), jobReplyTo: null, ...afMeta, convoEnded: undefined, ...goalAfter(meta.goal, s.result.goal) };
       // A JOB PAUSED ON A CARD LEFT OPEN (coder-park.mjs; Claude Code: "Questions stay open until you answer them", and in its
       // cloud "you can still answer when you come back"): the chat is idle, waiting on that card (`parked`, `waiting` for the
       // notifications), its record kept beside the chat for the answer that takes the turn up again.
@@ -4531,15 +4542,19 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!stopped || stopped.ok !== true) return json({ error: (stopped && stopped.why) || "Coder's machine could not stop it", project: meta }, 409);
     }
     let st = null;
-    try { const r = await call("/bgstate?project=" + id, { method: "GET" }); st = r.ok ? await r.json() : null; } catch { st = null; }
+    const known = bgListOf(meta.background).filter((b) => /^job/.test(b.id));
+    try { const r = await call("/bgstate?project=" + id + (known.length ? "&known=" + known.map((b) => b.id).join(",") : ""), { method: "GET" }); st = r.ok ? await r.json() : null; } catch { st = null; }
     if (!st) return json({ ok: false, error: "Coder's machine could not be reached", project: meta }, 502);
     const background = bgListOf(st.background);
     const now = await getJson(bucket, metaKey, meta);
     let saved = now;
-    const finished = finishedMerge(st.finished, now.finished);
+    // (THOSE ITS MACHINE LOST, 2026-12-30: listed as stopped, not just gone, and kept until Coder's next turn tells it. A machine older than
+    // this names none, and they leave the list as before.)
+    const lost = known.filter((b) => Array.isArray(st.lost) && st.lost.includes(b.id) && bgListOf(now.background).some((x) => x.id === b.id));
+    const finished = finishedMerge([...(Array.isArray(st.finished) ? st.finished : []), ...lost.map((b) => ({ ...b, ended: "stopped", endedAt: Date.now() }))], now.finished);
     // (HELPERS' CARDS SHOWN AFTER THE TURN ENDED, kept with the chat so a reload shows them: lateCardsOf. 2026-12-01.)
     const lateCards = lateCardsOf(st.late);
-    if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background) || JSON.stringify(finishedListOf(now.finished)) !== JSON.stringify(finished) || JSON.stringify(lateCardsOf(now.lateCards)) !== JSON.stringify(lateCards)) { saved = { ...now, background, finished, lateCards }; await saveMeta(bucket, uid, saved); }
+    if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background) || JSON.stringify(finishedListOf(now.finished)) !== JSON.stringify(finished) || JSON.stringify(lateCardsOf(now.lateCards)) !== JSON.stringify(lateCards)) { saved = { ...now, background, finished, lateCards, ...(lost.length ? { bgLost: bgListOf([...bgListOf(now.bgLost), ...lost]) } : {}) }; await saveMeta(bucket, uid, saved); }
     // (EARLIER IN THIS SESSION, background-1201d: the chat's finished agents the machine keeps, as plain words.)
     const earlier = earlierListOf(st.earlier);
     return json({ ok: true, background, finished, earlier, untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });

@@ -21,7 +21,7 @@ import { commitWords } from "./coder-prref.mjs";
 import { isBranch, branchWord } from "./coder-branch.mjs";
 import { goalOf } from "./coder-goal.mjs";
 import { driveMsys, gitBashPath, isFullPath, relInside } from "./coder-winpath.mjs";
-import { Transform } from "node:stream";
+import { Transform, Writable } from "node:stream";
 import { codeModeOn } from "./coder-codemode.mjs";
 import { stopInfoOf } from "./coder-hookevents.mjs";
 import { applyToolChoices } from "./coder-toolchoices.mjs";
@@ -86,6 +86,7 @@ import { coderSend, coderModel, pickModel, coAuthorLine, CODER_MODELS } from "./
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
 import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT_MAX, scrub, PROC_WRAPPERS, ccDuration, movedSoFar, utf8Partial, secretVar, setHiddenValues, hidesValues, hideValues, hideForPage, mapStrings, HIDDEN_VALUES_NOTE } from "./coder-checks.mjs";
 import { bashEndBytes } from "./coder-checks.mjs";
+import { exitMeaning } from "./coder-bashcheck.mjs";
 import { startProxy, okHost, firewall, blockedNote } from "./coder-proxy.mjs";
 import { ROOM_NS, makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
 import { SHOWN_AT, keptKey, keptAt, useKept, startMark, keepSetup } from "./coder-setup-kept.mjs";
@@ -668,7 +669,7 @@ export async function startPluginMonitors(project, plugins, trigger, { run, cwd 
     const startedAt = Date.now();
     let r = null;
     try { r = await run(wrapped, { CLAUDE_PLUGIN_ROOT: String(plugin.root || ""), CLAUDE_PLUGIN_DATA: String(plugin.data || ""), [TASK_MARK]: mark }); } catch { r = null; }
-    const id = "job" + (1 + Math.max(0, ...[...JOBS.values()].filter((j) => j.project === project).map((j) => Number(String(j.id).slice(3)) || 0)));
+    const id = nextJobId(project);
     const base = { project, id, command: cmd, desc: monitor.description, cwd, at: startedAt, mark, moved: false, box: false, told: false, stopping: "", noReap, monitor: true, readAt: 0, part: "", pending: [], dropped: 0, plugin: { id: String(plugin.id || ""), name: monitor.name }, ...(errLog ? { errLog } : {}) };
     if (r && r.background && r.pid) {
       JOBS.set(r.pid, { ...base, pid: r.pid, log: r.log, deadline: Infinity, end: null, ...(r.inBox ? { box: true } : {}) });
@@ -1083,11 +1084,29 @@ export function toolMemoryCgroup(project, value, { selfCgroup = () => readFileSy
 export const CG_WRAP = '{ echo 0 > "$0"/cgroup.procs; } 2>/dev/null; exec "$@"';
 /** A process's exit as a shell says it: its code, or 128 + the signal that ended it. */
 const exitOf = (code, signal) => (typeof code === "number" ? code : signal && os.constants.signals[signal] ? 128 + os.constants.signals[signal] : null);
+/**
+ * THE NEXT BACKGROUND COMMAND'S ID, never one the chat has used (2026-12-30): an ended one leaves JOBS after three hours, and a
+ * machine that started again knows none, so a new command got the number of one still in the Finished list, whose "View output"
+ * then showed the new one's. `usedJobIds`: the highest the chat's saved lists hold, told with each turn.
+ */
+const JOB_IDS = new Map();
+export function usedJobIds(project, n) { if (Number.isInteger(n) && n > (JOB_IDS.get(project) || 0) && n < 1e6) JOB_IDS.set(project, n); }
+export function nextJobId(project) {
+  usedJobIds(project, Math.max(0, ...[...JOBS.values()].filter((j) => j.project === project).map((j) => Number(String(j.id).slice(3)) || 0)));
+  const n = (JOB_IDS.get(project) || 0) + 1;
+  JOB_IDS.set(project, n);
+  return "job" + n;
+}
+/** Of these background commands the chat last saw running, the ones this machine knows nothing of: it was restarted, or slept. */
+export const lostJobs = (project, ids) => ids.filter((id) => /^job\d{1,6}$/.test(id) && ![...JOBS.values()].some((j) => j.project === project && j.id === id) && !(FINISHED.get(project) || []).some((x) => x.id === id));
+/** Why the rest of a background command's output could not be kept ("ENOSPC": the disk was full), or "". And the line that says so. */
+const outLost = (j) => (j.end && j.end.lost) || String((BG_PROCS.get(j.pid) || {}).lost || "");
+export const lostOutputLine = (code) => (/^(ENOSPC|EDQUOT)$/.test(code) ? "The disk was full" : "The output file could not be written") + ": the rest of its output was not kept.";
 /** A background command ended: its code and why, once (the first reason given wins: a stop says why before the end comes). */
 export function jobEnded(pid, code, why = "") {
   const j = JOBS.get(pid);
   if (!j || j.end) return;
-  j.end = { code: Number.isInteger(code) ? code : null, why: j.stopping || why || "exit", at: Date.now() };
+  j.end = { code: Number.isInteger(code) ? code : null, why: j.stopping || why || "exit", at: Date.now(), ...(outLost(j) ? { lost: outLost(j) } : {}) };
   // (Its own hosts, Claude Code's allowed_domains, close with it: "for as long as it runs".)
   if (typeof j.closePass === "function") { try { j.closePass(); } catch { /* the gate is gone */ } j.closePass = null; }
   // A BACKGROUND HOOK: what it said waits for Coder's next step or message (hookNews); only an asyncRewake one that exited 2
@@ -1095,8 +1114,8 @@ export function jobEnded(pid, code, why = "") {
   if (j.hook) { j.hookPending = true; j.told = !(j.hook.rewake && j.end.code === 2); }
   else finishedAdd(j.project, finishedRowOf(j));
 }
-/** An ended job's row for the panel's Finished section. */
-export const finishedRowOf = (j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 ? "completed" : "failed", endedAt: j.end.at });
+/** An ended job's row for the panel's Finished section. (An exit 1 that is no failure for its command, a search that found nothing, is "completed", as the chat's line says: 2026-12-30.) */
+export const finishedRowOf = (j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 || (Number.isInteger(j.end.code) && j.command && !exitMeaning(String(j.command), j.end.code).isError) ? "completed" : "failed", endedAt: j.end.at });
 /**
  * A JOB LISTED ALREADY ENDED (live 2026-12-09: a background command that exited in its first second, job1 with exit 127, never
  * reached the Background tasks panel's Finished section, because only jobEnded added rows there): kept, and listed as finished.
@@ -2467,10 +2486,12 @@ export const newMark = () => (WIN_MARKS + randomUUID().replace(/-/g, "")).slice(
  * WHAT CARRIES A MARK NOW: pid → { pgrp }. (A local chat's commands run as the person: there is no RUN_UID, and until 2026-12-22
  * nothing was ever found there, so a program that had left the command's tree outlived a stop on Linux too. FC27.)
  */
-export function markedNow(mark) {
-  if (process.platform === "darwin") return macMarked(mark);
+export const markedNow = (mark) => markedAny(new Set([mark]));
+/** The same for any of several marks, in one look. */
+function markedAny(marks) {
+  if (process.platform === "darwin") return macMarked(marks);
   const uid = Number.isInteger(RUN_UID) ? RUN_UID : typeof process.getuid === "function" ? process.getuid() : undefined;
-  return new Map([...aiProcesses({ uid, box: [SBX_BASE, SBX_BASE + SBX_RANGE] })].filter(([pid, st]) => !"ZX".includes(st.state) && markOf(pid) === mark));
+  return new Map([...aiProcesses({ uid, box: [SBX_BASE, SBX_BASE + SBX_RANGE] })].filter(([pid, st]) => !"ZX".includes(st.state) && marks.has(markOf(pid))));
 }
 export function endMarked(mark, signal = "SIGKILL", deps = {}) {
   if (typeof mark !== "string" || !/^[0-9a-f]{16}$/.test(mark)) return 0;
@@ -2538,10 +2559,20 @@ export async function logTail(file, n = BG_OUT_LINES) {
     if (!st.isFile()) return [];
     const len = Math.min(st.size, BG_OUT_READ), buf = Buffer.alloc(len);
     if (len) await fh.read(buf, 0, len, st.size - len);
-    let text = buf.toString("utf8");
-    if (st.size > len) text = text.slice(text.indexOf("\n") + 1);
-    return hideForPage(scrub(hideValues(text, { end: true }))).split("\n").filter((l) => !l.includes(CWD_MARK))
-      .map((l) => l.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").split("\r").filter((x) => x.trim()).pop() || "")
+    // (WHOLE LETTERS, AND A LAST LINE LONGER THAN WHAT IS READ, 2026-12-30: a letter cut at either edge showed as "\uFFFD", and one very long
+    // line, minified or a download's, left only "[finished, exit code 0]". Its end is shown then, after "…".)
+    let at = 0;
+    if (st.size > len) while (at < len && at < 3 && (buf[at] & 0xc0) === 0x80) at++;
+    let text = buf.subarray(at, len - utf8Partial(buf)).toString("utf8"), start = false;
+    if (st.size > len) {
+      const k = text.indexOf("\n"), rest = text.slice(k + 1);
+      if (k >= 0 && rest.split("\n").some((l) => l.trim() && !/^\[finished, exit code -?\d+\]$/.test(l.trim()))) text = rest;
+      else start = true;
+    }
+    text = hideForPage(scrub(hideValues(text, { start, end: true })));
+    if (start) { const k = text.indexOf("\n"), line = k < 0 ? text : text.slice(0, k); text = (/\r/.test(line.trimEnd()) ? line : "\u2026" + line.trimEnd().slice(-299)) + (k < 0 ? "" : text.slice(k)); }
+    return text.split("\n").filter((l) => !l.includes(CWD_MARK))
+      .map((l) => l.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[()][0-9A-Za-z]/g, "").split("\r").filter((x) => x.trim()).pop() || "")
       .map((l) => l.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, ""))
       .filter((l) => l.trim()).slice(-n).map((l) => l.slice(0, 300));
   } catch { return []; } finally { if (fh) await fh.close().catch(() => {}); }
@@ -2817,6 +2848,8 @@ const winJob = (j) => { const w = BG_PROCS.get(j.pid); return { pid: j.pid, sinc
 /** Whether a stopped one's output has closed (3 seconds at most): while anything holds it open, something of it still runs. */
 async function winQuiet(j) { const w = BG_PROCS.get(j.pid); for (let i = 0; w && !w.closed && i < 30; i++) await new Promise((ok) => setTimeout(ok, 100)); return !w || w.closed; }
 const pruneSpawned = () => { for (const pid of SPAWNED.keys()) if (!groupAlive(pid)) SPAWNED.delete(pid); };
+/** The marks of the commands this process started, newest last: what one left running by itself (setsid, a daemon) is found by it as the app quits. */
+const STARTED_MARKS = new Set();
 /** The trees endAllCommands ended on Windows: it is called again as the runner goes, and asks for none twice. */
 const CLOSED_TREES = new Set();
 /** Ends them all now: every command still running (foreground or background) and the language-server keepers. → how many groups were signalled. */
@@ -2837,7 +2870,13 @@ export function endAllCommands(signal = "SIGKILL") {
   for (const pid of groups) { if (!(pid > 1)) continue; try { killWhole(pid, signal); n++; } catch { /* already gone */ } }
   // (And what one started in a session of its own, by its mark, where this system can look: endMarked.)
   for (const j of JOBS.values()) if (!j.end && typeof j.mark === "string" && j.mark) { try { endMarked(j.mark, signal); } catch { /* none */ } }
-  if (signal === "SIGKILL") SPAWNED.clear();
+  // (AND WHAT ONE THAT ENDED LONG AGO LEFT THAT WAY, 2026-12-30: a server started with setsid went on after the app was closed, with
+  // nothing left to show or stop it. Not what a stopped one was let keep: Settings, "Stopping one also stops what it started".)
+  if (signal === "SIGKILL") {
+    const marks = new Set([...STARTED_MARKS].filter((m) => !(PREFS.endDetached === false && KEPT_MARKS.has(m))));
+    for (let i = 0; i < 3 && marks.size; i++) { let k = 0; for (const pid of markedAny(marks).keys()) if (pid !== process.pid) { try { process.kill(pid, signal); k++; } catch { /* gone */ } } n += k; if (!k) break; }
+    STARTED_MARKS.clear(); SPAWNED.clear();
+  }
   return n;
 }
 /**
@@ -2977,6 +3016,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     const from = Date.now();
     const p = direct && typeof direct.file === "string" ? startDirect() : startInShell();
     const proc = { from, by: Date.now(), end: 0, closed: false, mark: env && typeof env[TASK_MARK] === "string" ? env[TASK_MARK] : "" };
+    if (proc.mark && !WIN) { STARTED_MARKS.add(proc.mark); if (STARTED_MARKS.size > 5000) STARTED_MARKS.delete(STARTED_MARKS.values().next().value); }
     if (directIn !== null) { try { closeSync(directIn); } catch { /* closed */ } }
     // Its leader's end, as a shell says it (a background command's notice needs it even when its output stays open).
     let exited = null;
@@ -3075,8 +3115,11 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
         let w = spill;
         if (!w) {
           // A new plain file, never through a link someone left there.
-          const fd = openSync(log, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
-          w = createWriteStream(null, { fd });
+          // (NO FILE, NO REASON TO LOSE THE COMMAND, 2026-12-30: with the disk full or the folder gone, it runs on, its end is told
+          // all the same, and Coder and the window say that its output could not be kept: `proc.lost`.)
+          let fd = -1;
+          try { fd = openSync(log, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644); } catch (e) { proc.lost = String((e && e.code) || "error"); }
+          w = fd >= 0 ? createWriteStream(null, { fd }) : new Writable({ write(c, enc, cb) { cb(); } });
           const first = spillDir ? Buffer.concat(early) : Buffer.concat([Buffer.from(out), leftover()]);
           // (The folder line, too, of one whose shell has ended while what it left with `&` runs on.)
           w.write(nonce ? Buffer.from(first.toString("latin1").replace(new RegExp("\\x1eCODER-CWD-" + nonce + ":[^\\n]*\\n"), ""), "latin1") : first);
@@ -3084,7 +3127,13 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
         // (Coder's own folder line, which the command's shell prints as it exits, `nonce`'s: kept out of the output file of a
         // command moved to the background, which Coder reads with read. Live test of bash, 2026-12-21: the file ended with
         // "CODER-CWD-…:b64:…", and Coder read it out to the owner.)
-        (nonce ? p.stdout.pipe(cwdMarkFilter(nonce)) : p.stdout).pipe(w, { end: false }); p.stderr.pipe(w, { end: false });
+        const said = nonce ? p.stdout.pipe(cwdMarkFilter(nonce)) : p.stdout;
+        // (THE DISK FULL WHILE IT RUNS, 2026-12-30: the failed write was nobody's, and ended this whole service with every command and
+        // chat it held. The command goes on, its output read and dropped, so it never waits for room.)
+        const lose = (e) => { if (!proc.lost) proc.lost = String((e && e.code) || "error"); for (const x of [said, p.stderr]) { x.unpipe(w); x.resume(); } };
+        w.on("error", lose);
+        said.pipe(w, { end: false }); p.stderr.pipe(w, { end: false });
+        if (w.errored || w.destroyed) lose(w.errored);
         // THE 5 GB STOP GOES ON HERE (SIZE_KILLED): its output so far counts, and what it prints from now on.
         const count = (b) => {
           if ((bytes += b.length) <= outputKill || killedForSize) return;
@@ -3096,7 +3145,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
         const ended = (c) => { BG_EXITS.set(p.pid, c); if (BG_EXITS.size > 500) BG_EXITS.delete(BG_EXITS.keys().next().value); };
         if (exited !== null) ended(exited); else p.once("exit", (code, signal) => ended(exitOf(code, signal)));
         // (Stopped at 5 GB: the line that says why goes at its end, as Claude Code puts it in the command's stderr.)
-        p.on("close", (code, signal) => { const c = exitOf(code, signal); w.end((killedForSize ? "\n" + SIZE_KILLED : "") + "\n[finished, exit code " + c + "]\n"); ended(c); jobEnded(p.pid, c, killedForSize ? "size" : ""); });
+        p.on("close", (code, signal) => { const c = exitOf(code, signal); if (!w.destroyed) w.end((killedForSize ? "\n" + SIZE_KILLED : "") + "\n[finished, exit code " + c + "]\n"); ended(c); jobEnded(p.pid, c, killedForSize ? "size" : ""); });
         p.unref();
       } catch { /* the log could not be made: the note still says it runs */ }
       // (What it printed so far, as Claude Code shows it: its last 2,000 bytes, from a line start; movedSoFar.)
@@ -8451,13 +8500,14 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // ITS BACKGROUND COMMANDS THAT ENDED SINCE CODER'S LAST ANSWER (Claude Code tells Claude when one ends): told when the job
     // begins, once. And those this machine no longer knows (Claude Code's cloud docs: when the machine goes, "Claude Code tells
     // Claude which commands stopped"): the chat's list, as its Worker last saw it, against this machine's.
+    usedJobIds(project, body.lastJob);
     const backgroundNews = () => {
       checkJobs();
       // (A monitor's lines and end come to Coder at each step instead: monitorNews.)
-      const notices = untoldOf(project).filter((j) => j.end && !j.monitor && !j.hook).map((j) => { j.told = true; return { id: j.id, desc: j.desc, command: j.command, log: j.log, code: j.end.code, why: j.end.why }; });
+      const notices = untoldOf(project).filter((j) => j.end && !j.monitor && !j.hook).map((j) => { j.told = true; return { id: j.id, desc: j.desc, command: j.command, log: j.log, code: j.end.code, why: j.end.why, ...(j.end.lost ? { lost: lostOutputLine(j.end.lost) } : {}) }; });
       // (A Mate's come as `leftOn`: its `background` says only that nobody is there. 2026-12-26.)
       const ranOn = gloopy ? body.leftOn : body.background;
-      const lost = (Array.isArray(ranOn) ? ranOn : []).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ![...JOBS.values()].some((j) => j.project === project && j.id === b.id)).slice(0, 20).map((b) => ({ id: String(b.id), desc: String(b.desc || b.command || "").slice(0, 200) }));
+      const lost = (Array.isArray(ranOn) ? ranOn : []).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ![...JOBS.values()].some((j) => j.project === project && j.id === b.id)).slice(0, 100).map((b) => ({ id: String(b.id), desc: String(b.desc || b.command || "").slice(0, 200) }));
       // (Those still running that look stuck on a typed question: watchStall.)
       return { notices, lost, stalls: stallNews(project) };
     };
@@ -9262,7 +9312,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           // (Claude Code in the cloud: its `timeout` with run_in_background, else 30 minutes; a moved one 30 minutes from
           // the move). It goes on after the answer, and Coder is told when it ends.
           if (r && r.background && r.pid && !tool) {
-            const id = "job" + (1 + Math.max(0, ...[...JOBS.values()].filter((j) => j.project === project).map((j) => Number(String(j.id).slice(3)) || 0)));
+            const id = nextJobId(project);
             // (`at`: when the command started, for "running for"; its time limit counts from the move to the background.)
             JOBS.set(r.pid, { project, id, pid: r.pid, log: r.log, command: String(asked), desc: String(desc || "").slice(0, 200), ...(typeof asker === "string" && asker ? { by: asker.slice(0, 120) } : {}), cwd: startedIn, at: startedAt, mark, moved: !inBg, ...(pass ? { closePass: () => px.closeFor(pass) } : {}), deadline: monitor ? Date.now() + monitorMs(limitMs) : t.bgForever ? Infinity : Date.now() + (inBg ? bgLimitMs(limitMs, t.tmo) : t.tmo.bgDefaultMs), ...(monitor ? { limitMs: monitorMs(limitMs) } : {}), box: !!r.inBox, end: null, told: false, stopping: "", noReap: t.noReap === true, ...(monitor ? { monitor: true, readAt: 0, part: "", pending: [], dropped: 0, ...(errLog ? { errLog } : {}), ...(ws ? { ws: true } : {}) } : {}) });
             r.jobId = id;
@@ -9272,7 +9322,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           // as a background command that has ended, its output in a file of its own, so Coder is told after the round as for any
           // other. (Its key is no process number, so nothing ever signals it.)
           if (inBg && !tool && !monitor && !ws && r && !r.background && !r.notStarted && typeof r.output === "string") {
-            const id = "job" + (1 + Math.max(0, ...[...JOBS.values()].filter((j) => j.project === project).map((j) => Number(String(j.id).slice(3)) || 0)));
+            const id = nextJobId(project);
             const key = "ended:" + project + ":" + id;
             const log = join(bgDir, "bg-" + (++bgCount) + ".log");
             try {
@@ -10044,7 +10094,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       if (url.pathname === "/peerread" && req.method === "GET") return send(200, chatReadOf(project, t));
       if (url.pathname === "/peerrename" && req.method === "POST") return send(200, chatRenamedBy(project, body));
       if (url.pathname === "/peerstop" && req.method === "POST") return send(200, chatStoppedBy(project, t, body));
-      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), late: lateCardsOf(project), earlier: earlierView(readEarlier(earlierFileOf(memRoot, project), project)), hooks: rewakeHooksOf(project), running: !!(t && t.running), working: workingOf(project, t) }); }
+      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), late: lateCardsOf(project), earlier: earlierView(readEarlier(earlierFileOf(memRoot, project), project)), hooks: rewakeHooksOf(project), running: !!(t && t.running), working: workingOf(project, t), lost: lostJobs(project, String(url.searchParams.get("known") || "").split(",").slice(0, 100)) }); }
       // ONE'S OUTPUT, FOR THE OWNER (the page's background list, like Claude Code's tasks list, where a task shows its
       // output): its last lines and its output file's path; once it ended, its exit too.
       if (url.pathname === "/bgout") {
@@ -10059,10 +10109,11 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(url.searchParams.get("id") || ""));
         // (The secret values of the chat's own environment never show in it: a command that prints its environment would. 2026-12-22.)
         const tail = async (f) => (await logTail(f, BG_OUT_LINES));
+        const withLost = (lines, code) => (code ? [...lines, "[" + lostOutputLine(code) + "]"].slice(-BG_OUT_LINES) : lines);
         const old = !j ? (FINISHED_LOGS.get(project) || new Map()).get(String(url.searchParams.get("id") || "")) : null;
-        if (old) return send(200, { ok: true, id: String(url.searchParams.get("id")), file: old.log, lines: await tail(old.log), ended: old.end });
+        if (old) return send(200, { ok: true, id: String(url.searchParams.get("id")), file: old.log, lines: withLost(await tail(old.log), old.end && old.end.lost), ended: old.end });
         if (!j) return send(200, { ok: false, why: "that background command is not running" });
-        return send(200, { ok: true, id: j.id, file: String(j.log || ""), lines: await tail(j.log), ...(j.end ? { ended: { code: j.end.code, why: j.end.why } } : {}) });
+        return send(200, { ok: true, id: j.id, file: String(j.log || ""), lines: withLost(await tail(j.log), outLost(j)), ...(j.end ? { ended: { code: j.end.code, why: j.end.why } } : {}) });
       }
       // A MESSAGE THE OWNER SENT WHILE CODER WORKS (Claude Code's queue): Coder reads it once its running tool calls finish,
       // in this turn. One that comes when the turn is over is left to Coder's Worker (it goes out as the next message).
