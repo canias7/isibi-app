@@ -142,7 +142,7 @@ export function crc32(b) {
   return (c ^ 0xffffffff) >>> 0;
 }
 /** One file out of a zip, never more than the size it says it has: a zip made to swell stops there. */
-async function unzip(b, e) {
+export async function unzip(b, e) {
   if (e.locked) throw new Error("This zip is locked with a password. Make one without it.");
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (e.offset + 30 > b.length || dv.getUint32(e.offset, true) !== 0x04034b50) throw new Error(DAMAGED);
