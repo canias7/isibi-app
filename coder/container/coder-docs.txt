@@ -1099,7 +1099,9 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Notify me sends a notification when a run is done, or only when what you write under it happens.
 
-- Press a task to see it, run it now, turn it on or off, change it, make a copy of it or delete it. Recents has its runs. A run that waits for you says "Needs your answer".
+- Press a task to see it, run it now, turn it on or off, change it, make a copy of it or delete it. Recents has its runs. Each says how it went: done, failed with why, or cancelled, and one still working says "Running now". A run that waits for you says "Needs your answer".
+
+- A run that can't start at all, such as when GitHub is disconnected, sends one notification that says why, and shows as failed or skipped in Recents.
 
 - If a connector that a cloud task or alert needs has signed you out, a notification about half an hour before the run says so (an alert: the next time it looks), with a Sign in card in the chat of its last run.
 
@@ -1158,6 +1160,8 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 ### Recents, and a run that couldn't go
 
 - Recents, in an open task, lists its runs, newest first, at most 200: done, failed, skipped or needs your answer, each with why. Press one to open its chat.
+
+- At most three tasks run at once on this computer. When more are due, the others wait and start as places come free.
 
 - A run whose folder was deleted, moved or is no longer trusted, or whose instructions file is gone, doesn't start and makes no chat. Recents says so, and the app shows one notification. Press Change to put it right.
 

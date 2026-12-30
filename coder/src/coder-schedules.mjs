@@ -28,6 +28,7 @@ import { gate } from "./plan-meter.mjs";
 import { readNews } from "./coder-push.mjs";
 import { listEnvs, envListOut } from "./coder-environments.mjs";
 import { alertAsk, alertsView, alertCount } from "./coder-alerts.mjs";
+import { tellAlert } from "./alert-tell.mjs";
 import { repoForRun } from "./coder-repo-pick.mjs";
 import { checkTrigger, listFilter, newTriggerId, RUNS_PAGE, cronState, cronTool, cronResult } from "../container/coder-schedule.mjs";
 import { cleanCron, cleanWake, cleanTrigger, nextCron, cronLimits, cronRunText, zoneOf, triggerView, triggerNext, triggerWhen, cronJob, cronWords, iso, CRON_ID, TRIGGER_ID, HOOK_RX, HOOKS_PER_TRIGGER, RECURRING_DAYS, LOOP_KEEPALIVE_MS } from "../container/coder-schedule.mjs";
@@ -142,9 +143,33 @@ export async function openTriggers(bucket, uid, email) {
 }
 const triggersFor = (bucket, uid, email, deps) => (deps && deps.cloud ? openTriggers(bucket, uid, email) : readTriggers(bucket, uid));
 
+/**
+ * HOW A CLOUD RUN WENT (2026-12-30): a run was kept as started and shown as Done from that moment, though its chat still worked, had broken off
+ * or had never begun. One marked `open` is looked up in its chat, at most `per` of each task, and kept once it is known: done, failed with why, or
+ * cancelled when it was stopped. The run is over at its first end; what the person writes there later is theirs.
+ */
+const OPEN_MAX_MS = 3 * 86_400_000;
+async function settleRuns(bucket, uid, t, per = 5, only = "") {
+  const over = new Map(), look = [];
+  for (const it of t.items) if (!only || it.id === only) for (const r of it.runs.filter((x) => x.via !== "rearm").slice(-per)) if (r.open && CHAT.test(String(r.chat || ""))) look.push([it, r]);
+  await Promise.all(look.map(async ([it, r]) => {
+    const meta = await getJson(bucket, ["coder", uid, r.chat, "meta.json"].join("/"), null), now = Date.now();
+    if (meta && (meta.status === "running" || meta.status === "starting" || meta.parked || meta.waiting) && Number(meta.turn) <= 1) return;
+    const ev = meta ? await getJson(bucket, ["coder", uid, r.chat, "events.json"].join("/"), []) : [], end = (Array.isArray(ev) ? ev : []).find((e) => e && Number(e.at) >= r.at && ["done", "error", "stopped"].includes(e.type));
+    if (meta && !meta.archived && !end) { if (now - r.at < OPEN_MAX_MS || meta.status === "running") return; }
+    const how = !meta || meta.archived ? { result: "cancelled" } : !end ? { result: "failed", why: "It never started." } : end.type === "error" ? { result: "failed", why: String(end.text || "It ended with an error.").replace(/\s+/g, " ").slice(0, 200) } : end.type === "stopped" ? { result: "cancelled" } : {};
+    const { open, ...rest } = r; over.set(it.id + " " + r.at + " " + r.chat, { ...rest, ...how });
+  }));
+  if (!over.size) return t;
+  const put = (d) => { for (const it of d.items) it.runs = it.runs.map((r) => (r.open && over.get(it.id + " " + r.at + " " + r.chat)) || r); return d; };
+  // (Kept when it can be; else it is looked up again the next time.)
+  await updateJson(bucket, triggersKey(uid), (raw) => (raw && Array.isArray(raw.items) ? put({ ...raw, items: raw.items.map((x) => ({ ...x, runs: Array.isArray(x.runs) ? x.runs : [] })) }) : undefined)).catch(() => {});
+  return asRead(put(t));
+}
+
 /** What a Coder turn is sent (the machine's cron_list and remote_trigger read these; it changes them only through its result). */
 export async function cronTurnOn(env, bucket, uid, chat, zone = "") {
-  const [c, t, alerts] = await Promise.all([readCrons(bucket, uid, chat), readTriggers(bucket, uid), alertCount(env, uid)]), limits = cronLimits(env);
+  const [c, t, alerts] = await Promise.all([readCrons(bucket, uid, chat), readTriggers(bucket, uid).then((x) => settleRuns(bucket, uid, x, 1)), alertCount(env, uid)]), limits = cronLimits(env);
   // (Tasks and alerts share the most there can be: 2026-12-27.)
   return { crons: c.items, wake: c.wake, triggers: t.items, limits: { ...limits, triggerMax: Math.max(1, limits.triggerMax - alerts) }, zone: zoneOf(zone), base: publicBase(env), logs: await runLogs(bucket, uid, t.items), chat: CHAT.test(String(chat || "")) ? chat : "" };
 }
@@ -289,7 +314,7 @@ export function rearmBlocked(t, old, next, L, now) {
  * of a run that succeeded, the run changes to Cancelled"): a run that started whose chat the owner has since archived or deleted.
  */
 export async function runStatus(bucket, uid, r) {
-  const row = runRow(r);
+  const row = { ...runRow(r), ...(r.open ? { now: true } : {}) };
   if (row.status === "SUCCEEDED" && r.chat) { const m = await getJson(bucket, ["coder", uid, r.chat, "meta.json"].join("/"), null); if (!m || m.archived) row.status = "CANCELLED"; }
   return row;
 }
@@ -301,7 +326,7 @@ export function historyWarning(it) {
   if (it.ended === "github_disconnected") return "GitHub was disconnected for 72 hours, so this task turned off. Reconnect GitHub, then turn it back on.";
   if (Number.isFinite(it.ghOff)) return "GitHub is disconnected. Reconnect GitHub; this task turns off after 72 hours.";
   const r = (it.runs || []).filter((x) => x.via !== "rearm").at(-1);
-  if (!r || r.result === "started") return null;
+  if (!r || r.result === "started" || r.result === "cancelled") return null;
   if (r.result === "skipped") return ("This didn't run " + new Date(r.at).toISOString() + ". " + (r.why || "")).trim();
   return "The last run failed." + (r.why ? " " + r.why : "");
 }
@@ -349,10 +374,16 @@ export async function runCoderCrons(env, deps, now = Date.now()) {
     if (!(Number(rec.next) <= now)) continue;
     const t = await triggersFor(bucket, rec.uid, rec.email, deps);
     const due = t.items.filter((x) => x.enabled && x.next !== null && x.next <= now).sort((a, b) => a.next - b.next)[0];
-    if (due) { await startTrigger(env, bucket, deps, rec, t, due, L, now).catch(() => null); out.triggers++; }
+    if (due) { const last = () => (due.runs || []).filter((r) => r.via !== "rearm").at(-1), was = last(); await startTrigger(env, bucket, deps, rec, t, due, L, now).catch(() => null); out.triggers++; if (last() !== was) await tellNotRun(env, rec, due, last(), was, deps, now).catch(() => {}); }
     else await writeTriggers(bucket, rec.uid, rec.email, t);
   }
   return out;
+}
+
+/** A run nobody was there to see fail (2026-12-30): it made no chat, so no notification of a chat's said so. Told once, until the reason is another. */
+async function tellNotRun(env, rec, it, run, was, deps, now) {
+  if (!run || run.chat || !run.why || it.held || !["failed", "skipped"].includes(run.result) || (was && !was.chat && was.why === run.why)) return;
+  await tellAlert(env, rec.uid, { id: "notrun-" + it.id + "-" + run.at, title: "“" + it.name + "” did not run", body: run.why[0].toUpperCase() + run.why.slice(1) + (/[.!?]$/.test(run.why) ? "" : ".") }, { now, ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}) });
 }
 
 /**
@@ -516,8 +547,8 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   // ON THE OWNER'S HOST the message is a job of its own (deps.cloud): kept until there is a machine, started once. A run whose
   // event text a stranger may have written is held as every job from GitHub is (`fromGithub`: no connectors, variables or memory).
   if (deps.cloud) {
-    await queueStart(bucket, { uid: rec.uid, email: rec.email, id: chat, repo: got.repo, number: null, login: "", installation: null, ackId: null, title: due.name }, { ...said, ...(given && given.untrusted === true ? { fromGithub: true, long: true, shown: "Scheduled task: " + due.name } : {}) }, now, once);
-    log("started", { chat });
+    await queueStart(bucket, { uid: rec.uid, email: rec.email, id: chat, repo: got.repo, number: null, login: "", installation: null, ackId: null, title: due.name, task: due.id }, { ...said, ...(given && given.untrusted === true ? { fromGithub: true, long: true, shown: "Scheduled task: " + due.name } : {}) }, now, once);
+    log("started", { chat, open: true });
     await writeTriggers(bucket, rec.uid, rec.email, t);
     return chat;
   }
@@ -563,7 +594,7 @@ export async function runTriggersNow(env, bucket, deps, uid, email, ids, now = D
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s))))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const sameHex = (a, b) => { a = String(a); b = String(b); if (!a || a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
 /** One run as the page's History shows it (routines.md: Succeeded, Failed; Coder also has Skipped, for its daily cap). */
-export const runRow = (r) => ({ started_at: new Date(r.at).toISOString(), status: r.result === "failed" ? "FAILED" : r.result === "skipped" ? "SKIPPED" : "SUCCEEDED", trigger: r.via || "schedule", ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) });
+export const runRow = (r) => ({ started_at: new Date(r.at).toISOString(), status: r.result === "failed" ? "FAILED" : r.result === "skipped" ? "SKIPPED" : r.result === "cancelled" ? "CANCELLED" : "SUCCEEDED", trigger: r.via || "schedule", ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) });
 const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 /**
@@ -624,20 +655,22 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
   if (cloud) await openTriggers(bucket, uid, email);
   const view = async () => {
     const c = CHAT.test(chat) ? await readCrons(bucket, uid, chat) : { items: [], wake: null };
-    const t = await readTriggers(bucket, uid), asks = new Set((await readNews(bucket, uid)).asks), alerts = await alertsView(env, uid, cloud);
+    const t = await settleRuns(bucket, uid, await readTriggers(bucket, uid)), asks = new Set((await readNews(bucket, uid)).asks), alerts = await alertsView(env, uid, cloud);
+    // (The ones the page shows first: a run whose chat was archived or deleted since is Cancelled here as in the whole list.)
+    const gone = new Set((await Promise.all(t.items.flatMap((x) => x.runs.filter((r) => r.via !== "rearm").slice(-3).filter((r) => r.result === "started" && !r.open && r.chat)).map(async (r) => ((await runStatus(bucket, uid, r)).status === "CANCELLED" ? r.chat : "")))).filter(Boolean));
     // (`needs`: that run stands still at a card, as a task on a computer says it. 2026-12-25.)
-    return { ok: true, ...(cloud ? { cloud: true } : {}), ...alerts, trigger_max: cronLimits(env).triggerMax, environments: envListOut(await listEnvs(bucket, uid).catch(() => [])), crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), view: x.hooks.length && !x.cron && !Number.isFinite(x.once) ? "alert" : "task", history_warning: historyWarning(x), run_counts: runCounts(x), runs: x.runs.filter((r) => r.via !== "rearm").slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "", ...(r.chat && asks.has(r.chat) ? { needs: true } : {}) })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
+    return { ok: true, ...(cloud ? { cloud: true } : {}), ...alerts, trigger_max: cronLimits(env).triggerMax, environments: envListOut(await listEnvs(bucket, uid).catch(() => [])), crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), view: x.hooks.length && !x.cron && !Number.isFinite(x.once) ? "alert" : "task", history_warning: historyWarning(x), run_counts: runCounts(x), runs: x.runs.filter((r) => r.via !== "rearm").slice(-5).reverse().map((r) => ({ at: r.at, result: gone.has(r.chat) ? "cancelled" : r.result, via: r.via || "", chat: r.chat || "", ...(r.why ? { why: r.why } : {}), ...(r.chat && asks.has(r.chat) ? { needs: true } : r.open ? { now: true } : {}) })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
   };
   // THE LIST'S FILTERS (list_triggers' enabled, recurring, include_completed): ?enabled=, ?recurring=, ?include_completed=.
   const flag = (n) => { const v = url.searchParams.get(n); return v === "true" ? true : v === "false" ? false : undefined; };
   // ONE TASK'S RUN HISTORY (routines.md: "a list of past runs"; History's Status filter): ?trigger=<id>&runs=1[&status=][&cursor=].
   if (request.method === "GET" && url.searchParams.get("runs")) {
-    const it = (await readTriggers(bucket, uid)).items.find((x) => x.id === url.searchParams.get("trigger"));
+    const it = (await settleRuns(bucket, uid, await readTriggers(bucket, uid), 50, String(url.searchParams.get("trigger") || ""))).items.find((x) => x.id === url.searchParams.get("trigger"));
     if (!it) return reply({ error: "no such scheduled task" }, 404);
     const status = String(url.searchParams.get("status") || "");
     const rows = [];
     const asks = new Set((await readNews(bucket, uid)).asks);
-    for (const r of it.runs.filter((x) => x.via !== "rearm").slice().reverse()) rows.push({ ...(await runStatus(bucket, uid, r)), ...(r.chat && asks.has(r.chat) ? { needs: true } : {}) });
+    for (const r of it.runs.filter((x) => x.via !== "rearm").slice().reverse()) rows.push({ ...(await runStatus(bucket, uid, r)), ...(r.chat && asks.has(r.chat) ? { needs: true, now: undefined } : {}) });
     const all = rows.filter((r) => !status || r.status === status.toUpperCase());
     const from = Math.max(0, parseInt(url.searchParams.get("cursor") || "0", 10) || 0), page = all.slice(from, from + RUNS_PAGE), more = from + RUNS_PAGE < all.length;
     return reply({ ok: true, trigger_id: it.id, data: page, has_more: more, ...(more ? { next_cursor: String(from + RUNS_PAGE) } : {}) });

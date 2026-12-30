@@ -756,6 +756,8 @@ export async function runMentionJobs(env, deps, now = Date.now()) {
   const never = async (job, text) => { if (job.start && job.start.alert) await coderOver(env, { uid: job.uid, email: job.email, chat: job.id, al: job.start.alert, ok: false, text: String(text).replace(/^@\S*\s+/, "") }, { fetchFn, now }).catch(() => {}); };
   const told = async (o, job, text, review = null) => {
     await never(job, text);
+    // (A SCHEDULED TASK'S RUN THAT NEVER BEGAN, 2026-12-30: its chat stood there empty, and its history called it done.)
+    if (job.task && job.start) await updateJson(bucket, "coder/" + job.uid + "/" + job.id + "/events.json", (ev) => [...(Array.isArray(ev) ? ev : []), { at: now, type: "error", text: String(text).replace(/^@\S*\s+/, "") }], { fallback: [] }).catch(() => {});
     // (A REVIEW'S END, 2026-12-24: its findings and its check, by the App: coder-ghcloud.mjs finishReview.)
     if (job.kind === "review") {
       const end = review || { failed: text };
