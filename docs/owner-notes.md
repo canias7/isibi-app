@@ -16,7 +16,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The counter "0/32768" shows only when an answer is full.
 - "1 running task" opened an empty window when "Finished" was picked the last time. It opens on what runs.
 - A second message sent while the cloud computer was still waking up waited 18 seconds as "Not sent yet", then said the job was finishing. It waits in line at once and is read in the same turn.
-- Tried live with real Grok: a Mate deleting a test table (No, then Yes), its background task and Stop, Coder's three commands with one failing, a waiting message.
+- Two steps you decline one after another are two rows, "Declined". Before, they stood under "Ran 2 commands · 2 commands failed", though nothing ran.
+- Tried live with real Grok: a Mate deleting a test table (No, then Yes), its background task and Stop, Coder's three commands with one failing, a waiting message, Coder's card with Decline and with a note, its background task.
 
 ## 2026-12-30: the night's work is live
 

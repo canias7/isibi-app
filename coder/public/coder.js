@@ -6817,9 +6817,15 @@
           mateLine = GLOOPY ? { at: out.length - 1, group } : null;
           group = []; if (plan) { out.push(plan); plan = ''; } return;
         }
-        let k = 0; while (k < group.length && doneStep(group[k][0], group[k][1])) k++;
-        if (k) { out.push(toolLine(group.slice(0, k), results, stateOf, null)); group = group.slice(k); }
-        if (group.length && live(group[0][0], group[0][1])) { out.push(toolLine(group.slice(0, 1), results, stateOf, group[0][0])); group = group.slice(1).filter(([e, i]) => !live(e, i)); }
+        // (A step you said no to, or that never ran, is a row of its own, and what ran beside it keeps its line: two in a row stood under
+        // "Ran 2 commands · 2 commands failed", which nothing had. Live test, 2026-12-30.)
+        for (let n = -1; group.length && group.length !== n;) {
+          n = group.length;
+          let k = 0; while (k < group.length && doneStep(group[k][0], group[k][1])) k++;
+          if (k) { out.push(toolLine(group.slice(0, k), results, stateOf, null)); group = group.slice(k); }
+          if (group.length && live(group[0][0], group[0][1])) { out.push(toolLine(group.slice(0, 1), results, stateOf, group[0][0])); group = group.slice(1).filter(([e, i]) => !live(e, i)); }
+          if (group.length && group[0][0].by !== 'owner' && neverRan(results[group[0][0].id])) { const [e, i] = group.shift(); out.push(cmdHTML(e, results[e.id], stateOf(e, i), String(e.id || i))); }
+        }
         if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
       }
       if (group.length === 1) {

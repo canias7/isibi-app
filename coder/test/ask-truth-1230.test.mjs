@@ -146,6 +146,19 @@ test("TR14 a step declined with a note stays in the chat with your words while C
   }
 });
 
+test("TR14b several steps declined one after another are each their own row, in line with the words; one that ran beside them keeps its own line, and nothing says that what never ran has failed", { skip, timeout: 120e3 }, async () => {
+  // (As they come live: the step first, then its card, the answer and what it gave.)
+  const bash = (n, command, ran, comment) => [{ type: "bash", id: "s" + n, command, at: T + n * 10 }, { type: "permission", pid: "b" + n, id: "s" + n, tool: "bash", lines: [command], at: T + n * 10 + 1 }, { type: "permanswer", pid: "b" + n, choice: ran ? "yes" : "no", ...(comment ? { comment } : {}), at: T + n * 10 + 2 }, ran ? { type: "result", id: "s" + n, code: 0, output: "ok", at: T + n * 10 + 3 } : { type: "result", id: "s" + n, code: -1, ran: false, output: "Not run: you said no.", at: T + n * 10 + 3 }];
+  const go = { type: "user", text: "Go.", at: T }, say = { type: "text", text: "I will try.", at: T + 1 }, end = { type: "done", text: "All right.", at: T + 90 };
+  const TWO = [go, say, ...bash(1, "touch a", false, "use b"), ...bash(2, "touch b", false), end], MIX = [go, say, ...bash(1, "touch a", false), ...bash(2, "ls", true), ...bash(3, "touch b", false), end];
+  for (const site of [SITE, { width: 390, height: 760 }]) for (const who of ["coder", "mate"]) for (const [ev, rows, lines] of [[TWO, ["touch a", "touch b"], 0], [MIX, ["touch a", "touch b"], 1]]) {
+    const c = await openChat(b, who, ev, { site, project: { where: undefined, folder: "/work/shop" } }), at = who + " " + site.width + " " + lines;
+    const g = await c.p.evaluate((A) => { const q = (s) => [...document.querySelectorAll(A + ".cd-thread " + s)], x = (e) => Math.round(e.getBoundingClientRect().left), say = q(".cl-say").find((e) => /I will try/.test(e.textContent)) || q(".cd-ai")[0]; return { old: q(".cd-group-head").length, text: document.querySelector(A + ".cd-thread").innerText, rows: q("> .cd-cmd").map((e) => [e.innerText.replace(/\s+/g, " ").trim(), x(e)]), lines: q("> .tl").map(x), words: x(say) + parseFloat(getComputedStyle(say).paddingLeft) }; }, c.A);
+    assert.equal(g.old, 0, at); assert.doesNotMatch(g.text, /failed/, at); assert.equal(g.rows.length, rows.length, at + JSON.stringify(g)); rows.forEach((r, i) => { assert.ok(g.rows[i][0].includes(r), at + g.rows[i][0]); assert.ok(Math.abs(g.rows[i][1] - g.words) <= 1, at + ": " + g.rows[i][1] + " and " + g.words); });
+    assert.equal(g.lines.length, lines, at); for (const l of g.lines) assert.ok(Math.abs(l - g.words) <= 1, at); await c.end();
+  }
+});
+
 const GONE = { kind: "delete", title: "Delete the table notes forever?", lines: ["Use Supabase: Apply migration", "You can't get this back."], yes: "Delete", no: "Don't delete" };
 test("TR15 what can’t come back through a connector: its logo when it is one of our list, the app’s name in the question, one warning, and what is sent; a Mate’s in the cloud and on this computer alike", () => {
   const w = {}; new Function("window", "document", readFileSync((process.env.PAGE_PUBLIC || new URL("../public/", import.meta.url).pathname) + "/ask-card.js", "utf8"))(w, {});
