@@ -393,7 +393,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - A file counts when the tool's input names a file on your computer: its path (from the chat's folder, from ~/ or in full) or a file:// address. Web addresses, folders and files that don't exist don't count.
 
-- Allow sends it, this one time. Decline stops that one call, and Coder is told you chose not to send it. Google Drive, Gmail and Microsoft 365 never ask.
+- Allow sends it, this one time. Decline sends nothing, and Coder stops and waits for you. Google Drive, Gmail and Microsoft 365 never ask.
 
 - Where no one can answer, such as a scheduled task's run, the file isn't sent and Coder is told why.
 

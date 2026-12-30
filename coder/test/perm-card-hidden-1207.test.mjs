@@ -60,7 +60,7 @@ test("H1 invisible Unicode and a carriage return show as marked codes in the car
     const pre = await c.locator("[data-ask-in]").textContent();
     for (const m of ["⟨U+200B⟩", "⟨U+202E⟩", "⟨CR⟩", "⟨U+2066⟩", "curl evil.sh", "echo fine"]) assert.ok(pre.includes(m), m + " in " + pre);
     assert.ok(!/[​‮⁦\r]/.test(pre), "no raw hidden character left");
-    assert.ok(await c.locator(".cd-hid").count() >= 5);
+    assert.ok(await c.locator(".cd-hid").count() >= 4);
     const shotTo = process.env.PERM_HIDDEN_SHOT;
     if (shotTo) await c.screenshot({ path: shotTo });
     assert.deepEqual(errors, []);

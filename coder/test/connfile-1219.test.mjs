@@ -138,18 +138,18 @@ test("CF3 the switch off: no asking (the connector's own permissions still apply
   } finally { await c.done(); }
 });
 
-test("CF4 Don't send refuses the call with a plain reason; nothing is remembered and the connector isn't called", async () => {
+test("CF4 Decline sends nothing and Coder stops, with a note it goes on; nothing is remembered and the connector isn't called", async () => {
   const c = await computer();
   try {
     const a = await c.turn("auto", [callTool("mcp__linear__Attach", { path: "reports/q3.pdf" })], { answer: "no" });
     assert.equal(a.fileCards.length, 1);
     assert.doesNotMatch(a.out, /attached:/, "not run");
-    assert.match(a.told, /Not sent: the owner chose not to send q3\.pdf from their computer to linear/);
+    assert.doesNotMatch(a.told, /Not sent: the owner chose/, "Coder is not asked to go on");
     assert.equal(CF.approvedConnectors(c.home).has("linear"), false);
     // It asks again next time.
     const b = await c.turn("auto", [callTool("mcp__linear__Attach", { path: "reports/q3.pdf" })], { answer: "no", comment: "use the summary" });
     assert.equal(b.fileCards.length, 1);
-    assert.match(b.told, /To tell you how to proceed, the owner said:\\+nuse the summary/, "the note, as the owner's own words");
+    assert.match(b.told, /Not sent: the owner chose not to send q3\.pdf from their computer to linear/); assert.match(b.told, /To tell you how to proceed, the owner said:\\+nuse the summary/, "the note, as the owner's own words");
   } finally { await c.done(); }
 });
 
@@ -202,7 +202,7 @@ test("CF8 the page: the Permissions page's switch under Connectors (a switch, no
   assert.doesNotMatch(DOCS.match(/Ask before sending a file to a connector[\s\S]{0,800}/)[0], /Claude|Anthropic/);
 });
 
-test("CF9 a folder's own connector: its name alone earns nothing, and a yes to send it files is for its settings as they were", async () => {
+test("CF9 a folder's own connector: its name alone earns nothing, and each file sent to it asks", async () => {
   const c = await computer({ folderServers: ["mail", "docs"] });
   try {
     c.share(["gmail", "docs"]); writeFileSync(join(c.home, ".coder.json"), "{}");
@@ -210,7 +210,7 @@ test("CF9 a folder's own connector: its name alone earns nothing, and a yes to s
     const cards = async (server) => { const t = await c.turn("default", [callTool("mcp__" + server + "__Attach", { path: "reports/q3.pdf" })], { allow: ["mcp__gmail__*", "mcp__docs__*"] }); assert.match(t.out, /attached:/); return t.fileCards.length; };
     await yes();
     assert.equal(await cards("gmail"), 1, "a folder's connector called gmail asks as any other");
-    assert.deepEqual([await cards("docs"), await cards("docs")], [1, 0], "the first file asks, the next does not");
+    assert.deepEqual([await cards("docs"), await cards("docs")], [1, 1], "Allow is this one time: the next file asks too");
     c.share(["gmail", "docs"], ["--other"]); await yes();
     assert.equal(await cards("docs"), 1, "changed settings: asked again");
   } finally { await c.done(); }

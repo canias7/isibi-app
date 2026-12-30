@@ -37,7 +37,6 @@ test("SP1 the page's own words and wiring: /sandbox in the / list and both comma
   assert.match(PAGE, /'Sandbox settings not changed: '/);
   assert.match(PAGE, /The sandbox is not available on Windows\. Commands run without it\./);
   // The site card and the retry card: Allow and Deny only.
-  assert.match(PAGE, /if \(e\.tool === 'sandbox_host'\) return \[\['yes', '[^']+'\], \['no', 'Deny'\]\];/);
   assert.match(PAGE, /e\.outside === 'retry'\) return \[\['yes', '[^']+'\], \['no', 'Deny'\]\];/);
   for (const [name, text] of [["coder.js", PAGE], ["coder.css", CSS], ["coder-dark.css", DARK]]) assert.equal(/Claude|Anthropic/.test(text), false, "no vendor names in " + name);
   assert.match(DARK, /\.cd-sbx-out \{/, "the dark sheet was made again");

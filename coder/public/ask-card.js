@@ -154,7 +154,9 @@
     const k = step.indexOf(': '), head = k > 0 ? step.slice(0, k) : step, tail = k > 0 ? step.slice(k + 2) : '', run = /^Run a command(?: in the background)?$/i.exec(head);
     if (run) return w(/background/i.test(head) ? 'Run this command in the background?' : 'Run this command?', [on, why], code(X, detail || tail), CMD);
     const long = head.length > 100, box = detail ? (e.request || e.form ? code : words)(X, detail) : tail ? words(X, tail) : long ? words(X, step) : null;
-    return w(long ? 'Go ahead with this?' : asks(e.kind === 'schedule' && detail && tail && !detail.includes(tail) ? step : head), [on, why], box);
+    // (Nothing of the step is left out: what neither the question nor the box says stands between them.)
+    const both = e.kind === 'schedule' && detail && tail && !detail.includes(tail), left = !detail ? '' : long ? step : !both && tail && !flat(detail).includes(tail.replace(/…$/, '')) ? tail : '';
+    return w(long ? (e.kind === 'schedule' && /^Change /.test(head) ? 'Change this schedule?' : 'Go ahead with this?') : asks(both ? step : head), [left, on, why], box);
   }
   /** One of a Mate's on this computer, where the card waits in its turn. */
   function here(e, X) {

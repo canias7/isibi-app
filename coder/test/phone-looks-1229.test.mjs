@@ -128,7 +128,7 @@ for (const who of ["mate", "coder"]) test("PL8 the small things round a chat tak
 test("PL9 Coder's question: its answers are as tall as a finger and none is cut", skip, async (t) => {
   const { p, st, A } = await chat(t, "coder", { width: 360, height: 800 });
   st.extra.push({ type: "permission", pid: "p1", tool: "bash", command: "rm -rf dist && npm run build", why: "Remove the old build", at: Date.now() }); await p.waitForSelector(A + ".gf-askc [data-perm-choice]");
-  const r = await p.$$eval(A + ".gf-askc [data-perm-choice]", (l) => l.map((e) => { const s = e.querySelector("span") || e; return [Math.round(e.offsetHeight) >= 44, s.scrollWidth <= s.clientWidth + 1]; })); assert.ok(r.length >= 2); assert.ok(r.flat().every(Boolean), JSON.stringify(r));
+  const r = await p.$$eval(A + ".gf-askc [data-perm-choice]", (l) => l.map((e) => { const r = document.createRange(), more = parseFloat(getComputedStyle(e, "::after").top) || 0; r.selectNodeContents(e); return [Math.round(e.offsetHeight - 2 * more) >= 44, r.getBoundingClientRect().width <= e.clientWidth]; })) /* (what a finger can press: a little more than what is drawn) */; assert.ok(r.length >= 2); assert.ok(r.flat().every(Boolean), JSON.stringify(r));
 });
 
 test("PL10 New chat: the list of repositories is whole over the box", skip, async (t) => {

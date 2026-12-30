@@ -42,7 +42,7 @@ test("FN3 a card for deleting says that it can't be undone only when that is kno
 test("FN2 a picture that loads late leaves you at the newest line; scrolled up, you stay where you are", { skip, timeout: 60_000 }, async () => {
   const x = await matePage(await browser(), {}), { p } = x;
   try {
-    await waits(x, "post"); await p.waitForSelector("#gfGloopyApp .gls-ask");
+    await waits(x, "post"); await p.waitForSelector("#gfGloopyApp .gf-askc");
     // (The room above is a style, and the picture is put in and looked at between two of the page's own redraws.)
     await p.addStyleTag({ content: '#gfGloopyApp #cdLog::before { content: ""; display: block; height: 1500px; flex: none; } #cdLog > img.t { display: block; flex: none; }' });
     const late = (h, top) => p.evaluate(async ([h, top]) => {
@@ -67,7 +67,7 @@ test("FN5 a changed schedule's card says its new name and that its task changes,
   try {
     const step = "Change “Morning news” to run every day at 07:30 (America/New_York), until Sun 31 Jan (now named “Early news”) with a new task";
     await waits(x, "post", { over: { kind: "schedule", card: undefined, sure: undefined, site: "", step, why: "Each run is a message for Robin.", detail: "Tell me the news and the weather." } });
-    await x.p.waitForSelector("#gfGloopyApp .gf-askc"); assert.equal(await x.p.locator("#gfGloopyApp .gf-askc .gf-askc-q").innerText(), step + "?");
+    await x.p.waitForSelector("#gfGloopyApp .gf-askc"); const t = await x.p.locator("#gfGloopyApp .gf-askc").innerText(); assert.match(t, /^Change this schedule\?/); for (const w of [step, "Each run is a message for Robin.", "Tell me the news and the weather."]) assert.ok(t.includes(w), w);
   } finally { await x.end(); }
 });
 

@@ -13388,7 +13388,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (typeof c.server === "string" && c.server && c.server !== t.server) { const m = "not run: the owner's answer was about another connector, which was called this when they were asked and has changed since. Nothing was sent. If it is still needed, make the call again: they are asked about this one."; emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) }); emit({ type: "result", id: c.id, code: 1, output: "Not run: “" + scrub(t.label.split(":")[0]).slice(0, 80) + "” is another connector now than when you were asked." }); reply(m); continue; }
         // A FILE FROM THIS COMPUTER, THE FIRST TO THIS CONNECTOR (connFilesToAsk): "Send `<file>` to <connector>?", Send or
         // Don't send, in every mode (not answered by Bypass, nor by a hook's allow). Where no one can answer (a scheduled run,
-        // a machine with no card, dontAsk) it is refused, as Claude Code's dontAsk fails it. Send: remembered on this computer.
+        // a machine with no card, dontAsk) it is refused, as Claude Code's dontAsk fails it. Allow: this one time.
         {
           // (Saved passwords and keys never go, whatever its page says.)
           const shut = localGloopy ? localFilesIn(c.args || {}, { full: (p) => toolFullPath(deps, p) }).map((f) => neverFile(f.full)).find(Boolean) : "";
@@ -13404,8 +13404,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             if (localGloopy && o === "time") { reply(NO_TIME_HERE); continue; }
             if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
             if (o === "said") { reply(fileRefused(files, app) + "\n\n" + saidReply(a)); continue; }
-            // (Don't send refuses this call alone, with its reason, and Coder goes on to answer: the owner's brief, 2026-12-19.)
-            if (o === "no") { reply(a && a.unseen ? fileNoOne(files, app) : fileRefused(files, app)); continue; }
+            // (Decline stops Coder as on every other ask card, 2026-12-30; a Mate skips this one thing and goes on.)
+            if (o === "no") { reply(a && a.unseen ? fileNoOne(files, app) : fileRefused(files, app)); if (localGloopy || (a && a.unseen)) continue; return noEnd(i, "stopped: the owner said no"); }
           }
         }
         emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}), ...stepInput(c.args) });
