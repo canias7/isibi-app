@@ -23,6 +23,15 @@ test("a look that a new round took over from (2026-12-30) sets nothing, and the 
   fire(); await rest(); looks[2].no(new Error("lost")); await rest(); assert.equal(timers.size, 1, "after a look that failed as well");
 });
 
+test("an answer older than what is shown (2026-12-30): of an earlier turn, or from before this one's save; never a cleared chat, another chat's, or one of a chat on a computer, whose list may lag behind it", () => {
+  const src = /const isOlder = [^\n]+/.exec(js)[0], older = (c, p) => new Function("S", src + "; return isOlder;")({ project: { id: "a", at: 100, ...c } })({ id: "a", at: 100, ...p });
+  assert.equal(older({ turn: 3, saved: 2 }, { turn: 2, saved: 2, at: 90 }), true); assert.equal(older({ turn: 3, saved: 3 }, { turn: 3, saved: 2, at: 90 }), true);
+  assert.equal(older({ turn: 3, saved: 3 }, { turn: 3, saved: 3 }), false); assert.equal(older({ turn: 3, saved: 3 }, { turn: 4, saved: 3, at: 110 }), false);
+  assert.equal(older({ turn: 5, saved: 5 }, { turn: 0, saved: 0, at: 110 }), false, "cleared since"); assert.equal(older({ turn: 5, saved: 5 }, { id: "b", turn: 1, saved: 1, at: 90 }), false);
+  for (const k of [{ where: "local" }, { here: true }]) assert.equal(older({ turn: 3, saved: 3, ...k }, { turn: 0, saved: 0, at: 90, ...k }), false, JSON.stringify(k));
+  assert.equal(older({ turn: 3, saved: 3 }, { at: 90 }), false, "a record with no numbers says nothing about its age");
+});
+
 test("each look has a time limit, so a hung request ends and the page asks again", async () => {
   assert.match(js, /const POLL_LIMIT_MS = 90000;/);
   assert.match(js, /'\/state\?since=' [^\n]*\{ limit: POLL_LIMIT_MS \}\)/);

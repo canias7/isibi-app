@@ -61,3 +61,11 @@ test("AS3 Coder: an answer about the turn before, landing while an ask is open, 
     c.st.ev = [...c.st.ev, { type: "permanswer", pid: "p1", choice: "yes", at: Date.now() }]; await c.p.waitForFunction((A) => !document.querySelector(A + ".gf-askc.is-live"), c.A, { timeout: 8000 }); await c.end();
   }
 });
+
+test("AS4 the first Mate’s chat cleared on another device: its count of turns starts again, and the page open here shows the cleared chat, then what comes next", { skip, timeout: 60e3 }, async () => {
+  const T = Date.now() - 60e3; let meta = { turn: 5, saved: 5, status: "idle", at: T }, ev = [{ type: "user", text: "An old wish.", at: T - 9 }, { type: "done", text: "An old answer.", at: T }];
+  const c = await openChat(b, "mate", ev, { site: DESK, project: meta, api: async (k, body, q, st, pj) => (k === "GET /api/coder/projects/" + ID ? { project: { ...pj(), ...meta }, events: ev, messages: [], queue: [] } : undefined) });
+  const look = () => c.p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))), thread = c.A + ".cd-thread"; assert.match(await c.p.innerText(thread), /An old answer/);
+  meta = { turn: 0, saved: 0, status: "idle", at: Date.now() }; ev = []; await look(); await c.p.waitForFunction((q) => !/An old/.test((document.querySelector(q) || {}).innerText || ""), thread, { timeout: 6000 });
+  meta = { turn: 1, saved: 1, status: "idle", at: Date.now() }; ev = [{ type: "user", text: "A new wish.", at: Date.now() }, { type: "done", text: "A new answer.", at: Date.now() }]; await wait(300); await look(); await c.p.waitForFunction((q) => /A new answer/.test((document.querySelector(q) || {}).innerText || ""), thread, { timeout: 6000 }); await c.end();
+});

@@ -5080,8 +5080,8 @@
   // (ONE ROUND OF LOOKS, 2026-12-30: a look still on its way when a new round starts was neither stopped nor forgotten, so two rounds went on side by
   // side, and the slower one's answer was drawn over the newer: an open card said "No longer waiting" for a second. Its round's number tells them apart.)
   function startPoll() { stopPoll(); S.ending = false; S.round = (S.round || 0) + 1; S.poll = setTimeout(tick, 300); webWake(); }
-  /** An answer from before what is on the screen: of an earlier turn, or of this one before it was saved. (Both numbers only ever grow. A chat of a computer keeps its own.) */
-  const isOlder = (p) => { const c = S.project, n = (x) => Number(x) || 0; return !!(p && c && p.id === c.id && p.where !== 'local' && c.where !== 'local' && typeof p.turn === 'number' && typeof p.saved === 'number' && (n(p.turn) < n(c.turn) || (n(p.turn) === n(c.turn) && n(p.saved) < n(c.saved)))); };
+  /** An answer from before what is on the screen: of an earlier turn, or of this one before it was saved. (Both numbers grow, until the first Mate’s chat is cleared: that one is newer by its time. A chat on a computer has no late answers, and its list may lag behind it.) */
+  const isOlder = (p) => { const c = S.project, n = (x) => Number(x) || 0; return !!(p && c && p.id === c.id && ![p, c].some((x) => x.where === 'local' || x.here) && typeof p.turn === 'number' && typeof p.saved === 'number' && n(p.at) <= n(c.at) && (n(p.turn) < n(c.turn) || (n(p.turn) === n(c.turn) && n(p.saved) < n(c.saved)))); };
   // WHILE A MESSAGE IS STILL BEING SENT: an ending already saved for it (its job lost and freed with an error, `lost`, or its
   // turn over) is shown at once, without a reload; anything else waits for the message's own answer.
   async function watchSend(sent) {
