@@ -36,6 +36,7 @@ import { isPhoneApp, SESSION } from "./plan-routes.mjs";
 import { payForm } from "./pay-form.mjs";
 import { planFor } from "./coder-account-delete.mjs";
 import { behind, cancelLetGo, lettingGo } from "./connector-signout.mjs";
+import { openSessions } from "./connector-sessions.mjs";
 import { cancelGithub, forgetConnection, githubReady } from "./coder-github.mjs";
 import { forgetSignIns, signInsHeld } from "./coder-mcp.mjs";
 import { ERASE_PREFIX } from "./gloopy-cloud.mjs";
@@ -506,11 +507,11 @@ export async function putAway(env, bucket, place) {
 }
 /** Everything kept for one place, as a deleted account's (coder-account-delete.mjs planFor), but never its person's own. */
 export async function erasePlace(env, bucket, place, now = Date.now(), { fetchFn = fetch } = {}) {
-  const p = await planFor(env, bucket, place, ""), signedIn = await signInsHeld(bucket, place).catch(() => new Map());
+  const p = await planFor(env, bucket, place, ""), signedIn = await signInsHeld(bucket, place).catch(() => new Map()), end = await openSessions(env, bucket, place, { fetchFn });
   for (const [k, v] of Object.entries(p.rewrite)) await putJson(bucket, k, v);
   const keys = p.remove.filter((k) => k !== shutKey(place));
   for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
-  await cancelLetGo(env, signedIn, new Map(), { fetchFn }); // (its connectors' sign-ins, at their services too)
+  await cancelLetGo(env, signedIn, new Map(), { fetchFn, first: end(true) }); // (its connectors' sign-ins, at their services too)
   await eraseAlerts(env, place);
   if (env.PLAN_ACCOUNT) await account(env, place, "wipe");
   if (env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + place + ".json", { at: now });

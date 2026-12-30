@@ -22,6 +22,8 @@ Until now every connector test used apps we wrote ourselves. This time Coder's r
 - A plugin's connector keeps working when a folder you open lists the same one and you have not said yes to it.
 - Signing in from your computer finds the right sign-in page when many companies share one site.
 - An app you have two accounts of is not suggested again when one of them works.
+- An app that remembers a choice ("use the project Alpha") still has it at the next step of the same chat, for at least 10 minutes after the last one. Each chat, each account of an app, Coder, your Mates and each team have their own. It ends when you disconnect or sign in again. Not in a private chat, which leaves nothing on the server.
+- The guide says that the official filesystem connector uses the chat's folder, not the folders set for it.
 
 ## 2026-12-29: connectors, last round of fixes
 

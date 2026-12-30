@@ -16,7 +16,7 @@
 //   3. share records coder-shared/<id>.json ({ uid, id }: a shared chat or onboarding guide) whose record names an account,
 //      and sent feedback coder-feedback/... (each names a person's uid);
 //   4. every account's connectors (2026-12-26): connectors/<uid>.json, connectors/<uid>-settings.json, connectors/<uid>/...
-//      and the sign-ins begun, connectors/pending/... (names of exactly these shapes: CONNECTOR_KEY).
+//      the sign-ins begun, connectors/pending/..., and the chats' sessions, connectors/sessions/... (names of exactly these shapes: CONNECTOR_KEY).
 // It keeps: Coder's app-wide config (KEEP: the push key pair coder/push/vapid.json), any loose file at the top of coder/,
 // coder-shared/'s sub-folders (2026-12-18: the voice samples coder-shared/voice-samples/, made by coder-voice-live.mjs and
 // paid to make again, are app-wide), the marks of accounts deleted from the app (coder/deleted/, 2026-12-19), a share record that can't be read or names no account, and every key outside

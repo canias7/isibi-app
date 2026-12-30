@@ -36,7 +36,7 @@ export const DELETED_DIR = "deleted";
 export const SHARED_RECORD = /^coder-shared\/[^/]+\.json$/;
 
 /** A key of somebody's connectors: [1] or [2] is the account; neither for a sign-in begun (connectors/pending/). */
-export const CONNECTOR_KEY = /^connectors\/(?:pending\/[^/]+\.json|([\w-]{16,80}?)(?:-settings)?\.json|([\w-]{16,80})\/[^/]+)$/;
+export const CONNECTOR_KEY = /^connectors\/(?:pending\/[^/]+\.json|sessions\/[\w-]{16,80}\/[^/]+\/[^/]+\.json|([\w-]{16,80}?)(?:-settings)?\.json|([\w-]{16,80})\/[^/]+)$/;
 
 /** An account id that is safe to put in a key: a Supabase uid (a UUID: letters, digits, - and _), never empty or
  *  short enough to turn up by chance inside another key's name. */

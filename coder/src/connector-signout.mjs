@@ -4,6 +4,7 @@
 // or refuses never holds up or fails a disconnect.
 import { unseal } from "./coder-github.mjs";
 import { cancelSignIn, discover, signInsHeld, whoSigned } from "./coder-mcp.mjs";
+import { openSessions } from "./connector-sessions.mjs";
 
 const opened = async (env, x) => { try { return (await unseal(env, x.box)).oauth || null; } catch { return null; } };
 const sameApp = (o, x) => !!x && x.endpoint === o.endpoint && ((x.client || {}).id || "") === ((o.client || {}).id || "");
@@ -27,9 +28,10 @@ async function sharer(o, x, kept, { fetchFn }) {
 
 /**
  * The sign-ins of `before` that are in `after` no more (both signInsHeld's), each cancelled at its service. → how many were taken. Never throws.
+ * `first`: waited for before anything is cancelled: the chats' sessions with those apps, ended with the sign-in while it is still good.
  * `left(l)`: as soon as it is known, those that are not cancelled because another connector here may be using the same one: [{ name, other }].
  */
-export async function cancelLetGo(env, before, after, { fetchFn = fetch, left = null } = {}) {
+export async function cancelLetGo(env, before, after, { fetchFn = fetch, left = null, first = null } = {}) {
   let n = 0;
   try {
     const gone = [...before].filter(([k]) => !after.has(k)).map(([, x]) => x);
@@ -37,6 +39,7 @@ export async function cancelLetGo(env, before, after, { fetchFn = fetch, left = 
     const kept = await Promise.all([...after.values()].map(async (x) => ({ x, o: await opened(env, x) })));
     const all = await Promise.all(gone.map(async (x) => { const o = await opened(env, x); return { x, o, by: o ? await sharer(o, x, kept, { fetchFn }) : null }; }));
     if (left) left(all.filter((g) => g.by).map((g) => ({ name: g.x.name || "", other: g.by.x.name || "" })));
+    await first;
     await Promise.all(all.map(async ({ x, o, by }) => {
       if (!o || by) return;
       // (One signed in before its address was kept with it: looked up now, and used only if it is the same sign-in server.)
@@ -53,10 +56,10 @@ const TELL_MS = 4000;
  * `tell(l)`: before it returns, those that stay signed in at their service (cancelLetGo's `left`), for the page to say.
  */
 export async function lettingGo(env, bucket, uid, work, { fetchFn = fetch, later = null, tell = null } = {}) {
-  const before = await signInsHeld(bucket, uid).catch(() => new Map()), r = await work();
-  if (!before.size) return r;
+  const [before, end] = await Promise.all([signInsHeld(bucket, uid).catch(() => new Map()), openSessions(env, bucket, uid, { fetchFn })]), r = await work(), first = end();
+  if (!before.size) { if (later) later(first); return r; }
   let known = () => {}; const said = new Promise((ok) => { known = ok; });
-  const p = signInsHeld(bucket, uid).then((after) => cancelLetGo(env, before, after, { fetchFn, left: known })).catch(() => 0).finally(() => known([]));
+  const p = signInsHeld(bucket, uid).then((after) => cancelLetGo(env, before, after, { fetchFn, left: known, first })).then((n) => first.then(() => n)).catch(() => 0).finally(() => known([]));
   if (later) later(p);
   if (tell) { let t; tell(await Promise.race([said, new Promise((ok) => { t = setTimeout(() => ok([]), TELL_MS); })])); clearTimeout(t); }
   return r;
