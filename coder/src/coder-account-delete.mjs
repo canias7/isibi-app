@@ -10,7 +10,7 @@
 //      account (coder-account-scope.mjs, delete-accounts.mjs), narrowed to this one uid: its folder coder/<uid>/ (chats,
 //      settings, memory, connectors and their sign-ins, plugins, profile, desktop sign-ins...), its records in Coder's
 //      top-level folders (each found by the uid in its name, the uid it names inside, or the account's email), its
-//      connectors (connectors/<uid>.json and what is beside it), its share records and its feedback. A record that several accounts share (a repository's list of who follows it) loses only
+//      connectors (connectors/<uid>.json and what is beside it), the skills it sent to the Marketplace, its share records and its feedback. A record that several accounts share (a repository's list of who follows it) loses only
 //      this account's entry. App-wide config, the voice samples and every other account's data are never touched;
 //   4. the account's mark is kept (coder/deleted/<uid>.json, a uid and a time), so it can't sign in or call Coder again;
 //   5. every session of the account is ended (Supabase's logout, scope global) and its desktop credentials stop working (they
@@ -28,6 +28,7 @@ import { signInsHeld } from "./coder-mcp.mjs";
 import { cancelLetGo } from "./connector-signout.mjs";
 import { SESSIONS, openSessions } from "./connector-sessions.mjs";
 import { openDone } from "./signin-records.mjs";
+import { leaveMarket, marketKeys } from "./skill-market.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const JSON_TYPE = { httpMetadata: { contentType: "application/json" } };
@@ -81,7 +82,8 @@ export function without(rec, uid) {
 async function ownKeys(bucket, uid) {
   const apps = (await listAll(bucket, "connectors/" + uid)).filter((k) => { const m = CONNECTOR_KEY.exec(k); return !!m && (m[1] || m[2]) === uid; });
   // (And its chats' sessions with their apps: connector-sessions.mjs.)
-  return [...(await listAll(bucket, "coder/" + uid + "/")), ...apps, ...(await listAll(bucket, SESSIONS + uid + "/"))];
+  // (And what it sent to the Marketplace: its records, their files and marks. skill-market.mjs.)
+  return [...(await listAll(bucket, "coder/" + uid + "/")), ...apps, ...(await listAll(bucket, SESSIONS + uid + "/")), ...(await marketKeys(bucket, uid))];
 }
 
 /**
@@ -105,6 +107,8 @@ export async function planFor(env, bucket, uid, email = "") {
   let reads = 0;
   const reviews = [];
   for (const dir of PERSON_DIRS) {
+    // (Known by name alone, above: most of what is there are other people's files, which are never read for this.)
+    if (dir === "skill-market") continue;
     const top = "coder/" + dir + "/";
     for (const k of await listAll(bucket, top)) {
       if (dir === "review") reviews.push(k);
@@ -137,7 +141,10 @@ export async function planFor(env, bucket, uid, email = "") {
   for (const k of await listAll(bucket, "coder-feedback/")) {
     if (reads >= READS_MAX) continue;
     reads++;
-    if (names(await readJson(bucket, k), uid)) remove.add(k);
+    const r = await readJson(bucket, k);
+    if (names(r, uid)) remove.add(k);
+    // (Somebody else's report about a skill of this account: theirs stays, without whose skill it was.)
+    else if (r && r.skill && r.skill.uid === uid) rewrite[k] = { ...r, skill: { id: r.skill.id, name: r.skill.name } };
   }
   // (Never anything outside the account's own data: a last check on every key.)
   for (const k of [...remove]) if (!(own.has(k) || begun.has(k) || k.startsWith("coder-shared/") || k.startsWith("coder-feedback/") || [...PERSON_DIRS].some((d) => k.startsWith("coder/" + d + "/")))) remove.delete(k);
@@ -185,6 +192,8 @@ export async function accountDeleteRoute(request, env, bucket, user, { fetchFn =
   const late = teams ? await teams.leave() : null;
   if (late) return json({ error: late }, 409);
   const p = await planFor(env, bucket, uid, user.email), signedIn = await signInsHeld(bucket, uid).catch(() => new Map()), end = await openSessions(env, bucket, uid, { fetchFn }), hub = await readJson(bucket, "coder/" + uid + "/github.json");
+  // ITS SKILLS LEAVE THE MARKETPLACE FIRST: nobody can add one from then on. Who had added one keeps their copy.
+  try { await leaveMarket(bucket, uid); } catch { return json({ error: "Some of your data could not be deleted. Try again in a minute." }, 502); }
   for (const [k, v] of Object.entries(p.rewrite)) { try { await bucket.put(k, JSON.stringify(v), JSON_TYPE); } catch { /* left: a second ask tries again */ } }
   let failed = await removeAll(bucket, p.remove);
   if (failed) failed = await removeAll(bucket, p.remove); // (once more: deleting a key that is already gone is fine)
@@ -197,6 +206,8 @@ export async function accountDeleteRoute(request, env, bucket, user, { fetchFn =
   { const out = Promise.all([cancelLetGo(env, signedIn, new Map(), { fetchFn, first: end(true) }), hub && hub.box && githubReady(env) ? cancelGithub(env, hub, fetchFn) : false]); if (later) later(out); }
   // (Anything the app wrote while this ran: its own keys once more, now that nothing more can be written.)
   await ownKeys(bucket, uid).then((keys) => removeAll(bucket, keys)).catch(() => 0);
+  // (And a skill approved in that same moment.)
+  await leaveMarket(bucket, uid).catch(() => 0);
   await eraseAlerts(env, uid).catch(() => 0);
 
   // Every session ended, everywhere (Supabase's logout with scope global ends all of the account's renewal tokens).

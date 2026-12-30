@@ -211,7 +211,9 @@ export const skillFileKey = (uid, id) => "coder/" + uid + "/skill-files/" + id;
 export const SKILL_FILES = { file: skillFileKey, staged: (uid) => "coder/" + uid + "/skill-staged/", held: async (bucket, uid) => new Set((await readSavedSkills(bucket, uid)).flatMap((s) => (s.files || []).map((f) => f.id))) };
 const goodFiles = (v) => (Array.isArray(v) ? v : []).filter((f) => f && typeof f.id === "string" && typeof f.name === "string" && typeof f.sha256 === "string").map((f) => ({ id: f.id, name: f.name, size: Number(f.size) || 0, sha256: f.sha256 }));
 /** What a saved skill has beside its words: switched off, and its files. */
-const extrasOf = (x) => { const files = goodFiles(x && x.files); return { ...(x && x.off === true ? { off: true } : {}), ...(files.length ? { files } : {}) }; };
+const extrasOf = (x) => { const files = goodFiles(x && x.files); return { ...(x && x.off === true ? { off: true } : {}), ...(files.length ? { files } : {}), ...copyOf(x) }; };
+/** A copy of a person's skill from the Marketplace (skill-market.mjs, 2026-12-30): whose it is, which version, and whether it was changed here. */
+const copyOf = (x) => (x && /^cs-[0-9a-f]{16}$/.test(x.from) && typeof x.by === "string" ? { from: x.from, by: clip(x.by, 80), hash: String(x.hash || "").slice(0, 64), ...(x.edited === true ? { edited: true } : {}) } : {});
 const goodSkills = (v) => (Array.isArray(v) ? v : []).map((x) => { const s = cleanSkill(x); return s ? { ...s, at: Number(x.at) || 0, ...extrasOf(x) } : null; }).filter(Boolean).slice(0, SAVED_SKILLS_MAX);
 
 /**
@@ -677,8 +679,25 @@ function editInto(all, s, raw, now) {
   if (head && splitSkill(s.body).head) return no({ field: "text", error: "This skill has settings of its own, which stay as they are. Take the part between the --- lines out of the text." });
   const body = head + s.body;
   if (body.length > SKILL_BODY_MAX) return no({ field: "text", error: "With its settings this skill is " + body.length.toLocaleString("en-US") + " characters. A saved skill can have at most " + SKILL_BODY_MAX.toLocaleString("en-US") + "." });
-  const next = { name: s.name, description: s.description, body, ...(was.asks ? { asks: was.asks } : {}), at: now, ...(was.off ? { off: true } : {}), ...f };
+  const next = { name: s.name, description: s.description, body, ...(was.asks ? { asks: was.asks } : {}), at: now, ...(was.off ? { off: true } : {}), ...f, ...copyOf(was), ...(was.from ? { edited: true } : {}) };
   return { answer: { ok: true, skill: next, replaced: true, ...(low(s.name) !== low(was.name) ? { renamed: was.name } : {}) }, next: all.map((x, k) => (k === at ? next : x)) };
+}
+/**
+ * A copy of a person's skill from the Marketplace: `g` { id, name, when, text, by, hash }, `files` stored already. `over`: the name of the copy it takes the
+ * place of (its newer version was asked for). → { ok, skill, already? } or { error }. Its text sets nothing by itself: a settings block never gets that far.
+ */
+export async function saveCopy(bucket, uid, g, files, { over = "", evenEdited = false } = {}, now = Date.now()) {
+  const s = cleanSkill({ name: g.name, description: g.when, body: g.text }); if (!s || splitSkill(s.body).head) return { error: "This skill can’t be added just now. Try again later." };
+  let answer = null, before = [], after = null; const low = (n) => String(n || "").toLowerCase();
+  await changeList(bucket, skillsKey(uid), (v) => {
+    after = null; before = goodSkills(v); const no = (a) => { answer = a; return undefined; }, was = over ? before.find((x) => low(x.name) === low(over)) : before.find((x) => x.from === g.id), there = before.find((x) => low(x.name) === low(s.name) && x !== was);
+    if (over && !(was && was.from === g.id)) return no({ gone: true, error: "That skill isn’t there any more." }); if (was && (!over || was.hash === g.hash)) return no({ ok: true, skill: was, already: true });
+    if (was && was.edited && !evenEdited) return no({ edited: true, error: "You changed this skill. The new version would replace your changes." });
+    if (there) return no({ exists: true, error: "You already have a skill called " + there.name + ". Rename or delete it, then " + (over ? "update" : "add") + " this one." }); const taken = was && low(was.name) === low(s.name) ? "" : skillNameTaken(s.name); if (taken) return no({ error: taken, taken: true });
+    if (!was && before.length >= SAVED_SKILLS_MAX) return no({ error: "You have " + SAVED_SKILLS_MAX + " saved skills, the most there can be. Remove one first." });
+    const next = { ...s, at: now, ...(was && was.off ? { off: true } : {}), ...(files.length ? { files } : {}), from: g.id, by: g.by, hash: g.hash }; answer = { ok: true, skill: next }; after = was ? before.map((x) => (x === was ? next : x)) : [...before, next]; return after;
+  });
+  if (after) await dropLeft(bucket, uid, before, after, now); return answer;
 }
 export async function removeSkill(bucket, uid, name) {
   let gone = false, was = [], left = [];

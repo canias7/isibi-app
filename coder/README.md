@@ -35,6 +35,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `src/coder-marketplace.mjs`, `src/coder-plugins.mjs`, `src/coder-fromgithub.mjs`, `src/plugin-github.mjs` | Coder's plugins, saved skills and plugin marketplaces; From GitHub, and reading a repository for it |
 | `src/coder-skills-page.mjs`, `src/coder-builtin-skills.json` | Coder's Skills page: Go Farther's 21 skills and the person's own, their switches and files; the texts it shows of the ones in `container/` (made by `make-builtin-skills.mjs`). See "Coder's skills" |
 | `src/mate-skills.mjs`, `src/mate-skill-read.mjs`, `src/mate-market.mjs` | The Mates' own skills: the list, their files and routes; the limits and reading a SKILL.md or a zip; the Marketplace's skills. See "The Mates' skills" |
+| `src/skill-market.mjs`, `src/skill-market-page.mjs`, `src/skill-check.mjs`, `src/skill-files.mjs` | Skills people send for the Marketplace, Mates' and Coder's (off): what is kept and given out, the page's addresses, the automatic check, reading a file as words. See "People's skills in the Marketplace" |
 | `src/coder-routes.mjs` | `/api/coder/...`: settings, chats' records, GitHub, pages, schedule, and the cloud chats' and Gloopy's actions (they answer "paused" while their switch is off) |
 | `src/coder-kept.mjs` | The small record of a local chat whose history is kept on its computer, and the copy a shared link shows; see "Where a local chat's history is kept" |
 | `src/coder-git.mjs` | Cloud chats only. Coder's git address: the machine's git goes through it with its chat's pass, and the Worker adds the GitHub login (the login never enters the machine) |
@@ -1294,6 +1295,28 @@ instructions, and files. Coder's saved skills and plugins are Coder's alone and 
   box scrolls (`is-low`).
 - Tests: `mate-skills-1226`, `mate-skills-hunt-1226`, `mate-skills-down-1226`, `mate-share-1225` (SH1b); the page: `mate-skills-page-1226`,
   `-steps-`, `-leave-`, `-real-` and, at its limits, `mate-skills-limits-1226`.
+
+**People's skills in the Marketplace** (2026-12-30; `src/skill-market.mjs`). A person sends one of their own skills, a Mate's or Coder's; it is looked through,
+somebody reads it on the admin site, and once approved it stands in the Marketplace beside Go Farther's. **Off** until `SKILL_SUBMIT` in `wrangler.jsonc` is
+`on`: until then every address of it answers "not found" and the lists are as they were. The page's part isn't built yet; its addresses and shapes are
+at the top of `src/skill-market-page.mjs`, and `test/fixtures/mate-skills-fake.mjs` with `send: true` answers as the Worker does.
+- **What is sent is a frozen copy**: name, when to use it, what it does, the maker's name, the instructions and the files, with one SHA-256 over all of it. Changing the
+  skill afterwards changes nothing in it. An approval names the version and its hash: sent again, taken back or decided meanwhile, it does nothing.
+- **What was approved is what is given out.** The list, the record, the hash worked out again and each file's own SHA-256 must agree, or it isn't given. A person who adds
+  one gets a copy, as with Go Farther's; a newer version reaches them only when they ask (`/update`), and one they changed is replaced only after a yes.
+- **States**: in review, needs changes and not approved (both with a reason), in the Marketplace, taken down (with a reason), or taken back. A new version of a live
+  one waits while the old one stays. Whoever added one keeps it, whatever happens to it later.
+- **Words only, for now.** A script or anything that can run is refused (`SCRIPTS_ALLOWED` in `src/skill-files.mjs`). What may be sent: txt, md, csv, tsv, json, yaml, xlsx, docx,
+  pptx, pdf, png, jpg, webp and gif, and only when all that is in them can be read: no macros, nothing packed inside, no scans, no password.
+- **The check** (`src/skill-check.mjs`; no AI, nothing opened or run) gives green, yellow or red with the exact places: passwords and keys, personal details, characters nobody
+  sees, orders to go around rules or hide something, sending things away, web addresses, commands, tools it names, a copy of another skill, a name that is ours or a known
+  company's. A password it finds is never copied. It approves nothing, and one that could not run says so and must run before a skill can be approved.
+- **Limits**: 5 waiting, 10 sent in a day, 50 different skills, 20 reports a day (the top of `skill-market.mjs`). One person can be stopped from sending, and one switch stops
+  everybody. A blocked account can't send. From a team's place it isn't possible yet; adding is.
+- **Added** counts once for each account, never its maker's own. **Report** makes one report for each person and skill, with the others on the admin site.
+- **An account that is deleted** takes all it sent with it, live ones too. Who added one keeps the copy.
+- **Told**: each decision goes to the person's devices and the open desktop app, under the switch "When a job finishes" (`notifyOwner`, `keepNews`).
+- Tests: `skill-check-1230`, `skill-market-1230`, `skill-market-fake-1230`, `admin-door-skills-1230`.
 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
@@ -5609,8 +5632,11 @@ The admin site is a Worker of its own (`gofarther-admin`, in its own repository)
 `AdminDoor` on this Worker, over a service binding: a line inside Cloudflare with no internet address. `coder/entry.js` is what `wrangler.jsonc`
 runs: `worker.js` as it was, its Durable Objects, and `AdminDoor` (`cloudflare:workers` can't be imported by the tests, which import `worker.js`).
 
-- **The methods** (`src/admin-door.mjs`): `overview`, `people`, `person`, `block`, `unblock`, `reports`, `report`, `reportDone`, `history`, `note`. Each takes
-  one plain object and answers `{ ok: true, … }` or `{ ok: false, error }`. None gives a chat, a file, a key or a report's conversation. What isn't known is `null`.
+- **The methods** (`src/admin-door.mjs`): `overview`, `people`, `person`, `block`, `unblock`, `reports`, `report`, `reportDone`, `history`, `note`; and for
+  the skills people send ("People's skills in the Marketplace") `skills`, `skill`, `skillFile`, `skillApprove`, `skillChanges`, `skillRefuse`, `skillDown`, `skillCategory`,
+  `skillFeature`, `skillNote`, `skillCheck`, `senderBlock`, `senderUnblock`, `skillsStop`, `skillsOpen`. Each takes
+  one plain object and answers `{ ok: true, … }` or `{ ok: false, error }`. None gives a chat, a file, a key or a report's conversation, and of skills only what was
+  sent for the Marketplace. What isn't known is `null`.
   A page of a list may be short or empty with more to come: only `cursor: null` is the end.
 - **Who may change something:** the emails in the Worker's setting `ADMIN_EMAILS` (a repository secret; the live deploy passes it on; the copies don't get it). Not set:
   nothing can be changed. An admin's own account can't be blocked.
@@ -5623,7 +5649,7 @@ runs: `worker.js` as it was, its Durable Objects, and `AdminDoor` (`cloudflare:w
 - **Unblocking** passes over what came due meanwhile, so it doesn't all start at once. A report's "done" is a file beside it, so the report itself is never rewritten.
 - **How many:** counting and searching hold to about 20,000 people; tried with 10,000. People are known from `coder/people/`, whose files now also say when somebody was last here.
 
-Tests: `test/admin-door-1229.test.mjs`, `test/account-blocked-1229.test.mjs`.
+Tests: `test/admin-door-1229.test.mjs`, `test/admin-door-skills-1230.test.mjs`, `test/account-blocked-1229.test.mjs`.
 
 ## An email for each feedback report (2026-12-22)
 

@@ -8,6 +8,9 @@
 //   coder/<uid>/mate-skill-staged/<file>.json   a file uploaded and in no skill yet; gone after a day (its id begins with when it was made)
 //   coder-shared/mate-market/adds-<0…7>.json    how many times each Marketplace skill was added, and on which day; nobody's name
 //
+// PEOPLE'S SKILLS (2026-12-30, off until SKILL_SUBMIT is "on"): sending one's own to the Marketplace and adding somebody's. A copy of one has
+// `from: "cs-…"`, its maker's name in `by` and `hash`, the version it is. The addresses and what the list says more: skill-market-page.mjs.
+//
 // `uid` is the place's (src/team-place.mjs), so a seat in a team has skills of its own; all of it is in the account's own folder, which
 // goes with the account or the seat. A skill a team shares with everybody (src/team-shared.mjs) is not copied: it is read from the team.
 //
@@ -18,7 +21,9 @@ import { bodyUpTo } from "./host-cloud.mjs";
 import { sharedFor } from "./team-shared.mjs";
 import { meKey } from "./coder-profile.mjs";
 import { cleanFields, cleanFileName, fileKey, kindOf, nameKey, mb, readSkill, typeOf, FILES_MAX, FILE_MAX, SKILLS_MAX, SKILL_BYTES_MAX, ZIP_MAX } from "./mate-skill-read.mjs";
-import { MARKET, MAKER, marketSkill } from "./mate-market.mjs";
+import { MARKET, MAKER, categoryOf, marketSkill } from "./mate-market.mjs";
+import { firstAdd, given, givenFile, sourceGone, submitOn } from "./skill-market.mjs";
+import { listMore, marketAddresses, openMore, ownAddresses } from "./skill-market-page.mjs";
 
 export const skillsKey = (uid) => "coder/" + uid + "/mate-skills.json";
 export const usedKey = (uid) => "coder/" + uid + "/mate-skills-used.json";
@@ -113,7 +118,7 @@ async function haveRoom(bucket, uid, ids, K = MATE) {
 }
 const TOO_MANY = "Too many files are waiting to be saved in a skill (" + STAGED_MAX + " at most). Save the ones you need, or try again tomorrow.";
 /** Files kept until their skill is saved: their records, or { error }. All of them or none. */
-async function stage(bucket, uid, files, now, K = MATE) {
+export async function stage(bucket, uid, files, now, K = MATE) {
   if (!files.length) return { files: [] };
   await sweepStaged(bucket, uid, now, K); if ((await stagedIds(bucket, uid, K)).length + files.length > STAGED_MAX) return fail(TOO_MANY, 413);
   const out = [], ids = newFileIds(now, files.length);
@@ -206,7 +211,7 @@ export async function removeSkill(bucket, uid, id) {
 const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
 const record = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 /** One more add. In one of several records, another when that one is busy, so many people adding at once are each counted. */
-async function countAdd(bucket, id, now) {
+export async function countAdd(bucket, id, now) {
   const start = Math.floor(Math.random() * SHARDS), day = dayOf(now), old = dayOf(now - 8 * DAY);
   const more = (v) => { const d = record(v), adds = record(d.adds), days = Object.fromEntries(Object.entries(record(d.days)).filter(([k]) => k >= old)), t = record(days[day]); return { adds: { ...adds, [id]: (Number(adds[id]) || 0) + 1 }, days: { ...days, [day]: { ...t, [id]: (Number(t[id]) || 0) + 1 } } }; };
   for (let i = 0; i < SHARDS * 3; i++) { try { await updateJson(bucket, addsKey((start + i) % SHARDS), more, { fallback: {}, tries: 2 }); return true; } catch (e) { if (!(e instanceof StoreError) || !["busy", "bad"].includes(e.code)) break; } }
@@ -223,11 +228,17 @@ export async function readAdds(bucket, now = Date.now()) {
   return out;
 }
 const marketOut = (m, adds, doc) => ({ id: m.id, name: m.name, when: m.when, by: MAKER, adds: (adds[m.id] || {}).adds || 0, week: (adds[m.id] || {}).week || 0, at: m.at, updatedAt: m.updatedAt, added: doc.skills.some((s) => s.from === m.id) });
-/** A copy of a Marketplace skill in the person's own list. */
-export async function addFromMarket(bucket, uid, id, now = Date.now()) {
-  const m = marketSkill(id); if (!m) return fail("That skill isn’t in the Marketplace.", 404);
+/** The files of a Marketplace skill, ours or a person's: [{ name, bytes }], or null when one of a person's is not what was approved. */
+export async function marketFiles(bucket, m) {
+  const out = [], enc = new TextEncoder(); for (const f of m.files) { const bytes = m.uid ? await givenFile(bucket, m, f) : enc.encode(f.text); if (!bytes) return null; out.push({ name: f.name, bytes }); } return out;
+}
+const NOT_NOW = "This skill can’t be added just now. Try again later.";
+/** A copy of a Marketplace skill in the person's own list. `theirs`: a person's skill as skill-market.mjs gives it out; `who`: the account that adds it, for the count. */
+export async function addFromMarket(bucket, uid, id, now = Date.now(), { theirs = null, who = uid } = {}) {
+  const m = theirs || marketSkill(id); if (!m) return fail("That skill isn’t in the Marketplace.", 404);
   const had = (await readDoc(bucket, uid)).skills.find((s) => s.from === id); if (had) return { skill: had, already: true };
-  const enc = new TextEncoder(), put = await stage(bucket, uid, m.files.map((f) => ({ name: f.name, bytes: enc.encode(f.text) })), now); if (put.error) return put;
+  const files = await marketFiles(bucket, m); if (!files) return fail(NOT_NOW, 409);
+  const put = await stage(bucket, uid, files, now); if (put.error) return put;
   let out = null, first = false;
   try {
     await changeWithFiles(bucket, uid, (doc) => {
@@ -235,15 +246,31 @@ export async function addFromMarket(bucket, uid, id, now = Date.now()) {
       if (there) { out = { skill: there, already: true }; return undefined; }
       if (other) { out = fail("You already have a skill called " + other.name + ". Rename or delete it, then add this one.", 409, { exists: true }); return undefined; }
       if (doc.skills.length >= SKILLS_MAX) { out = fail(FULL, 409); return undefined; }
-      const s = { id: "sk-" + random(), name: m.name, when: m.when, text: m.text, files: put.files, from: id, by: MAKER, edited: false, on: true, at: now, editedAt: 0, rev: 1 };
-      out = { skill: s }; first = !doc.counted.includes(id);
+      const s = { id: "sk-" + random(), name: m.name, when: m.when, text: m.text, files: put.files, from: id, by: theirs ? m.by : MAKER, ...(theirs ? { hash: m.hash } : {}), edited: false, on: true, at: now, editedAt: 0, rev: 1 };
+      out = { skill: s }; first = !theirs && !doc.counted.includes(id);
       return { ...doc, skills: [...doc.skills, s], ...(first ? { counted: [...doc.counted, id].slice(-1000) } : {}) };
     }, (doc) => !!(out && out.skill) && doc.skills.some((s) => s.id === out.skill.id));
     // (Not known whether it was kept: its files stay, and are cleaned in a day if no skill has them.)
   } catch (e) { if (!e.unsure) await dropFiles(bucket, uid, put.files, now); throw e; }
   if (!out.skill || out.already) await dropFiles(bucket, uid, put.files, now); else for (const f of put.files) await bucket.delete(stagedKey(uid, f.id)).catch(() => {});
   // (One person counts once, however often they take it off and add it again.)
-  if (first) await countAdd(bucket, id, now);
+  if (first || (theirs && out.skill && !out.already && (await firstAdd(bucket, who, m).catch(() => false)))) await countAdd(bucket, id, now);
+  return out;
+}
+/** A copy of a person's skill made the version that is in the Marketplace now, because its owner asked for it. `over`: also when they changed theirs. */
+async function updateCopy(bucket, uid, id, over, now) {
+  const was = (await readDoc(bucket, uid)).skills.find((s) => s.id === id); if (!was) return fail(GONE, 404); const m = was.from ? await given(bucket, was.from, "mates") : null; if (!m) return fail("That skill isn’t in the Marketplace any more. Your copy stays as it is.", 404);
+  if (m.hash === was.hash) return { skill: was, already: true }; const changed = fail("You changed this skill. The new version would replace your changes.", 409, { edited: true }); if (was.edited && !over) return changed;
+  const files = await marketFiles(bucket, m); if (!files) return fail(NOT_NOW, 409); const put = await stage(bucket, uid, files, now); if (put.error) return put;
+  let out = null, gone = [];
+  try {
+    await changeWithFiles(bucket, uid, (doc) => {
+      gone = []; const s = doc.skills.find((x) => x.id === id), other = sameName(doc, m.name, id); if (!s) { out = fail(GONE, 404); return undefined; } if (s.edited && !over) { out = changed; return undefined; }
+      if (other) { out = fail("You already have a skill called " + other.name + ". Rename or delete it, then update this one.", 409, { exists: true }); return undefined; }
+      const next = { ...s, name: m.name, when: m.when, text: m.text, files: put.files, by: m.by, hash: m.hash, edited: false, editedAt: now, rev: s.rev + 1 }; gone = s.files; out = { skill: next }; return { ...doc, skills: doc.skills.map((x) => (x === s ? next : x)) };
+    }, (doc) => !!(out && out.skill) && doc.skills.some((s) => s.id === id && s.rev === out.skill.rev && s.hash === m.hash));
+  } catch (e) { if (!e.unsure) await dropFiles(bucket, uid, put.files, now); throw e; }
+  if (!out.skill) await dropFiles(bucket, uid, put.files, now); else { await unmark(bucket, uid, put.files.map((f) => f.id)); await dropFiles(bucket, uid, gone, now); }
   return out;
 }
 
@@ -309,11 +336,11 @@ export function sendFile(name, type, body) {
   const plain = name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
   return new Response(body, { status: 200, headers: { "content-type": type, "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "content-disposition": 'attachment; filename="' + plain + "\"; filename*=UTF-8''" + encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase()) } });
 }
-/** Every /mate-skills address, signed in; null when the path is not one. */
-export async function handleMateSkills(request, bucket, user, parts, { now = Date.now() } = {}) {
+/** Every /mate-skills address, signed in; null when the path is not one. `env`: for people's skills; `check`: the automatic check, for the tests. */
+export async function handleMateSkills(request, bucket, user, parts, { now = Date.now(), env = null, check } = {}) {
   if (parts[0] !== "mate-skills") return null;
   if (!bucket) return json({ error: "storage is not available" }, 503);
-  try { return await routes(request, bucket, user, parts, now); }
+  try { return await routes(request, bucket, user, parts, now, env, check); }
   catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
 }
 /** POST …/upload?name= one file, kept until its skill is saved; POST …/read?name= a whole skill read from a file. `settings`: with what its settings block says. */
@@ -326,7 +353,7 @@ export async function uploadRoute(request, bucket, uid, id, now, K = MATE, setti
   const s = await readSkill(bytes, name.name, { settings }); if (s.error) return say(s); if (s.notSkill) return json({ ok: true, notSkill: true });
   const r = await stage(bucket, uid, s.files, now, K); return say(r, r.error ? {} : { name: s.name, when: s.when, text: (settings && s.settings) || s.text, files: r.files.map(fileOut) });
 }
-async function routes(request, bucket, user, parts, now) {
+async function routes(request, bucket, user, parts, now, env, check) {
   const m = request.method, uid = user.id, id = parts[1] || "", what = parts[2] || "", none = () => json({ error: "not found" }, 404), method = () => json({ error: "method" }, 405);
   const say = (r, more = {}) => { const { status = 400, ...rest } = r; return r.error ? json(rest, status) : json({ ok: true, ...more }); };
   const body = async () => { const b = await bodyUpTo(request, 1_000_000); if (!b) return fail("That is too much for one skill. Shorten the instructions.", 413); try { const v = JSON.parse(new TextDecoder().decode(b)); if (v && typeof v === "object" && !Array.isArray(v)) return { v }; } catch { /* said below */ } return fail("That could not be read. Try again."); };
@@ -337,21 +364,27 @@ async function routes(request, bucket, user, parts, now) {
     return uploadRoute(request, bucket, uid, id, now);
   }
   if (id === "market") {
-    const k = marketSkill(what); if (!k) return none();
+    const k = marketSkill(what), theirs = await marketAddresses({ request, env, bucket, user, side: "mates", parts, now, ours: k && { id: k.id, name: k.name, by: MAKER }, added: async () => new Set((await readDoc(bucket, uid)).skills.map((s) => s.from)), add: async (g) => { const r = await addFromMarket(bucket, uid, g.id, now, { theirs: g, who: user.person || uid }); return say(r, r.error ? {} : { skill: await one(r.skill), ...(r.already ? { already: true } : {}) }); } });
+    if (theirs) return theirs; if (!k) return none();
     if (parts.length === 4 && parts[3] === "add") { if (m !== "POST") return method(); const r = await addFromMarket(bucket, uid, what, now); return say(r, r.error ? {} : { skill: await one(r.skill), ...(r.already ? { already: true } : {}) }); }
     const enc = new TextEncoder(), files = k.files.map((f, i) => ({ id: k.id + "-" + (i + 1), name: f.name, bytes: enc.encode(f.text) }));
     if (parts.length === 5 && parts[3] === "files") { if (m !== "GET") return method(); const f = files.find((x) => x.id === parts[4]); return f ? sendFile(f.name, typeOf(f.name), f.bytes) : none(); }
     if (parts.length !== 3) return none(); if (m !== "GET") return method();
-    return json({ ok: true, skill: { ...marketOut(k, await readAdds(bucket, now), await readDoc(bucket, uid)), when: k.when, text: k.text, files: files.map((f) => fileOut({ ...f, size: f.bytes.length })) } });
+    return json({ ok: true, skill: { ...marketOut(k, await readAdds(bucket, now), await readDoc(bucket, uid)), ...(submitOn(env) ? { category: categoryOf(k.id) } : {}), when: k.when, text: k.text, files: files.map((f) => fileOut({ ...f, size: f.bytes.length })) } });
   }
   if (!id) {
     if (m === "POST") { const b = await body(); if (b.error) return say(b); const r = await saveSkill(bucket, uid, "", b.v, now); return say(r, r.error ? {} : { skill: await one(r.skill) }); }
     if (m !== "GET") return method();
     await sweepStaged(bucket, uid, now);
     const [doc, used, who, team, adds] = await Promise.all([readDoc(bucket, uid), readUsed(bucket, uid), names(bucket, uid, user), teamSkills(bucket, uid), readAdds(bucket, now)]);
-    return json({ ok: true, upload: false, skills: [...doc.skills.map((s) => skillOut(s, used, who)).reverse(), ...team.map((s) => teamOut(s, doc.teamOff, used, who))], market: MARKET.map((x) => marketOut(x, adds, doc)) });
+    const more = await listMore(env, bucket, user, "mates", { has: doc.skills.filter((s) => s.from), adds, own: new Map(doc.skills.filter((s) => !s.from && !s.by).map((s) => [s.id, s.editedAt || s.at])), who, now }), also = (s) => { const sent = more && more.sent(s.id); return { ...(sent ? { sent } : {}), ...(more && more.update(s.id) ? { update: true } : {}) }; };
+    return json({ ok: true, upload: false, skills: [...doc.skills.map((s) => ({ ...skillOut(s, used, who), ...also(s) })).reverse(), ...team.map((s) => teamOut(s, doc.teamOff, used, who))], market: [...(more ? more.market : []), ...MARKET.map((x) => ({ ...marketOut(x, adds, doc), ...(more ? { category: categoryOf(x.id) } : {}) }))], ...(more ? more.more : {}) });
   }
+  // (Sent to the Marketplace, taken back, removed from it: skill-market-page.mjs.)
+  const whose = async () => { const s = (await readDoc(bucket, uid)).skills.find((x) => x.id === id); return s ? { source: s.id, name: s.name, when: s.when, text: s.text, files: s.files, theirs: !!(s.from || s.by) } : null; };
+  { const p = await ownAddresses({ request, env, bucket, user, side: "mates", parts, now, own: whose, bytes: async (f) => { const o = await io("read", fileKeyOf(uid, f.id), bucket.get(fileKeyOf(uid, f.id))); return o ? new Uint8Array(await io("read", f.id, o.arrayBuffer())) : null; }, check }); if (p) return p; }
   const team = id.startsWith(TEAM_PRE); if (!team && !SKILL_ID.test(id)) return json({ error: GONE }, 404);
+  if (parts.length === 3 && what === "update" && submitOn(env)) { if (m !== "POST") return method(); const b = await body(); if (b.error) return say(b); const r = await updateCopy(bucket, uid, id, b.v.over === true, now); return say(r, r.error ? {} : { skill: await one(r.skill), ...(r.already ? { already: true } : {}) }); }
   if (parts.length === 3 && what === "on") {
     if (m !== "POST") return method(); const b = await body(); if (b.error) return say(b); if (typeof b.v.on !== "boolean") return json({ error: "Say on or off." }, 400);
     const on = await setOn(bucket, uid, id, b.v.on); return on === null ? json({ error: GONE }, 404) : json({ ok: true, on });
@@ -365,10 +398,11 @@ async function routes(request, bucket, user, parts, now) {
   if (m === "GET") {
     const doc = await readDoc(bucket, uid), s = team ? (await teamSkills(bucket, uid)).find((x) => x.id === id) : doc.skills.find((x) => x.id === id); if (!s) return json({ error: GONE }, 404);
     const used = await readUsed(bucket, uid), who = await names(bucket, uid, user);
-    return json({ ok: true, skill: { ...(team ? teamOut(s, doc.teamOff, used, who) : skillOut(s, used, who)), text: s.text, files: s.files.map(fileOut) } });
+    return json({ ok: true, skill: { ...(team ? teamOut(s, doc.teamOff, used, who) : skillOut(s, used, who)), text: s.text, files: s.files.map(fileOut), ...(team || s.from || s.by ? {} : await openMore(env, bucket, user, "mates", { source: s.id, ...s }, now)) } });
   }
   if (m !== "PUT" && m !== "DELETE") return method();
   if (team) return json({ error: TEAMS }, 409);
-  if (m === "DELETE") return (await removeSkill(bucket, uid, id)) ? json({ ok: true }) : json({ error: GONE }, 404);
+  // (Deleted: what waits for an answer is taken back. One in the Marketplace stays until it is removed from there.)
+  if (m === "DELETE") { if (!(await removeSkill(bucket, uid, id))) return json({ error: GONE }, 404); if (!user.place) await sourceGone(bucket, "mates", uid, id, now).catch(() => {}); return json({ ok: true }); }
   const b = await body(); if (b.error) return say(b); const r = await saveSkill(bucket, uid, id, b.v, now); return say(r, r.error ? {} : { skill: await one(r.skill) });
 }

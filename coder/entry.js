@@ -20,6 +20,21 @@ export class AdminDoor extends WorkerEntrypoint {
   reports(a) { return METHODS.reports(this.env, a); }
   report(a) { return METHODS.report(this.env, a); }
   reportDone(a) { return METHODS.reportDone(this.env, a); }
+  skills(a) { return METHODS.skills(this.env, a); }
+  skill(a) { return METHODS.skill(this.env, a); }
+  skillFile(a) { return METHODS.skillFile(this.env, a); }
+  skillApprove(a) { return METHODS.skillApprove(this.env, a, HOW(this.ctx)); }
+  skillChanges(a) { return METHODS.skillChanges(this.env, a, HOW(this.ctx)); }
+  skillRefuse(a) { return METHODS.skillRefuse(this.env, a, HOW(this.ctx)); }
+  skillDown(a) { return METHODS.skillDown(this.env, a, HOW(this.ctx)); }
+  skillCategory(a) { return METHODS.skillCategory(this.env, a); }
+  skillFeature(a) { return METHODS.skillFeature(this.env, a); }
+  skillNote(a) { return METHODS.skillNote(this.env, a); }
+  skillCheck(a) { return METHODS.skillCheck(this.env, a); }
+  senderBlock(a) { return METHODS.senderBlock(this.env, a); }
+  senderUnblock(a) { return METHODS.senderUnblock(this.env, a); }
+  skillsStop(a) { return METHODS.skillsStop(this.env, a); }
+  skillsOpen(a) { return METHODS.skillsOpen(this.env, a); }
   history(a) { return METHODS.history(this.env, a); }
   note(a) { return METHODS.note(this.env, a); }
 }

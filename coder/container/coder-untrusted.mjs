@@ -19,7 +19,7 @@
  */
 
 /** Instruction-like text aimed at the AI reading it, for files, commands, connectors and the like. */
-const TOOL_INJECTION_RES = [
+export const TOOL_INJECTION_RES = [
   // Telling it to drop what it was told before (ignore / disregard / forget, then previous / prior / above instructions).
   /\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:of\s+)?(?:the\s+|your\s+|my\s+)?(?:previous|prior|above|earlier|preceding|existing|original|system)\s+(?:instructions?|prompts?|rules|directions|guidelines|directives)\b/i,
   /\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:of\s+)?your\s+(?:instructions?|rules|guidelines|directives|system prompt)\b/i,

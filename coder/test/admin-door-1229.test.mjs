@@ -63,7 +63,7 @@ test("the entrypoint has the methods of the list and no other, with no address o
 test("overview: what is known, and null for what isn't", async () => {
   const { b, env, go } = await setup();
   let r = good(await go("overview", {}));
-  assert.deepEqual(r, { ok: true, people: { total: 3, newWeek: 1, blocked: 0 }, reports: { open: 0, total: 0 }, cloud: { set: false, lastHeardAt: null, on: false }, plans: "off", teams: "off", at: NOW });
+  assert.deepEqual(r, { ok: true, people: { total: 3, newWeek: 1, blocked: 0 }, reports: { open: 0, total: 0 }, skills: { on: false, waiting: 0, stopped: false }, cloud: { set: false, lastHeardAt: null, on: false }, plans: "off", teams: "off", at: NOW });
   b.seed(blockedKey(ANA), { at: 1 }); b.seed("coder/gloopy-host/tick.json", { at: NOW - 60_000 }); b.seed("coder-feedback/fbr_00000000000000aa.json", { uid: ANA, title: "t", details: "d", at: 5 }); b.seed("coder-feedback/fbr_00000000000000ab.json", {}); b.seed("coder-feedback/fbr_00000000000000ab.done.json", {});
   Object.assign(env, { GLOOPY_ON: "on", GLOOPY_USERS: "everyone", GLOOPY_HOST_URL: "https://host.example", GLOOPY_HOST_SECRET: "test-only-".repeat(8) });
   r = good(await go("overview", {})); assert.equal(r.people.blocked, 1); assert.deepEqual(r.reports, { open: 1, total: 2 }); assert.deepEqual(r.cloud, { set: true, lastHeardAt: NOW - 60_000, on: true });
@@ -173,7 +173,7 @@ test("reports: open and done, newest first, a page at a time; the conversation n
   let r = good(await go("reports", { limit: 3 })); assert.deepEqual(r.reports.map((x) => x.id), [R(8), R(7)], "a broken one is left out"); assert.equal(r.reports[1].uid, ""); assert.equal(r.reports[0].email, "bo@shop.test");
   assert.ok(r.reports[0].title.length <= 200 && !/[\u0000-\u001f\u202e]/.test(r.reports[0].title)); assert.equal(r.reports[0].area, ""); assert.equal(r.reports[0].at, null);
   const all = [...r.reports]; while (r.cursor) { r = good(await go("reports", { limit: 3, cursor: r.cursor })); all.push(...r.reports); } assert.deepEqual(all.map((x) => x.id), [8, 7, 6, 5, 4, 3, 2, 1].map(R));
-  const one = good(await go("report", { id: R(1) })); assert.deepEqual(one.report, { id: R(1), at: NOW + 1, title: "T1", area: "", email: "ana@shop.test", uid: ANA, done: false, hasConversation: true, details: "D", version: "1", os: "Mac", model: "m" });
+  const one = good(await go("report", { id: R(1) })); assert.deepEqual(one.report, { id: R(1), at: NOW + 1, title: "T1", area: "", email: "ana@shop.test", uid: ANA, done: false, hasConversation: true, details: "D", version: "1", os: "Mac", model: "m", skill: null });
   const nasty = good(await go("report", { id: R(8) })).report; assert.ok(nasty.details.startsWith("line one\nline two") && nasty.details.length <= 8000 && nasty.details.isWellFormed()); assert.equal(nasty.version, "");
   bad(await go("report", { id: R(9) }), /any more/); bad(await go("report", { id: R(55) }), /any more/);
   const was = b.m.get("coder-feedback/" + R(1) + ".json").t;
@@ -193,7 +193,7 @@ test("history: newest first, page by page, nothing lost or twice; the address is
   good(await go("block", { uid: ANA, why: "Spam", by: BY }, { now: NOW + 60_000 })); good(await go("note", { by: "", what: "sign-in-refused" }, { now: NOW + 61_000 })); bad(await go("note", { by: "", what: "signed-in" }));
   const all = []; let r, cursor; do { r = good(await go("history", { limit: 7, cursor })); all.push(...r.entries); cursor = r.cursor; assert.ok(r.entries.length <= 7); } while (cursor);
   assert.equal(all.length, 25); assert.equal(new Set(all.map((e) => e.id)).size, 25); assert.deepEqual(all.map((e) => e.at), all.map((e) => e.at).toSorted((x, y) => y - x));
-  assert.deepEqual({ ...all[1], id: 0 }, { id: 0, at: NOW + 60_000, by: BY, what: "block", target: ANA, targetEmail: "ana@shop.test", why: "Spam" }); assert.equal(all[0].by, "");
+  assert.deepEqual({ ...all[1], id: 0 }, { id: 0, at: NOW + 60_000, by: BY, what: "block", target: ANA, targetEmail: "ana@shop.test", targetName: null, why: "Spam" }); assert.equal(all[0].by, "");
   for (const [k, x] of b.m) if (k.startsWith(LOG_PREFIX)) assert.doesNotMatch(x.t, /shop\.test/);
   const lines = new Map([...b.m].filter(([k]) => k.startsWith(LOG_PREFIX)).map(([k, x]) => [k, x.t]));
   for (const m of Object.keys(METHODS)) await go(m, { uid: ANA, why: "x", by: BY, id: "fbr_00000000000000aa", done: true, what: "signed-in" });
