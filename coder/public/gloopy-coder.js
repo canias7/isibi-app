@@ -156,9 +156,10 @@
       const went = [], maybe = [], cut = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; }, some = (l) => l.slice(0, 10).join('; ') + (l.length > 10 ? ' and ' + (l.length - 10) + ' more' : '') + '.';
       for (const b of turn) if (b && b.type === 'bash' && b.tool === 'connector' && b.verb === 'Used' && b.readOnly !== true) {
         const r = turn.find((e) => e && e.type === 'result' && e.id === b.id), word = cut(b.command, 120) + (b.input ? ' (' + cut(typeof b.input === 'string' ? b.input : JSON.stringify(b.input), 160) + ')' : '');
-        if (!r || (r.code === -1 && r.ran !== false) || /^Still running after |^Running as MCP task /.test(String(r.output || ''))) maybe.push(word); else if (!r.code) went.push(word);
+        if (!r || (r.code === -1 && r.ran !== false) || /^Still running after |^Running as MCP task |The tool may have run: check whether it did/.test(String(r.output || ''))) maybe.push(word); else if (!r.code) went.push(word);
       }
-      return [went.length ? 'Already done in the owner’s apps, and not undone: ' + some(went) : '', maybe.length ? 'Stopped while an app was at it, so it may have been done all the same (look in the app before doing it again): ' + some(maybe) : ''].filter(Boolean).join('\n');
+      const apart = [...new Set(turn.map((e) => (e && e.type === 'agent' && e.background === true && e.apps === true ? cut(e.description || e.name, 80) || 'a helper' : e && e.type === 'note' && e.wfView && e.wfView.apps === true ? cut(e.wfView.name, 80) || 'a workflow' : '')).filter(Boolean))];
+      return [went.length ? 'Already done in the owner’s apps, and not undone: ' + some(went) : '', maybe.length ? 'Stopped while an app was at it, so it may have been done all the same (look in the app before doing it again): ' + some(maybe) : '', apart.length ? 'Did something in the owner’s apps too, or may have, in the background (look in the app before doing it again): ' + some(apart) : ''].filter(Boolean).join('\n');
     }
     /** How one of them is doing: { state, title, kind?, text?, card?, now?, pages?, pic? }. */
     async function stateOf(x) {

@@ -16547,7 +16547,7 @@
       const evs = S.events, at = Date.now();
       let ui = -1; for (let i = evs.length - 1; i >= 0; i--) if (evs[i] && evs[i].type === 'user' && !evs[i].local) { ui = i; break; }
       const turn = ui >= 0 ? evs.slice(ui) : [];
-      const closed = turn.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && !e.agent && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' }));
+      const closed = turn.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && (!e.agent || e.type === 'elicit') && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' }));
       const add = [...closed, { at, type: 'note', text: CUT_OFF_TEXT, cut: true }];
       S.events = S.events.concat(add);
       const msgs = cutConvo(S.localMsgs || [], evs);
@@ -16810,10 +16810,10 @@
     // THE CARDS THE TURN LEFT WAITING ARE CLOSED (2026-12-04, the re-test: Stop was pressed while an Allow / Deny card waited
     // and the card stayed as it was): Stop, a runner that died or a turn that ended any other way answers each of Coder's own
     // cards that still waited, as "Stopped" (or "No longer waiting" when the turn ended by itself), here and in the saved
-    // chat. A helper's card is its own: it may still wait after the turn (lateCards).
+    // chat. A helper's card is its own: it may still wait after the turn (lateCards). (Not a form its connector asked for: that ends with the turn.)
     {
       const evs = on ? S.events : run.evs, closed = [];
-      for (const e of evs) if (e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && !e.agent && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)) closed.push({ at: Date.now(), type: 'permanswer', pid: e.pid, choice: result ? 'gone' : 'stop' });
+      for (const e of evs) if (e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && (!e.agent || e.type === 'elicit') && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)) closed.push({ at: Date.now(), type: 'permanswer', pid: e.pid, choice: result ? 'gone' : 'stop' });
       if (closed.length) { if (on) { S.events = S.events.concat(closed); draw(true); } else run.evs.push(...closed); }
     }
     // (The steps to save: on screen, the chat's own from where the turn began, the page's notes among them; else the turn's.)
@@ -19666,8 +19666,8 @@
       if (f) { f.focus(); try { if (keyAt.a != null) f.setSelectionRange(keyAt.a, keyAt.b); } catch { /* a select has no cursor */ } }
     }
     for (const old of elKept) {
-      const now = root.querySelector('.cd-elicit[data-elicit-pid="' + CSS.escape(String(old.dataset.elicitPid || '')) + '"]');
-      if (!now || now === old) continue;
+      const now = [...root.querySelectorAll('.cd-elicit[data-elicit-pid="' + CSS.escape(String(old.dataset.elicitPid || '')) + '"]')].find((c) => c !== old);
+      if (!now) { old.remove(); continue; } // (closed meanwhile: it is drawn as closed, and its form goes)
       now.replaceWith(old);
       if (elFocus && old.contains(elFocus)) { elFocus.focus({ preventScroll: true }); try { if (elSel && elSel.a != null) elFocus.setSelectionRange(elSel.a, elSel.b); } catch (er) { /* no cursor */ } }
     }

@@ -136,6 +136,8 @@ test("what an app gives only as structured content is told beside its text, and 
   assert.equal(withStructured("[\n 1\n]", { items: [1] }), "[\n 1\n]");
   assert.match(withStructured("Done", { id: "x7" }), /x7/);
   assert.match(withStructured("Page 1 of 1", { total: 1 }), /"total":1/);
+  assert.match(withStructured("Invoice created. Total: $1200", { number: "12" }), /"number":"12"/);
+  assert.match(withStructured("Found 2 invoices from 2021", { ids: ["1", "2"] }), /"ids":\["1","2"\]/);
   assert.equal(resultText({ content: [{ type: "resource_link", uri: "a://b", name: "Plan" }] }).text, "[a link: a://b (Plan)]");
   assert.equal(promptSaid({ messages: [{ content: { type: "text", text: "Look" } }, { content: { type: "image", data: "AA==" } }] }), "Look\n\n[a picture, not shown]");
 });

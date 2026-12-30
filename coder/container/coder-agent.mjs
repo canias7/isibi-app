@@ -8408,11 +8408,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (One signal a call, made by whichever comes first: the call, or its turn below, which may come before the call starts.)
     const taskSig = (id) => { if (!mcpTasks.has(id)) { const s = { info: null }; s.p = new Promise((res) => { s.res = res; }); mcpTasks.set(id, s); } return mcpTasks.get(id); };
     const taskOk = !offered && !subagent && asHelper !== true && noBg !== true && String(process.env.CODER_DISABLE_BACKGROUND_TASKS || "") !== "1";
+    const asTaskOk = (c) => taskOk && !c.repl; // (Not a call made by code, which waits for the answer itself.)
     const mcpCall = (c, signal = null) => {
       const q = asksOf(c), t = toolOfCall(mcpByName.get(c.name), c.args);
       // (An account's connector: which one is meant, and whether it runs without asking, so what the person changed since the job began counts at once: coder-mcp.mjs stoppedNow.)
       const o = { ...(q ? { ask: q } : {}), ...(signal ? { signal } : {}), ...(t && t.server ? { server: t.server, ...((t.perm === "allow" || (t.perm === "mode" && !c.asked)) && !t.always ? { free: true } : {}) } : {}) };
-      if (taskOk) { const s = taskSig(c.id); o.onTask = (info) => { s.info = info; s.res(info); }; }
+      if (asTaskOk(c)) { const s = taskSig(c.id); o.onTask = (info) => { s.info = info; s.res(info); }; }
       return Object.keys(o).length ? deps.mcp(c.name, c.args || {}, o) : deps.mcp(c.name, c.args || {});
     };
     // (Gloopy, with its own tools, has no modes: only a tool set to Always allow that the owner has not said no to starts
@@ -8436,7 +8437,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const ran = Promise.resolve().then(() => mcpCall(c, ctl.signal)).catch(failed).finally(() => { over = true; clearTimeout(timer); });
       const stop = new Promise((ok) => {
         const look = async () => {
-          const s = taskOk ? taskSig(c.id) : null;
+          const s = asTaskOk(c) ? taskSig(c.id) : null;
           if (over || (s && s.info)) return;
           let is = false; try { is = (await stopped()) === true; } catch { is = false; }
           if (over) return;
@@ -13409,7 +13410,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // stops the turn: coder-elicit.mjs.)
         // (Not one made by code: the code waits for its answer, up to its own limit. 2026-12-30.)
         const bgMs = c.repl ? 0 : connectorBgMsFor(mcpEnv, { sub: !!subagent || asHelper === true, noBg: noBg === true, given: deps.connectorBgMs });
-        const asTask = taskOk ? taskSig(c.id) : null;
+        const asTask = asTaskOk(c) ? taskSig(c.id) : null;
         const later0 = bgMs > 0 ? untilBackground(running, bgMs, asksOf(c)) : running.then((x) => ({ x }));
         const later = asTask ? await Promise.race([later0, asTask.p.then(() => null)]) : await later0;
         if (later && later.stop) { if (!offered) emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, offered ? "" : STOPPED_RUNNING); }

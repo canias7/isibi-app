@@ -1338,7 +1338,7 @@ const oneLine = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n
  * A BACKGROUND HELPER'S STEPS STAY IN ITS TRANSCRIPT (live test 2026-11-30: a background helper's blocked `sleep 60` showed in
  * the main chat). Claude Code: a background subagent's tool calls are not shown in the conversation; its transcript holds
  * them. With `own` ({ background(): bool, steps: [] }), the steps (bash and result events) of an agent running in the
- * background go to `own.steps` (at most STEPS_KEPT, newest kept) and not to the chat; its permission cards still reach the
+ * background go to `own.steps` (at most STEPS_KEPT, newest kept; what it did in the person's apps, `own.apps`, is not dropped) and not to the chat; its permission cards still reach the
  * owner, as Claude Code passes them through. A foreground agent's steps show in the chat as before.
  */
 export const STEPS_KEPT = 400;
@@ -1354,7 +1354,8 @@ export function taggedEmit(emit, tag, label, own = null) {
     if (e.type === "agent") { emit({ ...e, id: tag + e.id, ...par(e) }); return; }
     if ((e.type === "bash" || e.type === "result") && own && Array.isArray(own.steps) && typeof own.background === "function" && own.background()) {
       own.steps.push({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + label + "” · " + String(e.command || "") } : {}) });
-      if (own.steps.length > STEPS_KEPT) own.steps.splice(0, own.steps.length - STEPS_KEPT);
+      if (e.type === "bash" && e.tool === "connector" && e.readOnly !== true) (own.apps = own.apps || new Set()).add(tag + e.id);
+      if (own.steps.length > STEPS_KEPT) { const i = own.steps.findIndex((x) => !(own.apps && own.apps.has(x.id))); if (i >= 0) own.steps.splice(i, 1); }
       return;
     }
     if (e.type === "bash" || e.type === "result") emit({ ...e, id: tag + e.id, ...par(e), ...(e.type === "bash" ? { command: "“" + label + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + label + "” · " + e.label } : {}) });
@@ -2579,7 +2580,7 @@ export async function agentToolCall(c, k) {
     // the whole state goes out again as one note (wfView) when it changes, at most every WF_VIEW_MS, and the page draws the
     // newest one of a run in place of the first.
     const view = { runId, name: meta0 ? meta0.name : "", description: meta0 ? meta0.description : "", status: "running", phases: meta0 && Array.isArray(meta0.phaseInfo) ? meta0.phaseInfo.map((x) => ({ ...x })) : [], agents: [], logs: [], cached: 0, result: "", error: "", scriptPath, budget: bTotal };
-    const wfAgentSteps = [];
+    const wfAgentSteps = [], wfOwn = { background: () => true, steps: wfAgentSteps };
     let viewTimer = null, viewLast = 0;
     const sendView = () => { viewTimer = null; viewLast = Date.now(); if (!view.apps && appsSaid(wfAgentSteps).length) view.apps = true; emit({ type: "note", text: "Workflow " + (view.name || runId), workflow: runId, wfView: JSON.parse(JSON.stringify(view)) }); };
     const showView = (now = false) => { if (now) { if (viewTimer) clearTimeout(viewTimer); return sendView(); } if (viewTimer) return; viewTimer = setTimeout(sendView, Math.max(0, WF_VIEW_MS - (Date.now() - viewLast))); };
@@ -2615,7 +2616,7 @@ export async function agentToolCall(c, k) {
         // parent, so a command of a workflow left running after the turn showed directly under the turn, its result never kept
         // with it ("no result was recorded"). As the reference app, a workflow's agents show only in its own block and their
         // transcripts; their steps are kept here, and their permission cards still reach the owner.)
-        const tagged = taggedEmit(emit, o.tag, o.label, { background: () => true, steps: wfAgentSteps });
+        const tagged = taggedEmit(emit, o.tag, o.label, wfOwn);
         const watch = (e) => { held.begun(); last = Date.now(); if (e && e.type === "bash") open.add(e.id); else if (e && e.type === "result") open.delete(e.id); tagged(e); };
         // (THE OWNER'S RESTART STARTS IT OVER AT ONCE, live test 2026-12-02: the restarted agent's attempt waited for its old
         // run to end, and that run sat on a card and a 60-second command, so the workflow stayed at "1 agent running". Now the
