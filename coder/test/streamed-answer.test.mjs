@@ -146,7 +146,7 @@ test("the page reveals the draft word by word at a steady pace, catching up when
       const S = { root: document.getElementById("root"), running: true, drafting: { text: "one two **three** four five six" } };
       const prose = (t) => "<p>" + String(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>") + "</p>";
       // (2026-12-12: the box is brought up to date in place, and the line over the box and the Jump pill with it: stand-ins here.)
-      const f = new Function("S", "prose", "DRAFT_DRAW_MS", "morphKids", "turnLineTick", "jumpSee", src + "; return { draftHTML, draftSoon };")(S, prose, 30, (el, frag) => el.replaceChildren(frag), () => {}, () => {});
+      const f = new Function("S", "prose", "inBubbles", "DRAFT_DRAW_MS", "morphKids", "turnLineTick", "jumpSee", src + "; return { draftHTML, draftSoon };")(S, prose, (h) => h, 30, (el, frag) => el.replaceChildren(frag), () => {}, () => {});
       document.getElementById("cdLog").innerHTML = f.draftHTML();
       const seen = [];
       for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 15)); const h = document.getElementById("cdDraft").innerHTML; if (seen[seen.length - 1] !== h) seen.push(h); }

@@ -3716,6 +3716,11 @@ window of a computer that is off (`S.web.rest`) takes no look at all. Groups of 
 create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `test/phone-list-1225.test.mjs`,
 `test/phone-nav-1226.test.mjs`.
 
+**One chat look on a phone** (2026-12-30): `public/chat-look.css` and `chat-look.js`, only under `html.ph`. Coder's top is a Mate's (`headHTML`,
+`.cl-chip`), its words are in bubbles: `gfChatLook.say(html)` wraps each run of an answer's words in a `.cl-say` and leaves code, tables and pictures
+between them at the whole width (`inBubbles` in `coder.js`, also for an answer that is coming). The Mates have the small logos (`sides` in
+`gloopys.js`, `its` in `mate-groups.js`). Tests: `test/chat-look-1230.test.mjs`.
+
 **How it moves on a phone** (2026-12-29): `public/phone-motion.js` and `phone-motion.css`, only at a phone's width (`html.ph`); the computer
 layout has none of it. It looks at the page after it changed (one look a frame, `changed`) and moves the new screen over the old: a tab
 fades across in 200 ms while the highlight glides to it, a step deeper slides in from the right in 340 ms and Back turns it round. The page's own classes are

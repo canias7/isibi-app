@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: Coder's chat and the Mates' chats look the same on phones
+
+- Coder's chat has the Mates' top: a round back button, a pill with Coder's logo, the chat's name and how it is going, and a round three-dots button. They float over the messages.
+- Your messages to Coder are black bubbles (white in dark), and its words are gray bubbles, the same size as with a Mate. Code, tables and pictures in an answer keep the whole width.
+- The Mates have small logos beside the messages, as Coder does: your picture at the right, the Mate's own figure at the left, once for each turn. Names and times stay. Groups too.
+- Coder's page is as white as the Mates' page.
+- Only on phones. On a computer nothing changed.
+- Tested on the real page with a pretend server. Not live yet.
+
 ## 2026-12-30: connectors in teams, 13 fixes
 
 - A team that was deleted and brought back: alerts, schedules and tasks really run again. Before, they said On and never ran.

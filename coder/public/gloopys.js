@@ -667,19 +667,20 @@
     }
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     // WHO SAID IT (2026-12-25), as in Coder's chat: on a computer the Mate's own figure left of the first bubble of each answer and the
-    // person's picture right of theirs; on a phone no pictures, a small name over the first bubble of each turn instead.
+    // person's picture right of theirs; on a phone a small name over the first bubble of each turn as well, and the pictures once a turn, small (2026-12-30).
     const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made|cd-filecard|gls-dots)[ "]/;
     const myName = () => (window.gfHello && window.gfHello.first()) || 'You';
     function sides(out, me) {
-      const ph = PHU(), res = []; let who = '';
+      const ph = PHU(), res = [], mark = () => '<div class="cd-aav gls-aav" aria-hidden="true">' + fig(28, faceOf(S.project)) + '</div>'; let who = '', shown = false;
       for (const h of out) {
         if (!h) continue;
         if (/^<div class="(?:cd-user|mg-q is-you)/.test(h)) {
-          if (ph && who !== 'you') res.push('<p class="gls-nm is-you">' + esc(myName()) + '</p>');
-          who = 'you'; res.push(ph || !h.startsWith('<div class="cd-user') ? h : h.split(/(?=<div class="cd-user)/).map((x) => x.replace(/<\/div>\s*$/, () => me() + '</div>')).join('')); continue;
+          if (who !== 'you') shown = false; if (ph && who !== 'you') res.push('<p class="gls-nm is-you">' + esc(myName()) + '</p>');
+          who = 'you'; if (ph && !shown && h.includes('<div class="cd-user')) { shown = true; res.push(h.replace(/(<div class="cd-user[\s\S]*?)<\/div>\s*(?=<div class="cd-user|$)/, (x, y) => y + me() + '</div>')); continue; }
+          res.push(ph || !h.startsWith('<div class="cd-user') ? h : h.split(/(?=<div class="cd-user)/).map((x) => x.replace(/<\/div>\s*$/, () => me() + '</div>')).join('')); continue;
         }
         if (h.startsWith('<p class="gls-time">Scheduled: ')) who = ''; // (its own time came: a new answer)
-        else if (who !== 'mate' && ITS.test(h)) { who = 'mate'; res.push(ph ? '<p class="gls-nm">' + esc(nowName()) + '</p>' : '<div class="cd-aav gls-aav" aria-hidden="true">' + fig(28, faceOf(S.project)) + '</div>'); }
+        else if (who !== 'mate' && ITS.test(h)) { who = 'mate'; if (ph) res.push('<p class="gls-nm">' + esc(nowName()) + '</p>'); res.push(mark()); }
         res.push(h);
       }
       return res;
