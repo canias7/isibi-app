@@ -453,12 +453,15 @@
   // or invisible Unicode can no longer hide part of the command from the approval dialog"): a character that draws nothing or
   // reorders the text (zero-width, bidi, control, tag and variation characters, a carriage return) shows as a marked code such
   // as ⟨U+200B⟩ or ⟨CR⟩, and a run of 16 or more blanks as its count, so every character that will run can be seen.
-  const HIDDEN_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb]|\udb40[\udc00-\udfff]/;
-  const HIDDEN_ALL = new RegExp(HIDDEN_RE.source, 'g');
-  const hiddenIn = (s) => HIDDEN_RE.test(String(s == null ? '' : s));
-  const seeAll = (s) => String(s == null ? '' : s).split(/([ \t]{16,})/).map((part, k) => k % 2
+  // (An emoji's own invisible parts, "❤️" and "👩‍🚀", and the joiners Persian, Hindi and scripts like them are written with, are part of what
+  // is seen: no code for those. A blank a keyboard's space key doesn't make, Braille's and the wide ones, counts as a blank. 2026-12-30.)
+  const HIDDEN_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/u;
+  const SEEN_RE = /[0-9#*]\ufe0f?\u20e3|\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?(?:\u200d\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?)*|[\p{Script=Arabic}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gujarati}\p{Script=Gurmukhi}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Oriya}\p{Script=Sinhala}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Khmer}\p{Script=Myanmar}][\u200c\u200d](?=[\p{L}\p{M}])/u;
+  const HIDDEN_ALL = new RegExp('(' + SEEN_RE.source + ')|' + HIDDEN_RE.source, 'gu');
+  const hiddenIn = (s) => { let hid = false; String(s == null ? '' : s).replace(HIDDEN_ALL, (c, seen) => { if (!seen) hid = true; return c; }); return hid; };
+  const seeAll = (s) => String(s == null ? '' : s).split(/([ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u2800\u3000]{16,})/).map((part, k) => k % 2
     ? '<span class="cd-hid">⟨' + part.length + ' blanks⟩</span>'
-    : esc(part).replace(HIDDEN_ALL, (c) => '<span class="cd-hid">⟨' + (c === '\r' ? 'CR' : 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')) + '⟩</span>')).join('');
+    : esc(part).replace(HIDDEN_ALL, (c, seen) => (seen ? c : '<span class="cd-hid">⟨' + (c === '\r' ? 'CR' : 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')) + '⟩</span>'))).join('');
   // TERMINAL COLOR CODES (live test of PowerShell hooks, 2026-11-13; the owner: "yea fix both"). A program or a hook that
   // prints in color writes codes such as ESC "[31;1m", which a terminal turns into colors and this page showed as text
   // ("[31;1mGet-Item:"). The page leaves them out wherever it shows output, or Coder's or Grok's words. What Grok is given
@@ -4321,16 +4324,18 @@
       return true;
     } catch (e) { return false; }
   }
+  /** What a card asks, in its own words (ask-card.js): a notification says the same, never a tool's code name. "" for a command, and a card with a look of its own. */
+  const askSaid = (e, mate) => { if (!e || e.type !== 'permission' || (Array.isArray(e.lines) && e.lines.length) || !AK()) return ''; try { const A = mate ? AK().here(e, askX()) : AK().coder(e, askX()); return A ? String(A.q || '').slice(0, 200) : ''; } catch (er) { return ''; } };
   // WHAT ONE STEP NOTIFIES (the chat's own notify, an approval, a question): a cloud chat's look and a local turn's both use it.
   function stepNotify(e, id, name, info) {
     if (!e || goneCard(e)) return;
     if (isGloopyChat(id)) {
       const ask = ['permission', 'question', 'secret'].includes(e.type);
-      if (e.type === 'notify' ? info.decides !== false : ask && info.actions !== false) showLocal({ id, title: ask ? name + ' needs you' : name, body: String(e.text || e.what || (Array.isArray(e.lines) && e.lines[0]) || e.path || e.url || 'Open the chat to answer.').slice(0, 200) });
+      if (e.type === 'notify' ? info.decides !== false : ask && info.actions !== false) showLocal({ id, title: ask ? name + ' needs you' : name, body: String(e.text || askSaid(e, true) || e.what || (Array.isArray(e.lines) && e.lines[0]) || e.path || e.url || 'Open the chat to answer.').slice(0, 200) });
       return;
     }
     if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? me() : 'Coder · ' + name, body: e.text });
-    else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? me() : 'Coder') + '\'s plan is ready' : (GLOOPY ? me() : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
+    else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? me() : 'Coder') + '\'s plan is ready' : (GLOOPY ? me() : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) + ((e.lines || []).length > 1 ? ' …' : '') : askSaid(e) || (e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?')) });
     else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? me() + ' needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
   }
   // WHICH NOTIFICATIONS ARE ON, asked again until the server says (2026-12-22: asked once as the app opened; with the server away
@@ -5247,7 +5252,11 @@
 
   // A mode just picked, still on its way to the server, stays shown over a look's older copy of the chat.
   const keepWanted = (p) => (p && S.modeWant && S.modeWant.id === p.id ? { ...p, mode: S.modeWant.mode, modeAt: S.modeWant.modeAt } : p);
-  function startPoll() { stopPoll(); S.ending = false; S.poll = setTimeout(tick, 300); webWake(); }
+  // (ONE ROUND OF LOOKS, 2026-12-30: a look still on its way when a new round starts was neither stopped nor forgotten, so two rounds went on side by
+  // side, and the slower one's answer was drawn over the newer: an open card said "No longer waiting" for a second. Its round's number tells them apart.)
+  function startPoll() { stopPoll(); S.ending = false; S.round = (S.round || 0) + 1; S.poll = setTimeout(tick, 300); webWake(); }
+  /** An answer from before what is on the screen: of an earlier turn, or of this one before it was saved. (Both numbers grow, until the first Mate’s chat is cleared: that one is newer by its time. A chat on a computer has no late answers, and its list may lag behind it.) */
+  const isOlder = (p) => { const c = S.project, n = (x) => Number(x) || 0; return !!(p && c && p.id === c.id && ![p, c].some((x) => x.where === 'local' || x.here) && typeof p.turn === 'number' && typeof p.saved === 'number' && n(p.at) <= n(c.at) && (n(p.turn) < n(c.turn) || (n(p.turn) === n(c.turn) && n(p.saved) < n(c.saved)))); };
   // WHILE A MESSAGE IS STILL BEING SENT: an ending already saved for it (its job lost and freed with an error, `lost`, or its
   // turn over) is shown at once, without a reload; anything else waits for the message's own answer.
   async function watchSend(sent) {
@@ -5310,9 +5319,10 @@
   // working for 15 minutes, until the next message started a new look): a look that hung (no answer) or threw while drawing
   // ended the loop. Now each look has a time limit (POLL_LIMIT_MS), and the next one is always set while the chat runs.
   async function tick() {
+    const round = S.round;
     try { if (!GLOOPY && (S.streamFails || 0) < 3 && typeof ReadableStream !== 'undefined' && typeof AbortController !== 'undefined') await streamOnce(); else await tickOnce(); }
     catch (e) { try { console.log('coder: look failed: ' + String((e && e.message) || e).slice(0, 200)); } catch (x) {} }
-    finally { if (S.running && S.project && !S.poll) S.poll = setTimeout(tick, POLL_MS); }
+    finally { if (S.running && S.project && !S.poll && S.round === round) S.poll = setTimeout(tick, POLL_MS); }
   }
   // THE LIVE STREAM (2026-11-17, the owner: "can we do it this way", like the reference app's page): one open connection, and each new
   // state of the chat comes down it as it happens. When it ends (the job is over, or after a few minutes) the next look opens a
@@ -5368,14 +5378,14 @@
   async function tickOnce() {
     S.poll = 0;
     if (!S.project || !S.running) return;
-    const id = S.project.id;
+    const id = S.project.id, round = S.round;
     // Looking at this chat (visible and focused): no notification about it (owner item 8, like the reference app).
     const seen = document.visibilityState === 'visible' && document.hasFocus() ? '&seen=1' : '';
     // (`early`: the job's answer is shown as soon as its machine has it, before the turn is saved: 2026-11-15.)
     // (2026-11-16: `early` only until the answer is shown; then `turn`, so a save finished in the background is told: its lines,
     // or the queued message it started.)
     const r = await call('/projects/' + encodeURIComponent(id) + '/state?since=' + S.next + looking(id, seen) + (S.ending ? '&turn=' + (Number(S.project.turn) || 0) : '&early=1'), { limit: POLL_LIMIT_MS });
-    if (!S.project || S.project.id !== id) return;
+    if (!S.project || S.project.id !== id || S.round !== round) return;
     if (!applyState(r, id)) return;
     if (S.running) S.poll = setTimeout(tick, quickLook(r) ? QUICK_POLL_MS : POLL_MS);
     else { S.background = undefined; startBgWatch(); bgFinishedNow(); }
@@ -5393,6 +5403,7 @@
       return false;
     }
     S.fails = 0;
+    if (r.data && isOlder(r.data.project)) return S.running; // (Older than what is shown: nothing of it is news.)
     if (r.status === 200 && r.data) {
       // (ANOTHER JOB RUNS NOW THAN THE ONE IT FOLLOWED, 2026-12-30: that one ended, and the next began, while the phone slept or the connection was
       // away. The place it asked from was in the job before, so what came is the new one's middle: the chat is loaded, then followed from its start.)
@@ -5469,6 +5480,7 @@
     const r = await call('/projects/' + encodeURIComponent(id));
     if (r.status !== 200 || !r.data || !r.data.project || !S.project || S.project.id !== id) return;
     if (ended && S.running) return;
+    if (isOlder(r.data.project)) return; // (Asked before what is shown now was saved.)
     // (A save can take a while, a push or a pull request with it: asked again for up to ~2 minutes, more slowly as it goes. Before,
     // after 15 s the page gave up, and the chat kept its old title and its "working" dot in the sidebar until a reload: the
     // frontend audit of 2026-11-24.)
@@ -6164,6 +6176,8 @@
     const verb = esc(ghVerb || (plain && plain[0]) || (state === 'bad' && FAILED_VERB[verbOwn] ? presentVerb(verbOwn) : verbOwn)); // (2026-12-18: the step's own verb is text too.)
     // WHAT A BROWSER STEP DID, said in words once it is done ("Clicked “Go”"), in place of its verb and the element's number.
     const bare = GLOOPY && state === 'bad' && e.tool === 'browser' && BARE_STEP[e.verb] ? (/^not done: /.test(String((r && r.output) || '')) ? 'Didn’t ' : 'Couldn’t ') + BARE_STEP[e.verb] : '';
+    const rej = state === 'bad' ? rejectedStep(e, r) : null;
+    const as = rej && rej.card && e.tool === 'connector' ? askedAs(rej.card) : null; // (A connector's: its card's words and logo.)
     const said = r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(r.label)) : r.label) : bare;
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
     // …" read as if its name was what it searched for).
@@ -6172,7 +6186,6 @@
     // A STEP YOU SAID NO TO (the owner, 2026-12-14, as the reference app marks one): it reads "Declined" (since 2026-12-30), in the faint grey of secondary text, with your words beside it when you gave
     // some; and a rejected write or edit shows a short preview of what it was going to write (rejPreview), folded shut until
     // its row is clicked and labelled "not written" (the owner's look, 2026-12-14). A rejected command shows the command.
-    const rej = state === 'bad' ? rejectedStep(e, r) : null;
     const tail = state === 'run' ? '<span class="cd-st"><span class="cd-spin" aria-label="working"></span></span>'
       : rej ? rejMark(rej.ans && rej.ans.comment)
       // (Not run because auto mode's check had no usable answer: dim, not an error, as the reference app shows it; Bash docs pass 8.)
@@ -6196,8 +6209,8 @@
     const desc = !rej && !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
     return '<div class="cd-cmd is-' + state + (rej ? ' is-rej' : '') + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
-        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
-        (plain && plain[1] && !ghVerb ? ' <span class="cd-cmd-app">' + seeAll(plain[1]) + '</span>' : '') + sbxOutMark(e) +
+        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + (as ? '<span class="cd-rejline-ic">' + as.ic + '</span><span class="cd-cmd-verb"><span class="cd-cmd-said" data-tip="' + esc(as.say) + '">' + esc(as.say) + '</span></span>' : stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : '')))) +
+        (plain && plain[1] && !ghVerb && !as ? ' <span class="cd-cmd-app">' + seeAll(plain[1]) + '</span>' : '') + sbxOutMark(e) +
         changeCounts(r) + tail +
       '</button>' +
       // (WATCH, on a step of Coder's own browser: opens its window, the desktop app's browser. The owner, 2026-11-30.)
@@ -6679,6 +6692,9 @@
     // A CARD STILL OPEN (Gloopy's): no message of the owner's after it, not marked expired, and its time not up (a card
     // from a run the owner did not start waits 30 minutes for them; the audit, 2026-11-10). A card that expired says so.
     const expiredOf = (i, e) => S.events.slice(i + 1).find((x) => x.type === 'expired' && x.id === e.id) || (Number(e.expires) > 0 && Date.now() > Number(e.expires) ? { text: S.project && S.project.pending && S.project.pending.id === e.id && S.project.pending.sent ? 'You allowed this, but no answer came back. It may have gone through.' : 'Expired: not answered within 30 minutes. Nothing was done.' } : null);
+    // AN ASK OF THE TURN BEING SAVED (2026-12-30): it is in the chat a moment before the chat says that it waits on it. Not over, and not to be answered
+    // yet: it comes when it can be. (Raised after the running turn began, so not one an earlier turn left.)
+    const askComing = (i, e) => GLOOPY && S.running && !!S.project && ['approval', 'signin', 'pay', 'handoff', 'key', 'question'].includes(e.type) && !e.pid && !e.filled && Number(e.at) > (Number(S.project.startAt) || Number(S.project.at) || Infinity) && !S.events.slice(i + 1).some((x) => (x.type === 'user' && !x.voice) || (x.type === 'expired' && x.id === e.id));
     // A CARD YOU ANSWERED IS CLOSED (live test, 2026-11-12: its answer was taken, the message after it failed, and the card
     // looked open again): in Gloopy's chat, only the one Gloopy is waiting on is open.
     const waitedOn = (e) => !GLOOPY || !e.id || !S.project || (S.project.pending && S.project.pending.id === e.id && !doing(e));
@@ -6924,6 +6940,7 @@
       // (Coder's outcome came, for work Gloopy handed over: a line of its own, not something the person wrote. gloopy-coder.js.)
       const said = MM() ? MM().line(e, i) : null;
       if (said !== null) { if (said) out.push(said); }
+      else if (askComing(i, e)) return;
       else if (GLS() && ((e.type === 'user' && e.byCoder) || (e.type === 'note' && /^Coder (finished|stopped on|could not start) “/.test(e.text)))) out.push('<p class="gls-time">' + esc(e.text) + '</p>' + HB.outcome(i));
       else if (e.type === 'coder') { if (GLS()) out.push(HB.html(e, i)); }
       else if (e.type === 'line') { if (GLS()) out.push(LB.html(e)); }
@@ -6934,7 +6951,7 @@
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + inBubbles(proseKept(e.text)) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
-      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); if (askHere(out, e, got)) return; out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
+      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null); if (askHere(out, e, got)) return; out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e) && !slimSteps()) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
@@ -8631,7 +8648,7 @@
       // (A picture sent in a local chat, full size over the page: 2026-12-17.)
       (S.sentView ? sentLightboxHTML() : '');
     // (ON A PHONE THE SAME TOP AS A MATE'S, 2026-12-30: a pill with its logo, the chat's name and how it is, between two round buttons. chat-look.css)
-    const say = () => '<small role="status">' + (permWaiting() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small>';
+    const say = () => '<small role="status">' + (cardWaits() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small>';
     if (PHU()) return '<div class="cd-head cl-top">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() +
       (!p ? '' : '<span class="cl-chip' + (S.renaming ? ' is-edit' : ' ph-who') + '"><span class="cd-cl-av" aria-hidden="true">' + coderFig(30) + '</span>' + (S.renaming ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"></span></span>'
         : '<span><b>' + esc(title) + '</b>' + say() + '</span></span>' + PH_DOTS)) + '</div>' + under();
@@ -8787,7 +8804,7 @@
   // (A CHAT WAITING FOR YOUR YES, 2026-12-15: its ask shows only while the chat is on screen, so its row says it waits, a
   // blue dot "Waiting for you" in place of the working one: the chat on screen by its own waiting card, any other local
   // chat by what its runner last said, LT's `asking`.)
-  const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return !!permWaiting(); if (S.asks && S.asks.has(id)) return true; { const x = (S.projects || []).find((q) => q.id === id); if (isCloudChat(x) && x.waiting && !x.archived && x.status !== 'running') return true; } const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
+  const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return cardWaits(); if (S.asks && S.asks.has(id)) return true; { const x = (S.projects || []).find((q) => q.id === id); if (isCloudChat(x) && x.waiting && !x.archived && x.status !== 'running') return true; } const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
   const row = (x) =>
       '<div class="gf-item' + (!PAGE.row() && (x.id === cur || (spl && x.id === spl.shown)) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' data-tip="' + esc(rowTip(x)) + '">' + whereIcon(x) +
         (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || (x.kept && !x.empty && x.name) || 'New chat · ' + String(x.repo || '').split('/').pop()) + (!GLOOPY && VM.voiceChat && x.id === VM.voiceChat ? ' <small class="gf-item-voice">Voice chat in progress</small>' : '') + '</span>') +
@@ -12359,8 +12376,12 @@
     const k = S.events.findIndex((y) => y && y.type === 'permanswer' && y.pid === e.pid), ans = S.events[k];
     if (!ans || ans.choice !== 'no' || ans.hook === true) return false;
     if (e.id && S.events.some((x) => x && x.id === e.id && x.type !== 'permission' && x.type !== 'permanswer')) return false;
+    // (A No to another ask later in the same turn is that one's: this one's line, and the words sent with it, stay. 2026-12-30.)
+    const another = (id) => !!id && S.events.some((x) => x && x.type === 'permission' && x.id === id && x.pid !== e.pid);
     let n = k + 1;
-    for (; n < S.events.length && !(S.events[n] && S.events[n].type === 'user'); n++) if (S.events[n] && S.events[n].type === 'result' && S.events[n].ran === false && /^Not run: you said no/i.test(String(S.events[n].output || ''))) return false;
+    for (; n < S.events.length && !(S.events[n] && S.events[n].type === 'user'); n++) if (S.events[n] && S.events[n].type === 'result' && S.events[n].ran === false && /^Not run: you said no/i.test(String(S.events[n].output || '')) && !another(S.events[n].id)) return false;
+    // (Coder went on after your words: they are not held back until it is done. 2026-12-30.)
+    if (S.running && S.events.slice(k + 1, n).some((x) => x && /^(?:text|bash|permission)$/.test(x.type))) return true;
     // (Its turn is still going: what comes next may show it.)
     return !(S.running && n >= S.events.length);
   }
@@ -12393,13 +12414,22 @@
   function rejMark(comment, word = 'Declined') {
     return '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>' + word + '</span>' + (comment ? '<small class="cd-st-why" data-tip="' + esc(comment) + '">\u201c' + esc(String(comment)) + '\u201d</small>' : '');
   }
+  /** What was asked, in its card's own words and with its card's icon (2026-12-30: under "Run this SQL in Supabase?" the line said "Execute Sql"):
+   *  { ic, say }. A command and a file's change keep their own words, "" then. Null: a card with a look of its own. */
+  function askedAs(e) {
+    const A = AK() && e && e.tool !== 'plan' ? AK().coder(e, askX()) : null; if (!A) return null;
+    if (REJ_FILE.test(String(e.tool || '')) || (Array.isArray(e.lines) && e.lines.length && /^Run this /.test(A.q))) return { ic: A.ic, say: '' };
+    // (Which one, where the question says only "this file" or "this branch": what its line had.)
+    const q = String(A.q || '').replace(/\?$/, ''), obj = e.tool === 'connector' ? '' : String(permLine(e).obj || '').replace(/\?$/, '');
+    return { ic: A.ic, say: q + (obj && !q.includes(obj) && !/[“”]/.test(q) ? ': ' + obj : '') };
+  }
   /** An ask you said No to whose tool has no step: one grey line in the steps' style, "Use Pages · Declined". */
   function rejLineHTML(e, ans) {
     const L = permLine(e), file = REJ_FILE.test(String(e.tool || ''));
-    const name = e.tool === 'plan' ? 'Plan' : file ? L.verb + (L.obj ? ' ' + L.obj : '') : L.obj || L.verb;
+    const as = askedAs(e), name = as && as.say ? as.say : e.tool === 'plan' ? 'Plan' : file ? L.verb + (L.obj ? ' ' + L.obj : '') : L.obj || L.verb;
     // (Refused because its row was set to Never on the Permissions page while it waited: that, in place of "rejected". 2026-12-15.)
     const mark = ans && typeof ans.setting === 'string' && ans.setting ? '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>Not run</span><small class="cd-st-why">' + esc(settingNeverLine(ans.setting)) + '</small>' : rejMark(ans && ans.comment, e.tool === 'plan' ? 'Rejected' : 'Declined');
-    return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + mark + '</div></div>';
+    return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : as ? as.ic : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + mark + '</div></div>';
   }
   /** A plan you did not approve: one grey line, "Plan · Rejected" with your words (the plan's ask leaves nothing else in the chat). */
   function planRejHTML(e) {
@@ -12443,7 +12473,7 @@
   const AK = () => window.gfAskCard || null;
   const askX = () => ({
     S, esc, on: null, mate: GLOOPY, see: seeAll, hidden: hiddenIn, draw: () => draw(), who: () => (GLOOPY ? me() : 'Coder'), say: meSay, plain: noRef, rel: chatRel, home: (t) => (GLOOPY && typeof homeShort === 'function' ? permHome(homeShort(t)) : permHome(t)),
-    badge: (n, logo) => askLogo(n, logo), mark: ICON.gh, gh: plIsGitHub, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
+    badge: (n, logo) => askLogo(n, logo), before: (e) => { const k = S.events.indexOf(e); return k < 0 ? S.events : S.events.slice(0, k); }, mark: ICON.gh, gh: plIsGitHub, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
     busy: () => voiceActive() || cvAny() || VF.paused(Date.now()) || !!(window.gfMateVoice && window.gfMateVoice.on()),
     when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
     // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)
@@ -13284,7 +13314,19 @@
   // as Deny, with the reply as what Coder should do instead.
   function permWaiting() {
     if (GLOOPY || !S.project || !Array.isArray(S.events)) return null;
-    return [...S.events].reverse().find((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && (S.running || helperAskHeld(x) || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) || null;
+    const open = S.events.filter((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && !(S.permGone && S.permGone[x.pid]) && (S.running || helperAskHeld(x) || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null));
+    // (With several, the one on screen: a reply answered the last of them while the first was the card the person read. 2026-12-30.)
+    const on = Array.isArray(S.permInline) ? S.permInline.find((p) => p && open.some((x) => x.pid === p.pid)) : null;
+    return (on && open.find((x) => x.pid === on.pid)) || open[0] || null;
+  }
+  /** Whether anything in the chat on screen waits for the person: an ask, and a plan, a question, a key or a form too (2026-12-30: with one of those
+   *  open its row and its top said "Working on it…", and "Waiting for you" as soon as another chat was opened), or a helper's card after the turn. */
+  function cardWaits() {
+    if (GLOOPY || !S.project || !Array.isArray(S.events)) return false;
+    if (permWaiting()) return true;
+    const parked = S.project.parked && S.project.parked.pid, off = (pid) => !!((S.permSent && S.permSent[pid]) || (S.permGone && S.permGone[pid]));
+    if (S.events.some((e) => e && e.pid && ['permission', 'question', 'secret', 'elicit'].includes(e.type) && (S.running || parked === e.pid) && !S.ending && !off(e.pid) && !goneCard(e) && !cardAns(e))) return true;
+    return lateCards().some((e) => !off(e.pid) && !(S.lateDone && S.lateDone[e.pid]));
   }
   // A PERMISSIONS CHOICE CHANGED WHILE A CARD WAITS (2026-12-15). The reference app's docs say a rule change applies from the
   // next tool call in the same turn, and say nothing of a prompt already showing. Coder's safe rule:
@@ -19992,7 +20034,7 @@
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + (S.phase === 'pick' || (S.phase === 'chat' && GLS() && GL.bare()) ? useAt('corner') : '') + (MV ? withVoice(bodyHTML) : bodyHTML()) + rp + '</div>' +
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
-    { const st = !!root.querySelector('#cdStop'); if (S.stopShown && !st) S.stopLeft = performance.now(); S.stopShown = st; }
+    { const st = root.querySelector('#cdStop') ? (S.project && S.project.id) || 'new' : ''; if (S.stopShown && !st) S.stopLeft = S.project && S.project.id === S.stopShown ? performance.now() : 0; S.stopShown = st; } // (In the same chat: another one opened has no Stop to miss.)
     hear(root);
     for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
     if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));

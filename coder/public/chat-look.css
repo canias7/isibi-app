@@ -86,6 +86,8 @@ html.ph :is(#gfApp, #gfGloopyApp) :is(.cd-aav, .cd-uav, .mg-face) { --lv-s: 24px
 /* (Not words in a bubble: a block; Coder's answer that starts with one, and a Mate's, whose bubble is round it.) */
 :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ :not(.cd-ai, .gf-askc, .tl, .cd-sf, .cd-sf-live, .cd-status, .cd-note, .cd-localnote, .cd-goalline, .cd-gh, .cd-err, .cd-intr)), #gfApp .cd-aav:has(+ .cd-ai > :first-child:not(.cl-say)) { --lv-y: 0px; } :is(#gfApp, #gfGloopyApp) .cd-aav + :not(.cd-ai, .tl, .cd-sf, .cd-sf-live, .cd-status, .cd-note) { margin-top: 0; }
 #gfGloopyApp.gls .cd-aav:has(+ .cd-ai > :is(.cd-pre, .cd-table, p:has(> img:only-child)):first-child) { --lv-y: var(--lv-p); }
+/* (A file: its name, over its size, both in the middle of a row at least 48px high.) */
+:is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .cd-filecard:not(.cd-filecard-inline)) { --lv-p: calc(4px + max(24px, 1.413em)); --lv-l: -1.333em; --lv-y: calc(var(--lv-p) + var(--lv-l) / 2 - var(--lv-s) / 2); }
 /* (A card that asks: its question's line.) */
 :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .gf-askc) { --lv-p: 14px; --lv-l: 22px; }
 /* (A plain line: what went wrong, a note, a goal, GitHub.) */

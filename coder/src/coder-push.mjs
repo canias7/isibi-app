@@ -235,8 +235,16 @@ export function permissionLine(e) {
   if (e.tool === "bash") return "Run: " + cut(e.desc || (Array.isArray(e.lines) ? e.lines[0] : ""));
   if (e.tool === "write" || e.tool === "edit") return (e.tool === "edit" ? "Edit " : "Write ") + cut(e.path);
   if (e.tool === "web_fetch") { let host = ""; try { host = new URL(String(e.url)).hostname; } catch { host = cut(e.url); } return "Fetch a page from " + host; }
-  return cut(e.what) || "Allow it?";
+  // (A CONNECTOR'S TOOL IN PLAIN WORDS, 2026-12-30: "Use Linear: create_issue" was its own name for computers. A task's time as well: "0 9 * * *".)
+  if (e.tool === "connector") return appStep(cut(e.what)) || "It asks to use one of your apps.";
+  if (e.tool === "cron_create") return cut(e.what).replace(/^Schedule a prompt \([^)]*\)/, "Schedule a message");
+  if (e.tool === "create_scheduled_task") return cut(String(e.what || "").replace(/^(Create the scheduled task “[^”]*”), [\s\S]*$/, "$1"));
+  return cut(e.what) || "It needs your OK.";
 }
+/** "Use Linear: create_issue": Linear: Create issue. */
+const appStep = (what) => { const m = /^(?:Use )?([^:]{1,120}): (\S[\s\S]*)$/.exec(String(what || "")), t = m ? toolWords(m[2]) : ""; return m && t ? m[1] + ": " + t : String(what || ""); };
+/** "create_issue", "createIssue", "Create-Issue": Create issue. */
+const toolWords = (t) => { const w = String(t).replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[_\-./]+/g, " ").replace(/\s+/g, " ").trim(), l = /[a-z]/.test(w) && !/ /.test(String(t).trim()) ? w.toLowerCase().replace(/\b(?:id|url|sql|api|pdf|csv)\b/g, (x) => x.toUpperCase()) : w; return l ? l[0].toUpperCase() + l.slice(1) : ""; };
 /**
  * WHAT A JOB'S NEW STEPS ASK TO BE PUSHED (they reach Coder's Worker every few seconds as the job goes):
  * Coder's own `notify` (asked for, or news worth it), its question, a key it needs or an environment change it
@@ -260,7 +268,7 @@ export function pushesFor(events, meta, now = Date.now()) {
     // THE ORDER CARD (2026-11-13): what it would pay, and where.
     else if (e.type === "approval" && e.order && typeof e.order === "object") out.push({ kind: "actions", title: who + " needs your OK to " + (e.order.kind === "book" ? "book" : "pay") + tail, body: String(e.order.total || (e.order.kind === "book" ? "Free" : "")) + (e.site ? " on " + e.site : "") + (e.order.reason ? ": " + e.order.reason : "") });
     else if (e.type === "approval" && e.sure && typeof e.sure === "object") out.push({ kind: "actions", title: who + " needs your OK" + tail, body: String(e.sure.title || e.step || "").slice(0, 200) + (Array.isArray(e.sure.lines) && e.sure.lines.length ? " " + String(e.sure.lines[e.sure.lines.length - 1]).slice(0, 200) : "") });
-    else if (e.type === "approval") out.push({ kind: "actions", title: who + " needs your OK" + tail, body: String(e.step || "") + (e.site ? " on " + e.site : "") + (e.why ? ": " + e.why : "") });
+    else if (e.type === "approval") out.push({ kind: "actions", title: who + " needs your OK" + tail, body: e.kind === "connector" ? appStep(e.step) : String(e.step || "") + (e.site ? " on " + e.site : "") + (e.why ? ": " + e.why : "") });
     else if (e.type === "signin") out.push({ kind: "actions", title: who + " asks you to sign in" + tail, body: "To " + String(e.site || "a site") + (e.reason ? ": " + e.reason : "") });
     else if (e.type === "pay") out.push({ kind: "actions", title: who + " needs your card" + tail, body: "To pay " + String(e.total || "") + " on " + String(e.site || "a site") + (e.reason ? ": " + e.reason : "") });
     else if (e.type === "handoff") out.push({ kind: "actions", title: who + " needs you in its browser" + tail, body: String(e.task || "A step only you can do") + (e.site ? " on " + e.site : "") });

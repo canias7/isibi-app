@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: permission cards, the page side (not live yet)
+
+The cards that ask first, on the website, phone and desktop apps, for Coder and for Mates:
+
+- A card for a connector has its logo and a plain question ("Run this SQL in Supabase?"), and the project's name beside its long id.
+- Deleting through a connector: one clear question with the app's name and one warning. It said the same thing three times.
+- A card no longer says "No longer waiting" for a second right after another one was allowed.
+- After Decline, the line in the chat keeps the card's words and logo, and your note stays.
+- What was too long to show says so. Emoji look like emoji, and times are in your own time.
+- A card shows the whole text it asks about: a task's instructions, a message to another chat, a reply to a comment. It had the first 120 letters, or none.
+- A phone notification about a connector says "Linear: Create issue", not its name for computers.
+- A chat with a plan, a question, a key or a form open says "Waiting for you". It said "Working on it".
+- A notification says what the card asks, not a tool's code name.
+- With several cards open, a typed answer goes to the one on the screen.
+- The buttons' words stay inside them on small phones and with bigger text.
+
 ## 2026-12-30: Schedule checked, the server and desktop half (not live yet)
 
 - A cloud task could run twice when its minute was cut off. It runs once.

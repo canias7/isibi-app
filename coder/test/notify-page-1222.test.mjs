@@ -81,6 +81,14 @@ test("NT1 a chat not on screen: an approval, a question and the finish are told 
   assert.deepEqual(s.errors, []);
 }));
 
+test("NT1b what an approval's notification says is what its card asks, in plain words", skip, inBrowser(async (b) => {
+  const s = await desk(b), id = await s.run("nightly"), asks = [
+    [{ tool: "connector", what: "Use Linear: create_issue", input: '{"title":"Cart total"}' }, /^Create this issue in Linear\?$/], [{ tool: "browser_access", site: "shop.example.com", url: "https://shop.example.com/", scope: "site" }, /^Use shop\.example\.com in the browser\?$/],
+    [{ tool: "web_fetch", url: "https://docs.example.com/a?b=1" }, /^Open docs\.example\.com\?$/], [{ tool: "edit", path: FOLDER + "/cart.js", change: { kind: "update", add: 1, del: 0, rows: [] } }, /^Edit cart\.js\?$/], [{ tool: "bash", lines: ["cd app", "npm test"] }, /^Run cd app …$/], [{ tool: "plan", plan: "1. Look" }, /^Approve it, or say what to change\.$/]];
+  for (let i = 0; i < asks.length; i++) { await s.say(id, [...(i ? [{ type: "permanswer", pid: "p" + (i - 1), choice: "yes" }] : []), { type: "permission", pid: "p" + i, ...asks[i][0] }]); await s.until(i + 1); }
+  const got = await s.list(); asks.forEach(([, want], i) => assert.match(got[i].split(" | ")[1], want)); assert.deepEqual(s.errors, []);
+}));
+
 test("NT2 three chats at once: each finish is told, each with its own mark, and a click opens that chat", skip, inBrowser(async (b) => {
   const s = await desk(b), ids = [];
   for (const n of ["one", "two", "three"]) ids.push(await s.run(n));

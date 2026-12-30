@@ -218,7 +218,7 @@ test("PG11 a reply on a public page: envCaller keeps the server's ask, and page_
 test("PG7/PG8 page_comments with the Permissions page's Ask: reads ask nothing; a reply asks on one card, a public one too", async () => {
   const run = async (args, answer) => {
     const sent = [], cards = [], out = [];
-    const deps = { envApi: async (b) => { sent.push(b); return b.op === "reply" && !b.approved ? answer : { ok: true, text: "Replied in thread c12345678." }; } };
+    const deps = { envApi: async (b) => { if (b.action === "artifact" && b.op === "get") return { ok: true, title: "Trip: Miami" }; sent.push(b); return b.op === "reply" && !b.approved ? answer : { ok: true, text: "Replied in thread c12345678." }; } };
     await artifactCommentsCall({ id: "x1", args, rowAsk: true }, { emit: (e) => out.push(e), reply: () => {}, deps, github: false, canAsk: () => true, askOwner: async (cd) => { cards.push(cd); return { choice: "yes" }; }, answerOutcome: () => "go" });
     return { sent, cards, res: out.find((e) => e.type === "result") };
   };
@@ -227,6 +227,7 @@ test("PG7/PG8 page_comments with the Permissions page's Ask: reads ask nothing; 
   const priv = await run({ action: "reply", url: "p0123456789", thread: "c12345678", text: "Done" }, { ok: true, text: "Replied" });
   assert.equal(priv.cards.length, 1);
   assert.match(priv.cards[0].why, /Page comments/);
+  assert.equal(priv.cards[0].what, "Reply to a comment on the page “Trip: Miami”", "the page by its name, never the thread's id");
   const pubR = await run({ action: "reply", url: "p0123456789", thread: "c12345678", text: "Done" }, { error: "error: public", ask: true, title: "Pub" });
   assert.equal(pubR.cards.length, 1, "the row's card covers the public page's ask");
   assert.equal(pubR.sent[0].approved, true);

@@ -4822,7 +4822,7 @@ test("GL96 (2026-11-10) found in the live test: a form's labels keep one colon o
   assert.equal(C.formWords([{ label: "Customer name:", value: "Test Owner" }, { label: "Telephone :", value: "555-0100" }, { label: "Medium", value: "chosen" }, { label: "名前：", value: "x" }]), "Customer name: Test Owner\nTelephone: 555-0100\nMedium: chosen\n名前: x");
   assert.equal(C.formWords([{ label: ":", value: "v" }]), "Field: v");
   const ui = pageWords();
-  assert.match(ui, /function startPoll\(\) \{ stopPoll\(\); S\.ending = false; S\.poll = setTimeout\(tick, 300\); webWake\(\); \}/, "every turn that starts (a message, an answered card, a chat opened mid-turn) goes through startPoll");
+  assert.match(ui, /function startPoll\(\) \{ stopPoll\(\); S\.ending = false; S\.round = \(S\.round \|\| 0\) \+ 1; S\.poll = setTimeout\(tick, 300\); webWake\(\); \}/, "every turn that starts (a message, an answered card, a chat opened mid-turn) goes through startPoll");
   const src = /function webWake\(\) \{[^\n]+\}/.exec(ui)[0];
   const run = (web) => { let ticks = 0; new Function("S", "webTick", src + "\nwebWake();")({ web }, () => { ticks++; }); return ticks; };
   const paused = { paused: true, touched: 0 };
