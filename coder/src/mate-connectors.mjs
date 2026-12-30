@@ -1,5 +1,6 @@
 // CONNECTING A TOOL FROM THE MATES' PAGE, IN PLAIN WORDS (2026-12-26). The Mates have connectors of their own (coder-mcp.mjs SIDES): what goes
-// wrong while one is added is said in a sentence, with no server's words and no codes; Coder's page shows its own, longer ones.
+// wrong while one is added is said in a sentence, with no server's words and no codes; Coder's page says what is common the same way, and keeps
+// the longer ones that help somebody with a server of their own (2026-12-30).
 import { CONNECTORS_MAX } from "./coder-mcp.mjs";
 import { ACCOUNTS_MAX } from "../container/connector-accounts.mjs";
 
@@ -23,4 +24,20 @@ export function whyNotConnected(e, { again = false } = {}) {
   if (e && Number(e.status) >= 500) return "That address isn’t working right now. Try again later.";
   if (/could not be reached|did not answer|closed the connection|gave no answer|said nothing|went on for over|did not end/.test(s)) return "Nothing answered at that address. Check it and try again.";
   return "There’s no connector at that address. Check it and try again.";
+}
+const SILENT = /could not be reached|did not answer|closed the connection|gave no answer|said nothing|went on for over|did not end/;
+/** On Coder's page: the common ones as above; any other as it is, about "the connector's server". */
+export function whyNotConnectedCoder(e, how) {
+  const s = String((e && e.message) || e || ""), n = Number(e && e.status);
+  if (n === 429 || n >= 500 || (e && e.moved === true) || /starting with https|address is too long|on a private network|^at most \d+ connectors|already on your list|accounts of one connector|too large to keep|no such (?:account|connector)/.test(s) || (SILENT.test(s) && !(e && e.signIn === true))) return whyNotConnected(e, how);
+  return own(s).slice(0, 300);
+}
+const own = (s) => { const t = String(s).replace(/\b(the|this|that) MCP server(?=[’']s\b)/gi, "$1 connector").replace(/\b(the|this|that) MCP server\b/gi, "$1 connector’s server"); return t.charAt(0).toUpperCase() + t.slice(1); };
+/** Why one on the list isn't working, from what was kept of it (`error`): what it means and what to do. `mates`: no server's words at all. */
+export function whyNotWorking(error, mates = false) {
+  const s = String(error || ""); if (!s) return "";
+  if (/answered 429/.test(s)) return "It is being asked too often right now. Press Reconnect in a few minutes.";
+  if (/answered 5\d\d/.test(s) || SILENT.test(s)) return "It isn’t answering right now. Press Reconnect in a few minutes.";
+  if (/too large to keep/.test(s)) return "It has more tools than can be kept here.";
+  return mates && /MCP server/.test(s) ? "Something is wrong on its side. Press Reconnect. If that doesn’t help, disconnect it and connect it again." : own(s);
 }

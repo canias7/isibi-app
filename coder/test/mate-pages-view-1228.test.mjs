@@ -86,6 +86,16 @@ test("PV3 a live page in the same window: its number, a button that asks each ti
   } finally { await x.end(); }
 });
 
+for (const [phone, dark] of [[false, false], [true, true]]) test("PV4 a number that can't be read again: why and what to do can be read without a mouse (" + (phone ? "390, dark" : "1280") + ")", opt, async () => {
+  const x = await open({ phone, dark }), { p, r } = x; try {
+    await r.bucket.put("connectors/u1.json", JSON.stringify([{ id: "c1", name: "Shop", url: "https://shop.example/mcp", status: "ok", tools: [{ name: "count", title: "Count orders", readOnly: true, inputSchema: {} }] }]));
+    const values = [{ id: "open", name: "Open orders", plugin: "c1", tool: "count", input: {}, pick: "" }]; await keepPages(r.bucket, "u1", [{ id: P, title: "Orders", html: HTML("Lisbon") + '<p><span class="n" data-live="open">…</span> open orders</p>', live: { values, buttons: [] } }], Date.now(), "", TWO);
+    await r.bucket.put("coder/u1/gloopy/live/" + P + ".json", JSON.stringify({ values, buttons: [], now: { open: { text: "12", at: Date.now() - 9e6, tried: Date.now() - 9e6 } } }));
+    await storage(x, phone); await p.click('.mks-row [data-do="open"]'); const w = p.frameLocator("#cdPageWin .cd-pwin-frame"), why = w.getByRole("button", { name: "Why?" });
+    await why.waitFor(); assert.match(await w.locator(".ml-bar").innerText(), /Not refreshed/); await w.frameLocator(".pv-frame").locator('[data-live]:text-is("12")').waitFor(); await x.shot("8-not-refreshed");
+    await why.focus(); await p.keyboard.press("Enter"); await w.locator(".ml-dlg").waitFor(); assert.match(await w.locator(".ml-dlg").innerText(), /Open orders: Shop: Count orders is set to Ask in Permissions[\s\S]*Set it to Always allow there/); await x.shot("9-why"); await p.keyboard.press("Escape"); assert.equal(await w.locator(".ml-dlg").count(), 0); clean(x);
+  } finally { await x.end(); }
+});
 test("PV9 a page deleted in the chat: its open window closes", opt, async () => {
   const x = await open({}), { p, r } = x; try {
     let n = 0, id = "";

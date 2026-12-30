@@ -41,6 +41,8 @@
     items: () => [], page: () => '', read: () => {}, hidden: () => null, note: () => '', switches: () => '', foot: () => '', press: () => false, picked: () => false,
     local: null, more: () => '', body: () => ({}), end: () => {},
   };
+  /** Every list of connectors is from A to Z by the name that is read (2026-12-30); Coder's own GitHub stays first. */
+  const AZ = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base', numeric: true });
   const typeOf = (c) => c.type || (c.fromPlugin ? 'From GitHub' : c.custom ? 'Custom' : 'Web');
 
   function make({ X, ui, step, unstep, top, alive, note, side }) {
@@ -58,17 +60,20 @@
     // ── THE LISTS ──
     // (One of its tools wants a permission this sign-in wasn't given: it stays connected, and Reconnect opens a sign-in that asks for it. 2026-12-29.)
     const MORE = 'One of its tools needs a permission you haven’t given it. Press Reconnect to give it.';
-    const words = (c) => c.words || (c.status !== 'disabled' && !c.teamOff && S.hidden(c)) || (c.teamOff ? ['off', 'Turned off by your team’s admin'] : c.noneOn && !c.disabled ? ['off', 'No account ticked'] : c.status === 'disabled' ? ['off', 'Off'] : c.status === 'ok' ? (c.changes ? ['warn', 'Tools changed'] : (c.accounts || []).some((a) => a.on && a.status === 'auth') ? ['warn', 'Needs sign-in'] : c.needsMore || (c.accounts || []).some((a) => a.on && a.needsMore) ? ['warn', 'Needs more access', MORE] : ['ok', 'Connected']) : c.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working']);
+    // ("Turn off all connectors" is on, 2026-12-30: one of the account's that works says Off, as one turned off by itself does. What it needs from the person is
+    // still said. One on this computer has words of its own: that switch leaves it on.)
+    const stopped = (c) => V.allOff && !c.words && stateOf(c)[0] === 'ok', words = (c) => (stopped(c) ? ['off', 'Off'] : stateOf(c));
+    const stateOf = (c) => c.words || (c.status !== 'disabled' && !c.teamOff && S.hidden(c)) || (c.teamOff ? ['off', 'Turned off by your team’s admin'] : c.noneOn && !c.disabled ? ['off', 'No account ticked'] : c.status === 'disabled' ? ['off', 'Off'] : c.status === 'ok' ? (c.changes ? ['warn', 'Tools changed'] : (c.accounts || []).some((a) => a.on && a.status === 'auth') ? ['warn', 'Needs sign-in'] : c.needsMore || (c.accounts || []).some((a) => a.on && a.needsMore) ? ['warn', 'Needs more access', MORE] : ['ok', 'Connected']) : c.status === 'auth' ? ['warn', 'Needs sign-in'] : ['warn', 'Not working']);
     const status = (c) => { const [k, t, tip] = words(c), say = tip || (c.status === 'error' && c.error ? say1(c.error) : ''); return '<span class="mcx-st is-' + k + '"' + (say ? ' data-tip="' + esc(say) + '"' : '') + '>' + t + '</span>'; };
     const btn = (c) => c.btn || (c.teamOff ? '' : /^(auth|error)$/.test(c.status) && !c.accounts ? '<button type="button" class="cx-btn' + (c.status === 'auth' ? ' cx-btn-dark' : '') + '" data-cx="sign" data-id="' + esc(c.id) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id ? 'Opening…' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>' : '<button type="button" class="cx-btn" data-cx="open" data-id="' + esc(c.id) + '" aria-label="Manage ' + esc(nameOf(c)) + '">Manage</button>');
     const badge = (n, logo, own) => X.badge(n, logo, own), badgeOf = (c) => c.mark || badge(nameOf(c), c.logo, c.custom);
-    const yours = () => { const q = V.q.trim().toLowerCase(); return [...S.items(), ...[...(V.list || [])].reverse()].filter((c) => !q || (c.name + ' ' + c.url).toLowerCase().includes(q)); };
-    const yoursRow = (c) => '<div class="mcx-row' + (c.disabled || c.teamOff ? ' is-off' : '') + '" data-row="' + esc(c.id) + '"><div class="mcx-n">' + badgeOf(c) + '<span dir="auto">' + esc(nameOf(c)) + (c.accounts ? ' <i>' + c.accounts.length + ' account' + (c.accounts.length > 1 ? 's' : '') + '</i>' : '') + '</span></div><div class="mcx-ty">' + typeOf(c) + '</div>' + status(c) + '<div class="mcx-b">' + btn(c) + '</div></div>';
+    const yours = () => { const q = V.q.trim().toLowerCase(); return [...S.items(), ...(V.list || [])].filter((c) => !q || (c.name + ' ' + c.url).toLowerCase().includes(q)).sort((a, b) => (b.id === 'github') - (a.id === 'github') || AZ(nameOf(a), nameOf(b))); };
+    const yoursRow = (c) => '<div class="mcx-row' + (c.disabled || c.teamOff || stopped(c) ? ' is-off' : '') + '" data-row="' + esc(c.id) + '"><div class="mcx-n">' + badgeOf(c) + '<span dir="auto">' + esc(nameOf(c)) + (c.accounts ? ' <i>' + c.accounts.length + ' account' + (c.accounts.length > 1 ? 's' : '') + '</i>' : '') + '</span></div><div class="mcx-ty">' + typeOf(c) + '</div>' + status(c) + '<div class="mcx-b">' + btn(c) + '</div></div>';
     /** Discover: each connector once, A to Z. (Two of one company each go by their own name.) */
     function found() {
       if (!V.cat.done) {
         const n = {}; for (const k of V.cat) n[k.company || k.name] = (n[k.company || k.name] || 0) + 1;
-        V.cat = V.cat.map((k) => { const co = k.company || k.name, name = n[co] > 1 ? k.name : co; return { ...k, title: name, hay: [name, k.name, k.group, k.part, k.about].join(' ').toLowerCase() }; }).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }));
+        V.cat = V.cat.map((k) => { const co = k.company || k.name, name = n[co] > 1 ? k.name : co; return { ...k, title: name, hay: [name, k.name, k.group, k.part, k.about].join(' ').toLowerCase() }; }).sort((a, b) => AZ(a.title, b.title));
         V.cat.done = true;
       }
       const w = V.q.toLowerCase().split(/\s+/).filter(Boolean); return V.cat.filter((k) => w.every((x) => k.hay.includes(x)));
@@ -278,7 +283,7 @@
     });
     root.addEventListener('change', async (e) => {
       const t = e.target, c = V.id && V.list ? one(V.id) : null, f = t.closest('[data-cx-tool]'); if (S.picked(t, c)) return;
-      if (t.hasAttribute('data-cx-all')) { const on = t.checked; V.allOff = on; const ok = await save('/settings', { allOff: on }, '', '', () => { V.allOff = !on; }); if (!alive() || waiting) return; if (ok) { if (V.allOff !== on) { V.allOff = on; draw(); } S.read(); tell(on ? 'All connectors are off.' : 'Connectors are back on.'); } else draw(); return; }
+      if (t.hasAttribute('data-cx-all')) { const on = t.checked; V.allOff = on; drawRows(); const ok = await save('/settings', { allOff: on }, '', '', () => { V.allOff = !on; }); if (!alive() || waiting) return; if (ok) { if (V.allOff !== on) { V.allOff = on; draw(); } S.read(); tell(on ? 'All connectors are off.' : 'Connectors are back on.'); } else draw(); return; }
       if (c && t.hasAttribute('data-cx-use')) { const a = (c.accounts || []).find((y) => y.id === t.dataset.cxUse); if (a) use(c, a, t.checked); return; }
       if (c && f) choose(c, { tool: f.dataset.cxTool, perm: t.value });
     });

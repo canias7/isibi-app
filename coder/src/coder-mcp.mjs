@@ -414,6 +414,8 @@ export async function writeConnectorSettings(bucket, uid, v, side = "coder") {
   await updateJson(bucket, matesSettingsKey(uid), (o, found) => (found ? undefined : { allOff: !!was && was.allOff === true }), { fallback: null });
   await putJson(bucket, settingsKeyOf(uid), { allOff: v.allOff === true });
 }
+/** A list of connectors for a person to read, from A to Z by the name that is read (one from a plugin has the plugin's before it). A copy: kept as it was. */
+export const byName = (list) => { const n = (c) => String((c && c.name) || "").replace(/^plugin:[^:]*:(?=.)/, ""); return [...list].sort((a, b) => n(a).localeCompare(n(b), "en", { sensitivity: "base", numeric: true })); };
 /** The connectors of one side as they may be used with no chat (a watch, a live page): all off reads as each one off. */
 export async function connectorsNow(bucket, uid, side = "coder") { const [s, list] = await Promise.all([readConnectorSettings(bucket, uid, side), readConnectors(bucket, uid, side)]); return s.allOff ? list.map((c) => ({ ...c, disabled: true })) : list; }
 /** A connector that is off, in the words an alert or a page says it with: by whom, as in a team only its admin can turn on what they turned off. */

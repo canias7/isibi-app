@@ -39,6 +39,17 @@ Until now every connector test used apps we wrote ourselves. This time Coder's r
 - An app that remembers a choice ("use the project Alpha") still has it at the next step of the same chat, for at least 10 minutes after the last one. Each chat, each account of an app, Coder, your Mates and each team have their own. It ends when you disconnect or sign in again. Not in a private chat, which leaves nothing on the server.
 - The guide says that the official filesystem connector uses the chat's folder, not the folders set for it.
 
+## 2026-12-30: connectors, used as a person would
+
+The version with all the fixes was used in a real browser, on a computer and a phone, light and dark, for Mates and Coder. Pretend apps only. Not live yet.
+
+- **Allow.** The screen you press it on now says "You allowed this. Mate is doing it now." at once, as your other devices did.
+- **A scheduled step you allowed whose answer got lost** says it may have gone through, not "Nothing was done".
+- **When an app doesn't work**, Plugins says so in plain words and what to do. No more "the MCP server answered 503".
+- **Live pages.** A number that can't be refreshed has a "Why?" next to Refresh. The reason only showed under a mouse before, so not on a phone.
+- **Your connectors are listed from A to Z** in Plugins, on the Permissions pages, in the /mcp window and wherever you pick one for a task or an alert. For Coder, GitHub stays first.
+- **"Turn off all connectors":** each one that works now says a grey Off instead of a green Connected, and goes back when you turn them on again. One that needs you to sign in still says so. Coder's connectors on this computer stay on with that switch, so they keep saying Connected.
+
 ## 2026-12-29: connectors, last round of fixes
 
 - When you press Allow, the step is done once, even if you press again or the line drops. Your Mate goes on by itself, also with the page closed.

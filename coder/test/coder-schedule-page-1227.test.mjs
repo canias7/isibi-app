@@ -7,7 +7,7 @@ test.after(done);
 const D = 864e5, H = 36e5, now = Date.now(), mid = (n = 0) => { const t = new Date(now); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); }, tz = Intl.DateTimeFormat().resolvedOptions().timeZone, iso = (t) => new Date(+t).toISOString();
 const T = (id, o) => ({ view: "task", id, name: id, prompt: "Do " + id, cron_expression: "0 9 * * *", run_once_at: null, timezone: tz, schedule: "", has_schedule: true, repo: null, enabled: true, model: null, effort: "low", connectors: "all", created_at: iso(now - 10 * D), next_run_at: iso(+mid(1) + 9 * H), last_run: null, hooks: [], runs: [], run_counts: { total: 0 }, ...o });
 const A = (id, o) => ({ id, name: id, instructions: "When a pull request is opened, read it.", connectors: ["github"], minutes: 15, model: null, effort: "low", mode: "auto", repo: null, notifyOn: true, notify: "", enabled: true, words: "When a pull request is opened", source: "github", source_name: "GitHub", repos: [], instant: true, checked: 0, runs: [], at: now - D, ...o });
-const CONS = [{ id: "github", name: "GitHub", ok: true }, { id: "c1", name: "Linear", ok: true }, { id: "c2", name: "Notion", ok: true }];
+const CONS = [{ id: "github", name: "GitHub", ok: true }, { id: "c2", name: "Notion", ok: true }, { id: "c1", name: "Linear", ok: true }];
 /** The page, with these. `s.sent`: what was asked of the server; `s.fail`: what it answers next. */
 async function page({ tasks = [], alerts = [], cons = CONS, devices = { count: 1 }, chats = [], size, ready = true, hub = true, envs = [], ...o } = {}) {
   const s = { tasks, alerts, sent: [], fail: null, ready };
@@ -43,7 +43,7 @@ test("CS3 times: a task's own clock, both day fields, the first of the month, an
   assert.deepEqual(r.ny, ["01-01T14:00"]); assert.equal(r.both, 6); assert.deepEqual(r.bad, []); assert.deepEqual([r.wk.preset, r.wk.times], ["weekdays", ["09:30", "17:30"]]); assert.equal(r.odd, "custom"); assert.equal(r.back, "30 9,17 * * 1-5"); assert.equal(r.mix, true); await end();
 });
 
-test("CS4 New task: Local is grey on the website and says why, All connectors is ticked, GitHub is first; it is sent with no repository", async () => {
+test("CS4 New task: Local is grey on the website and says why, All connectors is ticked, GitHub is first, the rest from A to Z; it is sent with no repository", async () => {
   const { p, last, end } = await page(); await p.click("#mtsNew"); assert.equal(await p.locator('.cds-seg input[value="local"]').isDisabled(), true); assert.equal(await p.innerText(".cds-nolocal"), "Local works only in the desktop app");
   assert.deepEqual(await p.$$eval(".cds-cons .mts-p > span:not(.mts-lg)", (l) => l.map((e) => e.textContent)), ["All connectors", "GitHub", "Linear", "Notion"]); assert.equal(await p.inputValue("#cdsMode"), "auto"); assert.equal(await p.locator(".cds-cons input:checked").count(), 4);
   await p.click('.gls-dlg [type="submit"]'); assert.equal(await p.innerText('.gls-dlg .gls-err[role="alert"]'), "Say what it should do."); await p.fill("#cdsName", "Morning"); await p.fill("#cdsWords", "Look at it"); await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" });

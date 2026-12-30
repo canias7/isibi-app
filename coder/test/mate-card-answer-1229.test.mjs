@@ -194,3 +194,9 @@ test("CA11 a schedule waits while an allowed step runs; a chat cleared meanwhile
   await x.card("ap2", "send_email"); slow(); p = x.press("ap2", "once", GO); await soon(); assert.equal((await x.del()).status, 200); free();
   const r = await p; assert.equal(r.gone, true); assert.match(r.error, /^“Use Fake: send_email” was done\. This chat was cleared meanwhile/); assert.ok(![...x.b.m.values()].some((o) => o.v.includes("SECRET-ANSWER")));
 });
+
+test("CA12 a scheduled run's card pressed again long after its answer was lost: it may have gone through, never \"nothing was done\"", async () => {
+  const x = await setup(); await x.card("ap1", "send_email"); const m = x.b.m.get(META), d = JSON.parse(m.v), old = Date.now() - 3 * 3600_000;
+  m.v = JSON.stringify({ ...d, pending: { ...d.pending, expires: old + 1800_000, sent: old, answering: old } });
+  const r = await x.press("ap1", "once", GO); assert.deepEqual([r.status, r.expired], [409, true]); assert.match(r.error, /may have gone through/); assert.doesNotMatch(r.error, /Nothing was done/);
+});

@@ -488,11 +488,11 @@ test("M2 and TS3 on the page: /mcp shows 'Connected · tools fetch failed' with 
   const { ctx, p, errors } = await site(browser, R.handler, [{ at: 10, type: "user", text: "Hi" }, { at: 11, type: "done", text: "Hello." }]);
   await p.fill("#cdIn", "/mcp"); await p.press("#cdIn", "Enter");
   await p.waitForSelector(".cd-mcp .cd-mcp-row", { timeout: 15000 });
-  const rows = await p.locator(".cd-mcp-row").allTextContents();
-  assert.match(rows[0], /Connected · tools fetch failed/);
-  assert.match(rows[0], /tools\/list failed: Internal error/);
-  assert.match(rows[1], /Connected · 3 tools/);
-  assert.match(rows[1], /Left out \(the model cannot use them\): upload \(its input schema's type is "array", not "object"\)/);
+  const rows = await p.locator(".cd-mcp-row").allTextContents(); // (from A to Z)
+  assert.match(rows[1], /Connected · tools fetch failed/);
+  assert.match(rows[1], /tools\/list failed: Internal error/);
+  assert.match(rows[0], /Connected · 3 tools/);
+  assert.match(rows[0], /Left out \(the model cannot use them\): upload \(its input schema's type is "array", not "object"\)/);
   await shot(p, "m2-tools-fetch-failed.png", ".cd-mcp");
   assert.doesNotMatch(await p.textContent("body"), /Claude|Anthropic/);
   assert.deepEqual(errors, []);

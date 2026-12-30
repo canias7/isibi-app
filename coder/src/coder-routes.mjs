@@ -387,8 +387,8 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics, dropJobTools } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
-import { whyNotConnected } from "./mate-connectors.mjs";
+import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { whyNotConnected, whyNotConnectedCoder, whyNotWorking } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
@@ -2434,7 +2434,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // sign-in), check again, remove. Never shows a sign-in or key.
   // (`?for=mates`: the Mates' own; without it, Coder's. Each side has its list, its on and off and its permissions: coder-mcp.mjs SIDES. 2026-12-26.)
   if (parts[0] === "connectors") {
-    const side = sideFrom(url.searchParams.get("for")), out = (c, now = Date.now()) => connectorOut(c, uid, now, side);
+    const side = sideFrom(url.searchParams.get("for")), plain = (x) => (x.error ? { ...x, error: whyNotWorking(x.error, side === "mates") } : x);
+    const out = (c, now = Date.now()) => { const x = plain(connectorOut(c, uid, now, side)); return x.accounts ? { ...x, accounts: x.accounts.map(plain) } : x; };
     // (One alone, after a change: the name it is typed by comes from the whole list. Read only when it has something to type; in a team always, for what its admin has off.)
     const outOne = async (c0) => { const c = shared ? (await readConnectors(bucket, uid, side)).find((x) => x.id === c0.id) || c0 : c0; return out((c.prompts || []).length || (c.resources || []).length ? { ...c, typed: ((await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || {}).typed } : c); };
     const cid = parts[1] || "", shared = await sharedFor(bucket, uid);
@@ -2445,7 +2446,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!cid && request.method === "GET") {
       const [mine, { allOff }] = await Promise.all([readConnectors(bucket, uid, side), readConnectorSettings(bucket, uid, side)]), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
       if (soon.length) ctx.waitUntil(lookUnlooked(bucket, uid, soon, { fetchFn, now })); // (logos never looked for, after the answer: it says they are coming)
-      return json({ ok: true, for: side, allOff, connectors: mine.map((c) => out(soon.includes(c.id) ? { ...c, logoAsk: now } : c, now)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+      return json({ ok: true, for: side, allOff, connectors: byName(mine).map((c) => out(soon.includes(c.id) ? { ...c, logoAsk: now } : c, now)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
     }
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
@@ -2492,7 +2493,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = accounts ? await signInAccount(env, bucket, uid, cid, { aid, nonce, side, fetchFn }) : await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
-    catch (e) { if (e instanceof StoreError) throw e; if (e && (e.noKey || /CODER_TOKEN_KEY/.test(String(e.message)))) return json({ error: "Sign-ins can’t be opened or kept right now. Nothing is lost. Try again later." }, 503); return json({ error: side === "mates" ? whyNotConnected(e, { again: !!cid }) : String((e && e.message) || e).slice(0, 300) }, 400); }
+    catch (e) { if (e instanceof StoreError) throw e; if (e && (e.noKey || /CODER_TOKEN_KEY/.test(String(e.message)))) return json({ error: "Sign-ins can’t be opened or kept right now. Nothing is lost. Try again later." }, 503); return json({ error: (side === "mates" ? whyNotConnected : whyNotConnectedCoder)(e, { again: !!cid }) }, 400); }
     if (cid && !accounts && r.connector.every) r.connector = (await checkAccounts(env, bucket, uid, cid, { side, fetchFn })) || r.connector;
     if (!accounts) logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
     const res = json({ ok: true, connector: await outOne(r.connector), ...(r.signIn ? { signIn: r.signIn, ...(r.tell ? { tell: true } : {}) } : {}) });
@@ -3873,7 +3874,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const off = Array.isArray(meta.connectorsOff) ? meta.connectorsOff : [], toolsOff = Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
     // (With ?q=, the Suggested connectors card's query: which of them, and which of the catalog's others, match it.)
     const q = request.method === "GET" ? String(url.searchParams.get("q") || "").slice(0, 100) : "";
-    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid, side)).allOff, connectors: list.map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
+    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid, side)).allOff, connectors: byName(list).map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
       tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", on: !toolsOff.includes(c.id + ":" + t.name), blocked: (c.perms || {})[t.name] === "block" })) })) });
   }
   // THE OWNER'S ANSWER ON A CARD A STEP WAITS ON (Claude Code's permission prompt; a plan's approval), for the running job.
@@ -6004,7 +6005,7 @@ async function gloopyCard(g, action) {
   // Its time up (a card from a run the owner did not start): over, and said so.
   const was = g.meta.pending && typeof g.meta.pending === "object" ? g.meta.pending : null;
   const meta = await expireCard(bucket, uid, id, g.meta, Date.now(), g);
-  if (was && !meta.pending && String(was.id || "") === String(body.id || "")) return json({ error: "This card has expired: it waited 30 minutes for you. Nothing was done.", expired: true, project: meta }, 409);
+  if (was && !meta.pending && String(was.id || "") === String(body.id || "")) return json({ error: was.sent ? LOST_CARD : "This card has expired: it waited 30 minutes for you. Nothing was done.", expired: true, project: meta }, 409);
   const p = meta.pending && typeof meta.pending === "object" ? meta.pending : null;
   const kind = { approve: "approval", signin: "signin", handoff: "handoff", card: "card", key: "key" }[action];
   if (!p || p.kind !== kind || p.id !== String(body.id || "")) return json({ error: { approve: "Nothing is waiting for your OK.", signin: "No sign-in is waiting.", handoff: "Mate isn't waiting for you in its browser.", card: "Mate isn't waiting for a card.", key: "Mate isn't waiting for your security key." }[action], ...(body.id ? { answered: true } : {}) }, 409);
@@ -6489,7 +6490,7 @@ async function gloopyPermissions(g) {
   const team = await sharedFor(bucket, uid);
   const now = await readPermissions(bucket, uid);
   // (Each plugin connected, with its tools: the choices are the connector's own, the Mates' side; one nobody set is on Ask. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
-  const plugins = async () => (await readConnectors(bucket, uid, "mates")).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = mateMode(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : p, ...(asks ? { always: true } : {}) }; }) }));
+  const plugins = async () => byName(await readConnectors(bucket, uid, "mates")).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = mateMode(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
   const off = { ...linesOff(g.env, g.user), ...(team && team.off.computer === true ? { t_screen: TEAM_OFF } : {}) }, row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
   const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.filter((x) => onPage(x.key)).map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first && onPage(t.key)).map(row), locked: LOCKED_ROWS, earlier: earlierRows(await getJson(bucket, gloopyPermsKey(uid), {})).map((x) => ({ ...x, label: permissionLabel(x.key) })), plugins: await plugins(), on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: teamPerms(team.perms) } : {}) });
