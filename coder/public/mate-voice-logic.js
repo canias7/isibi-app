@@ -28,14 +28,17 @@
   }
   /** The card the chat waits on: { id, here, voice, what, e } or null. `p`: the chat; `evs`: its steps. */
   function cardOf(p, evs) {
-    const l = Array.isArray(evs) ? evs : [], open = l.filter((e) => e && e.type === 'permission' && e.pid && !l.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).pop();
+    const l = Array.isArray(evs) ? evs : [], open = l.filter((e) => e && (e.type === 'permission' || e.type === 'elicit') && e.pid && !l.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).pop();
     if (p && p.here) return open ? { id: open.pid, here: true, voice: mayVoice(open), what: cardWords(open), sends: cardSends(open), e: open } : null;
     const w = p && p.status !== 'running' && p.pending; if (!w || !w.id) return null;
     const e = l.filter((x) => x && x.id === w.id && x.type !== 'filled').pop() || w;
     return { id: w.id, here: false, voice: e.type === 'approval' && mayVoice({ ...e, ...(w.sure ? { sure: w.sure } : {}), ...(w.order ? { order: w.order } : {}), ...(w.screen ? { screen: true } : {}), ...(w.edit ? { edit: true } : {}), ...(w.webhook ? { webhook: true } : {}) }), what: cardWords(e), sends: cardSends(e), e };
   }
+  /** What an app asks in the middle of a step (2026-12-30): its own form or page, answered on the screen. `evs`: the steps of a turn that goes on, in the cloud too. */
+  const appCard = (evs) => { const c = cardOf({ here: true }, (Array.isArray(evs) ? evs : []).filter((e) => e && (e.type === 'elicit' || e.type === 'permanswer'))); return c && { ...c, here: false }; };
   const HANDS = { signin: 'Sign in', code: 'Type the code', card: 'Enter your card', key: 'Use your security key', handoff: 'Do a step yourself', saved: 'Sign in', question: 'Answer a question' };
   function cardWords(e) {
+    if (e.type === 'elicit') return (String(e.connector || '').slice(0, 80) || 'An app') + (e.mode === 'url' ? ' asks them to open a page' : ' asks them something');
     const t = String(e.step || e.what || e.text || '').replace(/\s+/g, ' ').trim() || HANDS[e.kind] || HANDS[e.type] || (e.tool ? 'Change ' + (String(e.path || '').split(/[\\/]/).pop() || 'a file') : 'Something it can’t do alone');
     return t.length > 160 ? t.slice(0, 159) + '…' : t;
   }
@@ -149,5 +152,5 @@
   /** The voice's words as text: no marks of formatting, and nothing of a leaked note. */
   const said = (t) => String(t || '').replace(/<\s*\/?\s*(?:system|developer|instruction|reminder|tool_call|function_call)[\w-]*[\s>][\s\S]*$/i, '').replace(/<\s*[a-z_][\w-]*\s*\/>/gi, '').replace(/\[(?:BACKGROUND WORK|A CARD|END\.)[\s\S]*$/, '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/`+/g, '').replace(/[ \t]{2,}/g, ' ').trim();
 
-  return { VOICES, LANGS, SPEED, soundOf, langName, T, retryDelay, lineUrl, BY_HAND, mayVoice, cardOf, cardWords, cardAsks, yesNo, MEANT, taskText, pieces, shownText, instructions, TOOLS, sessionUpdate, item, respond, reportMessages, cardMessages, toPcm, fromPcm, rms, makeVad, makePlayhead, heardWords, said };
+  return { VOICES, LANGS, SPEED, soundOf, langName, T, retryDelay, lineUrl, BY_HAND, mayVoice, cardOf, appCard, cardWords, cardAsks, yesNo, MEANT, taskText, pieces, shownText, instructions, TOOLS, sessionUpdate, item, respond, reportMessages, cardMessages, toPcm, fromPcm, rms, makeVad, makePlayhead, heardWords, said };
 });

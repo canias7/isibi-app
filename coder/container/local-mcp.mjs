@@ -39,6 +39,7 @@ import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN } fr
 import { authStore as makeAuthStore, startSignIn, tokenFor, signInsOf, insufficientScopeOf } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
 import { chooseTools, connectorEnv, missingCommand, missingMessage, notFound } from "./local-tools.mjs";
+import { toolTitle, appTitle } from "./connector-input.mjs";
 import { connectorProcessEnv, helperProcessEnv, hideSecretsOn } from "./connector-secret-env.mjs";
 
 /** Built-in servers' names, which a configuration may not use ("Claude Code skips it at load time"). */
@@ -543,9 +544,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       return res;
     };
   }
-  // ("MCP server needs you to sign in again", Claude Code's errors.md: `MCP server "<name>" needs you to sign in again` and
-  // `needs additional permissions (scope: "<scope>")`, the server then needing authentication in /mcp.)
-  const signAgainWhy = (name) => "MCP server \"" + name + "\" needs you to sign in again. Use Sign in in /mcp or on the Connectors page.";
+  // (A sign-in that ended, and one that needs more permissions, are said in words; the server then needs a sign-in.)
+  const signAgainWhy = (name) => "\"" + appTitle(name) + "\" needs you to sign in again. Press Sign in on its page (Plugins, then Connectors), or in /mcp.";
   // (Pinned scopes, oauth.scopes: Claude Code "requests the pinned scopes rather than the scope the server named, so if you
   // authenticate again without adding it, the token you get still lacks it": a named scope they leave out is said so.)
   const pinnedOf = (row) => { const p = row.config.oauth && row.config.oauth.scopes; return Array.isArray(p) ? p.map(String) : typeof p === "string" ? p.split(/\s+/).filter(Boolean) : null; };
@@ -660,7 +660,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // _meta["anthropic/alwaysLoad"]; unset, each tool's own mark.)
   // (THE TOOL'S NAME KEEPS ITS CASE, 2026-12-15: mcp__<server>__<Tool> as its server spells it, so two tools whose names
   // differ only in case stay two; coder-agentmcp.mjs distinctNames keeps every name apart within Grok's 64 characters.)
-  const toolsOf = (row, s) => s.tools.map((t) => { const { alwaysLoad, ...rest } = t; return { ...rest, ...(serverAlwaysLoad(row.config, t) ? { alwaysLoad: true } : {}), name: t.name, orig: t.name, label: row.name + ": " + t.tool, perm: "mode", local: true, server: row.key, ...(row.scope === "project" ? { fileKey: row.key + " " + settingsMark(row.config) } : {}), mcpFrom: { name: row.name, source: row.scope } }; });
+  const toolsOf = (row, s) => s.tools.map((t) => { const { alwaysLoad, ...rest } = t; return { ...rest, ...(serverAlwaysLoad(row.config, t) ? { alwaysLoad: true } : {}), name: t.name, orig: t.name, label: appTitle(row.name) + ": " + toolTitle({ name: t.tool }), perm: "mode", local: true, server: row.key, ...(row.scope === "project" ? { fileKey: row.key + " " + settingsMark(row.config) } : {}), mcpFrom: { name: row.name, source: row.scope } }; });
   function watch(rec, s) {
     rec.tools = toolsOf(rec.row, s);
     // (Its resources, read in the background: the @ list and /mcp show them; list_mcp_resources asks the server afresh.)

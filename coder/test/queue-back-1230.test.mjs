@@ -289,3 +289,14 @@ test("QB23 No with a note on the card, another message waiting: the Mate reads b
     assert.equal(r.asks.length, 2, "one turn"); assert.match(r.said(1).join("\n"), /use the other folder[\s\S]*and tell me when it's done/); once(r.users(), "and tell me when it's done"); assert.deepEqual(r.waits(), []);
   } finally { r.stop(); }
 });
+
+test("QB24 written while a Mate works on something that began by itself: the count of what it may ask of Coder begins again there", async () => {
+  const r = await mate([say("One."), say("Two.")]);
+  try {
+    await r.send(M, "first", { body: { mid: "m-count-0001" } }); await r.until(M); r.hold = works; await r.send(M, "again", { body: { mid: "m-count-0002" } }); await r.gate();
+    // (As in a turn that news from Coder began: what counts is still the person's message before it.)
+    const key = "coder/" + [...r.bucket.m.keys()].find((k) => k.endsWith("/" + M + "/meta.json")).split("/")[1] + "/" + M + "/meta.json", turn = r.meta(M).turn; await r.bucket.put(key, JSON.stringify({ ...r.meta(M), chainFrom: turn - 1 }));
+    assert.equal((await r.send(M, "and this", { body: { mid: "m-count-0003" } })).queued, true); assert.equal(r.meta(M).chainFrom, turn, "from the turn that reads it");
+    r.open(); await idle(r); once(r.users(), "and this");
+  } finally { r.stop(); }
+});

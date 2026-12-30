@@ -76,7 +76,7 @@ test("GC2 (2026-11-13) a connector tool set to Needs approval asks on Mate's car
   assert.match(card.id, /^ap[a-z0-9]{1,8}$/);
   assert.deepEqual({ ...card, id: "", at: 0 }, { at: 0, type: "approval", id: "", step: "Use Fake: create_issue", site: "Fake", url: "", why: "Your Permissions page says to ask first.", detail: JSON.stringify({ title: "Bug" }, null, 2), request: true, kind: "connector" });
   assert.match(t.out.approvalRequest.call, /^[0-9a-f]{32}$/);
-  assert.deepEqual(t.out.approvalRequest, { id: card.id, kind: "connector", call: t.out.approvalRequest.call, step: "Use Fake: create_issue", site: "Fake", url: "", connector: { tool: "mcp__fake__create_issue", args: { title: "Bug" } } });
+  assert.deepEqual(t.out.approvalRequest, { id: card.id, kind: "connector", call: t.out.approvalRequest.call, step: "Use Fake: create_issue", site: "Fake", url: "", connector: { tool: "mcp__fake__create_issue", args: { title: "Bug" }, own: true } }); // (`own`: this computer can make the call itself, 2026-12-30: mate-asks-1230)
   assert.ok(t.events.some((e) => e.type === "bash" && e.tool === "connector" && e.command === "Fake: create_issue"), "its step in the chat");
   assert.ok(t.events.some((e) => e.type === "result" && e.output === "Waiting for your OK: Use Fake: create_issue" && e.label === "Asked you first: Use Fake: create_issue"));
 });
@@ -88,7 +88,7 @@ test("GC3 (2026-11-13) a tool its server asks about every time asks on Mate's ca
   assert.equal(card.why, "This connector's server asks for your approval every time.");
   assert.equal(card.every, true);
   assert.equal(card.site, "Bank");
-  assert.deepEqual(t.out.approvalRequest.connector, { tool: "mcp__bank__pay", args: { to: "Ana", amount: 5 }, every: true });
+  assert.deepEqual(t.out.approvalRequest.connector, { tool: "mcp__bank__pay", args: { to: "Ana", amount: 5 }, own: true, every: true });
   assert.match(t.reply("k1"), /^asked the owner on a card \(this connector's server asks for their OK every time\)/);
 });
 
@@ -213,7 +213,7 @@ test("GC5 (2026-11-13) the Worker: Mate's turn gets the owner's connectors for t
   // one too, 2026-12-29), kept for that turn only.
   await send("File a bug called Bug");
   assert.equal(lastTurn().agent, "gloopy");
-  assert.deepEqual(lastTurn().connectors.map((x) => [x.name, x.perm, x.label]), [["mcp__fake__list_issues", "ask", "Fake: list_issues"], ["mcp__fake__create_issue", "ask", "Fake: create_issue"]]);
+  assert.deepEqual(lastTurn().connectors.map((x) => [x.name, x.perm, x.label]), [["mcp__fake__list_issues", "ask", "Fake: List issues"], ["mcp__fake__create_issue", "ask", "Fake: Create issue"]]);
   const job = JSON.parse(bucket.m.get(jobToolsKey("u1", GLOOPY_ID)));
   assert.equal(String(job.turn), String(meta().turn), "for this turn");
   assert.deepEqual(job.map.mcp__fake__create_issue.tool, "create_issue");

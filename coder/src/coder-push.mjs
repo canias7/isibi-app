@@ -262,7 +262,7 @@ export function pushesFor(events, meta, now = Date.now()) {
     const until = Number(e.expires) > now ? " · answer within " + Math.max(1, Math.round((Number(e.expires) - now) / 60000)) + " min" : "";
     // A card filled in from the owner's Vault (2026-11-13) waits for nothing.
     if (e.type === "pay" && e.filled) continue;
-    if (until && ["approval", "signin", "pay", "handoff"].includes(e.type)) { const one = pushesFor([{ ...e, expires: 0 }], meta, now)[0]; if (one) out.push({ ...one, title: one.title + until }); continue; }
+    if (until && ["approval", "signin", "pay", "handoff", "elicit"].includes(e.type)) { const one = pushesFor([{ ...e, expires: 0 }], meta, now)[0]; if (one) out.push({ ...one, title: one.title + until }); continue; }
     if (e.type === "notify" && e.text) out.push({ kind: "decides", title: who + tail, body: e.text });
     else if (e.type === "question") out.push({ kind: "actions", title: who + " needs your answer" + tail, body: (e.text || "") + (Array.isArray(e.questions) && e.questions.length > 1 ? " (and " + (e.questions.length - 1) + " more)" : "") });
     // THE ORDER CARD (2026-11-13): what it would pay, and where.
@@ -283,7 +283,7 @@ export function pushesFor(events, meta, now = Date.now()) {
     else if (e.type === "permission") out.push({ kind: "actions", title: (e.tool === "plan" ? who + "'s plan is ready" : who + " needs your approval") + tail, body: permissionLine(e) });
     // A CONNECTOR'S QUESTION FOR THE OWNER (MCP elicitation; Claude Code's cloud says "Claude needs your input" and "Answer the
     // MCP server's question to continue"), and which connector asks.
-    else if (e.type === "elicit") out.push({ kind: "actions", title: who + " needs your input" + tail, body: "Answer the MCP server's question to continue" + (e.connector ? " (" + String(e.connector).slice(0, 80) + ")" : "") });
+    else if (e.type === "elicit") out.push({ kind: "actions", title: who + " needs your input" + tail, body: (e.connector ? String(e.connector).slice(0, 80) : "A connector") + (e.mode === "url" ? " asks you to open a page." : " asks you something.") + " Answer it to continue." });
     // (EVERY FINISH OF A CODER CHAT, 2026-12-24, as the desktop app tells it; an owner looking at the chat is told nothing.)
     else if (e.type === "done" && meta && (!gl || now - Number(meta.at || now) >= LONG_JOB_MS)) out.push({ kind: "decides", ...(gl ? {} : { end: true }), title: who + " finished" + tail, body: e.text || "" });
   }

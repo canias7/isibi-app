@@ -20,6 +20,7 @@
 import { alertTurn } from "./alert-tell.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { jobToolsKey } from "./coder-mcp.mjs";
+import { updateJson } from "./coder-store.mjs";
 import { elicitKey } from "./coder-elicit.mjs";
 import { chatShut } from "./team-place.mjs";
 import { seal, unseal } from "./coder-github.mjs";
@@ -205,6 +206,8 @@ export async function handleLive(request, env, { fetchFn = fetch, waitUntil = nu
       const work = (async () => { for (const p of list) await notifyOwner(env, uid, { ...p, chat: id }, { fetchFn, now }).catch(() => null); })();
       if (typeof waitUntil === "function") waitUntil(work); else await work;
     }
+    // (WHAT AN APP ASKS IN THE MIDDLE OF A MATE'S STEP, 2026-12-30: its chat's row says that it waits for the person, as for its other cards.)
+    if (meta.kind === "gloopy") await keepAsks(bucket, uid, id, turn, fresh).catch(() => {});
     // (And for the desktop app and the open pages, which ask for it: keepNews.)
     if (fresh.length && meta.kind !== "gloopy") {
       await keepNews(bucket, uid, id, fresh, list, now);
@@ -218,6 +221,19 @@ export async function handleLive(request, env, { fetchFn = fetch, waitUntil = nu
   if (Array.isArray(body.messages)) { const list = body.messages.filter((x) => x && typeof x === "object"); await putBox(env, bucket, convoKey(uid, id, turn), body.whole === true ? { whole: true, messages: list } : list); }
   return Response.json({ ok: true, have: from + take.length, ...(ruleFailed ? { ruleFailed } : {}) });
 }
+
+/** The apps' questions that wait in a Mate's running turn, kept with its chat: { turn, pids }. */
+async function keepAsks(bucket, uid, id, turn, fresh) {
+  const now = fresh.filter((e) => e.type === "elicit" || e.type === "permanswer"); if (!now.length) return;
+  await updateJson(bucket, "coder/" + uid + "/" + id + "/meta.json", (m) => {
+    if (!m || m.status !== "running" || String(m.turn) !== turn) return undefined;
+    const was = m.asks && m.asks.turn === m.turn ? m.asks.pids : [], pids = new Set(was);
+    for (const e of now) if (e.type === "elicit") pids.add(String(e.pid)); else pids.delete(String(e.pid));
+    return pids.size === was.length && was.every((p) => pids.has(p)) ? undefined : { ...m, asks: { turn: m.turn, pids: [...pids].slice(-20) } };
+  });
+}
+/** Whether a Mate's chat waits for the person to answer an app. */
+export const appAsks = (m) => !!(m && m.status === "running" && m.asks && m.asks.turn === m.turn && m.asks.pids && m.asks.pids.length);
 
 async function keysUnder(bucket, prefix) {
   const keys = [];

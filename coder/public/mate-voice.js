@@ -264,7 +264,7 @@
         if (q && q.status === 404) return end('That Mate was deleted.');
         if (!d) return;
         const evs = d.events || []; for (const e of evs) if (e && e.type === 'text' && !e.agent && e.text) r.lastWords = String(e.text).slice(0, 300);
-        if (d.running) { r.next = here ? 0 : d.next || r.next; r.running = true; setCard(here ? L.cardOf({ here: true }, evs) : null); return; }
+        if (d.running) { r.apps = here ? [] : [...(r.next ? r.apps || [] : []), ...evs.filter((e) => e && (e.type === 'elicit' || e.type === 'permanswer'))]; r.next = here ? 0 : d.next || r.next; r.running = true; const c = r.card && r.card.id; setCard(here ? L.cardOf({ here: true }, evs) : L.appCard(r.apps)); if (!here && (r.card && r.card.id) !== c) X.reload(r.id); return; }
         const was = r.running, seen = !!r.card; r.running = false; r.next = 0;
         if (!was && !seen && !r.work && r.looked) return;
         r.looked = true;

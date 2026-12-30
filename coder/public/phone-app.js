@@ -50,13 +50,17 @@
   function cameBack(link) {
     let u; try { u = new URL(String(link || '')); } catch (e) { return false; }
     if (u.protocol !== 'gofarther:') return false;
-    // (Android gives the link that opened the app again after each reload: each is used once.)
-    try { const l = String(sessionStorage.getItem('gf_back') || '').split('\n'); if (l.includes(u.href)) return false; sessionStorage.setItem('gf_back', [...l, u.href].slice(-20).join('\n')); } catch (e) { /* none */ }
+    // (Android gives the link that opened the app again after each reload, and again when the app, closed by the phone meanwhile, is opened from its
+    // recent apps: a sign-in long done was then said not to have finished. Each is used once, so it is remembered past the app's end, by a number
+    // made from it: the link itself has a code in it. 2026-12-30.)
+    let n = 5381, m = 52711; for (const c of u.href) { n = (Math.imul(n, 33) ^ c.charCodeAt(0)) >>> 0; m = (Math.imul(m, 31) + c.charCodeAt(0)) >>> 0; }
+    const id = n.toString(36) + '.' + m.toString(36);
+    try { const l = String(localStorage.getItem('gf_back') || '').split(' '); if (l.includes(id)) return false; localStorage.setItem('gf_back', [...l, id].slice(-20).join(' ').trim()); } catch (e) { /* none */ }
     waiting = false; quiet(run('Browser', 'close'));
     const what = u.hostname || u.pathname.replace(/^\/+/, '').split('/')[0];
     if (what === 'signin') {
-      const id = u.searchParams.get('id') || '';
-      if (/^[A-Za-z0-9_-]{43}$/.test(id) && !(window.Auth && window.Auth.isSignedIn && window.Auth.isSignedIn())) location.hash = 'gf_oauth=' + id;
+      const one = u.searchParams.get('id') || '';
+      if (/^[A-Za-z0-9_-]{43}$/.test(one) && !(window.Auth && window.Auth.isSignedIn && window.Auth.isSignedIn())) location.hash = 'gf_oauth=' + one;
       return true;
     }
     if (what === 'back') {

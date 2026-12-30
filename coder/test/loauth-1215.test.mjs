@@ -299,7 +299,7 @@ test("LO7c a refused refresh: needs authentication, \"needs you to sign in again
     await mcp.sync();
     let s = statusOf(mcp, "srv");
     assert.equal(s.status, "needs authentication");
-    assert.match(s.why, /^MCP server "srv" needs you to sign in again\. Use Sign in in \/mcp or on the Connectors page\.$/);
+    assert.match(s.why, /^"srv" needs you to sign in again\. Press Sign in on its page \(Plugins, then Connectors\), or in \/mcp\.$/);
     await mcp.close();
     // Mid-call.
     w.good.add("live");
@@ -310,7 +310,7 @@ test("LO7c a refused refresh: needs authentication, \"needs you to sign in again
     w.good.delete("live");
     const out = await mcp.call(mcp.tools().find((x) => x.tool === "read_thing").name, {});
     assert.equal(out.isError, true);
-    assert.match(out.text, /^error: MCP server "srv" needs you to sign in again/);
+    assert.match(out.text, /^error: "srv" needs you to sign in again/);
     s = statusOf(mcp, "srv");
     assert.equal(s.status, "needs authentication"); assert.match(s.why, /needs you to sign in again/);
   } finally { await mcp.close(); c.done(); }

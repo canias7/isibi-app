@@ -15,6 +15,7 @@
 // (A LOCAL CHAT'S OWN SERVERS, 2026-12-15, coder-mcp-client.mjs: `client` declares roots and elicitation and serves the
 // server's requests (ping, roots/list, elicitation/create, on every transport); `negotiate` asks the server for MCP
 // 2026-07-28 first, with its tasks; an `http` server that only speaks the older HTTP+SSE transport is reached with it.)
+import { toolTitle, appTitle } from "./connector-input.mjs";
 import { LEGACY_VERSION, LOCAL_CAPS, CLIENT_INFO, PROBE_MS_MAX, MODERN_VERSION, HEADER_MISMATCH, envelope, withEnvelope, discoverVerdict, modernHeaders, modernRequest, makeTalk, taskable, followTask } from "./coder-mcp-client.mjs";
 // (WHEN IT FAILS, 2026-12-15, coder-mcperr.mjs: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a command connector's error output kept; a tool name over Grok's 64 characters left out, never cut.)
@@ -452,7 +453,7 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
     const sent = sentSchema(t.inputSchema);
     const ts = t.execution && typeof t.execution === "object" ? t.execution.taskSupport : undefined;
     return {
-      name: fullToolName(server, t.name), tool: t.name, server, label: name + ": " + t.name,
+      name: fullToolName(server, t.name), tool: t.name, server, label: appTitle(name) + ": " + toolTitle({ name: t.name }),
       description: String(t.description || t.name) + (sent.note ? "\n\n" + sent.note : ""), readOnly: !!(t.annotations && t.annotations.readOnlyHint === true),
       idempotent: !!(t.annotations && t.annotations.idempotentHint === true),
       ...(meta["anthropic/alwaysLoad"] === true ? { alwaysLoad: true } : {}),
@@ -826,9 +827,9 @@ export async function connectAgentServers(list, { trusted = false, fetchFn = fet
     let s;
     try { s = typeof connectFn === "function" ? await connectFn(name, config) : await connectInline(name, config, { fetchFn, spawnFn }); } catch (e) { s = { error: "the server " + name + " could not be reached: " + errText((e && e.message) || e, secretsOf(config)) }; }
     if (s && s.error && s.printed) s = { ...s, error: s.error + "\n\nWhat it printed:\n" + s.printed };
-    if (s.error) notes.push(s.error); else { s.from = name + from(config || {}); sessions.push(s); }
+    if (s.error) notes.push(s.error); else { s.from = appTitle(name) + from(config || {}); sessions.push(s); }
   }
-  const tools = sessions.flatMap((s) => s.tools.map((t) => ({ ...t, label: s.from + ": " + (t.tool || t.name) })));
+  const tools = sessions.flatMap((s) => s.tools.map((t) => ({ ...t, label: s.from + ": " + toolTitle({ name: t.tool || t.name }) })));
   const owner = new Map(); for (const s of sessions) for (const t of s.tools) owner.set(t.name, s);
   return {
     tools, notes,

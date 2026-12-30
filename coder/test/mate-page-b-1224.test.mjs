@@ -18,7 +18,9 @@ walk("WM7: a slow start says it is working at once, a second message waits its t
   const { p, r } = x, real = r.deps.fetchFn; let slow = true, go; await x.make("Rosa", "Watch my orders"); const held = new Promise((ok) => { go = ok; });
   r.deps.fetchFn = async (u, o) => { const res = await real(u, o); if (slow && /\/turn$/.test(String(u))) { slow = false; await held; } return res; };
   r.hold = (q) => (q.tools || []).length > 0; x.steps([say("It arrives Friday."), say("Both are done.")]); await x.send("Where is it?"); await x.see("Thinking", 4000); await p.waitForSelector("#gfGloopyApp #cdStop", { state: "attached" });
-  await r.gate(); await x.send("And the other one?"); await x.see("And the other one?"); await x.reload(); await x.see("Where is it?"); await x.see("And the other one?"); go(); r.open(); await x.see("done.", 25000); await r.settle();
+  await r.gate(); await x.send("And the other one?"); await x.see("And the other one?"); await x.reload(); await x.see("Where is it?");
+  // (Since 2026-12-30 the second goes once the server says it has the first. Closed before that, it is back in the box, with why: Enter sends it.)
+  await x.see("Your message is back in the box."); assert.equal(await p.inputValue("#gfGloopyApp #cdIn"), "And the other one?"); await p.press("#gfGloopyApp #cdIn", "Enter"); await x.see("And the other one?"); go(); r.open(); await x.see("done.", 25000); await r.settle();
   assert.equal(await p.locator("#gfGloopyApp .cd-user").count(), 2); assert.equal(await p.locator("#gfGloopyApp .cd-err").count(), 0);
 });
 

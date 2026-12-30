@@ -13,6 +13,7 @@ import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
 import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
 import { accountForTask, connectorsNow, callTool, permOf, asksAlways, badgeOf, offWords } from "./coder-mcp.mjs";
+import { toolTitle } from "../container/connector-input.mjs";
 import { lookOwn, itsApp, canWatch, mayLook, splitWords, NOT_READ, NOT_SET_UP } from "./mate-judge.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
@@ -143,7 +144,7 @@ function appFor(w, connectors) {
   }
   if (!f.t) return { error: "That app has no tool named " + String(w.tool || "") + "." };
   if (!f.t.readOnly || asksAlways(f.c, f.t)) return { error: "Only a tool that just reads can be used to watch." };
-  if (permOf(f.c, f.t, "mates") !== "allow") return { asks: true, error: f.c.name + ": “" + (f.t.title || f.t.name) + "” is not set to Always allow on the Permissions page, so it can't be looked at by itself." };
+  if (permOf(f.c, f.t, "mates") !== "allow") return { asks: true, error: f.c.name + ": “" + toolTitle(f.t) + "” is not set to Always allow on the Permissions page, so it can't be looked at by itself." };
   return f;
 }
 /** A connected app's list, read: { text } or { trouble } in plain words. */

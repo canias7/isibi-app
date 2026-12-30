@@ -29,7 +29,8 @@ const SILENT = /could not be reached|did not answer|closed the connection|gave n
 /** On Coder's page: the common ones as above; any other as it is, about "the connector's server". */
 export function whyNotConnectedCoder(e, how) {
   const s = String((e && e.message) || e || ""), n = Number(e && e.status);
-  if (n === 429 || n >= 500 || (e && e.moved === true) || /starting with https|address is too long|on a private network|^at most \d+ connectors|already on your list|accounts of one connector|too large to keep|no such (?:account|connector)/.test(s) || (SILENT.test(s) && !(e && e.signIn === true))) return whyNotConnected(e, how);
+  // (A wrong address, a page that is no connector: the same sentence, which says what to do. Not its sign-in's own page missing.)
+  if (n === 429 || n >= 500 || (e && e.signIn !== true && (n === 404 || n === 410 || e.unreadable === true)) || (e && e.moved === true) || /starting with https|address is too long|on a private network|^at most \d+ connectors|already on your list|accounts of one connector|too large to keep|no such (?:account|connector)/.test(s) || (SILENT.test(s) && !(e && e.signIn === true))) return whyNotConnected(e, how);
   return own(s).slice(0, 300);
 }
 const own = (s) => { const t = String(s).replace(/\b(the|this|that) MCP server(?=[’']s\b)/gi, "$1 connector").replace(/\b(the|this|that) MCP server\b/gi, "$1 connector’s server"); return t.charAt(0).toUpperCase() + t.slice(1); };
