@@ -920,7 +920,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || (S.queueGoing && S.queueGoing.text) || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 1000000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); if (!S.draft && FIRST.has(S.sendingFor)) FIRST.get(S.sendingFor).asked = true; } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -1412,29 +1412,61 @@
   // words typed in another chat gone or in that one's box. In this window only (sessionStorage), never a private chat.
   // (Mate too since 2026-12-25: each Mate's words are back in its box; which one opens is Mate's own, gf_gloopy_last.)
   const PLACE_KEY = GLOOPY ? 'gf_place_mate' : 'gf_place', PLACE_MAX = 1000000;
+  // (THE APPS KEEP IT ON THE DEVICE TOO, 2026-12-30: a phone closes an app it needs the memory of, and the words typed in it were gone. The
+  // boxes are filled again; the app opens where it always does. Gone when the person signs out: auth.js.)
+  const PLACE_APP = PLACE_KEY + '_app', placeApp = () => IN_PHONE_APP || DESKTOP_APP;
   let placeWas = '';
+  // (PERSONAL AND EACH TEAM HAVE THEIR OWN, 2026-12-30: `who` is the person in one of them, `by` the person. Going to a team and back lost the words:
+  // what was kept in another of the same person's places is put aside until they are there again.)
+  S.keptBy = () => ({ who: S.who || '', by: window.Auth && window.Auth.person ? window.Auth.person() : '' });
+  /** What `store` keeps under `key` for where the person is now -> { k, aside: they were elsewhere meanwhile }, or null. */
+  S.keptOf = (store, key) => {
+    const { who, by } = S.keptBy(), get = (n) => { try { return JSON.parse(store.getItem(n) || 'null'); } catch (e) { return null; } }, name = (w) => key + ':' + w;
+    try {
+      const k = get(key), mine = get(name(who)); store.removeItem(name(who));
+      for (const n of Object.keys(store)) if (n.startsWith(key + ':') && (get(n) || {}).by !== by) store.removeItem(n);
+      if (k && k.who === who) return { k };
+      if (k && by && k.by === by && (k.here || k.o || k.out || Object.keys(k.boxes || {}).length)) store.setItem(name(k.who), JSON.stringify(k));
+      return mine && by && mine.by === by ? { k: mine, aside: true } : null;
+    } catch (e) { return null; }
+  };
   function placeKeep() {
-    if (PANE || !S.who || !S.root || (S.phase !== 'chat' && S.phase !== 'pick')) return;
+    if (PANE || !S.who || window.gfLeft || !S.root || (S.phase !== 'chat' && S.phase !== 'pick')) return;
     const priv = (id) => !!id && (isPrivateId(id) || (id === NEW_BOX && !!S.nlPrivate)), at = S.phase === 'pick' ? '' : S.opening || (S.project && S.project.id) || '';
     if (S.phase === 'chat' && (!at || priv(at))) return;
     const box = (d) => (String(d.draft || '').trim() || (d.pastes || []).length ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
     for (const [id, d] of Object.entries(S.drafts || {})) { const b = priv(id) || !d ? null : box(d); if (b) boxes[id] = b; }
     const n = S.nlPending; // (its first message is on its way: a page loaded again before it went has it back in the box)
-    const here = (S.phase === 'pick' && S.nlPrivate) || (n && n.private) || priv(S.draftOf) ? null : box(n ? { draft: [n.text, ...n.queue.map((q) => q.text), S.draft].filter((x) => String(x || '').trim()).join('\n\n'), pastes: S.pastes } : S);
-    const t = JSON.stringify({ who: S.who, at, of: priv(S.draftOf) ? '' : S.draftOf || '', here, boxes });
+    let here = (S.phase === 'pick' && S.nlPrivate) || (n && n.private) || priv(S.draftOf) ? null : box(n ? { draft: [n.text, ...n.queue.map((q) => q.text), S.draft].filter((x) => String(x || '').trim()).join('\n\n'), pastes: S.pastes } : S);
+    // (And what was sent and is still on its way, 2026-12-30: a page loaded again at that moment lost it. outKept.)
+    const out = {}; for (const id of new Set([...FIRST.keys(), ...OUT.keys()])) { const f = FIRST.get(id), l = priv(id) ? [] : [...(f && f.own && !f.asked && !f.seen && f.text ? [f] : []), ...outOf(id)]; if (l.length) out[id] = l.map((q) => ({ text: q.text, mid: q.mid, at: q.at })); }
+    // (One that came back to the box without an answer may be there all the same: a page loaded again gives it up a moment before it goes. Asked for again too.)
+    for (const [id, a] of AGAIN) {
+      const own = S.draftOf === id, b = own ? here : boxes[id]; if (priv(id) || !b || b.pastes.length || !a.items.every((q) => q.mid) || !(b.draft.trim() === a.text || b.draft.startsWith(a.text + '\n'))) continue;
+      const rest = b.draft.trim() === a.text ? '' : b.draft.slice(a.text.length + 1); if (rest.trim()) b.draft = rest; else if (own) here = null; else delete boxes[id];
+      out[id] = [...a.items.map((q) => ({ text: q.text, mid: q.mid, at: q.at })), ...(out[id] || [])];
+    }
+    for (const [id, l] of Object.entries(S.outWas || {})) out[id] = [...l, ...(out[id] || [])];
+    const t = JSON.stringify({ ...S.keptBy(), at, of: priv(S.draftOf) ? '' : S.draftOf || '', here, boxes, ...(Object.keys(out).length ? { out } : {}) });
     if (t === placeWas || t.length > PLACE_MAX) return;
     try { sessionStorage.setItem(PLACE_KEY, t); placeWas = t; } catch (e) { /* not kept */ }
+    if (placeApp()) try { if (here || Object.keys(boxes).length || Object.keys(out).length) localStorage.setItem(PLACE_APP, t); else localStorage.removeItem(PLACE_APP); } catch (e) { /* not kept */ }
   }
   /** What was kept, once, for the same person: the boxes are filled again -> the chat it was on ('' the new-chat screen), or null. */
   function placeBack() {
-    let k = null; try { k = JSON.parse(sessionStorage.getItem(PLACE_KEY) || 'null'); sessionStorage.removeItem(PLACE_KEY); } catch (e) { k = null; }
-    if (!k || PANE || !S.who || k.who !== S.who || typeof k.at !== 'string') return null;
+    if (PANE || !S.who) return null;
+    let got = null, dev = null; try { got = S.keptOf(sessionStorage, PLACE_KEY); sessionStorage.removeItem(PLACE_KEY); } catch (e) { got = null; }
+    if (placeApp()) try { dev = S.keptOf(localStorage, PLACE_APP); } catch (e) { dev = null; }
+    const cold = !got || !!got.aside, k = (got || dev || {}).k;
+    if (!k || typeof k.at !== 'string') return null;
+    if (cold && k.here) { k.boxes = { ...k.boxes, [k.of || NEW_BOX]: k.here }; k.here = null; k.of = ''; }
     for (const [id, b] of Object.entries(k.boxes || {})) if (!S.drafts[id]) S.drafts[id] = { draft: String(b.draft || ''), pics: [], comments: [], attach: [], pastes: Array.isArray(b.pastes) ? b.pastes : [] };
     if (k.here && !S.draft) { S.draft = String(k.here.draft || ''); S.pastes = Array.isArray(k.here.pastes) ? k.here.pastes : []; }
     if (k.of && !S.draftOf) S.draftOf = k.of;
-    return k.at;
+    if (k.out && typeof k.out === 'object') S.outWas = Object.fromEntries(Object.entries(k.out).map(([id, l]) => [id, (Array.isArray(l) ? l : []).filter((q) => q && typeof q.text === 'string' && q.text && typeof q.mid === 'string').map((q) => ({ text: q.text, mid: q.mid, at: Number(q.at) || 0 }))]));
+    return cold ? null : k.at;
   }
-  function placeWatch() { if (S.placeOn || PANE) return; S.placeOn = true; window.addEventListener('pagehide', placeKeep); setInterval(placeKeep, 1000); }
+  function placeWatch() { if (S.placeOn || PANE) return; S.placeOn = true; window.addEventListener('pagehide', placeKeep); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') placeKeep(); }); setInterval(placeKeep, 1000); } // (hidden: a phone may close the app from there without a word)
   async function showPicker(mode, own) {
     navMark(own);
     // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
@@ -4639,7 +4671,8 @@
   // A MESSAGE THAT COULD NOT GO OUT, in the reference app's words: "Connection lost" (nothing answered) or "Server error".
   /** The comments on changes one message takes: the server reads no more (commentsText). */
   const COMMENTS_MAX = 20;
-  function sendFailText(r, back) {
+  function sendFailText(r, back, n) {
+    if (n > 1) return sendFailText(r, back).replace('send your message again', 'send them again').replace('Your message is', 'Your messages are');
     const own = (r && r.data && r.data.error) || '';
     const tail = back ? ' Your message is back in the box.' : ' Your message is still in the box.';
     if (!r || !r.status) return 'Connection lost: check your internet, then send your message again.' + tail;
@@ -4726,7 +4759,7 @@
     // showing the last chat's commands and helpers, their count and their Stop, whose ids ("job1") are the same in every chat.)
     if (!(S.project && S.project.id === id)) { S.background = undefined; S.bgFinished = undefined; S.bgErr = ''; if (S.bgPanel) { stopBgTr(); S.bgPanel = null; S.bgTr = null; S.bgMenu = false; } }
     // (`running` goes too, 2026-12-30: a chat opened from one at work showed that one's dots and Stop until its own answer came, and no Try again when none did.)
-    S.phase = 'chat'; S.project = null; S.running = false; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = lost((S.sendFailed && S.sendFailed[id]) || ''); if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
+    S.phase = 'chat'; S.project = null; S.running = false; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = lost((S.sendFailed && S.sendFailed[id]) || againWhy(id)); if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
     // (Only when split view is on: a single chat opens exactly as before.)
@@ -4767,7 +4800,7 @@
       return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
-    draw(true);
+    draw(true); outKept(id, r.data);
     // A turn still running: its own steps come from the machine, after the saved ones.
     if (S.running) { S.next = 0; startPoll(); }
     if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; afterSend(after); }
@@ -4775,7 +4808,13 @@
 
   /** The message held while its chat was read goes now, and those behind it wait for it as they do while it works. */
   async function afterSend(a) {
-    if (!a.mate) return send(a.text, a.opts);
+    if (!a.mate) {
+      // (What was written under it since stays; changed since Enter, it is not sent by itself: Enter again sends it as it is now. 2026-12-30.)
+      const t = boxText(S.draft).trim(); if (!t.startsWith(a.text)) return;
+      const rest = t.slice(a.text.length).replace(/^\n+/, ''), going = send(a.list[0], a.opts); for (const x of a.list.slice(1)) send(x);
+      if (rest) { S.draft = rest; draw(); }
+      return going;
+    }
     const id = a.id, box = { draft: S.draft, pastes: S.pastes, pics: S.pics };
     Object.assign(S, { draft: '', pastes: [], pics: a.mate.pics });
     const going = send(a.text, a.opts); Object.assign(S, box); draw();
@@ -4810,6 +4849,149 @@
     // (Kept only when the message may not have gone out: no answer, or the server's own trouble. A clear "no" gets a fresh id.)
     S.unsentMid = r && (r.status === 0 || r.status >= 500 || r.status === 408 || r.status === 429) ? { key, mid } : null;
   }
+  // WHAT WAS SENT AND IS NOT WITH THE SERVER YET, by chat (2026-12-30): a message typed while another was still on its way stayed in the box, so
+  // the next ones were typed onto it and several went as one ("onetwothree"). Each leaves the box at the press, shows as Queued, and goes when the
+  // one before it has arrived: in order, once each (its own id), to its own chat, on screen or not. One that can't go comes back to that
+  // chat's box with those behind it, and says why; sent again as they are, they are a message each again, with the same ids.
+  const OUT = new Map(), OUT_ON = new Map(), AGAIN = new Map();
+  /** The message that starts a chat's job, while it is on its way. (`seen`: the server has it, so the next one can't get there first.) */
+  const FIRST = new Map();
+  const outOf = (id) => OUT.get(id) || [];
+  const outSet = (id, l) => { if (l.length) OUT.set(id, l); else OUT.delete(id); };
+  /** Those that come back to the box: all of them, or (`rest`) those that have not left. */
+  const outTake = (id, rest) => { const l = outOf(id), go = rest ? l.filter((q) => !q.went) : l; outSet(id, l.filter((q) => !go.includes(q))); return go; };
+  const isCmd = (t) => /^!|^\/(?:compact|clear|reset|new)(?:\s|$)/i.test(String(t || ''));
+  function outPut(id, items, now) {
+    if (!items.length) return Promise.resolve();
+    OUT.set(id, [...outOf(id), ...items.map((q) => ({ lid: localLid(), mid: newMid(), at: Date.now(), ...q, ...(now ? { now: true } : {}) }))]);
+    draw(true);
+    return outGo(id);
+  }
+  function outGo(id) {
+    if (OUT_ON.has(id)) return OUT_ON.get(id);
+    if (!outOf(id).length) return Promise.resolve();
+    const p = outRun(id); OUT_ON.set(id, p); return p;
+  }
+  /** Whether the chat as the server tells it has this message: it waits there, was read, or started the job. */
+  const outThere = (q, d) => {
+    const p = (d && d.project) || {}, has = (e) => e && e.type === 'user' && Number(e.at) >= q.at - 5000 && String(e.text || '').includes(q.text.replace(/^!\s*/, ''));
+    return ((d && d.queue) || []).some((x) => x && x.mid === q.mid) || p.mid === q.mid || (p.starting && p.starting.mid === q.mid) || ((d && d.events) || []).some(has);
+  };
+  const userSays = (t) => S.events.filter((e) => e && e.type === 'user' && String(e.text || '').includes(t.replace(/^!\s*/, ''))).length;
+  async function outRun(id) {
+    const on = () => !!(S.project && S.project.id === id), done = (q) => outSet(id, outOf(id).filter((x) => x !== q));
+    try {
+      for (let q; (q = outOf(id)[0]);) {
+        for (let f; (f = FIRST.get(id)) && !f.seen;) await new Promise((ok) => setTimeout(ok, 50));
+        if (outOf(id)[0] !== q) continue;
+        // (Left by a page that was closed while it was on its way: asked for once more, then it is there or back in the box.)
+        if (q.look) {
+          await new Promise((ok) => setTimeout(ok, OUT_LOOK_MS));
+          const r = await call('/projects/' + encodeURIComponent(id));
+          if (outThere(q, r.data)) { if (on() && r.data.queue) S.queue = r.data.queue; done(q); if (on()) draw(); continue; }
+          const l = outTake(id); outBack(id, l, null, l.length > 1 ? 'This page was closed before your messages were sent. Your messages are back in the box.' : 'This page was closed before your message was sent. Your message is back in the box.'); break;
+        }
+        q.went = true; q.had = on() ? userSays(q.text) : -1;
+        const r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid, ...(q.waits === false ? {} : { waits: true }), model: S.pick.model, effort: S.pick.effort, tz: deviceZone() }) }), d = r.data || {};
+        if (r.status !== 200 || !(d.queued || (d.project && (d.reload || (d.ok && !d.error))))) { outBack(id, outTake(id), r); break; }
+        if (!on()) { q.qid = d.queued ? d.qid || '' : ''; done(q); continue; }
+        // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
+        if (d.queued) {
+          S.queue = d.queue || []; S.error = S.queueSaid = d.error ? String(d.error) : '';
+          const e = S.queue.find((x) => x && (x.mid === q.mid || x.qid === d.qid)); if (e) QNEW.push({ id, turn: Number(S.project.turn) || 0, at: Date.now(), q: e });
+          q.qid = d.qid || (e && e.qid) || ''; done(q); draw();
+          // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as the reference app's Ctrl+Enter.)
+          if (q.now && S.running && queuedNow().length) await sendQueuedNow(queuedNow()[0].qid);
+          continue;
+        }
+        // (The job had just ended, or its save: the server started this message as the next job, and the chat is loaded to follow it.)
+        stopPoll(); S.project = d.project; if (d.reload) { S.running = false; S.ending = false; } else S.error = ''; syncEntry();
+        await reloadChat(id); done(q); if (on()) draw();
+      }
+    } finally { OUT_ON.delete(id); }
+  }
+  /** `texts` in the box of chat `id`, one under the other, over what is typed there (long pasted text as its chip again). */
+  function boxPut(id, texts, sep = '\n') {
+    const b = S.draftOf === id ? S : (S.drafts[id] = { draft: '', pics: [], comments: [], attach: [], pastes: [], ...(S.drafts[id] || {}) }), ups = texts.map((t) => userPastes(t)), had = String(b.draft || '');
+    const back = ups.map((u) => u.text).filter(Boolean).join('\n'), chips = ups.flatMap((u) => u.pastes.map((t) => ({ text: t, lines: t.replace(/\n$/, '').split('\n').length })));
+    b.draft = back + (back && had.trim() ? sep + had : back ? '' : had); b.pastes = [...chips, ...(b.pastes || [])];
+    return [back.trim(), ...chips.map((x) => x.text)].filter(Boolean).join('\n\n');
+  }
+  /** Those that could not go are back in their chat's box, over what is typed there, with why. Kept with their ids: they may have arrived all the same (`r`: what the server answered). */
+  function outBack(id, items, r, say, sep) {
+    if (!items.length) return;
+    for (const q of items) q.home = true;
+    const maybe = !r || r.status === 0 || r.status >= 500 || r.status === 408 || r.status === 429, had = S.draftOf === id && !!S.draft, before = againTake(id);
+    const all = [...before, ...items.map((q, i) => ({ text: q.text, at: q.at, had: q.had, sure: !q.went && !q.look, ...(maybe || i ? { mid: q.mid } : {}) }))].sort((x, y) => x.at - y.at);
+    AGAIN.set(id, { text: boxPut(id, all.map((q) => q.text), sep), items: all });
+    if (S.draftOf === id && !had) S.backJust = { v: S.draft, at: Date.now() };
+    const why = say || sendFailText(r, true, all.length); AGAIN.get(id).why = why;
+    if (S.draftOf === id && ((S.project && S.project.id === id) || S.opening === id)) S.error = lost(why); else { S.sendFailed = S.sendFailed || {}; S.sendFailed[id] = why; }
+    draw();
+  }
+  /** Those that came back before and are still in the box as they were, taken out of it again: another one comes back with them, in the order they were sent. */
+  function againTake(id) {
+    const a = AGAIN.get(id), b = S.draftOf === id ? S : S.drafts[id]; if (!a || !a.text || !b || (b.pastes || []).length) return [];
+    const d = String(b.draft || ''), rest = d.trim() === a.text ? '' : d.startsWith(a.text + '\n') ? d.slice(a.text.length + 1) : null; if (rest === null) return [];
+    b.draft = rest; AGAIN.delete(id); return a.items;
+  }
+  /** Why the words in this chat's box did not go, as long as they are there. */
+  const againWhy = (id) => { const a = AGAIN.get(id); return a && a.why && S.draftOf === id && boxText(S.draft).trim().startsWith(a.text) ? a.why : ''; };
+  /** The answer was lost but the message had arrived: it is in the chat, so it leaves the box, unless something was changed there. */
+  function againThere(id) {
+    const a = AGAIN.get(id); if (!a || S.draftOf !== id || !S.project || S.project.id !== id) return;
+    const there = a.items.filter((q) => q.mid && !q.sure && ((S.queue || []).some((x) => x && x.mid === q.mid) || S.project.mid === q.mid || (S.project.starting && S.project.starting.mid === q.mid) || (q.had >= 0 && userSays(q.text) > q.had)));
+    if (!there.length) return;
+    const rest = boxText(S.draft).trim() === a.text ? '' : !(S.pastes || []).length && S.draft.startsWith(a.text + '\n') ? S.draft.slice(a.text.length + 1) : null; if (rest === null) return;
+    const left = a.items.filter((q) => !there.includes(q)); AGAIN.delete(id); S.draft = rest; S.pastes = []; S.error = '';
+    if (left.length) AGAIN.set(id, { text: boxPut(id, left.map((q) => q.text)), items: left });
+  }
+  /** Sent again just as they came back (more may be written under them): each its own message. */
+  function sameAgain(text) {
+    const id = S.project && S.project.id, a = AGAIN.get(id); AGAIN.delete(id); if (!a || !a.text) return null;
+    const more = text === a.text ? '' : text.startsWith(a.text + '\n') ? text.slice(a.text.length).trim() : null;
+    return more === null ? null : [...a.items.map((q) => ({ text: q.text, mid: q.mid || newMid() })), ...(more ? [{ text: more, mid: newMid() }] : [])];
+  }
+  // TAKE BACK WHAT WAITS IN A CLOUD CHAT (✕ takes one, the Up key all): one not gone yet at once, one just leaving as soon as it is there, the others
+  // from the server, first to last. The words go back in the box of the chat they were in, before what is typed there, wherever the person is by
+  // then (2026-12-30: with another chat opened meanwhile they were gone). `keys`: the waiting ones' `qid` or `lid`.
+  async function takeBack(keys) {
+    const id = S.project && S.project.id; if (!id || !keys.length) return;
+    const all = keys.map((k) => outOf(id).find((x) => x.lid === k) || k);
+    const said = (S.queueTaking || Promise.resolve()).then(() => takeNow(id, all)).catch(() => {}); S.queueTaking = said; return said;
+  }
+  async function takeNow(id, all) {
+    const on = () => !!(S.project && S.project.id === id), back = []; let bad = '';
+    for (const k of all) {
+      const q = typeof k === 'object' ? k : null;
+      if (q && q.home) continue;
+      if (q && !q.went) { outSet(id, outOf(id).filter((x) => x !== q)); back.push(q.text); continue; }
+      if (q) { q.undo = true; if (on()) draw(); for (let k = 0; k < 2400 && outOf(id).includes(q); k++) await new Promise((ok) => setTimeout(ok, 25)); if (!q.qid) { if (!q.home) bad = QUEUE_READ_HERE(); continue; } }
+      const qid = q ? q.qid : k, r = await call('/projects/' + encodeURIComponent(id) + '/queue', { method: 'POST', body: JSON.stringify({ remove: qid }) }), d = r.data || {};
+      if (r.status === 200 && d.ok) { QBACK.add(qid); back.push(String(d.text || '')); } else bad = d.error || 'It could not be taken back.';
+      if (on() && Array.isArray(d.queue)) S.queue = d.queue;
+    }
+    if (back.length) boxPut(id, back);
+    if (!on()) return;
+    S.error = bad; draw();
+    const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  }
+  const QUEUE_READ_HERE = () => (GLOOPY ? me() : 'Coder') + ' has already read it, so it stays in the conversation.';
+  /** The Up key from the box's first line, in a cloud chat: what waits comes back. True when it did something. */
+  function upTakes(input) {
+    if (!S.project || S.project.where === 'local') return !GLOOPY && localUpTakes(input);
+    const w = [...queuedNow().map((q) => ({ k: q.qid, shell: q.shell })), ...outOf(S.project.id).filter((q) => !q.look && !q.undo).map((q) => ({ k: q.lid, shell: /^!/.test(q.text) }))];
+    if (!w.length || input.selectionStart !== input.selectionEnd || input.value.slice(0, input.selectionStart).includes('\n')) return false;
+    const plain = w.filter((q) => !q.shell), take = plain.length ? plain : w.length === 1 && !String(input.value || '').trim() ? w : [];
+    if (!take.length) return false;
+    takeBack(take.map((q) => q.k)); return true;
+  }
+  /** What the page kept of them when it was closed, as its chat opens. */
+  function outKept(id, d) {
+    const l = S.outWas && S.outWas[id]; if (!l) return; delete S.outWas[id];
+    const miss = l.filter((q) => !outThere(q, d)).sort((x, y) => x.at - y.at); if (miss.length) outPut(id, miss.map((q) => ({ ...q, look: true })));
+  }
+  const OUT_LOOK_MS = 1500;
   // THE BOX EMPTIED WHEN A MESSAGE GOES OUT, its text and the box on the page both (live test, 2026-11-21: after an unknown
   // slash command the box still held it, and a second Enter sent it again). A message that fails goes back in (S.draft = text).
   // (AND THE / , @ AND ! LISTS ABOVE IT GO WITH ITS TEXT, 2026-12-05: emptying the box from here fires no "input", so a list
@@ -4940,7 +5122,11 @@
     if (own && (S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     // ENTER IN A CHAT STILL LOADING (live test, 2026-11-16: a new chat's first message, typed while the chat was being opened
     // just after its repository was picked, was dropped and stayed in the box): it goes out once the chat has loaded.
-    if (!S.project && S.opening && text && !GLOOPY) { S.sendAfterOpen = { id: S.opening, text, opts }; S.draft = text; return; }
+    // (The next one, typed under it meanwhile, is a message of its own.)
+    if (!S.project && S.opening && text && !GLOOPY) {
+      const w = S.sendAfterOpen, more = w && w.id === S.opening && text.startsWith(w.text) ? text.slice(w.text.length).trim() : null;
+      S.sendAfterOpen = { id: S.opening, text, list: more === null ? [text] : [...w.list, ...(more ? [more] : [])], opts }; S.draft = text; S.pastes = []; return;
+    }
     // (TO A MATE WHOSE CHAT IS STILL BEING READ, 2026-12-26: nothing happened at all. It shows at once with the working dots, and goes as the
     // chat has come; the next ones wait behind it. mateView.)
     if (GLOOPY && !S.project && S.opening && (text || pics.length)) {
@@ -4952,11 +5138,8 @@
     }
     // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (the reference app, 2026-12-02).
     // (And while the job paused on a permission card: the message closes it and goes out, live test 1202c B1.)
-    if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
-    // (ANOTHER ONE WHILE A QUEUED ONE IS STILL ON ITS WAY, 2026-12-25: it was dropped, and its words wiped from the box as the first arrived.
-    // It stays in the box and goes out right after; the same words pressed twice go once.)
-    if (S.queueSending && S.project && text && text !== S.queueText && !comments.length && !pics.length && !att.length) { S.sendNext = { id: S.project.id, text, opts, draft: S.draft }; return; }
-    if ((!text && !comments.length && !pics.length && !att.length) || !S.project || S.queueSending) return;
+    if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && (queuedNow().length || outOf(S.project.id).length)) { const l = outOf(S.project.id).filter((q) => !q.look && !q.undo); if (l.length) { l.at(-1).now = true; return; } if (queuedNow().length) return sendQueuedNow(queuedNow()[0].qid); }
+    if ((!text && !comments.length && !pics.length && !att.length) || !S.project) return;
     // (A message that goes out now is the newest word: one still held from before the chat loaded is not sent after it.)
     S.sendAfterOpen = null;
     // A MESSAGE SENT WHILE THE FIRST IS STILL ON ITS WAY (the frontend audit of 2026-11-24: Send stayed greyed out, with no
@@ -4964,6 +5147,7 @@
     // does (the reference app: Enter queues while the reference app works). The Worker has already marked the chat as starting.
     const onWay = S.sending && S.sendingFor === S.project.id;
     if (S.sending && !onWay) return;
+    const over = !!S.askOver && S.project.parked && S.project.parked.pid === S.askOver; // (typed as the question came: it waits, it is not the answer)
     // WHILE CODER WORKS, A MESSAGE WAITS FOR IT (the reference app's queue): shown in grey at the end of the chat, with ✕ to take it
     // back, until Coder reads it, which it does once its running tool calls finish; what is left goes out when it is done.
     // (And while the key card or an environment card Coder's paused job left open waits: it waits for Coder in the turn the
@@ -4971,47 +5155,14 @@
     // and the message goes out now, as the reference app's. container/coder-park.mjs.)
     const parkedWait = !S.running && !GLOOPY && S.project && S.project.parked && !['question', 'permission'].includes(S.project.parked.kind);
     const replyTo = MM() && !(opts && opts.card) ? MM().replyOf() : null;
-    if (S.running || parkedWait || onWay) {
+    if (S.running || parkedWait || over || onWay || outOf(S.project.id).length) {
       // (GLOOPY'S QUEUE is Coder's: kept with its chat on the Worker, read by its running job, the rest sent when it ends. 2026-12-01.)
       if (GLOOPY && (pics.length || att.length || !text || replyTo)) { S.error = replyTo && text ? me() + ' is still working: send your reply once it is done, or take the quote off.' : att.length ? me() + ' is still working: send files once it is done.' : me() + ' is still working: send pictures once it is done.'; return draw(); }
       if (pics.length || comments.length || att.length || !text) { S.error = parkedWait ? 'Coder is waiting for your answer on its card: send pictures or line comments once it is done.' : S.ending ? 'Coder is saving to the branch: send pictures or line comments in a second, once it is saved.' : att.length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures or line comments once it is done.'; return draw(); }
-      // (Its own flag: the first message's S.sending is left as it is while it is still on its way.)
-      S.queueSending = true; S.queueText = text; S.error = '';
-      // (What is typed meanwhile stays: only the words that went are taken out of the box.)
-      const line = !!(opts && opts.line), was = S.draft || ''; // (`line`: it did not come from the box)
-      // (IN ITS PLACE AT ONCE, 2026-12-29: until the server had answered, its words stayed in the box beside a greyed Send, a second or more on a
-      // phone, as if the press had done nothing. They wait in the chat from the press on, and come back to the box if it was not taken.)
-      if (!line) boxEmpty();
-      S.queueGoing = { id: S.project.id, text, before: new Set([...(Array.isArray(S.queue) ? S.queue : []), ...S.events].filter((q) => q && q.qid).map((q) => q.qid)) };
-      draw(true);
-      const nextOne = () => { const x = S.sendNext; S.sendNext = null; if (x && S.project && S.project.id === x.id && S.draft === x.draft) send(x.text, x.opts); };
-      const id = S.project.id;
-      // (Its own id, so the same message is never started twice: 2026-11-15.)
-      const qkey = sendKey(id, text);
-      const qmid = midFor(qkey);
-      const q = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text, mid: qmid, ...onlyWaits() }) });
-      S.queueSending = false; S.queueGoing = null;
-      const taken = q.status === 200 && q.data && (q.data.queued || (q.data.project && (q.data.reload || (q.data.ok && !q.data.error))));
-      if (!S.project || S.project.id !== id) {
-        // (Another chat is open: one that was not taken waits in its own chat's box, and that chat says why.)
-        if (!taken && !line) { const had = S.drafts[id] || {}, since = String(had.draft || ''); S.drafts[id] = { ...had, draft: since.trim() && since !== was ? was + '\n' + since : was }; S.sendFailed = S.sendFailed || {}; S.sendFailed[id] = sendFailText(q, true); }
-        S.sendNext = null; return draw();
-      }
-      if (q.status !== 200) keepMid(qkey, qmid, q); else S.unsentMid = null;
-      // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
-      if (q.status === 200 && q.data && q.data.queued) {
-        S.queue = q.data.queue || []; S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
-        // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as the reference app's Ctrl+Enter.)
-        if (opts && opts.now && S.running && queuedNow().length) { draw(true); return Promise.resolve(sendQueuedNow(queuedNow()[0].qid)).then(nextOne); }
-        draw(true); return nextOne();
-      }
-      // (The save had just ended, so it went out at once as the next message: the chat is loaded to follow it.)
-      if (q.status === 200 && q.data && q.data.reload && q.data.project) { stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
-      // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
-      if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
-      S.sendNext = null; if (line) S.draft = [text, S.draft].filter(Boolean).join('\n'); else S.draft = S.draft && S.draft !== was ? was + '\n' + S.draft : was;
-      S.error = lost(sendFailText(q, true));
-      return draw();
+      // (IN ITS PLACE AT ONCE, 2026-12-29, and the next one can be typed and sent right away, 2026-12-30: outPut. `line`: it did not come from the box.)
+      S.error = '';
+      if (!(opts && opts.line)) boxEmpty();
+      return outPut(S.project.id, (sameAgain(text) || [{ text }]).map((q) => ({ ...q, waits: !!onlyWaits().waits })), opts && opts.now);
     }
     if (GLOOPY) desktopRouteKick();
     const lines = own ? S.comments : [];
@@ -5020,8 +5171,11 @@
     if (S.web && S.web.control) S.web.control = false;
     // ITS OWN ID (live test, 2026-11-12): a browser sends a message again when its connection drops; Coder's Worker then
     // knows the second copy for the same message, and never starts it twice.
+    // (Several that came back to the box together, sent again as they were: a message each, the first of them now.)
+    const again = own && !pics.length && !comments.length && !att.length ? sameAgain(text) : null;
+    if (again) text = again[0].text;
     const mkey = sendKey(S.project.id, text, pics, comments, att);
-    const mid = midFor(mkey);
+    const mid = again ? again[0].mid : midFor(mkey);
     S.sending = true; S.error = ''; if (own) boxEmpty(); S.unsent = text; S.sendingFor = S.project.id; S.bgSentAt = Date.now();
     stopBgWatch();
     const base = S.events.length;
@@ -5035,9 +5189,16 @@
     // the chat is looked at meanwhile, and such an ending is shown at once (watchSend).
     const sent = { id: S.project.id, turn: Number(S.project.turn) || 0, gone: false };
     S.sendWatch = sent;
+    // (What is sent next waits until the server has this one: outGo. And it is kept for a page loaded again meanwhile: placeKeep.)
+    const first = { mid, text, at: Date.now(), had: userSays(text), went: true, seen: false, own, plain: own && !pics.length && !comments.length && !att.length };
+    FIRST.set(sent.id, first);
+    if (again) outPut(sent.id, again.slice(1));
     setTimeout(() => watchSend(sent), SEND_WATCH_FIRST_MS);
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/message', { method: 'POST', body: JSON.stringify({ mid, text, comments, images: pics.map((x) => ({ type: x.type, data: x.data })), ...(att.length ? { files: att.map((f) => f.id) } : {}), model: S.pick.model, effort: S.pick.effort, ...(!GLOOPY && S.modelVia ? { modelVia: S.modelVia } : {}), ...(GLOOPY ? {} : { mode: chatMode() }), ...(opts && opts.card ? { card: true } : {}), ...(opts && opts.marked ? { marked: opts.marked } : {}), ...(opts && opts.taught ? { taught: opts.taught } : {}), ...(replyTo ? { reply: { who: replyTo.who, text: replyTo.text } } : {}), tz: deviceZone() }) });
     if (S.sendWatch === sent) S.sendWatch = null;
+    // (Those sent after one that did not go wait for it no more: they come back to the box with it.)
+    const behind = r.status !== 200 && !sent.gone ? outTake(sent.id, true) : [];
+    if (FIRST.get(sent.id) === first) FIRST.delete(sent.id);
     // (Already shown as ended by watchSend: this late answer changes nothing.)
     if (sent.gone) return;
     if (S.sendingFor === sent.id) { S.sendingFor = null; S.sending = false; S.unsent = ''; }
@@ -5046,12 +5207,12 @@
     // message and its attachments stay with their own session). If another chat is open now, nothing on its screen or in its
     // box changes: a failed message goes back into its own chat's kept draft, with the error shown when that chat is opened.
     if (!S.project || S.project.id !== sent.id) {
-      if (r.status !== 200 && !own) { S.sendFailed = S.sendFailed || {}; S.sendFailed[sent.id] = sendFailText(r, true); }
+      if (r.status !== 200 && !own) { S.sendFailed = S.sendFailed || {}; S.sendFailed[sent.id] = sendFailText(r, true); if (behind.length) outBack(sent.id, behind, r); }
       else if (r.status !== 200) {
         // (Its files too, and what was typed there since stays, 2026-12-26: both were lost.)
-        const had = S.drafts[sent.id] || {}, since = String(had.draft || '');
-        S.drafts[sent.id] = { draft: since.trim() && since.trim() !== text ? text + '\n\n' + since : text, pics: [...pics, ...(had.pics || [])].slice(0, 4), comments: [...lines, ...(had.comments || [])], attach: [...att, ...(had.attach || [])], pastes: had.pastes || [] };
-        S.sendFailed = S.sendFailed || {}; S.sendFailed[sent.id] = sendFailText(r, true);
+        const had = S.drafts[sent.id] || {};
+        S.drafts[sent.id] = { ...had, pics: [...pics, ...(had.pics || [])].slice(0, 4), comments: [...lines, ...(had.comments || [])], attach: [...att, ...(had.attach || [])] };
+        outBack(sent.id, [first, ...behind], r, '', '\n\n');
       } else if (r.data && r.data.project) {
         S.projects = (S.projects || []).map((p) => (p.id === sent.id ? { ...p, ...r.data.project, empty: false } : p));
       }
@@ -5063,9 +5224,8 @@
     if (r.status !== 200) {
       S.events = S.events.slice(0, base).concat(closed);
       // (What was typed or added while it was on its way stays, and the comments on the changes come back too, 2026-12-26: they were lost.)
-      const since = String(S.draft || '');
-      if (own) S.draft = since.trim() && since.trim() !== text ? text + '\n\n' + since : text; S.pics = [...pics, ...(S.pics || [])].slice(0, 4); S.attach = [...att, ...(S.attach || [])]; S.comments = [...lines, ...S.comments]; if (replyTo) S.replyTo = replyTo;
-      S.error = lost(sendFailText(r, true));
+      S.pics = [...pics, ...(S.pics || [])].slice(0, 4); S.attach = [...att, ...(S.attach || [])]; S.comments = [...lines, ...S.comments]; if (replyTo) S.replyTo = replyTo;
+      if (own || behind.length) outBack(sent.id, [...(own ? [first] : []), ...behind], r, '', '\n\n'); else S.error = lost(sendFailText(r, true));
       // (A "connect GitHub" refusal stays a line under the box, never a wall over the app: GitHub is optional. 2026-12-04.)
       // (No answer at all: the message may have started a job all the same, so the chat is looked at once.)
       if (r.status === 0 && S.project) { const cid = S.project.id; setTimeout(() => { if (S.project && S.project.id === cid && !S.running && !S.sending) reloadChat(cid); }, 1500); }
@@ -5097,10 +5257,11 @@
     const d = r && r.status === 200 ? r.data : null;
     const evs = d && Array.isArray(d.events) ? d.events : [];
     const p = d && d.project;
+    if (d && (d.running || (p && p.status === 'running')) && FIRST.has(sent.id)) FIRST.get(sent.id).seen = true;
     if (d && d.running) draw();
     const over = d && !d.running && p && p.status !== 'running' && (evs.some((e) => e && e.lost) || (Number(p.turn) > sent.turn && Number(p.saved) >= Number(p.turn)));
     if (!over) { setTimeout(() => watchSend(sent), SEND_WATCH_MS); return; }
-    sent.gone = true; S.sendWatch = null;
+    sent.gone = true; S.sendWatch = null; if (FIRST.has(sent.id)) FIRST.get(sent.id).seen = true;
     S.sending = false; S.sendingFor = null; S.unsent = ''; S.running = false; S.project = p; syncEntry();
     if (d.reload) { draw(); return reloadChat(sent.id); }
     const fresh = mergeEvents(S.events, evs);
@@ -5257,6 +5418,7 @@
       if (r.data.project) S.project = keepWanted(r.data.project);
       if (Array.isArray(r.data.background)) S.background = r.data.background;
       if (Array.isArray(r.data.queue)) { S.queue = r.data.queue; queueSaidOff(); }
+      againThere(id);
       const progWas = JSON.stringify(S.progress || null), draftWas = S.drafting ? S.drafting.text : '';
       S.progress = r.data.progress || null;
       S.drafting = r.data.drafting && typeof r.data.drafting.text === 'string' && r.data.drafting.text ? { at: Number(r.data.drafting.at) || 0, text: r.data.drafting.text } : null;
@@ -5311,7 +5473,7 @@
     // after 15 s the page gave up, and the chat kept its old title and its "working" dot in the sidebar until a reload: the
     // frontend audit of 2026-11-24.)
     if (ended && r.data.project.status === 'running') { if (tries < 20) setTimeout(() => reloadChat(id, { ended: true, tries: tries + 1 }), Math.min(3000 + tries * 1000, 10000)); return; }
-    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
+    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; QNEW = QNEW.filter((x) => x.id !== id); if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
     queueSaidOff();
@@ -5321,6 +5483,7 @@
     // turn's end wiped it and the panel said "No background tasks".)
     S.background = undefined;
     if (!S.running) bgFinishedNow();
+    againThere(id);
     syncEntry(); draw(true);
     if (S.running) { S.next = 0; stopBgWatch(); startPoll(); } else startBgWatch();
   }
@@ -5378,6 +5541,7 @@
     S.stopping = true; draw();
     let r;
     try { r = await call('/projects/' + encodeURIComponent(id) + '/stop', { method: 'POST' }); } finally { S.stopping = false; }
+    if (onWay && r.status === 200 && FIRST.has(id)) FIRST.get(id).seen = true;
     if (onWay && r.status === 200 && r.data && r.data.reload) { onWay.gone = true; S.sendWatch = null; S.sending = false; S.sendingFor = null; S.unsent = ''; }
     // The machine was gone: the chat was freed, with what the job saved as it went.
     if (r.status === 200 && r.data && r.data.reload && S.project && S.project.id === id) { stopPoll(); S.running = false; return reloadChat(id); }
@@ -7540,9 +7704,15 @@
   // on the web, "To take a queued message back, click the ✕ on it"): at the end of the chat until Coder reads them.
   // What still waits (one Coder read shows once, as the owner's message).
   function queuedNow() {
-    const read = new Set(S.events.filter((e) => e.type === 'user' && e.qid).map((e) => e.qid));
-    return (Array.isArray(S.queue) ? S.queue : []).filter((q) => q && q.qid && !read.has(q.qid));
+    const read = new Set(S.events.filter((e) => e.type === 'user' && e.qid).map((e) => e.qid)), id = S.project && S.project.id, turn = Number(S.project && S.project.turn) || 0;
+    const list = (Array.isArray(S.queue) ? S.queue : []).filter((q) => q && q.qid && !read.has(q.qid) && !QBACK.has(q.qid));
+    // (A look at the chat that left the server before the message got there comes after it: the message was gone from the chat for a moment. 2026-12-30.)
+    QNEW = QNEW.filter((x) => Date.now() - x.at < 5000);
+    for (const x of QNEW) if (x.id === id && x.turn === turn && S.running && !read.has(x.q.qid) && !QBACK.has(x.q.qid) && !list.some((q) => q.qid === x.q.qid)) list.push(x.q);
+    return list;
   }
+  let QNEW = []; // (just taken by the server: { id, turn, at, q })
+  const QBACK = new Set(); // (taken back: an older look shows them no more)
   // A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS (coder-chatmsg.mjs, 2026-12-11; the owner-approved look of 2026-12-14): on the
   // right like your own message, but a light purple bubble, the sending chat's name above it ("Website chat", or "Website chat ·
   // notice" for a notice) and Coder's own round </_ logo where your picture sits; under it the time only. Nothing in it looks
@@ -7574,10 +7744,21 @@
   }
   /** The voice's badge: a black circle with a small white sound wave, as the voice's bubble draws it. */
   function voiceBadge() { return '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="15" fill="#111"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 13v4M12 10.5v9M15 8.5v13M18 10.5v9M21 13v4"/></g></svg>'; }
+  // SAID FOR A SCREEN READER TOO (2026-12-30): a message that waits, one that went, one that is back in the box, and why one did not go were only
+  // seen. One quiet line of the page's own, outside what is drawn again.
+  function hear(root) {
+    const id = S.phase === 'chat' && S.project ? S.project.id : '', t = (q) => [...root.querySelectorAll(q)].map((e) => e.textContent.trim().slice(0, 120));
+    const now = { id, waits: id ? t('.cd-queued .cd-bubble') : [], said: id ? root.querySelectorAll('.cd-user:not(.cd-queued) .cd-bubble').length : 0, err: S.error || '' }, was = S.heard; S.heard = now;
+    if (!was || !id || was.id !== id) return;
+    const gone = was.waits.filter((x) => !now.waits.includes(x)), say = now.err && now.err !== was.err ? meSay(now.err) : now.waits.length > was.waits.length ? 'Queued: ' + now.waits.at(-1) : gone.length ? (now.said > was.said ? 'Sent: ' : 'Back in the message box: ') + gone.join(', ') : '';
+    if (!say) return;
+    let el = document.getElementById('gfHear'); if (!el) { el = document.createElement('div'); el.id = 'gfHear'; el.className = 'gf-sr'; el.setAttribute('role', 'status'); document.body.append(el); }
+    el.textContent = say; clearTimeout(S.heardT); S.heardT = setTimeout(() => { el.textContent = ''; }, 2000); // (said once; not left there to be read again)
+  }
   function queueHTML() {
     const list = queuedNow();
-    // (One on its way to the server, until a look at the chat or its own answer brings it. 2026-12-29.)
-    const g = S.queueGoing, going = g && S.project && S.project.id === g.id && ![...list, ...S.events.filter((e) => e.type === 'user')].some((q) => q.qid && !g.before.has(q.qid) && String(q.text || '').trim() === g.text.trim()) ? g : null;
+    // (Those on their way to the server, until a look at the chat or their own answer brings them. 2026-12-29.)
+    const going = S.project ? outOf(S.project.id).filter((q) => !(q.went && ((S.queue || []).some((x) => x && x.mid === q.mid) || (q.had >= 0 && userSays(q.text) > q.had)))) : [];
     // (STILL QUEUED WHILE THE TURN BEFORE IT IS SAVED AND ENDED, 2026-12-22: it goes next by itself. It said "Not sent yet" for that moment.)
     const goes = S.running || !!(S.project && (localFollows(S.project.id) || lqSoon(S.project.id)));
     // (While a card Coder's paused job left open waits, as while Coder works: they go to Coder in the turn its answer takes up.)
@@ -7585,7 +7766,7 @@
     const busy = S.rewinding ? '<div class="cd-rewind-line" role="status">' + (S.rewinding === 'summarize' ? 'Summarizing…' : 'Rewinding…') + '</div>' : S.rewindAfter && S.running ? '<div class="cd-rewind-line" role="status">Rewind opens when Coder finishes</div>' : '';
     // (QUEUED, as the reference app's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
     return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? meH() : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(spokenText(q.text)) + '</div></div>').join('') +
-      (going ? '<div class="cd-user cd-queued is-going"><div class="cd-queued-label">Queued <button type="button" class="cd-queued-x" disabled aria-hidden="true" tabindex="-1">✕</button></div><div class="cd-bubble">' + esc(going.text) + '</div></div>' : '') +
+      going.map((q) => '<div class="cd-user cd-queued is-going"><div class="cd-queued-label">' + (isCmd(q.text) && (S.running || S.sending) ? 'Runs when ' + (GLOOPY ? meH() : 'Coder') + ' is done' : 'Queued') + ' <button type="button" class="cd-queued-x"' + (q.undo || q.look ? ' disabled aria-hidden="true" tabindex="-1"' : ' data-unout="' + esc(q.lid) + '" aria-label="Take this message back" data-tip="Take it back to the message box"') + '>✕</button></div><div class="cd-bubble' + (/^!/.test(q.text) ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('') +
       // (A LOCAL CHAT'S OWN, 2026-12-22: every message, command and "!" command that waits, the same grey line. Before, only the
       // "!" commands showed: a message typed while Coder works left the box and was nowhere until Coder read it.)
       (GLOOPY || !S.project ? [] : [...lqOutOf(S.project.id), ...localWaiting(), ...nlWaiting()]).map((q) => '<div class="cd-user cd-queued" data-local-wait' + (q.shell ? ' data-local-bang' : '') + '><div class="cd-queued-label">' + (q.shell || q.cmd ? (goes ? 'Runs when Coder is done' : 'Not sent yet') : goes || q.wait ? 'Queued' : 'Not sent yet') + '' + (q.out ? '' : ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this ' + (q.shell || q.cmd ? 'command' : 'message') + ' back" data-tip="Take it back to the message box">✕</button>') + '</div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
@@ -8246,7 +8427,7 @@
   // WHILE YOU TAKE OVER OR HAND BACK, the stream stops (its pictures may still say who had control before) and starts
   // again with the answer.
   function webQuiet(on) { S.webQuiet = on; if (on && S.webAbort) S.webAbort.abort(); }
-  async function webTake() {
+  async function webTake(ev, again) {
     pageWinClose();
     const w = S.web;
     if (!w) return;
@@ -8255,11 +8436,14 @@
     if (w.lane) { w.lane = 0; w.hash = ''; if (S.webAbort) S.webAbort.abort(); }
     // STOP AND TAKE OVER (the second docs check, 2026-11-10): while Gloopy works, it is stopped first (as Stop does),
     // and you take over once its turn has ended (it ends at its next step).
-    const stopped = !!S.running;
-    if (S.running || w.working) {
+    // (WITH A MESSAGE WAITING, 2026-12-30: it starts the next job the moment this one is stopped, so nobody could take over until that one was done.
+    // That job is stopped too: the message is in the chat, and the Mate has it when the computer is handed back.)
+    const stopped = !!S.running || again > 0;
+    if (S.running || w.working || again) {
       w.msg = 'Stopping ' + me() + '…'; draw();
+      let line = queuedNow().length;
       await stop();
-      for (let i = 0; i < 60 && S.running && S.web === w; i++) await new Promise((ok) => setTimeout(ok, 500));
+      for (let i = 0; i < 60 && S.running && S.web === w; i++) { await new Promise((ok) => setTimeout(ok, 500)); const n = queuedNow().length, went = n < line; line = n; if (went && S.running && S.web === w) await stop(); }
       if (S.web !== w) return;
       if (S.running) { w.msg = me() + ' is still finishing a step. Try again in a moment.'; return draw(); }
     }
@@ -8271,6 +8455,7 @@
     const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: true, tz: deviceZone(), ...(stopped ? { stopped: true } : {}) }) });
     webQuiet(false);
     if (S.web !== w) return;
+    if (r.status === 409 && stopped && !(again > 1)) return webTake(null, (again || 0) + 1); // (what waited began just now)
     w.msg = r.status === 200 && !(r.data && r.data.error) ? '' : (r.data && r.data.error) || me() + '’s browser could not be taken over.';
     if (r.status === 200) webTake_(r.data);
     draw();
@@ -8997,6 +9182,9 @@
     for (const ch of String(v == null ? '' : v)) if (PROMPT_KEEP.has(ch.codePointAt(0)) || !PROMPT_HIDDEN.test(ch)) out += ch;
     return out;
   }
+  const PRESS_TWICE_MS = 500, TYPED_JUST_MS = 1200;
+  /** An Enter that is the second press of the one that sent a message. */
+  const justTyped = (e) => S.enterAt && e.timeStamp - S.enterAt < PRESS_TWICE_MS + 200;
   function sendTyped(input, opts) {
     const t = boxText(input && input.value), clean = promptClean(t);
     if (clean !== t && /^\s*\//.test(clean)) {
@@ -12999,6 +13187,17 @@
     const t = last && last.type === 'suggest' && typeof last.text === 'string' ? last.text.trim() : last && last.type === 'done' && typeof last.suggest === 'string' ? last.suggest.trim() : '';
     return t && S.suggestGone !== (S.project.id + '|' + t) ? t : '';
   }
+  // A QUESTION THAT COMES WHILE A MESSAGE IS BEING TYPED (2026-12-30): the box went dead under the person's fingers, the rest of the words was
+  // lost, and a number in them picked that answer on the card. The box stays theirs until that message is sent or taken out again; it
+  // waits in line and is not the card's answer (send).
+  function typedOver(pid) {
+    const now = performance.now(), fresh = () => now - (S.typedAt || -9e9) < TYPED_JUST_MS;
+    if (S.askSeen !== pid) { S.askSeen = pid; const a = document.activeElement; S.askOver = a && a.id === 'cdIn' && S.root && S.root.contains(a) && (a.value.trim() || fresh()) ? pid : ''; }
+    if (S.askOver !== pid) return false;
+    if (String(S.draft || '').trim()) return true;
+    if (fresh()) { clearTimeout(S.askOverT); S.askOverT = setTimeout(draw, TYPED_JUST_MS + 50); return true; }
+    S.askOver = ''; return false;
+  }
   // Coder's running job waits on a question card of yours, the newest step in the chat, still unanswered.
   function waitsOnYou() {
     if (GLOOPY || S.ending) return false;
@@ -13015,6 +13214,7 @@
     const last = [...S.events].reverse().find((e) => e && !(e.type === 'user' && e.local));
     const pid = last && last.pid;
     if (!pid || (S.permSent && S.permSent[pid]) || (S.askOwn && S.askOwn[pid])) return '';
+    if (typedOver(pid)) return '';
     return S.running || (S.project.parked && S.project.parked.pid === pid) ? pid : '';
   }
   /**
@@ -13186,6 +13386,7 @@
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
     if (e.repeat) return; // (a key still held from before the card: "One answer a card" in bind)
+    if (enter && justTyped(e)) return; // (Enter pressed twice to send a message is no Yes to the card that is up: 2026-12-30)
     b.click();
   }
   /**
@@ -13507,18 +13708,18 @@
         // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
         // "remove connectors from here"); they are on the Plugins page's Connectors tab.)
         '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' + (BOX() && !cvOn() ? BOX().button(boxDot(), nlShown()) : '') +
-        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (locked || S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>', busy || (S.project && S.project.parked)) :
+        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (locked || S.sending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>', busy || (S.project && S.project.parked)) :
         micHTML() +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
         (locked
           ? '<button type="submit" class="cd-send" aria-label="Reply" data-tip="Answer the question above" disabled>' + ICON.send + '</button>'
           : waitsOnYou()
-          ? '<button type="submit" class="cd-send" aria-label="Reply" data-tip="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
+          ? '<button type="submit" class="cd-send" aria-label="Reply" data-tip="Your message is the answer to Coder\'s question">' + ICON.send + '</button>'
           : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (S.sending && S.project && S.sendingFor === S.project.id)
           ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
           // has-text class picks which shows, as you type.)
-          (window.gfOne && !GLOOPY ? vmodeHTML() : '') + '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? meH() : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
-          : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>')))) +
+          (window.gfOne && !GLOOPY ? vmodeHTML() : '') + '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? meH() : 'Coder') + ' as soon as the current step finishes">' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
+          : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>')))) +
       '</form>' + voiceLine() +
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
@@ -14054,14 +14255,14 @@
   // comes back to the box when a step fails or Stop is pressed; what is typed meanwhile waits in line (`queue`); another chat, or
   // New chat, pressed meanwhile stays, and this one goes on by itself (`away`).
   const nlShown = () => !GLOOPY && !!S.nlPending && !S.nlPending.go && (S.phase === 'pick' || (S.phase === 'chat' && !!S.nlPending.made && !S.events.some((e) => e && e.type === 'user')));
-  /** The messages typed since, as the chat shows them. (`nlQ`: a cloud chat's, until its first message has arrived.) */
-  const nlWaiting = () => (GLOOPY ? [] : S.nlPending ? S.nlPending.queue : S.nlQ && S.project && S.nlQ.id === S.project.id ? S.nlQ.items : []);
+  /** The messages typed since, as the chat shows them. (A cloud chat's go in its line once it is made: outPut.) */
+  const nlWaiting = () => (GLOOPY ? [] : S.nlPending ? S.nlPending.queue : []);
   const nlEvent = (text, at, n) => { const bang = localBang(text), pl = bang ? [] : userPastes(text).pastes.map((x) => x.length); return { type: 'user', at, text: bang && n.cloud ? '! ' + bang : text, pending: true, stay: true, ...(pl.length ? { pastes: pl } : {}), ...(bang ? { shell: true } : {}), ...(n.pics.length ? { images: n.pics.length, thumbs: n.pics.map((x) => x.url) } : {}), ...(n.attach.length ? { files: n.attach.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }; };
   /** `f` with the page looking as the chat will once this message runs. Nothing outside `f` sees it. */
   function nlAs(f) {
     const n = S.nlPending, real = S.project && S.project.id === n.made ? S.project : null, info = (S.local && S.local.info) || {};
     const look = { phase: 'chat', opening: '', openFailed: '', events: [nlEvent(n.text, n.at, n)], queue: [], running: !n.cloud, sending: n.cloud, sendingFor: n.cloud ? n.made || '' : null, ending: false, turnStartAt: 0, drafting: null, localTurnFrom: 0,
-      background: undefined, bgFinished: undefined, btw: null, agentsView: false, styleView: null, showChanges: false, renaming: false, view: null, sentView: null, chatSched: null, lpr: null, replyTo: null, rewinding: false, queueSending: false,
+      background: undefined, bgFinished: undefined, btw: null, agentsView: false, styleView: null, showChanges: false, renaming: false, view: null, sentView: null, chatSched: null, lpr: null, replyTo: null, rewinding: false,
       project: { ...(n.cloud ? {} : { where: 'local', computer: info.computer || '', computerId: hereCid() || info.computerId || '', folder: n.folder, name: String(n.folder || '').split(/[\\/]/).filter(Boolean).pop() || '', kind: 'folder', localModeSet: true }), turn: 0, status: 'idle', at: n.at, ...n.look, ...(real || {}), id: n.made || (n.private ? 'priv-0000000000000000' : ''), title: (real && real.title) || firstTitle(n.text), mode: n.mode } };
     const was = {}; for (const k of Object.keys(look)) was[k] = S[k];
     Object.assign(S, look);
@@ -14150,30 +14351,10 @@
     n.go = true;
     const going = say(n);
     S.nlPending = null;
-    if (!n.cloud) for (const q of n.queue) say(q); else if (n.queue.length) S.nlQ = { id: p.id, items: n.queue };
+    if (!n.cloud) for (const q of n.queue) say(q); else outPut(p.id, n.queue.map((q) => ({ text: q.text })));
     Object.assign(S, box); draw();
     if (sel) { const i = S.root.querySelector('#cdIn'); if (i && i === document.activeElement) i.setSelectionRange(sel[0], sel[1]); }
     await going;
-    if (n.cloud) return nlCloudQueue(p.id);
-  }
-  /** A cloud chat's messages that waited for the first one: sent one after the other, on screen or not. */
-  async function nlCloudQueue(id) {
-    const w = S.nlQ && S.nlQ.id === id ? S.nlQ.items : null, on = () => !!(S.project && S.project.id === id && S.phase === 'chat');
-    if (!w) return;
-    // (The first one came back to the box: so do these, under it.)
-    let why = (on() && !S.running) || (S.sendFailed && S.sendFailed[id]) ? 'first' : '';
-    while (w.length && !why) {
-      const q = w[0], r = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text: q.text, mid: q.mid || (q.mid = newMid()), waits: true }) });
-      if (!w.includes(q)) continue;
-      if (r.status !== 200) { why = sendFailText(r, true); break; }
-      w.shift();
-      if (!on()) continue;
-      if (r.data && r.data.queued) { S.queue = r.data.queue || []; draw(true); } else if (r.data && r.data.project) { S.project = r.data.project; syncEntry(); reloadChat(id); }
-    }
-    if (S.nlQ && S.nlQ.items === w) S.nlQ = null;
-    if (!w.length) return;
-    if (on()) { const b = nlBox(), b1 = nlJoin({ ...w[0], queue: w.slice(1) }, why === 'first' ? { ...b, draft: '' } : b); if (why === 'first') b1.draft = [b.draft, b1.draft].filter((t) => t.trim()).join('\n\n'); Object.assign(S, b1); if (why !== 'first') S.error = why; return draw(); }
-    nlKeepIn(id, { ...w[0], queue: w.slice(1) }, why === 'first' ? '' : why);
   }
   /** A message for a chat that is not on screen could not go: it waits in that chat's box, with why, for when it is opened. */
   function nlKeepIn(id, n, why, typed) {
@@ -14198,8 +14379,7 @@
       if (r.status !== 200) return failed(sendFailText(r, true));
       S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, ...((r.data && r.data.project && entryOf(r.data.project)) || {}), title: x.title, empty: false } : x));
       if (on()) reloadChat(id); else draw();
-      if (n.queue.length) { S.nlQ = { id, items: n.queue }; return nlCloudQueue(id); }
-      return;
+      return outPut(id, n.queue.map((q) => ({ text: q.text })));
     }
     if (n.mode === 'plan') keepChatPlan(id, true, n.picks.nlMode); else if (n.mode !== closedLocalMode(p)) devSet(folderModeKey(p), n.mode);
     const item = (q) => ({ id, qid: '', lid: q.lid || localLid(), text: q.text, ...(localBang(q.text) ? { shell: true } : /^\//.test(q.text) ? { cmd: true } : {}), ...((q.pics || []).length || (q.attach || []).length ? { pics: q.pics, att: q.attach } : {}) });
@@ -15126,9 +15306,13 @@
     return 'ok';
   }
   /** Take what waits back into the box, before what is typed there (✕ takes one, the Up key all of them). A "!" command only comes back into an empty box with nothing else waiting. */
-  async function localTakeBack(items) {
-    const id = S.project && S.project.id, back = [], pics = [], att = [];
-    if (!id || S.takingBack || !items.length) return;
+  // (One after the other: a second ✕ pressed while the first was still coming back did nothing. 2026-12-30.)
+  function localTakeBack(items) {
+    const id = S.project && S.project.id; if (!id || !items.length) return;
+    const run = (S.localTaking || Promise.resolve()).then(() => localTakeNow(id, items)).catch(() => {}); S.localTaking = run; return run;
+  }
+  async function localTakeNow(id, items) {
+    const back = [], pics = [], att = [];
     S.takingBack = true;
     let read = false;
     try { for (const it of items) { const got = await localUnqueue(it); if (got === 'ok') { LQ_OUT.set(id, [...(LQ_OUT.get(id) || []), it]); back.push(it.pics && it.text === filesOnly(it.pics, it.att) ? '' : it.text); pics.push(...(it.pics || [])); att.push(...(it.att || [])); } else if (got === 'read') read = true; } } finally { S.takingBack = false; LQ_OUT.delete(id); }
@@ -19721,6 +19905,8 @@
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + (S.phase === 'pick' || (S.phase === 'chat' && GLS() && GL.bare()) ? useAt('corner') : '') + (MV ? withVoice(bodyHTML) : bodyHTML()) + rp + '</div>' +
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
+    { const st = !!root.querySelector('#cdStop'); if (S.stopShown && !st) S.stopLeft = performance.now(); S.stopShown = st; }
+    hear(root);
     for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
     if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
     if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); if (MV) MV.drawn(); if (PHU() || (S.web && S.web.mini)) setTimeout(phMini, 0); }
@@ -19774,7 +19960,7 @@
       if (S.typingAt.v != null && typeof f.value === 'string' && f.value !== S.typingAt.v) f.value = S.typingAt.v;
       f.focus({ preventScroll: true }); try { if (S.typingAt.a != null) f.setSelectionRange(S.typingAt.a, S.typingAt.b); } catch (er) { /* no cursor */ }
     }
-    if (focus) { const i = root.querySelector('#cdIn'); if (i) { i.focus(); if (was && i.value === was.v) { i.setSelectionRange(was.a, was.b, was.d || 'none'); i.scrollTop = was.top; } else i.setSelectionRange(i.value.length, i.value.length); } }
+    if (focus) { const i = root.querySelector('#cdIn'); if (i) { i.focus(); if (was && i.value === was.v) { i.setSelectionRange(was.a, was.b, was.d || 'none'); i.scrollTop = was.top; } else if (was && was.v && (i.value.endsWith('\n' + was.v) || (i.value && was.v.endsWith('\n' + i.value) && was.a >= was.v.length - i.value.length))) { const n = i.value.length - was.v.length; i.setSelectionRange(n + was.a, n + was.b, was.d || 'none'); } else i.setSelectionRange(i.value.length, i.value.length); } }
     if (webFocus) { const f = root.querySelector('#' + webFocus); if (f) f.focus(); }
     if (askAt) { const f = root.querySelector('.cd-ask[data-ask="' + askAt.at + '"] .cd-ask-one[data-q="' + askAt.q + '"] .' + askAt.cls); if (f && !f.disabled) { f.focus(); try { f.setSelectionRange(askAt.a, askAt.b); } catch (e) { /* not a text box */ } } }
     if (planAt) { const t = root.querySelector('[data-plan-text="' + CSS.escape(planAt.pid) + '"]'); if (t) { t.focus({ preventScroll: true }); t.setSelectionRange(planAt.a, planAt.b, planAt.d || 'none'); t.scrollTop = planAt.top; } }
@@ -19993,7 +20179,7 @@
       }
     });
     on('[data-ask-go]', 'click', () => askSend());
-    on('[data-ask-own]', 'click', (e) => { const pid = e.currentTarget.dataset.askOwn; S.askOwn = { ...(S.askOwn || {}), [pid]: true }; draw(); const box = document.getElementById('cdIn'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } });
+    on('[data-ask-own]', 'click', (e) => { const pid = e.currentTarget.dataset.askOwn; S.askOver = ''; S.askOwn = { ...(S.askOwn || {}), [pid]: true }; draw(); const box = document.getElementById('cdIn'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } });
     const schedAt = (e) => Number(e.currentTarget.dataset.schedEv);
     on('[data-cron-cancel]', 'click', (e) => scheduledCmd({ cancel: e.currentTarget.dataset.cronCancel }, schedAt(e)));
     on('[data-wake-stop]', 'click', (e) => scheduledCmd({ stopWake: true }, schedAt(e)));
@@ -20061,12 +20247,13 @@
       const waiting = queuedNow(), it = waiting.find((q) => q.qid === qid);
       if (it && it.shell && (String(S.draft || '').trim() || waiting.length > 1)) { S.error = SHELL_TAKEBACK; return draw(); }
       e.currentTarget.disabled = true;
-      const r = await call('/projects/' + encodeURIComponent(id) + '/queue', { method: 'POST', body: JSON.stringify({ remove: qid }) });
-      if (!S.project || S.project.id !== id) return;
-      if (r.status === 200 && r.data && r.data.ok) { S.queue = r.data.queue || []; S.draft = String(r.data.text || '') + (S.draft ? '\n' + S.draft : ''); S.error = ''; }
-      else { S.error = (r.data && r.data.error) || 'It could not be taken back.'; if (r.data && Array.isArray(r.data.queue)) S.queue = r.data.queue; }
-      draw();
-      const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+      return takeBack([qid]);
+    });
+    on('[data-unout]', 'click', (e) => {
+      const lid = e.currentTarget.dataset.unout, id = S.project && S.project.id, q = id && outOf(id).find((x) => x.lid === lid);
+      if (!q) return;
+      if (/^!/.test(q.text) && (String(S.draft || '').trim() || outOf(id).length + queuedNow().length > 1)) { S.error = SHELL_TAKEBACK; return draw(); }
+      takeBack([lid]);
     });
     on('[data-skill-bg]', 'click', async (e) => {
       const b = e.currentTarget, name = b.dataset.skillBg, p = S.project;
@@ -20628,7 +20815,8 @@
     on('[data-todo-toggle]', 'click', () => { todoToggle(); });
     on('.cd-init-head', 'click', (e) => { const k = e.currentTarget.dataset.init; S.open[k] = !S.open[k]; draw(); });
     on('.cd-start', 'click', (e) => send(e.currentTarget.dataset.answer));
-    on('#cdStop', 'click', stop);
+    // (THE SECOND HALF OF A DOUBLE PRESS ON SEND IS NO STOP, 2026-12-30: Stop stands where Send stood the moment the box is empty.)
+    on('#cdStop', 'click', (e) => { if (e.detail && S.sentAt && e.timeStamp - S.sentAt < PRESS_TWICE_MS) return; return stop(); });
     on('.cd-file', 'toggle', (e) => { S.openFiles[e.currentTarget.dataset.path] = e.currentTarget.open; });
     on('.cd-dl', 'click', (e) => { const d = e.currentTarget.dataset; S.commenting = { file: d.file, line: Number(d.line) || 0, idx: Number(d.idx), quote: e.currentTarget.textContent.replace(/^[+ -]/, '').trim() }; draw(); const i = root.querySelector('#cdCommentIn'); if (i) i.focus(); });
     const addComment = () => { const i = root.querySelector('#cdCommentIn'); const v = i && i.value.trim(); if (v && S.commenting && S.comments.length >= COMMENTS_MAX) { S.error = 'At most ' + COMMENTS_MAX + ' comments with one message. Send these first.'; return draw(); } if (v && S.commenting) S.comments.push({ ...S.commenting, text: v }); S.commenting = null; draw(); };
@@ -20704,7 +20892,8 @@
     on('#cdVoiceSend', 'click', () => voiceStop({ send: true }));
     // (Voice mode, talking back and forth, comes later: for now its button only says so. No model call.)
     on('#cdVoiceMode', 'mousedown', (e) => { if (window.gfOne) e.preventDefault(); });
-    on('#cdVoiceMode', 'click', (e) => { if (S.glOff) return GL.offSay(e.currentTarget); if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } if (GLS() && MV && S.project) { MV.start(mateNow(S.project.id) || S.project); return; } const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
+    // (Nor is a press meant for Stop, the moment the work ends by itself, a press on what then stands there.)
+    on('#cdVoiceMode', 'click', (e) => { if (e.detail && S.stopLeft && e.timeStamp - S.stopLeft < PRESS_TWICE_MS) return; if (S.glOff) return GL.offSay(e.currentTarget); if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } if (GLS() && MV && S.project) { MV.start(mateNow(S.project.id) || S.project); return; } const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });
@@ -20809,7 +20998,7 @@
       if (!e.currentTarget.classList.contains('cd-pl')) return;
       const pick = (c) => e.currentTarget.querySelector((c === 'yes' && e.currentTarget.matches('.gf-askc') ? '.gf-askc-yes[data-perm-choice]' : '[data-perm-choice="' + c + '"]') + ':not(:disabled)');
       const b = e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.currentTarget.matches('.gf-askc') ? null : pick('always')) : e.key === 'Enter' && !e.altKey && !e.shiftKey && !(e.target.matches && e.target.matches('button')) ? pick(e.currentTarget.classList.contains('cd-pl-wt') ? 'no' : 'yes') : e.key === 'Escape' ? pick('no') : null;
-      if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }
+      if (b) { e.preventDefault(); e.stopPropagation(); if (!(e.key === 'Enter' && justTyped(e))) b.click(); }
     });
     // (A file edit's changes, or a long command, opened under its approval line.)
     on('[data-perm-open]', 'click', (e) => { const pid = e.currentTarget.dataset.permOpen; S.permOpen = { ...(S.permOpen || {}), [pid]: e.currentTarget.getAttribute('aria-expanded') !== 'true' }; draw(); const c = S.root.querySelector('.cd-pl[data-perm="' + CSS.escape(pid) + '"]'); if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } });
@@ -20831,8 +21020,10 @@
         if (!S.inRO) S.inRO = new ResizeObserver((list) => { for (const x of list) { const t = x.target, w = Math.round(x.contentRect.width); if (t.isConnected && String(w) !== t.dataset.growW) { t.dataset.growW = String(w); requestAnimationFrame(() => { if (t.isConnected) growOnce(t); }); } } });
         S.inRO.disconnect(); input.dataset.growW = String(Math.round(input.clientWidth)); S.inRO.observe(input);
       }
-      input.addEventListener('input', async () => {
-        S.draft = input.value; grow(input); voiceOnInput(); bangHintGone();
+      input.addEventListener('input', async (ev) => {
+        // (WHILE THE NEXT MESSAGE IS BEING TYPED the last one could not go and came back here: a line of its own, not "onetwo". outBack. 2026-12-30.)
+        { const k = S.backJust; S.backJust = null; if (k && !ev.isComposing && ev.data && Date.now() - k.at < 2500 && input.value === k.v + ev.data) input.value = k.v + '\n' + ev.data; }
+        S.draft = input.value; S.typedAt = performance.now(); grow(input); voiceOnInput(); bangHintGone();
         // (A "/" typed at the start: the chat's skills asked again from its runner, so the list is as they are now. 2026-12-06.)
         if (input.value === '/') refreshChatSkills();
         const wrap = input.closest('.cd-composewrap'); bangSync(wrap);
@@ -20885,7 +21076,7 @@
         if (!list.length && e.key === 'Tab' && !e.shiftKey && /^!/.test(input.value) && input.selectionStart === input.value.length && shellTab(input)) { e.preventDefault(); if (form) form.classList.add('is-shell'); return; }
         if (list.length && e.key === 'Escape') { S.mention = null; return draw(); }
         // (THE UP KEY FROM THE BOX'S FIRST LINE takes back what waits, 2026-12-22; the reference's "Take back what you queued".)
-        if (e.key === 'ArrowUp' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !GLOOPY && localUpTakes(input)) { e.preventDefault(); return; }
+        if (e.key === 'ArrowUp' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && upTakes(input)) { e.preventDefault(); return; }
         // ESC TWICE (2026-12-03; the checkpointing docs: "press Esc twice when the prompt input is empty, to open the rewind
         // menu … if the prompt input contains text, double Esc clears it instead"). Not over a waiting card (its own Esc).
         // (ESC ON AN EMPTY BOX CANCELS A PENDING LOOP WAKE-UP, 2026-12-07; the reference's scheduled-tasks docs: "press Esc on
@@ -20911,10 +21102,12 @@
         }
         // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as the reference app
         // Code's docs; with nothing running both send.)
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTyped(input, e.ctrlKey || e.metaKey ? { now: true } : undefined); }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (input.value.trim()) { S.enterAt = e.timeStamp; S.typedAt = performance.now(); } sendTyped(input, e.ctrlKey || e.metaKey ? { now: true } : undefined); }
       });
     }
-    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); sendTyped(input); });
+    // (When it was pressed, not when a busy page came to it.)
+    if (form) form.addEventListener('click', (e) => { S.pressAt = e.timeStamp; }, true);
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); S.sentAt = S.pressAt || e.timeStamp; sendTyped(input); });
   }
 
   // (Each page by its address: the sidebar's pages, opened again on reload and on back or forward.)

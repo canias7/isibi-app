@@ -4787,7 +4787,7 @@ test("GL95 (2026-11-10) on the page: the live view marks where Mate acted and sa
   assert.match(ui, /if \(did\) did\.textContent = w\.last \? 'Mate: ' \+ w\.last\.did : 'You’re watching Mate work\.';/, "updated in place, without redrawing");
   // Stop and take over.
   assert.match(ui, /\(w\.working \|\| S\.running \? 'Stop and take over' : 'Take over'\)/);
-  assert.match(ui, /if \(S\.running \|\| w\.working\) \{\n\s+w\.msg = 'Stopping Mate…'; draw\(\);\n\s+await stop\(\);\n\s+for \(let i = 0; i < 60 && S\.running && S\.web === w; i\+\+\) await new Promise\(\(ok\) => setTimeout\(ok, 500\)\);/);
+  assert.match(ui, /if \(S\.running \|\| w\.working \|\| again\) \{\n\s+w\.msg = 'Stopping Mate…'; draw\(\);\n\s+let line = queuedNow\(\)\.length;\n\s+await stop\(\);\n\s+for \(let i = 0; i < 60 && S\.running && S\.web === w; i\+\+\) \{ await new Promise\(\(ok\) => setTimeout\(ok, 500\)\);/);
   // Your own way around, and a file when the page asks for one.
   assert.ok(ui.includes('<button type="button" id="cdWebBack" aria-label="Back">‹</button><button type="button" id="cdWebFwd" aria-label="Forward">›</button><button type="button" id="cdWebReload" aria-label="Reload">↻</button>'));
   // (2026-11-12: the page's own address shows in it until another is typed, as in Chrome; GL122.)
@@ -7346,7 +7346,7 @@ test("GL137 (2026-11-13) found in the live pay test (owner: \"U do it\"): after 
   // 7. THE PAGE: each message with its own id; in Gloopy's chat, a card is open only while Gloopy waits on it.
   const { readFileSync } = await import("node:fs");
   const ui = pageWords();
-  assert.match(ui, /const newMid = \(\) => 'm' \+ Date\.now\(\)\.toString\(36\) \+ Math\.random\(\)\.toString\(36\)\.slice\(2, 10\);[\s\S]*const mid = midFor\(mkey\);\n    S\.sending = true;[\s\S]{0,1700}?\n    const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/message', \{ method: 'POST', body: JSON\.stringify\(\{ mid, text,/);
+  assert.match(ui, /const newMid = \(\) => 'm' \+ Date\.now\(\)\.toString\(36\) \+ Math\.random\(\)\.toString\(36\)\.slice\(2, 10\);[\s\S]*const mid = again \? again\[0\]\.mid : midFor\(mkey\);\n    S\.sending = true;[\s\S]{0,2600}?\n    const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/message', \{ method: 'POST', body: JSON\.stringify\(\{ mid, text,/);
   assert.match(ui, /const waitedOn = \(e\) => !GLOOPY \|\| !e\.id \|\| !S\.project \|\| \(S\.project\.pending && S\.project\.pending\.id === e\.id && !doing\(e\)\);/);
 
   // 8. A START, OR A CARD'S ANSWER, GOES ON WHEN THE PAGE GOES (live test, 2026-11-13: the test browser closed while the

@@ -57,10 +57,10 @@ test("CD291 (docs check: Claude Code's \"Take back what you queued\") a waiting 
   const h = ui.indexOf("on('[data-unqueue]'");
   const rule = ui.indexOf("if (it && it.shell && (String(S.draft || '').trim() || waiting.length > 1)) { S.error = SHELL_TAKEBACK; return draw(); }", h);
   assert.ok(h > 0 && rule > h, "the rule is in the ✕ handler");
-  assert.ok(rule < ui.indexOf("/queue', { method: 'POST'", h), "checked before the Worker is asked to take it back");
+  assert.ok(rule < ui.indexOf("return takeBack([qid]);", h), "checked before the Worker is asked to take it back");
   assert.match(ui, /const waiting = queuedNow\(\), it = waiting\.find\(\(q\) => q\.qid === qid\);/);
   // What waits is what the list shows: one Coder already read is not counted.
-  assert.match(ui, /function queuedNow\(\) \{\n\s+const read = new Set\(S\.events\.filter\(\(e\) => e\.type === 'user' && e\.qid\)\.map\(\(e\) => e\.qid\)\);\n\s+return \(Array\.isArray\(S\.queue\) \? S\.queue : \[\]\)\.filter\(\(q\) => q && q\.qid && !read\.has\(q\.qid\)\);\n\s+\}/);
+  assert.match(ui, /function queuedNow\(\) \{\n\s+const read = new Set\(S\.events\.filter\(\(e\) => e\.type === 'user' && e\.qid\)\.map\(\(e\) => e\.qid\)\)[^\n]*\n\s+const list = \(Array\.isArray\(S\.queue\) \? S\.queue : \[\]\)\.filter\(\(q\) => q && q\.qid && !read\.has\(q\.qid\) && !QBACK\.has\(q\.qid\)\);/);
   assert.match(ui, /function queueHTML\(\) \{\n\s+const list = queuedNow\(\);/);
 });
 
@@ -292,7 +292,8 @@ test("CD297 (docs check: Claude Code's shell mode, \"history-based autocomplete:
   assert.equal((await go("projects/shop-hist1/message", { method: "POST", body: JSON.stringify({ text: "! git status" }) })).status, 200);
   assert.equal(turns.at(-1).shell, "git status");
   assert.deepEqual((await (await go("projects/shop-hist1")).json()).shellHistory, ["git status"]);
-  assert.doesNotMatch(ui.replace(/  const localNotifyOn = [^\n]*\n  const setLocalNotify = [^\n]*\n/, "").replace(/  function rpOpen\(\) [^\n]*\n  function rpSet\(on\) [^\n]*\n/, "").replace(/  function devGet\(k\) [^\n]*\n  function devSet\(k, v\) [^\n]*\n  function devAll\(pre\) [^\n]*\n/, "").replace(/  function pinnedIds\(\) [^\n]*\n  function isPinned\(id\) [^\n]*\n  function setPinned\(id, on\) [^\n]*\n/, "").replace(/  function bgShowNow\(\) [^\n]*\n  function bgShowSet\(v\) [^\n]*\n/, "").replace(/  const pmOpenRead = [^\n]*\n  const pmOpenSave = [^\n]*\n/, "").replace(/  const lqLeftGet = [^\n]*\n  const lqLeftSet = [^\n]*\n/, ""), /localStorage/, "nothing in the browser's storage"); // (but which Permissions groups are open, 2026-12-17)
+  // (The words left in a box are kept on the device by the apps: placeKeep, 2026-12-30. They are no history of commands.)
+  assert.doesNotMatch(ui.replace(/^[^\n]*\bPLACE_APP\b[^\n]*\n/gm, "").replace(/  const localNotifyOn = [^\n]*\n  const setLocalNotify = [^\n]*\n/, "").replace(/  function rpOpen\(\) [^\n]*\n  function rpSet\(on\) [^\n]*\n/, "").replace(/  function devGet\(k\) [^\n]*\n  function devSet\(k, v\) [^\n]*\n  function devAll\(pre\) [^\n]*\n/, "").replace(/  function pinnedIds\(\) [^\n]*\n  function isPinned\(id\) [^\n]*\n  function setPinned\(id, on\) [^\n]*\n/, "").replace(/  function bgShowNow\(\) [^\n]*\n  function bgShowSet\(v\) [^\n]*\n/, "").replace(/  const pmOpenRead = [^\n]*\n  const pmOpenSave = [^\n]*\n/, "").replace(/  const lqLeftGet = [^\n]*\n  const lqLeftSet = [^\n]*\n/, ""), /localStorage/, "nothing in the browser's storage"); // (but which Permissions groups are open, 2026-12-17)
   assert.match(ui, /const found = shellHistory\(\)\.filter\(\(c\) => c\.startsWith\(tab\.typed\) && c !== tab\.typed\);/);
   assert.match(ui, /then Coder answers what it printed · Tab completes<\/div>/);
 });
@@ -302,7 +303,7 @@ test("CD298 (found while taking the screenshots) while Coder works the page redr
   const a = ui.indexOf("  function draw0(root, scroll) {"), b = ui.indexOf("\n  }\n", a);
   const draw = ui.slice(a, b);
   assert.match(draw, /const was = focus \? \{ v: document\.activeElement\.value, a: document\.activeElement\.selectionStart, b: document\.activeElement\.selectionEnd, d: document\.activeElement\.selectionDirection, top: document\.activeElement\.scrollTop \} : null;/);
-  assert.match(draw, /if \(was && i\.value === was\.v\) \{ i\.setSelectionRange\(was\.a, was\.b, was\.d \|\| 'none'\); i\.scrollTop = was\.top; \} else i\.setSelectionRange\(i\.value\.length, i\.value\.length\);/);
+  assert.match(draw, /if \(was && i\.value === was\.v\) \{ i\.setSelectionRange\(was\.a, was\.b, was\.d \|\| 'none'\); i\.scrollTop = was\.top; \} else [^\n]*else i\.setSelectionRange\(i\.value\.length, i\.value\.length\);?/);
   // (Since 2026-12-12 the chat is laid over what is there, morphInto, not replaced: still read before that.)
   assert.ok(draw.indexOf("const was = ") < draw.indexOf("morphInto(root, "), "read before the box is drawn again");
 });

@@ -19,6 +19,18 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: messages that wait, the page side (not live yet)
+
+Website, phone and desktop apps:
+
+- Messages sent fast stay separate and in order. They were glued into one.
+- A double tap on Send no longer presses Stop, and Enter pressed twice no longer says yes to a card.
+- A question that comes up while you type no longer locks the box or takes a number you typed as the answer.
+- Words you typed or sent are not lost any more: after a reload, when another chat is opened at once, when the phone closes the app, or going from Personal to a team and back. They are removed when you sign out.
+- Taking back works for a message still on its way, and the Up key does it too, as the guide says.
+- A Mate's computer can be taken over with one press while a message waits.
+- Screen readers hear "Queued", "Sent" and "Back in the message box".
+
 ## 2026-12-30: messages that wait, the server side (not live yet)
 
 What you write while Coder or a Mate works waits in line. Fixed:

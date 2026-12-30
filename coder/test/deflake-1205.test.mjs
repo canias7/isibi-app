@@ -20,7 +20,7 @@ const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 
 test("DF1 the page's source: a local chat's load sends the message that was held for it, after the look for a running turn; a newer send drops a held one", () => {
   assert.match(PAGE, /\(known \? Promise\.resolve\(\) : localAttach\(id\)\)\.catch\(\(\) => \{\}\)\.then\(\(\) => \{ if \(after && S\.sendAfterOpen === after && S\.project && S\.project\.id === id\) \{ S\.sendAfterOpen = null; afterSend\(after\); \} \}\);/);
-  assert.match(PAGE, /\|\| !S\.project \|\| S\.queueSending\) return;\n[^\n]*\n    S\.sendAfterOpen = null;/);
+  assert.match(PAGE, /&& !att\.length\) \|\| !S\.project\) return;\n[^\n]*\n    S\.sendAfterOpen = null;/);
 });
 
 let chromium = null;

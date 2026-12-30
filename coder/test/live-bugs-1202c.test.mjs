@@ -164,7 +164,7 @@ test("LB2c-B1b Ctrl+Enter after the job paused on its permission card (not saved
 
 test("LB2c-B1c the page: Ctrl+Enter in the empty box sends what waits while the job runs or waits on a permission card, and follows the chat after", () => {
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /if \(!text && opts && opts\.now && S\.project && \(S\.running \|\| \(S\.project\.parked && S\.project\.parked\.kind === 'permission'\)\) && queuedNow\(\)\.length\) return sendQueuedNow/);
+  assert.match(page, /if \(!text && opts && opts\.now && S\.project && \(S\.running \|\| \(S\.project\.parked && S\.project\.parked\.kind === 'permission'\)\) && \(queuedNow\(\)\.length \|\| outOf\(S\.project\.id\)\.length\)\) \{[^\n]*return sendQueuedNow/);
   assert.match(page, /if \(r\.status === 200 && r\.data && r\.data\.ok && r\.data\.reload && typeof reloadChat === 'function'\) return reloadChat\(id\);/);
 });
 
