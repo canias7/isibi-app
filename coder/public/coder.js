@@ -8383,7 +8383,7 @@
   // WHILE YOU TAKE OVER OR HAND BACK, the stream stops (its pictures may still say who had control before) and starts
   // again with the answer.
   function webQuiet(on) { S.webQuiet = on; if (on && S.webAbort) S.webAbort.abort(); }
-  async function webTake() {
+  async function webTake(ev, again) {
     pageWinClose();
     const w = S.web;
     if (!w) return;
@@ -8392,11 +8392,14 @@
     if (w.lane) { w.lane = 0; w.hash = ''; if (S.webAbort) S.webAbort.abort(); }
     // STOP AND TAKE OVER (the second docs check, 2026-11-10): while Gloopy works, it is stopped first (as Stop does),
     // and you take over once its turn has ended (it ends at its next step).
-    const stopped = !!S.running;
-    if (S.running || w.working) {
+    // (WITH A MESSAGE WAITING, 2026-12-30: it starts the next job the moment this one is stopped, so nobody could take over until that one was done.
+    // That job is stopped too: the message is in the chat, and the Mate has it when the computer is handed back.)
+    const stopped = !!S.running || again > 0;
+    if (S.running || w.working || again) {
       w.msg = 'Stopping ' + me() + '…'; draw();
+      let line = queuedNow().length;
       await stop();
-      for (let i = 0; i < 60 && S.running && S.web === w; i++) await new Promise((ok) => setTimeout(ok, 500));
+      for (let i = 0; i < 60 && S.running && S.web === w; i++) { await new Promise((ok) => setTimeout(ok, 500)); const n = queuedNow().length, went = n < line; line = n; if (went && S.running && S.web === w) await stop(); }
       if (S.web !== w) return;
       if (S.running) { w.msg = me() + ' is still finishing a step. Try again in a moment.'; return draw(); }
     }
@@ -8408,6 +8411,7 @@
     const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: true, tz: deviceZone(), ...(stopped ? { stopped: true } : {}) }) });
     webQuiet(false);
     if (S.web !== w) return;
+    if (r.status === 409 && stopped && !(again > 1)) return webTake(null, (again || 0) + 1); // (what waited began just now)
     w.msg = r.status === 200 && !(r.data && r.data.error) ? '' : (r.data && r.data.error) || me() + '’s browser could not be taken over.';
     if (r.status === 200) webTake_(r.data);
     draw();

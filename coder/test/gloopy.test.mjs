@@ -4785,7 +4785,7 @@ test("GL95 (2026-11-10) on the page: the live view marks where Mate acted and sa
   assert.match(ui, /if \(did\) did\.textContent = w\.last \? 'Mate: ' \+ w\.last\.did : 'You’re watching Mate work\.';/, "updated in place, without redrawing");
   // Stop and take over.
   assert.match(ui, /\(w\.working \|\| S\.running \? 'Stop and take over' : 'Take over'\)/);
-  assert.match(ui, /if \(S\.running \|\| w\.working\) \{\n\s+w\.msg = 'Stopping Mate…'; draw\(\);\n\s+await stop\(\);\n\s+for \(let i = 0; i < 60 && S\.running && S\.web === w; i\+\+\) await new Promise\(\(ok\) => setTimeout\(ok, 500\)\);/);
+  assert.match(ui, /if \(S\.running \|\| w\.working \|\| again\) \{\n\s+w\.msg = 'Stopping Mate…'; draw\(\);\n\s+let line = queuedNow\(\)\.length;\n\s+await stop\(\);\n\s+for \(let i = 0; i < 60 && S\.running && S\.web === w; i\+\+\) \{ await new Promise\(\(ok\) => setTimeout\(ok, 500\)\);/);
   // Your own way around, and a file when the page asks for one.
   assert.ok(ui.includes('<button type="button" id="cdWebBack" aria-label="Back">‹</button><button type="button" id="cdWebFwd" aria-label="Forward">›</button><button type="button" id="cdWebReload" aria-label="Reload">↻</button>'));
   // (2026-11-12: the page's own address shows in it until another is typed, as in Chrome; GL122.)

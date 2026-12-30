@@ -41,3 +41,8 @@ test("“Add a note instead” with another message waiting and words in the box
   await until(() => c.st.sent.some(([, b]) => JSON.stringify(b || {}).includes("use the blue one")), "the note went", async () => c.st.sent.slice(-3)); await sleep(300);
   const l = await c.look(), said = c.st.sent.filter(([, b]) => /use the blue one|later/.test(JSON.stringify(b || {}))); assert.equal(said.length, 2, JSON.stringify(said)); assert.match(said[1][0], /answer|approv|permission|pending/); assert.equal(l.box, "half"); assert.deepEqual(c.s.texts().filter((t) => t !== "Answered."), ["later"]); /* (a Mate's card is answered by a message of its own, with the note in it) */
 }, /coder website|mate phone/));
+test("a Mate's computer taken over with a message waiting: one press is enough, the Mate stays stopped, and the message is in the chat once; handed back, nothing of it is lost", opt, () => each(async (c) => {
+  await type(c, "wait, not that one\n"); await c.until((l) => l.waits.length === 1, "it waits");
+  await c.p.click(c.A + "#cdPc"); await c.p.waitForSelector(c.A + "#cdWebTake"); await c.p.click(c.A + "#cdWebTake"); await c.p.waitForSelector(c.A + "#cdWebGive", { timeout: 20000 });
+  assert.equal(c.st.running, false, "stopped"); assert.equal(c.s.taken, true); const l = await c.look(); assert.deepEqual([l.waits, l.said, l.box], [[], ["wait, not that one"], ""]);
+}, /mate/));

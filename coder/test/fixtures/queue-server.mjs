@@ -16,7 +16,7 @@ export function queueServer(o = {}) {
   const s = { got: [], asks: [], stops: 0, now: 0, takes: [], cut: false, lose: false, refuse: null, delay: o.delay ?? 300, late: 0, old: 0, st: null, seq: 0 };
   s.api = async (k, body, q, st, pj) => {
     s.st = st;
-    const m = /^(POST|GET) \/api\/coder\/projects\/[^/]+(?:\/(message|queue|stop|state))?$/.exec(k), at = m && m[1] + (m[2] ? " " + m[2] : "");
+    const m = /^(POST|GET) \/api\/coder\/projects\/[^/]+(?:\/(message|queue|stop|state|screen))?$/.exec(k), at = m && m[1] + (m[2] ? " " + m[2] : "");
     if (o.chats && k === "GET /api/coder/projects") return { projects: [pj(), { id: "c2", title: "Add dark mode", repo: "ana/my-shop", branch: "dark-mode", base: "main", status: "idle", turn: 1, at: T - 1 }], cloud: true };
     if (/\/projects\/c2(\/state)?$/.test(k)) { const p = { id: "c2", title: "Add dark mode", repo: "ana/my-shop", branch: "dark-mode", base: "main", status: "idle", turn: 1, at: T - 1 }, events = [{ type: "user", text: "Add dark mode", at: T - 1 }]; return { ok: true, project: p, events, running: false, next: 1, messages: [], queue: [] }; }
     if (!at || k.split("/")[4] !== pj().id) return; // (another chat's, or another Mate's: not this one's)
@@ -37,6 +37,9 @@ export function queueServer(o = {}) {
       return s.lose || s.cut ? "offline" : r;
     }
     if (at === "POST stop") { s.stops++; s.end(); return { ok: true }; }
+    // (A Mate's computer: taken over only while nothing runs, as the real one.)
+    if (at === "POST screen" && body.take === true && st.running) return [409, { error: "Mate is working in its browser. Stop it first, then take over." }];
+    if (at === "POST screen" || at === "GET screen") { if (body && typeof body.take === "boolean") s.taken = body.take; return { ok: true, view: "screen", hash: "a1", w: 1280, h: 800, control: !!s.taken, working: !!st.running }; }
     if (at === "POST queue") {
       if (body.now) { s.now++; s.read(); return { ok: true, queue: st.queue }; }
       await sleep(s.delay); const e = st.queue.find((x) => x.qid === body.remove); s.takes.push(body.remove); st.queue = st.queue.filter((x) => x !== e);

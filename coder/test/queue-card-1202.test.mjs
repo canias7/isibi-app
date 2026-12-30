@@ -70,6 +70,7 @@ test("QC2 in the browser (2026-12-15, the ask waits in the chat): Enter in the b
     assert.deepEqual(st.posts.map((m) => m.text), ["thanks"], "queued for Coder");
     assert.deepEqual(st.answers, [], "the ask is not answered by the box's Enter");
     assert.equal(await page.locator('.gf-askc.is-live[data-perm="pbash"]').count(), 1, "the ask still waits");
+    await page.waitForTimeout(800); // (An Enter right after the one that sent the message is that one pressed twice, no Yes: queue-cards-1230.)
     await page.locator('.gf-askc.is-live[data-perm="pbash"]').focus();
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live"), null, { timeout: 15000 });
