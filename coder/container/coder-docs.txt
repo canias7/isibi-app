@@ -875,6 +875,8 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - The website and the phone app have cloud chats only, so there Cloud is a label, not a button. For chats on your computer, get the desktop app.
 
+- At the top of a Coder chat are its name and how it is going: Ready, Working on it… or Waiting for you. On a computer, click the name to rename the chat.
+
 - Each chat keeps its own message box: words, pictures and files you haven't sent stay there when you open another chat or a new one, and are back when you return.
 
 - A local chat shows only on its own computer. A cloud chat shows everywhere you sign in; in the desktop app's list it has a small cloud beside its name.

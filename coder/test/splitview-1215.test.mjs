@@ -435,7 +435,7 @@ test("SV10 a single chat's bar is exactly as it was: before split view and after
 test("SV11 the code: the split bar's rules are scoped to split view; the fold is drawn only in split view", () => {
   assert.match(CSS, /#gfApp \.cd-head > \.cd-desk-wrap\.cd-head-more \{ display: none; \}/);
   assert.match(CSS, /\.gf-shell\.gf-split > #gfApp \.cd-head \.cd-rc-sw-wrap > span, html\.gf-pane #gfApp \.cd-head \.cd-rc-sw-wrap > span \{ display: none; \}/);
-  assert.match(PAGE, /'<div class="cd-head' \+ headFoldCls\(S\.headFold\) \+ '">'/);
+  assert.match(PAGE, /'<div class="cd-head' \+ headFoldCls\(S\.headFold\) \+ ' cl-bar">'/);
   assert.match(PAGE, /function headFoldCls\(n\) \{ return n && splitHere\(\) \?/);
   // (The ⋯ button is not one of the pane icons: CF1's order of .cd-term-btn stays >_ · Changes · globe · Files.)
   assert.match(PAGE, /class="cd-hbtn cd-more-btn" data-desk="menu-more"/);

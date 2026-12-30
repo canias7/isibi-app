@@ -1,5 +1,5 @@
 /* ONE CHAT LOOK (2026-12-30; chat-look.js): on phones (`html.ph`) Coder's chat has the Mates' top, bubbles and white page, and the Mates have Coder's
-   small logos beside the messages. On a computer Coder's messages have the Mates' bubbles; the rest there keeps its own look. Where a logo stands is
+   small logos beside the messages. On a computer Coder has the Mates' bubbles and their pill at the top; the rest there keeps its own look. Where a logo stands is
    one rule for all four, at the end. Loaded after the sheets it follows. */
 html { --cl-say: #efefef; --cl-dm: #606060; --cl-code: rgba(0, 0, 0, .07); --cl-face: #ececec; }
 html[data-theme="dark"] { --cl-say: #313131; --cl-dm: #b4b4b4; --cl-code: rgba(255, 255, 255, .1); --cl-face: #3f3f3f; }
@@ -9,7 +9,7 @@ html.ph :is(#gfApp, #gfApp > .cd) { background: var(--ph-top); } html.ph body:ha
 
 /* ── Coder's top: the way back, a pill in the middle and …, floating over the messages, as a Mate's (phone-view.css) ── */
 html.ph #gfApp .cd-head.cl-top { position: relative; z-index: 6; flex: none; height: 58px; min-height: 0; padding: 4px 16px 0; gap: 12px; align-items: flex-start; justify-content: space-between; border: 0; background: linear-gradient(var(--ph-top) 35%, transparent); pointer-events: none; } html.ph #gfApp .cl-top > * { pointer-events: auto; }
-html.ph #gfApp .cl-top + .cd-log { margin-top: -58px; padding-top: 74px; scroll-padding-top: 74px; }
+html.ph #gfApp .cl-top:not(:has(~ .cd-changes)) ~ .cd-log { margin-top: -58px; padding-top: 74px; scroll-padding-top: 74px; }
 html.ph #gfApp .cd-head-min { padding: 4px 16px; border: 0; }
 html.ph #gfApp .cl-top > .ph-dots { border: 1px solid var(--ph-rl); }
 html.ph #gfApp .cl-chip { position: relative; flex: 0 1 auto; min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 16px 0 9px; border: 1px solid var(--ph-rl); border-radius: 24px; background: var(--ph-top); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); color: var(--ph-tx); font: 15px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: default; }
@@ -17,6 +17,23 @@ html.ph #gfApp .cl-chip > .cd-cl-av { flex: none; width: 25px; height: 25px; mar
 html.ph #gfApp .cl-chip > span:last-child { min-width: 0; } html.ph #gfApp .cl-chip :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } html.ph #gfApp .cl-chip b { font-weight: 600; }
 html.ph #gfApp .cl-chip small { font-size: 12.5px; line-height: 1.25; color: var(--ph-dm); }
 html.ph #gfApp .cl-chip.is-edit { flex: 1; padding-right: 9px; } html.ph #gfApp .cl-chip.is-edit > .cd-title-edit { flex: 1; min-width: 0; } html.ph #gfApp .cl-chip .cd-title-in { box-sizing: border-box; width: 100%; max-width: none; height: 30px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 16px; } html.ph #gfApp .cl-chip.is-edit:focus-within { border-color: var(--ph-tx); }
+
+/* ── And on a computer: the same pill first in the bar, its size as a Mate's, and no line under it. The messages go under a soft fade; the rest of the bar
+   stands on it. The fade is a layer of its own (`::before`), so a menu of the bar still opens over a pane (z-index 40). ── */
+html { --cl-ground: #fbfbfb; --cl-hov: #f3f3f3; } html[data-theme="dark"] { --cl-ground: #1b1b1b; --cl-hov: #262626; }
+html:not(.ph) #gfApp .cd > .cd-head.cl-bar { position: relative; box-sizing: border-box; flex: none; height: 62px; min-height: 0; padding-top: 16px; padding-bottom: 4px; border: 0; pointer-events: none; }
+html:not(.ph) #gfApp .cl-bar::before { content: ""; position: absolute; z-index: 6; inset: 0 0 -14px; background: linear-gradient(var(--cl-ground) 68%, transparent); }
+#gfApp .cl-bar > :not(.gf-sr) { position: relative; pointer-events: auto; } #gfApp .cl-bar > .cd-head-sp { pointer-events: none; }
+#gfApp .cl-bar > :not(.gf-sr, .cd-desk-wrap, .cd-title-wrap, .cd-envp-wrap, .cd-ro-wrap), #gfApp .cl-bar > :is(.cd-desk-wrap, .cd-title-wrap, .cd-envp-wrap, .cd-ro-wrap) > button { z-index: 6; } #gfApp .cl-bar > :is(.cd-desk-wrap, .cd-title-wrap, .cd-envp-wrap, .cd-ro-wrap) > button { position: relative; }
+html:not(.ph) #gfApp .cl-bar:not(:has(~ .cd-changes)) ~ .cd-log { margin-top: -62px; padding-top: 88px; scroll-padding-top: 88px; } html:not(.ph) #gfApp .cl-bar ~ .cd-changes { margin-top: 6px; }
+@media (min-width: 901px) { html:not(.ph, .gf-pane) .gf-shell:not(.gf-split) > #gfApp .cl-bar { padding-left: 20px; } }
+#gfApp .cl-pill { min-width: calc(63px + var(--cl-few, 8ch)); box-sizing: border-box; display: flex; align-items: center; gap: 11px; height: 42px; padding: 0 16px 0 10px; border: 1px solid var(--gl-rl); border-radius: 32px; background: var(--gl-hm); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); color: var(--gl-tx); font: 15px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+#gfApp .cl-bar > .cd-cl-av { height: 42px; margin-left: 11px; } #gfApp .cl-pill > .cd-cl-av { flex: none; height: 26px; } #gfApp .cl-pill-w { min-width: 0; } #gfApp .cl-pill :is(.cd-title-bar, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #gfApp .cl-pill small { font-size: 12.5px; line-height: 1.25; color: var(--gl-dm); }
+/* (All of the pill is the name's button.) */
+#gfApp .cl-pill .cd-title-bar { max-width: none; margin: 0; padding: 0; border-radius: 0; background: none; font-size: 15px; } #gfApp .cl-pill .cd-title-bar::after { content: ""; position: absolute; inset: -1px; border-radius: 32px; }
+#gfApp .cl-pill:has(.cd-title-bar:hover) { background: var(--cl-hov); } #gfApp#gfApp .cl-pill .cd-title-bar:focus-visible { outline: 0 !important; } #gfApp .cl-pill .cd-title-bar:focus-visible::after { outline: 2px solid #2783f2; outline-offset: 1px; } /* (the keyboard's line, coder-keys.css, round all of it) */
+/* (Renaming: the box is the name's line, and the keys are said where the state was.) */
+#gfApp .cl-pill.is-edit { border-color: var(--gl-tx); } #gfApp .cl-pill .cd-title-edit { display: block; min-width: 0; } #gfApp .cl-pill .cd-title-in { display: block; box-sizing: border-box; height: 18px; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font-size: 15px; } #gfApp .cl-pill .cd-title-hint { position: static; display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; line-height: 1.25; color: var(--gl-dm); }
 
 /* ── Coder's messages: yours in black, its own in grey, the same size as a Mate's ── */
 html.ph #gfApp .cd-log { padding-left: 16px; padding-right: 16px; }
@@ -75,8 +92,8 @@ html.ph :is(#gfApp, #gfGloopyApp) :is(.cd-aav, .cd-uav, .mg-face) { --lv-s: 24px
 /* (Yours stands before your bubble and takes no room: under what is over it, files or "Queued".) */
 :is(#gfApp, #gfGloopyApp.gls) .cd-user > .cd-uav { --lv-l: calc(21.75em / 13); position: relative; top: auto; right: auto; flex: none; align-self: flex-end; margin: var(--lv-y) -42px calc(-6px - var(--lv-s) - var(--lv-y)) 0; -webkit-user-select: none; user-select: none; }
 html.ph :is(#gfApp, #gfGloopyApp.gls) .cd-user > .cd-uav { --lv-l: calc(21.75em / 11); margin-right: -32px; } #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 13); } html.ph #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 11); } :is(#gfApp, #gfGloopyApp) .cd-user > .cd-uav:not(:has(+ .cd-bubble)) { --lv-y: 0px; }
+@media (max-width: 640px) { html:not(.ph) #gfApp :is(.cd-aav, .cd-uav), html:not(.ph) #gfApp .cd-peer > .cd-peer-av { --lv-s: 24px; } html:not(.ph) #gfApp .cd-user > .cd-uav { --lv-l: calc(21.75em / 11); margin-right: -32px; } html:not(.ph) #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 11); } } /* (half a split view: the small logos, coder.css) */
 /* (A message from another chat: its words are under a line of 16 with 6 below it.) */
 :is(#gfApp, #gfGloopyApp) .cd-peer > .cd-peer-av { --lv-s: 30px; top: calc(22px + 8px + 21.75px / 2 - var(--lv-s) / 2); } html.ph :is(#gfApp, #gfGloopyApp) .cd-peer > .cd-peer-av { --lv-s: 24px; }
 /* (In a group: under the name, which is over the first bubble of each run.) */
 #gfGloopyApp .mg-row.is-first > .mg-face { padding-top: calc(18.85em / 15 + 4px + var(--lv-y)); } #gfGloopyApp .mg-row:not(.is-first) > .mg-face { padding-top: 0; }
-@media (max-width: 640px) { html:not(.ph) #gfApp :is(.cd-aav, .cd-uav), html:not(.ph) #gfApp .cd-peer > .cd-peer-av { --lv-s: 24px; } html:not(.ph) #gfApp .cd-user > .cd-uav { --lv-l: calc(21.75em / 11); margin-right: -32px; } html:not(.ph) #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 11); } } /* (half a split view: the small logos, coder.css) */

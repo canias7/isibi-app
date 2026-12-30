@@ -13,7 +13,7 @@ html:not(.ph):not(.gf-pane):not(.mv-full) .ut:not(:empty) { display: flex; }
 
 /* A chat's bar: the name shortens first, all the way; then this. */
 .gf-app .cd-head > .ut.is-head { flex: 0 1 148px; }
-.gf-app .cd-head:has(> .ut:not(:empty)) > .cd-title-bar { flex-shrink: 9999; } .gf-app .cd-head:has(> .ut:not(:empty)) > .cd-branch { flex-shrink: 9999; }
+.gf-app .cd-head:has(> .ut:not(:empty)) > :is(.cd-title-bar, .cl-pill) { flex-shrink: 9999; } .gf-app .cd-head:has(> .ut:not(:empty)) > .cd-branch { flex-shrink: 9999; }
 .gf-shell.gf-split > #gfApp .cd > .cd-head > .ut.is-head { flex: 0 1 148px; min-width: 0; }
 /* Mate's bar floats over its chat: in line with its round computer button, on a ground of its own as that is. */
 #gfGloopyApp.gls .gls-head > .ut { margin: 6px 0 0 auto; } html:not(.mv-full) #gfGloopyApp.gls .gls-head > .ut:not(:empty) + .gls-pc { margin-left: 0; } #gfGloopyApp .mg-head > .ut { flex: 0 1 148px; margin: 8px 0 0 auto; }

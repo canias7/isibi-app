@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: the top of a Coder chat on a computer is a pill
+
+- An open Coder chat has the Mates' rounded pill at the top left: Coder's logo, the chat's name and how it is going, Ready, Working on it… or Waiting for you, the words the phone has.
+- There is no line under the top any more. The messages go under a soft fade as you scroll, and the first one is never hidden.
+- A click anywhere on the pill renames the chat, right there: Enter saves, Esc cancels. A long name is cut with …, and the mouse on it shows the whole name.
+- Share is right after it. See changes, Files, Terminal, Preview, the three dots and the rest are where they were.
+- A new chat keeps its own top.
+- Tested on the real page: light and dark, wide and narrow, with a pane open. Not live yet.
+
 ## 2026-12-30: the buttons under Coder's message box on a computer are plain text
 
 - The model and effort, the mode and the context have no line round them and no gray ground. The effort is gray beside the model, with no dot between, and the little arrow is a thin one.
@@ -20,7 +29,6 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - On a computer Coder's words are in gray bubbles and yours in black ones, the same as with a Mate there. Code, tables and pictures keep the whole width.
 - The line of what it did, and the row with copy and the thumbs, start where the bubble's words start.
-- The top of the chat, the message box and the rest of the computer's page are as they were.
 - Tested on the real page with a pretend server. Not live yet.
 
 ## 2026-12-30: the logos beside the messages stand level with the first line
@@ -38,7 +46,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Nothing is under the box on phones any more. A small dot on the button says when the chat is nearly full or a repository could not be added, and the sheet says which.
 - Context has how full the chat is, "Compact now" and what fills it.
 - A new chat has the same box and the same sheet, where Repo and Branch are choices.
-- A Mate's box and the computer are as they were.
+- A Mate's box is as it was.
 - Tested on the real page with a pretend server. Not live yet.
 
 ## 2026-12-30: Coder's chat and the Mates' chats look the same on phones

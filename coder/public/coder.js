@@ -8442,19 +8442,21 @@
       // (A picture sent in a local chat, full size over the page: 2026-12-17.)
       (S.sentView ? sentLightboxHTML() : '');
     // (ON A PHONE THE SAME TOP AS A MATE'S, 2026-12-30: a pill with its logo, the chat's name and how it is, between two round buttons. chat-look.css)
+    const say = () => '<small role="status">' + (permWaiting() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small>';
     if (PHU()) return '<div class="cd-head cl-top">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() +
       (!p ? '' : '<span class="cl-chip' + (S.renaming ? ' is-edit' : ' ph-who') + '"><span class="cd-cl-av" aria-hidden="true">' + coderFig(30) + '</span>' + (S.renaming ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"></span></span>'
-        : '<span><b>' + esc(title) + '</b><small role="status">' + (permWaiting() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small></span></span>' + PH_DOTS)) + '</div>' + under();
+        : '<span><b>' + esc(title) + '</b>' + say() + '</span></span>' + PH_DOTS)) + '</div>' + under();
     // (IN SPLIT VIEW, owner-approved 2026-12-15: when the bar has no room, headFit folds the four pane icons into "⋯".)
-    return '<div class="cd-head' + headFoldCls(S.headFold) + '">' +
+    // (AND ON A COMPUTER, 2026-12-30: the same pill, first in the bar; no line under it, the messages go under a soft fade. chat-look.css)
+    return '<div class="cd-head' + headFoldCls(S.headFold) + ' cl-bar">' +
       (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + // (the chat's name as the page's heading, for a screen reader)
       menuBtn('Chats') +
-      '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
+      (p ? '<span class="cl-pill' + (S.renaming ? ' is-edit' : '') + '">' : '') + '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
       (p ? (S.renaming
         // INLINE RENAME (owner, 2026-12-11): a click on the title turns it into a text box in its place; Enter or a click away saves,
         // Esc cancels, an empty name cancels. A small hint sits under it while editing.
-        ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"><span class="cd-title-hint" aria-hidden="true">Enter to save · Esc to cancel</span></span>'
-        : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" data-tip="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
+        ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"><span class="cd-title-hint" aria-hidden="true">Enter to save · Esc to cancel</span></span></span>'
+        : '<span class="cl-pill-w"><b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" data-tip="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>' + say() + '</span></span>') +
         // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
         // (A PRIVATE CHAT, 2026-12-19: a small "Private" chip where Share is; it can't be shared.)
         (S.renaming ? '' : isPrivate(p) ? '<span class="cd-priv-chip" id="cdPrivChip" data-tip="' + esc(PRIVATE_NOTE) + '">' + LOCK_IC + 'Private</span>' : keptAway(p) && p.visibility !== 'public' ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" data-tip="Share">' + SHARE_IC + '</button>') +

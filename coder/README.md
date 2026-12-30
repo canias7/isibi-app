@@ -3716,9 +3716,9 @@ window of a computer that is off (`S.web.rest`) takes no look at all. Groups of 
 create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `test/phone-list-1225.test.mjs`,
 `test/phone-nav-1226.test.mjs`.
 
-**One chat look** (2026-12-30): `public/chat-look.css` and `chat-look.js`. On a computer Coder's messages have the Mates' bubbles and nothing else changes;
-the rest is only under `html.ph`. Coder's top is a Mate's (`headHTML`,
-`.cl-chip`), its words are in bubbles: `gfChatLook.say(html)` wraps each run of an answer's words in a `.cl-say` and leaves code, tables and pictures
+**One chat look** (2026-12-30): `public/chat-look.css` and `chat-look.js`. On a computer Coder has the Mates' bubbles and their pill at the top;
+the rest is only under `html.ph`. Coder's top is a Mate's (`headHTML`: `.cl-chip` on a phone, `.cl-pill` first in the computer's bar, `.cl-bar`, whose fade is a
+layer of its own so its menus still open over a pane; tests: `test/chat-top-1230.test.mjs`), its words are in bubbles: `gfChatLook.say(html)` wraps each run of an answer's words in a `.cl-say` and leaves code, tables and pictures
 between them at the whole width (`inBubbles` in `coder.js`, also for an answer that is coming). The Mates have the small logos (`sides` in
 `gloopys.js`, `its` in `mate-groups.js`). Tests: `test/chat-look-1230.test.mjs`.
 Where a logo stands is one rule for both, phone and computer ("WHERE A LOGO STANDS" at the end of `chat-look.css`): the middle of the first line, worked

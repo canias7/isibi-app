@@ -205,7 +205,7 @@
   .gf-app .cd-head { flex-wrap: nowrap; }
   .gf-app .cd-head > * { flex: none; }
   .gf-app .cd-head > .cd-branch { flex: 0 3 auto; min-width: 7ch; }
-  .gf-app .cd-head > .cd-title-bar { flex: 0 2 auto; min-width: 8ch; }
+  .gf-app .cd-head > .cd-title-bar { flex: 0 2 auto; min-width: 8ch; } .gf-app .cd-head > .cl-pill { flex: 0 2 auto; --cl-few: 8ch; }
 }
 @media (max-width: 760px) {
   .cd-menu { display: inline-block; }
@@ -220,7 +220,7 @@
    first, down to a few letters and "…", then the bar's spacing, then a little off the icons' and "Open in"'s sides. Nothing
    is hidden. (761 px and up: narrower only when the person zooms in, Ctrl +, and then the phone's layout as before.) */
 @media (min-width: 761px) and (max-width: 1099px) {
-  .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-title-bar { min-width: 3ch; }
+  .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cl-pill { --cl-few: 3ch; }
   .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-branch { min-width: 4ch; }
 }
 @media (min-width: 761px) and (max-width: 900px) {
@@ -234,7 +234,7 @@
   /* (2026-12-20: room to spare when the computer's fonts run wider, as on the test machines: the title may shrink to one
      letter and the gaps are a little tighter, so the row never runs past the window.) */
   .gf-desktop:not(.gf-pane) .gf-app .cd-head { padding: 12px 8px; gap: 3px; }
-  .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-title-bar { min-width: 1ch; }
+  .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cl-pill { --cl-few: 1ch; }
 }
 
 /* A long command still running, in the background. */
@@ -1406,8 +1406,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-title-menu .cd-title-del { color: #cf222e; }
 #gfApp .cd-local-away.cd-arch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 /* INLINE RENAME (2026-12-11): the title becomes a box in place, same font; a small grey hint sits under it. */
-#gfApp .cd-title-bar[role="button"] { cursor: text; border-radius: 6px; padding: 2px 6px; margin: 0 -6px; }
-#gfApp .cd-title-bar[role="button"]:hover { background: rgba(127,127,127,.12); }
+#gfApp .cd-title-bar[role="button"] { cursor: text; }
 #gfApp .cd-title-edit { position: relative; display: inline-flex; flex: 0 2 auto; min-width: 12ch; }
 #gfApp .cd-title-in { font: inherit; font-size: 14.5px; font-weight: 600; width: 30ch; max-width: 100%; padding: 2px 6px; border-radius: 6px; border: 1.5px solid #151515; background: #fff; color: #151515; outline: none; }
 #gfApp .cd-title-hint { position: absolute; top: 100%; left: 2px; margin-top: 3px; font-size: 11px; font-weight: 400; color: #6c6c6c; white-space: nowrap; pointer-events: none; z-index: 5; }
