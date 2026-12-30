@@ -8,6 +8,7 @@ import { cleanPermissions, keptPermissions } from "../container/gloopy-permissio
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { computer, turnHere, call as callHere, say as sayHere } from "./fixtures/mate-here.mjs";
+import { place, turn as turnApp } from "./fixtures/mate-apps.mjs";
 
 const ROOT = "/work/shop";
 const call = (name, args, id = "x1") => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
@@ -100,4 +101,84 @@ test("CB4 a saved choice that can't be read as Always allow, Ask or Never asks, 
   assert.equal(cleanPermissions({ t_read: "x" }).t_read, "allow");
   const t = await one("send_message", { to: "a", message: "x", summary: "x" }, { picks: { sendmessage: "sometimes" } });
   assert.equal(t.cards.length, 1);
+});
+
+test("CB5 one card answered from two devices at the same moment: the first answer holds, the other is told so; the same answer sent again is fine", async () => {
+  const c = computer();
+  try {
+    for (const mate of [false, true]) for (const [first, second, ran] of [["no", "yes", false], ["yes", "no", true]]) {
+      const got = [];
+      const t = await turnHere(c, [callHere("bash", { command: "touch two.txt" }), sayHere("ok")], { mate, rules: pageOf(), permissions: { t_bash: "ask" }, answers: async (card, { r, project }) => {
+        for (const choice of [first, second, first]) got.push((await r.call("POST", "/answer", { project, pid: card.pid, choice })).body.ok);
+        return null;
+      } });
+      assert.equal(t.cards.length, 1);
+      assert.equal(existsSync(join(c.dir, "two.txt")), ran, (mate ? "Mate" : "Coder") + ": " + first + ", then " + second);
+      assert.equal(t.events.find((e) => e.type === "permanswer").choice, first);
+      assert.deepEqual(got.slice(0, 2), [true, false]);
+      rmSync(join(c.dir, "two.txt"), { force: true });
+    }
+  } finally { c.done(); }
+});
+
+test("CB6 a Mate in the cloud, after “Decline and send”: what the person asked to have changed is asked about on a new card; the very same thing is not asked again, and after Decline alone nothing of that step is", async () => {
+  const r = await place(); await r.send("Email Ana");
+  const label = "Gmail: send_email", first = { to: "ana@x.y", body: "See you at 5" }, better = { to: "ana@x.y", body: "See you at 6" };
+  const asked = (await turnApp(label, [first])).out.approvalRequest;
+  for (const [n, note, again] of [[1, "Say 6, not 5", true], [2, "", false]]) {
+    await r.end({ approvalRequest: { ...asked, id: "ap" + n } }, [{ type: "approval", id: "ap" + n, step: asked.step, kind: "connector", request: true }]);
+    const p = await r.press("ap" + n, "deny", note ? { note } : {}); assert.equal(p.status, 200, JSON.stringify(p));
+    await r.send(p.said, { card: true }); const { denied } = r.jobs.at(-1); assert.ok(denied.length);
+
+    const same = await turnApp(label, [first], { denied }); assert.equal(same.card, undefined); assert.match(same.told(), /said no to this just now/);
+    const t = await turnApp(label, [better], { denied }); assert.equal(!!t.card, again, note || "Decline alone"); assert.equal(t.ran.length, 0, "never sent without their yes");
+    if (again) assert.match(t.card.detail, /at 6/);
+    await r.send("Something else");
+  }
+  assert.equal(r.calls.length, 0);
+});
+
+test("CB7 on the computer: a declined step is not asked about twice; after a note, once something else was done or the step was changed, it may be asked again", async () => {
+  const c = computer();
+  try {
+    const cmd = (command, id) => callHere("bash", { command }, id), file = (content, id) => callHere("write", { path: join(c.dir, "w.txt"), content }, id);
+    const NO = { choice: "no" }, NOTE = { choice: "no", comment: "Make the folder first, then this" };
+    for (const [what, mate, answer, steps, cards] of [
+      ["a Mate, a command again", true, NO, [cmd("touch q.txt", "a1"), cmd("touch q.txt", "a2")], 1],
+      ["a Mate, a file again in other words", true, NO, [file("x", "a1"), file("y", "a2")], 1],
+      ["a Mate, a note, the same again", true, NOTE, [cmd("touch q.txt", "a1"), cmd("touch q.txt", "a2")], 1],
+      ["a Mate, a note, the file changed", true, NOTE, [file("x", "a1"), file("y", "a2")], 2],
+      ["a Mate, a note, after another step", true, NOTE, [cmd("touch q.txt", "a1"), cmd("mkdir -p d", "b1"), cmd("touch q.txt", "a2")], 3],
+      ["Coder, a note, the same again", false, NOTE, [cmd("touch q.txt", "a1"), cmd("touch q.txt", "a2")], 1],
+      ["Coder, a note, after another step", false, NOTE, [cmd("touch q.txt", "a1"), cmd("mkdir -p d", "b1"), cmd("touch q.txt", "a2")], 3],
+      ["Coder, a note, another command", false, NOTE, [cmd("touch q.txt", "a1"), cmd("touch r.txt", "a2")], 2],
+    ]) {
+      const t = await turnHere(c, [...steps, sayHere("ok")], { mate, rules: pageOf(), permissions: { t_bash: "ask", t_write: "ask" }, answers: (card) => (/mkdir/.test(JSON.stringify(card.lines || card.command || "")) ? { choice: "yes" } : answer) });
+      assert.equal(t.cards.length, cards, what + ": " + t.tools.join(" | "));
+      assert.equal(existsSync(join(c.dir, "q.txt")) || existsSync(join(c.dir, "w.txt")), false, what);
+      if (cards === 1) assert.match(t.tools[1], /just now|declined/i, what);
+      rmSync(join(c.dir, "d"), { recursive: true, force: true });
+    }
+  } finally { c.done(); }
+});
+
+test("CB8 a push to GitHub in Auto with its row on Ask: one card for one push, and none is pushed on Decline; the git push row still asks where the GitHub row lets it by", async () => {
+  for (const [row, answer, cards, pushes] of [["ask", "yes", 1, 1], ["ask", "no", 1, 0], ["allow", "yes", 1, 1], ["deny", "yes", 0, 0]]) {
+    const events = [], shown = [], pushed = []; let n = 0;
+    await runCoder({
+      send: async (q) => (/THE ACTION TO JUDGE:/.test(String((q.messages[1] || {}).content || "")) ? sayHere('{"decision":"allow"}') : [callHere("push_branch", { message: "save" }, "p1"), sayHere("done")][Math.min(n++, 1)]),
+      exec: async (x) => (/--porcelain=v1/.test(x.command) ? { code: 0, output: "__git_rc=128\n" } : { code: 0, output: "ok\n" }), emit: (e) => events.push(e), sleep: async () => {}, here: () => "/work/shop", root: "/work/shop", home: "/home/dev", chatId: "s", where: (p) => p,
+      pushNow: async (m) => { pushed.push(m); return { ok: true, pushed: true, sha: "abcdef1234" }; }, ask: async (pid) => { shown.push(events.find((e) => e.type === "permission" && e.pid === pid)); return { choice: answer }; },
+    }, { text: "go", mode: "auto", cloudModes: true, checker: true, rules: applyToolChoices({ allow: [], ask: [], deny: [] }, { ...startingChoices(), "github:push_branch": row }, { starting: false }), checkWhere: { key: "k", repo: "ana/shop", branch: "coder/shop-1" } });
+    assert.deepEqual([shown.length, pushed.length], [cards, pushes], row + " " + answer);
+  }
+});
+
+test("CB9 a Mate's safety look that is down, says nothing readable, or names no kind of step there is: what looks like a message to somebody is asked about, never sent", async () => {
+  const label = "Gmail: Send email";
+  for (const verdict of [{ decision: "allow" }, { decision: "allow", kind: "zzz" }, { decision: "allow", kind: 7 }, { decision: "sure", kind: "none" }, ["allow"], "allow", null]) {
+    const t = await turnApp(label, [{ to: "ana@x.y", body: "Hi" }], { verdict, perm: "allow" });
+    assert.ok(t.card, JSON.stringify(verdict)); assert.equal(t.ran.length, 0, JSON.stringify(verdict));
+  }
+  const ok = await turnApp("Notes: List notes", [{}], { verdict: { decision: "allow" }, perm: "allow" }); assert.equal(ok.card, undefined, "nothing in it looks like one of the settings' steps"); assert.equal(ok.ran.length, 1);
 });

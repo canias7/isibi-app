@@ -75,7 +75,8 @@ test("GC2 (2026-11-13) a connector tool set to Needs approval asks on Mate's car
   const card = t.events.find((e) => e.type === "approval");
   assert.match(card.id, /^ap[a-z0-9]{1,8}$/);
   assert.deepEqual({ ...card, id: "", at: 0 }, { at: 0, type: "approval", id: "", step: "Use Fake: create_issue", site: "Fake", url: "", why: "Your Permissions page says to ask first.", detail: JSON.stringify({ title: "Bug" }, null, 2), request: true, kind: "connector" });
-  assert.deepEqual(t.out.approvalRequest, { id: card.id, kind: "connector", step: "Use Fake: create_issue", site: "Fake", url: "", connector: { tool: "mcp__fake__create_issue", args: { title: "Bug" } } });
+  assert.match(t.out.approvalRequest.call, /^[0-9a-f]{32}$/);
+  assert.deepEqual(t.out.approvalRequest, { id: card.id, kind: "connector", call: t.out.approvalRequest.call, step: "Use Fake: create_issue", site: "Fake", url: "", connector: { tool: "mcp__fake__create_issue", args: { title: "Bug" } } });
   assert.ok(t.events.some((e) => e.type === "bash" && e.tool === "connector" && e.command === "Fake: create_issue"), "its step in the chat");
   assert.ok(t.events.some((e) => e.type === "result" && e.output === "Waiting for your OK: Use Fake: create_issue" && e.label === "Asked you first: Use Fake: create_issue"));
 });

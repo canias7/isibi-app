@@ -318,6 +318,8 @@ export function readVerdict(text) {
 
 /** Whether the AI gave an answer that can be read at all. */
 const answered = (text) => { try { return ["allow", "ask", "handoff", "block"].includes(JSON.parse(/\{[\s\S]*\}/.exec(String(text || ""))[0]).decision); } catch { return false; } };
+/** Whether it said a kind there is. */
+const kindSaid = (text) => { try { const k = JSON.parse(/\{[\s\S]*\}/.exec(String(text || ""))[0]).kind; return k === "none" || PERMISSION_KEYS.includes(k); } catch { return false; } };
 /** What two calls used, together. */
 const bothUsed = (a, b) => (a ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, typeof a[k] === "number" && typeof b[k] === "number" ? a[k] + b[k] : b[k] ?? a[k]])) : b);
 
@@ -494,20 +496,27 @@ export async function gloopyCheck({ send, model = "", step, about, convo, rules,
   // (True of a payment button only while buying asks and no rule of theirs allows ahead: then the app itself holds it for their Pay.)
   const shown = !!(cardFirst && about && !about.siteTool && about.element && lastButton(about.element.name) === "buy" && cleanPermissions(perms).buy === "ask" && !cleanRules(rules).some((r) => r.mode === "allow"));
   const prices = read !== null && !helper && !request && about && about.sends && !about.siteTool ? pricesShown(readIn) : "";
+  const set = cleanPermissions(perms);
+  const plainKind = () => {
+    const t = about && about.siteTool ? { label: toolTitle(about.siteTool.name) + " " + about.siteTool.description, args: about.given } : tool;
+    const looks = plainLook({ step, about, request, screen, tool: t }).filter((k) => set[k] !== "allow" || k === "transfer"); return looks.find((k) => set[k] === "deny") || looks[0] || "none";
+  };
   let usage = null;
   for (let i = 0; i < 2; i++) try {
     const r = await send({ model, effort: "low", webSearch: false, tools: [], messages: checkMessages({ step, about, convo, rules, request, background, contacts, screen, read, card, prices, shown }) });
     const text = r && r.message && r.message.content;
     if (r && r.usage) usage = { ...bothUsed(usage, r.usage), kind: "check" };
     if (answered(text)) {
-      const v = withForever(money(readVerdict(text)), look);
+      const read0 = readVerdict(text), named = kindSaid(text);
+      // (No kind, or one there is no such: the settings are by kind, so the plain look says it, as when the check didn't answer. 2026-12-30.)
+      if (!named && read0.decision !== "block") read0.kind = plainKind();
+      const v = withForever(money(read0), look);
       // (Above a Pay button, words that nothing is paid would be false. Live, 2026-12-28.)
       if (shown && v.decision === "ask" && /\b(?:it|this|step|button|click|app)\b[^.,;]{0,20}(?:\bnot|n[’']t|\bnever)\s(?:\w+\s){0,2}(?:press|pay|place|charge)|\bnothing (?:is|was|will be|gets) (?:paid|charged|pressed|bought|placed)|\b(?:order )?card so (?:that )?(?:you|they)\b/i.test(v.why)) v.why = "";
       return { ...v, ...(usage ? { usage } : {}) };
     }
   } catch { /* once more, then the plain look */ }
-  if (about && about.siteTool) tool = { label: toolTitle(about.siteTool.name) + " " + about.siteTool.description, args: about.given };
-  const set = cleanPermissions(perms), looks = plainLook({ step, about, request, screen, tool }).filter((k) => set[k] !== "allow" || k === "transfer"), kind = looks.find((k) => set[k] === "deny") || looks[0] || "none";
+  const kind = plainKind();
   const label = (PERMISSIONS.find((p) => p.key === kind) || {}).label;
   return withForever({ decision: "ask", why: label ? "Mate's check did not answer, and this looks like “" + label + "”." : look ? "Mate's check did not answer, and this may delete something for good." : "Mate could not tell what this step does, so it asks you first.", kind, rule: "", asked: false, failed: true, ...(usage ? { usage } : {}) }, look);
 }

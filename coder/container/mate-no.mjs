@@ -90,3 +90,14 @@ export function saidNo(list, step, args) {
   }
   return false;
 }
+/**
+ * A NO WITH A NOTE (2026-12-30: "Decline and send", what the person wants instead). The very same call stays refused, and so does the step while
+ * nothing was done about their words; a call that was changed, or made after something else was done, is asked about on a card of its own.
+ * Kept beside the no, as one line more: a computer with older code takes it for a step nobody makes. `call`: the declined call's mark.
+ */
+const NOTED = "\u0001note\n";
+export const withNote = (step, call) => NOTED + String(step || "") + "\n" + (/^[0-9a-f]{32}$/.test(String(call || "")) ? call : "");
+/** The notes in a list of noes: step → { call }. */
+export const notesOf = (list) => new Map((Array.isArray(list) ? list : []).filter((x) => typeof x === "string" && x.startsWith(NOTED)).map((x) => { const [step, call] = x.slice(NOTED.length).split("\n"); return [step, { call: call || "" }]; }));
+/** The same list without the notes of an earlier no to `step`: the last answer counts. */
+export const dropNotes = (list, step) => (Array.isArray(list) ? list : []).filter((x) => !String(x).startsWith(NOTED + String(step || "") + "\n"));
