@@ -14502,7 +14502,7 @@
       }
       await lstopHooksWait(get);
     }
-    await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
+    await ltLetGo(id, r);
     if (!run.evs.some((e) => e && e.type === 'stopped')) run.evs.push({ at: Date.now(), type: 'note', text: 'Stopped.' });
     return ltEnd(run, null);
   }
@@ -16063,14 +16063,14 @@
       if (!(opts && opts.auto)) devSet(SCHED_TELL_KEY + p.id, ''); // (yours, not the task's run's)
       const body = ltBody(p, st, { ...secFoundIn(S.project && S.project.id === p.id ? S.events : []), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), ...(parts && !shown ? { parts } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.nobody === true ? { auto: true } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
       me.sent = true;
-      let r = await localCall('POST', '/turn', body, p.id);
+      let r = await (me.asked = localCall('POST', '/turn', body, p.id));
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
       // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
       // gone, the desktop app's reason shows: its start's error, or what it printed as it stopped.)
       // (Not when Stop was pressed: the runner is gone because Stop ended it.)
       if (!me.stop && r && r.body && r.body.notRunning) { await localRunner(p); if (!me.stop) r = await localCall('POST', '/turn', body, p.id); }
-      // (Stop pressed while the turn was on its way: Stop ended the runner, and the turn with it.)
-      if (me.stop) return localSendStopped(me);
+      // (Stop pressed while the turn was on its way: Stop ended the runner, and the turn with it; or the turn alone, ltSendStop.)
+      if (me.stop) { await me.stopP; return localSendStopped(me); }
       // THE RUNNER IS STILL IN A TURN THIS PAGE NO LONGER FOLLOWS ("busy", 2026-12-05): not a red line and a lost message.
       // The turn it is in is followed again, and this message waits for it as one typed while Coder works does.
       if (r && r.status === 409 && r.body && r.body.error === 'busy' && (own || waited) && (waited || (!pics.length && !att.length)) && !(opts && opts.loop)) {
@@ -16089,7 +16089,7 @@
       ltStart(p, shown || text, { head: settled, sum: sum0, msgs: convo0, loop: opts && opts.loop }).stand = me.stand;
     } catch (er) {
       // (Stop ended the runner while it was starting: the message was stopped, it did not fail.)
-      if (me.stop) return localSendStopped(me);
+      if (me.stop) { await me.stopP; return localSendStopped(me); }
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
       // stays in the chat with its error, and both are saved, so the chat is listed and shows what happened.
       // (Only on this chat's own screen: with another chat shown by now, its steps, its error line and the box are left
@@ -16174,7 +16174,7 @@
     const base = Array.isArray(me.msgs) ? me.msgs : on ? S.localMsgs || [] : null, told = me.bang || me.sum || /^\//.test(String(me.text).trim()) ? [] : me.parts || [String(me.text)];
     const convo = base && told.length ? [...base, ...told.map((x) => ({ role: 'user', content: x })), { role: 'user', content: '[Request interrupted by the owner]' }] : base;
     if (on && convo) S.localMsgs = convo;
-    const save = localSave(me.id, { events: localEvsKept(evs), ...(convo ? { messages: localMsgsKept(convo) } : {}), title: me.text }).catch(() => null).then((r) => {
+    const save = localSave(me.id, { events: localEvsKept(evs), ...(convo ? { messages: localMsgsKept(convo) } : {}), title: me.text, ...(me.turnAt ? { turnAt: me.turnAt } : {}) }).catch(() => null).then((r) => {
       if (LT_STOPSAVE.get(me.id) === save) LT_STOPSAVE.delete(me.id);
       if (r && r.status === 200 && r.data && r.data.project) lsApplied(me.id, r.data.project, !on);
     });
@@ -17971,13 +17971,40 @@
   }
   if (!GLOOPY && DESKTOP_LOCAL) setTimeout(pageInboxTick, PAGE_INBOX_MS);
   // Stop: the turn is told to stop, then the runner and every command it started are ended.
+  // (WHAT RUNS IN THE BACKGROUND GOES ON, 2026-12-30, as in the cloud: a Stop also ended the dev server started an hour before. With something
+  // still in the background, the runner stays once its turn has ended. One that doesn't answer, or whose turn doesn't end, is ended as before.)
+  // → what its list says (/bgstate), when it was left running; else null, and it is ended.
+  const LSTOP_ANSWER_MS = 5000, LSTOP_KEEP_MS = 10_000;
+  const ltInTime = (asked, ms = LSTOP_ANSWER_MS) => { let t = 0; return Promise.race([Promise.resolve(asked).catch(() => null), new Promise((ok) => { t = setTimeout(() => ok(null), ms); })]).finally(() => clearTimeout(t)); };
+  async function ltTasks(id) {
+    const r = await ltInTime(ltCall(id, 'GET', '/bgstate?project=' + encodeURIComponent(id))), b = r && r.status === 200 && r.body && r.body.ok === true ? r.body : null;
+    return b && Array.isArray(b.background) && b.background.some((x) => x && !x.ended) ? b : null;
+  }
+  /** Stop while a message is on its way and something runs in the background: the turn is stopped once the runner has it; not handed over yet, it never is. */
+  async function ltSendStop(snd, how) {
+    if (!(await ltTasks(snd.id))) return DESKTOP_LOCAL.stop({ chat: snd.id });
+    if (!snd.sent) return;
+    await ltInTime(snd.asked, LSTOP_KEEP_MS);
+    const stopped = await ltInTime(ltCall(snd.id, 'POST', '/stop', how && typeof how === 'object' ? how : STOP_HERE)), st = await ltInTime(ltCall(snd.id, 'GET', '/state?since=999999999&project=' + encodeURIComponent(snd.id)));
+    // (Its turn's own time, kept with the chat: a page loaded again doesn't take it for one that was never saved.)
+    if (st && st.status === 200 && st.body && Number(st.body.started) > 0) snd.turnAt = Number(st.body.started);
+    return ltLetGo(snd.id, stopped);
+  }
+  async function ltLetGo(id, stopped) {
+    const t0 = Date.now();
+    let b = stopped && stopped.status === 200 ? await ltTasks(id) : null;
+    while (b && b.running === true && Date.now() - t0 < LSTOP_KEEP_MS) { await new Promise((ok) => setTimeout(ok, LSTOP_WAIT_MS)); b = await ltTasks(id); }
+    if (b && b.running !== true) return b;
+    await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
+    return null;
+  }
   // (Stopping the turn of a chat that is not on screen: a scheduled run that waited too long for an answer.)
   async function ltStopAway(id) {
     const run = LT.get(id); if (!run) return;
     run.stopping = true;
-    await ltCall(id, 'POST', '/stop', STOP_SYSTEM).catch(() => null);
+    const stopped = await ltCall(id, 'POST', '/stop', STOP_SYSTEM).catch(() => null);
     await lstopHooksWait((path) => ltCall(id, 'GET', path + '&project=' + encodeURIComponent(id)));
-    await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
+    await ltLetGo(id, stopped);
     return ltEnd(run, null);
   }
   const skillBgPrompt = (name) => '/subtask Finish the /' + name + ' skill that was running in the conversation, from where it stopped, following its instructions. Then report what you did.';
@@ -18016,14 +18043,15 @@
     // last cards added are read once more before it goes, so a stopped turn keeps its "Always allow".)
     const run = LT.get(p.id);
     // (THE MESSAGE IS STILL ON ITS WAY TO THE RUNNER, 2026-12-05: its send is marked, so it never hands the turn over; the
-    // runner is ended, as Stop always ends it, and the chat says "Stopped." once nothing of the turn can run: at once when
+    // runner is ended (or, with something in the background, its turn alone: ltSendStop), and the chat says "Stopped." once nothing of the turn can run: at once when
     // the turn was not handed over yet, else when the ended runner has answered for it. localSend, localSendStopped.)
     const snd = run ? null : LT_SENDING.get(p.id);
     if (snd) {
       if (snd.stop) return;
-      const sent = snd.sent;
+      const sent = snd.sent, had = bgList().some((b) => !b.ended);
       snd.stop = true; snd.quiet = !!quiet;
-      await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
+      snd.stopP = (had ? ltSendStop(snd, how) : DESKTOP_LOCAL.stop({ chat: p.id })).catch(() => null);
+      await snd.stopP;
       if (!sent) localSendStopped(snd);
       return;
     }
@@ -18031,7 +18059,8 @@
     const since = run ? run.next : 0;
     // (EVERY CALL NAMES THE CHAT STOP WAS PRESSED IN, and the screen is changed only while that chat is still the one shown:
     // before, with another chat opened during these waits, that chat was sent the stop and got the "Stopped." line. 2026-12-13.)
-    const last = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + since, null, p.id).catch(() => null);
+    // (A runner that hangs is given up on after LSTOP_KEEP_MS, not after the minute any other question may take.)
+    const last = await ltInTime(localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + since, null, p.id), LSTOP_KEEP_MS);
     if (run && last && last.body && Array.isArray(last.body.events) && run.next > since) last.body.events = last.body.events.slice(run.next - since);
     for (const e of (last && last.body && Array.isArray(last.body.events) ? last.body.events : [])) if (e && e.type === 'rule' && typeof e.rule === 'string') saveRuleOf(p.id, e.rule);
     // (THE STEPS SINCE THE LAST LOOK ARE KEPT, audit 2026-12-12: what the runner did in the last moments before Stop was read
@@ -18046,7 +18075,7 @@
         S.events = S.events.concat(shown);
       }
     }
-    const stopped = await localCall('POST', '/stop', how && typeof how === 'object' ? how : STOP_HERE, p.id).catch(() => null);
+    const stopped = await ltInTime(localCall('POST', '/stop', how && typeof how === 'object' ? how : STOP_HERE, p.id), LSTOP_KEEP_MS);
     // WHAT CODER DID BEFORE STOP IS REMEMBERED (the reliability audit, 2026-12-13, R4). Stop ended the runner at once and the
     // chat's saved conversation stayed as it was before the turn: "continue" then met a Coder that knew neither your message
     // nor what it had just done, with the steps still on screen. The runner hands back the conversation so far once its
@@ -18065,7 +18094,8 @@
       }
     }
     if (stopped && stopped.status === 200) await lstopHooksWait((path) => localCall('GET', path + '&project=' + encodeURIComponent(p.id), null, p.id));
-    await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
+    const left = await ltLetGo(p.id, stopped);
+    if (ltOn(p.id)) { S.background = left ? left.background : []; if (left && Array.isArray(left.finished)) S.bgFinished = left.finished; }
     if (run && convo) run.stopMsgs = convo;
     const shownStill = ltOn(p.id);
     // (ONE "Stopped." A TURN, 2026-12-22: a look on its way when Stop was pressed can come back with the turn's own "Stopped." line; this

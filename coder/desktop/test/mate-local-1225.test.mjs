@@ -51,3 +51,7 @@ test("ML6 together: a group where one hands to the other, a hand-over outside it
   assert.equal(o.reacted, 200); assert.match(o.offer, /Do this every Monday at 9 AM\?/); assert.ok(o.jobs.some((t) => /Send my totals/.test(t)), JSON.stringify(o.jobs));
   assert.ok(o.last.some((e) => e.react === "\u{1F44D}")); assert.equal(o.last.filter((e) => e.type === "user").pop().text, "again-please", "the note for Mate is not shown as the person's words");
 });
+test("ML7 Stop: the command it waits for ends, what runs in the background goes on, the next message is answered; deleted, all of it ends", { skip: skip || (process.platform === "win32" && "process numbers of Git Bash are its own"), timeout: 400000 * SLOW }, () => {
+  const o = run("stopped", { "start-server": [{ call: ["bash", { command: "echo $$ > server.txt; exec sleep 300", description: "Start the server", run_in_background: true }] }, text("Server is up.")], "long-check": [bash("echo $$ > check.txt; exec sleep 300"), text("Checked.")], "still-there": [text("Yes, here.")] }, "ML7");
+  assert.deepEqual([o.server, o.after, o.end], [true, true, false]); assert.equal(o.said, 1); assert.deepEqual(o.gone, { ok: true });
+});
