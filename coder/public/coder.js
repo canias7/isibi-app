@@ -7406,7 +7406,7 @@
     let after = false, lastAt = -1;
     for (const h of out) {
       if (!h) continue;
-      if (h.startsWith('<div class="cd-user')) { after = true; lastAt = -1; res.push(withMe(h, me)); continue; }
+      if (h.startsWith('<div class="cd-user')) { after = true; lastAt = -1; res.push(...h.split(/(?=<div class="cd-user[ "])/).map((x) => withMe(x, me))); continue; } // (several that wait come as one: a picture beside each, as with the Mates)
       // (A message from another of your chats: on the right with Coder's logo already in it, chatMsgHTML; Coder's answer after it
       // starts a turn, with its logo on the left.)
       if (h.startsWith('<div class="cd-peer')) { after = true; lastAt = -1; res.push(h); continue; }

@@ -28,6 +28,7 @@ for (const who of WHO) for (const [where, site] of WAYS) {
     const k = await open(who, [u("Go"), { type: "question", at: T, pid: "p1", questions: [{ header: "Color", text: "Which color?", options: [{ label: "Black" }, { label: "Blue" }] }] }], { site, project: { parked: { pid: "p1" } } }); await isLevel(k, 2, "a question first"); await k.end();
     const q = await open(who, [u("Go"), a("I am on it")], { site, running: true, queue: [{ qid: "q1", text: "And a footer", at: T }] }); await isLevel(q, 3, "a waiting message");
     await q.p.evaluate((A) => { for (const [e, s] of [...document.querySelectorAll(A + ".cd-thread *")].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)])) e.style.fontSize = s * 1.4 + "px"; }, q.A); await isLevel(q, 3, "larger letters"); await q.end();
+    const w = await open(who, [u("Go"), a("I am on it")], { site, running: true, queue: [{ qid: "q1", text: "And a footer", at: T }, { qid: "q2", text: "And a <div class=\"cd-user\">", at: T + 1 }, { qid: "q3", text: "And a map", at: T + 2 }] }); await isLevel(w, 5, "three that wait: one beside each"); await w.end();
   });
   test("LG3 " + who + ", " + where + ": it stays where it is while the answer comes in, and nothing shakes", skip, async () => {
     const c = await open(who, [u("Explain it")], { site, running: true }), at = () => c.p.evaluate((A) => { const l = document.querySelector(A + ".cd-thread > .cd-aav :is(.cl-tile, .gls-g)"); return l && Math.round(l.getBoundingClientRect().top * 10) / 10; }, c.A), first = await at(); await isLevel(c, 2, "before its first word");
