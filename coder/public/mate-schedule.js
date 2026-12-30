@@ -64,6 +64,8 @@
   const text = (t, o) => new Date(t).toLocaleDateString('en-US', o), up = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase()), join = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
   /** A date in words, "February 3"; one of another year with it: "February 3, 2028". `day`: with its day of the week. */
   const dated = (t, day) => text(t, { ...(day ? { weekday: 'long' } : {}), month: 'long', day: 'numeric', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  /** What became of a run, in a few words, is shown whole; an alert's own text may be cut. */
+  const howClass = (t) => (String(t).length < 20 ? ' class="is-how"' : '');
   /** The days of these past times (newest first), each worked out once: "Monday, May 4", with its time where a day has several. → (row, its place) => words */
   const daysOf = (l) => { const k = l.map((e) => dated(e.at, true)), n = new Map(); for (const d of k) n.set(d, (n.get(d) || 0) + 1); return (e, i) => k[i] + (n.get(k[i]) > 1 ? ', ' + hm(new Date(e.at)) : ''); };
   /** The start of a longer text: never half of an emoji. */
@@ -184,7 +186,7 @@
     const w = window.gfDialog.dialog('Turn on notifications?', '<p class="gls-p">None of your devices gets notifications yet. Turn them on here to hear from your alerts.</p><p class="gls-err" role="alert" hidden></p><div class="gls-row"><button type="button" class="gls-pill" data-no>Not now</button><button type="submit" class="gls-pill is-main">Turn on</button></div>', 'is-small'), go = w.box.querySelector('[type="submit"]');
     w.box.querySelector('[data-no]').onclick = w.close; w.box.onsubmit = async (e) => { e.preventDefault(); go.disabled = true; const r = await on(); if (r.ok) return w.close(); go.disabled = false; w.err(r.note || 'That did not work. Try again.'); }; go.focus();
   }
-  window.gfSched = { offer, esc, hm, svg, two, zone, mid, plus, weekOf, text, dated, daysOf, cut, copied, up, join, range, sw, press, choice, pickOne, pickMany, grow, notify, notifyHTML, notifyWords, tooLong, asked, shell, wait, errHTML, arrows, weekHTML, daysHTML, round, fades, tall, ICONS: { LEFT, RIGHT, DOWN, GLOBE, TICK } };
+  window.gfSched = { offer, esc, hm, svg, two, zone, mid, plus, weekOf, text, dated, daysOf, howClass, cut, copied, up, join, range, sw, press, choice, pickOne, pickMany, grow, notify, notifyHTML, notifyWords, tooLong, asked, shell, wait, errHTML, arrows, weekHTML, daysHTML, round, fades, tall, ICONS: { LEFT, RIGHT, DOWN, GLOBE, TICK } };
 
   window.makeMateSchedule = function (U) {
     const { S, X, MAIN, OFF, call, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, MAY, ask, dialog, openOne, refresh, shutSide, PHU } = U;
@@ -282,7 +284,7 @@
       function recents(x, a) {
         const l = (a ? (x.alerts && x.alerts.length ? x.alerts : log().filter((e) => e.id === x.id && e.result === 'ran')).map((e) => ({ at: e.at, how: e.what || 'Alerted you' })) : log().filter((e) => e.id === x.id && e.result !== 'test').map((e) => ({ at: e.at, how: HOW(e), why: e.why }))).slice(-20).reverse(); if (!l.length) return '';
         const day = daysOf(l);
-        return '<h3 class="mts-l">Recents</h3><div class="mts-rec">' + l.map((e, i) => '<button type="button" data-chat><span>' + esc(day(e, i)) + (e.why ? '<em dir="auto">' + esc(e.why) + '</em>' : '') + '</span><small dir="auto">' + esc(e.how) + '</small>' + svg(RIGHT, 14, 2) + '</button>').join('') + '</div>';
+        return '<h3 class="mts-l">Recents</h3><div class="mts-rec">' + l.map((e, i) => '<button type="button" data-chat><span>' + esc(day(e, i)) + (e.why ? '<em dir="auto">' + esc(e.why) + '</em>' : '') + '</span><small dir="auto"' + howClass(e.how) + '>' + esc(e.how) + '</small>' + svg(RIGHT, 14, 2) + '</button>').join('') + '</div>';
       }
       const what = (x) => (x.kind === 'page' ? String(x.url || '').replace(/^https:\/\//, '').replace(/\/$/, '') : x.kind === 'github' ? 'GitHub, ' + (x.repo || '') : x.app || { mail: 'Email', calendar: 'Calendar', linear: 'Linear', sentry: 'Sentry', pagerduty: 'PagerDuty' }[x.kind] || (cs.find((c) => c.id === x.connector) || {}).name || x.connector || 'A connector');
       function opened(x, a) {
