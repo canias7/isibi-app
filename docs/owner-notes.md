@@ -9,7 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-30: what a Mate runs in the background (not live yet)
+## 2026-12-30: the night's work is live
+
+- Everything below from this night went live on gofarther.dev. The Mac and Windows app 0.1.103 was started right after.
+- The deploy stopped twice on its own tests first. Once the test was wrong. Once it was a small real fault: in the team Messages page (off for now) a menu opened just as the page loaded closed by itself.
+- Sending skills to the Marketplace is in this version too, switched off.
+
+## 2026-12-30: what a Mate runs in the background (live since 2026-12-30)
 
 - A Mate's chat shows "1 running task" or "2 running tasks" above the box while something runs, and nothing when nothing does. It opens the same Background window Coder has.
 - In that window: how long each runs, its output with Copy, Stop, Stop all, and what finished and how. On the website, the phone and the desktop app.
@@ -18,7 +24,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - A chat could say "Working on it" for a moment longer when its end was being saved by another look at the same time. It shows what is saved.
 - "These are the last lines" shows only when there are more lines. An ending shows after about 5 seconds; it took up to 20.
 
-## 2026-12-30: connectors, one more check (not live yet)
+## 2026-12-30: connectors, one more check (live since 2026-12-30)
 
 - An app can ask you something itself in the middle of a step ("Really delete this table?"). In a Mate's chat it was cancelled before you saw it, so a Mate could never delete a table. Now its card shows there, with the app's name and logo and until when it waits.
 - What you allow on a Mate's card for a connector is done by the Mate's own computer, once, with exactly what the card said.
@@ -33,7 +39,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Pressing once on an app's question sent the answer twice.
 - A Mate could tell you it had asked Coder five times "since the owner last wrote" when you had just written, if it was at work when your message came.
 
-## 2026-12-30: permission cards, the page side (not live yet)
+## 2026-12-30: permission cards, the page side (live since 2026-12-30)
 
 The cards that ask first, on the website, phone and desktop apps, for Coder and for Mates:
 
@@ -49,7 +55,7 @@ The cards that ask first, on the website, phone and desktop apps, for Coder and 
 - With several cards open, a typed answer goes to the one on the screen.
 - The buttons' words stay inside them on small phones and with bigger text.
 
-## 2026-12-30: Schedule checked, the server and desktop half (not live yet)
+## 2026-12-30: Schedule checked, the server and desktop half (live since 2026-12-30)
 
 - A cloud task could run twice when its minute was cut off. It runs once.
 - A yearly task on 29 February was refused, or was on with no next time. It waits for the next leap year.
@@ -59,7 +65,7 @@ The cards that ask first, on the website, phone and desktop apps, for Coder and 
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
-## 2026-12-30: background tasks, the page side (not live yet)
+## 2026-12-30: background tasks, the page side (live since 2026-12-30)
 
 The Background window, on the website, the phone and the desktop app:
 
@@ -71,7 +77,7 @@ The Background window, on the website, the phone and the desktop app:
 - A task that ends no longer moves the keyboard to another task's Stop or an open output back to its start.
 - "Run in background" pressed twice moves one step, not the next one too.
 
-## 2026-12-30: messages that wait, the page side (not live yet)
+## 2026-12-30: messages that wait, the page side (live since 2026-12-30)
 
 Website, phone and desktop apps:
 
@@ -83,7 +89,7 @@ Website, phone and desktop apps:
 - A Mate's computer can be taken over with one press while a message waits.
 - Screen readers hear "Queued", "Sent" and "Back in the message box".
 
-## 2026-12-30: messages that wait, the server side (not live yet)
+## 2026-12-30: messages that wait, the server side (live since 2026-12-30)
 
 What you write while Coder or a Mate works waits in line. Fixed:
 
@@ -95,7 +101,7 @@ What you write while Coder or a Mate works waits in line. Fixed:
 - Scheduled tasks, other Mates and pull request news are no longer mixed with your words, and yours go first.
 - /pause and /schedules work at once while a Mate works.
 
-## 2026-12-30: five new things on a phone (not live yet)
+## 2026-12-30: five new things on a phone (live since 2026-12-30)
 
 In the phone apps and on the website at a phone's width. No new app is needed.
 
@@ -106,7 +112,7 @@ In the phone apps and on the website at a phone's width. No new app is needed.
 - A picture opens on the whole screen: zoom, the next one, pull down to close, Share or Save.
 - Also fixed: a chat opened from a working one showed that one's Stop button; a Mate that could not be opened was swapped for the newest one; the strip at the very top went gray for a moment each time a chat opened.
 
-## 2026-12-30: the tool line checked, its server side (not live yet)
+## 2026-12-30: the tool line checked, its server side (live since 2026-12-30)
 
 - A step that was still running at Stop, at the time limit or when the computer went away was drawn as done. It now says what happened to it.
 - Steps that were refused by the safety check, and connectors nobody could be asked about, now show. Some showed nothing.
@@ -117,7 +123,7 @@ In the phone apps and on the website at a phone's width. No new app is needed.
 - A very long cloud chat says that its oldest steps were dropped, as on the desktop.
 - A step stopped while its card waited says "stopped", in Coder's chat and in a Mate's.
 
-## 2026-12-30: the tool line checked, its look on the website, phone and desktop (not live yet)
+## 2026-12-30: the tool line checked, its look on the website, phone and desktop (live since 2026-12-30)
 
 - Every tool has plain words, also the apps' own ("Created an issue · Linear"). Many showed code names or broken grammar.
 - A step that failed says "Tried to send a message". It said "Sent a message".
@@ -137,7 +143,7 @@ In the phone apps and on the website at a phone's width. No new app is needed.
 - The admin site has a Skills page for it: what waits, what the check found and where, what changed, every file, and the answer.
 - It is all behind the setting `SKILL_SUBMIT`, which is off. Coder's and the Mates' own pages for it are not built yet.
 
-## 2026-12-30: permission cards checked, the server half (not live yet)
+## 2026-12-30: permission cards checked, the server half (live since 2026-12-30)
 
 - A permission set to Never while its card waits now holds, even if Allow is pressed on the old card.
 - A saved choice the app can't read asks. It could count as Always allow.
@@ -148,7 +154,7 @@ In the phone apps and on the website at a phone's width. No new app is needed.
 - What a waiting connector card would send stays on the server; the page gets only what the card shows.
 - When you decline a step in work a Mate gave to Coder on the computer, the Mate is told which step.
 
-## 2026-12-30: Schedule checked, its pages on the website, phone and desktop (not live yet)
+## 2026-12-30: Schedule checked, its pages on the website, phone and desktop (live since 2026-12-30)
 
 - Recents say how each run went, on a small phone too ("Running now" was cut).
 - "Once" with no date made a task for the next hour. Now it asks for the date.
@@ -160,7 +166,7 @@ In the phone apps and on the website at a phone's width. No new app is needed.
 - Two quick presses on Duplicate make one copy, and Escape no longer throws away what you typed.
 - On the computer, pressing a Schedule notification brings the app to the front.
 
-## 2026-12-30: background tasks checked, the server half (not live yet)
+## 2026-12-30: background tasks checked, the server half (live since 2026-12-30)
 
 - A full disk while a task wrote its output ended the whole machine. The task goes on, and Coder and "View output" say the rest was not kept.
 - Closing the desktop app could leave programs running, and so could a chat's runner that was killed. They are ended (Mac and Linux).
