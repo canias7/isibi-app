@@ -109,7 +109,8 @@ test("AP6 a card's keys are not shown on a phone, and no dot is left alone at th
       R.answer = async (q) => (q.messages.at(-1).role === "tool" ? say("All done.") : run("echo hi > made.txt"));
       const o = await openPage(await browser(), R, { phone }), { p } = o;
       if (phone) await p.waitForTimeout(300); // (a phone opens on New chat)
-      await p.click('[data-cl-repo="ana/shop"]'); await p.click("#cdNlPlan"); await p.click('[data-mdd="cdNlPlan"][data-sw="default"]');
+      await p.click('[data-cl-repo="ana/shop"]'); if (phone) { await p.click("#cdNlIn"); await p.click("[data-cb-open]"); await p.click('.cs [data-to="mode"]'); await p.click('.cs [data-mode="default"]'); await p.click(".cs-back"); } // (on a phone the mode is in "Chat settings", 2026-12-30)
+      else { await p.click("#cdNlPlan"); await p.click('[data-mdd="cdNlPlan"][data-sw="default"]'); }
       await o.send("make the file"); await o.see("Waiting for your approval");
       assert.equal(await p.locator(".cd-pl.is-live kbd:visible").count(), phone ? 0 : 2);
       assert.equal(await p.locator(".cd-pl.is-live .cd-pl-d i:visible").count(), 0);

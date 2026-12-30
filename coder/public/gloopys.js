@@ -676,8 +676,8 @@
         if (!h) continue;
         if (/^<div class="(?:cd-user|mg-q is-you)/.test(h)) {
           if (who !== 'you') shown = false; if (ph && who !== 'you') res.push('<p class="gls-nm is-you">' + esc(myName()) + '</p>');
-          who = 'you'; if (ph && !shown && h.includes('<div class="cd-user')) { shown = true; res.push(h.replace(/(<div class="cd-user[\s\S]*?)<\/div>\s*(?=<div class="cd-user|$)/, (x, y) => y + me() + '</div>')); continue; }
-          res.push(ph || !h.startsWith('<div class="cd-user') ? h : h.split(/(?=<div class="cd-user)/).map((x) => x.replace(/<\/div>\s*$/, () => me() + '</div>')).join('')); continue;
+          who = 'you'; if (ph && !shown && h.includes('<div class="cd-user')) { shown = true; const [one, ...more] = h.split(/(?=<div class="cd-user[ "])/), i = one.startsWith('<div class="cd-user') ? 0 : 1; if (i) { more[0] = me(more[0]); res.push(one + more.join('')); } else res.push([me(one), ...more].join('')); continue; }
+          res.push(ph || !h.startsWith('<div class="cd-user') ? h : h.split(/(?=<div class="cd-user[ "])/).map(me).join('')); continue;
         }
         if (h.startsWith('<p class="gls-time">Scheduled: ')) who = ''; // (its own time came: a new answer)
         else if (who !== 'mate' && ITS.test(h)) { who = 'mate'; if (ph) res.push('<p class="gls-nm">' + esc(nowName()) + '</p>'); res.push(mark()); }

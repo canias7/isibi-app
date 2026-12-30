@@ -3720,6 +3720,9 @@ create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `te
 `.cl-chip`), its words are in bubbles: `gfChatLook.say(html)` wraps each run of an answer's words in a `.cl-say` and leaves code, tables and pictures
 between them at the whole width (`inBubbles` in `coder.js`, also for an answer that is coming). The Mates have the small logos (`sides` in
 `gloopys.js`, `its` in `mate-groups.js`). Tests: `test/chat-look-1230.test.mjs`.
+Where a logo stands is one rule for both, phone and computer ("WHERE A LOGO STANDS" at the end of `chat-look.css`): the middle of the first line, worked
+out from its sizes (`--lv-y`); a block's top when there is no line. `withMe` in `coder.js` puts your picture before the bubble. A new kind of thing an
+answer can start with, if it is a line of words, needs its place there. Tests: `test/chat-logos-1230.test.mjs`.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row

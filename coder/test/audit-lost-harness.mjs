@@ -159,7 +159,7 @@ export async function site(chromium, { W = 1280, H = 800, video = "", scale = 1 
       else await p.reload({ waitUntil: "domcontentloaded" });
     },
     /** What the page drew: the texts of Coder's numbered notes and answers, in order. */
-    drawn: () => p.evaluate(() => [...document.querySelectorAll("#cdLog .cd-ai, #cdLog .cd-user")].map((a) => a.textContent.replace(/\s+/g, " ").trim())),
+    drawn: () => p.evaluate(() => [...document.querySelectorAll("#cdLog .cd-ai, #cdLog .cd-user")].map((a) => [...a.childNodes].filter((n) => !(n.classList && n.classList.contains("cd-uav"))).map((n) => n.textContent).join("").replace(/\s+/g, " ").trim())), // (without the letter in your picture, first in the message since 2026-12-30)
     /** The numbered events the server keeps for the chat, in order. */
     savedNs: (id) => saved[id].map((e) => e.n).filter(Boolean),
     runnerNs: (id) => R[id].log.map((e) => e.n).filter(Boolean),

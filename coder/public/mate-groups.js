@@ -168,7 +168,7 @@
         if (e.type === 'user' && Number(e.at) - last > 36e5) line('<time datetime="' + new Date(e.at).toISOString() + '">' + esc(long(e.at)) + '</time>');
         last = Number(e.at) || last;
         if (e.type === 'user') {
-          mine((e.reply ? Q.quote(esc, e.reply, true) : '') + '<div class="cd-user' + (e.local ? ' is-going' : '') + '">' + ((e.files || []).length ? '<div class="mg-sent">' + e.files.map((f) => '<span>' + svg(I.doc, 14) + esc(f.name) + '</span>').join('') + '</div>' : '') + '<div class="cd-bubble"' + (e.local ? '' : Q.attr(e.at)) + '>' + esc(e.text).replace(/\n/g, '<br>') + '</div>' + pic() + '</div>' + reacts(e, true));
+          mine((e.reply ? Q.quote(esc, e.reply, true) : '') + '<div class="cd-user' + (e.local ? ' is-going' : '') + '">' + ((e.files || []).length ? '<div class="mg-sent">' + e.files.map((f) => '<span>' + svg(I.doc, 14) + esc(f.name) + '</span>').join('') + '</div>' : '') + pic() + '<div class="cd-bubble"' + (e.local ? '' : Q.attr(e.at)) + '>' + esc(e.text).replace(/\n/g, '<br>') + '</div></div>' + reacts(e, true));
         } else if (e.type === 'said') its(e.by, '<div class="cd-ai"' + Q.attr(e.at) + '>' + G.prose(e.text) + '</div>' + reacts(e, false));
         else if (e.type === 'need') its(e.by, '<div class="cd-ai mg-need"><p>' + esc(e.text) + '</p>' + ((g.waits || {})[e.by] && lastNeed(e) ? '<button type="button" class="gls-pill is-main" data-go="' + esc(e.by) + '">Answer in ' + esc(member(e.by).name) + '’s chat</button>' : '<small>Answered</small>') + '</div>');
         else if (e.type === 'error') its(e.by, '<div class="cd-ai mg-bad"><p>' + esc(e.text) + '</p></div>');

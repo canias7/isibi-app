@@ -106,7 +106,7 @@ html #gfGloopyApp.gls.gls .gls-head > .gls-pc.is-on { background: var(--gl-you);
 /* Who said it: the pictures beside the bubbles on a computer, the names over them on a phone. */
 html:not(.ph) #gfGloopyApp.gls .cd-thread.cd-av-on { box-sizing: border-box; padding: 0 42px; }
 html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
-#gfGloopyApp.gls .cd-uav { right: -42px; top: 5px; }
+
 .gls-aav { position: relative; height: 0; margin-bottom: -6px; }
 .gls-aav > .gls-g { position: absolute; left: -40px; top: 5px; }
 .gls-nm { margin: 4px 14px -3px; font: 600 13px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); overflow-wrap: anywhere; }

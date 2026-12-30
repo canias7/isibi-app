@@ -16,7 +16,7 @@ for (const [where, way] of WAYS) {
 
   test("a new chat, " + where + ": with 50 cloud chats it says so with what to do, and the words are still in the box", opt, async (t) => {
     const o = await start(t, way), { p, R } = o; for (let i = 1; i < 50; i++) { const id = await R.scratch(); await R.bucket.put("coder/u1/" + id + "/meta.json", JSON.stringify({ ...R.meta(id), title: "Chat " + i, titleCustom: true })); }
-    await p.evaluate(() => document.querySelector("#cdSideNew").click()); await p.locator("#cdNlIn").waitFor(); await p.waitForFunction(() => document.querySelector("[data-ce-btn]")); await p.locator("#cdNlIn").fill("One more shop"); await p.locator("#cdNlForm .cd-send").click();
+    await p.evaluate(() => document.querySelector("#cdSideNew").click()); await p.locator("#cdNlIn").waitFor(); await p.waitForFunction(() => document.querySelector("[data-ce-btn], [data-cb-open]")); await p.locator("#cdNlIn").fill("One more shop"); await p.locator("#cdNlForm .cd-send").click();
     await o.see("You have 50 cloud chats, the most an account can have."); assert.equal(await p.locator("#cdNlIn").inputValue(), "One more shop"); await shot(o, "fifty-" + where); assert.deepEqual(o.errors, []);
   });
 }

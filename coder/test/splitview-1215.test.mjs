@@ -6,6 +6,7 @@
 // model call, every step replayed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { level } from "./fixtures/logo-level.mjs";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -142,6 +143,9 @@ test("SV1 right-click a chat: Open in › Split view opens it beside the one on 
     assert.match(await f.textContent("#cdLog"), /Earlier answer in Docs page/);
     assert.match(await p.textContent("#gfApp #cdLog"), /Earlier answer in Auth fix/);
     await p.waitForTimeout(400);
+    // (2026-12-30) The logos in the narrow half are the small ones, level with the first line, and yours ends where the messages end.
+    assert.deepEqual((await level(f, "#gfApp ")).filter((x) => Math.abs(x.off) > 1), []);
+    assert.deepEqual(await f.evaluate(() => { const r = (q) => document.querySelector("#gfApp " + q).getBoundingClientRect(); return [r(".cd-uav").width, r(".cd-uav").right - r(".cd-thread").right]; }), [24, 0]);
     await shot(p, "2-split-view-left-dimmed.png");
     // The pane borrowed the window's bridge, without what only the window does once.
     const br = await f.evaluate(() => ({ has: !!window.gofartherDesktop, wake: typeof window.gofartherDesktop.local.onWake, run: typeof window.gofartherDesktop.scheduled.onRun, remote: typeof window.gofartherDesktop.remote, call: typeof window.gofartherDesktop.local.call }));

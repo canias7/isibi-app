@@ -199,7 +199,6 @@ html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: calc((100vh - 230px) * 1.6
    as big as a finger, and your picture stands beside the words, not beside "Queued". */
 html.ph #gfGloopyApp.gls .cd-queued > .cd-bubble { padding: 8px 15px; border: 1px dashed var(--ph-rl); background: var(--gl-it); color: var(--gl-dm); }
 html.ph .cd-queued-x { position: relative; } html.ph .cd-queued-x::after { content: ''; position: absolute; inset: -14px -10px -13px -15px; }
-html.ph #gfApp .cd-queued > .cd-uav { top: 31px; }
 
 /* ── SMALL FLAWS FROM THE PHONE'S TRIAL WALK (2026-12-29) ── */
 /* (Fingers: what is drawn small takes a bigger press around it. Nothing moves but the two rows of chips under Coder's box, a little apart.) */

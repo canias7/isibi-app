@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: the logos beside the messages stand level with the first line
+
+- The middle of a logo is the middle of the first line it stands beside: Coder's, a Mate's and yours, on phones and on a computer, in groups too. They were up to 9 px too high on phones and about 2 px off on a computer.
+- It holds for words, a title, a list, the line of what it did and the three dots. When an answer starts with code, a table, a picture or a card, the tops are level.
+- Your picture stands beside your words, also when files or "Queued" are over them (it was up at the files).
+- It stays where it is while an answer comes in, and larger letters move it along.
+- Tested by measuring it on the real page. Not live yet.
+
 ## 2026-12-30: Coder's chat box on phones is one line, and "Chat settings" is one sheet
 
 - Coder's box on a phone is one line, as a Mate's: +, "Ask Coder", the microphone and voice. Tap it and it grows to two rows, with a new round button (two sliders). Empty and left alone, it is one line again.

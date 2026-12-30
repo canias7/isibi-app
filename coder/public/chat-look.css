@@ -29,27 +29,48 @@ html.ph #gfApp .cd-meta-u { margin: 1px 4px 0 0; } html.ph #gfApp .cd-meta-a { m
 html.ph #gfApp .cd-thread > .cd-ai { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; } html.ph #gfApp .cd-ai::before { position: absolute; } /* ("Coder said", for a screen reader: no place of its own) */
 html.ph #gfApp .cd-thread > .cd-ai > * { box-sizing: border-box; width: 100%; max-width: 100%; margin: 0; }
 html.ph #gfApp .cd-thread > .cd-ai > .cl-say { width: fit-content; max-width: calc(88% + 28px); padding: 8px 14px; border-radius: 19px; background: var(--cl-say); color: var(--ph-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
-.cl-say > :first-child { margin-top: 0; } .cl-say > :last-child { margin-bottom: 0; } .cl-say:empty { min-height: 38px; }
+.cl-say > :first-child { margin-top: 0; } .cl-say > :last-child { margin-bottom: 0; } .cl-say:empty { min-height: 38px; } :is(.cl-say, #gfGloopyApp.gls .cd-ai) > :is(ul, ol):first-child > li:first-child { margin-top: 0; } :is(.cl-say, #gfGloopyApp.gls .cd-ai) > :is(ul, ol):last-child > li:last-child { margin-bottom: 0; }
 html.ph #gfApp .cd-thread > :is(.cd-sf, .cd-sf-live) { margin-left: 14px; } /* (what it did between its words starts where the words do) */
 /* (The soft cursor of an answer that is coming stands after its last word, in the bubble.) */
 html.ph #gfApp .cd-draft.is-writing > .cl-say:last-child::after { content: none; }
 html.ph #gfApp .cd-draft.is-writing > .cl-say:last-child > :last-child::after, html.ph #gfApp .cd-draft.is-writing > .cl-say:last-child:empty::after { content: ""; display: inline-block; width: .5em; height: 1em; margin-left: 2px; vertical-align: -.12em; border-radius: 2px; background: currentColor; opacity: .35; animation: cd-caret 1.1s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { html.ph #gfApp .cd-draft.is-writing > .cl-say:last-child::after, html.ph #gfApp .cd-draft.is-writing > .cl-say:last-child > :last-child::after { animation: none; } }
 
+#gfApp { --cl-gap: 12px; } html.ph #gfApp { --cl-gap: 7px; }
+
 /* (On the grey of a bubble: code in the words has a ground you can see, and a quote's words are dark enough.) */
 html.ph :is(#gfApp .cl-say, #gfGloopyApp.gls .cd-ai) :not(pre) > code { background: var(--cl-code); color: inherit; } html.ph :is(#gfApp .cl-say, #gfGloopyApp.gls .cd-ai) blockquote { color: var(--cl-dm); border-color: currentColor; }
 
 /* ── The small logos: yours at the right, whose words they are at the left ── */
-html.ph #gfApp .cd-av-on > .cd-user > .cd-uav { top: -2px; } html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-av-on > .cd-queued > .cd-uav { top: 22px; }
-html.ph :is(#gfApp, #gfGloopyApp) .cd-uav { width: 24px; height: 24px; font-size: 11px; } html.ph #gfApp .cd-aav > svg { left: -32px; top: 6px; width: 24px; height: 24px; }
-html.ph .gls-aav > .gls-g { left: -32px; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--cl-face); } html.ph .gls-aav > .gls-g svg { width: auto; height: auto; max-width: 16px; max-height: 16px; } html.ph #gfGloopyApp.gls .gls-aav { margin-bottom: -7px; }
+html.ph :is(#gfApp, #gfGloopyApp) .cd-uav { width: 24px; height: 24px; font-size: 11px; } html.ph #gfApp .cd-aav > svg { left: -32px; width: 24px; height: 24px; }
+html.ph .gls-aav > .gls-g { left: -32px; width: 24px; height: 24px; border-radius: 50%; background: var(--cl-face); } html.ph .gls-aav > .gls-g svg { width: auto; height: auto; max-width: 16px; max-height: 16px; }
 html.ph #gfGloopyApp.gls .cd-thread.cd-av-on { padding-left: 32px; }
-html.ph #gfGloopyApp.gls .cd-av-on > .cd-user { position: relative; margin: 4px 0 10px -32px; padding-right: 32px; } html.ph #gfGloopyApp.gls .cd-av-on > .cd-user > .cd-uav { right: 0; top: -2px; }
+html.ph #gfGloopyApp.gls .cd-av-on > .cd-user { position: relative; margin: 4px 0 10px -32px; padding-right: 32px; }
 html.ph #gfGloopyApp.gls .cd-av-on > :is(.mg-q.is-you, .mg-re.is-you) { margin-right: 32px; }
 html.ph #gfGloopyApp.gls .cd-av-on > .gls-time { width: auto; margin-left: -32px; }
 html.ph #gfGloopyApp.gls .cd-av-on > .gls-nm { margin: 4px 0; } html.ph #gfGloopyApp.gls .cd-av-on > .gls-nm.is-you { margin-right: 32px; }
 html.ph #gfGloopyApp.gls .cd-av-on > :is(.cd-ai, .cd-secret, .cd-ask, .cd-todo, .cd-paused, .gls-dots) { max-width: calc(88% + 28px); }
 /* (A group has a face for each of its Mates already: the same small size here, and your picture.) */
-html.ph .mg-face { display: block; box-sizing: border-box; width: 32px; padding: 22px 0 0; } html.ph .mg-row:not(.is-first) > .mg-face { padding-top: 0; }
+html.ph .mg-face { display: block; box-sizing: border-box; width: 32px; padding-left: 0; }
 html.ph .mg-face > .gls-g { width: 24px; height: 24px; border-radius: 50%; background: var(--cl-face); } html.ph .mg-face > .gls-g svg { width: auto; height: auto; max-width: 16px; max-height: 16px; } html.ph .mg-name { margin-left: 0; }
-html.ph #gfGloopyApp.gls .mg-thread > .cd-user { position: relative; padding-right: 32px; } html.ph #gfGloopyApp .mg-thread > .cd-user > .cd-uav { top: -2px; } html.ph #gfGloopyApp.gls .mg-thread > .gls-nm.is-you { margin: 4px 32px 4px 0; } html.ph #gfGloopyApp .mg-thread > :is(.mg-q, .mg-re).is-you { margin-right: 32px; }
+html.ph #gfGloopyApp.gls .mg-thread > .cd-user { position: relative; padding-right: 32px; } html.ph #gfGloopyApp.gls .mg-thread > .gls-nm.is-you { margin: 4px 32px 4px 0; } html.ph #gfGloopyApp .mg-thread > :is(.mg-q, .mg-re).is-you { margin-right: 32px; }
+
+/* ── WHERE A LOGO STANDS ── level with the first line of what it stands beside: the middle of the one is the middle of the other. One place for Coder and the
+   Mates, phone and computer. It is worked out from that line's own sizes, so nothing is measured in script and larger letters move it too:
+   --lv-s  the logo's size    --lv-p  what is over the line in its bubble    --lv-l  the line's height, in the logo's own letters
+   What starts with a block (code, a table, a picture, a card) has `--lv-y: 0px`: their tops are level. */
+:is(#gfApp, #gfGloopyApp) :is(.cd-aav, .cd-uav, .mg-face) { --lv-s: 30px; --lv-p: 8px; --lv-l: 1.45em; --lv-y: calc(var(--lv-p) + var(--lv-l) / 2 - var(--lv-s) / 2); }
+html.ph :is(#gfApp, #gfGloopyApp) :is(.cd-aav, .cd-uav, .mg-face) { --lv-s: 24px; } html:not(.ph) #gfGloopyApp :is(.gls-aav, .mg-face) { --lv-s: 28px; }
+:is(#gfApp, #gfGloopyApp) :is(.cd-aav, .mg-face) { font-size: 15px; } #gfApp .cd-aav > svg, #gfGloopyApp .gls-aav > .gls-g { top: var(--lv-y); }
+#gfApp .cd-thread > .cd-aav { margin: var(--cl-gap) 0 calc(-1 * var(--cl-gap)); } #gfGloopyApp.gls .cd-thread > .gls-aav { margin: 0 0 -7px; } /* (no room of its own: it stands at the top of what comes next) */
+/* (Not words in a bubble: a block; Coder's answer that starts with one, and a Mate's, whose bubble is round it.) */
+:is(#gfApp, #gfGloopyApp) .cd-aav:has(+ :not(.cd-ai, .tl, .cd-sf, .cd-sf-live, .cd-status, .cd-note)), #gfApp .cd-aav:has(+ .cd-ai > :first-child:not(.cl-say)) { --lv-y: 0px; } :is(#gfApp, #gfGloopyApp) .cd-aav + :not(.cd-ai, .tl, .cd-sf, .cd-sf-live, .cd-status, .cd-note) { margin-top: 0; }
+#gfGloopyApp.gls .cd-aav:has(+ .cd-ai > :is(.cd-pre, .cd-table, p:has(> img:only-child)):first-child) { --lv-y: var(--lv-p); }
+/* (What it does, before its first words; a Mate's three dots.) */
+#gfApp .cd-aav:has(+ :is(.cd-sf, .cd-sf-live)) { --lv-p: 2px; --lv-l: 1.3em; } #gfApp .cd-aav:has(+ .cd-status) { --lv-p: 6px; --lv-l: 1.395em; } #gfGloopyApp.gls .cd-aav:has(+ .gls-dots) { --lv-p: 9px; --lv-l: 23px; } :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-aav + .tl { --tl-row: 37.75px; margin-top: 0; }
+/* (Yours stands before your bubble and takes no room: under what is over it, files or "Queued".) */
+:is(#gfApp, #gfGloopyApp.gls) .cd-user > .cd-uav { --lv-l: calc(21.75em / 13); position: relative; top: auto; right: auto; flex: none; align-self: flex-end; margin: var(--lv-y) -42px calc(-6px - var(--lv-s) - var(--lv-y)) 0; -webkit-user-select: none; user-select: none; }
+html.ph :is(#gfApp, #gfGloopyApp.gls) .cd-user > .cd-uav { --lv-l: calc(21.75em / 11); margin-right: -32px; } #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 13); } html.ph #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 11); } :is(#gfApp, #gfGloopyApp) .cd-user > .cd-uav:not(:has(+ .cd-bubble)) { --lv-y: 0px; }
+/* (In a group: under the name, which is over the first bubble of each run.) */
+#gfGloopyApp .mg-row.is-first > .mg-face { padding-top: calc(18.85em / 15 + 4px + var(--lv-y)); } #gfGloopyApp .mg-row:not(.is-first) > .mg-face { padding-top: 0; }
+@media (max-width: 640px) { html:not(.ph) #gfApp :is(.cd-aav, .cd-uav), html:not(.ph) #gfApp .cd-peer > .cd-peer-av { --lv-s: 24px; } html:not(.ph) #gfApp .cd-user > .cd-uav { --lv-l: calc(21.75em / 11); margin-right: -32px; } html:not(.ph) #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 11); } } /* (half a split view: the small logos, coder.css) */

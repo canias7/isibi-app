@@ -7245,13 +7245,15 @@
     const art = GLOOPY ? (window.gloopyHTML ? window.gloopyHTML(22) : '') : (window.coderMarkHTML ? window.coderMarkHTML(30) : '');
     return art ? '<div class="cd-aav' + (GLOOPY ? ' cd-aav-g' : '') + (live ? ' is-live' : '') + '" aria-hidden="true">' + art + '</div>' : '';
   }
+  /** Your picture, before the bubble it stands beside (under the message's files, if it has some). chat-look.css, "WHERE A LOGO STANDS". */
+  function withMe(h, me) { const i = h.search(/<div(?: [^<>]*)? class="cd-bubble/); return i < 0 ? h.replace(/^<div[^>]*>/, (x) => x + me) : h.slice(0, i) + me + h.slice(i); }
   function chatAvatars(out) {
-    if (GLS()) return GL.sides(out, meAvatarHTML);
+    if (GLS()) return GL.sides(out, (h) => withMe(h, meAvatarHTML()));
     const me = meAvatarHTML(), res = [];
     let after = false, lastAt = -1;
     for (const h of out) {
       if (!h) continue;
-      if (h.startsWith('<div class="cd-user')) { after = true; res.push(h.replace(/<\/div>$/, me + '</div>')); continue; }
+      if (h.startsWith('<div class="cd-user')) { after = true; res.push(withMe(h, me)); continue; }
       // (A message from another of your chats: on the right with Coder's logo already in it, chatMsgHTML; Coder's answer after it
       // starts a turn, with its logo on the left.)
       if (h.startsWith('<div class="cd-peer')) { after = true; res.push(h); continue; }
