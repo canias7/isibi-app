@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: what a Mate runs in the background (not live yet)
+
+- A Mate's chat shows "1 running task" or "2 running tasks" above the box while something runs, and nothing when nothing does. It opens the same Background window Coder has.
+- In that window: how long each runs, its output with Copy, Stop, Stop all, and what finished and how. On the website, the phone and the desktop app.
+- "Run in background" always failed in a Mate's chat. It moves the step now, once. With background commands on Never it says no.
+- Deleting a Mate left its commands running with nobody able to stop them. They end with it.
+- A chat could say "Working on it" for a moment longer when its end was being saved by another look at the same time. It shows what is saved.
+- "These are the last lines" shows only when there are more lines. An ending shows after about 5 seconds; it took up to 20.
+
 ## 2026-12-30: connectors, one more check (not live yet)
 
 - An app can ask you something itself in the middle of a step ("Really delete this table?"). In a Mate's chat it was cancelled before you saw it, so a Mate could never delete a table. Now its card shows there, with the app's name and logo and until when it waits.
