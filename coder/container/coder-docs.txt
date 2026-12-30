@@ -399,7 +399,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - To turn the asking off, use the switch Ask before sending a file to a connector on the Permissions page, under Connectors. It's on by default. Off, nothing asks about files; each tool's own setting still applies.
 
-- The connectors you said Send to are kept in ~/.coder/connector-files.json. Delete the file to be asked again.
+- A connector you said Send to before 30 December 2026 gets files without asking. They are kept in ~/.coder/connector-files.json: delete the file to be asked again.
 
 ### In Coder's chats
 
@@ -409,7 +409,9 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - Ask asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one on Allow.
 
-- A step shows as Used DeepWiki: Read Wiki Structure, with the answer under it.
+- A step says what was done and in which app. Open it for what was sent and what came back.
+
+- An app may ask you something while it works, such as which project a new issue is for. Its card names the app: fill it in and press Submit, or Decline. Some ask you to open a page instead: do what it says there, then press I’m done, continue.
 
 ### In Mate's chat
 
@@ -418,6 +420,8 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 - To let a tool run without asking, set it to Allow on its connector's page: press Plugins, then Connectors, then Manage. The card can't do that.
 
 - Mate's helpers get only the tools on Allow, as they can't ask you. Mate uses the others itself, with a card.
+
+- When an app asks something in the middle of a step, there is no card for it here: your Mate asks you in the chat, or tells you what to do in the app.
 
 ### Prompts, resources and big answers
 
