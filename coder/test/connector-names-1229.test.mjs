@@ -14,7 +14,7 @@ const shops = () => service({ open: true, caps: { tools: {}, prompts: {}, resour
 test("CN1 three connectors named in other letters: each has its own typed name, and gives its own file and prompt", async () => {
   const w = shops(), b = store(), env = envOf(b), go = browser(b, w);
   for (const [i, name] of NAMES.entries()) assert.equal((await go("POST", "/connectors", { name, url: HOSTS[i] })).status, 200);
-  const l = (await go("GET", "/connectors")).data.connectors;
+  const l = (await go("GET", "/connectors")).data.connectors.sort((x, y) => HOSTS.indexOf(x.url) - HOSTS.indexOf(y.url)); // (The list is from A to Z; here, as they were added.)
   assert.deepEqual(l.map((c) => c.resources[0].mention), ["@x:file:///notes", "@x2:file:///notes", "@x3:file:///notes"]); assert.deepEqual(l.map((c) => c.prompts[0].command), ["/x:report", "/x2:report", "/x3:report"]);
   for (const [i, h] of ["a.test", "b.test", "c.test"].entries()) {
     assert.match((await M.expandConnectorRefs(env, b, UID, "See " + l[i].resources[0].mention, { fetchFn: w.fetchFn })).text, new RegExp("file of " + h)); assert.match((await M.expandConnectorRefs(env, b, UID, l[i].prompts[0].command, { fetchFn: w.fetchFn })).text, new RegExp("words of " + h));
