@@ -90,3 +90,15 @@ test("TR9 a chat with a plan, a question, a key or a form open says “Waiting f
   for (const k in kinds) { c.st.ev.push({ pid: k, at: Date.now(), ...kinds[k] }); await says("Waiting for you", true, k); c.st.ev.push({ type: "permanswer", pid: k, choice: "no", at: Date.now() }); await says("Working on it…", false, k + " answered"); }
   await c.end();
 });
+
+test("TR10 on a small phone, and with the phone’s text set bigger, the words of its buttons stay inside them; at a normal width the two are as wide as each other", { skip, timeout: 90e3 }, async () => {
+  for (const [width, big] of [[320, 1], [360, 1.3], [390, 1.3], [390, 1]]) {
+    const c = await openChat(b, "coder", [{ type: "user", text: "Go.", at: T }, { type: "permission", pid: "p", at: T + 1, tool: "bash", lines: ["ls"] }], { running: true, project: { where: undefined, folder: "/work/shop" }, site: { width, height: 700 } });
+    for (const note of [false, true]) {
+      if (note) await c.p.click(c.A + "[data-ask-add]");
+      const l = await c.p.evaluate(([A, k]) => [...document.querySelectorAll(A + ".gf-askc-b button")].map((x) => { x.style.setProperty("font-size", parseFloat(getComputedStyle(x).fontSize) * k + "px", "important"); return x; }).map((x) => { const r = document.createRange(); r.selectNodeContents(x); const t = r.getBoundingClientRect(), o = x.getBoundingClientRect(); return { say: x.innerText, in: t.left >= o.left + 3 && t.right <= o.right - 3 && t.top >= o.top && t.bottom <= o.bottom, w: Math.round(o.width) }; }), [c.A, big]);
+      assert.equal(l.length, 2); for (const x of l) assert.ok(x.in, width + " ×" + big + ": " + x.say); if (width === 390 && big === 1) assert.equal(l[0].w, l[1].w);
+    }
+    await c.end();
+  }
+});
