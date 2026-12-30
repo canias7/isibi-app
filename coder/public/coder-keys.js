@@ -186,7 +186,7 @@
   function say(text, urgent) { const el = urgent ? now : soft, p = D.createElement('p'); p.textContent = String(text).replace(/\s+/g, ' ').trim().slice(0, 700); el.replaceChildren(p); setTimeout(() => p.remove(), 15000); }
   /** An answer's words without its markup: code is named, not read out. */
   const plain = (t) => String(t || '').replace(/```[\s\S]*?(```|$)/g, ' (code) ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*\|?[-:| ]+\|[-:| ]*$/gm, ' ').replace(/[*_`#>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const CARDS = '.cd-perm.is-live, .cd-ask.is-live, .cd-secret-key[data-secret-pid], .cd-elicit[data-elicit-pid], .gf-ask.is-live';
+  const CARDS = '.cd-perm.is-live, .cd-ask.is-live, .cd-secret-key[data-secret-pid], .cd-elicit[data-elicit-pid], .gf-askc.is-live';
   let toBox = ''; // (a chat was opened with the keyboard: its message box is next, once it is drawn)
   let C = { id: null, n: 0, on: false, said: '', cards: new Set() };
   /** From coder.js, after each redraw of the chat. */

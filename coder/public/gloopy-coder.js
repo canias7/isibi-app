@@ -62,8 +62,8 @@
       const go = '<button type="button" class="cd-card-no" data-coder-open="' + esc(chat) + '">Open in Coder</button>';
       if (c.kind === 'question') return top + questionHTML(c, off) + go + end;
       // (THE ASK CARD, 2026-12-30: the same card as in Coder's own chat, in this bubble. ask-card.js.)
-      const ev = (seen.get(chat) || {}).card, A = c.kind === 'permission' && window.gfAsk && askX ? window.gfAsk.coder(ev, askX()) : null;
-      if (A) return top + window.gfAsk.card(c.pid, A, askX(), { by: 'gca', sent: off, err: err || '' }) + '<div class="cd-secret-btns">' + go + '</div></div>';
+      const ev = (seen.get(chat) || {}).card, A = c.kind === 'permission' && window.gfAskCard && askX ? window.gfAskCard.coder(ev, askX()) : null;
+      if (A) return top + window.gfAskCard.card(c.pid, A, askX(), { by: 'gca', sent: off, err: err || '' }) + '<div class="cd-secret-btns">' + go + '</div></div>';
       const opts = (c.options || []).filter(([k]) => CHOICES.includes(k));
       return top + '<p class="gls-ca">' + esc(c.kind === 'plan' ? 'Coder’s plan is ready. Go ahead?' : askOf(c)) + '</p>' + (c.body ? '<pre class="gls-cw" tabindex="0">' + esc(c.body) + '</pre>' : '') + (c.why ? '<p class="gls-cy">' + esc(c.why) + '</p>' : '') +
         (c.cut ? '<p class="gls-cy">Not all of it fits here: see the rest in Coder.</p>' : '') +

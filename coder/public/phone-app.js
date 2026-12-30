@@ -79,7 +79,7 @@
     if (closeAsk() || (window.gfPlus && window.gfPlus.close(true))) return 'sheet';
     const U = window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null;
     if (U && U.shut()) return 'panel';
-    if (window.gfAsk && window.gfAsk.back()) return 'note'; // (an ask card's open note: its two buttons again)
+    if (window.gfAskCard && window.gfAskCard.back()) return 'note'; // (an ask card's open note: its two buttons again)
     const x = D.getElementById('cdPhX') || D.getElementById('cdPcMin'); if (seen(x)) { x.click(); return 'live'; }
     const over = [...D.querySelectorAll('[role="menu"], [role="listbox"]:not(.cd-mention), [role="dialog"], [role="alertdialog"], .cd-peek')].filter((e) => seen(e) && !e.closest('.cd-in-page') && !e.matches('.cd-perm, .gf-pt')).pop();
     if (over) {

@@ -67,7 +67,7 @@ for (const who of WHO) for (const [where, site] of WAYS) test("LG8 " + who + ", 
 });
 for (const who of WHO) for (const [where, site] of WAYS) test("LG9 " + who + ", " + where + ": the card that asks is a message: a logo level with its question, after words and first in an answer; none at the quiet line once it is answered", skip, async () => {
   for (const [name, says, e] of who === "coder" ? CODER.filter((x) => /^(?:command|connector)$/.test(x[0])) : MATE.filter((x) => /^(?:connector|edit)$/.test(x[0]))) for (const first of [false, true]) {
-    const k = chatOf(who, says, structuredClone(e)), c = await open(who, first ? [k.events[0], k.events[2]] : k.events, { ...k.o, site }), r = await isLevel(c, first ? 2 : 3, name); assert.equal(r.at(-1).first, "gf-ask"); assert.equal(r.at(-1).block, false, "by its question, not its top"); await c.end();
+    const k = chatOf(who, says, structuredClone(e)), c = await open(who, first ? [k.events[0], k.events[2]] : k.events, { ...k.o, site }), r = await isLevel(c, first ? 2 : 3, name); assert.equal(r.at(-1).first, "gf-askc"); assert.equal(r.at(-1).block, false, "by its question, not its top"); await c.end();
   }
-  if (who === "mate") { const [, , e] = MATE[0], c = await open(who, [u("Go"), a("I will add it."), structuredClone(e), u("Denied: " + e.step, { card: true }), end("Left it.")], { site }); assert.equal(await c.p.locator(c.A + ".gf-ask-done").count(), 1); await isLevel(c, 3, "answered: yours, and one at each of its two messages"); await c.end(); }
+  if (who === "mate") { const [, , e] = MATE[0], c = await open(who, [u("Go"), a("I will add it."), structuredClone(e), u("Denied: " + e.step, { card: true }), end("Left it.")], { site }); assert.equal(await c.p.locator(c.A + ".gf-askc-done").count(), 1); await isLevel(c, 3, "answered: yours, and one at each of its two messages"); await c.end(); }
 });

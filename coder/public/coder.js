@@ -7193,7 +7193,7 @@
   }
   /** Your picture, before the bubble it stands beside (under the message's files, if it has some). chat-look.css, "WHERE A LOGO STANDS". */
   function withMe(h, me) { const i = h.search(/<div(?: [^<>]*)? class="cd-bubble/); return i < 0 ? h.replace(/^<div[^>]*>/, (x) => x + me) : h.slice(0, i) + me + h.slice(i); }
-  const IT_SAYS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-paused|gf-ask)[ "]/, IT_DID = /^<div[^>]* class="(?:tl|cd-sf|cd-sf-live(?! cd-thinkline))[ "]/;
+  const IT_SAYS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-paused|gf-askc)[ "]/, IT_DID = /^<div[^>]* class="(?:tl|cd-sf|cd-sf-live(?! cd-thinkline))[ "]/;
   function chatAvatars(out) {
     if (GLS()) return GL.sides(out, (h) => withMe(h, meAvatarHTML()));
     const me = meAvatarHTML(), res = [];
@@ -7206,7 +7206,7 @@
       if (h.startsWith('<div class="cd-peer')) { after = true; lastAt = -1; res.push(h); continue; }
       // (A logo beside each of its messages, a question or a card too, 2026-12-30; none at the line of what it did. "Thinking…", a note
       // or what went wrong has one only where an answer starts with it.)
-      if (IT_SAYS.test(h) || (after && !IT_DID.test(h) && !h.startsWith('<p class="gf-ask-done"'))) { lastAt = res.length; res.push(aiAvatarHTML(false)); }
+      if (IT_SAYS.test(h) || (after && !IT_DID.test(h) && !h.startsWith('<p class="gf-askc-done"'))) { lastAt = res.length; res.push(aiAvatarHTML(false)); }
       after = false; res.push(h);
     }
     if (lastAt >= 0 && S.running) res[lastAt] = aiAvatarHTML(true);
@@ -12108,7 +12108,7 @@
     return { ans, live, sent: S.permSent && S.permSent[e.pid] };
   }
   // ── THE ASK CARD ── (2026-12-30, ask-card.js): what it is lent of this page, and where its answers go.
-  const AK = () => window.gfAsk || null;
+  const AK = () => window.gfAskCard || null;
   const askX = () => ({
     S, esc, on: null, mate: GLOOPY, see: seeAll, hidden: hiddenIn, draw: () => draw(), who: () => (GLOOPY ? me() : 'Coder'), say: meSay, plain: noRef, rel: chatRel, home: (t) => (GLOOPY && typeof homeShort === 'function' ? permHome(homeShort(t)) : permHome(t)),
     badge: (n, logo) => cxBadge(n, logo, true), mark: ICON.gh, gh: plIsGitHub, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
@@ -12116,7 +12116,7 @@
     when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
     // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)
     answer: (id, note, by) => {
-      if (S.root) S.root.querySelectorAll('.gf-ask :is(button, textarea)').forEach((b) => { b.disabled = true; });
+      if (S.root) S.root.querySelectorAll('.gf-askc :is(button, textarea)').forEach((b) => { b.disabled = true; });
       if (by === 'gca') { HB.note(id, note); return; }
       if (by === 'approve') { if (S.askAnswer) S.askAnswer(id, note); return; }
       S.permNotes = { ...(S.permNotes || {}), [id]: note }; answerPerm(id, 'no'); delete S.permNotes[id];
@@ -17790,7 +17790,7 @@
     on('#cdRcvStop', 'click', async () => { await cmd({ kind: 'stop' }); rcpPaint(V); });
     on('[data-rcv-mode]', 'click', async (e) => { const m = e.currentTarget.dataset.rcvMode, cc = (V.data && V.data.chat) || c; if (cc) cc.mode = m; rcpPaint(V); await cmd({ kind: 'mode', mode: m }); rcpPaint(V); });
     on('.cd-rcv-opt input', 'change', (e) => { const card = e.currentTarget.closest('[data-rcv-pid]').dataset.rcvPid, q = e.currentTarget.dataset.q; const p = V.picks[card] = V.picks[card] || {}; if (e.currentTarget.type === 'radio') for (const k of Object.keys(p)) if (k.startsWith(q + ':')) delete p[k]; p[q + ':' + e.currentTarget.value] = e.currentTarget.checked; });
-    if (AK()) { AK().wire(V.wrap, { ...rcvAskX(V), on }); on('.gf-ask [data-card-all]', 'click', (e) => { V.ask.cardAll = { ...(V.ask.cardAll || {}), [e.currentTarget.dataset.cardAll]: true }; rcpPaint(V); }); }
+    if (AK()) { AK().wire(V.wrap, { ...rcvAskX(V), on }); on('.gf-askc [data-card-all]', 'click', (e) => { V.ask.cardAll = { ...(V.ask.cardAll || {}), [e.currentTarget.dataset.cardAll]: true }; rcpPaint(V); }); }
     on('[data-rcv-ans]', 'click', (e) => (e.detail < 2 ? V.answer(e.currentTarget.closest('[data-rcv-pid]').dataset.rcvPid, e.currentTarget.dataset.rcvAns) : null));
     V.answer = async (pid, choice, more) => {
       const cc = (V.data && V.data.chat) || c, q = (cc.cards || []).find((x) => x.pid === pid);
@@ -19419,7 +19419,7 @@
   // its cursor: `{ id, a, b }` (id '' for one with no id, such as a window on the page's body), or null.
   function typingNow() {
     const a = document.activeElement;
-    if (!a || a === document.body || a.id === 'cdIn' || (a.closest && a.closest('.cd-perm') && !a.matches('.gf-ask textarea'))) return null;
+    if (!a || a === document.body || a.id === 'cdIn' || (a.closest && a.closest('.cd-perm') && !a.matches('.gf-askc textarea'))) return null;
     const editable = a.isContentEditable || (a.matches && a.matches('textarea, select, input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])'));
     if (!editable) return null;
     let a0 = null, b0 = null;
@@ -20004,7 +20004,7 @@
     on('[data-approve]', 'click', (e) => {
       const d = e.currentTarget.dataset;
       if (!S.project || e.detail > 1) return;
-      root.querySelectorAll('[data-approve], .gf-ask button').forEach((b) => { b.disabled = true; });
+      root.querySelectorAll('[data-approve], .gf-askc button').forEach((b) => { b.disabled = true; });
       cardAnswer(d.card, 'approve', { decision: d.approve }, 'Your answer could not be sent.');
     });
     // THE NEW PASSWORD ON ITS CARD (2026-12-28): after the computer's own check, where it has one (Touch ID, in the app for Mac); gone again after a minute.
@@ -20686,13 +20686,13 @@
       if (e.repeat && (e.key === 'Enter' || e.key === 'Escape' || /^[1-9]$/.test(e.key)) && !(e.target.matches && e.target.matches('textarea, input'))) { e.preventDefault(); e.stopPropagation(); return; }
       const opts = e.currentTarget.querySelectorAll('[data-perm-choice]');
       const k = Number(e.key);
-      if (k >= 1 && k <= opts.length && !e.currentTarget.matches('.gf-ask') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); opts[k - 1].click(); return; }
+      if (k >= 1 && k <= opts.length && !e.currentTarget.matches('.gf-askc') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); opts[k - 1].click(); return; }
       // (Esc on Coder's plan card keeps planning, 2026-12-08, as the reference app's prompt.)
       if (e.key === 'Escape' && e.currentTarget.classList.contains('cd-plan') && !e.ctrlKey && !e.metaKey) { const b = e.currentTarget.querySelector('[data-perm-choice="no"]:not(:disabled)'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } return; }
       // (The approval line's keys, design 16: Enter allows once, Cmd or Ctrl+Enter always, Esc denies.)
       if (!e.currentTarget.classList.contains('cd-pl')) return;
-      const pick = (c) => e.currentTarget.querySelector((c === 'yes' && e.currentTarget.matches('.gf-ask') ? '.gf-ask-yes[data-perm-choice]' : '[data-perm-choice="' + c + '"]') + ':not(:disabled)');
-      const b = e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.currentTarget.matches('.gf-ask') ? null : pick('always')) : e.key === 'Enter' && !e.altKey && !e.shiftKey && !(e.target.matches && e.target.matches('button')) ? pick(e.currentTarget.classList.contains('cd-pl-wt') ? 'no' : 'yes') : e.key === 'Escape' ? pick('no') : null;
+      const pick = (c) => e.currentTarget.querySelector((c === 'yes' && e.currentTarget.matches('.gf-askc') ? '.gf-askc-yes[data-perm-choice]' : '[data-perm-choice="' + c + '"]') + ':not(:disabled)');
+      const b = e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.currentTarget.matches('.gf-askc') ? null : pick('always')) : e.key === 'Enter' && !e.altKey && !e.shiftKey && !(e.target.matches && e.target.matches('button')) ? pick(e.currentTarget.classList.contains('cd-pl-wt') ? 'no' : 'yes') : e.key === 'Escape' ? pick('no') : null;
       if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }
     });
     // (A file edit's changes, or a long command, opened under its approval line.)

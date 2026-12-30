@@ -2,7 +2,7 @@
 // the chat under the last words: what it is about in one short question, one grey line when it helps, and in the darker box exactly what will be run
 // or sent. Under it Decline and Allow (this one time), and "Add a note instead", which opens a field in the card: its words go along with the no.
 // Payments, sign-ins, codes, keys, questions and plans have cards of their own and never come here.
-//   window.gfAsk.coder(e, X)      the words for one of Coder's asks (a `permission` event), or null when it has a card of its own
+//   window.gfAskCard.coder(e, X)      the words for one of Coder's asks (a `permission` event), or null when it has a card of its own
 //   .mate(e, X)                   the same for a Mate's (an `approval` event); .here(e, X) for a Mate's on this computer
 //   .is(e)                        whether one of Coder's asks is drawn as this card
 //   .card(id, words, X, how)      the card. `how`: { live, sent, err, foot, by }; `by`, where its answer goes: 'perm' and 'approve' (coder.js), 'gca' (Coder's card in a Mate's chat), 'rcv' (Remote Control)
@@ -26,11 +26,11 @@
   const asks = (t) => { const s = flat(t).replace(/[.:]+$/, ''); return !s ? '' : /[?]$/.test(s) ? cap(s) : cap(s) + '?'; };
 
   // ── WHAT IS IN THE BOX ──
-  const code = (X, t) => ({ cls: ' is-code', html: X.see(t), hid: X.hidden(t) }), words = (X, t) => ({ cls: '', html: X.see(t), hid: X.hidden(t) }), rest = (n) => (n > 0 ? '<p class="gf-ask-left">' + plural(n, 'more line') + (n === 1 ? ' is' : ' are') + ' too long to show here.</p>' : '');
+  const code = (X, t) => ({ cls: ' is-code', html: X.see(t), hid: X.hidden(t) }), words = (X, t) => ({ cls: '', html: X.see(t), hid: X.hidden(t) }), rest = (n) => (n > 0 ? '<p class="gf-askc-left">' + plural(n, 'more line') + (n === 1 ? ' is' : ' are') + ' too long to show here.</p>' : '');
   const list = (X, l) => ({ cls: '', html: l.map((t) => '<div>' + X.see(t) + '</div>').join(''), hid: l.some((t) => X.hidden(t)) });
   function command(X, lines, more, hosts) {
     const t = lines.join('\n');
-    return { cls: ' is-code', html: X.see(t), hid: X.hidden(t), after: rest(Number(more) || 0) + (hosts.length ? '<p class="gf-ask-left">Also opens, for this command only: ' + hosts.map((h) => '<code>' + X.esc(h) + '</code>').join(', ') + '</p>' : '') };
+    return { cls: ' is-code', html: X.see(t), hid: X.hidden(t), after: rest(Number(more) || 0) + (hosts.length ? '<p class="gf-askc-left">Also opens, for this command only: ' + hosts.map((h) => '<code>' + X.esc(h) + '</code>').join(', ') + '</p>' : '') };
   }
   /** A file's change, line by line: what goes in red, what comes in green. */
   function diff(X, c) {
@@ -76,7 +76,7 @@
     walk(a, [], 0);
     const head = rows.findIndex((r) => TITLE.test(r[1]) && r[2].length <= 200 && r[2] !== '(empty)'), long = rows.filter((r) => BODY.test(r[1]) && r[2] !== '(empty)'), body = long.length === 1 ? rows.indexOf(long[0]) : -1;
     const name = (p) => p.filter((k) => !WRAP.test(k)).map((k, i) => (i ? label(k).toLowerCase() : label(k))).join(', ') || label(p[p.length - 1] || 'Value');
-    const row = (r) => '<div><span class="gf-ask-k">' + X.see(name(r[0])) + ':</span> ' + X.see(r[2]) + '</div>';
+    const row = (r) => '<div><span class="gf-askc-k">' + X.see(name(r[0])) + ':</span> ' + X.see(r[2]) + '</div>';
     return { cls: '', html: (head >= 0 ? '<b>' + X.see(rows[head][2]) + '</b>' : '') + rows.map((r, i) => (i === head || i === body ? '' : row(r))).join('') + (body >= 0 ? '<div>' + X.see(rows[body][2]) + '</div>' : ''), hid: X.hidden(rows.map((r) => r[0].join() + r[2]).join('')) };
   }
   const parsed = (t) => { try { return JSON.parse(String(t || '')); } catch (e) { return null; } };
@@ -171,17 +171,17 @@
     const { S, esc } = X, n = noteOf(S, id), open = live && !sent && !!(n && n.open), at = esc(id), who = X.who(), off = sent ? ' disabled' : '', b = w.box, key = 'ask:' + id, all = !!(b && (b.hid || (S.cardAll && S.cardAll[key])));
     const answer = (yes) => (by === 'gca' || by === 'rcv' ? ' data-' + (by === 'gca' ? by : 'rcv-ans') + '="' + (yes ? (yes === true ? 'yes' : yes) : 'no') + '"' : by === 'approve' ? ' data-approve="' + (yes ? 'once' : 'deny') + '" data-card="' + at + '"' : ' data-perm-pid="' + at + '" data-perm-choice="' + (yes ? yes === true ? 'yes' : yes : 'no') + '"');
     const l = w.l.map(flat).filter((t, i, a) => t && a.indexOf(t) === i);
-    return '<div class="gf-ask' + (by === 'perm' && !X.mate ? ' cd-perm cd-pl' : '') + (live ? ' is-live' : '') + (open ? ' is-note' : '') + '" id="gfAsk-' + at + '" data-ask="' + at + '"' + (by === 'perm' ? ' data-perm="' + at + '"' : '') + ' data-who="' + esc(who) + '" role="group" tabindex="-1" aria-label="' + esc(w.q) + '">' +
-      '<div class="gf-ask-h"><span class="gf-ask-ic" aria-hidden="true">' + w.ic + '</span><b class="gf-ask-q">' + X.see(w.q) + '</b></div>' +
-      (w.warn ? '<p class="gf-ask-l gf-ask-w">' + X.see(w.warn) + '</p>' : '') + l.map((t) => '<p class="gf-ask-l">' + X.see(t) + '</p>').join('') +
-      (b ? '<div class="gf-ask-in' + b.cls + (all ? ' is-all' : '') + '" data-ask-in' + (all ? ' tabindex="0"' : '') + '>' + b.html + '</div><button type="button" class="gf-ask-all" data-card-all="' + esc(key) + '" hidden>Show all</button>' + (b.after || '') : '') + foot +
-      (live && err ? '<p class="gf-ask-err" role="alert">' + esc(err) + '</p>' : '') +
-      (!live ? '' : open ? '<div class="gf-ask-f"><textarea id="gfAskNote-' + at + '" data-ask-note="' + at + '" rows="1" maxlength="' + NOTE_MAX + '" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to do instead" aria-label="Tell ' + esc(who) + ' what to do instead">' + esc(n.text || '') + '</textarea>' + micHTML(id, X) + '</div>' + (rec && rec.id === id && rec.say ? '<p class="gf-ask-l gf-ask-mic" role="status">' + esc(rec.say) + '</p>' : '') +
-          '<div class="gf-ask-b"><button type="button" class="gf-ask-no" data-ask-back="' + at + '">Back</button><button type="button" class="gf-ask-yes" data-ask-send="' + at + '" data-by="' + by + '"' + (flat(n.text) ? '' : ' disabled') + '>Decline and send</button></div>'
-        : '<div class="gf-ask-b"><button type="button" class="gf-ask-no"' + answer(false) + off + '>Decline</button><button type="button" class="gf-ask-yes"' + answer(w.yes || true) + off + '>Allow</button></div><button type="button" class="gf-ask-n" data-ask-add="' + at + '"' + off + '>Add a note instead</button>') + '</div>';
+    return '<div class="gf-askc' + (by === 'perm' && !X.mate ? ' cd-perm cd-pl' : '') + (live ? ' is-live' : '') + (open ? ' is-note' : '') + '" id="gfAskCard-' + at + '" data-ask="' + at + '"' + (by === 'perm' ? ' data-perm="' + at + '"' : '') + ' data-who="' + esc(who) + '" role="group" tabindex="-1" aria-label="' + esc(w.q) + '">' +
+      '<div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + w.ic + '</span><b class="gf-askc-q">' + X.see(w.q) + '</b></div>' +
+      (w.warn ? '<p class="gf-askc-l gf-askc-w">' + X.see(w.warn) + '</p>' : '') + l.map((t) => '<p class="gf-askc-l">' + X.see(t) + '</p>').join('') +
+      (b ? '<div class="gf-askc-in' + b.cls + (all ? ' is-all' : '') + '" data-ask-in' + (all ? ' tabindex="0"' : '') + '>' + b.html + '</div><button type="button" class="gf-askc-all" data-card-all="' + esc(key) + '" hidden>Show all</button>' + (b.after || '') : '') + foot +
+      (live && err ? '<p class="gf-askc-err" role="alert">' + esc(err) + '</p>' : '') +
+      (!live ? '' : open ? '<div class="gf-askc-f"><textarea id="gfAskCardNote-' + at + '" data-ask-note="' + at + '" rows="1" maxlength="' + NOTE_MAX + '" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to do instead" aria-label="Tell ' + esc(who) + ' what to do instead">' + esc(n.text || '') + '</textarea>' + micHTML(id, X) + '</div>' + (rec && rec.id === id && rec.say ? '<p class="gf-askc-l gf-askc-mic" role="status">' + esc(rec.say) + '</p>' : '') +
+          '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-ask-back="' + at + '">Back</button><button type="button" class="gf-askc-yes" data-ask-send="' + at + '" data-by="' + by + '"' + (flat(n.text) ? '' : ' disabled') + '>Decline and send</button></div>'
+        : '<div class="gf-askc-b"><button type="button" class="gf-askc-no"' + answer(false) + off + '>Decline</button><button type="button" class="gf-askc-yes"' + answer(w.yes || true) + off + '>Allow</button></div><button type="button" class="gf-askc-n" data-ask-add="' + at + '"' + off + '>Add a note instead</button>') + '</div>';
   }
   /** One quiet line where a card was: how it ended, and what it was about. */
-  const line = (how, what, X) => '<p class="gf-ask-done"><b>' + X.esc(how) + '</b>' + (what ? ' ' + X.see(cut(flat(what).replace(/\?$/, ''), 160)) : '') + '</p>';
+  const line = (how, what, X) => '<p class="gf-askc-done"><b>' + X.esc(how) + '</b>' + (what ? ' ' + X.see(cut(flat(what).replace(/\?$/, ''), 160)) : '') + '</p>';
   /** A message a card's button wrote: "Allowed: …", "Denied: …", and the person's own words under it. */
   function answered(text, step = '') {
     const m = /^(Allowed|Always allow|Denied): ([^]+)$/.exec(String(text || '')); if (!m) return null;
@@ -192,7 +192,7 @@
 
   // ── THE NOTE'S MICROPHONE ── pressed once it listens, pressed again its words are put in at the cursor. One at a time, and never beside another recording.
   let rec = null; // { id, r, phase: 'rec' | 'busy' | 'said', say, S }
-  const micHTML = (id, X) => { if (!X.voice) return ''; const on = rec && rec.id === id ? rec.phase : ''; return '<button type="button" class="gf-ask-m' + (on === 'rec' ? ' is-on' : '') + '" data-ask-mic="' + X.esc(id) + '" aria-pressed="' + (on === 'rec') + '" aria-label="' + (on === 'rec' ? 'Stop dictating' : on === 'busy' ? 'Transcribing' : 'Dictate') + '"' + (on === 'busy' ? ' disabled' : '') + '>' + (on === 'rec' ? STOP : MIC) + '</button>'; };
+  const micHTML = (id, X) => { if (!X.voice) return ''; const on = rec && rec.id === id ? rec.phase : ''; return '<button type="button" class="gf-askc-m' + (on === 'rec' ? ' is-on' : '') + '" data-ask-mic="' + X.esc(id) + '" aria-pressed="' + (on === 'rec') + '" aria-label="' + (on === 'rec' ? 'Stop dictating' : on === 'busy' ? 'Transcribing' : 'Dictate') + '"' + (on === 'busy' ? ' disabled' : '') + '>' + (on === 'rec' ? STOP : MIC) + '</button>'; };
   function quiet() { const r = rec; rec = null; if (r && r.r) try { r.r.cancel(); } catch (e) { /* it had ended */ } }
   const field = (X, id) => (X.S.root ? X.S.root.querySelector('[data-ask-note="' + CSS.escape(id) + '"]') : null);
   async function mic(id, X) {
@@ -224,13 +224,13 @@
     n.open = false; X.draw(); if (focus) { const b = X.S.root && X.S.root.querySelector('[data-ask-add="' + CSS.escape(id) + '"]'); if (b) b.focus({ preventScroll: true }); } return true;
   }
   function wire(root, X) {
-    const { S, on } = X, live = [...root.querySelectorAll('.gf-ask.is-live')].map((c) => c.dataset.ask);
+    const { S, on } = X, live = [...root.querySelectorAll('.gf-askc.is-live')].map((c) => c.dataset.ask);
     if (rec && S.askNote && S.askNote[rec.id] && !live.includes(rec.id)) quiet(); // (answered, or another chat: nobody listens on)
-    for (const b of root.querySelectorAll('.gf-ask [data-ask-in]:not(.is-all)')) { const a = b.nextElementSibling; if (a && a.matches('.gf-ask-all')) a.hidden = b.scrollHeight <= b.clientHeight + 2; b.classList.toggle('is-cut', !!a && !a.hidden); }
+    for (const b of root.querySelectorAll('.gf-askc [data-ask-in]:not(.is-all)')) { const a = b.nextElementSibling; if (a && a.matches('.gf-askc-all')) a.hidden = b.scrollHeight <= b.clientHeight + 2; b.classList.toggle('is-cut', !!a && !a.hidden); }
     for (const t of root.querySelectorAll('[data-ask-note]')) fit(t);
     on('[data-ask-add]', 'click', (e) => {
       const id = e.currentTarget.dataset.askAdd; S.askNote = { ...(S.askNote || {}), [id]: { text: '', ...(noteOf(S, id) || {}), open: true } }; last = X; X.draw();
-      const f = field(X, id); if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(f.value.length, f.value.length); } catch (er) { /* no cursor */ } see(f.closest('.gf-ask')); }
+      const f = field(X, id); if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(f.value.length, f.value.length); } catch (er) { /* no cursor */ } see(f.closest('.gf-askc')); }
     });
     on('[data-ask-back]', 'click', (e) => shut(X, e.currentTarget.dataset.askBack));
     on('[data-ask-mic]', 'click', (e) => mic(e.currentTarget.dataset.askMic, X));
@@ -238,16 +238,16 @@
     on('[data-ask-send]', 'click', (e) => { if (e.detail < 2) send(e.currentTarget.dataset.askSend, e.currentTarget.dataset.by); });
     on('[data-ask-note]', 'input', (e) => {
       const t = e.currentTarget, n = noteOf(S, t.dataset.askNote); if (!n) return; n.text = t.value; fit(t);
-      const b = t.closest('.gf-ask').querySelector('[data-ask-send]'); if (b) b.disabled = !t.value.trim(); if (rec && rec.id === t.dataset.askNote && rec.phase === 'said') { rec = null; const m = t.closest('.gf-ask').querySelector('.gf-ask-mic'); if (m) m.remove(); } see(t.closest('.gf-ask'));
+      const b = t.closest('.gf-askc').querySelector('[data-ask-send]'); if (b) b.disabled = !t.value.trim(); if (rec && rec.id === t.dataset.askNote && rec.phase === 'said') { rec = null; const m = t.closest('.gf-askc').querySelector('.gf-askc-mic'); if (m) m.remove(); } see(t.closest('.gf-askc'));
     });
-    on('.gf-ask.is-note', 'keydown', (e) => {
+    on('.gf-askc.is-note', 'keydown', (e) => {
       if (e.isComposing) return; const id = e.currentTarget.dataset.ask, f = e.target.matches && e.target.matches('[data-ask-note]');
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(X, id); }
       else if (f && e.key === 'Enter') { e.stopPropagation(); if (e.shiftKey || (TOUCH && !e.metaKey && !e.ctrlKey)) return; e.preventDefault(); if (!e.repeat) { const b = e.currentTarget.querySelector('[data-ask-send]'); send(id, b && b.dataset.by); } }
     });
-    on('[data-ask-note]', 'focus', (e) => { const c = e.currentTarget.closest('.gf-ask'); setTimeout(() => { if (c.isConnected && c.contains(D.activeElement)) see(c); }, 300); });
+    on('[data-ask-note]', 'focus', (e) => { const c = e.currentTarget.closest('.gf-askc'); setTimeout(() => { if (c.isConnected && c.contains(D.activeElement)) see(c); }, 300); });
   }
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { const a = D.activeElement, c = a && a.matches && a.matches('[data-ask-note]') ? a.closest('.gf-ask') : null; if (c) see(c); });
-  const back = () => { const c = D.querySelector('.gf-ask.is-note'); return !!c && !!last && c.getClientRects().length > 0 && shut(last, c.dataset.ask, false); };
-  window.gfAsk = { is, coder, mate, here, card, line, answered, wire, back, ofTool, icons: { command: CMD, tool: TOOL } };
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { const a = D.activeElement, c = a && a.matches && a.matches('[data-ask-note]') ? a.closest('.gf-askc') : null; if (c) see(c); });
+  const back = () => { const c = D.querySelector('.gf-askc.is-note'); return !!c && !!last && c.getClientRects().length > 0 && shut(last, c.dataset.ask, false); };
+  window.gfAskCard = { is, coder, mate, here, card, line, answered, wire, back, ofTool, icons: { command: CMD, tool: TOOL } };
 })();

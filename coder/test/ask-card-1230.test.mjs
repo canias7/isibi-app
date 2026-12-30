@@ -12,12 +12,12 @@ const SITE = (o = {}) => ({ width: 1180, height: 800, touch: false, ua: undefine
 const open = (who, name, o = {}) => { const [, says, e] = of(who === "mate" ? MATE : CODER, name), c = chatOf(who, says, e); return openChat(b, who, c.events, { ...c.o, ...o, project: { ...c.o.project, ...o.project } }); };
 /** What a card says and looks like. */
 const look = (c) => c.p.evaluate((A) => {
-  const e = document.querySelector(A + ".gf-ask.is-live"); if (!e) return null;
+  const e = document.querySelector(A + ".gf-askc.is-live"); if (!e) return null;
   const t = (q) => [...e.querySelectorAll(q)].map((x) => x.innerText.trim()), r = e.getBoundingClientRect(), box = e.querySelector("[data-ask-in]");
-  return { q: t(".gf-ask-q")[0], lines: t(".gf-ask-l"), box: box ? box.innerText : "", buttons: t("button:not([hidden])"), role: e.getAttribute("role"), name: e.getAttribute("aria-label"), icon: e.querySelector(".gf-ask-ic").innerHTML.replace(/<svg[^>]*>/g, ""), wide: e.scrollWidth <= e.clientWidth + 1 && r.right <= innerWidth && r.left >= 0,
-    n: document.querySelectorAll(A + ".gf-ask.is-live").length, old: document.querySelectorAll(A + ".cd-permin, " + A + ".cd-approve, " + A + ".cd-pl-opts").length };
+  return { q: t(".gf-askc-q")[0], lines: t(".gf-askc-l"), box: box ? box.innerText : "", buttons: t("button:not([hidden])"), role: e.getAttribute("role"), name: e.getAttribute("aria-label"), icon: e.querySelector(".gf-askc-ic").innerHTML.replace(/<svg[^>]*>/g, ""), wide: e.scrollWidth <= e.clientWidth + 1 && r.right <= innerWidth && r.left >= 0,
+    n: document.querySelectorAll(A + ".gf-askc.is-live").length, old: document.querySelectorAll(A + ".cd-permin, " + A + ".cd-approve, " + A + ".cd-pl-opts").length };
 }, c.A);
-const icons = (c) => c.p.evaluate(() => Object.fromEntries(Object.entries(window.gfAsk.icons).map(([k, h]) => { const d = document.createElement("div"); d.innerHTML = h; return [k, d.innerHTML.replace(/<svg[^>]*>/g, "")]; })));
+const icons = (c) => c.p.evaluate(() => Object.fromEntries(Object.entries(window.gfAskCard.icons).map(([k, h]) => { const d = document.createElement("div"); d.innerHTML = h; return [k, d.innerHTML.replace(/<svg[^>]*>/g, "")]; })));
 const answers = (c, re) => c.st.sent.filter(([k]) => re.test(k)).map((x) => x[1]);
 const NOT_THERE = /don.t ask again|always|for this session|not now|allow once|\bYes\b/i;
 
@@ -45,7 +45,7 @@ for (const [where, site] of [["phone", {}], ["computer", SITE()]]) {
     const c = await open("coder", CODER[0][0], { site }), ic = await icons(c);
     for (const [i, [name, , e]] of CODER.entries()) {
       if (i) c.st.ev.push({ type: "permanswer", pid: CODER[i - 1][2].pid, choice: "yes", at: T + 4000 + i }, clone(e));
-      await c.p.waitForSelector(c.A + '.gf-ask.is-live[data-ask="' + e.pid + '"]', { timeout: 20000 }); check(name, await look(c), CODER_SAYS[name], ic);
+      await c.p.waitForSelector(c.A + '.gf-askc.is-live[data-ask="' + e.pid + '"]', { timeout: 20000 }); check(name, await look(c), CODER_SAYS[name], ic);
     }
     await c.end();
   });
@@ -61,9 +61,9 @@ for (const [where, site] of [["phone", {}], ["computer", SITE()]]) {
 test("AC3 Coder: Allow and Decline each send one answer, a double press too, and nothing else; Decline opens no field", { skip, timeout: 120e3 }, async () => {
   for (const [name, press, choice] of [["command", "Allow", "yes"], ["edit", "Decline", "no"], ["connector", "Decline", "no"]]) {
     const c = await open("coder", name, { site: SITE() }), e = of(CODER, name)[2];
-    await c.p.dblclick(c.A + ".gf-ask button:text-is('" + press + "')"); await c.p.waitForTimeout(400);
+    await c.p.dblclick(c.A + ".gf-askc button:text-is('" + press + "')"); await c.p.waitForTimeout(400);
     const got = answers(c, /\/answer$/); assert.equal(got.length, 1, name); assert.deepEqual([got[0].pid, got[0].choice, got[0].comment || ""], [e.pid, choice, ""]);
-    assert.equal(await c.p.$(c.A + "[data-ask-note]"), null, "no field by itself"); assert.equal(await c.p.$(c.A + ".gf-ask.is-live"), null, "no card stays");
+    assert.equal(await c.p.$(c.A + "[data-ask-note]"), null, "no field by itself"); assert.equal(await c.p.$(c.A + ".gf-askc.is-live"), null, "no card stays");
     await c.end();
   }
 });
@@ -82,7 +82,7 @@ test("AC4 the note, Coder's and a Mate's, on a phone and a computer, light and d
     await p.evaluate((q) => document.querySelector(q).setSelectionRange(3, 3), F); c.st.ev.push({ type: "note", text: "Still here.", at: T + 5000 }); await p.waitForTimeout(who === "coder" ? 2500 : 500);
     assert.deepEqual(await p.evaluate((q) => { const f = document.querySelector(q); return [document.activeElement === f, f.selectionStart, f.value.startsWith("Use the test keys, and")]; }, F), [true, 3, true], at);
     const s = await p.evaluate((q) => { const rgb = (x) => x.match(/[\d.]+/g).slice(0, 3).map(Number), lum = (c) => { const [r, g, b] = c.map((v) => ((v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; }, ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((m, n) => n - m); return (x + .05) / (y + .05); };
-      const e = document.querySelector(q), cs = (s) => getComputedStyle(e.querySelector(s)), bg = getComputedStyle(e).backgroundColor, l = e.querySelector(".gf-ask-l:not(.gf-ask-w)"); return { bg, field: ratio(cs("[data-ask-note]").color, cs(".gf-ask-f").backgroundColor), send: ratio(cs("[data-ask-send]").color, cs("[data-ask-send]").backgroundColor), back: ratio(cs("[data-ask-back]").color, cs("[data-ask-back]").backgroundColor), line: l ? ratio(getComputedStyle(l).color, bg) : 9 }; }, A + ".gf-ask");
+      const e = document.querySelector(q), cs = (s) => getComputedStyle(e.querySelector(s)), bg = getComputedStyle(e).backgroundColor, l = e.querySelector(".gf-askc-l:not(.gf-askc-w)"); return { bg, field: ratio(cs("[data-ask-note]").color, cs(".gf-askc-f").backgroundColor), send: ratio(cs("[data-ask-send]").color, cs("[data-ask-send]").backgroundColor), back: ratio(cs("[data-ask-back]").color, cs("[data-ask-back]").backgroundColor), line: l ? ratio(getComputedStyle(l).color, bg) : 9 }; }, A + ".gf-askc");
     assert.equal(s.bg, dark ? "rgb(49, 49, 49)" : "rgb(239, 239, 239)", at); for (const k of ["field", "send", "back", "line"]) assert.ok(s[k] >= 4.5, at + " " + k + " " + s[k]);
     await p.dblclick(SEND); await p.waitForTimeout(400); const got = answers(c, /\/(answer|approve)$/); assert.equal(got.length, 1, at + ": once");
     if (who === "coder") assert.deepEqual([got[0].choice, got[0].comment.slice(0, 22)], ["no", "Use the test keys, and"], at); else assert.deepEqual([got[0].id, got[0].decision, got[0].note.slice(0, 22)], [of(MATE, name)[2].id, "deny", "Use the test keys, and"], at);
@@ -102,31 +102,36 @@ test("AC5 the keys: Enter is Allow and Escape is Decline while nothing is typed 
 });
 
 test("AC6 something long: its first rows and “Show all”, then all of it in a box the keyboard can scroll", { skip, timeout: 60e3 }, async () => {
-  const c = await open("coder", "long-command", {}), { p, A } = c, cut = await c.box("[data-ask-in]"); assert.ok(cut.h <= 220, String(cut.h)); assert.equal((await p.innerText(A + ".gf-ask-all")).trim(), "Show all");
-  await p.click(A + ".gf-ask-all"); const all = await c.box("[data-ask-in]"); assert.ok(all.h > cut.h); assert.equal(await p.getAttribute(A + "[data-ask-in]", "tabindex"), "0"); assert.equal(await p.isVisible(A + ".gf-ask-all"), false);
-  assert.match((await look(c)).lines.join() + (await p.innerText(A + ".gf-ask")), /Also opens, for this command only: api\.example\.com/); await c.end();
+  const c = await open("coder", "long-command", {}), { p, A } = c, cut = await c.box("[data-ask-in]"); assert.ok(cut.h <= 220, String(cut.h)); assert.equal((await p.innerText(A + ".gf-askc-all")).trim(), "Show all");
+  await p.click(A + ".gf-askc-all"); const all = await c.box("[data-ask-in]"); assert.ok(all.h > cut.h); assert.equal(await p.getAttribute(A + "[data-ask-in]", "tabindex"), "0"); assert.equal(await p.isVisible(A + ".gf-askc-all"), false);
+  assert.match((await look(c)).lines.join() + (await p.innerText(A + ".gf-askc")), /Also opens, for this command only: api\.example\.com/); await c.end();
 });
 
 test("AC7 answered: a quiet line and the note as the person's words, no card; old chats' lines read well too", { skip, timeout: 120e3 }, async () => {
   const cmd = of(CODER, "command")[2], con = of(MATE, "connector")[2]; cmd.id = "s1";
   const c = await openChat(b, "coder", [{ type: "user", text: "Go.", at: T }, { type: "bash", id: "s1", tool: "bash", command: "npm install stripe", at: T + 1 }, cmd, { type: "permanswer", pid: cmd.pid, choice: "no", comment: "Use the version we already have.", at: T + 2 }, { type: "result", id: "s1", code: -1, ran: false, output: "Not run: you said no.", at: T + 3 }, { type: "done", text: "All right.", at: T + 4 }], { site: SITE() });
-  const t = await c.p.innerText(c.A + ".cd-thread"); assert.match(t, /Declined/); assert.match(t, /“Use the version we already have\.”/); assert.doesNotMatch(t, /rejected/i); assert.equal(await c.p.$(c.A + ".gf-ask"), null); await c.end();
+  const t = await c.p.innerText(c.A + ".cd-thread"); assert.match(t, /Declined/); assert.match(t, /“Use the version we already have\.”/); assert.doesNotMatch(t, /rejected/i); assert.equal(await c.p.$(c.A + ".gf-askc"), null); await c.end();
   const old = (s) => ({ type: "user", text: s, at: T + 2, card: true }), m = await openChat(b, "mate", [{ type: "user", text: "Go.", at: T }, con, old("Denied: " + con.step + "\n\nPut it in my notes."), { type: "done", text: "Done.", at: T + 3 }, { ...of(MATE, "command")[2] }, old("Denied: " + of(MATE, "command")[2].step), { type: "done", text: "Left it.", at: T + 4 }, { ...of(MATE, "edit")[2] }, old("Allowed: " + of(MATE, "edit")[2].step), { type: "done", text: "It’s in.", at: T + 5 }], {});
-  const lines = await m.p.$$eval(m.A + ".gf-ask-done", (l) => l.map((x) => x.innerText.trim())); assert.deepEqual(lines, ["Declined Add this page to Notion", "Declined Run this command", "Allowed Edit Miami packing list.md"]);
+  const lines = await m.p.$$eval(m.A + ".gf-askc-done", (l) => l.map((x) => x.innerText.trim())); assert.deepEqual(lines, ["Declined Add this page to Notion", "Declined Run this command", "Allowed Edit Miami packing list.md"]);
   assert.match(await m.p.innerText(m.A + ".cd-thread .cd-user:nth-of-type(n) .cd-bubble >> nth=1"), /^Put it in my notes\.$/); assert.doesNotMatch(await m.p.innerText(m.A + ".cd-thread"), /Denied:|Allowed:/); await m.end();
 });
 
 test("AC8 two at once: each has its own card or waits its turn, one press answers one; a card of its own (a plan, a payment, a code) is not this one", { skip, timeout: 60e3 }, async () => {
   const [, says, e] = of(CODER, "command"), h = of(CODER, "helper")[2], ch = chatOf("coder", says, e), c = await openChat(b, "coder", [...ch.events, h], { ...ch.o, site: SITE() });
-  await c.p.click(c.A + ".gf-ask.is-live .gf-ask-yes >> nth=0"); await c.p.waitForTimeout(400); assert.equal(answers(c, /\/answer$/).length, 1); assert.ok(await c.p.$(c.A + ".gf-ask.is-live"), "the other still waits");
-  assert.deepEqual(await c.p.evaluate(() => [{ tool: "plan" }, { tool: "secret_scan" }, { tool: "browser_password" }, { tool: "exit_worktree", keepRemove: true }, { tool: "gloopy", kind: "saved" }, { tool: "bash" }].map(window.gfAsk.is)), [false, false, false, false, false, true]);
-  assert.deepEqual(await c.p.evaluate(() => { const X = { say: String, plain: String, see: String, hidden: () => false }; return [{ kind: "price", step: "x" }, { kind: "tool", order: {}, step: "x" }, { cat: "login", step: "x" }, { cat: "security", step: "x" }, { card: { kind: "codes", title: "x" }, step: "x" }].map((x) => window.gfAsk.mate(x, X)); }), [null, null, null, null, null]);
+  await c.p.click(c.A + ".gf-askc.is-live .gf-askc-yes >> nth=0"); await c.p.waitForTimeout(400); assert.equal(answers(c, /\/answer$/).length, 1); assert.ok(await c.p.$(c.A + ".gf-askc.is-live"), "the other still waits");
+  assert.deepEqual(await c.p.evaluate(() => [{ tool: "plan" }, { tool: "secret_scan" }, { tool: "browser_password" }, { tool: "exit_worktree", keepRemove: true }, { tool: "gloopy", kind: "saved" }, { tool: "bash" }].map(window.gfAskCard.is)), [false, false, false, false, false, true]);
+  assert.deepEqual(await c.p.evaluate(() => { const X = { say: String, plain: String, see: String, hidden: () => false }; return [{ kind: "price", step: "x" }, { kind: "tool", order: {}, step: "x" }, { cat: "login", step: "x" }, { cat: "security", step: "x" }, { card: { kind: "codes", title: "x" }, step: "x" }].map((x) => window.gfAskCard.mate(x, X)); }), [null, null, null, null, null]);
   await c.end();
 });
 
 test("AC9 at 360 wide and in a narrow window nothing is cut off, with the note open too", { skip, timeout: 90e3 }, async () => {
   for (const [who, name, site] of [["coder", "pull-request", { width: 360 }], ["mate", "step", { width: 360 }], ["coder", "edit", SITE({ width: 900 })], ["mate", "upload", SITE({ width: 1440 })]]) {
-    const c = await open(who, name, { site }), fits = () => c.p.evaluate((A) => { const e = document.querySelector(A + ".gf-ask"), r = e.getBoundingClientRect(); return [...e.querySelectorAll("button:not([hidden]), .gf-ask-q, .gf-ask-l, textarea")].filter((x) => { const q = x.getBoundingClientRect(); return q.left < r.left - 1 || q.right > r.right + 1 || (x.tagName === "BUTTON" && x.scrollWidth > x.clientWidth + 3); }).map((x) => x.className); }, c.A);
+    const c = await open(who, name, { site }), fits = () => c.p.evaluate((A) => { const e = document.querySelector(A + ".gf-askc"), r = e.getBoundingClientRect(); return [...e.querySelectorAll("button:not([hidden]), .gf-askc-q, .gf-askc-l, textarea")].filter((x) => { const q = x.getBoundingClientRect(); return q.left < r.left - 1 || q.right > r.right + 1 || (x.tagName === "BUTTON" && x.scrollWidth > x.clientWidth + 3); }).map((x) => x.className); }, c.A);
     assert.deepEqual(await fits(), [], name); await c.p.click(c.A + "[data-ask-add]"); assert.deepEqual(await fits(), [], name + ", the note"); await c.end();
   }
+});
+
+test("AC10 in the desktop app and the phone app it is there too: their own rules for the sign-in page never reach it", { skip, timeout: 60e3 }, async () => {
+  const c = await open("coder", "command", { site: SITE() }); await c.p.evaluate(() => { for (const e of [document.documentElement, document.body]) e.classList.add("gf-desktop", "gf-inapp"); });
+  assert.equal(await c.p.isVisible(c.A + ".gf-askc.is-live"), true); assert.equal(await c.css(".gf-askc", "borderTopWidth"), "0px"); assert.equal(await c.css(".gf-askc", "boxShadow"), "none"); await c.end();
 });
