@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { GLOOPY_ID, finishedListOf } from "../src/coder-routes.mjs";
-import { rig, say, sleep } from "./fixtures/mate-rig.mjs";
+import { rig, say, sleep, serviceNow } from "./fixtures/mate-rig.mjs";
 import { world } from "./team-fakes.mjs";
 import * as S from "../container/server.mjs";
 
@@ -17,8 +17,8 @@ const KEY = "ghp_" + "a1B2".repeat(9); // (made up: the shape of a key)
 const rows = (l) => (l || []).map((x) => x.id + " " + x.desc);
 /** A Mate's cloud with the model's answers in order; a request with no tools (a check) is let through. `r.box`: its computer's own address. */
 async function mates(t, ...steps) {
-  for (const m of [S.JOBS, S.FINISHED, S.FINISHED_LOGS, S.JOB_IDS]) m.clear(); // (one process for every test's computer: each begins with none)
-  const r = await rig(); t.after(() => { S.endAllCommands(); r.stop(); });
+  const M = await serviceNow(); for (const m of [M.JOBS, M.FINISHED, M.FINISHED_LOGS, M.JOB_IDS]) m.clear(); // (one process for every test's computer: each begins with none)
+  const r = await rig(); t.after(async () => { for (const m of [M, await serviceNow()]) m.endAllCommands(); r.stop(); });
   const start = r.driver.start; r.driver.start = async (m) => { const x = await start(m); r.box = x.url; return x; };
   r.next = (...l) => { r.answer = (q) => (!(q.tools || []).length ? say('{"decision":"allow","kind":"none","why":""}') : l.shift() || say("Done.")); }; r.next(...steps);
   await r.go("gloopy"); r.do = async (text, id = GLOOPY_ID) => { const s = await r.send(id, text); assert.equal(s.status, 200, JSON.stringify(s)); return r.until(id); };
@@ -63,8 +63,9 @@ test("MB3 “Commands in the background” on Never: the button gets none and is
   { const x = await own(); assert.equal(x.ok, false); assert.match(x.why, /set to Never/); }
   assert.deepEqual((await r.state(GLOOPY_ID)).background, []); await r.stopIt(); assert.ok(await until(() => sleeps(8124) === 0));
   await r.perms({ t_bg: "allow" }); r.next(say("", [bash("m2", "sleep 8125")])); await r.send(GLOOPY_ID, "again"); assert.ok(await until(() => sleeps(8125) === 1)); assert.equal((await stepOf("m2")).noBg, undefined);
-  await fetch(r.box + "/permissions", { method: "POST", body: JSON.stringify({ project: GLOOPY_ID, permissions: { t_bg: "deny" } }) }); assert.equal((await own()).ok, false, "changed while it works");
-  await r.perms({ t_bg: "deny" }); assert.equal((await r.bg({ move: true })).status, 409); await r.stopIt();
+  // (Changed while it works: refused by the choice as it is kept, before its computer has heard of it; and by its computer, once it has.)
+  await r.perms({ t_bg: "deny" }); assert.equal((await r.bg({ move: true })).status, 409); assert.deepEqual((await r.state(GLOOPY_ID)).background, []);
+  await fetch(r.box + "/permissions", { method: "POST", body: JSON.stringify({ project: GLOOPY_ID, permissions: { t_bg: "deny" } }) }); assert.equal((await own()).ok, false); await r.stopIt();
   // (On Ask it asks before it does so by itself; the button is the person's own word.)
   await r.perms({ t_bg: "ask" }); r.next(say("", [bash("m3", "sleep 8126")])); await r.send(GLOOPY_ID, "once more"); assert.ok(await until(() => sleeps(8126) === 1)); assert.equal((await r.bg({ move: true })).status, 200); await r.until(GLOOPY_ID);
 });
@@ -91,7 +92,7 @@ test("MB5 each Mate has its own: another Mate's, another account's and a deleted
 
 test("MB6 its computer started again: what it lost is listed as stopped and told to the Mate, and a new task has a number of its own", async (t) => {
   const r = await mates(t, say("", [inBg("b1", "sleep 8128", "Runs the shop")])); await r.do("start it"); assert.equal((await r.bg()).background.length, 1);
-  S.endAllCommands(); await r.crash(); const g = await r.bg(); assert.deepEqual([g.background, g.finished.map((x) => [x.id, x.desc, x.ended])], [[], [["job1", "Runs the shop", "stopped"]]]);
+  (await serviceNow()).endAllCommands(); await r.crash(); const g = await r.bg(); assert.deepEqual([g.background, g.finished.map((x) => [x.id, x.desc, x.ended])], [[], [["job1", "Runs the shop", "stopped"]]]);
   const at = g.finished[0].endedAt; await sleep(20); assert.equal((await r.bg()).finished[0].endedAt, at, "said once"); assert.match((await r.bg("?output=job1")).error, /^Its output is no longer kept\.$/);
   r.next(say("", [inBg("b2", "sleep 8129", "Runs it again")])); await r.do("start it again"); assert.match(JSON.stringify(r.seen.at(-1).messages), /restarted before background work/);
   const n = await r.bg(); assert.deepEqual([rows(n.background), rows(n.finished)], [["job2 Runs it again"], ["job1 Runs the shop"]]); await r.bg({ id: "job2" });
