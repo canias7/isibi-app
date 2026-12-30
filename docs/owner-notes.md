@@ -19,6 +19,17 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: five new things on a phone (not live yet)
+
+In the phone apps and on the website at a phone's width. No new app is needed.
+
+- Pull a list down to reload it: Coder's chats, Mates, #, Schedule and Pages.
+- Drag a chat's messages down to hide the keyboard.
+- Gray shapes show while lists, chats and pages load.
+- "No internet" shows at the top, then "Back online" when it is, and what was missed is read.
+- A picture opens on the whole screen: zoom, the next one, pull down to close, Share or Save.
+- Also fixed: a chat opened from a working one showed that one's Stop button; a Mate that could not be opened was swapped for the newest one; the strip at the very top went gray for a moment each time a chat opened.
+
 ## 2026-12-30: the tool line checked, its server side (not live yet)
 
 - A step that was still running at Stop, at the time limit or when the computer went away was drawn as done. It now says what happened to it.

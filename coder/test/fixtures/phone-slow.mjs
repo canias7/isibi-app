@@ -1,0 +1,17 @@
+// A PHONE WHOSE SERVER IS SLOW (2026-12-30): each list, chat and page with things in it, held back until the test lets it come. Used by phone-shapes-1230.
+import { site } from "../phone-site.mjs";
+import { phoneApi, GROUPS } from "./phone-list.mjs";
+import { mateSkills } from "./mate-skills-fake.mjs";
+const D = 864e5, now = new Date(), day = (n, h) => +new Date(now.getFullYear(), now.getMonth(), now.getDate() + n, h);
+const task = (id, name, h) => ({ view: "task", id, name, prompt: "Do it", cron_expression: "59 23 * * *", run_once_at: null, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, schedule: "", has_schedule: true, repo: null, enabled: true, model: null, effort: "low", connectors: "all", created_at: new Date(day(-9, 9)).toISOString(), next_run_at: new Date(day(1, h)).toISOString(), last_run: null, hooks: [], runs: [], run_counts: { total: 0 } });
+const mine = (id, name, chat) => ({ id, name, task: name, on: true, kind: "daily", time: "23:59", next: day(0, 23) + 59 * 6e4, chat, mate: chat });
+const PAGES = ["Launch deck", "Quarterly numbers", "Holiday plan"].map((title, i) => ({ id: "pexample000" + i, title, type: "slides", version: 1, at: Date.now(), updated: Date.now(), link: "https://gofarther.test/page/" + "abc"[i].repeat(22) }));
+/** What each place asks for. */
+export const ASKS = { coder: /^GET \/projects$/, mates: /^GET \/gloopy(\/chats)?$/, chat: /^GET \/projects\/c2$/, matechat: /^GET \/projects\/gloopy-rosa$/, schedule: /^GET \/(schedules(\/all)?|projects\/gloopy-main\/(schedules|watches))$/, pages: /^GET \/pages$/, skills: /^GET \/(coder|mate)-skills$/, connectors: /^GET \/connectors$/, plugins: /^GET \/plugins$/ };
+/** `st.hold`: the names (of ASKS) that wait; `free()` lets them come. */
+export async function slow(browser, { hold = [], ...o } = {}) {
+  const g = mateSkills(), st = { hold: new Set(hold), asked: [] }; let let_go = null, gate = null; const shut = () => { gate = new Promise((ok) => { let_go = ok; }); }; shut();
+  const base = phoneApi({ groups: GROUPS, answer: (k) => (k === "GET /schedules" ? { ok: true, cloud: true, trigger_max: 50, triggers: [task("t1", "Morning report", 9), task("t2", "Water the plants", 12), task("t3", "Plan tomorrow", 18)], alerts: [], alerts_ready: true, alert_connectors: [], devices: { count: 1 }, environments: [], crons: [], wake: null } : k === "GET /schedules/all" ? { ok: true, items: [] } : /gloopy-main\/schedules$/.test(k) ? { ok: true, schedules: [mine("s1", "Morning report", "gloopy-rosa"), mine("s2", "Water the plants", "gloopy-inbox")], log: [], paused: false } : /gloopy-main\/watches$/.test(k) ? { ok: true, watches: [], apps: {}, connectors: [], devices: { count: 1 } } : k === "GET /pages" ? { ok: true, pages: PAGES, shared: [], types: [{ id: "slides", name: "Slides", description: "A deck" }] } : k === "GET /coder-skills" ? { ok: true, skills: g.skills.map(({ text, files, ...s }) => ({ ...s, files: files.length })), market: [] } : undefined) }).api;
+  const s = await site(browser, { width: 393, height: 852, list: true, ready: false, ...o, api: async (k, b, u) => { const short = k.replace(/^(\S+) \/api\/coder/, "$1 "); for (const n of st.hold) if (ASKS[n].test(short)) { st.asked.push(n); await gate; } const a = await g.api(k, b, u); return a !== undefined ? a : base(k, b, u); } });
+  return { ...s, p: s.page, st, free: () => { st.hold.clear(); let_go(); }, hold: (...n) => { shut(); st.hold = new Set(n); } };
+}

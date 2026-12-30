@@ -930,7 +930,7 @@
       // (`limit`: a look that gets no answer in time ends as an error, so the page asks again: 2026-11-17.)
       const lim = init && init.limit && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(init.limit) } : {};
       r = await (init && init.progress ? sendFile : fetch)(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), ...(window.gfPhone ? { 'x-gf-app': '1' } : typeof SIGN_BACK !== 'undefined' && SIGN_BACK && /^\/connectors/.test(path) ? { 'x-gf-app': 'desktop' } : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
-    } catch (e) { return { status: 0, data: { error: (GLOOPY ? me() : 'Coder') + ' could not be reached. Check your connection.' } }; }
+    } catch (e) { if (window.gfNet) window.gfNet.failed(e); return { status: 0, data: { error: (GLOOPY ? me() : 'Coder') + ' could not be reached. Check your connection.' } }; } // (gfNet: a phone's "No internet", phone-net.js)
     if (window.gfPhone && r.ok && init && init.method === 'POST' && /\/message$/.test(path)) window.gfPhone.messageSent();
     // THE LIVE STREAM (2026-11-17): the open response itself, read by streamOnce.
     // (Mate's live view asks by `look`: its server may answer with one look instead, read as any answer below.)
@@ -960,7 +960,7 @@
     if (r.status === 402 && window.gfPlan) window.gfPlan.refused(data);
     if (r.status === 403 && data.place && window.gfSecurity) window.gfSecurity.stopped(data);
     if (r.status === 403 && data && data.place && window.gfTeam) window.gfTeam.refused(data);
-    netBack();
+    netBack(); if (window.gfNet) window.gfNet.came();
     return { status: r.status, data };
   }
   // THE CONNECTION IS BACK (2026-12-25): "Connection lost" stayed over the box until the next send. The next answer from the server,
@@ -1132,12 +1132,13 @@
       document.addEventListener('keydown', key); b2.focus();
     });
   }
+  /** The chat list read again -> whether it came. */
   async function refreshProjects() {
-    if (GLOOPY || S.refreshingProjects) return;
+    if (GLOOPY || S.refreshingProjects) return false;
     S.refreshingProjects = true;
     let r;
     try { [r] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]); } finally { S.refreshingProjects = false; }
-    if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) return;
+    if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) return false;
     retentionAfter(r.data);
     const mine = onlyHere(r.data.projects), fresh = new Map(mine.map((x) => [x.id, x]));
     // (A private chat is never on the server's list: kept while this page holds it. PRIV.)
@@ -1153,6 +1154,7 @@
     drawSide();
     if (S.projectsTimer) clearTimeout(S.projectsTimer);
     S.projectsTimer = S.projects.some((x) => x.status === 'running' && !(S.project && S.project.id === x.id && S.running)) ? setTimeout(refreshProjects, 20000) : 0;
+    return true;
   }
 
   // GITHUB'S STATUS, ASKED FOR WHEN UNKNOWN OR OLD (live bug, 2026-12-10: in the desktop app, with a restored chat open,
@@ -1463,7 +1465,7 @@
   const agoOf = (ms) => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : s < 86400 * 30 ? (Math.floor(s / 86400) === 1 ? '1 day ago' : Math.floor(s / 86400) + ' days ago') : new Date(ms).toLocaleDateString(); };
   function listPage(hash, title, cls) {
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    wrap.innerHTML = '<div class="cd-sure-box cd-list-box ' + cls + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="cd-sure-title">' + esc(title) + '</div><div class="cd-list-body"><p class="cd-list-none cd-list-wait">Loading…</p></div></div>';
+    wrap.innerHTML = '<div class="cd-sure-box cd-list-box ' + cls + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="cd-sure-title">' + esc(title) + '</div><div class="cd-list-body"><p class="cd-list-none cd-list-wait" role="status">Loading…</p></div></div>';
     PAGE.mount(wrap, hash, () => wrap.remove());
     window.dispatchEvent(new CustomEvent('gf:side', { detail: false }));
     return wrap.querySelector('.cd-list-body');
@@ -2049,12 +2051,16 @@
     const byWhen = (a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0);
     const sortBys = { updated: byWhen, opened: (a, b) => (b.opened || 0) - (a.opened || 0) || byWhen(a, b), name: (a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base', numeric: true }) || byWhen(a, b), newest: (a, b) => (b.at || 0) - (a.at || 0) || byWhen(a, b) };
     const sortPages = (l) => l.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (sortBys[sortBy] || byWhen)(a, b));
+    // (`gfAgain`: read again by a pull on a phone, phone-pull.js; one that did not come is said over the list, which stays.)
+    const load = async () => {
     const r = await call('/pages');
-    if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
+    if (r.status !== 200 || !r.data) { paint((r.data && r.data.error) || 'Your pages could not be read.'); return null; }
     all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];
     pagesSeen(r.data.pages || []); read = true;
     shared = (Array.isArray(r.data.shared) ? r.data.shared : []).filter((p) => p && pageLinkOk(p.url)); pausedAll = !!r.data.pausedAll;
-    paint();
+    paint(); return true;
+    };
+    PAGE.cur.wrap.gfAgain = load; await load();
   }
   // THE SCHEDULE PAGE, LAYOUT C+2 (owner-approved, 2026-12-01): the cloud scheduled tasks as a list on the left (search;
   // All, On, Off, Failed; each card its name, when, its last 5 runs as dots and its next run) and the chosen task on the right
@@ -4719,7 +4725,8 @@
     // (THE LAST CHAT'S BACKGROUND WORK GOES WITH IT, 2026-12-22: a chat on this computer whose own program was not running kept
     // showing the last chat's commands and helpers, their count and their Stop, whose ids ("job1") are the same in every chat.)
     if (!(S.project && S.project.id === id)) { S.background = undefined; S.bgFinished = undefined; S.bgErr = ''; if (S.bgPanel) { stopBgTr(); S.bgPanel = null; S.bgTr = null; S.bgMenu = false; } }
-    S.phase = 'chat'; S.project = null; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = lost((S.sendFailed && S.sendFailed[id]) || ''); if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
+    // (`running` goes too, 2026-12-30: a chat opened from one at work showed that one's dots and Stop until its own answer came, and no Try again when none did.)
+    S.phase = 'chat'; S.project = null; S.running = false; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = lost((S.sendFailed && S.sendFailed[id]) || ''); if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
     // (Only when split view is on: a single chat opens exactly as before.)
@@ -21406,6 +21413,15 @@
       return { ...c, title: (txt(L.verb) + ' ' + txt(L.obj)).trim(), ask: txt(L.ask), why: [...(Array.isArray(L.detail) ? L.detail : []), L.count].filter((x) => typeof x === 'string' && x && x !== L.ask && !/^\d+ lines$/.test(x)).join(' · '), body: lines.length ? lines.join('\n') : ch.length ? (e.path || '') + '\n' + ch.join('\n') : c.what && c.what !== L.obj ? c.what : txt(e.path), cut: Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) };
     },
     newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!ghHere() && (GH.may || (await ghHere().list().catch(() => [])).length > 0); }, gloopyMay: () => GH.may, permissions: () => { if (GLS()) GL.permissions(); },
+    /** The list read again by a pull on a phone (phone-pull.js) -> true, it came; false, it did not; null, it did not and the list says so itself. */
+    async reread() {
+      if (S.glOff) return true;
+      if (S.phase === 'error' || S.phase === 'off') { await load(); return S.phase === 'error' || S.phase === 'off' ? null : true; }
+      if (GLOOPY) return GLS() ? GL.refresh() : true;
+      if (S.projectsFailed) return (await projectsRetry()) || null;
+      for (let n = 0; S.refreshingProjects && n < 200; n++) await new Promise((ok) => setTimeout(ok, 100));
+      return refreshProjects();
+    },
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)

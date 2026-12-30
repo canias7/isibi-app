@@ -174,7 +174,7 @@
         const [text, fresh, asks] = line(g), m = g.members || [];
         return '<button type="button" class="gls-bot ph-row" data-gl="' + esc(g.id) + '"' + (g.group ? ' data-group' : '') + '><span class="ph-av">' + (g.group ? U.pair(33, faceOf(m[0]), faceOf(m[1])) : fig(32, faceOf(g))) + '</span><span class="ph-tx"><span class="ph-l"><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span>' +
           '<span class="ph-m' + (asks ? ' is-new' : '') + '"><span>' + esc(text) + '</span>' + (fresh ? '<i class="ph-new" role="img" aria-label="New"></i>' : '') + '</span></span></button>';
-      }).join('') || '<p class="gls-none" role="status">' + (q ? 'Nothing found.' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Mate is not switched on yet.') + (S.phase === 'error' ? '<br><button type="button" class="gls-pill" id="phRetry">Try again</button>' : '') : S.phase === 'loading' ? 'Loading your Mates…' : main ? 'Press + to make another Mate.' : 'No Mates yet. Press + to make your first one.') + '</p>';
+      }).join('') || '<p class="gls-none' + (!q && S.phase === 'loading' ? ' phs' : '') + '" role="status">' + (q ? 'Nothing found.' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Mate is not switched on yet.') + (S.phase === 'error' ? '<br><button type="button" class="gls-pill" id="phRetry">Try again</button>' : '') : S.phase === 'loading' ? 'Loading your Mates…' : main ? 'Press + to make another Mate.' : 'No Mates yet. Press + to make your first one.') + '</p>';
       if (sd.recents._gls === html && sd.recents._gfHtml === null) return;
       const at = document.activeElement, had = sd.recents.contains(at) && at.dataset ? at.dataset.gl : '';
       sd.recents.innerHTML = html; sd.recents._gls = html; sd.recents._gfHtml = null;
@@ -272,11 +272,12 @@
     async function refresh(stay) {
       // (The cloud's could not be read, or there are none for this account: the ones on this computer are still told apart.)
       const [r] = await Promise.all([S.glCloud === false ? null : call('/gloopy/chats'), MG && MG.load()]), got = r && r.status === 200 && r.data && Array.isArray(r.data.chats);
-      if (!got && !LOCAL()) return;
+      if (!got && !LOCAL()) return false;
       await taken(got ? r.data.chats : list().filter((g) => !isLocal(g))); X.drawSide();
       // (The app told of this computer's only now: the one picked opens, unless something is typed already.)
       const to = home() && S.project.id === MAIN && !String(S.draft || '').trim() ? front(MAIN) : MAIN; if (to !== MAIN && !moving) openOne(to);
-      else if (!stay && S.phase === 'chat' && !S.project && !S.opening && !(MG && MG.cur()) && latest()) openOne(latest()); // (the first one, made somewhere else)
+      else if (!stay && S.phase === 'chat' && !S.project && !S.opening && !(MG && MG.cur()) && latest() && !(PHU() && PHU().listOpen())) openOne(S.openFailed && list().some((x) => x.id === S.openFailed) ? S.openFailed : latest()); // (the first one, made somewhere else; one that could not be opened: that one again, not the newest. Never from a phone's list, which closed by itself: 2026-12-30.)
+      return !!got;
     }
     let timer = 0, beat = 0, wasRunning = false, linked = false;
     async function load(d) {

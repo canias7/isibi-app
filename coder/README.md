@@ -3781,6 +3781,34 @@ always the truth: every move is an animation on top (transform and opacity, noth
 
 Tests: `test/phone-motion-1229.test.mjs`.
 
+**Pulled down, a list is read again** (2026-12-30): `public/phone-pull.js` and `phone-pull.css`, at a phone's width only. Coder's chats, the Mates, a
+team's messages, Schedule and Pages: at the very top a finger brings the list down with a small ring over it, and letting go far enough asks the
+server again; the page is not loaded again. Each place reads itself: `CoderView.reread()`, `GloopyView.reread()`, `gfMessages.reread()`, and for a page
+`gfAgain` on its own box (a new page that has it can be pulled too). They answer true (it came), false (the one line at the bottom says it did not) or
+null (the list says so itself). The browser's own pull to refresh is stopped only while a pull is ours. Tests: `test/phone-pull-1230.test.mjs`.
+
+**A chat dragged down puts the keyboard away** (2026-12-30): `public/phone-keys.js`, at a phone's width only. With the keyboard open, a finger that
+drags the messages down 32 points lets go of the box, and the phone puts its keyboard away by itself; what was typed stays. It takes no touch from
+the page and needs nothing of the app (`@capacitor/keyboard` is not asked). Tests: `test/phone-keys-1230.test.mjs`.
+
+**Gray shapes while things load** (2026-12-30): `public/phone-shapes.css` alone, at a phone's width. What says "Loading…" on the page keeps its words (a
+computer and a screen reader have them) and is drawn as the rows, cards or bubbles that are about to come, through a mask, in their size and place; not
+for the first 150 ms. Coder's list, a chat that opens, Schedule and Pages are found by the classes they had; a box that shares its class with other
+words says it with `phs` (`phs is-one`: one thing opened, lines of text). A row whose height changes changes in that file too: the test measures both.
+Tests: `test/phone-shapes-1230.test.mjs` (its slow server: `test/fixtures/phone-slow.mjs`).
+
+**"No internet"** (2026-12-30): `public/phone-net.js` and `phone-net.css`, at a phone's width only: a small line under the phone's own status bar, with
+room of its own (`--ph-net`; a new screen that lies over the whole page is named in the css). The phone's word is not enough either way: `coder.js`
+tells it of each call that failed or came (`gfNet`), and it asks the site's `/sw.js` (HEAD) before it says anything: twice when the phone says it is
+connected, then every 3 to 10 seconds while the line shows. Back again it says so for two seconds and what was missed is read (`online` for the page's
+own listeners, the lists, the open page, a chat that could not be opened). What waits to be sent is not touched. Tests: `test/phone-net-1230.test.mjs`.
+
+**A chat's pictures, full screen** (2026-12-30): `public/phone-photo.js` and `phone-photo.css`, on a phone upright or turned; a computer keeps its own
+small window. A press on a photo that was sent, a picture that was made, a screenshot in a tool line's sheet or a team chat's picture is taken before the
+chat's own press; a new kind of picture is named in `PICS` there. Pinch, double tap, to the side, down to close; Back closes it (a step of its own in the
+history, so the file is loaded before the page's others that listen to `popstate`). Share or Save goes the way the page's other downloads go: the
+phone's sheet, Android's Downloads, or a file. Nothing of the app itself changed. Tests: `test/phone-photo-1230.test.mjs`, `test/messages-page.test.mjs`.
+
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
 person's list of MCP servers (the gear's menu, Connectors: Yours, Discover, a page

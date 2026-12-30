@@ -76,6 +76,7 @@
   // ── THE BACK BUTTON (Android) ── closes what is open, one thing at a time; then the page before; then the app goes to the background.
   const seen = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   function back() {
+    if (window.gfPhoto && window.gfPhoto.on()) { window.gfPhoto.close(); return 'photo'; } // (a picture, full screen: over whatever it was opened from)
     if (closeAsk() || (window.gfPlus && window.gfPlus.close(true))) return 'sheet';
     const U = window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null;
     if (U && U.shut()) return 'panel';

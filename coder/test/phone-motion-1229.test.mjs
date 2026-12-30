@@ -127,6 +127,11 @@ test("PM9 reduced motion: every screen is simply there, nothing moves, and the v
   assert.equal(await p.evaluate(() => window.__n), 0); assert.equal(await p.locator(".phm-pill").count(), 0); assert.ok((await x.felt()).includes("LIGHT")); assert.deepEqual(x.s.errors, []);
 });
 
+test("PM12 while a chat slides over the list, the strip under the phone's status bar keeps its color", skip, async (t) => {
+  const x = await phone(t), { p } = x, c = await x.s.ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34, topMax: 59, bottomMax: 34 } }); await x.rosa(); await x.pull(150);
+  const [dim, chat] = await p.evaluate(() => [".phm-dim", "#gfGloopyApp"].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top))); assert.deepEqual([dim, chat], [59, 59]); await x.touch("touchEnd");
+});
+
 test("PM10 a computer: no highlight, no vibration, nothing of this moves and no box or color is another", skip, async (t) => {
   const x = await phone(t, { ua: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36", site: { width: 1280, height: 800, touch: false } }), { p } = x;
   await p.evaluate(() => { window.__n = 0; const a = Element.prototype.animate; Element.prototype.animate = function (k, o) { window.__n++; return a.call(this, k, o); }; });

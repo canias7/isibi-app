@@ -88,7 +88,7 @@
     }
     function rowsHTML() {
       const none = (t) => '<div class="mcx-none">' + t + '</div>', yo = V.tab === 'yours';
-      if (!V.list) return V.err ? none(esc(V.err) + '<br><button type="button" class="cx-btn" data-cx="again">Try again</button>') : none('Loading…');
+      if (!V.list) return V.err ? none(esc(V.err) + '<br><button type="button" class="cx-btn" data-cx="again">Try again</button>') : '<div class="mcx-none phs" role="status">Loading…</div>';
       const l = yo ? yours() : found(), q = esc(V.q.trim());
       if (!l.length) return yo && S.foot() || none(yo ? (V.list.length || S.items().length ? 'No connector matches “' + q + '”.' : 'No connectors yet. Pick one in Discover, or press + Add.') : V.q.trim() ? 'No connector in Discover matches “' + q + '”. With + Add you can connect any tool by its address.' : 'Nothing here yet.');
       const have = new Map(V.list.map((c) => [X.urlKey(c.url), c]));
@@ -151,7 +151,7 @@
       if (!V.id) V.group = '';
       const f = mark(D.activeElement), i = D.activeElement && D.activeElement.selectionStart, c = V.id && V.list ? one(V.id) : null;
       if (V.id && V.list && !c) { V.id = ''; unstep(0); top(); }
-      root.innerHTML = V.id ? (c ? S.page(c) || manageHTML(c) : '<div class="mcx-none">' + (V.err ? esc(V.err) + '<br><button type="button" class="cx-btn" data-cx="again">Try again</button>' : 'Loading…') + '</div>') : listHTML();
+      root.innerHTML = V.id ? (c ? S.page(c) || manageHTML(c) : '<div class="mcx-none' + (V.err ? '">' : ' phs is-one" role="status">') + (V.err ? esc(V.err) + '<br><button type="button" class="cx-btn" data-cx="again">Try again</button>' : 'Loading…') + '</div>') : listHTML();
       const n = f && $(f); if (n) { n.focus({ preventScroll: true }); if (n.type === 'search' && typeof i === 'number') try { n.setSelectionRange(i, i); } catch (e) { /* none */ } }
     }
     function tell(t) { V.note = t || ''; const n = $('.cx-note'); if (n) still(() => { n.textContent = V.note; n.hidden = !V.note; n.classList.remove('is-far'); }); else draw(); }

@@ -382,7 +382,9 @@
       // (Past midnight, today is another day.)
       clock = setInterval(() => { const t = +mid(Date.now()); if (t === today) return; if (+week === +weekOf(today)) { week = weekOf(t); if (+day === today) day = mid(t); } today = t; paint(); }, 3e4);
       if (S.glOff) return;
-      call(AT).then(wset); const [r] = await Promise.all([call(base()), refresh()]); set(r);
+      // (`gfAgain`: read again by a pull on a phone, phone-pull.js. What did not come is said over what is there.)
+      const read = async () => { const [a, r] = await Promise.all([call(AT).then(wset), Promise.all([call(base()), refresh()]).then(([x]) => set(x))]); return (tab === 'tasks' ? r : a).status === 200 ? true : tab === 'tasks' || wBad ? null : false; };
+      wrap.gfAgain = read; await read();
       // READ AGAIN WHILE IT IS OPEN (2026-12-30), as Coder's: another device's changes, and runs as they end. Not under a form or a question,
       // nor while a press is on its way; what could not be read leaves the page as it is.
       let reading = false;
@@ -392,7 +394,7 @@
         if (t.status === 200 && t.data) { if (!d) bad = ''; d = t.data; } if (l.status === 200 && l.data && l.data.watches) { if (!ws) wBad = ''; ws = l.data.watches; apps = l.data.apps || {}; cs = l.data.connectors || []; devs = l.data.devices; }
         if (JSON.stringify([d, ws, bad, wBad]) !== was) paint(); if (live) live();
       };
-      look = setInterval(again, Number(window.__lscLookMs) > 0 ? Number(window.__lscLookMs) : 15000);
+      if (wrap.isConnected) look = setInterval(again, Number(window.__lscLookMs) > 0 ? Number(window.__lscLookMs) : 15000);
     }
     return { open };
   };

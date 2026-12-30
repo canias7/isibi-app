@@ -11,7 +11,8 @@ html.ph .gf-app.phm-keep, html.ph .gf-shell > .gf-app.phm-ghost.phm-ghost { posi
 /* (The pictures' own page has no boxes of its own: what is in it lies over the page as the real one did. phone-motion.js, `scene`.) */
 .phm-stage { display: contents; pointer-events: none; } html.phm-room, html.phm-room > body, html.phm-room > body > #gfShell { display: contents !important; } .phm-ghost.phm-ghost.phm-ghost, .phm-ghost.phm-ghost.phm-ghost * { pointer-events: none !important; }
 .phm-list { position: fixed; inset: 0; z-index: 56; overflow: hidden; background: var(--ph-top); }
-.phm-dim { position: fixed; inset: 0; z-index: 57; background: rgba(0, 0, 0, .1); opacity: 0; pointer-events: none; } html[data-theme="dark"] .phm-dim { background: rgba(0, 0, 0, .34); }
+/* (From where the screens that slide begin, under the phone's own status bar: over it too, that strip went gray each time a chat opened. 2026-12-30.) */
+.phm-dim { position: fixed; inset: calc(env(safe-area-inset-top, 0px) + var(--ph-net, 0px)) 0 0; z-index: 57; background: rgba(0, 0, 0, .1); opacity: 0; pointer-events: none; } html[data-theme="dark"] .phm-dim { background: rgba(0, 0, 0, .34); }
 
 /* A long list's rows out of sight are neither drawn, nor styled, nor moved (their figures' small idle moves ran for all of them, sixty times a
    second). Not a row with its menu open, which hangs out under it. */
