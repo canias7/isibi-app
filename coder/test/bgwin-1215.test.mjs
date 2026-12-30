@@ -4,7 +4,7 @@
 // Connectors (a connector's task reads "Connector task"); the chat's scheduled prompts, /loop,
 // /goal and watched pages are parked, not in the window or its count), each with its count, the picked kind's cards on the right,
 // and "Show: Running ▾" at the top right with Running, Finished and All, kept in this browser. An empty kind says so in one
-// quiet line with a lighter one about the kind. Only this chat. On a phone the kinds wrap as round buttons over the cards.
+// quiet line with a lighter one about the kind. Only this chat. On a phone the left side is the kinds' icons alone (2026-12-30).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openChat } from "./fixtures/phone-open.mjs";
@@ -33,7 +33,7 @@ const LIST = () => [
   { id: "job3", desc: "npm test", ended: "completed" },
 ];
 const SCHED = { chat: "p1", crons: [{ id: "c1", prompt: "check the deploy", humanSchedule: "Every 5 minutes", nextFireAt: Date.now() + 60000 }], wake: null, watches: [{ id: "pg1", title: "Launch plan" }] };
-const counts = (html) => Object.fromEntries([...html.matchAll(/data-bg-kind="(\w+)"[^>]*><span class="cd-bgw-kname">\w+<\/span><span class="cd-bgw-n( some)?">(\d+)</g)].map((m) => [m[1], Number(m[3])]));
+const counts = (html) => Object.fromEntries([...html.matchAll(/data-bg-kind="(\w+)"[^>]*><span class="cd-bgw-ki" aria-hidden="true"><svg [\s\S]*?<\/svg><\/span><span class="cd-bgw-kname">\w+<\/span><span class="cd-bgw-n( some)?">(\d+)</g)].map((m) => [m[1], Number(m[3])]));
 
 test("BW1 the link is always there in a chat: 0 running tasks, 1 running task, N running tasks; none outside a chat", () => {
   assert.equal(bgHTMLWith([], { project: P }), '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">0 running tasks</button></div>');
@@ -52,8 +52,8 @@ test("BW2 the window: titled Background, no subtitle, the five kinds in order wi
   assert.deepEqual(counts(html), { helpers: 2, workflows: 0, commands: 1, monitors: 1, connectors: 1 }, "the fork counts with the helpers");
   assert.doesNotMatch(html, /check the deploy|Launch plan|data-bg-kind="(scheduled|pages)"/, "scheduled prompts and watched pages are parked, not here");
   assert.match(html, /cd-bgw-kind on" data-bg-kind="helpers" aria-pressed="true"/);
-  assert.match(html, /data-bg-kind="workflows"[^>]*><span class="cd-bgw-kname">Workflows<\/span><span class="cd-bgw-n">0</, "a 0 count is pale");
-  assert.match(html, /data-bg-kind="helpers"[^>]*><span class="cd-bgw-kname">Helpers<\/span><span class="cd-bgw-n some">2</, "a count above 0 is dark and bold");
+  assert.match(html, /data-bg-kind="workflows"[^>]*>[\s\S]*?<span class="cd-bgw-kname">Workflows<\/span><span class="cd-bgw-n">0</, "a 0 count is pale");
+  assert.match(html, /data-bg-kind="helpers"[^>]*>[\s\S]*?<span class="cd-bgw-kname">Helpers<\/span><span class="cd-bgw-n some">2</, "a count above 0 is dark and bold");
   assert.match(html, /Find where login redirects[\s\S]*cd-bgp-type">Explore<[\s\S]*Side question[\s\S]*cd-bgp-type">Fork</, "a helper names its type, a fork says Fork");
   assert.doesNotMatch(html, /npm run dev/, "only the picked kind's cards");
   assert.doesNotMatch(html, /Running \d|Finished \d|data-bg-sec/, "no Running or Finished headings");
@@ -114,12 +114,12 @@ test("BW5 every row has its kind: forks under Helpers, workflows with their agen
   assert.doesNotMatch(one("commands"), /data-bg-stopall/);
 });
 
-test("BW6 the style: the wide window, the two columns, the counts' greys, the phone's round buttons; dark sheet made", () => {
+test("BW6 the style: the wide window, the two columns, the counts' greys, the phone's icons; dark sheet made", () => {
   assert.match(css, /#gfApp \.cd-bgp\.cd-bgw \{ width: 760px; \}/);
   assert.match(css, /#gfApp \.cd-bgw-body \{[^}]*grid-template-columns: 200px minmax\(0, 1fr\)/);
   assert.match(css, /#gfApp \.cd-bgw-n \{[^}]*color: #6c6c6c/);
   assert.match(css, /#gfApp \.cd-bgw-n\.some \{ color: #282828; font-weight: 600; \}/);
-  assert.match(css, /@media \(max-width: 640px\) \{[^@]*#gfApp \.cd-bgw-nav \{ display: flex; flex-wrap: wrap;[^@]*#gfApp \.cd-bgw-kind \{[^}]*border-radius: 999px/);
+  assert.match(css, /@media \(max-width: 640px\) \{[^@]*#gfApp \.cd-bgw-body \{ grid-template-columns: 63px minmax\(0, 1fr\); \}[^@]*#gfApp \.cd-bgw-kind \{[^}]*width: 46px; height: 46px/);
   assert.match(css, /#gfApp \.cd-bgp-card \.cd-bgp-link \+ \.cd-bgp-link \{ margin-left: 14px; \}/, "View transcript and Message apart");
   assert.match(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8").replace(/, #gfGloopyApp [^{,]+(?= \{)/g, ""), /#gfApp \.cd-bgw-kind\.on \{/);
   // (Remembered in this browser, read and written inside try.)
@@ -201,6 +201,8 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     assert.equal(await pg.getAttribute(".cd-bgw-kind.on", "data-bg-kind"), "helpers");
     assert.match(await pg.textContent(".cd-bgw-list"), /Find where login redirects/);
     assert.equal(await pg.locator(".cd-bgw-list .cd-bgp-stop").count(), 2);
+    assert.deepEqual(await pg.evaluate(() => [...document.querySelectorAll(".cd-bgw-ki, .cd-bgw-h")].map((e) => getComputedStyle(e).display).filter((d) => d !== "none")), [], "a computer shows the kinds' names, not their icons");
+    assert.equal(await pg.locator(".cd-bgw-list .cd-bgp-icon svg").count(), 2, "each card has its kind's icon");
     assert.match((await pg.textContent(".cd-bgw-list")).replace(/\s+/g, " "), /Find where login redirectsExplore.*Check the cookie domainFork/, "a helper names its type, a fork says Fork");
     // The menu by keyboard: Enter opens it on the picked one, ArrowDown, Enter picks Finished.
     await pg.focus("[data-bg-showmenu]");
@@ -273,21 +275,30 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     assert.equal(await pg.locator(".cd-bgp").count(), 0);
     await ctx.close();
 
-    // 3. The phone: a sheet from the bottom, the kinds as wrapped round buttons above the cards.
-    ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, deviceScaleFactor: 2, serviceWorkers: "block", colorScheme: "light", hasTouch: true });
+    // 3. The phone: a sheet from the bottom, the same window with only the kinds' icons on the left (2026-12-30).
+    ctx = await browser.newContext({ viewport: { width: 375, height: 760 }, deviceScaleFactor: 2, serviceWorkers: "block", colorScheme: "light", hasTouch: true });
     pg = await open(ctx, true);
     await pg.waitForFunction(() => /3 running tasks/.test(document.querySelector(".cd-bglink").textContent), null, { timeout: 15000 });
     await pg.click(".cd-bglink");
     await pg.waitForSelector(".cd-bgw-win .cd-bgp-card");
     await pg.waitForTimeout(400);
-    const lay = await pg.evaluate(() => {
-      const w = document.querySelector(".cd-bgw-win").getBoundingClientRect(), nav = document.querySelector(".cd-bgw-nav"), list = document.querySelector(".cd-bgw-list").getBoundingClientRect(), k = document.querySelector(".cd-bgw-kind");
-      return { bottom: Math.round(w.bottom), left: w.left, width: w.width, wrap: getComputedStyle(nav).flexWrap, navBottom: nav.getBoundingClientRect().bottom, listTop: list.top, radius: getComputedStyle(k).borderTopLeftRadius };
+    const look = () => pg.evaluate(() => {
+      const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
+      return { win: r(".cd-bgw-win"), nav: r(".cd-bgw-nav"), list: r(".cd-bgw-list"), stop: r(".cd-bgp-stop"), show: r("[data-bg-showmenu]"), title: r(".cd-bgw-h"), name: document.querySelector(".cd-bgw-h").textContent,
+        over: [...document.querySelectorAll(".cd-bgw-list, .cd-bgw-nav")].map((e) => e.scrollWidth - e.clientWidth),
+        kinds: [...document.querySelectorAll(".cd-bgw-kind")].map((k) => { const b = k.getBoundingClientRect(), n = k.querySelector(".cd-bgw-n"), i = k.querySelector("svg").getBoundingClientRect(); return { w: b.width, h: b.height, icon: i.width, name: k.querySelector(".cd-bgw-kname").getBoundingClientRect().width, dot: getComputedStyle(n).display === "none" ? "" : n.textContent }; }) };
     });
-    assert.equal(lay.bottom, 860); assert.equal(lay.left, 0); assert.equal(lay.width, 400);
-    assert.equal(lay.wrap, "wrap");
-    assert.ok(lay.listTop >= lay.navBottom - 1, "the kinds above the cards");
-    assert.equal(lay.radius, "999px");
+    let lay = await look();
+    assert.equal(Math.round(lay.win.b), 760); assert.equal(lay.win.x, 0); assert.equal(lay.win.w, 375);
+    assert.ok(lay.nav.w <= 64 && lay.list.x >= lay.nav.r - 1 && Math.abs(lay.list.y - lay.nav.y) < 2, "the icons on the left, the cards beside them: " + JSON.stringify(lay));
+    assert.deepEqual(lay.kinds.map((k) => k.dot), ["2", "", "1", "", ""], "a count only where something runs");
+    for (const k of lay.kinds) assert.ok(k.w >= 44 && k.h >= 44 && k.icon >= 20 && k.name <= 1, "an icon a finger can press, its name for screen readers only: " + JSON.stringify(k));
+    assert.equal(lay.name, "Helpers"); assert.ok(lay.title.r < lay.show.x, "the picked kind's name stands before Show");
+    assert.deepEqual(lay.over, [0, 0], "nothing runs out at the side"); assert.ok(lay.stop.w >= 32);
+    await pg.click('[data-bg-kind="commands"]');
+    await pg.waitForFunction(() => document.querySelector(".cd-bgw-h").textContent === "Commands");
+    assert.match(await pg.textContent(".cd-bgw-list"), /npm run dev/);
+    assert.equal(await pg.getAttribute('[data-bg-kind="commands"]', "aria-pressed"), "true");
     await shot(pg, "5-phone");
     await ctx.close();
     assert.deepEqual(errors, []);

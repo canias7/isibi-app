@@ -834,10 +834,11 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfGloopyApp .cd-bgw-empty-t { color: #979797 }
 #gfGloopyApp .cd-bgw-empty-h { color: #9d9d9d }
 @media (max-width: 640px) {
-#gfGloopyApp .cd-bgw-nav { border-bottom: 1px solid #3a3a3a }
-#gfGloopyApp .cd-bgw-kind { background: #323232 }
-#gfGloopyApp .cd-bgw-kind.on { background: #e4e4e4; color: #212121 }
-#gfGloopyApp .cd-bgw-kind.on .cd-bgw-n { color: #212121 }
+#gfGloopyApp .cd-bgw-kind { color: #9d9d9d }
+#gfGloopyApp .cd-bgw-kind.on { color: #ededed }
+#gfGloopyApp .cd-bgw-kind .cd-bgw-n.some { background: #e4e4e4; color: #212121 }
+#gfGloopyApp .cd-bgw-h { color: #ededed }
+#gfGloopyApp .cd-bgw-win .cd-bgp-stop { background: #262626 }
 }
 #gfGloopyApp .cd-mic { color: #9f9f9f }
 #gfGloopyApp .cd-mic:hover { background: #303030; color: #ebebeb }
@@ -1153,10 +1154,11 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-bgw-empty-h { color: #9d9d9d }
 #gfApp .cd-bgp-agent { color: #b5b5b5 }
 @media (max-width: 640px) {
-#gfApp .cd-bgw-nav { border-bottom: 1px solid #3a3a3a }
-#gfApp .cd-bgw-kind { background: #323232 }
-#gfApp .cd-bgw-kind.on { background: #e4e4e4; color: #212121 }
-#gfApp .cd-bgw-kind.on .cd-bgw-n { color: #212121 }
+#gfApp .cd-bgw-kind { color: #9d9d9d }
+#gfApp .cd-bgw-kind.on { color: #ededed }
+#gfApp .cd-bgw-kind .cd-bgw-n.some { background: #e4e4e4; color: #212121 }
+#gfApp .cd-bgw-h { color: #ededed }
+#gfApp .cd-bgw-win .cd-bgp-stop { background: #262626 }
 }
 #gfApp .cd-local-conn { color: #9d9d9d }
 #gfApp .cd-nl-private { color: #c2c2c2 }
