@@ -73,6 +73,15 @@ test("PA3 Connect GitHub and a connector: the sheet, back to the app, finished t
   assert.deepEqual(a.errors, []); await a.ctx.close();
 });
 
+test("PA3b the app closed by the phone during a connector's sign-in: the link opens it and the sign-in is finished; opened again later from the recent apps, the same link does nothing and says nothing", skip, async () => {
+  const link1 = "gofarther://back?connector=finish&code=c9&state=s9", a = await app({ ready: false, phone: { launch: link1 }, api: (k) => (k === "POST /api/coder/connectors/finish" ? { ok: true, id: "c1", name: "Notion", for: "coder" } : undefined) });
+  const sent = () => a.posts("/connectors/finish").length; for (let i = 0; i < 80 && !sent(); i++) await a.p.waitForTimeout(50); assert.deepEqual(a.posts("/connectors/finish"), [{ code: "c9", state: "s9", iss: "" }]);
+  assert.doesNotMatch(await a.p.evaluate(() => JSON.stringify({ ...localStorage })), /c9|s9/, "nothing of the link is kept");
+  // (A new window of the same phone: what the page kept for one run of the app is gone, what it keeps for good is there.)
+  const q = await a.ctx.newPage(); await q.goto(ORIGIN + "/"); await q.waitForFunction(() => window.gfPhone && window.__native.of("App.getLaunchUrl").length); await q.waitForTimeout(1500);
+  assert.equal(sent(), 1); assert.equal(new URL(q.url()).search, ""); assert.deepEqual(a.errors, []); await a.ctx.close();
+});
+
 test("PA4 a file a chat made: into Downloads on Android with Share beside it, the share sheet on an iPhone and an older Android", skip, async () => {
   const csv = "data:text/csv;base64," + Buffer.from("a,b\n1,é\n").toString("base64");
   const a = await app(); await link(a.p, { href: csv, download: "../re:port.csv" });
