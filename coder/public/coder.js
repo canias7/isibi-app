@@ -12793,9 +12793,9 @@
     if (kind === 'enum') return raw ? { set: true, value: raw } : { set: false };
     if (!raw.trim()) return { set: false };
     if (kind === 'number') {
-      const int = s.type === 'integer', what = int ? 'an integer' : 'a number', shown = (n) => (Number.isInteger(n) && !int ? n + '.0' : String(n));
+      const int = s.type === 'integer', what = int ? 'a whole number' : 'a number';
       const lo = typeof s.minimum === 'number' ? s.minimum : undefined, hi = typeof s.maximum === 'number' ? s.maximum : undefined;
-      const say = lo !== undefined && hi !== undefined ? 'Must be ' + what + ' between ' + shown(lo) + ' and ' + shown(hi) : lo !== undefined ? 'Must be ' + what + ' >= ' + shown(lo) : hi !== undefined ? 'Must be ' + what + ' <= ' + shown(hi) : 'Must be ' + what;
+      const say = 'Must be ' + what + (lo !== undefined && hi !== undefined ? ' between ' + lo + ' and ' + hi : lo !== undefined ? ', ' + lo + ' or more' : hi !== undefined ? ', ' + hi + ' or less' : '');
       const n = Number(raw.trim());
       const ok = Number.isFinite(n) && (!int || Number.isInteger(n)) && (lo === undefined || n >= lo) && (hi === undefined || n <= hi);
       return ok ? { set: true, value: n } : { set: true, error: say };
@@ -12811,7 +12811,7 @@
     if (typeof s.minLength === 'number' && v.length < s.minLength) errs.push('Must be at least ' + elCount(s.minLength, 'character'));
     if (typeof s.maxLength === 'number' && v.length > s.maxLength) errs.push('Must be at most ' + elCount(s.maxLength, 'character'));
     if (s.format === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) errs.push('Must be a valid email address, e.g. user@example.com');
-    if (s.format === 'uri') { let ok = false; try { new URL(v); ok = true; } catch (er) { ok = false; } if (!ok) errs.push('Must be a valid URI, e.g. https://example.com'); }
+    if (s.format === 'uri') { let ok = false; try { new URL(v); ok = true; } catch (er) { ok = false; } if (!ok) errs.push('Must be a web address, e.g. https://example.com'); }
     if (s.format === 'date' && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v + 'T00:00:00Z')))) errs.push('Must be a valid date, e.g. 2024-03-15');
     return errs.length ? { set: true, error: errs.join('; ') } : { set: true, value: v };
   }

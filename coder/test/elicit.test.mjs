@@ -626,11 +626,11 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   assert.deepEqual(elFieldValue(field("s", "DOCS"), schema.properties.project), { set: true, value: "DOCS" });
   assert.deepEqual(elFieldValue(field("s", "x".repeat(11)), schema.properties.project), { set: true, error: "Must be at most 10 characters" });
   assert.equal(elFieldValue(field("s", "nope"), schema.properties.mail).error, "Must be a valid email address, e.g. user@example.com");
-  assert.equal(elFieldValue(field("s", "nope"), { type: "string", format: "uri" }).error, "Must be a valid URI, e.g. https://example.com");
+  assert.equal(elFieldValue(field("s", "nope"), { type: "string", format: "uri" }).error, "Must be a web address, e.g. https://example.com");
   assert.deepEqual(elFieldValue(field("s", "2026-11-14"), schema.properties.when), { set: true, value: "2026-11-14" });
-  assert.equal(elFieldValue(field("n", "9"), schema.properties.n).error, "Must be an integer between 1 and 5");
-  assert.equal(elFieldValue(field("n", "2.5"), schema.properties.n).error, "Must be an integer between 1 and 5");
-  assert.equal(elFieldValue(field("n", "x"), { type: "number", minimum: 1 }).error, "Must be a number >= 1.0");
+  assert.equal(elFieldValue(field("n", "9"), schema.properties.n).error, "Must be a whole number between 1 and 5");
+  assert.equal(elFieldValue(field("n", "2.5"), schema.properties.n).error, "Must be a whole number between 1 and 5");
+  assert.equal(elFieldValue(field("n", "x"), { type: "number", minimum: 1 }).error, "Must be a number, 1 or more");
   assert.deepEqual(elFieldValue(field("n", "3"), schema.properties.n), { set: true, value: 3 });
   assert.deepEqual(elFieldValue(field("b", "false"), schema.properties.ok), { set: true, value: false });
   assert.deepEqual(elFieldValue(field("b", undefined), schema.properties.ok), { set: false });
