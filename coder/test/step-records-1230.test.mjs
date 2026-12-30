@@ -110,3 +110,17 @@ test("SR9 a review of a long change shows its start and its end, and says what i
   assert.deepEqual(wrongSteps(r.evs), []);
   assert.match(r.results[0].output, /^diff --git a\/a\.js[\s\S]+… \[\d+ characters not shown\] …\n[\s\S]+\+ the last line$/);
 });
+
+test("SR10 a schedule the safety check refused has its step too, with the refusal under it", async () => {
+  const C = await import("../container/coder-checker.mjs");
+  C.setCheckerLocal(true);
+  const T = await import("../container/coder-toolchoices.mjs"), rules = T.applyToolChoices({ allow: [], ask: [], deny: [] }, T.startingChoices(), { starting: false });
+  for (const [name, args, verb] of [["cron_create", { cron: "13 11 * * *", prompt: "clean the folder" }, "Scheduled a prompt"], ["schedule_wakeup", { delaySeconds: 600, reason: "look", prompt: "clean the folder" }, "Scheduled a wake-up"], ["create_scheduled_task", { taskId: "clean-up", description: "Clean", prompt: "clean the folder", cronExpression: "0 9 * * *" }, "Created a scheduled task"]]) {
+    let n = 0;
+    const send = async (req) => (/^You are the safety checker/.test(String(req.messages[0] && req.messages[0].content)) ? { message: { role: "assistant", content: '{"decision":"block","rule":"Mass Delete","reason":"it empties the folder"}' }, usage: { in: 1, out: 1 } } : { message: n++ ? { role: "assistant", content: "Not done." } : { role: "assistant", content: "", tool_calls: [call(name, args, "a1")] }, usage: {} });
+    const r = await runSteps([], { answer: async () => ({ choice: "no" }), deps: { send, chats: { sched: async () => ({ ok: true }) } }, opts: { rules, local: { folder: "/home/dev/shop", computer: "Studio" }, checker: true, checkWhere: { key: "sr10-" + name } } });
+    assert.deepEqual(wrongSteps(r.evs), [], name);
+    assert.deepEqual([r.steps.length, r.steps[0].tool, r.steps[0].verb, r.results[0].code, r.results[0].ran], [1, "schedule", verb, -1, false], name);
+    assert.match(r.steps[0].command, name === "create_scheduled_task" ? /^clean-up$/ : /^clean the folder$/); assert.match(r.results[0].output, /^Blocked by the safety check/);
+  }
+});

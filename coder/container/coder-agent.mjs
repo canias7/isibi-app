@@ -4664,7 +4664,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const refusedReply = (c, reply, text) => { const streak = refusedMore(c); reply(streak || text); if (streak) throw closeRound("checker", REFUSED_STREAK_SHOWN); };
   // (A block at auto mode's limit, which falls back to asking: counted all the same, as Claude Code counts it before that
   // fallback; the 20th ends the turn there instead.)
-  const refusedAtLimit = (c, reply, v) => { const streak = refusedMore(c); if (!streak) return; agentRow(c); emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); reply(streak); throw closeRound("checker", REFUSED_STREAK_SHOWN); };
+  const refusedAtLimit = (c, reply, v) => { const streak = refusedMore(c); if (!streak) return; refusedStep(c); emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); reply(streak); throw closeRound("checker", REFUSED_STREAK_SHOWN); };
   const letThrough = (id) => {
     if (!id || !answeredNow(id)) return false;
     const r = resultsSeen.get(id);
@@ -5597,14 +5597,21 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
    * its tool there): true when the turn stops, the step then told so in Claude Code's words for that (its lia).
    */
   // (A HELPER NOT STARTED HAS ITS STEP TOO, 2026-12-30: its refusal came with no step before it, so the chat never showed it.)
-  const agentRow = (c) => { if (c.name === "agent") emit({ type: "bash", id: c.id, tool: "agent", verb: "Started an agent", command: scrub(String((c.args && (c.args.description || c.args.prompt)) || "").replace(/\s+/g, " ").trim()).slice(0, 80) }); };
+  // (A schedule it wanted to set, the same.)
+  const CRON_VERB = { cron_create: "Scheduled a prompt", cron_delete: "Cancelled a scheduled prompt", schedule_wakeup: "Scheduled a wake-up", remote_trigger: "Cloud scheduled task" };
+  const refusedStep = (c) => {
+    const a = c.args || {}, short = (t, n) => scrub(plain(String(t || "")).replace(/\s+/g, " ").trim()).slice(0, n);
+    if (openNow.has(c.id)) return;
+    if (c.name === "agent") emit({ type: "bash", id: c.id, tool: "agent", verb: "Started an agent", command: short(a.description || a.prompt, 80) });
+    else if (SCHED_TASK_TOOL_NAMES.includes(c.name) || CRON_VERB[c.name]) emit({ type: "bash", id: c.id, tool: "schedule", verb: CRON_VERB[c.name] || schedTaskVerb(c.name, a), command: short(a.taskId || a.prompt, 200) });
+  };
   const noVerdict = async (c, v, what, key, reply) => {
     const kind = v.kind === "hard" ? "hard" : v.kind === "transient" ? "transient" : "unavailable";
     if (kind === "hard") declined.add(key);
     else if (noVerdictAt !== rounds) { noVerdictRow++; noVerdictAt = rounds; }
     const stop = kind !== "hard" && noVerdictRow >= NO_VERDICT_STOP;
     const told = stop ? noVerdictStopTold(what) : kind === "unavailable" ? checkUnavailable(model || "The classifier", what, typeof v.why === "string" ? v.why : "") : noVerdictTold(model || "The classifier", kind, v.error, what);
-    agentRow(c);
+    refusedStep(c);
     emit({ type: "result", id: c.id, code: -1, ran: false, output: told, notRun: NOT_RUN_ROW });
     const said = told + await deniedHooks(c, stop ? STOPPED_NO_VERDICT : kind === "unavailable" ? "Classifier unavailable" : NO_VERDICT + ": " + (model || "The classifier") + " gave no verdict" + (v.error ? " (" + v.error + ")" : ""), { retry: kind === "unavailable" && !stop });
     // (One its check declined to judge counts toward Claude Code's run of refusals: its safeguard's refusal. Round 6.)
@@ -5629,7 +5636,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const declinedAgain = (c, key, what, reply) => {
     if (!declined.has(key)) return false;
     const told = noVerdictTold(model || "The classifier", "hard", "it declined to judge this action", what);
-    agentRow(c);
+    refusedStep(c);
     emit({ type: "result", id: c.id, code: -1, ran: false, output: told, notRun: NOT_RUN_ROW });
     refusedReply(c, reply, told);
     return true;
@@ -12644,7 +12651,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             noVerdictRow = 0;
             if (v.decision === "block") {
               const lim = countBlock(st), why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");
-              if (!lim) { emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
+              if (!lim) { refusedStep(c); emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
               refusedAtLimit(c, reply, v);
               const card = { tool: c.name, id: c.id, what: scrub((task ? RULE_ASK_WHAT[c.name](c.args || {}) + (c.name === "update_scheduled_task" ? ": " : "") : c.name === "cron_create" ? "Schedule a prompt (" + String((c.args && c.args.cron) || "") + "): " : "Wake up the loop later: ") + String((c.name !== "create_scheduled_task" && c.args && c.args.prompt) || "").replace(/\s+/g, " ")).slice(0, 300), why: limitWhy(lim, why0, "scheduled prompt"), told: askedWhy(ccTool(c.name)) };
               const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
@@ -12672,7 +12679,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         }
         const said = cronTool(cronSt, c.name, c.args);
         if (c.name !== "cron_list") {
-          emit({ type: "bash", id: c.id, tool: "schedule", verb: { cron_create: "Scheduled a prompt", cron_delete: "Cancelled a scheduled prompt", schedule_wakeup: "Scheduled a wake-up", remote_trigger: "Cloud scheduled task" }[c.name] || "Schedule", command: plain(said.split("\n")[0]).slice(0, 200), ...(c.name === "schedule_wakeup" && c.args && c.args.noop === true && c.args.stop !== true && !said.startsWith("Error") ? { noop: true } : {}) });
+          emit({ type: "bash", id: c.id, tool: "schedule", verb: CRON_VERB[c.name] || "Schedule", command: plain(said.split("\n")[0]).slice(0, 200), ...(c.name === "schedule_wakeup" && c.args && c.args.noop === true && c.args.stop !== true && !said.startsWith("Error") ? { noop: true } : {}) });
           emit({ type: "result", id: c.id, code: said.startsWith("Error") ? 1 : 0, output: capStep(said, 2000) });
         }
         reply(said);
@@ -13555,7 +13562,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             noVerdictRow = 0;
             if (v.decision === "block") {
               const lim = countBlock(st), why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");
-              if (!lim) { agentRow(c); emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
+              if (!lim) { refusedStep(c); emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
               refusedAtLimit(c, reply, v);
               const card = { tool: "agent", id: c.id, what: scrub("Start a helper: " + String((c.args && (c.args.description || c.args.prompt)) || "").replace(/\s+/g, " ")).slice(0, 300), why: limitWhy(lim, why0, "helper"), told: askedWhy("Agent") };
               const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
