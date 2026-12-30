@@ -100,7 +100,7 @@ import { keeperCommand, keeperDirect, keeperReady, serversFor, LSP_SERVERS } fro
 import { taskStore, todoStore, taskFileFor, taskToolsAvailable } from "./coder-tasks.mjs";
 // (A question card's answer, as the machine takes it: Claude Code's AskUserQuestion; the owner, 2026-11-14.)
 import { questionPicks } from "./coder-askuser.mjs";
-import { parkRecord, parkAnswer } from "./coder-park.mjs";
+import { parkRecord, parkAnswer, cutSteps, CUT_STEP } from "./coder-park.mjs";
 import { contentFrom } from "./coder-elicit.mjs";
 // (The chat's context as pieces, told in the conversation: coder-context.mjs, fix round 4.)
 import { piece } from "./coder-context.mjs";
@@ -9795,7 +9795,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         let messages = [];
         try { messages = crashedConvo(typeof t.convoAll === "function" ? t.convoAll() : null, body.messages); } catch { messages = crashedConvo(null, body.messages); }
         if (!gloopy && messages.length) messages = await picsOut(messages, picsTo).catch(() => messages);
-        try { t.events.push({ type: "error", text: "Coder stopped because of an unexpected error: " + why }); } catch { /* the steps are best effort */ }
+        try { t.events.push(...cutSteps(t.events, CUT_STEP), { type: "error", text: (gloopy ? "Mate" : "Coder") + " stopped because of an unexpected error: " + why }); } catch { /* the steps are best effort */ }
         if (send) await lastSend().catch(() => {});
         t.answerDone = true;
         return { status: "error", messages, crashed: true, summary: why };

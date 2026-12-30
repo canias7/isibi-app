@@ -77,6 +77,8 @@ for (const mate of [false, true]) test("TS7 what your Stop ended did not fail: n
 
 test("TS15 a step your Stop ended while its question was open is stopped, not an error", { ...skip, timeout: 60000 }, async (t) => {
   const x = await open(t, { events: [...app("a", "Linear: create_issue", { title: "x" }, "Not done: stopped.", { code: -1, ran: false }), { type: "stopped" }] }); assert.deepEqual(await x.words(x.A + ".cd-cmd"), ["Create an issue Linear stopped"]); assert.equal(await x.p.locator(x.A + ".cd-cmd .cd-st-bad").count(), 0);
+  // (The same said the other way, as a command's card says it: once, in Coder's chat and in a Mate's.)
+  for (const who of ["coder", "mate"]) { const y = await open(t, { who, events: [{ type: "bash", id: "c", tool: "bash", verb: "Ran", command: "npm test" }, { type: "result", id: "c", code: -1, ran: false, output: "Not run: stopped." }, { type: "stopped" }] }); assert.deepEqual(await y.words(y.A + ".cd-cmd"), ["Run npm test stopped"], who); }
 });
 
 test("TS8 a step with no answer in a chat that is over is not said to be done", { ...skip, timeout: 60000 }, async (t) => {

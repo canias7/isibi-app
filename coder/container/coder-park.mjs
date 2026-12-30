@@ -232,3 +232,47 @@ export function stoppedEvents(p, at = Date.now()) {
     { at, type: "stopped" },
   ];
 }
+/**
+ * THE STEPS LEFT WITHOUT A RESULT (2026-12-30): a turn that ends while a step still runs (a Stop, the time limit, the
+ * computer gone) left that step with nothing after it, and the chat drew it as done. `openSteps` keeps count of them as the
+ * events come: a step, its result, its card and what the person said to it. `closing(how)`: the results that end the ones
+ * still open, each said as it was: not run when its card had no Yes, else `how.ran`.
+ * (A step whose card is answered by the person's next message, "runask" and "writeask", is not left open: it waits.)
+ */
+export const STOPPED_RUNS = "(stopped by the owner while it ran)";
+export function openSteps() {
+  const open = new Map(), cards = new Map(), shut = new Map();
+  return {
+    has: (id) => open.has(id),
+    /** One event of the chat. → false for a result that comes after its step was closed here: the chat has its end already. */
+    see(e) {
+      if (!isObj(e)) return true;
+      if (e.type === "bash" && typeof e.id === "string" && e.id) { shut.delete(e.id); open.set(e.id, ""); }
+      else if (e.type === "result" && typeof e.id === "string") { if (shut.has(e.id) && shut.get(e.id) !== e) return false; open.delete(e.id); }
+      else if (e.type === "runask" || e.type === "writeask") { if (e.id) open.delete(e.id); else open.delete([...open.keys()].pop()); }
+      else if (e.type === "permission" && e.pid && open.has(e.id)) { cards.set(e.pid, e.id); open.set(e.id, "waits"); }
+      else if (e.type === "permanswer" && cards.has(e.pid)) { const id = cards.get(e.pid); cards.delete(e.pid); if (open.has(id)) open.set(id, e.choice === "no" ? "no" : ["stop", "none", "closed"].includes(e.choice) ? "waits" : ""); }
+      return true;
+    },
+    /** `how`: { ran, waits } the words for a step that ran and for one that still waited on its card. `only`: just those the person said no to. */
+    closing(how, only = false) {
+      const out = [];
+      for (const [id, card] of open) {
+        if (only && card !== "no") continue;
+        const x = { type: "result", id, code: -1, ...(card ? { ran: false } : {}), output: card === "no" ? "Not run: you said no." : card ? how.waits : how.ran };
+        out.push(x);
+        shut.set(id, x);
+      }
+      for (const x of out) open.delete(x.id);
+      return out;
+    },
+  };
+}
+/** The same for a chat's saved events: the results that end what a turn cut off left open. */
+export function cutSteps(events, how, at = Date.now()) {
+  const o = openSteps();
+  for (const e of Array.isArray(events) ? events : []) o.see(e);
+  return o.closing(how).map((e) => ({ at, ...e }));
+}
+/** What a step says when the computer (or the app) was gone before its end: nobody knows what it did. */
+export const CUT_STEP = Object.freeze({ ran: "Cut off before it finished: it may have done part of its work.", waits: "Not run: this turn was cut off." });

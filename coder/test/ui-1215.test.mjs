@@ -139,7 +139,10 @@ test("U6 a tool step carries its whole input for the Verbose view: JSON, at most
   assert.deepEqual(A.stepInput({ path: "src/a.js", offset: 3 }), { input: '{"path":"src/a.js","offset":3}' });
   assert.deepEqual(A.stepInput({}), {});
   assert.deepEqual(A.stepInput(null), {});
-  assert.equal(A.stepInput({ content: "y".repeat(9000) }).input.length, A.STEP_INPUT_MAX);
+  // (A long text in it is shortened and says so, and what is kept is still JSON: 2026-12-30.)
+  const long = A.stepInput({ content: "y".repeat(9000) }).input;
+  assert.ok(long.length <= A.STEP_INPUT_MAX);
+  assert.match(JSON.parse(long).content, /^y+… \[\d+ characters not shown\]$/);
   const agent = src("../container/coder-agent.mjs");
   assert.ok(agent.includes('.slice(0, 300), ...(who === "Mate" ? {} : stepInput(args)) });'));
   assert.ok(agent.includes("...(t.readOnly === true ? { readOnly: true } : {}), ...stepInput(c.args) });"));

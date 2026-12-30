@@ -180,7 +180,7 @@ async function chatWithMachine() {
     if (machine.gone && u.pathname !== "/turn") return Response.json({ status: "idle", events: [], running: false });
     if (u.pathname === "/turn") { machine.turn = await req.json(); machine.gone = false; return Response.json({ ok: true }); }
     if (u.pathname === "/state") return Response.json({ running: !machine.result, events: [], next: 0, ...(machine.result ? { result: machine.result } : {}) });
-    if (u.pathname === "/claim") return Response.json({ ok: !!machine.result });
+    if (u.pathname === "/claim") return Response.json({ ok: !!machine.result, ...(machine.events ? { events: machine.events, result: machine.result } : {}) });
     if (u.pathname === "/push") return Response.json({ ok: true, pushed: true, changed: true, sha: "abc1234" });
     if (u.pathname === "/stop") return Response.json({ ok: true, running: false, ...(machine.result ? { finished: true } : {}) });
     return Response.json({ ok: true });
@@ -203,7 +203,7 @@ test("CD121 a machine lost in the middle of a job: its steps so far stay in the 
   const live = liveTarget(machine.turn.live);
   assert.deepEqual({ ...live, pass: "" }, { url: "https://coder.gofarther.dev/api/coder/live", chat: UID + "/" + ID, turn: 1, pass: "" });
   // The job works for a while; its steps go to the Worker as they come.
-  const t = { events: [{ at: 1, type: "user", text: "Fix the total" }, { at: 2, type: "bash", id: "c1", tool: "bash", verb: "Ran", command: "env | grep API" }, { at: 3, type: "result", id: "c1", code: 0, output: "API_KEY=sk-secret-123" }] };
+  const t = { events: [{ at: 1, type: "user", text: "Fix the total" }, { at: 2, type: "bash", id: "c1", tool: "bash", verb: "Ran", command: "env | grep API" }, { at: 3, type: "result", id: "c1", code: 0, output: "API_KEY=sk-secret-123" }, { at: 4, type: "bash", id: "c2", tool: "connector", verb: "Used", command: "Shop", input: "{\"key\":\"sk-secret-123\"}" }] };
   const tc = (id) => ({ role: "assistant", content: "", tool_calls: [{ id, type: "function", function: { name: "bash", arguments: "{}" } }] });
   t.convoNow = () => [{ role: "user", content: "Fix the total" }, tc("c1"), { role: "tool", tool_call_id: "c1", content: "API_KEY=..." }, tc("c2")];
   const s = liveSender(t, live, toWorker(env), { every: 100000 });
@@ -218,9 +218,12 @@ test("CD121 a machine lost in the middle of a job: its steps so far stay in the 
   assert.equal(st.running, false);
   assert.equal(st.reload, true, "the page loads the saved chat");
   const events = JSON.parse(bucket.m.get("coder/" + UID + "/" + ID + "/events.json"));
-  assert.deepEqual(events.map((e) => e.type), ["user", "bash", "result", "error"]);
+  // (The step that was running has an end that says so, and its input hides the value too: 2026-12-30.)
+  assert.deepEqual(events.map((e) => e.type), ["user", "bash", "result", "bash", "result", "error"]);
   assert.equal(events[2].output, "API_KEY=[hidden]", "the owner's value is hidden");
-  assert.match(events[3].text, /^Coder's machine restarted, so this job ended here\. What it did so far is above; its unsaved changes are gone\./);
+  assert.equal(events[3].input, "{\"key\":\"[hidden]\"}");
+  assert.deepEqual([events[4].id, events[4].code, events[4].output], ["c2", -1, "Cut off before it finished: it may have done part of its work."]);
+  assert.match(events[5].text, /^Coder's machine restarted, so this job ended here\. What it did so far is above; its unsaved changes are gone\./);
   // Coder remembers the job up to its last whole step, and is told what happened.
   const msgs = JSON.parse(bucket.m.get("coder/" + UID + "/" + ID + "/messages.json"));
   assert.deepEqual(msgs.slice(0, 2).map((m) => m.content), ["Hello", "Hi."], "the earlier history, as saved");
@@ -364,4 +367,52 @@ test("CD-b23b a save leaves out new files that likely hold secrets (.env, keys),
   const st = g("status", "--porcelain");
   assert.match(st, /\?\? \.env\.example/); assert.match(st, /\?\? app\.js/); assert.match(st, / M tracked\.key/);
   assert.doesNotMatch(st, /\?\? \.env\n/); assert.doesNotMatch(st, /id_rsa/);
+});
+
+test("CD123 a save that broke off after the steps were kept, tried again: each step once, a key's value hidden both times, and its sealed copy gone once the chat is saved", async () => {
+  const { bucket, env, machine, go } = await chatWithMachine();
+  const { seal } = await import("../src/coder-github.mjs");
+  const at = (f) => "coder/" + UID + "/" + ID + "/" + f;
+  assert.equal((await go("projects/" + ID + "/message", { method: "POST", body: JSON.stringify({ text: "Fix it" }) })).status, 200);
+  await bucket.put(at("hide.json"), JSON.stringify({ box: await seal(env, ["made-up-key-0123456789"]), turn: 1 }));
+  const now = Date.now();
+  machine.events = [{ at: now, type: "user", text: "Fix it" }, { at: now + 1, type: "bash", id: "c1", tool: "connector", command: "Shop", input: "{\"k\":\"made-up-key-0123456789\"}" }, { at: now + 2, type: "result", id: "c1", code: 0, output: "it is made-up-key-0123456789" }, { at: now + 3, type: "done", text: "Done." }];
+  machine.result = { status: "done", messages: [{ role: "user", content: "Fix it" }, { role: "assistant", content: "Done." }], usage: [], summary: "Done." };
+  // The first save breaks off once the steps are in.
+  const put = bucket.put; let broke = false;
+  bucket.put = async (k, v, o) => { if (!broke && k === at("meta.json") && bucket.m.has(at("events.json"))) { broke = true; throw new Error("the store did not answer"); } return put.call(bucket, k, v, o); };
+  const copy = () => { machine.events = structuredClone(machine.events); };
+  const raw = structuredClone(machine.events);
+  await go("projects/" + ID + "/state?since=0").catch(() => null);
+  assert.equal(broke, true);
+  assert.equal(JSON.parse(bucket.m.get(at("meta.json"))).status, "running", "not saved yet");
+  machine.events = raw; copy();
+  await go("projects/" + ID + "/state?since=0");
+  const events = JSON.parse(bucket.m.get(at("events.json")));
+  assert.deepEqual(events.filter((e) => ["user", "bash", "result", "done"].includes(e.type)).map((e) => e.type), ["user", "bash", "result", "done"], JSON.stringify(events));
+  assert.ok(!JSON.stringify(events).includes("made-up-key"), JSON.stringify(events));
+  assert.equal(JSON.parse(bucket.m.get(at("meta.json"))).status, "idle");
+  assert.equal(bucket.m.has(at("hide.json")), false);
+});
+
+test("CD124 a save tried again still knows what the job ended on: its question waits, the mode the person picked stays; a very long chat says its earlier steps are gone", async () => {
+  const { bucket, machine, go } = await chatWithMachine();
+  const at = (f) => "coder/" + UID + "/" + ID + "/" + f;
+  assert.equal((await go("projects/" + ID + "/message", { method: "POST", body: JSON.stringify({ text: "Fix it" }) })).status, 200);
+  const now = Date.now(), many = Array.from({ length: 4100 }, (_, i) => ({ at: now + 1 + i, type: "text", text: "line " + i }));
+  machine.events = [{ at: now, type: "user", text: "Fix it" }, { at: now, type: "mode", mode: "acceptEdits", by: "card" }, ...many, { at: now + 5000, type: "question", id: "q1", question: "Which?", questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] }];
+  machine.result = { status: "done", messages: [{ role: "user", content: "Fix it" }, { role: "assistant", content: "Which?" }], usage: [], summary: "" };
+  const put = bucket.put; let broke = false;
+  bucket.put = async (k, v, o) => { if (!broke && k === at("meta.json") && bucket.m.has(at("events.json"))) { broke = true; throw new Error("the store did not answer"); } return put.call(bucket, k, v, o); };
+  await go("projects/" + ID + "/state?since=0").catch(() => null);
+  assert.equal(broke, true);
+  const once = JSON.parse(bucket.m.get(at("events.json")));
+  await go("projects/" + ID + "/state?since=0");
+  const meta = JSON.parse(bucket.m.get(at("meta.json"))), kept = JSON.parse(bucket.m.get(at("events.json")));
+  assert.equal(meta.status, "idle"); assert.equal(meta.waiting, "question"); assert.equal(meta.mode, "acceptEdits");
+  assert.equal(kept.length, 4000); assert.match(kept[0].text, /only its last 4,000 steps are kept/); assert.equal(kept.findLast((e) => e.type !== "github").type, "question", JSON.stringify(kept.slice(-4)));
+  assert.equal(kept.filter((e) => e.trimmed).length, 1);
+  const lines = kept.filter((e) => e.type === "text").map((e) => Number(e.text.slice(5)));
+  assert.deepEqual(lines, lines.slice().sort((a, b) => a - b)); assert.equal(new Set(lines).size, lines.length, "in order, none twice");
+  assert.equal(once.length, 4000);
 });

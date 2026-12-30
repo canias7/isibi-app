@@ -19,6 +19,17 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
 - On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
 
+## 2026-12-30: the tool line checked, its server side (not live yet)
+
+- A step that was still running at Stop, at the time limit or when the computer went away was drawn as done. It now says what happened to it.
+- Steps that were refused by the safety check, and connectors nobody could be asked about, now show. Some showed nothing.
+- Hidden values are hidden in every part of a saved step.
+- A long answer says how much is not shown.
+- When saving broke off and was tried again, steps came twice. Now each comes once.
+- Coming back to a chat after its next job had begun, the first steps of that job were missing. They show.
+- A very long cloud chat says that its oldest steps were dropped, as on the desktop.
+- A step stopped while its card waited says "stopped", in Coder's chat and in a Mate's.
+
 ## 2026-12-30: the tool line checked, its look on the website, phone and desktop (not live yet)
 
 - Every tool has plain words, also the apps' own ("Created an issue · Linear"). Many showed code names or broken grammar.

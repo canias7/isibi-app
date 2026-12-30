@@ -5226,6 +5226,9 @@
     }
     S.fails = 0;
     if (r.status === 200 && r.data) {
+      // (ANOTHER JOB RUNS NOW THAN THE ONE IT FOLLOWED, 2026-12-30: that one ended, and the next began, while the phone slept or the connection was
+      // away. The place it asked from was in the job before, so what came is the new one's middle: the chat is loaded, then followed from its start.)
+      if (S.next > 0 && r.data.project && S.project && Number(r.data.project.turn) > Number(S.project.turn)) r.data.reload = true;
       if (r.data.reload) { if (r.data.project) S.project = r.data.project; S.running = false; S.ending = false; syncEntry(); draw(); reloadChat(id); return false; }
       // The message shown when it was sent is not drawn twice, nor a step the page already has (mergeEvents).
       const fresh = mergeEvents(S.events, r.data.events || []);
@@ -6039,7 +6042,7 @@
       // no usable answer"), the full message when the step is opened.
       (r && typeof r.notRun === 'string' && r.notRun ? '<div class="cd-notrun">Not run · ' + esc(r.notRun) + '</div>' : '') +
       // THE PICTURE A READ OPENED, small, under its step (the owner, 2026-11-08: "Fix those 3"; like the reference app's).
-      (state === 'bad' && !rej && r && r.ran === false ? whyLine(r) : '') +
+      (state === 'bad' && !rej && r && r.ran === false && !stoppedByYou(r) ? whyLine(r) : '') +
       // (Not the page's picture a second time when it is under the answer already.)
       stepPics(r, S.events) +
       // WHAT A WRITE CHANGED, under its step (the owner, 2026-11-09: "Go ahead and do those"; like the reference app's).
@@ -6466,7 +6469,7 @@
   const stepFrom = (e) => { const own = new Set(S.events.filter((x) => x.type === 'permission' && x.id && x.id === e.id).map((x) => x.pid)); return Math.max(Number(e.at) || 0, ...S.events.filter((x) => x.type === 'permanswer' && own.has(x.pid)).map((x) => Number(x.at) || 0)); };
   const tlTime = (from) => secsWords(Math.max(0, Math.floor((Date.now() - from) / 1000)));
   /** A step your Stop ended while it ran: it did not fail, in Coder's chat as in a Mate's (2026-12-30; Coder's line said "(1 failed)"). */
-  const stoppedByYou = (r) => !!r && (window.ToolWords.STOPPED.test(String(r.output || '')) || r.output === 'Not done: stopped.' || (GLOOPY && r.code === 137 && r.output === 'error: the tool could not be run'));
+  const stoppedByYou = (r) => !!r && (window.ToolWords.STOPPED.test(String(r.output || '')) || /^Not (?:done|run): stopped\.$/.test(String(r.output || '')) || (GLOOPY && r.code === 137 && r.output === 'error: the tool could not be run'));
   /** One line of steps in a row. `cur`: the step it names while it works, or null. */
   function toolLine(group, results, stateOf, cur, waiting) {
     const k = 'sf' + String(group[0][0].id || group[0][1]), may = cur && S.running && (cur.tool === 'agent' ? cur.movable === true : !cur.tool && !cur.noBg && !waiting);
@@ -14471,7 +14474,7 @@
   }
   /** One of them whose turn the app's closing cut off: said once, its open cards closed. → its steps. (localCutOff.) */
   async function ghCutOff(id, evs, msgs) {
-    const at = Date.now(), add = [...evs.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' })), { at, type: 'note', text: CUT_OFF_TEXT.replace(/Coder/g, 'Mate'), cut: true }];
+    const at = Date.now(), add = [...evs.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' })), ...cutEnds(evs), { at, type: 'note', text: CUT_OFF_TEXT.replace(/Coder/g, 'Mate'), cut: true }];
     await localSave(id, { events: add, messages: localMsgsKept(cutConvo(msgs, evs)) }).catch(() => null);
     return evs.concat(add);
   }
@@ -16580,6 +16583,12 @@
     const list = steps.length ? ' What was started before that' + (steps.length > CUT_STEPS_MAX ? ' (the last ' + CUT_STEPS_MAX + ' of ' + steps.length + ' steps)' : '') + ', without what it printed:\n' + steps.slice(-CUT_STEPS_MAX).join('\n') + '\n' : ' ';
     return [...base, { role: 'user', content: asked }, { role: 'assistant', content: CUT_OFF_MSG.replace(' What was done before that is not in this conversation. ', list) }];
   }
+  /** THE STEPS A TURN THAT BROKE OFF LEFT WITH NO RESULT, ended (2026-12-30: they were drawn as done). The words are container/coder-park.mjs's (STOPPED_RUNS, CUT_STEP). */
+  function cutEnds(evs, stopped) {
+    let from = 0; for (let i = evs.length - 1; i >= 0; i--) if (evs[i] && evs[i].type === 'user' && !evs[i].local && !evs[i].queued) { from = i; break; }
+    const turn = evs.slice(from), over = new Set(turn.filter((e) => e && e.type === 'result').map((e) => e.id)), said = new Set(turn.filter((e) => e && e.type === 'permanswer' && !['stop', 'gone', 'none'].includes(e.choice)).map((e) => e.pid)), waits = new Set(turn.filter((e) => e && e.type === 'permission' && !said.has(e.pid)).map((e) => e.id));
+    return [...new Set(turn.filter((e) => e && e.type === 'bash' && e.id && !e.parent && !over.has(e.id)).map((e) => e.id))].map((id) => ({ at: Date.now(), type: 'result', id, code: -1, ...(waits.has(id) ? { ran: false } : {}), output: waits.has(id) ? (stopped ? 'Not run: stopped.' : 'Not run: this turn was cut off.') : stopped ? '(stopped by the owner while it ran)' : 'Cut off before it finished: it may have done part of its work.' }));
+  }
   async function localCutOff(id) {
     S.cutBusy = S.cutBusy || new Set();
     if (S.cutBusy.has(id)) return;
@@ -16589,7 +16598,7 @@
       let ui = -1; for (let i = evs.length - 1; i >= 0; i--) if (evs[i] && evs[i].type === 'user' && !evs[i].local) { ui = i; break; }
       const turn = ui >= 0 ? evs.slice(ui) : [];
       const closed = turn.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && (!e.agent || e.type === 'elicit') && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' }));
-      const add = [...closed, { at, type: 'note', text: CUT_OFF_TEXT, cut: true }];
+      const add = [...closed, ...cutEnds(evs), { at, type: 'note', text: CUT_OFF_TEXT, cut: true }];
       S.events = S.events.concat(add);
       const msgs = cutConvo(S.localMsgs || [], evs);
       S.localMsgs = msgs;
@@ -16855,6 +16864,7 @@
     {
       const evs = on ? S.events : run.evs, closed = [];
       for (const e of evs) if (e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && (!e.agent || e.type === 'elicit') && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)) closed.push({ at: Date.now(), type: 'permanswer', pid: e.pid, choice: result ? 'gone' : 'stop' });
+      if (!result) closed.push(...cutEnds(evs, run.stopping));
       if (closed.length) { if (on) { S.events = S.events.concat(closed); draw(true); } else run.evs.push(...closed); }
     }
     // (The steps to save: on screen, the chat's own from where the turn began, the page's notes among them; else the turn's.)

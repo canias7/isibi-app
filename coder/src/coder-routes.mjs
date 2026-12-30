@@ -309,13 +309,13 @@ import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, SHOWN_GITHUB_ROWS, PLACED_TOOL_ROWS
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
-import { localChatMeta, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
+import { localChatMeta, keptSteps, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { KEEP_CHATS, keepChatsOf, keepChatsAskedOf, sweepOldChats, chatPins, pinIds } from "./coder-retention.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { cloudActivity } from "./coder-cloudactivity.mjs";
 import { isKept, keptView, keptOn, keptMeta, keptRecord, snapshotOf, readSnapshot, saveSnapshot, dropSnapshot, sharedView, KEPT } from "./coder-kept.mjs";
-import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
+import { PROJECT_ID, scrub, secretVar, mapStrings, hiddenForms, hideForms } from "../container/coder-checks.mjs";
 import { handleMateSkills, skillsForTurn, countTurn } from "./mate-skills.mjs";
 import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readSuggestCards } from "./coder-plugins.mjs";
 import { handleCoderSkills } from "./coder-skills-page.mjs";
@@ -338,7 +338,7 @@ import { cloudHandoff } from "./coder-handoff.mjs";
 import { chatPreview } from "./coder-apppreview.mjs";
 import { listEnvs, readEnvData, changeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
 import { environmentRoutes, reachRunning as reachEnv, secretFrom, secretsWithout, secretList, SECRETS_MAX, UNREADABLE } from "./coder-envroutes.mjs";
-import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
+import { cutSteps, CUT_STEP, parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
 import { chatTimers } from "./coder-chat-timers.mjs";
@@ -1321,6 +1321,11 @@ export async function hiddenValues(env, bucket, uid, meta, { keep = false } = {}
   // every value was hidden, so a variable set to `false` turned every "false" in the chat into "[hidden]".)
   return [...Object.entries(envNow.vars).filter(([k, v]) => secretVar(k, v)).map(([, v]) => String(v)), ...envNow.secrets.flatMap((x) => [...x.headers.flatMap((h) => { try { return [h.value, headerValue(h)]; } catch { return [h.value]; } }), ...configSecrets(x.kind, x.config)]), ...jobKeys].filter((v) => v.length >= 4);
 }
+/** The job of `turn` is saved: its key values are not needed any more. (Never the next job's, which may have started meanwhile.) */
+const dropHidden = async (bucket, uid, id, turn) => {
+  const x = typeof bucket.delete === "function" ? await getJson(bucket, keyOf(uid, id, "hide.json"), null).catch(() => null) : null;
+  if (x && !(Number(x.turn) > Number(turn))) await bucket.delete(keyOf(uid, id, "hide.json")).catch(() => {});
+};
 /** Those values hidden in a job's steps: their text, the lines a write shows under its step (the owner, 2026-11-09), the files a command changed, and what the language servers reported. */
 /**
  * THE STEPS NOT SAVED YET (live, 2026-11-25: every message and answer of a chat showed twice). A machine step carries the
@@ -1329,24 +1334,17 @@ export async function hiddenValues(env, bucket, uid, meta, { keep = false } = {}
 export function newSteps(old, incoming) {
   const key = (e) => (e && typeof e === "object" && Number(e.at) > 0 ? JSON.stringify(e) : "");
   const seen = new Set((Array.isArray(old) ? old : []).slice(-MAX_EVENTS).map(key).filter(Boolean));
-  return (Array.isArray(incoming) ? incoming : []).filter((e) => { const k = key(e); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
+  // (A very long chat keeps only its last steps: those before the first one it still holds were dropped from it, never new. 2026-12-30.)
+  let list = Array.isArray(incoming) ? incoming : [];
+  if (Array.isArray(old) && old[0] && old[0].trimmed === true) { const i = list.findIndex((e) => seen.has(key(e) || null)); if (i > 0) list = list.slice(i); }
+  return list.filter((e) => { const k = key(e); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
 }
+const STEP_NAMES = new Set(["type", "id", "at", "tool", "pid", "qid", "parent", "job", "agentId", "turn", "call", "mode", "choice", "thumbs", "pics"]);
 export function hideIn(events, values) {
-  const hide = (x) => { let t = String(x); for (const v of values) t = t.split(v).join("[hidden]"); return t; };
-  if (values.length) for (const ev of events) {
-    for (const f of ["text", "output", "command"]) if (typeof ev[f] === "string") ev[f] = hide(ev[f]);
-    if (ev && ev.change && Array.isArray(ev.change.lines)) ev.change.lines = ev.change.lines.map(hide);
-    if (ev && Array.isArray(ev.problems)) ev.problems = ev.problems.map((p) => (p && typeof p === "object" ? { ...p, message: hide(p.message || ""), code: hide(p.code || "") } : p));
-    // What the language servers reported, one row for each note Coder was given (its files' paths and problems).
-    if (ev && ev.type === "diagnostics" && Array.isArray(ev.files)) ev.files = ev.files.map((f) => (f && typeof f === "object" ? { ...f, path: hide(f.path || ""), problems: Array.isArray(f.problems) ? f.problems.map((p) => (p && typeof p === "object" ? { ...p, message: hide(p.message || ""), code: hide(p.code || ""), source: hide(p.source || "") } : p)) : [] } : f));
-    // An environment lookup's answer as the page draws it, a table (CL3 of recheck 3): every text in it.
-    if (ev && ev.envTable && typeof ev.envTable === "object") { const all = (x) => (typeof x === "string" ? hide(x) : Array.isArray(x) ? x.map(all) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, all(y)])) : x); ev.envTable = all(ev.envTable); }
-    // The files a command changed (their names and lines, under its step).
-    if (ev && ev.files && typeof ev.files === "object") {
-      if (Array.isArray(ev.files.files)) ev.files.files = ev.files.files.map((f) => (f && typeof f === "object" ? { ...f, path: hide(f.path || ""), lines: Array.isArray(f.lines) ? f.lines.map(hide) : [] } : f));
-      if (Array.isArray(ev.files.others)) ev.files.others = ev.files.others.map(hide);
-    }
-  }
+  // (EVERY WORD OF A STEP, 2026-12-30: its input, its label and what its helpers were told were saved as they came. Only what names or
+  // places the step is left: its id, its kind, its times.)
+  const forms = hiddenForms(values);
+  if (forms.length) for (const ev of events) if (ev && typeof ev === "object") for (const k of Object.keys(ev)) if (!STEP_NAMES.has(k)) ev[k] = mapStrings(ev[k], (t) => hideForms(t, forms));
   return events;
 }
 /**
@@ -1397,8 +1395,10 @@ async function endLostJob(env, bucket, uid, meta, note) {
   // THE OWNER'S MESSAGE IS NEVER LOST (live test, 2026-11-15: a job lost before its machine sent a step left only the error,
   // and the message was gone): when no step of this job brought it, it goes back from the chat's record of it (meta.asked).
   const mine = askedFor(meta);
+  // (THE STEP THAT WAS RUNNING SAYS IT WAS CUT OFF, 2026-12-30: it had no result, and the chat drew it as done.)
+  steps.push(...cutSteps(steps, CUT_STEP));
   const userBack = mine && !steps.some((e) => e && e.type === "user") ? [{ at: Number(mine.at) || Date.now(), type: "user", text: mine.text }] : [];
-  await putJson(bucket, keyOf(uid, id, "events.json"), [...old, ...userBack, ...steps, ev].slice(-MAX_EVENTS));
+  await putJson(bucket, keyOf(uid, id, "events.json"), keptSteps(old, [...userBack, ...steps, ev], MAX_EVENTS));
   if (steps.length || kept.messages || userBack.length) {
     const asked = (steps.find((e) => e && e.type === "user") || {}).text || (mine ? mine.text : "");
     // The chat's saved history, then this job's part as far as it came (to its last whole step); or, when Claude Code's
@@ -3791,7 +3791,7 @@ export async function handleCoder(request, env, ctx, deps) {
       await Promise.all([
         // THIS JOB'S KEY VALUES, kept sealed until it ends, so they stay hidden in
         // its chat even if the owner removes the key meanwhile (the audit, 2026-11-06).
-        jobValues.length ? seal(env, jobValues).then((box) => bucket.put(keyOf(uid, id, "hide.json"), JSON.stringify({ box }))) : null,
+        jobValues.length ? seal(env, jobValues).then((box) => bucket.put(keyOf(uid, id, "hide.json"), JSON.stringify({ box, turn: next.turn }))) : null,
         // ON THE WATCH LIST (like Claude Code, 2026-11-06): the job keeps going and
         // is saved when it ends, even after the tab is closed (coder-watch.mjs).
         watchJob(bucket, { uid, email: user.email, id, turn: next.turn }).catch(() => {}),
@@ -4098,12 +4098,14 @@ export async function handleCoder(request, env, ctx, deps) {
         getJson(bucket, keyOf(uid, id, "events.json"), []),
         gitWork ? userToken(env, bucket, uid, { fetchFn }) : null,
         gitWork ? chatLinkFor(env, bucket, uid, meta, id) : "",
-        hiddenValues(env, bucket, uid, meta),
+        hiddenValues(env, bucket, uid, meta, { keep: true }), // (kept until the chat is saved: a save tried again hides them too)
         typeof res.memory === "string" ? bucket.get(memoryKey(uid, chatScope(meta))).then((o) => (o ? o.text() : null)).catch(() => null) : null,
         res.memoryFiles && typeof res.memoryFiles === "object" ? getJson(bucket, memoryFilesKey(uid, chatScope(meta)), {}).catch(() => ({})) : null,
       ]);
       // (EACH STEP SAVED ONCE, 2026-11-25: a step the chat already holds, the same one sent again, is not added twice.)
-      const fresh = newSteps(old, Array.isArray(all.events) ? all.events : []);
+      // (Their values hidden first, as the saved ones have them: one that held a value came twice when a save was tried again. 2026-12-30.)
+      // `own`: every step of this job, also those a first try kept: what the job ended on (a question, a mode, a stop) is read from these.
+      const own = newSteps([], hideIn(Array.isArray(all.events) ? all.events : [], hidden)), fresh = newSteps(old, own);
       const own0 = fresh.length;
       // OWNER, 2026-11-05 (option A), and 2026-11-16: the work is committed after each job and PUSHED to Coder's branch at a
       // stopping point (pushWanted, the Push button, the safety net), and a pull request opens only when the user presses
@@ -4305,7 +4307,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (And for the repository's auto memory: "✓ Saved memory · …" / "✓ Deleted memory · …" for each topic file the job changed.)
       if (meta.jobFromGithub !== true && s.result.memoryFiles && typeof s.result.memoryFiles === "object" && s.result.memoryFilesBase && typeof s.result.memoryFilesBase === "object") for (const c of memoryCards(s.result.memoryFilesBase, cleanMemoryFiles(s.result.memoryFiles), s.result.memoryFilesBase)) fresh.push({ at: Date.now(), ...c });
       const capped = capHistoryInfo(s.result.messages, historyMaxFor(meta)), kept = capped.messages;
-      const allEvents = [...old, ...fresh], keptEvents = allEvents.slice(-MAX_EVENTS);
+      const allEvents = [...old, ...fresh], keptEvents = keptSteps(old, fresh, MAX_EVENTS);
       // THE SAVE'S WRITES, TOGETHER; the memory only when it changed (2026-11-16).
       let memNew = typeof s.result.memory === "string" ? utf8Cut(s.result.memory, MEMORY_MAX) : null;
       // (Its topic files, kept the same way: only when they changed, never from a job started on GitHub. Audit M-f-17.)
@@ -4335,7 +4337,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // the job. The owner, 2026-11-14.)
       // (Nor an environment card, which waits in its own turn too since A5 of the recheck, 2026-11-14; a card its job paused on
       // leaves the chat waiting on it, below.)
-      const asked = fresh.filter((e) => e && ["question", "secret", "writeask", "runask"].includes(e.type) && !(["secret", "question"].includes(e.type) && e.pid)).at(-1);
+      const asked = own.filter((e) => e && ["question", "secret", "writeask", "runask"].includes(e.type) && !(["secret", "question"].includes(e.type) && e.pid)).at(-1);
       // WHERE THE CHAT'S COMMANDS ARE (the owner, 2026-11-08: "lets do it the claude code way"): a cd carries over to the
       // next message's commands too ("This includes commands Claude runs in response to your later messages").
       const cwd = typeof s.result.cwd === "string" && s.result.cwd.startsWith("/") ? s.result.cwd.slice(0, 1000) : "";
@@ -4345,7 +4347,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // THE MODE A CARD SWITCHED TO (Auto from a command's card; Auto or Accept edits from an approved plan), unless the owner
       // picked one since; and the rules "Yes, and don't ask again" added for this repository. (And Plan, when Coder entered it
       // with enter_plan_mode, Claude Code's EnterPlanMode: saved as the owner's mode menu saves it. 2026-11-14.)
-      const switched = fresh.filter((e) => e && e.type === "mode" && MODES.includes(e.mode) && (e.by === "card" || e.by === "plan" || e.by === "autoOff" || e.by === "settings" || e.by === "hook" || e.by === "enterPlan")).at(-1);
+      const switched = own.filter((e) => e && e.type === "mode" && MODES.includes(e.mode) && (e.by === "card" || e.by === "plan" || e.by === "autoOff" || e.by === "settings" || e.by === "hook" || e.by === "enterPlan")).at(-1);
       const modeNow = switched && Number(switched.at || 0) > Number(meta.modeAt || 0) ? { ...beforePlan(meta, switched.mode), mode: switched.mode } : {};
       // RULES A PERMISSIONREQUEST HOOK ADDED (Bash docs pass 9): for a settings file, the repository's saved rules; for the
       // "session", the chat's own, sent with each of its next messages (Claude Code: in memory for the session).
@@ -4395,7 +4397,7 @@ export async function handleCoder(request, env, ctx, deps) {
       await saveMeta(bucket, uid, ended);
       if (unpushedIn(meta) !== unpushedIn(ended)) await markUnpushed(unpushedIn(ended));
       // (No card waits any more; a turn that broke off is told here, since no "done" said it is over.)
-      const broke = ended.archived || parkRec ? "" : brokeOff(fresh.slice(0, own0));
+      const broke = ended.archived || parkRec ? "" : brokeOff(own);
       if (broke) await tellBroke(hideIn([{ text: broke }], hidden)[0].text); else await closeNews(bucket, uid, id);
       // (The check already failing when auto-fix was turned on: its fix starts now the chat is saved, the way a new failure's does.)
       // AUTO-FIX TURNED ON OR OFF IN THE CHAT: that pull request is watched from now on, or no longer (autofixLooks).
@@ -4405,13 +4407,13 @@ export async function handleCoder(request, env, ctx, deps) {
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(go); else await go;
       }
       // (AN ALERT'S JOB IS OVER: its one notification. One that stands at a card or a question has told them of that.)
-      if (!broke && alertTurn(meta) && !parkRec && !asked) { const last = fresh.slice(0, own0).filter((e) => e && ["done", "error", "stopped"].includes(e.type)).at(-1), text = hideIn([{ text: String(s.result.summary || (last && last.text) || "") }], hidden)[0].text; await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: !last || last.type === "done", stopped: !!last && last.type === "stopped", text }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {}); }
+      if (!broke && alertTurn(meta) && !parkRec && !asked) { const last = own.filter((e) => e && ["done", "error", "stopped"].includes(e.type)).at(-1), text = hideIn([{ text: String(s.result.summary || (last && last.text) || "") }], hidden)[0].text; await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: !last || last.type === "done", stopped: !!last && last.type === "stopped", text }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {}); }
       // AFTER "SAVED", NOTHING THE PAGE WAITS FOR (2026-11-16): the watch list, the live sendings and the pictures are tidied in
       // the background (in this order, after the save is written).
       const tidy = (async () => {
         await unwatch();
         // Saved: what it sent as it went is no longer needed (after the save, so a late sending is refused).
-        await dropLive(bucket, uid, id).catch(() => {});
+        await dropLive(bucket, uid, id).catch(() => {}); await dropHidden(bucket, uid, id, meta.turn);
         // (And the pictures kept apart that the saved chat no longer names: coder-live.mjs, 2026-11-14.)
         await prunePics(bucket, uid, id, kept).catch(() => 0);
       })();
@@ -5518,7 +5520,7 @@ async function startGloopy(g) {
   const egress = { url: String(env.CODER_PUBLIC_URL || "https://gofarther.dev").replace(/\/+$/, "") + EGRESS_PATH, chat: uid + "/" + id, turn: meta.turn + 1, pass: await egressPass(env, uid + "/" + id, meta.turn + 1) };
   // Stopped meanwhile, or another start took the chat (lostStart).
   if (!(await claim.held())) return lostStart();
-  if (keyValues.length) await bucket.put(keyOf(uid, id, "hide.json"), JSON.stringify({ box: await seal(env, keyValues) }));
+  if (keyValues.length) await bucket.put(keyOf(uid, id, "hide.json"), JSON.stringify({ box: await seal(env, keyValues), turn: next.turn }));
   await saveMeta(bucket, uid, next);
   await watchJob(bucket, { uid, email: user.email, id, turn: next.turn }).catch(() => {});
   const notStarted = async () => {
@@ -5785,10 +5787,10 @@ async function gloopyState(g) {
     if (!claim.ok) return json({ ok: true, events: s.events || [], next: s.next || since, running: true, project: meta });
     const all = await call("/state?project=" + id + "&since=0", { method: "GET" }).then((r) => r.json()).catch(() => ({ events: [] }));
     const old = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-    const fresh = Array.isArray(all.events) ? all.events.slice() : [];
     // Gloopy's keys' values (2026-11-09) never kept in its chat, as Coder's.
-    const hidden = meta.kind === "gloopy" ? await hiddenValues(env, bucket, uid, meta).catch(() => []) : [];
-    if (hidden.length) hideIn(fresh, hidden);
+    const hidden = meta.kind === "gloopy" ? await hiddenValues(env, bucket, uid, meta, { keep: true }).catch(() => []) : [];
+    // (EACH STEP SAVED ONCE, as Coder's: a save that broke off after its steps were kept, tried again, had them all twice. 2026-12-30.)
+    const own = newSteps([], hideIn(Array.isArray(all.events) ? all.events.slice() : [], hidden)), fresh = newSteps(old, own);
     // A ROUTINE IT SUGGESTED (mate-routines.mjs): its card stays only when it may be offered.
     const offered = s.result.routine && !meta.bg && !meta.group && (await keepRoutine(bucket, uid, id, s.result.routine));
     if (!offered) for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i] && fresh[i].type === "routine") fresh.splice(i, 1);
@@ -5799,14 +5801,14 @@ async function gloopyState(g) {
     if (typeof s.result.memory === "string") await bucket.put(gloopyNotesKey(uid), utf8Cut(s.result.memory, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
     if (typeof s.result.ownMemory === "string") await bucket.put(gloopyOwnKey(uid, id), utf8Cut(s.result.ownMemory, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
     const notesMark = typeof s.result.memory === "string" ? await markOfText(utf8Cut(s.result.memory, MEMORY_MAX)) : meta.notesMark || "";
-    const allEvents = [...old, ...fresh], keptEvents = allEvents.slice(-MAX_EVENTS);
+    const allEvents = [...old, ...fresh], keptEvents = keptSteps(old, fresh, MAX_EVENTS);
     await putJson(bucket, keyOf(uid, id, "events.json"), keptEvents);
     // (The skills it used are counted for the Skills page; a count that fails never holds the chat up.)
     await countTurn(bucket, uid, fresh).catch(() => 0);
     const dropM = capped.dropped, dropE = allEvents.length - keptEvents.length;
     const marks = (Array.isArray(meta.marks) ? meta.marks : []).map((m) => ({ ...m, msg: m.msg - dropM, ev: m.ev - dropE })).filter((m) => m.msg >= 0 && m.ev >= 0);
     // (A card filled in from the Vault, 2026-11-13, waits for nothing.)
-    const asked = fresh.filter((e) => e && ["question", "approval", "signin", "handoff", "pay"].includes(e.type) && !(e.type === "pay" && e.filled)).at(-1);
+    const asked = own.filter((e) => e && ["question", "approval", "signin", "handoff", "pay"].includes(e.type) && !(e.type === "pay" && e.filled)).at(-1);
     // A CARD THE TURN ENDED ON (2026-11-09): which one, so only its answer is taken (never a password: none is here).
     // Where Gloopy signed in with a saved login in this turn (the audit, 2026-11-10), for signing out.
     if (Array.isArray(s.result.signedOff) && s.result.signedOff.length) await forgetWho(bucket, uid, s.result.signedOff.slice(0, 50).map(String));
@@ -5869,11 +5871,11 @@ async function gloopyState(g) {
     // (Its task paused by itself after this one, when it was the last of too many failures in a row: told below, once the chat is saved.)
     // (What the message's AI calls used, as Coder's chats keep it: `usage`, 2026-11-15, the owner: "yes pls".)
     // (`leftOn`: the commands it left running, so its next job hears of one its computer lost.)
-    const ended = { ...meta, asked: null, marks, notesMark, leftOn: bgListOf(s.result.background), saved: meta.turn, ...(cwd ? { cwd } : {}), waiting: asked ? asked.type : null, pending: want, run: waits ? meta.run || null : null, group: waits ? meta.group || null : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), summary: (meta.group ? answerOf(s.result.summary, fresh).slice(0, TEXT_MAX + 1) : String(s.result.summary || "").slice(0, 4000)) || meta.summary || "", last: lastLine((want && want.step) || (asked && asked.text) || askedWords(s.result.summary)) || meta.last || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), usage: usageSummary(s.result.usage, meta.turn, { each: true }), effortLevel: ["low", "medium", "high"].includes(s.result.effortLevel) ? s.result.effortLevel : "" };
+    const ended = { ...meta, asked: null, marks, notesMark, leftOn: bgListOf(s.result.background), saved: meta.turn, ...(cwd ? { cwd } : {}), waiting: asked ? asked.type : null, pending: want, run: waits ? meta.run || null : null, group: waits ? meta.group || null : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), summary: (meta.group ? answerOf(s.result.summary, own).slice(0, TEXT_MAX + 1) : String(s.result.summary || "").slice(0, 4000)) || meta.summary || "", last: lastLine((want && want.step) || (asked && asked.text) || askedWords(s.result.summary)) || meta.last || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), usage: usageSummary(s.result.usage, meta.turn, { each: true }), effortLevel: ["low", "medium", "high"].includes(s.result.effortLevel) ? s.result.effortLevel : "" };
     // (A name, job or icon changed while this was saved stays, and a chat deleted or cleared meanwhile is not made again.)
     await updateJson(bucket, g.metaKey, (cur) => (cur && cur.turn === meta.turn ? { ...ended, ...Object.fromEntries(["name", "title", "job", "look", "sound"].filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]])) } : undefined));
     // (AN ALERT'S JOB: the one notification about it, when it is over; one that waits for the person's answer has told them. alert-tell.mjs.)
-    if (meta.run && meta.run.al && !waits && st !== "stopped") await alertOver(g, meta, st === "done" && !paused, paused || (st === "done" ? answerOf(s.result.summary, fresh) : RUN_FAILED[st] || String(s.result.summary || "")));
+    if (meta.run && meta.run.al && !waits && st !== "stopped") await alertOver(g, meta, st === "done" && !paused, paused || (st === "done" ? answerOf(s.result.summary, own) : RUN_FAILED[st] || String(s.result.summary || "")));
     // (What its turn said goes into its group, and work it handed over is kept to be sent: mate-groups.mjs. Looked at with the choice as kept here.)
     { const mates = (await readPermissions(bucket, uid)).t_mates !== "deny"; await groupTold(bucket, uid, ended, meta.group, ended.name || "Mate", mates ? s.result : { ...s.result, handOvers: [] }); if (!meta.group && mates && s.result.handOvers) await keepHands(bucket, user, ended, ended.name || "Mate", meta.root || id + ":" + meta.turn, s.result.handOvers, await matesOf(bucket, uid)); }
     if (offTask) await tellPaused(env, { uid, chat: id, paused: offTask }, { fetchFn: g.rawFetch, ctx: g.ctx });
@@ -5884,7 +5886,7 @@ async function gloopyState(g) {
       for (const x of s.result.gloopyAdds.slice(0, 5)) { const f = gloopyFields({ name: x && x.name, job: (x && x.job) || "", look: { shape: SHAPES.includes(x && x.shape) ? x.shape : nextShape(n - 1) } }); if (!f.error && f.set.name && n++ < GLOOPY_CHATS_MAX) await makeGloopy(bucket, uid, f.set, "", n - 1); }
     }
     await unwatch();
-    await dropLive(bucket, uid, id).catch(() => {});
+    await dropLive(bucket, uid, id).catch(() => {}); await dropHidden(bucket, uid, id, meta.turn);
     // WHAT THE OWNER QUEUED AND GLOOPY DID NOT READ goes out now, as Coder's (2026-12-01): here, so it goes with the tab closed
     // too (the every-minute look asks for this state). Not while a card waits: its answer's run ends the same way.
     const read = new Set(Array.isArray(s.result.readQueued) ? s.result.readQueued : []);

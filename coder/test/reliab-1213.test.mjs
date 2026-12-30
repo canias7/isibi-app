@@ -260,6 +260,7 @@ run("RA3 your message is saved as soon as the turn is accepted, once; the app is
   const t0 = Date.now();
   assert.ok(await until(() => H.saves.some((s) => s.id === A && s.partial && s.events.some((e) => e.type === "user" && e.text === "long job please")), 1800), "the message was saved within 2 seconds of the send (before: only after 3 seconds, so an app closed early lost it)");
   assert.ok(Date.now() - t0 < 2000);
+  H.R[A].ev.push({ at: Date.now(), type: "bash", id: "openstep", command: "npm run build" });
   H.text(A, 1);
   assert.ok(await until(() => H.saves.some((s) => s.id === A && s.partial && s.events.some((e) => e.n === "T1")), 10000));
   assert.equal(H.saved[A].filter((e) => e.type === "user" && e.text === "long job please").length, 1, "saved once");
@@ -278,6 +279,8 @@ run("RA3 your message is saved as soon as the turn is accepted, once; the app is
   const end = H.saves.find((s) => s.id === A && !s.partial);
   assert.deepEqual(end.messages.slice(0, 3), [{ role: "user", content: "earlier question" }, { role: "assistant", content: "earlier answer" }, { role: "user", content: "long job please" }]);
   assert.match(end.messages[3].content, /cut off before it finished/);
+  // (The step that was running has an end that says so, not "done": 2026-12-30.)
+  assert.deepEqual(end.events.filter((e) => e.type === "result").map((e) => [e.id, e.code, e.output]), [["openstep", -1, "Cut off before it finished: it may have done part of its work."]]);
   // (Opened again: said once, not again.)
   await H.open(B); await H.open(A); await wait(1200);
   assert.equal((await drawn(H)).split("This turn was cut off").length - 1, 1);
@@ -466,7 +469,7 @@ run("RR4 Stop: the conversation so far is read from the runner before it is ende
   await H.reload(); await H.open(A);
   await wait(1200);
   await send(H, "refactor the login module"); assert.ok(await until(() => H.R[A].turns.length === 1));
-  H.step(A, 1); H.text(A, 1);
+  H.step(A, 1); H.R[A].ev.push({ at: Date.now(), type: "bash", id: "openstep", command: "npm run build" }); H.text(A, 1);
   await H.p.waitForFunction(() => document.querySelector("#cdLog").textContent.includes("Note T-1."));
   // (What the runner's turn hands back once it has stopped: the conversation as far as it got.)
   const sofar = [...H.knobs.messages[A], { role: "user", content: "refactor the login module" }, { role: "assistant", content: "I moved login.js into auth/ and was about to fix the imports." }];
@@ -476,6 +479,7 @@ run("RR4 Stop: the conversation so far is read from the runner before it is ende
   const end = H.saves.find((s) => s.id === A && !s.partial);
   assert.deepEqual(end.messages, sofar, "saved with the turn (before: the conversation from before the turn)");
   assert.ok(end.events.some((e) => e.type === "note" && e.text === "Stopped."));
+  assert.deepEqual(end.events.filter((e) => e.type === "result" && e.id === "openstep").map((e) => [e.code, e.output]), [[-1, "(stopped by the owner while it ran)"]], "the step that was running says it was stopped");
   await H.p.waitForFunction(() => !document.querySelector("#cdStop, .cd-stop"), null, { timeout: 15000 });
   await send(H, "continue"); assert.ok(await until(() => H.R[A].turns.length === 2));
   assert.deepEqual(H.R[A].turns[1].messages, sofar, "and sent with the next message");
