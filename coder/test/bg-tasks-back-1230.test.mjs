@@ -44,10 +44,10 @@ async function local(t) {
 }
 /** This process as one that just started: it knows none of the tasks before it. */
 const forget = () => { for (const m of [S.JOBS, S.FINISHED, S.FINISHED_LOGS, S.JOB_IDS]) m.clear(); };
-/** The disk stands full: each write stream takes `room` more bytes, then fails as a full disk does. */
-function fullDisk(t, room) {
+/** The disk stands full: each write stream takes `room` more bytes, then fails as a full disk does (`late` ms after it was asked). */
+function fullDisk(t, room, late = 0) {
   const real = fs.createWriteStream;
-  fs.createWriteStream = (...a) => { const w = real(...a), write = w._write.bind(w); let left = room; w._writev = null; w._write = (b, enc, cb) => ((left -= b.length) < 0 ? cb(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })) : write(b, enc, cb)); return w; };
+  fs.createWriteStream = (...a) => { const w = real(...a), write = w._write.bind(w); let left = room; w._writev = null; w._write = (b, enc, cb) => ((left -= b.length) < 0 ? setTimeout(cb, late, Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })) : write(b, enc, cb)); return w; };
   syncBuiltinESMExports();
   const back = () => { fs.createWriteStream = real; syncBuiltinESMExports(); };
   t.after(back); return back;
@@ -66,7 +66,7 @@ test("BGB1: the disk full while a background command writes: it goes on to its e
   await c.turn([], "and?");
   const said = JSON.stringify(c.asked.at(-1).messages);
   assert.match(said, /failed with exit code 3/); assert.match(said, /The disk was full: the rest of its output was not kept\./);
-  const again = fullDisk(t, 100), two = await c.turn([[{ command: "sleep 1.2; seq 1 3000; true", description: "Ends while Coder works", run_in_background: true }], [{ command: "sleep 4" }]]); again();
+  const again = fullDisk(t, 100, 300), two = await c.turn([[{ command: "sleep 1.2; seq 1 3000; true", description: "Ends while Coder works", run_in_background: true }], [{ command: "sleep 4" }]]); again();
   const all = two.result.messages.map((m) => String(m.content || "")).filter((x) => /Ends while Coder works/.test(x));
   assert.ok(all.some((x) => /completed/.test(x) && /The disk was full: the rest/.test(x)), JSON.stringify(all));
 });

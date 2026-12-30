@@ -3167,8 +3167,10 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
         const said = nonce ? p.stdout.pipe(cwdMarkFilter(nonce)) : p.stdout;
         // (THE DISK FULL WHILE IT RUNS, 2026-12-30: the failed write was nobody's, and ended this whole service with every command and
         // chat it held. The command goes on, its output read and dropped, so it never waits for room.)
-        const lose = (e) => { if (!proc.lost) proc.lost = String((e && e.code) || "error"); for (const x of [said, p.stderr]) { x.unpipe(w); x.resume(); } };
+        const lose = (e) => { if (!proc.lost) proc.lost = String((e && e.code) || "error"); for (const x of [said, p.stderr]) { x.unpipe(w); x.resume(); } for (const j of JOBS.values()) if (j.log === log && j.end) j.end.lost = proc.lost; };
         w.on("error", lose);
+        // (Its file is whole, or known not to be: a command can end before its last output is written.)
+        proc.settled = new Promise((ok) => { w.once("close", ok); w.once("error", ok); });
         said.pipe(w, { end: false }); p.stderr.pipe(w, { end: false });
         if (w.errored || w.destroyed) lose(w.errored);
         // THE 5 GB STOP GOES ON HERE (SIZE_KILLED): its output so far counts, and what it prints from now on.
@@ -9479,6 +9481,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
             const j = JOBS.get(pid);
             if (!j || j.project !== project) return { alive: false };
             if (!j.end && groupAlive(pid)) return { alive: true };
+            const w = BG_PROCS.get(pid); if (w && w.settled) await Promise.race([w.settled, new Promise((ok) => setTimeout(ok, 500))]);
             if (!j.end) jobEnded(pid, BG_EXITS.has(pid) ? BG_EXITS.get(pid) : null);
             return { alive: false, ...(Number.isInteger(j.end.code) ? { code: j.end.code } : {}), why: j.end.why, ...(j.end.lost ? { lost: lostOutputLine(j.end.lost) } : {}) };
           },
