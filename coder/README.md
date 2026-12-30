@@ -5396,6 +5396,11 @@ Personal without any feature knowing about teams. The page says which place it i
 asks the team, on every request, whether this person is in it: `memberNow` in `src/team-place.mjs` is **the one check**; a sign-in rule for a team
 (SAML SSO, two steps) goes there, as a `PlaceStop`. What was signed earlier (links, webhooks, machines' passes, voice) asks `placeShut`.
 
+**Connectors in two places.** Somebody may sign in to the same account of an app in Personal and in their team, and at some services that is one sign-in. So
+what is let go of in one place is cancelled at the service only when none of their other places may be using it (`heldElsewhere`, `src/connector-signout.mjs`).
+A sign-in's return says whose list it went to (`pageAt`: `&at=`, `&by=`), and the tab it comes back in goes there (`public/auth.js`).
+Ending one's own sign-in (a connector's, GitHub's) is the one thing that can still be done in a team that isn't paid for or agreed to (`OWN_OUT`, `src/team-place.mjs`).
+
 **One team for each person.** Who is in a team can't make or join another: they leave first, or use another email address (`src/team-one.mjs`; asked when
 making, joining, coming in with a company's sign-in and bringing a deleted team back; two at the same moment are kept apart by a note in `teams.json`).
 
@@ -5429,6 +5434,7 @@ a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person
 | `src/team-ledger.mjs` | one record a team, in its Durable Object (`TEAM`): people, invites, seats, bill, asks, who opened what |
 | `src/team-place.mjs` | places, the one check, and when a place is shut |
 | `src/team-routes.mjs` | `/api/coder/team…`; `src/team-parts.mjs`, `src/team-mail.mjs` help it |
+| `src/team-back.mjs` | What runs by itself in a place when its person or team goes (`putAway`), when the team is brought back (`goesOn`: as it was, without what was missed) and when a person is invited again (`restsHere`: paused, for them to turn on) |
 | `src/team-stripe.mjs` | paying: checkout, seats, yearly, packs, what Stripe says now |
 | `src/team-chats.mjs`, `src/team-profile.mjs`, `src/team-shared.mjs` | reading chats; name and picture (`teammate` gives one to a teammate); what is shared and what is off |
 | `public/team.js`, `public/team-pages.js`, `public/team.css` | the switch, the yes, invites and making a team; the team's pages. `gfTeam.security` draws its Security (`team-security.js`) |

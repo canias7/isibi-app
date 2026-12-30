@@ -8,14 +8,16 @@
   const WHERE = 'gf_signin_chat', FOR_MS = 15 * 60000, LOOK_MS = 20000, FAILED = 'The sign-in did not finish. Try again.';
   const store = { get: () => { try { const x = JSON.parse(localStorage.getItem(WHERE) || 'null'); return x && x.chat && Date.now() - x.at < FOR_MS ? x : null; } catch (e) { return null; } }, set: (x) => { try { if (x) localStorage.setItem(WHERE, JSON.stringify(x)); else localStorage.removeItem(WHERE); } catch (e) { /* none */ } } };
   const stateOf = (url) => { try { return new URL(url, location.href).searchParams.get('state') || ''; } catch (e) { return ''; } };
-  /** Whether a sign-in that came back (`q`: its connector, for, state) is the one begun on a card. */
-  const mine = (q, w) => !!w && (q.for === 'mates') === w.mates && (q.connector !== 'finish' || q.state === w.state);
+  /** Whose chat it is: their account, or their place in a team. */
+  const whoNow = () => (window.Auth && window.Auth.userId && window.Auth.userId()) || '';
+  /** Whether a sign-in that came back (`q`: its connector, for, state, and `at`: whose it is) is the one begun on a card. */
+  const mine = (q, w) => !!w && (q.for === 'mates') === w.mates && (q.connector !== 'finish' || q.state === w.state) && (!q.at || !w.of || q.at === w.of);
   const wrong = (how, w) => (window.MateConnectors && window.MateConnectors.wrongOne({ how, account: w.account }, w.app).replace(/, or press .*$/, '.')) || FAILED;
 
   // ── BACK FROM A SIGN-IN ── the address is the chat's from the start, so that chat opens.
   let come = null;
   try {
-    const u = new URLSearchParams(location.search), q = {}; for (const k of ['connector', 'for', 'code', 'state', 'iss']) q[k] = u.get(k) || '';
+    const u = new URLSearchParams(location.search), q = {}; for (const k of ['connector', 'for', 'code', 'state', 'iss', 'at']) q[k] = u.get(k) || '';
     const w = q.connector ? store.get() : null;
     if (mine(q, w)) { store.set(null); come = { q, w }; history.replaceState(null, '', (w.mates ? '/gloopy' : '/') + '?chat=' + encodeURIComponent(w.chat)); }
   } catch (e) { /* the page opens as it is */ }
@@ -47,7 +49,7 @@
       if (!url) { V.busy = false; V.err = r && r.status === 200 ? '' : (r && r.status && r.status !== 404 && r.data && r.data.error) || 'Its sign-in couldn’t be opened. Try again in a minute.'; X.draw(); return look(); }
       // (In an app the sign-in opens in the browser, and this page stays: it can be pressed again.)
       const stays = !!window.gfPhone || !!window.gofartherDesktop; if (stays) { V.busy = false; V.note = 'Finish signing in in your browser, then come back here.'; }
-      X.draw(); X.signIn(url); store.set({ chat, mates: !!X.mates, app: c.app || '', account: c.name || '', state: stateOf(url), at: Date.now() });
+      X.draw(); X.signIn(url); store.set({ chat, mates: !!X.mates, app: c.app || '', account: c.name || '', state: stateOf(url), of: whoNow(), at: Date.now() });
     }
     async function later() {
       const c = V.card; if (!c) return; V.n++; V.card = null; V.busy = false; V.note = V.err = ''; X.draw();

@@ -5,7 +5,7 @@
 // it. That window asks the owner Run or Cancel, with the button's real work as kept here, then calls POST …/pages with the owner's own
 // sign-in. Anyone else sees the saved values, and no buttons.
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
-import { readConnectors, connectorsNow, callTool, mateMode, asksAlways } from "./coder-mcp.mjs";
+import { readConnectors, connectorsNow, callTool, mateMode, asksAlways, offWords } from "./coder-mcp.mjs";
 import { cleanLive, valueOf } from "../container/mate-live.mjs";
 import { matePages } from "./mate-pages.mjs";
 import { permsHere } from "./team-shared.mjs";
@@ -82,7 +82,8 @@ export async function liveFor(bucket, uid, id, schedules, { fetchFn = fetch } = 
   const perms = await rowsOf(bucket, uid), says = async (s) => { if (!s.pay) return ""; const x = await limitSays(bucket, uid, s.total, { fetchFn }); return x.over ? overCard(x.over) : x.unknown ? NO_PRICE : ""; };
   return { values: saved(l, perms, list), buttons: await Promise.all(l.buttons.map(async (b) => {
     if (b.routine) { const s = jobs.find((x) => x.id === b.routine); return { id: b.id, name: b.name, ...(s ? { what: "Runs “" + s.name + "” from your Schedule now.", detail: s.task } : { gone: "That was deleted from your Schedule." }) }; }
-    const at = appOf(b, list), c = at && at.c, t = c && (c.tools || []).find((x) => x.name === b.tool);
+    const at = appOf(b, list), c = at && at.c; if (c && c.disabled) return { id: b.id, name: b.name, gone: offWords(c, "Its app") };
+    const t = c && (c.tools || []).find((x) => x.name === b.tool);
     const who = c && c.every && (c.every.find((a) => a.id === (at.account || c.id)) || {}).name;
     const step = t ? stepOf(c, t, b.input, perms) : {}; if (step.never) return { id: b.id, name: b.name, gone: step.never };
     const limit = await says(step);
@@ -92,7 +93,7 @@ export async function liveFor(bucket, uid, id, schedules, { fetchFn = fetch } = 
 /** A connected app's tool, asked as the owner: { text } or { error }. The app's own Never holds; for a value, so does Ask (nobody is there to answer). */
 async function ask(env, bucket, uid, x, { value, perms, fetchFn, now, call = callTool }) {
   const l = await connectorsNow(bucket, uid, "mates"), at = appOf(x, l), c = at && !at.c.disabled ? at.c : null, t = c && (c.tools || []).find((y) => y.name === x.tool);
-  if (!t) return { error: at && at.c.disabled ? "Its app is turned off in Plugins." : "Its app isn’t connected any more. Connected again? Ask your Mate to update this page." };
+  if (!t) return { error: at && at.c.disabled ? offWords(at.c, "Its app") : "Its app isn’t connected any more. Connected again? Ask your Mate to update this page." };
   // (A button on Ask is its own question: it runs only after the owner pressed Run beside what it does.)
   const mode = mateMode(c, t), what = c.name + ": " + (t.title || t.name);
   if (mode === "block") return { error: what + " is set to Never in Permissions." };

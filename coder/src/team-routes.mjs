@@ -18,7 +18,8 @@
 //   POST /team/<id>/<what>            see the switch below
 //   POST /team/invite                 { team, secret } what an invite is for      POST /team/join  { team, secret, agree: "admin" | "premium" }: what the page said others may see, agreed to
 // THE PHONE APPS are shown no price and no way to pay, as with an account's own plan.
-import { restAlerts, eraseAlerts } from "./alerts-db.mjs";
+import { eraseAlerts } from "./alerts-db.mjs";
+import { putAway, goesOn, restsHere } from "./team-back.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { teamPaid } from "./plan-stripe.mjs";
 import { freeEmail, plansOn, PLAN, PLANS, EVERY, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
@@ -143,7 +144,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       for (const p of (await team(env, id, "seats", {}, now)).seats) if (p.on && p.uid !== user.id && (await otherTeam(env, bucket, { uid: p.uid }, id))) { const x = await team(env, id, "remove", { by: user.id, uid: p.uid }, now); if (x.ok) await shutPlace(env, bucket, id, p.uid, x.place, false, now, { fetchFn, later: behind(ctx) }); }
       await bucket.delete(TEAM_ERASE + id + ".json");
       if (sold && r.renews) await teamRenew(env, id, true, o).catch(() => {});
-      for (const p of (await team(env, id, "seats", {}, now)).seats) if (p.on || (await team(env, id, "open", { place: p.place, shared: true }, now)).open) await bucket.delete(shutKey(p.place)); // (and pages kept open for somebody who left)
+      for (const p of (await team(env, id, "seats", {}, now)).seats) if (p.on || (await team(env, id, "open", { place: p.place, shared: true }, now)).open) { await bucket.delete(shutKey(p.place)); if (p.on) await goesOn(env, bucket, p.place, now); } // (and pages kept open for somebody who left)
       await pushSeats(env, id);
       return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
     }
@@ -238,7 +239,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         const seats = (await team(env, id, "seats", {}, now)).seats, no = await ask("drop", { renews });
         if (no) return no;
         await putJson(bucket, TEAM_ERASE + id + ".json", { at: now + TEAM.undoMs });
-        for (const p of seats) { await putJson(bucket, shutKey(p.place), { at: now }); if (p.on) await putAway(env, bucket, p.place); }
+        for (const p of seats) { await putJson(bucket, shutKey(p.place), { at: now }); if (p.on) await putAway(env, bucket, p.place, { keep: true }); }
         await pushSeats(env, id);
         return json({ ok: true, deleted: true, until: now + TEAM.undoMs });
       }
@@ -293,16 +294,19 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const list = kind + "s", name = String(b.name || "").toLowerCase(), change = b.remove === true || typeof b.on === "boolean" && b.url === undefined && b.body === undefined;
       const one = change ? null : (kind === "connector" ? cleanConnector : cleanTeamSkill)(b);
       if (one && one.error) return json({ error: one.error }, 400);
-      let full = false;
+      let full = false, there = null;
       await changeShared(bucket, id, (d) => {
         if (b.remove === true) return { ...d, [list]: d[list].filter((x) => x.name.toLowerCase() !== name) };
         if (change) return { ...d, [list]: d[list].map((x) => (x.name.toLowerCase() === name ? { ...x, on: b.on } : x)) };
         const rest = d[list].filter((x) => x.name.toLowerCase() !== one.name.toLowerCase());
+        // (One address is one row, however it is written: two would be switched and removed apart. 2026-12-30.)
+        there = kind === "connector" ? rest.find((x) => oneServer(x.url) === oneServer(one.url)) || null : null; if (there) return d;
         full = rest.length >= SHARED_MAX;
         // (A skill with new words stays as it was switched.)
         const was = kind === "skill" && d[list].find((x) => x.name.toLowerCase() === one.name.toLowerCase());
         return full ? d : { ...d, [list]: [...rest, { ...one, on: !(was && was.on === false), by: me.name }] };
       });
+      if (there) return json({ error: "Your team shares that address already, as “" + there.name + "”." + (there.on === false ? " It is switched off: switch it on instead." : ""), there: there.name }, 409);
       if (!full) await team(env, id, "note", { by, what: b.remove === true ? "unshared" : change ? (b.on ? "shared on" : "shared off") : "shared", detail: one ? one.name : String(b.name || "") }, now);
       return full ? json({ error: "A team shares at most " + SHARED_MAX + " of these." }, 409) : json(await sharedOut(id, boss));
     }
@@ -378,7 +382,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
   async function joined(id, hash, no) {
     // (A team of their own begun and not paid for: given up, so that it can't be paid for as well.)
     await dropDraft(env, bucket, user, o);
-    const place = (await team(env, id, "card", { uid: user.id }, now)).place || newPlace(id), as = await startProfile(bucket, user.id, place, b.name), take = () => team(env, id, "accept", { hash, email: user.email, uid: user.id, ...as, place, agree: b.agree === "premium" ? "premium" : b.agree === "admin" ? "admin" : "" }, now);
+    const had = (await team(env, id, "card", { uid: user.id }, now)).place, place = had || newPlace(id), as = await startProfile(bucket, user.id, place, b.name), take = () => team(env, id, "accept", { hash, email: user.email, uid: user.id, ...as, place, agree: b.agree === "premium" ? "premium" : b.agree === "admin" ? "admin" : "" }, now);
     await noted(bucket, user.id, id);
     // NO FREE SEAT: one is paid for, as the Owner said yes to when they sent the invite. Somebody else may join in the same moment.
     let r = await take();
@@ -388,6 +392,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       r = await take();
     }
     if (!r.ok) return no(r.why);
+    // (Back again: what ran by itself before is turned off, till they turn it on.)
+    if (had && !r.already) await restsHere(env, bucket, r.place, user.email, now);
     await bucket.delete(shutKey(r.place));
     await pushSeats(env, id, user.id);
     if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
@@ -454,7 +460,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
 }
 
 /** Somebody went: the team has shut their place already. Here what would still start in it is put away, and their seat's use goes back. */
-async function shutPlace(env, bucket, id, uid, place, pages, now, { fetchFn = fetch, later = null } = {}) {
+async function shutPlace(env, bucket, id, uid, place, pages, now, { fetchFn = fetch, later = null, all = false } = {}) {
   if (!pages) await putJson(bucket, shutKey(place), { at: now });
   if (env.PLAN_ACCOUNT) {
     const l = await account(env, place, "leave").catch(() => null);
@@ -462,14 +468,14 @@ async function shutPlace(env, bucket, id, uid, place, pages, now, { fetchFn = fe
     await pushSeats(env, id, uid);
   }
   await putAway(env, bucket, place);
-  await signOutPlace(env, bucket, place, { fetchFn, later }).catch((e) => console.log("team sign-ins: " + String(e.message).slice(0, 120)));
+  await signOutPlace(env, bucket, place, { fetchFn, later, all }).catch((e) => console.log("team sign-ins: " + String(e.message).slice(0, 120)));
 }
 /**
  * THEIR OWN SIGN-INS IN THAT TEAM GO WITH THEM (2026-12-29): each connector's and GitHub's, off this site and cancelled at the service, behind the
  * answer. A connector the team shares is an address everyone signs in to by themselves, so the others' go on. Back again, they sign in again.
  */
-async function signOutPlace(env, bucket, place, { fetchFn = fetch, later = null } = {}) {
-  await lettingGo(env, bucket, place, () => forgetSignIns(bucket, place), { fetchFn, later });
+async function signOutPlace(env, bucket, place, { fetchFn = fetch, later = null, all = false } = {}) {
+  await lettingGo(env, bucket, place, () => forgetSignIns(bucket, place), { fetchFn, later, all });
   const hub = await getJson(bucket, "coder/" + place + "/github.json", null);
   if (!hub) return;
   await forgetConnection(bucket, place);
@@ -497,20 +503,13 @@ export async function eraseDue(env, now = Date.now(), { fetchFn = fetch, only = 
   }
   return n;
 }
-/** What would start by itself in a place nobody may use: its waiting lines and what is due. (Its schedules stay in it, to be turned on again by somebody who comes back.) */
-const DUE = ["gloopy-due", "gloopy-waiting", "gloopy-watch", "cloud-waiting", "trigger-due", "cron-due", "page-wakes", "autofix-watch"];
-export async function putAway(env, bucket, place) {
-  // (Its alerts, in their database. Not reached just now: the clock itself leaves a shut place alone, alerts-clock.mjs.)
-  await restAlerts(env, place).catch((e) => console.log("team alerts: " + String(e.message).slice(0, 120)));
-  for (const d of DUE) { let cursor; do { const page = await bucket.list({ prefix: "coder/" + d + "/", cursor }); for (const x of page.objects || []) if (x.key.includes(place)) await bucket.delete(x.key).catch(() => {}); cursor = page.truncated ? page.cursor : undefined; } while (cursor); }
-}
 /** Everything kept for one place, as a deleted account's (coder-account-delete.mjs planFor), but never its person's own. */
 export async function erasePlace(env, bucket, place, now = Date.now(), { fetchFn = fetch } = {}) {
   const p = await planFor(env, bucket, place, ""), signedIn = await signInsHeld(bucket, place).catch(() => new Map());
   for (const [k, v] of Object.entries(p.rewrite)) await putJson(bucket, k, v);
   const keys = p.remove.filter((k) => k !== shutKey(place));
   for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
-  await cancelLetGo(env, signedIn, new Map(), { fetchFn }); // (its connectors' sign-ins, at their services too)
+  await cancelLetGo(env, signedIn, new Map(), { fetchFn, uid: place }); // (its connectors' sign-ins, at their services too)
   await eraseAlerts(env, place);
   if (env.PLAN_ACCOUNT) await account(env, place, "wipe");
   if (env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + place + ".json", { at: now });
@@ -540,7 +539,7 @@ export async function leaveAll(env, bucket, user, now = Date.now(), more = {}) {
   const no = await mayLeaveAll(env, bucket, user, now);
   if (no || !teamsOn(env)) return no;
   const { ids, mine } = await memberOf(env, bucket, user, now);
-  for (const p of mine) { const r = await team(env, p.team, "remove", { by: user.id, uid: user.id }, now); if (r.ok) await shutPlace(env, bucket, p.team, user.id, r.place, false, now, more); }
+  for (const p of mine) { const r = await team(env, p.team, "remove", { by: user.id, uid: user.id }, now); if (r.ok) await shutPlace(env, bucket, p.team, user.id, r.place, false, now, { ...more, all: true }); }
   // (Their seats are off the teams' next bills, as when they leave by themselves.)
   if (teamsSold(env)) for (const p of mine) await settleSeats(env, p.team).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
   for (const id of ids) { await team(env, id, "forget", { uid: user.id }, now); await tellRoom(env, id); }

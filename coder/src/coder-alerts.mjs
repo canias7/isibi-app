@@ -19,7 +19,7 @@ import { lookOwn, itsApp, readAlert, judgeEvent, EVENTS } from "./mate-judge.mjs
 import { tellAlert, jobOver, devicesOf, cleanAl, oneShort } from "./alert-tell.mjs";
 import { listTools, everyOf, notifyOf, READS_PER_DAY } from "../container/gloopy-watch.mjs";
 import { modelOf, taskModeOf, ghEventMatches, EFFORTS } from "../container/coder-schedule.mjs";
-import { accountForTask, connectorsNow, permOf } from "./coder-mcp.mjs";
+import { accountForTask, connectorsNow, permOf, offWords } from "./coder-mcp.mjs";
 import { callApp, readsOf } from "./gloopy-watches.mjs";
 import { reposOf, namedIn, repoForRun } from "./coder-repo-pick.mjs";
 import { eventTrusted, seesRepo } from "./coder-ghcloud.mjs";
@@ -46,6 +46,8 @@ async function mine(env, uid, email = "") {
   return r.list.map((x) => x.item);
 }
 const change = (env, uid, email, f, o) => changeAlerts(env, SIDE, uid, email, f, whereCoder, o);
+/** All of them turned off, as by their own switches (somebody is back in a team they had left, team-back.mjs). */
+export const turnAlertsOff = async (env, uid, email, now = Date.now()) => { if (alertsDb(env) && (await alertCount(env, uid))) await change(env, uid, email, (l) => { const on = l.filter((x) => !x.off); for (const x of on) x.off = true; return on.length ? undefined : false; }, { now }); };
 /** How many there are, for the most a person has of tasks and alerts together. */
 export const alertCount = async (env, uid) => (alertsDb(env) ? (await readAlerts(env, SIDE, uid).catch(() => ({ list: [] }))).list.length : 0);
 
@@ -54,7 +56,7 @@ export const alertCount = async (env, uid) => (alertsDb(env) ? (await readAlerts
 export const mayLookCoder = (c, t) => !!t.readOnly && !t.always && permOf(c, t) === "allow";
 function whyNot(c) {
   if (c.noneOn) return "No account of " + c.name + " is ticked in Plugins.";
-  if (c.disabled) return c.name + " is turned off in Plugins.";
+  if (c.disabled) return offWords(c);
   if ((c.status || "ok") !== "ok") return "Connect " + c.name + " again in Plugins.";
   return listTools({ when: "x", kind: "app", on: ["changed"] }, c, mayLookCoder).length ? "" : c.name + " has no list set to Always allow on the Permissions page, so it can’t be looked at by itself.";
 }

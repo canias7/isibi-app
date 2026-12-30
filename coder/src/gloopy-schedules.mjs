@@ -208,11 +208,20 @@ function passOver(data, why, now) {
   return skipped;
 }
 /** A blocked account is about to be opened again (admin-door.mjs): what came due while it was blocked does not all start at once. */
-export async function skipMissed(bucket, uid, now = Date.now()) {
+export async function skipMissed(bucket, uid, now = Date.now(), why = "The account was blocked") {
   const rec = await getJson(bucket, dueKey(uid), null);
   if (!rec || !(Number(rec.next) <= now)) return 0;
-  const { out } = await changeSchedules(bucket, uid, rec.email, (d) => (d.paused ? false : passOver(d, "The account was blocked", now)));
+  const { out } = await changeSchedules(bucket, uid, rec.email, (d) => (d.paused ? false : passOver(d, why, now)));
   return Array.isArray(out) ? out.length : 0;
+}
+/** Each schedule paused as by its own switch (somebody is back in a team they had left, team-back.mjs), and what waited to run then is over. */
+export async function pauseEach(bucket, uid, email, now = Date.now()) {
+  await changeSchedules(bucket, uid, email, (d) => {
+    if (!d.items.length) return false;
+    for (const it of d.items.filter((x) => x.event)) logRun(d, it, "skipped", "You had left the team", now);
+    d.items = own(d); for (const it of d.items) it.paused = true;
+    return true;
+  });
 }
 
 /**

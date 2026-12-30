@@ -12,7 +12,7 @@
 import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
 import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
-import { accountForTask, connectorsNow, callTool, permOf, asksAlways, badgeOf } from "./coder-mcp.mjs";
+import { accountForTask, connectorsNow, callTool, permOf, asksAlways, badgeOf, offWords } from "./coder-mcp.mjs";
 import { lookOwn, itsApp, canWatch, mayLook, splitWords, NOT_READ, NOT_SET_UP } from "./mate-judge.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
@@ -93,6 +93,8 @@ async function change(env, uid, email, f, now = Date.now(), { marks = [], more =
   }
   return out;
 }
+/** Each paused, as by its own switch (somebody is back in a team they had left, team-back.mjs). */
+export const pauseWatches = async (env, uid, email, now = Date.now()) => { if ((await readWatches(env, uid, now)).some(going)) await change(env, uid, email, (l) => { for (const w of l) if (going(w)) w.paused = true; }, now); };
 const pageOf = async (env, uid, id) => (alertsDb(env) ? await readPageLines(env, id) : ((await getJson(env.CODER_BUCKET, pageKey(uid, id), null)) || {}).lines) || null;
 /** The day's readings of one alert (READS_PER_DAY): counted in the database, or with the alert itself (`reads()`). */
 export function readsOf(env, w, now) {
@@ -134,7 +136,7 @@ function appFor(w, connectors) {
     const like = new RegExp(w.kind === "mail" ? "mail|outlook|zapier" : w.kind === "calendar" ? "calendar|zapier" : w.kind === "app" ? "$^" : w.kind, "i"), there = connectors.some((c) => !c.disabled && like.test(c.name + " " + c.url));
     // (There, but turned off, alone or with all the others: said as it is. 2026-12-26.)
     const off = !there && connectors.find((c) => c.disabled && (like.test(c.name + " " + c.url) || (w.connector ? c.id === w.connector || String(c.name).toLowerCase() === String(w.connector).toLowerCase() : w.tool && (c.tools || []).some((t) => t.name === w.tool))));
-    if (off) return { error: off.name + " is turned off in Plugins." };
+    if (off) return { error: offWords(off) };
     return { error: there ? "The connected app has no list that can be looked at by itself. Ask Mate in its chat to set this up." : "Connect " + app + " in Plugins first." };
   }
   if (!f.t) return { error: "That app has no tool named " + String(w.tool || "") + "." };
@@ -170,7 +172,7 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = 
   if (w.when) {
     const count = readsOf(env, w, now), done = (r) => (count.reads ? { ...r, reads: count.reads() } : r);
     const cs = w.kind === "app" ? await connectorsNow(bucket, uid, "mates") : [];
-    const app = () => { const c = itsApp(w, cs); return !c ? { trouble: "Connect " + (w.app || w.connector) + " in Plugins first." } : c.noneOn ? { trouble: "No account of " + c.name + " is ticked in Plugins." } : c.disabled ? { trouble: c.name + " is turned off in Plugins." } : c; };
+    const app = () => { const c = itsApp(w, cs); return !c ? { trouble: "Connect " + (w.app || w.connector) + " in Plugins first." } : c.noneOn ? { trouble: "No account of " + c.name + " is ticked in Plugins." } : c.disabled ? { trouble: offWords(c) } : c; };
     return done(await lookOwn(env, uid, w, { email, fetchFn, ctx, now, first, count, lines: () => pageOf(env, uid, w.id), read: (u) => readPage(u, fetchFn), app, call: (c, t, args) => callApp(env, uid, c, t, args, { fetchFn, now, account: w.account }) }));
   }
   if (w.kind === "page") {
@@ -411,7 +413,7 @@ function githubSaid(n, p) {
 function troubleNow(w, cs) {
   if (!cs || ["page", "github"].includes(w.kind) || w.ended) return w.trouble || "";
   const c = appNow(w, cs), state = STOPPED.test(w.trouble || "") || NOT_LET.test(w.trouble || "");
-  const why = !c ? (w.when || w.connector ? "Connect " + (w.app || w.connector) + " in Plugins first." : appFor(w, cs).error || "") : c.noneOn ? "No account of " + c.name + " is ticked in Plugins." : c.disabled ? c.name + " is turned off in Plugins." : c.status === "auth" ? "Connect " + c.name + " again in Plugins."
+  const why = !c ? (w.when || w.connector ? "Connect " + (w.app || w.connector) + " in Plugins first." : appFor(w, cs).error || "") : c.noneOn ? "No account of " + c.name + " is ticked in Plugins." : c.disabled ? offWords(c) : c.status === "auth" ? "Connect " + c.name + " again in Plugins."
     : w.when ? (listTools(w, c, mayLook).length ? "" : "Mate can’t look at " + c.name + " by itself. Its lists are not set to Always allow on the Permissions page.") : appFor(w, cs).error || "";
   // (One of its accounts, or the wider permission a tool wants: as they are now too.)
   const one = c && w.account ? (c.every || []).find((a) => a.id === w.account) : null, still = c && (c.needScope || (one ? one.status === "auth" || !one.on : (c.every || []).some((a) => a.on && a.status === "auth")) || (w.account && c.every && !one));
