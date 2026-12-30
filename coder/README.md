@@ -3764,6 +3764,10 @@ server again; the page is not loaded again. Each place reads itself: `CoderView.
 `gfAgain` on its own box (a new page that has it can be pulled too). They answer true (it came), false (the one line at the bottom says it did not) or
 null (the list says so itself). The browser's own pull to refresh is stopped only while a pull is ours. Tests: `test/phone-pull-1230.test.mjs`.
 
+**A chat dragged down puts the keyboard away** (2026-12-30): `public/phone-keys.js`, at a phone's width only. With the keyboard open, a finger that
+drags the messages down 32 points lets go of the box, and the phone puts its keyboard away by itself; what was typed stays. It takes no touch from
+the page and needs nothing of the app (`@capacitor/keyboard` is not asked). Tests: `test/phone-keys-1230.test.mjs`.
+
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
 person's list of MCP servers (the gear's menu, Connectors: Yours, Discover, a page
