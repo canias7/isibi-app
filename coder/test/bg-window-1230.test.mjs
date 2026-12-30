@@ -128,3 +128,19 @@ test("BW11 a workflow stopped in one chat hides nothing of another chat, whose f
   assert.equal((await y.cards()).length, 1); assert.match((await y.cards())[0], /1 agent running[\s\S]*read the notes Running/);
   await y.end();
 }));
+
+test("BW12 Run in background, pressed again while its answer is on its way, by key and by button: the step moves once, the button stays pressed over redraws, and one that had just ended is no error", skip, () => withBrowser(async (b) => {
+  for (const o of [{}, { width: 390, height: 844 }]) {
+    let free; const m = machine({ running: true, hold: new Promise((ok) => { free = ok; }) }), x = await cloudChat(b, m, { ...o, running: true, events: [{ type: "bash", id: "s1", command: "npm run build", at: Date.now() - 2e4 }] });
+    const btn = x.A + ".tl [data-bg-move]"; await x.p.waitForSelector(btn, { state: "attached" });
+    if (o.width) await x.p.evaluate((q) => document.querySelector(q).click(), btn); else await x.p.keyboard.press("Control+b");
+    x.st.events.push({ type: "note", text: "A note." }); await wait(2200); // (redrawn meanwhile)
+    assert.deepEqual(await x.p.$eval(btn, (e) => [e.disabled, e.textContent]), [true, "Moving…"]);
+    await x.p.keyboard.press("Control+b"); await x.p.evaluate((q) => document.querySelector(q).click(), btn); await wait(200);
+    assert.deepEqual(m.posts, [["/bgmove", { move: true }]], "moved once");
+    m.on = (me, p) => (p === "/bgmove" ? [200, { ok: false, why: "no command of Coder's is running now" }] : null); m.hold = null; free();
+    assert.ok(await x.until(() => x.p.$eval(btn, (e) => !e.disabled), 4000), "it can be pressed again");
+    assert.doesNotMatch(await x.p.innerText(x.A.trim()), /running now/);
+    await x.end();
+  }
+}));

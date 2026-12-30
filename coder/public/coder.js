@@ -6453,12 +6453,15 @@
   /** When a step began to run: when it was sent, or at your yes, if it asked you first. */
   const stepFrom = (e) => { const own = new Set(S.events.filter((x) => x.type === 'permission' && x.id && x.id === e.id).map((x) => x.pid)); return Math.max(Number(e.at) || 0, ...S.events.filter((x) => x.type === 'permanswer' && own.has(x.pid)).map((x) => Number(x.at) || 0)); };
   const tlTime = (from) => secsWords(Math.max(0, Math.floor((Date.now() - from) / 1000)));
+  // (PRESSED ONCE, MOVED ONCE, 2026-12-30: a redraw while the answer was on its way gave the button back, and a second press moved the next command,
+  // or said "no command of Coder's is running now". It stays pressed for its step until the answer is no.)
+  const bgMoving = (step) => !!step && S.bgMoving === (S.project && S.project.id) + ' ' + step;
   /** One line of steps in a row. `cur`: the step it names while it works, or null. */
   function toolLine(group, results, stateOf, cur, waiting) {
     const k = 'sf' + String(group[0][0].id || group[0][1]), may = cur && S.running && (cur.tool === 'agent' ? cur.movable === true : !cur.tool && !cur.noBg && !waiting);
     // (RUN IN BACKGROUND STANDS AT THE FOOT OF THE OPENED STEP: the owner, 2026-12-29. Beside the line it is there unseen, for Ctrl+B. A helper
     // Coder waits for has it too: 2026-12-07, AB10.)
-    const move = may ? '<button type="button" class="cd-bgmove" hidden data-bg-move="1"' + (cur.tool === 'agent' ? ' data-bg-agent="' + esc(cur.id) + '"' : '') + ' data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '';
+    const move = may ? '<button type="button" class="cd-bgmove" hidden data-bg-move="1"' + (cur.tool === 'agent' ? ' data-bg-agent="' + esc(cur.id) + '"' : '') + ' data-bg-step="' + esc(String(cur.id || '')) + '"' + (bgMoving(cur.id) ? ' disabled' : '') + ' data-tip="Let it run in the background; ' + (GLOOPY ? 'your Mate' : 'Coder') + ' goes on and is told when it ends (Ctrl+B)">' + (bgMoving(cur.id) ? 'Moving…' : 'Run in background') + '</button>' : '';
     const items = group.map(([e, i]) => { const r = results[e.id], v = r && wfViewOf(e), own = GLOOPY && !!r && (/\(stopped by the owner while it ran\)$/.test(String(r.output || '')) || (r.code === 137 && r.output === 'error: the tool could not be run')); return { e, i, r, rk: k + ':' + String(e.id || i), run: !!cur && (!r || !!(v && v.status === 'running')), stopped: own, bad: stateOf(e, i) === 'bad' && !own }; });
     // (What the sandbox stopped a step from doing, and its notes, stay in sight under the line: 2026-12-05's marks.)
     return TL.line(k, items, cur ? { e: cur, from: S.running && !waiting ? stepFrom(cur) : 0 } : null, move) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join('');
@@ -20086,9 +20089,18 @@
     on('[data-bg-move]', 'click', async (e) => {
       const b = e.currentTarget, id = S.project && S.project.id;
       if (!id) return;
+      const p = S.project, step = b.dataset.bgStep || '', mark = id + ' ' + step;
+      if (step && S.bgMoving === mark) return;
+      if (step) S.bgMoving = mark;
       b.disabled = true; b.textContent = 'Moving…';
-      const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ move: true, ...(b.dataset.bgAgent ? { agent: b.dataset.bgAgent } : {}) }) });
-      if (!(r.status === 200 && r.data && r.data.ok) && S.project && S.project.id === id) { S.error = (r.data && r.data.error) || 'It could not be moved.'; draw(); }
+      const r = await bgPost(p, { move: true, ...(b.dataset.bgAgent ? { agent: b.dataset.bgAgent } : {}) });
+      if (r.status === 200 && r.data && r.data.ok) return;
+      if (S.bgMoving === mark) S.bgMoving = '';
+      if (!S.project || S.project.id !== id) return;
+      // (It ended by itself as it was pressed: nothing is left to move, and nothing went wrong.)
+      const why = String((r.data && r.data.error) || '');
+      if (!/is running now$|is no longer waited for$/.test(why)) S.error = r.status === 0 ? BG_LOST : why || 'It could not be moved.';
+      draw();
     });
     on('[data-runask-no]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskNo)]; if (x) { e.currentTarget.disabled = true; send(x.kind === 'protected' && Array.isArray(x.paths) && x.paths.length ? 'Don\'t change ' + x.paths.join(', ') + '.' : 'Don\'t run that command.'); } });
     // GLOOPY'S CARDS (2026-11-09): the answer goes to the Worker, which goes on with Gloopy's next turn by itself (`go`, 2026-12-29: the page did,
