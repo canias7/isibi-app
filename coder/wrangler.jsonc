@@ -26,9 +26,16 @@
     "CODER_MODEL": "default",
     // MEMBERSHIPS (2026-12-25; src/plan-config.mjs, README.md "Memberships"): "off" = free for everyone, nothing counted;
     // "count" = counted quietly; "on" = plans, once the payment account's keys are set as secrets.
-    "CODER_PLANS": "off",
+    "CODER_PLANS": "on",
+    // THE TRIAL WITH FAKE MONEY (2026-12-30; README.md, "The main site's trial"): "on" = Stripe's test key only, no real money can move, and what is
+    // bought is kept apart from what people will really buy. "off" for real payments, with the real keys set.
+    "CODER_PLAN_TRIAL": "on",
+    // "on": every account needs a plan, those written out in CODER_USERS too. (Never limited then: only the emails in CODER_FREE_USERS.)
+    "CODER_PLANS_ALL": "on",
+    // Stripe as the seller: "off" = people pay on our own page (src/pay-form.mjs). To be decided again before real payments.
+    "STRIPE_MANAGED": "off",
     // TEAMS (2026-12-25; src/team-config.mjs): "on" or "off". Sold only while CODER_PLANS is on and STRIPE_PRICES has the team's prices.
-    "CODER_TEAMS": "off",
+    "CODER_TEAMS": "on",
     // THE TEAMS' MESSAGES (2026-12-25; src/messages-config.mjs): "on" or "off", a switch of their own. Nothing while CODER_TEAMS is "off".
     "CODER_MESSAGES": "off",
     // PEOPLE'S SKILLS IN THE MARKETPLACE (2026-12-30; src/skill-market.mjs, README.md): "on" or "off". Off, nobody sees or can send anything new.

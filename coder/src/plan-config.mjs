@@ -108,8 +108,16 @@ export function pricesOf(env) {
 }
 
 const word = (env, k) => String((env && env[k]) || "").trim();
-/** Everything the payment account must give is there. */
-export const canSell = (env) => { const p = pricesOf(env); return NEEDS.every((k) => word(env, k)) && PRICE_NAMES.every((n) => p[n]); };
+/**
+ * THE MAIN SITE'S TRIAL WITH STRIPE'S FAKE MONEY (2026-12-30; CODER_PLAN_TRIAL "on"): plans and teams work as they will, but only with a test key,
+ * so no real money can move. What is bought then is kept under names of its own (`bookOf`), so with the trial over everybody starts with no plan, and
+ * Stripe's test side, which test.gofarther.dev uses too, never gives one site the other's customer or page (`onceOf`: the marks that stop a repeat).
+ */
+export const planTrial = (env) => word(env, "CODER_PLAN_TRIAL").toLowerCase() === "on";
+export const bookOf = (env, id) => (planTrial(env) ? "trial:" : "") + String(id);
+export const onceOf = (env, once) => (planTrial(env) ? "trial-" : "") + once;
+/** Everything the payment account must give is there. (In the trial a real key is as good as none.) */
+export const canSell = (env) => { const p = pricesOf(env); return NEEDS.every((k) => word(env, k)) && PRICE_NAMES.every((n) => p[n]) && (!planTrial(env) || /^(?:sk|rk)_test_/.test(word(env, "STRIPE_SECRET_KEY"))); };
 /** "off", "count" or "on" (see above). */
 export function plansMode(env) {
   const w = word(env, "CODER_PLANS").toLowerCase();
@@ -120,12 +128,13 @@ export const plansOn = (env) => plansMode(env) === "on";
 
 /**
  * WHO IS NEVER LIMITED: the emails written out in CODER_USERS (the word `everyone` there opens Coder to any account, it does
- * not make it free) and those in CODER_FREE_USERS. Their use is still counted.
+ * not make it free) and those in CODER_FREE_USERS. Their use is still counted. With CODER_PLANS_ALL "on" only CODER_FREE_USERS counts: every
+ * account needs a plan, those written out in CODER_USERS too (2026-12-30).
  */
 export function freeEmail(env, email) {
   const e = String(email || "").trim().toLowerCase();
   if (!e || e === EVERYONE) return false;
-  return emailsOf(env && env.CODER_USERS).includes(e) || emailsOf(env && env.CODER_FREE_USERS).includes(e);
+  return (word(env, "CODER_PLANS_ALL").toLowerCase() !== "on" && emailsOf(env && env.CODER_USERS).includes(e)) || emailsOf(env && env.CODER_FREE_USERS).includes(e);
 }
 
 export const money = (cents) => "$" + (cents / 100).toLocaleString("en-US", cents % 100 ? { minimumFractionDigits: 2 } : {});

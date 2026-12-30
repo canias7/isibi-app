@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: memberships and teams are on, on gofarther.dev, with fake money (going live now)
+
+- Every account needs a plan, the same as when it is really live. Without one you can look around, read old chats and change settings; sending a message opens the Plans page.
+- The money is fake. Only Stripe's test card works: 4242 4242 4242 4242, any later date, any three numbers. To see a refused card: 4000 0000 0000 0002. A real card is refused, and nobody can be charged.
+- You pay on our own page, at /plans/pay. Teams are on too, at /team/new.
+- What is bought now is kept apart. When real payments start, everybody begins with no plan and no team.
+- The test site and the main site use the same fake-money account at Stripe. They can't mix up who bought what: each has its own customers and payment pages.
+- Schedules of an account with no plan wait, say so once, and run once when there is a plan.
+- The phone and desktop apps follow by themselves. The phone apps show the plan and its use, with no prices and no buying (the app stores' rules).
+- The guide has the part on a team's security now.
+
 ## 2026-12-30: the app's logo on its question in Coder (not live yet)
 
 - Tried on the live site: Coder's card said "S" instead of Supabase's logo. A cloud computer with older code sends no logo with the question, and the page read it a moment too late for a card that was already there. The logo now appears on the waiting card, and what was typed in it stays.

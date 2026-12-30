@@ -9,7 +9,7 @@
 //
 // A call is `open`ed before it goes out, with a guess of its cost that holds its place, and `close`d with its real cost. A call
 // never closed (the Worker stopped, the network went) is counted at its guess after a while (sweep), so nothing is free.
-import { PLAN, PLANS, EVERY, MARGIN, monthOf, packOf, planBy, DAY_MS } from "./plan-config.mjs";
+import { PLAN, PLANS, EVERY, MARGIN, monthOf, packOf, planBy, bookOf, DAY_MS } from "./plan-config.mjs";
 
 /** A call not closed after this long is counted at its guess (an AI call is ended by its caller long before). */
 export const LOST_MS = 75 * 60 * 1000;
@@ -407,7 +407,7 @@ export async function account(env, uid, op, args = {}, now = Date.now()) {
   const ns = env.PLAN_ACCOUNT, body = JSON.stringify({ op, args, now });
   for (let i = 0; ; i++) {
     try {
-      const r = await ns.get(ns.idFromName(String(uid))).fetch("https://plan/", { method: "POST", body });
+      const r = await ns.get(ns.idFromName(bookOf(env, uid))).fetch("https://plan/", { method: "POST", body });
       if (!r.ok) throw new Error("plan account: " + r.status);
       return await r.json();
     } catch (e) { if (i) throw e; }

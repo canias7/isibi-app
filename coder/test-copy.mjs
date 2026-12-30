@@ -15,8 +15,11 @@ export const COPIES = Object.freeze({
   test: Object.freeze({ name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test",
     // MEMBERSHIPS WITH STRIPE'S FAKE MONEY (2026-12-29): on here only, once the deploy has Stripe's test key (stripe-test-setup.mjs; without it
     // "on" does what "count" does). Nobody is on the free list here, so every account sees the plans (and can buy a team). Stripe is not the seller: that needs its own set-up.
-    vars: Object.freeze({ CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off", CODER_TEAMS: "on" }) }),
-  jessica: Object.freeze({ name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica" }),
+    // (CODER_PLAN_TRIAL is the main site's own: here what was bought keeps its place. 2026-12-30.)
+    vars: Object.freeze({ CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off", CODER_TEAMS: "on", CODER_PLAN_TRIAL: "off" }) }),
+  jessica: Object.freeze({ name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica",
+    // (No payment account of its own: no plans and no teams there.)
+    vars: Object.freeze({ CODER_PLANS: "off", CODER_TEAMS: "off", CODER_PLAN_TRIAL: "off" }) }),
 });
 /** The first copy, test.gofarther.dev. */
 export const TEST = COPIES.test;

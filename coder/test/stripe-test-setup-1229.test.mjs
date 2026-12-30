@@ -62,8 +62,8 @@ test("ST5 the address for Apple Pay and Google Pay: told once, switched on again
   const T = fake(); T.refuse = "payment_method_domains"; const b = await setUp("sk_test_x", { fetchFn: T.fetch }); assert.equal(b.wallets, false); assert.match(b.secret, /^whsec_/);
 });
 
-test("ST4 the deploy runs it for test.gofarther.dev only, with the test key only", () => {
-  const f = readFileSync(new URL("../../.github/workflows/deploy-coder.yml", import.meta.url), "utf8"), step = f.split(/\n      - name: /).filter((x) => x.includes("node stripe-test-setup.mjs"));
+test("ST4 the deploy runs it for test.gofarther.dev, with the test key only (the main site's trial has its own step: plan-trial-1230)", () => {
+  const f = readFileSync(new URL("../../.github/workflows/deploy-coder.yml", import.meta.url), "utf8"), step = f.split(/\n      - name: /).filter((x) => /node stripe-test-setup\.mjs(?! live)/.test(x));
   assert.equal(step.length, 1);
   assert.match(step[0], /if: env\.TARGET == 'test' && env\.COPY == 'test'\n/);
   // (A command on the "run:" line itself may hold no ": ", or GitHub can't read the file at all.)

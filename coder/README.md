@@ -5370,13 +5370,15 @@ finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`),
 - **Apps:** the desktop app allows the microphone only for gofarther.dev's own page (`desktop/links.js` `mayAllow`), and the
   Mac build says why it uses it; the phone app asks for it (Android `RECORD_AUDIO`, iPhone `NSMicrophoneUsageDescription`).
 
-## Memberships (2026-12-25, off)
+## Memberships (2026-12-25; on since 2026-12-30, with fake money)
+
+**On gofarther.dev plans and teams are tried with Stripe's fake money** ("The main site's trial", below): every account needs a plan, and only a test card can buy one.
 
 **Personal**: Pro ($20 a month), Max ($100), Ultra ($200) and Ultra Max ($500), for one person. They have the same features; only the use differs (1x, 5x,
 10x, 25x). **Business**: Team, from $150 a month: its admin's Premium seat ($125, the use of Max) and one Standard seat ($25, the use of Pro); each more
-person is one more seat, up to 100 people (its card shows the prices and "Coming soon" until it can be sold) and Custom (a form that arrives as a feedback report with the
-area "Sales"). Every plan is paid by the month or by the year (ten months' price for twelve). There is no free trial. **All of it is off** until the
-Worker variable `CODER_PLANS` says otherwise, and while it is off the product is as it was: free, no limit, nothing counted.
+person is one more seat, up to 100 people (its card says "Coming soon" where teams are off) and Custom (a form that arrives as a feedback report with the
+area "Sales"). Every plan is paid by the month or by the year (ten months' price for twelve). There is no free trial. The Worker variable
+`CODER_PLANS` switches all of it; while it is off the product is free, with no limit and nothing counted.
 
 `CODER_PLANS` (in `wrangler.jsonc`): `off`; `count` (each AI call's cost is counted for its account, nobody is limited, no screen shows
 it); `on` (using the AI needs a plan). `on` without the three payment secrets, or with a price missing, does what `count` does.
@@ -5418,7 +5420,7 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   `gfPlan.show('plans', 'business')` opens the Business side.
 - **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
   This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
-  `everyone`) and those in `CODER_FREE_USERS`.
+  `everyone`) and those in `CODER_FREE_USERS`. With `CODER_PLANS_ALL` on, as on the main site, only those in `CODER_FREE_USERS` are.
 - **Payment** of a plan: on our own page (below) or Stripe's; packs, a changed plan, cards and invoices: always on Stripe's pages. No card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
   is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 14 days'
   grace, with at most $5 of use; a full refund ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
@@ -5454,6 +5456,15 @@ typed into Stripe's frame and never touches our code.
 With the test mode's publishable key (`pk_test_…`) in `CODER_TEST_STRIPE_PUBLISHABLE_KEY` as well, people pay on our own page there; the deploy also tells Stripe the address, for Apple Pay and Google Pay.
 Nobody is on the free list there, and Stripe is not the seller (`STRIPE_MANAGED=off`). Pay with [Stripe's test card](https://docs.stripe.com/testing) 4242 4242 4242 4242.
 
+**The main site's trial** (2026-12-30; `CODER_PLAN_TRIAL` on, `planTrial` in `src/plan-config.mjs`): the same on gofarther.dev, for every account.
+
+- **Only a test key counts.** With a real key `canSell` says no, so no real money can move while the trial is on. A real card is refused by Stripe.
+- **The live deploy sets it up by itself** (`stripe-test-setup.mjs live`, with the secret `CODER_TEST_STRIPE_SECRET_KEY`) and gives the Worker those values in place of the real
+  `STRIPE_…` secrets. With the trial off that step does nothing, and the real secrets count.
+- **Kept apart** (`bookOf`, `onceOf`): the records of plans and teams made in the trial have names of their own (`trial:<id>`), so with it over everybody starts with no plan and no
+  team, and nothing has to be deleted. test.gofarther.dev shares Stripe's test side, but the two never share a customer or a payment page, and each ignores the other's news.
+- **To take real money:** do "Setting it up" below, decide `STRIPE_MANAGED`, put `CODER_PLAN_TRIAL` to `off`, and deploy. A plan bought with fake money ends there.
+
 **Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
 seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); four products,
 Pro, Max, Ultra and Ultra Max, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
@@ -5466,9 +5477,9 @@ tried again for two weeks (Billing > Revenue recovery > Retries); the email befo
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
 
 
-## Teams (2026-12-25, off)
+## Teams (2026-12-25; on since 2026-12-30, with fake money)
 
-A company's own place in Go Farther. **All of it is off** until `CODER_TEAMS` in `wrangler.jsonc` is `on`; while it is off the Plans page says
+A company's own place in Go Farther. `CODER_TEAMS` in `wrangler.jsonc` switches it; while it is off the Plans page says
 "Coming soon", and the page and the apps are as they were. It is sold only while `CODER_PLANS` is `on` too and `STRIPE_PRICES` has the team's prices
 (`team_standard_month`, `team_standard_year`, `team_premium_month`, `team_premium_year`). A third, bigger kind of seat is not sold any more
 (`TEAM.old`); a team that still has one keeps it as it is, and can only go to the two others. With plans off, the accounts on the free list can make a free team to try it.

@@ -18,8 +18,8 @@ test("TC1 (2026-11-10) wrangler.jsonc read as JSON: comments go, never a // or /
 
 test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: its own name, address, storage and machines, the page and its machines told its address; everything else as live; nothing of the live Worker's own, nor of the other copy's", () => {
   assert.deepEqual(COPIES, {
-    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test", vars: { CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off", CODER_TEAMS: "on" } },
-    jessica: { name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica" },
+    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test", vars: { CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off", CODER_TEAMS: "on", CODER_PLAN_TRIAL: "off" } },
+    jessica: { name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica", vars: { CODER_PLANS: "off", CODER_TEAMS: "off", CODER_PLAN_TRIAL: "off" } },
   });
   assert.equal(TEST, COPIES.test);
   // Everything else is the live Worker's: the code, the page, the machines' image, the empty timer list (2026-12-05), who may use it.
@@ -39,8 +39,9 @@ test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: i
   // Only the two copies: anything else is refused.
   assert.throws(() => testConfig(LIVE, { name: "gofarther-coder", host: "gofarther.dev", bucket: "gofarther-coder" }), /not one of the test copies/);
   const c = testConfig(LIVE, COPIES.jessica);
-  // Plans with fake money: on test.gofarther.dev only (2026-12-29).
-  assert.deepEqual([testConfig(LIVE).vars.CODER_PLANS, c.vars.CODER_PLANS, LIVE.vars.CODER_PLANS], ["on", "off", "off"]);
+  // Plans with fake money: on test.gofarther.dev, and on the main site as a trial of its own (2026-12-30); none on the other copy.
+  assert.deepEqual([testConfig(LIVE).vars.CODER_PLANS, c.vars.CODER_PLANS, LIVE.vars.CODER_PLANS], ["on", "off", "on"]);
+  assert.deepEqual([testConfig(LIVE).vars.CODER_PLAN_TRIAL, c.vars.CODER_PLAN_TRIAL, LIVE.vars.CODER_PLAN_TRIAL], ["off", "off", "on"]);
   // The live settings are not changed by it.
   assert.equal(LIVE.name, "gofarther-coder");
   assert.equal(LIVE.r2_buckets[0].bucket_name, "gofarther-coder");

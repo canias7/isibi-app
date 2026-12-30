@@ -5,7 +5,7 @@
 // A PERSON'S PLACE IN A TEAM IS AN ACCOUNT OF ITS OWN (src/team-place.mjs): `place`, an id no sign-in ever has. It is made once for
 // a person and kept, so somebody who comes back finds their work there.
 import { TEAM, KINDS, SOLD, atLeast, counts, covers, isPremium, seatCents, teamCents } from "./team-config.mjs";
-import { PLAN, seatBy, seatMonthOf } from "./plan-config.mjs";
+import { PLAN, seatBy, seatMonthOf, bookOf } from "./plan-config.mjs";
 import { LATE_NEWS_MS, addMonths } from "./plan-ledger.mjs";
 import { SECURE_OPS, canon, gate, leave, handBar } from "./team-secure.mjs";
 
@@ -559,7 +559,7 @@ export async function team(env, id, op, args = {}, now = Date.now()) {
   const ns = env.TEAM, body = JSON.stringify({ op, args, now });
   for (let i = 0; ; i++) {
     try {
-      const r = await ns.get(ns.idFromName(String(id))).fetch("https://team/", { method: "POST", body });
+      const r = await ns.get(ns.idFromName(bookOf(env, id))).fetch("https://team/", { method: "POST", body });
       if (!r.ok) throw new Error("team: " + r.status);
       return await r.json();
     } catch (e) { if (i) throw e; }
