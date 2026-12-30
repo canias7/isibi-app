@@ -4,6 +4,8 @@ import { EXIT_PLAN_TOOL_NO_FILE } from "./coder-plan.mjs";
 import { chatRows, TITLE_MAX, titleChars, TO_UNITS } from "./coder-chatmsg.mjs";
 import { SUBAGENT_UNTRUSTED_RULE } from "./coder-untrusted.mjs";
 import { appsSaid } from "./coder-mcperr.mjs";
+import { scrub as hideKeys } from "./coder-checks.mjs";
+import { makeHelperLog, logFromMessages, personNote } from "./coder-helperlog.mjs";
 // CLAUDE CODE'S AGENT, SUBAGENTHANDBACK, LISTAGENTS, SENDMESSAGE AND WORKFLOW TOOLS FOR CODER (2026-11-23).
 //
 // Claude Code's tools reference: Agent "Spawns a subagent with its own context window to handle a task"; SubagentHandback
@@ -1512,12 +1514,23 @@ export const midRunNote = (from, text) => String(from) === "Coder's app" ? "(Not
  * A MESSAGE TO A RUNNING HELPER (send_message): into its inbox, read at its next step; a command it is waiting on moves to the
  * background without being stopped (its movers: the exec's "Run in background"). -> whether a command moved.
  */
-export function deliverMidRun(entry, text, from, back = null) {
-  (entry.inbox || (entry.inbox = [])).push({ text: String(text), from: String(from || ""), ...(typeof back === "function" ? { back } : {}) });
+export function deliverMidRun(entry, text, from, back = null, own = null) {
+  // (`own`: { qid }, the person's own message, written in the helper's transcript: tellHelper.)
+  (entry.inbox || (entry.inbox = [])).push({ text: String(text), from: String(from || ""), ...(own ? { person: true, qid: String(own.qid || "") } : {}), ...(typeof back === "function" ? { back } : {}) });
   let moved = 0;
   for (const fn of [...(entry.movers || [])]) { try { if (fn("message")) moved++; } catch { /* ended meanwhile */ } }
   return moved > 0;
 }
+/**
+ * THE PERSON'S OWN MESSAGE TO A RUNNING HELPER, from its transcript (2026-12-30): in its transcript at once, and read at its next step as
+ * send_message's is, its running command moved to the background. It is told whose words they are, and that they approve nothing (personNote).
+ */
+export function tellHelper(entry, qid, text) {
+  entry.log.message(qid, text);
+  return deliverMidRun(entry, text, "the person", () => entry.log.missed(qid), { qid });
+}
+/** What a helper reads of a message that came while it worked. */
+export const inboxNote = (m) => (m && m.person === true ? personNote(m.text) : midRunNote(m && m.from, m && m.text));
 /** How long a message waits for the end of a run Coder stopped, before it is refused. */
 export const STOP_EXIT_MS = 15_000;
 const takeInbox = (entry) => (Array.isArray(entry.inbox) ? entry.inbox.splice(0) : []);
@@ -1605,6 +1618,12 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
   // page draws it in that step's place. 2026-11-30.)
   const card = entry.callId ? cardOf(entry, emit, t0, k) : null;
   if (card) card.send("running");
+  // (ITS OWN CHAT, "View transcript": what it writes, its steps and its messages, kept with it; and the machine knows it by its id from now on,
+  // coder-helperlog.mjs. One resumed from before goes on after what is kept of it. 2026-12-30.)
+  const log = entry.log || (entry.log = Array.isArray(past) && past.length && !entry.fork ? logFromMessages(past, { prompt: entry.prompt, hide: hideKeys, forkHead: FORK_DIRECTIVE }) : makeHelperLog());
+  log.begin(hideKeys(String((entry.sends ? prompt : entry.prompt || prompt) || "")));
+  const seen = () => { if (typeof k.seen === "function") { try { k.seen(entry); } catch { /* the transcript only */ } } };
+  seen();
   const prog = progressSummaries(entry, card, k);
   // (A BACKGROUND HELPER THAT STALLS IS STOPPED, every one, not only a workflow's (Claude Code's changelog: "Subagents that
   // stall mid-stream now fail with a clear error after 10 minutes instead of hanging silently"; env-vars:
@@ -1639,7 +1658,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
       stop: () => clearInterval(tick),
     };
   };
-  const once = (text, messages) => { const sw = stallWatch(taggedEmit(emit, tag, label, { background: () => entry.background === true, steps: entry.steps || (entry.steps = []), ...(card ? { callId: card.callId, on: card.on } : {}) })); return Promise.race([sw.fired, Promise.resolve().then(() => { sw.begin(); return k.startSub({
+  const once = (text, messages) => { const sw = stallWatch(taggedEmit(emit, tag, label, { background: () => entry.background === true, steps: entry.steps || (entry.steps = []), on: (e) => { log.on(e); if (card) card.on(e); }, ...(card ? { callId: card.callId } : {}) })); return Promise.race([sw.fired, Promise.resolve().then(() => { sw.begin(); return k.startSub({
     type: entry.type, prompt: text, messages, label, emit: sw.emit,
     model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: entry.fork ? (c) => c : (c) => withOwnGit(subagentContext(c, entry.type, entry.def), entry.wtGit), def: entry.def,
     // (A fork: the parent's own system prompt and tools, as they are.)
@@ -1671,7 +1690,8 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
   // (A MESSAGE THAT CAME AS IT FINISHED is not dropped, Claude Code 2.1.178: the helper goes on with it, resumed.)
   for (let n = 0; Array.isArray(entry.inbox) && entry.inbox.length && res.status === "done" && !entry.stalled && entry.stopReq !== true && n < 5; n++) {
     const got = takeInbox(entry);
-    const more = (await once(got.map((m) => midRunNote(m.from, m.text)).join("\n\n"), resumable(res.messages))) || { status: "error", messages: [], usage: [] };
+    for (const m of got) { if (m.person) log.read(m.qid); else log.on({ type: "note", said: m.text, fromAgent: String(m.from || "").split(" (")[0] }); }
+    const more = (await once(got.map(inboxNote).join("\n\n"), resumable(res.messages))) || { status: "error", messages: [], usage: [] };
     for (const u of Array.isArray(more.usage) ? more.usage : []) allUsage.push(u);
     res = { ...more, messages: Array.isArray(more.messages) && more.messages.length ? more.messages : res.messages };
   }
@@ -1712,6 +1732,11 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
     try { rv = await k.reviewReport({ task: String(prompt || ""), report, type: entry.type }); } catch { rv = { prefix: REPORT_UNCHECKED }; }
     if (rv && rv.prefix) report = rv.prefix + "\n\n" + report;
   }
+  // (Its answer last in its transcript, without the notes that are only for Coder; how it ended.)
+  if (res.status === "done" || res.status === "rounds") log.said(hideKeys(reportOf(res)));
+  if (apiErr) log.note("It was cut off by an error: " + hideKeys(String(res.why || res.summary || "the AI could not be reached"))); else if (res.status === "stalled") log.note("It made no progress for a while, so Coder stopped it."); else if (res.status === "error" && !stoppedNow) log.note(hideKeys(res.summary || "It ended with an error."));
+  log.end(stoppedNow ? "stopped" : (apiErr && apiErr.code) || res.status !== "done" ? "failed" : "done", nowOf(k) - t0);
+  seen();
   const own = ownMessagesOf(res.messages, entry.inheritedCalls);
   const stats = toolStatsOf(own);
   const u = usageOf(res.usage);
@@ -1746,7 +1771,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
   // caller's loop takes one (k.deliverReport); 2026-12-09.)
   const handed = !apiErr && res && typeof res.handback === "string" && res.handback.trim() ? { from: (entry.name || entry.description || entry.id) + " (" + entry.id + ")", report } : null;
   const noteText = handed ? text.replace(report, HANDBACK_CONTENT + " Its report follows as a separate message.") : "";
-  return { code: apiErr ? apiErr.code : res.status === "done" ? 0 : 1, text, ...(handed ? { handed, noteText } : {}), label: (apiErr && apiErr.code ? "Agent failed: " : entry.sends ? "Agent answered: " : "Agent finished: ") + label, usage: Array.isArray(res.usage) ? res.usage : [], stop: res.status === "stopped", result };
+  return { code: apiErr ? apiErr.code : res.status === "done" ? 0 : 1, text, ...(handed ? { handed, noteText } : {}), label: (apiErr && apiErr.code ? "Agent failed: " : entry.sends ? "Agent answered: " : "Agent finished: ") + label, usage: Array.isArray(res.usage) ? res.usage : [], stop: res.status === "stopped" && entry.stopReq !== true, result }; // (one stopped by itself, from its transcript, does not end the chat's turn)
 }
 
 /** Claude Code's nesting limit: CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH layers below the main conversation (default 3; 1 turns nesting off). */

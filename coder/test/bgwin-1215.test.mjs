@@ -256,7 +256,7 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     await pg.click("[data-bg-showmenu]");
     await pg.click('[data-bg-show="finished"]');
     await pg.click('[data-bg-etr="earlier-1"]');
-    await pg.waitForSelector(".cd-bgp-prompt");
+    await pg.waitForSelector(".hc-win .hc-t");
     await pg.click("[data-bg-back]");
     await pg.waitForSelector(".cd-bgw-win");
     assert.equal(await pg.getAttribute(".cd-bgw-kind.on", "data-bg-kind"), "helpers");

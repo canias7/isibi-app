@@ -1,0 +1,40 @@
+/* A HELPER'S TRANSCRIPT AS A CHAT (2026-12-30, helper-chat.js): the Background window's second face. Its bubbles, its words and its tool line are the
+   chat's own (chat-look.css, tool-line.css); here is the window, its top, the two logos it has of its own and the box. */
+html { --hc-bg: #fbfbfb; --hc-ln: #e6e6e6; --hc-bd: #dedede; --hc-tx: #1e1e1e; --hc-dm: #666666; --hc-bt: #ffffff; --hc-st: #efefef; --hc-hv: #e4e4e4; --hc-off: #6f6f6f; --hc-on: #151515; --hc-ont: #ffffff; }
+html[data-theme="dark"] { --hc-bg: #1b1b1b; --hc-ln: #333333; --hc-bd: #454545; --hc-tx: #efefef; --hc-dm: #ababab; --hc-bt: #262626; --hc-st: #333333; --hc-hv: #404040; --hc-off: #a3a3a3; --hc-on: #efefef; --hc-ont: #1b1b1b; }
+:is(#gfApp, #gfGloopyApp) .cd-bgp.cd-bgw.hc-win { height: min(600px, calc(100vh - 64px)); max-height: none; overflow: hidden; background: var(--hc-bg); color: var(--hc-tx); }
+
+/* The top: back, what it does and how it is, Stop. */
+.hc-top { flex: none; display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-height: 56px; padding: 9px 14px; border-bottom: 1px solid var(--hc-ln); }
+.hc-name { flex: 1; min-width: 0; text-align: center; } .hc-name h2, .hc-name p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-name h2 { font: 700 16px/20px "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: 0; color: var(--hc-tx); } .hc-name p { font-size: 13px; line-height: 18px; color: var(--hc-dm); font-variant-numeric: tabular-nums; } :is(#gfApp, #gfGloopyApp) .hc-name .cd-bgp-when { color: inherit; }
+.hc-top button, .hc-gap { flex: none; position: relative; box-sizing: border-box; width: 36px; height: 36px; } .hc-top button { display: grid; place-items: center; margin: 0; padding: 0; border-radius: 50%; color: var(--hc-tx); cursor: pointer; } .hc-top button::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
+.hc-back { border: 1px solid var(--hc-bd); background: var(--hc-bt); } .hc-back svg { width: 20px; height: 20px; } .hc-stop { border: 0; background: var(--hc-st); } .hc-stop span { width: 11px; height: 11px; border-radius: 2.5px; background: currentColor; } .hc-stop:disabled { opacity: .5; cursor: default; }
+@media (hover: hover) { .hc-back:hover, .hc-stop:not(:disabled):hover { background: var(--hc-hv); } }
+
+/* The chat: 26 px logos in a column of 34, on a computer and a phone. */
+.hc-log { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 16px 18px; } .hc-log:focus-visible { outline: 2px solid var(--hc-tx); outline-offset: -2px; }
+html :is(#gfApp, #gfGloopyApp) .cd-thread.cd-av-on.hc-th { --cl-max: min(508px, calc(100% - 36px)); --cl-gap: 9px; box-sizing: border-box; display: flex; flex-direction: column; gap: 9px; width: 100%; max-width: none; min-height: 0; margin: 0; padding: 0 0 0 34px; }
+html :is(#gfApp, #gfGloopyApp) .hc-th.hc-th > .cd-user { position: relative; display: flex; flex-direction: column; align-items: flex-end; margin: 0 0 0 -34px; padding: 0 34px 0 0; } html :is(#gfApp, #gfGloopyApp) .hc-th.hc-th > .cd-user:not(:first-child) { margin-top: 5px; }
+html :is(#gfApp, #gfGloopyApp) .hc-th.hc-th > .cd-user > .cd-bubble { box-sizing: border-box; max-width: min(508px, calc(100% - 46px)); padding: 8px 14px; border: 0; border-radius: 19px; background: var(--gl-go, var(--hc-on)); color: var(--gl-yout, var(--hc-ont)); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+html :is(#gfApp, #gfGloopyApp) .hc-th.hc-th :is(.cd-aav, .cd-uav) { --lv-s: 26px; } html :is(#gfApp, #gfGloopyApp) .hc-th.hc-th > .cd-user > .cd-uav { width: 26px; height: 26px; margin-right: -34px; font-size: 11px; --lv-l: calc(21.75em / 11); }
+html :is(#gfApp, #gfGloopyApp) .hc-th.hc-th > .cd-aav { position: relative; height: 0; margin: 0 0 -9px; font-size: 15px; } html :is(#gfApp, #gfGloopyApp) .hc-th.hc-th > .cd-aav > svg { position: absolute; left: -34px; top: var(--lv-y); width: 26px; height: 26px; }
+.hc-fc { fill: var(--hc-on); } .hc-fp { stroke: var(--hc-ont); }
+:is(#gfApp, #gfGloopyApp) .hc-th .hc-mark { background: #1e1e1e; } .hc-mark > svg { display: block; width: 100%; height: 100%; animation: none; } .hc-mark .cl-tile { rx: 50px; } html[data-theme="dark"] :is(#gfApp, #gfGloopyApp) .hc-th .hc-mark, html[data-theme="dark"] .hc-mark .cl-tile { background: #3a3a3a; fill: #3a3a3a; stroke: none; }
+.hc-t.is-cut { display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+.hc-all { display: block; margin: 4px 0 0; padding: 4px 0; border: 0; background: none; color: inherit; font: 500 13.5px/20px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .hc-all:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+.hc-quiet { margin: 4px 0; padding-left: 14px; color: var(--hc-dm); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; } .hc-log > .hc-quiet { padding: 0; text-align: center; }
+.hc-why { margin: -4px 4px 0 0; text-align: right; color: var(--hc-dm); font-size: 12.5px; line-height: 18px; }
+/* (A helper that has helpers of its own, or was started by one: where it stands, over its chat.) */
+:is(#gfApp, #gfGloopyApp) .hc-log > .cd-bgp-tree { margin: -8px 0 16px; }
+
+/* The box. */
+.hc-err { flex: none; margin: 6px 16px 0 !important; } .hc-foot { flex: none; padding: 8px 16px 16px; }
+.hc-box { display: flex; align-items: flex-end; gap: 8px; box-sizing: border-box; min-height: 50px; padding: 7px 7px 7px 18px; border: 1px solid var(--hc-bd); border-radius: 25px; background: var(--hc-bt); } .hc-box:focus-within { border-color: var(--hc-tx); }
+#hcIn { flex: 1; min-width: 0; box-sizing: border-box; height: 34px; min-height: 34px; max-height: 130px; margin: 0; padding: 6px 0; border: 0; outline: 0; background: none; color: var(--hc-tx); font: 16px/22px "DM Sans", "DM Sans wait", system-ui, sans-serif; resize: none; overflow-y: auto; box-shadow: none; } #hcIn::placeholder { color: var(--hc-off); opacity: 1; }
+@supports (field-sizing: content) { #hcIn { height: auto; field-sizing: content; } }
+.hc-send { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: var(--hc-on); color: var(--hc-ont); cursor: pointer; position: relative; } .hc-send::after { content: ''; position: absolute; inset: -5px; } .hc-send svg { width: 19px; height: 19px; } .hc-send:disabled { background: var(--hc-st); color: var(--hc-off); cursor: default; }
+.hc-win button:focus-visible { outline: 2px solid var(--hc-tx); outline-offset: 2px; }
+
+/* A phone: a sheet from just under the chat's top. */
+@media (max-width: 640px) { :is(#gfApp, #gfGloopyApp) .cd-bgp.cd-bgw.hc-win { height: calc(100% - 54px - env(safe-area-inset-top, 0px)); border-radius: 22px 22px 0 0; } }

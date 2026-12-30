@@ -5817,9 +5817,12 @@
     if (!h) return null;
     // (A call refused before it ran says why, as the machine's transcript does: live test 1202c B3.)
     const refused = new Map(S.events.filter((x) => x && x.type === 'result' && x.ran === false && x.id).map((x) => [x.id, String(x.output || '').split('\n')[0].slice(0, 300)]));
-    const live = S.events.filter((x) => x && x.type === 'bash' && x.parent === id).map((x) => ({ tool: String(x.tool || 'bash'), arg: String(x.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, '').split('\n')[0].slice(0, 300), ...(refused.get(x.id) ? { refused: refused.get(x.id) } : {}) }));
-    const steps = Array.isArray(h.steps) ? h.steps : live;
-    return { helper: 'agent', prompt: String(h.prompt || ''), steps, count: steps.length, agentId: String(h.agentId || ''), toolUses: Number(h.toolUses) || 0 };
+    // (A helper the chat waited for has its steps in the chat, whole: with what they gave back, `e` and `r`, for its transcript. 2026-12-30.)
+    const noPre = (x) => ({ ...x, command: String(x.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, '') }), gave = new Map(S.events.filter((x) => x && x.type === 'result' && x.parent === id && x.id).map((x) => [x.id, x]));
+    const live = S.events.filter((x) => x && x.type === 'bash' && x.parent === id).map((x) => ({ e: noPre(x), r: gave.get(x.id), tool: String(x.tool || 'bash'), arg: String(x.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, '').split('\n')[0].slice(0, 300), ...(refused.get(x.id) ? { refused: refused.get(x.id) } : {}) }));
+    const steps = Array.isArray(h.steps) && !(live.length && live.length >= h.steps.length) ? h.steps : live;
+    const end = h.background === true ? null : S.events.find((x) => x && x.type === 'result' && x.id === id), answer = end && end.output && !/^The subagent delivered its report/.test(end.output) && window.ToolWords ? window.ToolWords.soft(noColor(String(end.output)).split('\n\nagentId: ')[0]) : '';
+    return { helper: 'agent', prompt: String(h.prompt || ''), steps, count: steps.length, agentId: String(h.agentId || ''), toolUses: Number(h.toolUses) || 0, answer };
   }
   setInterval(() => { if (!S.root) return; S.root.querySelectorAll('[data-hl-at]').forEach((n) => { const at = Number(n.dataset.hlAt); if (at) n.textContent = hlTime(Date.now() - at); }); }, 1000);
   function wfLatest() {
@@ -10846,6 +10849,9 @@
   const bgAgentType = (t) => (t === 'fork' ? 'Fork' : t && typeof t === 'string' ? t.slice(0, 60) : 'Helper');
   const bgType = (b) => (b.sched === 'loop' ? 'Loop' : b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? bgAgentType(b.agentType) : b.helper === 'workflow' ? 'Workflow' : b.helper === 'mcp' ? 'Connector task' : b.monitor === true ? 'Monitor' : 'Shell');
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
+  // (A HELPER STILL IN CODER'S TURN IS STOPPED BY THE ID IT RUNS UNDER, 2026-12-30: its row's own, `ev:…`, is the page's, and no machine took it.)
+  const HELPER_KEY = /^(?:h\d{1,6}|a[0-9a-f]{16}|(?:agent|earlier)-[0-9a-z-]{1,40})$/;
+  const bgStopId = (b) => b.bgId || (/^ev:/.test(String(b.id)) && HELPER_KEY.test(String(b.agentId || '')) ? b.agentId : b.id);
   // STOP ALL (recheck 1201; the reference app's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
   // (WHICH CHAT, 2026-12-22: Stop, Stop all and a workflow's controls act on the chat they were pressed in, also when another
@@ -10871,7 +10877,7 @@
     const gone = new Set();
     try { for (const b of list) {
       if (b.wfRun && !b.bgId) await wfControl(b.wfRun, { stop: true }, null, p);
-      else await stopBg(b.bgId || b.id, null, p);
+      else await stopBg(bgStopId(b), null, p);
       if (!S.project || S.project.id !== p.id) continue;
       gone.add(b.bgId || b.id);
       if (b.wfRun) S.wfGone = { ...(S.wfGone || {}), [b.wfRun]: true };
@@ -10975,7 +10981,7 @@
   function bgTreeNavHTML(tr) {
     const rows = bgTree(bgLive().map(bgEvIdOf).concat(chatHelperRows())).concat(earlierTreeRows());
     const me = rows.find((r) => r.id === tr || (r.evId && 'ev:' + r.evId === tr));
-    if (!me || !me.evId) return '';
+    if (!me || !me.evId || !(me.parentEv || rows.some((r) => r.parentEv && r.parentEv === me.evId))) return ''; // (one with no helpers of its own, started by the chat: nothing to say, 2026-12-30)
     const byEv = new Map(rows.filter((r) => r.evId).map((r) => [r.evId, r]));
     const path = []; for (let p = byEv.get(me.parentEv); p && path.length < 10; p = byEv.get(p.parentEv)) path.unshift(p);
     const link = (r) => '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(r.id) + '">' + esc(r.desc || r.id) + '</button>';
@@ -11015,7 +11021,7 @@
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(modelEffortLabel(b.model, b.effort)) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>') + '</div>' +
-      (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '"' + (bgStoppingNow(b.bgId || b.id) ? ' disabled aria-busy="true"' : '') + ' aria-label="Stop ' + esc(b.desc || b.id) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + (b.wfRun || bgIsHelper(b) ? '' : bgOutHTML(b.id)) + '</div>';
+      (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(bgStopId(b))) + '"' + (bgStoppingNow(bgStopId(b)) ? ' disabled aria-busy="true"' : '') + ' aria-label="Stop ' + esc(b.desc || b.id) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + (b.wfRun || bgIsHelper(b) ? '' : bgOutHTML(b.id)) + '</div>';
   }
   // EARLIER IN THIS SESSION (the reference app's changelog: "an 'Earlier in this session' row to /tasks that lists finished
   // subagents, so you can reopen one and message it even after it leaves the list or you restart"): the chat's finished
@@ -11094,6 +11100,23 @@
     if (r.status === 200 && r.data && r.data.ok) { S.wfNames = [...new Set([...(S.wfNames || []), r.data.name])]; if (personal) S.wfPersonal = [...new Set([...(S.wfPersonal || []), r.data.name])]; }
     draw();
   }
+  // A HELPER'S TRANSCRIPT AS A CHAT (2026-12-30, helper-chat.js): what the machine keeps of it (`o.chat`), else, from an older one or when it
+  // can't be asked, what the chat itself has. A workflow's is the list below, as it was.
+  const HC = typeof window !== 'undefined' && window.makeHelperChat ? window.makeHelperChat({ S, esc, root: () => S.root, draw: () => draw(), line: (k, items, cur) => (TL ? TL.line(k, items, cur) : ''), say: (t) => inBubbles(proseKept(t)),
+    withMe: (h) => withMe(h, meAvatarHTML()), mark: () => (GLOOPY ? (window.gloopyHTML ? window.gloopyHTML(22) : '') : window.coderMarkHTML ? window.coderMarkHTML(26) : ''), clock: (at) => bgClock({ at }), took: hlTime, post: (p, body) => bgPost(p, body), idOf: (o) => hcAsk(o.id), tick: () => bgTrTick() }) : null;
+  const isWfTr = (tr) => String(tr || '').startsWith('wv:') || bgList().some((b) => b.id === tr && b.helper === 'workflow') || !!(S.bgTr && S.bgTr.id === tr && S.bgTr.helper === 'workflow');
+  /** The chat's own line of the helper whose transcript is open. */
+  const hcLine = (tr) => { const hs = helperLines(S.events); if (/^ev:/.test(tr)) return hs[tr.slice(3)] || null; const b = [...bgList(), ...bgEarlierList()].find((x) => x.id === tr), a = b && b.agentId; return (a && Object.values(hs).findLast((h) => h.agentId === a)) || null; };
+  /** What the machine is asked by: its row's id, or the one it runs under. '' when there is none. */
+  const hcAsk = (tr) => { const id = /^ev:/.test(tr) ? String((hcLine(tr) || {}).agentId || '') : String(tr); return HELPER_KEY.test(id) ? id : ''; };
+  function hcHTML() {
+    const tr = S.bgPanel.tr, o = S.bgTr && S.bgTr.id === tr ? S.bgTr : { id: tr }, c = o.chat, h = hcLine(tr) || {}, b = [...bgList(), ...bgEarlierList()].find((x) => x.id === tr) || {};
+    const st = c ? c.state : h.id ? helperState(h) : b.ended ? b.ended : b.status || (/^h\d/.test(tr) ? 'running' : 'ended'), state = /^(?:running|done|failed|stopped)$/.test(st) ? st : st === 'completed' ? 'done' : 'ended', running = state === 'running';
+    // (An older machine stops one it lists, by its row; one still in the turn has no Stop there.)
+    const stopId = c ? (c.canStop ? hcAsk(tr) : '') : running && /^h\d/.test(tr) ? tr : '';
+    return HC.html({ key: tr, title: (c && c.title) || h.description || h.name || b.desc || b.name || 'Helper', state, running, at: Number(c ? c.startedAt : h.startedAt || b.at) || 0, ms: running ? 0 : Number(c ? c.ms || h.ms : h.ms) || 0,
+      events: c ? c.events : HC.old({ prompt: o.prompt, steps: o.steps, answer: running ? '' : o.answer, running }), cut: c ? c.cut : 0, stopId, stopping: !!stopId && bgStoppingNow(stopId), write: !!(c && c.canMessage), nav: bgTreeNavHTML(tr), loading: !o.loaded, error: o.error || '' }, o);
+  }
   function bgTrHTML() {
     const o = S.bgTr;
     const row = bgList().find((b) => b.id === S.bgPanel.tr);
@@ -11146,10 +11169,10 @@
     // (Not with a Mate, which shows it only while something runs: it was put in and taken out again at every redraw. 2026-12-29.)
     let h = S.project && (running.length || !GLS()) ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
-      const inner = S.bgPanel.tr ? bgTrHTML() : bgWinHTML(list);
+      const chat = !!(S.bgPanel.tr && HC && !isWfTr(S.bgPanel.tr)), inner = chat ? hcHTML() : S.bgPanel.tr ? bgTrHTML() : bgWinHTML(list);
       // (It slides up on a phone only as it opens, not at each redraw.)
       const fresh = S.bgPanelNew === true; S.bgPanelNew = false;
-      h += '<div class="cd-bgp-back" data-bg-close="1"></div><div class="cd-bgp cd-bgw' + (S.bgPanel.tr ? '' : ' cd-bgw-win') + (fresh ? ' cd-bgp-in' : '') + '" role="dialog" aria-modal="true" aria-label="Background">' + inner + '</div>';
+      h += '<div class="cd-bgp-back" data-bg-close="1"></div><div class="cd-bgp cd-bgw' + (chat ? ' hc-win' : S.bgPanel.tr ? '' : ' cd-bgw-win') + (fresh ? ' cd-bgp-in' : '') + '" role="dialog" aria-modal="true" aria-label="' + (chat ? 'Helper’s transcript' : 'Background') + '">' + inner + '</div>';
     }
     return h;
   }
@@ -11158,27 +11181,33 @@
     stopBgTr();
     const want = S.bgPanel && S.bgPanel.tr, id = S.project && S.project.id;
     if (!want || !id) return;
-    if (/^earlier-\d+$/.test(want)) { const p = bgEarlierList().find((x) => x.id === want); S.bgTr = { id: want, more: false, loaded: true, prompt: p ? String(p.prompt || '') : '', steps: [], count: 0, helper: 'agent', error: p ? '' : 'It is no longer kept.' }; draw(); return; }
-    if (/^(ev|wv):/.test(want)) {
-      const loc = localTranscript(want); const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false });
-      if (loc) { Object.assign(o, loc, { error: '' }); } else o.error = 'Its transcript is not in this chat.';
-      // A HELPER THAT FINISHED AFTER CODER'S TURN ENDED (live test 1202c, B4: "No prompt", "Tool calls (0)" beside "3 tool uses"):
-      // its prompt and steps are on Coder's machine, asked for by its agent id.
-      if (loc && loc.helper === 'agent' && /^(?:a[0-9a-f]{16}|agent-[0-9a-z-]{1,40})$/.test(loc.agentId) && (!loc.prompt || loc.count < loc.toolUses)) {
-        const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(loc.agentId)).catch(() => null);
-        if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id) return;
-        if (r && r.status === 200 && r.data && r.data.ok) { const st = Array.isArray(r.data.steps) ? r.data.steps : []; if (r.data.prompt) o.prompt = String(r.data.prompt); if (st.length >= o.steps.length) { o.steps = st; o.count = Number(r.data.count) || st.length; } }
-      }
+    // (A workflow's: from the chat itself, or its row's from the machine.)
+    if (want.startsWith('wv:')) {
+      const loc = localTranscript(want), o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false });
+      if (loc) Object.assign(o, loc, { error: '' }); else o.error = 'Its transcript is not in this chat.';
       o.loaded = true; draw(); if (S.running) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS); return;
     }
-    const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(want)).catch(() => ({ status: 0 }));
-    if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id) return;
-    const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false });
-    if (r.status === 200 && r.data && r.data.ok) { o.prompt = String(r.data.prompt || ''); o.steps = Array.isArray(r.data.steps) ? r.data.steps : []; o.count = Number(r.data.count) || o.steps.length; o.helper = r.data.helper || ''; o.error = ''; }
-    else if (!o.steps) o.error = (r.data && r.data.error) || 'Its transcript could not be read.';
-    o.loaded = true;
-    draw();
-    if (bgList().some((b) => b.id === want && !b.ended)) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS);
+    // A HELPER'S (2026-12-30): asked of the machine by the id it runs under, in Coder's turn, after it and once it ended. Until that answer comes,
+    // and where there is none (an older machine, one that is off, a helper it keeps no more), what the chat has: its task and its steps.
+    const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false }), line = hcLine(want), ask = hcAsk(want), again = HC ? HC.follow : draw;
+    const mine = () => {
+      const loc = line ? localTranscript('ev:' + line.id) : null, p = bgEarlierList().find((x) => x.id === want);
+      if (loc) { const st = !loc.count && Array.isArray(o.steps) ? o.steps : loc.steps; Object.assign(o, loc, { prompt: loc.prompt || o.prompt || '', steps: st, count: st.length, error: '' }); }
+      else if (p) Object.assign(o, { prompt: o.prompt || String(p.prompt || ''), steps: o.steps || [], count: o.count || 0, helper: 'agent', error: '' });
+      else return false;
+      return true;
+    };
+    const slow = o.loaded ? 0 : setTimeout(() => { if (S.bgTr === o && !o.loaded && mine()) { o.loaded = true; again(true); } }, 900);
+    const r = ask ? await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(ask) + (o.chat ? '&rev=' + encodeURIComponent(o.chat.rev || '') : '')).catch(() => ({ status: 0 })) : { status: 0 };
+    clearTimeout(slow);
+    if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id || S.bgTr !== o) return;
+    const d = r.status === 200 && r.data && r.data.ok ? r.data : null, c = d && d.chat && typeof d.chat === 'object' && (Array.isArray(d.chat.events) || (d.chat.same && o.chat)) ? d.chat : null, first = !o.loaded || !o.chat;
+    if (d && Array.isArray(d.steps) && !(c && c.same)) { const st = d.steps; o.steps = st; o.count = Number(d.count) || st.length; o.prompt = String(d.prompt || o.prompt || ''); o.helper = d.helper || o.helper || ''; o.error = ''; }
+    if (c) o.chat = c.same ? { ...o.chat, ...c } : c;
+    // (One it had already stays when a look fails.)
+    else if (!o.chat && !mine() && !d) o.error = (r.data && r.data.error) || 'Its transcript could not be read.';
+    o.loaded = true; again(first);
+    if (o.chat ? o.chat.state === 'running' : (S.running && /^ev:/.test(want)) || bgList().some((b) => b.id === want && !b.ended)) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS);
   }
   // (Its clocks tick every second while it is open: live retest 1130c, where a timer stood at 53s because nothing redrew it.)
   function bgClockTick() { if (!S.bgPanel) { clearInterval(S.bgClockT); S.bgClockT = 0; return; } document.querySelectorAll('.cd-bgp-when[data-bg-at]').forEach((el) => { el.textContent = bgClock({ at: Number(el.dataset.bgAt) }); }); }
@@ -11192,9 +11221,11 @@
     if (kind) S.bgKind = kind;
     S.bgMenu = false; S.bgPanel = tr ? { tr } : {}; S.bgErr = '';
     bgPanelWatch();
+    const was = S.bgTr && S.bgTr.id;
     if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } else { bgFinishedNow(); if (S.project) loadChatSched(S.project.id); }
     draw();
-    if (!tr) bgFocus('.cd-bgw-kind.on');
+    // (Into the transcript, its way back; back in the list, the link it was opened with. 2026-12-30.)
+    if (tr) bgFocus('[data-bg-back]'); else { const at = was && S.root && S.root.querySelector('.cd-bgp [data-bg-tr="' + CSS.escape(was) + '"], .cd-bgp [data-bg-etr="' + CSS.escape(was) + '"]'); if (at) at.focus({ preventScroll: true }); else bgFocus('.cd-bgw-kind.on'); S.bgTr = null; }
   }
   // (WHILE IT IS OPEN IT LOOKS EVERY FEW SECONDS, 2026-12-22: a command that ended stayed under Running, its clock going, for up
   // to 20 seconds, and for as long as Coder worked. A chat on this computer only: it asks the chat's own program there.)
@@ -16871,7 +16902,7 @@
     let b = {}; try { b = init && init.body ? JSON.parse(init.body) : {}; } catch (er) { b = {}; }
     const gone = { status: 503, data: { error: 'The desktop app did not answer.' } };
     if (!post && q.get('output')) {
-      const r = await localCall('GET', '/bgout?project=' + encodeURIComponent(p.id) + '&id=' + encodeURIComponent(q.get('output')), null, p.id).catch(() => null);
+      const r = await localCall('GET', '/bgout?project=' + encodeURIComponent(p.id) + '&id=' + encodeURIComponent(q.get('output')) + (q.get('rev') ? '&rev=' + encodeURIComponent(q.get('rev')) : ''), null, p.id).catch(() => null);
       if (!r || !r.body) return gone;
       return r.body.ok === true ? { status: 200, data: r.body } : { status: 404, data: { error: String(r.body.why || 'that background command is not running') } };
     }
@@ -16883,6 +16914,11 @@
     if (post && b.save === true && typeof b.workflow === 'string') {
       const r = await localCall('POST', '/wfsave', { project: p.id, run: b.workflow, ...(b.where === 'personal' ? { personal: true } : {}) }, p.id).catch(() => null);
       return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true, name: r.body.name, path: r.body.path, ...(r.body.personal ? { personal: true } : {}) } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be saved.' } };
+    }
+    // (Your message to a running helper, from its transcript; an app whose agent is older has no such thing, and shows no box. 2026-12-30.)
+    if (post && typeof b.helper === 'string') {
+      const r = await localCall('POST', '/wfctl', { helper: b.helper, message: b.message, qid: b.qid }, p.id).catch(() => null);
+      return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true } } : { status: 409, data: { error: r && r.body && r.body.why && !/workflow/.test(r.body.why) ? r.body.why : r && r.body ? 'This helper can’t get messages in this chat yet.' : 'The desktop app did not answer.', ...(r && r.body && r.body.ended ? { ended: true } : {}) } };
     }
     if (post && typeof b.workflow === 'string') {
       const what = b.stop === true ? { stop: true } : b.pause === true ? { pause: true } : b.resume === true ? { resume: true } : { agent: b.agent, ...(b.restart === true ? { restart: true } : b.stopAgent === true ? { stopAgent: true } : {}) };
