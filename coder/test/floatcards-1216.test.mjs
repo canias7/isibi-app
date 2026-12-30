@@ -148,7 +148,7 @@ test("FC5 the key card and its family, and the plan card, keep their card (light
   assert.match(DARK, /#gfApp \.cd-permin > \.cd-perm\.cd-plan \{ background: #2d2d2d !important; border-color: #424242 !important;/);
 });
 
-const LINES = /^(cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote)( |$)/; // (chat-look.css)
+const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote)( |$)/; // (chat-look.css)
 for (const dark of [false, true]) {
   test("FC6 the page" + (dark ? ", dark" : "") + ": floating items start where Coder's words do and end on one right edge", skip, async () => {
     const browser = await chromium.launch();
