@@ -14453,7 +14453,7 @@
   }
   /** One of them whose turn the app's closing cut off: said once, its open cards closed. → its steps. (localCutOff.) */
   async function ghCutOff(id, evs, msgs) {
-    const at = Date.now(), add = [...evs.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' })), { at, type: 'note', text: CUT_OFF_TEXT.replace(/Coder/g, 'Mate'), cut: true }];
+    const at = Date.now(), add = [...evs.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' })), ...cutEnds(evs), { at, type: 'note', text: CUT_OFF_TEXT.replace(/Coder/g, 'Mate'), cut: true }];
     await localSave(id, { events: add, messages: localMsgsKept(cutConvo(msgs, evs)) }).catch(() => null);
     return evs.concat(add);
   }
@@ -16562,6 +16562,12 @@
     const list = steps.length ? ' What was started before that' + (steps.length > CUT_STEPS_MAX ? ' (the last ' + CUT_STEPS_MAX + ' of ' + steps.length + ' steps)' : '') + ', without what it printed:\n' + steps.slice(-CUT_STEPS_MAX).join('\n') + '\n' : ' ';
     return [...base, { role: 'user', content: asked }, { role: 'assistant', content: CUT_OFF_MSG.replace(' What was done before that is not in this conversation. ', list) }];
   }
+  /** THE STEPS A TURN THAT BROKE OFF LEFT WITH NO RESULT, ended (2026-12-30: they were drawn as done). The words are container/coder-park.mjs's (STOPPED_RUNS, CUT_STEP). */
+  function cutEnds(evs, stopped) {
+    let from = 0; for (let i = evs.length - 1; i >= 0; i--) if (evs[i] && evs[i].type === 'user' && !evs[i].local && !evs[i].queued) { from = i; break; }
+    const turn = evs.slice(from), over = new Set(turn.filter((e) => e && e.type === 'result').map((e) => e.id)), said = new Set(turn.filter((e) => e && e.type === 'permanswer' && !['stop', 'gone', 'none'].includes(e.choice)).map((e) => e.pid)), waits = new Set(turn.filter((e) => e && e.type === 'permission' && !said.has(e.pid)).map((e) => e.id));
+    return [...new Set(turn.filter((e) => e && e.type === 'bash' && e.id && !e.parent && !over.has(e.id)).map((e) => e.id))].map((id) => ({ at: Date.now(), type: 'result', id, code: -1, ...(waits.has(id) ? { ran: false } : {}), output: waits.has(id) ? (stopped ? 'Not run: stopped.' : 'Not run: this turn was cut off.') : stopped ? '(stopped by the owner while it ran)' : 'Cut off before it finished: it may have done part of its work.' }));
+  }
   async function localCutOff(id) {
     S.cutBusy = S.cutBusy || new Set();
     if (S.cutBusy.has(id)) return;
@@ -16571,7 +16577,7 @@
       let ui = -1; for (let i = evs.length - 1; i >= 0; i--) if (evs[i] && evs[i].type === 'user' && !evs[i].local) { ui = i; break; }
       const turn = ui >= 0 ? evs.slice(ui) : [];
       const closed = turn.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && (!e.agent || e.type === 'elicit') && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' }));
-      const add = [...closed, { at, type: 'note', text: CUT_OFF_TEXT, cut: true }];
+      const add = [...closed, ...cutEnds(evs), { at, type: 'note', text: CUT_OFF_TEXT, cut: true }];
       S.events = S.events.concat(add);
       const msgs = cutConvo(S.localMsgs || [], evs);
       S.localMsgs = msgs;
@@ -16837,6 +16843,7 @@
     {
       const evs = on ? S.events : run.evs, closed = [];
       for (const e of evs) if (e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && (!e.agent || e.type === 'elicit') && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)) closed.push({ at: Date.now(), type: 'permanswer', pid: e.pid, choice: result ? 'gone' : 'stop' });
+      if (!result) closed.push(...cutEnds(evs, run.stopping));
       if (closed.length) { if (on) { S.events = S.events.concat(closed); draw(true); } else run.evs.push(...closed); }
     }
     // (The steps to save: on screen, the chat's own from where the turn began, the page's notes among them; else the turn's.)

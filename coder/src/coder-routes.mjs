@@ -309,13 +309,13 @@ import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, SHOWN_GITHUB_ROWS, PLACED_TOOL_ROWS
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
-import { localChatMeta, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
+import { localChatMeta, keptSteps, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { KEEP_CHATS, keepChatsOf, keepChatsAskedOf, sweepOldChats, chatPins, pinIds } from "./coder-retention.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { cloudActivity } from "./coder-cloudactivity.mjs";
 import { isKept, keptView, keptOn, keptMeta, keptRecord, snapshotOf, readSnapshot, saveSnapshot, dropSnapshot, KEPT } from "./coder-kept.mjs";
-import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
+import { PROJECT_ID, scrub, secretVar, mapStrings, hiddenForms, hideForms } from "../container/coder-checks.mjs";
 import { handleMateSkills, skillsForTurn, countTurn } from "./mate-skills.mjs";
 import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readSuggestCards } from "./coder-plugins.mjs";
 import { handleCoderSkills } from "./coder-skills-page.mjs";
@@ -338,7 +338,7 @@ import { cloudHandoff } from "./coder-handoff.mjs";
 import { chatPreview } from "./coder-apppreview.mjs";
 import { listEnvs, readEnvData, changeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
 import { environmentRoutes, reachRunning as reachEnv, secretFrom, secretsWithout, secretList, SECRETS_MAX, UNREADABLE } from "./coder-envroutes.mjs";
-import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
+import { cutSteps, CUT_STEP, parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
 import { chatTimers } from "./coder-chat-timers.mjs";
@@ -1328,22 +1328,12 @@ export function newSteps(old, incoming) {
   const seen = new Set((Array.isArray(old) ? old : []).slice(-MAX_EVENTS).map(key).filter(Boolean));
   return (Array.isArray(incoming) ? incoming : []).filter((e) => { const k = key(e); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
 }
+const STEP_NAMES = new Set(["type", "id", "at", "tool", "pid", "qid", "parent", "job", "agentId", "turn", "call", "mode", "choice", "thumbs", "pics"]);
 export function hideIn(events, values) {
-  const hide = (x) => { let t = String(x); for (const v of values) t = t.split(v).join("[hidden]"); return t; };
-  if (values.length) for (const ev of events) {
-    for (const f of ["text", "output", "command"]) if (typeof ev[f] === "string") ev[f] = hide(ev[f]);
-    if (ev && ev.change && Array.isArray(ev.change.lines)) ev.change.lines = ev.change.lines.map(hide);
-    if (ev && Array.isArray(ev.problems)) ev.problems = ev.problems.map((p) => (p && typeof p === "object" ? { ...p, message: hide(p.message || ""), code: hide(p.code || "") } : p));
-    // What the language servers reported, one row for each note Coder was given (its files' paths and problems).
-    if (ev && ev.type === "diagnostics" && Array.isArray(ev.files)) ev.files = ev.files.map((f) => (f && typeof f === "object" ? { ...f, path: hide(f.path || ""), problems: Array.isArray(f.problems) ? f.problems.map((p) => (p && typeof p === "object" ? { ...p, message: hide(p.message || ""), code: hide(p.code || ""), source: hide(p.source || "") } : p)) : [] } : f));
-    // An environment lookup's answer as the page draws it, a table (CL3 of recheck 3): every text in it.
-    if (ev && ev.envTable && typeof ev.envTable === "object") { const all = (x) => (typeof x === "string" ? hide(x) : Array.isArray(x) ? x.map(all) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, all(y)])) : x); ev.envTable = all(ev.envTable); }
-    // The files a command changed (their names and lines, under its step).
-    if (ev && ev.files && typeof ev.files === "object") {
-      if (Array.isArray(ev.files.files)) ev.files.files = ev.files.files.map((f) => (f && typeof f === "object" ? { ...f, path: hide(f.path || ""), lines: Array.isArray(f.lines) ? f.lines.map(hide) : [] } : f));
-      if (Array.isArray(ev.files.others)) ev.files.others = ev.files.others.map(hide);
-    }
-  }
+  // (EVERY WORD OF A STEP, 2026-12-30: its input, its label and what its helpers were told were saved as they came. Only what names or
+  // places the step is left: its id, its kind, its times.)
+  const forms = hiddenForms(values);
+  if (forms.length) for (const ev of events) if (ev && typeof ev === "object") for (const k of Object.keys(ev)) if (!STEP_NAMES.has(k)) ev[k] = mapStrings(ev[k], (t) => hideForms(t, forms));
   return events;
 }
 /**
@@ -1394,8 +1384,10 @@ async function endLostJob(env, bucket, uid, meta, note) {
   // THE OWNER'S MESSAGE IS NEVER LOST (live test, 2026-11-15: a job lost before its machine sent a step left only the error,
   // and the message was gone): when no step of this job brought it, it goes back from the chat's record of it (meta.asked).
   const mine = askedFor(meta);
+  // (THE STEP THAT WAS RUNNING SAYS IT WAS CUT OFF, 2026-12-30: it had no result, and the chat drew it as done.)
+  steps.push(...cutSteps(steps, CUT_STEP));
   const userBack = mine && !steps.some((e) => e && e.type === "user") ? [{ at: Number(mine.at) || Date.now(), type: "user", text: mine.text }] : [];
-  await putJson(bucket, keyOf(uid, id, "events.json"), [...old, ...userBack, ...steps, ev].slice(-MAX_EVENTS));
+  await putJson(bucket, keyOf(uid, id, "events.json"), keptSteps(old, [...userBack, ...steps, ev], MAX_EVENTS));
   if (steps.length || kept.messages || userBack.length) {
     const asked = (steps.find((e) => e && e.type === "user") || {}).text || (mine ? mine.text : "");
     // The chat's saved history, then this job's part as far as it came (to its last whole step); or, when Claude Code's
@@ -4291,7 +4283,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (And for the repository's auto memory: "✓ Saved memory · …" / "✓ Deleted memory · …" for each topic file the job changed.)
       if (meta.jobFromGithub !== true && s.result.memoryFiles && typeof s.result.memoryFiles === "object" && s.result.memoryFilesBase && typeof s.result.memoryFilesBase === "object") for (const c of memoryCards(s.result.memoryFilesBase, cleanMemoryFiles(s.result.memoryFiles), s.result.memoryFilesBase)) fresh.push({ at: Date.now(), ...c });
       const capped = capHistoryInfo(s.result.messages, historyMaxFor(meta)), kept = capped.messages;
-      const allEvents = [...old, ...fresh], keptEvents = allEvents.slice(-MAX_EVENTS);
+      const allEvents = [...old, ...fresh], keptEvents = keptSteps(old, fresh, MAX_EVENTS);
       // THE SAVE'S WRITES, TOGETHER; the memory only when it changed (2026-11-16).
       let memNew = typeof s.result.memory === "string" ? utf8Cut(s.result.memory, MEMORY_MAX) : null;
       // (Its topic files, kept the same way: only when they changed, never from a job started on GitHub. Audit M-f-17.)
@@ -5780,7 +5772,7 @@ async function gloopyState(g) {
     if (typeof s.result.memory === "string") await bucket.put(gloopyNotesKey(uid), utf8Cut(s.result.memory, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
     if (typeof s.result.ownMemory === "string") await bucket.put(gloopyOwnKey(uid, id), utf8Cut(s.result.ownMemory, MEMORY_MAX), { httpMetadata: { contentType: "text/markdown" } });
     const notesMark = typeof s.result.memory === "string" ? await markOfText(utf8Cut(s.result.memory, MEMORY_MAX)) : meta.notesMark || "";
-    const allEvents = [...old, ...fresh], keptEvents = allEvents.slice(-MAX_EVENTS);
+    const allEvents = [...old, ...fresh], keptEvents = keptSteps(old, fresh, MAX_EVENTS);
     await putJson(bucket, keyOf(uid, id, "events.json"), keptEvents);
     // (The skills it used are counted for the Skills page; a count that fails never holds the chat up.)
     await countTurn(bucket, uid, fresh).catch(() => 0);

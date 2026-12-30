@@ -323,6 +323,41 @@ export function mapStrings(v, fn, skip = null) {
   for (const k of Object.keys(v)) { const x = mapStrings(v[k], fn, skip); if (x !== v[k]) { out = out || { ...v }; out[k] = x; } }
   return out || v;
 }
+/**
+ * A LIST OF VALUES HIDDEN IN SAVED TEXT (2026-12-30; the Worker's, for a cloud chat's steps: coder-routes.mjs hideIn). `hiddenForms`:
+ * each value, the longest first, as it stands and as it stands inside JSON; one of several lines, line by line too. `hideForms`:
+ * `text` without them, also one broken over lines, and the piece of one left where a long text was cut.
+ */
+export function hiddenForms(values) {
+  const out = new Set();
+  for (const v0 of Array.isArray(values) ? values : []) {
+    const v = String(v0 == null ? "" : v0);
+    if (!v) continue;
+    out.add(v);
+    if (/\n/.test(v)) for (const l of v.split(/\r?\n/)) if (l.trim().length >= 12) out.add(l);
+    const j = JSON.stringify(v).slice(1, -1);
+    if (j !== v) { out.add(j); out.add(JSON.stringify(j).slice(1, -1)); }
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+const CUT_PIECE = 8, CUT_TEXT = 100;
+export function hideForms(text, forms) {
+  let t = String(text == null ? "" : text);
+  if (!t || !forms.length) return t;
+  const flat = t.includes("\n") ? t.replace(/\r?\n/g, "") : "";
+  for (const v of forms) {
+    if (t.includes(v)) t = t.split(v).join("[hidden]");
+    if (flat && v.length >= 12 && v.length <= 4000 && flat.includes(v)) t = t.replace(new RegExp([...v].map(reText).join("(?:\\r?\\n)?"), "gu"), () => "[hidden]");
+  }
+  if (t.length < CUT_TEXT) return t;
+  // (Where it was cut: at its end, and on both sides of "… [N characters not shown] …".)
+  const parts = t.split(/(\n?… \[[^\]\n]*\](?: …)?\n?)/);
+  for (let i = 0; i < parts.length; i += 2) for (const v of forms) {
+    const end = pieceAt(parts[i], v, true); if (end >= CUT_PIECE) parts[i] = parts[i].slice(0, -end) + "[hidden]";
+    const start = i ? pieceAt(parts[i], v, false) : 0; if (start >= CUT_PIECE) parts[i] = "[hidden]" + parts[i].slice(start);
+  }
+  return parts.join("");
+}
 /** The marks in a file tool's input as the real values again: what is written is never a mark. */
 export const realValues = (v) => (HIDDEN.length ? mapStrings(v, (s) => s.replace(MARK_RE, (m) => { const h = HIDDEN.find((x) => x.mark === m); return h ? h.value : m; })) : v);
 /** The variables whose marks are in a command or code, which would be run as the marks' own letters. */
@@ -499,6 +534,27 @@ export function capText(text, max = MAX_OUTPUT_CHARS) {
   const head = Math.floor(max * 0.6), tail = max - head;
   const a = headChars(t, head), b = tailChars(t, tail);
   return a + "\n… [" + (t.length - a.length - b.length) + " characters not shown] …\n" + b;
+}
+/**
+ * A STEP'S INPUT OR ANSWER FOR THE CHAT, BOUNDED (2026-12-30): the cut was not said, and one in the middle of JSON left the page nothing
+ * to read (a long text first in it showed as nothing at all). JSON stays JSON: its long texts are shortened, each saying so; only one
+ * with too many things in it is cut at its end. Other text keeps its start and its end.
+ */
+export function capStep(text, max = 4000) {
+  const t = String(text == null ? "" : text);
+  if (t.length <= max) return t;
+  const left = (n) => "… [" + n + " characters not shown]";
+  if (/^\s*[[{]/.test(t)) {
+    let v; try { v = JSON.parse(t); } catch { v = undefined; }
+    if (v !== undefined) for (const n of [2000, 1000, 500, 200, 80]) {
+      const s = JSON.stringify(mapStrings(v, (x) => { if (x.length <= n + 40) return x; const a = headChars(x, n); return a + left(x.length - a.length); }));
+      if (s.length <= max) return s;
+    }
+    const a = headChars(t, max - 60);
+    return a + "\n" + left(t.length - a.length);
+  }
+  const head = Math.floor((max - 60) * 0.6), a = headChars(t, head), b = tailChars(t, max - 60 - head);
+  return a + "\n" + left(t.length - a.length - b.length) + " …\n" + b;
 }
 /** What a command printed, bounded and with key-shaped text blanked: for what the page shows and the saved chat. */
 export function capOutput(text, max = MAX_OUTPUT_CHARS) {

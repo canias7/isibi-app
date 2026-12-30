@@ -203,7 +203,7 @@ test("CD121 a machine lost in the middle of a job: its steps so far stay in the 
   const live = liveTarget(machine.turn.live);
   assert.deepEqual({ ...live, pass: "" }, { url: "https://coder.gofarther.dev/api/coder/live", chat: UID + "/" + ID, turn: 1, pass: "" });
   // The job works for a while; its steps go to the Worker as they come.
-  const t = { events: [{ at: 1, type: "user", text: "Fix the total" }, { at: 2, type: "bash", id: "c1", tool: "bash", verb: "Ran", command: "env | grep API" }, { at: 3, type: "result", id: "c1", code: 0, output: "API_KEY=sk-secret-123" }] };
+  const t = { events: [{ at: 1, type: "user", text: "Fix the total" }, { at: 2, type: "bash", id: "c1", tool: "bash", verb: "Ran", command: "env | grep API" }, { at: 3, type: "result", id: "c1", code: 0, output: "API_KEY=sk-secret-123" }, { at: 4, type: "bash", id: "c2", tool: "connector", verb: "Used", command: "Shop", input: "{\"key\":\"sk-secret-123\"}" }] };
   const tc = (id) => ({ role: "assistant", content: "", tool_calls: [{ id, type: "function", function: { name: "bash", arguments: "{}" } }] });
   t.convoNow = () => [{ role: "user", content: "Fix the total" }, tc("c1"), { role: "tool", tool_call_id: "c1", content: "API_KEY=..." }, tc("c2")];
   const s = liveSender(t, live, toWorker(env), { every: 100000 });
@@ -218,9 +218,12 @@ test("CD121 a machine lost in the middle of a job: its steps so far stay in the 
   assert.equal(st.running, false);
   assert.equal(st.reload, true, "the page loads the saved chat");
   const events = JSON.parse(bucket.m.get("coder/" + UID + "/" + ID + "/events.json"));
-  assert.deepEqual(events.map((e) => e.type), ["user", "bash", "result", "error"]);
+  // (The step that was running has an end that says so, and its input hides the value too: 2026-12-30.)
+  assert.deepEqual(events.map((e) => e.type), ["user", "bash", "result", "bash", "result", "error"]);
   assert.equal(events[2].output, "API_KEY=[hidden]", "the owner's value is hidden");
-  assert.match(events[3].text, /^Coder's machine restarted, so this job ended here\. What it did so far is above; its unsaved changes are gone\./);
+  assert.equal(events[3].input, "{\"key\":\"[hidden]\"}");
+  assert.deepEqual([events[4].id, events[4].code, events[4].output], ["c2", -1, "Cut off before it finished: it may have done part of its work."]);
+  assert.match(events[5].text, /^Coder's machine restarted, so this job ended here\. What it did so far is above; its unsaved changes are gone\./);
   // Coder remembers the job up to its last whole step, and is told what happened.
   const msgs = JSON.parse(bucket.m.get("coder/" + UID + "/" + ID + "/messages.json"));
   assert.deepEqual(msgs.slice(0, 2).map((m) => m.content), ["Hello", "Hi."], "the earlier history, as saved");
