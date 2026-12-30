@@ -63,7 +63,7 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   assert.doesNotMatch(read("src/coder-mcp.mjs") + read("src/coder-catalog.mjs"), /CATALOG_LATER/);
   for (const u of ["https://mcp.figma.com/mcp", "https://mcp.dropbox.com/mcp", "https://mcp.squareup.com/mcp"]) assert.ok(!CATALOG.some((k) => k.url === u), u);
   const routes = read("src/coder-routes.mjs");
-  assert.match(routes, /connectors: mine\.map\(\(c\) => out\(soon\.includes\(c\.id\) \? \{ \.\.\.c, logoAsk: now \} : c, now\)\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
+  assert.match(routes, /connectors: byName\(mine\)\.map\(\(c\) => out\(soon\.includes\(c\.id\) \? \{ \.\.\.c, logoAsk: now \} : c, now\)\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
   assert.doesNotMatch(routes, /CATALOG_LATER/);
 });
 
@@ -105,7 +105,7 @@ test("CT3 suggested connectors: one per company, its logo; an added connector's 
   assert.equal(connectorOut({ id: "x", name: "My CF", url: "https://bindings.mcp.cloudflare.com/mcp", tools: [] }).logo, "cloudflare.svg");
   assert.equal(connectorOut({ id: "y", name: "Mine", url: "https://mcp.example.com/mcp", tools: [] }).logo, undefined);
   assert.equal(catalogEntryOf("https://mcp.linear.app/mcp").company, "Linear");
-  assert.match(read("src/coder-routes.mjs"), /connectors: list\.map\(\(c\) => \(\{ id: c\.id, name: c\.name, \.\.\.badgeOf\(uid, c\),/);
+  assert.match(read("src/coder-routes.mjs"), /connectors: byName\(list\)\.map\(\(c\) => \(\{ id: c\.id, name: c\.name, \.\.\.badgeOf\(uid, c\),/);
 });
 
 const env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_PUBLIC_URL: "https://jessica.gofarther.dev" };

@@ -2,6 +2,7 @@
 // as the official example servers do, over the server's own code. No network.
 import test from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import { J, UID, M, envOf, list, service, signedIn, stateOf, store, tool, wait } from "./fixtures/signin-rig.mjs";
 import { seal } from "../src/coder-github.mjs";
 
@@ -193,4 +194,33 @@ test("a chat whose folders change tells the session it goes on with, once; a cal
   await r.call("where", {}, { roots: ["/home/a"] }); assert.equal(told(), 1);
   await r.call("where", {}, { roots: ["/home/a"] }); await r.call("where"); assert.equal(told(), 1);
   assert.match(await r.call("where", {}, { roots: ["/home/a", "/home/b"] }), /Alpha/); assert.equal(told(), 2); assert.equal(r.w.inits(), 1);
+});
+
+test("Stop cancels the call, not the chat's session: the choice made before is still there when the person goes on", async () => {
+  const r = await rig(), at = new AbortController(), gone = () => new Promise((_, no) => at.signal.addEventListener("abort", () => setTimeout(() => no(new Error("aborted")), 5))); await r.call("pick", { to: "Alpha" });
+  r.w.own = (m) => { if (m.method !== "tools/call" || m.params.name !== "count") return null; setTimeout(() => at.abort(), 20); return gone(); };
+  r.w.log2.length = 0; assert.match(await r.call("count", {}, { stop: at.signal }), /stopped/);
+  assert.equal(r.w.log2.filter((x) => x[0] === "notifications/cancelled").length, 1);
+  assert.match(await r.call("where"), /Alpha/); assert.equal(r.w.inits(), 0);
+});
+
+test("Stop with an app of the older kind: one that is still connecting is not asked any more, one at work is told, once", async () => {
+  const st = { calls: 0, told: [], slow: {} }; let out = null;
+  const s = http.createServer((q, r) => {
+    if (q.method === "GET") { out = r; r.writeHead(200, { "content-type": "text/event-stream" }); return r.write("event: endpoint\ndata: /m\n\n"); }
+    let b = ""; q.on("data", (d) => (b += d)); q.on("end", async () => {
+      r.writeHead(202).end(); const m = JSON.parse(b), to = out; if (m.method === "notifications/cancelled") st.told.push(m.params.requestId); if (m.id === undefined) return;
+      if (m.method === "tools/call") st.calls++; await wait(st.slow[m.method] || 0);
+      to.write("event: message\ndata: " + JSON.stringify({ jsonrpc: "2.0", id: m.id, result: m.method === "initialize" ? { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "o", version: "1" } } : m.method === "tools/list" ? { tools: [tool("send")] } : said("sent") }) + "\n\n");
+    });
+  });
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+  try {
+    const b = store(), env = envOf(b), c = (await M.addConnector(env, b, UID, { name: "Old", url: "http://127.0.0.1:" + s.address().port + "/sse" })).connector;
+    for (const [slow, calls, told] of [[{ initialize: 400 }, 0, 0], [{ "tools/call": 1500 }, 1, 1]]) {
+      st.slow = slow; const at = new AbortController(); setTimeout(() => at.abort(), 150);
+      assert.match((await M.callTool(env, b, UID, c.id, "send", {}, { stop: at.signal, chat: "chat-one" })).text, /stopped/); await wait(500);
+      assert.deepEqual([st.calls, st.told.length], [calls, told], JSON.stringify(slow));
+    }
+  } finally { s.closeAllConnections(); s.close(); }
 });

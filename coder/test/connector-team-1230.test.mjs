@@ -41,6 +41,14 @@ test("CT2 removed while the sign-in is finishing: nothing is connected, and it i
   const f = await x.A.finish(r); assert.match(f.to, /connector=failed/); assert.deepEqual(x.A.alive(), []); await x.w.join({ id: x.id }, x.ana, x.mia); await x.agree(); assert.deepEqual(await x.list(x.mia, x.id), ["Notion:auth"]);
 });
 
+test("CT2b removed while the sign-in is finishing, with the same account in Personal: Personal's stays signed in", async (t) => {
+  const x = await team(t); x.A.google = true; const mine = await x.A.connect(x.mia, "", "Gmail", G), works = async () => !(await M.callTool(x.w.env, x.B, x.mia.id, mine.id, "search", {}, {})).isError;
+  const r = await x.mia.post("/connectors", { name: "Gmail", url: G }, { team: x.id }); x.A.hooks.granted = () => x.ana.post(x.T + "/remove", { uid: x.mia.id });
+  assert.match((await x.A.finish(r)).to, /connector=failed/); await soon(); assert.equal(await works(), true, "after they were removed");
+  await x.w.join({ id: x.id }, x.ana, x.mia); await x.agree(); const c = (await x.mia.get("/connectors", { team: x.id })).d.connectors[0], r2 = await x.mia.post("/connectors/" + c.id, {}, { team: x.id }); x.A.hooks.granted = () => x.mia.call("DELETE", "/connectors/" + c.id, undefined, { team: x.id });
+  assert.match((await x.A.finish({ d: { signIn: r2.d.signIn, connector: { id: c.id } } })).to, /connector=failed/); await soon(); assert.equal(await works(), true, "after it was disconnected in the team");
+});
+
 test("CT3 disconnected while the sign-in is renewed: the tool isn't asked, and the new sign-in is cancelled", async (t) => {
   const x = await team(t); x.A.ttl = 1; const c = await x.A.connect(x.mia, x.id, "Notion", N); x.A.ttl = 3600; x.A.calls.length = 0; x.A.hooks.granted = () => x.mia.call("DELETE", "/connectors/" + c.id, undefined, { team: x.id });
   const r = await M.callTool(x.w.env, x.B, x.P, c.id, "search", {}, {}); await soon(); assert.equal(r.isError, true); assert.equal(x.A.calls.length, 0); assert.deepEqual(x.A.alive(), []);

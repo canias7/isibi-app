@@ -1081,7 +1081,7 @@ async function dial(url, token, steps, opts) {
  * THE OLDER SSE TRANSPORT (MCP 2024-11-05): a GET opens an event stream whose first event, "endpoint", says where to POST
  * messages; the answers come back on the stream.
  */
-export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch, idleMs = 0, requestMs = 0, totalMs = 0, talk: talk0 = null } = {}) {
+export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch, idleMs = 0, requestMs = 0, totalMs = 0, talk: talk0 = null, stop = null } = {}) {
   const auth = token ? { authorization: "Bearer " + token } : {}, fetchFn = (u, init) => steadyFetch(fetchAny, u, init);
   // (The version the server answered, in the header of every message after `initialize`, as Claude Code's SSE transport.)
   let version = "";
@@ -1091,7 +1091,10 @@ export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch,
   const ctl = new AbortController();
   let res;
   // (The timer is cleared once the answer comes, so it never holds anything open.)
-  const within = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error("the MCP server did not answer within " + Math.round(ms / 1000) + " seconds"), { timedOut: true })), ms); })]).finally(() => clearTimeout(t)); };
+  // (`stop`, as httpSession has it: nothing more is sent, and the app is told of the call in flight. 2026-12-30.)
+  const halted = stop ? new Promise((_, no) => { const go = () => no(stoppedCall()); if (stop.aborted) go(); else stop.addEventListener("abort", go, { once: true }); }) : null, orStop = halted ? [halted] : [];
+  if (halted) halted.catch(() => {});
+  const within = (p, ms) => { let t; return Promise.race([p, ...orStop, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error("the MCP server did not answer within " + Math.round(ms / 1000) + " seconds"), { timedOut: true })), ms); })]).finally(() => clearTimeout(t)); };
   const askMs = requestMs || REQUEST_TIMEOUT_MS;
   // (The connection and each message have the time a request has: a server that took one and never answered was waited for without end. 2026-12-26.)
   try { res = await within(fetchFn(url, { method: "GET", headers: { accept: "text/event-stream", ...auth }, signal: ctl.signal }), askMs); }
@@ -1127,7 +1130,12 @@ export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch,
       try { const r = await fetchFn(endpoint.href, { method: "POST", headers: sent(), body: JSON.stringify(m), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }); try { if (r.body) await r.body.cancel(); } catch { /* read */ } return r.status; } catch { return 0; }
     };
     const post = async (method, params, notify = false) => {
+      if (stop && stop.aborted) throw stoppedCall();
       const msg = { jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id: ++id }) };
+      try { return await exchange(method, msg, notify); }
+      catch (e) { if (e && e.stopped && !notify && method !== "initialize") { let t; await Promise.race([reply({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: msg.id, reason: e.message } }), new Promise((ok) => { t = setTimeout(ok, 2000); })]); clearTimeout(t); } throw e; }
+    };
+    const exchange = async (method, msg, notify) => {
       const r = await within(fetchFn(endpoint.href, { method: "POST", headers: sent(), body: JSON.stringify(msg), signal: ctl.signal }), method === "tools/call" ? totalMs || CALL_TOTAL_MS : askMs);
       if (r.status === 401 || r.status === 403) throw Object.assign(new NeedsSignIn(r.headers.get("www-authenticate")), { status: r.status, during: method, ...(method === "tools/call" && r.status === 403 ? { words: wordsOf(await bodyStart(r, AbortSignal.timeout(askMs))) } : {}) });
       if (!r.ok) { const w = wordsOf(await bodyStart(r, AbortSignal.timeout(askMs))); throw answered(r, w, { first: method === "initialize" }); }
@@ -1156,7 +1164,7 @@ export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch,
       arm();
       const waiting = wait();
       waiting.catch(() => {});
-      try { return await Promise.race([waiting, failed]); }
+      try { return await Promise.race([waiting, failed, ...orStop]); }
       finally { over = true; clearTimeout(timer); clearTimeout(total); talk.end(ctx); }
     };
     // (Claude Code asks an SSE server for the same version as any other, and takes back the same ones: httpSession.)
@@ -1682,8 +1690,9 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
 async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
   if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");
   const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, p.client, fetchFn);
-  // (Its side let go of it meanwhile: not signed in for the other. What the service just gave is given back: nobody has it.)
-  const side = sideFrom(p.side), all = (await readConnectors(bucket, p.uid, side)).find((x) => x.id === p.id), back = () => cancelSignIn({ ...tokenRecord(j, now), client: p.client, revoke: p.where.revoke }, { fetchFn, ms: 3000 });
+  // (Its side let go of it meanwhile: not signed in for the other. What the service just gave is given back: nobody has it. Not where that would end
+  // the same account's sign-in in another place of theirs: cancelLetGo.)
+  const side = sideFrom(p.side), all = (await readConnectors(bucket, p.uid, side)).find((x) => x.id === p.id), back = async (who = "") => cancelLetGo(env, new Map([["", { url: (all && all.url) || p.where.resource, name: (all && all.name) || "", as: "", box: await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource, revoke: p.where.revoke, scopes: p.where.scopes || "", ...(who ? { who } : {}) } }) }]]), await signInsHeld(bucket, p.uid), { fetchFn, uid: p.uid });
   if (!all) { await back(); throw new Error("that connector was removed"); }
   const have = all.every || [{ id: all.aid || all.id, ...signOf(all), name: all.only || all.as || "" }], aid = p.add ? "" : p.aid || all.id, was = have.find((a) => a.id === aid);
   if (!p.add && !was) throw new Error("that account was removed");
@@ -1727,11 +1736,11 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
     });
   }
   catch (e) { if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_storage_failure", connector: c.name, at: now }).catch(() => {}); throw e; }
-  if (!saved) { if (![...(await signInsHeld(bucket, p.uid)).keys()].some((k) => k.startsWith(c.id + "/"))) await back(); throw new Error("that connector was removed"); }
+  if (!saved) { if (![...(await signInsHeld(bucket, p.uid)).keys()].some((k) => k.startsWith(c.id + "/"))) await back(me.who); throw new Error("that connector was removed"); }
   // (The chats' sessions of the sign-in before it are over.)
   const ended = endOld ? endOld() : null;
   // (Its person left the team while the service answered: what they had there was signed out just before this one was saved. 2026-12-30.)
-  if (isPlace(p.uid) && (await placeShut(env, p.uid)) === true) { await forgetSignIns(bucket, p.uid); await back(); throw new Error("that team is not theirs any more"); }
+  if (isPlace(p.uid) && (await placeShut(env, p.uid)) === true) { await forgetSignIns(bucket, p.uid); await back(me.who); throw new Error("that team is not theirs any more"); }
   await told("connected", { name: c.name });
   // (For Coder's Notification hooks; a Mate has none.)
   if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
@@ -1929,8 +1938,8 @@ export async function refreshChanged(env, bucket, uid, { fetchFn = fetch, now = 
   for (const id of marked) await refreshTools(env, bucket, uid, { fetchFn, now, only: id, force: true, side }).catch(() => {});
   return marked.size;
 }
-/** Trouble that may be the session's own: an HTTP refusal that is no sign-in and no "too often", no answer in time, or an error that speaks of it. */
-const troubled = (e) => !!e && !(e instanceof NeedsSignIn) && (e.timedOut === true || (e.status >= 400 && e.status !== 429) || e.rpcCode === -32600 || (e.rpcCode !== undefined && /session/i.test(String(e.message))));
+/** Trouble that may be the session's own: an HTTP refusal that is no sign-in and no "too often", no answer in time, or an error that speaks of it. (Not a call the person stopped.) */
+const troubled = (e) => !!e && !e.stopped && !(e instanceof NeedsSignIn) && (e.timedOut === true || (e.status >= 400 && e.status !== 429) || e.rpcCode === -32600 || (e.rpcCode !== undefined && /session/i.test(String(e.message))));
 /**
  * A CALL'S SESSION ON THE CONNECTION CODER KEEPS FOR A CONNECTOR (a tool call, an mcp_tool hook's, a prompt, a resource): built
  * from its verdict, with no probe, as Claude Code's later requests on a connection (none kept, for a connector read before

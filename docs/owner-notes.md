@@ -15,6 +15,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Somebody invited again finds theirs paused, and turns on what they still want.
 - The same app account in Personal and in a team: disconnecting it in one no longer signs you out in the other.
 - Removed from a team, or disconnected, in the middle of a sign-in: nothing stays signed in at the app.
+  When you have the same account in Personal too, that one stays signed in.
 - A sign-in that comes back in a new tab opens where you began it, Personal or the team. If somebody else is signed in by then, it says nothing to them.
 - When the team's admin turned an app off, alerts, live pages and answers say that it was the admin.
 - An admin can't share an address on a private network any more, as nobody could connect to it. A shared app is listed once.
@@ -36,7 +37,7 @@ Until now every connector test used apps we wrote ourselves. This time Coder's r
 - A plugin's connector keeps working when a folder you open lists the same one and you have not said yes to it.
 - Signing in from your computer finds the right sign-in page when many companies share one site.
 - An app you have two accounts of is not suggested again when one of them works.
-- An app that remembers a choice ("use the project Alpha") still has it at the next step of the same chat, for at least 10 minutes after the last one. Each chat, each account of an app, Coder, your Mates and each team have their own. It ends when you disconnect or sign in again. Not in a private chat, which leaves nothing on the server.
+- An app that remembers a choice ("use the project Alpha") still has it at the next step of the same chat, for at least 10 minutes after the last one. Each chat, each account of an app, Coder, your Mates and each team have their own. It ends when you disconnect or sign in again. Not in a private chat, which leaves nothing on the server. Pressing Stop doesn't end it.
 - The guide says that the official filesystem connector uses the chat's folder, not the folders set for it.
 
 ## 2026-12-30: connectors, used as a person would
@@ -61,6 +62,7 @@ The version with all the fixes was used in a real browser, on a computer and a p
 - By voice, your Mate says who a message goes to and what it says before it asks for your yes.
 - What Coder reports, and an app's late answer, now count as outside words when your Mate checks who asked for a step.
 - Stop in a cloud chat now also cancels the call at the app, as chats on your computer do. It still says that the step may have been done.
+  That goes for apps of the older kind too: one that was still connecting when you pressed Stop is not asked to do the step.
 - The rewind window says "What was sent or changed in your apps stays." when a later step went through an app.
 - A workflow stopped halfway says what its helpers had already sent, so going on with it does not send it again.
 - A tool on Never in Coder no longer shows a card when Coder names it anyway.

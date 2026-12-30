@@ -142,7 +142,7 @@ test("SE7 a Mate's run that calls a connector's tool through the real way in is 
   const key = Object.keys(map)[0]; 
   const r = await M.mcpCallFor(x.env, x.bucket, UID, MAIN, "3", meta, { tool: key, args: {} }, { fetchFn: x.w.fetchFn, now: T, cloud: true, used: S.noteUse }); const said = await r.json();
   if (said.isError || said.error) assert.fail(JSON.stringify(said)); assert.deepEqual(Object.keys(x.bucket.read(S.endedKey(UID)).uses), ["schedule:sabcdefgh0"]);
-  assert.match(readFileSync(new URL("../worker.js", import.meta.url), "utf8"), /handleMcp\(request, env, \{ used: noteUse \}\)/, "and the site hands it over");
+  assert.match(readFileSync(new URL("../worker.js", import.meta.url), "utf8"), /handleMcp\(request, env, \{ used: noteUse, ctx \}\)/, "and the site hands it over");
 });
 
 test("SE8 several schedules, one message, and it names the first; that one deleted, the card is the next one's, with no second notification", async () => {
