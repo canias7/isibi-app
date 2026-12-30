@@ -29,6 +29,7 @@ async function ask(m, method, p, q, body) {
   }
   return [200, { ok: true }];
 }
+const leftOn = (m) => (m.background.length ? { leftOn: R.bgListOf(m.background) } : {});
 /** The cloud's /background, as Coder's Worker answers it (coder-routes.mjs), from the same machine. */
 async function cloud(m, method, u, body, project) {
   const q = u.searchParams, out = q.get("output");
@@ -37,7 +38,7 @@ async function cloud(m, method, u, body, project) {
     const r = await ask(m, "GET", "/bgout", new URLSearchParams({ id: out }), null); if (r === "offline") return m.down === "net" ? "offline" : [502, { error: "Coder's machine could not be reached" }];
     const o = r[1]; if (!o.ok) return [404, { error: o.why }];
     const own = HC.helperChatOf(o.chat);
-    return { ok: true, id: out, file: o.file, lines: (o.lines || []).slice(-40), ...(o.ended ? { ended: o.ended } : {}), ...(/^job/.test(out) ? {} : { ...(own ? { chat: own } : {}), helper: o.helper || "agent", prompt: o.prompt || "", steps: o.steps || [], count: (o.steps || []).length }) };
+    return { ok: true, id: out, file: o.file, lines: (o.lines || []).slice(-40), ...(typeof o.more === "boolean" ? { more: o.more } : {}), ...(o.ended ? { ended: o.ended } : {}), ...(/^job/.test(out) ? {} : { ...(own ? { chat: own } : {}), helper: o.helper || "agent", prompt: o.prompt || "", steps: o.steps || [], count: (o.steps || []).length }) };
   }
   if (method === "POST") {
     const p = body.move ? "/bgmove" : body.helper !== undefined || body.workflow ? "/wfctl" : "/bgstop";
@@ -49,13 +50,16 @@ async function cloud(m, method, u, body, project) {
   const r = await ask(m, "GET", "/bgstate", new URLSearchParams(), null);
   if (r === "offline") return m.down === "net" ? "offline" : [502, { ok: false, error: "Coder's machine could not be reached", project }];
   const s = r[1];
+  if (project.kind === "gloopy") return { ok: true, background: R.bgListOf(s.background), finished: R.finishedListOf(s.finished), untold: s.untold, hooks: 0, running: s.running, project: { ...project, ...leftOn(m), finished: R.finishedListOf(s.finished) } }; // (a Mate's: gloopyBackground)
   return { ok: true, background: R.bgListOf(s.background), finished: R.finishedListOf(s.finished), earlier: R.earlierListOf(s.earlier), untold: s.untold, hooks: 0, running: s.running, project: { ...project, background: R.bgListOf(s.background), finished: R.finishedListOf(s.finished), lateCards: R.lateCardsOf(s.late) } };
 }
 
 /** Coder's chat (or a Mate's) in the cloud, at `width`: a phone's under 761. */
 export async function cloudChat(b, m, o = {}) {
   const id = o.mate ? "gloopy-rosa" : "c2", pj = { id, title: "Add dark mode", repo: "ana/my-shop", branch: "dark-mode", base: "main", mode: "default", status: "idle", turn: 1, at: Date.now() - 6e5 };
-  const x = await chat(b, { width: 1180, height: 820, ...o, more: (key, body, u) => {
+  if (o.mate) for (const k of Object.keys(pj)) if (!["id", "status", "turn", "at"].includes(k)) delete pj[k];
+  if (o.mate) Object.assign(pj, { name: "Rosa", look: { shape: "cat" }, title: "Rosa", kind: "gloopy", agent: "gloopy" });
+  const x = await chat(b, { width: 1180, height: 820, ...(o.mate ? { mine: () => leftOn(m), looks: () => ({ background: R.bgListOf(m.background) }) } : {}), ...o, more: (key, body, u) => {
     if (o.more) { const r = o.more(key, body, u); if (r) return r; }
     if (/\/background$/.test(u.pathname) && u.pathname.includes("/" + id + "/")) return cloud(m, key.split(" ")[0], u, body, { ...pj, status: m.running ? "running" : "idle" });
     return null;
@@ -94,7 +98,7 @@ export async function deskChat(b, chats, { dark = false, width = 1180, height = 
 }
 const tools = (p, m, x) => {
   const A = x.A;
-  return { ...x, m, link: async () => ((await p.locator(A + ".cd-bglink").count()) ? (await p.textContent(A + ".cd-bglink")).trim() : null),
+  return { ...x, m, link: () => p.evaluate((q) => { const e = document.querySelector(q); return e ? e.textContent.trim() : null; }, A + ".cd-bglink"),
     until: async (fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await wait(80); } },
     openBg: async (kind = "") => { await p.click(A + ".cd-bglink"); await p.waitForSelector(A + ".cd-bgw-win"); if (kind) await p.click(A + '[data-bg-kind="' + kind + '"]'); },
     show: async (v) => { await p.click(A + "[data-bg-showmenu]"); await p.click(A + "[data-bg-show=" + v + "]"); },

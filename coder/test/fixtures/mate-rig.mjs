@@ -36,7 +36,9 @@ export function bucketOf() {
 
 // (Each start of the service after a crash is a module of its own: it knows nothing of the jobs before.)
 let fresh = 0;
-const madeBy = async () => (fresh ? (await import("../../container/server.mjs?again=" + fresh)).createApp : createApp);
+/** The service's module as the computers run it now: each has its own list of jobs. */
+export const serviceNow = () => import("../../container/server.mjs" + (fresh ? "?again=" + fresh : ""));
+const madeBy = async () => (fresh ? (await serviceNow()).createApp : createApp);
 export const LINKED = (url) => ({ GLOOPY_ON: "on", GLOOPY_HOST_URL: url, GLOOPY_HOST_SECRET: SECRET, GLOOPY_USERS: "me@x.y, two@x.y" });
 // (`service`: more for each computer's own service, as a browser's folder.)
 // (`home`: each computer has a home folder of its own, for what is kept there: a skill's files.)

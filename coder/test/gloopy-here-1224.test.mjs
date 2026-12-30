@@ -74,3 +74,16 @@ test("GP7 Undo on its last answer's files: asked of this computer with the messa
   LT.set("local-a", { running: true, evs: [] }); r = await press(); assert.equal(r.status, 409); assert.equal(asked.length, 2); assert.equal((await press("local-zz")).status, 404);
   assert.match(PAGE, /GLOOPY \? hereUndoHTML\(i\) : aiMetaHTML\(e, i\)/); assert.match(PAGE, /if \(!S\.project \|\| !S\.project\.here \|\| S\.running/);
 });
+test("GP8 what it runs in the background (2026-12-30): from its own program, in a Mate's words; its chat opens with what still runs, and nothing starts to be asked", async () => {
+  const LB = /\n  async function localBackground\([\s\S]*?\n  }\n/.exec(PAGE)[0], asked = [], m = { background: [{ id: "job1", desc: "npm run dev", at: 1 }], finished: [], on: true };
+  const ltCall = async (id, me, p, b) => { asked.push([id, me + " " + p.split("?")[0], b && b.id]); if (!m.on) return { status: 404, body: { error: "not running", notRunning: true } };
+    if (p.startsWith("/bgstate")) return { status: 200, body: { ok: true, background: m.background, finished: m.finished, untold: 0, running: false } }; if (p.startsWith("/bgout")) return { status: 200, body: { ok: true, id: "job1", file: "/t/1", lines: ["ready"], more: false } };
+    if (p === "/bgmove") return { status: 200, body: { ok: false, why: "no command of Coder's is running now" } }; m.background = []; return { status: 200, body: { ok: true } }; };
+  const background = new Function("localCall", "S", "DESKTOP_LOCAL", LB + "; return localBackground;")((me, p, b, id) => ltCall(id, me, p, b), {}, {});
+  const { H } = here({ projects: [G("local-a", "Money", 1)], more: { ltCall, background, saving: () => false, call: async () => ({ status: 200, data: { project: G("local-a", "Money", 1), events: [] } }) } }), go = (p, b) => H.api("/projects/local-a" + p, b ? { method: "POST", body: JSON.stringify(b) } : undefined);
+  let r = await go(""); same(r.data.project.leftOn.map((b) => b.desc), ["npm run dev"]); r = await go("/background"); same([r.status, r.data.background.map((b) => b.id), r.data.project.here, "where" in r.data.project], [200, ["job1"], true, false]);
+  same((await go("/background?output=job1")).data.lines, ["ready"]);
+  r = await go("/background", { move: true }); assert.equal(r.status, 409); assert.match(r.data.error, /Mate's is running now$/); assert.doesNotMatch(r.data.error, /Coder/);
+  r = await go("/background", { id: "job1" }); same([r.status, r.data.background], [200, []]); assert.equal((await H.api("/projects/local-zz/background")).status, 404);
+  assert.equal("leftOn" in (await go("")).data.project, false); m.on = false; assert.equal("leftOn" in (await go("")).data.project, false); r = await go("/background"); assert.ok(r.status !== 200 || !(r.data.background || []).length, JSON.stringify(r));
+});

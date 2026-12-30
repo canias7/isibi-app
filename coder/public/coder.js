@@ -1558,7 +1558,8 @@
   // takes the key itself.
   document.addEventListener('keydown', (e) => {
     if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || KEY(e) !== 'b') return;
-    if (GLOOPY || S.phase !== 'chat' || !S.root || !S.root.isConnected || (e.target && e.target.closest && e.target.closest('.xterm'))) return;
+    // (A Mate's step too, 2026-12-30; only of the chat in sight: Coder's and a Mate's are both in the page, and a group lies over a Mate's.)
+    if (S.phase !== 'chat' || !S.root || !S.root.isConnected || S.root.hidden || (GLOOPY && S.root.classList.contains('has-mg')) || (e.target && e.target.closest && e.target.closest('.xterm'))) return;
     const b = S.root.querySelector('[data-bg-move]:not([disabled])');
     if (!b) return;
     e.preventDefault();
@@ -4782,7 +4783,7 @@
     // The frontend audit of 2026-11-24.)
     if (seq !== S.openSeq) return;
     if (S.opening === id) S.opening = '';
-    S.chatSched = null; S.bgAsk = ''; loadChatSched(id); if (!GLOOPY) setTimeout(() => { if (S.project && S.project.id === id) bgFinishedNow(); }, 0);
+    S.chatSched = null; S.bgAsk = ''; loadChatSched(id); setTimeout(() => { if (S.project && S.project.id === id) bgFinishedNow(); }, 0);
     // (A message sent while the chat was still loading goes out once it has loaded: sendAfterOpen.)
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
     if (r.status !== 200 || !r.data || !r.data.project) { mateBack(); S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.openBefore = !!(r.data && r.data.before); S.error = S.openBefore ? '' : (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
@@ -11028,7 +11029,8 @@
 
   // ITS BACKGROUND COMMANDS STILL RUNNING (tool 4, part 2; like the reference app's background tasks under the prompt, each with a
   // Stop): they go on after Coder's answer, until they end, are stopped, or reach their time limit; Coder is told when one ends.
-  const bgList = () => (Array.isArray(S.background) ? S.background : S.project && Array.isArray(S.project.background) ? S.project.background : []);
+  // (A Mate's chat keeps what it left running as `leftOn`: src/coder-routes.mjs, gloopyBackground.)
+  const bgList = () => (Array.isArray(S.background) ? S.background : S.project && Array.isArray(S.project.background) ? S.project.background : GLOOPY && S.project && Array.isArray(S.project.leftOn) ? S.project.leftOn : []);
   const bgFinishedList = () => (Array.isArray(S.bgFinished) ? S.bgFinished : S.project && Array.isArray(S.project.finished) ? S.project.finished : []).filter((f) => f && f.ended);
   // THE BACKGROUND TASKS (the owner's design, 2026-11-30): above the message box only a blue link, "N running tasks", while
   // any run (commands, monitors, helpers and workflows in one count); it opens the "Background tasks" panel (a centered box;
@@ -11342,6 +11344,8 @@
     { id: 'monitors', name: 'Monitors', noun: 'monitors', hint: 'A monitor watches a command’s output and tells the chat when something happens.' },
     { id: 'connectors', name: 'Connectors', noun: 'connector tasks', hint: 'Long tasks a connector is doing for this chat.' },
   ];
+  // (A Mate's window is the same one; what it says of Helpers and Workflows there is how those are with a Mate. 2026-12-30.)
+  if (typeof GLOOPY !== 'undefined' && GLOOPY) { Object.assign(BG_KINDS[0], { noun: 'helpers', hint: 'Helpers look things up for a Mate while it works. They show in the chat, under its steps.' }); BG_KINDS[1].hint = 'A workflow runs several agents together. Coder has them; a Mate doesn’t.'; }
   // (Five kinds, only what really runs: owner, 2026-12-15, "Only one to six", then forks inside Helpers, as the reference
   // lists forks among its sub-agents. Scheduled and watched pages are parked: schedRows.)
   const BG_SHOWS = [['running', 'Running'], ['finished', 'Finished'], ['all', 'All']];
@@ -11525,28 +11529,31 @@
   const BG_CLOUD_MS = 5000, bgIds = () => bgList().filter((b) => !b.ended).map((b) => b.id).join(' ');
   function bgPanelWatch() {
     clearTimeout(S.bgPanelT); S.bgPanelT = 0;
-    if (!S.bgPanel || !S.project || GLOOPY) return;
+    if (!S.bgPanel || !S.project) return;
     const here = isLocalChat(), due = () => here || (S.running ? bgIds() !== S.bgIdsWas : bgList().length > 0);
-    S.bgPanelT = setTimeout(async () => { S.bgPanelT = 0; if (!S.bgPanel) return; if (document.visibilityState === 'visible' && due()) await bgFinishedNow(); if (!S.bgPanelT) bgPanelWatch(); }, here ? BG_OUT_POLL_MS : BG_CLOUD_MS);
+    S.bgPanelT = setTimeout(async () => { S.bgPanelT = 0; if (!S.bgPanel) return; if (document.visibilityState === 'visible' && !(S.root && S.root.hidden) && due()) await bgFinishedNow(); if (!S.bgPanelT) bgPanelWatch(); }, here ? BG_OUT_POLL_MS : BG_CLOUD_MS);
   }
   const bgFocus = (sel) => { const el = S.root && S.root.querySelector('.cd-bgp ' + sel); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable now */ } };
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
-  // (A Mate in the cloud has none, and is not asked: every load got a refusal. 2026-12-25.)
-  const bgNone = () => GLOOPY && !(S.project && S.project.where === 'local');
+  // (A Mate with nothing left running is not asked at every load: only when something runs, or in the open window. 2026-12-30.)
+  const bgNone = () => GLOOPY && !bgBusy() && !S.bgPanel;
+  /** The chat's finished helpers, with every answer that has them: whichever look saw one end first, it is in the open window's Finished. */
+  const bgEarlierOf = (r, id) => { if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } };
   async function bgFinishedNow() {
     const id = S.project && S.project.id; if (!id || bgNone()) return;
     const r = await bgAsk(id); if (!S.project || S.project.id !== id) return;
-    const was = S.bgStale; bgLooked(r);
+    const was = S.bgStale, idle = !bgBusy(); bgLooked(r);
     if (r.status !== 200 || !r.data) { if (S.bgPanel && S.bgStale !== was) draw(); return; }
     if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished;
-    if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; }
+    bgEarlierOf(r, id);
     if (Array.isArray(r.data.background)) S.background = r.data.background;
     S.bgIdsWas = bgIds();
-    if (S.project.where === 'local' && Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold);
+    if (Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold);
     // (A turn began meanwhile, to tell Coder that one ended: followed, as bgTick does. Its record alone, taken here, hid it from the next look. 2026-12-30.)
     const news = !!r.data.project && S.project.where !== 'local' && !S.running && !(S.sending && S.sendingFor === id) && turnMark(r.data.project) !== turnMark(S.project);
     if (r.data.project && !news) S.project = r.data.project;
     if (!S.running || S.bgPanel) draw();
+    if (idle && bgBusy()) startBgWatch(); // (Something runs that this page did not know of: its next look is a sooner one.)
     if (news) reloadChat(id);
   }
   function closeBgPanel() { clearTimeout(S.bgPanelT); S.bgPanelT = 0; S.bgErr = ''; stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; S.bgMenu = false; draw(); }
@@ -11558,18 +11565,21 @@
   const BG_COPY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="11" height="11" rx="2"/><path d="M18 9h0a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v0"/></svg>';
   const BG_COPIED = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   // (WHY ONE FAILED, 2026-12-30: its card said only "Failed", though its machine sends the reason with its output.)
-  const BG_WHY = { limit: 'It reached its time limit.', size: 'It wrote too much output, so it was stopped.', memory: 'The computer was low on memory, so it was stopped.', lost: 'It ended when its computer stopped.', flood: 'It wrote too many lines, so it was stopped.' };
-  const bgWhy = (e) => (!e || e.code === 0 ? '' : BG_WHY[e.why] || (e.why === 'exit' ? (Number.isInteger(e.code) ? 'It failed with exit code ' + e.code + '.' : 'It failed.') : ''));
+  // (And who stopped one: you, or the one that ran it.)
+  const BG_WHY = { owner: 'You stopped it.', limit: 'It reached its time limit.', size: 'It wrote too much output, so it was stopped.', memory: 'The computer was low on memory, so it was stopped.', lost: 'It ended when its computer stopped.', flood: 'It wrote too many lines, so it was stopped.' };
+  const bgWhy = (e) => (!e || (e.code === 0 && !/^(?:owner|coder)$/.test(e.why)) ? '' : e.why === 'coder' ? (GLOOPY ? me() : 'Coder') + ' stopped it.' : BG_WHY[e.why] || (e.why === 'exit' ? (Number.isInteger(e.code) ? 'It failed with exit code ' + e.code + '.' : 'It failed.') : ''));
   function bgOutHTML(job) {
     const o = S.bgOut;
     if (!o || o.id !== job) return '';
-    const body = o.error && !o.lines.length ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>'
+    // (One whose output is kept no more still says how it ended, from its row.)
+    const row = bgFinishedList().find((b) => b.id === job), was = o.ended || (row && row.why ? { code: row.code, why: row.why } : null);
+    const body = o.error && !o.lines.length ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>' + (bgWhy(was) ? '<div class="cd-bg-outnote">' + esc(bgWhy(was)) + '</div>' : '')
       : !o.loaded ? '<div class="cd-bg-outnote">Loading…</div>'
       : (o.lines.length ? '<pre class="cd-bg-outlines">' + esc(noColor(o.lines.join('\n'))) + '</pre>' : '<div class="cd-bg-outnote">' + (o.ended ? 'It wrote no output.' : 'No output yet.') + '</div>') + (bgWhy(o.ended) ? '<div class="cd-bg-outnote">' + esc(bgWhy(o.ended)) + '</div>' : '') + (o.error && !S.bgStale ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>' : '');
 // (AS THE TOOL LINE'S OUTPUT, 2026-12-30: "Output" and its copy button over its see-through box, as wide as the card. Where the whole of
     // it is, only when these are the last lines of a longer one.)
     const has = o.lines.length > 0, done = o.copied > Date.now();
-    return '<div class="cd-bg-out">' + (has ? '<div class="cd-bg-lab"><span>Output</span><button type="button" class="cd-bg-copy' + (done ? ' is-ok' : '') + '" data-bg-copy="1">' + (done ? BG_COPIED : BG_COPY) + '<span>' + (done ? 'Copied' : 'Copy') + '</span></button></div>' : '') + body + (o.file && o.lines.length >= 40 ? '<div class="cd-bg-file">These are the last lines. Full output: <code>' + esc(o.file) + '</code></div>' : '') + '</div>';
+    return '<div class="cd-bg-out">' + (has ? '<div class="cd-bg-lab"><span>Output</span><button type="button" class="cd-bg-copy' + (done ? ' is-ok' : '') + '" data-bg-copy="1">' + (done ? BG_COPIED : BG_COPY) + '<span>' + (done ? 'Copied' : 'Copy') + '</span></button></div>' : '') + body + (o.file && o.more ? '<div class="cd-bg-file">These are the last lines. Full output: <code>' + esc(o.file) + '</code></div>' : '') + '</div>';
   }
   function stopBgOut() { if (S.bgOutTimer) clearTimeout(S.bgOutTimer); S.bgOutTimer = 0; }
   async function bgOutTick() {
@@ -11578,7 +11588,7 @@
     if (!o || !id) return;
     const r = await bgAsk(id, '?output=' + encodeURIComponent(o.id));
     if (S.bgOut !== o || !S.project || S.project.id !== id) return;
-    if (r.status === 200 && r.data && r.data.ok) { o.lines = Array.isArray(r.data.lines) ? r.data.lines : []; o.file = String(r.data.file || ''); o.ended = r.data.ended && typeof r.data.ended === 'object' ? r.data.ended : null; o.error = ''; }
+    if (r.status === 200 && r.data && r.data.ok) { o.lines = Array.isArray(r.data.lines) ? r.data.lines : []; o.file = String(r.data.file || ''); o.more = typeof r.data.more === 'boolean' ? r.data.more : o.lines.length >= 40; o.ended = r.data.ended && typeof r.data.ended === 'object' ? r.data.ended : null; o.error = ''; }
     // (One whose machine started again since keeps its row, not its output: said so, not that "that background command is not running". 2026-12-30.)
     else o.error = /is not running$/.test(String((r.data && r.data.error) || '')) ? 'Its output is no longer kept.' : (r.data && r.data.error) || 'Its output could not be read.';
     // (Newest at the bottom, followed there; a person reading further up is left where they are. 2026-12-22.)
@@ -11635,7 +11645,10 @@
   // (Its timer goes on while nobody looks, asking nothing: before, twenty seconds in another tab ended the looking until a reload.)
   const idleKind = () => !GLOOPY || !!(S.project && S.project.where !== 'local' && !S.project.here);
   const idleLook = () => document.visibilityState === 'visible' && idleKind() && !(GLOOPY && (!S.root || S.root.hidden));
-  function startBgWatch() { stopBgWatch(); if (S.project && !S.running && (bgBusy() || idleKind())) S.bgWatch = setTimeout(bgTick, bgHere() ? (bgBusy() ? BG_LOCAL_MS : BG_LOCAL_IDLE_MS) : BG_POLL_MS); }
+  // (WHILE SOMETHING RUNS, AND FOR A MINUTE AFTER IT ENDED, 2026-12-30: every five seconds in a chat in sight, as with its window open. One that ended,
+  // and the turn that tells of it, showed up to twenty seconds late, twice. With nothing running, as before.)
+  const bgSoonLook = () => { if (bgList().length) S.bgSoonTill = Date.now() + 60000; return bgBusy() && Date.now() < (S.bgSoonTill || 0) && document.visibilityState === 'visible' && !(S.root && S.root.hidden); };
+  function startBgWatch() { stopBgWatch(); if (S.project && !S.running && (bgBusy() || idleKind())) S.bgWatch = setTimeout(bgTick, bgHere() ? (bgBusy() ? BG_LOCAL_MS : BG_LOCAL_IDLE_MS) : bgSoonLook() ? BG_CLOUD_MS : BG_POLL_MS); }
   const bgHere = () => !!(S.project && S.project.where === 'local' && DESKTOP_LOCAL);
   /** What of the background list shows: the page is drawn again only when this changed, or every 20 seconds (their times). */
   const bgKey = () => JSON.stringify([bgList().map((b) => [b.id, b.desc, b.command, b.helper, b.agentId, b.model, b.ended]), (S.bgFinished || []).map((b) => b.id), S.bgUntold, lateCards().map((e) => e.pid)]);
@@ -11647,7 +11660,7 @@
     if (r.status === 200 && r.data && Array.isArray(r.data.cards)) { S.cards = r.data.cards; draw(); }
   }
   // (Now, not at the next look: back at the page, or back from a group to the Mate's chat under it, whose card had come up to 20 seconds late. 2026-12-28.)
-  const lookNow = () => { if (idleLook() && S.project && !S.running && !bgBusy() && S.bgWatch) { stopBgWatch(); bgTick(); } };
+  const lookNow = () => { if (idleLook() && S.project && !S.running && S.bgWatch) { stopBgWatch(); bgTick(); } };
   document.addEventListener('visibilitychange', lookNow);
   // (noteAt: a line added to an idle chat's history with no turn, such as "Comments are waiting on Page", live test 6.)
   const turnMark = (p) => (p ? Number(p.turn) || 0 : 0) + ':' + (p ? Number(p.saved) || 0 : 0) + ':' + (p ? p.status || '' : '') + ':' + (p ? Number(p.noteAt) || 0 : 0);
@@ -11679,23 +11692,23 @@
       if (l.status === 200 && l.data && l.data.project && turnMark(l.data.project) !== was) return reloadChat(id);
       return startBgWatch();
     }
-    if (bgNone()) { S.background = []; return; }
     const r = await bgAsk(id);
     if (!S.project || S.project.id !== id || S.running) return;
     { const was = S.bgStale; bgLooked(r); if (S.bgPanel && S.bgStale !== was) draw(); }
     // (A LOCAL CHAT: news Coder was not told of starts the turn that tells it, here; its runner holds no saved chat to reload.)
     if (S.project.where === 'local') {
-      if (r.status === 200 && r.data && r.data.ok) { const was = bgKey(); S.background = r.data.background || []; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; if (bgKey() !== was || Date.now() - bgDrawn >= BG_POLL_MS) { bgDrawn = Date.now(); draw(); } if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
+      if (r.status === 200 && r.data && r.data.ok) { const was = bgKey(); bgEarlierOf(r, id); S.background = r.data.background || []; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; if (bgKey() !== was || Date.now() - bgDrawn >= BG_POLL_MS) { bgDrawn = Date.now(); draw(); } if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
       return startBgWatch();
     }
     if (r.status === 200 && r.data && r.data.ok) {
+      const was = bgKey(); bgEarlierOf(r, id);
       S.background = r.data.background || [];
       // (Finished shells and monitors, for the panel's Finished section: live fixes 1130b.)
       if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished;
       S.bgUntold = Number(r.data.untold) || 0;
       if (r.data.project) S.project = r.data.project;
       if (r.data.running || (r.data.project && r.data.project.status === 'running')) return reloadChat(id);
-      draw();
+      if (bgKey() !== was || Date.now() - bgDrawn >= BG_POLL_MS) { bgDrawn = Date.now(); draw(); }
     }
     startBgWatch();
   }
@@ -14738,7 +14751,7 @@
   /** The phone calls and meetings they ask for (gloopy-calls.js): the server's work, told back here. */
   const ghCalls = () => ghLines || (ghLines = PANE || typeof window.makeMateLines !== 'function' ? null : window.makeMateLines({ S, call, turn: ghGo, told: (id) => ghPage.told(id), busy: (id) => LT.has(id) || LT_ENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)), free: (id) => !LQ_OUT.has(id) && !(S.localQ || []).some((q) => q.id === id) }));
   const ghHere = () => ghPage || (ghPage = typeof window.makeGloopyHere !== 'function' ? null : window.makeGloopyHere({
-    S, LT, ENDING: LT_ENDING, GH, call, esc, ltCall, LOCAL: DESKTOP_LOCAL, DESK: DESKTOP_DESK, SCHED: DESKTOP_SCHED, load: ghLoad, ask: storeAsk, reattach: ltReattach, saving: lsPending, readB64, lid: localLid, short: homeShort,
+    S, LT, ENDING: LT_ENDING, GH, call, esc, ltCall, background: localBackground, LOCAL: DESKTOP_LOCAL, DESK: DESKTOP_DESK, SCHED: DESKTOP_SCHED, load: ghLoad, ask: storeAsk, reattach: ltReattach, saving: lsPending, readB64, lid: localLid, short: homeShort,
     info: async () => { S.local = S.local || {}; if (!S.local.info) await loadLocal(); return S.local.info || null; },
     signin: async () => DESKTOP_LOCAL.signin(await authPair()).catch(() => null),
     core: () => import('/mate-core.js'), keep: { get: devGet, set: devSet },
@@ -16743,7 +16756,7 @@
         const dWas = on && S.drafting ? S.drafting.text : '';
         const dNow = st.drafting && typeof st.drafting.text === 'string' && st.drafting.text ? { at: Number(st.drafting.at) || 0, text: st.drafting.text } : null;
         if (on) S.drafting = dNow;
-        run.drafting = !!dNow; run.draft = dNow;
+        run.drafting = !!dNow; run.draft = dNow; if (Array.isArray(st.background)) run.background = st.background;
         // (A job's prompt is marked as one, so Gloopy's page shows it as a line and not as something the person wrote: ghScheduled.)
         if (run.sched) { const u = fresh.find((e) => e && e.type === 'user'); if (u) { u.sched = run.sched; run.sched = ''; } }
         if (run.byLine) { const u = fresh.find((e) => e && e.type === 'user'); if (u) { u.byLine = true; run.byLine = false; } }

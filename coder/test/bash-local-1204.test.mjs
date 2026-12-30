@@ -278,8 +278,8 @@ test("BL6 Ctrl+B moves the running command to the background: the page's key pre
   const m = /document\.addEventListener\('keydown', \(e\) => \{\n    if \(!e\.ctrlKey \|\| e\.altKey[\s\S]*?\n  \}\);\n/.exec(PAGE);
   assert.ok(m, "the key's listener");
   const body = m[0].replace(/^document\.addEventListener\('keydown', /, "return (").replace(/\);\n$/, ");");
-  const press = (ev, { button = { clicked: 0, click() { this.clicked++; } }, phase = "chat", gloopy = false } = {}) => {
-    const S0 = { phase, root: { isConnected: true, querySelector: (q) => (q === "[data-bg-move]:not([disabled])" ? button : null) } };
+  const press = (ev, { button = { clicked: 0, click() { this.clicked++; } }, phase = "chat", gloopy = false, hidden = false, group = false } = {}) => {
+    const S0 = { phase, root: { isConnected: true, hidden, classList: { contains: (c) => c === "has-mg" && group }, querySelector: (q) => (q === "[data-bg-move]:not([disabled])" ? button : null) } };
     const e = { ctrlKey: true, altKey: false, metaKey: false, shiftKey: false, repeat: false, key: "b", target: { closest: () => null }, prevented: 0, preventDefault() { this.prevented++; }, ...ev };
     // (KEY: the letter the key types; its own test is KA4 in keyboard-access-1222.)
     new Function("S", "GLOOPY", "KEY", body)(S0, gloopy, (x) => String(x.key).toLowerCase())(e);
@@ -289,7 +289,9 @@ test("BL6 Ctrl+B moves the running command to the background: the page's key pre
   assert.deepEqual(press({ key: "B" }), { clicked: 1, prevented: 1 });
   assert.deepEqual(press({}, { button: null }), { clicked: 0, prevented: 0 }, "no command running: the key is left alone");
   for (const ev of [{ ctrlKey: false }, { metaKey: true }, { altKey: true }, { shiftKey: true }, { key: "v" }, { repeat: true }, { target: { closest: (q) => (q === ".xterm" ? {} : null) } }]) assert.deepEqual(press(ev), { clicked: 0, prevented: 0 }, JSON.stringify(Object.keys(ev)));
-  assert.deepEqual(press({}, { gloopy: true }), { clicked: 0, prevented: 0 });
+  // (A Mate's chat too since 2026-12-30: mate-bg-page-1230.test.mjs. Never in the one of the two that is out of sight, nor under a group.)
+  assert.deepEqual(press({}, { gloopy: true }), { clicked: 1, prevented: 1 });
+  for (const o of [{ hidden: true }, { gloopy: true, hidden: true }, { gloopy: true, group: true }]) assert.deepEqual(press({}, o), { clicked: 0, prevented: 0 }, JSON.stringify(o));
   assert.deepEqual(press({}, { phase: "signin" }), { clicked: 0, prevented: 0 });
   assert.ok(PAGE.includes("is told when it ends (Ctrl+B)\">Run in background</button>"), "the button says the key");
   // (The button's own path in a local chat, to the runner's /bgmove, is as it was: local-bg-wf-1203.test.mjs.)

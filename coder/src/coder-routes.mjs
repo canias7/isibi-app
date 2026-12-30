@@ -359,7 +359,7 @@ import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, co
 // (Gloopy's own modes for what it may do, Ask, Always allow or Deny, named apart from Coder's permission modes: merged 2026-11-13.)
 import { codesMode, blankCodes, hiddenNote, isMail } from "../container/gloopy-codes.mjs";
 import { withoutCodes } from "./gloopy-watches.mjs";
-import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, keptPermissions, toolPermission, modeOf, permissionOn, permissionLabel, onPage, canSet, earlierRows, LOCKED_ROWS } from "../container/gloopy-permissions.mjs";
+import { FIRST_ROWS, NEVER_BG, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, keptPermissions, toolPermission, modeOf, permissionOn, permissionLabel, onPage, canSet, earlierRows, LOCKED_ROWS } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { mateStorage } from "./mate-storage.mjs";
 import { pagesForTurn, servePageFile } from "./gloopy-pages.mjs";
@@ -1866,8 +1866,10 @@ export function lastJobFor(meta) {
 /** A chat's background commands still running, as its machine lists them (tool 4, part 2), checked: at most 100 (20 until 2026-12-30: the newest of more were in no list, and archiving left them running). */
 /** The machine's finished shells and monitors for the panel's Finished section (live fixes 1130b): at most 50, shown only. */
 export function finishedListOf(x) {
-  return (Array.isArray(x) ? x : []).slice(0, 50).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ["completed", "failed", "stopped"].includes(b.ended)).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, ended: b.ended, ...(Number(b.endedAt) > 0 ? { endedAt: Number(b.endedAt) } : {}), ...(b.monitor === true ? { monitor: true } : {}) }));
+  return (Array.isArray(x) ? x : []).slice(0, 50).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ["completed", "failed", "stopped"].includes(b.ended)).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, ended: b.ended, ...(Number(b.endedAt) > 0 ? { endedAt: Number(b.endedAt) } : {}), ...(b.monitor === true ? { monitor: true } : {}), ...(typeof b.by === "string" && b.by ? { by: b.by.slice(0, 120) } : {}), ...(Number.isInteger(b.code) ? { code: b.code } : {}), ...(/^[a-z]{1,20}$/.test(String(b.why || "")) ? { why: String(b.why) } : {}) }));
 }
+/** The highest number the chat's lists of background commands hold: a new one never gets an old one's. */
+const lastTaskOf = (...lists) => Math.max(0, ...lists.flat().map((b) => Number(/^job(\d+)$/.exec(b.id)?.[1]) || 0));
 /**
  * THE FINISHED LIST, KEPT WITH THE CHAT (live retest 1130c): the machine keeps its finished shells and monitors only in
  * memory, so a machine that slept or started again answered with none, and the panel's Finished section was empty. The
@@ -1892,6 +1894,11 @@ export function lateCardsOf(x) {
 }
 /** The most one late card may weigh, as JSON (a command's card shows at most a screenful). */
 export const LATE_CARD_MAX = 20_000;
+/** One background command's output for the page, as its machine gave it: its last 40 lines, each cut, where the whole of it is, and how it ended. `more`: there is more than these. */
+export function bgOutputOf(o, id) {
+  const ended = o.ended && typeof o.ended === "object" ? { code: Number.isInteger(o.ended.code) ? o.ended.code : null, why: String(o.ended.why || "") } : null, lines = Array.isArray(o.lines) ? o.lines : [];
+  return { ok: true, id, file: String(o.file || "").slice(0, 300), lines: lines.slice(-40).map((l) => String(l).slice(0, 300)), ...(typeof o.more === "boolean" ? { more: o.more } : {}), ...(ended ? { ended } : {}) };
+}
 export function bgListOf(x) {
   return (Array.isArray(x) ? x : []).slice(0, 100).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && ["agent", "workflow", "mcp"].includes(b.helper)))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(typeof b.by === "string" && b.by ? { by: b.by.slice(0, 120) } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:a[0-9a-f]{16}|agent-[0-9a-z-]{1,40}|wf[-_][0-9a-z-]{1,40})$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.helper === "agent" && typeof b.agentType === "string" && b.agentType ? { agentType: b.agentType.slice(0, 80) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
 }
@@ -3425,13 +3432,8 @@ export async function handleCoder(request, env, ctx, deps) {
     const goOn = (p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.catch(() => {})); return p; };
     if (action === "message" && request.method === "POST") return goOn(gloopyMessage(g));
     if (action === "state" && request.method === "GET") return gloopyState(g);
-    // (Its background commands, for the look that tells it one ended: coder-watch.mjs. A computer asleep runs none, and is not woken for it.)
-    if (action === "background" && request.method === "GET") {
-      const host = gcloud ? await gcloud.status(uid).catch(() => null) : null;
-      if (host && host.state !== "awake") return json({ ok: true, background: [], untold: 0, hooks: 0, running: false, project: meta });
-      const st = gcloud && !host ? null : await call("/bgstate?project=" + id, { method: "GET" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      return st ? json({ ok: true, background: bgListOf(st.background), untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: meta }) : json({ ok: false, error: "Mate's computer could not be reached", project: meta }, 502);
-    }
+    // (Its background commands: for its chat, and for the look that tells it one ended, coder-watch.mjs.)
+    if (action === "background" && (request.method === "GET" || request.method === "POST")) return gloopyBackground(g);
     // (WHAT WAS SAID IN A VOICE CHAT, as ordinary messages: gloopy-voice.mjs.)
     if (action === "voice" && request.method === "POST") {
       const lines = cleanLines((await request.json().catch(() => ({})) || {}).lines);
@@ -3885,7 +3887,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // ITS BACKGROUND COMMANDS AS THE CHAT LAST SAW THEM: one its machine no longer knows (it was restarted, or slept) is said lost.
       // (`bgLost`: those a look at the Background window found lost since the last message; the look had taken them off the list, and Coder was
       // never told. `lastTask`: the highest number the chat's lists hold, so a new one never gets an old one's. 2026-12-30.)
-      const bgSeen = [...bgListOf(meta.background), ...bgListOf(meta.bgLost)], lastTask = Math.max(0, ...[...bgSeen, ...finishedListOf(meta.finished)].map((b) => Number(/^job(\d+)$/.exec(b.id)?.[1]) || 0));
+      const bgSeen = [...bgListOf(meta.background), ...bgListOf(meta.bgLost)], lastTask = lastTaskOf(bgSeen, finishedListOf(meta.finished));
       const bgOn = { ...(bgSeen.length ? { background: bgSeen } : {}), ...(lastTask ? { lastTask } : {}) };
       // WHEN THE CHAT LAST HAD AN ANSWER (its last activity), for a resumed chat's SessionStart hooks (Bash docs pass 8).
       const lastAtOn = messages.length && Number(meta.at) > 0 ? { lastAt: Number(meta.at) } : {};
@@ -4203,7 +4205,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // THE TURN'S END IS DONE ONCE (the audit): the machine hands it to the
       // first asker only, so two tabs never push or save it twice.
       const claim = await post("/claim", { project: id, ...(meta.start ? { start: meta.start } : {}) }).then((r) => r.json()).catch(() => ({ ok: false }));
-      if (!claim.ok) return json({ ok: true, events: s.events || [], next: s.next || since, running: true, project: meta });
+      if (!claim.ok) return savedByAnother(bucket, metaKey, meta, s, since);
       // (The claim brings the job's steps and end; a machine from before 2026-11-16 is asked again.)
       const all = Array.isArray(claim.events) ? claim : await call("/state?project=" + id + "&since=0", { method: "GET" }).then((r) => r.json()).catch(() => ({ events: [] }));
       if (claim.result && typeof claim.result === "object") s.result = claim.result;
@@ -4601,13 +4603,12 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!o) return json({ error: "Coder's machine could not be reached" }, 502);
       // (One in the Finished list whose machine started again: what it printed went with it. 2026-12-30.)
       if (o.ok !== true) return json({ error: finishedListOf(meta.finished).some((b) => b.id === want) ? "Its output is no longer kept." : String(o.why || "that background command is not running") }, 404);
-      const ended = o.ended && typeof o.ended === "object" ? { code: Number.isInteger(o.ended.code) ? o.ended.code : null, why: String(o.ended.why || "") } : null;
       // (A helper's: its prompt and steps, for the page's transcript; background-helpers-1130.)
       // (And its own chat, what it wrote and what its steps gave back; coder-helperchat.mjs. By every id a helper has: the random ones since
       // 2026-12-14 had no transcript here at all. 2026-12-30.)
       const own = helperChatOf(o.chat);
       const tr = !/^job/.test(want) ? { ...(own ? { chat: own } : {}), ...(o.helper ? { helper: String(o.helper).slice(0, 20) } : {}), prompt: String(o.prompt || "").slice(0, 20_000), steps: (Array.isArray(o.steps) ? o.steps : []).slice(-200).map((x) => ({ tool: String((x && x.tool) || "").slice(0, 60), arg: String((x && x.arg) || "").slice(0, 300), ...(x && x.refused ? { refused: String(x.refused).slice(0, 300) } : {}) })), count: Number(o.count) || 0 } : {};
-      return json({ ok: true, id: want, file: String(o.file || "").slice(0, 300), lines: (Array.isArray(o.lines) ? o.lines : []).slice(-40).map((l) => String(l).slice(0, 300)), ...(ended ? { ended } : {}), ...tr });
+      return json({ ...bgOutputOf(o, want), ...tr });
     }
     // (A chat whose paused turn waits on a card, with no background command left running, is not asked about: its machine may
     // have stopped, and what ended is told to Coder in the turn the card's answer takes up again. coder-park.mjs.)
@@ -5704,7 +5705,7 @@ async function startGloopy(g) {
     const came = await cardAnswer(bucket, uid, id, meta.cardAnswer);
     if (due.call) await cardCallFor(bucket, uid, id, meta.cardCall, next.turn);
     // (`noQuestions`: an alert's own look has nobody to ask, so what an app asks in it is cancelled and said.)
-    r = await post("/turn", { agent: "gloopy", ...(along.length ? { queued: along } : {}), ...(came ? { cardAnswer: came } : {}), ...(due.call ? { cardCall: due.call } : {}), ...(run && run.al ? { noQuestions: true } : {}), ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...(mid ? { mid } : {}), ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.comment ? "Comment on the page “" + sched.comment + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · " + (howOf(sched.id) === howOf("") ? howOf("") : "what it watches for happened") : sched.page ? "Started from the page: “" + sched.name + "”" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await matePages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), signedAs: signedAsOf(await readSignins(bucket, uid), loginList(await readLogins(env, bucket, uid))), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), ...((await readPermissions(bucket, uid)).share === "deny" ? { lookFor: contactList(await readContacts(env, bucket, uid)).map(({ id: c, email, phone, line1 }) => ({ id: c, email, phone, line1 })) } : {}), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
+    r = await post("/turn", { agent: "gloopy", ...(along.length ? { queued: along } : {}), ...(came ? { cardAnswer: came } : {}), ...(due.call ? { cardCall: due.call } : {}), ...(run && run.al ? { noQuestions: true } : {}), ...(bgListOf(meta.leftOn).length ? { leftOn: bgListOf(meta.leftOn) } : {}), lastTask: lastTaskOf(bgListOf(meta.leftOn), finishedListOf(meta.finished)), ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ...(await skillsForTurn(bucket, uid, { user })), start: claim.id, ...(mid ? { mid } : {}), ...connOn, background: away, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(reply ? { reply } : {}), text: (text + (text ? replyNote(reply) : "")) || (woke ? "" : attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), ...(woke ? { wake: true } : {}), shown: sched ? (sched.woke ? "" : sched.group ? "In the group “" + sched.name + "”" : sched.comment ? "Comment on the page “" + sched.comment + "”" : sched.passed ? "Handed over by " + sched.name : sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · " + (howOf(sched.id) === howOf("") ? howOf("") : "what it watches for happened") : sched.page ? "Started from the page: “" + sched.name + "”" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid), id), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await matePages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), signedAs: signedAsOf(await readSignins(bucket, uid), loginList(await readLogins(env, bucket, uid))), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), ...((await readPermissions(bucket, uid)).share === "deny" ? { lookFor: contactList(await readContacts(env, bucket, uid)).map(({ id: c, email, phone, line1 }) => ({ id: c, email, phone, line1 })) } : {}), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
   } catch (e) {
     await notStarted();
     return json({ error: "Mate's computer could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
@@ -5840,6 +5841,56 @@ async function withReacts(bucket, uid, meta, events) {
   const d = await getJson(bucket, reactsKey(uid, meta.id), null);
   return d ? events.map((e) => (e && d[e.at] && d[e.at].emoji && ["text", "done"].includes(e.type) ? { ...e, react: d[e.at].emoji } : e)) : events;
 }
+/**
+ * A MATE'S BACKGROUND COMMANDS (2026-12-30), as Coder's chat has them: the list, one's output, a Stop, and the person's "Run in background" for the
+ * step it waits for. What runs is its computer's to say, and never wakes it: asleep, it runs none. The chat keeps how each ended. Not kept: what
+ * runs, beyond `leftOn` (its next job hears from that of one its computer lost), so a command that goes on doesn't hold the keys of its turn.
+ */
+async function gloopyBackground(g) {
+  const { request, url, bucket, uid, id, meta, metaKey, call, post, gcloud } = g, asks = request.method === "POST";
+  const host = gcloud ? await gcloud.status(uid).catch(() => null) : null, asleep = !!host && host.state !== "awake";
+  const away = () => json({ ok: false, error: "Mate's computer could not be reached", project: meta }, 502);
+  if (gcloud && !host) return away();
+  const said = (why, or) => (typeof why === "string" && why ? why.slice(0, 300).replace(/\bCoder\b/g, "Mate") : or), gone = "that background command is not running";
+  const want = asks ? null : url.searchParams.get("output");
+  if (want !== null) {
+    if (!outputIdOk(want)) return json({ error: "no such background command" }, 400);
+    if (asleep) return json({ error: "Mate's computer is asleep, so its output can't be read now." }, 409);
+    const o = await call("/bgout?project=" + id + "&id=" + want, { method: "GET" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!o) return away();
+    return o.ok === true ? json(bgOutputOf(o, want)) : json({ error: finishedListOf(meta.finished).some((b) => b.id === want) ? "Its output is no longer kept." : said(o.why, gone) }, 404);
+  }
+  let stopped = null;
+  if (asks) {
+    const body = (await request.json().catch(() => null)) || {}, job = String(body.id || "");
+    if (body.move === true) {
+      // (Its own choice first: on Never nothing is left running, by this button either. Its computer looks again: a change on its way there.)
+      if ((await readPermissions(bucket, uid)).t_bg === "deny") return json({ error: NEVER_BG }, 409);
+      const m = asleep ? null : await post("/bgmove", { project: id }).then((r) => r.json()).catch(() => null);
+      return m && m.ok === true ? json({ ok: true, moved: true }) : json({ error: said(m && m.why, "It could not be moved.") }, 409);
+    }
+    if (!stopIdOk(job)) return json({ error: "no such background command" }, 400);
+    stopped = asleep ? { why: gone } : await post("/bgstop", { project: id, id: job }).then((r) => r.json()).catch(() => null);
+    if (!stopped || stopped.ok !== true) return json({ error: said(stopped && stopped.why, "It could not be stopped."), project: meta }, 409);
+  }
+  const known = bgListOf(meta.leftOn).filter((b) => /^job/.test(b.id));
+  const st = asleep ? {} : await call("/bgstate?project=" + id + (known.length ? "&known=" + known.map((b) => b.id).join(",") : ""), { method: "GET" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!st) return away();
+  // (One its computer lost is listed as stopped, once; the Mate hears of it in its next job, by `leftOn`.)
+  const withEnds = (cur) => { const had = finishedListOf(cur.finished), lost = known.filter((b) => Array.isArray(st.lost) && st.lost.includes(b.id) && !had.some((x) => x.id === b.id)); return finishedMerge(lost.map((b) => ({ ...b, ended: "stopped", endedAt: Date.now() })), finishedMerge(st.finished, had)); };
+  const now = await updateJson(bucket, metaKey, (cur) => { const l = cur ? withEnds(cur) : []; return !cur || JSON.stringify(l) === JSON.stringify(finishedListOf(cur.finished)) ? undefined : { ...cur, finished: l }; }).then((x) => x.value).catch(() => meta);
+  if (!now) return json({ error: "not found" }, 404);
+  return json({ ok: true, background: bgListOf(st.background), finished: finishedListOf(now.finished), untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: now, ...(stopped ? { stopped: true } : {}) });
+}
+/** What a Mate that is being deleted left running ends with it: nobody could see it, stop it or hear of it any more. A computer asleep runs none. */
+async function endMateTasks({ gcloud, uid, id, call, post }) {
+  if (gcloud && !(await gcloud.awake(uid).catch(() => false))) return;
+  for (let i = 0, asked = new Set(); i < 4; i++) {
+    const st = await call("/bgstate?project=" + id, { method: "GET" }).then((r) => (r.ok ? r.json() : null)), left = bgListOf(st && st.background).filter((b) => !asked.has(b.id));
+    if (!left.length) return;
+    for (const b of left) { asked.add(b.id); await post("/bgstop", { project: id, id: b.id }).catch(() => null); }
+  }
+}
 /** POST …/react { at, emoji }: the person's reaction to a message of Mate's ("" takes it off). It starts no job. */
 async function gloopyReact(g) {
   const { bucket, uid, id } = g;
@@ -5851,8 +5902,9 @@ async function gloopyReact(g) {
   return json({ ok: true, at, emoji });
 }
 async function deleteGloopyChat(g) {
-  const { bucket, uid, id, meta, post } = g;
-  if (meta.status === "running" || startingOf(meta)) { await post("/stop", { project: id }).catch(() => null); await bucket.delete(watchKey(uid, id, meta.turn)).catch(() => {}); }
+  const { bucket, uid, id, meta, post } = g, works = meta.status === "running" || !!startingOf(meta);
+  if (works) { await post("/stop", { project: id }).catch(() => null); await bucket.delete(watchKey(uid, id, meta.turn)).catch(() => {}); }
+  if (works || bgListOf(meta.leftOn).length) await endMateTasks(g).catch(() => {});
   if (meta.pending && meta.pending.write) await dropHeld(bucket, uid, id).catch(() => {});
   await leaveLine(bucket, uid, id).catch(() => {});
   await dropLines({ env: g.env, bucket, fetchFn: g.fetchFn || fetch }, uid, id).catch(() => {});
@@ -5883,6 +5935,16 @@ const RUN_FAILED = Object.freeze({ stopped: "You stopped it.", time: "It ran out
 /** And when the Mate itself said so (could_not_do). */
 const NOT_DONE = Object.freeze({ blocked: "The website blocked it.", signed_out: "The website signed it out." });
 
+/**
+ * A LOOK THAT CAME SECOND TO SAVE A TURN'S END (2026-12-30): it answers with the chat as it is kept now, not as it read it before that save ("running",
+ * for a turn that was over). Saved by then: the page loads the chat. Still being saved: running, and its next look has the end.
+ */
+async function savedByAnother(bucket, key, was, s, since) {
+  const now = await getJson(bucket, key, null).catch(() => was);
+  if (!now) return json({ error: "no such project" }, 404);
+  const over = now.status !== "running" || Number(now.turn) !== Number(was.turn) || Number(now.saved) >= Number(now.turn);
+  return json({ ok: true, events: s.events || [], next: s.next || since, running: now.status === "running", project: now, ...(over ? { reload: true } : {}) });
+}
 /**
  * GLOOPY'S CHAT AS IT WORKS (owner, 2026-11-09): Coder's state, whose turn's end keeps the chat and Gloopy's notes about
  * the owner and nothing else (no commit, no push, no pull request). A machine that lost the turn frees the chat, as
@@ -5957,7 +6019,7 @@ async function gloopyState(g) {
   // THE TURN ENDED: the chat and Gloopy's notes are kept, once (the machine hands the end to the first asker only).
   if (s.result && meta.status === "running" && meta.saved < meta.turn) {
     const claim = await post("/claim", { project: id, ...(meta.start ? { start: meta.start } : {}) }).then((r) => r.json()).catch(() => ({ ok: false }));
-    if (!claim.ok) return json({ ok: true, events: s.events || [], next: s.next || since, running: true, project: meta });
+    if (!claim.ok) return savedByAnother(bucket, g.metaKey, meta, s, since);
     const all = await call("/state?project=" + id + "&since=0", { method: "GET" }).then((r) => r.json()).catch(() => ({ events: [] }));
     const old = await getJson(bucket, keyOf(uid, id, "events.json"), []);
     // Gloopy's keys' values (2026-11-09) never kept in its chat, as Coder's.
@@ -6047,7 +6109,7 @@ async function gloopyState(g) {
     // (`leftOn`: the commands it left running, so its next job hears of one its computer lost.)
     const ended = { ...meta, asked: null, marks, notesMark, leftOn: bgListOf(s.result.background), saved: meta.turn, ...(cwd ? { cwd } : {}), waiting: asked ? asked.type : null, pending: want, run: waits ? meta.run || null : null, group: waits ? meta.group || null : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), summary: (meta.group ? answerOf(s.result.summary, own).slice(0, TEXT_MAX + 1) : String(s.result.summary || "").slice(0, 4000)) || meta.summary || "", last: lastLine((want && want.step) || (asked && asked.text) || askedWords(s.result.summary)) || meta.last || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), usage: usageSummary(s.result.usage, meta.turn, { each: true }), effortLevel: ["low", "medium", "high"].includes(s.result.effortLevel) ? s.result.effortLevel : "" };
     // (A name, job or icon changed while this was saved stays, and a chat deleted or cleared meanwhile is not made again.)
-    await updateJson(bucket, g.metaKey, (cur) => (cur && cur.turn === meta.turn ? { ...ended, ...Object.fromEntries(["name", "title", "job", "look", "sound"].filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]])) } : undefined));
+    await updateJson(bucket, g.metaKey, (cur) => (cur && cur.turn === meta.turn ? { ...ended, ...Object.fromEntries(["name", "title", "job", "look", "sound", "finished"].filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]])) } : undefined));
     // (AN ALERT'S JOB: the one notification about it, when it is over; one that waits for the person's answer has told them. alert-tell.mjs.)
     if (meta.run && meta.run.al && !waits && st !== "stopped") await alertOver(g, meta, st === "done" && !paused, paused || (st === "done" ? answerOf(s.result.summary, own) : RUN_FAILED[st] || String(s.result.summary || "")));
     // (What its turn said goes into its group, and work it handed over is kept to be sent: mate-groups.mjs. Looked at with the choice as kept here.)
@@ -6071,10 +6133,10 @@ async function gloopyState(g) {
     const onward = async () => { const p = g.moveMates().catch(() => {}); if (g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(p); else await p; };
     if (typeof g.sendQueuedNext === "function" && (await gloopyNext(g, waiting.length > 0 && !want && !asked))) return json({ ok: true, events: s.events || [], next: s.next || since, running: false, project: (await getJson(bucket, g.metaKey, ended)) || ended, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), reload: true });
     await onward();
-    return json({ ok: true, events: s.events || [], next: s.next || since, running: false, project: ended, queue: waiting, ...(spoken ? { reload: true } : {}) });
+    return json({ ok: true, events: s.events || [], next: s.next || since, running: false, project: ended, background: ended.leftOn, queue: waiting, ...(spoken ? { reload: true } : {}) });
   }
   const elsewhere = !!s.result && !s.running && meta.status !== "running";
-  return json({ ok: true, events: s.events || [], next: s.next || since, running: !!s.running, project: meta, ...(elsewhere ? { reload: true } : {}) });
+  return json({ ok: true, events: s.events || [], next: s.next || since, running: !!s.running, project: meta, ...(Array.isArray(s.background) ? { background: bgListOf(s.background) } : {}), ...(elsewhere ? { reload: true } : {}) });
 }
 
 // WHERE GLOOPY'S BROWSER IS SIGNED IN (the audit, 2026-11-10): the sites the owner signed it in to (on the private card,

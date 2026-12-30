@@ -1395,6 +1395,8 @@ The icons in the bar at the top left of the desktop app switch between its two p
 
 - Create pictures and Create videos each have a row on the Permissions page. Pictures start on Allow, videos on Ask.
 
+- What it leaves running: while something a Mate started runs in the background, a blue link above the message box says so, for example 1 running task. It opens the Background window, as in Coder, and goes when nothing runs. Run in background (Ctrl+B) works for a Mate’s command too.
+
 ### Shopping and booking with Mate
 
 - Once it is set up for your account: ask “find me a desk lamp under $60” or “a hotel in Lisbon in May”. The picks come as rows with picture, price and rating: Choose one, or Compare them side by side.
