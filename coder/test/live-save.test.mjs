@@ -180,7 +180,7 @@ async function chatWithMachine() {
     if (machine.gone && u.pathname !== "/turn") return Response.json({ status: "idle", events: [], running: false });
     if (u.pathname === "/turn") { machine.turn = await req.json(); machine.gone = false; return Response.json({ ok: true }); }
     if (u.pathname === "/state") return Response.json({ running: !machine.result, events: [], next: 0, ...(machine.result ? { result: machine.result } : {}) });
-    if (u.pathname === "/claim") return Response.json({ ok: !!machine.result });
+    if (u.pathname === "/claim") return Response.json({ ok: !!machine.result, ...(machine.events ? { events: machine.events, result: machine.result } : {}) });
     if (u.pathname === "/push") return Response.json({ ok: true, pushed: true, changed: true, sha: "abc1234" });
     if (u.pathname === "/stop") return Response.json({ ok: true, running: false, ...(machine.result ? { finished: true } : {}) });
     return Response.json({ ok: true });
@@ -367,4 +367,30 @@ test("CD-b23b a save leaves out new files that likely hold secrets (.env, keys),
   const st = g("status", "--porcelain");
   assert.match(st, /\?\? \.env\.example/); assert.match(st, /\?\? app\.js/); assert.match(st, / M tracked\.key/);
   assert.doesNotMatch(st, /\?\? \.env\n/); assert.doesNotMatch(st, /id_rsa/);
+});
+
+test("CD123 a save that broke off after the steps were kept, tried again: each step once, a key's value hidden both times, and its sealed copy gone once the chat is saved", async () => {
+  const { bucket, env, machine, go } = await chatWithMachine();
+  const { seal } = await import("../src/coder-github.mjs");
+  const at = (f) => "coder/" + UID + "/" + ID + "/" + f;
+  assert.equal((await go("projects/" + ID + "/message", { method: "POST", body: JSON.stringify({ text: "Fix it" }) })).status, 200);
+  await bucket.put(at("hide.json"), JSON.stringify({ box: await seal(env, ["made-up-key-0123456789"]), turn: 1 }));
+  const now = Date.now();
+  machine.events = [{ at: now, type: "user", text: "Fix it" }, { at: now + 1, type: "bash", id: "c1", tool: "connector", command: "Shop", input: "{\"k\":\"made-up-key-0123456789\"}" }, { at: now + 2, type: "result", id: "c1", code: 0, output: "it is made-up-key-0123456789" }, { at: now + 3, type: "done", text: "Done." }];
+  machine.result = { status: "done", messages: [{ role: "user", content: "Fix it" }, { role: "assistant", content: "Done." }], usage: [], summary: "Done." };
+  // The first save breaks off once the steps are in.
+  const put = bucket.put; let broke = false;
+  bucket.put = async (k, v, o) => { if (!broke && k === at("meta.json") && bucket.m.has(at("events.json"))) { broke = true; throw new Error("the store did not answer"); } return put.call(bucket, k, v, o); };
+  const copy = () => { machine.events = structuredClone(machine.events); };
+  const raw = structuredClone(machine.events);
+  await go("projects/" + ID + "/state?since=0").catch(() => null);
+  assert.equal(broke, true);
+  assert.equal(JSON.parse(bucket.m.get(at("meta.json"))).status, "running", "not saved yet");
+  machine.events = raw; copy();
+  await go("projects/" + ID + "/state?since=0");
+  const events = JSON.parse(bucket.m.get(at("events.json")));
+  assert.deepEqual(events.filter((e) => ["user", "bash", "result", "done"].includes(e.type)).map((e) => e.type), ["user", "bash", "result", "done"], JSON.stringify(events));
+  assert.ok(!JSON.stringify(events).includes("made-up-key"), JSON.stringify(events));
+  assert.equal(JSON.parse(bucket.m.get(at("meta.json"))).status, "idle");
+  assert.equal(bucket.m.has(at("hide.json")), false);
 });

@@ -1318,6 +1318,11 @@ export async function hiddenValues(env, bucket, uid, meta, { keep = false } = {}
   // every value was hidden, so a variable set to `false` turned every "false" in the chat into "[hidden]".)
   return [...Object.entries(envNow.vars).filter(([k, v]) => secretVar(k, v)).map(([, v]) => String(v)), ...envNow.secrets.flatMap((x) => [...x.headers.flatMap((h) => { try { return [h.value, headerValue(h)]; } catch { return [h.value]; } }), ...configSecrets(x.kind, x.config)]), ...jobKeys].filter((v) => v.length >= 4);
 }
+/** The job of `turn` is saved: its key values are not needed any more. (Never the next job's, which may have started meanwhile.) */
+const dropHidden = async (bucket, uid, id, turn) => {
+  const x = typeof bucket.delete === "function" ? await getJson(bucket, keyOf(uid, id, "hide.json"), null).catch(() => null) : null;
+  if (x && !(Number(x.turn) > Number(turn))) await bucket.delete(keyOf(uid, id, "hide.json")).catch(() => {});
+};
 /** Those values hidden in a job's steps: their text, the lines a write shows under its step (the owner, 2026-11-09), the files a command changed, and what the language servers reported. */
 /**
  * THE STEPS NOT SAVED YET (live, 2026-11-25: every message and answer of a chat showed twice). A machine step carries the
@@ -3769,7 +3774,7 @@ export async function handleCoder(request, env, ctx, deps) {
       await Promise.all([
         // THIS JOB'S KEY VALUES, kept sealed until it ends, so they stay hidden in
         // its chat even if the owner removes the key meanwhile (the audit, 2026-11-06).
-        jobValues.length ? seal(env, jobValues).then((box) => bucket.put(keyOf(uid, id, "hide.json"), JSON.stringify({ box }))) : null,
+        jobValues.length ? seal(env, jobValues).then((box) => bucket.put(keyOf(uid, id, "hide.json"), JSON.stringify({ box, turn: next.turn }))) : null,
         // ON THE WATCH LIST (like Claude Code, 2026-11-06): the job keeps going and
         // is saved when it ends, even after the tab is closed (coder-watch.mjs).
         watchJob(bucket, { uid, email: user.email, id, turn: next.turn }).catch(() => {}),
@@ -4076,12 +4081,13 @@ export async function handleCoder(request, env, ctx, deps) {
         getJson(bucket, keyOf(uid, id, "events.json"), []),
         gitWork ? userToken(env, bucket, uid, { fetchFn }) : null,
         gitWork ? chatLinkFor(env, bucket, uid, meta, id) : "",
-        hiddenValues(env, bucket, uid, meta),
+        hiddenValues(env, bucket, uid, meta, { keep: true }), // (kept until the chat is saved: a save tried again hides them too)
         typeof res.memory === "string" ? bucket.get(memoryKey(uid, chatScope(meta))).then((o) => (o ? o.text() : null)).catch(() => null) : null,
         res.memoryFiles && typeof res.memoryFiles === "object" ? getJson(bucket, memoryFilesKey(uid, chatScope(meta)), {}).catch(() => ({})) : null,
       ]);
       // (EACH STEP SAVED ONCE, 2026-11-25: a step the chat already holds, the same one sent again, is not added twice.)
-      const fresh = newSteps(old, Array.isArray(all.events) ? all.events : []);
+      // (Their values hidden first, as the saved ones have them: one that held a value came twice when a save was tried again. 2026-12-30.)
+      const fresh = newSteps(old, hideIn(Array.isArray(all.events) ? all.events : [], hidden));
       const own0 = fresh.length;
       // OWNER, 2026-11-05 (option A), and 2026-11-16: the work is committed after each job and PUSHED to Coder's branch at a
       // stopping point (pushWanted, the Push button, the safety net), and a pull request opens only when the user presses
@@ -4389,7 +4395,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const tidy = (async () => {
         await unwatch();
         // Saved: what it sent as it went is no longer needed (after the save, so a late sending is refused).
-        await dropLive(bucket, uid, id).catch(() => {});
+        await dropLive(bucket, uid, id).catch(() => {}); await dropHidden(bucket, uid, id, meta.turn);
         // (And the pictures kept apart that the saved chat no longer names: coder-live.mjs, 2026-11-14.)
         await prunePics(bucket, uid, id, kept).catch(() => 0);
       })();
@@ -5491,7 +5497,7 @@ async function startGloopy(g) {
   const egress = { url: String(env.CODER_PUBLIC_URL || "https://gofarther.dev").replace(/\/+$/, "") + EGRESS_PATH, chat: uid + "/" + id, turn: meta.turn + 1, pass: await egressPass(env, uid + "/" + id, meta.turn + 1) };
   // Stopped meanwhile, or another start took the chat (lostStart).
   if (!(await claim.held())) return lostStart();
-  if (keyValues.length) await bucket.put(keyOf(uid, id, "hide.json"), JSON.stringify({ box: await seal(env, keyValues) }));
+  if (keyValues.length) await bucket.put(keyOf(uid, id, "hide.json"), JSON.stringify({ box: await seal(env, keyValues), turn: next.turn }));
   await saveMeta(bucket, uid, next);
   await watchJob(bucket, { uid, email: user.email, id, turn: next.turn }).catch(() => {});
   const notStarted = async () => {
@@ -5758,10 +5764,10 @@ async function gloopyState(g) {
     if (!claim.ok) return json({ ok: true, events: s.events || [], next: s.next || since, running: true, project: meta });
     const all = await call("/state?project=" + id + "&since=0", { method: "GET" }).then((r) => r.json()).catch(() => ({ events: [] }));
     const old = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-    const fresh = Array.isArray(all.events) ? all.events.slice() : [];
     // Gloopy's keys' values (2026-11-09) never kept in its chat, as Coder's.
-    const hidden = meta.kind === "gloopy" ? await hiddenValues(env, bucket, uid, meta).catch(() => []) : [];
-    if (hidden.length) hideIn(fresh, hidden);
+    const hidden = meta.kind === "gloopy" ? await hiddenValues(env, bucket, uid, meta, { keep: true }).catch(() => []) : [];
+    // (EACH STEP SAVED ONCE, as Coder's: a save that broke off after its steps were kept, tried again, had them all twice. 2026-12-30.)
+    const fresh = newSteps(old, hideIn(Array.isArray(all.events) ? all.events.slice() : [], hidden));
     // A ROUTINE IT SUGGESTED (mate-routines.mjs): its card stays only when it may be offered.
     const offered = s.result.routine && !meta.bg && !meta.group && (await keepRoutine(bucket, uid, id, s.result.routine));
     if (!offered) for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i] && fresh[i].type === "routine") fresh.splice(i, 1);
@@ -5857,7 +5863,7 @@ async function gloopyState(g) {
       for (const x of s.result.gloopyAdds.slice(0, 5)) { const f = gloopyFields({ name: x && x.name, job: (x && x.job) || "", look: { shape: SHAPES.includes(x && x.shape) ? x.shape : nextShape(n - 1) } }); if (!f.error && f.set.name && n++ < GLOOPY_CHATS_MAX) await makeGloopy(bucket, uid, f.set, "", n - 1); }
     }
     await unwatch();
-    await dropLive(bucket, uid, id).catch(() => {});
+    await dropLive(bucket, uid, id).catch(() => {}); await dropHidden(bucket, uid, id, meta.turn);
     // WHAT THE OWNER QUEUED AND GLOOPY DID NOT READ goes out now, as Coder's (2026-12-01): here, so it goes with the tab closed
     // too (the every-minute look asks for this state). Not while a card waits: its answer's run ends the same way.
     const read = new Set(Array.isArray(s.result.readQueued) ? s.result.readQueued : []);
