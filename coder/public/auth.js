@@ -352,6 +352,8 @@ const Auth = (() => {
   // (L-server-16: an old token is renewed first, so the logout really ends the session; the answer is read and tried
   // again once. Answers false when the server did not confirm, so the page can say so.)
   async function signOut() {
+    // (The words left in the boxes, kept on the device by the apps, go too, and the page keeps none from here: placeKeep in coder.js. 2026-12-30.)
+    window.gfLeft = true; try { for (const k of ['gf_place_app', 'gf_place_mate_app', 'gf_mg_box']) { localStorage.removeItem(k); sessionStorage.removeItem(k); } } catch (e) { /* none kept */ }
     // (In the desktop app: signed out everywhere, by the app.)
     if (DESK) { let r = true; try { r = await DESK.signOut(); } catch (e) { r = false; } session = null; appWaits = false; return r !== false; }
     let token = null;

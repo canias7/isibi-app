@@ -38,7 +38,7 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
       if (!x) return say({ error: "That group was deleted." }, 404);
       if (m === "DELETE") { g.groups.splice(i, 1); return say({ ok: true }); }
       if (m === "GET") return done();
-      if (act === "message") { const r = M.personSays(x, { text: b.text, mid: b.mid, reply: M.cleanReply(b.reply), files: [] }, mates.filter((y) => x.members.includes(y.id))); return done(M.takeNext(r.group, "t" + ++g.n)); }
+      if (act === "message") { const r = M.personSays(x, { text: b.text, mid: b.mid, reply: M.cleanReply(b.reply), files: [] }, mates.filter((y) => x.members.includes(y.id))); return done(M.takeNext(r.group, "t" + ++g.n) || r.group); }
       if (act === "stop") return done(M.stopGroup(x)); if (act === "react") return done(M.reactIn(x, { at: b.at, emoji: b.emoji }));
       return done(M.changeGroup(x, M.groupFields(b, mates, x).set, (y) => find(y).name));
     }

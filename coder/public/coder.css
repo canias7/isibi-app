@@ -767,7 +767,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-queued-label { display: flex; justify-content: flex-end; align-items: center; gap: 6px; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; margin-bottom: 4px; }
 .cd-queued-x { border: 0; background: transparent; color: #727272; font-size: 13px; line-height: 1; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
 .cd-queued-x:hover { background: #ececec; color: #151515; }
-.cd-queued.is-going .cd-queued-x { visibility: hidden; } /* (it can be taken back once it is there) */
+.cd-queued.is-going .cd-queued-x:disabled { visibility: hidden; } /* (it is coming back) */
 .cd-compose:not(.has-text) .cd-queue-send, .cd-compose.has-text .cd-stop { display: none; }
 
 /* THE PERMISSION MODE (the owner, 2026-11-09, the reference app's menu): the mode's chip beside the model and effort, and its

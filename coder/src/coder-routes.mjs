@@ -3527,7 +3527,9 @@ export async function handleCoder(request, env, ctx, deps) {
       // the message is answered at once). Any message of the owner's, a review, a /compact or pictures too; not a job from
       // GitHub nor a background command's news. What waited in line for the card goes first, in the order typed, this
       // message with it when it can wait in line (the next of what waits goes out, as after any job's end).
-      if (waitingOn && CLOSED_BY_MESSAGE.includes(waitingOn.kind) && !wake && body.fromGithub !== true && body.autofix !== true) {
+      // (`waits`: the page sent it as one that waits, while the work still showed as going on, 2026-12-30: written before the card was there, so it
+      // closes none and answers none. It waits, as one sent a moment earlier does.)
+      if (waitingOn && CLOSED_BY_MESSAGE.includes(waitingOn.kind) && body.waits !== true && !wake && body.fromGithub !== true && body.autofix !== true) {
         const closing = await closeParkedWith(bucket, uid, (await getJson(bucket, metaKey, null)) || meta, "new_input");
         meta = closing.meta;
         closedShown = closing.shown;
@@ -3547,7 +3549,7 @@ export async function handleCoder(request, env, ctx, deps) {
       } else if (waitingOn) {
         const queueable = !review && !wake && body.fromGithub !== true && body.autofix !== true && !body.alert && !notes && !pics.images.length && !att.files.length && !!said && !/^\/compact\b/i.test(said) && !isClearCmd(said);
         if (!queueable) return json({ error: att.files.length ? "Coder is waiting for your answer on its card: send files once it is done" : pics.images.length || notes ? "Coder is waiting for your answer on its card: send pictures or line comments once it is done" : "Coder is waiting for your answer on its card" }, 409);
-        if (waitingOn.kind === "question" && shell === null && !ref) {
+        if (waitingOn.kind === "question" && body.waits !== true && shell === null && !ref) {
           const got = await parkedTake(waitingOn.pid, { choice: "chat", text: said, qid: newQid() });
           if (got.error) return got.error;
           takeUp = got;
@@ -5307,8 +5309,9 @@ async function startGloopy(g) {
   // A COMMENT SENT TO IT FROM ONE OF ITS PAGES (2026-12-28, coder-artifact-comments.mjs commentTurnText): a turn of its own, never taken for
   // the owner's words. While a card or a question waits it stays in the chat's queue, as a message of the owner's would close the card.
   const comment = /^\[Page comment sent to you\] page ("(?:[^"\\]|\\.)*")[\s\S]*<\/page-comment>$/.exec(text);
-  if (comment && meta.status !== "running" && (meta.pending || meta.waiting)) {
-    const w = await nowWaits(bucket, uid, id, { qid: newQid(), text, at: Date.now(), later: true, ...(mid ? { mid } : {}) });
+  // (And what the page sent as one that waits, while the work still showed as going on: written before the card was there. 2026-12-30.)
+  if ((comment || (body.waits === true && text)) && meta.status !== "running" && (meta.pending || meta.waiting)) {
+    const w = await nowWaits(bucket, uid, id, { qid: newQid(), text, at: Date.now(), ...(comment ? { later: true } : {}), ...(mid ? { mid } : {}) });
     return w.full ? json({ error: QUEUE_MAX + " messages are already waiting for Mate." }, 429) : json({ ok: true, queued: true, project: meta, queue: w.queue });
   }
   // A STEP THE OWNER ALLOWED IS BEING DONE (2026-12-29): a message typed meanwhile waits for it, as one sent while the Mate works does, and goes

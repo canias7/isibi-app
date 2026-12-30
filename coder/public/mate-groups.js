@@ -93,22 +93,47 @@
     }
     const first40 = (t) => [...t].slice(0, 40).join(''); // (whole letters: never half an emoji)
     const names = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
-    function gone(id) { S.mgroups = S.mgroups.filter((x) => x.id !== id); drafts.delete(id); if (V && V.id === id) { close(); G.shutSide(); G.land(); } G.drawSide(); }
+    function gone(id) { S.mgroups = S.mgroups.filter((x) => x.id !== id); drafts.delete(id); lines.delete(id); if (V && V.id === id) { close(); G.shutSide(); G.land(); } G.drawSide(); }
 
     // ── THE GROUP'S OWN SCREEN ──
     let V = null; // { id, el, g, timer, reply, files, sending, err, first, tries }
+    // WHAT WAS SENT AND IS NOT THERE YET, by group (2026-12-30): each message is in its place at the press and goes when the one before it has
+    // arrived, in order, once each, the group open or not. (One typed while another was on its way stayed in the box, and the next went as one with it.)
+    const lines = new Map(), wayOf = (id) => { if (!lines.has(id)) lines.set(id, { items: [], on: false, back: null }); return lines.get(id); }, onWay = () => (V ? wayOf(V.id).items : []);
+    const PRESS_TWICE_MS = 500;
+    // (Words in a group's box, and what was on its way there, over a page loaded again; in the apps over a closed app. As the Mates' own boxes: placeKeep in coder.js.)
+    const KEPT = 'gf_mg_box', APP = /GoFarther(?:Desktop|App)\//.test(navigator.userAgent); let kept = '', read = false;
+    function keep() {
+      if (!read || !S.who || window.gfLeft) return;
+      const o = {}, put = (id, t) => { const l = lines.get(id), w = l ? l.items.filter((q) => !q.files.length).map((q) => ({ text: q.text, mid: q.mid })) : [], said = l && l.back ? l.back.said : '', tx = String(t || ''), under = !said ? null : tx.trim() === said ? '' : tx.startsWith(said + '\n') ? tx.slice(said.length + 1) : null, back = under !== null && !l.back.items.some((q) => q.files.length || q.reply) ? l.back.items.map((q) => ({ text: q.text, mid: q.mid })) : []; if (tx.trim() || w.length) o[id] = { text: back.length ? under : tx, out: [...w, ...back] }; };
+      for (const [id, d] of drafts) if (!V || V.id !== id) put(id, d.text); if (V) put(V.id, $('#mgIn').value); for (const id of lines.keys()) if (!o[id] && !(V && V.id === id)) put(id, (drafts.get(id) || {}).text);
+      const t = Object.keys(o).length ? JSON.stringify({ who: S.who, o }) : ''; if (t === kept || t.length > 500000) return; kept = t;
+      try { for (const s of APP ? [sessionStorage, localStorage] : [sessionStorage]) if (t) s.setItem(KEPT, t); else s.removeItem(KEPT); } catch (e) { /* not kept */ }
+    }
+    function keptBack() {
+      if (read || !S.who) return; read = true; let k = null;
+      try { k = JSON.parse(sessionStorage.getItem(KEPT) || (APP && localStorage.getItem(KEPT)) || 'null'); } catch (e) { k = null; }
+      if (!k || k.who !== S.who || !k.o) return;
+      for (const [id, x] of Object.entries(k.o)) {
+        if (!isGroup(id) || drafts.has(id)) continue;
+        const its = (Array.isArray(x.out) ? x.out : []).filter((q) => q && typeof q.text === 'string' && q.text && q.mid).map((q) => ({ text: q.text, mid: String(q.mid), files: [], reply: null })), said = its.map((q) => q.text).join('\n'), t = String(x.text || '');
+        if (its.length) wayOf(id).back = { key: JSON.stringify([said, [], null]), items: its, said, left: true };
+        drafts.set(id, { text: [said, t].filter((y) => y.trim()).join('\n') });
+      }
+    }
+    window.addEventListener('pagehide', keep); setInterval(keep, 1000);
     const drafts = new Map(), newMid = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     const $ = (s) => V.el.querySelector(s), member = (id) => [...(V.g.members || []), ...(V.g.left || [])].find((m) => m.id === id) || { id, name: 'A Mate that left', look: {} };
     const active = () => !!(V && V.g && (V.g.now || (V.g.queue || []).length));
     function close() {
       if (!V) return; const v = V; clearTimeout(v.timer); if (v.touch) v.touch.off(); talkOff(true);
-      const b = v.el.querySelector('#mgIn'); drafts.set(v.id, { text: b ? b.value : '', files: v.files, reply: v.reply });
+      const b = v.el.querySelector('#mgIn'); drafts.set(v.id, { text: b ? b.value : '', files: v.files, reply: v.reply, err: b && b.value.trim() && !v.gone ? v.err : '' });
       V = null; v.el.remove(); if (S.root) S.root.classList.remove('has-mg'); G.drawSide();
     }
     function open(id, known) {
       if (window.CoderPage && window.CoderPage.cur) window.CoderPage.close();
       G.shutSide(); if (V && V.id === id) { if (known) take(known); return look(); }
-      close();
+      close(); keptBack();
       try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ }
       const g = known || rowOf(id) || { id, name: 'Group', members: [] }, d = drafts.get(id) || {}, el = document.createElement('section');
       el.className = 'mg'; el.setAttribute('aria-label', g.name);
@@ -125,9 +150,15 @@
       if (window.ResizeObserver) { const end = new ResizeObserver(() => { if (V && V.stick && log.isConnected) log.scrollTop = log.scrollHeight; }); end.observe(log); end.observe($('.mg-thread')); }
       V.touch = window.mateTouch(log, { esc, msg, reply: (m) => { V.reply = { at: m.at, who: m.who, text: Q.cut(Q.plain(m.text), 300), mine: m.mine }; foot(); box.focus(); }, react });
       log.onclick = (e) => { const b = e.target.closest('[data-go],[data-again]'); if (!b) return; if (b.dataset.go) G.openOne(b.dataset.go); else { V.err = ''; look(); } };
-      el.addEventListener('keydown', key); box.addEventListener('input', () => { grow(); atList(); go(); });
+      el.addEventListener('keydown', key); box.addEventListener('input', (e) => {
+        // (The last one came back while the next was being typed: a line of its own.)
+        const k = V.backJust; V.backJust = null; if (k && !e.isComposing && e.data && Date.now() - k.at < 2500 && box.value === k.v + e.data) box.value = k.v + '\n' + e.data;
+        grow(); atList(); go();
+      });
       box.addEventListener('blur', () => setTimeout(() => { if (V && document.activeElement !== box) $('.mg-at').hidden = true; }, 150));
-      $('.mg-box').onsubmit = (e) => { e.preventDefault(); if (active() && !box.value.trim() && !V.files.length) stop(); else send(); };
+      // (The second half of a double press on Send is no Stop: it stands in the same place the moment the box is empty.)
+      $('.mg-box').onsubmit = (e) => { e.preventDefault(); if (V.sentAt && (V.pressAt || e.timeStamp) - V.sentAt < PRESS_TWICE_MS && !box.value.trim() && !V.files.length) return; if (active() && !box.value.trim() && !V.files.length) stop(); else { V.sentAt = V.pressAt || e.timeStamp; send(); } };
+      $('.mg-box').addEventListener('click', (e) => { V.pressAt = e.timeStamp; }, true);
       const pick = $('input[type="file"]'); $('[data-b="file"]').onclick = (e) => (window.gfPlus ? window.gfPlus.open(e.currentTarget, () => pick) : pick.click()); pick.onchange = () => { addFiles([...pick.files]); pick.value = ''; };
       box.addEventListener('paste', (e) => { const f = [...((e.clipboardData && e.clipboardData.files) || [])]; if (f.length) { e.preventDefault(); addFiles(f); } });
       el.addEventListener('dragover', (e) => e.preventDefault()); el.addEventListener('drop', (e) => { e.preventDefault(); addFiles([...((e.dataTransfer && e.dataTransfer.files) || [])]); });
@@ -142,7 +173,7 @@
       const r = await api('/gloopy/groups/' + v.id, undefined, v.local);
       if (V !== v) return;
       if (r.status === 404) { v.g = { ...v.g, events: v.g.events || [], queue: [], now: null }; v.gone = true; v.err = 'That group was deleted.'; paint(); S.mgroups = S.mgroups.filter((x) => x.id !== v.id); return G.drawSide(); }
-      if (r.status === 200 && r.data && r.data.group) { v.lost = false; if (v.cutAt && Date.now() - v.cutAt > 5000) { v.cutAt = 0; if (/^Connection lost/.test(v.err)) { v.err = ''; paint(); } } if (!v.sending) take(r.data.group); } else { v.lost = true; paint(); }
+      if (r.status === 200 && r.data && r.data.group) { v.lost = false; if (v.cutAt && Date.now() - v.cutAt > 5000) { v.cutAt = 0; if (/^Connection lost/.test(v.err)) { v.err = ''; paint(); } } if (!v.sending && !onWay().length) { take(r.data.group); arrived(v); } } else { v.lost = true; paint(); }
       next();
     }
     /** Looked at again: often while one of them speaks, now and then otherwise. */
@@ -159,12 +190,12 @@
     function html() {
       const g = V.g, ev = g.events, out = []; let who = '', last = 0;
       if (!ev) return V.lost ? '<p class="gls-time" role="alert">This group could not be read. Check your connection. <button type="button" class="gls-link" data-again>Try again</button></p>' : '<p class="gls-time" role="status">Loading…</p>';
-      if (!ev.length && !V.wait) out.push('<div class="mg-hi">' + (g.members || []).map((m) => fig(52, shapeOf(m))).join('') + '<h2>' + esc(g.name) + '</h2><p>Write to them all. The one that fits answers; type @ to choose.</p></div>');
+      if (!ev.length && !onWay().length) out.push('<div class="mg-hi">' + (g.members || []).map((m) => fig(52, shapeOf(m))).join('') + '<h2>' + esc(g.name) + '</h2><p>Write to them all. The one that fits answers; type @ to choose.</p></div>');
       const its = (by, inner, extra) => { const m = member(by), first = who !== by; who = by; out.push('<div class="mg-row' + (first ? ' is-first' : '') + (extra || '') + '"><span class="mg-face">' + fig(28, shapeOf(m)) + '</span><div class="mg-col">' + (first ? '<small class="mg-name">' + esc(m.name) + '</small>' : '') + inner + '</div></div>'); };
       const mine = (h) => { if (PHONE() && who !== 'you') out.push('<p class="gls-nm is-you">' + esc((window.gfHello && window.gfHello.first()) || 'You') + '</p>'); who = 'you'; out.push(h); };
       const line = (t) => { who = ''; out.push('<p class="gls-time mg-line">' + t + '</p>'); };
       const lastNeed = (e) => !ev.some((x) => x !== e && x.at > e.at && x.by === e.by && ['need', 'said'].includes(x.type));
-      for (const e of [...ev, ...(V.wait ? [V.wait] : [])]) {
+      for (const e of [...ev, ...onWay().filter((q) => !ev.some((e) => e.type === 'user' && e.mid === q.mid)).map((q) => q.show)]) {
         if (e.type === 'user' && Number(e.at) - last > 36e5) line('<time datetime="' + new Date(e.at).toISOString() + '">' + esc(long(e.at)) + '</time>');
         last = Number(e.at) || last;
         if (e.type === 'user') {
@@ -228,22 +259,36 @@
       if (V === v) foot();
     }
     async function send() {
-      const v = V, box = $('#mgIn'), text = box.value.trim(), files = v.files.slice(), reply = v.reply;
+      const v = V, box = $('#mgIn'), text = box.value.trim(), files = v.files.slice(), reply = v.reply, l = wayOf(v.id);
       if (v.sending || v.gone || files.some((f) => f.up) || (!text && !files.length)) return;
-      // (The same words sent again after a failure keep their id: never taken twice.)
-      const key = JSON.stringify([text, files.map((f) => f.id), reply && reply.at]), mid = v.unsent && v.unsent.key === key ? v.unsent.mid : newMid();
-      v.unsent = { key, mid }; v.sending = true; v.err = ''; v.files = []; v.reply = null; v.stick = true; $('.mg-at').hidden = true; box.value = ''; grow();
-      v.wait = { type: 'user', local: true, at: Date.now(), text: text || '(see the attached file' + (files.length > 1 ? 's' : '') + ')', files, ...(reply ? { reply } : {}) }; paint();
-      const r = await api('/gloopy/groups/' + v.id + '/message', post({ text, mid, ...(files.length ? { files: files.map((f) => f.id) } : {}), ...(reply ? { reply: { who: reply.who, text: reply.text } } : {}) }), v.local);
-      v.sending = false; v.wait = null;
-      const ok = r.status === 200 && r.data && r.data.group; if (ok) v.unsent = null;
-      if (ok) { if (V !== v) return; take(r.data.group); return next(); }
-      const why = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet, then send it again.';
-      // (Its words go back before what was written meanwhile, wherever the group is now: open, open again, or closed. 2026-12-26.)
-      const both = (t) => [text, t].filter((x) => x && x.trim()).join('\n');
-      if (!V || V.id !== v.id) { const d = drafts.get(v.id) || {}; if (d.files) d.files.unshift(...files); return void drafts.set(v.id, { text: both(d.text), files: d.files || files, reply: d.reply || reply, err: why }); }
-      const w = V, b = $('#mgIn'); if (w !== v) w.unsent = v.unsent;
-      b.value = both(b.value); w.files.unshift(...files); w.reply = w.reply || reply; w.err = why; if (!r.status) w.cutAt = Date.now(); grow(); paint(); next();
+      // (The same words sent again after a failure keep their id, and are a message each as they were: never taken twice.)
+      const same = l.back && l.back.key === JSON.stringify([text, files.map((f) => f.id), reply && reply.at]) ? l.back.items : null; l.back = null;
+      const now = Date.now(), items = same || [{ text, files, reply, mid: newMid() }];
+      items.forEach((q, i) => { q.show = { type: 'user', local: true, at: now + i, text: q.text || '(see the attached file' + (q.files.length > 1 ? 's' : '') + ')', files: q.files, ...(q.reply ? { reply: q.reply } : {}) }; });
+      l.items.push(...items); v.err = ''; v.files = []; v.reply = null; v.stick = true; $('.mg-at').hidden = true; box.value = ''; grow(); paint();
+      if (!l.on) { l.on = true; try { await sendLine(v.id, v.local, l); } finally { l.on = false; } }
+    }
+    async function sendLine(id, local, l) {
+      for (let q; (q = l.items[0]);) {
+        const { text, files, reply, mid } = q, r = await api('/gloopy/groups/' + id + '/message', post({ text, mid, ...(files.length ? { files: files.map((f) => f.id) } : {}), ...(reply ? { reply: { who: reply.who, text: reply.text } } : {}) }), local);
+        if (r.status === 200 && r.data && r.data.group) { l.items.shift(); if (V && V.id === id) { take(r.data.group); next(); } continue; }
+        const why = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet, then send it again.';
+        // (The words go back before what was written meanwhile, wherever the group is now: open, open again, or closed. 2026-12-26.)
+        const all = l.items.splice(0), said = all.map((x) => x.text).filter(Boolean).join('\n'), its = all.flatMap((x) => x.files), rep = (all.find((x) => x.reply) || {}).reply || null, both = (t) => [said, t].filter((x) => x && x.trim()).join('\n');
+        l.back = { key: JSON.stringify([said, its.map((f) => f.id), rep && rep.at]), items: all, said };
+        if (!V || V.id !== id) { const d = drafts.get(id) || {}; if (d.files) d.files.unshift(...its); return void drafts.set(id, { text: both(d.text), files: d.files || its, reply: d.reply || rep, err: why }); }
+        const w = V, b = $('#mgIn');
+        const had = b.value; b.value = both(had); if (!had) w.backJust = { v: b.value, at: Date.now() }; w.files.unshift(...its); w.reply = w.reply || rep; w.err = why; if (!r.status) w.cutAt = Date.now(); grow(); paint(); return next();
+      }
+    }
+    /** The answer was lost but the message had arrived: it leaves the box again, unless something was changed there. */
+    function arrived(v) {
+      const l = wayOf(v.id), k = l.back, b = $('#mgIn'); if (!k || k.items.some((q) => q.files.length || q.reply)) return;
+      const rest = b.value.trim() === k.said ? '' : b.value.startsWith(k.said + '\n') ? b.value.slice(k.said.length + 1) : null; if (rest === null) return;
+      const left = k.items.filter((q) => !(v.g.events || []).some((e) => e.type === 'user' && e.mid === q.mid)), was = k.left; k.left = false;
+      if (left.length && was) { v.err = 'This page was closed before your message was sent. It is back in the box.'; foot(); }
+      if (left.length === k.items.length) return;
+      const said = left.map((q) => q.text).join('\n'); l.back = left.length ? { key: JSON.stringify([said, [], null]), items: left, said } : null; b.value = [said, rest].filter(Boolean).join('\n'); if (!left.length) v.err = ''; grow(); paint();
     }
     async function stop() {
       const v = V; v.sending = true; go(); const r = await api('/gloopy/groups/' + v.id + '/stop', post(), v.local); v.sending = false; if (V !== v) return;
