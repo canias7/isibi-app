@@ -165,6 +165,13 @@ test("BGB14: a connector's long step in the background is in a cloud chat's list
   assert.deepEqual(bgListOf([{ id: "h1", helper: "mcp", desc: "Mail" }, { id: "h2", helper: "other" }, { id: "job3" }]).map((b) => [b.id, b.helper]), [["h1", "mcp"], ["job3", undefined]]);
 });
 
+test("BGB15: a task just started keeps the cloud computer awake, also beside one that ran for hours; the old one alone does not", async () => {
+  const { holdDecision } = await import("../src/coder-watch.mjs"); const now = 1e12, H = 3_600_000;
+  const at = (...xs) => holdDecision(S.busyState(new Map(), now, new Map(xs.map((x, i) => [i, x])), new Map())).hold, run = (h) => ({ at: now - h * H, end: null }), over = (h) => ({ at: 1, end: { at: now - h * H }, told: false });
+  assert.deepEqual([at(run(9)), at(run(9), run(0.1)), at(run(0.1), run(9))], [false, true, true]);
+  assert.deepEqual([at(over(9)), at(over(9), over(0.1)), at()], [false, true, false]);
+});
+
 test("BGB9: a search that found nothing is Completed in the Background window, as the chat says; a real failure is Failed", () => {
   const row = (command, code, why = "exit") => S.finishedRowOf({ id: "job1", command, at: 1, end: { code, why, at: 2 }, stopping: why === "owner" ? "owner" : "" }).ended;
   assert.deepEqual([row("grep -r todo .", 1), row("grep -r todo nowhere", 2), row("npm test", 1), row("npm test", null), row("npm test", 0), row("grep x y", 1, "owner")], ["completed", "failed", "failed", "failed", "completed", "stopped"]);

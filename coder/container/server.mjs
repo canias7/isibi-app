@@ -6947,16 +6947,19 @@ export function busyState(map, now = Date.now(), jobs = JOBS, terms = TERMS) {
   }
   // BACKGROUND COMMANDS STILL RUNNING after Coder's answer (tool 4), and those that ended and Coder is not told of yet
   // (Coder's Worker starts a turn to tell it): the machine stays awake for them too.
+  // (Each kind's time is its YOUNGEST one's, 2026-12-30: with the oldest's, one that ran for hours let the machine sleep, and end, a command
+  // started a minute ago. coder-hub.mjs busyOf does the same for the chats of one computer.)
+  const least = (n, ms, x) => (n > 1 ? Math.min(ms, x) : x);
   let background = 0, untold = 0, backgroundMs = 0, untoldMs = 0;
   for (const j of jobs.values()) {
-    if (!j.end) { background++; backgroundMs = Math.max(backgroundMs, now - (Number(j.at) || now)); }
-    else if (!j.told) { untold++; untoldMs = Math.max(untoldMs, now - (Number(j.end.at) || now)); }
+    if (!j.end) { background++; backgroundMs = least(background, backgroundMs, now - (Number(j.at) || now)); }
+    else if (!j.told) { untold++; untoldMs = least(untold, untoldMs, now - (Number(j.end.at) || now)); }
   }
   // (Helpers a turn left running, and those Coder is not told of yet: background-helpers-1130.)
   // (Their times count too, so one that ended and was never told stops holding the machine after TELL_WAIT_MS. 1130b.)
-  for (const r of HELPERS.values()) { if (!r.end) { background++; backgroundMs = Math.max(backgroundMs, now - (Number(r.at) || now)); } else if (!r.told) { untold++; untoldMs = Math.max(untoldMs, now - (Number(r.end.at) || now)); } }
+  for (const r of HELPERS.values()) { if (!r.end) { background++; backgroundMs = least(background, backgroundMs, now - (Number(r.at) || now)); } else if (!r.told) { untold++; untoldMs = least(untold, untoldMs, now - (Number(r.end.at) || now)); } }
   // (An open terminal, until it is closed for not being used: coder-term.mjs.)
-  for (const x of termsOn(terms)) { background++; backgroundMs = Math.max(backgroundMs, x.idle || 0); }
+  for (const x of termsOn(terms)) { background++; backgroundMs = least(background, backgroundMs, x.idle || 0); }
   return { busy: working + unsaved + background + untold > 0, working, unsaved, workingMs: Math.max(0, workingMs), unsavedMs: Math.max(0, unsavedMs), background, untold, backgroundMs: Math.max(0, backgroundMs), untoldMs: Math.max(0, untoldMs), bgMaxMs: PREFS.bgMaxMs };
 }
 
