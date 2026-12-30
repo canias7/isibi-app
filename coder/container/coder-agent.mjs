@@ -9549,7 +9549,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // row below. Claude Code's changelog: "output redirections to allowlisted directories (like /tmp/claude/) prompting
         // unnecessarily" was fixed. 2026-12-16.)
         const sbxWritable = sbx && sbx.on && sbx.sandboxed === true && Array.isArray(sbx.writable) ? sbx.writable.filter((p) => typeof p === "string" && p.startsWith("/")) : [];
-        emit({ type: "bash", id: c.id, command: scrub(command).slice(0, 2000), ...(c.ps ? { shell: "powershell" } : {}), ...(desc ? { desc } : {}), ...(inBg ? {} : { timeoutS: commandTimeoutS(c.args, timeouts) }), ...(noBg === true ? { noBg: true } : {}), ...(c.monitor ? { monitor: true } : {}), ...(sbx && sbx.on ? { sandboxed: !!sbx.sandboxed, outside: sbx.outside || "" } : {}) });
+        emit({ type: "bash", id: c.id, command: scrub(command).slice(0, 2000), ...(c.ps ? { shell: "powershell" } : {}), ...(desc ? { desc } : {}), ...(inBg ? {} : { timeoutS: commandTimeoutS(c.args, timeouts) }), ...(noBg === true || perms.t_bg === "deny" ? { noBg: true } : {}), ...(c.monitor ? { monitor: true } : {}), ...(sbx && sbx.on ? { sandboxed: !!sbx.sandboxed, outside: sbx.outside || "" } : {}) });
         const refuse = (m) => { emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); };
         const why = cmdProblem(command, { powershell: !!c.ps });
         if (why) { refuse(why); continue; }

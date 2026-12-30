@@ -70,7 +70,7 @@ import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
 import { phoneTools, phoneLine, askPhone } from "./gloopy-phonetools.mjs";
 import { linesOffered, LINE_TOOLS, LINE_TOOL_NAMES, LINE_LINES, lineReport } from "./gloopy-lines.mjs";
-import { cleanPermissions, screenOffered, eventsOffered } from "./gloopy-permissions.mjs";
+import { cleanPermissions, screenOffered, eventsOffered, NEVER_BG } from "./gloopy-permissions.mjs";
 import { FIND_TOOL } from "./gloopy-buying.mjs";
 import { GLOOPY_SYSTEM, SCREEN_RULES, WATCH_RULES, eventsFor, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, HERE_HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
@@ -1148,7 +1148,7 @@ export function goneSince(project, file) {
 /** Its words, the same way: a "!" command's are the command itself. */
 const rowDesc = (j) => (typeof j.desc === "string" ? hideForPage(scrub(j.desc)) : j.desc);
 /** An ended job's row for the panel's Finished section. (An exit 1 that is no failure for its command, a search that found nothing, is "completed", as the chat's line says: 2026-12-30.) */
-export const finishedRowOf = (j) => ({ id: j.id, desc: rowDesc(j), command: rowCommand(j), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 || (Number.isInteger(j.end.code) && j.command && !exitMeaning(String(j.command), j.end.code).isError) ? "completed" : "failed", endedAt: j.end.at });
+export const finishedRowOf = (j) => ({ id: j.id, desc: rowDesc(j), command: rowCommand(j), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 || (Number.isInteger(j.end.code) && j.command && !exitMeaning(String(j.command), j.end.code).isError) ? "completed" : "failed", endedAt: j.end.at, ...(Number.isInteger(j.end.code) ? { code: j.end.code } : {}), ...(j.end.why ? { why: String(j.end.why) } : {}) });
 /**
  * A JOB LISTED ALREADY ENDED (live 2026-12-09: a background command that exited in its first second, job1 with exit 127, never
  * reached the Background tasks panel's Finished section, because only jobEnded added rows there): kept, and listed as finished.
@@ -7696,7 +7696,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: modeIn(gloopy && body.mode === undefined ? "auto" : body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
     if (mid) t.mid = mid;
     if (gloopy) t.gloopy = true;
-    if (gloopy || gHere) t.mate = true;
+    if (gloopy || gHere) { t.mate = true; t.perms0 = cleanPermissions((gloopy ? body : gHere).permissions); }
     t.fgMarks = new Set();
     // THE TURN'S STEP TIMES (2026-11-15: where a message's seconds go), handed to the Worker with the result: `timing`.
     t.timing = { got: t.started };
@@ -10159,13 +10159,13 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         { const h = HELPERS.get(String(url.searchParams.get("id") || "")); if (h && h.project === project) { const f = String(h.b.entry.outputFile || ""); return send(200, { ok: true, id: h.key, file: f, lines: f ? await logTail(f).catch(() => []) : [], helper: h.kind, ...helperTranscript(h), ...(h.end ? { ended: { code: h.end.status === "completed" ? 0 : 1, why: h.end.status } } : {}), ...chat }); } }
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(url.searchParams.get("id") || ""));
         // (The secret values of the chat's own environment never show in it: a command that prints its environment would. 2026-12-22.)
-        const tail = async (f) => (await logTail(f, BG_OUT_LINES));
-        const withLost = (lines, code) => (code ? [...lines, "[" + lostOutputLine(code) + "]"].slice(-BG_OUT_LINES) : lines);
+        // (`more`: it wrote more than these, so the page says where the whole of it is; one of exactly as many lines is whole. 2026-12-30.)
+        const tail = async (f, lost) => { const l = [...(await logTail(f, BG_OUT_LINES + 1)), ...(lost ? ["[" + lostOutputLine(lost) + "]"] : [])]; return { lines: l.slice(-BG_OUT_LINES), more: l.length > BG_OUT_LINES || (statSync(f, { throwIfNoEntry: false })?.size || 0) > BG_OUT_READ }; };
         const old = !j ? (FINISHED_LOGS.get(project) || new Map()).get(String(url.searchParams.get("id") || "")) : null;
         if (old && !existsSync(old.log)) return send(200, { ok: false, why: "Its output is no longer kept." });
-        if (old) return send(200, { ok: true, id: String(url.searchParams.get("id")), file: old.log, lines: withLost(await tail(old.log), old.end && old.end.lost), ended: old.end });
+        if (old) return send(200, { ok: true, id: String(url.searchParams.get("id")), file: old.log, ...(await tail(old.log, old.end && old.end.lost)), ended: old.end });
         if (!j) return send(200, { ok: false, why: "that background command is not running" });
-        return send(200, { ok: true, id: j.id, file: String(j.log || ""), lines: withLost(await tail(j.log), outLost(j)), ...(j.end ? { ended: { code: j.end.code, why: j.end.why } } : {}) });
+        return send(200, { ok: true, id: j.id, file: String(j.log || ""), ...(await tail(String(j.log || ""), outLost(j))), ...(j.end ? { ended: { code: j.end.code, why: j.end.why } } : {}) });
       }
       // A MESSAGE THE OWNER SENT WHILE CODER WORKS (Claude Code's queue): Coder reads it once its running tool calls finish,
       // in this turn. One that comes when the turn is over is left to Coder's Worker (it goes out as the next message).
@@ -10287,6 +10287,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       }
       if (url.pathname === "/bgmove" && req.method === "POST") {
         if (t && t.noBg) return send(200, { ok: false, why: "background commands are off in this chat's environment (CODER_DISABLE_BACKGROUND_TASKS)" });
+        // (A MATE'S CHOICE ON THE PERMISSIONS PAGE, 2026-12-30: Never means the button leaves nothing running either.)
+        if (t && t.mate && (t.permsNow || t.perms0).t_bg === "deny") return send(200, { ok: false, why: NEVER_BG });
         // (A HELPER THE CHAT WAITS FOR, 2026-12-07: its step's "Run in background" names it (`agent`); Ctrl+B with no name moves
         // the running command first, else the helper waited for.)
         const am = t && t.agentMovers instanceof Map ? t.agentMovers : null;

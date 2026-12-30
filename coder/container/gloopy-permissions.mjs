@@ -240,6 +240,8 @@ export const allAllowed = (perms) => ALL_KEYS.filter((k) => permissionOn(k) !== 
 
 /** The label of a kind, for the cards and Gloopy ("Buy or pay"), or "" for none. */
 export const permissionLabel = (k) => (ALL_PERMISSIONS.find((p) => p.key === k) || {}).label || "";
+/** To the person, when their "Run in background" meets that choice (2026-12-30). */
+export const NEVER_BG = "“" + permissionLabel("t_bg") + "” is set to Never in your Permissions, so nothing was moved.";
 
 /** The owner's settings in Gloopy's context, one line each. `here`: it works on the owner's own computer, so the rows for only the cloud are left out, and the one for the rest of that computer is in. `events`: it can set up web addresses that start a task. */
 export function permissionLines(perms, { here = false, events = false } = {}) {
