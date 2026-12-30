@@ -332,7 +332,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   }
   const allowedOf = (t) => (t && Array.isArray(allowedBy[String(t.folder || "")]) ? allowedBy[String(t.folder || "")] : []);
   const running = new Map(); // name -> { id, chat, at }
-  const waiting = new Set(); // (a Mate's tasks whose time came while others ran)
+  const waiting = new Set(); // (the tasks whose time came while others ran)
   let timer = null;
   const save = () => {
     if (unread) return;
@@ -604,9 +604,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       for (const s of due.slice(0, -1).slice(-20)) if (!(t.history || []).some((x) => x.status === "skipped" && x.scheduledFor === s)) log(t, { status: "skipped", why: SKIP_WHY.asleep, scheduledFor: s, via: "schedule" });
       // (A late one found by the ordinary check, not at a start or wake, is still the one catch-up run.)
       const waited = waiting.has(t.name), r = start(t, { via: "schedule", scheduledFor: latest, catchUp: !waited && (late || (wake && due.length > 1)) });
-      // A MATE'S WAITS ITS TURN (2026-12-26): with others running it was left out until its next time, a day later. Tried again each
-      // minute, noted once, until it runs or its next time comes.
-      if (r && r.skipped === SKIP_WHY.full && t.gloopy) { t.lastFor = latest - 1; if (waited) t.history.shift(); waiting.add(t.name); } else waiting.delete(t.name);
+      // IT WAITS ITS TURN (a Mate's 2026-12-26, every task 2026-12-30): with others running it was left out until its next time, a day later.
+      // Tried again each minute, noted once, until it runs or its next time comes.
+      if (r && r.skipped === SKIP_WHY.full) { t.lastFor = latest - 1; if (waited) t.history.shift(); waiting.add(t.name); } else waiting.delete(t.name);
       // NOR WHEN THE WINDOW COULD NOT TAKE IT (on a Mac, the app open with its window closed): as a one-time task, tried again each minute, noted once.
       if (r && r.skipped === SKIP_WHY.page) { t.lastFor = latest - 1; if (t.history.slice(1).some((x) => x.status === "skipped" && x.why === r.skipped && x.scheduledFor === latest)) t.history.shift(); }
     }
