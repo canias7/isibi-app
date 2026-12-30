@@ -11319,7 +11319,7 @@
     if (!o || o.id !== job) return '';
     const body = o.error && !o.lines.length ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>'
       : !o.loaded ? '<div class="cd-bg-outnote">Loading…</div>'
-      : (o.lines.length ? '<pre class="cd-bg-outlines">' + esc(noColor(o.lines.join('\n'))) + '</pre>' : '<div class="cd-bg-outnote">' + (o.ended ? 'It wrote no output.' : 'No output yet.') + '</div>') + (bgWhy(o.ended) ? '<div class="cd-bg-outnote">' + esc(bgWhy(o.ended)) + '</div>' : '') + (o.error ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>' : '');
+      : (o.lines.length ? '<pre class="cd-bg-outlines">' + esc(noColor(o.lines.join('\n'))) + '</pre>' : '<div class="cd-bg-outnote">' + (o.ended ? 'It wrote no output.' : 'No output yet.') + '</div>') + (bgWhy(o.ended) ? '<div class="cd-bg-outnote">' + esc(bgWhy(o.ended)) + '</div>' : '') + (o.error && !S.bgStale ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>' : '');
 // (AS THE TOOL LINE'S OUTPUT, 2026-12-30: "Output" and its copy button over its see-through box, as wide as the card. Where the whole of
     // it is, only when these are the last lines of a longer one.)
     const has = o.lines.length > 0, done = o.copied > Date.now();
