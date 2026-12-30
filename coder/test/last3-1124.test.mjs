@@ -176,8 +176,10 @@ test("L9 a push answer with no reason (the machine busy) says why, not just 'the
 
 test("L10 a message the running job could not take is said under the box, never left as a silent 'sent'", () => {
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(routes, /handed = await post\("\/queue"/);
-  assert.match(routes, /!\(handed && handed\.ok === true\)\) await saveNow\(\)/);
+  // (Asked in one place since 2026-12-30, so a machine that is only starting is not waited for: queueWhileWorking.)
+  assert.match(routes, /const asks = post\("\/queue", \{ project: id, qid: entry\.qid/);
+  assert.match(routes, /handed = early \? await Promise\.race\(\[asks, [^\n]*\]\) : await asks;/);
+  assert.match(routes, /if \(toJob && !\(handed && handed\.ok === true\) && \(!early \|\| \(handed && handed\.notRunning === true\)\)\) await saveNow\(\)/);
   assert.match(routes, /notRead: true, error: who \+ "'s job is finishing, so it could not read your message/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /d\.queued\) \{\s*S\.queue = d\.queue \|\| \[\]; S\.error = S\.queueSaid = d\.error \? String\(d\.error\) : ''/);
