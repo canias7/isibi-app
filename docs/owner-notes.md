@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: one card for everything that asks
+
+- Whatever is set to Ask now asks on the same card, in Coder and in your Mates, on the website, on a computer and on phones: a gray bubble in the chat, under the last words, with its logo.
+- It has an icon and one short question ("Run this command?", "Add this page to Notion?"), a gray line when it helps, and a darker box with exactly what will be run or sent. A connector shows its own logo, a command >_, everything else a wrench. Something long shows its first rows and "Show all".
+- Allow does it, this one time. Decline doesn't: Coder stops and waits for you, a Mate skips that one thing and goes on.
+- "Add a note instead" opens a field in the card. "Decline and send" doesn't do the step, and Coder or the Mate goes on with your words. This works for connectors too, and is new for the Mates.
+- After an answer the card is gone. A small gray line says Allowed or Declined, with your note.
+- The line above Coder's message box and the Mates' "Needs your OK" card are gone. So are "don't ask again", "Always allow" and "for this session" on cards: that is set on the Permissions page.
+- What asks more often because of that: commands, web searches, connectors, files outside a folder, the browser's access to a site, and a file sent to a connector (it was once for each connector).
+- Payments, sign-ins, codes, keys, questions, plans and "Keep or remove" keep their own cards.
+- Keys on a computer: Enter is Allow, Esc is Decline, while you aren't typing.
+- Tested on the real page with made-up chats, on a phone's and a computer's size, light and dark, and with the real chat program and made-up answers. No AI call. Not live yet.
+
 ## 2026-12-30: a logo beside every message
 
 - Each message has its logo beside it: Coder's, a Mate's and your own picture, on the website, on a computer and on phones. It was one for each answer. Cards that ask you something have one too, and each Mate's messages in a group.

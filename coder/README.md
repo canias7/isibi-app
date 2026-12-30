@@ -3725,6 +3725,15 @@ Where a logo stands is one rule for both, phone and computer ("WHERE A LOGO STAN
 out from its sizes (`--lv-y`); a block's top when there is no line. `withMe` in `coder.js` puts your picture before the bubble. A new kind of thing an
 answer can start with, if it is a line of words, needs its place there. Tests: `test/chat-logos-1230.test.mjs`.
 
+**The ask card** (2026-12-30): `public/ask-card.js` and `ask-card.css` (class `gf-askc`). One card for everything set to Ask: `gfAskCard.coder(e, X)` puts one of
+Coder's `permission` events into words (icon, question, gray lines, what is in the box), `.mate` a Mate's `approval`, `.here` a Mate's on this computer; null means
+that it has a card of its own (`is`, `KEEP`: payments, sign-ins, codes, keys, plans). `.card` draws it, with `by` saying where its answer goes: `perm`
+(`answerPerm`), `approve` (the Worker's route), `gca` (Coder's card in a Mate's chat), `rcv` (Remote Control). A new kind that asks needs a line in `coder` or `mate`
+only if the words made from `what` don't read well. The note goes with the no: as `comment` to `/answer` (`REJECTED_SAID`), as `note` to `/approve`, which puts it
+under "Denied: <step>" in the person's own next message, never in the app's note; `answered` takes the two apart again for the chat. The stored words
+("Denied: ", "Allowed: ") stay as they are; only what is shown changed. Tests: `test/ask-card-1230.test.mjs` (the page), `test/ask-note-1230.test.mjs` (past it);
+every kind of event is in `test/fixtures/ask-cards.mjs`.
+
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row
 under the box (`.cd-picks`, `.cd-nl-row`) isn't drawn on a phone: the button in the box (`OPENER` holds its icon, and a word if one is wanted)
