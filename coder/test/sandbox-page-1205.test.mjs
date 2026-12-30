@@ -36,8 +36,7 @@ test("SP1 the page's own words and wiring: /sandbox in the / list and both comma
   assert.match(PAGE, /Sandbox settings can’t be changed here\. Higher-priority settings override them\./);
   assert.match(PAGE, /'Sandbox settings not changed: '/);
   assert.match(PAGE, /The sandbox is not available on Windows\. Commands run without it\./);
-  // The site card and the retry card: Allow and Deny only.
-  assert.match(PAGE, /e\.outside === 'retry'\) return \[\['yes', '[^']+'\], \['no', 'Deny'\]\];/);
+  // (The site card and the retry card are ask cards: ask-card-1230.)
   for (const [name, text] of [["coder.js", PAGE], ["coder.css", CSS], ["coder-dark.css", DARK]]) assert.equal(/Claude|Anthropic/.test(text), false, "no vendor names in " + name);
   assert.match(DARK, /\.cd-sbx-out \{/, "the dark sheet was made again");
 });
