@@ -5973,6 +5973,9 @@
   const BARE_STEP = { Clicked: 'press a button', Hovered: 'point at a part of the page', 'Typed into': 'type into a field', Typed: 'type into a field', Pressed: 'press that key', 'Chose in': 'choose from a list', Chose: 'choose from a list' };
   function cmdHTML(e, r, state, key) {
     const open = vOpen(key);
+    if (e.command != null && typeof e.command !== 'string') e = { ...e, command: String(e.command) };
+    // (AN APP'S STEP, OR ONE KNOWN BY ITS CODE NAME ALONE, in the tool line's words: "Create an issue Linear", not "Use Linear: create_issue". 2026-12-30.)
+    const plain = TL && !(r && r.label) && (e.tool === 'connector' || e.tool === 'mcp' || (e.tool && e.verb === e.tool)) ? TL.named({ e: { ...e, id: '' }, r: null, bad: false, run: true, rk: '', i: 0 }, state === 'run' || state === 'bg' ? 'ing' : state === 'ok' || state === 'bgend' ? 'past' : '') : null;
     const notYet = state === 'wait' || (state === 'bad' && neverRan(r));
     // (A WRITE OR EDIT THAT FAILED OR WAS REFUSED wrote nothing: "Write a.bin ✕ error", never "Wrote" beside the error. 2026-12-09.)
     const fileFailed = state === 'bad' && /^(write|edit|notebook_edit)$/.test(String(e.tool || ''));
@@ -5980,16 +5983,14 @@
     // (A GitHub connector tool's step: "GitHub · Create pull request", as a connector tool's.)
     const ghVerb = !GLOOPY && GH_STEP[e.tool] ? 'GitHub · ' + (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : '';
     const verbOwn = e.verb ? (state === 'run' ? nowVerb(e.verb) : notYet || fileFailed ? presentVerb(e.verb) : e.verb) : state === 'run' ? 'Running' : notYet ? 'Run' : 'Ran';
-    const verb = esc(ghVerb || (state === 'bad' && FAILED_VERB[verbOwn] ? presentVerb(verbOwn) : verbOwn)); // (2026-12-18: the step's own verb is text too.)
+    const verb = esc(ghVerb || (plain && plain[0]) || (state === 'bad' && FAILED_VERB[verbOwn] ? presentVerb(verbOwn) : verbOwn)); // (2026-12-18: the step's own verb is text too.)
     // WHAT A BROWSER STEP DID, said in words once it is done ("Clicked “Go”"), in place of its verb and the element's number.
     const bare = GLOOPY && state === 'bad' && e.tool === 'browser' && BARE_STEP[e.verb] ? (/^not done: /.test(String((r && r.output) || '')) ? 'Didn’t ' : 'Couldn’t ') + BARE_STEP[e.verb] : '';
     const said = r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(r.label)) : r.label) : bare;
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
     // …" read as if its name was what it searched for).
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
-    const what0 = who ? e.command.slice(who[0].length) : e.command == null ? '' : String(e.command), what = GLOOPY && e.tool && typeof what0 === 'string' ? ownPath(e.tool === 'artifact' ? what0.replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : what0) : what0;
-    // (AN APP'S STEP, OR ONE KNOWN BY ITS CODE NAME ALONE, in the tool line's words: "Create an issue · Linear", not "Use Linear: create_issue". 2026-12-30.)
-    const plain = TL && !said && !ghVerb && (e.tool === 'connector' || e.tool === 'mcp' || (e.tool && e.verb === e.tool)) ? TL.named({ e, r: null, bad: false, run: true, rk: '', i: 0 }, state === 'run' || state === 'bg' ? 'ing' : state === 'ok' || state === 'bgend' ? 'past' : '') : null;
+    const what0 = who ? e.command.slice(who[0].length) : e.command, what = GLOOPY && e.tool && typeof what0 === 'string' ? ownPath(e.tool === 'artifact' ? what0.replace(/^(?=[a-z]*\d)p[a-z0-9]{10}(?: · |$)/, '').replace(/(?:^| · )(?=[a-z]*\d)c[a-z0-9]{8}$/, '') : plain ? '' : what0) : plain ? '' : what0;
     // A STEP YOU SAID NO TO (the owner, 2026-12-14, as the reference app marks one): it reads "Declined" (since 2026-12-30), in the faint grey of secondary text, with your words beside it when you gave
     // some; and a rejected write or edit shows a short preview of what it was going to write (rejPreview), folded shut until
     // its row is clicked and labelled "not written" (the owner's look, 2026-12-14). A rejected command shows the command.
@@ -6017,8 +6018,8 @@
     const desc = !rej && !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
     return '<div class="cd-cmd is-' + state + (rej ? ' is-rej' : '') + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
-        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + (plain ? esc(plain[0]) : verb)) + '</span>' + (plain ? (plain[1] ? ' <span class="cd-cmd-app">' + seeAll(plain[1]) + '</span>' : '') : said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
-        sbxOutMark(e) +
+        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
+        (plain && plain[1] && !ghVerb ? ' <span class="cd-cmd-app">' + seeAll(plain[1]) + '</span>' : '') + sbxOutMark(e) +
         changeCounts(r) + tail +
       '</button>' +
       // (WATCH, on a step of Coder's own browser: opens its window, the desktop app's browser. The owner, 2026-11-30.)
