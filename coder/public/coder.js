@@ -20034,7 +20034,7 @@
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + (phHome() ? ' ph-home' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + (S.phase === 'pick' || (S.phase === 'chat' && GLS() && GL.bare()) ? useAt('corner') : '') + (MV ? withVoice(bodyHTML) : bodyHTML()) + rp + '</div>' +
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
-    { const st = !!root.querySelector('#cdStop'); if (S.stopShown && !st) S.stopLeft = performance.now(); S.stopShown = st; }
+    { const st = root.querySelector('#cdStop') ? (S.project && S.project.id) || 'new' : ''; if (S.stopShown && !st) S.stopLeft = S.project && S.project.id === S.stopShown ? performance.now() : 0; S.stopShown = st; } // (In the same chat: another one opened has no Stop to miss.)
     hear(root);
     for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
     if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn && S.project && S.project.id ? S.project : null, !!(S.running || S.sending || S.ending));
