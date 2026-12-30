@@ -179,8 +179,8 @@ function createWindow() {
   w.webContents.on("did-fail-load", (_e, code, _desc, url, isMain) => {
     if (isMain && code !== -3 /* cancelled */ && isInsideApp(url)) sorry(w, "");
   });
-  w.loadURL(pendingSignin ? HOME + "#gf_oauth=" + pendingSignin : HOME);
-  pendingSignin = "";
+  w.loadURL(HOME + (pendingSignin ? "#gf_oauth=" + pendingSignin : pendingBack ? "?" + new URLSearchParams(pendingBack) : ""));
+  pendingSignin = ""; pendingBack = null;
   return w;
 }
 /** The app's own small page instead of Coder: "" no internet, "server" Go Farther fails, "crash" its page stops again and again. */
@@ -850,14 +850,18 @@ app.whenReady().then(() => {
 // page then takes the sign-in with the secret it kept (coder-oauth.mjs), so a link from anywhere else signs nobody in.
 if (process.defaultApp) app.setAsDefaultProtocolClient("gofarther", process.execPath, [path.resolve(process.argv[1] || ".")]);
 else app.setAsDefaultProtocolClient("gofarther");
-let pendingSignin = "";
+// (`pendingBack`: a connector's sign-in that came back while there was no window: the app was closed meanwhile, and its link started it
+// again. The window opens with it. 2026-12-30: it was lost without a word.)
+let pendingSignin = "", pendingBack = null;
 function signinBack(raw) {
   // (A connector's sign-in: the page that began it hears of it, and finishes it. 2026-12-26.)
   const con = connectorBackOf(raw);
   if (con) {
-    if (!win || win.isDestroyed()) return; coderOpen();
+    if (!win || win.isDestroyed()) { pendingBack = con; if (app.isReady()) coderOpen(); return; }
+    coderOpen();
     // (A page that is not the app's own just now, a sign-in kept in this window say: the app's page again, with what came back in its address.)
-    if (isAppRoute(win.webContents.getURL())) sendPage("connector:back", con); else win.webContents.loadURL(HOME + "?" + new URLSearchParams(con));
+    // (Nor is one still loading: nothing there hears it yet.)
+    if (isAppRoute(win.webContents.getURL()) && !win.webContents.isLoadingMainFrame()) sendPage("connector:back", con); else win.webContents.loadURL(HOME + "?" + new URLSearchParams(con));
     return;
   }
   const id = signinIdOf(raw);
@@ -872,7 +876,7 @@ function signinBack(raw) {
 }
 app.on("open-url", (e, url) => { e.preventDefault(); signinBack(url); });
 const firstLink = process.argv.find((a) => String(a).startsWith("gofarther://"));
-if (firstLink) pendingSignin = signinIdOf(firstLink);
+if (firstLink) { pendingSignin = signinIdOf(firstLink); pendingBack = connectorBackOf(firstLink); }
 app.on("second-instance", (_e, argv) => { const link = (argv || []).find((a) => String(a).startsWith("gofarther://")); if (link) signinBack(link); oneFront(); });
 // (Only while quitting: the one window gone for a moment, with the app going on, quit the whole app on Windows. 2026-12-22.)
 app.on("window-all-closed", () => { if (quitting && process.platform !== "darwin") app.quit(); });
