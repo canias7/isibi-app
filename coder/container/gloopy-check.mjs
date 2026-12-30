@@ -508,8 +508,8 @@ export async function gloopyCheck({ send, model = "", step, about, convo, rules,
     if (r && r.usage) usage = { ...bothUsed(usage, r.usage), kind: "check" };
     if (answered(text)) {
       const read0 = readVerdict(text), named = kindSaid(text);
-      // (No kind, or one there is no such: the settings are by kind, so the plain look says it, as when the check didn't answer. 2026-12-30.)
-      if (!named && read0.decision !== "block") read0.kind = plainKind();
+      // (An allow with no kind, or one there is no such: the settings are by kind, so the plain look says it, as when the check didn't answer. 2026-12-30.)
+      if (!named && read0.decision === "allow") read0.kind = plainKind();
       const v = withForever(money(read0), look);
       // (Above a Pay button, words that nothing is paid would be false. Live, 2026-12-28.)
       if (shown && v.decision === "ask" && /\b(?:it|this|step|button|click|app)\b[^.,;]{0,20}(?:\bnot|n[’']t|\bnever)\s(?:\w+\s){0,2}(?:press|pay|place|charge)|\bnothing (?:is|was|will be|gets) (?:paid|charged|pressed|bought|placed)|\b(?:order )?card so (?:that )?(?:you|they)\b/i.test(v.why)) v.why = "";

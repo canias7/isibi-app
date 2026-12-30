@@ -6082,7 +6082,7 @@ test("GL119 (2026-11-11) hardware security keys, from Mate's step to the card an
   const b = fakeBrowser({ ...ELS, e10: { name: "Use security key", tag: "button", type: "button" } });
   const act0 = b.act;
   b.act = async (a) => { const r = await act0(a); return a.action === "click" && a.ref === "e10" ? { ...r, keyRequest: { site: "github.com", origin: "https://github.com", request: req } } : r; };
-  const g = withChecks([say("", [call("browser", { action: "click", ref: "e10" }, "k1"), call("browser", { action: "look" }, "k2")]), say("never said")], [{ decision: "allow", why: "x" }]);
+  const g = withChecks([say("", [call("browser", { action: "click", ref: "e10" }, "k1"), call("browser", { action: "look" }, "k2")]), say("never said")], [{ decision: "allow", kind: "none", why: "x" }]);
   const out = await runCoder({ send: g.send, exec: async () => ({ code: 0, output: "" }), browser: b, emit: (e) => events.push(e) }, { text: "sign in to github", ...GLOOPY });
   const card = events.find((e) => e.type === "key");
   assert.match(card.id, /^sk[a-z0-9]+$/);
