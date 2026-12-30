@@ -86,7 +86,9 @@ test("MA4 a call allowed on its card is made first in the next turn, as they saw
   const d = await mate({ perm: "ask", steps: [SQL(), SQL("drop table guests cascade"), words("Not done.")], server: askingOne(), ask: async () => ({ choice: "decline" }), opts: { cardCall } });
   assert.equal(d.calls.length, 1); assert.ok(!d.events.some((e) => e.type === "approval")); assert.match(d.said[1], /^not done: the owner declined/); assert.match(d.said[2], /^not done: the owner declined/);
   // Gone, or another connector by that name now: said, and nothing is sent.
-  for (const bad of [{ ...cardCall, name: "mcp__other__x" }, { ...cardCall, server: "c9" }]) { const x = await mate({ perm: "ask", steps: [words("Not done.")], server: askingOne(), opts: { cardCall: bad } }); assert.equal(x.calls.length, 0); assert.match(JSON.stringify(x.told[0]), /what they just allowed was not done.*Nothing was sent/); }
+  for (const bad of [{ ...cardCall, name: "mcp__other__x" }, { ...cardCall, server: "c9" }]) { const x = await mate({ perm: "ask", steps: [words("Not done.")], server: askingOne(), opts: { cardCall: bad } }); assert.equal(x.calls.length, 0); assert.match(JSON.stringify(x.told[0]), /what the owner allowed was not done.*Nothing was sent/); }
+  // Why, when it is known: its sign-in ended, or it was turned off or set to Never since.
+  for (const [why, said] of [["needs_auth", /its connector needs the owner to sign in again/], ["disabled", /its connector is turned off in Plugins now/], ["switched_off", /turned off in this chat now/], ["unclassified", /turned off in this chat now/], ["denied", /set this tool to Never since/]]) { const x = await mate({ perm: "ask", steps: [words("Not done.")], server: askingOne(), opts: { cardCall: { ...cardCall, name: "mcp__other__x" }, connectorsGone: { mcp__other__x: why } } }); assert.equal(x.calls.length, 0); assert.match(JSON.stringify(x.told[0]), said); }
 });
 
 test("MA5 a form for a password, a code, a key or card details is never shown in a Mate's chat; the Mate is told to send them to the app itself; one that only speaks of a password is shown", async () => {

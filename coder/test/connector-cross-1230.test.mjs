@@ -228,6 +228,6 @@ test("AX11 a workflow stopped halfway says what its agents had sent, and what ma
     await o.start("mail please"); assert.ok(await until(() => a.calls.length === 2)); await o.post("/stop", {}); await until(() => a.cancelled.length); const view = async () => ((await o.state()).events.filter((e) => e.wfView).at(-1) || {}).wfView;
     const v = await until(async () => { const x = await view(); return x && x.status === "stopped" && x; }); assert.equal(v.status, "stopped"); assert.equal(v.apps, true);
     read.length = 0; await o.start("what happened?"); const said = await until(() => read.find((x) => /was stopped \(resumeFromRunId/.test(x)));
-    assert.match(said, /Already done in the owner's apps, and not undone: [^.]*mail: send \([^)]*ana/); assert.match(said, /may have been done all the same[^:]*: [^.]*mail: send \([^)]*bob/); assert.match(said, /starts over when the run is resumed/);
+    assert.match(said, /Already done in the owner's apps, and not undone: [^.]*mail: Send \([^)]*ana/); assert.match(said, /may have been done all the same[^:]*: [^.]*mail: Send \([^)]*bob/); assert.match(said, /starts over when the run is resumed/);
   } finally { clearInterval(t); await o.end(); a.close(); }
 });

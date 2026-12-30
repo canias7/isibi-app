@@ -7643,7 +7643,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // very call they saw, without asking the AI for it again. Made here and not by the Worker, so what the app asks in the middle of it has its card.
   if (cardCall && gloopyRun && !takeUp && typeof cardCall.id === "string" && typeof cardCall.name === "string") {
     const tool = mcpByName.get(cardCall.name), args = cardCall.args && typeof cardCall.args === "object" && !Array.isArray(cardCall.args) ? cardCall.args : {}, t = tool ? toolOfCall(tool, args) : null;
-    if (!tool || typeof deps.mcp !== "function" || (cardCall.server && (t.server || tool.server) !== cardCall.server)) convo.push({ role: "user", appNote: true, content: "(Note from Mate's app, not the owner: what they just allowed was not done: that connector tool is not there any more (it was removed, turned off or changed since). Nothing was sent. Tell them so.)" });
+    if (!tool || typeof deps.mcp !== "function" || (cardCall.server && (t.server || tool.server) !== cardCall.server)) {
+      const why = !tool && Object.hasOwn(tsGone, cardCall.name) ? tsGone[cardCall.name] : "";
+      convo.push({ role: "user", appNote: true, content: "(Note from Mate's app, not the owner: what the owner allowed was not done: " + (why === "needs_auth" ? "its connector needs the owner to sign in again (Plugins, on its page)" : why === "disabled" ? "its connector is turned off in Plugins now" : why === "switched_off" || why === "unclassified" ? "its connector or tool is turned off in this chat now" : why === "denied" ? "the owner has set this tool to Never since" : "that connector tool is not there any more (it was removed, turned off or changed since)") + ". Nothing was sent. Tell them so.)" });
+    }
     else {
       const id = "card" + cardCall.id.replace(/[^\w-]/g, "").slice(0, 40), msg = { role: "assistant", content: "", tool_calls: [{ id, type: "function", function: { name: cardCall.name, arguments: JSON.stringify(args) } }] };
       convo.push(msg);
