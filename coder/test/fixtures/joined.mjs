@@ -47,9 +47,9 @@ function pretendAi() {
 }
 
 /** The world. `plans`, `teams`, `messages`: their switches, off as they are live. */
-export async function joined({ plans = false, teams = false, messages = false, cloud = true, more = {} } = {}) {
+export async function joined({ plans = false, teams = false, messages = false, cloud = true, more = {}, app = {} } = {}) {
   const real = globalThis.fetch, bare = { fetch: (...a) => real(...a) };
-  const R = await ghRig({ real: true, app: { modelVia: true }, live: () => (u, o) => globalThis.fetch(u, o) });
+  const R = await ghRig({ real: true, app: { modelVia: true, ...app }, live: () => (u, o) => globalThis.fetch(u, o) });
   const w = talk({ real: true, mail: true, plans, teams: teams ? "on" : "off", messages: messages ? "on" : "off" }), world = globalThis.fetch;
   const J = { w, R, ai: pretendAi(), people: new Map(), asked: [], trouble: null, rooms: [], again: new Map() };
   const url = R.url;
@@ -73,7 +73,10 @@ export async function joined({ plans = false, teams = false, messages = false, c
   globalThis.fetch = async (to, init = {}) => {
     const r = to instanceof Request ? to : null, u = new URL(String(r ? r.url : to)), body = async () => JSON.parse(String(init.body || (r && (await r.text())) || "{}") || "{}");
     if (u.hostname === "127.0.0.1") return bare.fetch(to, init);
-    if (u.origin === HOME) return worker.fetch(r || new Request(u, { ...init, body: init.body && typeof init.body !== "string" ? await new Response(init.body).arrayBuffer() : init.body }), w.env, { waitUntil: (p) => { Promise.resolve(p).catch(() => {}); }, passThroughOnException() {} }); // (An answer that streams is handed on before its counting ends.)
+    // (Node's Request follows its signal only while the Request itself is still held: held here for as long as the caller's signal is.)
+    const rq = u.origin === HOME ? r || new Request(u, { ...init, body: init.body && typeof init.body !== "string" ? await new Response(init.body).arrayBuffer() : init.body }) : null;
+    if (rq && init.signal) init.signal.addEventListener("abort", () => void rq.signal, { once: true });
+    if (rq) return worker.fetch(rq, w.env, { waitUntil: (p) => { Promise.resolve(p).catch(() => {}); }, passThroughOnException() {} }); // (An answer that streams is handed on before its counting ends.)
     if (u.hostname === "api.x.ai") return J.ai.fetch(u, r ? { ...init, body: await r.text() } : init);
     if (u.hostname === "api.github.com") return hub(u.pathname + u.search, init);
     if (u.pathname === "/auth/v1/otp") { person((await body()).email); return Response.json({}); }

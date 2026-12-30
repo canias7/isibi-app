@@ -3,6 +3,7 @@ import { CHROME_TOOL_NAMES } from "./coder-extra-names.mjs";
 import { EXIT_PLAN_TOOL_NO_FILE } from "./coder-plan.mjs";
 import { chatRows, TITLE_MAX, titleChars, TO_UNITS } from "./coder-chatmsg.mjs";
 import { SUBAGENT_UNTRUSTED_RULE } from "./coder-untrusted.mjs";
+import { appsSaid } from "./coder-mcperr.mjs";
 // CLAUDE CODE'S AGENT, SUBAGENTHANDBACK, LISTAGENTS, SENDMESSAGE AND WORKFLOW TOOLS FOR CODER (2026-11-23).
 //
 // Claude Code's tools reference: Agent "Spawns a subagent with its own context window to handle a task"; SubagentHandback
@@ -1361,6 +1362,8 @@ export function taggedEmit(emit, tag, label, own = null) {
     // (A subagent's permission card, passed through to the owner as Claude Code passes a subagent's prompts ("Permission prompts
     // are passed through to you as they come up"; 2026-11-24): its call's id tagged, the agent named on it; and its answer.)
     else if (e.type === "permission") emit({ ...e, id: tag + e.id, ...par(e), agent: String(label).slice(0, 80), why: "Its agent “" + label + "”: " + String(e.why || "") });
+    // (A question its connector asks the person: on the chat itself, the helper named on it. 2026-12-30.)
+    else if (e.type === "elicit") emit({ ...e, agent: String(label).slice(0, 80) });
     else if (e.type === "permanswer") emit(e);
     // (A guide a helper shared: its link, and its Stop sharing, show in the chat. 2026-12-22.)
     else if (e.type === "guide_shared") emit({ ...e, id: tag + e.id });
@@ -1399,16 +1402,19 @@ export function stepsOf(messages, max = 200) {
 /** The live line of one helper: counts from its events, sent at most every CARD_EVERY_MS while it runs. */
 export const CARD_EVERY_MS = 1500;
 function cardOf(entry, emit, t0, k) {
-  let toolUses = 0, tokens = 0, last = 0, timer = null;
+  let toolUses = 0, tokens = 0, last = 0, timer = null, apps = false;
+  const appSteps = [];
   // (ITS SHORT NOTES AND ITS PROGRESS SUMMARY, 2026-12-01: progressNotesOf, below.)
   const notes = [];
   const head = () => ({ type: "agent", id: entry.callId, agentId: entry.id, ...(entry.name ? { name: entry.name } : {}), agentType: entry.type, description: entry.description, background: entry.background === true, startedAt: t0, ...(entry.model ? { model: String(entry.model) } : {}), ...(entry.effort ? { effort: String(entry.effort) } : {}) });
   const card = {
     callId: entry.callId,
     notes, summary: "", noteCount: 0,
-    send(status, extra = {}) { if (timer) { clearTimeout(timer); timer = null; } last = nowOf(k); emit({ ...head(), status, toolUses, tokens, ms: Math.max(0, nowOf(k) - t0), ...(status === "running" && card.summary ? { summary: card.summary } : {}), ...extra }); },
+    send(status, extra = {}) { if (timer) { clearTimeout(timer); timer = null; } last = nowOf(k); emit({ ...head(), status, toolUses, tokens, ms: Math.max(0, nowOf(k) - t0), ...(status === "running" && card.summary ? { summary: card.summary } : {}), ...(apps ? { apps } : {}), ...extra }); },
     on(e) {
       if (!e) return;
+      // (`apps`: it did, or may have done, more than read in a connected app. The rewind window says that this stays. 2026-12-30.)
+      if (e.type === "bash" && e.tool === "connector") appSteps.push(e); else if (e.type === "result" && !apps && appSteps.some((b) => b.id === e.id)) apps = appsSaid([...appSteps.filter((b) => b.id === e.id), e]).length > 0;
       if (e.type === "bash" && !e.parent && !(e.tool === "agent" && /^Handed back/.test(String(e.verb || "")))) { toolUses++; card.noteCount++; notes.push(oneLine((e.verb || e.tool || "step") + (e.command ? ": " + e.command : ""), 200)); if (notes.length > PROGRESS_NOTES_MAX) notes.splice(0, notes.length - PROGRESS_NOTES_MAX); }
       else if (e.type === "subusage") tokens = (Number(e.in) || 0) + (Number(e.out) || 0);
       else return;
@@ -2573,8 +2579,9 @@ export async function agentToolCall(c, k) {
     // the whole state goes out again as one note (wfView) when it changes, at most every WF_VIEW_MS, and the page draws the
     // newest one of a run in place of the first.
     const view = { runId, name: meta0 ? meta0.name : "", description: meta0 ? meta0.description : "", status: "running", phases: meta0 && Array.isArray(meta0.phaseInfo) ? meta0.phaseInfo.map((x) => ({ ...x })) : [], agents: [], logs: [], cached: 0, result: "", error: "", scriptPath, budget: bTotal };
+    const wfAgentSteps = [];
     let viewTimer = null, viewLast = 0;
-    const sendView = () => { viewTimer = null; viewLast = Date.now(); emit({ type: "note", text: "Workflow " + (view.name || runId), workflow: runId, wfView: JSON.parse(JSON.stringify(view)) }); };
+    const sendView = () => { viewTimer = null; viewLast = Date.now(); if (!view.apps && appsSaid(wfAgentSteps).length) view.apps = true; emit({ type: "note", text: "Workflow " + (view.name || runId), workflow: runId, wfView: JSON.parse(JSON.stringify(view)) }); };
     const showView = (now = false) => { if (now) { if (viewTimer) clearTimeout(viewTimer); return sendView(); } if (viewTimer) return; viewTimer = setTimeout(sendView, Math.max(0, WF_VIEW_MS - (Date.now() - viewLast))); };
     const addRow = (row) => { if (!row.n) { row.n = view.agents.length + 1; view.agents.push(row); } };
     const phaseIn = (t) => { if (t && !view.phases.some((x) => x.title === t)) view.phases.push({ title: t }); };
@@ -2595,7 +2602,8 @@ export async function agentToolCall(c, k) {
     if (k.wfLive instanceof Map) k.wfLive.set(runId, control);
     const holdFor = prefixHolds(prefixStaggerMsOf(k.env));
     const idleMs = streamIdleMsOf(k.env);
-    const wfAgentSteps = [];
+    // (What its agents did in the person's apps by then: resumed, one that had not finished starts over, and would send it again. 2026-12-30.)
+    const inApps = () => { const l = appsSaid(wfAgentSteps); return l.length ? "\n" + l.join("\n") + "\nAn agent that had not finished starts over when the run is resumed: make sure first that it does none of this again." : ""; };
     const runAll = async () => {
       const stoppedHere = async () => record.stopReq || (await stopped());
       // (ONE ATTEMPT, watched for stalls: Claude Code's "An agent whose output stops arriving for long enough starts over from
@@ -2636,7 +2644,7 @@ export async function agentToolCall(c, k) {
       let pass = null, agentsRun = 0, capped = 0, logs = [];
       const byPhase = new Map();
       for (let n = 0; n < WORKFLOW_PASSES; n++) {
-        if (await stoppedHere()) { record.status = "stopped"; if (k.wfLive instanceof Map) k.wfLive.delete(runId); view.status = "stopped"; for (const a of view.agents) if (a.status === "running") a.status = "skipped"; showView(true); return { code: 1, killed: true, text: "workflow " + runId + " was stopped (resumeFromRunId " + runId + " continues it)", usage: own }; }
+        if (await stoppedHere()) { record.status = "stopped"; if (k.wfLive instanceof Map) k.wfLive.delete(runId); view.status = "stopped"; for (const a of view.agents) if (a.status === "running") a.status = "skipped"; showView(true); return { code: 1, killed: true, text: "workflow " + runId + " was stopped (resumeFromRunId " + runId + " continues it)" + inApps(), usage: own }; }
         pass = await k.step({ script, args: input, done: [...done], replay, children: record.children, budget: { total: bTotal, spent: spent() } });
         if (!pass || typeof pass !== "object") pass = { status: "error", error: "the script's pass gave nothing" };
         if (Array.isArray(pass.logs)) { logs = pass.logs; view.logs = logs.filter((l) => !l.startsWith("## ")).slice(-200); for (const l of logs) if (l.startsWith("## ")) phaseIn(l.slice(3)); }
@@ -2745,7 +2753,7 @@ export async function agentToolCall(c, k) {
         await saveSoon();
         view.status = record.stopReq ? "stopped" : "failed"; view.error = pass && pass.status === "pending" ? "still waiting after " + WORKFLOW_PASSES + " passes" : String((pass && pass.error) || "it failed").slice(0, 500); showView(true);
         const why = pass && pass.status === "pending" ? "it was still waiting after " + WORKFLOW_PASSES + " passes" : String((pass && pass.error) || "it failed");
-        return { code: 1, text: "error: the " + head + "\nstopped: " + why + logText + "\n(resumeFromRunId " + runId + " reruns it and reuses the agents already done)", usage: own };
+        return { code: 1, text: "error: the " + head + "\nstopped: " + why + logText + "\n(resumeFromRunId " + runId + " reruns it and reuses the agents already done)" + inApps(), usage: own };
       }
       record.status = "done";
       await saveSoon();

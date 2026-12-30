@@ -112,6 +112,16 @@ test("in Chromium: rows under messages, copy, thumbs, rewind, Working… counter
     await page.click("#gfApp .cd-meta-u [data-rewind-to]");
     await page.waitForSelector(".cd-sure-box:has-text('Rewind to this message?')");
     await shot(page, "p-rewind.png");
+    // (What went through an app stays: said when something did, not for one that only read or was refused. 2026-12-30.)
+    assert.equal(await page.locator(".cd-sure-more").count(), 0);
+    const withStep = async (more, r) => { await page.keyboard.press("Escape"); await page.evaluate(([m, x]) => { const S = window.CoderView._state; S.events = S.events.filter((e) => e.id !== "ap"); S.events.push({ type: "bash", id: "ap", tool: "connector", verb: "Used", command: "Mail: Send", ...m }, { type: "result", id: "ap", ...x }); }, [more, r]); await page.click("#gfApp .cd-meta-u [data-rewind-to]"); await page.waitForSelector(".cd-sure-box:has-text('Rewind to this message?')"); return page.locator(".cd-sure-more").allTextContents(); };
+    assert.deepEqual(await withStep({ readOnly: true }, { code: 0 }), []); assert.deepEqual(await withStep({}, { code: 1, output: "Not run" }), []);
+    assert.deepEqual(await withStep({}, { code: 1, output: "error: lost. The tool may have run: check" }), ["What was sent or changed in your apps stays."]); assert.deepEqual(await withStep({}, { code: 0 }), ["What was sent or changed in your apps stays."]);
+    // (A workflow's steps, and a background helper's, are not in the chat: its line says so.)
+    for (const e of [{ type: "note", id: "ap", text: "Workflow mail", workflow: "wf_1", wfView: { runId: "wf_1", name: "mail", status: "stopped", phases: [], agents: [], logs: [], apps: true } }, { type: "agent", id: "ap", apps: true, status: "done" }]) {
+      await page.keyboard.press("Escape"); await page.evaluate((x) => { const S = window.CoderView._state; S.events = S.events.filter((y) => y.id !== "ap").concat(x); }, e); await page.click("#gfApp .cd-meta-u [data-rewind-to]"); await page.waitForSelector(".cd-sure-more");
+    }
+    await page.evaluate(() => { const S = window.CoderView._state; S.events = S.events.filter((e) => e.id !== "ap"); });
     await page.keyboard.press("Escape");
     await page.locator(".cd-sure").evaluateAll((w) => w.forEach((x) => x.remove()));
     // 1 and 3. A message: "Working… Ns" counting, the box's words, Stop stays.

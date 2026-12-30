@@ -70,6 +70,10 @@ test("GX5 its card and its result reach the Mate's chat; the person's answer goe
   assert.match((await h.start("tracker")).error, /already have a chat “Tracker”/); assert.equal(Object.keys(h.chats).length, 1);
   await h.C.ask(G, { op: "send", chat: a.chat, message: "blue" }); const n = h.turns.length; assert.equal((await h.C.ask(G, { op: "stop", chat: a.chat })).state, "stopped"); assert.deepEqual(h.stopped, [a.chat]); await h.C._tick(); assert.equal(h.turns.length, n, "not told as news");
   assert.match((await h.C.ask(G2, { op: "stop", chat: a.chat })).error, /no chat with that id/);
+  // (Stopped halfway, 2026-12-30: what was already sent, and what may have been, is told.)
+  h.end(a.chat); h.C.person(G); const m = await h.start("Mails"), step = (id, to, r) => h.chats[m.chat].events.push({ type: "bash", id, tool: "connector", verb: "Used", command: "Mail: send", input: JSON.stringify({ to }) }, ...(r ? [{ type: "result", id, ...r }] : []));
+  step("1", "ana", { code: 0 }); step("2", "bob", { code: -1 }); h.end(m.chat, { type: "stopped", text: "Stopped." });
+  assert.match((await h.C.ask(G, { op: "stop", chat: m.chat })).text, /not undone: Mail: send \(.*ana.*\)\.\nStopped while an app[^:]*: Mail: send \(.*bob/);
 });
 
 test("GX6 files go with the task, never into the browser's store; lost by a reload, that is said (2026-12-25)", async () => {

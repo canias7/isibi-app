@@ -107,7 +107,10 @@ export async function askedOfCoder({ bucket, coder, who, gloopy, args, now = Dat
     const s = await chatState(bucket, coder, who, a.chat);
     if (s.state === "deleted") return { error: "the owner deleted that chat" };
     if (isOpen(s.state)) { const r = await ask(coder, who, "/" + a.chat + "/stop", {}); if (r.status !== 200) { await patch(bucket, uid, a.chat, { open: true }); return { error: "Coder could not be stopped just now: " + String(r.error || "try again").slice(0, 200) }; } }
-    return { ok: true, chat: a.chat, title: s.title || had.title, state: "stopped" };
+    // (With what it had done by then, once its last step is written down: a message it already sent is not sent again. 2026-12-30.)
+    let end = s;
+    if (isOpen(s.state)) for (let i = 0; i < 6; i++) { end = await chatState(bucket, coder, who, a.chat, { words: true }); if (!isOpen(end.state)) break; await new Promise((r) => setTimeout(r, 400)); }
+    return { ok: true, chat: a.chat, title: s.title || had.title, state: "stopped", ...(isOpen(s.state) && end.state === "stopped" && end.text ? { text: end.text } : {}) };
   }
   // NO ENDLESS BACK AND FORTH: what was asked since the person last wrote (or a schedule of theirs ran).
   const gm = (await getJson(bucket, metaKeyOf(uid, gloopy), null)) || {}, turn = Number(gm.turn) || 0;

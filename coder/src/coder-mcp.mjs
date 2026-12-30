@@ -567,6 +567,8 @@ function refusedWords(c, e) {
 const lostAnswer = (e) => !!e && typeof e === "object" && !(e instanceof NeedsSignIn) && !e.sessionExpired && !e.moved && !e.answered && !e.unsent && e.rpcCode === undefined && !String(e.message).includes(UNANSWERED) && (e.status === undefined || (e.status >= 500 && e.status !== 503));
 
 const transient = (e) => Object.assign(e, { transient: true });
+/** A call given up because its chat was stopped: never a passing failure, so it is not made again. */
+const stoppedCall = () => Object.assign(new Error("the call was stopped"), { timedOut: true, stopped: true });
 
 /**
  * The JSON-RPC answer with `id` in a response: plain JSON, or the `data:` lines of an event stream. `onMessage`: what else
@@ -739,7 +741,8 @@ async function readEvents(res, id, { onChunk, signal, onMessage, resume = null, 
  * again is marked `dropEra` (dropsVerdict), and an earlier-revision dial whose handshake failed (not for a sign-in, not out of
  * time) `redial`: Claude Code's "retrying this dial with a wire probe" (mcpSession).
  */
-async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleMs = 0, requestMs = 0, totalMs = 0, talk: talk0 = null, wait = null, probeMs = PROBE_TIMEOUT_MS, era: prior = "", slot = null, hidden = null } = {}) {
+async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleMs = 0, requestMs = 0, totalMs = 0, talk: talk0 = null, wait = null, probeMs = PROBE_TIMEOUT_MS, era: prior = "", slot = null, hidden = null, stop = null } = {}) {
+  // (`stop`: the chat was stopped, or its machine went away: the request in flight is given up and its server told, tellCancelled. 2026-12-30.)
   // (`version`: the protocol version the server answered `initialize` with, sent in every later request's header; on a
   // 2026-07-28 session, that revision, in each request's envelope too.)
   // (`slot`: the chat's session with it, connector-sessions.mjs: gone on with when there is one, with no handshake, else the one begun here is kept in it.
@@ -809,20 +812,23 @@ async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleM
     // (Anything else has WHOLE_TIMES its idle time in all: one that sent a little for ever was read for ever. 2026-12-29.)
     const total = setTimeout(() => { why = "total"; ctl.abort(); }, !call ? ms * WHOLE_TIMES : deadline ? Math.max(1, deadline - Date.now()) : totalMs || CALL_TOTAL_MS);
     // (Out of time with the question still open: Claude Code's words for it, and not a passing failure to try again.)
-    const said = () => why === "total" && !call ? "the MCP server's answer did not end in " + Math.round(ms * WHOLE_TIMES / 1000) + " seconds" : why === "total" ? "the MCP server's tool call went on for over " + Math.round(CALL_TOTAL_MS / 60000) + " minutes" : "the MCP server said nothing for " + Math.round(ms / 1000) + " seconds";
-    const lost = () => why === "total" && !call ? Object.assign(new Error(said()), { first: method === "initialize", timedOut: true }) : why === "total" && talk.open() > 0 ? Object.assign(new Error(talk.timedOut(totalMs || CALL_TOTAL_MS)), { timedOut: true }) : Object.assign(transient(new Error(said())), { first: method === "initialize", timedOut: true });
+    const said = () => why === "stop" ? "the call was stopped" : why === "total" && !call ? "the MCP server's answer did not end in " + Math.round(ms * WHOLE_TIMES / 1000) + " seconds" : why === "total" ? "the MCP server's tool call went on for over " + Math.round(CALL_TOTAL_MS / 60000) + " minutes" : "the MCP server said nothing for " + Math.round(ms / 1000) + " seconds";
+    const lost = () => why === "stop" ? stoppedCall() : why === "total" && !call ? Object.assign(new Error(said()), { first: method === "initialize", timedOut: true }) : why === "total" && talk.open() > 0 ? Object.assign(new Error(talk.timedOut(totalMs || CALL_TOTAL_MS)), { timedOut: true }) : Object.assign(transient(new Error(said())), { first: method === "initialize", timedOut: true });
     const withSession = !!session && method !== "initialize";
     // (GIVEN UP FOR TIME, TOLD TO THE SERVER: "the sender SHOULD issue a cancellation notification", so it can stop too; not on a
     // 2026-07-28 session, where closing the request says it, nor for `initialize`. At most two seconds. 2026-12-26.)
     const tellCancelled = async () => { if (modern || notify || method === "initialize") return; let t; await Promise.race([reply({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: msg.id, reason: said() } }), new Promise((ok) => { t = setTimeout(ok, 2000); })]); clearTimeout(t); };
     const ctx = { during: method, reply, hold: () => { held++; clearTimeout(idle); }, release: () => { held = Math.max(0, held - 1); arm(); } };
-    const done = () => { over = true; clearTimeout(idle); clearTimeout(total); armers.delete(arm); if (!notify) current = ""; };
+    const onStop = () => { why = why || "stop"; ctl.abort(); };
+    const done = () => { over = true; if (stop) stop.removeEventListener("abort", onStop); clearTimeout(idle); clearTimeout(total); armers.delete(arm); if (!notify) current = ""; };
     if (!notify) current = method;
     armers.add(arm);
     arm();
+    if (stop && stop.aborted) { done(); throw stoppedCall(); }
+    if (stop) stop.addEventListener("abort", onStop);
     try { res = await fetchFn(url, { method: "POST", headers, body: JSON.stringify(msg), signal: ctl.signal }); }
     // (A network error as Claude Code counts it, `network`: netError; one of Coder's own time limits is not one: `timedOut`.)
-    catch (e) { done(); if (e && e.moved) throw Object.assign(e, { first: method === "initialize" }); if (why) await tellCancelled(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}), ...(!why && neverLeft(e) ? { unsent: true } : {}) }); }
+    catch (e) { done(); if (e && e.moved) throw Object.assign(e, { first: method === "initialize" }); if (why) await tellCancelled(); if (why === "stop") throw stoppedCall(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}), ...(!why && neverLeft(e) ? { unsent: true } : {}) }); }
     // (Claude Code: a server "needs auth" on 401 Unauthorized or 403 Forbidden.)
     if (res.status === 401 || res.status === 403) { const words = call && res.status === 403 ? wordsOf(await bodyStart(res, ctl.signal)) : ""; done(); throw Object.assign(new NeedsSignIn(res.headers.get("www-authenticate")), { status: res.status, during: method, ...(words ? { words } : {}) }); }
     // (MCP 2026-07-28: a 400 whose body is the JSON-RPC error for this request is its answer, as Claude Code's transport reads
@@ -2302,7 +2308,8 @@ const changeConnectors1 = (bucket, uid, id, fn, keepLogos) => changeList(bucket,
  * owner the server's questions (src/coder-elicit.mjs), or null: then a question is cancelled. `roots`: the chat's working
  * folders, the session's roots (a server's roots/list).
  */
-export async function callTool(env, bucket, uid, connectorId, tool, args, { fetchFn = fetch, now = Date.now(), ask = null, roots = [], wait = null, probeMs = 0, extraHeaders = null, side = "coder", account = "", one = "", money = false, chat = "" } = {}) {
+export async function callTool(env, bucket, uid, connectorId, tool, args, { fetchFn = fetch, now = Date.now(), ask = null, roots = [], wait = null, probeMs = 0, extraHeaders = null, side = "coder", account = "", one = "", money = false, chat = "", stop = null } = {}) {
+  // (`stop`: an AbortSignal, the chat's Stop: httpSession.)
   // (`money`: says too whether it was plainly turned away, before anything was done.)
   const list = await readConnectors(bucket, uid, side);
   let c = list.find((x) => x.id === connectorId);
@@ -2327,7 +2334,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     const ph = Array.isArray(meta.headers) && meta.headers.length ? paramHeaders(meta.headers, argv) : null;
     // (The chat's headersHelper output, container/coder-mcphelper.mjs, with the call; a parameter header of the server's wins.)
     const hdrs = extraHeaders || ph ? { ...(extraHeaders || {}), ...(ph || {}) } : null;
-    const [r] = await keptSession(bucket, uid, c, token, [["tools/call", { name: tool, arguments: argv }, hdrs]], { fetchFn, ...(wait ? { wait } : {}), ...(probeMs ? { probeMs } : {}), talk, repeatable: !!(meta.readOnly || meta.idempotent) }, { fresh: anew, keep: { env, side, chat, roots, now } });
+    const [r] = await keptSession(bucket, uid, c, token, [["tools/call", { name: tool, arguments: argv }, hdrs]], { fetchFn, ...(wait ? { wait } : {}), ...(probeMs ? { probeMs } : {}), ...(stop ? { stop } : {}), talk, repeatable: !!(meta.readOnly || meta.idempotent) }, { fresh: anew, keep: { env, side, chat, roots, now } });
     return resultText(r);
   };
   // CLAUDE CODE'S SESSION RECOVERY (round 6, follow-up 2; 2.1.325, its MCP tool's call): a call refused because the server no
@@ -2762,7 +2769,7 @@ export function helperHeadersIn(h) {
   return Object.keys(out).length ? out : null;
 }
 /** `used` (signin-ended.mjs noteUse): told of each call that went well. */
-export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(), pollMs = 0, used = null } = {}) {
+export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(), pollMs = 0, used = null, ctx = null } = {}) {
   if (request.method !== "POST") return answer({ error: "method" }, 405);
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return answer({ error: "storage is not available" }, 503);
@@ -2778,7 +2785,7 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
   if (!meta || String(meta.turn) !== turn) return answer({ error: "that chat has moved on" }, 403);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
-  return mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn, now, pollMs, cloud: true, used });
+  return mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn, now, pollMs, cloud: true, used, signal: request.signal, ctx });
 }
 
 /**
@@ -2786,7 +2793,7 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
  * chat's runner on the person's computer (src/coder-local.mjs handleLocalMcp, the desktop app's credential). An answer to a
  * connector's question, an mcp_tool hook's call, or a tool call to one of the chat's connectors.
  */
-export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now(), pollMs = 0, cloud = false, used = null } = {}) {
+export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now(), pollMs = 0, cloud = false, used = null, signal = null, ctx = null } = {}) {
   // THE OWNER'S ANSWER TO A CONNECTOR'S QUESTION (MCP elicitation, src/coder-elicit.mjs): kept for the call that waits on it.
   if (body && body.answer && typeof body.answer === "object") { const k = await keepAnswer(bucket, uid, id, body.answer); return answer(k, k.error ? 400 : 200); }
   // AN MCP_TOOL HOOK'S CALL (fix round 4, CL4): { hook: { server, tool, args, timeoutMs } }, only to a connector this chat
@@ -2817,8 +2824,10 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   const extraHeaders = helperHeadersIn(body.headers);
   // (A schedule's own run: that it uses this connector is kept, for the day its sign-in ends. signin-ended.mjs.)
   const went = async (r) => { if (used && r && !r.isError) await used(env, bucket, uid, id, meta, which, body.args, oneOf(which), now); return r; };
-  if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));
-  return answer(withBlocks(await went(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(extraHeaders ? { extraHeaders } : {}) }))));
+  // (STOP, 2026-12-30: the machine drops this request (`signal`), and the app is told the call is cancelled; the Worker is kept for that moment only.)
+  const call = (...a) => { const p = callTool(...a); if (signal && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.then(() => {}, () => {})); return p; };
+  if (body.ask === true) return streamedCall((send) => call(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));
+  return answer(withBlocks(await went(await call(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}) }))));
 }
 
 // Spaces, dashes and underscores are ignored: Coder has written "lt13_deepwiki" and "lt13-deepwiki" for "LT13 DeepWiki".

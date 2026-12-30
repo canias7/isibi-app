@@ -90,6 +90,19 @@ export function wordsOf(raw) {
  */
 export const MAY_HAVE_RUN = "The tool may have run: check whether it did before running it again. If you can't check, say so and ask first.";
 export const mayHaveRun = (text) => { const t = String(text || "").trim(); return t.includes(MAY_HAVE_RUN) ? t : t.replace(/\.$/, "") + ". " + MAY_HAVE_RUN; };
+/**
+ * WHAT WORK THAT STOPPED HAD DONE IN THE PERSON'S CONNECTED APPS (2026-12-30), from its steps: what went through, and what may have (an app was at it).
+ * With nothing said of it, a message already sent is sent again. `line(text, max)`: cuts a step's words to one line. → a sentence for each, or none.
+ */
+export function appsSaid(steps, line = (s, n) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n)) {
+  const l = (Array.isArray(steps) ? steps : []).filter((e) => e && typeof e === "object"), went = [], maybe = [];
+  for (const b of l) if (b.type === "bash" && b.tool === "connector" && b.verb === "Used" && b.readOnly !== true) {
+    const r = l.find((e) => e.type === "result" && e.id === b.id), word = line(b.command, 120) + (b.input ? " (" + line(typeof b.input === "string" ? b.input : JSON.stringify(b.input), 160) + ")" : ""), out = String((r && r.output) || "");
+    if (!r || r.code === -1 && r.ran !== false || /^Still running after |^Running as MCP task /.test(out) || out.includes(MAY_HAVE_RUN)) maybe.push(word); else if (!r.code) went.push(word);
+  }
+  const some = (x) => x.slice(0, 10).join("; ") + (x.length > 10 ? " and " + (x.length - 10) + " more" : "") + ".";
+  return [went.length ? "Already done in the owner's apps, and not undone: " + some(went) : "", maybe.length ? "Stopped while an app was at it, so it may have been done all the same (look in the app before doing it again): " + some(maybe) : ""].filter(Boolean);
+}
 /** Whether a request surely never reached the other side: refused, no such address, no way there, or no safe line made. */
 export const neverLeft = (e) => {
   const c = e && e.cause, code = String((c && c.code) || (e && e.code) || "");

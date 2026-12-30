@@ -54,7 +54,7 @@ export const REPL_DESCRIPTION = [
   "- webFetch(url, prompt) and webSearch(query) use the web tools.",
   "- tool(name, args) calls any of your other tools by its name with its arguments, and gives its answer as text.",
   "- console.log(...) adds to the output; sleep(ms) waits.",
-  "Run independent calls at the same time with Promise.all. Each call is checked exactly as if you had made it yourself: a call the owner refuses, or a rule denies, throws an Error with the reason (catch it to go on). There is no require, import() or eval, and nothing carries over between repl calls: each run starts fresh. The run stops after 10 minutes.",
+  "Run independent calls at the same time with Promise.all. Each call is checked exactly as if you had made it yourself: a call the owner refuses, a rule denies, or a connector's tool that fails throws an Error with the reason (catch it to go on). There is no require, import() or eval, and nothing carries over between repl calls: each run starts fresh. The run stops after 10 minutes.",
 ].join("\n");
 
 export const REPL_TOOL = Object.freeze({

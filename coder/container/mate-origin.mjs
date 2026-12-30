@@ -40,7 +40,8 @@ export function readTexts(convo, { helper = false } = {}) {
         for (const b of by) out.push({ from: "another of the owner's Mates, " + (b[1] || b[3] || ""), text: (b[2] || b[4] || "").slice(0, TEXT_MAX) });
         continue;
       }
-      const blocks = [...t.matchAll(/<<<([A-Z][A-Z ]*)\n([\s\S]*?)\n\1>>>/g)].map((x) => x[2]), tail = /WHAT CAME WITH THE CALL|\[\[team messages |[Ii]ts answer|, but (?:the call failed|it could not be sent)\b/.exec(t);
+      // (And Coder's account of what it did, and a connector's answer that came in a note, late. 2026-12-30.)
+      const blocks = [...t.matchAll(/<<<([A-Z][A-Z ]*)\n([\s\S]*?)\n\1>>>/g)].map((x) => x[2]), tail = /WHAT CAME WITH THE CALL|<coder_report>|This came from the connector, an outside service|\[\[team messages |[Ii]ts answer|, but (?:the call failed|it could not be sent)\b/.exec(t);
       const rest = (tail ? t.slice(tail.index) : blocks.join("\n")).trim();
       if (rest) out.push({ from: "what came with a message", text: rest.slice(0, TEXT_MAX) });
     }

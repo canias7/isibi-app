@@ -50,6 +50,22 @@ The version with all the fixes was used in a real browser, on a computer and a p
 - **Your connectors are listed from A to Z** in Plugins, on the Permissions pages, in the /mcp window and wherever you pick one for a task or an alert. For Coder, GitHub stays first.
 - **"Turn off all connectors":** each one that works now says a grey Off instead of a green Connected, and goes back when you turn them on again. One that needs you to sign in still says so. Coder's connectors on this computer stay on with that switch, so they keep saying Connected.
 
+## 2026-12-30: connectors where they meet the rest
+
+- What counts is where the job is done: a Mate follows the Mates' settings for an app, and Coder follows Coder's, also when a Mate gave it the job. If Coder's setting is Ask, its card shows in the Mate's chat. The guide says so.
+- When Coder is stopped halfway, your Mate is told what was already sent, so it is not sent again.
+- A Yes given late only counts for the app its card was about, not for another one connected under the same name since.
+- A purchase through an app that takes minutes is now settled in your spending list.
+- An app's form inside a helper shows in the chat. Before, it was cancelled without a word. Once the turn is over it is still cancelled, and the helper says so.
+- Code Mode: an app's failed step no longer counts as done, and Coder is told what went through before an error.
+- By voice, your Mate says who a message goes to and what it says before it asks for your yes.
+- What Coder reports, and an app's late answer, now count as outside words when your Mate checks who asked for a step.
+- Stop in a cloud chat now also cancels the call at the app, as chats on your computer do. It still says that the step may have been done.
+- The rewind window says "What was sent or changed in your apps stays." when a later step went through an app.
+- A workflow stopped halfway says what its helpers had already sent, so going on with it does not send it again.
+- A tool on Never in Coder no longer shows a card when Coder names it anyway.
+- Tested with pretend apps only. Not live yet.
+
 ## 2026-12-29: connectors, last round of fixes
 
 - When you press Allow, the step is done once, even if you press again or the line drops. Your Mate goes on by itself, also with the page closed.
