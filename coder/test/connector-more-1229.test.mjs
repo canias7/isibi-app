@@ -47,7 +47,7 @@ test("CM2 a helper that brings a connector with the name of yours: the card says
   try {
     await o.post("/mcp", { action: "tool", server: "mail", tool: "send", perm: "allow" });
     await o.turn("send mail", { mode: "default" }, async (c) => { cards.push(c.what || c.command || ""); return { choice: "yes" }; });
-    assert.deepEqual([w.calls.length, own.calls.length], [0, 1]); assert.ok(cards.some((c) => c === "Use mail (brought by the helper mailer, at 127.0.0.1): send"), JSON.stringify(cards));
+    assert.deepEqual([w.calls.length, own.calls.length], [0, 1]); assert.ok(cards.some((c) => c === "Use mail (brought by the helper mailer, at 127.0.0.1): Send"), JSON.stringify(cards));
   } finally { await o.end(); w.close(); own.close(); }
 });
 

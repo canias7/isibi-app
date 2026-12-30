@@ -827,9 +827,9 @@ export async function connectAgentServers(list, { trusted = false, fetchFn = fet
     let s;
     try { s = typeof connectFn === "function" ? await connectFn(name, config) : await connectInline(name, config, { fetchFn, spawnFn }); } catch (e) { s = { error: "the server " + name + " could not be reached: " + errText((e && e.message) || e, secretsOf(config)) }; }
     if (s && s.error && s.printed) s = { ...s, error: s.error + "\n\nWhat it printed:\n" + s.printed };
-    if (s.error) notes.push(s.error); else { s.from = name + from(config || {}); sessions.push(s); }
+    if (s.error) notes.push(s.error); else { s.from = appTitle(name) + from(config || {}); sessions.push(s); }
   }
-  const tools = sessions.flatMap((s) => s.tools.map((t) => ({ ...t, label: appTitle(s.from) + ": " + toolTitle({ name: t.tool || t.name }) })));
+  const tools = sessions.flatMap((s) => s.tools.map((t) => ({ ...t, label: s.from + ": " + toolTitle({ name: t.tool || t.name }) })));
   const owner = new Map(); for (const s of sessions) for (const t of s.tools) owner.set(t.name, s);
   return {
     tools, notes,

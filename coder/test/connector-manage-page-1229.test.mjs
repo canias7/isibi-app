@@ -36,8 +36,8 @@ for (const phone of [false, true]) test("MP3 300 changed tools with long names" 
   const names = Array.from({ length: 306 }, (_, i) => "tool_number_" + i + "_with_a_very_long_name_that_goes_on_and_on_for_a_while"), one = (name, description) => ({ name, description, inputSchema: { type: "object", properties: {} } });
   const x = await connectors({ phone, ...two, w: net({ tools: names.map((n) => one(n, "now")) }), have: [rec("cairtab001", "Airtable", { tools: [...names.slice(300).map((n) => one(n, "before")), one("one", ""), one("two", "")], toolsAt: 1 })] }), { p } = x;
   await manage(x, "Airtable"); const box = p.locator(".cx-warnbox"); await box.waitFor(); const t = await box.innerText();
-  assert.match(t, /tool_number_4_[a-z_]+ and 295 more/); assert.doesNotMatch(t, /tool_number_5_/); assert.match(t, /Removed: one, two/); assert.match(t, /Changed: [^\n]*tool_number_305_/, "one more than a few is named, not counted");
-  assert.deepEqual(await box.evaluate((e) => { const r = e.getBoundingClientRect(); return [...e.querySelectorAll("code")].filter((c) => [...c.getClientRects()].some((q) => q.right > r.right + 0.5)).length; }), 0); await fits(p); await shot(x, "changes" + (phone ? "-phone" : "-pc")); await x.end();
+  assert.match(t, /Tool number 4 [a-z ]+ and 295 more/); assert.doesNotMatch(t, /Tool number 5 /); assert.match(t, /Removed: One, Two/); assert.match(t, /Changed: [^\n]*Tool number 305 /, "one more than a few is named, not counted");
+  assert.deepEqual(await box.evaluate((e) => { const r = e.getBoundingClientRect(); return [...e.querySelectorAll("bdi")].filter((c) => [...c.getClientRects()].some((q) => q.right > r.right + 0.5)).length; }), 0); await fits(p); await shot(x, "changes" + (phone ? "-phone" : "-pc")); await x.end();
 });
 
 for (const [gh, who] of [["on", "Go Farther"], [null, "Mate"]]) test("MP4 " + (gh ? "Coder's" : "the Mates'") + " page with no connection says that " + who + " could not be reached", async () => {
