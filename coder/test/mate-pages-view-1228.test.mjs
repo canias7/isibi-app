@@ -103,6 +103,6 @@ test("PV9 a page deleted in the chat: its open window closes", opt, async () => 
     const words = (t) => p.waitForFunction((s) => document.querySelector("#gfGloopyApp").innerText.includes(s), t);
     await p.fill("#gfGloopyApp #cdIn", "Make a page"); await p.press("#gfGloopyApp #cdIn", "Enter"); await p.waitForSelector("#cdPageWin .cd-pwin-frame"); await words("Made it.");
     await p.fill("#gfGloopyApp #cdIn", "Delete it"); await p.press("#gfGloopyApp #cdIn", "Enter"); await words("Delete this page?"); assert.ok(await p.isVisible("#cdPageWin"), "open until it is deleted");
-    await p.locator("#gfGloopyApp .cd-secret button", { hasText: /^Delete$/ }).last().click(); await words("It is gone now."); await p.waitForSelector("#cdPageWin", { state: "detached" }); clean(x);
+    await p.locator("#gfGloopyApp .cd-secret button", { hasText: /^Allow$/ }).last().click(); await words("It is gone now."); await p.waitForSelector("#cdPageWin", { state: "detached" }); clean(x);
   } finally { await x.end(); }
 });
