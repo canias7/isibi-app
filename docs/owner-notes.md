@@ -9,7 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-30: an app's own question is the same gray card as every other card
+## 2026-12-30: the app's logo on its question in Coder (not live yet)
+
+- Tried on the live site: Coder's card said "S" instead of Supabase's logo. A cloud computer with older code sends no logo with the question, and the page read it a moment too late for a card that was already there. The logo now appears on the waiting card, and what was typed in it stays.
+
+## 2026-12-30: an app's own question is the same gray card as every other card (live since 2026-12-30)
 
 - When an app asks something in the middle of a step ("Supabase asks: this may remove data. Apply it?"), it is the gray card with Decline and Allow, for Coder and Mates, on the website and the phone. It still asks the same things.
 - A form has its fields in the darker box, and Submit. A page to open has its address there, then Open link, then "I'm done, continue".
@@ -19,7 +23,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - A message sent in the short moment while an answer is being saved goes out right after the save, also when the cloud computer's own note about that job is missing. Found by the wide test round.
 - The Mate's scheduled "Say the word hello." ran on time on the live site, and its answer came in the chat.
 
-## 2026-12-30: words line up, question cards are one design, and three things the live test found
+## 2026-12-30: words line up, question cards are one design, and three things the live test found (live since 2026-12-30)
 
 - Everything outside the bubbles starts where the words inside them start: notes, "Notified you", errors, an app's question, "Needs your input", names on the phone. For Coder and Mates, on the website and the phone.
 - "Stopped." lines up with the words too; it stood alone in the middle.

@@ -20109,6 +20109,8 @@
     for (const old of elKept) {
       const now = [...root.querySelectorAll('.cd-elicit[data-elicit-pid="' + CSS.escape(String(old.dataset.elicitPid || '')) + '"]')].find((c) => c !== old);
       if (!now) { old.remove(); continue; } // (closed meanwhile: it is drawn as closed, and its form goes)
+      // (Its logo can come a moment after the card: read from the person's own list, when the app's question came with none. 2026-12-30.)
+      const icon = old.querySelector('.gf-askc-ic'), fresh = now.querySelector('.gf-askc-ic'); if (icon && fresh && fresh.innerHTML !== icon.innerHTML) icon.innerHTML = fresh.innerHTML;
       now.replaceWith(old); for (const r of elPicks) if (old.contains(r)) r.checked = true;
       if (elFocus && old.contains(elFocus)) { elFocus.focus({ preventScroll: true }); try { if (elSel && elSel.a != null) elFocus.setSelectionRange(elSel.a, elSel.b); } catch (er) { /* no cursor */ } }
     }

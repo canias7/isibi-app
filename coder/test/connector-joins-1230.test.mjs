@@ -130,6 +130,16 @@ test("CJ8 a chat a team's admin reads: an app's question is no step of its own, 
   assert.deepEqual(got, [{ type: "user", text: "Add it" }, { type: "step", text: "Used Linear: Create issue" }, { type: "text", text: "Added." }]);
 });
 
+P("CJ10 an app's question that came with no logo of its own (older code on a cloud computer sends none) gets the app's logo once the person's own list is read, and keeps the words typed in it", async () => {
+  // (Live, 2026-12-30: Coder's card said "S" for Supabase, as a waiting card is kept as it is through every redraw.)
+  const b = await browser(), form = { type: "elicit", pid: "plogo1", at: AT, connector: "Supabase", tool: "Supabase: Apply migration", mode: "form", message: "Which table?", requestedSchema: { type: "object", properties: { table: { type: "string" } } }, order: ["table"], required: ["table"], expires: Date.now() + 9e5 };
+  for (const who of ["coder", "mate"]) {
+    const o = await openChat(b, who, [{ type: "user", text: "Clean up", at: AT }, form], { running: true, api: async (k) => { if (!k.startsWith("GET /api/coder/connectors")) return undefined; await new Promise((ok) => setTimeout(ok, 1500)); return { connectors: [{ id: "c1", name: "Supabase", status: "ok", on: true, tools: [], logo: "supabase.svg" }], catalog: [] }; } });
+    const card = o.p.locator(o.A + ".cd-elicit.is-live"); await card.locator("input.cd-el-in").fill("old_rows");
+    await o.p.waitForFunction((q) => document.querySelector(q + '.cd-elicit.is-live .gf-askc-ic img[src="/logos/supabase.svg"]'), o.A, { timeout: 8000 });
+    assert.equal(await card.locator("input.cd-el-in").inputValue(), "old_rows", who); await o.end();
+  }
+});
 P("CJ9 one press on an app's question sends one answer, also after the chat was redrawn under it, in Coder's chat and a Mate's; the Yes or No picked in its form stays picked meanwhile", async () => {
   const b = await browser(), form = { type: "elicit", pid: "pform1", at: AT, connector: "Linear", tool: "Linear: create_issue", mode: "form", message: "Which project is it for?", requestedSchema: { type: "object", properties: { project: { type: "string" }, urgent: { type: "boolean", default: true } } }, order: ["project", "urgent"] };
   for (const who of ["coder", "mate"]) {
