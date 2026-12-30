@@ -9696,7 +9696,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         let messages = [];
         try { messages = crashedConvo(typeof t.convoAll === "function" ? t.convoAll() : null, body.messages); } catch { messages = crashedConvo(null, body.messages); }
         if (!gloopy && messages.length) messages = await picsOut(messages, picsTo).catch(() => messages);
-        try { t.events.push(...cutSteps(t.events, CUT_STEP), { type: "error", text: "Coder stopped because of an unexpected error: " + why }); } catch { /* the steps are best effort */ }
+        try { t.events.push(...cutSteps(t.events, CUT_STEP), { type: "error", text: (gloopy ? "Mate" : "Coder") + " stopped because of an unexpected error: " + why }); } catch { /* the steps are best effort */ }
         if (send) await lastSend().catch(() => {});
         t.answerDone = true;
         return { status: "error", messages, crashed: true, summary: why };
