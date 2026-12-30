@@ -233,3 +233,51 @@ test("QB18 what waits can't go out (the plan is used up): it stays in line, the 
     assert.deepEqual(r.users(), ["hello", "and this\n\nhello again"]); assert.deepEqual(r.waits(), []); assert.equal(said().length, 1);
   } finally { r.stop(); }
 });
+
+test("QB19 the same words written twice both count; nothing but spaces is nothing; a full line says so and keeps what it has, in order", async () => {
+  const r = await mate([say("Hello."), say("Fine.")]);
+  try {
+    r.hold = works; await r.send(M, "hello"); await r.gate();
+    for (const mid of ["m-again-0001", "m-again-0002"]) assert.equal((await r.send(M, "more", { body: { mid } })).queued, true);
+    assert.deepEqual(r.waits(), ["more", "more"]); for (const t of ["", "  \n ", "\u200b".trim()]) if (!t.trim()) assert.equal((await r.send(M, t)).status, 400);
+    let last = null; for (let i = 2; i < 60; i++) { last = await r.send(M, "line " + i, { body: { mid: "m-full-" + String(i).padStart(4, "0") } }); if (last.status !== 200) break; }
+    assert.equal(last.status, 429); assert.match(last.error, /messages are already waiting for Mate/); const had = r.waits(); assert.equal(had.length, 20);
+    r.open(); await idle(r); assert.deepEqual(r.users().join("\n\n").split("\n\n"), ["hello", ...had]); assert.deepEqual(r.waits(), []);
+  } finally { r.stop(); }
+});
+
+test("QB20 a Mate deleted with messages waiting: nothing of them is left or sent; renamed, they still wait", async () => {
+  const r = await mate([say("Hello."), say("Fine.")]);
+  try {
+    const { project } = await r.json("gloopy/chats", { method: "POST", body: { name: "Rosa" } }), id = project.id;
+    r.hold = works; await r.send(id, "hello"); await r.gate(); await r.send(id, "one more", { body: { mid: "m-gone-00001" } });
+    assert.equal((await r.json("gloopy/chats/" + id, { method: "POST", body: { name: "Rosie" } })).status, 200); assert.deepEqual([r.meta(id).name, r.queue(id).map((q) => q.text)], ["Rosie", ["one more"]], "renamed: they still wait");
+    assert.equal((await r.json("projects/" + id, { method: "DELETE" })).status, 200); r.open(); for (let i = 0; i < 5; i++) { await r.settle(); await r.tick(); await sleep(100); }
+    assert.equal(r.asks.length, 1, "nothing sent"); assert.deepEqual([...r.bucket.m.keys()].filter((k) => k.startsWith("coder/u1/" + id + "/") && /queue|mids/.test(k)), []);
+    assert.equal((await r.send(id, "are you there?")).status, 404);
+  } finally { r.stop(); }
+});
+
+test("QB21 asked from Messages while older words still wait in that Mate's own chat: they go first, and the question is a turn of its own", async () => {
+  const { sendAsk } = await import("../src/messages-ai.mjs"), { handleCoder } = await import("../src/coder-routes.mjs");
+  const r = await mate([say("Fine."), say("Four.")]);
+  try {
+    await r.bucket.put("coder/u1/" + M + "/queue.json", JSON.stringify([{ qid: "qolder00001", text: "older words", at: Date.now() }]));
+    const who = { id: "u1", email: "me@x.y" }, ask = () => sendAsk(r.bucket, (q, u) => handleCoder(q, r.env, {}, { ...r.deps, user: u }), who, { ai: M, text: "What is two and two?", mid: "m-ask-000001", files: [] });
+    let a = await ask(); assert.deepEqual(a, { wait: true }); await idle(r); assert.deepEqual(r.waits(), []);
+    a = await ask(); assert.ok(a.turn >= 2, JSON.stringify(a)); await idle(r); assert.deepEqual(r.users(), ["older words", "What is two and two?"]);
+  } finally { r.stop(); }
+});
+
+test("QB22 written in the group while a Mate works there: it reads it before its next step, as the person's own words; the group shows it once and answers it once", async () => {
+  const r = await mate([say("", [call("bash", { command: "ls" }, "b1")]), say("Stopped."), say("Which one, then?")]);
+  try {
+    const ids = []; for (const name of ["Rosa", "Ben"]) ids.push((await r.json("gloopy/chats", { method: "POST", body: { name } })).project.id);
+    const at = "gloopy/groups/" + (await r.json("gloopy/groups", { method: "POST", body: { name: "Trip", members: ids } })).group.id, write = (text, mid) => r.json(at + "/message", { method: "POST", body: { text, mid } });
+    r.hold = works; await write("@Rosa book the first one", "g-book-0001"); await r.gate(); await write("wait, not that one", "g-wait-0001"); await write("wait, not that one", "g-wait-0001"); r.open();
+    let g; for (let i = 0; i < 100; i++) { await r.settle(); g = (await r.json(at)).group; if (!g.now && !g.queue.length) break; }
+    const said = r.said(1).join("\n"); assert.match(said, /^\(In the group “Trip”, while you work, the owner just wrote:\n<owner>\nwait, not that one\n<\/owner>/m); assert.equal(said.split("wait, not that one").length, 2, "once");
+    assert.deepEqual(g.events.filter((e) => e.type === "user").map((e) => e.text), ["@Rosa book the first one", "wait, not that one"]); assert.deepEqual(g.events.filter((e) => e.type === "said").map((e) => e.text), ["Stopped.", "Which one, then?"]);
+    assert.equal(r.asks.length, 3); for (const id of ids) { assert.deepEqual(r.queue(id), []); assert.equal(r.events(id).filter((e) => e.type === "user" && /^wait/.test(e.text)).length, 0, "no message of that chat"); }
+  } finally { r.stop(); }
+});

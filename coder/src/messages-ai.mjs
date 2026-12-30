@@ -104,6 +104,9 @@ export async function sendAsk(bucket, coder, who, job) {
   const st = await chatState(bucket, coder, who, ai);
   if (st.state === "deleted") return { error: "That Mate is not there any more." };
   if (st.state === "needs" || st.state === "working") return { wait: true };
+  // (WORDS OF THEIRS THAT STILL WAIT IN THAT CHAT go first, on their own: this message is never made one with them. 2026-12-30.)
+  const line = await getJson(bucket, dir + "queue.json", []);
+  if (Array.isArray(line) && line.length) { await api(coder, who, "/projects/" + ai + "/queue", { flush: true }); return { wait: true }; }
   if (job.private && job.n) await updateJson(bucket, markKey(who.id, ai), (d) => { const l = (d && d.private) || []; return l.includes(job.n) ? undefined : { private: [...l, job.n].slice(-500) }; }, { fallback: {}, tries: 10 });
   const files = [], had = await getJson(bucket, dir + "events.json", []);
   for (const f of job.files) {

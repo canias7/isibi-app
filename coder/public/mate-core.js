@@ -185,6 +185,11 @@ export function groupWords(g, mates, who) {
     + (q.by ? name(q.by) + " handed this to you: " + inside(q.ask || "") + "\n\n" : "")
     + "(Answer in the group as yourself, short, as in a group chat: your answer is shown there to the owner and the others. Only what you say last is shown: save your notes and use hand_over first, then give your whole answer. Don't repeat what was said and don't speak for the others. If another member should do the next part, use hand_over; otherwise just answer.)";
 }
+/**
+ * WHAT THE PERSON WRITES IN THE GROUP WHILE A MEMBER WORKS (2026-12-30): that member reads it before its next step, so a "wait, not that one"
+ * reaches it before it buys or sends. The group's own order stays: whoever is to answer gets it again in their turn.
+ */
+export const groupNote = (g, text) => GROUP_HEAD + "“" + g.name + "”, while you work, the owner just wrote:\n<owner>\n" + inside(text) + "\n</owner>\n(Whoever is to answer gets it again in their own turn there, so don't answer it now. Follow it where it is about what you are doing: if it stops or changes that, stop or change it, and buy, book or send nothing it calls off.)";
 /** The person's own words in such a message. */
 export const ownerPart = (t) => [...String(t || "").matchAll(/<owner>\n([\s\S]*?)\n<\/owner>/g)].map((m) => m[1]).join("\n");
 /** A group in the list. */

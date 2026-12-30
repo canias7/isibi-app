@@ -1380,7 +1380,7 @@ export const queuedNote = (text) => QUEUED_HEAD + String(text) + "\n\nThis is ho
 /** What the owner sent while Coder worked and the model has not been given yet: after its last answer. A summary keeps these whole after it. */
 export function unreadQueued(msgs) {
   const list = Array.isArray(msgs) ? msgs : [];
-  return list.slice(list.findLastIndex((m) => m && m.role === "assistant") + 1).filter((m) => m && m.role === "user" && typeof m.content === "string" && m.content.startsWith(QUEUED_HEAD));
+  return list.slice(list.findLastIndex((m) => m && m.role === "assistant") + 1).filter((m) => m && m.role === "user" && typeof m.content === "string" && (m.groupNote === true || m.content.startsWith(QUEUED_HEAD)));
 }
 /**
  * THE OWNER'S OWN MESSAGES IN CODER'S HISTORY, as Claude Code counts them for plan mode's reminder (its user messages that are
@@ -5775,6 +5775,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // counts it as the owner being there. coder-agents.mjs tellHelper.)
       if (q.person === true) { emit({ type: "user", by: "person", qid: String(q.qid || ""), text: q.text.trim() }); convo.push({ role: "user", appNote: true, agentNote: true, content: inboxNote({ ...q, text: q.text.trim() }) }); continue; }
       if (typeof q.from === "string") { emit({ type: "note", ...(subagent ? { fromAgent: q.from.split(" (")[0].slice(0, 80), said: scrub(q.text.trim()).slice(0, 12_000) } : {}), text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", agentNote: true, content: midRunNote(q.from, q.text.trim()) }); continue; }
+      // (WRITTEN IN THE MATE'S GROUP WHILE IT WORKS, mate-core.mjs groupNote: the group shows it, this chat does not.)
+      if (q.group === true) { personHere = true; convo.push({ role: "user", groupNote: true, content: q.text.trim() }); continue; }
       emit({ type: "user", text: q.text.trim(), queued: true, ...(q.qid ? { qid: String(q.qid) } : {}) });
       // (Claude Code runs UserPromptSubmit hooks on a message sent while it works too, and one can block it: audit M-c-05.)
       const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: q.text.trim(), ...titleOn() }) : null;

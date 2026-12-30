@@ -46,7 +46,7 @@ import { shareRoutes, dropLink } from "./mate-share.mjs";
 import { liveFor, livePress } from "./mate-live.mjs";
 import { matePages, pageEntry, keepTurnPages } from "./mate-pages.mjs";
 import { routinesForTurn, keepRoutine, answerRoutine, routineGone } from "./mate-routines.mjs";
-import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, answerOf, keptNotes, NOT_IN_NOTES, TEXT_MAX, TURNS_MAX, GROUP_ID, GROUP_WORDS_MAX } from "../container/mate-core.mjs";
+import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, answerOf, keptNotes, NOT_IN_NOTES, TEXT_MAX, TURNS_MAX, GROUP_ID, GROUP_HEAD, GROUP_WORDS_MAX } from "../container/mate-core.mjs";
 import { cleanAl, jobOver, alertTurn } from "./alert-tell.mjs";
 import { runStart, countOf, tellPaused, pausedNote } from "./mate-task-pause.mjs";
 import { runVerdict, cardVerdict } from "../container/mate-core.mjs";
@@ -3467,6 +3467,8 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "queue" && request.method === "POST") {
       const b = await request.clone().json().catch(() => ({}));
       if (b && b.flush === true) return flushGloopy(g);
+      // (WHAT THE PERSON WROTE IN ITS GROUP WHILE IT WORKS: read before its next step, and no message of this chat. mate-groups.mjs.)
+      if (b && typeof b.group === "string" && b.group.startsWith(GROUP_HEAD)) { const r = await post("/queue", { project: id, qid: newQid(), text: b.group, group: true }).then((x) => x.json()).catch(() => null); return json({ ok: !!(r && r.ok) }); }
     }
     // A key from Gloopy's card (2026-11-09) goes through Coder's own key route, into Gloopy's own store (GLOOPY_ENV).
     if (action !== "stop" && action !== "secret" && action !== "queue") return json({ error: "Mate has no " + action.slice(0, 40) }, 400);
