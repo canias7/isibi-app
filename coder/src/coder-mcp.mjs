@@ -26,10 +26,12 @@ import { issuerOf } from "../container/mcp-site.mjs";
 // (A chat's session with an app, kept between its calls. 2026-12-30.)
 import { chatSession, endSession, openSessions, TOUCH_MS } from "./connector-sessions.mjs";
 import { isAppNonce } from "./coder-appback.mjs";
+import { toolTitle, appTitle } from "../container/connector-input.mjs";
+import { takeCardCall } from "./mate-card-call.mjs";
 import { ACCOUNTS_MAX, cleanAccountName, accountArg, withAccountArg } from "../container/connector-accounts.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootPaths, UNANSWERED } from "../container/coder-elicit.mjs";
-import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./coder-elicit.mjs";
+import { serverTalk, withUnasked, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./coder-elicit.mjs";
 // (MCP 2026-07-28, as Claude Code 2.1.325 speaks it: its probe, envelope, headers and results. Round 6.)
 // (Skills over MCP, the io.modelcontextprotocol/skills extension: listed, verified and loaded. 2026-11-29.)
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
@@ -343,10 +345,17 @@ export function cardKeyOf(k, catalog = CATALOG) {
 /** The catalog entry for a connector's address (the same server written two ways counts), or null. */
 /** A connector's logo: its catalog entry's, else (one added from a company's server the catalog no longer lists, like a
  * Cloudflare part before 2026-12-16) the logo of the catalog entry on the same site, e.g. bindings.mcp.cloudflare.com. */
-export const logoOf = (url) => { const k = catalogEntryOf(url); if (k) return k.logo || ""; const m = url && CATALOG.find((x) => x.logo && sameSite(x.url, url)); return m ? m.logo : ""; };
+export const logoOf = (url) => once(LOGOS, url, () => { const k = catalogEntryOf(url); if (k) return k.logo || ""; const m = url && CATALOG.find((x) => x.logo && sameSite(x.url, url)); return m ? m.logo : ""; });
 /** What the page shows for a connector on the list: { logo } from the catalog, else our copy of its own (connector-logo.mjs); { custom } for one the catalog doesn't have. */
 export const badgeOf = (uid, c) => { const logo = logoOf(c.url) || logoAddress(uid, c); return { ...(logo ? { logo } : {}), ...(catalogEntryOf(c.url) ? {} : { custom: true }) }; };
-export const catalogEntryOf = (url) => (url ? CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null : null);
+export const catalogEntryOf = (url) => (url ? once(ENTRIES, url, () => CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null) : null);
+/** (Found once for each address, 2026-12-30: it is asked for every tool of every connector, and each time the whole catalog was gone through: with twenty
+ * connectors of a hundred tools each, getting a chat's tools took seconds.) */
+const LOGOS = new Map(), ENTRIES = new Map();
+function once(kept, url, find) {
+  const k = String(url || ""); if (kept.has(k)) return kept.get(k);
+  const v = find(); if (kept.size >= 1000) kept.clear(); kept.set(k, v); return v;
+}
 /**
  * CLAUDE CODE'S SUGGESTED CONNECTORS, FOR A QUERY: the connectors that match what the owner wants, from the full catalog
  * (those already added, then the catalog's others), best first. Live 2026-11-27: asked for "Linear issues", the card offered
@@ -526,7 +535,7 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false, side =
       // (`connector`: the connector's name, its MCP server's in the hooks' mcp_server: D2 of recheck 3. `server` is its id.
       // `tool`: the tool's own name, for its display name on the permission card, as Claude Code makes it: round 6.)
       const logo = badgeOf(uid, c).logo || "";
-      tools.push({ name, ...(logo ? { logo } : {}), label: c.name + ": " + (t.title || t.name), readOnly: !!t.readOnly, perm: permOf(c, t, side), server: c.id, connector: c.name, ...(c.accounts ? { accountArg: accountArg(schema), accounts: c.accounts.map((a) => ({ id: a.id, name: a.name, ...(a.status === "auth" ? { out: true } : {}) })) } : c.only ? { only: c.only } : {}), tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
+      tools.push({ name, ...(logo ? { logo } : {}), label: appTitle(c.name) + ": " + toolTitle(t), readOnly: !!t.readOnly, perm: permOf(c, t, side), server: c.id, connector: c.name, ...(c.accounts ? { accountArg: accountArg(schema), accounts: c.accounts.map((a) => ({ id: a.id, name: a.name, ...(a.status === "auth" ? { out: true } : {}) })) } : c.only ? { only: c.only } : {}), tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
         description: ("From the " + c.name + " connector (MCP). " + String(t.description || t.title || t.name)).slice(0, DESCRIPTION_MAX), parameters: params });
     }
   }
@@ -2375,7 +2384,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     }
     // A tool the server no longer has: its list is read again, for the next job.
     if (r.isError && /unknown tool|tool not found|not found: ?tool/i.test(r.text)) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
-    return r;
+    return talk.unasked() ? Object.assign(r, { unasked: talk.unasked() }) : r; // (not a copy: its blocks and files are not enumerable)
   }
   catch (e) {
     if (/unknown tool|tool not found/i.test(String(e && e.message))) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
@@ -2393,7 +2402,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     // (The call had gone and its answer was lost: it may have run. Nothing to look up after one that only reads: it can be asked again.)
     const lost = !!(e && e.lost) && !meta.readOnly;
     const text = "error: " + errText(e.message || e);
-    return { text: lost ? mayHaveRun(text) : text, isError: true, ...(lost ? { lost: true } : {}), ...(money && turnedAway(e) ? { refused: true } : {}) };
+    return { text: lost ? mayHaveRun(text) : text, isError: true, ...(talk.unasked() ? { unasked: talk.unasked() } : {}), ...(lost ? { lost: true } : {}), ...(money && turnedAway(e) ? { refused: true } : {}) };
   }
 }
 
@@ -2822,7 +2831,11 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   const stop = await stoppedNow(bucket, uid, meta, which, { free: body.free === true });
   if (stop) return answer(stop);
   // (A Mate in the cloud whose machine has an older copy of the agent doesn't say `free`: its card makes its call from the Worker, never through here.)
-  if (cloud && side === "mates") {
+  // (THE CALL THE OWNER SAID YES TO ON ITS CARD, 2026-12-30, mate-card-call.mjs: once, with what they saw, and with its money written down.)
+  const yes = typeof body.card === "string" && body.card ? (cloud && side === "mates" ? await takeCardCall(bucket, uid, id, turn, body.card, which, { fetchFn, now }) : { no: { text: "not done: that card is not this chat's", isError: true } }) : null;
+  if (yes && yes.no) return answer(yes.no);
+  const args = yes ? yes.args : body.args;
+  if (cloud && side === "mates" && !yes) {
     const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === which.id), t = (c && (c.tools || []).find((x) => x.name === which.tool)) || { name: which.tool };
     if (c && !asksAlways(c, t) && permOf(c, t, side) === "ask") return answer({ text: "not done: this plugin's tool is set to Ask on the owner's Permissions page now. Say what you were about to do and stop; it asks them on a card in your next message.", isError: true });
   }
@@ -2833,11 +2846,12 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   // (The chat's headersHelper output, sent by Coder's machine: authentication-style names only, container/coder-mcphelper.mjs.)
   const extraHeaders = helperHeadersIn(body.headers);
   // (A schedule's own run: that it uses this connector is kept, for the day its sign-in ends. signin-ended.mjs.)
-  const went = async (r) => { if (used && r && !r.isError) await used(env, bucket, uid, id, meta, which, body.args, oneOf(which), now); return r; };
+  const went = async (r) => { if (used && r && !r.isError) await used(env, bucket, uid, id, meta, which, args, oneOf(which), now); return yes ? yes.over(r) : r; };
   // (STOP, 2026-12-30: the machine drops this request (`signal`), and the app is told the call is cancelled; the Worker is kept for that moment only.)
   const call = (...a) => { const p = callTool(...a); if (signal && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.then(() => {}, () => {})); return p; };
-  if (body.ask === true) return streamedCall((send) => call(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));
-  return answer(withBlocks(await went(await call(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}) }))));
+  if (body.ask === true) return streamedCall((send) => call(env, bucket, uid, which.id, which.tool, args, { ...(yes ? { money: yes.money } : {}), fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));
+  // (What it asked where nobody could be asked is said to a Mate; in Coder's chat its computer asks, or says so itself.)
+  return answer(withBlocks(withUnasked(await went(await call(env, bucket, uid, which.id, which.tool, args, { ...(yes ? { money: yes.money } : {}), fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}) })), side === "mates")));
 }
 
 // Spaces, dashes and underscores are ignored: Coder has written "lt13_deepwiki" and "lt13-deepwiki" for "LT13 DeepWiki".

@@ -57,7 +57,7 @@ export async function chatLine(bucket, place, c) {
 // WHAT A READER SEES OF A CHAT: a list of what may pass, not of what may not. The person's messages, the answers, one line for
 // each step; never a step's output, a card's details, a file, the Vault or a login. Anything that looks like a key is hidden.
 const clip = (v, n) => { const s = hideKeys(String(v == null ? "" : v)).text; return s.length > n ? s.slice(0, n - 1) + "…" : s; };
-const CARDS = new Set(["permission", "permanswer", "approval", "question"]);
+const CARDS = new Set(["permission", "permanswer", "approval", "question", "elicit"]);
 const SECRET_TOOL = /vault|login|password|secret|card_|credential|contacts/i;
 export function readable(events) {
   const out = [];

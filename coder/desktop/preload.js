@@ -21,6 +21,8 @@ const appAddress = (loc) => {
     return x === "/" || x === "/gloopy" || all.includes(x) || all.some((a) => x === "/gloopy" + a);
   } catch { return false; }
 };
+const signBack = { fn: null, early: [] };
+ipcRenderer.on("connector:back", (_e, q) => { const x = q && typeof q === "object" ? JSON.parse(JSON.stringify(q)) : {}; if (signBack.fn) signBack.fn(x); else signBack.early.push(x); });
 if (process.isMainFrame !== false && appAddress(typeof location === "undefined" ? null : location)) contextBridge.exposeInMainWorld("gofartherDesktop", {
   // The addresses this version answers at: the page gives a newer page of its own no address here, or nothing on it would reach the app (2026-12-28).
   addresses: [...APP_PATHS],
@@ -37,7 +39,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   // THE COMPUTER'S OWN CHECK THAT IT IS THE PERSON (2026-12-28), before a password is shown: Touch ID on a Mac that has it. → { has, ok }
   personCheck: () => ipcRenderer.invoke("person:check"),
   // A CONNECTOR'S SIGN-IN, back from the computer's browser (2026-12-26; main.js signinBack): what the app's link said, for the page to finish.
-  connectorBack: (fn) => { if (typeof fn === "function") ipcRenderer.on("connector:back", (_e, q) => fn(q && typeof q === "object" ? JSON.parse(JSON.stringify(q)) : {})); },
+  // (One that came before the page listened, while it was still starting, waits for it.)
+  connectorBack: (fn) => { if (typeof fn !== "function") return; signBack.fn = fn; for (const q of signBack.early.splice(0)) fn(q); },
   // ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19; account.js): the app signs in and hands this page
   // the same session; the page asks here for a renewal (only the app renews) and to sign out (everywhere), and is told of
   // every change. No renewal token is ever handed to the page.

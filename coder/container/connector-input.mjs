@@ -38,3 +38,13 @@ export function whoFirst(args) {
   const place = ([k, x]) => (isWho(keyOf(k)) ? 0 : long(x) ? 2 : 1);
   return Object.fromEntries(all.map((e, i) => [place(e), i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]));
 }
+/** What a tool is called where a person reads it: its app's own words for it, else its code name as words ("create_page" → "Create page"). The page's
+ *  own (coder.js cxTitle) does the same, so a sentence and the Permissions page say one name. 2026-12-30. */
+export function toolTitle(t) {
+  const own = String((t && t.title) || "").trim(), code = !own || /^[^\s]*_[^\s]*$/.test(own) || /^[a-z\d]+(?:-[a-z\d]+)+$/.test(own);
+  const s = own || String((t && t.name) || "").trim(), w = !code ? s : (/^[a-z]/.test(s) ? s.replace(/([a-z\d])([A-Z])/g, "$1 $2") : s).replace(/[_\-./]+/g, " ").trim();
+  return w ? w.charAt(0).toUpperCase() + w.slice(1) : s;
+}
+/** What a connector is called there: one that came with a plugin ("plugin:db-tools:query") by its own name, and no ":" in any, as what follows one
+ *  on a card and in a step is the tool ("Jira: Work" → "Jira Work"). 2026-12-30. */
+export const appTitle = (name) => { const n = String(name || ""), s = n.replace(/^plugin:[^:]*:(?=.)/, "").replace(/\s*:+\s*/g, " ").trim(); return s || n; };

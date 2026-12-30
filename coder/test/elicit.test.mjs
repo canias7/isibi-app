@@ -147,7 +147,7 @@ test("EL3 a question during a tool call (Streamable HTTP) goes to the job that c
   assert.equal(qu.requestedSchema, undefined);
 });
 
-test("EL4 with no one to ask (Mate's calls, a list read for the page, a request during initialize): cancel; a malformed request or one in an undeclared mode: Claude Code's error; ping: {}; another request: Method not found", async () => {
+test("EL4 with no one to ask (an alert's own look, a list read for the page, a request during initialize): cancel; a malformed request or one in an undeclared mode: Claude Code's error; ping: {}; another request: Method not found", async () => {
   const s = asker(async ({ emit, reply }) => {
     emit({ jsonrpc: "2.0", id: 5, method: "elicitation/create", params: FORM });
     emit({ jsonrpc: "2.0", id: 6, method: "elicitation/create", params: { message: "m", requestedSchema: { type: "object", properties: { x: { type: "object" } } } } });
@@ -367,7 +367,7 @@ test("EL9 Coder's loop: the question is a card in the chat (which connector asks
   assert.deepEqual(u.events.find((e) => e.type === "elicit").url, URLQ.url);
 });
 
-test("EL10 Stop on the card is cancel and stops the turn; the job's time running out is cancel; a question the server withdrew gets no answer; refusing instead of asking (denyInsteadOfPrompting) cancels with no card; Mate's calls have no card", async () => {
+test("EL10 Stop on the card is cancel and stops the turn; the job's time running out is cancel; a question the server withdrew gets no answer; refusing instead of asking (denyInsteadOfPrompting) cancels with no card; a Mate's calls ask as well (2026-12-30), and only where nobody can be asked have they no way to", async () => {
   let got;
   // Stop: cancel to the server, and the turn stops at once, with no wait for the call (Claude Code's Stop ends the turn).
   const s = await turn({ server: async (o) => { got = await o.ask.elicit(Q()); await new Promise(() => {}); }, ask: async () => ({ choice: "stop" }) });
@@ -391,13 +391,15 @@ test("EL10 Stop on the card is cancel and stops the turn; the job's time running
   assert.deepEqual(got, { result: { action: "cancel" } });
   assert.ok(!dn.events.some((e) => e.type === "elicit"));
   assert.equal(dn.asked.length, 0);
-  // Gloopy (an agent with its own tools) gets no way to ask: its calls are as before (Gloopy stays as it is).
+  // A Mate (an agent with its own tools) asks as well (until 2026-12-30 it got no way to, and its question was cancelled unseen): test/mate-asks-1230.test.mjs.
+  // Where nobody can be asked, its call has no way to ask.
   const G = await import("../container/gloopy-agent.mjs");
-  const calls = [];
-  let gn = 0;
-  await A.runCoder({ send: async (q) => (!(q.tools || []).length ? say('{"decision":"allow","kind":"none","why":""}') : 0) || [say("", [tcall("mcp__linear__make_issue", {}, "g1")]), say("ok")][Math.min(gn++, 1)], exec: async () => ({ code: 0, output: "" }), mcp: async (...a) => { calls.push(a); return { text: "", isError: false }; }, ask: async () => null },
-    { text: "x", connectors: LINEAR, system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow" } }); // (a tool that may change something is checked first)
-  assert.deepEqual(calls, [["mcp__linear__make_issue", {}]]);
+  for (const [more, asks] of [[{}, true], [{ noQuestions: true }, false]]) {
+    const calls = []; let gn = 0;
+    await A.runCoder({ send: async (q) => (!(q.tools || []).length ? say('{"decision":"allow","kind":"none","why":""}') : 0) || [say("", [tcall("mcp__linear__make_issue", {}, "g1")]), say("ok")][Math.min(gn++, 1)], exec: async () => ({ code: 0, output: "" }), mcp: async (...a) => { calls.push(a); return { text: "", isError: false }; }, ask: async () => null },
+      { text: "x", connectors: LINEAR, system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { buy: "allow", book: "allow", delete: "allow" }, ...more }); // (a tool that may change something is checked first)
+    assert.deepEqual(calls.map((c) => c.slice(0, 2)), [["mcp__linear__make_issue", {}]]); assert.equal(typeof (calls[0][2] && calls[0][2].ask && calls[0][2].ask.elicit), asks ? "function" : "undefined");
+  }
 });
 
 test("EL11 a call whose question is open is not moved to the background until the card closes (Claude Code defers the move); then it is", async () => {
@@ -561,13 +563,13 @@ test("EL13 Coder's machine: the call's questions are cards of this turn (two can
   } finally { globalThis.fetch = real; await post("/stop", { project: "shop-el13" }).catch(() => {}); await new Promise((ok) => srv.close(ok)); }
 });
 
-test("EL14 Coder's Worker: the card's answer route passes the form's values to the machine; a question is pushed as Claude Code's cloud says it (\"needs your input\", \"Answer the MCP server's question to continue\") with the connector's name", async () => {
+test("EL14 Coder's Worker: the card's answer route passes the form's values to the machine; a question is pushed as Claude Code's cloud says it (\"needs your input\"), in plain words with the connector's name", async () => {
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /\.\.\.\(body\.content && typeof body\.content === "object" && !Array\.isArray\(body\.content\) \? \{ content: body\.content \} : \{\}\), \.\.\.\(typeof body\.plan === "string" \? \{ plan: body\.plan\.slice\(0, 200_000\) \} : \{\}\) \}\)\.then\(\(r\) => r\.json\(\)\)/);
   // (The environment card's own route, which checked the waiting card the same way, went with the cloud environments, 2026-12-05.)
   assert.doesNotMatch(routes, /action === "envchange"/);
   const { pushesFor } = await import("../src/coder-push.mjs");
-  assert.deepEqual(pushesFor([{ type: "elicit", pid: "p1abcdef", connector: "Linear", mode: "form", message: "Which project?" }], { title: "shop" }), [{ kind: "actions", title: "Coder needs your input · shop", body: "Answer the MCP server's question to continue (Linear)" }]);
+  assert.deepEqual(pushesFor([{ type: "elicit", pid: "p1abcdef", connector: "Linear", mode: "form", message: "Which project?" }], { title: "shop" }), [{ kind: "actions", title: "Coder needs your input · shop", body: "Linear asks you something. Answer it to continue." }]);
   // The machine's image has the new module; the Worker loads it without any Node module (WF21 walks it too).
   assert.match(readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8"), /COPY package\.json [^\n]* coder-elicit\.mjs /);
   for (const f of ["../container/coder-elicit.mjs", "../src/coder-elicit.mjs"]) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), "utf8"), /from\s+["']node:/);
@@ -578,14 +580,14 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
   const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice) {");
   assert.ok(from > 0 && to > from);
-  const make = (S) => new Function("S", "esc", "ICON", "CSS", ui.slice(from, to) + "\nreturn { elicitHTML, elFieldValue, elicitForm };")(S, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (s) => s });
+  const make = (S) => new Function("S", "esc", "ICON", "CSS", "window", "GLOOPY", "askLogo", ui.match(/\n  const cxTitle = [^\n]+/)[0] + "\n" + ui.slice(from, to) + "\nreturn { elicitHTML, elFieldValue, elicitForm };")(S, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (s) => s }, { addEventListener() {} }, false, () => "");
   const schema = { type: "object", properties: { project: { type: "string", title: "Project key", description: "Like DOCS", minLength: 2, maxLength: 10 }, mail: { type: "string", format: "email", title: "Email" }, when: { type: "string", format: "date" }, n: { type: "integer", minimum: 1, maximum: 5, default: 2 }, ok: { type: "boolean", title: "Urgent", default: true }, team: { type: "string", oneOf: [{ const: "web", title: "Web team" }, { const: "api", title: "API team" }] }, tags: { type: "array", items: { type: "string", enum: ["bug", "ui"] }, minItems: 1 } }, required: ["project", "tags"] };
   const ev = { type: "elicit", pid: "p1abcdef", connector: "Linear", tool: "Linear: make_issue", mode: "form", message: "Which project?\nPick one.", requestedSchema: schema, order: Object.keys(schema.properties) };
   const S = { running: true, events: [{ type: "user", text: "go" }, ev] };
   const { elicitHTML, elFieldValue } = make(S);
   const html = elicitHTML(ev, 1);
-  assert.match(html, /<b>MCP server “Linear” requests your input<\/b>/);
-  assert.match(html, /While using Linear: make_issue/);
+  assert.match(html, /<b>“Linear” asks you something<\/b>/);
+  assert.match(html, /While using Linear: Make issue/);
   assert.match(html, /<p class="cd-el-msg">Which project\?\nPick one\.<\/p>/);
   assert.match(html, /data-elicit-pid="p1abcdef"/);
   assert.match(html, /<label class="cd-el-l" for="cdEl1_0">Project key<span class="cd-el-req" data-tip="Required">\*<\/span><\/label><small class="cd-el-desc">Like DOCS<\/small><input id="cdEl1_0" class="cd-el-in" type="text" maxlength="10" value="" data-el-name="project" autocomplete="off"/);
@@ -601,7 +603,7 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   // A URL card: Open link (a new tab, nothing of Coder's page passed to it) and I'm done, continue; the host in bold.
   const u = { ...ev, mode: "url", url: "https://linear.example.com/oauth?state=abc", requestedSchema: undefined, order: undefined };
   const uh = make({ running: true, events: [{}, u] }).elicitHTML(u, 1);
-  assert.match(uh, /<b>MCP server “Linear” wants to open a URL<\/b>/);
+  assert.match(uh, /<b>“Linear” asks you to open a page<\/b>/);
   assert.match(uh, /<div class="cd-el-url">https:\/\/<b>linear\.example\.com<\/b>\/oauth\?state=abc<\/div>/);
   assert.match(uh, /<a class="cd-el-open" href="https:\/\/linear\.example\.com\/oauth\?state=abc" target="_blank" rel="noopener noreferrer" data-el-open>Open link<\/a><button type="button" class="cd-secret-save" data-el-accept>I’m done, continue<\/button>/);
   const bad = { ...u, url: "javascript:alert(1)" };
@@ -613,7 +615,7 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   assert.match(ended("accept"), /<div class="cd-perm-done"><span class="cd-perm-ok">✓ Submitted<\/span><\/div>/);
   assert.match(ended("accept", u), /✓ Done, continued/);
   assert.match(ended("decline"), /✕ Declined/);
-  assert.match(ended("gone"), /Closed<\/span> · the MCP server stopped waiting for an answer/);
+  assert.match(ended("gone"), /Closed<\/span> · Linear stopped waiting for an answer/);
   assert.match(ended("stop"), /Stopped/);
   assert.doesNotMatch(ended("accept"), /cd-el-form|data-elicit-pid/);
   assert.doesNotMatch(make({ running: true, events: [{}, ev, { type: "done", text: "x" }] }).elicitHTML(ev, 1), /is-live/);
@@ -818,15 +820,15 @@ test("EL18 a question's own words for its card (its server's _meta[\"anthropic/p
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const esc = (x) => String(x == null ? "" : x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
   const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice) {");
-  const make = (S) => new Function("S", "esc", "ICON", "CSS", ui.slice(from, to) + "\nreturn { elicitHTML };")(S, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (x) => x });
+  const make = (S) => new Function("S", "esc", "ICON", "CSS", "window", "GLOOPY", "askLogo", ui.match(/\n  const cxTitle = [^\n]+/)[0] + "\n" + ui.slice(from, to) + "\nreturn { elicitHTML };")(S, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (x) => x }, { addEventListener() {} }, false, () => "");
   const ev = { type: "elicit", pid: "p1abcdef", connector: "Linear", tool: "Linear: make_issue", mode: "form", message: "Which project?", requestedSchema: FORM.requestedSchema, order: ["project", "urgent"], title: "Choose <where> the issue goes", description: PD.description };
   const html = make({ running: true, events: [{}, ev] }).elicitHTML(ev, 1);
-  assert.match(html, /<b>Choose &lt;where&gt; the issue goes<\/b><\/div><p class="cd-el-sub">The issue is made in the project you pick\.<\/p><p class="cd-el-from">While using Linear: make_issue<\/p>/);
-  assert.doesNotMatch(html, /requests your input/);
+  assert.match(html, /<b>Choose &lt;where&gt; the issue goes<\/b><\/div><p class="cd-el-sub">The issue is made in the project you pick\.<\/p><p class="cd-el-from">While using Linear: Make issue<\/p>/);
+  assert.doesNotMatch(html, /asks you something/);
   const u = { ...ev, mode: "url", url: "https://linear.example.com/oauth", requestedSchema: undefined, order: undefined, description: undefined };
   assert.match(make({ running: true, events: [{}, u] }).elicitHTML(u, 1), /<b>Choose &lt;where&gt; the issue goes<\/b><\/div><p class="cd-el-from">/);
   const plain = { ...ev, title: undefined, description: undefined };
-  assert.match(make({ running: true, events: [{}, plain] }).elicitHTML(plain, 1), /<b>MCP server “Linear” requests your input<\/b><\/div><p class="cd-el-from">/);
+  assert.match(make({ running: true, events: [{}, plain] }).elicitHTML(plain, 1), /<b>“Linear” asks you something<\/b><\/div><p class="cd-el-from">/);
   assert.match(readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), /\.cd-el-sub \{/);
 });
 
@@ -1215,7 +1217,7 @@ test("EL26 (round 6) a display name on the cards, as Claude Code sends its cloud
   await A.runCoder({ send: async () => steps[Math.min(n++, 1)], exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), ask: async () => ({ choice: "yes" }), mcp: async () => ({ text: "ok", isError: false }), toolSearch: "false", chatId: "shop-el26", root: "/work/shop", here: () => "/work/shop" },
     { text: "make an issue", connectors: kept.map((t) => ({ ...t, perm: "ask" })), mode: "acceptEdits" });
   const card = events.find((e) => e.type === "permission");
-  assert.deepEqual([card.tool, card.what, card.displayName], ["connector", "Use Linear: create_issue", "Create Issue"]);
+  assert.deepEqual([card.tool, card.what, card.displayName], ["connector", "Use Linear: Create issue", "Create Issue"]);
   // The page: the label on both cards (escaped); none without one.
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
@@ -1227,7 +1229,7 @@ test("EL26 (round 6) a display name on the cards, as Claude Code sends its cloud
   assert.doesNotMatch(permHTML({ ...pc, displayName: undefined }), /cd-perm-dn/);
   assert.doesNotMatch(permHTML({ ...pc, tool: "plan", plan: "x", displayName: "X" }), /cd-perm-dn/);
   const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice) {");
-  const { elicitHTML } = new Function("S", "esc", "ICON", "CSS", ui.slice(from, to) + "\nreturn { elicitHTML };")({ running: true, events: [] }, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (v) => v });
+  const { elicitHTML } = new Function("S", "esc", "ICON", "CSS", "window", "GLOOPY", "askLogo", ui.match(/\n  const cxTitle = [^\n]+/)[0] + "\n" + ui.slice(from, to) + "\nreturn { elicitHTML };")({ running: true, events: [] }, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (v) => v }, { addEventListener() {} }, false, () => "");
   const ev = { type: "elicit", pid: "p2", connector: "Linear", tool: "Linear: make_issue", mode: "form", message: "Which?", requestedSchema: FORM.requestedSchema, title: "Which project?", displayName: "Linear issue", description: "Pick one." };
   assert.match(elicitHTML(ev, 0), /<b>Which project\?<\/b><span class="cd-perm-dn" data-tip="Linear issue">Linear issue<\/span><\/div><p class="cd-el-sub">Pick one\.<\/p>/);
   assert.doesNotMatch(elicitHTML({ ...ev, displayName: "  " }, 0), /cd-perm-dn/);

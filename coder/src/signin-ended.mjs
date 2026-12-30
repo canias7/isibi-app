@@ -26,6 +26,7 @@ import { readAlerts } from "./alerts-db.mjs";
 import { itsApp } from "./mate-judge.mjs";
 import { notifyOwner, keepNews } from "./coder-push.mjs";
 import { placeShut } from "./team-place.mjs";
+import { appTitle } from "../container/connector-input.mjs";
 import { okZone, localParts, zoned } from "../container/gloopy-schedule.mjs";
 import { GLOOPY_ID } from "../container/gloopy-chats.mjs";
 
@@ -131,7 +132,7 @@ export const dayEnds = (now, tz) => { const z = okZone(tz) ? tz : "UTC", p = loc
  * unless one is there already, or was put away today. True when this call was the one.
  */
 async function raise(env, uid, c, a, need, { fetchFn, now }) {
-  const bucket = env.CODER_BUCKET, key = c.id + " " + a.aid, box = boxMark(a), app = c.name, tz = okZone(need.tz) ? need.tz : "";
+  const bucket = env.CODER_BUCKET, key = c.id + " " + a.aid, box = boxMark(a), app = appTitle(c.name), tz = okZone(need.tz) ? need.tz : "";
   const line = outWords(app, a.account) + (need.kind === "watch" || need.kind === "alert" ? "Your alert “" + cut(String(need.name || "").replace(/[“”"]/g, ""), 48) + "” needs it." : whatWords(need.name, app, need.at, need.tz));
   const was = ((await getJson(bucket, endedKey(uid), null)) || {}).asks || {}, open = was[key] && was[key].box === box && !was[key].no ? was[key] : null;
   if (open && (await stands(env, uid, open.need, now))) return false;

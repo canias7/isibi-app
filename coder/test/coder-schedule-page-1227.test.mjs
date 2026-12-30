@@ -130,3 +130,10 @@ test("CS19 with environments of their own a person can choose one, under Advance
   const { p, last, end } = await page({ envs: [{ id: "default", name: "Default", isDefault: true }, { id: "e1", name: "Staging" }], cons: CONS }); await p.click("#mtsNew"); await p.fill("#cdsWords", "Do it"); await p.click(".mts-more"); await p.selectOption("#cdsEnv", "e1"); await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); assert.equal(last().create.environment_id, "e1"); await end();
   const y = await page(); await y.p.click("#mtsNew"); assert.equal(await y.p.locator("#cdsEnv, .mts-more").count(), 0); await y.end();
 });
+
+test("CS20 a connector a plugin brought is called by its own name in the list to pick from, and is still saved as the one it is", async () => {
+  const long = "plugin:db-tools:query", { p, last, alertsTab, end } = await page({ cons: [CONS[0], { id: "c9", name: long, ok: true }, CONS[2]], alerts: [A("Mine", { connectors: ["c9"], source: "c9", source_name: long, instant: false, words: "When a row is added" })] }), names = () => p.$$eval(".cds-cons .mts-p > span:not(.mts-lg)", (l) => l.map((e) => e.textContent));
+  await p.click("#mtsNew"); assert.deepEqual(await names(), ["All connectors", "GitHub", "Linear", "query"]); await p.fill("#cdsName", "Rows"); await p.fill("#cdsWords", "Count them"); await con(p, "All connectors").click(); await con(p, "query").click();
+  await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); assert.deepEqual(last().create.connectors, [long]);
+  await alertsTab(); assert.doesNotMatch(await p.innerText("body"), /plugin:/); await p.click("[data-open]"); assert.match(await p.innerText(".mts-open"), /When a row is added · query/); await end();
+});

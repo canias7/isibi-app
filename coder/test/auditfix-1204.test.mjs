@@ -516,6 +516,19 @@ test("AX6b browser: an app built before 'Needs your answer' still frees the task
     assert.deepEqual(errors, []); }
 }));
 
+test("AX6c browser: a scheduled run that an app asked something, with nobody there, ends by itself too, and the task after it runs", skip, () => withBrowser(async (browser) => {
+  const runner = `
+    if (p === '/state' && o.chat === 'local-run1' && !W.stops.includes('local-run1')) return { status: 200, body: { running: true, events: (W.mine = (W.mine || 0) + 1) === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', tool: 'connector', command: 'Linear: Create issue' }, { type: 'elicit', pid: 'p1', connector: 'Linear', tool: 'Linear: Create issue', mode: 'form', message: 'Which project?', requestedSchema: { type: 'object', properties: { key: { type: 'string' } } } }] : [], next: 3 } };`;
+  const { p, errors, saved } = await site(browser, { bridgeOpts: { runner, sched: "cardWaitMs: 1500, needs: async (o) => { W.sched.push(['needs', o]); return true; }" } });
+  await openChat(p); await fire(p, { ...RUN1, id: "r1", mode: "default" }); await fire(p, { ...RUN1, id: "r2", name: "weekly-audit", prompt: "Check for outdated packages.", mode: "default" });
+  await p.waitForFunction(() => window.__t.sched.some((x) => x[0] === "needs"), null, { timeout: 30000 });
+  assert.deepEqual((await T(p, () => window.__t.sched)).find((x) => x[0] === "needs")[1], { id: "r1", why: "a question from Linear" });
+  await p.waitForFunction(() => window.__t.turns.some((t) => t.text === "Check for outdated packages."), null, { timeout: 30000 });
+  const mine = () => saved.filter((s) => s.chat === "local-run1").flatMap((s) => (Array.isArray(s.events) ? s.events : [])).map((e) => e.text || "").join("\n");
+  for (let i = 0; i < 300 && !/This scheduled run stopped/.test(mine()); i++) await sleep(50);
+  assert.match(mine(), /it needed your answer \(a question from Linear\) and waited 1 minute\. Send a message here to go on\.$/m); assert.deepEqual(errors, []);
+}));
+
 test("AX8 browser: /permissions opens the Permission rules page in a local chat (it did nothing); /rename with no name opens the name box, focused, with no error", skip, () => withBrowser(async (browser) => {
   const { p, errors, asked } = await site(browser);
   await openChat(p);

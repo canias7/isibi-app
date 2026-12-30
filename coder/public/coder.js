@@ -992,6 +992,7 @@
     const ok = r.status === 200, bad = (r.data && window.MateConnectors.wrongOne(r.data, r.data.name)) || '', mates = ok || bad ? r.data.for === 'mates' : !!q && q.for === 'mates', want = mates ? 'assistant' : 'coder';
     if (window.gfOne && window.gfOne.place() !== want) { window.gfOne.to(want); await new Promise((d) => setTimeout(d, 300)); }
     if (mates) { window.MateConnectors.back({ how: ok ? (r.data.unread ? 'unread' : 'connected') : bad ? r.data.why : 'failed', account: bad ? r.data.account : '', id: ok || bad ? r.data.id : '', name: ok || bad ? r.data.name : '' }); window.GloopyView.connectors(true); } else window.CoderView.connectors(false, ok && !r.data.unread ? 'Signed in: the connector is ready.' : bad || 'The sign-in did not finish. Try again.');
+    window.dispatchEvent(new CustomEvent('gf:signin-done'));
   }
   const ghStart = async () => { const r = await call('/github/start').catch(() => null); if (r && r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return { status: 200 }; } return r && r.status !== 200 ? r : { status: 0, data: { error: 'GitHub could not be opened. Try again.' } }; };
   async function connectGithub() {
@@ -1291,9 +1292,11 @@
   }
 
   /** Whether any Mate or group waits for the person: the chat that is open, or one in the list. */
-  const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
+  // (Working, its cards wait in the turn: every one of a Mate on this computer, and in the cloud what an app asks in the middle of a step.)
+  const asksHere = () => { const w = S.running && S.project ? schedWaiting(S.events || []) : null; return !!w && (!!S.project.here || w.type === 'elicit'); };
+  const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || asksHere() || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => { draw(true); lookNow(); }, waits: gloopyWaits, doing: stepOn, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => { draw(true); lookNow(); }, waits: gloopyWaits, doing: stepOn, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => asksHere(), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV, badge: (...a) => cxBadge(...a),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -2383,7 +2386,7 @@
   // with what it asked, and the other tasks go on. (The reference app leaves such a run stalled; there each run has its own
   // session, so nothing else waits on it.)
   const SCHED_CARD_MS = SCHED_CARD_MIN * 60000;
-  const schedWaiting = (evs) => [...evs].reverse().find((x) => x && (x.type === 'permission' || x.type === 'question') && !goneCard(x) && x.pid && !(S.permSent && S.permSent[x.pid]) && !evs.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null;
+  const schedWaiting = (evs) => [...evs].reverse().find((x) => x && ['permission', 'question', 'elicit'].includes(x.type) && !goneCard(x) && x.pid && !(S.permSent && S.permSent[x.pid]) && !evs.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null; // (an app's own question too: a run waited on one for good, and held the tasks after it. 2026-12-30.)
   function watchScheduled(run, chat) {
     const waitMs = Number(DESKTOP_SCHED.cardWaitMs) > 0 ? Number(DESKTOP_SCHED.cardWaitMs) : SCHED_CARD_MS;
     let pid = '', since = 0;
@@ -2396,9 +2399,9 @@
       if (!w) pid = '';
       else if (w.pid !== pid) { pid = w.pid; since = Date.now(); }
       else if (Date.now() - since >= waitMs) {
-        const what = w.type === 'question' ? 'a question' : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
+        const what = w.type === 'question' ? 'a question' : w.type === 'elicit' ? 'a question from ' + (w.connector || 'a connector') : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
         const mins = Math.max(1, Math.round(waitMs / 60000));
-        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. ' + (isGloopyChat(chat) ? 'To let it work without you, choose “Always allow” when it asks, or set it on the Permissions page.' : 'To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).') };
+        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on.' + (w.type === 'elicit' ? '' : ' ' + (isGloopyChat(chat) ? 'To let it work without you, choose “Always allow” when it asks, or set it on the Permissions page.' : 'To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).')) };
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         if (isGloopyChat(chat) && ghPage) ghPage.unanswered(chat, w);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
@@ -3957,7 +3960,10 @@
   const GH_MARK = (n) => '<svg width="SZ" height="SZ" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'.split('SZ').join(String(n));
   // (Its tools' names in steps and cards: "GitHub · Create pull request".)
   const GH_STEP = { push_branch: 'Push branch', pull_request: 'Create pull request', pr_update: 'Update pull request', pr_read: 'Read pull request', pr_comments: 'Post review comments', reply_review: 'Reply to a review comment', auto_fix: 'Auto-fix', review: 'Review', pull: 'Pull from GitHub' };
-  const cxTitle = (t) => t.title || String(t.name || '').replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  // (As container/connector-input.mjs toolTitle: what the server says of a tool, and this page, use one name.)
+  // (And what a connector is called: one that came with a plugin by its own name. toolTitle and appTitle there.)
+  const cxApp = (name) => { const n = String(name || ''), t = n.replace(/^plugin:[^:]*:(?=.)/, '').replace(/\s*:+\s*/g, ' ').trim(); return t || n; };
+  const cxTitle = (t) => { const own = String(t.title || '').trim(), code = !own || /^[^\s]*_[^\s]*$/.test(own) || /^[a-z\d]+(?:-[a-z\d]+)+$/.test(own), s = own || String(t.name || '').trim(), w = !code ? s : (/^[a-z]/.test(s) ? s.replace(/([a-z\d])([A-Z])/g, '$1 $2') : s).replace(/[_\-./]+/g, ' ').trim(); return w ? w.charAt(0).toUpperCase() + w.slice(1) : s; };
   // (The URL's key for matching a web connector with one on this computer: container/mcp-endpoint.mjs urlKey, the same rule.)
   function cxUrlKey(url) {
     let u; try { u = new URL(String(url || '').trim()); } catch (e) { return ''; }
@@ -4330,12 +4336,14 @@
   function stepNotify(e, id, name, info) {
     if (!e || goneCard(e)) return;
     if (isGloopyChat(id)) {
-      const ask = ['permission', 'question', 'secret'].includes(e.type);
-      if (e.type === 'notify' ? info.decides !== false : ask && info.actions !== false) showLocal({ id, title: ask ? name + ' needs you' : name, body: String(e.text || askSaid(e, true) || e.what || (Array.isArray(e.lines) && e.lines[0]) || e.path || e.url || 'Open the chat to answer.').slice(0, 200) });
+      const ask = ['permission', 'question', 'secret', 'elicit'].includes(e.type);
+      if (e.type === 'notify' ? info.decides !== false : ask && info.actions !== false) showLocal({ id, title: ask ? name + ' needs you' : name, body: String(e.type === 'elicit' ? (e.connector || 'An app') + (e.mode === 'url' ? ' asks you to open a page.' : ' asks you something.') + ' Answer it to continue.' : e.text || askSaid(e, true) || e.what || (Array.isArray(e.lines) && e.lines[0]) || e.path || e.url || 'Open the chat to answer.').slice(0, 200) });
       return;
     }
     if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? me() : 'Coder · ' + name, body: e.text });
     else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? me() : 'Coder') + '\'s plan is ready' : (GLOOPY ? me() : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) + ((e.lines || []).length > 1 ? ' …' : '') : askSaid(e) || (e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?')) });
+    // (An app's own question: the job waits on it as on any other card, and this computer said nothing. 2026-12-30.)
+    else if (e.type === 'elicit' && info.actions !== false) showLocal({ id, title: 'Coder needs your input · ' + name, body: (e.connector || 'A connector') + (e.mode === 'url' ? ' asks you to open a page.' : ' asks you something.') + ' Answer it to continue.' });
     else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? me() + ' needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
   }
   // WHICH NOTIFICATIONS ARE ON, asked again until the server says (2026-12-22: asked once as the app opened; with the server away
@@ -5423,7 +5431,7 @@
       } else if (!GLOOPY && localNotifyOn() && !(document.visibilityState === 'visible' && document.hasFocus()) && 'Notification' in window && Notification.permission === 'granted') {
         // (AN ASK, IN THE BROWSER TOO, 2026-12-12: the window in the middle waits for you, so you are told.)
         const info = S.pushInfo || { decides: true, actions: true };
-        for (const e of fresh) if (e && e.type === 'permission') stepNotify(e, id, S.project.title || S.project.repo, info);
+        for (const e of fresh) if (e && (e.type === 'permission' || e.type === 'elicit')) stepNotify(e, id, S.project.title || S.project.repo, info);
       }
       S.next = r.data.next || S.next;
       if (r.data.project) S.project = keepWanted(r.data.project);
@@ -6629,17 +6637,19 @@
       out: ag.map((a, i) => { const res = String(a.result || (i === ag.length - 1 && v.result ? v.result : '')).trim(), t = a.status === 'running' ? '' : wfTime(a); return (Number(a.n) || i + 1) + '. ' + String(a.label || 'step').trim() + (t ? ' · ' + t : '') + (/^(?:failed|stopped|skipped|running)$/.test(a.status) ? ' · ' + WF_STATUS[a.status] : '') + (res ? '\n' + res : ''); }).join('\n') + (v && v.error ? '\n' + v.error : '') };
   }
   // An app's logo: the one its card has, else our own copy by its name (mate-more.js), else its letter. (GitHub's is drawn here.)
+  // (`listed`: the connectors of that name on the list. Of one with several accounts a step says which, "Notion · ana@work.dev": then the app's own. 2026-12-30.)
+  const listed = (name, l = [...((S.sgConn && S.sgConn.list) || []), ...(S.tlApps || [])].filter(Boolean)) => { for (const n of [name, String(name).split(' · ')[0]]) { const key = sgKey(n), got = l.filter((x) => sgKey(cxApp(x.name)) === key || sgKey(x.name) === key); if (got.length) return got; } return []; };
   const appLogo = (name) => {
     if (/^github$/i.test(name)) return '<span class="tl-gh">' + GH_MARK(20) + '</span>';
-    const key = sgKey(name), c = [...((S.sgConn && S.sgConn.list) || []), ...(S.tlApps || [])].find((x) => x && sgKey(x.name) === key), own = window.MateMore && window.MateMore.logoNamed ? window.MateMore.logoNamed(name) : '';
+    const c = listed(name)[0], logoNamed = window.MateMore && window.MateMore.logoNamed, own = logoNamed ? logoNamed(name) || logoNamed(name.split(' · ')[0]) : '';
     if (!c && !own && !cxLogo(name) && !S.tlApps) { S.tlApps = []; call(cxFor('/connectors')).then((r) => { if (r && r.status === 200 && r.data && Array.isArray(r.data.connectors) && r.data.connectors.length) { S.tlApps = r.data.connectors; draw(); } }).catch(() => {}); } // (one added by its address: its own logo is asked for, once)
-    return cxBadge(name, (c && c.logo) || own, !!(c && c.custom));
+    return cxBadge(name, (c && c.logo) || (c && c.custom ? '' : own), !!(c && c.custom)); // (one added by its address never looks like the company it is named after)
   };
   // The logo on an ask card: the one it came with; else (a computer or a machine with older code sends none, 2026-12-30) that of the connector of this name on the
   // person's own list, read once for each name. Never by the name alone: a connector somebody called "Supabase" must not look like the real one.
   const askLogo = (name, logo) => {
     if (logo) return cxBadge(name, logo, true);
-    const key = sgKey(name), got = [...new Set([...((S.sgConn && S.sgConn.list) || []), ...(S.tlApps || [])].filter((x) => x && sgKey(x.name) === key).map((x) => x.logo || ''))], asked = S.askApps || (S.askApps = new Set());
+    const key = sgKey(name), got = [...new Set(listed(name).map((x) => x.logo || ''))], asked = S.askApps || (S.askApps = new Set());
     if (!got.length && !asked.has(key)) { asked.add(key); call(cxFor('/connectors')).then((r) => { if (r && r.status === 200 && r.data && Array.isArray(r.data.connectors) && r.data.connectors.length) { S.tlApps = r.data.connectors; draw(); } }).catch(() => {}); }
     return cxBadge(name, got.length === 1 ? got[0] : '', true);
   };
@@ -12567,7 +12577,7 @@
   // A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, container/coder-elicit.mjs; X1 of the recheck of 2026-11-14, the owner:
   // "yes pls all of that"): the reference app's cloud card, "Form mode: fill in the fields, then click Submit", "URL mode: click Open
   // link, finish the flow it opens, then click I'm done, continue", "To refuse the request, click Decline". Its header names
-  // the connector that asks (the reference app's own words: "MCP server “…” requests your input", "… wants to open a URL"), unless
+  // the connector that asks ("“…” asks you something", "“…” asks you to open a page"), unless
   // the question gives its own title (its server's _meta["anthropic/permissionDisplay"]: then that, its description under). The
   // fields are the server's: nothing is filled in for you but a default the server gave, and the browser fills nothing in
   // either. While Coder's step waits, the card keeps its own fields through the page's redraws (as the key card does), so
@@ -12588,7 +12598,7 @@
   // (A date-time's default, for the browser's local date-time box: its local "YYYY-MM-DDTHH:MM".)
   const elLocal = (v) => { const d = new Date(String(v)); if (isNaN(d)) return ''; const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
   function elFieldHTML(name, s, need, k) {
-    const id = 'cdEl' + k, kind = elKind(s), title = String(s.title || name);
+    const id = 'cdEl' + k, kind = elKind(s), title = cxTitle({ title: s.title, name });
     const label = '<label class="cd-el-l" for="' + id + '">' + esc(title) + (need ? '<span class="cd-el-req" data-tip="Required">*</span>' : '') + '</label>';
     const desc = s.description ? '<small class="cd-el-desc">' + esc(String(s.description)) + '</small>' : '';
     const at = ' data-el-name="' + esc(name) + '"';
@@ -12610,7 +12620,7 @@
     const c = ans.choice;
     if (c === 'accept') return '<span class="cd-perm-ok">✓ ' + (e.mode === 'url' ? 'Done, continued' : 'Submitted') + '</span>';
     if (c === 'decline') return '<span class="cd-perm-no">✕ Declined</span>';
-    if (c === 'gone') return '<span class="cd-perm-no">Closed</span> · the MCP server stopped waiting for an answer';
+    if (c === 'gone') return '<span class="cd-perm-no">Closed</span> · ' + (e && e.connector ? esc(e.connector) : 'the app') + ' stopped waiting for an answer';
     return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
   };
   // THE REFERENCE APP'S "SUGGESTED CONNECTORS" CARD (owner, 2026-11-16): after Coder searches for connector tools, the owner's
@@ -12670,14 +12680,14 @@
       // (Only the connectors that match the query, best first, then the catalog's others that match: Connect adds one.)
       const mine = sg.generic ? all : (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean);
       for (const c of mine) if (sgState(c) !== 'on') seen[c.id] = true;
-      const shown = mine.filter((c) => seen[c.id] || seen['+' + sgKey(c.name)]), on = mine.filter((c) => !shown.includes(c)).map((c) => c.name);
+      const shown = mine.filter((c) => seen[c.id] || seen['+' + sgKey(c.name)]), on = mine.filter((c) => !shown.includes(c)).map((c) => cxApp(c.name));
       const have = new Set((e && Array.isArray(e.have) ? e.have : []).map(sgKey));
       rows = [...shown.map((c) => ({ c })), ...(sg.generic ? [] : sg.catalog || []).filter((k) => !have.has(sgKey(k.name))).map((k) => ({ k }))];
       none = on.length ? (sg.generic ? 'Your connectors are all connected.' : esc(on.slice(0, 5).join(', ')) + (on.length === 1 ? ' is' : ' are') + ' already connected.') : sg.generic ? '' : 'No connector matches “' + esc(q) + '”.';
     }
     const btn = { connect: 'Connect', use: 'Use', reconnect: 'Reconnect' };
     const row = ({ k, c }) => {
-      const st = c ? sgState(c) : 'connect', name = c ? c.name : k.name;
+      const st = c ? sgState(c) : 'connect', name = cxApp(c ? c.name : k.name);
       const small = st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(name) + ' right now. It may need to be reconnected.</span>' : k && Array.isArray(k.for) && k.for.length ? '<span class="cd-sg-for">Works with ' + esc(k.for.join(', ')) + '</span>' : '';
       const id = c ? c.id : k.id, press = id ? st + '" data-sg-id="' + esc(id) : 'add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(name);
       return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo, c && c.custom) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
@@ -12687,6 +12697,10 @@
       (s && s.note ? '<div class="cd-sg-note" role="status">' + esc(s.note) + '</div>' : '') +
       '<button type="button" class="cd-sg-more" data-sg-act="browse">Browse more connectors <span aria-hidden="true">↗</span></button></div>';
   }
+  // (In an app the sign-in opens in the browser and this chat stays: the card said "Opening its sign-in…" for good, given up or signed in. Back here, it is
+  // asked again how each connector stands. 2026-12-30.)
+  const sgOut = () => { S.sgConn.wait = true; return window.gfPhone || window.gofartherDesktop ? 'Finish signing in in your browser, then come back here.' : 'Opening its sign-in…'; };
+  for (const ev of ['focus', 'pageshow', 'gf:signin-closed', 'gf:signin-done']) window.addEventListener(ev, () => { const s = S.sgConn; if (!s || !(s.wait || ev === 'gf:signin-done') || !S.project || S.project.id !== s.id) return; if (s.wait) s.note = ''; s.wait = false; s.q = {}; sgLoad(true); draw(); });
   async function sgPress(act, id) {
     if (act === 'browse') return showConnectors();
     if (act === 'add') {
@@ -12696,7 +12710,7 @@
       const x = await call(cxFor('/connectors'), { method: 'POST', body: JSON.stringify({ name: id.name, url: id.url }) });
       if (x.status !== 200) return say2((x.data && x.data.error) || id.name + ' could not be connected.');
       if (x.data && x.data.signIn && window.MateConnectors.oldApp()) return say2(window.MateConnectors.oldApp());
-      if (x.data && x.data.signIn) { say2('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
+      if (x.data && x.data.signIn) { say2(sgOut()); outSignIn(x.data.signIn); return; }
       if (S.sgConn) S.sgConn.q = {};
       S.sgConn.note = id.name + ' is connected.';
       (S.sgConn.shown = S.sgConn.shown || {})['+' + sgKey(id.name)] = true;
@@ -12716,15 +12730,17 @@
       return say(c.name + ' is on for this session.');
     }
     // Connect and Reconnect: the Connectors page's own sign-in (a sign-in page, or a check of the server).
-    say((act === 'connect' ? 'Connecting ' : 'Reconnecting ') + c.name + '…');
+    say((act === 'connect' ? 'Connecting ' : 'Reconnecting ') + cxApp(c.name) + '…');
     const x = await call(cxFor('/connectors/' + encodeURIComponent(id)), { method: 'POST', body: '{}' });
-    if (x.status !== 200) return say((x.data && x.data.error) || c.name + ' could not be connected.');
+    if (x.status !== 200) return say((x.data && x.data.error) || cxApp(c.name) + ' could not be connected.');
     if (x.data && x.data.signIn && window.MateConnectors.oldApp()) return say(window.MateConnectors.oldApp());
-    if (x.data && x.data.signIn) { say('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
+    if (x.data && x.data.signIn) { say(sgOut()); outSignIn(x.data.signIn); return; }
     const k = x.data && x.data.connector;
-    S.sgConn.note = k && k.status === 'ok' ? c.name + ' is connected.' : c.name + ': ' + ((k && k.error) || 'still can’t be reached.');
+    S.sgConn.note = k && k.status === 'ok' ? cxApp(c.name) + ' is connected.' : cxApp(c.name) + ': ' + ((k && k.error) || 'still can’t be reached.');
     sgLoad(true);
   }
+  // ("Linear: create_issue" → "Linear: Create issue", also from a machine that still sends the tool's code name.)
+  const elTool = (t) => { const m = /^([^:]+: )([\s\S]+)$/.exec(String(t)); return m ? m[1] + cxTitle({ name: m[2] }) : String(t); };
   function elicitHTML(e, i) {
     const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null);
     // (Live while its step waits: the job runs, the card is unanswered and the job that showed it has not ended.)
@@ -12733,7 +12749,7 @@
     // (The question's own title when its server gives one, and its description under it: the reference app passes its cloud page
     // the title and description of the request's _meta["anthropic/permissionDisplay"]. Round 5.)
     const own = typeof e.title === 'string' && e.title.trim() ? e.title : '';
-    const head = own ? esc(own) : 'MCP server “' + esc(who) + '” ' + (url ? 'wants to open a URL' : 'requests your input');
+    const head = own ? esc(own) : (GLOOPY ? esc(who) : '“' + esc(who) + '”') + ' ' + (url ? 'asks you to open a page' : GLOOPY ? 'asks' : 'asks you something');
     const sub = typeof e.description === 'string' && e.description.trim() ? '<p class="cd-el-sub">' + esc(e.description) + '</p>' : '';
     // (Its display name, the same permissionDisplay's "short tool/server label", at the heading's end as on a permission card.
     // Round 6.)
@@ -12750,9 +12766,9 @@
       ? '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button>' + (link ? '<a class="cd-el-open" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a><button type="button" class="cd-secret-save" data-el-accept>I’m done, continue</button>' : '') + '</div>'
       : '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button><button type="button" class="cd-secret-save" data-el-accept>Submit</button></div>';
     return '<div class="cd-perm cd-elicit' + (live ? ' is-live' : '') + '"' + (live ? ' data-elicit-pid="' + esc(e.pid) + '"' : '') + ' data-elicit-at="' + i + '">' +
-      '<div class="cd-perm-head"><span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span><b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
-      (e.tool ? '<p class="cd-el-from">While using ' + esc(String(e.tool)) + (e.agent ? ', for the helper “' + esc(String(e.agent)) + '”' : '') + '</p>' : '') + body +
-      (live ? '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
+      '<div class="cd-perm-head">' + (GLOOPY ? askLogo(e.connector, e.logo) : '<span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span>') + '<b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
+      (e.tool ? '<p class="cd-el-from">While using ' + esc(elTool(e.tool)) + (e.agent ? ', for the helper “' + esc(String(e.agent)) + '”' : '') + '</p>' : '') + body +
+      (live ? (Number(e.expires) > 0 ? '<p class="cd-card-until">Waits for you until ' + esc(new Date(Number(e.expires)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</p>' : '') + '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>' : '');
   }
   // (A field's message under it: the reference app's words for what is wrong, or none.)
@@ -12993,8 +13009,8 @@
     const connTools = () => (conns || []).filter((c) => Array.isArray(c.tools) && c.tools.length);
     const connFact = () => (connErr ? esc(connErr) : !conns ? 'Reading your connectors…' : !connTools().length ? 'No connectors with tools yet. Add one on Plugins, then Connectors.' : 'Each connector’s choices are the same in Manual and Auto. Connectors on this computer keep theirs on Plugins, then Connectors.');
     const connHTML = () => {
-      return connTools().map((c) => foldHTML('conn:' + c.id, c.name, 'plug', c.tools.map((t) => {
-        const now = busy === 'c:' + c.id + ':' + t.name && want ? want : connVal(t), name = t.title || t.name;
+      return connTools().map((c) => foldHTML('conn:' + c.id, cxApp(c.name), 'plug', c.tools.map((t) => {
+        const now = busy === 'c:' + c.id + ':' + t.name && want ? want : connVal(t), name = cxTitle(t);
         return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(c.name) + ' asks to always confirm this</small>' : '') + '</div>' +
           pickHTML('data-cpick', name, ['allow', 'ask', 'deny'], now, busy === 'c:' + c.id + ':' + t.name, !!t.always) + '</div>';
       }).join(''), ' data-pm-conn="' + esc(c.id) + '"')).join('');
@@ -13021,7 +13037,7 @@
     };
     // (ASK BEFORE SENDING A FILE TO A CONNECTOR, 2026-12-19, the owner: "Yes, add a setting for it. To ask or not ask"; on by
     // default. The same in every mode, like the connectors' rows; the reference app's "Approve files sent to a connector".)
-    const connFileHTML = () => '<div class="cd-tl-row" data-pm-row="connFileAsk"><div class="cd-tl-t"><b>Ask before sending a file to a connector' + onHTML('local') + '</b><small>On: the first time a chat would send a file from your computer to a connector, Coder asks you, in Auto too. After you say Send, that connector doesn\u2019t ask again on this computer. Google Drive, Gmail and Microsoft 365 never ask. Off: no asking; each connector\u2019s own choices below still apply.</small></div>' +
+    const connFileHTML = () => '<div class="cd-tl-row" data-pm-row="connFileAsk"><div class="cd-tl-t"><b>Ask before sending a file to a connector' + onHTML('local') + '</b><small>On: before a chat sends a file from your computer to a connector, Coder asks you, each time, in Auto too. Google Drive, Gmail and Microsoft 365 never ask. Off: no asking; each connector\u2019s own choices below still apply.</small></div>' +
       '<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmConnFile" aria-label="Ask before sending a file to a connector"' + (choices.connFileAsk !== 'off' ? ' checked' : '') + (busy === 'connFileAsk' ? ' disabled' : '') + '></label></div>';
     const specialHTML = () => {
       const guardOn = choices.guardAll !== 'off';
@@ -19897,7 +19913,7 @@
   function morphInto(root, html, kept) {
     morphKeep = kept || [];
     const keep = [];
-    for (const x of MORPH_LISTENERS.splice(0)) { if (x[0].isConnected && morphLeft(x[0])) keep.push(x); else x[0].removeEventListener(x[1], x[2], x[3]); }
+    for (const x of MORPH_LISTENERS.splice(0)) { if (x[0].isConnected && morphLeft(x[0])) keep.push(x); else { x[0].removeEventListener(x[1], x[2], x[3]); WIRED.delete(x[0]); } }
     MORPH_LISTENERS.push(...keep);
     const t = document.createElement('template');
     t.innerHTML = html;
@@ -20164,7 +20180,8 @@
   let wireKept = [];
   function wire(root) {
     const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => {
-      if (wireKept.length && wireKept.some((k) => k === el || k.contains(el))) { const w = WIRED.get(el) || new Set(); if (w.has(sel + '|' + ev)) return; w.add(sel + '|' + ev); WIRED.set(el, w); }
+      // (Noted at every draw, not only once it is kept: a card kept from its second draw on answered each press twice. 2026-12-30.)
+      const w = WIRED.get(el) || new Set(), key = sel + '|' + ev; if (w.has(key) && wireKept.some((k) => k === el || k.contains(el))) return; w.add(key); WIRED.set(el, w);
       el.addEventListener(ev, fn);
     });
     on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprPush', 'click', () => cprDo('push')); on('#cdZip', 'click', zipGet);
