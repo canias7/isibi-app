@@ -8,6 +8,7 @@
 //    background (ID: <id>) after running for 180s").
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { outputIdOk, stopIdOk } from "../src/coder-helperchat.mjs";
 import { readFileSync } from "node:fs";
 
 const A = await import("../container/coder-agent.mjs");
@@ -109,7 +110,8 @@ test("BH4 the Worker keeps helper rows (and their marks); the machine's routes k
   assert.match(server, /helpersAfter: \(list\) => helpersAdd\(project, list, Date\.now, t\.events\)/);
   assert.match(server, /quietly\(helpersRunning\(\) \? \{ midTurn: true \} : \{\}\)/);
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.equal((routes.match(/\/\^\(job\|h\)\\d\{1,6\}\$\//g) || []).length, 2, "Output and Stop take a helper's id");
+  assert.ok(routes.includes("if (!outputIdOk(want))") && routes.includes("if (!stopIdOk(job))")); // (coder-helperchat.mjs, since 2026-12-30)
+  assert.ok(outputIdOk("h12") && stopIdOk("h12") && outputIdOk("job3") && stopIdOk("job3") && !outputIdOk("h") && !stopIdOk("x1"), "Output and Stop take a helper's id");
 });
 
 /** The page's bgHTML, run on its own (`st`: the page's state). */
@@ -176,7 +178,8 @@ test("BH5d the machine gives a helper's prompt and steps; the Worker passes them
   assert.deepEqual(S.helperTranscript(row), { prompt: "Find the config", steps: [{ tool: "bash", arg: "ls src" }], count: 1 });
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   // (And by agent id, with the helper's kind and its refused calls: live-bugs-1202c B4.)
-  assert.match(routes, /const tr = \/\^\(h\\d\|agent-\)\/\.test\(want\) \? \{ \.\.\.\(o\.helper \? \{ helper: String\(o\.helper\)\.slice\(0, 20\) \} : \{\}\), prompt:/);
+  // (Of every id but a command's since 2026-12-30: the random ones of 2026-12-14 were left out.)
+  assert.match(routes, /const tr = [^\n]*\(o\.helper \? \{ helper: String\(o\.helper\)\.slice\(0, 20\) \} : \{\}\), prompt:/);
   const agents = readFileSync(new URL("../container/coder-agents.mjs", import.meta.url), "utf8");
   assert.equal((agents.match(/entry\.prompt = String\(prompt \|\| ""\)\.slice\(0, 20_000\);/g) || []).length, 2);
 });

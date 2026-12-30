@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: a helper's transcript is a chat
+
+- "View transcript" on a helper's card opens a real chat now, in the same look as the chat behind it: the task it was given in a black bubble with Coder's logo, what the helper wrote in gray bubbles with its own logo, and its steps in the same line as in the chat ("Ran 1 command, used 2 tools"), which opens to the same list with Input and Output. Its answer is at the end.
+- The top has a way back to the list, what the helper does, "Running · 1m 16s" (it counts) or how it ended and how long it took, and a round stop button. On a phone it is a sheet almost as tall as the screen.
+- While a helper runs there is a box at the bottom, "Message this helper". Your message shows at once and the helper reads it at its next step. It approves nothing: permission questions still come to you. A helper that finished has no box; "Message" on its card asks Coder to go on with it.
+- Stop in the window works also for a helper Coder is still waiting for. Before, that button did nothing.
+- In cloud chats a helper's transcript could miss its steps, because of the ids helpers have had since 2026-12-14. Fixed.
+- A helper on an app or a cloud machine with older code shows its task and its steps in the same look, without what they gave back and without the box.
+- A workflow's transcript is as it was.
+- Not live yet.
+
 ## 2026-12-30: signing in to a connector from the desktop app (not live yet)
 
 - In the desktop app that is out now, signing in to a connector opened the browser and never came back: the app still said "Sign in". Coming back is built into the app itself since 2026-12-26, so it needs the next version, 0.1.102.

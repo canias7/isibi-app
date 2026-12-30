@@ -120,7 +120,8 @@ import { turnActivity, activityDays } from "./coder-activity.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { localWorktreeSweep } from "./coder-worktree-local.mjs";
 import { worktreeBindStore } from "./coder-worktree.mjs";
-import { checkinMsOf } from "./coder-agents.mjs";
+import { checkinMsOf, tellHelper, FORK_DIRECTIVE } from "./coder-agents.mjs";
+import { makeHelperBook, helperChat, logFromMessages, stepsFromLog, HELPER_MSG_MAX, HELPER_MSG_WAIT } from "./coder-helperlog.mjs";
 import { customAgentsFrom, ownHelpersNote, AGENT_ID, pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
@@ -1281,6 +1282,37 @@ export function helperByAgent(project, agentId) {
   const kept = HELPER_DONE.get(agentId);
   return kept && kept.project === project ? kept : null;
 }
+/**
+ * EVERY HELPER BY ITS OWN ID, from its first moment (2026-12-30, "View transcript" as a chat): one still in its turn is on no list of this
+ * machine yet, so its transcript, its Stop and the person's message find it here. coder-helperlog.mjs.
+ */
+export const HELPER_BOOK = makeHelperBook();
+/** One of the chat's helpers, by `h<N>`, the id it runs under, or `earlier-<N>` (`earlier`: the chat's kept ones, read only when needed). -> { r, live, open } | null */
+export function helperFind(project, id, earlier = () => []) {
+  const row = /^h\d/.test(id) ? HELPERS.get(id) : null;
+  if (row && (row.project !== project || row.kind !== "agent")) return null;
+  const r = HELPER_BOOK.get(project, row ? row.id : id);
+  if (r) return { r, live: HELPER_BOOK.live(r), open: HELPER_BOOK.open(r) };
+  if (row) return null;
+  const p = earlier().find((x) => x && (x.id === id || (x.agentId && x.agentId === id))); if (!p) return null;
+  const kept = p.agentId && p.id === id ? HELPER_BOOK.get(project, String(p.agentId)) : null; // (what it did is still here, by the id it ran under)
+  if (kept) return { r: kept, live: HELPER_BOOK.live(kept), open: HELPER_BOOK.open(kept) };
+  const log = logFromMessages(p.messages, { prompt: p.prompt, hide: scrub, forkHead: FORK_DIRECTIVE });
+  log.end(/^stopped/.test(p.status || "") ? "stopped" : /^failed/.test(p.status || "") ? "failed" : "done", 0);
+  return { r: { project, id: p.id, title: p.description || p.name || "", type: p.type || "", prompt: String(p.prompt || ""), log }, live: false, open: false };
+}
+/** The person's message to a running helper: { ok } or { ok: false, why }. */
+export function helperTell(project, id, qid, text) {
+  const words = typeof text === "string" ? text.trim() : "";
+  if (!words || !/^q[0-9a-z]{6,20}$/.test(String(qid || ""))) return { ok: false, why: "Write a message first." };
+  if (words.length > HELPER_MSG_MAX) return { ok: false, why: "That message is too long. Keep it under " + HELPER_MSG_MAX.toLocaleString("en-US") + " characters." };
+  const h = helperFind(project, id);
+  if (h && h.r.log.has(qid)) return { ok: true }; // (sent twice: it has it)
+  if (!h || !h.open) return { ok: false, ended: true, why: "This helper is no longer running, so the message was not sent." };
+  if (h.r.log.waiting() >= HELPER_MSG_WAIT) return { ok: false, why: "This helper has not read your last messages yet. Wait a moment, then try again." };
+  tellHelper(h.r.entry, qid, words);
+  return { ok: true };
+}
 /** How many helpers are still running on this machine (any chat), or in one chat. */
 export const helpersRunning = (project = null) => [...HELPERS.values()].filter((r) => !r.end && (project === null || r.project === project)).length;
 /** The chat's list rows: those running, and those that failed or were stopped, for HELPER_KEEP_MS after. */
@@ -1581,8 +1613,10 @@ export function takeHelperNews(project) {
 }
 /** The owner's Stop on one (the page's background list): it is asked to stop, as TaskStop asks it. */
 export function stopHelper(project, key) {
-  const r = HELPERS.get(String(key || ""));
-  if (!r || r.project !== project || r.end) return false;
+  let r = HELPERS.get(String(key || ""));
+  // (By the id it runs under: one still in its turn, from its transcript. The same marks as below. 2026-12-30.)
+  if (!r) { const h = AGENT_ID.test(String(key || "")) || /^earlier-\d{1,6}$/.test(String(key || "")) ? helperFind(project, String(key)) : null; if (!h || !h.open) return false; r = [...HELPERS.values()].find((x) => x.project === project && x.b && x.b.entry === h.r.entry) || { project, kind: "agent", b: { entry: h.r.entry } }; }
+  if (r.project !== project || r.end) return false;
   // (AN MCP TASK the machine follows (2026-12-15): Stop stops following it, and Coder doesn't get its result, as the
   // reference's "If you stop it, Claude doesn't get the result, and the server may still finish the work".)
   if (r.kind === "mcp") { r.end = { at: Date.now(), status: "killed" }; r.told = true; r.note = null; return true; }
@@ -9275,7 +9309,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         here: () => t.cwd,
         stopped: () => t.stop,
         // (Background helpers still running when Coder answers: the machine keeps them, and the turn ends. helpersAdd.)
-        ...(gloopy ? {} : { helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events), agentDescCheck: true }),
+        ...(gloopy ? {} : { helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events), helperSeen: (entry) => HELPER_BOOK.seen(project, entry), agentDescCheck: true }),
         // (Reminders to check on running helpers, every Settings' "Check on running helpers every" (PREFS.checkinMin); the clock
         // kept with the chat across its turns; the helpers earlier turns left running. coder-agents.mjs helperCheckin, 2026-12-07.)
         ...(gloopy ? {} : { helperCheckin: { clock: (t.checkin = t.checkin && typeof t.checkin === "object" ? t.checkin : { since: 0 }), everyMs: checkinMsOf(PREFS.checkinMin), running: () => [...HELPERS.values()].filter((r) => r.project === project && !r.end).map((r) => ({ id: r.id, desc: r.desc, at: r.at })) } }),
@@ -10016,8 +10050,12 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       if (url.pathname === "/bgout") {
         // (A helper's: its output file, Claude Code's "/tasks" detail; background-helpers-1130.)
         // (By its agent id too, after it finished and left the list: helperByAgent, live test 1202c B4.)
-        { const aid = String(url.searchParams.get("id") || ""); if (AGENT_ID.test(aid)) { const k = helperByAgent(project, aid); return send(200, k ? { ok: true, id: aid, file: "", lines: [], helper: k.kind, prompt: k.prompt, steps: k.steps, count: k.count, ...(k.ended ? { ended: k.ended } : {}) } : { ok: false, why: "that helper's transcript is no longer kept" }); } }
-        { const h = HELPERS.get(String(url.searchParams.get("id") || "")); if (h && h.project === project) { const f = String(h.b.entry.outputFile || ""); return send(200, { ok: true, id: h.key, file: f, lines: f ? await logTail(f).catch(() => []) : [], helper: h.kind, ...helperTranscript(h), ...(h.end ? { ended: { code: h.end.status === "completed" ? 0 : 1, why: h.end.status } } : {}) }); } }
+        // (AND ITS OWN CHAT, `chat`: what it wrote, its steps with what they gave back, and its messages. 2026-12-30.)
+        const wantId = String(url.searchParams.get("id") || ""), kept = () => readEarlier(earlierFileOf(memRoot, project), project), hf = AGENT_ID.test(wantId) || /^(?:h|earlier-)\d{1,6}$/.test(wantId) ? helperFind(project, wantId, kept) : null;
+        const chat = hf ? { chat: helperChat(hf.r, { live: hf.live, open: hf.open, rev: String(url.searchParams.get("rev") || "").slice(0, 20) }) } : {};
+        if (hf && !/^h/.test(wantId) && (wantId.startsWith("earlier-") || !helperByAgent(project, wantId))) { const steps = stepsFromLog(hf.r.log); return send(200, { ok: true, id: wantId, file: "", lines: [], helper: "agent", prompt: String(hf.r.prompt || "").slice(0, 20_000), steps, count: steps.length, ...(hf.live ? {} : { ended: { code: hf.r.log.state === "done" ? 0 : 1, why: hf.r.log.state === "done" ? "completed" : hf.r.log.state } }), ...chat }); }
+        { const aid = wantId; if (AGENT_ID.test(aid)) { const k = helperByAgent(project, aid); return send(200, k ? { ok: true, id: aid, file: "", lines: [], helper: k.kind, prompt: k.prompt, steps: k.steps, count: k.count, ...(k.ended ? { ended: k.ended } : {}), ...chat } : { ok: false, why: "that helper's transcript is no longer kept" }); } }
+        { const h = HELPERS.get(String(url.searchParams.get("id") || "")); if (h && h.project === project) { const f = String(h.b.entry.outputFile || ""); return send(200, { ok: true, id: h.key, file: f, lines: f ? await logTail(f).catch(() => []) : [], helper: h.kind, ...helperTranscript(h), ...(h.end ? { ended: { code: h.end.status === "completed" ? 0 : 1, why: h.end.status } } : {}), ...chat }); } }
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(url.searchParams.get("id") || ""));
         // (The secret values of the chat's own environment never show in it: a command that prints its environment would. 2026-12-22.)
         const tail = async (f) => (await logTail(f, BG_OUT_LINES));
@@ -10156,6 +10194,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // THE OWNER SKIPS A WORKFLOW'S AGENT OR STOPS THE RUN (the chat's workflow block and background list; Claude Code's
       // /workflows "x: Stop the selected agent, or stop the whole workflow"). 2026-11-30.
       if (url.pathname === "/wfctl" && req.method === "POST") {
+        // (THE PERSON'S MESSAGE TO A RUNNING HELPER, from its transcript, 2026-12-30: on this route, which every installed app already passes on.)
+        if (typeof body.helper === "string") return send(200, helperTell(project, body.helper, body.qid, body.message));
         const c = t && t.wfLive instanceof Map ? t.wfLive.get(String(body.run || "")) : null;
         if (!c) return send(200, { ok: false, why: "that workflow is not running" });
         // (And "p: Pause or resume the run", "r: Restart the selected running agent". recheck-workflows-1201.)
@@ -10191,7 +10231,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         return send(200, r.error ? { ok: false, why: r.error } : { ok: true, name: r.name, path: r.path });
       }
       if (url.pathname === "/bgstop" && req.method === "POST") {
-        if (/^h\d{1,6}$/.test(String(body.id || ""))) return send(200, stopHelper(project, body.id) ? { ok: true } : { ok: false, why: "that background agent is not running" });
+        if (/^(?:h|earlier-)\d{1,6}$/.test(String(body.id || "")) || AGENT_ID.test(String(body.id || ""))) return send(200, stopHelper(project, body.id) ? { ok: true } : { ok: false, why: "that background agent is not running" });
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(body.id || "") && !x.end);
         if (!j) return send(200, { ok: false, why: "that background command is not running" });
         stopJob(j, "owner");

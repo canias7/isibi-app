@@ -152,7 +152,7 @@ import { reviewMdFor } from "./coder-reviewmd.mjs";
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText, promptUltrathink, ULTRATHINK_NOTE } from "./coder-skill-settings.mjs";
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
 import { READ_CHAT_TOOL, RENAME_PEER_CHAT_TOOL, STOP_CHAT_TOOL } from "./coder-agents.mjs";
-import { noAskOf, AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, stopWorkflowAgent, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote, HANDBACK_DENY_TELLS, handbackDeniedTell, handbackMessage } from "./coder-agents.mjs";
+import { inboxNote, noAskOf, AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, stopWorkflowAgent, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote, HANDBACK_DENY_TELLS, handbackDeniedTell, handbackMessage } from "./coder-agents.mjs";
 import { cleanTurnStyle, styledSystem, styleChangeNote, conversationStyle, styleKey, styleEditedNote, conversationStyleKey } from "./coder-output-styles.mjs";
 import { REPL_TOOL, REPL_TOOL_NAME, CODE_MODE_SYSTEM, REPL_ID_PREFIX, startRepl, replAnswer, innerCall, refusedAnswer, scriptProblem } from "./coder-codemode.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
@@ -5758,7 +5758,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // (A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS, coder-chatmsg.mjs: its "From chat" bubble, read as that chat's words.)
       if (q.peer && q.peer.kind === "voice") personHere = true;
       if (q.peer && typeof q.peer === "object") { emit({ type: "chatmsg", from: String(q.peer.fromName || ""), ref: String(q.peer.fromRef || ""), chat: String(q.peer.fromChat || ""), kind: q.peer.kind === "notice" || q.peer.kind === "voice" ? q.peer.kind : "message", text: scrub(q.text.trim()).slice(0, 4000) }); convo.push({ role: "user", appNote: true, agentNote: true, content: peerNote({ fromName: q.peer.fromName, fromRef: q.peer.fromRef, text: q.text.trim(), kind: q.peer.kind }) }); continue; }
-      if (typeof q.from === "string") { emit({ type: "note", text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", agentNote: true, content: midRunNote(q.from, q.text.trim()) }); continue; }
+      // (THE PERSON'S OWN MESSAGE TO THIS HELPER, from its transcript, 2026-12-30: said as theirs, and it approves nothing, so nothing here
+      // counts it as the owner being there. coder-agents.mjs tellHelper.)
+      if (q.person === true) { emit({ type: "user", by: "person", qid: String(q.qid || ""), text: q.text.trim() }); convo.push({ role: "user", appNote: true, agentNote: true, content: inboxNote({ ...q, text: q.text.trim() }) }); continue; }
+      if (typeof q.from === "string") { emit({ type: "note", ...(subagent ? { fromAgent: q.from.split(" (")[0].slice(0, 80), said: scrub(q.text.trim()).slice(0, 12_000) } : {}), text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", agentNote: true, content: midRunNote(q.from, q.text.trim()) }); continue; }
       emit({ type: "user", text: q.text.trim(), queued: true, ...(q.qid ? { qid: String(q.qid) } : {}) });
       // (Claude Code runs UserPromptSubmit hooks on a message sent while it works too, and one can block it: audit M-c-05.)
       const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: q.text.trim(), ...titleOn() }) : null;
@@ -7128,6 +7131,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // Auto mode's check of each message before delivery. 2026-12-09.)
       // (The owner's other chats on this computer, for list_agents and send_message in the main chat only. 2026-12-11.)
       chats: !isSubHere() && deps.chats && typeof deps.chats.send === "function" ? deps.chats : null,
+      ...(typeof deps.helperSeen === "function" ? { seen: deps.helperSeen } : {}),
       toMain: isSubHere() ? mainDeliver : null, parent: isSubHere() ? deps.parentRef || null : null,
       tellBack: isSubHere() ? (t) => { if (deps.selfRef && typeof deps.selfRef.deliver === "function") deps.selfRef.deliver(t, "Coder's app"); } : (t) => mainDeliver(t, "Coder's app"),
       reviewMessage: async ({ to, message }) => {
@@ -8195,6 +8199,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // your caller as your result; plain text you write at the end is not delivered", so it calls it. Coder tells it the same,
     // once: the next round it calls subagent_handback (if it still answers in words, those words are its report, as before).
     if (!calls.length && subagent && offered && offered.has("subagent_handback") && !handbackNudged) {
+      // (A message that came meanwhile is read first: asked for its report before it had read it, it reported without it. 2026-12-30.)
+      const had = convo.length; await takeQueued(); if (convo.length > had) continue;
       handbackNudged = true;
       convo.push({ role: "user", appNote: true, content: HANDBACK_NUDGE });
       continue;

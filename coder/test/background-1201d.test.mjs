@@ -182,8 +182,8 @@ test("BG1201d-i the page: the count without the parked scheduled rows, earlier h
     await page.click('[data-bg-show="finished"]');
     await page.waitForFunction(() => /Review the TODOs/.test(document.querySelector(".cd-bgw-list").textContent));
     await page.click('[data-bg-etr="earlier-1"]');
-    await page.waitForSelector(".cd-bgp-prompt");
-    assert.ok((await page.textContent(".cd-bgp-body")).includes("rounding bug"));
+    await page.waitForSelector(".hc-win .hc-t");
+    assert.ok((await page.textContent(".hc-log")).includes("rounding bug"));
     await shot("earlier-transcript");
     await page.click("[data-bg-back]");
     await page.click('[data-bg-emsg="earlier-2"]');

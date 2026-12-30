@@ -5,6 +5,7 @@
 // The model is stubbed everywhere: no paid call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { outputIdOk, stopIdOk } from "../src/coder-helperchat.mjs";
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -264,8 +265,11 @@ test("8 both shapes of id pass the checks on the way to a helper's transcript (t
   for (const bad of ["", "a5c2", "a5c2e8f41b09d7a36x", "A5C2E8F41B09D7A36", "b5c2e8f41b09d7a36", "h1", "job1", "earlier-1", "../x", "agent-", "agent-1/../x"]) assert.ok(!G.AGENT_ID.test(bad), bad);
   const shape = "/^(?:a[0-9a-f]{16}|agent-[0-9a-z-]{1,40})$/";
   assert.equal(String(G.AGENT_ID), shape);
-  assert.ok(PAGE.includes("loc.helper === 'agent' && " + shape + ".test(loc.agentId)"));
-  assert.ok(ROUTES.includes("!" + shape + ".test(want)"));
+  // (The page and the Worker ask by a row's id too since 2026-12-30: one rule each, for the transcript, Stop and a message.)
+  const inPage = new Function("return " + /const HELPER_KEY = (\/.+\/);/.exec(PAGE)[1])();
+  for (const ok of ["agent-1", "agent-12", "a5c2e8f41b09d7a36", "a0123456789abcdef", "h1", "earlier-1"]) assert.ok(inPage.test(ok) && outputIdOk(ok) && stopIdOk(ok), ok);
+  for (const bad of ["", "a5c2", "a5c2e8f41b09d7a36x", "A5C2E8F41B09D7A36", "b5c2e8f41b09d7a36", "../x", "agent-", "agent-1/../x", "h1/x"]) assert.ok(!inPage.test(bad) && !outputIdOk(bad) && !stopIdOk(bad), bad);
+  assert.ok(ROUTES.includes("if (!outputIdOk(want)) return json(") && ROUTES.includes("if (!stopIdOk(job)) return json("));
   assert.match(SERVER, /if \(!AGENT_ID\.test\(agentId\)\) return;/);
   assert.match(SERVER, /if \(AGENT_ID\.test\(aid\)\) \{ const k = helperByAgent\(project, aid\);/);
   // Nothing makes the counted ids any more, and nothing reads a number out of one.

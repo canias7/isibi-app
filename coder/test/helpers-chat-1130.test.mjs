@@ -121,7 +121,7 @@ async function openChat(browser, project, events) {
 }
 const shot = async (page, name) => { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, "helpers-line-1130-" + name + ".png") }); };
 
-test("HC5 the page: one plain line per helper and workflow, no card; View transcript opens the background tasks' panel on its prompt and tool calls", { skip: !chromium && "playwright not installed" }, async () => {
+test("HC5 the page: one plain line per helper and workflow, no card; View transcript opens its chat: what it was asked and its steps", { skip: !chromium && "playwright not installed" }, async () => {
   const { events } = await job([say("", [call("agent", { description: "Review the TODOs", prompt: "Find the TODOs", subagent_type: "reviewer", name: "rev", run_in_background: false }, "a1")]), say("The reviewer found 3 TODOs.")], SUB);
   const at = Date.now();
   const wf = { runId: "wf-1", name: "audit-files", description: "Audit each file", status: "done", phases: [], agents: [{ label: "src/a.js", status: "done", ms: 4000 }, { label: "src/b.js", status: "done", ms: 7000 }], logs: [], result: "" };
@@ -142,10 +142,12 @@ test("HC5 the page: one plain line per helper and workflow, no card; View transc
     assert.equal(await page.$$eval(".cd-hd-sum", (n) => n.length), 1);
     await shot(page, "chat");
     await page.locator(".cd-hl").nth(0).locator(".cd-hl-v").click();
-    await page.waitForSelector(".cd-bgp .cd-bgp-step");
-    assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Helper");
-    const tr = await page.textContent(".cd-bgp-body");
-    assert.ok(tr.includes("Find the TODOs") && tr.includes("Tool calls (2)") && tr.includes("grep -rn TODO src"), tr);
+    // (A chat since 2026-12-30: helper-transcript-1230.)
+    await page.waitForSelector(".hc-win .hc-th .tl");
+    assert.equal((await page.textContent(".hc-name h2")).trim(), "Review the TODOs");
+    await page.waitForSelector(".hc-th .tl-list"); // (open by itself in Verbose, as in the chat)
+    const tr = await page.textContent(".hc-log");
+    assert.ok(tr.includes("Find the TODOs") && tr.includes("grep -rn TODO src"), tr); assert.doesNotMatch(tr, /SubagentHandback/);
     await shot(page, "transcript");
     await page.click("[data-bg-back]");
     await page.click(".cd-bgp-x[data-bg-close]");

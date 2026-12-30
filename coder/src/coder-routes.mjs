@@ -388,6 +388,7 @@ import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics, dropJobTools } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
 import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { outputIdOk, stopIdOk, helperChatOf, helperMessageOf } from "./coder-helperchat.mjs";
 import { whyNotConnected, whyNotConnectedCoder, whyNotWorking } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 import { notePage } from "./coder-oauth.mjs";
@@ -4470,14 +4471,17 @@ export async function handleCoder(request, env, ctx, deps) {
     // lines from the machine, with no secrets, and its output file's path, as Coder was told it.
     const want = request.method === "GET" ? new URL(request.url).searchParams.get("output") : null;
     if (want !== null) {
-      if (!/^(job|h)\d{1,6}$/.test(want) && !/^(?:a[0-9a-f]{16}|agent-[0-9a-z-]{1,40})$/.test(want)) return json({ error: "no such background command" }, 400);
-      let o = null;
-      try { const r = await call("/bgout?project=" + id + "&id=" + want, { method: "GET" }); o = r.ok ? await r.json() : null; } catch { o = null; }
+      if (!outputIdOk(want)) return json({ error: "no such background command" }, 400);
+      let o = null; const rev = String(new URL(request.url).searchParams.get("rev") || "");
+      try { const r = await call("/bgout?project=" + id + "&id=" + want + (/^\d{1,9}e?$/.test(rev) ? "&rev=" + rev : ""), { method: "GET" }); o = r.ok ? await r.json() : null; } catch { o = null; }
       if (!o) return json({ error: "Coder's machine could not be reached" }, 502);
       if (o.ok !== true) return json({ error: String(o.why || "that background command is not running") }, 404);
       const ended = o.ended && typeof o.ended === "object" ? { code: Number.isInteger(o.ended.code) ? o.ended.code : null, why: String(o.ended.why || "") } : null;
       // (A helper's: its prompt and steps, for the page's transcript; background-helpers-1130.)
-      const tr = /^(h\d|agent-)/.test(want) ? { ...(o.helper ? { helper: String(o.helper).slice(0, 20) } : {}), prompt: String(o.prompt || "").slice(0, 20_000), steps: (Array.isArray(o.steps) ? o.steps : []).slice(-200).map((x) => ({ tool: String((x && x.tool) || "").slice(0, 60), arg: String((x && x.arg) || "").slice(0, 300), ...(x && x.refused ? { refused: String(x.refused).slice(0, 300) } : {}) })), count: Number(o.count) || 0 } : {};
+      // (And its own chat, what it wrote and what its steps gave back; coder-helperchat.mjs. By every id a helper has: the random ones since
+      // 2026-12-14 had no transcript here at all. 2026-12-30.)
+      const own = helperChatOf(o.chat);
+      const tr = !/^job/.test(want) ? { ...(own ? { chat: own } : {}), ...(o.helper ? { helper: String(o.helper).slice(0, 20) } : {}), prompt: String(o.prompt || "").slice(0, 20_000), steps: (Array.isArray(o.steps) ? o.steps : []).slice(-200).map((x) => ({ tool: String((x && x.tool) || "").slice(0, 60), arg: String((x && x.arg) || "").slice(0, 300), ...(x && x.refused ? { refused: String(x.refused).slice(0, 300) } : {}) })), count: Number(o.count) || 0 } : {};
       return json({ ok: true, id: want, file: String(o.file || "").slice(0, 300), lines: (Array.isArray(o.lines) ? o.lines : []).slice(-40).map((l) => String(l).slice(0, 300)), ...(ended ? { ended } : {}), ...tr });
     }
     // (A chat whose paused turn waits on a card, with no background command left running, is not asked about: its machine may
@@ -4489,6 +4493,12 @@ export async function handleCoder(request, env, ctx, deps) {
     if (request.method === "POST" && body.move === true) {
       const m = await post("/bgmove", { project: id, ...(typeof body.agent === "string" ? { agent: body.agent.slice(0, 200) } : {}) }).then((r) => r.json()).catch(() => null);
       return m && m.ok === true ? json({ ok: true, moved: true }) : json({ error: (m && m.why) || "Coder's machine could not move it" }, 409);
+    }
+    // THE PERSON'S MESSAGE TO A RUNNING HELPER, from its transcript (2026-12-30): the same checks as the Stop below; its own words, as they are.
+    if (request.method === "POST" && body.helper !== undefined) {
+      const m = helperMessageOf(body); if (m.error) return json({ error: m.error }, 400);
+      const h = await post("/wfctl", { project: id, ...m }).then((r) => r.json()).catch(() => null);
+      return h && h.ok === true ? json({ ok: true }) : json({ error: (h && h.why && !/workflow/.test(h.why) && String(h.why)) || (h ? "This helper can’t get messages in this chat yet." : "Coder’s machine could not be reached. Try again in a moment."), ...(h && h.ended === true ? { ended: true } : {}) }, 409);
     }
     // A WORKFLOW'S AGENT SKIPPED, OR THE RUN STOPPED (the chat's workflow block and the background list). 2026-11-30.
     if (request.method === "POST" && typeof body.workflow === "string") {
@@ -4516,7 +4526,7 @@ export async function handleCoder(request, env, ctx, deps) {
     let stopped = null;
     if (request.method === "POST") {
       const job = String(body.id || "");
-      if (!/^(job|h)\d{1,6}$/.test(job)) return json({ error: "no such background command" }, 400);
+      if (!stopIdOk(job)) return json({ error: "no such background command" }, 400);
       stopped = await post("/bgstop", { project: id, id: job }).then((r) => r.json()).catch(() => null);
       if (!stopped || stopped.ok !== true) return json({ error: (stopped && stopped.why) || "Coder's machine could not stop it", project: meta }, 409);
     }
