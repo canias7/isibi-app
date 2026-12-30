@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-30: Schedule checked, the server and desktop half (not live yet)
+
+- A cloud task could run twice when its minute was cut off. It runs once.
+- A yearly task on 29 February was refused, or was on with no next time. It waits for the next leap year.
+- On the computer, with more than three tasks at the same minute, the others were left out until their next time. They wait their turn.
+- Recents said "Done" for every cloud run, also one that failed or never began. It says Running now, Failed with why, Cancelled or Done.
+- A cloud task that can't start sends one notification that says why, and another only when the reason changes.
+- An alert on a web page went off when the page only began to ask for a sign-in. Now the alert says it can't read the page.
+- On the computer, a task can be named in any letters (Japanese, Russian, Arabic).
+
 ## 2026-12-30: connectors tried with a real app on gofarther.dev
 
 - Supabase was tried for real, on the live site, in Coder and with a Mate. Nothing was paid, and only small test tables of our own were made.
