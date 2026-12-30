@@ -5079,7 +5079,7 @@
   const keepWanted = (p) => (p && S.modeWant && S.modeWant.id === p.id ? { ...p, mode: S.modeWant.mode, modeAt: S.modeWant.modeAt } : p);
   // (ONE ROUND OF LOOKS, 2026-12-30: a look still on its way when a new round starts was neither stopped nor forgotten, so two rounds went on side by
   // side, and the slower one's answer was drawn over the newer: an open card said "No longer waiting" for a second. Its round's number tells them apart.)
-  function startPoll() { stopPoll(); S.round = (S.round || 0) + 1; S.ending = false; S.poll = setTimeout(tick, 300); webWake(); }
+  function startPoll() { stopPoll(); S.ending = false; S.round = (S.round || 0) + 1; S.poll = setTimeout(tick, 300); webWake(); }
   /** An answer from before what is on the screen: of an earlier turn, or of this one before it was saved. (Both numbers only ever grow. A chat of a computer keeps its own.) */
   const isOlder = (p) => { const c = S.project, n = (x) => Number(x) || 0; return !!(p && c && p.id === c.id && p.where !== 'local' && c.where !== 'local' && typeof p.turn === 'number' && typeof p.saved === 'number' && (n(p.turn) < n(c.turn) || (n(p.turn) === n(c.turn) && n(p.saved) < n(c.saved)))); };
   // WHILE A MESSAGE IS STILL BEING SENT: an ending already saved for it (its job lost and freed with an error, `lost`, or its
@@ -5299,7 +5299,8 @@
   async function reloadChat(id, { ended = false, tries = 0 } = {}) {
     const r = await call('/projects/' + encodeURIComponent(id));
     if (r.status !== 200 || !r.data || !r.data.project || !S.project || S.project.id !== id) return;
-    if ((ended && S.running) || isOlder(r.data.project)) return;
+    if (ended && S.running) return;
+    if (isOlder(r.data.project)) return; // (Asked before what is shown now was saved.)
     // (A save can take a while, a push or a pull request with it: asked again for up to ~2 minutes, more slowly as it goes. Before,
     // after 15 s the page gave up, and the chat kept its old title and its "working" dot in the sidebar until a reload: the
     // frontend audit of 2026-11-24.)

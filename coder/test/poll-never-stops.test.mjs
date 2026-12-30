@@ -6,9 +6,21 @@ import { readFileSync } from "node:fs";
 const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 
 test("the page's look at a running chat always sets the next one, even after a throw", () => {
-  const m = /async function tick\(\) \{\n    try \{ [^\n]*await streamOnce\(\); else await tickOnce\(\); \}\n[\s\S]*?finally \{ if \(S\.running && S\.project && !S\.poll\) S\.poll = setTimeout\(tick, POLL_MS\); \}/.exec(js);
+  const m = /async function tick\(\) \{\n    const round = S\.round;\n    try \{ [^\n]*await streamOnce\(\); else await tickOnce\(\); \}\n[\s\S]*?finally \{ if \(S\.running && S\.project && !S\.poll && S\.round === round\) S\.poll = setTimeout\(tick, POLL_MS\); \}/.exec(js);
   assert.ok(m, "tick wraps tickOnce and always sets the next look");
   assert.match(js, /async function tickOnce\(\) \{\n    S\.poll = 0;/);
+});
+
+test("a look that a new round took over from (2026-12-30) sets nothing, and the new round goes on: a running chat is always looked at, by one round", async () => {
+  const cut = (from, to) => { const a = js.indexOf(from), z = js.indexOf(to, a); assert.ok(a > 0 && z > a, from); return js.slice(a, z); }, src = cut("  function startPoll()", "  /** An answer from before") + cut("  function stopPoll()", "\n") + "\n" + cut("  async function tick()", "  // THE LIVE STREAM (2026-11-17, the owner") + cut("  async function tickOnce()", "  // ONE STATE OF THE CHAT");
+  const S = { running: true, project: { id: "a", turn: 1 }, next: 0, streamFails: 3 }, timers = new Map(), looks = [], taken = []; let n = 0;
+  const go = new Function("S", "setTimeout", "clearTimeout", "call", "applyState", "webWake", "looking", "quickLook", "bgFinishedNow", "startBgWatch", "document", "streamOnce", "GLOOPY", "POLL_MS", "QUICK_POLL_MS", "POLL_LIMIT_MS", src + "; return { startPoll, tick };")(S, (f) => { timers.set(++n, f); return n; }, (k) => timers.delete(k), () => new Promise((ok, no) => looks.push({ ok, no })), (r) => { taken.push(r.is); return true; }, () => {}, () => "", () => false, () => {}, () => {}, { visibilityState: "hidden", hasFocus: () => false }, null, true, 1500, 300, 90000);
+  const fire = () => { const [k, f] = [...timers][0]; timers.delete(k); f(); }, rest = () => new Promise((ok) => setImmediate(ok));
+  go.startPoll(); assert.equal(timers.size, 1); fire(); await rest(); assert.equal(looks.length, 1, "the first round's look is on its way");
+  go.startPoll(); fire(); await rest(); assert.equal(looks.length, 2, "a new round, its look on its way too");
+  looks[0].ok({ status: 200, is: "old" }); await rest(); assert.deepEqual(taken, [], "the first one's answer is left out"); assert.equal(timers.size, 0, "and it sets no look of its own");
+  looks[1].ok({ status: 200, is: "new" }); await rest(); assert.deepEqual(taken, ["new"]); assert.equal(timers.size, 1, "the new round's next look is set");
+  fire(); await rest(); looks[2].no(new Error("lost")); await rest(); assert.equal(timers.size, 1, "after a look that failed as well");
 });
 
 test("each look has a time limit, so a hung request ends and the page asks again", async () => {
