@@ -6,6 +6,7 @@ import { purchaseAnswer, cardAllowed, notePayWith, readOffers } from "./gloopy-p
 import { walletAsk, walletCard, walletList } from "./gloopy-wallets.mjs";
 import { findOffers, findersOn } from "./gloopy-search.mjs";
 import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
+import { withoutPlan } from "./plan-lock.mjs";
 import { readLogins, saveLogin, restoreLogin, settleLogin, lastGood, editLogin, loginList, loginFor, loginSite, readCards, editCard, cardLabel, cardFor, cardsForTurn, readContacts, saveContact, editContact, CONTACTS_MAX, LOGINS_MAX, contactList } from "./gloopy-vault.mjs";
 
 export const DESKTOP_VAULT_PATH = "/api/coder/desktop/gloopy-vault";
@@ -120,6 +121,7 @@ export async function handleDesktopVault(request, env, deps) {
   let body = null;
   try { const t = await request.text(); body = t.length > 20_000 ? null : JSON.parse(t); } catch { body = null; }
   if (!body || typeof body !== "object" || Array.isArray(body)) return answer({ error: "that could not be read" }, 400);
+  const no = await withoutPlan(env, uid, who.user.email); if (no) return no; // (nothing is filled in for an account without a plan: plan-lock.mjs)
   const r = await vaultAnswer(env, bucket, uid, body, { perms: await deps.readPermissions(bucket, uid), asked: body.asked === true, ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}) });
   return answer(r.body, r.status);
 }

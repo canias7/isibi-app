@@ -51,10 +51,10 @@ export async function walletFinish(env, bucket, uid, { code, state } = {}, o = {
   return walletBack(env, bucket, new URL("https://app.invalid/?" + new URLSearchParams({ code: String(code || ""), state: String(state || "") })), s.nonce, o);
 }
 /** Its return (a plain visit): only in the browser that started it, once the wallet gives its keys. → the wallet's id, or "" */
-export async function walletBack(env, bucket, url, cookie, { fetchFn = fetch, now = Date.now() } = {}) {
+export async function walletBack(env, bucket, url, cookie, { fetchFn = fetch, now = Date.now(), shut = async () => null } = {}) {
   try {
     const raw = String(url.searchParams.get("state") || ""), s = await unseal(env, JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))))), code = String(url.searchParams.get("code") || "");
-    if (s.for !== "wallet" || !walletReady(env, s.id) || !(s.until > now) || !code || !cookie || s.nonce !== cookie || (await bucketBlocked(bucket, s.uid))) return "";
+    if (s.for !== "wallet" || !walletReady(env, s.id) || !(s.until > now) || !code || !cookie || s.nonce !== cookie || (await bucketBlocked(bucket, s.uid)) || (await shut(s.uid))) return "";
     const r = await post(env, s.id, WALLETS[s.id].token, { grant_type: "authorization_code", code, redirect_uri: redirectOf(env), code_verifier: s.verifier }, fetchFn), t = r.ok ? await r.json() : null;
     if (!t || !t.access_token || (s.id === "link" && typeof t.scope === "string" && !t.scope.includes("payment_methods.agentic"))) return "";
     const box = await seal(env, tokens(t, now));

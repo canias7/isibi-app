@@ -23,6 +23,7 @@ import { githubToolNo, ACTION_TOOL } from "./coder-ghgate.mjs";
 import { branchIn } from "./coder-prfix.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
 import { metered } from "./plan-meter.mjs";
+import { withoutPlan } from "./plan-lock.mjs";
 import { watchAsk } from "./gloopy-watches.mjs";
 
 /**
@@ -181,6 +182,8 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   if (action === "git_token") return answer({ none: true });
   if (LOCAL_GITHUB_ACTIONS.includes(action)) return answer({ error: LOCAL_GITHUB_SAID }, 400);
   if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);
+  // (WITHOUT A PLAN, 2026-12-31: nothing of a turn's is done here; a plugin's own files can still be fetched. plan-lock.mjs.)
+  if (action !== "plugin_zip") { const no = await withoutPlan(env, uid, who.user.email); if (no) return no; }
   if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body, { chat: id }));
