@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: a test of the Mates' Connectors page reads the page in one go
+
+One test looked at the On/Off switch while the page was being drawn again after the save, found the old switch, and stopped a deploy. It now reads everything in one step. Only the test changed.
+
 ## 2026-12-31: memberships and teams checked for money mistakes, and what was put right (not on the site yet)
 
 Plans of one person:
