@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { handleCoderSkills } from "../src/coder-skills-page.mjs";
 import * as P from "../src/coder-plugins.mjs";
+import { freeWithoutPlan } from "../src/plan-lock.mjs";
 import * as MCP from "../src/coder-mcp.mjs";
 import { accountSkills } from "../container/local-mcp.mjs";
 import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
@@ -140,4 +141,9 @@ test("a plugin turned off and on again: the connector of it that was off stays o
 test("a plugin's settings are read from Coder's own folder only", () => {
   const home = mkdtempSync(join(tmpdir(), "pc-")), put = (d, v) => { mkdirSync(join(home, d), { recursive: true }); writeFileSync(join(home, d, "settings.json"), JSON.stringify({ pluginConfigs: { "kit@m": { options: v } } })); }, get = () => L.pluginOptionValues(home, "kit@m", { userConfig: { team: { type: "string", default: "a" }, place: { type: "string" } } });
   try { put(".claude", { team: "other", place: "other" }); assert.deepEqual(get(), { team: "a" }); put(".coder", { place: "here" }); assert.deepEqual(get(), { team: "a", place: "here" }); } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("without a plan a skill of one's own can still be taken back, or out of the Marketplace; sending one can't", async () => {
+  const may = (path) => freeWithoutPlan("POST", path.split("/"), async () => ({})), cs = "cs-0123456789abcdef";
+  for (const s of ["mate-skills", "coder-skills"]) { for (const end of ["take-back", "unlist"]) for (const at of ["/sk-1/", "/sent/" + cs + "/"]) assert.equal(await may(s + at + end), true, s + at + end); for (const at of ["/sk-1/submit", "/sk-1/update", "/market/" + cs + "/add", "/market/x/take-back"]) assert.equal(await may(s + at), false, s + at); }
 });
