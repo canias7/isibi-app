@@ -45,3 +45,16 @@ run("a phone's width: Coder and Mates pressed over Plans show what is there, a c
   await press(tab("coder")); await is("/  coder"); await press(tab("coder")); await press(chat(p)); await is("/  coder"); await see("Done, all good.");
   await plans(); await press(tab("gloopy")); await is("/gloopy  mate"); await sleep(600); if (!(await p.locator(".gls-bot:visible").count())) await press(tab("gloopy")); await press(p.locator(".gls-bot:visible", { hasText: "Rosa" }).first()); await is("/gloopy  mate"); await see("Hello Rosa");
 });
+// THE APP OPENED AT A PAGE'S ADDRESS, and a chat pressed before that page is there (a slow line): the page came over the chat later, took the keyboard
+// away, and what was typed was not sent.
+for (const [name, at, row, there] of [["Coder", "/plugins", () => '.gf-item[data-chat="' + J.chat.id + '"]', "/  coder"], ["Mates", "/gloopy/schedule", () => '.gls-bot:has-text("Tom")', "/gloopy  mate"]]) test("opened at " + at + ", a chat pressed before the page is there: the chat stays, with what is typed in it (" + name + ")", skip, async () => {
+  J = J || (await filled()); B = B || (await J.browser()); const x = await J.open(B, { as: WHO, at: "/docs" }), { p } = x, hold = { n: 0 };
+  try {
+    await p.route(/\/api\/coder\/(gloopy\/)?(projects|chats)\/[^/?]+(\?|$)/, async (r) => { if (r.request().method() !== "GET") return r.continue(); hold.n++; await sleep(1500); await r.continue().catch(() => {}); });
+    await p.goto(new URL(p.url()).origin + at); await p.locator(row()).first().click(); await p.waitForSelector("#cdIn:visible"); await sleep(3600); assert.ok(hold.n, "the answer was held back");
+    const now = () => p.evaluate(() => [location.pathname, (document.querySelector(".cd-page") || { dataset: {} }).dataset.page || "", document.getElementById("gfGloopyApp").hidden ? "coder" : "mate"].join(" ")); assert.equal(await now(), there);
+    await p.fill("#cdIn:visible", "Not sent yet"); await sleep(800); assert.equal(await now(), there); assert.equal(await p.inputValue("#cdIn:visible"), "Not sent yet");
+    // (Nothing pressed: the page of the address comes, as ever.)
+    await p.fill("#cdIn:visible", ""); await p.goto(new URL(p.url()).origin + at); await p.waitForSelector(".cd-page"); assert.deepEqual(x.errors, []);
+  } finally { await x.ctx.close(); }
+});

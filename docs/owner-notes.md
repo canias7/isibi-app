@@ -16,6 +16,7 @@ One test had the old list of the guide's parts, without the new one on team seat
 ## 2026-12-31: Plans opened from Billing, and a line about a backup card (on the test site first)
 
 - When you opened Plans from Billing and then pressed a chat in the sidebar, you landed back on Billing. Now the chat opens. The same for a Mate, and for the tabs on a phone. Plans' own "Back" still leads to Billing.
+- On a slow connection: you open the app at a page's address, Plugins say, and press a chat before Plugins has appeared. Plugins then came up over the chat, and a message being typed there wasn't sent. Now the chat stays.
 - Billing could say "your backup card was used" under a plan bought the same day, when that was about the plan before it. It is only said under the plan it was for now.
 
 ## 2026-12-31: a test of the Mates' Connectors page reads the page in one go

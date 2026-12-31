@@ -21732,7 +21732,9 @@
         const h = PAGE.hash();
         // (CONNECTORS NEED NOTHING OF THE CHAT, 2026-12-29: that page opens at once, and the chat loads under it. Mates': once it is known that they are on.)
         const own = () => /^p?connectors$/.test(h) && (!GLOOPY || (S.glCloud === true && GLS() && S.phase !== 'error'));
-        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = own() || (GLOOPY ? S.phase === 'chat' || !!S.project : S.phase === 'pick' || (S.phase === 'chat' && ((!!S.project && !S.opening && (S.events || []).length > 0) || n > 30))); /* (the chat's own steps first, for up to 3 seconds: the Skills page opened before them never showed the folder's skills, 2026-12-23) */ if ((ready && (!PAGE.cur || PAGE.cur.wait) && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
+        // (Something else pressed before it was there, a chat say: that is what they want, and the page no longer comes over it. 2026-12-31.)
+        const pressed = S.navAt;
+        if (h) { let n = 0; const t = setInterval(() => { n++; if (S.navAt !== pressed) { clearInterval(t); if (!PAGE.cur && PAGE.hash() === h) PAGE.setHash(''); return; } const ready = own() || (GLOOPY ? S.phase === 'chat' || !!S.project : S.phase === 'pick' || (S.phase === 'chat' && ((!!S.project && !S.opening && (S.events || []).length > 0) || n > 30))); /* (the chat's own steps first, for up to 3 seconds: the Skills page opened before them never showed the folder's skills, 2026-12-23) */ if ((ready && (!PAGE.cur || PAGE.cur.wait) && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
         const loading = load(); if (h && own() && !PAGE.cur) routeTo(h); return loading;
       }
       draw();
