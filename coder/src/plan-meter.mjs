@@ -7,7 +7,7 @@
 //
 // test/plan-paths.test.mjs reads src/ and fails when a file reaches the AI without this.
 import { freeHere } from "./team-place.mjs";
-import { plansMode, tokensCost, SPOKEN_CHAR, PICTURE, VIDEO_SECOND, VIDEO_LITE_SECOND, ANSWER_MOST, REFUSED_FEE } from "./plan-config.mjs";
+import { plansMode, tokensCost, SPOKEN_CHAR, PICTURE, VIDEO_SECOND, VIDEO_LITE_SECOND, ANSWER_MOST, REFUSED_FEE, SEARCH_TICKS } from "./plan-config.mjs";
 import { usage } from "./plan-ledger.mjs";
 
 const AI = /^https:\/\/api\.x\.ai\/v1\//;
@@ -90,10 +90,10 @@ function itemLetters(x) {
 }
 /** The least an AI thinks in a second, in tokens: thinking that is cut off before its end is never sent, and is charged all the same. */
 const THINK_SECOND = 50;
-/** Reads a streamed answer's lines as they pass: its last word on the cost, and how much came before a cut. */
+/** Reads a streamed answer's lines as they pass: its last word on the cost, and how much came before a cut (its searches of the web too: each is charged, and what was sent is read once more after it). */
 export function streamReader(model, input, now = Date.now) {
   const dec = new TextDecoder(), parts = new Map();
-  let rest = "", cost = null, failed = false, first = 0;
+  let rest = "", cost = null, failed = false, first = 0, searched = 0;
   const began = now();
   // (Each piece of the answer once: by its small bits as they come, or whole when it is done.)
   const came = (k, n, whole) => { first ||= now(); parts.set(k, whole ? Math.max(parts.get(k) || 0, n) : (parts.get(k) || 0) + n); };
@@ -108,7 +108,7 @@ export function streamReader(model, input, now = Date.now) {
     if (type === "error") { failed = true; return; }
     if (type !== "response.output_item.done" && !/^response\.(completed|incomplete|failed)$/.test(type) && !l.includes('"usage":{')) return;
     let j; try { j = JSON.parse(l.slice(5)); } catch { return; }
-    if (type === "response.output_item.done") { came(String(j.output_index ?? ""), itemLetters(j.item), true); return; }
+    if (type === "response.output_item.done") { if (j.item && j.item.type === "web_search_call") searched++; came(String(j.output_index ?? ""), itemLetters(j.item), true); return; }
     const r = j.response || j, c = usageCost(r.usage, r.model || model);
     if (c !== null) cost = c;
     if (j.type === "response.failed") failed = true;
@@ -124,7 +124,7 @@ export function streamReader(model, input, now = Date.now) {
     cost() {
       if (rest) { line(rest); rest = ""; }
       const letters = [...parts.values()].reduce((a, b) => a + b, 0), quiet = Math.min(600, Math.max(0, (first || now()) - began) / 1000);
-      return cost !== null ? cost : failed && !letters ? 0 : tokensCost(model, { input, cached: input >> 1, output: Math.max(Math.ceil(letters / 4), Math.floor(quiet * THINK_SECOND)) });
+      return cost !== null ? cost : failed && !letters ? 0 : tokensCost(model, { input, cached: input >> 1, output: Math.max(Math.ceil(letters / 4), Math.floor(quiet * THINK_SECOND)), searches: searched }) + searched * tokensCost(model, { input, cached: input });
     },
   };
 }
@@ -172,9 +172,9 @@ export async function hold(env, uid, { est, most = 0, turn = "", who = "coder", 
  * `fetch`, counted for `uid`. `turn`: the piece of work the calls belong to (so it may finish when a limit is reached); `who`:
  * "coder", "mate", "voice" or "media"; `side`: whose use it is ("mates" or "coder") when that doesn't tell: a picture or a video asked for with
  * `who` "coder" is Coder's by itself; `email` when it is known (the free list); `ctx`: the request's, so a count is kept when
- * the caller has gone.
+ * the caller has gone; `searches`: the most searches of the web an answer may make on the AI's side, each charged on top of its words.
  */
-export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", side = "", email, ctx } = {}) {
+export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", side = "", email, ctx, searches = 0 } = {}) {
   if (plansMode(env) === "off" || !uid) return fetchFn;
   return async (url, init = {}) => {
     const to = String((url && url.url) || url);
@@ -184,34 +184,38 @@ export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", s
     if (c.kind === "look") return lookAt(env, uid, c.video, await fetchFn(url, init), ctx);
     // (A picture or a video starts only when what it will cost is left.)
     const dear = c.kind === "picture" || c.kind === "video";
+    if (c.kind === "words" && searches > 0) { c.est += searches * SEARCH_TICKS; c.most += searches * SEARCH_TICKS; }
     const h = await hold(env, uid, { est: c.est, most: c.most, turn, who: c.kind === "speech" ? "voice" : dear ? "media" : who, side: side || (dear && who === "coder" ? "coder" : ""), email, ctx, whole: dear });
     if (h.down) return downAnswer();
     if (h.wait) return waitAnswer();
     if (h.stop) return stopAnswer(h.stop);
-    let r;
-    // (An answer that never came: the AI may or may not have worked on it, so it is counted as what was sent, not as nothing.)
-    try { r = await fetchFn(url, init); }
-    catch (e) {
-      const left = e && (e.name === "AbortError" || e.name === "TimeoutError");
-      await h.close(!left ? 0 : c.kind === "words" ? tokensCost(c.model, { input: c.input, cached: c.input >> 1 }) : c.kind === "picture" ? c.est : 0);
-      throw e;
-    }
-    if (!r.ok) {
-      if (r.status !== 400 && r.status !== 403) { await h.close(0); return r; }
-      const t = await r.text().catch(() => "");
-      await h.close(/usage guidelines/i.test(t) ? REFUSED_FEE : 0);
-      return again(t, r);
-    }
-    if (c.kind === "speech") { await h.close(c.est); return r; }
-    if (c.kind === "words" && /event-stream/.test(r.headers.get("content-type") || "") && r.body) return passOn(r, streamReader(c.model, c.input), h, ctx);
-    // (An answer in one piece: read here, sent on as it was.)
-    let text;
-    try { text = await r.text(); } catch (e) { await h.close(null); throw e; }
-    const j = jsonOf(text), cost = usageCost(j.usage, j.model || c.model);
-    // (A video is asked for now and its cost comes later, with the look that finds it done: its guess holds its place until then.)
-    if (c.kind === "video" && cost === null && j.request_id) await h.keepAs("v-" + String(j.request_id).slice(0, 100));
-    else await h.close(cost);
-    return again(text, r);
+    const answered = async () => {
+      let r;
+      // (An answer that never came: the AI may or may not have worked on it, so it is counted as what was sent, not as nothing.)
+      try { r = await fetchFn(url, init); }
+      catch (e) {
+        const left = e && (e.name === "AbortError" || e.name === "TimeoutError");
+        await h.close(!left ? 0 : c.kind === "words" ? tokensCost(c.model, { input: c.input, cached: c.input >> 1 }) : c.kind === "picture" ? c.est : 0);
+        throw e;
+      }
+      if (!r.ok) {
+        if (r.status !== 400 && r.status !== 403) { await h.close(0); return r; }
+        const t = await r.text().catch(() => "");
+        await h.close(/usage guidelines/i.test(t) ? REFUSED_FEE : 0);
+        return again(t, r);
+      }
+      if (c.kind === "speech") { await h.close(c.est); return r; }
+      if (c.kind === "words" && /event-stream/.test(r.headers.get("content-type") || "") && r.body) return passOn(r, streamReader(c.model, c.input), h, ctx);
+      // (An answer in one piece: read here, sent on as it was.)
+      let text;
+      try { text = await r.text(); } catch (e) { await h.close(null); throw e; }
+      const j = jsonOf(text), cost = usageCost(j.usage, j.model || c.model);
+      // (A video is asked for now and its cost comes later, with the look that finds it done: its guess holds its place until then.)
+      if (c.kind === "video" && cost === null && j.request_id) await h.keepAs("v-" + String(j.request_id).slice(0, 100));
+      else await h.close(cost);
+      return again(text, r);
+    };
+    return answered();
   };
 }
 

@@ -206,7 +206,7 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   // (Trying again can't help before tomorrow: marked so, else the runner took it for a busy moment and the turn seemed to hang. 2026-12-24.)
   if (!left) { const no = err(DAY_USED, 429); no.headers.set("x-should-retry", "false"); return no; }
   let r;
-  const send = metered(env, uid, { fetchFn, turn: chat, who: /^gloopy/.test(chat) ? "mate" : "coder", email: who.user.email, ctx });
+  const send = metered(env, uid, { fetchFn, turn: chat, who: /^gloopy/.test(chat) ? "mate" : "coder", email: who.user.email, ctx, searches: made.searches });
   try { r = await send(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
   catch { return err("xAI could not be reached", 502); }
   const pass = {};
