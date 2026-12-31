@@ -466,7 +466,7 @@ test("WR3 on the page: each running agent of a workflow has Stop on the run's ca
   assert.deepEqual(await p.locator(".cd-wfc-ra .cd-wfc-rl").allTextContents(), ["Check /api/cart", "Check /api/checkout"]);
   assert.equal(await p.locator(".cd-wfc [data-wf-stop1]").count(), 2);
   await p.waitForSelector(".cd-bgwait[data-live]");
-  assert.match(await p.textContent(".cd-bgwait"), /^Waiting for 1 workflow to finish · \d+s$/);
+  assert.match(await p.textContent(".cd-bgwait"), /^A workflow is still working · \d+s$/);
   await shot(p, "wr3-workflow-stop.png", ".cd-wfc");
   await shot(p, "wr7-waiting.png");
   await p.click('.cd-wfc [data-wf-stop1="wf_2:3"]');

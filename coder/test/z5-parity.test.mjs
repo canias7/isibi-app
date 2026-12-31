@@ -88,7 +88,7 @@ test("Z5-3 /goal: impossible clears it; no tool use three checks in a row stops 
   assert.match(src, /\.\.\.goalAfter\(meta\.goal, s\.result\.goal\)/);
   const page = readFileSync(HERE("public/coder.js"), "utf8");
   assert.match(page, /\['\/goal', 'Set a completion condition/);
-  assert.match(page, /◎ \/goal active · /);
+  assert.match(page, /Goal is on · /);
 });
 
 test("Z5-4 no question auto-continue (2026-12-21, O-AY1: as Claude Code's desktop app, a card stays open until answered)", async () => {

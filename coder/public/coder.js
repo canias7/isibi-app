@@ -7409,8 +7409,8 @@
       // chat". A "Voice chat" item an earlier build saved is not shown.)
       else if (e.type === 'voicechat') { /* not shown */ }
       else if (e.type === 'notify') out.push('<div class="cd-localnote">Notified you: ' + esc(e.text) + '</div>');
-      // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped.
-      else if (e.type === 'goal') out.push('<div class="cd-goalline is-' + esc(String(e.state || '')) + '">' + (e.state === 'met' ? '◎ Goal achieved: ' + esc(e.condition || '') : e.state === 'impossible' ? '◎ Goal failed: judged impossible' : e.state === 'stalled' ? '◎ Goal loop stopped' : e.state === 'paused' ? '◎ Goal paused' : '◎ Goal not yet met · check ' + (Number(e.turns) || 1)) + (e.reason ? '<small>' + esc(e.reason) + '</small>' : '') + '</div>');
+      // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped (goalSays).
+      else if (e.type === 'goal') out.push('<div class="cd-goalline is-' + esc(String(e.state || '')) + '"' + (typeof e.condition === 'string' ? ' data-tip="' + esc(e.condition) + '"' : '') + '>' + esc(goalSays(e)) + (e.reason ? '<small>' + esc(e.reason) + '</small>' : '') + '</div>');
       // THE REFERENCE APP'S ReportFindings (2026-11-23, coder-worktree.mjs): findingsHTML. (No EndConversation since 2026-12-08: an
       // old chat's `ended` step shows nothing. Nor a feedback draft since 2026-12-22, `feedback` and `feedback_count`: Coder drafts none.)
       else if (e.type === 'findings') out.push(findingsHTML(e, i));
@@ -7476,7 +7476,8 @@
       if (h.startsWith('<div class="cd-peer')) { after = true; lastAt = -1; res.push(h); continue; }
       // (A logo beside each of its messages, a question or a card too, 2026-12-30; none at the line of what it did. "Thinking…", a note
       // or what went wrong has one only where an answer starts with it.)
-      if (IT_SAYS.test(h) || (after && !IT_DID.test(h) && !h.startsWith('<p class="gf-askc-done"'))) { lastAt = res.length; res.push(aiAvatarHTML(false)); }
+      // (Nor at your message's own wait for a computer: it says nothing itself. 2026-12-31.)
+      if (IT_SAYS.test(h) || (after && !IT_DID.test(h) && !/^<(?:p class="gf-askc-done|div class="(?:wl|cd-localnote wl-note))"/.test(h))) { lastAt = res.length; res.push(aiAvatarHTML(false)); }
       after = false; res.push(h);
     }
     if (lastAt >= 0 && S.running) res[lastAt] = aiAvatarHTML(true);
@@ -10751,11 +10752,18 @@
   }
   // /goal: the condition is at most 4,000 characters, as the reference app's.
   const GOAL_MAX = 4000, GOAL_CLEAR = ['clear', 'stop', 'off', 'reset', 'none', 'cancel'];
-  const goalAge = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm'; };
+  const goalAge = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + ' sec' : s < 3600 ? Math.floor(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.floor((s % 3600) / 60) + ' min'; };
+  const goalChecked = (n) => 'Checked ' + (n === 1 ? 'once' : n + ' times'), goalUsed = (n) => 'Used ' + CTX_FMT(n);
+  /** A verdict in plain words, a long goal cut short (all of it in its tooltip): "Goal: npm test passes · not there yet". (2026-12-31) */
+  function goalSays(e) {
+    const g = String(e.condition || '').replace(/\s+/g, ' ').trim(), c = g.length > 120 ? g.slice(0, 119).trimEnd() + '…' : g, n = Number(e.turns) || 1;
+    if (e.state === 'met') return 'Goal reached' + (c ? ': ' + c : '');
+    return (c ? 'Goal: ' + c + ' · ' : 'Goal ') + (e.state === 'impossible' ? 'can’t be reached' : e.state === 'stalled' ? 'stopped for now' : e.state === 'paused' ? 'paused' : 'not there yet' + (n > 1 ? ', checked ' + n + ' times' : ''));
+  }
   function goalStatusText(p) {
     const g = p && p.goal, d = p && p.goalDone;
-    if (g && typeof g.condition === 'string') return ['◎ /goal active · ' + goalAge(Date.now() - Number(g.at || Date.now())), 'Condition: ' + g.condition].concat(Number(g.turns) > 0 ? ['Turns evaluated: ' + g.turns, 'Tokens: ' + (Number(g.tokens) || 0).toLocaleString('en-US')] : []).concat(g.reason ? ['Last check: ' + g.reason] : []).join('\n');
-    if (d && d.state === 'met') return 'No goal set. Achieved earlier: ' + d.condition + '\n' + goalAge(Number(d.ms) || 0) + ' · ' + (Number(d.turns) || 0) + ' turns · ' + (Number(d.tokens) || 0).toLocaleString('en-US') + ' tokens';
+    if (g && typeof g.condition === 'string') return ['Goal is on · ' + goalAge(Date.now() - Number(g.at || Date.now())), 'Goal: ' + g.condition].concat(Number(g.turns) > 0 ? [goalChecked(Number(g.turns)), goalUsed(Number(g.tokens) || 0)] : []).concat(g.reason ? ['Last check: ' + g.reason] : []).join('\n');
+    if (d && d.state === 'met') return 'No goal set. Reached earlier: ' + d.condition + '\n' + [goalAge(Number(d.ms) || 0), goalChecked(Number(d.turns) || 0), goalUsed(Number(d.tokens) || 0)].join(' · ');
     return 'No goal set';
   }
   // (Set, replaced or cleared while a local chat's turn runs: that turn is told too, so it checks the goal as it is now.)
@@ -10793,7 +10801,7 @@
     // (Setting a goal starts a turn at once, with the condition itself as the message.)
     send(a);
   }
-  const goalBarHTML = () => (!GLOOPY && S.project && S.project.goal && typeof S.project.goal.condition === 'string' ? '<div class="cd-goalbar" data-tip="' + esc(S.project.goal.condition) + '">◎ /goal active · ' + goalAge(Date.now() - Number(S.project.goal.at || Date.now())) + '</div>' : '');
+  const goalBarHTML = () => (!GLOOPY && S.project && S.project.goal && typeof S.project.goal.condition === 'string' ? '<div class="cd-goalbar" data-tip="' + esc(S.project.goal.condition) + '">Goal is on · ' + goalAge(Date.now() - Number(S.project.goal.at || Date.now())) + '</div>' : '');
   async function autoCompactCmd(arg) {
     if (!S.project) return;
     const id = S.project.id;
@@ -11236,15 +11244,13 @@
   // answer said "running", so "Workflow · 2 running" stayed after it ended, and after a reload. Once the turn is over, its
   // row stays only while the machine's background list still has it running.)
   const bgOnce = (rows) => { const seen = new Set(); return rows.filter((b) => { const k = b && bgIsHelper(b) && b.agentId ? b.helper + ':' + (b.parentEv ? b.evId : b.agentId) : ''; if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); };
-  // "WAITING FOR N BACKGROUND AGENTS TO FINISH" (batch 8 WR7, 2026-12-09; the reference app's changelog: after the answer, a
-  // timer reads "Waiting for N background agents/workflows to finish", then the total time): under the chat's last answer
+  // "A HELPER IS STILL WORKING" (batch 8 WR7, 2026-12-09, the reference app's timer after the answer; in plain words since
+  // 2026-12-31): under the chat's last answer
   // while its helpers or workflows still run, with the time since the answer; once they are all done, how long it took. Kept
   // per chat while the page is open (S.bgWait: chat → { at, n, kinds, doneMs }).
   function bgWaitWords(agents, workflows) {
-    const parts = [];
-    if (agents) parts.push(agents + ' background agent' + (agents === 1 ? '' : 's'));
-    if (workflows) parts.push(workflows + ' workflow' + (workflows === 1 ? '' : 's'));
-    return 'Waiting for ' + parts.join(' and ') + ' to finish';
+    const some = (n, w) => (n === 1 ? 'a ' + w : n + ' ' + w + 's'), t = [agents ? some(agents, 'helper') : '', workflows ? some(workflows, 'workflow') : ''].filter(Boolean).join(' and ');
+    return t.charAt(0).toUpperCase() + t.slice(1) + (agents + workflows === 1 ? ' is' : ' are') + ' still working';
   }
   const bgWaitClock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
   function bgWaitHTML() {
@@ -11263,7 +11269,7 @@
       if (w && w.doneMs === undefined && w.after !== lastAt && !(S.events || []).some((e) => e && e.type === 'user' && Number(e.at) > w.at)) w.after = lastAt;
       if (!w || w.doneMs !== undefined || w.after !== lastAt) { w = { at: Date.now(), after: lastAt }; S.bgWait.set(id, w); }
       if (!S.bgWaitT) S.bgWaitT = setInterval(() => { const el = S.root && S.root.querySelector('.cd-bgwait[data-live] .cd-bgwait-t'); const ww = S.bgWait && S.project && S.bgWait.get(S.project.id); if (!el || !ww || ww.doneMs !== undefined) { clearInterval(S.bgWaitT); S.bgWaitT = null; return; } el.textContent = bgWaitClock(Date.now() - ww.at); }, 1000);
-      return '<div class="cd-bgwait" data-live><span class="cd-bgwait-dot" aria-hidden="true"></span>' + esc(bgWaitWords(agents, workflows)) + ' · <span class="cd-bgwait-t">' + esc(bgWaitClock(Date.now() - w.at)) + '</span></div>';
+      return '<div class="cd-bgwait" data-live>' + esc(bgWaitWords(agents, workflows)) + ' · <span class="cd-bgwait-t">' + esc(bgWaitClock(Date.now() - w.at)) + '</span></div>';
     }
     if (w && w.doneMs === undefined) w.doneMs = Date.now() - w.at;
     return w && w.after === lastAt ? '<div class="cd-bgwait is-done">Background work finished · ' + esc(bgWaitClock(w.doneMs)) + '</div>' : '';

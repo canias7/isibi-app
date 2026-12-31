@@ -111,9 +111,9 @@ test("Z5-P3 /goal: the active bar above the box and each verdict in the chat", {
     await page.waitForSelector("#cdIn", { timeout: 15000 });
     await openChat(page);
     await page.waitForSelector(".cd-goalline.is-met", { timeout: 10000 });
-    assert.match(await page.textContent(".cd-goalbar"), /◎ \/goal active · \d+m/);
-    assert.match(await page.textContent(".cd-goalline.is-working"), /Goal not yet met · check 1Two tests in test\/auth still fail\./);
-    assert.match(await page.textContent(".cd-goalline.is-met"), /Goal achieved: npm test passes/);
+    assert.match(await page.textContent(".cd-goalbar"), /^Goal is on · \d+ min$/);
+    assert.match(await page.textContent(".cd-goalline.is-working"), /^Goal: npm test passes and the lint step is clean · not there yetTwo tests in test\/auth still fail\./);
+    assert.match(await page.textContent(".cd-goalline.is-met"), /^Goal reached: npm test passes/);
     if (SHOTS) await page.screenshot({ path: SHOTS + "/z5-goal.png" });
     // Settings has no "Question auto-continue" row any more (2026-12-21, O-AY1).
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));

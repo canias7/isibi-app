@@ -1509,9 +1509,7 @@ label.cd-gset-row{cursor:pointer}
 #gfGloopyApp .cd-vmode { background: #1e1e1e; color: #ffffff; }
 #gfGloopyApp .cd-compose.has-text .cd-vmode { background: #f2f2f2; color: #1e1e1e; }
 #gfGloopyApp .cd-vmode-tip { position: absolute; right: 8px; bottom: calc(100% + 6px); background: #1e1e1e; color: #ffffff; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 5px 9px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
-#gfGloopyApp .cd-bgwait { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 13px; color: #6a6a6a; }
-#gfGloopyApp .cd-bgwait-dot { width: 7px; height: 7px; border-radius: 50%; background: #c96442; animation: cdBgWait 1.4s ease-in-out infinite; }
-#gfGloopyApp .cd-bgwait.is-done { color: #6c6c6c; }
+#gfGloopyApp .cd-bgwait { margin: 6px 0 10px; font-size: 13px; color: #6c6c6c; }
 #gfGloopyApp .cd-av-on > .cd-peer { margin-left: -42px; padding-right: 42px; }
 @media (max-width: 640px) {
   #gfGloopyApp .cd-av-on > .cd-peer { margin-left: -32px; padding-right: 32px; }
@@ -1652,11 +1650,9 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-sched-token { margin-top: 8px; }
 
 /* /goal (2026-11-23): the active goal above the message box, and each verdict in the chat. */
-#gfApp .cd-goalbar{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#3b4fa8;background:#e9edff;border-radius:999px;padding:3px 11px;margin:0 0 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#gfApp .cd-goalline{font-size:13px;color:#3b4fa8;margin:6px 0;padding:4px 0}
-#gfApp .cd-goalline small{display:block;color:#616161;font-size:12px;margin-top:2px;white-space:pre-wrap}
-#gfApp .cd-goalline.is-met{color:#17663a}
-#gfApp .cd-goalline.is-impossible,#gfApp .cd-goalline.is-stalled,#gfApp .cd-goalline.is-paused{color:#9a5b00}
+#gfApp .cd-goalbar{margin-bottom:6px;font-size:13px;color:#6c6c6c}
+#gfApp .cd-goalline{font-size:13px;color:#6c6c6c;margin:6px 0;padding:4px 0;overflow-wrap:anywhere}
+#gfApp .cd-goalline small{display:block;font-size:13px;margin-top:2px;white-space:pre-wrap}
 
 /* THE TOOLS PAGE (the owner, 2026-11-24, from the approved mockup): opened from the sidebar's More, Tools. It sits in
    #gfApp, so its styles are scoped there. */
@@ -2927,10 +2923,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-wf-stop1 { display: inline-flex; align-items: center; gap: 5px; }
 #gfApp .cd-wf-sq { width: 7px; height: 7px; border-radius: 1px; background: currentColor; display: inline-block; }
 /* "Waiting for N background agents to finish" under the last answer (batch 8 WR7, 2026-12-09). */
-#gfApp .cd-bgwait { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 13px; color: #6a6a6a; }
-#gfApp .cd-bgwait-dot { width: 7px; height: 7px; border-radius: 50%; background: #c96442; animation: cdBgWait 1.4s ease-in-out infinite; }
-#gfApp .cd-bgwait.is-done { color: #6c6c6c; }
-@keyframes cdBgWait { 0%, 100% { opacity: .35 } 50% { opacity: 1 } }
+#gfApp .cd-bgwait { margin: 6px 0 10px; font-size: 13px; color: #6c6c6c; }
 #gfApp .cd-wfc-run { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
 #gfApp .cd-wfc-ra { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
 #gfApp .cd-wfc-rl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3c3c3c; }
