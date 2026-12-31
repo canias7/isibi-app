@@ -38,3 +38,12 @@ test("a team: a seat used up by somebody who left, and then the year: whoever si
   // (Nine of thirty days of $13.33 are paid for, and all of it was used.)
   near(month(K).used, 13.33 * 0.7, "counted"); const v = (await kim.get("/plan", { team: t.id })).d; near(v.month.used, 70, "the percent", 1.1); assert.deepEqual(v.split, { mates: 0, coder: v.month.used });
 }));
+test("a team: a pack given to somebody for this month is still theirs when the year begins in the middle of it, less what they used", () => team(async ({ w, ana, t, at, month }) => {
+  const L = await w.join(t, ana, w.as("leo")); w.forward(15 * DAY);
+  await ana.post(at + "/set", { more: { on: true, cap: 20000, each: 20000 } }); w.stripe.pay((await ana.post(at + "/checkout", { kind: "pack", uid: Object.keys(w.env.TEAM.of(t.id).people)[1], cents: 5000 })).d.url); await ana.get(at + "?fresh=1");
+  assert.equal(await use(w.env, L.place, 30), 30); assert.equal((await ana.post(at + "/yearly", {})).status, 200); const l = month(L);
+  // (Fifteen of the month's thirty days of $13.33, the year's first month of $13.33 and $33.35 more, and $30 used.)
+  near(l.max + l.more - l.used, 6.67 + 13.33 + 33.35 - 30, "the rest"); near(await use(w.env, L.place, 200), 24, "and it can be used", 1.1);
+  // (The next month is a whole one, and what was given has ended.)
+  w.forward(31 * DAY); await ana.get(at + "?fresh=1"); assert.equal(await use(w.env, L.place, 200), 14); assert.equal(month(L).more, 0);
+}));

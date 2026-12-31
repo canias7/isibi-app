@@ -80,7 +80,8 @@ export function roll(s, now) {
   if (!s.month || s.month.start !== m.start) {
     // (A year begun before the month was over: the days left of it came off the price, so what was used of an empty seat past the days gone by comes along, as a person's own does: `roll` in plan-ledger.mjs.)
     const was = s.month, early = was && was.sub === p.id && m.start > was.start && m.start < was.end - DAY_MS, to = early ? (was.end - m.start) / (was.end - was.start) : 0;
-    s.month = { ...m, sub: p.id, spare: counts(() => []) };
+    // (`from`: since when what was given to somebody counts for this month. A pack for a month that the year cut short is theirs in the first of the year.)
+    s.month = { ...m, sub: p.id, ...(early ? { from: was.start } : {}), spare: counts(() => []) };
     const free = counts((k) => n[k] || 0), left = counts((k) => (early ? [...was.spare[k]].sort((a, b) => b - a) : []));
     for (const x of active(s)) { delete x.part; give(s, x, "whole", free[x.kind]-- > 0 ? seatMonthOf(x.kind) : 0); }
     for (const k of KINDS) for (let i = 0, full = seatMonthOf(k); i < free[k]; i++) s.month.spare[k].push(Math.max(0, full - (i < left[k].length ? Math.max(0, Math.floor(full * to) - left[k][i]) : 0)));
@@ -476,8 +477,9 @@ export function spent(s, now) {
   const rest = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
   return KINDS.reduce((a, k) => a + [...m.spare[k]].sort((x, y) => y - x).slice(Math.max(0, n[k] - t[k])).reduce((b, l) => b + Math.max(0, Math.floor(seatMonthOf(k) * rest) - l), 0), 0) > seatMonthOf("standard") / 100;
 }
+const givenFrom = (s) => (s.month ? s.month.from || s.month.start : 0);
 export const teamPacks = (s, now) => {
-  const from = s.month ? s.month.start : 0, packs = s.bill.packs.filter((p) => p.at >= from && !p.gone), open = s.bill.tries.filter((t) => t.kind === "pack" && t.until > now && !s.bill.packs.some((p) => p.session && p.session === t.session));
+  const from = givenFrom(s), packs = s.bill.packs.filter((p) => p.at >= from && !p.gone), open = s.bill.tries.filter((t) => t.kind === "pack" && t.until > now && !s.bill.packs.some((p) => p.session && p.session === t.session));
   const each = {};
   for (const p of packs) each[p.uid] = (each[p.uid] || 0) + p.cents;
   for (const t of open) each[t.uid] = (each[t.uid] || 0) + t.cents;
@@ -516,7 +518,7 @@ export function view(s, { by }, now) {
 export function seats(s, a, now) {
   roll(s, now);
   const p = s.bill.sub, gone = !!s.deleted;
-  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", ...(p.since ? { since: p.since } : {}), ...(p.coming ? { coming: true } : {}), start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, gifts: s.month ? s.bill.packs.filter((k) => k.uid === x.uid && k.at >= s.month.start).map((k) => ({ id: k.id, cents: k.cents, month: s.month.start, gone: !!k.gone })) : [] })) };
+  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", ...(p.since ? { since: p.since } : {}), ...(p.coming ? { coming: true } : {}), start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, gifts: s.month ? s.bill.packs.filter((k) => k.uid === x.uid && k.at >= givenFrom(s)).map((k) => ({ id: k.id, cents: k.cents, month: s.month.start, gone: !!k.gone })) : [] })) };
 }
 
 const clean = (c) => counts((k) => Math.max(0, Math.min(TEAM.max, Math.floor(Number(c && c[k]) || 0))));
