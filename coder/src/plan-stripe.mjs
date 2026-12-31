@@ -183,6 +183,15 @@ async function unplan(env, s, o) {
   if (id) await stripe(env, "POST", "/subscription_schedules/" + id + "/release", {}, o).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
 }
 
+/** A move that waits unpaid (`unmade`) taken back with its bill, so nobody can pay for it later. (Paid in this very moment: then it was made. → true: the subscription has to be read again.) */
+async function dropMove(env, s, o) {
+  if (!unmade(s, s.latest_invoice)) return false;
+  await stripe(env, "POST", "/invoices/" + s.latest_invoice.id + "/void", {}, o).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
+  return true;
+}
+/** One subscription with its latest bill. */
+const withBill = (env, id, o) => stripe(env, "GET", "/subscriptions/" + id, { expand: { 0: "latest_invoice" } }, o);
+
 /** What runs now and what comes after it, for the change that waits on a subscription: `price` until the end of what is paid, then `next`. Nothing is charged for it. */
 const waits = (env, id, p, price, next, every, o) => stripe(env, "POST", "/subscription_schedules/" + id, { end_behavior: "release", proration_behavior: "none", phases: {
   0: { items: { 0: { price, quantity: 1 } }, start_date: p.start / 1000, end_date: p.end / 1000, proration_behavior: "none" },
@@ -363,7 +372,10 @@ export async function change(env, uid, { plan, every, app, origin }, { fetchFn =
   if (move === "now" && sub.back) return { why: "back" };
   const price = priceId(env, plan, every);
   if (!(await priceRight(env, price, priceOf(plan, every), every, o))) return { why: "price" };
-  const live = await stripe(env, "GET", "/subscriptions/" + sub.id, null, o), item = live.items.data[0];
+  let live = await withBill(env, sub.id, o);
+  // (Stripe lets nothing else wait on a plan while a move waits there unpaid. Another move takes the first one's place by itself.)
+  if (move !== "now" && (await dropMove(env, live, o))) live = await withBill(env, sub.id, o);
+  const item = live.items.data[0];
   if (move === "now") {
     const back = app ? origin + "/plan-done" : origin + "/plans?paid=" + plan + "-" + every;
     if (idOf(live.schedule)) await unplan(env, live, o);
@@ -438,7 +450,7 @@ export async function renew(env, uid, on, { fetchFn = fetch } = {}) {
   // (Its bill goes with it. Not answered for just now: Stripe's news that the plan ended does it again.)
   if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) { await endNow(env, { id: sub.id }, { fetchFn }); await dropBills(env, customer, { fetchFn }).catch((e) => console.log("plan bill: " + String(e.message).slice(0, 120))); }
   // (Kept already, in another tab, and a change may wait on it since: Stripe takes no word about ending then, and none is needed.)
-  else if (!on || sub.status !== "active") { if (!on) await unplan(env, { id: sub.id }, { fetchFn }); await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn }); }
+  else if (!on || sub.status !== "active") { if (!on) { const s = await withBill(env, sub.id, { fetchFn }); await dropMove(env, s, { fetchFn }); await unplan(env, s, { fetchFn }); } await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn }); }
   await reconcile(env, uid, { fetchFn });
   return { ok: true };
 }

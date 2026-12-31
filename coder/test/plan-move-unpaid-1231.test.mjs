@@ -26,3 +26,18 @@ test("refused in the first hour of a new month whose own bill still waits: held 
   const t = await setup("pro"); t.S.renew(); const month = t.S.invoices[0], c = t.S.charges.pop(); month.status = "draft"; t.s.items.data[0].current_period_start = month.created;
   await t.refused("max"); await t.me("?fresh=1"); assert.ok(t.left() < monthOf("pro")); month.status = "paid"; t.S.charges.push(c); await t.me("?fresh=1"); assert.equal(t.left(), monthOf("pro"));
 });
+test("refused, and then a smaller plan chosen: it waits for the end of the month, and the bill of the move is taken back", async () => {
+  const t = await setup("max", 3 * 86400), bill = await t.refused("ultra"), r = await t.me("/change", { plan: "pro", every: "month" });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.plan.id, "max"); assert.equal(r.data.next.id, "pro"); assert.equal(bill.status, "void"); assert.equal(t.S.payBill(bill.id), false); assert.equal(t.taken(), 10000);
+  t.S.renew(); await t.me("?fresh=1"); assert.equal(t.taken(), 12000);
+});
+test("refused, paid after all on the bill's own page in the same moment as a smaller plan is chosen: what runs is the plan paid for", async () => {
+  const t = await setup("max", 3 * 86400), bill = await t.refused("ultra"), fetch = t.S.fetch; let once = true;
+  t.S.fetch = async (u, i) => { if (once && /\/void$/.test(String(u))) { once = false; assert.ok(t.S.payBill(bill.id)); } return fetch(u, i); };
+  const r = await t.me("/change", { plan: "pro", every: "month" }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(once, false);
+  assert.equal(t.s.items.data[0].price.id, "price_ultra_month"); assert.equal(r.data.plan.id, "ultra"); assert.equal(r.data.next.id, "pro");
+});
+test("refused, and then cancelled: nothing is left to pay, and the plan runs to its end", async () => {
+  const t = await setup("max", 3 * 86400), bill = await t.refused("ultra"), r = await t.me("/cancel", {});
+  assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.state, "ending"); assert.equal(r.data.plan.id, "max"); assert.equal(bill.status, "void"); assert.equal(t.taken(), 10000);
+});
