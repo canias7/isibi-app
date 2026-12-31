@@ -76,8 +76,9 @@
     const drawRows = () => { const t = $('.fg-t'); if (t) t.innerHTML = rowsHTML(); };
 
     // ── A PLUGIN'S PAGE ──
+    // (Not beside an address the computer fills in, https://…/${ROOM}: it is used from there. Connect made a connector of the unfilled one. 2026-12-31.)
     const connHTML = (x) => {
-      if (x.kind !== 'connector' || !x.address || !V.conn) return ''; const c = V.conn.get(X.mateConnectors.urlKey(x.address));
+      if (x.kind !== 'connector' || !x.address || x.address.includes('${') || !V.conn) return ''; const c = V.conn.get(X.mateConnectors.urlKey(x.address));
       if (c && c.status === 'ok') return '<span class="fg-ok">Connected</span>'; if (c && c.status === 'disabled') return '<span class="fg-k2">Off</span>'; if (c && c.teamOff) return '';
       return '<button type="button" class="cx-btn" data-fg="connect" data-url="' + esc(x.address) + '" data-key="' + esc(x.key || x.name) + '" data-name="' + esc(x.name) + '" aria-label="Connect ' + esc(x.name) + '"' + (V.busy.has('c:' + x.address) ? ' disabled' : '') + '>' + (V.busy.has('c:' + x.address) ? 'Opening…' : 'Connect') + '</button>';
     };

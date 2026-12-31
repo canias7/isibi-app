@@ -133,7 +133,10 @@ T("FGP12 a plugin's settings: open by themselves when it can't work without them
 
 T("FGP13 a connector that came with one: Connect starts its sign-in, and nothing is said of it before the plugin is in", async () => {
   const x = await fromGithub({ have: ["acme/kit"] }), { p } = x; let sent = null; x.answer = (k, b) => (/^POST \/connectors/.test(k) ? ((sent = [k, b]), [200, { connector: { id: "c1", name: "Acme docs", status: "auth" }, signIn: "https://auth.example.com/authorize?x=1" }]) : null);
-  await x.ctx.route("https://auth.example.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>Sign in</h1>" })); await x.row("release-notes").locator(".fg-n").click(); await p.waitForSelector('[data-fg="connect"]'); assert.equal(await p.locator('[data-fg="connect"]').count(), 1, "not on the one that runs on the computer"); await p.click('[data-fg="connect"]'); await p.waitForURL(/auth\.example\.com/); assert.ok(sent); await ok(x);
+  // (Nor one whose address is filled in on the computer.)
+  const was = x.answer, inside = await x.get("/plugins/from-github/inside?id=" + encodeURIComponent((await x.get("/plugins/from-github")).installed[0].id)); inside.plugin.inside.push({ kind: "connector", name: "Rooms", key: "rooms", about: "", address: "https://mcp.acme.dev/${ROOM}" });
+  x.answer = (k, b) => (/^GET \/plugins\/from-github\/inside/.test(k) ? [200, inside] : was(k, b));
+  await x.ctx.route("https://auth.example.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>Sign in</h1>" })); await x.row("release-notes").locator(".fg-n").click(); await p.waitForSelector('[data-fg="connect"]'); assert.match(await p.textContent(".fg-in"), /Rooms/); assert.equal(await p.locator('[data-fg="connect"]').count(), 1, "not on the one that runs on the computer"); await p.click('[data-fg="connect"]'); await p.waitForURL(/auth\.example\.com/); assert.ok(sent); await ok(x);
 });
 
 T("FGP14 /plugin in a chat: alone, with a GitHub link, a name from Discover, name@marketplace, another address, and a wrong one", async () => {
@@ -141,11 +144,11 @@ T("FGP14 /plugin in a chat: alone, with a GitHub link, a name from Discover, nam
   await p.waitForFunction(() => window.CoderPluginsUI && window.CoderPluginsUI._state && document.querySelector("#gfApp")); await p.waitForTimeout(1200);
   await cmd(""); await p.waitForSelector(".fg-row"); assert.equal(path_(p), "/plugins"); await cmd("install https://github.com/acme/kit"); await p.waitForSelector(".fg-w .fg-in"); assert.match(await p.textContent(sel.win), /release-notes/); await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await gone(p, sel.win);
   await cmd("install notion"); await h1(p, "Notion"); assert.ok(await p.$('[data-fg="install"]')); assert.equal(await p.$(sel.win), null);
+  // (One of Discover's that is called like a plugin of ours was, before: its page too. One of ours that Discover doesn't have: its skill is on.)
+  await cmd("install code-review"); await h1(p, "Code Review"); assert.ok(await p.$('[data-fg="install"]')); assert.match((await cmd("install testing")).join(), /\/testing .*It is on/);
   const id = (await x.get("/plugins/from-github")).installed[0]; await cmd("install " + id.id); await h1(p, id.title); assert.ok(await p.$('[data-fg="remove"]'));
   assert.match((await cmd("install no-such-plugin")).join(), /no-such-plugin/); assert.match((await cmd("banana")).join(), /\/plugin install with a GitHub link/);
   await cmd("install acme/kit#main"); await p.waitForSelector(".fg-w .fg-in"); await ok(x);
-  // (One of Discover's that is called like a plugin of ours was, before: its page too. One of ours that Discover doesn't have: its skill is on.)
-  await cmd("install code-review"); await h1(p, "Code Review"); assert.ok(await p.$('[data-fg="install"]')); assert.match((await cmd("install testing")).join(), /\/testing .*It is on/);
 });
 
 T("FGP15 what people have from a marketplace they added stays, works and is reachable; one not installed yet opens by its name", async () => {
