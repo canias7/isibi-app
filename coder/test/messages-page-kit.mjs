@@ -46,8 +46,10 @@ const desktop = (c) => c.addInitScript(() => {
   let front = true; window.__told = []; window.__fronts = 0;
   document.hasFocus = () => front; window.__front = (on) => { front = on; dispatchEvent(new Event(on ? "focus" : "blur")); };
   window.Notification = class { constructor(title, o) { this.title = title; Object.assign(this, o || {}); window.__told.push(this); } close() { this.shut = true; } static requestPermission() { return Promise.resolve("granted"); } }; window.Notification.permission = "granted";
-  window.gofartherDesktop = { platform: "win32", desk: { focus: () => { window.__fronts++; window.__front(true); } } };
+  window.gofartherDesktop = { platform: "win32", desk: new Proxy({ focus: () => { window.__fronts++; window.__front(true); } }, { get: (t, k) => t[k] || (/^on/.test(String(k)) ? () => () => {} : async () => null) }) };
 });
+/** This computer's chats in the desktop app (`o.before`): `run` is the app's own store of them (desktop/chat-store.js), `pc` this computer's id. */
+export const keeps = (run, pc) => async (c) => { await c.exposeBinding("__chats", (_s, o) => run(o)); await c.addInitScript((id) => { const nil = async () => null, L = { info: async () => ({ computer: "Desk", computerId: id, platform: "win32", signedIn: true }), signin: async () => ({ ok: true, computerId: id }), chats: (o) => window.__chats(JSON.parse(JSON.stringify(o))), retention: async () => ({ ok: true }), running: async () => [] }; Object.defineProperty(window.gofartherDesktop, "local", { value: new Proxy(L, { get: (t, k) => t[k] || (/^on/.test(String(k)) ? () => () => {} : nil) }) }); }, pc); };
 /** The phone app's bridge (Capacitor): `__calls` is what was asked of the phone. */
 const phoneApp = (platform) => (c) => c.addInitScript((os) => {
   window.__calls = []; const on = {}; window.__say = (k, x) => (on[k] || []).forEach((f) => f(x));

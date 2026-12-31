@@ -14229,7 +14229,7 @@
   if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree((name) => { if (DESKTOP_SCHED) Promise.resolve(DESKTOP_SCHED.runNow(name)).catch(() => {}); }); }
   if (!GLOOPY && window.gfTeam) window.gfTeam.use(call, PAGE.mount); // (Personal and teams: team.js, 2026-12-25)
   if (!GLOOPY && window.gfSecurity) window.gfSecurity.use(call); // (A team’s security: team-security.js, 2026-12-25)
-  if (!GLOOPY && !PANE && window.gfMessages) window.gfMessages.use(call, { open: (id) => { if (/^gloopy-/.test(id)) ghOpen(id); else openProject(id); }, events: async (id) => ((await call('/projects/' + encodeURIComponent(id))).data || {}).events }); // (a team's people: messages.js)
+  if (!GLOOPY && !PANE && window.gfMessages) window.gfMessages.use(call, { open: (id) => { if (/^gloopy-/.test(id)) ghOpen(id); else openProject(id); }, events: async (id) => ((await call('/projects/' + encodeURIComponent(id))).data || {}).events, chats: async () => { const l = ((await call('/projects')).data || {}).projects; return Array.isArray(l) ? onlyHere(l) : null; } }); // (a team's people: messages.js)
   if (window.gfPlan) window.addEventListener('gf:plan', () => { if (S.root && S.root.isConnected && S.phase === 'chat') draw(); });
   // (ITS FILES PANE, to look at: cloud-files.js. 2026-12-24.)
   if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudFiles) {

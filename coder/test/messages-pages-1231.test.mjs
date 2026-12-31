@@ -2,8 +2,9 @@
 // was found. The real page and room, Mates scripted: no AI call, no network (messages-page-kit.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module"; import { mkdtempSync, rmSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 import { done } from "./team-page-kit.mjs";
-import { run, shop, until, say, log, link, row, rows, hold, go, unread, png, HOME, ROSA, PIP } from "./messages-page-kit.mjs";
+import { run, shop, until, say, log, link, row, rows, hold, go, unread, png, keeps, HOME, ROSA, PIP } from "./messages-page-kit.mjs";
 test.after(done);
 
 const words = async (m, c) => (await m.msgs(c)).filter((x) => x.kind !== "note").map((x) => x.text), lined = (x) => until(() => x.net.lines.size > 0, "its line"), rest = (p, ms = 400) => p.waitForTimeout(ms);
@@ -108,4 +109,24 @@ run("do not disturb: an hour left empty is as it was; files while a message is e
   const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x, quiet = async () => (({ on, from, to }) => [on, from, to].join(" "))((await s.m.ana.start()).quiet || {}); await x.see("First one", ".ms-log"); await p.click(".ms-who"); await p.click("[data-all]"); await p.click("[data-on]"); await p.fill("[data-from]", "22:00"); await p.fill("[data-to]", "07:30"); await until(async () => (await quiet()) === "true 22:00 07:30", "saved");
   await p.fill("[data-from]", ""); await rest(p, 300); assert.equal(await quiet(), "true 22:00 07:30"); await p.focus("[data-to]"); assert.equal(await p.inputValue("[data-from]"), "22:00"); await p.keyboard.press("Escape");
   await say(p, "Mine"); await until(async () => (await words(s.m.leo, s.g)).at(-1) === "Mine", "sent"); await rest(p); const m = (await s.m.ana.msgs(s.g)).at(-1), file = { name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("a") }; await menu(p, m); await p.click('[data-do="edit"]'); await p.setInputFiles("#msFile", file); await x.see("Finish or stop your edit first", ".ms-toast"); await p.press("#msIn", "Escape"); await p.setInputFiles("#msFile", file); await p.click("[data-unfile]"); assert.equal(await p.evaluate(() => document.activeElement.id), "msIn");
+});
+
+run("a message's menu gives the keyboard back to the message; a team that can only read attaches nothing", shop, async (s) => {
+  const mine = (await s.m.ana.say(s.g, "Mine")).d.m, x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x, on = () => p.evaluate(() => document.activeElement.dataset.m || document.activeElement.id); await x.see("Mine", ".ms-log"); await lined(x); await rest(p);
+  await menu(p, mine); await p.keyboard.press("Escape"); assert.equal(await p.locator(".ms-menu").count(), 0); assert.equal(await on(), mine.id); await menu(p, mine); await p.focus('.ms-menu [data-do="copy"]'); await p.keyboard.press("Enter"); await p.waitForSelector(".ms-menu", { state: "detached" }); assert.equal(await on(), mine.id);
+  const d = (await s.ana.get("/team")).d; x.ctl.map = (u, m) => (u === "/api/coder/team" && m === "GET" ? { body: { ...d, teams: d.teams.map((t) => ({ ...t, works: false })) } } : null); await p.reload(); await x.see("Mine", ".ms-log"); await p.waitForFunction(() => document.querySelector("#msIn").disabled);
+  assert.equal(await p.isDisabled('[data-a="plus"]'), true); await p.evaluate(() => { const t = new DataTransfer(); t.items.add(new File(["abc"], "d.txt")); document.querySelector(".ms-log").dispatchEvent(new DragEvent("drop", { dataTransfer: t, bubbles: true, cancelable: true })); }); await rest(p, 300); assert.equal(await p.locator(".ms-att").count(), 0); assert.equal(x.calls.some(([, u]) => /\/files/.test(u)), false, "nothing is sent");
+});
+
+run("a chat to share that is kept on the computer: by its own title in the app there, without what its steps printed; not offered where it can't be read", shop, async (s) => {
+  const lib = createRequire(import.meta.url), { makeChatStore } = lib("../desktop/chat-store.js"), { nameOf } = lib("../desktop/account-data.js"), home = mkdtempSync(join(tmpdir(), "msg-kept-")), PC = "pc-aaaaaaaaaaaaaaaa", put = (id, x) => s.w.bucket.put("coder/" + s.t.place + "/" + id + "/meta.json", JSON.stringify(x));
+  try {
+    const store = makeChatStore({ home, owner: () => nameOf(s.t.place), now: () => Date.now() }), rec = (id, pc, name) => ({ id, where: "local", computer: "Desk", computerId: pc, folder: "/home/ana/" + name, name, kind: "folder", at: Date.now(), status: "idle" });
+    for (const [id, title] of [["local-aaaaaaa1", "Holiday prices"], ["local-aaaaaaa2", "Winter labels"]]) { assert.equal((await store.run({ op: "create", id, project: { ...rec(id, PC, "shop"), title, turn: 1 } })).ok, true); assert.equal((await store.run({ op: "save", id, body: { events: [{ at: 1, type: "user", text: "About " + title }, { at: 2, type: "bash", id: "b1", tool: "bash", verb: "Ran", command: "cat prices.txt\nsecond line" }, { at: 3, type: "result", id: "b1", tool: "bash", verb: "Ran", command: "cat prices.txt", out: "PRINTED BY IT" }, { at: 4, type: "done", text: "Done with it" }], messages: [] } })).ok, true); await put(id, { ...rec(id, PC, "shop"), kept: "computer", used: true }); }
+    await put("local-bbbbbbb1", { ...rec("local-bbbbbbb1", "pc-bbbbbbbbbbbbbbbb", "away"), kept: "computer", used: true });
+    const titles = async (x) => { await x.p.click('[data-a="plus"]'); await x.p.locator(".ms-menu button", { hasText: "A Coder or Mate chat" }).click(); await x.p.waitForSelector(".ms-win [data-s]"); return x.p.$$eval(".ms-win [data-s]", (l) => l.filter((b) => /Coder chat/.test(b.innerText)).map((b) => b.querySelector("b").textContent).sort()); }, NOTE = "A chat kept on your computer is shared from the desktop app there.";
+    const y = await s.page(s.ana, { at: link(s, s.g) }); await y.see("First one", ".ms-log"); assert.deepEqual(await titles(y), []); await y.see(NOTE, ".ms-win");
+    const x = await s.page(s.ana, { at: link(s, s.g), app: "desktop", before: keeps((o) => store.run(o), PC) }), { p } = x; await x.see("First one", ".ms-log"); assert.deepEqual(await titles(x), ["Holiday prices", "Winter labels"]); const sent = p.waitForRequest((r) => r.url().endsWith("/share")); await p.locator(".ms-win [data-s]", { hasText: "Holiday prices" }).click(); const body = (await sent).postData(); assert.doesNotMatch(body, /PRINTED|second line/); assert.match(body, /About Holiday prices/);
+    await x.see("Holiday prices", ".ms-log"); const z = await s.page(s.leo, { at: link(s, s.g) }); await z.see("Holiday prices", ".ms-log"); await z.p.click("[data-shared]"); await z.see("Done with it", ".ms-win"); const t = await z.p.innerText(".ms-win"); assert.match(t, /About Holiday prices/); assert.match(t, /Ran cat prices\.txt/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });
