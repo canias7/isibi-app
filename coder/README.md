@@ -5412,6 +5412,11 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 - **By the year** the use still comes month by month, from the day the year started.
 - **Another plan:** more, or from the month to the year, at once: Stripe's page shows the difference and takes it (`change()` in `plan-stripe.mjs`).
   Less, or from the year to the month, from the end of what is paid (a Stripe subscription schedule), and can be taken back until then.
+- **A move to a bigger plan paid back** (refunded whole, or lost to the bank; `keptOf` and `goBack` in `plan-stripe.mjs`, 2026-12-31): only that move goes back. The person has the plan that is still
+  paid for, to the same day, with its own month's use, and Stripe's subscription is put on it, so the next renewal is its price. Nothing is charged or credited. Two moves in one
+  month: back by the one paid back. A part refunded changes nothing. Up again only after the renewal: Stripe takes off what it billed last for the days left, also when it was given back since.
+  **From the month to the year** is not undone, because the days begin anew: that payment given back ends the plan. Whoever refunds it in Stripe should also give back, by hand, the part of
+  the month's payment for the days that were left.
 - **Who pays and who uses are apart:** a record belongs to the account that pays, and says how much each person used. `payerOf()` in
   `plan-ledger.mjs` is the one place that says who pays for a person. For the Team plan: `TEAM` (seats, their prices and use), `teamPriceNames()`,
   `giveOnce()` in `plan-ledger.mjs` (more for one person for one month, never twice
@@ -5423,7 +5428,11 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   `everyone`) and those in `CODER_FREE_USERS`. With `CODER_PLANS_ALL` on, as on the main site, only those in `CODER_FREE_USERS` are.
 - **Payment** of a plan: on our own page (below) or Stripe's; packs, a changed plan, cards and invoices: always on Stripe's pages. No card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
   is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 14 days'
-  grace, with at most $5 of use; a full refund ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
+  grace, once for as long as it stays unpaid, with at most $5 of use; everything paid for the time given back ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
+- **Bills of a plan that is over** (`dropBills`): Stripe leaves the bill of an unpaid renewal open when its plan ends, and its page would still take the money. It is taken back (void) when the plan is cancelled
+  here, when Stripe's news says it ended, and when the account is deleted. Only the living plan's own bill has "Pay" in the list of invoices.
+- **Where receipts go** (`newMail`, for a team `teamMail`): Stripe writes to its customer's address, so it is told when somebody signs in with another one, and when a team gets another Owner. The record keeps a mark
+  of the address Stripe was last told, never the address.
 - **Settings > Billing** is one box of rows that open in place: Plan, Payment method, Extra usage, Invoices, Cancel plan. A payment problem is said above it. A page can open with
   a row open: `/settings/billing?open=extra`. The phone apps have no such tab; ending a plan is under Usage there. A desktop app from before the address uses `/settings/plan?tab=billing`.
 - **Cards and invoices** (`GET /api/coder/plan/billing`, `POST …/card`, `POST …/backup`): read from Stripe for the customer in the account's own record, never one named in the request.
@@ -5449,7 +5458,8 @@ typed into Stripe's frame and never touches our code.
 - **The page only sends what was chosen** (month or year, and how many seats). The server checks it, sets the lines at Stripe (`/plan/recheckout`, `/team/recheckout`, only for
   that account's own newest open page) and the page shows the tax and the total Stripe answers. While the two differ the form is held still, and Pay waits.
   What is granted comes only from what Stripe says was paid.
-- **One page to pay on**, as before: a second tab closes the first one's form, which says so and can be loaded again. A page is good for half an hour.
+- **One page to pay on**, as before: a second tab closes the first one's form, which says so and can be loaded again. A page is good for half an hour, counted from what the server says is
+  left (a computer's own clock may be wrong). While somebody is paying on one at that very moment, nothing else is sold, and the account can't be deleted, until it is known how that went.
 - **Safety headers:** Stripe's addresses are let in only on those two addresses (`paysHere`), so going there is a real page load (`gfPay.fits`).
 - **Seats bought** are paid for at once; people invited afterwards take them for nothing more, and those nobody sits in are not on the next bill (`settleSeats`).
 - Tests: `test/pay-form-1229.test.mjs`, `test/pay-page-1229.test.mjs` (with a stand-in for Stripe's script).
@@ -5471,13 +5481,35 @@ Nobody is on the free list there, and Stripe is not the seller (`STRIPE_MANAGED=
 **Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
 seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); four products,
 Pro, Max, Ultra and Ultra Max, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
-tried again for two weeks (Billing > Revenue recovery > Retries); the email before a yearly renewal set to 30 days (Settings > Billing > Subscriptions, "Upcoming renewal events"); a webhook to
+tried again for two weeks, then "cancel the subscription" (Billing > Revenue recovery > Retries); only cards, Apple Pay, Google Pay and Link in Settings > Payment methods (a bank debit is paid days later, and the
+plan would run before the money is there); the emails below; a webhook to
 `https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `customer.updated`, `subscription_schedule.*`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
 `pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, ultramax_month=…, ultramax_year=…, pack=price_…`; a team adds `team_standard_month`,
 `team_standard_year`, `team_premium_month`, `team_premium_year`); for our own payment page, the live publishable key in `STRIPE_PUBLISHABLE_KEY`, and `gofarther.dev` added once at Stripe
 (Settings > Payment method domains) so that Apple Pay and Google Pay show; the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
+
+**Emails about money** are Stripe's own (decided 2026-12-31); this server sends none. Every purchase and every renewal (plan, change of plan, pack, team, seats, a renewal paid with the backup card) is paid by a
+Stripe customer that has the person's address, and Stripe sends the receipt there. With fake money Stripe sends no receipts by itself: on a test payment's page, "Send receipt" sends one by hand.
+What to switch in the Stripe dashboard, in live mode:
+
+| Where | Switch | |
+|---|---|---|
+| Settings > Business > Business details | legal name, support address, support email, privacy policy address | needed, or no receipt is sent |
+| Settings > Business > Customer emails, "Payments" | **Successful payments** | **on**: the receipt of every purchase and every monthly or yearly payment, with the invoice and receipt as PDF |
+| the same | **Refunds** | **on** |
+| Settings > Billing > Subscriptions and emails, "Email notifications and customer management" | **Send emails when card payments fail** | **on** |
+| the same | **Send a Stripe-hosted link for customers to confirm their payments when required**, and its reminders | **on**: the bank wants to check a renewal |
+| the same | **Send emails about expiring cards** | **on**: a month before |
+| the same | **Send emails about upcoming renewals** | **off**: it would write before every monthly payment too. Stripe still writes before each yearly renewal; set how long before to 30 days ("Prevent failed payments", "Upcoming renewal events") |
+| the same, "Manage invoices sent to customers" | **Send finalized invoices to customers** | **off**: a second email for the same payment |
+| the same, "Subscription management" and "Payment method updates" | the links in these emails | **on**, to our own page, `https://gofarther.dev/settings/billing` (US law wants a way to cancel in them; Stripe's own page would follow other rules for a change of plan than ours) |
+
+- **No payment gets two emails** with these: the receipt is the only one for a payment that worked, and the failed, confirm and renewal ones are about other moments. So never set `receipt_email` on a payment, and leave `invoice_creation` off for
+  packs. A renewal declined and then paid with the backup card has both a "payment failed" and a receipt: two things that happened.
+- **With `STRIPE_MANAGED` on**, Stripe is the seller and always sends receipts, invoices and refunds itself, from Link; the two "Customer emails" switches change nothing then. The others still do.
+- Stripe's pages: [receipts](https://docs.stripe.com/receipts), [subscription emails](https://docs.stripe.com/billing/revenue-recovery/customer-emails), [as the seller](https://docs.stripe.com/payments/managed-payments/how-it-works).
 
 
 ## Teams (2026-12-25; on since 2026-12-30, with fake money)
