@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: the new page of Messages, tried by two people on the test copy
+
+Two test people wrote to each other on test.gofarther.dev, at computer width and at phone width, filmed. No AI call. One thing was put right:
+
+- The notice at the top about a new message goes away as soon as you open that chat. On a phone it stayed up to six seconds over the back button and the chat's name.
+
 ## 2026-12-31: the new page of Messages (still off on the site)
 
 - There is no "Everyone" chat any more. A team starts with no chats, and only the chats somebody starts are there.

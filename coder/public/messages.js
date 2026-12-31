@@ -204,7 +204,8 @@
     if (r.data.rev > A.rev && !L.up) look(); read();
   }
   function openChat(id, o = {}) {
-    if (!chatOf(id)) return; saveDraft(); if (A.open !== id || o.around) shutMenu(); // (The chat already open, asked for again as the page loads: a menu just opened stays. 2026-12-30.)
+    if (!chatOf(id)) return; saveDraft(); if (toastEl && toastEl._chat === id) toastEl.remove(); // (What it told of is open now: on a phone it lay over the way back and the chat's name.)
+    if (A.open !== id || o.around) shutMenu(); // (The chat already open, asked for again as the page loads: a menu just opened stays. 2026-12-30.)
     if (A.open !== id) { A.open = id; A.reply = A.edit = null; A.files = held.get(id) || []; A.picked = new Map(); const d = store.get(key('d_' + id), null); drawAll(); const t = $('#msIn'), l = box(id); if (t) { t.value = (d && d.text) || ''; if (d && d.mates) A.picked = new Map(d.mates); if (d && d.reply && l && l.by.get(d.reply)) A.reply = l.by.get(d.reply); grow(); } }
     const l = box(id); if (!l || !l.loaded || o.around || l.cut) load(id, o); else { draw(); toEnd(); }
     address(o.replace); here(); read(); mates(); if (!touch()) focusBox();
@@ -541,7 +542,7 @@
     const c = chatOf(m.chat); if (!c) return; const title = c.kind === 'dm' ? from(m) : from(m) + ' in ' + titleOf(c), text = cut(what(m), 120), go = () => show({ team: A.team, chat: m.chat }), D = APP;
     // (Once: by the system while the window is not in front, on the page while it is. The app's own switch for its notifications counts here too: coder.js, localNotifyOn.)
     if (D && !seen() && typeof Notification !== 'undefined' && localStorage.getItem('gf_local_notify') !== '0') { try { const n = new Notification(title, { body: text, tag: 'messages-' + m.chat, icon: '/icons/icon-192.png' }); n.onclick = () => { n.close(); go(); /* (before its window comes to the front: the chat that was open is not read by it) */ try { window.focus(); if (D.desk && D.desk.focus) D.desk.focus(); } catch (e) { /* its own window */ } }; } catch (e) { /* not allowed */ } }
-    if (seen()) toast(title + '\n' + text, go, m.ai ? mateFace(m.ai) : avatar(m.uid));
+    if (seen()) { toast(title + '\n' + text, go, m.ai ? mateFace(m.ai) : avatar(m.uid)); toastEl._chat = m.chat; }
   }
 
   // ── WINDOWS: the Mates' own look (gloopys.css, .gls-dlg.is-mate) ──
