@@ -3463,11 +3463,15 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const skillsTouched = (rel) => {
     if (github || Array.isArray(tools) || typeof rel !== "string" || !rel) return;
     try {
-      const got = nestedRoots.length ? nestedSkillsFor(deps.root, rel, nestedRoots, nestedLoaded, skillList) : { skills: [] };
-      if (got.skills.length) { skillList = keptSkills([...skillList, ...got.skills]); skillsNews = true; }
-      for (const sk of skillList) if (!sk.active && pathsMatch(sk, rel)) { sk.active = true; skillsNews = true; }
+      const got = nestedRoots.length ? nestedSkillsFor(deps.root, rel, nestedRoots, nestedLoaded, skillList) : { skills: [] }; let brought = got.skills.length > 0;
+      if (brought) { skillList = keptSkills([...skillList, ...got.skills]); skillsNews = true; }
+      for (const sk of skillList) if (!sk.active && pathsMatch(sk, rel)) { sk.active = true; skillsNews = brought = true; }
+      if (brought && deps.skillFiles && !deps.skillFiles.get().includes(rel)) deps.skillFiles.set([...deps.skillFiles.get(), rel]);
     } catch { /* the skills as they were */ }
   };
+  // (WHAT THE FILES OF EARLIER MESSAGES BROUGHT STAYS, Claude Code: "stay available for the rest of the session". They were gone with the next
+  // message, while the page's / menu still offered them. 2026-12-31.)
+  if (deps.skillFiles) { if (cleared === true && !(Array.isArray(messages) && messages.length)) deps.skillFiles.set([]); for (const f of deps.skillFiles.get()) skillsTouched(f); skillsNews = false; }
   // (A row that takes its tool away, on Never: gloopy-permissions.mjs `gone`.)
   if (Array.isArray(tools)) { const gone = goneTools(permsIn); if (gone.length) tools = tools.filter((t) => !(t && t.function && gone.includes(t.function.name))); }
   // MATE'S OWN EFFORT (gloopy-effort.mjs): what each call runs on, chosen by Mate and raised by the app; its tool goes last.

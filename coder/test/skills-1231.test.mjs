@@ -305,3 +305,17 @@ test("a plugin's own server has its two folders in its environment, as its hooks
   assert.deepEqual(env({ command: "node", args: ["s.js"], env: { ROOM: "${CLAUDE_PLUGIN_DATA}/rooms" } }, vars), { ...vars, ROOM: "/d/rooms" }); assert.deepEqual(env({ command: "node", env: { CLAUDE_PLUGIN_DATA: "/own" } }, vars).CLAUDE_PLUGIN_DATA, "/own");
   assert.equal(env({ command: "node" }), undefined); assert.equal(env({ url: "https://mcp.acme.dev/mcp" }, vars), undefined);
 });
+
+test("a skill that a file brought, from the file's own folder or by its paths, is still there with the next message, and in the / list; not after /clear", async () => {
+  process.env.CODER_LOCAL_TEST = "1"; const { makeLocalRunner } = await import("../container/coder-local.mjs"), top = mkdtempSync(join(tmpdir(), "stays-")), dir = (n) => { const d = join(top, n); mkdirSync(d, { recursive: true }); return d; }, project = "local-stay1", home = dir("home"), folder = dir("home/shop"); let sent = [], steps = [], messages = [];
+  const put = (f, t) => { dir("home/shop/" + dirname(f)); writeFileSync(join(folder, f), t); }; put("pkg/a.txt", "x"); put("pkg/.coder/skills/ship/SKILL.md", "---\nname: ship\ndescription: Ships it\n---\nSHIP-WORDS\n"); put(".coder/skills/tidy/SKILL.md", '---\nname: tidy\ndescription: Tidies text\npaths: "**/*.txt"\n---\nTIDY-WORDS\n');
+  const r = await makeLocalRunner({ folder, home, chat: project, memRoot: dir("m"), gitRoot: dir("g"), bgRoot: dir("b"), env: { PATH: process.env.PATH, HOME: home, CODER_ENABLE_PROMPT_SUGGESTION: "false" }, send: async (q) => { sent.push(JSON.stringify(q.messages)); return steps.shift() || { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }; } });
+  const say = async (text, more = {}) => { sent = []; assert.equal((await r.call("POST", "/turn", { project, text, messages, mode: "acceptEdits", rules: { allow: [] }, ...more })).status, 200); let st = null; for (let i = 0; i < 1500 && !(st && st.result); i++) { st = (await r.call("GET", "/state?project=" + project + "&since=0")).body; if (!st.result) await new Promise((d) => setTimeout(d, 5)); } messages = st.result.messages; return sent.join(); };
+  const names = async () => (await r.call("GET", "/state?skills=1")).body.skills.map((s) => s.name).filter((n) => /ship|tidy/.test(n)).sort().join();
+  try {
+    assert.doesNotMatch(await say("/ship"), /SHIP-WORDS|Ships it|Tidies text/); assert.equal(await names(), "tidy"); messages = [];
+    steps = [{ message: { role: "assistant", content: "", tool_calls: [{ id: "t1", type: "function", function: { name: "read", arguments: JSON.stringify({ path: "pkg/a.txt" }) } }] }, usage: { in: 1, out: 1 } }]; assert.match(await say("look"), /Ships it/);
+    assert.equal(await names(), "ship,tidy"); const next = await say("/ship"); assert.match(next, /SHIP-WORDS/); assert.match(next, /Tidies text/);
+    messages = []; assert.doesNotMatch(await say("/ship", { cleared: true }), /SHIP-WORDS|Ships it|Tidies text/); assert.equal(await names(), "tidy");
+  } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
+});

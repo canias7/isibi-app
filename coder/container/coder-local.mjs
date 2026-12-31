@@ -43,7 +43,7 @@ import * as skillRunner from "./mate-skill-run.mjs";
 import { localPlugins, readPlugin, accountPluginNames, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
-import { skillEventList, skillIssues, skillIssueText, SKILLS_MAX } from "./coder-skills.mjs";
+import { skillEventList, skillIssues, skillIssueText, nestedSkillRoots, nestedSkillsFor, SKILLS_MAX } from "./coder-skills.mjs";
 import { planStore } from "./coder-plan-file.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
@@ -1206,6 +1206,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (And those of the trusted folders the project's own .coder/settings.local.json lists. 2026-12-22.)
         const listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...extraDirs], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [], left: [] }));
         try { list = withOwnerSkills(S.chatSkills(real, [...extraDirs, ...listed.dirs]), own); } catch { list = []; }
+        // (And those a file of this chat brought from its own folder: they stay, coder-agent.mjs skillsTouched. 2026-12-31.)
+        { const by = S.SKILL_FILES.get(String(chat || (model && model.chat) || "")) || [], roots = by.length ? nestedSkillRoots(real) : [], had = new Set(); for (const f of by) try { list = [...list, ...nestedSkillsFor(real, f, roots, had, list).skills]; } catch { /* without them */ } }
         // (What did not load, or loaded with a warning: the reference's /status list of broken skill and command files, its
         // name-refused and duplicate-name notices, and a plugin that could not be loaded. 2026-12-09.)
         let issues = [];

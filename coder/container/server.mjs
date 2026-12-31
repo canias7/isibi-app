@@ -643,6 +643,8 @@ export const JOBS = new Map();
 /** Per chat: the files its FileChanged hooks watch (watchPaths) and how they were when last looked at. */
 /** Each chat's registered skill hooks (coder-fmhooks.mjs), kept between its messages while this machine runs. */
 export const SKILL_HOOKS = new Map();
+/** Each chat's files that brought it a skill: one in the .coder/skills of the file's own folder, or one with `paths` it fits. Kept as the hooks are. */
+export const SKILL_FILES = new Map();
 /**
  * THE PLUGIN MONITORS STARTED IN EACH CHAT (coder-pluginmonitors.mjs, 2026-12-09): chat → the keys started, so each starts once
  * while this machine runs, as Claude Code's once per session; and the errors already shown on the page.
@@ -9003,6 +9005,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // (The skills' frontmatter hooks registered in this chat, kept between its messages; /clear empties them. And the skills
         // read again when a SessionStart hook says reloadSkills. 2026-11-27, coder-fmhooks.mjs.)
         skillHooks: { get: () => SKILL_HOOKS.get(project) || [], set: (v) => { SKILL_HOOKS.set(project, Array.isArray(v) ? v.slice(0, 2048) : []); } },
+        skillFiles: { get: () => SKILL_FILES.get(project) || [], set: (v) => { SKILL_FILES.set(project, v.slice(-200)); } },
         skillRoots: () => chatSkillRoots(dir, skillAdded),
         agentDirs: () => skillAdded,
         // (The helpers' files, read here: no limit of a command's output on them, links followed, and on a Windows computer with
