@@ -90,6 +90,7 @@ function onto(base, mine, now) {
       if (k === "runs") out.runs = [...(x.runs || []), ...is.runs.filter((r) => ![...(was.runs || []), ...(x.runs || [])].some((y) => same(y, r)))].slice(-50);
       else if (k === "hooks") out.hooks = onto(was.hooks, is.hooks, x.hooks);
       else if ((k === "next" || k === "fire") && !same(x[k], was[k])) continue; // (given another time meanwhile, or turned off)
+      else if ((k === "enabled" || k === "ended") && Number.isFinite(x.next) && !same(x.next, was.next)) continue; // (its one run began, and the person gave it a new time meanwhile: it is on for that)
       else if (is[k] === undefined) delete out[k]; else out[k] = is[k];
     }
     return out;

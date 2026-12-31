@@ -49,3 +49,12 @@ test("SW4 a deleted account's tasks are gone with it, and nothing of them runs",
   assert.equal(res.status, 200, await res.clone().text()); assert.deepEqual(r.keys("coder/trigger-due/"), []); assert.deepEqual(r.keys("coder/github-jobs/"), []); assert.deepEqual(r.keys("coder/" + U + "/"), []);
   await r.tick(); await r.settle(); assert.equal(mine(), 0);
 }));
+
+test("SW5 one meant to run once, given a new time while its run starts: it runs again at the new time (2026-12-31)", () => going(async (r) => {
+  const x = await ask(r, { create: { name: "Once", prompt: "say hi", run_once_at: new Date(Date.now() + 3600_000).toISOString() } }), id = x.created; await due(r);
+  { const t = r.bucket.read(KEY); t.items[0].once = t.items[0].next; await put(r, KEY, t); }
+  const later = Math.floor(Date.now() / 60_000) * 60_000 + 8 * 3600_000; let said = null;
+  const back = during(r, async () => { said = await ask(r, { trigger: id, update: { run_once_at: new Date(later).toISOString() } }); });
+  await r.tick(); assert.ok(back()); await r.settle(); assert.equal(said.status, 200, JSON.stringify(said));
+  const it = r.bucket.read(KEY).items[0]; assert.deepEqual([it.enabled, it.ended, it.once, it.next, it.runs.length], [true, undefined, later, later, 1]); assert.equal(r.bucket.read(DUE).next, later);
+}));
