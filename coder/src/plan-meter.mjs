@@ -120,6 +120,8 @@ export function streamReader(model, input, now = Date.now) {
       while ((i = rest.indexOf("\n", at)) >= 0) { line(rest.slice(at, i).replace(/\r$/, "")); at = i + 1; }
       rest = rest.slice(at);
     },
+    /** Has it said what it cost, or that it failed? */
+    told: () => cost !== null || failed,
     /** The call's cost: what it said, else what was sent and what came (nothing for one that failed before a word came). */
     cost() {
       if (rest) { line(rest); rest = ""; }
@@ -215,9 +217,14 @@ export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", s
       else await h.close(cost);
       return again(text, r);
     };
-    return answered();
+    // (Whoever asked may be gone before an answer in one piece is here: it is still read, and counted at its real cost.)
+    const sent = answered(); later(ctx, sent.catch(() => {}));
+    return sent;
   };
 }
+
+/** An answer whose reader has gone is listened to for this long more: its last line, which says what it cost, is often on its way already. */
+const LAST_LINE_MS = 1500;
 
 /** The stream handed on piece by piece, unchanged; the call is closed at its end, at an error, or when the reader goes away. */
 function passOn(r, meter, h, ctx) {
@@ -232,7 +239,11 @@ function passOn(r, meter, h, ctx) {
       try { meter.take(x.value); } catch { /* counting never breaks the answer */ }
       c.enqueue(x.value);
     },
-    async cancel(why) { await end(); await from.cancel(why).catch(() => {}); },
+    async cancel(why) {
+      let t; const late = new Promise((ok) => { t = setTimeout(ok, LAST_LINE_MS); });
+      try { while (!meter.told()) { const x = await Promise.race([from.read(), late]); if (!x || x.done) break; meter.take(x.value); } } catch { /* counted from what came */ }
+      clearTimeout(t); await end(); await from.cancel(why).catch(() => {});
+    },
   }, { highWaterMark: 0 });
   return again(body, r);
 }

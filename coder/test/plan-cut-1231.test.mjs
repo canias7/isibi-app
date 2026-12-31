@@ -8,10 +8,37 @@ import { tokensCost, SEARCH_TICKS } from "../src/plan-config.mjs";
 import { planEnv, member, callBody, AI_URL } from "./plan-fakes.mjs";
 
 const enc = new TextEncoder(), dec = new TextDecoder(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const spent = (env, uid = "u1") => { const s = env.PLAN_ACCOUNT.of(uid); return s ? Object.values(s.days).flatMap((d) => Object.values(d)).reduce((a, b) => a + b, 0) : 0; };
 const open = (env) => Object.values(env.PLAN_ACCOUNT.of("u1").open);
 const post = (body = callBody()) => ({ method: "POST", body });
-const line = (o) => "data: " + JSON.stringify(o) + "\n\n";
+const line = (o) => "data: " + JSON.stringify(o) + "\n\n", word = line({ type: "response.output_text.delta", output_index: 0, delta: "hello " });
+const last = (ticks) => line({ type: "response.completed", response: { model: "grok-4.7", status: "completed", output: [], usage: { input_tokens: 100, output_tokens: 9, cost_in_usd_ticks: ticks } } });
+/** A streamed answer: some words at once, and its last line `ms` later (0: never). `gone.at`: when its own reader was told to stop. */
+const slow = (words, ms, ticks, gone = {}) => new Response(new ReadableStream({
+  async start(c) { for (let i = 0; i < words; i++) c.enqueue(enc.encode(word)); if (ms) { await wait(ms); try { c.enqueue(enc.encode(last(ticks))); c.close(); } catch { /* told to stop */ } } },
+  cancel() { gone.at = Date.now(); },
+}), { headers: { "content-type": "text/event-stream" } });
+const readSome = async (r, n) => { const rd = r.body.getReader(); for (let i = 0; i < n; i++) await rd.read(); await rd.cancel(); };
 
+test("its reader left with the last word: the cost the answer states right after is the one that counts, once", async () => {
+  const env = await member(planEnv());
+  await readSome(await metered(env, "u1", { fetchFn: async () => slow(5, 200, 123_456_789) })(AI_URL, post("y".repeat(40_000))), 5);
+  assert.equal(spent(env), 123_456_789); assert.deepEqual(open(env), []);
+});
+test("its reader left half way: the AI is told to stop soon after, and it is counted by what was sent and what came", async () => {
+  const env = await member(planEnv()), gone = {}, t = Date.now();
+  await readSome(await metered(env, "u1", { fetchFn: async () => slow(5, 0, 0, gone) })(AI_URL, post("y".repeat(40_000))), 5);
+  assert.ok(gone.at && gone.at - t < 5000); const least = tokensCost("grok-4.7", { input: 10_000, cached: 5000 });
+  assert.ok(spent(env) >= least && spent(env) < least * 1.2); assert.deepEqual(open(env), []);
+});
+test("an answer in one piece whose asker went away: the server goes on till it is counted, at its real cost", async () => {
+  const env = await member(planEnv()), kept = [], ctx = { waitUntil: (p) => kept.push(p) };
+  metered(env, "u1", { ctx, fetchFn: async () => { await wait(50); return Response.json({ usage: { cost_in_usd_ticks: 777 } }); } })(AI_URL, post());
+  await wait(20); assert.ok(kept.length, "nothing keeps the server at it"); assert.equal(spent(env), 0);
+  await Promise.all(kept); await Promise.all(kept); assert.equal(spent(env), 777); assert.deepEqual(open(env), []);
+  // (One that fails is the asker's to hear of, not the server's log's.)
+  const bad = []; await assert.rejects(metered(env, "u1", { ctx: { waitUntil: (p) => bad.push(p) }, fetchFn: async () => { throw new Error("net"); } })(AI_URL, post())); await Promise.all(bad);
+});
 test("searches the AI had made before a cut are counted, each with what it read again for it", () => {
   const cost = (n, input = 10_000) => { const m = streamReader("grok-4.7", input); for (let i = 0; i < n; i++) m.take(enc.encode(line({ type: "response.output_item.done", output_index: i, item: { type: "web_search_call", id: "ws" + i, status: "completed", action: { type: "search", query: "q" } } }))); return m.cost(); };
   assert.equal(cost(3) - cost(0), 3 * (SEARCH_TICKS + tokensCost("grok-4.7", { input: 10_000, cached: 10_000 })));
