@@ -8534,7 +8534,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // changes and makes this one call when there are any: the chat's own model, Low effort, no tools, only the review's
       // instructions and the diff. It counts as one of the person's AI calls, as every call through deps.send does.
       if (typeof deps.secReviewLater === "function" && who === "Coder" && !github && typeof deps.send === "function") {
-        try { deps.secReviewLater((messages, signal) => deps.send({ model, effort: "low", webSearch: false, messages, ...(signal ? { signal } : {}) })); } catch { /* the review is best effort */ }
+        try { deps.secReviewLater((messages, signal) => deps.send({ model, effort: "low", webSearch: false, messages, ...(signal ? { signal } : {}) }), readRuleDenies); } catch { /* the review is best effort */ }
       }
       return end("done", { summary: scrub(sg.text).slice(0, 4000), ...(commitTitle ? { commitTitle: scrub(commitTitle) } : {}) });
     }

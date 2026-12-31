@@ -9660,7 +9660,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // note in the chat (on the ended turn, or the one running by then) and told to Coder with the next message
         // (secNewsTake); a clean review shows nothing, unless files were left out of it; a failed one is only logged. A new turn never cuts it off.
         // coder-secreview.mjs.
-        ...(secOn ? { secReviewLater: (ask) => {
+        ...(secOn ? { secReviewLater: (ask, denied = null) => {
           const job = { at: Date.now() };
           secHanded = true;
           if (!SEC_RUNNING.has(project)) SEC_RUNNING.set(project, new Set());
@@ -9668,7 +9668,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           // (Keys and tokens are masked in what it is sent, as in everything Coder reads.)
           const asked = (messages, signal) => ask(messages.map((m) => (m.role === "user" ? { ...m, content: scrub(m.content) } : m)), signal);
           const log = (m) => { console.log("coder: security review: " + m); try { if (dbg) dbg.line("security", m); } catch { /* best effort */ } };
-          secBaseP.then((base) => runSecReview({ base, dir, ask: asked, run: secGit, home: LOCAL.home || "", log }).finally(() => (base ? base.done() : null))).catch((e) => { log("it stopped: " + String((e && e.message) || e).slice(0, 200)); return { status: "failed", findings: [] }; }).then((r) => {
+          secBaseP.then((base) => runSecReview({ base, dir, ask: asked, run: secGit, home: LOCAL.home || "", log, denied }).finally(() => (base ? base.done() : null))).catch((e) => { log("it stopped: " + String((e && e.message) || e).slice(0, 200)); return { status: "failed", findings: [] }; }).then((r) => {
             { const on = SEC_RUNNING.get(project); if (on) { on.delete(job); if (!on.size) SEC_RUNNING.delete(project); } }
             if (r.status === "issues") {
               const ev = { at: Date.now(), type: "note", warn: true, secReview: r.findings.map((f) => ({ file: scrub(f.file), line: f.line, category: scrub(f.category), issue: scrub(f.issue), fix: scrub(f.fix), severity: f.severity })), text: scrub(findingsNote(r.findings, r)) };
