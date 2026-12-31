@@ -396,7 +396,7 @@ test("SC7 the app: the page's bridge, the every-minute check started when the pa
 
 test("SC8 the page: Scheduled on this computer (list, Run now, Active, Edit, Delete, History, the six schedule options), each run a new local chat with its mode and model", () => {
   const SP = readFileSync(new URL("../public/coder-schedule.js", import.meta.url), "utf8"); assert.match(PUBLIC, /const localTasks = \(\) =>/);
-  for (const k of ["data-run", "data-edit", "data-del", "data-chat", "mts-sw", "'hourly', 'Hourly'", "'once', 'Once'", "'custom', 'Custom'"]) assert.ok(SP.includes(k), k); // (used for real: desk-schedule-page-1227)
+  for (const k of ["data-run", "data-edit", "data-del", "data-chat", "mts-sw", "'hourly', 'Every hour'", "'once', 'Once'", "'custom', 'Custom'"]) assert.ok(SP.includes(k), k); // (used for real: desk-schedule-page-1227)
   // (Since 2026-12-04 the run's chat is made and started in the background, not opened: livefix-page-1204.)
   assert.match(PUBLIC, /function runScheduled\(run\)[^]*where: 'local', folder: run\.folder,[^]*keepChatPlan\(chat, run\.mode === 'plan'\);[^]*devSet\(SCHED_MODE_KEY \+ chat,[^]*DESKTOP_SCHED\.started\(\{ id: run\.id, chat \}\);[^]*const o = \{ text: run\.prompt,[^]*await ltBgTurn\(chat, o\)[^]*watchScheduled\(run, chat\);/);
   assert.match(PUBLIC, /if \(p\) schedOver\(p\.id, why\);/);
