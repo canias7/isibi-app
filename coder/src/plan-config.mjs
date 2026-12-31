@@ -178,6 +178,8 @@ export const DICTATION_SECOND = Math.ceil(dollars(0.00051) / 60);
 export const PICTURE = dollars(0.04), VIDEO_SECOND = dollars(0.08), VIDEO_LITE_SECOND = dollars(0.02);
 /** Mate's phone calls: the phone part of a call outside the US and Canada, a minute. An upper guess for a mobile; the other prices are in src/gloopy-lines.mjs. */
 export const ABROAD_MINUTE = dollars(0.15);
+/** One flight search of a Mate's: the search service's fee for a search that ends in no booking with it (Mates book with nobody through it). */
+export const FLIGHT_SEARCH = dollars(0.005);
 
 /** What a call costs from its tokens. An unknown model is counted at the highest price listed. */
 export function tokensCost(model, { input = 0, cached = 0, output = 0, searches = 0 } = {}) {

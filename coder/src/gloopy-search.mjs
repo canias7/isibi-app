@@ -1,12 +1,14 @@
 // THE OFFICIAL SEARCH SERVICES MATE CAN ASK (2026-12-25), each off until its switch or key is set on the Worker. Without them Mate
 // searches the web and uses its browser, as always.
 //   products  Shop's catalogue for agents (https://shop.dev/docs/search): SHOP_SEARCH "on". It needs no key and costs nothing.
-//   flights   Duffel (https://duffel.com/docs): DUFFEL_KEY, the owner's access token.
+//   flights   Duffel (https://duffel.com/docs): DUFFEL_KEY, the owner's access token. Its fee for a search is counted on the plan.
 //   hotels    Duffel Stays: the same key and DUFFEL_STAYS "on" (Duffel opens Stays to an account when it is asked to).
 // What comes back is data from shops and airlines. Its prices are the service's own, kept by the app, so Mate can't change them.
 import { visible } from "../container/mate-core.mjs";
 import { cleanMoney, parseMoney, siteOf, moneyText } from "../container/gloopy-shop.mjs";
 import { keepOffers } from "./gloopy-purchases.mjs";
+import { hold, stopWords, WAIT } from "./plan-meter.mjs";
+import { FLIGHT_SEARCH } from "./plan-config.mjs";
 
 export const SHOP_MCP = "https://mcp.shop.com/", DUFFEL = "https://api.duffel.com";
 export const findersOn = (env) => [...(env && env.SHOP_SEARCH === "on" ? ["products"] : []), ...(env && env.DUFFEL_KEY ? ["flights", ...(env.DUFFEL_STAYS === "on" ? ["hotels"] : [])] : [])];
@@ -55,7 +57,13 @@ const duffel = async (env, path, data, fetchFn) => {
 const clock = (t) => { const m = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(String(t || "")); return m ? m[1].slice(5) + " " + m[2] : ""; };
 const took = (t) => { const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/.exec(String(t || "")); return m ? (Number(m[1] || 0) * 24 + Number(m[2] || 0)) + " h " + Number(m[3] || 0) + " min" : ""; };
 const rule = (r, w) => (!r ? "" : r.allowed === false ? "No " + w : r.allowed === true ? (Number(r.penalty_amount) > 0 && r.penalty_currency ? w[0].toUpperCase() + w.slice(1) + " for " + moneyText(parseMoney(r.penalty_amount, r.penalty_currency)) : Number(r.penalty_amount) === 0 ? "Free " + w : "") : "");
-async function flights(s, { env, fetchFn, now }) {
+/** One search of a service that asks a fee for each, on its account's plan: `ask()` it, or what the Mate is told instead. (One that failed costs nothing.) */
+async function onPlan(env, uid, fee, ask) {
+  const h = await hold(env, uid, { est: fee, who: "mate" });
+  if (h.stop || h.wait || h.down) return no(h.stop ? stopWords(h.stop) : h.wait ? WAIT : "the owner's plan could not be checked just now. Try again in a minute");
+  let cost = 0; try { const r = await ask(); cost = fee; return r; } catch (e) { if (e && e.name === "TimeoutError") cost = fee; throw e; } finally { await h.close(cost); }
+}
+async function flights(s, { env, uid, fetchFn, now }) {
   const from = code(s.from), to = code(s.to), cabin = String(s.cabin || "economy").trim().toLowerCase().replace(/[\s-]+/g, "_"), n = heads(s.people, 9);
   if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return fix("give from and to as airport or city codes, such as LIS and JFK");
   if (!DAY.test(s.start || "") || (s.end && !DAY.test(s.end))) return fix("give start (and end for a return) as YYYY-MM-DD");
@@ -64,7 +72,7 @@ async function flights(s, { env, fetchFn, now }) {
   if (s.end && s.end < s.start) return fix("end, the day back, is before start");
   if (!["economy", "premium_economy", "business", "first"].includes(cabin)) return fix("cabin is economy, premium_economy, business or first");
   if (!n) return fix("people is a whole number from 1 to 9");
-  const d = await duffel(env, "/air/offer_requests?return_offers=true&supplier_timeout=15000", { slices: [{ origin: from, destination: to, departure_date: s.start }, ...(s.end ? [{ origin: to, destination: from, departure_date: s.end }] : [])], passengers: Array.from({ length: n }, () => ({ type: "adult" })), cabin_class: cabin }, fetchFn);
+  const d = await onPlan(env, uid, FLIGHT_SEARCH, () => duffel(env, "/air/offer_requests?return_offers=true&supplier_timeout=15000", { slices: [{ origin: from, destination: to, departure_date: s.start }, ...(s.end ? [{ origin: to, destination: from, departure_date: s.end }] : [])], passengers: Array.from({ length: n }, () => ({ type: "adult" })), cabin_class: cabin }, fetchFn)); if (d.error) return d;
   const page = "https://www.google.com/travel/flights?q=" + encodeURIComponent("Flights from " + from + " to " + to + " on " + s.start + (s.end ? " through " + s.end : ""));
   const list = (d.offers || []).map((o) => ({ o, price: parseMoney(o.total_amount, o.total_currency) })).filter((x) => x.price).sort((a, b) => a.price.amount - b.price.amount).slice(0, 10).map(({ o, price }) => {
     const leg = (x) => { const g = x.segments || []; return clock(g[0] && g[0].departing_at) + " → " + clock(g.length && g[g.length - 1].arriving_at); }, out = (o.slices || [])[0] || {}, back = (o.slices || [])[1], first = (out.segments || [])[0] || {};
@@ -92,7 +100,7 @@ export async function findOffers(env, bucket, uid, s, { fetchFn = fetch, now = D
   const kind = String((s && s.kind) || "");
   if (!findersOn(env).includes(kind)) return no("no search service for " + (kind || "that") + " is switched on");
   let r;
-  try { r = await { products, flights, hotels }[kind](s, { env, fetchFn, now }); } catch (e) { return no("the search service didn't answer (" + line(e && e.message, 120) + ")"); }
+  try { r = await { products, flights, hotels }[kind](s, { env, uid, fetchFn, now }); } catch (e) { return no("the search service didn't answer (" + line(e && e.message, 120) + ")"); }
   if (r.error) return r;
   const list = r.list.filter((x) => line(x.name, 1) && siteOf(x.url)).map((x) => ({ ...x, name: line(x.name, 160), at: now, site: siteOf(x.url), facts: (x.facts || []).map((f) => ({ label: line(f.label, 30), value: line(f.value, 120) })).filter((f) => f.label && f.value).slice(0, 8), ...(x.from ? { from: line(x.from, 60) } : {}), ...(x.cancel ? { cancel: line(x.cancel, 160) } : {}) }));
   if (!list.length) return { ok: true, options: [], from: r.from };

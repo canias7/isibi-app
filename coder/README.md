@@ -5407,13 +5407,13 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 | `public/plan-lock.js`, `public/plan-lock.css` | the same on the page: what is moving around, and the card that opens for everything else |
 
 - **A new way to the AI must be counted.** Give it `metered(env, uid, { fetchFn, ctx })` in place of `fetch`, then name its file in
-  `test/plan-paths.test.mjs`, which fails until you do.
+  `test/plan-paths.test.mjs`, which fails until you do. A new setting or key the server reads goes in its list of what is paid by use, or of what is not.
 - **Counting:** the cost the AI's answer states, else its tokens at the published price (over 200,000 the higher one). An answer that is
-  cut off is counted at what had come (its words, the thinking sent with it or the time it thought, a tool's call), or at the guess; one given up on after a time at what was sent. The AI's own fee for a
-  request it refuses because of what it asks is counted too. In a talk, each text and each search is counted on top of its minutes. Counted once, whatever comes back twice.
+  cut off is counted at what had come (its words, the thinking sent with it or the time it thought, a tool's call, each search of the web), or at the guess, or at its real cost when the AI still says it within a second and a half (`LAST_LINE_MS`); one given up on after a time at what was sent. One answer searches the web 8 times at most. The AI's own fee for a
+  request it refuses because of what it asks is counted too. In a talk, each text and each search is counted on top of its minutes. A phone call the person takes over is counted as two calls; a Mate's flight search at the search service's fee. Counted once, whatever comes back twice.
 - **Limits:** the month's included use, and nothing shorter: no day's or week's part. A notice at 80%. At the end, what is already working finishes
   (30 minutes at most), then new work is refused with when it starts again. A picture, a video, a call or a meeting starts only when all it can cost
-  is left. Answers written side by side may together cost, at their longest, what is left and $7 more (`PLAN.sideOver`; about 25 at once on a new Pro month, 8 at its very end): the next one is told the AI is busy
+  is left, and waits while the answers being written may take what is left. Answers written side by side may together cost, at their longest, what is left and $7 more (`PLAN.sideOver`; about 25 at once on a new Pro month, 8 at its very end): the next one is told the AI is busy
   (429 `plan_wait`, with how long to wait) and goes on when one of them ends; the agent asks for about a quarter of an hour and uses up none of its tries (`PLAN_WAITS`). One alone always goes. Nothing is charged for going over. Packs are off until the person turns on Buy more, never bought by themselves, and never past the
   monthly limit the person set. Schedules wait, say so once and run once.
 - **Whose use it was:** the answer has `split: { mates, coder }`, each one's part of the month's limit in percent, rounded so that the two make the total

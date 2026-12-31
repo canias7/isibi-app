@@ -64,13 +64,15 @@ const enc = new TextEncoder();
  *   tool_choice           "auto", "none", "required" or one named function
  *   max_turns             1 to MODEL_MAX_TURNS (the web search's own limit, container/coder-websearch.mjs SEARCH_MAX_USES)
  *   parallel_tool_calls   true or false
+ *                         (a call with the web search always has both, as the runner sends them: at most MODEL_MAX_TURNS turns,
+ *                         one search a turn, so what one call can cost has an end)
  *   include               only the web search's own MODEL_INCLUDE entries
  *   store                 always false
  *   reasoning             { effort } with one of the model's effort levels
  *   stream                true or false
  * The runner sends no output-token limit, so none is passed on (xAI's own limit for the model holds). Anything else is
  * left out, and the chat's own cache key (prompt_cache_key) is put first, in place of any the call had.
- * → { bytes } to send on, or { error, status } to answer.
+ * → { bytes, searches } to send on (`searches`: the most searches of the web it may make), or { error, status } to answer.
  */
 export const MODEL_MAX_TURNS = 8;
 export const MODEL_INCLUDE = Object.freeze(["web_search_call.action.sources", "no_inline_citations"]);
@@ -151,7 +153,7 @@ export function modelCallBody(body, { models, cacheKey, effortsFor = effortsOf }
   const small = (f, max = SMALL_MAX) => { if (f.end - f.start > max) return undefined; try { return JSON.parse(dec.decode(body.subarray(f.start, f.end))); } catch { return undefined; } };
   const parts = [];
   const add = (key, bytesOrValue) => parts.push(enc.encode("," + JSON.stringify(key) + ":"), bytesOrValue instanceof Uint8Array ? bytesOrValue : enc.encode(JSON.stringify(bytesOrValue)));
-  let model = "", effort = "";
+  let model = "", effort = "", web = false, turns = 0, oneByOne;
   for (const f of fields) {
     const raw = body.subarray(f.start, f.end);
     switch (f.key) {
@@ -167,7 +169,7 @@ export function modelCallBody(body, { models, cacheKey, effortsFor = effortsOf }
             const fl = x.filters && typeof x.filters === "object" ? x.filters : null;
             const list = (k) => (fl && Array.isArray(fl[k]) ? fl[k].filter((d) => typeof d === "string").slice(0, 5) : []);
             const filters = list("allowed_domains").length ? { allowed_domains: list("allowed_domains") } : list("excluded_domains").length ? { excluded_domains: list("excluded_domains") } : null;
-            kept.push({ type: "web_search", ...(filters ? { filters } : {}) });
+            kept.push({ type: "web_search", ...(filters ? { filters } : {}) }); web = true;
           }
         }
         add("tools", kept);
@@ -179,8 +181,9 @@ export function modelCallBody(body, { models, cacheKey, effortsFor = effortsOf }
         else if (c && typeof c === "object" && c.type === "function" && typeof c.name === "string") add("tool_choice", { type: "function", name: c.name });
         break;
       }
-      case "max_turns": { const n = small(f); if (Number.isInteger(n) && n > 0) add("max_turns", Math.min(n, MODEL_MAX_TURNS)); break; }
-      case "parallel_tool_calls": case "stream": { const v = small(f); if (typeof v === "boolean") add(f.key, v); break; }
+      case "max_turns": { const n = small(f); if (Number.isInteger(n) && n > 0) add("max_turns", turns = Math.min(n, MODEL_MAX_TURNS)); break; }
+      case "parallel_tool_calls": oneByOne = small(f); break; // (put last, below: what it is depends on the tools)
+      case "stream": { const v = small(f); if (typeof v === "boolean") add(f.key, v); break; }
       case "include": { const v = small(f); const ok = Array.isArray(v) ? v.filter((x) => MODEL_INCLUDE.includes(x)) : []; if (ok.length) add("include", ok); break; }
       case "store": add("store", false); break;
       case "reasoning": {
@@ -194,6 +197,8 @@ export function modelCallBody(body, { models, cacheKey, effortsFor = effortsOf }
       default: break; // (prompt_cache_key, put first below, and anything the runner never sends.)
     }
   }
+  if (web && !turns) add("max_turns", turns = MODEL_MAX_TURNS);
+  if (web || typeof oneByOne === "boolean") add("parallel_tool_calls", web ? false : oneByOne);
   if (!models.has(model)) return { error: "not one of Coder's models", status: 403 };
   if (effort && !effortsFor(model).includes(effort)) return { error: "not one of the model's effort levels", status: 400 };
   const first = enc.encode("{\"prompt_cache_key\":" + JSON.stringify(cacheKey));
@@ -203,7 +208,7 @@ export function modelCallBody(body, { models, cacheKey, effortsFor = effortsOf }
   const out = new Uint8Array(n);
   let at = 0;
   for (const p of [first, ...parts, end]) { out.set(p, at); at += p.length; }
-  return { bytes: out };
+  return { bytes: out, searches: web ? turns : 0 };
 }
 /** The effort levels a model takes (Coder's list; every listed level for a model set by CODER_MODEL and not on it). */
 export const effortsOf = (model) => { const m = CODER_MODELS.find((x) => x.id === model); return m ? m.efforts : [...new Set(CODER_MODELS.flatMap((x) => x.efforts))]; };
@@ -260,7 +265,7 @@ export async function handleModel(request, env, { fetchFn = fetch, now = Date.no
   const sendOn = made.bytes;
   let r;
   // (Counted for the account, and stopped at its plan's limit: plan-meter.mjs.)
-  const send = metered(env, uid, { fetchFn, turn: id + "/" + turn, who: meta.kind === "gloopy" || meta.agent === "gloopy" ? "mate" : "coder", ctx });
+  const send = metered(env, uid, { fetchFn, turn: id + "/" + turn, who: meta.kind === "gloopy" || meta.agent === "gloopy" ? "mate" : "coder", ctx, searches: made.searches });
   try { r = await send(CODER_ENDPOINT, { method: "POST", body: sendOn, headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
   catch { return answer("xAI could not be reached", 502); }
   // Only xAI's answer and its type come back (nothing of the key).

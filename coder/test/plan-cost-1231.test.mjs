@@ -146,3 +146,28 @@ test("a seat left while its person's work still runs: what that work may cost do
   for (let i = 0; i < n; i++) L.close(seat, { id: "r" + i, ticks: dollars(0.78) }, T);
   assert.ok(seat.month.used <= monthOf("pro") + PLAN.sideOver);
 });
+test("a picture, a video or a call waits too while the answers being written may take what is left; with a few of them it goes as before", async () => {
+  const left = dollars(2), s = plan(); L.open(s, { id: "a", est: 1 }, T); L.close(s, { id: "a", ticks: monthOf("pro") - left }, T);
+  const n = rush(s, T); assert.ok(n >= 10);
+  const x = L.open(s, { id: "v", est: dollars(1.2), whole: true, who: "media" }, T); assert.deepEqual([x.ok, x.wait, x.stop], [false, true, undefined]);
+  for (let i = 0; i < 4; i++) L.close(s, { id: "r" + i, ticks: 1 }, T);
+  assert.ok(L.open(s, { id: "v", est: dollars(1.2), whole: true, who: "media" }, T).ok);
+  L.close(s, { id: "v", ticks: dollars(1.2) }, T); for (let i = 4; i < n; i++) L.close(s, { id: "r" + i, ticks: dollars(0.78) }, T);
+  assert.ok(s.month.used <= monthOf("pro") + PLAN.sideOver, (s.month.used / TICKS).toFixed(2));
+  // (Mate is told to try again, by the AI's own word for busy; before a call, in words.)
+  const { lineStart } = await import("../src/plan-lines.mjs"), env = await member(planEnv()), all = [];
+  for (let i = 0; i < 40; i++) all.push((await L.account(env, "u1", "open", { id: "w" + i, est: 1, most: dollars(0.78) })).ok);
+  assert.ok(all.includes(false)); assert.match(await lineStart(env, { id: "c1", uid: "u1", kind: "call", country: "US" }, 600), /^Many things are running at once/);
+  const r = await metered(env, "u1", { fetchFn: async () => { throw new Error("asked"); } })("https://api.x.ai/v1/videos/generations", post(JSON.stringify({ duration: 6 }))); assert.equal(r.status, 429);
+});
+test("a flight search has a fee of its own: counted once for each that was answered, nothing for one that failed or was never asked, and none is asked at the limit", async () => {
+  const { findOffers } = await import("../src/gloopy-search.mjs"), { bucketOf } = await import("./fixtures/mate-rig.mjs");
+  const env = await member(planEnv("on", { DUFFEL_KEY: "k", DUFFEL_STAYS: "on" })), now = Date.UTC(2026, 11, 28), F = { kind: "flights", from: "LIS", to: "JFK", start: "2027-01-05" }; let sent = 0, answer = () => Response.json({ data: { offers: [] } });
+  const find = (s) => findOffers(env, bucketOf(), "u1", s, { now, fetchFn: async (u) => { sent++; return answer(u); } });
+  assert.equal((await find(F)).ok, true); assert.equal(spent(env), dollars(0.005)); await find(F); assert.equal(spent(env), 2 * dollars(0.005));
+  await find({ ...F, from: "Lisbon" }); await find({ kind: "hotels", latitude: 38.7, longitude: -9.1, start: "2027-01-05", end: "2027-01-07" }); assert.deepEqual([sent, spent(env)], [3, 2 * dollars(0.005)]);
+  answer = () => new Response("{}", { status: 500 }); assert.match((await find(F)).error, /didn't answer/); assert.equal(spent(env), 2 * dollars(0.005));
+  answer = () => { throw new DOMException("late", "TimeoutError"); }; await find(F); assert.equal(spent(env), 3 * dollars(0.005)); // (it may have been searched)
+  await L.account(env, "u1", "open", { id: "all", est: 1 }); await L.account(env, "u1", "close", { id: "all", ticks: monthOf("pro") });
+  sent = 0; assert.match((await find(F)).error, /plan|used/i); assert.equal(sent, 0);
+});
