@@ -43,6 +43,29 @@ Going through the list of every card, by its number. Not live yet.
 - **5, Read a file outside the folder:** this card is for Local chats only now. On your own computer, everything outside the chosen folder is yours, so Coder asks. A cloud chat runs on a cloud computer with only your projects on it, so there it reads without asking (an error log, for example). Never still means never, the password and key folders still ask, and so does changing a file outside.
 - **7, Do a step on a website:** Coder's card is now the same as a Mate's. It names the button in the question ("Click “Delete account”?"), says which site it is on, and what the step means ("This can't be undone."). Before, Coder only said "Do this in the browser?" and put the button in the gray box. A download says the file's name and size, as a Mate's does. When it asks has not changed.
 
+**All the others that looked different, the same evening.** Only the look and the words changed. What is asked, when, and the choices stayed; nothing was taken out. All follow the gray card with round buttons: white for no, black for yes. Computer, phone and dark.
+
+- **3, Edit a file:** a Mate's card shows the lines it takes out in red and the lines it puts in in green, as Coder's does.
+- **8, Upload a file:** Coder's card has the Mate's words: "Upload report.pdf?", the site it goes to, the file's size.
+- **14, 89, 90:** deleting for good, installing a program and a site that can't be checked show the command in the darker box, in a Mate's chat too. The site one is short: "This may not be the real site."
+- **22, Plan:** "Go ahead with this plan?", the whole plan in the darker box, with Show all when it is long. Edit plan, the field for what to change and all the choices are still there.
+- **23, 24, 25:** the secret found before saving, typing a password and keeping or removing a copy are the gray card. Enter on card 25 keeps the copy; it removed it before when the box was empty.
+- **30, Sign in again; 31 and 32, Key; 43, Pay with Link; 96, Send money; 97, Passwords in a file; 100, Connect your email:** the gray card in both. For a key, the name, type and header are under "Details" in Coder. Where a key goes and how it is kept safe has not changed. In Coder the old key card stayed on the screen after you answered it; it goes away now.
+- **47, File; 61, Guide shared; 64, Tasks; 70, Error; 74 and 75, Are you sure:** the same in both. The list says "1 of 3 done"; a Mate's face stands beside its red error line.
+- **91, Run a workflow** says what it is for and its steps; the code is under "Details". **93, Watch an address** shows the address once.
+- **98, a question while you talk with a Mate,** looks as in the chat. **162, Give it to,** shows each Mate's face.
+- **99, Touch your security key:** the app's font, dark in the dark, and the Mate's name. This one comes with the next desktop version.
+- **104, You stopped it:** Coder has Resume too.
+- **106, 109 to 115, 120 to 123, 125, 126:** the small notes in a chat and the lines around the box are gray, in plain words, with round buttons: "A helper is still working", "Goal is on · 5 min", "Found 2 problems in cart.js", "2 saved changes aren't on GitHub yet", "Send to GitHub". A loop that is on has a Stop button.
+- **108, while it works:** both say "Thinking… 12s". A Mate had three dots before.
+- **127 to 130:** a running preview, a side question, the kinds of helpers and how Coder answers are gray cards; the technical part is under "Show details".
+- **131, A question you answered:** your choice is black, the rest pale.
+- **132, 133, 134, 142, 143, 151, 152, 157:** Coder's small windows are the same window as New skill: big round corners, an X at the top, round buttons, from the bottom on a phone. "MCP servers" is called Connectors, "Fork to a helper" is "Let a helper work on it", and Rewind says "files" instead of "code".
+- **138 to 141, 156, 166 to 171:** the team's windows, sharing a page, What's new, a connector of your own and a page that asks to run something are that window too. No price or amount changed.
+- **153 and 154, New task and a task:** the same in Coder and with the Mates. Run now stays only in Coder.
+
+**Money, checked once more** with a second set of sums (about 1,400 made-up teams and people): no wrong charge and nobody charged twice. Put right: extra usage counts once when seats change and stays when a team goes yearly; use from before a change to yearly in the middle of a month is kept; a team that paid keeps working even if the payment service's message gets lost; the pages say which seats the next price is for, and say at once when a last bill is still owed.
+
 ## 2026-12-31: everything from the night is live
 
 - **On gofarther.dev:** all the fixes from the six parts below, the "Get Pro" card for people without a plan, team seats, the left side in the same places with Coder and with the Mates, and the right team price on the first page. Messages for teams went along, switched off.
