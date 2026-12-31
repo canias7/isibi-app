@@ -158,7 +158,7 @@
       return w((made ? 'Create ' : 'Edit ') + name + '?', [e.out === true ? 'Outside this chat’s folder: ' + (lands || X.home(path)) : /[\\/]/.test(at) ? X.home(at) : '', e.change ? counts(e.change) : '', why], e.change ? diff(X, e.change) : null);
     }
     const inChat = e.forChat === true ? 'Allow is for this site in this chat.' : ''; // (a web page's and the browser's: container/coder-chatsites.mjs)
-    if (e.tool === 'web_fetch') return w('Open ' + (host(e.url) || 'this page') + '?', [why, inChat], code(X, String(e.url || '')));
+    if (e.tool === 'web_fetch') return w('Open ' + (host(e.url) || 'this page') + '?', [why, inChat], ends(code(X, String(e.url || '')), e.url, 500));
     if (e.tool === 'web_search') return w('Search the web?', [why], ends(words(X, String(e.what || '').replace(/^[^:]{0,60}: /, '')), e.what, 600));
     if (e.tool === 'monitor') return w('Watch this address?', [flat(e.desc), why], code(X, String(e.url || '')));
     if (e.tool === 'browser_site') return w((e.onPage ? 'Use ' : 'Open ') + (e.site || host(e.url)) + '?', ['In Coder’s own browser', (e.ownNet || e.financial) && why ? why : '', inChat], ends(code(X, String(e.url || 'https://' + (e.site || '') + '/')), e.url, 500));
