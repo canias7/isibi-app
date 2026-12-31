@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: two tests that stopped the test site's deploy
+
+One test had the old list of the guide's parts, without the new one on team seats. The other looked for a sent message before it had reached the server. Both are right now. Only tests changed.
+
 ## 2026-12-31: Plans opened from Billing, and a line about a backup card (on the test site first)
 
 - When you opened Plans from Billing and then pressed a chat in the sidebar, you landed back on Billing. Now the chat opens. The same for a Mate, and for the tabs on a phone. Plans' own "Back" still leads to Billing.

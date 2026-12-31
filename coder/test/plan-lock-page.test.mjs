@@ -106,7 +106,8 @@ for (const plans of [true, false]) test("with " + (plans ? "a plan running" : "p
   const x = await open("/plugins/connectors"), { p } = x; assert.equal(await p.evaluate(() => window.gfPlanLock.on()), false);
   await p.locator("[data-cx=add]").click(); await p.waitForFunction(() => document.querySelector("[role=menu]")); await p.keyboard.press("Escape");
   await p.goto(HOME + "/gloopy/permissions"); const sw = p.locator('input[data-ms-lim="each"]'); await sw.waitFor({ state: "attached" }); await sleep(500); const was = await sw.isChecked(); await sw.click({ force: true }); await p.waitForFunction((v) => document.querySelector('input[data-ms-lim="each"]').checked !== v, was);
-  await p.goto(HOME + "/plugins"); await x.chat(); await p.fill("#cdIn", "Go on"); await p.press("#cdIn", "Enter"); await p.waitForFunction(() => document.querySelector("#cdIn").value === ""); assert.ok(J.asked.some((q) => q.m === "POST" && /\/message$/.test(q.at) && /Go on/.test(q.body)));
+  await p.goto(HOME + "/plugins"); await x.chat(); await p.fill("#cdIn", "Go on"); await p.press("#cdIn", "Enter"); await p.waitForFunction(() => document.querySelector("#cdIn").value === ""); // (The box is empty before the message has reached the server.)
+  const sent = () => J.asked.some((q) => q.m === "POST" && /\/message$/.test(q.at) && /Go on/.test(q.body)); for (let i = 0; i < 100 && !sent(); i++) await sleep(100); assert.ok(sent());
   await p.click("#cdModelEff"); await p.waitForSelector("[role=menu]:visible"); assert.equal(await x.card(), 0); assert.deepEqual(x.errors, []); await x.ctx.close(); await J.settle(150);
 });
 test("it is loaded before everything else of the page, so it hears a press first", () => {
