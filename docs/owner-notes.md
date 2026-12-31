@@ -79,6 +79,7 @@ Going back from a chat to the list of Messages on a phone could leave "Coder" as
 - Found: after a declined renewal, putting in a new card left "Payment needed" there for days, because the missed payment wasn't asked for again. Now it is paid with the new card at once, and the page says how that went: paid, declined too, or the bank wants to check that it's you (with a link to do that).
 - The same for a team, where a new card was never used at all: the old one went on paying.
 - An unpaid invoice in the list says "Pay" and opens the page to pay it.
+- Also tried, and right: only the upgrade refunded (back on the plan from before, and a plan asked for from next month still waits); Pro from the month to the year ($200 less the $20 already paid, so $180); a renewal the bank wants a yes for (after the yes, Billing shows the plan as running again, without a reload).
 - New button for us, "test stripe" (GitHub Actions): makes a test account's month end now, or gives a payment back, so a renewal can be tried without waiting a month. Fake money only.
 
 ## 2026-12-30: memberships and teams are on, on gofarther.dev, with fake money (live since 2026-12-30)
