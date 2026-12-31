@@ -152,6 +152,14 @@ test("CS7 a Mate's turn and its answer to a card use the Mates' own settings; on
   await card("ap1"); await M.setConnectorState(b, "u1", "c1notes", { disabled: true, side: "mates" }); let n = w.calls.length; assert.equal((await s.go("projects/gloopy-main/approve", "POST", { id: "ap1", decision: "once" })).status, 200); assert.equal(w.calls.length, n, "off since the card: not done");
 });
 
+test("CS7b a tool that always asks waits for its card as any other on Ask does, whatever was chosen for it", async () => {
+  const b = bucketOf({ [BASE]: [{ ...rec("c1notes", "Notes"), tools: [{ name: "find", readOnly: true }, { name: "make", always: true }] }] }), w = net(), s = await worker(b, w), meta = { id: "gloopy-main", kind: "gloopy" }; await s.go("gloopy");
+  await M.setPerms(b, "u1", "c1notes", { group: "all", perm: "allow", side: "mates" }); await M.jobConnectors(b, "u1", "gloopy-main", 7, meta, false);
+  const call = async (tool) => (await M.mcpCallFor(s.env, b, "u1", "gloopy-main", 7, meta, { tool: "mcp__notes__" + tool, args: {} }, { fetchFn: w.fetchFn, cloud: true })).json();
+  assert.equal((await call("find")).isError, false); assert.equal(w.calls.length, 1);
+  const r = await call("make"); assert.equal(r.isError, true); assert.match(r.text, /set to Ask on the owner's Permissions page/); assert.equal(w.calls.length, 1);
+});
+
 test("CS8 connecting from the Mates' page: the sign-in comes back to the Mates, for that side alone; the phone app too; an old page's sign-in still ends at Coder's", async () => {
   const b = bucketOf(), w = net({ signIn: true }), s = await worker(b, w);
   const add = await s.go("connectors?for=mates", "POST", { name: "Notes", url: URL1 }); assert.equal(add.status, 200, JSON.stringify(add.d)); assert.match(String(add.d.signIn), /auth\.example\.com/);

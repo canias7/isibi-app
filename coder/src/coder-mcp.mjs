@@ -2850,7 +2850,7 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   const args = yes ? yes.args : body.args;
   if (cloud && side === "mates" && !yes) {
     const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === which.id), t = (c && (c.tools || []).find((x) => x.name === which.tool)) || { name: which.tool };
-    if (c && !asksAlways(c, t) && permOf(c, t, side) === "ask") return answer({ text: "not done: this plugin's tool is set to Ask on the owner's Permissions page now. Say what you were about to do and stop; it asks them on a card in your next message.", isError: true });
+    if (c && mateMode(c, t) === "ask") return answer({ text: "not done: this plugin's tool is set to Ask on the owner's Permissions page now. Say what you were about to do and stop; it asks them on a card in your next message.", isError: true });
   }
   // A JOB THAT CAN ASK THE OWNER (`ask`, Coder's own chats) gets the call as a stream: the server's questions as they come,
   // then its answer (src/coder-elicit.mjs). Any other gets the answer alone, and a question is cancelled.
