@@ -1404,6 +1404,9 @@ whole-screen tool.
   Who answers is picked by words in the name and the job, with no AI call.
 - **Groups:** `src/mate-groups.mjs` (`/api/coder/gloopy/groups…`, records under `coder/<uid>/gloopy/`), `public/mate-groups.js` and `.css`. A
   member's turn is an ordinary turn in its own chat, given what was said in the group since its last one; cards and secrets stay in that chat.
+  While one works the group shows the line of a chat, "Thinking… 12s" (`think`, `coder.js`'s `thinkSince`), beside its face; the clock ticks by itself
+  (`since`, `stepTick`), so the group is not drawn again for it. One that waits has the gray ask card, "Travel asks you something", with the button to its chat
+  (`need`; 2026-12-31). The people's typing dots in Messages are still `mg-dotsb`.
 - **The tools** `hand_over`, `suggest_routine` and `react` are `container/mate-social.mjs`; an offered routine is `src/mate-routines.mjs`.
 - **On this computer:** `public/mate-here.js` answers the same requests from what this computer keeps (localStorage, by account), and the page
   runs the turns through `gloopy-here.js`. A group moves on only while the app runs.

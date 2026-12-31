@@ -1298,7 +1298,7 @@
   const asksHere = () => { const w = S.running && S.project ? schedWaiting(S.events || []) : null; return !!w && (!!S.project.here || w.type === 'elicit'); };
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || asksHere() || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => { draw(true); lookNow(); }, waits: gloopyWaits, doing: stepOn, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => asksHere(), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), think: (at, says) => thinkSince(at, says), tell: (t) => note(t), look: () => { draw(true); lookNow(); }, waits: gloopyWaits, doing: stepOn, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => asksHere(), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV, badge: (...a) => cxBadge(...a),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -7642,7 +7642,7 @@
     return Math.max(u && Number(u.at) > 0 && Number(u.at) <= Date.now() ? Number(u.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
   }
   /** "Thinking… 12s", the same line in Coder and with a Mate. */
-  const thinkHTML = (lastUser) => '<div class="cd-sf-live cd-thinkline" role="status"><span class="cd-sf-sh">Thinking…</span> ' + secsHTML(turnFrom(lastUser)) + '</div>';
+  const thinkSince = (from, says) => '<div class="cd-sf-live cd-thinkline" role="status"' + (says ? ' aria-label="' + esc(says) + '"' : '') + '><span class="cd-sf-sh">Thinking…</span> ' + secsHTML(from) + '</div>', thinkHTML = (lastUser) => thinkSince(turnFrom(lastUser)); // (a group of Mates has it too: mate-groups.js)
   function waitHTML(lastUser) {
     const from = turnFrom(lastUser);
     // (AN APP'S OWN QUESTION IS WAITING FOR YOU: nobody thinks meanwhile, as under every other card that asks. 2026-12-30.)
@@ -7769,11 +7769,13 @@
   }
   // (The counter and the times tick on their own, between redraws.)
   /** How long the step that runs has run, in Coder and with a Mate; also in a phone's panel, which is outside the chat. */
-  function stepTick() { document.querySelectorAll('[data-tl-from]').forEach((n) => { const t = tlTime(Number(n.dataset.tlFrom)); if (n.textContent !== t) n.textContent = t; }); }
+  function stepTick() {
+    document.querySelectorAll('[data-tl-from]').forEach((n) => { const t = tlTime(Number(n.dataset.tlFrom)); if (n.textContent !== t) n.textContent = t; });
+    if (S.root && S.root.isConnected) S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; if (n.textContent !== t) n.textContent = t; });
+  }
   function metaTick() {
     stepTick();
     if (!S.root || !S.root.isConnected) return;
-    S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; if (n.textContent !== t) n.textContent = t; });
     S.root.querySelectorAll('[data-rel-at]').forEach((n) => { const t = (n.closest('.cd-meta-u') ? '✓ ' : '') + relTime(Number(n.dataset.relAt)); if (n.textContent !== t) n.textContent = t; });
   }
   // (The cloud chats' right-hand panel, long switched off, was deleted 2026-12-03; the side panel is lprPanelHTML.)
