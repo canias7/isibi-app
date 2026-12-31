@@ -3776,6 +3776,16 @@ An ask whose buttons say their own words is this card too (`own`, 2026-12-31): a
 browser would type, and a copy of the folder (a worktree) with work in it: Enter keeps that one (`cd-pl-wt`). Its choices are `permOptions`' in `coder.js`
 (`picks`, the no first), without the note, which it never took; `is` stays false for it. Tests: `test/ask-own-1231.test.mjs`.
 
+**The notes in a chat and the lines around its box** (2026-12-31) are drawn by `coder.js` in that look, in everyday words:
+- "Stopped." has Resume in Coder too (`turnStopped`; not in a chat that takes no message, `canWrite`). It sends the message a Mate's sends; what is typed in the box stays there.
+- A watch's news (`monitorHTML`) stands under the watch's own name, its end in words (`MONITOR_END`); the model still reads the runner's words.
+- The wait for a cloud computer (`wait-line.css`), `/context` and `/usage` (`.cd-ctx`) are gray cards with `ask-card.css`'s colours and start at the bubbles' edge.
+- A helper that still works (`.cd-bgwait`), a goal (`goalSays`, `goalBarHTML`), problems in the code, `/scheduled`, the pull request's rows and work not on GitHub yet start 14px in, gray.
+- Their buttons are the Mates' round ones, small: `gls-pill is-sm`, black (`is-main`) for the main one. A loop's line has Stop, which does what `/loop off` does (`lcLoopOff`).
+- A question already answered, opened with Show: what was picked is black, the rest pale.
+
+Tests: `test/chat-notes-1231.test.mjs` opens each in Coder and, where a Mate has it, with a Mate: on a computer, a phone, a 320px phone and in the dark.
+
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row
 under the box (`.cd-picks`, `.cd-nl-row`) isn't drawn on a phone: the button in the box (`OPENER` holds its icon, and a word if one is wanted)

@@ -133,3 +133,12 @@ for (const dk of [false, true]) test("CN125 CN126 on a chat of this computer: an
 
 // A QUESTION YOU ANSWERED, opened with Show: 131.
 const PAY = [{ header: "Payment", text: "How should people pay?", options: [{ label: "By card", description: "Stripe takes the payment" }, { label: "By invoice", description: "You send a bill" }] }, { header: "Extras", text: "What else?", multi: true, options: [{ label: "Tax" }, { label: "Tips" }] }];
+for (const [where, o] of WAYS) test("CN131 a question you answered: what was picked is black and full, the rest pale, “Answered” gray, the same with both: " + where, skip, async () => {
+  const got = {}; for (const who of ["coder", "mate"]) {
+    const c = await open(who, [u("Add a buy button"), { type: "question", id: "q9", pid: "q9", questions: PAY, at: (at += 1000), turn: 2 }, { type: "permanswer", pid: "q9", choice: "answers", picks: [{ options: [0] }, { options: [1] }], at: (at += 1000), turn: 2 }, d("Good.")], o);
+    await c.p.click(c.A + "[data-qline-show]"); await c.p.waitForSelector(".cd-qpop-box"); got[who] = await c.p.evaluate(() => { const box = document.querySelector(".cd-qpop-box"), ok = box.querySelector(".cd-perm-ok"); return { rows: [...box.querySelectorAll(".cd-ask-row")].map((l) => { const i = l.querySelector("input"), s = getComputedStyle(i), r = i.getBoundingClientRect(); return [l.querySelector("b").textContent, i.checked, getComputedStyle(l).opacity, s.backgroundColor, s.borderTopColor, s.borderTopLeftRadius, Math.round(r.width), getComputedStyle(l.querySelector("b")).color, i.disabled]; }), ok: [ok.textContent, getComputedStyle(ok).color], out: box.scrollWidth > box.clientWidth }; });
+    await c.p.keyboard.press("Escape"); await c.p.waitForFunction(() => !document.querySelector(".cd-qpop")); await c.end();
+  }
+  assert.deepEqual(got.coder, got.mate); const { rows, ok, out } = got.coder, on = rows.filter((r) => r[1]), off = rows.filter((r) => !r[1]); assert.deepEqual(on.map((r) => r[0]), ["By card", "Tips"]); assert.equal(rows.length, 6); assert.equal(out, false);
+  for (const r of rows) assert.deepEqual([r[5], r[6], r[8]], ["50%", 17, true]); const most = dark(where) ? (v) => lum(v) > .6 : (v) => lum(v) < .03; for (const r of on) { assert.equal(r[2], "1"); assert.ok(most(r[3]) && most(r[4]) && most(r[7]), "black (white in the dark): " + r); } for (const r of off) { assert.equal(r[2], "0.6"); assert.ok(!most(r[3]), "its circle is empty"); } assert.equal(ok[0], "✓ Answered"); gray(ok[1], "Answered");
+});
