@@ -777,7 +777,7 @@ export function skillEventList(list, root, clean = (t) => String(t || ""), { hom
   const rel = (d) => { const t = String(d || ""), a = relInside(String(root || ""), t), b = a ? "" : relInside(String(home || ""), t); return a ? a : b ? "~/" + b : t; };
   return (Array.isArray(list) ? list : []).filter((x) => x && x.user).map((x) => {
     const src = String(x.source || "");
-    const kind = x.builtin ? "builtin" : src === "saved" ? "saved" : src === "personal" ? "personal" : src.startsWith("plugin") || x.plugin ? "plugin" : src.startsWith("connector") ? "connector" : "folder";
+    const kind = x.builtin ? "builtin" : src === "saved" || src === "team" ? src : src === "personal" ? "personal" : src.startsWith("plugin") || x.plugin ? "plugin" : src.startsWith("connector") ? "connector" : "folder";
     // (A plugin's skill keeps its whole file as its body: its frontmatter is left out here, as a folder's is. 2026-12-06.)
     const body = kind === "folder" || kind === "personal" || kind === "plugin" ? (kind === "plugin" ? withoutFrontMatter(x.body) : String(x.body || "")) : ""; // (Coder's own skills: their text stays on the machine.)
     // (An account plugin's skill has no folder on this computer: "(plugin x: no folder)", so no file is named.)

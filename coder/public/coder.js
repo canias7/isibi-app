@@ -9595,7 +9595,7 @@
     const fr = S.skillsFresh && S.project && S.skillsFresh.chat === S.project.id && S.skillsFresh.at > at ? S.skillsFresh.list : null;
     // (The runner's list names the folder's, personal, saved and plugin skills; Coder's own and the connectors' stay from the step.)
     const names = fr ? new Set(fr.map((x) => String(x.name).toLowerCase())) : null;
-    const list = fr ? [...fr, ...base.filter((x) => x && !names.has(String(x.name).toLowerCase()) && !['folder', 'personal', 'saved', 'plugin'].includes(x.source))] : base.slice();
+    const list = fr ? [...fr, ...base.filter((x) => x && !names.has(String(x.name).toLowerCase()) && !['folder', 'personal', 'saved', 'team', 'plugin'].includes(x.source))] : base.slice();
     // (THE ACCOUNT'S SAVED SKILLS AS THIS PAGE KNOWS THEM, 2026-12-22: one just saved, on the Plugins page or from a card, was "Unknown
     // command" in a chat whose runner was not running, and one renamed or deleted was still listed.)
     const own = typeof window !== 'undefined' && window.CoderPluginsUI && window.CoderPluginsUI.savedSkills ? window.CoderPluginsUI.savedSkills() : null;
@@ -9615,7 +9615,7 @@
       list.push(...acct.ours.filter((x) => !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: 'builtin' })));
     }
     const sh = ownShadows();
-    return list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
+    return list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 1000).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
   }
   // THE ACCOUNT'S PERSONAL WORKFLOWS, FROM THE WORKER (live re-test 2026-12-03: a brand-new chat's / menu left them out until
   // the machine's first reply). The reference app's personal workflows are "available in every project", so the / list has

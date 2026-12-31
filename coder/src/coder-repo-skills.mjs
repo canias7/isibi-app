@@ -58,5 +58,5 @@ export async function repoSkillsMenu(ghFn, repo, ref, extra = []) {
     files.forEach((f, i) => { if (texts[i] !== null) add(menuEntryOf(texts[i], f)); });
   } catch { /* none from GitHub */ }
   for (const s of Array.isArray(extra) ? extra : []) if (s && typeof s.name === "string") add({ name: s.name, description: String(s.description || "").replace(/\s+/g, " ").slice(0, 200) });
-  return out.slice(0, 100);
+  return out.slice(0, 1000); // (As many as a chat has. 2026-12-31.)
 }

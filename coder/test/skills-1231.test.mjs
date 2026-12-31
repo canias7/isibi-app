@@ -10,7 +10,8 @@ import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
 import * as L from "../container/local-plugins.mjs";
 import { withMoreSkills } from "../container/coder-more-skills.mjs";
 import { overrideOffText } from "../container/coder-skill-settings.mjs";
-import { SKILLS_MAX } from "../container/coder-skills.mjs";
+import { SKILLS_MAX, skillEventList } from "../container/coder-skills.mjs";
+import { repoSkillsMenu } from "../src/coder-repo-skills.mjs";
 import { RUN_SKILLS } from "../container/coder-run-skills.mjs";
 import { shaky } from "./fixtures/mate-skill-kit.mjs";
 
@@ -75,4 +76,29 @@ test("a plugin with the name one of Go Farther's skills had, turned off on this 
   // (Nobody else's of that name: the switch from when it was a plugin goes on counting, for all of it.)
   const alone = await P.ownerPluginParts(await having([]), "u1"); assert.deepEqual(here(off, L.accountPluginNames(alone)).filter((n) => n !== "code-review:code-review-0"), []); assert.deepEqual(agents(alone, off), []);
   assert.deepEqual(here({ ...off, off: [] }, L.accountPluginNames(parts)), ["review-changes", "pre-push", "code-review:code-review-0"]); assert.deepEqual(agents(parts, { ...off, off: [] }).sort(), ["code-reviewer.md", "looker.md"]);
+});
+
+/** The page's own / list, run on its own: `events` of a chat, `acct` what the page knows of the account ({ saved, ours, off }). */
+const COMMANDS = [["/clear", "Start fresh"], ["/help", "Help"]];
+const slash = ({ events = [], acct = null }) => {
+  const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i > 0 && j > i, a); return src.slice(i, j); };
+  const code = cut("  const BUILTIN_SKILLS = [", "  // WHAT THE PLUGINS PAGE IS TOLD") + cut("  function skillsSlash() {", "  // THE ACCOUNT'S PERSONAL WORKFLOWS") + cut("  function ownShadows() {", "  // (What only a folder on your own computer has");
+  const S = { events, project: { id: "c1" } }, window = { CoderPluginsUI: { savedSkills: () => (acct ? acct.saved || [] : null), accountSkills: () => (acct ? { ours: acct.ours || [], off: acct.off || [] } : null) } };
+  return new Function("S", "window", "SLASH", code + "\nreturn { list: skillsSlash().map(([c]) => c), over: [...ownShadows()] };")(S, window, COMMANDS);
+};
+const step = (skills) => ({ type: "skills", list: skillEventList(skills, "/w") });
+
+test("with more than 80 skills every one of them is in a chat's / list, so none is an unknown command when it is typed", async () => {
+  const b = await having(Array.from({ length: 6 }, (_, i) => plugin("plug" + i, 50))), sent = withMoreSkills(withOwnerSkills([], await P.ownerSkills(b, "u1")));
+  assert.equal(slash({ events: [step(sent)] }).list.filter((c) => /^\/plug\d:/.test(c)).length, 300);
+  // (And in a chat in the cloud before its first message.)
+  assert.equal((await repoSkillsMenu(async () => ({ ok: false }), "o/r", "main", await P.ownerSkills(b, "u1"))).filter((s) => /^plug\d:/.test(s.name)).length, 300);
+});
+
+test("a team's skill in the / list: gone once the person switches it off, and never in the place of one of Coder's own commands", () => {
+  const team = (name) => ({ name, description: "The team's way.", body: "b", source: "team" }), folder = { name: "deploy", description: "d", body: "b", user: true, source: "", dir: "/w/.coder/skills/deploy" };
+  const events = [step([...withOwnerSkills([], [team("invoices"), team("clear"), team("deploy")]).filter((s) => s.name !== "deploy"), folder])];
+  assert.deepEqual(slash({ events, acct: { saved: [], off: [] } }).list.filter((c) => /invoices|clear|deploy/.test(c)), ["/invoices", "/deploy"]);
+  assert.deepEqual(slash({ events, acct: { saved: [], off: ["invoices", "deploy"] } }).list.filter((c) => /invoices|clear|deploy/.test(c)), ["/deploy"], "the folder's own stays");
+  assert.deepEqual(slash({ events }).over, ["deploy"], "only the folder's own takes a command's place");
 });
