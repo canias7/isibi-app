@@ -117,3 +117,27 @@ run("the phone app is told no price: not of the bill, the packs or what was give
   assert.match(JSON.stringify((await ana.get("/team/" + t.id)).d), /gave more/);
   for (const [p, b] of [["checkout", { kind: "pack", uid: leo.id, cents: 1000 }], ["portal", {}], ["yearly", {}]]) assert.equal((await ana.post("/team/" + t.id + "/" + p, b, app)).status, 403, p);
 });
+/** The admin put another card in on Stripe's page after a declined renewal: what Stripe has then, and what its bank `says`. (The teams' pretend Stripe knows no cards.) */
+const newCard = async (w, says) => {
+  const sub = w.stripe.subs.at(-1), cus = sub.customer, real = w.stripe.fetch, now = Math.floor(Date.now() / 1000), card = (id, created) => ({ id, type: "card", customer: cus, created, card: { brand: "visa", last4: id.slice(-4) } }), old = card("pm_old1111", now - 9e6), fresh = card("pm_new2222", now + 60), had = w.stripe.invoices.at(-1); let own = old;
+  const inv = { ...had, billing_reason: "subscription_cycle", attempted: true, amount_remaining: had.total, status_transitions: { finalized_at: had.created } }, tries = [];
+  w.stripe.fetch = async (url, init = {}) => {
+    const p = new URL(url).pathname.replace("/v1", ""), m = init.method || "GET", b = new URLSearchParams(init.body || "");
+    if (p === "/customers/" + cus && /expand/.test(decodeURIComponent(url))) return Response.json({ ...w.stripe.customers[cus], invoice_settings: { default_payment_method: fresh } });
+    if (/payment_methods$/.test(p)) return Response.json({ data: [fresh, old], has_more: false });
+    if (p === "/subscriptions/" + sub.id && m === "GET") return Response.json({ ...sub, default_payment_method: own, latest_invoice: inv });
+    if (p === "/subscriptions/" + sub.id && b.get("default_payment_method")) { own = fresh; return Response.json(sub); }
+    if (p === "/invoices/" + inv.id + "/pay") { tries.push(b.get("payment_method")); if (says === "paid") { inv.status = had.status = "paid"; sub.status = "active"; return Response.json(inv); } return Response.json({ error: { code: says === "ask" ? "invoice_payment_intent_requires_action" : "card_declined" } }, { status: 402 }); }
+    return real(url, init);
+  };
+  return { tries, own: () => own.id };
+};
+for (const [says, state, owed] of [["paid", "active", "paid"], ["no", "past_due", "no"], ["ask", "past_due", "ask"]]) run("back from Stripe's page with another card after a declined renewal, its news not here: " + says, async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana); await w.join(t, ana, leo); w.forward(30 * DAY + 1000); w.stripe.renew(false);
+  assert.match((await ana.post("/team/" + t.id + "/portal", {})).d.url, /^https:\/\/billing\.stripe\.com\//); assert.match(w.stripe.asked.at(-1).b.return_url, /\/team\/billing\?card=1$/);
+  const c = await newCard(w, says), at = "/team/" + t.id + "?fresh=1";
+  await leo.get(at + "&card=1"); assert.deepEqual(c.tries, [], "only the admin's page asks for it");
+  const r = (await ana.get(at + "&card=1")).d; assert.equal(r.state, state); assert.equal(r.owed, owed); assert.equal(c.own(), "pm_new2222"); assert.deepEqual(c.tries, ["pm_new2222"]);
+  if (says === "ask") assert.match(r.owedUrl, /^https:\/\/invoice\.stripe\.com\//); else assert.equal(r.owedUrl, undefined);
+  assert.equal((await ana.get(at)).d.owed, undefined);
+}, { more: { STRIPE_MANAGED: "off" } });

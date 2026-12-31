@@ -5433,7 +5433,7 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   payment has a key of its own, so news twice or out of order never pays twice. Not for a plan that is ending, ended, disputed or refunded, nor for plan changes, packs or teams.
   **It does not work while Stripe is the seller** (`STRIPE_MANAGED` on): Stripe then lets nobody pay an invoice with another card, so the row is hidden and nothing is tried.
 - **A new card after a declined renewal** (`payOwed`, 2026-12-31): the renewal is asked for at once with it, when the person comes back from Stripe's page and on Stripe's news `customer.updated`, once for each card and
-  invoice (the request's own mark); never with a card from before that renewal, nor for a plan that ends. The same for a team (`teamNews`), whose plan also goes on with the new card (`cardOf`).
+  invoice (the request's own mark); never with a card from before that renewal, nor for a plan that ends. The same for a team (`teamCard`), whose plan also goes on with the new card (`cardOf`).
 - **Trying a renewal without waiting a month**: `stripe-test-renew.mjs`, by the workflow "test stripe" (`look`, `renew`, `refund`); a test key only, and only customers whose address has "+gfpay" in it.
 - **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
   3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
@@ -5520,6 +5520,13 @@ can look by then than the screen said, they are asked again). A team is paid for
 are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. A new team chooses its seats on the payment page (Memberships, "Our own payment page"): one Premium and one Standard at least, 100 in all
 at most, checked by `picked` in `src/team-config.mjs`. Who joins takes a paid seat that is free, else one more is paid for then; fewer count from the next renewal.
 "Give more once" is a paid pack for one person and one month, inside the monthly most the admin set for the team and for each person.
+- **What is paid and what is needed are two numbers** (`src/team-stripe.mjs`). What is paid until the period ends is written on the subscription (`paid`, `paid_from`); its rows
+  are what the next bill needs (`settleSeats`, asked on every change, when the admin looks and on Stripe's news). A kind of seat that is paid but needed by nobody stays as a row
+  at 0 until the period ends: taken off and added again, Stripe would ask for it a second time. After a declined card the rows go back to what they were (`paySeats`).
+- **From the month to the year** starts a new year today (`billing_cycle_anchor: now`); what is left of the month comes off its price.
+- **The bills go to the admin's own address**: the Stripe customer's email is put right when the admin opens the team, buys, or hands it over (`billTo`).
+- **The bill's list** has invoices and packs. A pack makes no invoice, so its link is Stripe's receipt; an invoice that waits to be paid says "Pay".
+- **A deleted team** has its open payment pages closed (`shutPages`), so nobody can pay for it by an old tab.
 
 **What the team can use.** The admin's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
 by address, plugins people install, Mates' computer use (listed only with `MATE_SCREEN` on), voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
@@ -5542,7 +5549,7 @@ logins, tasks, open chats and history are the current place's. So `setPlace` cou
 `{ ask: n }`, the page asks "2 jobs are still working on this computer. Switching stops them." (Switch, Stay), and only Switch goes. From then until
 the page has loaded again, the old page is refused (`placeLeft` in `desktop/main.js`). Tests: DA17 in `desktop/test/desk-app-1222.test.mjs`.
 
-Tests: `test/team-seats.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
+Tests: `test/team-seats.test.mjs`, `test/team-money-1231.test.mjs`, `test/team-bill-page-1231.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
 Privacy and Terms show only while teams are on, and are a draft for a lawyer.
 
 ## Messages (2026-12-25, off)

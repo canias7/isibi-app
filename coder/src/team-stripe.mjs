@@ -211,10 +211,10 @@ export async function teamRecheckout(env, id, { by, session, every, picked }, { 
   await ask(true);
   return { ok: true };
 }
-export async function teamPortal(env, id, { origin }, { fetchFn = fetch } = {}) {
+export async function teamPortal(env, id, { origin, app }, { fetchFn = fetch } = {}) {
   const { customer } = await team(env, id, "who");
   if (!customer) return { why: "none" };
-  const s = await openPage(env, "bills", { customer, return_url: origin + "/team/billing" }, { fetchFn });
+  const s = await openPage(env, "bills", { customer, return_url: app ? origin + "/plan-done?back=1" : origin + "/team/billing?card=1" }, { fetchFn });
   return { url: stripePage(s.url) };
 }
 /** For Billing: the card's last digits, the bills so far, and the packs (bought once: Stripe makes a receipt for one, and no bill). */
@@ -255,17 +255,26 @@ export async function closeTeam(env, id, { fetchFn = fetch } = {}) {
   await shutPages(env, id, o);
   for (const s of await all(env, "/subscriptions", { customer }, o)) if (ALIVE.has(s.status) || s.status === "incomplete" || s.status === "paused") await stripe(env, "DELETE", "/subscriptions/" + s.id, null, o).catch((e) => { if (e.status !== 404) throw e; });
 }
+/**
+ * ANOTHER CARD PUT IN AT STRIPE: the team's plan is paid with it from now on, and so is a renewal the old one was declined for. Asked when the
+ * admin is back from Stripe's page, and on its news. → as `payOwed`
+ */
+export async function teamCard(env, id, { fetchFn = fetch } = {}) {
+  const { customer, sub } = await team(env, id, "who"), o = { fetchFn };
+  if (!customer || !sub || sub.status === "ended") return { owed: "" };
+  await cardOf(env, customer, sub.id, o);
+  if (sub.status !== "past_due") return { owed: "" };
+  const r = await payOwed(env, customer, sub.id, o);
+  if (r.owed === "paid") { await reconcileTeam(env, id, o); await settleSeats(env, id, o); }
+  return r;
+}
 /** Stripe's news about a team's customer (plan-stripe.mjs `webhook` hands it over once it is signed): true when it was dealt with before. */
 export async function teamNews(env, id, customer, eventId, o, type = "") {
   if (!/^[0-9a-f]{12}$/.test(id) || !env.TEAM || (await team(env, id, "who")).customer !== customer) return false;
   if ((await team(env, id, "seen", { id: eventId })).had) return true;
   await reconcileTeam(env, id, o);
   await settleSeats(env, id, o);
-  // (Another card put in at Stripe: the team's plan is paid with it from now on, and so is a renewal the old one was declined for.)
-  if (type === "customer.updated") {
-    const { sub } = await team(env, id, "who");
-    if (sub && sub.status !== "ended") { await cardOf(env, customer, sub.id, o); if (sub.status === "past_due" && (await payOwed(env, customer, sub.id, o)).owed === "paid") await reconcileTeam(env, id, o); }
-  }
+  if (type === "customer.updated") await teamCard(env, id, o);
   await team(env, id, "seen", { id: eventId, keep: true });
   return false;
 }

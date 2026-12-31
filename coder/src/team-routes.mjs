@@ -32,7 +32,7 @@ import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
 import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
 import { closeSecurity, resetOf } from "./team-secure-routes.mjs";
-import { billTo, closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, shutPages, teamBills, teamCheckout, teamRecheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
+import { billTo, closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, shutPages, teamBills, teamCard, teamCheckout, teamRecheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
 import { isPhoneApp, SESSION } from "./plan-routes.mjs";
 import { payForm } from "./pay-form.mjs";
 import { planFor } from "./coder-account-delete.mjs";
@@ -153,8 +153,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     const seen = async (extra = {}) => json({ ...(await shown(id, by)), ...extra });
     if (m === "GET") {
       if (what === "") {
-        if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); await settleSeats(env, id, o); await billTo(env, id, user.email, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
-        return await seen();
+        let card = {};
+        if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); if (url.searchParams.get("card") === "1") card = await teamCard(env, id, o); await settleSeats(env, id, o); await billTo(env, id, user.email, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
+        return await seen(card.owed ? { owed: card.owed, ...(card.url && !phone ? { owedUrl: card.url } : {}) } : {});
       }
       if (what === "usage") return boss ? json({ ok: true, ...(await usage(id, by)) }) : refuse("role");
       if (what === "shared") return json(await sharedOut(id, boss));
@@ -320,7 +321,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (!sold) return refuse("price");
       if (kind === "yearly") { const r = await payYearly(env, id, o); return r.why ? refuse(r.why) : await seen(); }
       const origin = originOf(env);
-      const r = kind === "portal" ? await teamPortal(env, id, { origin }, o) : await teamCheckout(env, id, { by, again: true, kind: b.kind === "pack" ? "pack" : "team", every: b.every === "year" ? "year" : "month", uid, cents: Number(b.cents) || 0, email: user.email, app: b.app === true, origin }, { fetchFn, now });
+      const r = kind === "portal" ? await teamPortal(env, id, { origin, app: b.app === true }, o) : await teamCheckout(env, id, { by, again: true, kind: b.kind === "pack" ? "pack" : "team", every: b.every === "year" ? "year" : "month", uid, cents: Number(b.cents) || 0, email: user.email, app: b.app === true, origin }, { fetchFn, now });
       return r.url ? json({ ok: true, url: r.url }) : r.why === "cap" ? json({ error: "That would go over the team’s limit for packs. Nothing was bought.", why: "cap" }, 409) : refuse(r.why);
     }
   } catch (e) {
