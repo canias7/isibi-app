@@ -11,7 +11,7 @@ html[data-theme="dark"] { --seg: #2d2d2d; --seg-tx: #b8b8b8; --seg-on: #434343; 
 html, body { height: 100%; margin: 0; }
 /* Titles sit close, as the first page's do. */
 html body h1, .cd-nl-ptitle, .cd-set-title, .cd-mem-head h2, .cd-sc-h2, .cd-page .cd-in-page > .cd-sure-box > .cd-sure-title, .cd-sc-head .cd-sure-title, .cx-h, .cx-dname, .skf-title,
-.gls-hi h2, .mg-hi h2, .mv-mid h2, .pl-h1, .pl-card h3, .pl-say h2, .ts-hd h2, .tm-win h2 { letter-spacing: -.045em; word-spacing: .07em; }
+.gls-hi h2, .mg-hi h2, .mv-mid h2, .pl-h1, .pl-card h3, .pl-say h2, .ts-hd h2 { letter-spacing: -.045em; word-spacing: .07em; }
 html body :is(h2, h3) { letter-spacing: -.02em; }
 body { display: flex; flex-direction: column; background: #fbfbfb; color: #151515; font: 14px/1.5 "DM Sans", "DM Sans wait", -apple-system, system-ui, sans-serif; }
 /* PHONES (owner, 2026-11-06: the phone apps): clear of the status bar, the notch and the home bar. Zero on computers. */

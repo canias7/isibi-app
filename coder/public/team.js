@@ -71,15 +71,18 @@
   const KIND = T.kind = (t) => (t.role === 'owner' ? 'Premium (Admin)' : t.kind === 'standard' ? 'Standard' : 'Premium');
 
   // ── A WINDOW OVER THE PAGE ── { title, body, buttons: [[words, fn, 'main'|'bad']], fixed } → { box, close, draw }. A button's function may
-  // answer with words: what went wrong, said in the window. `fixed`: only its buttons close it.
+  // answer with words: what went wrong, said in the window. `fixed`: only its buttons close it. It looks as the app's other small windows
+  // (mate-skills.css): a question as "Are you sure"; one with fields or things to pick as New skill, with the X. (2026-12-31)
   T.window = (o) => {
-    const from = document.activeElement, back = document.createElement('div'); back.className = 'tm-over'; let busy = false;
-    const close = () => { document.removeEventListener('keydown', key, true); back.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (o.gone) o.gone(); };
+    const from = document.activeElement, back = document.createElement('div'); back.className = 'tm-over mks-veil'; let busy = false, rest = null;
+    const close = () => { document.removeEventListener('keydown', key, true); if (rest) rest(); back.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (o.gone) o.gone(); };
     const w = { box: null, close, say(t) { const e = w.box.querySelector('.tm-err'); e.textContent = t || ''; e.hidden = !t; }, draw() {
-      const f = document.activeElement, k = f && back.contains(f) ? f.id : '', buttons = o.buttons();
-      back.innerHTML = '<div class="tm-win" role="dialog" aria-modal="true" aria-labelledby="tmWinT" tabindex="-1">' + (o.head ? o.head() : '<h2 id="tmWinT">' + esc(o.title) + '</h2>') + o.body() + '<p class="tm-err" role="alert" hidden></p><div class="tm-btns">' + (  // (The main button last, on the right, as in every other window of the app.)
-        buttons.map((b, i) => [b, i]).sort(([a], [b]) => !!a[2] - !!b[2])).map(([[words, , look], i]) => '<button type="button" class="tm-btn' + (look === 'main' ? ' is-main' : look === 'bad' ? ' is-bad' : '') + '" data-win="' + i + '">' + esc(words) + '</button>').join('') + '</div></div>';
-      w.box = back.firstElementChild; T.faces(back);
+      const f = document.activeElement, k = f && back.contains(f) ? f.id : '', buttons = o.buttons(), body = o.body(), full = !o.fixed && /<(input|select|textarea|button)\b|role="radio"/.test(body), was = back.querySelector('.mks-form'), top = was ? was.scrollTop : 0;
+      if (!w.box) { back.innerHTML = '<div class="tm-win mks-box" role="dialog" aria-modal="true" aria-labelledby="tmWinT" tabindex="-1"></div>'; w.box = back.firstElementChild; } back.classList.add(full ? 'is-new' : 'is-ask');
+      const head = o.head ? o.head() : '<h2 id="tmWinT">' + esc(o.title) + '</h2>', err = '<p class="tm-err" role="alert" hidden></p>';
+      w.box.innerHTML = (full ? '<div class="mks-dh">' + head + window.MateSkills.ui.SHUT + '</div><div class="mks-form">' + body + '</div>' + err : head + body + err) + '<div class="tm-btns mks-end">' + (  // (The main button last, on the right, as in every other window of the app.)
+        buttons.map((b, i) => [b, i]).sort(([a], [b]) => !!a[2] - !!b[2])).map(([[words, , look], i]) => '<button type="button" class="mks-b' + (look === 'main' ? ' is-main is-k' : look === 'bad' ? ' is-k is-bad' : '') + '" data-win="' + i + '">' + esc(words) + '</button>').join('') + '</div>';
+      T.faces(back); if (full) { back.querySelector('.mks-form').scrollTop = top; back.querySelector('[data-x]').onclick = () => { if (!busy) close(); }; }
       buttons.forEach(([, fn], i) => { back.querySelector('[data-win="' + i + '"]').onclick = async (e) => { if (busy) return; if (!fn) return close(); const b = e.currentTarget, was = b.textContent; busy = true; w.say(''); back.querySelectorAll('[data-win]').forEach((x) => { x.disabled = true; }); b.textContent = 'One moment…'; let bad = ''; try { bad = await fn(w); } finally { busy = false; } if (!back.isConnected) return; if (b.isConnected) { back.querySelectorAll('[data-win]').forEach((x) => { x.disabled = false; }); b.textContent = was; } if (bad === false) return; if (bad) w.say(bad); else close(); }; });
       if (o.wire) o.wire(w); if (k && $(k)) $(k).focus();
     } };
@@ -90,8 +93,8 @@
       if (e.key === 'Tab') { const f = [...back.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,a[href]')], i = f.indexOf(document.activeElement); if (!f.length) return; if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }
     };
     document.addEventListener('keydown', key, true);
-    if (!o.fixed) back.addEventListener('mousedown', (e) => { if (e.target === back && !busy) close(); });
-    document.body.append(back); w.draw(); w.box.focus({ preventScroll: true });
+    let down = null; back.addEventListener('pointerdown', (e) => { down = e.target; }); back.addEventListener('click', (e) => { if (e.target === back && down === back && !o.fixed && !busy) close(); });
+    document.body.append(back); w.draw(); rest = window.MateSkills.ui.keep(back, true); w.box.focus({ preventScroll: true });
     return w;
   };
   /**
@@ -195,7 +198,7 @@
     const m = mine(); if (!m) return;
     if (m.role === 'owner') return T.pages.ranOut(m.uid);
     T.window({ title: 'Ask for more', body: () => '<p>' + esc(m.owner) + ' gets a message that you ran out, and picks: a bigger seat, more once, or waiting until it starts again. Nothing you made is lost, and you can read all of it.</p>' + (T.asked ? '<p class="tm-dim">' + esc(T.answer(T.asked)) + '</p>' : ''),
-      buttons: () => [[T.asked && !T.asked.answer ? 'Ask again' : 'Ask ' + m.owner, async (w) => { const r = await call('/' + m.id + '/ask', {}); if (r.status !== 200) return why(r); T.asked = r.data.ask; window.dispatchEvent(new CustomEvent('gf:plan')); w.box.innerHTML = '<h2 id="tmWinT">' + (r.data.sent ? 'Asked' : 'Asked already') + '</h2><p>' + esc(r.data.sent ? m.owner + ' has your message. The answer shows here.' : m.owner + ' was told today, so no second message was sent.') + '</p><div class="tm-btns"><button type="button" class="tm-btn is-main">OK</button></div>'; const b = w.box.querySelector('button'); b.onclick = w.close; b.focus(); return false; }, 'main'], ['Not now']] });
+      buttons: () => [[T.asked && !T.asked.answer ? 'Ask again' : 'Ask ' + m.owner, async (w) => { const r = await call('/' + m.id + '/ask', {}); if (r.status !== 200) return why(r); T.asked = r.data.ask; window.dispatchEvent(new CustomEvent('gf:plan')); w.box.innerHTML = '<h2 id="tmWinT">' + (r.data.sent ? 'Asked' : 'Asked already') + '</h2><p>' + esc(r.data.sent ? m.owner + ' has your message. The answer shows here.' : m.owner + ' was told today, so no second message was sent.') + '</p><div class="tm-btns mks-end"><button type="button" class="mks-b is-main is-k">OK</button></div>'; const b = w.box.querySelector('button'); b.onclick = w.close; b.focus(); return false; }, 'main'], ['Not now']] });
   };
 
   // ── ONE'S OWN PROFILE IN THE TEAM ──
@@ -203,7 +206,7 @@
     const m = mine(), P = window.gfProfile; if (!m || !P) return;
     const r = await ask('/profile').catch(() => null), had = (r && r.status === 200 && r.data) || {}, st = { name: had.name || P.get().name, does: had.does || '', file: null, src: '', gone: false };
     T.window({ title: 'Your profile in ' + m.name,
-      body: () => '<div class="tm-pic">' + (st.src || (!st.gone && P.get().photoUrl) ? '<span class="tm-av is-big"><img src="' + esc(st.src || P.get().photoUrl) + '" alt=""></span>' : face({ name: st.name }, 'is-big')) + '<div><button type="button" class="tm-btn" id="tmPic">Change picture</button>' + (st.src || (!st.gone && P.get().photoUrl) ? '<button type="button" class="tm-link" id="tmNoPic">Remove</button>' : '') + '<small>A photo or a logo</small></div><input type="file" id="tmFile" accept="image/jpeg,image/png,image/webp" hidden></div><label class="tm-l" for="tmName">Name</label><input class="tm-in" id="tmName" maxlength="40" value="' + esc(st.name) + '"><label class="tm-l" for="tmDoes">What you do <small>(optional)</small></label><input class="tm-in" id="tmDoes" maxlength="60" value="' + esc(st.does) + '"><p class="tm-dim">Your team sees this. Your Personal profile stays the same.</p>',
+      body: () => '<div class="tm-pic">' + (st.src || (!st.gone && P.get().photoUrl) ? '<span class="tm-av is-big"><img src="' + esc(st.src || P.get().photoUrl) + '" alt=""></span>' : face({ name: st.name }, 'is-big')) + '<div><button type="button" class="mks-b" id="tmPic">Change picture</button>' + (st.src || (!st.gone && P.get().photoUrl) ? '<button type="button" class="tm-link" id="tmNoPic">Remove</button>' : '') + '<small>A photo or a logo</small></div><input type="file" id="tmFile" accept="image/jpeg,image/png,image/webp" hidden></div><label class="tm-l" for="tmName">Name</label><input class="tm-in" id="tmName" maxlength="40" value="' + esc(st.name) + '"><label class="tm-l" for="tmDoes">What you do <small>(optional)</small></label><input class="tm-in" id="tmDoes" maxlength="60" value="' + esc(st.does) + '"><p class="tm-dim">Your team sees this. Your Personal profile stays the same.</p>',
       wire: (w) => { $('tmPic').onclick = () => $('tmFile').click(); $('tmName').oninput = (e) => { st.name = e.target.value; }; $('tmDoes').oninput = (e) => { st.does = e.target.value; }; if ($('tmNoPic')) $('tmNoPic').onclick = () => { st.file = null; st.src = ''; st.gone = true; w.draw(); }; $('tmFile').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { st.file = f; st.gone = false; st.src = String(rd.result); w.draw(); }; rd.readAsDataURL(f); }; },
       buttons: () => [['Save', async () => {
         if (st.file) { const x = await P.setPhoto(st.file); if (!x.ok) return x.error; } else if (st.gone && P.get().photoUrl) { const x = await P.removePhoto(); if (!x.ok) return x.error; }

@@ -476,7 +476,7 @@
    *   From GitHub  window.CoderFromGithub.panel(host, ctx)   host is the empty element it draws in
    * Both give { root, at(), back(quiet), open(id, quiet), say(note), end(), word? }, all optional: `at()` is the id of what is opened in it ('' for its
    * list), `back()` goes one step back in it and says whether there was one (`quiet`: the address has moved already, so without ctx.unstep),
-   * `word` is what the arrow says over what is opened (else the tab's name). ctx: { X, ui: { layer, ask, why, toast }, step({ at: 'cx', id }), unstep(depth),
+   * `word` is what the arrow says over what is opened (else the tab's name). ctx: { X, ui: { layer, ask, why, toast, SHUT }, step({ at: 'cx', id }), unstep(depth),
    * top() (the bar is drawn again: call it when at() changes), alive(), note, close(), popts, chat, changed() (a plugin came, went or changed) }. A thing inside an opened one is step({ at: 'cx2', id }). A pop-up is step({ at: 'cxnew' }).
    */
   const HUB_TABS = [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors'], ['github', 'From GitHub', 'plugins']];
