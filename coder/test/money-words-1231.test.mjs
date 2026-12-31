@@ -1,10 +1,11 @@
 // THE WORDS AROUND MONEY, SMALL THINGS (2026-12-31): a person who pays another way than by card isn't told of a card; "Monthly" comes first wherever the
 // two are chosen; what the server says of a used-up month names no day (it doesn't know the person's), and the page says it; Settings has the Team row
-// of a team's admin from its first moment. The real pages and routes with a pretend Stripe. No network.
+// of a team's admin from its first moment; the plan's line in a chat stands at the words' edge. The real pages and routes with a pretend Stripe. No network.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chromium, world, page, end, wait } from "./money-page-kit.mjs";
+import { browser, chromium, world, page, end, wait } from "./money-page-kit.mjs";
 import { open, done, shop } from "./team-page-kit.mjs";
+import { openChat, T as AT } from "./fixtures/phone-chat.mjs";
 import { gate, stopWords } from "../src/plan-meter.mjs";
 import { account } from "../src/plan-ledger.mjs";
 
@@ -59,4 +60,23 @@ test("Settings has the Team row from its first moment for a team's admin, and ne
     x.ctl.map = (p) => (p === "/api/coder/team" ? { body: { ok: true, on: true, teams: [{ id: s.t.id, name: "Sunny Shop", role: "member", kind: "premium", uid: s.at.ana.place }] } } : null);
     await x.p.goto("https://gofarther.test/settings/general"); await x.p.waitForFunction(() => window.gfTeam.list); assert.equal(await x.p.evaluate(() => window.gfTeam.boss()), false); assert.equal(await x.p.evaluate(() => localStorage.getItem("gf_team_boss")), null);
   } finally { await x.ctx.close(); await y.ctx.close(); s.w.end && s.w.end(); }
+});
+
+// The plan's line above the message box stands outside the bubbles: it starts where the words inside them do and its ✕ ends where yours end, in Coder's
+// and in a Mate's chat, on a computer (wide and narrow) and on a phone; the same for every such line, and while something is being written.
+const LINES = [["past_due+late", "didn’t go through"], ["active+used", "You’ve used 83%"], ["active+gone", "You've used all of this month's plan."]];
+for (const who of ["coder", "mate"]) for (const [where, site] of [["a computer", { width: 1280 }], ["a narrow window", { width: 900 }], ["a phone", null]]) test("the line above the box starts and ends where the words do, " + who + ", " + where, skip, async () => {
+  const long = "Words that are so long that they fill the bubble from one side to the other and need a second line, and on a phone a third and a fourth one too, before all of them have been read by anybody";
+  for (const [state, words] of LINES) {
+    const v = await (await (await world(state)).ask("")).json(), c = await openChat(await browser(), who, [{ type: "user", text: long, at: AT }, { type: "done", text: long, at: AT + 9 }], { site: site ? { height: 900, touch: false, ua: undefined, ...site } : {}, api: (k) => (/^GET \/api\/coder\/plan(\?|$)/.test(k) ? v : undefined) });
+    try {
+      await c.p.waitForSelector(c.A + ".pl-strip");
+      for (const typed of ["", "Hello"]) {
+        if (typed) { await c.p.fill(c.A + "textarea", typed); await wait(300); }
+        const m = await c.p.evaluate((A) => { const q = (s) => document.querySelector(A + s), at = (e) => { const r = document.createRange(); r.selectNodeContents(e); const b = [...r.getClientRects()].filter((x) => x.width > 1); return [Math.min(...b.map((x) => x.left)), Math.max(...b.map((x) => x.right))]; }, you = q(".cd-user > .cd-bubble"), x = q(".pl-strip > .pl-x"), strip = q(".pl-strip");
+          return { text: strip.innerText, start: at(q(".cd-ai p") || q(".cd-ai"))[0], end: you.getBoundingClientRect().right - parseFloat(getComputedStyle(you).paddingRight), kids: [...strip.children].map((e) => at(e)), x: x && at(x)[1] }; }, c.A);
+        assert.ok(m.text.includes(words), m.text); assert.ok(Math.abs(m.kids[0][0] - m.start) <= 1, state + ": starts at " + m.kids[0][0] + ", the words at " + m.start); assert.ok(m.kids.every(([l, r]) => l >= m.start - 1 && r <= m.end + 1), state + ": inside the words' edges " + JSON.stringify(m)); if (state !== "active+gone") assert.ok(Math.abs(m.x - m.end) <= 1, state + ": ✕ ends at " + m.x + ", the words at " + m.end);
+      }
+    } finally { await c.end(); }
+  }
 });

@@ -5441,6 +5441,7 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 - **Settings > Billing** is one box of rows that open in place: Plan, Payment method, Extra usage, Invoices, Cancel plan. A payment problem is said above it. A page can open with
   a row open: `/settings/billing?open=extra`. The phone apps have no such tab; ending a plan is under Usage there. A desktop app from before the address uses `/settings/plan?tab=billing`.
   A payment that didn't go through is also said above the message box from its first day (it can be closed). What a person sees in every state and place: `test/money-seen-1231.test.mjs`.
+  Every such line (`.pl-strip`) starts where the words in the bubbles do and its ✕ ends where yours end, in Coder's and a Mate's chat (measured in `test/money-words-1231.test.mjs`).
 - **When a month starts again** is said only where it does: a cancelled plan's last month *ends*, and a plan whose renewal isn't paid yet starts again when it is paid (`room` in
   `src/plan-ledger.mjs`: `resetsAt` is 0, and `due`). The page writes the day itself, in the person's own time zone; the server's own words
   (`stopWords`) name no day, because it doesn't know that zone.
