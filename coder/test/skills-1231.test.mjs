@@ -243,3 +243,13 @@ test("a plugin with two files whose names differ only in capital letters is not 
     unzipInto(zipOf({ "a/b.sh": "1", "a/c.sh": "2", "A.md": "3" }), "", join(dir, "ok"), { sameCase: true });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a long skill or command of a plugin is shown whole on its page, as a chat reads it", async () => {
+  const long = Array.from({ length: 4000 }, (_, i) => "Line " + i + ".").join("\n"), huge = long.repeat(2);
+  assert.ok(long.length > 20_000 && long.length < 60_000 && huge.length > 60_000);
+  const { found, got } = await kit({ ...md("skills/a/SKILL.md", "", long + "\n!`git log -1`\nThe end."), ...md("commands/b.md", "", long + "\nThe end."), ...md("skills/c/SKILL.md", "", huge) });
+  const of = (n) => found.inside.find((x) => x.key === n).text;
+  for (const n of ["a", "b"]) { assert.ok(of(n).endsWith("The end."), n); assert.ok(got["kit:" + n].body.endsWith("The end."), n); }
+  assert.equal(found.runs, true);
+  assert.ok(of("c").length <= 60_010 && of("c").endsWith("\n…"));
+});

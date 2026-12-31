@@ -254,19 +254,21 @@ export async function pluginFromZip(bytes, { root, name: wantName = "", parts = 
   // (WHAT IS OVER THE MOST A PLUGIN MAY HAVE IS SAID, not dropped or cut without a word. 2026-12-26.)
   const PART_CHARS = 20_000, over = {}, more = (k, n) => { over[k] = over[k] || { n, left: 0 }; over[k].left++; };
   const whole = (t, what) => { if (t.length > PART_CHARS) skipped.push(clip(what, 80) + ": only its first " + PART_CHARS.toLocaleString("en-US") + " of " + t.length.toLocaleString("en-US") + " characters"); return clip(t, PART_CHARS); };
+  // (Where the whole of a longer one is, for the plugin's page: a chat reads it whole. 2026-12-31.)
+  const cutAt = (t, e) => (e && t.trim().length > PART_CHARS ? { at: relOf(e) } : {});
   const addSkill = async (e, nm, dir) => {
     if (!okSkill(nm)) return;
     const f = frontmatter(await text(e));
     const own = String(f.fields.name || "").trim(), short = own.toLowerCase().startsWith(name.toLowerCase() + ":") ? own.slice(name.length + 1) : own, called = okSkill(short) ? short : nm;
     if (plugin.skills.some((s) => s.name.toLowerCase() === called.toLowerCase())) return;
     if (plugin.skills.length >= 50) return more("skills", 50);
-    plugin.skills.push({ name: called, description: clip(f.fields.description, 250), body: whole(f.body.trim(), "skill " + nm), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
+    plugin.skills.push({ name: called, description: clip(f.fields.description, 250), body: whole(f.body.trim(), "skill " + nm), ...cutAt(f.body, e), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
   };
-  const addCommand = async (nm, body, description, extra = {}) => {
+  const addCommand = async (nm, body, description, e = null) => {
     if (plugin.commands.some((s) => s.name === nm)) return;
     if (plugin.commands.length >= 50) return more("commands", 50);
     const f = frontmatter(body);
-    plugin.commands.push({ name: clip(nm, 128), description: clip(description || f.fields.description, 250), body: whole(f.body.trim(), "command " + nm), ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}), ...extra });
+    plugin.commands.push({ name: clip(nm, 128), description: clip(description || f.fields.description, 250), body: whole(f.body.trim(), "command " + nm), ...cutAt(f.body, e), ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
   };
   const below = (dir) => under.filter((e) => { const r = relOf(e); return dir === "" ? true : r.startsWith(dir + "/"); });
   // SKILLS: the default skills/ folder, then each folder the manifest adds.
@@ -285,17 +287,17 @@ export async function pluginFromZip(bytes, { root, name: wantName = "", parts = 
     for (const [k, v] of Object.entries(mc)) {
       if (!v || typeof v !== "object" || !okName(k)) continue;
       if (typeof v.content === "string" && typeof v.source !== "string") await addCommand(k, v.content, v.description);
-      else if (typeof v.source === "string" && typeof v.content !== "string") { const q = insidePath(v.source); const e = q && find(q); if (e) await addCommand(k, await text(e), v.description); else skipped.push("commands: " + clip(v.source, 80)); }
+      else if (typeof v.source === "string" && typeof v.content !== "string") { const q = insidePath(v.source); const e = q && find(q); if (e) await addCommand(k, await text(e), v.description, e); else skipped.push("commands: " + clip(v.source, 80)); }
     }
   } else if (mc !== undefined) {
     for (const p of asList(mc)) {
       const q = insidePath(p);
       if (q === null) { skipped.push("commands: " + clip(p, 80)); continue; }
       const one = find(q);
-      if (one && q.endsWith(".md")) await addCommand(q.split("/").pop().replace(/\.md$/, ""), await text(one));
-      else for (const e of below(q)) if (relOf(e).endsWith(".md")) await addCommand(cmdName(relOf(e), q), await text(e));
+      if (one && q.endsWith(".md")) await addCommand(q.split("/").pop().replace(/\.md$/, ""), await text(one), "", one);
+      else for (const e of below(q)) if (relOf(e).endsWith(".md")) await addCommand(cmdName(relOf(e), q), await text(e), "", e);
     }
-  } else for (const e of below("commands")) if (relOf(e).endsWith(".md")) await addCommand(cmdName(relOf(e), "commands"), await text(e));
+  } else for (const e of below("commands")) if (relOf(e).endsWith(".md")) await addCommand(cmdName(relOf(e), "commands"), await text(e), "", e);
   };
   await readCommands(manifest.commands);
   if (merged.extra.commands !== undefined) await readCommands(merged.extra.commands);

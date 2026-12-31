@@ -247,14 +247,19 @@ export async function insideOf(bytes, base, plugin, { entryLsp = null, entryPart
   };
   const named = (c, or) => { const s = c.slice(1).map((x) => x.name)[0] || (/([\w-]+)\.(?:sh|py|js|mjs|cjs|ts|rb|ps1|cmd|bat)\b/.exec(c[0].text) || [])[0]; return (s && plain(s.split("/").pop())) || or; };
   let runs = files.names.some((f) => /^bin\//i.test(f));
+  /** A skill's or a command's words, all of them as a chat reads them, and whether they start something. */
+  const words = async (s) => {
+    const t = s.at || s.body.length === 20_000 && typeof s.dir === "string" ? await text(s.at || (s.dir ? s.dir + "/" : "") + "SKILL.md", 300_000) : null, b = t === null ? s.body : frontmatter(t).body.trim();
+    if (/!`[^`]+`|```!/.test(b) || /hooks/.test(s.asks || "")) runs = true;
+    return b.length > TEXT_MAX ? b.slice(0, TEXT_MAX) + "\n…" : b;
+  };
   for (const s of plugin.skills || []) {
     // (One at the plugin's own root has the plugin's other files beside it, but for those that are parts of their own.)
     const dir = s.dir ? s.dir + "/" : "", more = [];
     for (const f of files.names) if (typeof s.dir === "string" && f.startsWith(dir) && f !== dir + "SKILL.md" && (dir || !/^(?:\.[^/]+\/|(?:skills|commands|agents|hooks|monitors)\/|\.mcp\.json$|\.lsp\.json$)/.test(f))) { if (CODE.test(f)) runs = true; if (more.length < 40) more.push({ name: f.slice(dir.length), ...(CODE.test(f) || TEXTY.test(f) ? { text: await text(f, 30_000) } : {}) }); }
-    if (/!`[^`]+`|```!/.test(s.body) || /hooks/.test(s.asks || "")) runs = true;
-    items.push({ kind: "skill", name: plain(s.name), key: s.name, about: s.description || "", text: s.body, ...(more.length ? { files: more } : {}) });
+    items.push({ kind: "skill", name: plain(s.name), key: s.name, about: s.description || "", text: await words(s), ...(more.length ? { files: more } : {}) });
   }
-  for (const s of plugin.commands || []) { if (/!`[^`]+`|```!/.test(s.body) || /hooks/.test(s.asks || "")) runs = true; items.push({ kind: "command", name: "/" + s.name, key: s.name, about: s.description || "", text: s.body }); }
+  for (const s of plugin.commands || []) items.push({ kind: "command", name: "/" + s.name, key: s.name, about: s.description || "", text: await words(s) });
   for (const [k, v] of Object.entries(plugin.mcpServers || {})) {
     const url = typeof v.url === "string" ? v.url : "", run = Object.hasOwn(starts.servers, k) && (!url || url.includes("${"));
     if (url || run) items.push({ kind: "connector", name: plain(k), key: k, about: "", ...(url ? { address: url.slice(0, 300) } : {}), ...(run ? { runs: true, when: "By itself, while Coder is working in a chat.", code: await code(typeof v.command === "string" ? v.command : v.headersHelper, v.command ? v.args : [], v.env) } : {}) });
