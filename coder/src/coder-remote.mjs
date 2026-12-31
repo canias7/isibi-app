@@ -11,6 +11,7 @@
 // The owner's kill switch: CODER_REMOTE_OFF = "on" turns every route off at once.
 import { SECRET_RULES, privateKeyIn } from "../container/coder-secretscan.mjs";
 import { desktopOk, signedIn, INSTALL_ID, DESKTOP_HEADER } from "./coder-local.mjs";
+import { withoutPlan } from "./plan-lock.mjs";
 import { condUnsupported } from "./coder-store.mjs";
 
 export const REMOTE_PREFIX = "/api/coder/remote/";
@@ -355,6 +356,11 @@ export async function handleRemote(request, env, deps, { now = Date.now() } = {}
     if (!INSTALL_ID.test(install) || !CHAT_ID.test(chat)) return json({ error: "bad chat" }, 400);
     return phoneChat(bucket, uid, install, chat, now);
   }
-  if (what === "command" && request.method === "POST") return phoneCommand(request, bucket, uid, now);
+  if (what === "command" && request.method === "POST") {
+    // (Without a plan only a Stop goes to the computer: plan-lock.mjs. 2026-12-31.)
+    const ask = await request.clone().json().catch(() => null);
+    if (!ask || ask.kind !== "stop") { const no = await withoutPlan(env, uid, who.user.email); if (no) return no; }
+    return phoneCommand(request, bucket, uid, now);
+  }
   return json({ error: "not found" }, 404);
 }

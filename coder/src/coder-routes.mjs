@@ -68,6 +68,7 @@ import { profileRoute } from "./coder-profile.mjs";
 import { serveLogo } from "./connector-logo.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
 import { metered, gate, startsWork } from "./plan-meter.mjs";
+import { planLock, withoutPlan } from "./plan-lock.mjs";
 import { mateVoiceRoute, cleanLines, keepLines, landLines, voiceRefusal } from "./gloopy-voice.mjs";
 import { voiceSessionRoute, voiceTtsRoute, voiceSampleRoute } from "./coder-voice-live.mjs";
 import { resumeAllOnMessage, readPause } from "./coder-page-pause.mjs";
@@ -2177,7 +2178,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // link, with the sign-in when there is one; each call checked against the page and the caller's role. ──
   let asker = null;
   if (["page-share", "page-comments", "page-cap"].includes(parts[0]) && parts.length >= 2) return pageLiveRoute(request, env, bucket, parts, url, {
-    fetchFn, cloudPaused: deps.cloudPaused === true,
+    fetchFn, cloudPaused: deps.cloudPaused === true, locked: (u) => planLock(env, u, request, parts),
     who: async () => {
       if (!request.headers.get("authorization")) return null;
       const u = await deps.authUser(request);
@@ -2209,7 +2210,7 @@ export async function handleCoder(request, env, ctx, deps) {
   const logoLater = (who, id, o) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(lookLogo(bucket, who, id, { ...o, fetchFn })); };
   if (parts[0] === "gloopy-pay" && parts[1] === "callback" && request.method === "GET") {
     if (await walletFromApp(env, url.searchParams.get("state"))) return backToApp({ pay: url.searchParams.get("code") ? "finish" : "failed", code: url.searchParams.get("code"), state: url.searchParams.get("state") });
-    const c = String(request.headers.get("cookie") || "").split(/;\s*/).find((x) => x.startsWith(WALLET_COOKIE + "=")), done = await walletBack(env, bucket, url, c ? decodeURIComponent(c.slice(WALLET_COOKIE.length + 1)) : "", { fetchFn });
+    const c = String(request.headers.get("cookie") || "").split(/;\s*/).find((x) => x.startsWith(WALLET_COOKIE + "=")), done = await walletBack(env, bucket, url, c ? decodeURIComponent(c.slice(WALLET_COOKIE.length + 1)) : "", { fetchFn, shut: (u) => withoutPlan(env, u) });
     return Response.redirect(String(env.APP_ORIGIN || "https://gofarther.dev") + "/?pay=" + (done || "failed"), 302);
   }
   // ── A SAVED LOGIN, FOR GLOOPY'S MACHINE (2026-11-09; src/gloopy-vault.mjs): asked by its service with the running
@@ -2286,7 +2287,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // fresh state then goes back to the page, which finishes it signed in (POST github/finish): only for the account the
     // state was made for, so a link someone else made still cannot attach their GitHub to you.
     if (!uid && code && (await readState(env, url.searchParams.get("state"), Date.now()))) return Response.redirect(back + "?github=finish&code=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(url.searchParams.get("state")), 302);
-    if (!uid || !code || (await placeShut(env, uid))) return Response.redirect(back + "?github=failed", 302);
+    if (!uid || !code || (await placeShut(env, uid)) || (await withoutPlan(env, uid))) return Response.redirect(back + "?github=failed", 302);
     if (!(await finishGithub(env, bucket, uid, code, fetchFn))) return Response.redirect(back + "?github=failed", 302);
     return Response.redirect(back + "?github=connected", 302);
   }
@@ -2305,8 +2306,8 @@ export async function handleCoder(request, env, ctx, deps) {
     const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "";
     // (Whose list it went to is said, as the page may come back in another tab: public/auth.js. 2026-12-30.)
     const to = async (q) => Response.redirect(back + q + (await pageAt(env, begun.uid)), 302);
-    // (Of a place that shut while they were away signing in: nothing is kept in it.)
-    if (begun.uid && (await placeShut(env, begun.uid))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return to("?connector=failed" + whose); }
+    // (Of a place that shut, or an account whose plan ended, while they were away signing in: nothing is kept in it.)
+    if (begun.uid && ((await placeShut(env, begun.uid)) || (await withoutPlan(env, begun.uid)))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return to("?connector=failed" + whose); }
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
     if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=failed" + whose); }
@@ -2358,7 +2359,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE PLAN (2026-12-25; src/plan-meter.mjs): from here every AI call made for this account is counted, and what would start new
   // work is stopped at its limit. Switched off, both do nothing.
   fetchFn = metered(env, uid, { fetchFn, turn: parts[0] === "projects" ? String(parts[1] || "") + "/routes" : "", email: user.email, ctx });
-  const atLimit = startsWork(request.method, parts) ? await gate(env, uid, user.email, { mate: url.searchParams.get("agent") === "gloopy" ? parts[1] : "" }) : null;
+  // (An account without a plan is refused more than that: all that changes or starts something. plan-lock.mjs. 2026-12-31.)
+  const atLimit = startsWork(request.method, parts) ? await gate(env, uid, user.email, { mate: url.searchParams.get("agent") === "gloopy" ? parts[1] : "" }) : await planLock(env, user, request, parts);
   if (atLimit) return atLimit;
 
   // DELETE YOUR OWN ACCOUNT (owner, 2026-12-19; src/coder-account-delete.mjs): the desktop app's Profile → Delete account,
