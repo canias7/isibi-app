@@ -3758,8 +3758,8 @@ answer can start with, if it is a line of words, needs its place there. Tests: `
 Coder's `permission` events into words (icon, question, gray lines, what is in the box), `.mate` a Mate's `approval`, `.here` a Mate's on this computer; null means
 that it has a card of its own (`is`, `KEEP`: payments, sign-ins, codes, keys, plans). `.card` draws it, with `by` saying where its answer goes: `perm`
 (`answerPerm`), `approve` (the Worker's route), `gca` (Coder's card in a Mate's chat), `rcv` (Remote Control). A new kind that asks needs a line in `coder` or `mate`
-only if the words made from `what` don't read well. A file a Mate writes carries its lines as
-Coder's does (`card.change`, `fresh`, `own`: `writeCard` in `container/mate-cards.mjs`, 2026-12-31), so both show the same card. The note goes with the no: as `comment` to `/answer` (`REJECTED_SAID`), as `note` to `/approve`, which puts it
+only if the words made from `what` don't read well. A file a Mate writes or edits carries its lines as
+Coder's does (`card.change`, `fresh`, `own`: `writeCard` and `editCard` in `container/mate-cards.mjs`, 2026-12-31), so both show the same card. The note goes with the no: as `comment` to `/answer` (`REJECTED_SAID`), as `note` to `/approve`, which puts it
 under "Denied: <step>" in the person's own next message, never in the app's note; `answered` takes the two apart again for the chat. The stored words
 ("Denied: ", "Allowed: ") stay as they are; only what is shown changed. Tests: `test/ask-card-1230.test.mjs` (the page), `test/ask-note-1230.test.mjs` (past it);
 every kind of event is in `test/fixtures/ask-cards.mjs`. A step of Coder's

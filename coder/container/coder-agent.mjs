@@ -1026,6 +1026,8 @@ export function changeLines(kind, gone, come) {
   const n = lineDiffCounts(gone, come);
   return { kind, add: n.add, del: n.del, lines, ...(more ? { more } : {}), ...(cut ? { cut: true } : {}) };
 }
+/** An edit's lines for its card, Coder's and a Mate's (2026-12-31). `all`: every place those words stand in the file. */
+export const editLines = (a) => ({ ...changeLines("update", cardRows(a.old_string), cardRows(a.new_string)), ...(a.replace_all === true ? { all: true } : {}) });
 /**
  * WHAT CLAUDE CODE SAYS WHEN ITS rm CHECK STOPS A COMMAND, away from a terminal (Claude Code 2.1.319's own words, when it
  * stopped one of the assistant's commands on 2026-11-09), with Coder's names. Then what it flagged.
@@ -8772,10 +8774,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     /** The card for a file it writes or changes: the file and what it does. A new one is called new only when there surely is none. */
     const fileCard = async (c) => {
       // (In its own folder: the file's name there, as on the card's drawing; elsewhere its whole path. Live test, 2026-12-28.)
-      const a = c.args || {}, given = String(a.path || a.file_path || ""), path = scrub(String(projectPath(deps, given) || given));
-      if (c.name === "edit") return editCard({ path, from: scrub(String(a.old_string ?? "")), to: scrub(String(a.new_string ?? "")), all: a.replace_all === true });
+      const a = c.args || {}, given = String(a.path || a.file_path || ""), path = scrub(String(projectPath(deps, given) || given)), folder = !pathPosix.isAbsolute(path) && !pathWin.isAbsolute(path) && !path.startsWith("~");
+      if (c.name === "edit") return editCard({ path, who: mateName, folder, change: editLines(a), from: scrub(String(a.old_string ?? "")), to: scrub(String(a.new_string ?? "")), all: a.replace_all === true });
       const f = await readOwnFile(deps, String(a.path || a.file_path || ""));
-      return writeCard({ path, who: mateName, change: changeLines("create", [], cardRows(a.content)), folder: !pathPosix.isAbsolute(path) && !pathWin.isAbsolute(path) && !path.startsWith("~"), isNew: !f.error || / is empty$/.test(f.error) ? false : /^(?:there is no file at|no such file:?) /.test(f.error) ? true : null });
+      return writeCard({ path, who: mateName, change: changeLines("create", [], cardRows(a.content)), folder, isNew: !f.error || / is empty$/.test(f.error) ? false : /^(?:there is no file at|no such file:?) /.test(f.error) ? true : null });
     };
     /** The card for a file a command writes (2026-12-28): the same as for one it writes itself, with where it comes from, and the command behind a press. */
     const byCommand = async (c) => {
@@ -12106,8 +12108,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const changeShown = () => {
           const rows = cardRows;
           if (c.name === "notebook_edit") return changeLines("update", args.edit_mode !== "insert" && nbOld.key === nbKey(args) ? rows(nbOld.text) : [], rows(args.edit_mode === "delete" ? "" : args.new_source));
-          const gone = c.name === "edit" ? rows(args.old_string) : [], come = rows(c.name === "edit" ? args.new_string : args.content);
-          return changeLines(c.name === "edit" ? "update" : "create", gone, come);
+          return c.name === "edit" ? editLines(args) : changeLines("create", [], rows(args.content));
         };
         if (why && !ownerAllowed(convo, guarded) && (github || !canAsk()) && !emailNo) {
           const shownPath = scrub(visibleChars(guarded)).slice(0, 300);

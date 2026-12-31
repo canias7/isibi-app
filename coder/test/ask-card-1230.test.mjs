@@ -29,7 +29,7 @@ const CODER_SAYS = {
   "wake-up": ["Wake up the loop later?", "tool", /see whether the build finished/], memory: ["Keep in memory?", "tool", /^Prices are in euros$/], helper: ["Run this command?", "command", /^wc -w notes\.md$/], "outside-sandbox": ["Run this command outside the sandbox?", "command", /^docker compose up -d$/], "sandbox-site": ["Let this command reach registry.example.com?", "command", /^npm install mugs$/],
 };
 const MATE_SAYS = {
-  connector: ["Add this page to Notion?", "logo", /^Miami packing list\nHat, towel, sunscreen, charger$/], edit: ["Edit Miami packing list.md?", "tool", /^Adds “Sunscreen”$/], create: ["Create Miami budget.md?", "tool", /^\+ Flight 210\n\+ Hotel 640\n\+ Food 300$/], command: ["Run this command?", "command", /^mogrify -resize 1200 \*\.jpg$/], post: ["Post this review?", "tool", /Great pasta/], upload: ["Upload this file?", "tool", /passport\.jpg/],
+  connector: ["Add this page to Notion?", "logo", /^Miami packing list\nHat, towel, sunscreen, charger$/], edit: ["Edit Miami packing list.md?", "tool", /^- Towel\n\+ Towel\n\+ Sunscreen$/], create: ["Create Miami budget.md?", "tool", /^\+ Flight 210\n\+ Hotel 640\n\+ Food 300$/], command: ["Run this command?", "command", /^mogrify -resize 1200 \*\.jpg$/], post: ["Post this review?", "tool", /Great pasta/], upload: ["Upload this file?", "tool", /passport\.jpg/],
   cancel: ["Cancel this booking?", "tool", /Booking 48213/], step: ["Click “Send request”?", "tool", /Name: Ana Silva\nPhone: 555 0100/], schedule: ["Run “Morning news” every day at 8:00 AM?", "tool", /Tell me the news in three lines/], page: ["Make this page public?", "tool", null], delete: ["Delete the folder old forever?", null, /rm -r old/],
 };
 function check(name, x, [q, icon, box], ic) {
