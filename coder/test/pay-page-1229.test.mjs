@@ -14,7 +14,7 @@ const ON = { STRIPE_PUBLISHABLE_KEY: "pk_test_fake", STRIPE_MANAGED: "off", APP_
 const lines = (s) => Object.values(s.asked.line_items).map((l) => l.price.replace("price_", "") + " x" + l.quantity);
 const run = (name, o, fn) => test(name, skip, async () => {
   const w = world({ mail: true, more: { ...ON, ...o.more }, ...(o.free ? { free: "ana@shop.test" } : {}) }), pretend = { ...o.stripe }, ana = w.as("ana"), opened = [];
-  const go = async (more = {}) => { const x = await open(w, ana, { ...o, ...more, before: async (ctx) => { await stripeInBrowser(ctx, w.stripe, cents, pretend); if (o.desktop) await ctx.addInitScript("window.opened = []; window.open = (u) => { window.opened.push(u); return null; }; window.gofartherDesktop = {};"); } }); x.csp = []; x.p.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) x.csp.push(m.text()); }); opened.push(x); return x; };
+  const go = async (more = {}) => { const x = await open(w, ana, { ...o, ...more, before: async (ctx) => { await stripeInBrowser(ctx, w.stripe, cents, pretend); if (o.clock) await ctx.addInitScript("{ const n = Date.now; Date.now = () => n() + " + o.clock + "; }"); if (o.desktop) await ctx.addInitScript("window.opened = []; window.open = (u) => { window.opened.push(u); return null; }; window.gofartherDesktop = {};"); } }); x.csp = []; x.p.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) x.csp.push(m.text()); }); opened.push(x); return x; };
   try { const x = await go(); await fn({ ...x, w, S: w.stripe, ana, pretend, go, sum: async () => (await x.p.innerText(".pay-sum")).replace(/\s+/g, " "), ready: () => x.p.waitForFunction(() => { const f = document.querySelector("#payStripe"); return f && f.querySelector("[data-pay]") && !f.inert; }, null, { timeout: 15000 }) }); assert.deepEqual(await x.wide(), []); assert.deepEqual(x.errors, []); assert.deepEqual(x.csp.filter((t) => !/fonts\.googleapis/.test(t)), []); }
   finally { for (const x of opened) await x.ctx.close(); w.end(); }
 });
@@ -84,6 +84,14 @@ run("a team paid in another tab: this one opens it", { at: "/team/new" }, async 
 
 run("open too long: said, and loaded again when asked", { at: "/plans/pay?plan=max&every=month" }, async ({ p, S, w, ready, see }) => {
   await ready(); await see("Go Farther Max"); w.forward(32 * 60000); await p.click(".pay-way:first-child"); await see("can’t be used any more"); await p.click(".pay-note .pay-btn"); await ready(); await see("Max, yearly $1,000.00", ".pay-sum"); assert.equal(S.charges.length, 0);
+});
+
+run("a computer whose clock is hours ahead, or behind, pays like any other", { at: "/plans/pay?plan=pro&every=month", clock: 3 * 3600000 }, async ({ p, S, ready, see }) => {
+  await ready(); await p.waitForTimeout(600); await ready(); assert.equal(await p.locator(".pay-note:not([hidden])").count(), 0, "not said to be open too long"); await p.click(".pay-way:first-child"); await see("Pro, yearly $200.00", ".pay-sum"); await ready(); await p.click("[data-pay]"); await see("Your Pro plan is on"); assert.equal(S.charges.length, 1);
+});
+run("the network goes right as somebody pays: said so, and trying again finds it paid, once", { at: "/plans/pay?plan=pro&every=month" }, async ({ p, S, ready, see }) => {
+  await ready(); await p.evaluate(() => { window.stripeSeen.cut = true; }); await p.click("[data-pay]"); await see("Try again: nothing is paid twice."); assert.equal(S.charges.length, 1);
+  await p.click("[data-pay]"); await see("Your Pro plan is on"); assert.equal(S.charges.length, 1); assert.equal(S.subs.length, 1);
 });
 
 run("Stripe's script can't be loaded: said, and Stripe's page is offered", { at: "/team/new", stripe: { gone: true } }, async ({ p, S, see }) => {

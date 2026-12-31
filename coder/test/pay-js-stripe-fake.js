@@ -9,7 +9,7 @@
     const actions = {
       getSession: () => sess,
       async runServerUpdate(fn) { T.updates++; pending = true; try { await fn(); await get(); return { type: 'success' }; } finally { pending = false; } },
-      async confirm(x) { if (!x || !x.formConfirmEvent) throw new Error('no event'); if (pending) throw new Error('an update is pending'); T.confirms++; const r = await ask('confirm', { secret: o.clientSecret, card: form.querySelector('[data-card]').value }); await get(); if (r.error) { form.querySelector('[data-said]').textContent = r.error; return { type: 'error', error: { message: r.error } }; } location.assign(r.to); return new Promise(() => {}); },
+      async confirm(x) { if (!x || !x.formConfirmEvent) throw new Error('no event'); if (pending) throw new Error('an update is pending'); T.confirms++; const r = await ask('confirm', { secret: o.clientSecret, card: form.querySelector('[data-card]').value }); if (T.cut) { T.cut = false; throw new Error('the network went'); } await get(); if (r.error) { form.querySelector('[data-said]').textContent = r.error; return { type: 'error', error: { message: r.error } }; } location.assign(r.to); return new Promise(() => {}); },
     };
     return {
       createForm(f) { T.form = f; return { on(k, h) { on[k] = h; }, destroy() { if (form) form.remove(); }, mount(sel) {
