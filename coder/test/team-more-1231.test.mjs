@@ -50,6 +50,11 @@ test("fewer seats from the next bill: Settings > Billing says how many the price
   assert.match(await look(), /2 Premium seats, 2 Standard seats, 1 empty Renews on \w+ \d+ with 3 seats \$275 a month/);
 });
 
+test("a smaller seat for somebody from the next bill: Settings > Billing says which seats the price is for", skip, async () => {
+  const o = await shop(); await o.ana.post("/team/" + o.t.id + "/seat", { uid: o.leo.id, kind: "standard" }); const g = await open(o.w, o.ana, { team: o.t, at: "/settings/billing" });
+  try { await g.see("Renews on"); assert.match(await line(g.p, ".pl-head"), /2 Premium seats, 2 Standard seats Renews on \w+ \d+ with 1 Premium seat, 3 Standard seats \$200 a month/); } finally { await g.ctx.close(); }
+});
+
 test("the team's Usage at a computer's width: a whole name is read beside its bar, and its line isn't broken into a column", skip, async () => {
   const o = await shop(); await o.mia.post("/profile", { name: "Alexandria Montgomery" }, { team: o.t.id }); await o.spend("mia", .5); const g = await open(o.w, o.ana, { team: o.t, at: "/team/usage" }), { p } = g;
   try {
