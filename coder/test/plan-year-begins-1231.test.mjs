@@ -47,3 +47,10 @@ test("a team: a pack given to somebody for this month is still theirs when the y
   // (The next month is a whole one, and what was given has ended.)
   w.forward(31 * DAY); await ana.get(at + "?fresh=1"); assert.equal(await use(w.env, L.place, 200), 14); assert.equal(month(L).more, 0);
 }));
+test("a team: somebody who left before the year began and comes back in its first month has the seat there is, and no pack of the month before", () => team(async ({ w, ana, t, at, month }) => {
+  const leo = w.as("leo"), L = await w.join(t, ana, leo); w.forward(10 * DAY);
+  await ana.post(at + "/set", { more: { on: true, cap: 20000, each: 20000 } }); w.stripe.pay((await ana.post(at + "/checkout", { kind: "pack", uid: leo.id, cents: 1000 })).d.url); await ana.get(at + "?fresh=1");
+  const all = await use(w.env, L.place, 200); near(all, 20, "the seat and the pack", 1.1); await leo.post(at + "/leave", {}); w.forward(60000); assert.equal((await ana.post(at + "/yearly", {})).status, 200); w.forward(DAY); await w.join(t, ana, leo);
+  // (Ten of the seat's thirty days are paid for, and all of it was used: a third of it is left in the year's first month.)
+  const l = month(L); near(l.max + l.more - l.used, 13.33 / 3, "what there is"); near(await use(w.env, L.place, 200), 5, "and can be used", 1.1);
+}));
