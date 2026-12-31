@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shop, open, shot, skip, done } from "./team-page-kit.mjs";
 import { world } from "./team-fakes.mjs";
+import { proofFor } from "../src/coder-auth.mjs";
 
 test.after(done);
 const LOOKS = [["web", false], ["web", true], ["phone", false], ["phone", true]];
@@ -165,6 +166,13 @@ run("a phone: Business and Personal under the name, Team in the Owner's Settings
   await menu(x, true); await sw(x, ""); await into(x, ""); await menu(x, true); assert.equal(await x.p.getAttribute('[data-tab="own"]', "aria-selected"), "true"); assert.equal(await x.p.getAttribute('[data-sw="own"]', "aria-current"), "true"); assert.equal(await x.p.locator("#gfPlaceMessages").count(), 0, "nothing of a team");
   const o = await page(s.ana, { where: "phone", team: s.t, at: "/settings/plan" }); await o.see("Usage by person", ".cd-set-main"); assert.doesNotMatch(await o.p.innerText(".cd-set-main"), /\$|Buy|Manage plan|Payment method|Invoices/, "nothing in the phone app leads to paying, for the admin too"); await o.ctx.close();
   const m = await page(s.mia, { where: "phone", team: s.t }); await into(m, s.t.id); await m.p.click("#gfTabYou"); await m.p.click("#phYou .ph-edit"); await m.see("Your profile in Sunny Shop"); await m.p.keyboard.press("Escape"); await m.p.waitForSelector(".tm-win", { state: "detached" }); assert.equal(await m.p.isVisible("#phYou"), true);
+});
+run("somebody who has just signed in with a code sees their team at once, with no reload", busy, async (s, page) => {
+  const x = await page(null), { p, see, ctl } = x, me = s.mia, proof = await proofFor(s.w.env, "sid-" + me.name);
+  ctl.map = (at) => (at === "/api/auth/signin" ? { body: { ok: true, ticket: "t", type: "email" } } : at === "/api/auth/verify" ? { body: { ok: true, session: { access_token: me.token, refresh_token: "r", expires_at: Date.now() + 9e8, user: { id: me.id, email: me.email } }, proof } } : null);
+  await p.click("#lpSignin"); await p.fill("#gfMail", me.email); await p.keyboard.press("Enter"); await p.waitForSelector("#gfCode:visible"); await p.fill("#gfCode", "123456");
+  await p.waitForSelector("#gfShell:not([hidden])"); await p.waitForFunction((id) => (window.gfTeam.list || { teams: [] }).teams.some((t) => t.id === id), s.t.id, { timeout: 8000 });
+  await menu(x); await p.waitForSelector('[data-tab="team"]'); await sw(x, s.t.id); await into(x, s.t.id); await see("Sunny Shop");
 });
 run("an invite opened signed out: the sign-in at once, saying which email", shop, async (s, page) => {
   const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard", pay: true }), u = new URL(r.d.sent[0].link), x = await page(jo, { at: "/" });
