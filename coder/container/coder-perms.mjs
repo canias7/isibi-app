@@ -2622,8 +2622,9 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // asks there whatever rule matches, as Claude Code's RZt; a tee's target is a part an allow rule may approve.)
   const cloudWrites = [];
   // (A write after a cd out of the working folders: where it lands is outside them, for the outside-folder check of the
-  // Permissions page's "Changing files outside this chat's folders", outsideWriteOf. 2026-12-15.)
-  const cdOutTo = (() => { if (!cdCompound) return ""; for (const c of cdCmds) { const cw = readWords(c.words) || []; if (!cw[0] || basename(cw[0].text) !== "cd") continue; const to = cdTarget(cw, c.dir === undefined ? cwd : c.dir, "", cmdHome); if (to && !insideWork(to, workdirs) && !inScratch(to)) return to; } return ""; })();
+  // Permissions page's "Changing files outside this chat's folders", outsideWriteOf. 2026-12-15. By a link that leads out
+  // too, 2026-12-31.)
+  const cdOutTo = (() => { if (!cdCompound) return ""; for (const c of cdCmds) { const cw = readWords(c.words) || []; if (!cw[0] || basename(cw[0].text) !== "cd") continue; const to = cdTarget(cw, c.dir === undefined ? cwd : c.dir, "", cmdHome); const at = to && insideWork(to, workdirs) ? leads(to) : to; if (at && !insideWork(at, workdirs) && !inScratch(to)) return at; } return ""; })();
   for (const x of read.writes) {
     if (!editsOk && !cloudDefault) { needFor(x.cmd, "This command writes " + x.raw + ", and Plan mode changes no files."); continue; }
     if (cdCompound) { needFor(x.cmd, x.via === "tee" ? CD_WRITE_WHY : CD_REDIRECT_WHY, false, cdOutTo && (!/^[/~]/.test(String(x.raw || "")) || !insideWork(x.path, workdirs)) ? cdOutTo : ""); continue; }

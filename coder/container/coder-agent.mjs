@@ -9862,12 +9862,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const px0 = (x) => posixFull(x) || x;
         const cmdReads = github || c.rerun ? [] : c.ps ? psReadPaths(await psParse(command), command, { full: psNamed, cwd: where0 || deps.root || "/", home: deps.home || "" }) : commandReadPaths(command, { cwd: px0(where0 || deps.root || "/"), home: px0(deps.home || "") });
         const keysHit = () => { const h = deps.home || "", hr = (() => { try { return realPath(h) || h; } catch { return h; } })(); for (const f of cmdReads) { const all = [f.path]; if (f.glob) { try { all.push(...(expandGlob(f.pat && f.pat.startsWith("/") ? f.pat : f.path) || [])); } catch { /* not worked out */ } } for (const p of all) { let to = ""; try { to = realPath(p) || ""; } catch { to = ""; } const k = keyFolderOf(px0(p), px0(h)) || (to && (keyFolderOf(px0(to), px0(hr)) || keyFolderOf(px0(to), px0(h)))); if (k) return k; } } return ""; };
-        if (!ask && !github && !c.rerun) { const kf = keyFolderInCommand(command, deps.home || "") || keysHit(); const ks = kf ? specialOf("keys") : ""; if (ks === "deny") { refuse(keysDeniedWhy(kf)); continue; } if (ks === "ask") ask = { kind: "keys", paths: [], allow: [allowRunText(command)], why: keysAskWhy(kf), note: "it reads or changes " + kf, github: keysAskWhy(kf) }; }
+        // (Never, here and in the three rows below, refuses also where the command has another question already. 2026-12-31.)
+        if (!github && !c.rerun) { const kf = keyFolderInCommand(command, deps.home || "") || keysHit(); const ks = kf ? specialOf("keys") : ""; if (ks === "deny") { refuse(keysDeniedWhy(kf)); continue; } if (ks === "ask" && !ask) ask = { kind: "keys", paths: [], allow: [allowRunText(command)], why: keysAskWhy(kf), note: "it reads or changes " + kf, github: keysAskWhy(kf) }; }
         // READING FILES OUTSIDE THIS CHAT'S FOLDERS, BY A COMMAND (2026-12-22). The Folders row decided only for the read, grep and
         // glob tools: on Never, `cat ../notes.txt` still ran in Auto and showed a card in Manual, and Auto's Ask never asked. Now a
         // command that reads, searches or lists a file there by name follows it: Never refuses in every mode, Ask asks (Manual's
         // own check already did). The files Coder keeps for the chat, its scratch folder and its memory are its own.
-        if (!ask && !github && !c.rerun && (cmdReads.length || (localGloopy && hereOn && placesInText(command, gloopyHere).length)) && ["ask", "deny"].includes(outsideReadOf())) {
+        if (!github && !c.rerun && (cmdReads.length || (localGloopy && hereOn && placesInText(command, gloopyHere).length)) && (outsideReadOf() === "deny" || (!ask && outsideReadOf() === "ask"))) {
           const never = outsideReadOf() === "deny";
           if (never || (modeB !== "bypassPermissions" && (dec.verdict === "allow" || (modeB === "plan" && planChecks && dec.verdict === "ask" && !dec.byRule)) && !sbxAuto)) {
             const own = [...ownDirsOf(deps), SCRATCH, ...sbxWritable, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile)] : [])].filter(Boolean);
@@ -9885,7 +9886,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // chat's PreToolUse or PermissionRequest hooks runs is refused on Never and asked about on Ask, in every mode, even
         // where the page or a rule would let it run; never sent to the checker for it. (It took the place of the switch
         // "Check edits to safety hook scripts in Auto", hookScriptCheck, which still decides where the page sends no lists.)
-        if (!ask && !github && !c.rerun && specialOf("hookScripts")) {
+        if (!github && !c.rerun && (specialOf("hookScripts") === "deny" || (!ask && specialOf("hookScripts")))) {
           const hs = await hookScriptOf(command, where0, c.ps, psAbs);
           if (hs && specialOf("hookScripts") === "deny") { refuse(hookScriptDeniedWhy(hs)); continue; }
           if (hs) ask = { kind: "hookscript", paths: [hs], allow: [allowRunText(command)], why: hookScriptAskWhy(hs), note: "it changes your hook script " + hs, github: hookScriptAskWhy(hs) };
@@ -9893,7 +9894,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // CHANGING FILES OUTSIDE THIS CHAT'S FOLDERS (Special permissions, the owner 2026-12-15: "asks in Manual and in Auto to
         // start, as it always asked; Never refuses"). A command that writes, moves, copies onto or removes a file outside the
         // working folders (by its own path, after a cd out, or through a link that leads out) is refused on Never and asked
-        // about on Ask, in every mode but bypass, before any command row's Always allow, the mode or the safety checker can let
+        // about on Ask (Never in bypass permissions too), in every mode but bypass, before any command row's Always allow, the mode or the safety checker can let
         // it run. (Live test 2026-12-15: in Auto, `touch /tmp/x` ran with no card, as Auto's command check returned before the
         // path checks and the checker approved it.) The chat's scratch folder and plan file stay its own; an Edit rule the
         // owner wrote for the path still opens it. One the mode already asks about keeps its own card.
@@ -9912,11 +9913,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // chat's folders) asks here too. `planSoft`: an ordinary row's Ask that the page wrote as a rule (softAsk).
         const planSoft = !!dec.byRule && !!dec.rule && !!ownRules.toolChoices && Array.isArray(ownRules.toolChoices.softAsk) && ownRules.toolChoices.softAsk.includes(dec.rule);
         const planInstead = !github && modeB === "plan" && planChecks && dec.verdict === "ask" && (!dec.byRule || planSoft);
-        if (!ask && !github && !c.rerun && !c.monitor && modeB !== "bypassPermissions" && specialOf("outsideWrite")) {
+        if (!github && !c.rerun && (specialOf("outsideWrite") === "deny" || (!ask && !c.monitor && modeB !== "bypassPermissions" && specialOf("outsideWrite")))) {
           let ow = null;
           const inOwn = (p) => [SCRATCH, ...sbxWritable].some((d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/"));
           if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !inOwn(p)); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
-          else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) });
+          // (An Edit rule opens a path on Ask, never on Never: as for the file tools and PowerShell. 2026-12-31.)
+          else ow = outsideWriteOf(command, { rules: specialOf("outsideWrite") === "deny" ? { allow: [], ask: [], deny: [] } : ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) });
           // (Named on the card and in a refusal the Windows way in a Windows chat, D:\a\x, not /d/a/x: winShown, 2026-12-21.)
           const owShown = ow ? winShown(ow.path, workdirs) : "";
           if (ow && specialOf("outsideWrite") === "deny") { refuse(outsideNeverWhy(false, owShown)); continue; }
