@@ -4,6 +4,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium, joined, use, sleep } from "./fixtures/joined.mjs";
+import { member } from "./plan-fakes.mjs";
 import { askingApp, NO_FIELDS } from "./fixtures/asking-app.mjs";
 import { proofFor } from "../src/coder-auth.mjs";
 import * as M from "../src/coder-mcp.mjs";
@@ -23,6 +24,7 @@ const HOME = "https://gofarther.test";
 async function world({ asks = { execute_sql: RUN_IT }, perm = "ask", name = "Supabase", more = {} } = {}) {
   const app = await askingApp(asks), J = await joined(more); J.beat();
   const p = J.person("ana@x.test"), w = J.w, proof = await proofFor(w.env, "sid-" + p.name);
+  if (more.plans) await member(w.env, p.id, "active", w.clock());
   const go = async (path, method = "GET", body) => { const r = await fetch(HOME + "/api/coder/" + path, { method, headers: { Authorization: "Bearer " + p.token, "content-type": "application/json", "x-coder-proof": proof }, body: body && JSON.stringify(body) }); return { ...(await r.json().catch(() => ({}))), status: r.status }; };
   const made = await go("gloopy/chats", "POST", { name: "Rosa", job: "Orders" }), id = ((await go("gloopy/chats")).chats || []).find((g) => g.name === "Rosa").id, chat = "projects/" + id + "/"; assert.equal(made.status, 200);
   const c = (await M.addConnector(w.env, w.bucket, p.id, { name, url: app.url, side: "mates" })).connector;
@@ -234,7 +236,7 @@ test("MA10 a turn that began by itself (a schedule) has the card too, and the ph
 
 test("MA11 in a team only the person whose Mate it is can answer it", { timeout: 120_000 }, async () => {
   const x = await world({ perm: "", more: { teams: true, plans: true } }); try {
-    const { w, J } = x, ana = J.person("ana@x.test"), mia = J.person("mia@x.test"), t = await w.team(ana), tm = await w.join(t, ana, mia, {}), v = (await mia.get("/team")).d.teams[0].askVer; await mia.post("/team/" + t.id + "/agree", { ver: v }); const T = { team: t.id };
+    const { w, J } = x, ana = J.person("ana@x.test"), mia = J.person("mia@x.test"), t = await w.team(ana), tm = await w.join(t, ana, mia, {}), v = (await mia.get("/team")).d.teams[0].askVer; await mia.post("/team/" + t.id + "/agree", { ver: v }); await member(w.env, mia.id, "active", w.clock()); const T = { team: t.id };
     await mia.get("/gloopy", T); const c = (await M.addConnector(w.env, w.bucket, tm.place, { name: "Supabase", url: x.app.url, side: "mates" })).connector; await M.setPerms(w.bucket, tm.place, c.id, { group: "all", perm: "allow", side: "mates" });
     oneCall(x); await mia.post("/projects/gloopy-main/message", { text: "Delete the guests table" }, T); const card = await until(async () => ((await mia.get("/projects/gloopy-main/state?since=0", T)).d.events || []).find((e) => e.type === "elicit")); assert.ok(card);
     for (const how of [T, {}]) { const r = await ana.post("/projects/gloopy-main/answer", { pid: card.pid, choice: "accept", content: {} }, how); assert.notEqual(r.status, 200); } assert.notEqual((await mia.post("/projects/gloopy-main/answer", { pid: card.pid, choice: "accept", content: {} })).status, 200, "her own place is another");

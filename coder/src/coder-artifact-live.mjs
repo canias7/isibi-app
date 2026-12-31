@@ -72,6 +72,9 @@ export async function pageLiveRoute(request, env, bucket, parts, url, deps) {
   const user = await deps.who();
   const a = await access(bucket, link, user);
   if (!a) return err("not_found", NOPE, 404);
+  // (A person without a plan reads it, and changes nothing in it: plan-lock.mjs. 2026-12-31.)
+  const no = user && deps.locked ? await deps.locked(user) : null;
+  if (no) return no;
   const now = Date.now();
   if (parts[0] === "page-share") return shareRoute(request, env, bucket, a, link);
   if (parts[0] === "page-comments") return commentsRoute(request, env, bucket, a, link, deps, now);

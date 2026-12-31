@@ -6,7 +6,7 @@
 //   gfTeam.show(key)          the team's page of that address ("team-people" is /team/people)
 //   gfTeam.create({ every, go })   the page that makes a team (`go`: straight to paying, from the Plans page's Business side)
 //   gfTeam.refused(data)      a call was answered 403 with `place`: this place takes no work now, and why
-//   gfTeam.strip()            the line above the message box about the team's bill; '' when there is none
+//   gfTeam.strip(error)       the line above the message box when `error` says that the team is read only; null: it says something else
 //   gfTeam.label(chat)        the chat's top line that says who can read it; '' in Personal, and in a chat on this computer
 //   gfTeam.more()             "Ask for more"
 (function () {
@@ -173,11 +173,11 @@
       buttons: () => [['I agree', async () => { const r = await call('/' + m.id + '/agree', { ver: m.askVer }); if (r.status !== 200) { await T.load(); return why(r); } m.agreed = true; delete m.askVer; m.readable = r.data.me.ver; openFor = ''; T.load(); window.dispatchEvent(new CustomEvent('gf:plan')); }, 'main'], personal, ['Save a copy or leave', () => { setTimeout(() => T.show('team-you'), 0); }]] });
   }
   T.refused = (d) => { if (!here() || !d || !d.place) return; at = 0; if (d.place === 'gone' || d.place === 'off') { T.list = { ...(T.list || { teams: [] }), on: d.place !== 'off', teams: ((T.list && T.list.teams) || []).filter((t) => t.id !== here()) }; draw(); } else T.load(); };
-  T.strip = () => {
-    const m = mine(); if (!m || m.stop) return '';
-    const own = m.role === 'owner', link = own && !T.phone ? '<button type="button" class="pl-link" data-tm-show="team-billing">Billing</button>' : '';
-    const words = m.state === 'past_due' && own ? 'The team’s last payment didn’t go through. Change the card, or the team turns read only.' : !m.works ? (own ? 'This team is read only until it’s paid. Everything is still here.' : 'This team is read only until ' + m.owner + ' pays. Everything is still here.') : '';
-    return words ? '<div class="pl-strip" role="status"><span>' + esc(words) + '</span>' + link + '</div>' : '';
+  /** A read-only team is said where somebody sent something and was refused, with the bill beside it for its admin; what is to pay stands on Billing. */
+  T.strip = (error) => {
+    const m = mine(), own = !!m && m.role === 'owner'; if (!m || m.stop || !/^This team is read only until its admin pays\./.test(error || '')) return null;
+    const link = own && !T.phone ? '<button type="button" class="pl-link" data-tm-show="team-billing">Billing</button>' : '';
+    return '<div class="pl-strip" role="status"><span>' + esc(error.replace('its admin pays', own ? 'it’s paid' : m.owner + ' pays')) + '</span>' + link + '</div>';
   };
   /** Said before a chat on this computer is sent to the cloud (cloud-continue.js): there its words can be read. */
   T.reads = () => { const m = mine(); return m && !m.stop && m.readBy ? ' <b>' + esc(names(m.readers)) + ' can read the cloud chat, these words too.</b>' : ''; };
@@ -248,7 +248,7 @@
       const one = P.seats.find((x) => !x.premium), big = P.seats.find((x) => x.premium), way = (e, h, s, c) => '<button type="button" class="tm-pick" aria-pressed="' + (m === e) + '" data-every="' + e + '"><span><b>' + h + '</b><small>' + s + '</small></span><b>' + c + '</b></button>';
       return '<h1>Create a team</h1><p class="tm-sub">One place for your company. Your Personal chats stay yours.</p><form id="tmNew">' +
         (L().free ? '<p class="tm-dim">Your team is free.</p>' : way('month', 'Monthly', 'Your Premium seat and one Standard seat', esc(P.start.month)) + way('year', 'Yearly', 'Save ' + P.save + '%', esc(P.start.year)) +
-        '<p class="tm-dim">More people: ' + esc(one.price[m]) + ' for a Standard seat, ' + esc(big.price[m]) + ' for a Premium seat, added to the bill when they join. Plus tax where it applies. Renews every ' + m + ' until you cancel.</p>') +
+        '<p class="tm-dim">More seats: ' + esc(one.price[m]) + ' for a Standard seat, ' + esc(big.price[m]) + ' for a Premium seat. You choose how many the team has. Plus tax where it applies. Renews every ' + m + ' until you cancel.</p>') +
         (D && !Au().canTeam ? '<p class="tm-err" role="alert">Update Go Farther to use teams on this computer.</p>' : '') + (st.err ? '<p class="tm-err" role="alert">' + esc(st.err) + '</p>' : '') + '<div class="tm-btns"><button type="submit" class="tm-btn is-main"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'One moment…' : L().free ? 'Create the team' : 'Continue to payment') + '</button></div></form>';
     }, (box) => {
       const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };

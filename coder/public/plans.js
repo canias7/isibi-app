@@ -5,11 +5,13 @@
 // use only, with no button or word that points to buying one (the app stores' rules: README.md, "Memberships").
 //
 //   gfPlan.use(call, mount)   the page's own request function and the page's PAGE.mount
-//   gfPlan.on()               plans are switched on (known once asked)
+//   gfPlan.on()               plans are switched on (known once asked: seen())
 //   gfPlan.sells()            ... and this app may show prices: there is a Billing page
 //   gfPlan.show('plans'|'plan'|'billing', x)   opens that page; for Billing, `x` is the row to open
-//   gfPlan.refused(data)      a request answered 402: an account with no plan goes to Plans, another sees the notice
-//   gfPlan.strip(error)       the notice above the box ('' when there is nothing to say); null: `error` is not about the plan
+//   gfPlan.refused(data)      a request answered 402: an account with no plan sees the card to get one (plan-lock.js), another the notice
+//   gfPlan.locked()           the account never had a plan, or it ended: it can look around only (plan-lock.js); fresh() asks again
+//   gfPlan.offer()            what that card sells: { name, price } by the month; null in the phone apps. buy() begins paying for it
+//   gfPlan.strip(error, last)  the notice above the box ('' when there is nothing to say); null: `error` is not about the plan
 //   gfPlan.stopped()          { words } when nothing can be started now, else null (stoppedNow() asks first)
 //   gfPlan.hold(name) / onFree(fn)   a schedule that could not start is remembered, and `fn(name)` runs once when it can
 (function () {
@@ -47,7 +49,7 @@
   /** Asked again now and then, while the page is used: every minute, or every ten while plans are off. */
   function stale() { if (ask && Date.now() - at > (v && v.on === false ? 600000 : 60000) && !loading) { at = Date.now(); load(); } }
   let looked = 0;
-  const seen = () => { if (document.visibilityState === 'hidden' || Date.now() - looked < 200) return; looked = Date.now(); if (st.until > Date.now()) check(); else if (v && v.on) { stale(); if (Date.now() - billsAt > 600000) bills(); } if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } };
+  const seen = () => { if (document.visibilityState === 'hidden' || Date.now() - looked < 200) return; looked = Date.now(); if (st.until > Date.now()) check(); else if (v && v.on) { if (locked()) fresh(); else stale(); if (Date.now() - billsAt > 600000) bills(); } if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } };
   // (A phone tells of the tab or the app coming back by the second only.)
   window.addEventListener('focus', seen); document.addEventListener('visibilitychange', seen);
 
@@ -109,8 +111,8 @@
   // (`part`: "usage" or "billing", as Settings has them; the phone apps have the first only, with all of it.)
   const seatHTML = (part) => {
     const t = seat(), said = T() && T().asked ? T().answer(T().asked) : '', own = t.role === 'owner', tv = own ? window.gfAccount.team() : null, B = tv && tv.bill, buy = !inApp(), bill = part === 'billing';
-    const count = (std) => tv.people.filter((p) => (p.kind === 'standard') === std).length, some = (n, w) => (n ? n + ' ' + w + (n === 1 ? ' seat' : ' seats') : '');
-    const info = v.state === 'free' ? 'This team is free to use, and has no limit.' : !own ? 'In ' + t.name + '. Your team pays for it.' : tv ? [some(count(false), 'Premium'), some(count(true), 'Standard')].filter(Boolean).join(', ') : '';
+    const have = tv && tv.seats && tv.seats.have, spare = tv && tv.seats ? Object.values(tv.seats.spare).reduce((a, n) => a + n, 0) : 0, count = (std) => (have ? (std ? have.standard : (have.premium || 0) + (have.premium_plus || 0)) : tv.people.filter((p) => (p.kind === 'standard') === std).length), some = (n, w) => (n ? n + ' ' + w + (n === 1 ? ' seat' : ' seats') : '');
+    const info = v.state === 'free' ? 'This team is free to use, and has no limit.' : !own ? 'In ' + t.name + '. Your team pays for it.' : tv ? [some(count(false), 'Premium'), some(count(true), 'Standard'), spare ? spare + ' empty' : ''].filter(Boolean).join(', ') : '';
     const words = own && B && B.end && v.state !== 'free' ? (tv.state === 'active' ? 'Renews on ' : tv.state === 'ending' ? 'Cancelled. It runs until ' : 'Paid until ') + day(B.end) : '';
     const head = '<section class="pl-box pl-head"><div><h2>' + (v.state === 'free' ? 'Free' : own ? 'Team' : esc(t.seat) + ' seat') + '</h2>' + (info ? '<p>' + esc(info) + '</p>' : '') + (words ? '<p>' + esc(words) + '</p>' : '') + '</div>' + (own && buy && v.state !== 'free' ? '<div class="pl-hr">' + (B ? '<span><b>' + esc(B.nextPrice) + '</b> ' + per(B.every) + '</span>' : '') + btn('team-billing', 'Manage plan', { main: 1 }) + '</div>' : '') + '</section>';
     if (bill) return head + (own && v.state !== 'free' ? rows([['team-billing', 'card', 'Payment method', '', PL], ['team-billing', 'doc', 'Invoices', '', PL]]) : '');
@@ -158,7 +160,7 @@
     return '<div class="pl-top"><h1>Choose your plan</h1><div class="pl-side">' + pick('side:personal', !team, 'Personal') + pick('side:business', team, 'Business') + '</div><div class="pl-every">' + pick('every:month', every === 'month', 'Monthly') + pick('every:year', every === 'year', 'Yearly <span class="pl-save">Save ' + v.save + '%</span>') + '</div></div>' +
       (said ? '<p class="pl-lead">' + esc(said) + '</p>' : '') + (fix ? '<div class="pl-fix">' + fix + '</div>' : '') + (cards.includes('class="pl-err"') ? '' : err()) +
       (team ? '<div class="pl-cards is-two">' +
-        card({ id: 'team', name: 'Team', best: true, head: 'For your company', about: 'One bill for everybody. It starts with your Premium seat and one Standard seat.', cost: cost(v.team.price, true), list: v.team.kinds.map((x) => '<b>' + esc(x.name) + ' seat</b> ' + esc(x.price[every]) + (every === 'year' ? ' a year' : '') + ' for each person' + (x.use ? ', ' + esc(x.use) : '')).concat(v.team.open ? v.team.gives.map((x) => (x === v.team.strong ? '<b>' + esc(x) + '</b>' : esc(x))) : []) }, btn('team', v.team.open ? 'Create a team' : 'Coming soon', { main: 1, off: !v.team.open || !window.gfTeam })) +
+        card({ id: 'team', name: 'Team', best: true, head: 'For your company', about: 'One bill for everybody. It starts with your Premium seat and one Standard seat.', cost: cost(v.team.price, true), list: v.team.kinds.map((x) => '<b>' + esc(x.name) + ' seat</b> ' + esc(x.price[every]) + (every === 'year' ? ' a year' : '') + ' each' + (x.use ? ', ' + esc(x.use) : '')).concat(v.team.open ? v.team.gives.map((x) => (x === v.team.strong ? '<b>' + esc(x) + '</b>' : esc(x))) : []) }, btn('team', v.team.open ? 'Create a team' : 'Coming soon', { main: 1, off: !v.team.open || !window.gfTeam })) +
         card({ id: 'custom', name: 'Custom', head: 'Made for you', about: 'Bigger teams and special needs.', cost: '<b>Let’s talk</b>', list: ['Everything in Team', 'More use for each person', 'Your own limits and rules', 'Help setting it up'] }, btn('sales', 'Contact sales')) + '</div>' + (v.team.note ? '<p class="pl-lead pl-note">' + esc(v.team.note) + '</p>' : '') + '<p class="pl-under">A team is up to ' + v.team.most + ' people. For more, contact sales.<br>Plus tax where it applies. Cancel any time.</p>'
         : '<div class="pl-cards">' + cards + '</div><p class="pl-under">Every plan has the same features. Only the usage changes.' + (S === 'none' ? ' Without one, your chats and files stay readable.' : '') + '<br>Plus tax where it applies. Renews every ' + every + ' until you cancel. Cancel any time. <a href="/terms" target="_blank" rel="noopener">Terms</a></p>');
   }
@@ -171,14 +173,15 @@
   // WHAT STANDS OF THE PLAN, IN WORDS: { title, words, value, warn, alarm, fix, more }. `value`: beside Billing's row; `alarm`: what must be seen
   // with every row closed, and `fix`, the button beside it; `more`: buttons under the words.
   function planWords() {
-    const S = v.state, buy = !inApp(), cost = v.plan && v.plan.price ? v.plan.price + ' ' + per(v.plan.every) : '';
+    // (`asks`: the renewal only waits for the bank's check, so that is what helps, not another card. The payment method's own row says it too.)
+    const S = v.state, buy = !inApp(), asks = buy && st.row !== 'card' && window.gfBilling.asks(), bank = ' ' + window.gfBilling.how('ask'), cost = v.plan && v.plan.price ? v.plan.price + ' ' + per(v.plan.every) : '';
     if (S === 'free') return { title: 'Free account', value: 'Free', words: 'This account doesn’t need a plan, and has no limit.', alarm: v.pays && v.plan ? 'You still pay for ' + name() + '. It renews until you cancel it.' : '' };
     const words = {
       none: 'This account has no plan.', active: v.next ? 'You go to ' + v.next.name + (v.next.price ? ', ' + v.next.price + ' ' + per(v.next.every) + ',' : '') + ' on ' + day(v.next.at) + '.' : 'Renews on ' + day(v.end), ending: 'Cancelled. It runs until ' + day(v.end) + ' and won’t renew.',
-      past_due: 'Your last payment didn’t go through.' + (v.stopped && v.stopped.due ? ' You’ve used all your plan has until it’s paid.' + (buy && v.graceUntil ? ' Check your ' + way() + ' before ' + day(v.graceUntil) + '.' : '') : (v.graceUntil ? ' Your plan keeps running, with less use, until ' + day(v.graceUntil) + '.' : '') + (buy ? ' Check your ' + way() + ' before then.' : '')),
-      unpaid: 'Your last payment didn’t go through, so your plan is paused.', disputed: 'Your plan is paused while a payment is being looked into with your bank.' + (v.stops ? ' It’s cancelled and won’t renew.' : ''), refunded: 'Your plan was refunded and has ended.', ended: 'Your plan has ended.',
+      past_due: 'Your last payment didn’t go through.' + (v.stopped && v.stopped.due ? ' You’ve used all your plan has until it’s paid.' + (asks ? bank : buy && v.graceUntil ? ' Check your ' + way() + ' before ' + day(v.graceUntil) + '.' : '') : (v.graceUntil ? ' Your plan keeps running, with less use, until ' + day(v.graceUntil) + '.' : '') + (asks ? bank : buy ? ' Check your ' + way() + ' before then.' : '')),
+      unpaid: 'Your last payment didn’t go through, so your plan is paused.' + (asks ? bank : ''), disputed: 'Your plan is paused while a payment is being looked into with your bank.' + (v.stops ? ' It’s cancelled and won’t renew.' : ''), refunded: 'Your plan was refunded and has ended.', ended: 'Your plan has ended.',
     }[S] || '', late = S === 'past_due' || S === 'unpaid', bad = late || S === 'disputed';
-    return { title: S === 'none' ? 'No plan' : esc(name()) + (cost && running() ? ', ' + esc(cost) : ''), words, warn: bad, alarm: bad ? words : '', fix: late && buy ? btn('card', 'Update your ' + way(), { main: 1 }) : '',
+    return { title: S === 'none' ? 'No plan' : esc(name()) + (cost && running() ? ', ' + esc(cost) : ''), words, warn: bad, alarm: bad ? words : '', fix: late && asks ? '<a class="pl-btn is-main" href="' + esc(asks) + '" target="_blank" rel="noopener" data-pay>Check and pay</a>' : late && buy ? btn('card', 'Update your ' + way(), { main: 1 }) : '',
       value: S === 'none' ? 'No plan' : S === 'ending' ? esc(name() + ', until ' + day(v.end)) : S === 'past_due' ? 'Payment needed' : S === 'unpaid' || S === 'disputed' ? 'Paused' : running() ? esc(name() + ', ' + cost) : 'Ended',
       more: [S === 'ending' ? btn('resume', 'Keep my plan', { main: 1 }) : '', v.next && buy ? btn('stay', 'Keep ' + name()) : ''].join('') };
   }
@@ -236,7 +239,7 @@
     askmore: () => { if (T()) T().more(); }, plans: () => show('plans'), usage: () => goTo('plan'), start: () => { st.paid = ''; if (window.CoderPage) { if (window.CoderPage.cur && window.CoderPage.cur.set) window.CoderPage.back(); else window.CoderPage.close(); } },
     late: () => { st.paid = st.paid.replace(/^\w+-/, 'back-'); st.until = Date.now() + 60000; draw(); check(); }, unwait: () => { st.paid = ''; st.until = 0; clearTimeout(st.timer); draw(); },
     sales: () => { st.form = {}; st.sent = false; st.err = ''; draw(); }, unsales: () => { st.form = null; st.sent = false; st.err = ''; draw(); }, send: () => act('send', '/contact', { ...st.form }),
-    close: () => { const n = note(); if (n) put(LATER, n.key); tell(); },
+    close: () => { const n = near(); if (n) put(LATER, n.key); tell(); },
   };
   document.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('a[data-pay]')) st.away = true; /* (paid in another tab: asked again when this one is looked at) */ const b = e.target && e.target.closest && e.target.closest('[data-pl]'); const [a, x] = b ? b.dataset.pl.split(':') : []; if (b && !b.disabled && DO[a]) { e.preventDefault(); DO[a](x); } });
   document.addEventListener('submit', (e) => { if (e.target && e.target.id === 'plSales') { e.preventDefault(); DO.send(); } });
@@ -282,30 +285,43 @@
   }
 
   // ── THE NOTICE ABOVE THE BOX ── At the notice's share (80%), once for each month; when it is used up, until it starts again.
-  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const x = v.month; return x.used >= v.notice && x.used < 100 && !(packs() > 0) ? { key: 'month' + x.resetsAt, words: 'You’ve used ' + x.used + '% of this month’s ' + (seat() ? 'seat' : 'plan') + '.' + (v.state === 'past_due' ? '' : (last() ? ' It ends on ' : ' It starts again on ') + day(x.resetsAt) + '.'), go: 'usage' } : null; }; // (All of it, and still going: on a pack, which the phone apps are not told of.)
-  /** A payment that didn't go through is told of from the start, not only when the use stops. */
-  const due = () => (v && v.on && !v.stopped && v.state === 'past_due' && !seat() ? { key: 'due' + (v.graceUntil || ''), words: inApp() || !v.graceUntil ? planWords().words : 'Your last payment didn’t go through. Check your ' + way() + ' before ' + day(v.graceUntil) + '.', go: inApp() ? 'usage' : 'billing' } : null), note = () => due() || near();
+  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const x = v.month; return x.used >= v.notice && x.used < 100 && !(packs() > 0) ? { key: 'month' + x.resetsAt, words: 'You’ve used ' + x.used + '% of this month’s ' + (seat() ? 'seat' : 'plan') + '.' + (v.state === 'past_due' ? '' : (last() ? ' It ends on ' : ' It starts again on ') + day(x.resetsAt) + '.') } : null; }; // (All of it, and still going: on a pack, which the phone apps are not told of.)
   const line = (words, a, x) => '<div class="pl-strip" role="status"><span>' + esc(words) + '</span>' + a + (x ? '<button type="button" class="pl-x" data-pl="close" aria-label="Close">×</button>' : '') + '</div>';
   const small = (a, words) => '<button type="button" class="pl-link" data-pl="' + a + '">' + words + '</button>';
-  function strip(error) {
+  /** (`last`: what the answer in the chat ended with, when it ended with an error.) A PAYMENT THAT DIDN'T GO THROUGH, or one the bank looks into, is a matter
+   *  for Billing and never stands in a chat: only somebody who sent something and got no answer is told there, with Billing beside it (the owner, 2026-12-31). */
+  function strip(error, last) {
     stale();
-    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && error && (error.includes(v.stopped.words) || error.includes(stopSaid(v.stopped)));
+    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && [error, last].some((e) => e && (e.includes(v.stopped.words) || e.includes(stopSaid(v.stopped))));
     if (error && !about) return null;
     if (!v || !v.on) return '';
     if (own) {
       const w = v.stopped.which;
       if (w === 'none' && !about && !wasRefused) return '';
+      if (!about && (v.stopped.due || w === 'past_due' || w === 'stopped' || (seat() && (w === 'ended' || w === 'none')))) return '';
       if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(stopSaid(v.stopped)) + said, v.stopped.due ? (seat().role === 'owner' && !inApp() ? small('team-billing', 'Billing') : '') : w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
       const can = !inApp() && w === 'month' && (v.state === 'active' || v.state === 'ending');
       return line(stopSaid(v.stopped), inApp() ? small('usage', 'Usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('buymore', 'Buy more') : small('billing', 'Billing'));
     }
-    const n = note(); return n && get(LATER) !== n.key ? line(n.words, small(n.go, n.go === 'billing' ? 'Billing' : 'Usage'), true) : '';
+    const n = near(); return n && get(LATER) !== n.key ? line(n.words, small('usage', 'Usage'), true) : '';
+  }
+
+  // ── WITHOUT A PLAN ── (never one, or ended: with the others what is running, or paid late, goes on as it was. A team's place has its own rules.)
+  const locked = () => !!(v && v.on && !IN && !seat() && v.stopped && /^(none|ended)$/.test(v.stopped.which)), card = () => { if (window.gfPlanLock) window.gfPlanLock.open(); };
+  /** Paid in another tab, on the phone or by a team: asked as soon as it can matter, not once a minute. */
+  const fresh = () => { if (Date.now() - at > 3000 && !loading) { at = Date.now(); load(); } };
+  const offered = () => (v && v.plans && !inApp() ? v.plans.find((x) => x.id === 'pro') || v.plans[0] : null), offer = () => { const x = offered(); return x && x.price ? { name: x.name, price: x.price.month } : null; };
+  /** As "Get Pro" on the Plans page, by the month. → { away } when this tab is leaving for it, { err }, or {} when it opened in the computer's browser. */
+  async function buy() {
+    const x = offered(); if (!x) return { err: 'That didn’t work. Try again.' };
+    st.every = 'month'; st.err = ''; await DO.get(x.id);
+    const err = st.err; st.err = ''; return err ? { err } : D ? {} : { away: true };
   }
 
   window.gfPlan = {
     use(c, m) { ask = c; mount = m; stale(); },
     // (Until the server has answered: as it was the last time, so Settings' list doesn't grow while it is looked at.)
-    on: () => (v ? !!v.on : get(ON) === true), sells: () => window.gfPlan.on() && !inApp(), show, pay, strip, month, look: () => draw(),
+    on: () => (v ? !!v.on : get(ON) === true), seen: () => !!v, sells: () => window.gfPlan.on() && !inApp(), show, pay, strip, month, look: () => draw(),
     /** The plan in use, in a word or two, for the Profile page; '' while plans are off. */
     name: () => (!v || !v.on ? '' : v.state === 'free' ? 'Free' : seat() ? seat().seat + ' seat' : v.plan && running() ? v.plan.name : v.state === 'unpaid' || v.state === 'disputed' ? 'Paused' : 'No plan'),
     refused(d) {
@@ -313,8 +329,9 @@
       if (v && v.on) v = { ...v, stopped: { ...p, words: typeof d.error === 'string' ? d.error : (d.error && d.error.message) || '' } };
       wasRefused = true; load().then(tell);
       // (Only for something the person just did: a task on a timer never changes the screen.)
-      if (!IN && (p.which === 'none' || p.which === 'ended') && Date.now() - touched < 20000 && !(page && page.box.isConnected)) setTimeout(() => show('plans'), 0);
+      if ((p.which === 'none' || p.which === 'ended') && Date.now() - touched < 20000 && !(page && page.box.isConnected)) { if (locked()) card(); else if (!v) load().then(card); }
     },
+    locked, fresh, offer, buy,
     stopped: () => (v && v.on && v.stopped ? { words: stopSaid(v.stopped) } : null),
     async stoppedNow() { if (!v || v.on) await load(); return this.stopped(); },
     hold(name) { const xs = get(HELD) || []; if (name && !xs.includes(name)) put(HELD, [...xs, name].slice(-50)); },

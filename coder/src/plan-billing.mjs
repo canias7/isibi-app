@@ -68,7 +68,8 @@ export async function billing(env, uid, { fresh = false, fetchFn = fetch } = {})
   } catch (e) { console.log("billing card: " + String(e.message).slice(0, 120)); }
   const or = (p) => p.catch((e) => { console.log("billing: " + String(e.message).slice(0, 120)); return false; });
   const [c, i] = await Promise.all([or(cards(env, customer, sub && sub.id, o)), or(invoices(env, customer, sub && !["ended", "refunded"].includes(sub.status) ? sub.id : "", o))]);
-  const last = Object.values(who.backups || {}).filter((x) => x.state !== "try" && sub && x.at > sub.start - 86_400_000).sort((a, b) => b.at - a.at)[0];
+  // (Tried for the time that runs now: a renewal is asked for after its time began. One of the plan before this one is not said under it. The minute: two clocks.)
+  const last = Object.values(who.backups || {}).filter((x) => x.state !== "try" && sub && x.at > sub.start - 60_000).sort((a, b) => b.at - a.at)[0];
   const can = !!c && !byStripe(env, c.sub);
   if (!paid.owed && c && c.sub && sub && ["past_due", "unpaid"].includes(sub.status)) paid = await bankAsks(env, c.sub.latest_invoice, o).catch((e) => { console.log("billing: " + String(e.message).slice(0, 120)); return {}; });
   return { card: c && face(c.main), backup: c && face(c.backup), canBackup: can, ...(can && last ? { tried: { at: last.at, paid: last.state === "paid" } } : {}), invoices: i && i.rows, moreInvoices: !!i && i.more, ...(paid.owed ? paid : {}) };

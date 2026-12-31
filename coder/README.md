@@ -5375,8 +5375,8 @@ finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`),
 **On gofarther.dev plans and teams are tried with Stripe's fake money** ("The main site's trial", below): every account needs a plan, and only a test card can buy one.
 
 **Personal**: Pro ($20 a month), Max ($100), Ultra ($200) and Ultra Max ($500), for one person. They have the same features; only the use differs (1x, 5x,
-10x, 25x). **Business**: Team, from $150 a month: its admin's Premium seat ($125, the use of Max) and one Standard seat ($25, the use of Pro); each more
-person is one more seat, up to 100 people (its card says "Coming soon" where teams are off) and Custom (a form that arrives as a feedback report with the
+10x, 25x). **Business**: Team, from $150 a month: its admin's Premium seat ($125, the use of Max) and one Standard seat ($25, the use of Pro), and more
+of either as its admin chooses, up to 100 (its card says "Coming soon" where teams are off) and Custom (a form that arrives as a feedback report with the
 area "Sales"). Every plan is paid by the month or by the year (ten months' price for twelve). There is no free trial. The Worker variable
 `CODER_PLANS` switches all of it; while it is off the product is free, with no limit and nothing counted.
 
@@ -5397,6 +5397,8 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 | `src/plan-billing.mjs` | the person's card, backup card and invoices, read from Stripe for Settings > Billing |
 | `public/plans.js`, `public/plans.css` | the Plans page, Settings > Usage and what fills Settings > Billing, the notice above the box |
 | `public/billing.js`, `public/billing.css` | Settings > Billing's box of five rows |
+| `src/plan-lock.mjs` | an account without a plan: what the server lets through (`freeWithoutPlan`), and the one check in front of the routes (`planLock`) |
+| `public/plan-lock.js`, `public/plan-lock.css` | the same on the page: what is moving around, and the card that opens for everything else |
 
 - **A new way to the AI must be counted.** Give it `metered(env, uid, { fetchFn, ctx })` in place of `fetch`, then name its file in
   `test/plan-paths.test.mjs`, which fails until you do.
@@ -5425,14 +5427,22 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   for the same key). Somebody's own plan and their team seat are two things, paid for apart, under one sign-in: paying for a team leaves the personal
   plan as it is (`TEAM.endsPersonal` is false). The page calls `window.gfTeam.create({ every, go })` (`go`: straight to the payment page); `/plans?for=business` or
   `gfPlan.show('plans', 'business')` opens the Business side.
-- **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
+- **No plan** (never had one, or it ended or was refunded; not one that is paid late, disputed or at the month's end, nor a place in a team): looking around, reading,
+  Settings, plans and payment, making or joining a team, and taking things away or off (delete, disconnect, pause, stop, unshare) work. Everything else opens one card,
+  "Get Pro", and does nothing. **What isn't known is locked, on both sides:** a new button or route is locked until it is let through.
+  - *On the server* (`src/plan-lock.mjs`): reads pass, except those that begin or finish a connector's or GitHub's sign-in; a write passes when its route is on the short list there or its
+    body only takes away (`takesAway`). The rest gets the 402 `gate` gives. Only requests of a signed-in person are asked about, so timers, webhooks and shared links go on as before.
+  - *On the page* (`public/plan-lock.js`, the first script): it hears each press, key, choice, drop and paste before the page does. A new control that only opens, shows or takes away is let through by
+    its marks or its own words (Back, Close, Copy, Delete, Disconnect …), or with the mark `data-free`. `test/plan-lock-walk.test.mjs` presses everything on every main screen; beside every other state of the money, and in a team: `test/plan-lock-money-1231.test.mjs`.
+  - It opens up by itself once there is a plan, with no reload. In the phone apps the card says only that there is no plan: no price, nothing to buy.
+
   This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
   `everyone`) and those in `CODER_FREE_USERS`. With `CODER_PLANS_ALL` on, as on the main site, only those in `CODER_FREE_USERS` are.
 - **Payment** of a plan: on our own page (below) or Stripe's; packs, a changed plan, cards and invoices: always on Stripe's pages. No card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
   is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 14 days'
   grace, once for as long as it stays unpaid, with at most $5 of use; everything paid for the time given back ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
 - **The first hour of a new month:** Stripe starts the month, then waits about an hour before it asks the card. Until its bill is paid (`coming` in the record: `dueNow` in `src/plan-stripe.mjs`) the month gives $5, or a tenth of it when
-  that is more (`PLAN.graceMost`, `PLAN.soonShare`); the words say that the payment is on its way. Six hours at most (`PLAN.soonMs`), so lost news stops nobody. The same for each seat of a team. A plan just bought, and the months inside a paid
+  that is more (`PLAN.graceMost`, `PLAN.soonShare`); the words say that the payment is on its way. Six hours at most (`PLAN.soonMs`), so lost news stops nobody. The same for each seat of a team. A move or a seat bought in that hour has a bill of its own and doesn't open the rest of the month. A plan just bought, and the months inside a paid
   year, are whole at once.
 - **Bills of a plan that is over** (`dropBills`): Stripe leaves the bill of an unpaid renewal open when its plan ends, and its page would still take the money. It is taken back (void) when the plan is cancelled
   here, when Stripe's news says it ended, and when the account is deleted. Only the living plan's own bill has "Pay" in the list of invoices.
@@ -5440,7 +5450,10 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   of the address Stripe was last told, never the address.
 - **Settings > Billing** is one box of rows that open in place: Plan, Payment method, Extra usage, Invoices, Cancel plan. A payment problem is said above it. A page can open with
   a row open: `/settings/billing?open=extra`. The phone apps have no such tab; ending a plan is under Usage there. A desktop app from before the address uses `/settings/plan?tab=billing`.
-  A payment that didn't go through is also said above the message box from its first day (it can be closed). What a person sees in every state and place: `test/money-seen-1231.test.mjs`.
+  A payment that didn't go through, or one the bank looks into, is said there (a team's: on Team > Billing), on Plans and on Usage, and in no chat; Stripe's email tells the person. Only a
+  message that is refused because of it is answered with why, above the box, with **Billing** beside it (**Usage** in the phone apps) and the words back in the box: what a plan holds until it
+  is paid is used up, the 14 days are over, or the team is read only (`strip` in `plans.js` and `team.js`). What a person sees in every state and place: `test/money-seen-1231.test.mjs`,
+  `test/money-words-1231.test.mjs`. Every line above the box (`.pl-strip`: nearly used up, used up) starts where the words in the bubbles do and its ✕ ends where yours end, in Coder's and a Mate's chat (measured in `test/money-words-1231.test.mjs`).
 - **When a month starts again** is said only where it does: a cancelled plan's last month *ends*, and a plan whose renewal isn't paid yet starts again when it is paid (`room` in
   `src/plan-ledger.mjs`: `resetsAt` is 0, and `due`). The page writes the day itself, in the person's own time zone; the server's own words
   (`stopWords`) name no day, because it doesn't know that zone.
@@ -5455,7 +5468,9 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   **It does not work while Stripe is the seller** (`STRIPE_MANAGED` on): Stripe then lets nobody pay an invoice with another card, so the row is hidden and nothing is tried.
 - **A new card after a declined renewal** (`payOwed`, 2026-12-31): the renewal is asked for at once with it, when the person comes back from Stripe's page and on Stripe's news `customer.updated`, once for each card and
   invoice (the request's own mark); never with a card from before that renewal, nor for a plan that ends. The same for a team (`teamCard`), whose plan also goes on with the new card (`cardOf`).
-- **Trying a renewal without waiting a month**: `stripe-test-renew.mjs`, by the workflow "test stripe" (`look`, `renew`, `refund`); a test key only, and only customers whose address has "+gfpay" in it.
+- **Plans opened from Billing** closes to Billing by its own way back only (`CoderPage.close(false, true)`: Back, Escape); anything else that closes it, a chat pressed in the sidebar say, is what shows (`test/page-back-1231.test.mjs`).
+- **A renewal the bank only wants to check** (`bankAsks`: the invoice's payment is `requires_action`): Billing's top line says so with "Check and pay" (Stripe's page of that invoice) in place of "Update your card", which wouldn't help (`gfBilling.asks`, `planWords`).
+- **Trying a renewal without waiting a month**: `stripe-test-renew.mjs`, by the workflow "test stripe" (`look`, `renew`, `refund`); `look` also says what Stripe will ask for at the next renewal; a test key only, and only customers whose address has "+gfpay" in it.
 - **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
   3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
 
@@ -5473,7 +5488,7 @@ typed into Stripe's frame and never touches our code.
 - **One page to pay on**, as before: a second tab closes the first one's form, which says so and can be loaded again. A page is good for half an hour, counted from what the server says is
   left (a computer's own clock may be wrong). While somebody is paying on one at that very moment, nothing else is sold, and the account can't be deleted, until it is known how that went.
 - **Safety headers:** Stripe's addresses are let in only on those two addresses (`paysHere`), so going there is a real page load (`gfPay.fits`).
-- **Seats bought** are paid for at once; people invited afterwards take them for nothing more, and those nobody sits in are not on the next bill (`settleSeats`).
+- **Seats bought** are paid for at once, and each bill is for the number chosen; people invited afterwards take them for nothing more ("Teams", Money).
 - Tests: `test/pay-form-1229.test.mjs`, `test/pay-page-1229.test.mjs` (with a stand-in for Stripe's script).
 
 **Trying it with fake money** (2026-12-29): test.gofarther.dev has plans on (`COPIES.test.vars` in `test-copy.mjs`), and with Stripe's test key in the GitHub secret
@@ -5562,10 +5577,21 @@ can look by then than the screen said, they are asked again). A team is paid for
 
 **Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
 are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. A new team chooses its seats on the payment page (Memberships, "Our own payment page"): one Premium and one Standard at least, 100 in all
-at most, checked by `picked` in `src/team-config.mjs`. Who joins takes a paid seat that is free, else one more is paid for then; fewer count from the next renewal.
+at most, checked by `picked` in `src/team-config.mjs`.
+- **How many seats a team has is its admin's to say** (owner, 2026-12-31, as in the teams of ChatGPT and Claude; `chosen` in the team's record). Each bill is for that number, and an empty seat stays until
+  the admin takes it off. `POST /team/<id>/seats` ("Change seats"): more are paid for at once for the days left, fewer count from the next bill and can be kept until then (`keep`); never fewer than the people,
+  the invites that wait and the smallest team (`least`), at most 100. A team from before began with the seats it had paid for.
+- **An invite holds a seat from the moment it is sent** (`seat` on the invite), so nobody's joining charges anybody. None is empty: `invite`, `resend`, `seats` and `seat` answer what it costs (409, "pay"); with
+  `pay: true` it is bought first, and a card that is refused leaves everything as it was. `most` and `bill` are what the button said, now and each time from then on (cents): another price by now is said again, not charged.
+  `look: true` only says it. An invite from before that holds none takes an empty seat, else the person is told, and the admin by email once a day. Company sign-in with "New people join by themselves" is the one
+  place where joining buys a seat, an empty one first.
+- **Another kind of seat for somebody:** an empty one of that kind that stays on the bill is taken at once, for nothing, and theirs stays, empty. None: their seat itself changes, up for the difference now, down at the next bill.
+- **An empty seat gives nobody any use.** What is left in it this month waits for whoever sits down (`month.spare`), so swapping people, or taking seats off and putting them back, makes none.
+- **The phone apps** show how many are empty and can invite into them; no amount, no buying, no "Change seats" and no "Add a seat" (`taken`: "All seats are taken.").
+
 "Give more once" is a paid pack for one person and one month, inside the monthly most the admin set for the team and for each person.
-- **What is paid and what is needed are two numbers** (`src/team-stripe.mjs`). What is paid until the period ends is written on the subscription (`paid`, `paid_from`); its rows
-  are what the next bill needs (`settleSeats`, asked on every change, when the admin looks and on Stripe's news). A kind of seat that is paid but needed by nobody stays as a row
+- **What is paid and what the next bill is for are two numbers** (`src/team-stripe.mjs`). What is paid until the period ends is written on the subscription (`paid`, `paid_from`); its rows
+  are the next bill's (`settleSeats`, asked on every change, when the admin looks and on Stripe's news; also while a renewal waits to be paid). A kind of seat that is paid but not on the next bill stays as a row
   at 0 until the period ends: taken off and added again, Stripe would ask for it a second time. After a declined card the rows go back to what they were (`paySeats`).
 - **From the month to the year** starts a new year today (`billing_cycle_anchor: now`); what is left of the month comes off its price.
 - **The bills go to the admin's own address**: the Stripe customer's email is put right when the admin opens the team, buys, or hands it over (`billTo`).
@@ -5574,7 +5600,7 @@ at most, checked by `picked` in `src/team-config.mjs`. Who joins takes a paid se
 - **The 14 days after a payment that failed are given once** (`since` in the team's record, as an account's own): a second month not paid gives no new ones.
 - **Money given back** is said beside its bill ("refunded", "partly refunded"): Stripe goes on calling the invoice paid. **The card shown** is the plan's own, else the customer's, which is where Stripe's page puts a new one.
 - **One payment for a seat given back** (a refund, or lost to the bank) leaves the seat as it is until the paid time ends; only all of the time's payments given back end the plan. Taking the seat back would make Stripe charge the
-  next person who joins too much: it counts from what it billed last. So give back only the part for the days left, and have the admin move that person to Standard.
+  next seat too much: it counts from what it billed last. So give back only the part for the days left, and have the admin take that seat off with "Change seats".
 
 **What the team can use.** The admin's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
 by address, plugins people install, Mates' computer use (listed only with `MATE_SCREEN` on), voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
@@ -5597,7 +5623,7 @@ logins, tasks, open chats and history are the current place's. So `setPlace` cou
 `{ ask: n }`, the page asks "2 jobs are still working on this computer. Switching stops them." (Switch, Stay), and only Switch goes. From then until
 the page has loaded again, the old page is refused (`placeLeft` in `desktop/main.js`). Tests: DA17 in `desktop/test/desk-app-1222.test.mjs`.
 
-Tests: `test/team-seats.test.mjs`, `test/team-money-1231.test.mjs`, `test/team-bill-page-1231.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
+Tests: `test/team-seats.test.mjs`, `test/team-chosen-1231.test.mjs`, `test/team-seats-history-1231.test.mjs` (random histories: bills equal the seats chosen, use is never more than paid), `test/team-seats-page-1231.test.mjs`, `test/team-money-1231.test.mjs`, `test/team-bill-page-1231.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
 Privacy and Terms show only while teams are on, and are a draft for a lawyer.
 
 ## Messages (2026-12-25, off)

@@ -17,17 +17,17 @@ const del = (p, confirm = "DELETE") => p.post("/account/delete", { confirm });
 run("a team from 1 to 100 people: each new seat is charged once, the 101st is refused and charges nothing", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id; let paid = w.stripe.total(); assert.equal(paid, 15000);
   for (let from = 1; from < 100; from += 20) {
-    const names = Array.from({ length: Math.min(20, 100 - from) }, (_, i) => "p" + (from + i)), r = await ana.post(url + "/invite", { emails: names.map((n) => n + "@shop.test"), kind: "standard" }); assert.equal(r.status, 200, JSON.stringify(r.d)); assert.equal(w.stripe.total(), paid, "an invite costs nothing");
-    for (const [i, n] of names.entries()) { const j = await w.as(n).post("/team/join", { team: t.id, secret: secretOf(r.d.sent[i].link) }); assert.equal(j.status, 200, n + JSON.stringify(j.d)); const now = w.stripe.total(); if (n === "p1") assert.equal(now, paid, "the Standard seat a team starts with"); else assert.ok(now - paid <= 2500 && now - paid >= 2490, n + ": " + (now - paid)); paid = now; }
+    const names = Array.from({ length: Math.min(20, 100 - from) }, (_, i) => "p" + (from + i)), r = await ana.post(url + "/invite", { emails: names.map((n) => n + "@shop.test"), kind: "standard", pay: true }); assert.equal(r.status, 200, JSON.stringify(r.d)); const now = w.stripe.total(), more = names.length - (from === 1 ? 1 : 0); assert.ok(now - paid <= 2500 * more && now - paid >= 2490 * more, from + ": " + (now - paid) + ", but for the Standard seat a team starts with"); paid = now;
+    for (const [i, n] of names.entries()) { const j = await w.as(n).post("/team/join", { team: t.id, secret: secretOf(r.d.sent[i].link) }); assert.equal(j.status, 200, n + JSON.stringify(j.d)); assert.equal(w.stripe.total(), paid, "joining costs nothing"); }
   }
   const v = (await ana.get(url)).d; assert.equal(v.people.length, 100); assert.equal(v.count, 100); assert.equal(w.stripe.bill(), 12500 + 99 * 2500);
-  const no = await ana.post(url + "/invite", { emails: ["p101@shop.test"], kind: "standard" }); assert.equal(no.status, 409); assert.match(no.d.error, /full/); assert.equal(w.stripe.total(), paid);
+  const no = await ana.post(url + "/invite", { emails: ["p101@shop.test"], kind: "standard", pay: true }); assert.equal(no.status, 409); assert.match(no.d.error, /full/); assert.equal(w.stripe.total(), paid);
   // (One goes: there is a place again, and its seat is not paid for a second time.)
   await ana.post(url + "/remove", { uid: w.as("p7").id }); const x = await w.join(t, ana, w.as("late")); assert.equal(x.works, true, JSON.stringify(x)); assert.equal(w.stripe.total(), paid);
 });
 
 run("emails to invite: every wrong list is refused whole, 120 a day at most, and nothing is sent", async (w) => {
-  const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id + "/invite", ask = (emails, kind = "standard") => ana.post(url, { emails, kind });
+  const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id + "/invite", ask = (emails, kind = "standard") => ana.post(url, { emails, kind, pay: true });
   for (const bad of [[], "a@x.test", null, [""], [" "], ["a"], ["a@b"], ["a@x.test", "b@"], ["a b@x.test"], ["a@x.test\nbcc: b@x.test"], [{}], [["a@x.test"]].map(() => 7), ["<a@x.test>"], ["é".repeat(300) + "@x.test"]]) assert.ok((await ask(bad)).status >= 400, JSON.stringify(bad).slice(0, 40));
   assert.equal((await ask(["a@x.test"], "gold")).status, 400); assert.equal((await ask(["a@x.test"], "__proto__")).status, 400); assert.equal((await ask([ana.email])).status, 409);
   assert.equal(w.sent.length, 0); assert.equal((await ana.get("/team/" + t.id)).d.invites.length, 0);
@@ -40,11 +40,11 @@ run("emails to invite: every wrong list is refused whole, 120 a day at most, and
 }, { mail: true });
 
 run("an invite: 21 days to the second, twice, another address, taken back, sent again, two tabs at once", async (w) => {
-  const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id, make = async (p) => { const r = await ana.post(url + "/invite", { emails: [p.email], kind: "standard" }); return { team: t.id, secret: secretOf(r.d.sent[0].link), id: r.d.invites.find((i) => i.email === p.email).id }; };
+  const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id, make = async (p) => { const r = await ana.post(url + "/invite", { emails: [p.email], kind: "standard", pay: true }); return { team: t.id, secret: secretOf(r.d.sent[0].link), id: r.d.invites.find((i) => i.email === p.email).id }; };
   const leo = w.as("leo"), mia = w.as("mia"), sam = w.as("sam"), a = await make(leo), b = await make(mia);
   const wrong = await mia.post("/team/invite", a); assert.equal(wrong.status, 403); assert.ok(!JSON.stringify(wrong.d).includes("Sunny"), "a stranger isn't told which team"); assert.equal((await mia.post("/team/join", a)).status, 403);
   for (const x of [{}, { team: t.id }, { team: t.id, secret: "" }, { team: t.id, secret: "x".repeat(32) }, { team: "../x", secret: a.secret }, { team: newTeamId(), secret: a.secret }, { team: t.id, secret: [a.secret] , id: 1 }].slice(0, 6)) assert.equal((await leo.post("/team/join", x)).status, 404);
-  w.forward(21 * DAY - 60_000); const both = await Promise.all([leo.post("/team/join", a), leo.post("/team/join", a)]); assert.deepEqual(both.map((x) => x.status), [200, 200]); assert.equal((await ana.get(url)).d.people.length, 2); assert.equal(w.stripe.subs[0].items.data.find((i) => /standard/.test(i.price.id)).quantity, 1, "one seat for two taps");
+  w.forward(21 * DAY - 60_000); const both = await Promise.all([leo.post("/team/join", a), leo.post("/team/join", a)]); assert.deepEqual(both.map((x) => x.status), [200, 200]); assert.equal((await ana.get(url)).d.people.length, 2); assert.equal(w.stripe.subs[0].items.data.find((i) => /standard/.test(i.price.id)).quantity, 2, "his seat and Mia's, for two taps");
   assert.equal((await mia.post("/team/join", b)).status, 200);
   const c = await make(sam); w.forward(21 * DAY + 1000); w.stripe.renew(); await ana.get(url + "?fresh=1"); assert.equal((await sam.post("/team/join", c)).d.why, "old");
   const again = await ana.post(url + "/resend", { id: c.id }); assert.equal(again.status, 200); assert.equal((await sam.post("/team/join", c)).status, 404, "the link before stops"); const d = { team: t.id, secret: secretOf(again.d.sent[0].link) };

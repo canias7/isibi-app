@@ -28,9 +28,41 @@ Messages had only been tried with stand-ins. Now the whole of it was run on Clou
 
 Messages is switched on for the test copy, test.gofarther.dev, only. It shows there after its next deploy.
 
+## 2026-12-31: two tests that stopped the test site's deploy
+
+One test had the old list of the guide's parts, without the new one on team seats. The other looked for a sent message before it had reached the server. Both are right now. Only tests changed.
+
+## 2026-12-31: Plans opened from Billing, and a line about a backup card (on the test site first)
+
+- When you opened Plans from Billing and then pressed a chat in the sidebar, you landed back on Billing. Now the chat opens. The same for a Mate, and for the tabs on a phone. Plans' own "Back" still leads to Billing.
+- Billing could say "your backup card was used" under a plan bought the same day, when that was about the plan before it. It is only said under the plan it was for now.
+
 ## 2026-12-31: a test of the Mates' Connectors page reads the page in one go
 
 One test looked at the On/Off switch while the page was being drawn again after the save, found the old switch, and stopped a deploy. It now reads everything in one step. Only the test changed.
+
+## 2026-12-31: without a membership, nothing can be done but looking around
+
+- Someone with no plan can open the app and look at everything, but any button that does something opens a pop-up, "Get Pro", and nothing else happens. That is Connect, Send, a new Mate, a new schedule, adding a skill, attaching a file, the microphone, permission switches and so on. The same for a plan that ended or was refunded.
+- The pop-up is the approved one: three Mates, what you get, "Upgrade for $20", and "Compare plans" for the Plans page. On a phone it fills the screen. Its price is the real one, so it follows if the price changes.
+- What still works with no plan: moving around, opening old chats, search, copy, Settings, billing, making or joining a team. Also deleting, disconnecting, pausing and stopping, because it is their own data. What they typed stays in the box.
+- The server refuses the same things by itself, so it can't be got around from outside the app.
+- A new button added later is locked too, without anyone having to remember it.
+- After paying, everything opens up by itself, without a reload.
+- In the phone apps the pop-up only says "No plan on this account", with no price and nothing to buy (the app stores' rules).
+- Someone with a plan, at the month's limit, late with a payment, on the free list or in a team sees no change.
+- Not live yet: it is built and tested here, and waits for a deploy. Then to try on the site: with an account with no plan, press Connect on a connector, and Send in a chat.
+
+## 2026-12-31: a team's admin decides how many seats the team has (not on the site yet)
+
+- The admin chooses how many Standard and Premium seats there are. The bill is for all of them, also the empty ones. An empty seat stays until the admin takes it off.
+- People and Billing say it at the top ("5 seats, 2 empty"), with a button "Change seats".
+- More seats are paid for right away, for the days left. Fewer count from the next bill, and until then "Keep 5 seats" takes that back. Only empty seats can go.
+- An invite holds a seat from the moment it is sent. If none is empty, the window says what one more costs, and the button is "Buy 1 seat and invite". Joining itself costs nothing.
+- When somebody leaves, their seat stays, empty, for the next person.
+- The window says the price before the button is pressed. If the price changed since then, it is shown again and nothing is charged. A declined card changes nothing.
+- The phone app shows how many seats are empty and can invite into them. It has no prices and no buying.
+- Teams from before begin with the seats they have paid for. The Terms and the guide say all this too.
 
 ## 2026-12-31: memberships and teams checked for money mistakes, and what was put right (not on the site yet)
 
@@ -43,8 +75,10 @@ Plans of one person:
 
 What people see of it:
 - The first page said a team costs from $100, and $30 for each person. It says $150, and $25 or $125 now, as charged. (The live site says it wrong until the next deploy.)
-- After a payment that didn't go through, a line above the message box says so from the first day, with a button to Billing. It can be closed.
-- When the bank only wants a yes from the person, Billing says that and has a "Check and pay" link.
+- A payment that didn't go through is said on the Billing page (a team's on the team's Billing), with the day the plan runs until and the button to pay. No chat says it, in Coder or a Mate, on a computer or a phone. Stripe sends the email.
+- Only someone who sends a message that can't be answered until it's paid reads why, above the box, with a button to Billing. What they wrote stays in the box.
+- The other lines above the box (nearly used up, used up) start at the same edge as the words in the chat.
+- When the bank only wants a yes from the person, Billing says that at the top, with a "Check and pay" button. Before, it said there to check the card, and the real reason stood inside a closed row. Found by trying it with a fake card on the test site.
 - Someone who pays with Cash App or a bank reads "payment method", not "card".
 - "Monthly" comes first on the Plans page and on the page to pay.
 - A month that is used up says the day it starts again in the person's own time, once. After a cancelled plan it says no day, because it doesn't start again.
@@ -55,12 +89,11 @@ What people see of it:
 Counting use:
 - What is counted is closer to what the AI really charges: an answer you stop, a long talk, a search and a changed picture.
 - When a lot runs at once and the month is nearly used up, the next answer waits for one to finish and the chat says so. About 25 can run at once on a new Pro month, and 8 at its very end, so a few chats with helpers never wait.
-- When a new month starts, the card is asked about an hour later. Until it is paid, a small part of the month can be used ($5, or a tenth of a bigger plan), then all of it. Most people won't notice.
+- When a new month starts, the card is asked about an hour later. Until it is paid, a small part of the month can be used ($5, or a tenth of a bigger plan), then all of it. Most people won't notice. Buying a bigger plan or one more seat in that hour doesn't open the rest early.
 
 Teams:
 - A seat given up and taken again in the same month is not charged twice. A card that was declined no longer raises the next bill.
 - Billing adds up line by line, lists extra usage that was bought, says "refunded" beside a bill that was given back, and shows the new card after it was changed.
-- The first invite says that the bill stays $150, because a team starts with two seats.
 - Receipts go to whoever is the admin now. The 14 days are given once for a team too.
 - A team isn't deleted while somebody is paying for it at that moment.
 
@@ -74,6 +107,7 @@ Going back from a chat to the list of Messages on a phone could leave "Coder" as
 - Found: after a declined renewal, putting in a new card left "Payment needed" there for days, because the missed payment wasn't asked for again. Now it is paid with the new card at once, and the page says how that went: paid, declined too, or the bank wants to check that it's you (with a link to do that).
 - The same for a team, where a new card was never used at all: the old one went on paying.
 - An unpaid invoice in the list says "Pay" and opens the page to pay it.
+- Also tried, and right: only the upgrade refunded (back on the plan from before, and a plan asked for from next month still waits); Pro from the month to the year ($200 less the $20 already paid, so $180); a renewal the bank wants a yes for (after the yes, Billing shows the plan as running again, without a reload).
 - New button for us, "test stripe" (GitHub Actions): makes a test account's month end now, or gives a payment back, so a renewal can be tried without waiting a month. Fake money only.
 
 ## 2026-12-30: memberships and teams are on, on gofarther.dev, with fake money (live since 2026-12-30)

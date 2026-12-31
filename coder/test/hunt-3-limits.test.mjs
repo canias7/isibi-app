@@ -50,7 +50,7 @@ run("fifty shared of each and not one more; an address up to 500 letters, which 
 run("days, to the second: asking once a day, fourteen days of grace", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id; await w.join(t, ana, leo); const ask = async () => (await leo.post(url + "/ask")).d.sent;
   assert.equal(await ask(), true); w.forward(DAY - 5000); assert.equal(await ask(), false); w.forward(5000); assert.equal(await ask(), true);
-  w.forward(w.stripe.subs[0].p.end * 1000 - w.clock()); w.stripe.renew(false); const state = async () => (await ana.get(url + "?fresh=1")).d.state; assert.equal(await state(), "past_due"); w.forward(14 * DAY - 5000); assert.equal(await state(), "past_due"); w.forward(6000); assert.equal(await state(), "unpaid"); assert.equal((await ana.post(url + "/invite", { emails: ["x@x.test"], kind: "standard" })).d.why, "unpaid");
+  w.forward(w.stripe.subs[0].p.end * 1000 - w.clock()); w.stripe.renew(false); const state = async () => (await ana.get(url + "?fresh=1")).d.state; assert.equal(await state(), "past_due"); w.forward(14 * DAY - 5000); assert.equal(await state(), "past_due"); w.forward(6000); assert.equal(await state(), "unpaid"); assert.equal((await ana.post(url + "/invite", { emails: ["x@x.test"], kind: "standard", pay: true })).d.why, "unpaid");
 });
 run("every action with nothing, or the wrong kind of thing, in it: refused or without effect, never a crash", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id; await w.join(t, ana, leo); const was = () => { const { log, setup, ...x } = structuredClone(w.env.TEAM.of(t.id)); return JSON.stringify(x); }, had = was();
@@ -62,7 +62,7 @@ run("every action with nothing, or the wrong kind of thing, in it: refused or wi
   for (const raw of ["", "{", "null", "7", '"x"', "[]"]) { const r = await w.fetch(new Request("https://coder.test/api/coder/team", { method: "POST", headers: { authorization: "Bearer " + ana.token, "x-coder-proof": (await (await import("../src/coder-auth.mjs")).proofFor(w.env, "sid-ana")) }, body: raw })); assert.equal(r.status, 409, raw + ": no name is asked for before paying, and she has a team"); }
 });
 run("joined where everybody needs two-step sign-in: they are in, and the answer says what is still missing", async (w) => {
-  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id, r = await ana.post(url + "/invite", { emails: [leo.email], kind: "standard" });
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id, r = await ana.post(url + "/invite", { emails: [leo.email], kind: "standard", pay: true });
   w.env.TEAM.all.get(t.id).it.s.sec = { mfa: { on: true, also: false }, sso: {}, domains: [], events: [], resets: {} };
   const j = await leo.post("/team/join", { team: t.id, secret: r.d.sent[0].link.split(".").at(-1) }); assert.equal(j.status, 200, JSON.stringify(j.d)); assert.equal(j.d.team.stop, "mfa"); assert.equal(j.d.team.id, t.id);
   assert.equal((await leo.get("/projects", { team: t.id })).d.place, "mfa", "and the team is not open yet");

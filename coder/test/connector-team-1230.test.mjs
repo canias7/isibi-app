@@ -4,6 +4,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { world } from "./team-fakes.mjs";
+import { member } from "./plan-fakes.mjs";
 import { apps } from "./fixtures/team-apps.mjs";
 import { d1 } from "./fixtures/d1.mjs";
 import * as K from "./team-page-kit.mjs";
@@ -19,6 +20,7 @@ const HOME = "https://gofarther.test", N = "https://mcp.notion.com/mcp", L = "ht
 const soon = () => new Promise((r) => setTimeout(r, 60));
 async function team(t, extra = {}) {
   const w = world({ mail: true, more: { ...more, ...extra } }), A = apps(w), ana = w.as("ana"), mia = w.as("mia"), tm = await w.team(ana), T = "/team/" + tm.id, p = (await w.join(tm, ana, mia)).place;
+  await member(w.env, mia.id, "active", w.clock()); // (a plan of their own too: without one nothing can be connected in Personal)
   const agree = async () => mia.post(T + "/agree", { ver: (await mia.get("/team")).d.teams[0].askVer }); await agree(); t.after(() => { A.end(); w.end(); });
   const list = async (who, at, side = "") => (await who.get("/connectors" + side, { team: at })).d.connectors.map((c) => c.name + ":" + c.status);
   return { w, A, B: w.bucket, ana, mia, id: tm.id, T, P: p, agree, list };
@@ -77,7 +79,7 @@ test("CT5 an app the admin turned off is said so everywhere, and what is shared 
 // ── BACK FROM A SIGN-IN, in the real page ──
 after(() => K.done());
 test("CT6 a sign-in that comes back in another tab opens where it was begun; somebody else's says nothing", async (t) => {
-  const x = await K.shop({ more }), A = apps(x.w), T = x.t.id; await x.agree("mia"); t.after(() => { A.end(); x.w.end(); });
+  const x = await K.shop({ more }), A = apps(x.w), T = x.t.id; await x.agree("mia"); await member(x.w.env, x.mia.id, "active", x.w.clock()); t.after(() => { A.end(); x.w.end(); });
   const back = async () => { const u = new URL((await A.connect(x.mia, T, "Notion", N)).to); return HOME + "/" + u.search; }, to = await back();
   const a = await K.open(x.w, x.mia, { at: "/" }), on = (p) => p.evaluate(() => (window.Auth.team() || "") + "|" + (document.body.innerText.match(/Signed in: the connector is ready/) || [""])[0]);
   // (A new tab, whose last place was Personal.)

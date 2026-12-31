@@ -247,11 +247,18 @@ export function startsWork(method, parts) {
   if (parts[0] === "projects" && parts.length === 3) return (parts[2] === "message" && method === "POST") || (parts[2] === "local-setup" && method === "GET") || (parts[2] === "btw" && method === "POST");
   return parts[0] === "voice" && parts.length === 2 && (parts[1] === "session" || parts[1] === "tts") && method === "POST" ? true : parts[0] === "transcribe" && parts.length === 1;
 }
-/** May new work start for this person now? null: yes; else the answer to give (402 at a limit, 503 when it can't be told). */
-export async function gate(env, uid, email, { mate = "" } = {}) {
-  if (plansMode(env) !== "on") return null;
+/** Asks an account's plan whether new work may start: { ok: true }, { stop } or { down: true }. */
+export async function askMay(env, uid, email, { mate = "" } = {}) {
   let r;
   try { r = await usage(env, uid, "may", { ...(email === undefined ? {} : { free: freeHere(env, uid, email) }), ...(mate ? { mate } : {}) }); }
-  catch { return plain({ error: DOWN, retry: true }, 503); }
-  return r.ok ? null : plain(stopBody(r.stop), 402);
+  catch { return { down: true }; }
+  return r.ok ? { ok: true } : { stop: r.stop };
+}
+export const stopResponse = (stop) => plain(stopBody(stop), 402);
+export const downResponse = () => plain({ error: DOWN, retry: true }, 503);
+/** May new work start for this person now? null: yes; else the answer to give (402 at a limit, 503 when it can't be told). */
+export async function gate(env, uid, email, how = {}) {
+  if (plansMode(env) !== "on") return null;
+  const r = await askMay(env, uid, email, how);
+  return r.ok ? null : r.down ? downResponse() : stopResponse(r.stop);
 }

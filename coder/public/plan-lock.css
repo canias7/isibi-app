@@ -1,0 +1,30 @@
+/* WITHOUT A PLAN (2026-12-31; plan-lock.js): the one card that opens in place of doing something. The dark colours are here too, from html[data-theme]. */
+html { --lk-veil: rgba(255, 255, 255, .62); --lk-bg: #fff; --lk-tx: #151515; --lk-dm: #666; --lk-l: #444; --lk-ln: #e4e4e4; --lk-x: #f3f3f3; --lk-xh: #e9e9e9; --lk-go: #111; --lk-got: #fff; --lk-bad: #b3261e; --lk-sh: rgba(0, 0, 0, .35); }
+html[data-theme="dark"] { --lk-veil: rgba(20, 20, 20, .62); --lk-bg: #262626; --lk-tx: #efefef; --lk-dm: #ababab; --lk-l: #cfcfcf; --lk-ln: #424242; --lk-x: #363636; --lk-xh: #424242; --lk-go: #efefef; --lk-got: #151515; --lk-bad: #ff9d92; --lk-sh: rgba(0, 0, 0, .7); }
+.gf-lock { position: fixed; inset: 0; z-index: 2147483000; display: flex; overflow: auto; padding: 16px; background: var(--lk-veil); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); font: 16.5px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--lk-tx); animation: gf-lock-in .16s ease-out; }
+.gf-lock-card { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; width: 470px; max-width: 100%; margin: auto; padding: 34px 30px 24px; border-radius: 38px; background: var(--lk-bg); box-shadow: 0 30px 90px -20px var(--lk-sh); text-align: center; overflow-wrap: anywhere; outline: none; }
+.gf-lock-x { position: absolute; top: 18px; right: 18px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--lk-x); color: inherit; cursor: pointer; }
+.gf-lock-x:hover { background: var(--lk-xh); }
+.gf-lock-figs { display: flex; justify-content: center; gap: 13px; height: 44px; }
+.gf-lock .gg-body { fill: var(--lk-tx); } .gf-lock .gg-white { fill: var(--lk-bg); }
+.gf-lock h2 { margin: 17px 0 0; font: 600 33px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.035em; text-wrap: balance; } .gf-lock h2.is-none { font-size: 28px; line-height: 1.2; }
+.gf-lock p { margin: 7px 0 0; color: var(--lk-dm); font-size: 16.5px; }
+.gf-lock-all { margin: 9px 0 0; padding: 0; border: 0; border-bottom: 1.5px dotted var(--lk-dm); background: none; color: var(--lk-l); font: inherit; font-size: 16px; line-height: 1.35; cursor: pointer; }
+.gf-lock-all:hover { color: var(--lk-tx); border-color: currentColor; }
+.gf-lock ul { box-sizing: border-box; width: 100%; margin: 22px 0 0; padding: 13px 22px; border: 1.5px solid var(--lk-ln); border-radius: 26px; list-style: none; text-align: left; }
+.gf-lock li { display: flex; align-items: center; gap: 13px; min-height: 44px; margin: 0; } .gf-lock li svg { flex: none; }
+.gf-lock-gap { flex: none; height: 20px; }
+.gf-lock-err { width: 100%; color: var(--lk-bad); font-size: 14.5px; line-height: 1.4; } .gf-lock-err:not(:empty) { margin-bottom: 12px; }
+.gf-lock-go { box-sizing: border-box; flex: none; width: 100%; min-height: 56px; padding: 8px 18px; border: 0; border-radius: 30px; background: var(--lk-go); color: var(--lk-got); font: 600 17.5px/1.25 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
+.gf-lock-go:hover { opacity: .88; } .gf-lock-go[aria-busy] { opacity: .6; cursor: default; }
+.gf-lock small { margin-top: 11px; color: var(--lk-dm); font-size: 13.5px; }
+.gf-lock button:focus-visible { outline: 2px solid var(--lk-tx); outline-offset: 3px; }
+/* On a phone's width it is the whole screen, with the button at the bottom. */
+@media (max-width: 640px) {
+  .gf-lock { padding: 0; background: var(--lk-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .gf-lock-card { width: 100%; min-height: 100%; margin: 0; padding: calc(env(safe-area-inset-top, 0px) + 34px) max(24px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 34px) max(24px, env(safe-area-inset-left, 0px)); border-radius: 0; box-shadow: none; }
+  .gf-lock-x { top: max(14px, env(safe-area-inset-top, 0px) + 2px); right: max(18px, env(safe-area-inset-right, 0px)); width: 46px; height: 46px; }
+  .gf-lock-gap { flex: 1 0 20px; height: auto; }
+}
+@keyframes gf-lock-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gf-lock { animation: none; } .gf-lock .st-gloopy * { animation: none !important; } }

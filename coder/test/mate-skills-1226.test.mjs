@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shaky, person, zip, MD } from "./fixtures/mate-skill-kit.mjs";
 import { world } from "./team-fakes.mjs";
+import { member } from "./plan-fakes.mjs";
 import { rig, say } from "./fixtures/mate-rig.mjs";
 import * as S from "../src/mate-skills.mjs";
 import { cleanFields, cleanFileName, kindOf, nameKey, typeOf } from "../src/mate-skill-read.mjs";
@@ -329,6 +330,7 @@ test("a cloud Mate loads a skill by its name, and the use is counted", { timeout
 test("in a team: its own list for each seat, the team's skill read from the team, off only for oneself, gone with the seat", async () => {
   const w = world(); try {
     const ana = w.as("ana"), mia = w.as("mia"), t = await w.team(ana), at = await w.join(t, ana, mia), o = { team: t.id }, url = "/team/" + t.id; await mia.post(url + "/agree", { ver: (await mia.get("/team")).d.teams[0].askVer });
+    await member(w.env, mia.id, "active", w.clock()); // (a plan of their own, for Personal)
     const M = "/mate-skills", mine = (await mia.post(M, { name: "At home", text: "Home." })).d.skill, work = (await mia.post(M, { name: "At work", text: "Work." }, o)).d.skill;
     assert.deepEqual((await mia.get(M)).d.skills.map((s) => s.name), ["At home"]); assert.deepEqual((await mia.get(M, o)).d.skills.map((s) => s.name), ["At work"]); assert.equal((await mia.get(M + "/" + mine.id, o)).status, 404); assert.equal((await mia.get(M + "/" + work.id)).status, 404);
     await ana.post(url + "/skill", { name: "house-style", description: "How we write", body: "Write short." });

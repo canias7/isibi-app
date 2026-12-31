@@ -197,7 +197,9 @@
     P.under = (where, on) => { for (const x of where ? where.children : []) { if (on && !x.inert && !x.matches('.cd-page, .cd-sure, [role="dialog"], [role="menu"]')) { x.inert = true; x.dataset.under = ''; } else if (!on && x.dataset.under === '') { x.inert = false; delete x.dataset.under; } } };
     // (`turns`: another page of Settings comes in its place at once: the chat under both stays as it is, or a long one is gone through twice. 2026-12-29.)
     let turns = false;
-    P.close = (keepHash) => {
+    // (`home`: closed by its own way back, so to the settings page it was opened from. Closed by anything else, a chat pressed in the sidebar say,
+    // it is that which shows. 2026-12-31.)
+    P.close = (keepHash, home) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
       const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect(); if (!(turns && c.where === host())) P.under(c.where, false);
       try { c.close(); } catch (e) {}
@@ -205,7 +207,7 @@
       if (c.wrap.isConnected) c.wrap.remove();
       c.page.remove();
       if (c.set) setOpen(false);
-      if (!keepHash) { if (c.set) P.back(); else gone(); } else if (!opening) ret = '';
+      if (!keepHash) { if (c.set) P.back(); else { if (!home && ret) { ret = ''; P.from = P.agent = ''; } gone(); } } else if (!opening) ret = '';
     };
     // (A page opened from Settings, the plans say, closes to the settings page it was opened from.)
     let ret = '', opening = false;
@@ -272,7 +274,7 @@
       cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); P.under(where, false); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); gone(); } });
       cur.obs.observe(page, { childList: true });
       P.cur = cur; P.under(where, true);
-      page.querySelector('.cd-page-back').onclick = () => P.close();
+      page.querySelector('.cd-page-back').onclick = () => P.close(false, true);
       setHash(hash);
     };
     // (The sidebar gives way while the settings screen is open.)
@@ -13662,6 +13664,7 @@
   }
   /** Starts a recording: `via` is hold, tap or button. */
   async function voiceStart(via) {
+    if (window.gfPlanLock && window.gfPlanLock.stop()) return; // (A held Space starts it too: plan-lock.js.)
     if (!VOICE || voiceActive() || cvAny() || (window.gfMateVoice && window.gfMateVoice.on())) return;
     if (S.glOff) { S.voice.line = ''; voicePaint(); return GL.offSay(); }
     if (VF.paused(Date.now())) { S.voice.err = 'Voice input is failing repeatedly and has been paused'; return voicePaint(); }
@@ -17034,8 +17037,10 @@
     const upto = body.pageNotices ? Number(st.pageNotices.upto) || 0 : 0, resume = own === true && st.repliesPaused === true;
     if (upto || resume) call('/pages', { method: 'POST', body: JSON.stringify({ turnStarted: id, ...(upto ? { noticesUpto: upto } : {}), ...(resume ? { own: true } : {}) }) }).catch(() => null);
   }
-  // (The plan's own notice in place of the red line when that is what the line is about; else the red line. plans.js, 2026-12-25.)
-  function planOrErrorHTML() { const s = (window.gfPlan ? window.gfPlan.strip(S.error || '') : null) || (window.gfTeam && !S.error && window.gfTeam.strip()) || null; return s !== null && (s || !S.error) ? s : S.error ? '<div class="cd-errbar">' + esc(meSay(S.error)) + '</div>' : ''; }
+  // (The plan's own notice in place of the red line when that is what the line is about; else the red line. plans.js, 2026-12-25. A read-only team's: team.js.)
+  /** What the last answer ended with, when that was an error: what stopped it halfway, or on this computer, is told there and not to the page. */
+  const lastErr = () => { if (S.running || S.sending) return ''; for (let i = (S.events || []).length - 1; i >= 0; i--) { const e = S.events[i]; if (e && /^(?:user|text|done|error)$/.test(e.type)) return e.type === 'error' ? String(e.text || '') : ''; } return ''; };
+  function planOrErrorHTML() { const s = (window.gfPlan ? window.gfPlan.strip(S.error || '', lastErr()) : null) || (window.gfTeam && window.gfTeam.strip(S.error || '')) || null; return s !== null && (s || !S.error) ? s : S.error ? '<div class="cd-errbar">' + esc(meSay(S.error)) + '</div>' : ''; }
   // (A SCHEDULED TASK WHOSE ACCOUNT CAN'T START ANYTHING NOW: its History says so, and it runs once when it can again.)
   async function planHeld(run) { const st = window.gfPlan ? await window.gfPlan.stoppedNow().catch(() => null) : null; if (!st) return; window.gfPlan.hold(run.name); throw new Error('Paused: ' + st.words + ' It runs once when it can again.'); }
   async function ltBgTurn(id, o) {

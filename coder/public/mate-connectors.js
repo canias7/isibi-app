@@ -180,10 +180,10 @@
         logoSoon(n + 1);
       }, [2000, 3000, 5000, 8000][n]);
     };
-    // CHECKED BY ITSELF when it is opened, the page as it is meanwhile. (Not one that is off, or that waits for its sign-in. `later`: a look, so no sign-in is begun when it turns out to need one.)
+    // CHECKED BY ITSELF when it is opened, the page as it is meanwhile. (Not one that is off, or that waits for its sign-in. `later`: a look, so no sign-in is begun when it turns out to need one. Without a plan nothing is asked of it.)
     const looking = new Set();
     async function look(id) {
-      const c = own(id); if (!c || c.disabled || c.teamOff || c.status === 'auth' || looking.has(id)) return; looking.add(id);
+      const c = own(id); if (!c || c.disabled || c.teamOff || c.status === 'auth' || looking.has(id) || (window.gfPlan && window.gfPlan.locked && window.gfPlan.locked())) return; looking.add(id);
       const n = V.saves, r = await call('/' + encodeURIComponent(id), { later: true }, '', true); looking.delete(id); if (!alive() || !V.list) return;
       if (r && r.status === 404) return read(); if (!r || r.status !== 200 || !r.data.connector) return;
       if (V.saves !== n) return read(); if (own(id) && JSON.stringify(one(id)) !== JSON.stringify(r.data.connector)) { put(r.data.connector); if (!V.id || V.id === id) draw(); }

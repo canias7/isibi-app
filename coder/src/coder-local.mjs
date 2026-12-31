@@ -25,6 +25,7 @@ import { coderSkillFile } from "./coder-skills-page.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
 import { getJson, putJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { metered } from "./plan-meter.mjs";
+import { withoutPlan } from "./plan-lock.mjs";
 import { emailsOf } from "./coder-open.mjs";
 
 /**
@@ -221,6 +222,8 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
  * else is one call, an answer to a connector's question or an mcp_tool hook's call (mcpCallFor). The sign-ins stay here.
  */
 export const LOCAL_MCP_TURN = "local";
+/** What the desktop app only reads here: a chat's lists of connectors, plugins and skills, and a skill's files. */
+const localReads = (b) => !!b && (["list", "plugins", "skills", "mateSkills"].some((k) => b[k] === true) || !!b.coderSkillFile || !!b.mateSkillFile || typeof b.mateSkillUsed === "string");
 export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now = Date.now() } = {}) {
   if (request.method !== "POST") return err("method", 405);
   let bucket = env && env.CODER_BUCKET;
@@ -240,6 +243,8 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   meta = mateMeta(meta, request);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
+  // (WITHOUT A PLAN, 2026-12-31: its lists can be read; no connector is used. plan-lock.mjs.)
+  if (!localReads(body)) { const no = await withoutPlan(env, uid, who.user.email); if (no) return no; }
   // A PRIVATE CHAT'S CONNECTORS (2026-12-19): the account's connectors work in it, but nothing of the chat is kept here. Its
   // map of tool names is worked out again for each call from the account's connectors (privateView), never saved; a question
   // a connector asks is cancelled, as for a call that can't ask (its answer would have to be kept here to reach the call).

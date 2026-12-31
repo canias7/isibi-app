@@ -67,6 +67,12 @@ test("declined, then paid with the backup card: once, however often and in whate
   const v = (await t.me("")).data; assert.equal(v.state, "active"); const d = (await t.me("/billing")).data; assert.equal(d.tried.paid, true); assert.deepEqual(d.card, V, "the main card stays the main card");
   t.S.renew(false); await t.news(t.S.invoices[0]); assert.equal(t.S.charges.length, 3, "the next declined renewal has its own one try");
 });
+test("the backup card's try is said under the plan it was for, never under a plan bought after that one ended, the same day", async () => {
+  const t = await setup(), now = Math.floor(Date.now() / 1000), i = t.sub.items.data[0]; i.current_period_start = now - 6 * 3600; i.current_period_end = now + 30 * 86400; t.sub.status = "past_due"; await t.me("?fresh=1");
+  Object.assign(t.S.invoices[0], { status: "open", billing_reason: "subscription_cycle", amount_remaining: 2000 }); assert.equal(await t.news(t.S.invoices[0]), 200); assert.equal((await t.me("/billing")).data.tried.paid, true);
+  t.sub.status = "canceled"; for (const x of Object.values(t.env.PLAN_ACCOUNT.all.get("u1").it.s.backups)) x.at -= 5 * 3600_000; await t.me("?fresh=1"); // (five hours ago)
+  t.S.pay((await t.me("/checkout", { kind: "plan", plan: "max", every: "month" })).data.url); await t.me("?fresh=1"); assert.deepEqual([(await t.me("")).data.state, (await t.me("")).data.plan.id], ["active", "max"]); assert.equal((await t.me("/billing")).data.tried, undefined);
+});
 test("the backup card is declined too: one try for that invoice, and the plan stays past due", async () => {
   const t = await setup(); t.S.bad.add(t.spare.id); t.S.renew(false);
   for (let i = 0; i < 4; i++) assert.equal(await t.news(t.S.invoices[0], {}, t.sub.items.data[0].current_period_start * 1000 + 60_000), 200);
