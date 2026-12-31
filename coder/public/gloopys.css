@@ -92,7 +92,7 @@ html #gfGloopyApp.gls.gls .gls-head > .gls-pc.is-on { background: var(--gl-you);
 #gfGloopyApp.gls .gls-undo button:disabled { opacity: .5; cursor: default; }
 .gls-hi { text-align: center; margin: 26px 0 24px; }
 .gls-hi h2 { margin: 8px 0 0; font: 700 22px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); overflow-wrap: anywhere; }
-.gls-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
+.gls-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; } @media (max-width: 345px) { .gls-picks > .gls-pill { padding-left: 10px; padding-right: 10px; } } /* (the three times stay side by side on the smallest phone) */
 #gfGloopyApp.gls .cd-log { padding: 20px 24px 16px; } #gfGloopyApp.gls .cd { background: var(--gl-hm); }
 #gfGloopyApp.gls .cd-thread { max-width: 720px; padding: 0; gap: 7px; }
 #gfGloopyApp.gls .cd-ai { box-sizing: border-box; width: fit-content; max-width: 88%; margin: 0; padding: 9px 16px; border-radius: 22px; background: var(--gl-it); color: var(--gl-tx); font: 16px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }

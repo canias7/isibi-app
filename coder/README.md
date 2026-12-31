@@ -3760,6 +3760,8 @@ the rest is only under `html.ph`. Coder's top is a Mate's (`headHTML`: `.cl-chip
 layer of its own so its menus still open over a pane; tests: `test/chat-top-1230.test.mjs`), its words are in bubbles: `gfChatLook.say(html)` wraps each run of an answer's words in a `.cl-say` and leaves code, tables and pictures
 between them at the whole width (`inBubbles` in `coder.js`, also for an answer that is coming). The Mates have the small logos (`sides` in
 `gloopys.js`, `its` in `mate-groups.js`). Tests: `test/chat-look-1230.test.mjs`.
+What has no ground of its own (a line, and since 2026-12-31 what a Mate found or paid, a picture it made and the page Coder starts from) starts 14 px in, where the
+words in the bubbles start; a gray card starts at the bubble's edge. Tests: `test/cards-three-mates-1231.test.mjs`.
 Where a logo stands is one rule for both, phone and computer ("WHERE A LOGO STANDS" at the end of `chat-look.css`): the middle of the first line, worked
 out from its sizes (`--lv-y`); a block's top when there is no line. `withMe` in `coder.js` puts your picture before the bubble. A new kind of thing an
 answer can start with, if it is a line of words, needs its place there. Tests: `test/chat-logos-1230.test.mjs`.

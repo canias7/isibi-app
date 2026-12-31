@@ -146,7 +146,7 @@ test("FC5 the key card and its family, and an old Mate chat's plan, keep their c
   assert.match(DARK, /\.cd-plan \.cd-perm-done \{ border-top: 1px solid #373737 \}/);
 });
 
-const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-sched|cd-monev|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote|cd-note|cd-cmd|cd-perm-done)( |$)/; // (chat-look.css)
+const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-sched|cd-monev|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote|cd-note|cd-cmd|cd-perm-done|cd-qscard)( |$)/; // (chat-look.css)
 for (const dark of [false, true]) {
   test("FC6 the page" + (dark ? ", dark" : "") + ": floating items start where Coder's words do and end on one right edge", skip, async () => {
     const browser = await chromium.launch();
