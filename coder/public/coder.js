@@ -9613,6 +9613,8 @@
       for (let i = list.length - 1; i >= 0; i--) { const x = list[i], n = String((x && x.name) || '').toLowerCase(); if (x && x.source !== 'folder' && x.source !== 'personal' && (off.has(n) || (x.source === 'plugin' && was.has(n)))) list.splice(i, 1); }
       const there = new Set(list.map((x) => String((x && x.name) || '').toLowerCase()));
       list.push(...acct.ours.filter((x) => !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: 'builtin' })));
+      // (One of a plugin installed, or shared by the team, since the chat's last message: "Unknown command" there until another went. A runner that answered has its own. 2026-12-31.)
+      if (!fr) list.push(...(acct.more || []).filter((x) => x && !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: x.source === 'team' ? 'team' : 'plugin' })));
     }
     const sh = ownShadows();
     // (Any name that can be typed: one with letters such as é or ñ, /reunión, ran when typed and was not listed. container/coder-skills.mjs SLASH_RE. 2026-12-31.)

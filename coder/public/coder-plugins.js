@@ -34,7 +34,7 @@
     st.savedAsked = true; const n = st.savedN = (st.savedN || 0) + 1;
     const r = await X.call('/owner-skills');
     // (Go Farther's, and the names of what is switched off on the Skills page: the / list, coder.js skillsSlash. 2026-12-27.)
-    if (n === st.savedN && r && r.status === 200 && r.data && Array.isArray(r.data.saved)) { st.ours = Array.isArray(r.data.ours) ? r.data.ours : []; st.off = Array.isArray(r.data.off) ? r.data.off.map(low) : []; takeSaved(r.data.saved); redraw(); }
+    if (n === st.savedN && r && r.status === 200 && r.data && Array.isArray(r.data.saved)) { st.ours = Array.isArray(r.data.ours) ? r.data.ours : []; st.off = Array.isArray(r.data.off) ? r.data.off.map(low) : []; st.more = Array.isArray(r.data.plugin) ? r.data.plugin : []; takeSaved(r.data.saved); redraw(); }
   }
   /** What stopped being a plugin or a skill to add (2026-12-27): everybody has these, so a card from before offers no button for them. */
   const OURS_NOW = new Set(['code-review', 'testing', 'frontend', 'database', 'project-tracking', 'monitoring', 'docs-writer', 'commit-messages', 'explain-code', 'refactor-safely', 'security-check']);
@@ -523,8 +523,8 @@
     hub,
     /** The account's saved skills as this page last knew them ({ name, description }), or null when not read yet; `loadSaved` reads them. */
     savedSkills: () => (st.saved ? [...st.saved.values()] : null),
-    /** Go Farther's skills that are on, { name, description, aliases }, and the names of those switched off; null until they are known (asked for once). */
-    accountSkills: () => { loadSaved(); return st.saved && st.off ? { ours: st.ours, off: st.off } : null; },
+    /** Go Farther's skills that are on, { name, description, aliases }, the names of those switched off, and what the team and the account's plugins add (`more`); null until they are known (asked for once). */
+    accountSkills: () => { loadSaved(); return st.saved && st.off ? { ours: st.ours, off: st.off, more: st.more || [] } : null; },
     loadSaved,
     _state: st,
   };
