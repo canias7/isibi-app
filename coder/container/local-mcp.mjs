@@ -1098,7 +1098,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     status() {
       const list = rows.map((r) => {
         const l = live.get(r.key);
-        const status = r.status !== "ready" ? r.status : !l ? "failed" : l.connecting ? "connecting" : l.pending ? "pending" : l.auth ? "needs authentication" : l.error ? "failed" : "connected";
+        const status = r.status !== "ready" ? r.status : !l ? "failed" : l.connecting || l.pending ? "connecting" : l.auth ? "needs authentication" : l.error ? "failed" : "connected";
         const web = r.type === "http" || r.type === "sse";
         return { name: r.name, scope: r.scope, type: r.type, kind: web || r.type === "ws" ? "web" : r.type === "stdio" ? "computer" : r.type, saved: SAVED_IN[r.scope] || "", shown: r.shown, status, why: r.status !== "ready" ? r.why : l && l.error ? l.error : "", warnings: r.warnings, tools: l && l.session ? l.tools.length : 0, toolNames: l && l.session ? l.tools.map((t) => t.tool).slice(0, 1000) : [],
           toolList: l && l.session ? l.tools.slice(0, 1000).map((t) => ({ tool: t.tool, description: String(t.description || "").slice(0, 300), readOnly: t.readOnly === true, perm: permOf(l, t) || "ask", ...(t.always === true ? { always: true } : {}) })) : [],
