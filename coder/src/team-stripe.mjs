@@ -118,6 +118,8 @@ export async function settleSeats(env, id, { fetchFn = fetch } = {}) {
     await new Promise((ok) => setTimeout(ok, 500));
   }
 }
+/** A payment that didn't go through: refused, or the bank wants to check first that it is them (docs.stripe.com/error-codes). That can't be done for seats here, and with nothing paid nothing is changed. */
+const notPaid = (e) => (/requires_action|authentication_required/.test(e.code) ? "bank" : "card");
 /**
  * THE SEATS `asked(paid)` SAYS, paid now for the days left of the month or year: { ok } or { why }. The card refused: nothing changes, the
  * next bill neither.
@@ -138,11 +140,11 @@ export async function paySeats(env, id, asked, { fetchFn = fetch, most = Infinit
     // (Seats paid for but not on the next bill are put back on it first, so they are not paid for twice.)
     if (!same(w.sub.seats, w.paid)) { await setRows(env, w.sub, w.paid, w.paid, { proration_behavior: "none" }, o); await reconcileTeam(env, id, o); w = await team(env, id, "who"); }
     try { await setRows(env, w.sub, n, n, { proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" }, o); }
-    catch (e) { if (e instanceof StripeError && e.status === 402) return { why: "card" }; throw e; }
+    catch (e) { if (e instanceof StripeError && e.status === 402) return { why: notPaid(e) }; throw e; }
     await reconcileTeam(env, id, o);
     return { ok: true, bought: true };
   }).catch(async (e) => { await asIs(); throw e; });
-  if (r.why === "card") await asIs();
+  if (r.why === "card" || r.why === "bank") await asIs();
   return r;
 }
 /** PAID BY THE YEAR from now on: the year starts today, and what is left of the month paid for is taken off its price. */
@@ -156,7 +158,7 @@ export async function payYearly(env, id, { fetchFn = fetch } = {}) {
     if (!(await pricesRight(env, "year", o, KINDS.filter((k) => want[k])))) return { why: "price" };
     for (const k of KINDS) if (want[k] || w.sub.items[k]) items.push(!want[k] ? { id: w.sub.items[k], deleted: true } : { ...(w.sub.items[k] ? { id: w.sub.items[k] } : {}), price: P["team_" + k + "_year"], quantity: want[k] });
     try { await stripe(env, "POST", "/subscriptions/" + w.sub.id, { items, metadata: { paid: "", paid_from: "" }, billing_cycle_anchor: "now", proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" }, o); }
-    catch (e) { if (e instanceof StripeError && e.status === 402) return { why: "card" }; throw e; }
+    catch (e) { if (e instanceof StripeError && e.status === 402) return { why: notPaid(e) }; throw e; }
     await reconcileTeam(env, id, o);
     return { ok: true };
   });

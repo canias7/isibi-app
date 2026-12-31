@@ -92,7 +92,7 @@ export function stripe({ now = () => Date.now() } = {}) {
       const touched = new Set([...s.items.data, ...t.items.data].map((i) => i.id).filter((i) => { const a = s.items.data.find((y) => y.id === i), c = t.items.data.find((y) => y.id === i); return turned || !a || !c || worthOf(a) !== worthOf(c) || a.price.id !== c.price.id; }));
       const back = [...touched].reduce((a, i) => a + (billed.get(i) || 0), 0) * share, on = t.items.data.filter((i) => touched.has(i.id)).reduce((a, i) => a + worthOf(i), 0) * (turned ? 1 : share);
       const due = now1 && all ? Math.round(on - back) : 0;
-      if (due > 0 && S.refuse) return no(402, "card_declined");
+      if (due > 0 && S.refuse) return no(402, S.refuse === "bank" ? "subscription_payment_intent_requires_action" : "card_declined");
       if (turned) period(t, sec(), sec() + length(e)); else period(t, s.p.start, s.p.end);
       if (now1 && all) for (const i of touched) billed.set(i, (t.items.data.some((y) => y.id === i) && worthOf(t.items.data.find((y) => y.id === i))) || 0);
       if (due > 0) charge(s.customer, due);

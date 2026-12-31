@@ -28,6 +28,15 @@ run("a card declined for somebody invited leaves the next bill as it was", async
   const uid = w.as("leo").id; assert.equal((await ana.post("/team/" + t.id + "/seat", { uid, kind: "premium", pay: true })).status, 402);
   assert.equal(w.stripe.bill(), 15000);
 });
+run("the bank wants to check first that it is them: that is said, not that the card was refused, and nothing is changed", async (w) => {
+  const ana = w.as("ana"), t = await w.team(ana), leo = w.as("leo"); await w.join(t, ana, leo); assert.equal((await change(ana, t, 3, 1, { pay: true })).status, 200); assert.equal((await change(ana, t, 1, 1)).status, 200);
+  const paid = w.stripe.total(), bill = w.stripe.bill(); w.stripe.refuse = "bank";
+  for (const r of [await change(ana, t, 4, 1, { pay: true }), await ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "premium", pay: true }), await w.join(t, ana, w.as("bob"), { kind: "premium" }), await ana.post("/team/" + t.id + "/yearly", {})]) {
+    assert.equal(r.status, 402); assert.equal(r.d.why, "bank"); assert.match(r.d.error, /^Your bank wants to check that it’s you before it pays, so nothing was changed\. Put in another card under Billing\.$/);
+  }
+  assert.equal(w.stripe.total(), paid); assert.equal(w.stripe.bill(), bill); assert.equal((await ana.get("/team/" + t.id)).d.invites.length, 0);
+  w.stripe.refuse = true; assert.equal((await change(ana, t, 4, 1, { pay: true })).d.why, "card");
+});
 run("a seat of a kind nobody sat in for a while is paid for once", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana, "Shop", { seats: seats(1, 2) }), mia = w.as("mia"); await w.join(t, ana, w.as("leo"), { kind: "premium" }); await w.join(t, ana, mia);
   assert.equal(w.stripe.total(), 27500);

@@ -5583,7 +5583,7 @@ at most, checked by `picked` in `src/team-config.mjs`.
   the admin takes it off. `POST /team/<id>/seats` ("Change seats"): more are paid for at once for the days left, fewer count from the next bill and can be kept until then (`keep`); never fewer than the people,
   the invites that wait and the smallest team (`least`), at most 100. A team from before began with the seats it had paid for.
 - **An invite holds a seat from the moment it is sent** (`seat` on the invite), so nobody's joining charges anybody. None is empty: `invite`, `resend`, `seats` and `seat` answer what it costs (409, "pay"); with
-  `pay: true` it is bought first, and a card that is refused leaves everything as it was. `most` and `bill` are what the button said, now and each time from then on (cents): another price by now is said again, not charged.
+  `pay: true` it is bought first, and a card that is refused leaves everything as it was. So does one whose bank wants to check first that it is them (`why: "bank"`): the answer says that, since there is no page to do that check on for seats, or for a team's move to the year. `most` and `bill` are what the button said, now and each time from then on (cents): another price by now is said again, not charged.
   `look: true` only says it. An invite from before that holds none takes an empty seat, else the person is told, and the admin by email once a day. Company sign-in with "New people join by themselves" is the one
   place where joining buys a seat, an empty one first.
 - **Another kind of seat for somebody:** an empty one of that kind that stays on the bill is taken at once, for nothing, and theirs stays, empty. None: their seat itself changes, up for the difference now, down at the next bill.
