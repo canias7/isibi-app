@@ -11,6 +11,7 @@
 // $N, $name, ${CLAUDE_SKILL_DIR}, ${CLAUDE_SESSION_ID}, ${CLAUDE_EFFORT} and ${CLAUDE_PROJECT_DIR}, with \$ escapes; dynamic
 // context (!`cmd` and ```! blocks, run by coder-agent.mjs under the permission checks); nested .claude/skills folders, loaded
 // when Coder first touches a file there, named dir:skill when their name clashes.
+import { nameOk, nameRefusal } from "./coder-skill-names.mjs";
 import { readdirSync, readFileSync, statSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { frontmatterOf, frontmatterHooks } from "./coder-yaml.mjs";
@@ -32,22 +33,8 @@ const reservedName = (n) => { const t = String(n || "").trim().toLowerCase(); re
 export const SKILL_DESC_MAX = 1536;
 /** Claude Code's substitution of a !`cmd` when skill shell execution is off. */
 export const SHELL_OFF_TEXT = "[shell command execution disabled by policy]";
-/**
- * WHY A SKILL OR COMMAND NAME IS REFUSED, or "" (the reference's skills docs, "Characters a skill name can't hold": "A
- * zero-width space or a control character", "A private-use or unassigned character", "A character that changes the direction
- * of the text around it", "A blank other than one plain space between words", "`<` or `>`"). 2026-12-09.
- */
-export function nameRefusal(n) {
-  const s = String(n ?? "");
-  if (!s) return "it is empty";
-  if (/[<>]/.test(s)) return "it holds < or >";
-  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s)) return "it holds a zero-width, control or direction-changing character";
-  if (/[\p{Co}\p{Cn}]/u.test(s)) return "it holds a private-use or unassigned character";
-  if (/[^\S ]/u.test(s) || /[\p{Zs}]/u.test(s.replace(/ /g, "")) || /  /.test(s) || /^ | $/.test(s)) return "it holds a blank other than one plain space between words";
-  return "";
-}
-/** Whether a name is one Coder takes for a skill or command: nothing nameRefusal refuses, no / or \\, at most 200 characters. */
-export const nameOk = (n) => typeof n === "string" && !nameRefusal(n) && n.length <= 200 && !/[/\\]/.test(n) && !/^[.:]/.test(n);
+// (Its names' rules: coder-skill-names.mjs, which Coder's server reads too.)
+export { nameRefusal, nameOk };
 /** The reference's limits on a skill's argument names: "only the first 64 names, each up to 64 characters". */
 export const ARG_NAMES_MAX = 64;
 export const ARG_NAME_CHARS = 64;

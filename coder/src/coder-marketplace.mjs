@@ -18,6 +18,7 @@
  * Coder runs on Cloudflare, which cannot run git: another Git host than GitHub is refused, with the reason.
  */
 import { frontmatterOf } from "../container/coder-yaml.mjs";
+import { nameOk } from "../container/coder-skill-names.mjs";
 import { gitUrlError } from "../container/plugin-git-safety.mjs";
 import { entryPartsOf, manifestWithEntry, marketplaceNameError } from "../container/plugin-rules.mjs";
 
@@ -247,16 +248,19 @@ export async function pluginFromZip(bytes, { root, name: wantName = "", parts = 
   if (deps.length) plugin.dependencies = deps;
   const uc = cleanUserConfig(manifest.userConfig);
   if (Object.keys(uc).length) plugin.userConfig = uc;
-  const okName = (n) => /^[a-z0-9][\w:-]{0,127}$/i.test(n);
+  // (Named by the rules a chat reads them with, container/local-plugins.mjs readPlugin: one called café or two words was in the chats and not
+  // in what the page says is inside. 2026-12-31.)
+  const okName = (n) => n.split(":").every((x) => /^[a-z0-9][\w.-]{0,63}$/i.test(x)) && n.length <= 128, okSkill = (n) => nameOk(n) && !n.includes(":");
   // (WHAT IS OVER THE MOST A PLUGIN MAY HAVE IS SAID, not dropped or cut without a word. 2026-12-26.)
   const PART_CHARS = 20_000, over = {}, more = (k, n) => { over[k] = over[k] || { n, left: 0 }; over[k].left++; };
   const whole = (t, what) => { if (t.length > PART_CHARS) skipped.push(clip(what, 80) + ": only its first " + PART_CHARS.toLocaleString("en-US") + " of " + t.length.toLocaleString("en-US") + " characters"); return clip(t, PART_CHARS); };
   const addSkill = async (e, nm, dir) => {
-    if (plugin.skills.some((s) => s.name === nm)) return;
-    if (plugin.skills.length >= 50) return more("skills", 50);
+    if (!okSkill(nm)) return;
     const f = frontmatter(await text(e));
-    const own = String(f.fields.name || ""), short = own.toLowerCase().startsWith(name.toLowerCase() + ":") ? own.slice(name.length + 1) : own;
-    plugin.skills.push({ name: clip(/^[a-z0-9][\w-]{0,63}$/i.test(short) ? short : nm, 64), description: clip(f.fields.description, 250), body: whole(f.body.trim(), "skill " + nm), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
+    const own = String(f.fields.name || "").trim(), short = own.toLowerCase().startsWith(name.toLowerCase() + ":") ? own.slice(name.length + 1) : own, called = okSkill(short) ? short : nm;
+    if (plugin.skills.some((s) => s.name.toLowerCase() === called.toLowerCase())) return;
+    if (plugin.skills.length >= 50) return more("skills", 50);
+    plugin.skills.push({ name: called, description: clip(f.fields.description, 250), body: whole(f.body.trim(), "skill " + nm), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
   };
   const addCommand = async (nm, body, description, extra = {}) => {
     if (plugin.commands.some((s) => s.name === nm)) return;
@@ -344,7 +348,7 @@ export async function pluginFromZip(bytes, { root, name: wantName = "", parts = 
     else addLsp(m);
   }
   if (lsp.size) plugin.lspServers = [...lsp].slice(0, 30);
-  plugin.skills = plugin.skills.filter((s) => s.body && /^[a-z0-9][\w-]{0,63}$/i.test(s.name));
+  plugin.skills = plugin.skills.filter((s) => s.body);
   plugin.commands = plugin.commands.filter((s) => s.body && okName(s.name));
   for (const [k, v] of Object.entries(over)) skipped.unshift(k + ": the first " + v.n + " of " + (v.n + v.left));
   if (skipped.length) plugin.skipped = skipped.slice(0, 20);

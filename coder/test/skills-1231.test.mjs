@@ -185,3 +185,10 @@ test("a plugin's skills in a cloud chat are read whole from its files: who may s
   assert.ok(got["review-changes"], "Go Farther's own are as they were");
   assert.match(readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8"), /body\.ownerSkills = cloudPluginSkills\(body\.ownerSkills, body\.pluginFiles/);
 });
+
+test("what the page says is inside a plugin is what a chat has of it, whatever its skills and commands are called", async () => {
+  const names = ["kit:Größe", "kit:café", "kit:db:migrate", "kit:go.now", "kit:two words"];
+  const { inside, list, chat } = await kit({ ...md("skills/café/SKILL.md"), ...md("skills/two words/SKILL.md"), ...md("skills/x-size/SKILL.md", "name: Größe\n"), ...md("skills/y-size/SKILL.md", "name: größe\n"), ...md("commands/db/migrate.md"), ...md("commands/go.now.md") });
+  assert.deepEqual(chat, names);
+  assert.deepEqual([inside, list], [chat, chat]);
+});

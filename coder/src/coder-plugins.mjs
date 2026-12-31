@@ -32,7 +32,7 @@ import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 import { LINK_MARKET } from "./plugin-github.mjs";
 import { fromGithubRoutes, updateFromLink, ourMarket, isOurList, forgetNewer } from "./coder-fromgithub.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
-import { skillNameTaken, splitSkill } from "../container/coder-skill-names.mjs";
+import { nameOk, skillNameTaken, splitSkill } from "../container/coder-skill-names.mjs";
 import { updateJson, getJson as readStored, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { mailReport } from "./coder-feedback-mail.mjs";
 import { dropFiles, filesNo } from "./mate-skills.mjs";
@@ -760,9 +760,10 @@ export async function ownerSkills(bucket, uid, { off = false, commands = true } 
   for (const p of shared && shared.off.plugins === true ? [] : loadOrder(all)) {
     if (p.notLoaded || isOurs(p) || isEnabled(p) === off) continue;
     for (const s of [...(p.skills || []), ...(commands ? p.commands || [] : [])]) {
-      const c = cleanSkill({ ...s, body: withPluginVars(p, s.body) });
+      // (A command in a folder, /kit:db:migrate, and a skill with a name such as café: not in the / list of a new chat before 2026-12-31.)
+      const c = String(s.name).split(":").every(nameOk) && cleanSkill({ ...s, name: "x", body: withPluginVars(p, s.body) });
       if (!c) continue;
-      const name = nsOf(p) + ":" + c.name;
+      const name = nsOf(p) + ":" + s.name;
       if (names.has(low(name))) continue;
       names.add(low(name));
       out.push({ name, description: c.description, body: c.body, ...(c.asks ? { asks: c.asks } : {}), source: "plugin " + nsOf(p), plugin: pluginId(p), ...(p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(pluginId(p)) } : {}), ...(p.marketplace && s.dir ? { dir: pluginRootOf(p.marketplace, p.name, p.version || "unknown") + "/" + s.dir } : {}) });
