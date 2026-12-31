@@ -338,7 +338,7 @@ export async function goOnWith(env, n, { coder, fetchFn = fetch, ctx, now = Date
       const count = readsOf(env, x, now);
       if (await count.take()) {
         const j = await judgeEvent(env, uid, { side: SIDE, email, fetchFn, ctx, now }, { when: x.when, condition: x.condition, notify: words, data: n.data });
-        if (j.error) { if (j.free) await count.back(); await change(env, uid, email, (l) => { const y = l.find((q) => q.id === x.id); if (!y || y.trouble === j.error) return false; y.trouble = j.error; }, { now }); throw new Error("not read yet"); }
+        if (j.error) { if (j.free) await count.back(); await change(env, uid, email, (l) => { const y = l.find((q) => q.id === x.id); if (!y || y.trouble === j.error) return false; y.trouble = j.error; }, { now }); const why = j.free ? j.error : ""; if ((n.why || "") !== why) { n.why = why; await keepNewsAt(env, n.id, { ...n, uid: undefined, email: undefined, side: undefined, tries: undefined }); } throw new Error("not read yet"); }
         // (Nothing more than the event itself: the event is enough.)
         main = main && (j.so || !x.condition); tell = j.notify; n.what = j.what;
       } else if (x.condition || !main) { await rest("read"); await over(); return; }
@@ -355,10 +355,11 @@ export async function goOnWith(env, n, { coder, fetchFn = fetch, ctx, now = Date
   if (r.why) { await onRun(env, uid, email, x.id, n.id, { state: "failed", ...(r.chat ? { chat: r.chat } : {}) }); await jobOver(env, { uid, email, side: SIDE, chat: r.chat || "", title: x.name, al, ok: false, text: r.why }, { ...how, ctx, then: () => onRun(env, uid, email, x.id, n.id, { told: true }) }); }
   await over();
 }
-/** Its work could not begin, after many tries: said on the alert. */
+/** Its work could not begin, after many tries: said on the alert. (`why`: the plan's own words, when it is the plan that stopped it. 2026-12-31.) */
 export async function gaveUp(env, n, how = {}) {
-  await change(env, n.uid, n.email, (l) => { const x = l.find((y) => y.id === n.alert); if (!x) return false; x.trouble = "Something happened, but its job could not be started. It goes on with what comes next."; const r = (x.runs || []).find((q) => q.id === n.id); if (r) r.state = "failed"; });
-  const x = (await mine(env, n.uid, n.email)).find((y) => y.id === n.alert); if (x && !x.off) await jobOver(env, { uid: n.uid, email: n.email, side: SIDE, chat: "", title: x.name, al: { id: n.id, from: x.id, name: x.name, on: x.notifyOn !== false, words: "", told: false, what: "", asked: x.words }, ok: false, text: "It could not be started." }, how);
+  const why = typeof n.why === "string" ? n.why : "";
+  await change(env, n.uid, n.email, (l) => { const x = l.find((y) => y.id === n.alert); if (!x) return false; x.trouble = why || "Something happened, but its job could not be started. It goes on with what comes next."; const r = (x.runs || []).find((q) => q.id === n.id); if (r) r.state = "failed"; });
+  const x = (await mine(env, n.uid, n.email)).find((y) => y.id === n.alert); if (x && !x.off) await jobOver(env, { uid: n.uid, email: n.email, side: SIDE, chat: "", title: x.name, al: { id: n.id, from: x.id, name: x.name, on: x.notifyOn !== false, words: "", told: false, what: "", asked: x.words }, ok: false, text: why || "It could not be started." }, how);
 }
 const onRun = (env, uid, email, id, run, set) => change(env, uid, email, (l) => { const x = l.find((y) => y.id === id), r = x && (x.runs || []).find((q) => q.id === run); if (!r) return false; Object.assign(r, set); }).catch((e) => console.log("alert: its run is not kept: " + String((e && e.message) || e).slice(0, 120)));
 /** Its chat, with the person's instructions as its first message. → { chat } or { why, chat? } (it can't start). Throws when it may in a minute. */
