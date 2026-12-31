@@ -182,7 +182,8 @@ export async function notifyOwner(env, uid, { kind, title, body, chat = "" }, { 
   const vapid = await vapidKeys(env, bucket);
   // (`tag`: a newer one about the same chat takes the older one's place on the device. The first Mate's chat has one name in every place.)
   // Gloopy's chat (GLOOPY_ID in coder-routes.mjs) opens in its own tab, /gloopy: that one, as there are several (gloopys.js load).
-  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: (chat || "coder") + (isPlace(uid) ? "-" + teamOf(uid) : ""), url: GLOOPY_CHAT_ID.test(chat) ? "/gloopy?chat=" + encodeURIComponent(chat) + (link && "&" + link) : chat ? "/?chat=" + encodeURIComponent(chat) + (link && "&" + link) : link ? "/?" + link : "/" };
+  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: (chat || "coder") + (isPlace(uid) ? "-" + teamOf(uid) : ""), url: GLOOPY_CHAT_ID.test(chat) ? "/gloopy?chat=" + encodeURIComponent(chat) : chat ? "/?chat=" + encodeURIComponent(chat) : "/" };
+  if (link) data.url += (chat ? "&" : "?") + link; // (which place it is about)
   let sent = 0;
   const gone = [];
   for (const s of subs) {
