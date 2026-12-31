@@ -17,10 +17,11 @@
 (function () {
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const D = window.gofartherDesktop, IN = window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : '', LATER = 'gf_plan_seen' + IN, HELD = 'gf_plan_held' + IN, ON = 'gf_plan_on';
+  const D = window.gofartherDesktop, IN = window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : '', LATER = 'gf_plan_seen' + IN, ON = 'gf_plan_on';
   let ask = null, mount = null, v = null, at = 0, loading = null, failed = '', page = null, touched = 0, free = null, wasRefused = false;
   const st = { busy: '', err: '', row: '', at: '', move: null, side: 'personal', every: '', want: '', form: null, sent: false, paid: '', until: 0, timer: 0 };
   for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { touched = Date.now(); }, true);
+  const HELD = () => 'gf_plan_held_' + ((window.Auth && window.Auth.userId && window.Auth.userId()) || ''); // (each account's own: two may use one computer)
   const get = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const put = (k, x) => { try { localStorage.setItem(k, JSON.stringify(x)); } catch (e) { /* for this page only */ } };
   const day = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', ...(t - Date.now() > 300 * 86400000 ? { year: 'numeric' } : {}) });
@@ -37,7 +38,7 @@
       const had = JSON.stringify(v), was = v; v = r.data; at = Date.now(); failed = ''; put(ON, !!v.on); if (!v.stopped) wasRefused = false;
       if (JSON.stringify(v) !== had) { draw(); tell(); }
       // (What a schedule could not start is started once, now that it can.)
-      if (v.on && !v.stopped && free) { const xs = get(HELD) || []; if (xs.length) { put(HELD, []); for (const n of xs) free(n); } }
+      if (v.on && !v.stopped && free) { const xs = get(HELD()) || []; if (xs.length) { put(HELD(), []); for (const n of xs) free(n); } }
       ready();
       return !was || was.state !== v.state;
     }
@@ -336,7 +337,7 @@
     locked, fresh, offer, buy,
     stopped: () => (v && v.on && v.stopped ? { words: stopSaid(v.stopped) } : null),
     async stoppedNow() { if (!v || v.on) await load(); return this.stopped(); },
-    hold(name) { const xs = get(HELD) || []; if (name && !xs.includes(name)) put(HELD, [...xs, name].slice(-50)); },
+    hold(name) { const xs = get(HELD()) || []; if (name && !xs.includes(name)) put(HELD(), [...xs, name].slice(-50)); },
     onFree(fn) { free = fn; },
   };
 })();

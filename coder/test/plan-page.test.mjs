@@ -146,6 +146,11 @@ run("a task that was switched off while it waited for the plan stays off", "none
   await p.waitForFunction(() => window.schedFailed.length === 3); const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(() => window.gfPlan.show("plan"));
   await p.waitForFunction(() => window.schedRan.length === 2); await p.waitForTimeout(400); assert.deepEqual((await p.evaluate(() => window.schedRan)).sort(), ["news", "one-time"]);
 });
+run("a task that waited for the plan is its account's own: another account on the same computer doesn't start it", "none", { where: "desktop" }, async ({ p, k }) => {
+  await p.waitForFunction(() => window.schedRun); await p.evaluate(() => { window.gofartherDesktop.scheduled.list = async () => [{ name: "news", enabled: true, schedule: { kind: "daily" } }]; window.schedRun({ id: "r1", name: "news", prompt: "x", folder: "/a" }); }); await p.waitForFunction(() => window.schedFailed.length === 1);
+  const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(async () => { window.meNow = window.Auth.userId; window.Auth.userId = () => "somebody-else"; await window.gfPlan.stoppedNow(); }); await p.waitForTimeout(400); assert.deepEqual(await p.evaluate(() => [window.schedRan, window.gfPlan.stopped()]), [[], null]);
+  await p.evaluate(async () => { window.Auth.userId = window.meNow; await window.gfPlan.stoppedNow(); }); await p.waitForFunction(() => window.schedRan.join() === "news");
+});
 run("more tasks waited for the plan than can run at once: the others get their turn, and none is lost", "none", { where: "desktop", clock: true }, async ({ p, k }) => {
   await p.waitForFunction(() => window.schedRun);
   await p.evaluate(() => {
