@@ -9,8 +9,8 @@
 //     settings, talk, past talks, picks and saved words (voice-terms.json), the files chats sent, the window's place, the
 //     activity log, the app's logs, and what older versions of the app left (OLD, below);
 //   - in Coder's own home folder (~/.coder): projects/ (each project's memory, undo snapshots, plans, task lists and
-//     background output: the reference app's projects/, tasks/ and file-history/), debug/ (the chats' debug logs) and
-//     scheduled-tasks/ (the scheduled tasks' prompts).
+//     background output: the reference app's projects/, tasks/ and file-history/), debug/ (the chats' debug logs),
+//     scheduled-tasks/ (the scheduled tasks' prompts) and activity.jsonl (the Activity page's list).
 // What it keeps: the sign-in (userData/account.bin, the install id and the browser storage), the agent's code, Remote Control's
 // settings and the phone helper (an installed part with its own switch), your own instructions and settings in ~/.coder
 // (CODER.md, settings.json, rules, skills, commands, agents, workflows, output styles, plugins, connector sign-ins, helpers'
@@ -65,6 +65,7 @@ const CODER_HOME = [
   ["projects", "this computer's chats, their memory, undo snapshots, plans and background output"],
   ["debug", "chats' debug logs"],
   ["scheduled-tasks", "scheduled tasks' prompts"],
+  ["activity.jsonl", "activity log"],
 ];
 // (Kept on purpose, said in the plan so a reader knows it wasn't forgotten.)
 const KEPT = [

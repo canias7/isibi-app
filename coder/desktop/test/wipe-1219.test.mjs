@@ -26,6 +26,7 @@ function world() {
   put(join(home, ".coder", "projects", "-work-shop", "background", "b1.txt"), "out");
   put(join(home, ".coder", "debug", "local-a1.txt"), "log");
   put(join(home, ".coder", "scheduled-tasks", "daily", "SKILL.md"), "task");
+  put(join(home, ".coder", "activity.jsonl"), "{}");
   // ...and what stays: your own instructions and settings, and project files.
   const kept = ["CODER.md", "settings.json", "rules/style.md", "skills/s/SKILL.md", "plugins/installed_plugins.json", "mcp-auth.json", "agent-memory/x/MEMORY.md",
     "chats/2026-12-19-ab12/notes.txt", "repos/ana__shop/README.md", "worktrees/ana__shop/w1/app.js", "hook-worktrees"].map((k) => join(home, ".coder", k));
@@ -46,7 +47,7 @@ test("WP1 every listed thing is deleted; the sign-in, the agent, your own ~/.cod
     assert.equal(res.failed.length, 0, JSON.stringify(res.failed));
     for (const [n] of W.USER_DATA) assert.equal(existsSync(join(w.userData, n)), false, "userData/" + n);
     assert.ok(W.USER_DATA.some(([n]) => n === "session-crons.json"), "the chats' kept timed prompts too (2026-12-22)");
-    for (const n of ["projects", "debug", "scheduled-tasks"]) assert.equal(existsSync(join(w.home, ".coder", n)), false, "~/.coder/" + n);
+    for (const n of ["projects", "debug", "scheduled-tasks", "activity.jsonl"]) assert.equal(existsSync(join(w.home, ".coder", n)), false, "~/.coder/" + n);
     assert.equal(existsSync(join(w.userData, W.PENDING)), false, "the note is gone");
     for (const k of ["account.bin", "desktop-install.json", "remote.json", "launcher.json", "whats-new.json", "agent/agent.mjs", "Local Storage/leveldb/000003.log", "Cookies"]) assert.equal(readFileSync(join(w.userData, k), "utf8"), "keep", "kept: " + k);
     for (const f of w.kept) assert.equal(readFileSync(f, "utf8"), "keep", "kept: " + f);
