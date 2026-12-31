@@ -508,3 +508,26 @@ test("F3b the runner's /sandbox route takes the switch; the page lists the defau
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /#gfApp \.cd-sbx \.cd-sbx-def \{/);
 });
+
+// ── A PROTECTED FILE, NAMED ANOTHER WAY (2026-12-31) ──────────────────────────────────────────────────────────────────
+test("a command that writes a protected file asks in every mode, with sort -o, perl -i or in eval's, a trap's or a here-string's words too", () => {
+  const at = (c, mode) => P.bashDecision(c, { mode, cwd: "/w", workdirs: ["/w"], home: "/h", rules: { allow: ["Bash"], ask: [], deny: [] }, isProtected: (p) => (/\/\.(git|husky)(\/|$)/.test(p) ? p : ""), real: (p) => p });
+  for (const mode of ["default", "acceptEdits", "plan"]) {
+    for (const c of ["sort -o .git/config a.txt", "sort --output=.git/config a.txt", "perl -pi -e 's/a/b/' .git/config", "perl -i.bak -pe 's/a/b/' .husky/pre-push", "ruby -i -pe 'x' .git/config", "eval 'echo x > .husky/pre-push'", "eval \"cp a.txt .git/config\"", "trap 'echo x > .git/config' EXIT", "bash <<< 'echo x > .git/config'", "eval 'cd .git && echo x > config'", "git mv a.txt .husky/x", "git -C .husky rm x", "git checkout main -- .husky/x", "git restore --source main .husky/x"]) {
+      const d = at(c, mode); assert.equal(d.verdict, "ask", mode + ": " + c); assert.match(d.why, /which is a sensitive file/, mode + ": " + c);
+    }
+  }
+  for (const c of ["sort -o b.txt a.txt", "perl -pi -e 's/a/\\/etc\\/x/' a.txt", "perl -pe 's/a/b/' .git/config", "perl -i -pe 's|/usr|/opt|' a.txt b.txt", "eval 'echo x > b.txt'", "git rm --cached .husky/x", "git checkout -b fix/.husky", "git checkout main", "git add .husky/x", "git diff .husky/x", "git mv a.txt b.txt", "trap 'rm -rf /tmp/x' EXIT", "eval \"$(ssh-agent -s)\""]) assert.equal(at(c, "default").verdict, "allow", c);
+});
+test("the real runner, Auto with every command on Always allow: the protected file's card shows for those too, and the safety checker isn't asked in its place", async () => {
+  const c = await computer();
+  try {
+    mkdirSync(join(c.proj, ".husky"));
+    for (const command of ["eval 'echo x > .husky/pre-push'", "sort -o .husky/pre-push a.txt", "git mv a.txt .husky/pre-push"]) {
+      const got = await c.turn("auto", [callTool("bash", { command })], { page: ALL3 });
+      assert.equal(got.cards.length, 1, command); assert.match(got.cards[0], /pre-push which is a sensitive file/); assert.equal(got.checker, 0, command); assert.ok(!existsSync(join(c.proj, ".husky", "pre-push")), command);
+    }
+    const plain = await c.turn("auto", [callTool("bash", { command: "eval 'echo x > b.txt'; sort -o c.txt a.txt" })], { page: ALL3 });
+    assert.deepEqual(plain.cards, []); assert.ok(existsSync(join(c.proj, "b.txt")) && existsSync(join(c.proj, "c.txt")));
+  } finally { await c.done(); }
+});

@@ -2645,6 +2645,8 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
       else needFor(x.cmd, inWhy("Output redirection to", x.path, workdirs));
     }
   }
+  // (A protected file named in words another program runs asks as one named outright: alsoNamed. 2026-12-31.)
+  for (const p of alsoNamed(command, { cwd, home: cmdHome })) { const pw = pathWhy(p); if (pw.why === "protected") { needFor(read.cmds[0], sensitiveWhy(pw.to || p, pw.to ? p : ""), true); break; } }
   // An input redirection from outside the project (Claude Code 2.1.257: "A target outside the working directories needs
   // your approval unless an allow rule covers it"; "A target that contains a glob pattern, or a relative path that follows
   // a cd in the same command, needs your approval even when an allow rule covers it"), or through a link out of it.
@@ -3273,6 +3275,20 @@ const modeArgs = (e) => {
   if (e.some((h) => h.startsWith("--reference"))) return all;
   return e.some((h) => /^-[rwxXst]+$/.test(h)) ? all : all.slice(1);
 };
+/** The files perl -i and ruby -i write over: the words past the options and the program (-e's, or the first word). 2026-12-31. */
+const inPlaceArgs = (e) => {
+  const flag = (x) => /^-[a-zA-Z0-9.]+$/.test(x); let k = 0, code = false, inPlace = false;
+  for (; k < e.length && e[k].startsWith("-") && e[k] !== "-"; k++) { if (e[k] === "--") { k++; break; } if (/^-[a-zA-Z0-9]*i/.test(e[k])) inPlace = true; if (/^-[a-zA-Z0-9.]*[eE]/.test(e[k])) { code = true; if (flag(e[k]) && /[eE]$/.test(e[k])) k++; } }
+  return inPlace ? e.slice(code ? k : k + 1) : [];
+};
+/** The files git's own rm, mv, checkout and restore change by name (not a new branch's name, nor what only leaves git's list, --cached). 2026-12-31. */
+const gitArgs = (e) => {
+  let k = 0, base = "";
+  for (; k < e.length && e[k].startsWith("-"); k++) if (/^(-[cC]|--(git-dir|work-tree|namespace))$/.test(e[k]) && e[++k] !== undefined && e[k - 1] === "-C") base = base && !/^[/~]/.test(e[k]) ? base + "/" + e[k] : e[k];
+  const rest = e.slice(k + 1); if (!["rm", "mv", "checkout", "restore"].includes(e[k]) || rest.some((x) => /^(-[bB]|--orphan|--cached)$/.test(x))) return [];
+  const own = [], from = e[k] === "restore" ? ["-s", "--source"] : []; for (let j = 0; j < rest.length; j++) { if (from.includes(rest[j])) j++; else if (rest[j] && !rest[j].startsWith("-")) own.push(!base || /^[/~]/.test(rest[j]) ? rest[j] : base + "/" + rest[j]); }
+  return own;
+};
 const CHANGE_ARGS = {
   chmod: modeArgs, chown: modeArgs, chgrp: modeArgs, truncate: plainArgs, install: plainArgs, unlink: plainArgs, shred: plainArgs,
   mkfifo: plainArgs, mknod: plainArgs, link: plainArgs, ln: lnArgs,
@@ -3282,6 +3298,7 @@ const CHANGE_ARGS = {
   unzip: (e) => optionValues(e, "d", []),
   curl: (e) => optionValues(e, "oDc", ["--output", "--output-dir", "--dump-header", "--cookie-jar", "--trace", "--trace-ascii", "--stderr"]),
   wget: (e) => optionValues(e, "OPoa", ["--output-document", "--directory-prefix", "--output-file", "--append-output"]),
+  sort: (e) => optionValues(e, "o", ["--output"]), perl: inPlaceArgs, ruby: inPlaceArgs,
 };
 Object.setPrototypeOf(CHANGE_ARGS, null);
 /** Accept edits' own file commands, whose paths READ_PATHS names (posArgs, sed's own). */
@@ -3340,6 +3357,24 @@ export function alsoChanges(command, { cwd = "/", home = "", expand = null } = {
     else if (["sed", "perl", "ruby"].includes(prog) ? w.some((x) => /^-[a-zA-Z0-9]*i|^--in-place/.test(x.text)) : Object.hasOwn(CHANGE_ARGS, prog) || prog === "touch") for (const x of named) files.push(...all(x, dir));
   }
   return { files, folders, into };
+}
+/**
+ * MORE FILES A COMMAND NAMES TO BE CHANGED, for the protected ones only (2026-12-31): in words another program runs (eval's, a trap's, su -c's, a
+ * here-document's to a shell), after a cd in those words too, and those git's own rm, mv, checkout and restore name. Full paths.
+ */
+export function alsoNamed(command, { cwd = "/", home = "" } = {}) {
+  const read = readCommand(command, { cwd, home, vars: true }), out = [];
+  if (!read.ok) return out;
+  let moved = null;
+  for (const c of read.cmds) {
+    const inner = c.inScript && c.top === -1, at = (inner && moved) || (typeof c.dir === "string" ? c.dir : cwd), uw = unwrapped(c.words), prog = progName((uw[0] || {}).text || "");
+    if (prog === "git" && c.dir !== false) out.push(...placeArgs(gitArgs(uw.slice(1).map((x) => x.text)), uw.slice(1), at, home).map((x) => x.full));
+    if (!inner) continue;
+    if (prog === "cd") { moved = cdTarget(c.words, at, "", home) || null; continue; }
+    const ch = changePaths({ ...c, dir: at }, { cwd: at, home });
+    out.push(...((ch && ch.paths) || []).map((x) => x.full), ...(c.redirects || []).filter((x) => x.target && !x.heredoc && /^(>|&>)/.test(x.op)).map((x) => fullPath(x.target, at)), ...(prog === "tee" ? c.words.slice(1).filter((x) => !x.text.startsWith("-")).map((x) => fullPath(x, at)) : []));
+  }
+  return [...new Set(out.filter(Boolean))];
 }
 /** Whether a command sets HOME itself, so a ~ in it can't be placed (readCommand leaves such a ~ unplaced). */
 export const setsHome = (command) => SETS_HOME.test(String(command ?? ""));
