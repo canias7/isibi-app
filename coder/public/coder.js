@@ -13049,7 +13049,7 @@
     const connHTML = () => {
       return connTools().map((c) => foldHTML('conn:' + c.id, cxApp(c.name), 'plug', c.tools.map((t) => {
         const now = busy === 'c:' + c.id + ':' + t.name && want ? want : connVal(t), name = cxTitle(t);
-        return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(c.name) + ' asks to always confirm this</small>' : '') + '</div>' +
+        return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(cxApp(c.name)) + ' asks to always confirm this</small>' : '') + '</div>' +
           pickHTML('data-cpick', name, ['allow', 'ask', 'deny'], now, busy === 'c:' + c.id + ':' + t.name, !!t.always) + '</div>';
       }).join(''), ' data-pm-conn="' + esc(c.id) + '"')).join('');
     };
@@ -13179,7 +13179,7 @@
           busy = 'c:' + cid + ':' + tool; want = value; err = ''; paint();
           const x = await call('/connectors/' + encodeURIComponent(cid) + '/perms', { method: 'POST', body: JSON.stringify({ tool, perm: value === 'deny' ? 'block' : value }) });
           busy = '';
-          if (x.status === 200 && x.data && x.data.connector) { conns = conns.map((c) => (c.id === cid ? x.data.connector : c)); flash(tool + ', ' + NAMES[value]); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
+          if (x.status === 200 && x.data && x.data.connector) { conns = conns.map((c) => (c.id === cid ? x.data.connector : c)); const c = conns.find((y) => y.id === cid), t = c && (c.tools || []).find((y) => y.name === tool); flash((t ? cxTitle(t) : tool) + ', ' + NAMES[value]); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
           paint(); backTo('[data-conn="' + CSS.escape(cid) + '"][data-ctool="' + CSS.escape(tool) + '"]');
         };
       });

@@ -401,8 +401,10 @@ test("PM13 connectors, folders and special rows: a maker-flagged tool's Always a
     assert.match(await page.textContent(trade), /Broker asks to always confirm this/);
     assert.equal(await page.$eval(trade + ' input[value="allow"]', (o) => o.disabled), true);
     await pmPick(page, trade, "deny");
-    await page.waitForFunction(() => /place_trade, Never/.test(document.querySelector(".cd-tl-saved").textContent));
+    await page.waitForFunction(() => /^Saved: Place a trade, Never$/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.deepEqual(store.connPosts.at(-1), { tool: "place_trade", perm: "block" });
+    // (Plain words here as in its row, never a tool's own name; nor a plugin's in front of its connector's.)
+    store.conns[0].name = "plugin:pack:broker"; await page.reload(); await openPerms(page); assert.match(await page.textContent(trade), /broker asks to always confirm this/); assert.doesNotMatch(await page.innerText("#cdPm-conn"), /plugin:|place_trade/);
     // (Connectors are the same in both lists.)
     await page.click('[data-pm-list="auto"]');
     assert.equal(await page.$eval(trade + " input:checked", (s) => s.value), "deny");
