@@ -1061,12 +1061,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!acctQueued) acctQueued = acctBusy.catch(() => null).then(() => { acctQueued = null; return loadAccount(); });
     return acctQueued;
   };
-  let acctLoaded = false;
+  // (Not loaded while the server could not be reached: the next message asks again. A first message sent with no internet left the one after it,
+  // with internet, without the person's skills and plugins. 2026-12-31.)
+  let acctLoaded = false; const acctThere = () => !acctSkills || acctSkills.real;
   const accountForTurn = async () => {
-    if (!acctLoaded) { await loadAccount(); acctLoaded = true; return; }
+    if (!acctLoaded) { await loadAccount(); acctLoaded = acctThere(); return; }
     if (acctChange) await withinMs(acctChange, RELOAD_WAIT_MS);
   };
-  const accountChanged = () => { const p = loadAccount().catch(() => null); acctChange = p; p.then(() => { if (acctChange === p) acctChange = null; }); acctLoaded = true; return p; };
+  const accountChanged = () => { const p = loadAccount().catch(() => null); acctChange = p; p.then(() => { if (acctChange === p) acctChange = null; acctLoaded = acctThere(); }); acctLoaded = true; return p; };
   // (The wake's look, every wakeMs, for the chats this runner started a turn for: noteWake below.)
   let wakeTimer = null;
   if (typeof wake === "function") {

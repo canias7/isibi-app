@@ -1286,8 +1286,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
 export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000, commands = true, mostMs = 30_000 } = {}) {
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
-  let last = [];
+  let last = [], real = false;
   return {
+    // (`real`: the server has answered once. Not "there are none" while it could not be reached: coder-local.mjs accountForTurn. 2026-12-31.)
+    get real() { return real; },
     // (`timeoutMs` for the answer to begin and between two pieces of it, not for all of it: the list has every skill's whole text, and on
     // a slow connection a long one took more, so no skill at all was there. A Mate's list has the same time: mate-skills.mjs. 2026-12-31.)
     async get() {
@@ -1296,12 +1298,12 @@ export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000, commands
       try {
         wait();
         const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ skills: true, ...(commands ? {} : { commands: false }) }), signal: stop.signal });
-        if (!r.ok) return last;
+        if (!r.ok) { real = real || !(r.status >= 500 || r.status === 408 || r.status === 429); return last; }
         const parts = []; if (r.body && typeof r.body.getReader === "function") for (const reader = r.body.getReader(); ;) { wait(); const x = await reader.read(); if (x.done) break; parts.push(Buffer.from(x.value)); }
         const j = parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : await r.json();
         if (!j || !Array.isArray(j.skills)) return last;
         last = j.skills.filter((x) => x && typeof x.name === "string" && (typeof x.body === "string" || x.off === true)).slice(0, 1000).map(({ dir: _d, root: _r, data: _da, ...x }) => x);
-        return last;
+        real = true; return last;
       } catch { return last; } finally { clearTimeout(t); }
     },
   };

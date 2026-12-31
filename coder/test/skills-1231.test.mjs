@@ -285,3 +285,16 @@ test("on a slow connection the skills still reach a chat on the person's compute
     stuck = false; assert.deepEqual(await accountSkills(at, fetch, { timeoutMs: 400, mostMs: 500 }).get(), [], "nor for ever");
   } finally { site.closeAllConnections(); await new Promise((d) => site.close(d)); }
 });
+
+test("a first message with no internet doesn't leave the next one, with internet, without the person's skills", async () => {
+  process.env.CODER_LOCAL_TEST = "1"; const { makeLocalRunner } = await import("../container/coder-local.mjs"), top = mkdtempSync(join(tmpdir(), "back-")), dir = (n) => { const d = join(top, n); mkdirSync(d, { recursive: true }); return d; }, project = "local-back1", sent = []; let online = false, asks = 0;
+  const fetchFn = async (_u, o) => { if (!online) throw new TypeError("fetch failed"); const b = JSON.parse(o.body); if (b.skills) asks++; return Response.json({ ok: true, ...(b.skills ? { skills: [{ name: "weekly-report", description: "d", body: "WEEKLY-WORDS", source: "saved" }] } : { hooks: [], agents: [], files: [], connectors: [] }) }); };
+  const home = dir("home"), r = await makeLocalRunner({ folder: dir("home/shop"), home, chat: project, model: { url: "https://gofarther.test/api/coder/model", token: "t", desktop: "d", chat: project }, fetchFn, memRoot: dir("m"), gitRoot: dir("g"), bgRoot: dir("b"),
+    env: { PATH: process.env.PATH, HOME: home, CODER_ENABLE_PROMPT_SUGGESTION: "false" }, send: async (q) => { sent.push(JSON.stringify(q.messages)); return { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }; } });
+  const say = async (text) => { const n = sent.length; assert.equal((await r.call("POST", "/turn", { project, text, messages: [], mode: "acceptEdits", rules: { allow: [] } })).status, 200); for (let i = 0; i < 1500 && !(await r.call("GET", "/state?project=" + project + "&since=0")).body.result; i++) await new Promise((d) => setTimeout(d, 5)); return sent.slice(n).join(); };
+  try {
+    assert.doesNotMatch(await say("/weekly-report"), /WEEKLY-WORDS/); online = true;
+    assert.match(await say("/weekly-report"), /WEEKLY-WORDS/); await new Promise((d) => setTimeout(d, 50)); const n = asks;
+    assert.match(await say("/weekly-report"), /WEEKLY-WORDS/); assert.ok(asks <= n + 1, "once it is there, no message waits for the server");
+  } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
+});
