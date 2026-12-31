@@ -5426,6 +5426,9 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   grace, with at most $5 of use; a full refund ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
 - **Settings > Billing** is one box of rows that open in place: Plan, Payment method, Extra usage, Invoices, Cancel plan. A payment problem is said above it. A page can open with
   a row open: `/settings/billing?open=extra`. The phone apps have no such tab; ending a plan is under Usage there. A desktop app from before the address uses `/settings/plan?tab=billing`.
+  A payment that didn't go through is also said above the message box from its first day (it can be closed). What a person sees in every state and place: `test/money-seen-1231.test.mjs`.
+- **When a month starts again** is said only where it does: a cancelled plan's last month *ends*, and a plan whose renewal isn't paid yet starts again when it is paid (`room` in
+  `src/plan-ledger.mjs`: `resetsAt` is 0, and `due`). The page writes the day itself, in the person's own time zone.
 - **Cards and invoices** (`GET /api/coder/plan/billing`, `POST …/card`, `POST …/backup`): read from Stripe for the customer in the account's own record, never one named in the request.
   Only brand, last four digits, expiry, and an invoice's date, total, status and PDF address are passed on; nothing is stored. A part Stripe does not answer for is `false` and its row says so.
   Update is Stripe's own page for the card, and Add its page for keeping one (Checkout, `mode=setup`). A pack is paid without an invoice, so it has Stripe's receipt in place of a PDF.

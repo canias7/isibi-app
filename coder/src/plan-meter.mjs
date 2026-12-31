@@ -101,6 +101,7 @@ const day = (t) => new Date(t).toLocaleDateString("en-US", { weekday: "long", mo
 export function stopWords(stop) {
   const s = stop || {}, again = s.resetsAt ? " It starts again on " + day(s.resetsAt) + "." : "";
   if (s.short) return "This needs more than what is left of " + (s.which === "month" ? "this month's plan." : "your plan.") + again;
+  if (s.due) return "Your last payment didn't go through. You've used all your plan has until it's paid.";
   if (s.which === "month") return "You've used all of this month's plan." + again;
   if (s.which === "past_due") return "Your last payment didn't go through, so your plan is paused. Your chats and files are all still here.";
   if (s.which === "stopped") return "Your plan is paused while a payment is being looked into with your bank.";

@@ -5,7 +5,7 @@
 // use only, with no button or word that points to buying one (the app stores' rules: README.md, "Memberships").
 //
 //   gfPlan.use(call, mount)   the page's own request function and the page's PAGE.mount
-//   gfPlan.on()               plans are switched on (known once asked)
+//   gfPlan.on()               plans are switched on (until the server has answered: as the last time)
 //   gfPlan.sells()            ... and this app may show prices: there is a Billing page
 //   gfPlan.show('plans'|'plan'|'billing', x)   opens that page; for Billing, `x` is the row to open
 //   gfPlan.refused(data)      a request answered 402: an account with no plan goes to Plans, another sees the notice
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const D = window.gofartherDesktop, IN = window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : '', LATER = 'gf_plan_seen' + IN, HELD = 'gf_plan_held' + IN;
+  const D = window.gofartherDesktop, IN = window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : '', LATER = 'gf_plan_seen' + IN, HELD = 'gf_plan_held' + IN, ON = 'gf_plan_on';
   let ask = null, mount = null, v = null, at = 0, loading = null, failed = '', page = null, touched = 0, free = null, wasRefused = false;
   const st = { busy: '', err: '', row: '', at: '', move: null, side: 'personal', every: '', want: '', form: null, sent: false, paid: '', until: 0, timer: 0 };
   for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { touched = Date.now(); }, true);
@@ -32,10 +32,11 @@
 
   function take(r) {
     if (r.status === 200 && r.data && r.data.ok) {
-      const had = JSON.stringify(v), was = v; v = r.data; at = Date.now(); failed = ''; if (!v.stopped) wasRefused = false;
+      const had = JSON.stringify(v), was = v; v = r.data; at = Date.now(); failed = ''; put(ON, !!v.on); if (!v.stopped) wasRefused = false;
       if (JSON.stringify(v) !== had) { draw(); tell(); }
       // (What a schedule could not start is started once, now that it can.)
       if (v.on && !v.stopped && free) { const xs = get(HELD) || []; if (xs.length) { put(HELD, []); for (const n of xs) free(n); } }
+      ready();
       return !was || was.state !== v.state;
     }
     failed = why(r); if (page) draw(); return false;
@@ -45,7 +46,10 @@
   function load(fresh) { if (loading && !fresh) return loading; const n = ++asked, p = call(fresh ? '?fresh=1' : '').then((r) => { if (n < shown) return; shown = n; return take(r); }).finally(() => { if (loading === p) loading = null; }); loading = p; return p; }
   /** Asked again now and then, while the page is used: every minute, or every ten while plans are off. */
   function stale() { if (ask && Date.now() - at > (v && v.on === false ? 600000 : 60000) && !loading) { at = Date.now(); load(); } }
-  window.addEventListener('focus', () => { if (st.until > Date.now()) check(); else if (v && v.on) stale(); if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } });
+  let looked = 0;
+  const seen = () => { if (document.visibilityState === 'hidden' || Date.now() - looked < 200) return; looked = Date.now(); if (st.until > Date.now()) check(); else if (v && v.on) stale(); if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } };
+  // (A phone tells of the tab or the app coming back by the second only.)
+  window.addEventListener('focus', seen); document.addEventListener('visibilitychange', seen);
 
   // (Back from the payment page, a browser may show this page as it was left: its buttons work again.)
   window.addEventListener('pageshow', (e) => { if (e.persisted && st.busy) { st.busy = ''; draw(); load(true); bills(true); } });
@@ -53,10 +57,11 @@
   // ── BUYING ── On the website a plan is paid for on our own page (`pay`, pay.js) or, as packs are, on Stripe's; either takes this tab's place and comes back to /plans?paid=…; from the desktop app it opens
   // in the computer's browser, and this looks for the plan until it is there.
   async function act(what, path, body) {
-    if (st.busy) return; st.busy = what; st.err = ''; st.at = st.row; draw();
+    if (st.busy) return; st.busy = what; st.err = ''; st.at = st.row; st.from = what; draw();
     const r = await call(path, body);
     st.busy = '';
-    if (r.status !== 200) { st.err = why(r); draw(); return; }
+    // (Refused for how things stand: they changed since this page asked, in another tab or by themselves.)
+    if (r.status !== 200) { st.err = why(r); draw(); if (r.status === 409) load(true); return; }
     if (r.data.url) {
       if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(r.data.url)) { st.err = 'That page could not be opened.'; draw(); return; }
       if (D) { window.open(r.data.url, '_blank', 'noopener'); st.away = true; if (what === 'pack' || (body && body.plan)) wait(what, body.plan ? body.plan + '-' + body.every : ''); draw(); return; }
@@ -76,7 +81,8 @@
   }
 
   // ── WHAT IS DRAWN ──
-  const btn = (a, words, o) => '<button type="button" class="pl-btn' + (o && o.main ? ' is-main' : '') + (o && o.bad ? ' is-bad' : '') + '" data-pl="' + a + '"' + (o && o.say ? ' aria-label="' + esc(o.say) + '"' : '') + (st.busy || (o && o.off) ? ' disabled' : '') + '>' + (st.busy && st.busy === (o && o.as || a) ? 'One moment…' : esc(words)) + '</button>';
+  // (The one that was pressed keeps the keyboard while it waits, so it is only said to be out of use; `act` takes no second press.)
+  const btn = (a, words, o) => '<button type="button" class="pl-btn' + (o && o.main ? ' is-main' : '') + (o && o.bad ? ' is-bad' : '') + '" data-pl="' + a + '"' + (o && o.say ? ' aria-label="' + esc(o.say) + '"' : '') + (st.busy && st.busy === a ? ' aria-disabled="true"' : st.busy || (o && o.off) ? ' disabled' : '') + '>' + (st.busy && st.busy === a ? 'One moment…' : esc(words)) + '</button>';
   const err = () => (st.err ? '<p class="pl-err" role="alert">' + esc(st.err) + '</p>' : '');
   const name = () => (v.plan ? v.plan.name : 'plan'), per = (e) => (e === 'year' ? 'a year' : 'a month');
   const running = () => ['active', 'ending', 'past_due'].includes(v.state);
@@ -85,11 +91,16 @@
 
   // IN A TEAM'S PLACE (team.js) there is nothing to buy for oneself: the seat's use, and "Ask for more".
   const seat = () => (v && v.on && v.team && v.team.id ? v.team : null), T = () => window.gfTeam;
-  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace("all of this month's plan", 'all your seat has this month').replace("left of this month's plan", 'left in your seat this month');
+  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace(/^Your last payment/, 'Your team’s last payment').replace(/\byour plan has\b/, 'your seat has').replace("all of this month's plan", 'all your seat has this month').replace("left of this month's plan", 'left in your seat this month');
   const askBtn = () => (T() ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
   /** The month's use, as the card at the bottom left and the bar under a phone's tabs have it (account.js); `split`: Mates' and Coder's own parts of it. */
   const split = () => { const x = v && v.split; return x && Number.isFinite(x.mates) && Number.isFinite(x.coder) ? { mates: x.mates, coder: x.coder } : null; };
-  const month = () => (v && v.on && v.month ? { used: v.month.used, resets: day(v.month.resetsAt), split: split() } : null);
+  const month = () => (v && v.on && v.month ? { used: v.month.used, line: monthEnds(), split: split() } : null);
+  /** The last month of a cancelled plan doesn't start again, and one not paid for yet starts again when it is paid. */
+  const last = () => v.state === 'ending' && v.end && v.month.resetsAt >= v.end;
+  const monthEnds = () => (last() ? 'Ends on ' + day(v.end) : v.state === 'past_due' && v.stopped && v.stopped.due ? 'Starts again when it’s paid' : v.state === 'past_due' && v.graceUntil ? 'Runs until ' + day(v.graceUntil) : 'Resets on ' + day(v.month.resetsAt));
+  /** Why nothing can be started, as the server says it, with the day as this page says days (the server's is in its own time zone). */
+  const stopSaid = (p) => (p.resetsAt ? p.words.replace(/It starts again on [^.]+\./, 'It starts again on ' + day(p.resetsAt) + '.') : p.words);
   const useHTML = (title, more) => (v.month ? '<section class="pl-box">' + window.gfAccount.meter(title) + (more || '') + '</section>' : '');
   const rows = (l) => window.gfAccount.group(l);
   // (`part`: "usage" or "billing", as Settings has them; the phone apps have the first only, with all of it.)
@@ -101,7 +112,7 @@
     const head = '<section class="pl-box pl-head"><div><h2>' + (v.state === 'free' ? 'Free' : own ? 'Team' : esc(t.seat) + ' seat') + '</h2>' + (info ? '<p>' + esc(info) + '</p>' : '') + (words ? '<p>' + esc(words) + '</p>' : '') + '</div>' + (own && buy && v.state !== 'free' ? '<div class="pl-hr">' + (B ? '<span><b>' + esc(B.nextPrice) + '</b> ' + per(B.every) + '</span>' : '') + btn('team-billing', 'Manage plan', { main: 1 }) + '</div>' : '') + '</section>';
     if (bill) return head + (own && v.state !== 'free' ? rows([['team-billing', 'card', 'Payment method', '', PL], ['team-billing', 'doc', 'Invoices', '', PL]]) : '');
     // (Whose bill it is stands on Billing for the admin; what seat somebody has, beside its use.)
-    return (own && buy && v.state !== 'free' ? '' : head) + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(v.stopped.words)) + '</p>' : '') + useHTML('Your usage this month', (v.stopped || near() ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '')) +
+    return (own && buy && v.state !== 'free' ? '' : head) + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(stopSaid(v.stopped))) + '</p>' : '') + useHTML('Your usage this month', ((v.stopped && !v.stopped.due) || near() ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '')) +
       (own ? rows([['team-usage', 'team', 'Usage by person', '', PL], buy && v.state !== 'free' && v.month ? ['askmore', 'plus', 'Buy more usage', '', PL] : null]) : '');
   };
   const PL = { attr: 'data-pl' };
@@ -115,11 +126,17 @@
     if (/^(wait|back)-/.test(st.paid)) return blank('<h2>' + (st.paid.startsWith('wait') ? 'Finish paying in your browser' : 'Checking your payment…') + '</h2><p>' + (st.paid.startsWith('wait') ? 'The payment page is open in your browser. This page changes by itself when the payment is in.' : 'This takes a few seconds.') + '</p>' + (st.paid.startsWith('wait') ? btn('unwait', 'Back to plans') : ''));
     if (/^late-/.test(st.paid)) return blank('<h2>No payment yet</h2><p>If you paid, it can take a few minutes to show here. If you closed the payment page, nothing was charged.</p>' + btn('late', 'Look again') + btn('unwait', 'Back to plans'));
     if (/^in-/.test(st.paid)) return blank('<h2>You’re in</h2><p>' + (st.paid === 'in-pack' ? 'Your pack is added. It’s used after your plan’s own amount, and doesn’t run out with the month.' : 'Your ' + esc(name()) + ' plan is on. It renews on ' + esc(day(v.end)) + '. Coder and your Mates are ready.') + '</p>' + btn('start', 'Start', { main: 1 }) + btn(st.paid === 'in-pack' ? 'buymore' : 'billing', 'Billing'));
-    if (inApp()) return v.state === 'free' || running() ? blank('<h2>' + (v.state === 'free' ? 'This account is free to use' : 'You have the ' + esc(name()) + ' plan') + '</h2>' + btn('usage', 'Usage')) : blank('<h2>No plan on this account</h2><p>Nothing new can be started. Your chats, files and settings are all here to read.</p><p>Plans can’t be bought in this app.</p>');
+    if (inApp()) {
+      const w = planWords(), more = w.alarm ? '<p>' + esc(w.alarm) + '</p>' : '', held = v.state === 'unpaid' || v.state === 'disputed';
+      if (v.state === 'free' || running() || held) return blank('<h2>' + (v.state === 'free' ? 'This account is free to use' : held ? 'Your plan is paused' : 'You have the ' + esc(name()) + ' plan') + '</h2>' + more + (held ? '<p>Your chats, files and settings are all here to read.</p>' : '') + btn('usage', 'Usage'));
+      return blank('<h2>No plan on this account</h2><p>' + (v.stopped ? 'Nothing new can be started. Your chats, files and settings are all here to read.' : 'Your chats, files and settings are all here.') + '</p><p>Plans can’t be bought in this app.</p>');
+    }
     if (st.form) return salesHTML();
     const S = v.state, mine = running(), every = st.every || (v.plan && v.plan.every) || 'month', team = st.side === 'business';
-    const said = S === 'none' ? '' : S === 'free' ? 'This account is free to use. It doesn’t need a plan.' : S === 'ending' ? 'Your ' + name() + ' plan is cancelled and runs until ' + day(v.end) + '. Keep it to change it.' : v.next ? 'You have ' + name() + ' until ' + day(v.next.at) + '. Then you go to ' + v.next.name + ', ' + v.next.price + ' ' + per(v.next.every) + '.' : S === 'past_due' || S === 'unpaid' || S === 'disputed' ? 'Your last payment needs a look first.' : mine ? '' : 'Your plan is not running. Your chats and files are all still here.';
-    const fix = S === 'ending' ? btn('resume', 'Keep ' + name()) : v.next ? btn('stay', 'Keep ' + name()) : S === 'past_due' || S === 'unpaid' || S === 'disputed' ? btn('billing', 'Billing') : '';
+    const said = S === 'none' ? '' : S === 'free' ? 'This account is free to use. It doesn’t need a plan. ' + planWords().alarm : S === 'ending' ? 'Your ' + name() + ' plan is cancelled and runs until ' + day(v.end) + '. Keep it to change it.' : v.next ? 'You have ' + name() + ' until ' + day(v.next.at) + '. Then you go to ' + v.next.name + ', ' + v.next.price + ' ' + per(v.next.every) + '.' : S === 'past_due' || S === 'unpaid' || S === 'disputed' ? 'Your last payment needs a look first.' : mine ? '' : 'Your plan is not running. Your chats and files are all still here.';
+    const fix = S === 'ending' ? btn('resume', 'Keep ' + name()) : v.next ? btn('stay', 'Keep ' + name()) : S === 'past_due' || S === 'unpaid' || S === 'disputed' || (S === 'free' && planWords().alarm) ? btn('billing', 'Billing') : '';
+    // (What went wrong is said under the button that was pressed: on a phone the top of the page is far away.)
+    const under = (a) => (st.from === a ? err() : '');
     const pick = (a, now, words) => '<button type="button" class="pl-pickone' + (now ? ' is-on' : '') + '" aria-pressed="' + now + '" data-pl="' + a + '">' + words + '</button>';
     const card = (p, body) => '<section class="pl-card' + (p.best ? ' is-best' : '') + '" data-plan="' + p.id + '"><div class="pl-name"><h2>' + esc(p.name) + '</h2>' + (p.tag ? '<span class="pl-tag">' + p.tag + '</span>' : '') + '</div><h3>' + esc(p.head) + '</h3><p class="pl-for">' + esc(p.about) + '</p><div class="pl-act">' + body + '</div><p class="pl-price">' + p.cost + '</p><ul>' + p.list.map((x) => '<li>' + x + '</li>').join('') + '</ul></section>';
     const cost = (x, from) => (from ? 'From ' : '') + '<b>' + esc(x[every]) + '</b> / ' + every;
@@ -128,18 +145,19 @@
       if (S === 'free') return '';
       if (m === 'same') return '<p class="pl-mine">Your plan</p>';
       if (v.next && v.next.id === p.id && v.next.every === every) return '<p class="pl-mine">From ' + esc(day(v.next.at)) + '</p>';
-      if (!p.move) return btn('get:' + p.id, 'Get ' + p.name, { main: p.best, off: held });
+      if (!p.move) return btn('get:' + p.id, 'Get ' + p.name, { main: p.best, off: held }) + under('get:' + p.id);
       const same = p.id === v.plan.id;
-      return btn((m === 'now' ? 'up:' : 'down:') + p.id, same ? 'Pay ' + (every === 'year' ? 'yearly' : 'monthly') : m === 'now' ? 'Get ' + p.name : 'Go to ' + p.name, { main: p.best, off: held });
+      return btn((m === 'now' ? 'up:' : 'down:') + p.id, same ? 'Pay ' + (every === 'year' ? 'yearly' : 'monthly') : m === 'now' ? 'Get ' + p.name : 'Go to ' + p.name, { main: p.best, off: held }) + under('up:' + p.id);
     };
     const sure = () => { const p = v.plans.find((x) => x.id === st.move); return '<div class="pl-ask" role="alertdialog" aria-label="Change your plan"><h2>' + esc(p.id === v.plan.id ? 'Pay ' + (every === 'year' ? 'yearly' : 'monthly') : 'Go to ' + p.name) + '?</h2><p>You keep ' + esc(name()) + ' until ' + esc(day(v.end)) + ', which is paid. From then on it’s ' + esc(p.name) + ' for ' + esc(p.price[every]) + ' ' + per(every) + ' plus tax, renewed every ' + every + ' until you cancel. Nothing is charged now.</p>' + err() + '<div class="pl-row">' + btn('nomove', 'Not now') + btn('move', 'Change on ' + day(v.end), { main: 1 }) + '</div></div>'; };
     if (st.move) return sure();
+    const cards = team ? '' : v.plans.map((p) => card({ ...p, tag: p.best ? 'Recommended' : '', cost: cost(p.price), list: v.gives.map((g) => '<b>' + esc(g[0]) + '</b> ' + esc(g[1])).concat('<b>' + esc(p.use) + '</b>') }, act_(p))).join('');
     return '<div class="pl-top"><h1>Choose your plan</h1><div class="pl-side">' + pick('side:personal', !team, 'Personal') + pick('side:business', team, 'Business') + '</div><div class="pl-every">' + pick('every:month', every === 'month', 'Monthly') + pick('every:year', every === 'year', 'Yearly <span class="pl-save">Save ' + v.save + '%</span>') + '</div></div>' +
-      (said ? '<p class="pl-lead">' + esc(said) + '</p>' : '') + (fix ? '<div class="pl-fix">' + fix + '</div>' : '') + err() +
+      (said ? '<p class="pl-lead">' + esc(said) + '</p>' : '') + (fix ? '<div class="pl-fix">' + fix + '</div>' : '') + (cards.includes('class="pl-err"') ? '' : err()) +
       (team ? '<div class="pl-cards is-two">' +
         card({ id: 'team', name: 'Team', best: true, head: 'For your company', about: 'One bill for everybody. It starts with your Premium seat and one Standard seat.', cost: cost(v.team.price, true), list: v.team.kinds.map((x) => '<b>' + esc(x.name) + ' seat</b> ' + esc(x.price[every]) + (every === 'year' ? ' a year' : '') + ' for each person' + (x.use ? ', ' + esc(x.use) : '')).concat(v.team.open ? v.team.gives.map((x) => (x === v.team.strong ? '<b>' + esc(x) + '</b>' : esc(x))) : []) }, btn('team', v.team.open ? 'Create a team' : 'Coming soon', { main: 1, off: !v.team.open || !window.gfTeam })) +
         card({ id: 'custom', name: 'Custom', head: 'Made for you', about: 'Bigger teams and special needs.', cost: '<b>Let’s talk</b>', list: ['Everything in Team', 'More use for each person', 'Your own limits and rules', 'Help setting it up'] }, btn('sales', 'Contact sales')) + '</div>' + (v.team.note ? '<p class="pl-lead pl-note">' + esc(v.team.note) + '</p>' : '') + '<p class="pl-under">A team is up to ' + v.team.most + ' people. For more, contact sales.<br>Plus tax where it applies. Cancel any time.</p>'
-        : '<div class="pl-cards">' + v.plans.map((p) => card({ ...p, tag: p.best ? 'Recommended' : '', cost: cost(p.price), list: v.gives.map((g) => '<b>' + esc(g[0]) + '</b> ' + esc(g[1])).concat('<b>' + esc(p.use) + '</b>') }, act_(p))).join('') + '</div><p class="pl-under">Every plan has the same features. Only the usage changes.' + (S === 'none' ? ' Without one, your chats and files stay readable.' : '') + '<br>Plus tax where it applies. Renews every ' + every + ' until you cancel. Cancel any time. <a href="/terms" target="_blank" rel="noopener">Terms</a></p>');
+        : '<div class="pl-cards">' + cards + '</div><p class="pl-under">Every plan has the same features. Only the usage changes.' + (S === 'none' ? ' Without one, your chats and files stay readable.' : '') + '<br>Plus tax where it applies. Renews every ' + every + ' until you cancel. Cancel any time. <a href="/terms" target="_blank" rel="noopener">Terms</a></p>');
   }
   function salesHTML() {
     const f = st.form, box = (k, label, extra) => '<label class="pl-l" for="pl_' + k + '">' + label + '</label><input class="pl-in" id="pl_' + k + '" data-plf="' + k + '" value="' + esc(f[k] || '') + '" ' + (extra || '') + '>';
@@ -154,7 +172,7 @@
     if (S === 'free') return { title: 'Free account', value: 'Free', words: 'This account doesn’t need a plan, and has no limit.', alarm: v.pays && v.plan ? 'You still pay for ' + name() + '. It renews until you cancel it.' : '' };
     const words = {
       none: 'This account has no plan.', active: v.next ? 'You go to ' + v.next.name + (v.next.price ? ', ' + v.next.price + ' ' + per(v.next.every) + ',' : '') + ' on ' + day(v.next.at) + '.' : 'Renews on ' + day(v.end), ending: 'Cancelled. It runs until ' + day(v.end) + ' and won’t renew.',
-      past_due: 'Your last payment didn’t go through. ' + (v.graceUntil ? 'Your plan keeps running, with less use, until ' + day(v.graceUntil) + '. ' : '') + (buy ? 'Check your card before then.' : ''),
+      past_due: 'Your last payment didn’t go through.' + (v.stopped && v.stopped.due ? ' You’ve used all your plan has until it’s paid.' + (buy && v.graceUntil ? ' Check your card before ' + day(v.graceUntil) + '.' : '') : (v.graceUntil ? ' Your plan keeps running, with less use, until ' + day(v.graceUntil) + '.' : '') + (buy ? ' Check your card before then.' : '')),
       unpaid: 'Your last payment didn’t go through, so your plan is paused.', disputed: 'Your plan is paused while a payment is being looked into with your bank.' + (v.stops ? ' It’s cancelled and won’t renew.' : ''), refunded: 'Your plan was refunded and has ended.', ended: 'Your plan has ended.',
     }[S] || '', late = S === 'past_due' || S === 'unpaid', bad = late || S === 'disputed';
     return { title: S === 'none' ? 'No plan' : esc(name()) + (cost && running() ? ', ' + esc(cost) : ''), words, warn: bad, alarm: bad ? words : '', fix: late && buy ? btn('card', 'Update your card', { main: 1 }) : '',
@@ -178,19 +196,26 @@
     if (!v.on) return blank('<p>Go Farther is free for now, with no limit.</p>');
     if (seat()) return seatHTML('usage');
     const app = inApp(), w = planWords(), S = v.state, box = (more) => '<section class="pl-box"><h2>' + w.title + '</h2><p' + (w.warn ? ' class="pl-warn"' : '') + '>' + esc(w.words) + '</p>' + (more || '') + '</section>';
-    const stopped = v.stopped && v.stopped.words && running() ? '<p class="pl-warn" role="status">' + esc(v.stopped.words) + '</p>' : '';
+    const stopped = v.stopped && v.stopped.words && !v.stopped.due && running() ? '<p class="pl-warn" role="status">' + esc(stopSaid(v.stopped)) + '</p>' : '';
     // (THE PHONE APPS have no Billing: what stands of the plan is here, and it can be cancelled and kept here.)
-    if (app) return box((S === 'free' && w.alarm ? '<p class="pl-warn">' + esc(w.alarm) + '</p>' : '') + err() + (st.sure ? sureHTML() : w.more && '<div class="pl-row">' + w.more + '</div>')) + stopped + useHTML('This month') + (stops() && !st.sure ? rows([['sure', 'x', 'Cancel plan', '', PL]]) : '');
+    if (app) return box((S === 'free' && w.alarm ? '<p class="pl-warn">' + esc(w.alarm) + '</p>' : '') + err() + (st.sure ? sureHTML() : w.more ? '<div class="pl-row">' + w.more + '</div>' : '')) + stopped + useHTML('This month') + (stops() && !st.sure ? rows([['sure', 'x', 'Cancel plan', '', PL]]) : '');
     const pay = w.alarm || !running() ? box('<div class="pl-row">' + (S === 'free' && !w.alarm ? '' : w.alarm ? btn('billing', 'Billing') : mainBtn()) + '</div>') : '';
-    return pay + stopped + useHTML('This month') + (packable() ? rows([['buymore', 'plus', 'Buy more usage', '', PL]]) : '');
+    return pay + stopped + useHTML('This month') + (packable() && (S === 'active' || S === 'ending') ? rows([['buymore', 'plus', 'Buy more usage', '', PL]]) : '');
   }
 
+  // THE FOCUS STAYS WHERE IT WAS, for somebody without a mouse: on the same button or box; when it is gone, on what came in its place.
+  const nameOf = (f) => (f.tabIndex < 0 && f.className ? '.' + f.className.split(' ')[0] : f.id ? '#' + f.id : f.dataset.pl ? '[data-pl="' + f.dataset.pl + '"]' : f.dataset.plsw ? '[data-plsw="' + f.dataset.plsw + '"]' : f.getAttribute('href') ? 'a[href="' + CSS.escape(f.getAttribute('href')) + '"]' : '');
+  function refocus(name, a) {
+    let x = name && page.box.querySelector(name); if (!name || (x && x.disabled)) return;
+    if (!x) { x = page.box.querySelector((st.row ? '#bl_' + st.row + ', ' : '') + '.pl-ask') || page.box.querySelector('.pl-ask, .pl-sure, .pl-form input, .pl-say, .pl-fix button, .pl-top, .bl-h, .pl-box'); if (x && !x.matches('button, input')) x.tabIndex = -1; }
+    if (!x) return;
+    x.focus({ preventScroll: true }); try { if (a && a[0] !== null) x.setSelectionRange(a[0], a[1]); } catch (e) { /* an email box has none */ }
+  }
   function draw() {
     if (!page || !page.box.isConnected) return;
-    const f = document.activeElement, k = f && page.box.contains(f) ? f.id : '', q = f && !k && page.box.contains(f) && f.dataset.pl, a = k && 'selectionStart' in f ? [f.selectionStart, f.selectionEnd] : null;
+    const f = document.activeElement, mine = !!f && page.box.contains(f), was = mine ? nameOf(f) : '', a = mine && f.id && 'selectionStart' in f ? [f.selectionStart, f.selectionEnd] : null;
     page.box.innerHTML = (page.title ? '<h1 class="pl-h1">' + page.title + '</h1>' : '') + (page.kind === 'plans' ? plansHTML() : page.kind === 'billing' ? billingHTML() : usageHTML());
-    if (q) { const x = [...page.box.querySelectorAll('[data-pl]')].find((y) => y.dataset.pl === q); if (x) x.focus(); }
-    if (k) { const x = document.getElementById(k); if (x) { x.focus(); try { if (a && a[0] !== null) x.setSelectionRange(a[0], a[1]); } catch (e) { /* an email box has none */ } } }
+    refocus(was, a);
   }
   let toRow = null; // (the row a press elsewhere asked for)
   const goTo = (k, row) => { toRow = row || null; if (window.CoderPage) window.CoderPage.open(k); else show(k); };
@@ -198,7 +223,7 @@
   const DO = {
     // (Straight to paying for it; its name and logo are asked for after. window.gfTeam.)
     team: () => { if (window.gfTeam) window.gfTeam.create({ every: ev(), go: true }); },
-    again: () => load(), get: (id) => (v && v.form && !D && window.gfPay ? window.gfPay.go('/plans/pay?plan=' + id + '&every=' + ev()) : act('get:' + id, '/checkout', { kind: 'plan', plan: id, every: ev(), app: !!D })), up: (id) => act('up:' + id, '/change', { plan: id, every: ev(), app: !!D }),
+    again: () => { failed = ''; draw(); load(); }, get: (id) => (v && v.form && !D && window.gfPay ? window.gfPay.go('/plans/pay?plan=' + id + '&every=' + ev()) : act('get:' + id, '/checkout', { kind: 'plan', plan: id, every: ev(), app: !!D })), up: (id) => act('up:' + id, '/change', { plan: id, every: ev(), app: !!D }),
     down: (id) => { st.move = id; st.err = ''; st.every = ev(); draw(); }, nomove: () => { st.move = null; st.err = ''; draw(); }, move: () => act('move', '/change', { plan: st.move, every: ev(), app: !!D }), stay: () => act('stay', '/stay', {}),
     side: (x) => { st.side = x; st.err = ''; draw(); }, every: (x) => { st.every = x; st.err = ''; draw(); }, pack: () => act('pack', '/checkout', { kind: 'pack', app: !!D }), portal: () => act('portal', '/portal', {}), card: () => act('card', '/card', { app: !!D }), backup: () => act('backup', '/backup', { app: !!D }),
     unbackup: async () => { if (st.busy) return; st.busy = 'unbackup'; st.err = ''; st.at = st.row; draw(); const r = await call('/backup', { remove: true }); st.busy = ''; if (r.status === 200) window.gfBilling.take(r.data); else st.err = why(r); draw(); },
@@ -208,15 +233,17 @@
     askmore: () => { if (T()) T().more(); }, plans: () => show('plans'), usage: () => goTo('plan'), start: () => { st.paid = ''; if (window.CoderPage) { if (window.CoderPage.cur && window.CoderPage.cur.set) window.CoderPage.back(); else window.CoderPage.close(); } },
     late: () => { st.paid = st.paid.replace(/^\w+-/, 'back-'); st.until = Date.now() + 60000; draw(); check(); }, unwait: () => { st.paid = ''; st.until = 0; clearTimeout(st.timer); draw(); },
     sales: () => { st.form = {}; st.sent = false; st.err = ''; draw(); }, unsales: () => { st.form = null; st.sent = false; st.err = ''; draw(); }, send: () => act('send', '/contact', { ...st.form }),
-    close: () => { const n = near(); if (n) put(LATER, n.key); tell(); },
+    close: () => { const n = note(); if (n) put(LATER, n.key); tell(); },
   };
-  document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('[data-pl]'); const [a, x] = b ? b.dataset.pl.split(':') : []; if (b && !b.disabled && DO[a]) { e.preventDefault(); DO[a](x); } });
+  document.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('a[data-pay]')) st.away = true; /* (paid in another tab: asked again when this one is looked at) */ const b = e.target && e.target.closest && e.target.closest('[data-pl]'); const [a, x] = b ? b.dataset.pl.split(':') : []; if (b && !b.disabled && DO[a]) { e.preventDefault(); DO[a](x); } });
   document.addEventListener('submit', (e) => { if (e.target && e.target.id === 'plSales') { e.preventDefault(); DO.send(); } });
   document.addEventListener('input', (e) => { const k = e.target && e.target.dataset && e.target.dataset.plf; if (k && st.form) st.form[k] = e.target.value; });
-  document.addEventListener('change', (e) => { const k = e.target && e.target.dataset && e.target.dataset.plsw; if (k) act('more', '/more', k === 'on' ? { on: e.target.checked } : { cap: Number(e.target.value) }); });
+  document.addEventListener('change', (e) => { const k = e.target && e.target.dataset && e.target.dataset.plsw; if (k && st.busy) draw(); else if (k) act('more', '/more', k === 'on' ? { on: e.target.checked } : { cap: Number(e.target.value) }); });
 
   /** The card and the invoices, for an account that has any. (Just back with another card, a declined payment may be paid by now.) */
   const bills = (fresh) => { if (page && page.kind === 'billing' && v && v.on && v.bills && !seat()) window.gfBilling.load(fresh, KIT).then(() => { if (fresh && ['past_due', 'unpaid'].includes(v.state)) load(true); }); };
+  /** The rest of Billing, once for each opening, as soon as the account is known (also when that took a second try). */
+  function ready() { const p = page; if (!p || p.kind !== 'billing' || p.ready || !v || !v.on || seat()) return; p.ready = true; if (!st.row && !running()) { st.row = 'plan'; draw(); } bills(p.came); }
   /** `side`: "business" opens the plans on Business (so does the address /plans?for=business). */
   function show(kind, side) {
     if (!mount) return;
@@ -226,14 +253,14 @@
     if (kind === 'billing' && inApp()) { if (window.CoderPage) window.CoderPage.open('plan', 'replace'); else show('plan'); return; }
     const q = kind === 'billing' ? new URLSearchParams(location.search) : null, came = !!q && q.has('card'), row = toRow || (q && q.get('open')) || (came ? 'card' : ''); toRow = null;
     if (q && (q.has('card') || q.has('open'))) { try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* stays */ } }
-    st.row = row; st.at = ''; st.err = ''; st.sure = false; st.move = null; st.side = side === 'business' ? side : 'personal'; st.every = ''; if (!/^(wait|back)-/.test(st.paid)) st.paid = ''; st.form = null; st.busy = '';
+    st.row = row || (kind === 'billing' && v && v.on && !seat() && !running() ? 'plan' : ''); st.at = ''; st.from = ''; st.err = ''; st.sure = false; st.move = null; st.side = side === 'business' ? side : 'personal'; st.every = ''; if (!/^(wait|back)-/.test(st.paid)) st.paid = ''; st.form = null; st.busy = '';
     const wrap = document.createElement('div'), box = document.createElement('div'); wrap.className = 'cd-sure pl-wrap'; box.className = 'cd-sure-box pl-page pl-' + kind; wrap.append(box);
-    const mine = { kind, box, title: '' }, close = () => { document.removeEventListener('keydown', key); if (page === mine) page = null; wrap.remove(); }, key = (e) => { if (e.key === 'Escape') close(); };
+    const mine = { kind, box, title: '', came }, close = () => { document.removeEventListener('keydown', key); if (page === mine) page = null; wrap.remove(); }, key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
     mount(wrap, kind, close);
     // (Settings puts its own title over the page.)
     mine.title = box.closest('.cd-set-page') || kind === 'plans' ? '' : kind === 'billing' ? 'Billing' : 'Usage';
-    page = mine; if (kind === 'billing') window.gfBilling.start(); draw(); load().then(() => { if (page !== mine || kind !== 'billing' || !v || !v.on || seat()) return; if (!st.row && !running()) { st.row = 'plan'; draw(); } bills(came); });
+    page = mine; if (kind === 'billing') window.gfBilling.start(); draw(); load().then(() => { if (page === mine) ready(); });
   }
 
   /** OUR OWN PAYMENT PAGE for a plan: /plans/pay?plan=pro&every=month. Nothing to buy there (a plan already, a team's place, the apps): the Plans page. */
@@ -251,29 +278,32 @@
   }
 
   // ── THE NOTICE ABOVE THE BOX ── At the notice's share (80%), once for each month; when it is used up, until it starts again.
-  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const x = v.month; return x.used >= v.notice && !(packs() > 0) ? { key: 'month' + x.resetsAt, words: 'You’ve used ' + x.used + '% of this month’s ' + (seat() ? 'seat' : 'plan') + '. It starts again on ' + day(x.resetsAt) + '.' } : null; };
+  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const x = v.month; return x.used >= v.notice && x.used < 100 && !(packs() > 0) ? { key: 'month' + x.resetsAt, words: 'You’ve used ' + x.used + '% of this month’s ' + (seat() ? 'seat' : 'plan') + '.' + (v.state === 'past_due' ? '' : (last() ? ' It ends on ' : ' It starts again on ') + day(x.resetsAt) + '.'), go: 'usage' } : null; }; // (All of it, and still going: on a pack, which the phone apps are not told of.)
+  /** A payment that didn't go through is told of from the start, not only when the use stops. */
+  const due = () => (v && v.on && !v.stopped && v.state === 'past_due' && !seat() ? { key: 'due' + (v.graceUntil || ''), words: inApp() || !v.graceUntil ? planWords().words : 'Your last payment didn’t go through. Check your card before ' + day(v.graceUntil) + '.', go: inApp() ? 'usage' : 'billing' } : null), note = () => due() || near();
   const line = (words, a, x) => '<div class="pl-strip" role="status"><span>' + esc(words) + '</span>' + a + (x ? '<button type="button" class="pl-x" data-pl="close" aria-label="Close">×</button>' : '') + '</div>';
   const small = (a, words) => '<button type="button" class="pl-link" data-pl="' + a + '">' + words + '</button>';
   function strip(error) {
     stale();
-    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && error && error.includes(v.stopped.words);
+    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && error && (error.includes(v.stopped.words) || error.includes(stopSaid(v.stopped)));
     if (error && !about) return null;
     if (!v || !v.on) return '';
     if (own) {
       const w = v.stopped.which;
       if (w === 'none' && !about && !wasRefused) return '';
-      if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(v.stopped.words) + said, w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
+      if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(stopSaid(v.stopped)) + said, v.stopped.due ? (seat().role === 'owner' && !inApp() ? small('team-billing', 'Billing') : '') : w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
       const can = !inApp() && w === 'month' && (v.state === 'active' || v.state === 'ending');
-      return line(v.stopped.words, inApp() ? small('usage', 'Usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('buymore', 'Buy more') : small('billing', 'Billing'));
+      return line(stopSaid(v.stopped), inApp() ? small('usage', 'Usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('buymore', 'Buy more') : small('billing', 'Billing'));
     }
-    const n = near(); return n && get(LATER) !== n.key ? line(n.words, small('usage', 'Usage'), true) : '';
+    const n = note(); return n && get(LATER) !== n.key ? line(n.words, small(n.go, n.go === 'billing' ? 'Billing' : 'Usage'), true) : '';
   }
 
   window.gfPlan = {
     use(c, m) { ask = c; mount = m; stale(); },
-    on: () => !!(v && v.on), sells: () => !!(v && v.on && !inApp()), show, pay, strip, month, look: () => draw(),
+    // (Until the server has answered: as it was the last time, so Settings' list doesn't grow while it is looked at.)
+    on: () => (v ? !!v.on : get(ON) === true), sells: () => window.gfPlan.on() && !inApp(), show, pay, strip, month, look: () => draw(),
     /** The plan in use, in a word or two, for the Profile page; '' while plans are off. */
-    name: () => (!v || !v.on ? '' : v.state === 'free' ? 'Free' : seat() ? seat().seat + ' seat' : v.plan && running() ? v.plan.name : 'No plan'),
+    name: () => (!v || !v.on ? '' : v.state === 'free' ? 'Free' : seat() ? seat().seat + ' seat' : v.plan && running() ? v.plan.name : v.state === 'unpaid' || v.state === 'disputed' ? 'Paused' : 'No plan'),
     refused(d) {
       const p = d && d.plan; if (!p) return;
       if (v && v.on) v = { ...v, stopped: { ...p, words: typeof d.error === 'string' ? d.error : (d.error && d.error.message) || '' } };
@@ -281,7 +311,7 @@
       // (Only for something the person just did: a task on a timer never changes the screen.)
       if (!IN && (p.which === 'none' || p.which === 'ended') && Date.now() - touched < 20000 && !(page && page.box.isConnected)) setTimeout(() => show('plans'), 0);
     },
-    stopped: () => (v && v.on && v.stopped ? { words: v.stopped.words } : null),
+    stopped: () => (v && v.on && v.stopped ? { words: stopSaid(v.stopped) } : null),
     async stoppedNow() { if (!v || v.on) await load(); return this.stopped(); },
     hold(name) { const xs = get(HELD) || []; if (name && !xs.includes(name)) put(HELD, [...xs, name].slice(-50)); },
     onFree(fn) { free = fn; },

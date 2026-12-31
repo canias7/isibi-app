@@ -10,15 +10,15 @@
   const FEW = 4;
   let K = null, d = null, asked = 0, loading = false, shown = FEW;
   const icon = (n, s, w) => window.gfAccount.icon(n, s, w), esc = (s) => K.esc(s);
-  const NAMES = { visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', discover: 'Discover', diners: 'Diners Club', jcb: 'JCB', unionpay: 'UnionPay', link: 'Link', card: 'Card' };
-  const brand = (c) => NAMES[c.brand] || c.brand.charAt(0).toUpperCase() + c.brand.slice(1), digits = (c) => (c.last4 ? ' •••• ' + c.last4 : ''), said = (c) => esc(brand(c)) + (c.last4 ? ' <span aria-hidden="true">••••</span><span class="gf-sr">ending in</span> ' + c.last4 : '');
+  const NAMES = { visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', discover: 'Discover', diners: 'Diners Club', jcb: 'JCB', unionpay: 'UnionPay', eftpos_au: 'Eftpos', cartes_bancaires: 'Cartes Bancaires', link: 'Link', card: 'Card', unknown: 'Card', cashapp: 'Cash App', 'amazon pay': 'Amazon Pay', klarna: 'Klarna', paypal: 'PayPal', affirm: 'Affirm', 'afterpay clearpay': 'Afterpay', 'revolut pay': 'Revolut Pay', 'us bank account': 'Bank account', 'sepa debit': 'Bank account', 'bacs debit': 'Bank account', 'acss debit': 'Bank account' };
+  const brand = (c) => NAMES[c.brand] || c.brand.charAt(0).toUpperCase() + c.brand.slice(1), short = (c) => (c.last4 ? '<span class="bl-br">' + esc(brand(c)) + ' </span><span class="bl-no">•••• ' + c.last4 + '</span>' : esc(brand(c))), said = (c) => esc(brand(c)) + (c.last4 ? ' <span aria-hidden="true">••••</span><span class="gf-sr">ending in</span> ' + c.last4 : '');
   const MARKS = { visa: '<i class="is-visa">VISA</i>', mastercard: '<svg width="24" height="15" viewBox="0 0 24 15"><circle cx="8.5" cy="7.5" r="7" fill="#e0301e"/><circle cx="15.5" cy="7.5" r="7" fill="#f3a01c" fill-opacity=".88"/></svg>', amex: '<i class="is-amex">AMEX</i>' };
   const mark = (c) => '<span class="bl-mark" aria-hidden="true">' + (MARKS[c.brand] || icon('card', 18)) + '</span>';
   const money = (c) => (c < 0 ? '−' : '') + '$' + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const date = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
   async function load(fresh) {
-    const n = ++asked; loading = true; const r = await K.call('/billing' + (fresh ? '?fresh=1' : '')); if (n !== asked) return; loading = false;
+    const n = ++asked; loading = true; if (d && (d.card === false || d.invoices === false)) K.draw(); const r = await K.call('/billing' + (fresh ? '?fresh=1' : '')); if (n !== asked) return; loading = false;
     if (r.status === 200 && r.data && r.data.ok) d = r.data; else if (!d) d = { card: false, backup: null, canBackup: false, invoices: false };
     K.draw();
   }
@@ -32,9 +32,10 @@
     return line(w.title, w.warn ? '<span class="pl-warn">' + esc(w.words) + '</span>' : esc(w.words), end) + K.err('plan') + (w.more ? '<div class="pl-row">' + w.more + '</div>' : '');
   }
   function cardIn(v) {
-    if (!d) return wait; if (d.card === false) return lost('Your card'); const c = d.card, late = v.state === 'past_due' || v.state === 'unpaid', due = v.state === 'past_due';
-    const ends = (x) => (x.year ? 'Expires ' + String(x.month).padStart(2, '0') + '/' + x.year : ''), b = d.backup;
-    let h = c ? line(said(c), ends(c), K.btn('card', 'Update', { say: 'Update your card', main: late }), mark(c)) : line('No card', 'It’s added when you pay for something.', K.btn('card', 'Add', { say: 'Add a card' }));
+    if (!d || (d.card === false && loading)) return wait; if (d.card === false) return lost('Your card'); const c = d.card, late = v.state === 'past_due' || v.state === 'unpaid', due = v.state === 'past_due';
+    // (A card works to the end of its last month.)
+    const over = (x) => !!x.year && Date.now() >= new Date(x.year, x.month, 1).getTime(), ends = (x) => (x.year ? (over(x) ? 'Expired ' : 'Expires ') + String(x.month).padStart(2, '0') + '/' + x.year : ''), b = d.backup;
+    let h = c ? line(said(c), ends(c), K.btn('card', 'Update', { say: 'Update your card', main: late || over(c) }), mark(c)) : line('No card', 'It’s added when you pay for something.', K.btn('card', 'Add', { say: 'Add a card' }));
     if (d.canBackup) {
       const use = 'Used only if your main card is declined.' + (due && !d.tried ? ' It’s tried once now for the payment that was declined.' : '');
       h += b ? line('Backup card', said(b) + (ends(b) ? '. ' + ends(b) : '') + '<br>' + use, K.btn('unbackup', 'Remove', { say: 'Remove the backup card' })) : line('Backup card', use, K.btn('backup', 'Add', { say: 'Add a backup card' }));
@@ -42,28 +43,28 @@
     }
     // (Just back with another card, and the declined renewal was asked for with it at once: how that went.)
     const how = { paid: ['bl-say bl-note', 'status', 'Paid. The payment that was declined went through with this card.'], no: ['pl-err', 'alert', 'This card was declined too. Try another card.'], ask: ['pl-err', 'alert', 'Your bank wants to check that it’s you before it pays.'] }[d.owed];
-    if (how) h += '<p class="' + how[0] + '" role="' + how[1] + '">' + how[2] + (d.owed === 'ask' && d.url ? ' <a href="' + esc(d.url) + '" target="_blank" rel="noopener">Check and pay</a>' : '') + '</p>';
+    if (how) h += '<p class="' + how[0] + '" role="' + how[1] + '">' + how[2] + (d.owed === 'ask' && d.url ? ' <a href="' + esc(d.url) + '" target="_blank" rel="noopener" data-pay>Check and pay</a>' : '') + '</p>';
     return h + K.err('card');
   }
   function extraIn(v, st) {
-    const m = v.more, can = v.state === 'active' || v.state === 'ending', full = m.spent + v.pack.cents > m.cap, off = st.busy ? ' disabled' : '';
+    const m = v.more, can = v.state === 'active' || v.state === 'ending', spent = m.spent - (m.open || 0), full = spent + v.pack.cents > m.cap, off = st.busy === 'more' ? ' aria-disabled="true"' : st.busy ? ' disabled' : '';
     const caps = [...new Set([v.pack.cents, 2000, 5000, 10000, v.pack.max, m.cap])].filter((c) => c <= v.pack.max).sort((a, b) => a - b);
     const buy = m.on && can ? K.btn('pack', 'Buy for ' + v.pack.price, { off: full, main: 1 }) : '';
     return line(v.packs.count ? v.packs.left + '% of your extra usage left' : 'No extra usage left', 'Used after your plan’s own amount. It doesn’t run out with the month.', buy) +
       '<label class="bl-r"><div><b>Buy more</b><small>When your plan’s amount is used up, you can buy more. Nothing is ever bought by itself.</small></div><input type="checkbox" class="cd-switch" role="switch" data-plsw="on"' + (m.on ? ' checked' : '') + off + '></label>' +
-      (m.on ? '<label class="bl-r"><div><b>Most to spend a month</b><small>' + K.usd(m.spent) + ' of ' + K.usd(m.cap) + ' spent this month, before tax.</small></div><select class="pl-pick" data-plsw="cap"' + off + '>' + caps.map((c) => '<option value="' + c + '"' + (c === m.cap ? ' selected' : '') + '>' + K.usd(c) + '</option>').join('') + '</select></label>' : '') +
-      (m.on && can ? '<p class="bl-say bl-note">' + (full ? 'You’ve reached the limit you set for this month.' : v.pack.price + ' plus tax adds ' + v.pack.share + '% of a month’s amount. Paid once; it doesn’t renew.') + '</p>' : '') + K.err('extra');
+      (m.on ? '<label class="bl-r"><div><b>Most to spend a month</b><small>' + K.usd(spent) + ' of ' + K.usd(m.cap) + ' spent this month, before tax.</small></div><select class="pl-pick" data-plsw="cap"' + off + '>' + caps.map((c) => '<option value="' + c + '"' + (c === m.cap ? ' selected' : '') + '>' + K.usd(c) + '</option>').join('') + '</select></label>' : '') +
+      (m.on && can ? '<p class="bl-say bl-note">' + (full ? 'You’ve reached the limit you set for this month.' : v.pack.price + ' plus tax adds ' + v.pack.share + '% of a month’s amount. Paid once; it doesn’t renew.') + '</p>' : '') + (v.state === 'past_due' ? '<p class="bl-say bl-note">You can buy more once your last payment is in.</p>' : '') + K.err('extra');
   }
   function billsIn() {
-    if (!d) return wait; const l = d.invoices; if (!l) return lost('Your invoices');
-    const one = (x) => '<li class="bl-i"><span class="bl-d">' + esc(date(x.at)) + '</span><span class="bl-w">' + esc(x.what) + (x.status ? ' <em>' + esc(x.status) + '</em>' : '') + '</span><span class="bl-m">' + money(x.cents) + '</span>' + (x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener" aria-label="' + esc(x.file + ', ' + x.what + ', ' + date(x.at)) + '">' + esc(x.file) + '</a>' : '<span class="bl-a"></span>') + '</li>';
-    return (l.length ? '<ul class="bl-l">' + l.slice(0, shown).map(one).join('') + '</ul>' : '<p class="bl-say">No invoices yet.</p>') + '<div class="pl-row">' + (l.length > shown ? K.btn('bills-more', 'Show more') : '') + (l.length && l.length <= shown && d.moreInvoices ? K.btn('portal', 'Older invoices') : '') + K.btn('portal', 'Billing details', { say: 'Billing address, tax number and every invoice' }) + '</div>' + K.err('bills');
+    if (!d || (!d.invoices && loading)) return wait; const l = d.invoices; if (!l) return lost('Your invoices');
+    const one = (x) => '<li class="bl-i"><span class="bl-d">' + esc(date(x.at)) + '</span><span class="bl-w">' + esc(x.what) + (x.status ? ' <em>' + esc(x.status) + '</em>' : '') + '</span><span class="bl-m">' + money(x.cents) + '</span>' + (x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener"' + (x.file === 'Pay' ? ' data-pay' : '') + ' aria-label="' + esc(x.file + ', ' + x.what + ', ' + date(x.at)) + '">' + esc(x.file) + '</a>' : '<span class="bl-a"></span>') + '</li>';
+    return (l.length ? '<ul class="bl-l">' + l.slice(0, shown).map(one).join('') + '</ul>' : '<p class="bl-say">No invoices yet.</p>') + '<div class="pl-row">' + (l.length > shown ? K.btn('bills-more', 'Show more') : '') + (l.length && l.length <= shown && d.moreInvoices ? K.btn('portal', 'Older invoices') : '') + K.btn('portal', 'Billing details', { say: 'Billing details: address, tax number and every invoice' }) + '</div>' + K.err('bills');
   }
 
   function html(k) {
     K = k; const v = K.v(), st = K.st, w = K.words(), I = d && d.invoices;
     const rows = [['plan', 'star', 'Plan', w.value, planIn],
-      v.bills ? ['card', 'card', 'Payment method', d && d.card ? esc(brand(d.card)) + digits(d.card) : d && d.card === null ? 'None' : '', cardIn] : null,
+      v.bills ? ['card', 'card', 'Payment method', d && d.card ? short(d.card) : d && d.card === null ? 'None' : '', cardIn] : null,
       K.packable() ? ['extra', 'plus', 'Extra usage', v.packs.count ? v.packs.left + '% left' : v.more.on ? 'None left' : 'Off', extraIn] : null,
       v.bills ? ['bills', 'doc', 'Invoices', I && I.length ? 'Last: ' + money(I[0].cents) : I ? 'None yet' : '', billsIn] : null,
       K.stops() ? ['cancel', 'x', 'Cancel plan', '', () => K.sure() + K.err('cancel')] : null].filter(Boolean);

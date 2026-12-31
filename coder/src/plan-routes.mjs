@@ -50,8 +50,8 @@ async function viewOf(env, user, phone) {
   // IN A TEAM'S PLACE: what this person's seat holds and has used. The team's bill is its Owner's, on the team's own pages (team-routes.mjs).
   if (user.place) {
     const { view } = await account(env, user.id, "view"), t = user.place;
-    const { state, month, split, parts, stopped } = view;
-    return { late: false, out: { ok: true, on: true, notice: PLAN.noticeAt * 100, state, ...(month ? { month, split } : {}), parts, stopped: stopped ? { ...stopped, more: false, words: stopWords(stopped) } : null, team: { id: t.team, name: t.teamName, role: t.role, owner: t.owner, kind: t.kind, seat: (seatBy(t.kind) || {}).name || "" } } };
+    const { state, month, split, parts, stopped, end, graceUntil } = view;
+    return { late: false, out: { ok: true, on: true, notice: PLAN.noticeAt * 100, state, ...(month ? { month, split } : {}), ...(state === "ending" ? { end } : state === "past_due" ? { graceUntil } : {}), parts, stopped: stopped ? { ...stopped, more: false, words: stopWords(stopped) } : null, team: { id: t.team, name: t.teamName, role: t.role, owner: t.owner, kind: t.kind, seat: (seatBy(t.kind) || {}).name || "" } } };
   }
   const { view, late } = await account(env, user.id, "view", { free: freeEmail(env, user.email) });
   const v = { ...view, ...(view.stopped ? { stopped: { ...view.stopped, words: stopWords(view.stopped) } } : {}) };

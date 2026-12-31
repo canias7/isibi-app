@@ -94,23 +94,28 @@ export function give(s, { key, ticks, who = "", month } = {}, now) {
 /** What was given for this month: to the whole record, or to one of its people. */
 export const extraOf = (s, who = "") => Object.values(s.extras).reduce((a, x) => a + (s.month && x.month === s.month.start && x.who === who ? x.ticks : 0), 0);
 
+/** Its renewal is not paid yet, and it still runs. */
+const unpaidYet = (s, now) => running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
 /** The most this month holds. (A renewal not paid yet holds little, whatever the plan.) */
 function maxOf(s, now) {
-  const m = s.month, grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
-  return grace ? Math.min(m.max, PLAN.graceMost) : m.max + extraOf(s);
+  const m = s.month;
+  return unpaidYet(s, now) ? Math.min(m.max, PLAN.graceMost) : m.max + extraOf(s);
 }
 
 const packsLeft = (s) => s.packs.reduce((a, p) => a + (p.gone ? 0 : p.left), 0);
 const held = (s) => Object.values(s.open).reduce((a, o) => a + (o.quiet ? 0 : o.est), 0);
 
-/** What is left, and what it is that ends: { left, over, which: "month" | "none" | "ended" | "past_due" | "stopped", resetsAt }. */
+/**
+ * What is left, and what it is that ends: { left, over, which: "month" | "none" | "ended" | "past_due" | "stopped", resetsAt, due }. `resetsAt`: 0 when the
+ * month doesn't start again by itself: the last one of a cancelled plan, or one not paid for yet (`due`: it starts again when it is paid).
+ */
 export function room(s, now) {
   roll(s, now);
   const packs = packsLeft(s), on = running(s, now), stopped = s.sub && s.sub.status === "disputed";
   if (stopped) return { left: 0, over: 0, which: "stopped", resetsAt: 0, packs };
   if (on) {
-    const m = maxOf(s, now) - s.month.used;
-    return { left: Math.max(0, m) + packs, over: Math.max(0, -m), which: "month", resetsAt: s.month.end, packs };
+    const m = maxOf(s, now) - s.month.used, due = unpaidYet(s, now);
+    return { left: Math.max(0, m) + packs, over: Math.max(0, -m), which: "month", resetsAt: due || (on === "ending" && s.month.end >= s.sub.end) ? 0 : s.month.end, ...(due ? { due } : {}), packs };
   }
   // (No plan: only packs already paid for are left. `loose` is what work under way when a plan ended has used since.)
   return { left: packs, over: s.loose || 0, which: !s.sub ? "none" : s.sub.status === "past_due" ? "past_due" : "ended", resetsAt: 0, packs };
@@ -152,7 +157,7 @@ export function sweep(s, now) {
 /** What a stopped person is told of: which limit, when it starts again, whether a pack or a plan would help. */
 export function stopOf(s, now) {
   const r = room(s, now);
-  return { which: r.which, resetsAt: r.resetsAt, more: !!running(s, now) };
+  return { which: r.which, resetsAt: r.resetsAt, ...(r.due ? { due: true } : {}), more: !!running(s, now) };
 }
 
 /**
@@ -227,18 +232,20 @@ export function view(s, now) {
     ...(p && p.plan !== "team" && s.free && ["active", "past_due", "disputed"].includes(p.status) && !p.stops && (p.status !== "active" || on) ? { pays: true } : {}),
     ...(p && p.status === "disputed" && p.stops ? { stops: true } : {}),
     packs: { left: packed.length ? pct(packsLeft(s), packed.reduce((a, x) => a + x.ticks, 0)) : 0, count: packed.filter((x) => x.left > 0).length },
-    more: { on: s.more.on, cap: s.more.cap, spent: spentOnPacks(s, now) },
+    more: { on: s.more.on, cap: s.more.cap, spent: spentOnPacks(s, now), ...(openPacks(s, now) ? { open: openPacks(s, now) } : {}) },
     parts: all ? Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round((v / all) * 100)])) : {},
     stopped: !s.free && r.left <= 0 ? stopOf(s, now) : null,
     customer: !!s.customer,
   };
 }
 
+/** Cents of a pack's checkout still open: nothing is paid on it yet. */
+const openPacks = (s, now) => s.tries.filter((t) => t.kind === "pack" && t.until > now && !s.packs.some((p) => p.session && p.session === t.session)).length * PLAN.packCents;
 /** Cents spent on packs in the plan's month now, and those of a checkout still open. */
 export function spentOnPacks(s, now) {
   const from = s.month ? s.month.start : 0;
   const paid = s.packs.filter((p) => p.at >= from && !p.gone).reduce((a, p) => a + p.cents, 0);
-  return paid + s.tries.filter((t) => t.kind === "pack" && t.until > now && !s.packs.some((p) => p.session && p.session === t.session)).length * PLAN.packCents;
+  return paid + openPacks(s, now);
 }
 export function setMore(s, { on, cap } = {}) {
   const c = Number(cap);
