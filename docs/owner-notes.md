@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: somebody in a team sees it right after signing in
+
+Found on the test site: right after signing in with an emailed code, a team's member saw only Personal, with no way to their team, until they left the window or loaded the page again. The page asked for a person's teams when it opened, which was before anybody was signed in. Now it asks again the moment they are in. New test in `coder/test/team-page.test.mjs`; it fails without the change.
+
 ## 2026-12-31: five small things found while trying memberships on the test site
 
 - You already had a card saved at Stripe and made it the main one there: the plan went on using the other card. Now the card you chose last pays, from the next payment on. The same for a team.

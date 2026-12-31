@@ -312,5 +312,6 @@
     return !!(T.pages && T.pages.show(key));
   };
   // (Signed in with an invite waiting, wherever the sign-in came back to.)
-  T.start = () => { if (invite() && location.pathname !== '/team-invite') setTimeout(() => T.show('team-invite'), 0); };
+  // (Somebody who has just signed in on this page is asked about too: until then nobody was signed in, so nothing had been asked, and they saw no team before they left the window and came back. 2026-12-31.)
+  T.start = () => { stale(); if (invite() && location.pathname !== '/team-invite') setTimeout(() => T.show('team-invite'), 0); };
 })();
