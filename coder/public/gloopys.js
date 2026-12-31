@@ -669,6 +669,7 @@
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     // WHO SAID IT (2026-12-25), as in Coder's chat: the Mate's own figure left of each of its messages, a card too, none at the line of what it did
     // (its dots have one while nothing is over them), and the person's picture right of each of theirs (every one since 2026-12-30); on a phone a small name over the first of each turn as well.
+    // (What went wrong has one where an answer starts with it, as Coder's. 2026-12-31.)
     const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made|cd-filecard|gls-dots|gf-askc|tl)[ "]/, DID = /^<div[^>]* class="(?:[^"]* )?(?:tl|gls-dots)[ "]/;
     const myName = () => (window.gfHello && window.gfHello.first()) || 'You';
     function sides(out, me) {
@@ -680,7 +681,7 @@
           who = 'you'; res.push(h.split(/(?=<div class="cd-user[ "])/).map((x) => (x.startsWith('<div class="cd-user') ? me(x) : x)).join('')); continue;
         }
         if (h.startsWith('<p class="gls-time">Scheduled: ')) who = ''; // (its own time came: a new answer)
-        else if (ITS.test(h)) { const first = who !== 'mate'; if (ph && first) res.push('<p class="gls-nm">' + esc(nowName()) + '</p>'); who = 'mate'; if (!DID.test(h) || (first && h.includes('gls-dots'))) res.push(mark()); }
+        else if (ITS.test(h) || (who !== 'mate' && h.startsWith('<div class="cd-err">'))) { const first = who !== 'mate'; if (ph && first) res.push('<p class="gls-nm">' + esc(nowName()) + '</p>'); who = 'mate'; if (!DID.test(h) || (first && h.includes('gls-dots'))) res.push(mark()); }
         res.push(h);
       }
       return res;
