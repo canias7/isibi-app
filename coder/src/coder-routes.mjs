@@ -2534,7 +2534,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // A WHOLE CONNECTOR SWITCHED OFF OR ON (Claude's "disabled"), or its tool changes marked seen.
     if (parts.length > 2 && !accounts && !(parts.length === 3 && ["state", "perms"].includes(parts[2]))) return json({ error: "not found" }, 404);
     // (Ticked or not: whether it is used.)
-    if (accounts && parts[4]) { if (typeof body.on !== "boolean") return json({ error: "On or off?" }, 400); if (!aid || !(await tickAccount(bucket, uid, cid, aid, side, body.on))) return json({ error: "no such account" }, 404); return json({ ok: true, connector: out((await readConnectors(bucket, uid, side)).find((c) => c.id === cid)) }); }
+    if (accounts && parts[4]) { if (typeof body.on !== "boolean") return json({ error: "On or off?" }, 400); if (!aid || !(await tickAccount(bucket, uid, cid, aid, side, body.on))) return json({ error: "no such account" }, 404); const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === cid); return c ? json({ ok: true, connector: out(c) }) : json({ error: "no such connector" }, 404); } // (gone: disconnected on another device just then)
     if (shared && (body.disabled === false || !parts[2] || accounts)) {
       const at = cid ? ((await readConnectors(bucket, uid, side)).find((x) => x.id === cid) || {}).url : String(body.url || "");
       if (at && connectorOff(shared, at, !!catalogEntryOf(at))) return json({ error: TEAM_OFF, teamOff: "connector" }, 403);

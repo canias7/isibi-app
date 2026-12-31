@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as L from "../container/local-mcp.mjs";
 import * as M from "../src/coder-mcp.mjs";
-import { store, envOf, UID } from "./fixtures/signin-rig.mjs";
+import { store, envOf, UID, service, browser, signedIn, list } from "./fixtures/signin-rig.mjs";
 
 const T = (name) => ({ name, description: name, inputSchema: { type: "object", properties: {} } });
 const result = (m) => (m.method === "initialize" ? { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "n", version: "1" } } : m.method === "tools/list" ? { tools: [T("send")] } : m.method === "tools/call" ? { content: [{ type: "text", text: "sent" }] } : null);
@@ -68,4 +68,13 @@ test("an app's own error is told in its words also when it is not the text it sh
       const a = (await account(url, "coder")).text, b = (await computer({ type: "http", url: url + "/mcp" })).text;
       for (const t of [a, b]) { assert.ok(t.includes(said), t); assert.doesNotMatch(t, /\[object/); }
     });
+});
+
+test("an account ticked at the moment its connector is disconnected on another device: \"no such connector\", not a failure", async () => {
+  const b = store(), w = service({ open: false }), D = browser(b, w), id = await signedIn(b, w, { name: "Mail" });
+  const add = await D("POST", "/connectors/" + id + "/accounts", {}); assert.equal(add.status, 200); await D.back(add.data.signIn);
+  const [one] = (await list(b)).find((c) => c.id === id).every, put = b.put; let gone = false;
+  b.put = async (k, v, o) => { const r = await put(k, v, o); if (!gone && /^connectors\/[^/]+\.json$/.test(k)) { gone = true; await D("DELETE", "/connectors/" + id); } return r; };
+  const r = await D("POST", "/connectors/" + id + "/accounts/" + one.id + "/use", { on: false });
+  assert.equal(gone, true); assert.deepEqual([r.status, r.data], [404, { error: "no such connector" }]);
 });
