@@ -11,7 +11,7 @@ import * as P from "../src/coder-plugins.mjs";
 import { freeWithoutPlan } from "../src/plan-lock.mjs";
 import { pluginAgentsFrom } from "../container/coder-agents.mjs";
 import * as MCP from "../src/coder-mcp.mjs";
-import { accountSkills } from "../container/local-mcp.mjs";
+import { accountSkills, expandConfig } from "../container/local-mcp.mjs";
 import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
 import * as L from "../container/local-plugins.mjs";
 import { withMoreSkills } from "../container/coder-more-skills.mjs";
@@ -298,4 +298,10 @@ test("a first message with no internet doesn't leave the next one, with internet
     assert.match(await say("/weekly-report"), /WEEKLY-WORDS/); await new Promise((d) => setTimeout(d, 50)); const n = asks;
     assert.match(await say("/weekly-report"), /WEEKLY-WORDS/); assert.ok(asks <= n + 1, "once it is there, no message waits for the server");
   } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
+});
+
+test("a plugin's own server has its two folders in its environment, as its hooks do; one of the person's own, and one on the web, has not", () => {
+  const vars = { CLAUDE_PLUGIN_ROOT: "/p", CLAUDE_PLUGIN_DATA: "/d" }, env = (c, v) => expandConfig(c, {}, v).config.env;
+  assert.deepEqual(env({ command: "node", args: ["s.js"], env: { ROOM: "${CLAUDE_PLUGIN_DATA}/rooms" } }, vars), { ...vars, ROOM: "/d/rooms" }); assert.deepEqual(env({ command: "node", env: { CLAUDE_PLUGIN_DATA: "/own" } }, vars).CLAUDE_PLUGIN_DATA, "/own");
+  assert.equal(env({ command: "node" }), undefined); assert.equal(env({ url: "https://mcp.acme.dev/mcp" }, vars), undefined);
 });

@@ -109,6 +109,9 @@ export function expandConfig(config, env, pluginVars = null) {
   if (typeof config.command === "string") out.command = sub(config.command, false);
   if (Array.isArray(config.args)) out.args = strs(config.args).map((a) => sub(a, false));
   if (config.env) out.env = Object.fromEntries(Object.entries(obj(config.env)).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([k, v]) => [k, sub(String(v), false)]));
+  // (A plugin's own server finds its folders in its environment too, as its hooks and language servers do: plugins-reference "Where each
+  // variable resolves", "Exported to the process". One that read them there didn't start. 2026-12-31.)
+  if (pluginVars && !remote) out.env = { ...pluginVars, ...(out.env || {}) };
   if (typeof config.url === "string") out.url = sub(config.url, remote);
   if (config.headers) out.headers = Object.fromEntries(Object.entries(obj(config.headers)).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, sub(v, remote)]));
   return { config: out, missing: [...missing] };
