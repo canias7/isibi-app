@@ -1283,20 +1283,26 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
  * An account plugin skill's folder there was on Coder's old cloud machines, so its folder fields are left out; once the plugin
  * is unpacked on this computer its skills are read from there (local-plugins.mjs withUnpackedSkills).
  */
-export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000, commands = true } = {}) {
+export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000, commands = true, mostMs = 30_000 } = {}) {
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
   let last = [];
   return {
+    // (`timeoutMs` for the answer to begin and between two pieces of it, not for all of it: the list has every skill's whole text, and on
+    // a slow connection a long one took more, so no skill at all was there. A Mate's list has the same time: mate-skills.mjs. 2026-12-31.)
     async get() {
+      const stop = new AbortController(), end = Date.now() + mostMs; let t = null;
+      const wait = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), Math.max(1, Math.min(timeoutMs, end - Date.now()))); };
       try {
-        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ skills: true, ...(commands ? {} : { commands: false }) }), signal: AbortSignal.timeout(timeoutMs) });
+        wait();
+        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ skills: true, ...(commands ? {} : { commands: false }) }), signal: stop.signal });
         if (!r.ok) return last;
-        const j = await r.json().catch(() => null);
+        const parts = []; if (r.body && typeof r.body.getReader === "function") for (const reader = r.body.getReader(); ;) { wait(); const x = await reader.read(); if (x.done) break; parts.push(Buffer.from(x.value)); }
+        const j = parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : await r.json();
         if (!j || !Array.isArray(j.skills)) return last;
         last = j.skills.filter((x) => x && typeof x.name === "string" && (typeof x.body === "string" || x.off === true)).slice(0, 1000).map(({ dir: _d, root: _r, data: _da, ...x }) => x);
         return last;
-      } catch { return last; }
+      } catch { return last; } finally { clearTimeout(t); }
     },
   };
 }
