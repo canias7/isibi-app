@@ -28,7 +28,8 @@ import { companyDoor, afterCode } from "./team-sso.mjs";
 import { accountDeleted, DELETED_WORDS, accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
 import { cleanEmail } from "./coder-email.mjs";
 import { plainSigninError, supabaseErrorText } from "./coder-signin-words.mjs";
-import { makeTicket, readTicket, proofFor, proofOk, proofReady, sessionIdOf, takeCodeTry, takeSendTry, takeIpTry, takeAllTry, clearCodeCount } from "./coder-auth.mjs";
+import { claimsOf, makeTicket, readTicket, proofFor, proofOk, proofReady, sessionIdOf, takeCodeTry, takeSendTry, takeIpTry, takeAllTry, clearCodeCount } from "./coder-auth.mjs";
+import { forgetDevices } from "./coder-push-out.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 // (The email rule, 2026-12-19: one rule here, in the desktop card and on the website; see coder-email.mjs. A broken address
@@ -173,6 +174,8 @@ export async function handleSignin(request, env, { fetchFn = fetch, remember } =
       if (!token) return json({ ok: true });
       let r = await gotrue("logout", {}, token).catch(() => null);
       if (!r || r.status >= 500) r = await gotrue("logout", {}, token).catch(() => null);
+      // (Every session is over: its devices get no notifications from here. Only when Supabase took the token: then it says whose it is. 2026-12-31.)
+      if (r && r.ok) await forgetDevices(env, String(claimsOf(token).sub || "")).catch((e) => console.log("coder: devices after sign-out: " + String((e && e.name) || e)));
       if (r && (r.ok || r.status === 401 || r.status === 403 || r.status === 404)) return json({ ok: true });
       return json({ ok: true, revoked: false, status: r ? r.status : 0 });
     }
