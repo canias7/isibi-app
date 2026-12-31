@@ -13552,7 +13552,7 @@
       if (enter && a.matches && a.matches('button, a, summary, [role=button]')) return;
     }
     const pick = (c) => card.querySelector('[data-perm-choice="' + c + '"]:not(:disabled)');
-    const b = esc0 ? pick('no') : e.ctrlKey || e.metaKey ? pick('always') : pick('yes');
+    const b = esc0 ? pick('no') : e.ctrlKey || e.metaKey ? pick('always') : pick(card.matches('.cd-pl-wt') ? 'no' : 'yes'); // (`cd-pl-wt`: what Yes removes can't come back, so Enter keeps it, as on the card)
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
     if (e.repeat) return; // (a key still held from before the card: "One answer a card" in bind)
