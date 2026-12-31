@@ -146,3 +146,11 @@ for (const [where, o] of WAYS) test("SC12 the microphone's line under the box, w
   }
   assert.deepEqual(seen.mate, seen.coder); assert.deepEqual([seen.mate.size, seen.mate.red], ["12px", true]);
 });
+
+for (const [where, o] of WAYS) test("SC9 its list of tasks starts where its words do, with both: " + where, skip, async () => {
+  const r = await both(() => [u("Go"), a("I will look."), { type: "todo", at: T - 1e3, items: [{ text: "Read the cart", status: "done" }, { text: "Fix the total", status: "in_progress" }] }], { ...o, running: true }, (A) => {
+    const x = (q) => { const e = document.querySelector(A + q), w = document.createTreeWalker(e, 4); let n; while ((n = w.nextNode()) && !n.data.trim()); const g = document.createRange(); g.selectNodeContents(n); return Math.round(g.getBoundingClientRect().left); };
+    return { words: x(".cd-thread > .cd-ai"), title: x(".cd-todo"), dot: Math.round(document.querySelector(A + ".cd-todo-dot").getBoundingClientRect().left) };
+  });
+  for (const w of WHO) assert.deepEqual([r[w].title, r[w].dot], [r[w].words, r[w].words], w);
+});
