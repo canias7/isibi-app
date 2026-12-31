@@ -140,7 +140,7 @@ test("I6 the share box: Create invite link, the link with Copy and Turn off (the
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const fx = await fixture();
   await setPerson(fx.env, fx.bucket, "u1", fx.id, "bo", "viewer");
-  const css = readFileSync(path.join(PUB, "coder.css"), "utf8"), js = readFileSync(path.join(PUB, "page-share.js"), "utf8");
+  const css = ["coder.css", "mate-skills.css", "page-share.css"].map((f) => readFileSync(path.join(PUB, f), "utf8")).join("\n"), js = readFileSync(path.join(PUB, "page-share.js"), "utf8");
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 640, height: 600 }, deviceScaleFactor: 2, colorScheme: "light" });
