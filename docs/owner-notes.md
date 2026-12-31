@@ -9,6 +9,32 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: the money checked from four sides (memberships and teams)
+
+Four checks: money going out to the AI, money coming in, what the screen shows, and a walk on the test site with fake cards. Not live yet.
+
+**The walk:** every price was followed from the button to the payment service's bill, own plan and team, web and phone width. All right, a cent apart at most, and nobody is charged twice.
+
+**Fixed, money:**
+- Pictures, videos and calls wait when a plan is too near its end, so the most that can go over is $7.
+- One answer searches the web 8 times at most, and a stopped answer pays for the searches it did.
+- A call taken over on another device counts as two; a flight search counts half a cent.
+- A team can't go to yearly while seats that are ending have been used; the price on "Pay yearly" and "Bigger seat" is what is taken, or it asks again.
+- When a price changes, everybody keeps the plan they pay for.
+- A deploy never mixes trial and real payment keys, and stops when a real one is missing.
+- After a refused card for a bigger plan, going to a smaller plan works at once (it said "try again" for up to 23 hours), and the refused bill can't be paid later by mistake.
+- A refused card in the first minutes of a new plan no longer holds back the month's use.
+- A new way to the AI that isn't counted fails a test.
+
+**Fixed, on the screen:**
+- The usage bar moves right after each answer, in Coder, Mates and groups; an open page follows within about a minute.
+- Billing no longer shows a refused move to a bigger plan as "Not paid", and says how many seats the next bill is for.
+- A team with a missing payment is no longer offered more usage, and an ending team plan no longer says it starts again.
+- A Mate's call or meeting shows no cost while memberships are on.
+- On a team's Usage page on a computer, each person's line can be read again.
+
+**Checked:** 90 test files on the joined code, 1,102 passed, none failed.
+
 ## 2026-12-31: cards made the same in Coder and the Mates, one by one
 
 Going through the list of every card, by its number. Not live yet.
