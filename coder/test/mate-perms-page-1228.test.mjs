@@ -51,8 +51,8 @@ const SAY = {
   post: ["Post this review?", "Allow", "Don’t post"], login: ["Sign in to cityelectric.com?", "Allow", "Don’t sign in"], codes: ["Get the code from your email?", "Use the code", "I’ll type it"], password: ["Change your password?", "Allow", "I’ll type it"], close: ["Close this account?", "Allow", "Don’t close it"], signup: ["Make an account for you?", "Allow", "Don’t sign up"], account: ["Change this setting?", "Allow", "Don’t change it"], share: ["Share your details?", "Allow", "Don’t share"],
   keys: ["Paste your Sunny Shop key", "Save", "Not now"], upload: ["Upload this file?", "Allow", "Don’t send it"], download: ["Download this file?", "Allow", "Don’t download it"], hand: ["Do this step for me?", "Open the browser", "Not now"], write: ["Write this file?", "Allow", "Don’t write it"], edit: ["Edit this file?", "Allow", "Don’t edit it"],
 };
-// (The ask card, 2026-12-30: Decline, Allow and "Add a note instead". What the person does by hand keeps its own card and words.)
-const HAND = ["login", "codes", "password", "keys", "hand"], ask = G + ".gf-askc", NAME = { write: /^Write .+\?$/, edit: /^Edit .+\?$/ };
+// (The ask card, 2026-12-30: Decline, Allow and "Add a note instead". What the person does by hand keeps its own card and words. A new file is "Create …?", as in Coder: 2026-12-31.)
+const HAND = ["login", "codes", "password", "keys", "hand"], ask = G + ".gf-askc", NAME = { write: /^Create .+\?$/, edit: /^Edit .+\?$/ };
 each("PP4 each card: one, with its question first, both answers inside the screen, in a colour that can be read", async (x, p) => {
   assert.deepEqual(Object.keys(SAY).sort(), Object.keys(CARDS).sort());
   for (const [k, [title, yes, no]] of Object.entries(SAY)) {
@@ -71,7 +71,7 @@ each("PP4 each card: one, with its question first, both answers inside the scree
 test("PP5 a card's words from a site are words: nothing of them is run or drawn; its answer goes once, and the card has no buttons after it", { skip, timeout: 120_000 }, () => open({}, async (x, p) => {
   const bad = '<img src=x onerror="window.__ran=1"><b id=bad>x</b>'; x.r.answer = (q) => ({ message: { role: "assistant", content: (q.tools || []).length ? "Done." : '{"decision":"allow","kind":"none","why":""}' }, usage: { in: 1, out: 1 } });
   await waits(x, "post", { over: { card: { kind: "post", title: "Post this?", at: "On " + bad, lines: [bad], body: bad, yes: "Allow", no: bad, html: bad } } }); await p.waitForFunction(() => /<img/.test(document.querySelector("#gfGloopyApp .gf-askc [data-ask-in]")?.textContent || "")); assert.equal(await p.locator("#bad").count(), 0); assert.equal(await p.evaluate(() => window.__ran), undefined); assert.ok((await p.innerText(ask + " [data-ask-in]")).includes("<img"));
-  await waits(x, "write"); await p.waitForFunction(() => /^Write /.test(document.querySelector("#gfGloopyApp .gf-askc-q")?.textContent || "")); await p.click(G + '[data-approve="once"]'); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp [data-approve]")); await x.r.settle();
+  await waits(x, "write"); await p.waitForFunction(() => /^Create /.test(document.querySelector("#gfGloopyApp .gf-askc-q")?.textContent || "")); await p.click(G + '[data-approve="once"]'); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp [data-approve]")); await x.r.settle();
   assert.equal(x.r.pageAsks.filter((q) => /^POST .*\/approve$/.test(q)).length, 1);
 }));
 
