@@ -43,7 +43,8 @@ html.ph #gfApp .cd-av-on > :is(.cd-user, .cd-peer) { margin: 11px 0 8px -32px; p
 #gfApp .cd-thread > .cd-user > .cd-bubble, #gfApp .cd-thread > .cd-peer > .cd-bubble { box-sizing: border-box; padding: 8px 14px; border-radius: 19px; font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; } html.ph #gfApp .cd-thread > :is(.cd-user, .cd-peer) > .cd-bubble { max-width: 88%; } html:not(.ph) #gfApp .cd-thread > :is(.cd-user, .cd-peer) > .cd-bubble { max-width: var(--cl-max); }
 #gfApp .cd-thread > .cd-user > .cd-bubble { background: var(--gl-go); color: var(--gl-yout); } #gfApp .cd-thread > .cd-user > .cd-bubble a { color: inherit; }
 #gfApp .cd-thread > .cd-user > .cd-bubble.cd-bubble-shell { font: 13px/1.5 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
-#gfApp .cd-thread > .cd-queued > .cd-bubble { padding: 7px 14px; border: 1px dashed var(--ph-rl); background: var(--cl-say); color: var(--cl-dm); }
+/* (One that waits is grey and dashed until it is read, a Mate's on a computer too: it was as black as one it had read. 2026-12-31.) */
+:is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-user.cd-queued > .cd-bubble { padding: 7px 14px; border: 1px dashed var(--ph-rl); background: var(--cl-say); color: var(--cl-dm); }
 html.ph #gfApp .cd-meta-u { margin: 1px 4px 0 0; } #gfApp .cd-thread > .cd-meta-a { margin: 1px 0 0 10px; }
 /* (One under the other as plain blocks: in a flex column "Coder said", which a screen reader reads before the answer, is lost.) */
 #gfApp .cd-thread > .cd-ai { display: block; min-width: 0; }
