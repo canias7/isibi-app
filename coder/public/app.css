@@ -266,6 +266,26 @@ html:not(.ph) .gf-tab.on { background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0,
 .gf-rowmenu.gf-moremenu { left: 8px; right: 8px; top: calc(100% + 2px); min-width: 0; }
 .gf-rowmenu.gf-moremenu button { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 8px 10px; color: #151515; }
 .gf-rowmenu.gf-moremenu button svg { flex: none; width: 16px; height: 16px; }
+/* THE SAME PLACES AS THE MATES' SIDE (owner's design, 2026-12-31): on a computer the icons, the words, More's arrow, the picked row and the + stand
+   where gloopys.css has them, so nothing jumps between Mates and Coder. */
+html:not(.ph) #gfTopRight .gf-rb { width: 42px; height: 42px; }
+html:not(.ph) .gf-coltools .gf-nav { width: calc(100% - 16px); height: 42px; margin: 0 8px; padding: 0 12px; gap: 13px; border-radius: 12px; font-size: 15.5px; }
+html:not(.ph) .gf-coltools .gf-nav[aria-current="page"] { border-radius: 21px; }
+html:not(.ph) .gf-coltools .gf-nav > svg { width: 20px; height: 20px; stroke-width: 1.9; }
+html:not(.ph) .gf-coltools .gf-more-chev svg { width: 16px; height: 16px; stroke-width: 1.9; }
+html:not(.ph) .gf-coltools .gf-moremenu { padding: 6px; border-radius: 18px; }
+html:not(.ph) .gf-coltools .gf-moremenu button { height: 40px; gap: 12px; padding: 0 12px; border-radius: 12px; font-size: 15px; }
+html:not(.ph) .gf-coltools .gf-moremenu button svg { width: 19px; height: 19px; }
+html:not(.ph) :is(body:not(.gls-side) .gf-recents, .gf-pin-list) { margin: 0 8px; }
+html:not(.ph) .gf-item { padding: 9px 12px; border-radius: 19px; }
+html:not(.ph) .gf-item.is-starting { padding-inline-start: 45px; }
+html:not(.ph) .gf-item > .gf-where { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; margin-inline-end: 5px; }
+html:not(.ph) .gf-item > .gf-kind svg { display: block; }
+html:not(.ph) .gf-recents :is(.gf-none, .gf-archived) { padding-inline: 12px; }
+@media (hover: hover) {
+  html:not(.ph) #gfTopRight .gf-rb { width: 32px; height: 32px; }
+  html:not(.ph) .gf-coltools .gf-nav { height: 37px; font-size: 15px; }
+}
 .gf-item-in { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: #151515; background: #fff; border: 1px solid #2783f2; border-radius: 6px; padding: 2px 6px; outline: none; }
 .gf-pinned[hidden] { display: none; }
 .gf-pinned .gf-pin-h { padding-top: 12px; }

@@ -402,8 +402,9 @@ test("RO12b the mode changed quickly in a cloud chat: a late answer to the one b
   await p.route(/shop-aaaa1\/mode$/, async (r) => { await new Promise((ok) => go.push(ok)); await r.fallback(); });
   await p.waitForSelector('.gf-item[data-chat="shop-aaaa1"]', { state: "attached" }); await p.evaluate(() => document.querySelector('.gf-item[data-chat="shop-aaaa1"]').click()); await p.waitForSelector("#cdPlanSw");
   const mode = () => p.innerText("#cdPlanSw span"), asked = async (n) => { for (let i = 0; i < 100 && go.length < n; i++) await p.waitForTimeout(50); assert.equal(go.length, n); };
-  await p.keyboard.press("Control+Shift+M"); await asked(1); assert.equal(await mode(), "Plan");
-  await p.keyboard.press("Control+Shift+M"); await asked(2); assert.equal(await mode(), "Auto");
+  const shows = (w) => p.waitForFunction((x) => document.querySelector("#cdPlanSw span").innerText === x, w, { timeout: 10000 }); // (the request can be on its way a moment before the button is drawn again)
+  await p.keyboard.press("Control+Shift+M"); await asked(1); await shows("Plan");
+  await p.keyboard.press("Control+Shift+M"); await asked(2); await shows("Auto");
   go[0](); await p.waitForTimeout(400); assert.equal(await mode(), "Auto", "the first one's answer changes nothing");
   go[1](); await p.waitForTimeout(400); assert.equal(await mode(), "Auto"); assert.equal(o.chats.get("shop-aaaa1").meta.mode, "auto");
   assert.deepEqual(o.errors, []); await o.ctx.close();

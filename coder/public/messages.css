@@ -22,7 +22,7 @@ html[data-theme="dark"] .ms-spot { color: #efefef; }
 html.gf-msg .gf-col > :not(#gfMsgSide, .gf-updbox, .gf-me, .gf-colbrand) { display: none !important; }
 html:not(.gf-msg) #gfMsgSide { display: none; }
 html.gf-msg #gfTopRight > :not(#msNew) { display: none; } /* (one + at a time: this place's) */
-#msNew.gf-rb { width: 32px; height: 32px; } #msNew svg { width: 18px; height: 18px; } @media (pointer: coarse) { #msNew.gf-rb { width: 42px; height: 42px; } #msNew svg { width: 22px; height: 22px; } }
+#msNew[aria-expanded="true"] { background: var(--ms-hov); }
 html.gf-msg body:not(.cd-set-open) .gf-shell > .gf-app:not(#gfMessages), html.gf-msg #gfSplit { visibility: hidden; flex: 0 0 0; width: 0; max-width: 0; overflow: hidden; }
 html.gf-msg body.cd-set-open #gfMessages { display: none; }
 

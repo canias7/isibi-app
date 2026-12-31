@@ -296,6 +296,7 @@
     side = el('div', 'gfMsgSide', 'ms-side'); side.innerHTML = '<div class="ms-h"><button type="button" class="ms-bars" data-a="bars" aria-label="Menu">' + svg(I.bars) + '</button><h1>Messages</h1></div><div class="ms-find"><label>' + svg(I.find, 17) + '<input id="msFind" type="search" placeholder="Search" aria-label="Search messages" maxlength="100" autocomplete="off"></label><button type="button" class="ms-fx" data-a="endfind" aria-label="End the search" hidden>' + svg(I.x, 14, 2.4) + '</button></div><div class="ms-list"></div>';
     top = el('div', 'gfMsgTop', 'ms-top0'); $('#gfShell').append(root); document.body.append(top); wire(); settle();
     addB = document.createElement('button'); addB.type = 'button'; addB.id = 'msNew'; addB.className = 'gf-rb'; addB.dataset.tip = 'New chat or group'; addB.setAttribute('aria-label', 'New chat or group'); addB.setAttribute('aria-haspopup', 'menu'); addB.setAttribute('aria-expanded', 'false'); addB.innerHTML = svg(I.plus, 22, 1.9); addB.onclick = () => { noPick(); plus(addB); };
+    if ($('#gfTopRight')) new MutationObserver(() => drawAdd()).observe($('#gfTopRight'), { childList: true }); // (Mates and Coder put theirs in place of what is there)
   }
   /** The phone layout (phone-view.js): the list is its left side, over the whole screen, with the places under it. That side is "open" while no chat is. */
   const phone = () => !!(window.gfPhoneUI && window.gfPhoneUI.on()), phoneSide = () => { if (shown() && phone()) document.body.classList.toggle('gf-side-open', !A.open); };
@@ -759,7 +760,8 @@
   function hide(leave) { if (!shown()) return; want = null; saveDraft(); noPick(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut(true)); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); drawAdd(); if (leave) { store.set('place', null); if (location.pathname === '/messages') history[phone() ? 'replaceState' : 'pushState'](null, '', '/'); if (phone()) window.gfPhoneUI.left(); } if (phone()) window.gfPhoneUI.place($('#gfApp').hidden ? 'gloopy' : 'coder'); mark(); here(); }
   /** From coder.js: how to ask the server, and what else the page can do ({ open(chat), events(chat) }). */
   async function use(fn, h, n = 0) {
-    call = fn; hooks = h || {};
+    // (No answer at all: the page's own words name Coder.)
+    call = async (p, o) => { const x = await fn(p, o); if (x && x.status === 0 && x.data) x.data.error = 'Messages could not be reached. Check your connection.'; return x; }; hooks = h || {};
     const r = await call('/messages').catch(() => null);
     if (!r || !r.status || r.status >= 500) return void setTimeout(() => use(fn, h, n + 1), Math.min(60000, 2000 * 2 ** n)); // (no answer is not "off")
     if (!r || r.status !== 200 || !r.data.on) { off1 = true; if (location.pathname === '/messages') history.replaceState(null, '', '/'); return; }

@@ -42,6 +42,16 @@ Messages had only been tried with stand-ins. Now the whole of it was run on Clou
 
 Messages is switched on for the test copy, test.gofarther.dev, only. It shows there after its next deploy.
 
+## 2026-12-31: the left side stands in the same places with Coder and with the Mates (on the branch)
+
+On the website and in the desktop app, light and dark:
+
+- Coder's icons, words, More's arrow and the picked chat's grey row moved to where the Mates' are, so nothing jumps when you go from one to the other. The menu under More too.
+- Coder's "New chat" row became the round + at the top right, where the Mates have theirs. Ctrl/Cmd+W and the desktop app's menu still start a new chat.
+- The Mates' names moved 3 pixels, so every word in the side starts on one line.
+
+Phones have no left side, so nothing changed there. New test: `coder/test/side-places-1231.test.mjs` measures both and fails when they differ.
+
 ## 2026-12-31: two tests that stopped the test site's deploy
 
 One test had the old list of the guide's parts, without the new one on team seats. The other looked for a sent message before it had reached the server. Both are right now. Only tests changed.
@@ -49,6 +59,7 @@ One test had the old list of the guide's parts, without the new one on team seat
 ## 2026-12-31: Plans opened from Billing, and a line about a backup card (on the test site first)
 
 - When you opened Plans from Billing and then pressed a chat in the sidebar, you landed back on Billing. Now the chat opens. The same for a Mate, and for the tabs on a phone. Plans' own "Back" still leads to Billing.
+- On a slow connection: you open the app at a page's address, Plugins say, and press a chat before Plugins has appeared. Plugins then came up over the chat, and a message being typed there wasn't sent. Now the chat stays.
 - Billing could say "your backup card was used" under a plan bought the same day, when that was about the plan before it. It is only said under the plan it was for now.
 
 ## 2026-12-31: a test of the Mates' Connectors page reads the page in one go
