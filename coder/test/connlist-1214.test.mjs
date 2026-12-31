@@ -352,6 +352,8 @@ test("CL7 each state of a connector on this computer has its words and its butto
     assert.deepEqual(await sent(), [{ action: "tool", server: "ready", tool: "drop_table", perm: "block" }, { action: "tool", server: "ready", tool: "*", perm: "allow" }, { action: "disable", server: "ready" }]);
     await p.click('[data-cx="l-remove"]'); await p.waitForSelector('[role="alertdialog"]'); assert.match(await p.innerText('[role="alertdialog"]'), /^Remove ready\?/); await p.keyboard.press("Escape"); assert.equal((await sent()).length, 3);
     await p.click('[data-cx="l-remove"]'); await p.click('[role="alertdialog"] [data-yes]'); await p.waitForSelector(".mcx-row[data-row]"); assert.equal((await sent()).at(-1).action, "remove");
+    await p.click('.mcx-row[data-row="local:bad"] button'); await p.waitForSelector(".mcx .cx-note:has-text('bad: failed to connect.')"); assert.equal((await sent()).at(-1).action, "reconnect"); // (it read "Reconnected bad.")
+    await p.click('.mcx-row[data-row="local:nolist"] button'); await p.waitForSelector(".mcx .cx-note:has-text('Reconnected nolist.')");
     await p.click('.mcx-row[data-row="local:asks"] button'); await p.click('[data-cx="l-approve"]'); await p.waitForSelector(".mcx .cx-note:has-text('use asks')"); assert.equal((await sent()).at(-1).action, "approve"); await p.click(".mks-page .cd-page-back");
     await p.click('.mcx-row[data-row="c1"] button'); assert.match(await p.innerText(".mcx-m"), /Hidden: using the one on this computer\./); await p.click('[data-cx="l-unhide"]'); await p.waitForSelector(".mcx .cx-note:has-text('same on this computer is off.')"); assert.deepEqual((await sent()).at(-1), { action: "disable", server: "same" });
     assert.deepEqual(errors, []); await ctx.close();

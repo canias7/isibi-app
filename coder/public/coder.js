@@ -10248,6 +10248,9 @@
       const r = await localCall('POST', '/mcp', { action: m[1].toLowerCase(), server: m[2].trim() }).catch(() => null);
       if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
       const done = { reconnect: 'Reconnected', enable: 'Enabled', disable: 'Disabled' }[m[1].toLowerCase()];
+      // (A reconnect that didn't connect is said as that, as on the Connectors page. 2026-12-31.)
+      const s = m[1].toLowerCase() === 'reconnect' && r.body && Array.isArray(r.body.servers) ? r.body.servers.find((y) => y.name === m[2].trim()) : null;
+      if (s && s.status !== 'connected') return note(s.name + ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() + '.');
       return note(done + ' ' + (m[2].trim() === 'all' ? 'all MCP servers' : m[2].trim()) + '.');
     }
     const r = await localCall('GET', '/mcp').catch(() => null);

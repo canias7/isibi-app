@@ -114,6 +114,8 @@
         const what = k.slice(2);
         if (what === 'remove' && !(await A.ui.ask('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove', 'Cancel', true))) return;
         b.disabled = true; const r = await act({ action: what, server: x.name }, SAID[what] && SAID[what](x.name)); if (!alive()) return;
+        // (A Reconnect that didn't connect said “Reconnected” all the same. 2026-12-31.)
+        const now = r && what === 'reconnect' && L.servers.find((y) => y.name === x.name); if (now && now.status !== 'connected') V.note = x.name + ': ' + String((lm.STATUS[now.status] || [])[1] || now.status).toLowerCase() + '.';
         if (r && what === 'remove' && V.id === idOf(x)) { const t = V.note; A.leave(); V.note = t; } draw();
       }
 
