@@ -48,3 +48,10 @@ test("Billing never shows a move that was not paid for as something owed: not wh
   // (A renewal that failed is owed, and says so.)
   t.S.renew(false); await t.me("?fresh=1"); assert.deepEqual((await rows())[0].slice(2), ["Not paid", "Pay"]);
 });
+test("Stripe's page for a bigger plan left open, a smaller one or the end chosen in another tab, and the old page paid: one payment, and the page says what really goes on", async () => {
+  for (const [what, body, was] of [["/change", { plan: "pro", every: "month" }, (v) => v.next && v.next.id === "pro"], ["/cancel", {}, (v) => v.state === "ending"]]) {
+    const t = await setup("max", 3 * 86400), page = (await t.me("/change", { plan: "ultra", every: "month" })).data.url; assert.ok(was((await t.me(what, body)).data), what);
+    const due = t.S.confirm(page); assert.ok(due > 8900 && due < 9100, String(due)); const v = (await t.me("?fresh=1")).data;
+    assert.deepEqual([v.state, v.plan.id, v.next, t.taken()], ["active", "ultra", undefined, 10000 + due], what); t.S.renew(); await t.me("?fresh=1"); assert.equal(t.S.charges.at(-1).amount, 20000);
+  }
+});
