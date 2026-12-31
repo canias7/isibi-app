@@ -91,7 +91,7 @@ P("CJ5 the app on a card and at a step is called by its own name with its own lo
   for (const who of ["coder", "mate"]) {
     const card = who === "coder" ? { type: "permission", pid: "p1", tool: "connector", id: "k9", what: "Use Airtable · ana@work.dev: Create record", why: "", at: AT } : { type: "approval", id: "ap1", kind: "connector", step: "Use Airtable · ana@work.dev: Create record", site: "Airtable · ana@work.dev", detail: "{}", request: true, at: AT };
     const o = await openChat(b, who, [{ type: "user", text: "Do it", at: AT }, ...step("k1", "Airtable · ana@work.dev: List records"), ...step("k2", "Stripe: List charges"), card], { running: who === "coder", project: who === "mate" ? { pending: { id: "ap1", kind: "connector", step: card.step, site: card.site }, waiting: "approval" } : {}, api: async (k) => (k.startsWith("GET /api/coder/connectors") ? { connectors: list, catalog: [] } : undefined) });
-    const c = o.p.locator(o.A + ".gf-askc"); await c.waitFor(); assert.match(await c.innerText(), /Airtable · ana@work\.dev/, who);
+    const c = o.p.locator(o.A + ".gf-askc"); await c.waitFor(); assert.match(await c.innerText(), /Airtable\?\n[\s\S]*With ana@work\.dev/, who);
     await o.p.waitForFunction((q) => document.querySelector(q + '.gf-askc img[src="/logos/airtable.svg"]'), o.A, { timeout: 8000 });
     await o.p.evaluate((q) => { const x = [...document.querySelectorAll(q + "[data-tl], " + q + ".tl-h, " + q + ".tl-line")][0]; if (x) x.click(); }, o.A);
     await o.p.waitForFunction(() => document.querySelector('.tl-i img[src="/logos/airtable.svg"]'), null, { timeout: 8000 }); assert.equal(await o.p.locator('.tl-i img[src="/logos/stripe.svg"]').count(), 0, who);
