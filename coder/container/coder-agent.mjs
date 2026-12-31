@@ -2355,8 +2355,10 @@ export function searchTool(tools) {
   const names = []; let long = 0;
   for (const t of tools) { const l = t.name + " (" + t.label + ")"; if ((long += l.length + 1) > 12_000) break; names.push(l); }
   const more = tools.length - names.length;
+  // (The apps none of whose tools fit here are named all the same: a Mate didn't know they were connected, and said so. 2026-12-31.)
+  const appOf = (t) => t.name.split("__")[1] || t.name, had = new Set(tools.slice(0, names.length).map(appOf)), left = new Map(tools.slice(names.length).filter((t) => !had.has(appOf(t))).map((t) => [appOf(t), String(t.label).split(": ")[0]]));
   return { type: "function", function: { name: "connector_search",
-    description: "Find the owner's connector tools (MCP) you need, then call them. Their full descriptions are not loaded yet; these are their names:\n" + names.join("\n") + (more ? "\n(and " + more + " more: look for them by words)" : "") + "\nquery: words to look for (e.g. \"linear issue\"), or \"select:<name>,<name>\" for exact names. The tools found can be called from then on.",
+    description: "Find the owner's connector tools (MCP) you need, then call them. Their full descriptions are not loaded yet; these are their names:\n" + names.join("\n") + (more ? "\n(and " + more + " more: look for them by words)" : "") + (left.size ? "\nConnected too, with all their tools among those: " + [...left.values()].join(", ") : "") + "\nquery: words to look for (e.g. \"linear issue\"), or \"select:<name>,<name>\" for exact names. The tools found can be called from then on.",
     parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } };
 }
 /** The connector tools a query finds: "select:a,b" for exact names, or the best word matches, at most SEARCH_RESULTS_MAX. */

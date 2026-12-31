@@ -176,6 +176,10 @@ test("TC12 every tool of every connected app can be used, also with many: found 
   assert.deepEqual(ran, ["mcp__books__do_59"], t.reply()); assert.ok(t.asked[0].tools.length < 100, "their full definitions wait until they are found");
   const said = t.asked[0].tools.find((x) => x.function.name === "connector_search").function.description, names = (said.match(/mcp__\w+/g) || []).length; assert.equal(names, 180);
   assert.match(searchTool(Array.from({ length: 900 }, (_, i) => ({ name: "mcp__a__tool_" + i, label: "A: tool_" + i }))).function.description, /\(and \d+ more: look for them by words\)/);
+  // (An app whose tools don't fit in the list is named all the same: a Mate took it for not connected. 2026-12-31.)
+  const many = searchTool(["Notion", "Linear", "Acme (work)"].flatMap((n, k) => Array.from({ length: 400 }, (_, i) => ({ name: "mcp__app" + k + "__tool_" + i, label: n + ": Tool " + i })))).function.description;
+  assert.match(many, /more: look for them by words\)\nConnected too, with all their tools among those: Linear, Acme \(work\)\n/);
+  assert.doesNotMatch(searchTool([{ name: "mcp__a__x", label: "A: X" }]).function.description, /Connected too/);
 });
 
 test("TC13 a value left out as null is left out for every tool of Mate's, one it must give is still asked for; web_fetch names what a Mate has", async () => {
