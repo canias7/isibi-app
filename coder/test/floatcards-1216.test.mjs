@@ -45,7 +45,7 @@ const CARDS = [
   [CSS, ".cd-ask"], [CSS, ".cd-ask-q"], [CSS, ".cd-ask-one+.cd-ask-one .cd-ask-q"], [CSS, ".cd-ask-row"],
   [CSS, ".cd-perm"],
   [CSS, "#gfApp .cd-permin"],
-  [CSS, ".cd-filecard"], [CSS, ".cd-pagecard"], [CSS, ":is(#gfApp, #gfGloopyApp) .cd-qscard"],
+  [CSS, ".cd-pagecard"], [CSS, ":is(#gfApp, #gfGloopyApp) .cd-qscard"],
   [CSS, "#gfApp .cd-sf-files"], [CSS, "#gfApp .cd-sf-fhead"], [CSS, "#gfApp .cd-hd-box"], [CSS, "#gfApp .cd-hd-row"],
   [CSS, "#gfApp .cd-findings"], [CSS, ".cd-sched"], [CSS, ".cd-sched-row"], [CSS, "#gfApp .cd-sched"], [CSS, "#gfApp .cd-sched li"],
   [CSS, "#gfApp .cd-wfc"], [CSS, ".cd-monev"], [CSS, ".cd-gh"], [CSS, ".cd-err, .cd-errbar"], [CSS, ".cd-localnote.cd-savecard"], [CSS, ".cd-localnote.cd-savecard.cd-note-warn"],
@@ -73,7 +73,7 @@ test("FC2 the waiting ask above the message box: no box, its lines from where Co
   assert.match(CSS, /#gfApp \.cd-permin > \.cd-perm \{ padding-left: 32px !important; \}/);
   assert.match(CSS, /#gfApp \.cd-watchroom \{ margin: 0 0 8px; padding: 4px 0 4px 42px;/);
   // (No narrower width on a floating item, so the controls at its right reach the chat's right edge.)
-  for (const sel of [".cd-ask", ".cd-ask.is-many", ".cd-perm", ".cd-filecard"]) for (const body of rules(CSS, sel)) assert.doesNotMatch(body, /max-width:\s*\d/, sel);
+  for (const sel of [".cd-ask", ".cd-ask.is-many", ".cd-perm"]) for (const body of rules(CSS, sel)) assert.doesNotMatch(body, /max-width:\s*\d/, sel);
   for (const body of rules(PLUG, "#gfApp .cpx-card")) assert.doesNotMatch(body, /max-width:\s*\d/);
   assert.doesNotMatch(in1, /background/);
   assert.doesNotMatch(CSS, /#gfApp \.cd-permin > \.cd-perm \{ background: #303030/);
@@ -88,7 +88,7 @@ test("FC2 the waiting ask above the message box: no box, its lines from where Co
 
 test("FC3 the dark sheet has no box for them either", () => {
   const sels = [".cd-ask", ".cd-ask-q", ".cd-ask-row", ".cd-perm", ".cd-perm.is-live", "#gfApp .cd-permin > .cd-perm",
-    ".cd-filecard", ".cd-pagecard", ":is(#gfApp, #gfGloopyApp) .cd-qscard", "#gfApp .cd-sf-files", "#gfApp .cd-sf-fhead", ".tl-list", "#gfApp .cd-hd-box",
+    ".cd-pagecard", ":is(#gfApp, #gfGloopyApp) .cd-qscard", "#gfApp .cd-sf-files", "#gfApp .cd-sf-fhead", ".tl-list", "#gfApp .cd-hd-box",
     "#gfApp .cd-findings", ".cd-sched", ".cd-sched-row", "#gfApp .cd-sched", "#gfApp .cd-wfc", ".cd-monev", ".cd-gh", ".cd-err, .cd-errbar",
     ".cd-localnote.cd-savecard", ".cd-localnote.cd-savecard.cd-note-warn", "#gfApp .cd-goalline", "#gfApp .cd-goalline.is-met", "#gfApp .cd-watchroom", "#gfApp .cpx-card", "#gfApp .cpx-cardwarn"];
   for (const sel of sels) for (const body of rules(DARK, sel)) assert.doesNotMatch(body, BOX, "dark " + sel + " {" + body + "}");
@@ -99,7 +99,7 @@ test("FC3 the dark sheet has no box for them either", () => {
 // chat and in the ask above the box is checked for a box of its own. What may keep one: chips, icon tiles, the waiting
 // line's highlighter, output (a step's Input and Output), and the workflow's phases diagram; and Coder's own words and its question, gray since 2026-12-30.
 const BOXED = ".cd-secret, .cd-plan";
-const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z]+)*|gf-askc-(in|no|yes)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
+const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z]+)*|gf-askc-(in|no|yes)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
 const SHOTS = process.env.FLOAT_SHOTS || "";
 const PLAYS = [
   ["ask", ".cd-ask.is-live"], ["plan", ".cd-permin .cd-plan"], ["perm", ".gf-askc.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],

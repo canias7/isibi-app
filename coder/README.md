@@ -3419,7 +3419,8 @@ attach, and its description), held back until `tool_search` loads it; hooks and 
 see `SendUserFile`. Each file is read as `dev` from the chat's folders (`send_file`,
 never through a link, at most 5 MB) and handed with the job's pass to the Worker
 (`coder-file-put`), which keeps it with the chat as attached files are
-(`keepAttach`, marked `out`; nothing is dropped). The chat shows a card with the name,
+(`keepAttach`, marked `out`; nothing is dropped). The chat shows a gray card (`gf-askc`, the same
+as a Mate's file since 2026-12-31: CS47 in `test/cards-same-1231.test.mjs`) with the name,
 size and caption, Download, and Preview for a picture (the page's rules show pictures, not PDFs, from data: addresses) unless `display` is
 `attach`; `proactive` also sends a notification.
 

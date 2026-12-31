@@ -51,3 +51,24 @@ for (const [where, o] of WAYS.slice(0, 2)) test("CS64 its title still folds Code
   await c.p.click(c.A + ".cd-todo-head"); await c.p.waitForSelector(c.A + ".cd-todo:not(.is-shut)"); assert.equal(await n(), 2); await c.end();
   const m = await open("mate", ev(), { ...o, running: true }); assert.equal(await m.p.locator(m.A + ".cd-todo button").count(), 0); await m.end();
 });
+
+const FILES = () => [u("Make the files"), a("Here they are."), X({ type: "file", id: "f1", name: "Packing list for the week in Miami, both of us.png", size: 48128, caption: "Swim things first" }), X({ type: "file", id: "f2", name: "Costs.csv", size: 812 })];
+for (const [where, o] of [...WAYS, ["a small phone", { site: { width: 320 } }]]) test("CS47 a file is one gray card in both, with a card that asks its look: its whole name, round buttons side by side, the logo or the face beside it: " + where, skip, async () => {
+  const read = ([A]) => [...document.querySelectorAll(A + ".cd-thread > .cd-filecard")].map((k) => {
+    const c = k.getBoundingClientRect(), S = (e) => getComputedStyle(e), say = document.querySelector(A + ".cd-thread > .cd-ai"), bub = say.querySelector(".cl-say") || say, q = k.querySelector(".gf-askc-q"), face = k.previousElementSibling;
+    const css = (e) => { const s = S(e), r = e.getBoundingClientRect(); return [e.className, e.children.length ? "" : e.textContent, Math.round(r.left - c.left), Math.round(r.top - c.top), Math.round(r.width), Math.round(r.height), s.font, s.color, s.backgroundColor, s.borderRadius, s.borderTopWidth]; };
+    return { rows: [k, ...k.querySelectorAll("div, b, p, span, button")].map(css), at: Math.round(c.left - bub.getBoundingClientRect().left), gray: S(k).backgroundColor === S(bub).backgroundColor, name: q.textContent, cut: q.scrollWidth > q.clientWidth || S(q).textOverflow === "ellipsis" || S(q).whiteSpace === "nowrap", keys: [...k.querySelectorAll("button")].map((b) => [b.innerText, b.dataset.fileView || b.dataset.fileGet, S(b).borderRadius]), fits: c.right <= innerWidth && k.scrollWidth <= k.clientWidth, face: face.matches(".cd-aav") };
+  });
+  const r = await both(FILES, o, read); assert.deepEqual(r.mate, r.coder); assert.equal(r.mate.length, 2);
+  for (const k of r.mate) assert.deepEqual([k.at, k.gray, k.cut, k.fits, k.face], [0, true, false, true, true], k.name);
+  assert.deepEqual(r.mate.map((k) => [k.name, k.keys]), [["Packing list for the week in Miami, both of us.png", [["Preview", "f1", "19px"], ["Download", "f1", "19px"]]], ["Costs.csv", [["Download", "f2", "19px"]]]]);
+  for (const who of WHO) { const c = await open(who, FILES(), o); assert.deepEqual((await level(c.p, c.A)).filter((x) => Math.abs(x.off) > 1), [], who + ": the logo is level with the name"); await c.end(); }
+});
+for (const [where, o] of WAYS.slice(0, 2)) test("CS47 Preview still opens a picture and Download still saves the file, in both: " + where, skip, async () => {
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  for (const who of WHO) {
+    const c = await open(who, FILES(), o), asked = []; await c.p.route(/\/projects\/[^/]+\/(?:files|file-view|view)\b/, (r) => { asked.push(r.request().url()); return r.fulfill({ contentType: "image/png", body: PNG }); });
+    const [dl] = await Promise.all([c.p.waitForEvent("download"), c.p.click(c.A + '[data-file-get="f2"]')]); assert.equal(dl.suggestedFilename(), "Costs.csv", who);
+    const n = asked.length; await c.p.click(c.A + '.cd-filecard [data-file-view="f1"]'); await c.p.waitForTimeout(500); assert.ok(asked.slice(n).some((x) => /f1/.test(x)), who + ": the picture is asked for"); if (who === "coder") await c.p.waitForSelector("#cdView img"); await c.ctx.close();
+  }
+});
