@@ -7288,7 +7288,7 @@
         const HOW = { form: 'You signed in on the card', saved: 'With your saved login', code: 'With a code', 'took over': 'You signed in yourself' };
         const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
         // (In the gray card, by the Mate's own name; signing out of another site is on a page, so nothing is typed. 2026-12-31.)
-        const its = (t, small, btn) => '<div class="gf-askc-r"><div class="gf-askc-t"><b>' + esc(t) + '</b>' + (small ? '<small>' + esc(small) + '</small>' : '') + '</div>' + (newest ? '<div class="gf-askc-b">' + btn + '</div>' : '') + '</div>';
+        const its = (t, small, btn) => '<div class="gf-askc-r"><div class="gf-askc-t"><b>' + esc(t).replace(/\.(?=\w)/g, '.<wbr>') + '</b>' + (small ? '<small>' + esc(small) + '</small>' : '') + '</div>' + (newest ? '<div class="gf-askc-b">' + btn + '</div>' : '') + '</div>';
         out.push('<div class="gf-askc cd-signins" role="group" aria-label="Where ' + meH() + ' is signed in"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.globe + '</span><b class="gf-askc-q">Where ' + meH() + ' is signed in</b></div>' +
           (d.sites.length ? d.sites.map((x) => its(x.site, (HOW[x.how] || 'Signed in') + (x.at ? ' · ' + when(x.at) : ''), '<button type="button" class="gf-askc-no" data-signout="' + esc(x.site) + '" aria-label="' + esc('Sign out of ' + x.site) + '">Sign out</button>')).join('')
             : '<p class="gf-askc-l">' + meH() + ' hasn’t signed in anywhere for you yet.</p>') +
