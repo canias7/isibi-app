@@ -143,7 +143,7 @@ test("LC6 the page: these commands run in a local chat; the rest still say so", 
   assert.match(PAGE, /const convo0 = S\.localMsgs \|\| \[\], sum0 = S\.localSum, cleared0 = S\.localCleared === p\.id;/);
   assert.match(PAGE, /\.\.\.\(cmp !== null \? \{ compact: \{ focus: cmp \} \} : \{\}\), \.\.\.\(cleared0 \? \{ cleared: true \} : \{\}\)/);
   // The docs' rewind choices, by their names.
-  for (const w of ["Restore code and conversation", "Restore conversation", "Restore code", "Summarize from here", "Summarize up to here"]) assert.ok(PAGE.includes("'" + w + "'"), w);
+  for (const w of ["Restore files and chat", "Restore chat only", "Restore files only", "Summarize from here", "Summarize up to here"]) assert.ok(PAGE.includes("'" + w + "'"), w);
   // No product names in what a person sees.
   const added = PAGE.slice(PAGE.indexOf("const LOCAL_CLEARED_NOTE"), PAGE.indexOf("async function localSend("));
   assert.equal(/Claude|Anthropic/.test(added), false);
@@ -253,22 +253,22 @@ test("LC8 in the browser: /context, /compact, /context again, /status and /clear
   } finally { await browser.close(); }
 });
 
-test("LC9 in the browser: /rewind lists the checkpoints, then Restore code and conversation", skip, async () => {
+test("LC9 in the browser: /rewind lists the checkpoints, then Restore files and chat", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser);
     await send(p, "/rewind");
     await p.waitForSelector(".cd-pick-col button");
     const rows = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
-    assert.deepEqual(rows, ["Add a test for the totalNo code changes", "Fix the cart2 files changed", "Never mind"]);
+    assert.deepEqual(rows, ["Add a test for the totalNo files changed", "Fix the cart2 files changed"]);
     await shot(p, "4-rewind-list");
     await p.click(".cd-pick-col button:nth-child(2)");
-    await p.waitForFunction(() => document.querySelector(".cd-sure-title") && document.querySelector(".cd-sure-title").textContent.includes("Rewind to this message"));
+    await p.waitForFunction(() => document.querySelector(".cd-sure-box h2") && document.querySelector(".cd-sure-box h2").textContent.includes("Rewind to this message"));
     const choices = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
-    assert.deepEqual(choices, ["Restore code and conversation", "Restore conversation", "Restore code", "Summarize from here", "Never mind"]);
+    assert.deepEqual(choices, ["Restore files and chat", "Restore chat only", "Restore files only", "Summarize from here"]);
     await shot(p, "5-rewind-choices");
     await p.click(".cd-pick-col button:nth-child(1)");
-    await p.waitForFunction(() => document.body.textContent.includes("Restored the code: 2 files"));
+    await p.waitForFunction(() => document.body.textContent.includes("Restored the files: 2 files"));
     const rw = (await calls(p)).find((c) => c[2] === "/rewind")[3];
     assert.deepEqual([rw.id, rw.code, rw.chat], [1, true, true]);
     assert.equal(await p.inputValue("#cdIn"), "Fix the cart", "the message comes back to the box");
@@ -287,9 +287,9 @@ test("LC10 in the browser: Rewind's Summarize up to here summarizes only the par
     await send(p, "/undo");
     await p.waitForSelector(".cd-pick-col button");
     await p.click(".cd-pick-col button:nth-child(1)");
-    await p.waitForFunction(() => document.querySelector(".cd-sure-title") && document.querySelector(".cd-sure-title").textContent.includes("Rewind to this message"));
+    await p.waitForFunction(() => document.querySelector(".cd-sure-box h2") && document.querySelector(".cd-sure-box h2").textContent.includes("Rewind to this message"));
     const choices = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
-    assert.deepEqual(choices, ["Restore conversation", "Summarize from here", "Summarize up to here", "Never mind"], "no code choices: nothing to revert");
+    assert.deepEqual(choices, ["Restore chat", "Summarize from here", "Summarize up to here"], "no code choices: nothing to revert");
     await p.click(".cd-pick-col button:nth-child(3)");
     await p.waitForSelector(".cd-sure-in"); await p.fill(".cd-sure-in", "the cart fix"); await p.click(".cd-sure-yes");
     await p.waitForFunction(() => window.__calls.some((c) => c[2] === "/turn"));

@@ -3639,8 +3639,8 @@ Gloopy's chats can't be shared.
 
 `/compact [what to keep]` makes the whole conversation one summary, as a job on
 the chat's machine that Coder does not answer, so its PreCompact, PostCompact and
-SessionStart hooks run (round 5). Rewind offers Claude Code's choices: Restore code and chat, chat only,
-code only (the code ones only when a later job changed files), Summarize from
+SessionStart hooks run (round 5). Rewind offers Claude Code's choices: Restore files and chat, chat only,
+files only (the files ones only when a later job changed files), Summarize from
 here and Summarize up to here (each with an optional focus); after the chat
 goes back, the message returns to the box. Rewind's points inside a summary go.
 The checkpoints can be turned off, as Claude Code's (batch 5): the environment's
@@ -3663,7 +3663,7 @@ Worker's saved copy stays exactly as it was. Gloopy's notes are not affected. Cl
 folders share it: `memoryProject`); the switches are read there from the environment the chat
 started with, the project's settings files and `~/.coder/settings.json`, as the Memory page
 reads them (FC13, FC14, 2026-12-22).
-Since 2026-11-13 Restore code puts back only the files Coder's file tools changed, like
+Since 2026-11-13 Restore files puts back only the files Coder's file tools changed, like
 Claude Code's checkpoints ("A file that only Bash commands changed isn't tracked and stays
 as it is"): each job's result names the files its write and edit changed (`edited`), kept
 with its commit, with whether the commit changed such a file by any means (`tracked`, from
@@ -3673,7 +3673,7 @@ machine's `/restore` (`restoreTracked`) puts each tracked file back as it was be
 message, or, for one first changed after it, as it was before the job that first changed
 it, so a command's later change to a tracked file is undone too, and a file the tools made
 is removed; a link, a hard-linked file, one under a link or where a folder was is skipped
-with Claude Code's warning ("Restored the code, but skipped N files: …"). Since batch 6
+with Claude Code's warning ("Restored the files, but skipped N files: …"). Since batch 6
 (M-a-08, "Go Claude Code way"; Claude Code's checkpoints: "Rewinding puts the files back
 on the disk and makes no commit") there is no commit and no push: the files are back on
 Coder's machine and the next message's save takes them to the branch in that job's own
@@ -3778,7 +3778,9 @@ Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's sh
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
 Coder's other small windows are that one too (`.cd-sure-ask` beside `.cd-sure`: sharing a chat, trusting a folder, a connector's form and sign-in, a notice with one OK);
-a main button that deletes nothing is black there. Tests: `test/cards-two-win-1231.test.mjs`.
+a main button that deletes nothing is black there. One with a list or fields is New skill's window (`.mks-veil.is-new`, its head from `MateSkills.ui.head`, `ui.above`
+keeps it over a phone's keyboard): Rewind, Continue in cloud, a folder's connectors and a chat's (/mcp), Help, the keyboard shortcuts, a new environment (cloud and
+computer) and /sandbox. Tests: `test/cards-two-win-1231.test.mjs`.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row

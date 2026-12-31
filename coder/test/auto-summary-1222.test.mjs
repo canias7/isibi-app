@@ -34,8 +34,8 @@ test("AS1 past the limit: summarized in the middle of a turn's tools; the rules,
     assert.ok(words(reqs.at(-1)).includes("THE SUMMARY: fixing the cart."), "the next message goes on from it");
     assert.ok(chats.get(SHOP).messages.length);
     await send(p, "/rewind"); await p.waitForSelector(".cd-pick-col"); await p.locator(".cd-pick-col button", { hasText: "Fix the total" }).click();
-    await p.waitForFunction(() => /Rewind to this message/.test((document.querySelector(".cd-sure-title") || {}).textContent || ""));
-    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".cd-pick-col button:not(.cd-sure-no)")].map((b) => b.textContent)), ["Restore code"]);
+    await p.waitForFunction(() => /Rewind to this message/.test((document.querySelector(".cd-sure-box h2") || {}).textContent || ""));
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".cd-pick-col button:not(.cd-sure-no)")].map((b) => b.textContent)), ["Restore files"]);
     assert.deepEqual(errors, []);
   });
 });

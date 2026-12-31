@@ -409,7 +409,7 @@ test("LB5 browser: /mcp typed in a local chat opens the MCP window (it went to t
     await p.fill("#cdIn", "/mcp"); await p.press("#cdIn", "Enter");
     await p.waitForSelector(".cd-mcp-wrap .cd-mcp-row", { timeout: 10000 });
     const row = await p.textContent(".cd-mcp-wrap .cd-mcp-row");
-    assert.match(row, /demo/); assert.match(row, /Pending approval/i);
+    assert.match(row, /demo/); assert.match(row, /Waiting for approval/i);
     if (SHOT) await p.screenshot({ path: path.join(SHOT, "localbugs-mcp.png") });
     assert.equal(await turns(), 0, "/mcp is not sent to the AI");
     // (The window is still there after the page's next redraws: it was taken away with the chat's redraw within 3 seconds.)

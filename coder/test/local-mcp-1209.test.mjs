@@ -405,7 +405,7 @@ test("LM7 /mcp: + Add a connector, Sign in, type labels; /mcp add typed in the c
         await p.fill("#cdIn", "/mcp"); await p.press("#cdIn", "Enter");
         await p.waitForSelector(".cd-mcp-list", { timeout: 15000 });
         const t = await p.textContent(".cd-mcp");
-        assert.match(t, /Local · Web/); assert.match(t, /Project · This computer/); assert.doesNotMatch(t, /stdio|admin sandbox/i); assert.match(t, /This computer.s connector failed to start/); assert.match(t, /\+ Add a connector/);
+        assert.match(t, /Web · This project, only you/); assert.match(t, /This computer · Comes with this folder/); assert.doesNotMatch(t, /stdio|admin sandbox/i); assert.match(t, /This computer.s connector failed to start/); assert.match(t, /Add a connector/);
         assert.ok(await p.$('.cd-mcp [data-mcpa="signin"]')); assert.ok(await p.$('.cd-mcp [data-mcpa="remove"]'));
         await shot(p, "local-mcp-panel-1209-" + (dark ? "dark" : "light") + ".png", ".cd-mcp");
         if (!dark) {
@@ -459,11 +459,9 @@ test("LM8 a folder's shared connectors are asked about once before the first mes
 test("LM9 the page's words: no transport names shown, .coder paths, the /mcp line mentions add", () => {
   const js = readFileSync(join(PUB, "coder.js"), "utf8");
   assert.match(js, /const MCP_KIND = \{ web: 'Web', computer: 'This computer' \}/);
-  assert.match(js, /\(add, reconnect, enable or disable a server or all[;)]/);
+  assert.match(js, /\(add, reconnect, enable or disable one or all[;)]/);
   const block = js.slice(js.indexOf("const MCP_KIND"), js.indexOf("async function mcpCmd"));
   assert.doesNotMatch(block, /\.claude/);
-  const css = readFileSync(join(PUB, "coder-dark.css"), "utf8");
-  assert.match(css, /cx-lm-pend/, "coder-dark.css made again");
 });
 
 test("LM10 plain words: Ask / Always allow / Never on every connector's tools; a command connector's failure without stdio or the sandbox", () => {

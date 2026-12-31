@@ -17,7 +17,7 @@ const queued = async (p, n) => waitFor(async () => (await waiting(p)).length ===
 const watch = (p) => p.evaluate(() => { window.__f = []; let last = ""; const go = () => { const v = JSON.stringify([...document.querySelectorAll("#cdLog .cd-user")].map((u) => [u.classList.contains("cd-queued") ? u.querySelector(".cd-queued-label").firstChild.textContent.trim() : "sent", u.querySelector(".cd-bubble").textContent.trim().slice(0, 200)])); if (v !== last) window.__f.push(JSON.parse(last = v)); requestAnimationFrame(go); }; go(); });
 const seen = (p) => p.evaluate(() => window.__f);
 const png = (p) => p.evaluate(async () => { const c = document.createElement("canvas"); c.width = c.height = 20; c.getContext("2d").fillRect(0, 0, 20, 20); const b = await new Promise((ok) => c.toBlob(ok, "image/png")), d = new DataTransfer(); d.items.add(new File([b], "a.png", { type: "image/png" })); document.querySelector("#cdIn").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); });
-const seesRewind = (p) => p.waitForFunction(() => /Rewind to this message/.test((document.querySelector(".cd-sure-title") || {}).textContent || ""));
+const seesRewind = (p) => p.waitForFunction(() => /Rewind to this message/.test((document.querySelector(".cd-sure-box h2") || {}).textContent || ""));
 const usersOf = (x) => x.req.messages.filter((m) => m.role === "user").map((m) => JSON.stringify(m.content));
 
 test("QA1 messages that waited never leave the screen between two turns, never say \"Not sent yet\", and stay a message each", skip, async () => {
@@ -185,7 +185,7 @@ test("QA14 /rewind lists each message of a group that waited, and going back to 
     const rows = await p.evaluate(() => [...document.querySelectorAll(".cd-pick-col .cd-pick-main")].map((b) => b.textContent));
     assert.deepEqual(rows.slice(0, 4), ["three", "two", "one", "Start"]);
     await p.locator(".cd-pick-col button", { hasText: "two" }).first().click(); await seesRewind(p);
-    await p.locator(".cd-pick-col button", { hasText: "Restore conversation" }).first().click(); await waitFor(async () => (await p.inputValue("#cdIn")) === "two");
+    await p.locator(".cd-pick-col button", { hasText: /^Restore chat/ }).first().click(); await waitFor(async () => (await p.inputValue("#cdIn")) === "two");
     assert.equal(await p.inputValue("#cdIn"), "two"); assert.deepEqual((await mine(p)).slice(-2), ["Start", "one"]);
     const n = D.seen.length; await send(p, "two, but better"); await waitFor(() => D.seen.length > n); await idle(p);
     const u = usersOf(D.seen[n]); assert.ok(u.includes('"one"') && !u.includes('"two"') && !u.includes('"three"'), JSON.stringify(u.slice(-5)));

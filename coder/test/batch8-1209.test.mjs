@@ -133,8 +133,8 @@ test("M2 a server that connects but whose tools/list fails stays connected with 
     assert.ok(!s.error, "connected: " + s.error);
     try { assert.deepEqual(s.tools, []); assert.match(s.toolsFailed, /tools\/list exploded/); } finally { await s.close(); }
   } finally { fs.done(); }
-  assert.match(PAGE, /const MCP_TOOLS_FAILED = 'tools fetch failed';/);
-  assert.match(PAGE, /x\.status === 'connected' \? \(x\.toolsFailed \? ' · ' \+ MCP_TOOLS_FAILED/);
+  assert.match(PAGE, /const MCP_TOOLS_FAILED = 'its tools didn’t load';/);
+  assert.match(PAGE, /x\.status === 'connected' \? \(x\.toolsFailed \? ', ' \+ MCP_TOOLS_FAILED/);
   assert.match(read("container/local-mcp.mjs"), /\.\.\.\(l && l\.session && l\.session\.toolsFailed \? \{ toolsFailed:/);
 });
 
@@ -156,7 +156,7 @@ test("TS3 the model is told which connector tools were left out and why", async 
   assert.match(AGENT, /piece\("s:CONNECTOR TOOLS LEFT OUT"/);
   assert.match(read("container/coder-local.mjs"), /connectorsLeftOut: typeof mcp\.leftOut === "function" \? mcp\.leftOut\(\) : \[\]/);
   assert.match(SERVER, /connectorsLeftOut: Array\.isArray\(body\.connectorsLeftOut\)/);
-  assert.match(PAGE, /Left out \(the model cannot use them\): /);
+  assert.match(PAGE, /Left out \(Coder can’t use them\): /);
 });
 
 test("TS2 verified: select: finds a connector tool by its bare name", async () => {
@@ -489,10 +489,10 @@ test("M2 and TS3 on the page: /mcp shows 'Connected · tools fetch failed' with 
   await p.fill("#cdIn", "/mcp"); await p.press("#cdIn", "Enter");
   await p.waitForSelector(".cd-mcp .cd-mcp-row", { timeout: 15000 });
   const rows = await p.locator(".cd-mcp-row").allTextContents(); // (from A to Z)
-  assert.match(rows[1], /Connected · tools fetch failed/);
+  assert.match(rows[1], /Connected, its tools didn’t load/);
   assert.match(rows[1], /tools\/list failed: Internal error/);
-  assert.match(rows[0], /Connected · 3 tools/);
-  assert.match(rows[0], /Left out \(the model cannot use them\): upload \(its input schema's type is "array", not "object"\)/);
+  assert.match(rows[0], /Connected, 3 tools/);
+  assert.match(rows[0], /Left out \(Coder can’t use them\): upload \(its input schema's type is "array", not "object"\)/);
   await shot(p, "m2-tools-fetch-failed.png", ".cd-mcp");
   assert.doesNotMatch(await p.textContent("body"), /Claude|Anthropic/);
   assert.deepEqual(errors, []);

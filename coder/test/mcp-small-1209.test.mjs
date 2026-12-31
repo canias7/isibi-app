@@ -173,14 +173,14 @@ test("MS6 /mcp: Reset choices and /mcp reset-project-choices", skip, async () =>
         await openChat(p);
         await p.fill("#cdIn", "/mcp"); await p.press("#cdIn", "Enter");
         await p.waitForSelector(".cd-mcp [data-mcpreset]", { timeout: 15000 });
-        assert.match(await p.textContent(".cd-mcp"), /Rejected/);
+        assert.match(await p.textContent(".cd-mcp"), /Not used/);
         await shot(p, "mcp-reset-1209-" + (dark ? "dark" : "light") + ".png", ".cd-mcp");
         if (!dark) {
           await p.click(".cd-mcp [data-mcpreset]");
           await p.click(".cd-sure button:has-text('Reset')");
-          await p.waitForSelector('.cd-mcp-row:has-text("Pending approval")');
+          await p.waitForSelector('.cd-mcp-row:has-text("Waiting for approval")');
           assert.deepEqual(JSON.parse(readFileSync(c.choicesFile, "utf8")).rejected, []);
-          await p.click(".cd-mcp-x");
+          await p.click(".cd-mcp [data-x]");
           writeFileSync(c.choicesFile, JSON.stringify({ approved: ["team-db"] }));
           await p.fill("#cdIn", "/mcp reset-project-choices"); await p.press("#cdIn", "Enter");
           await p.waitForSelector("text=Choices reset");

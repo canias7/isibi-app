@@ -86,9 +86,9 @@
   async function edit(id, chat) {
     close();
     const f = form = { id: id || '', chat: chat || '', back: document.activeElement, el: document.createElement('div'), net: 'limited', pkgs: true, adding: false, sure: '', keys: [], denied: null };
-    f.el.className = 'ce-veil'; document.body.appendChild(f.el);
+    f.el.className = 'ce-veil mks-veil is-new'; document.body.appendChild(f.el); f.low = window.MateSkills.ui.above(f.el);
     if (!id && !chat) return paint({ name: '', network: { mode: 'trusted', hosts: [], defaults: true }, varsText: '', script: '', secrets: [] });
-    f.el.innerHTML = '<div class="ce-box" role="dialog" aria-modal="true" aria-label="Edit environment"><p class="ce-help" role="status">Loading…</p></div>';
+    f.el.innerHTML = '<div class="ce-box mks-box" role="dialog" aria-modal="true" aria-label="Edit environment"><p class="ce-help" role="status">Loading…</p></div>';
     if (chat) {
       const c = await call('/environments?chat=' + encodeURIComponent(chat)); if (form !== f) return;
       if (c.status !== 200 || !c.data || !c.data.envId) return stuck(whyNot(c, 'This chat’s environment could not be opened.'));
@@ -99,26 +99,26 @@
     paint(r.data.environment);
   }
   function stuck(why) {
-    form.el.innerHTML = '<div class="ce-box" role="dialog" aria-modal="true" aria-label="Edit environment"><h2>Edit environment</h2><p class="ce-err" role="alert">' + esc(why) + '</p><div class="ce-foot"><span></span><button type="button" class="ce-b" data-f="close">Close</button></div></div>';
-    form.el.onclick = (e) => { if (e.target.closest('[data-f="close"]')) close(); }; $('button').focus();
+    form.el.innerHTML = '<div class="ce-box mks-box" role="dialog" aria-modal="true" aria-label="Edit environment">' + window.MateSkills.ui.head('Edit environment') + '<p class="mks-err" role="alert">' + esc(why) + '</p><div class="mks-end"><button type="button" class="mks-b" data-f="close">Close</button></div></div>';
+    form.el.onclick = (e) => { if (e.target.closest('[data-f="close"], [data-x]')) close(); }; $('[data-f="close"]').focus();
   }
-  function close() { if (!form) return; const b = form.back; form.el.remove(); form = null; if (b && b.isConnected && b.focus) b.focus(); }
+  function close() { if (!form) return; const b = form.back; form.low(); form.el.remove(); form = null; if (b && b.isConnected && b.focus) b.focus(); }
   function paint(e) {
     const f = form, n = e.network || {};
     f.def = !!e.isDefault; f.keys = e.secrets || []; f.net = n.mode === 'none' || n.mode === 'full' ? n.mode : 'limited'; f.pkgs = n.defaults !== false; f.was = e; f.hosts = (n.hosts || []).join('\n');
-    const area = (id, label, rows, value, hint, help) => '<label class="ce-l" for="' + id + '">' + label + '</label><textarea class="ce-in ce-code" id="' + id + '" rows="' + rows + '" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="' + hint + '">' + esc(value) + '</textarea><p class="ce-help">' + help + '</p>';
-    f.el.innerHTML = '<div class="ce-box" role="dialog" aria-modal="true" aria-labelledby="ceT"><h2 id="ceT">' + (f.id ? 'Edit environment' : 'New environment') + '</h2>' +
-      (e.unreadable ? '<p class="ce-err">The saved settings of this environment can’t be read any more. Fill them in again and save.</p>' : '') + (e.archived ? '<p class="ce-help">This environment is archived. The chats that use it go on with it.</p>' : '') +
-      '<label class="ce-l" for="ceName">Name</label><input class="ce-in" id="ceName" type="text" maxlength="64" autocomplete="off" placeholder="My project" value="' + esc(e.name || '') + '"' + (f.def ? ' disabled' : '') + '>' +
-      '<div class="ce-l" id="ceNetL">Network access</div><div class="ce-seg" role="radiogroup" aria-labelledby="ceNetL">' + Object.keys(NET).map((m) => '<button type="button" role="radio" data-net="' + m + '">' + NET[m][0] + '</button>').join('') + '</div><p class="ce-help" id="ceNetH"></p>' +
-      '<div id="ceLim"><label class="ce-sw"><span><b>Allow package managers</b><small>npm, PyPI, GitHub and other known places for code</small></span><input type="checkbox" class="cd-switch" role="switch" id="cePkgs"' + (f.pkgs ? ' checked' : '') + '></label>' +
-        area('ceHosts', 'Allowed websites', 3, f.hosts, 'api.example.com&#10;*.example.org', 'One per line. Start with *. for all of a website’s subdomains.') + '</div>' +
-      area('ceVars', 'Environment variables', 3, e.varsText || '', 'API_URL=https://example.com', 'One NAME=value per line. Commands can read them, so passwords don’t belong here: use a saved key.') +
+    const area = (id, label, rows, value, hint, help) => '<div class="mks-fd"><label for="' + id + '">' + label + '</label><textarea class="ce-code" id="' + id + '" rows="' + rows + '" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="' + hint + '">' + esc(value) + '</textarea></div><p class="ce-help">' + help + '</p>';
+    f.el.innerHTML = '<div class="ce-box mks-box" role="dialog" aria-modal="true" aria-labelledby="ceT">' + window.MateSkills.ui.head(f.id ? 'Edit environment' : 'New environment', 'ceT') + '<div class="mks-form">' +
+      (e.unreadable ? '<p class="mks-err">The saved settings of this environment can’t be read any more. Fill them in again and save.</p>' : '') + (e.archived ? '<p class="ce-help">This environment is archived. The chats that use it go on with it.</p>' : '') +
+      '<div class="mks-fd"><label for="ceName">Name</label><input id="ceName" type="text" maxlength="64" autocomplete="off" placeholder="My project" value="' + esc(e.name || '') + '"' + (f.def ? ' disabled' : '') + '></div>' +
+      '<h2 id="ceNetL">Network access</h2><div class="ce-seg" role="radiogroup" aria-labelledby="ceNetL">' + Object.keys(NET).map((m) => '<button type="button" role="radio" data-net="' + m + '">' + NET[m][0] + '</button>').join('') + '</div><p class="ce-help" id="ceNetH"></p>' +
+      '<div id="ceLim"><label class="ce-sw"><span><b>Allow known places for code</b><small>npm, PyPI, GitHub and others that packages come from</small></span><input type="checkbox" class="cd-switch" role="switch" id="cePkgs"' + (f.pkgs ? ' checked' : '') + '></label>' +
+        area('ceHosts', 'Allowed websites', 3, f.hosts, 'api.example.com&#10;*.example.org', 'One per line. Start with *. for everything under a website.') + '</div>' +
+      area('ceVars', 'Variables', 3, e.varsText || '', 'API_URL=https://example.com', 'Values your project reads, one NAME=value per line. Commands can read them, so passwords don’t belong here: use a saved key.') +
       ((e.varsDropped || []).length ? '<p class="ce-help ce-warn">Not used, because the computer sets it itself: ' + esc(e.varsDropped.join(', ')) + '</p>' : '') +
-      area('ceScript', 'Setup script', 4, e.script || '', '#!/bin/bash&#10;apt-get install -y ffmpeg', 'Runs as admin in a new chat, before its first message, for at most 5 minutes. What it installs is kept about two days, so the next chats start with it.') +
-      '<div class="ce-l">Saved keys</div><div id="ceKeys"></div>' +
+      area('ceScript', 'Setup script', 4, e.script || '', '#!/bin/bash&#10;apt-get install -y ffmpeg', 'Commands that run as admin in a new chat, before its first message, for at most 5 minutes. What they install is kept about two days, so the next chats start with it.') +
+      '<h2>Saved keys</h2><div id="ceKeys"></div>' +
       '<p class="ce-help" id="ceWhen">' + (f.id ? 'In chats you already have, network and key changes arrive in about a minute, and variables with your next message. A changed setup script runs only in new chats.' : '') + '</p>' +
-      '<p class="ce-err" role="alert" id="ceErr" hidden></p><div class="ce-foot" id="ceFoot"></div></div>';
+      '</div><p class="mks-err" role="alert" id="ceErr" hidden></p><div class="mks-end" id="ceFoot"></div></div>';
     f.el.onclick = pressed; f.el.onchange = (x) => { if (x.target.id === 'cePkgs') f.pkgs = x.target.checked; };
     f.el.oninput = (x) => { if (/^ceK/.test(x.target.id) && f.keyErr) { f.keyErr = ''; $('#ceKErr').hidden = true; } else if (!/^ceK/.test(x.target.id)) err(''); };
     netDraw(); keysDraw(); footDraw();
@@ -127,30 +127,30 @@
   function netDraw() { for (const b of form.el.querySelectorAll('[data-net]')) { const on = b.dataset.net === form.net; b.setAttribute('aria-checked', String(on)); b.classList.toggle('is-on', on); } $('#ceNetH').textContent = NET[form.net][1]; $('#ceLim').hidden = form.net !== 'limited'; }
   function keysDraw(typed) {
     const f = form, t = typed || {};
-    const in1 = (k, label, hint, type) => '<label class="ce-l" for="ceK' + k + '">' + label + '</label><input class="ce-in" id="ceK' + k + '" type="' + (type || 'text') + '" autocomplete="' + (type ? 'new-password' : 'off') + '" autocapitalize="off" spellcheck="false" placeholder="' + hint + '" value="' + esc(type ? '' : t[k] || '') + '">';
+    const in1 = (k, label, hint, type) => '<div class="mks-fd"><label for="ceK' + k + '">' + label + '</label><input id="ceK' + k + '" type="' + (type || 'text') + '" autocomplete="' + (type ? 'new-password' : 'off') + '" autocapitalize="off" spellcheck="false" placeholder="' + hint + '" value="' + esc(type ? '' : t[k] || '') + '"></div>';
     $('#ceKeys').innerHTML = (!f.id ? '<p class="ce-help">You can add keys once the environment is created.</p>' :
       '<p class="ce-help">Added to requests to their website, on their way out. Commands never see them, and they are never shown again.</p>' +
       f.keys.map((k) => '<div class="ce-key"><span><b>' + esc(k.name || k.hosts[0]) + '</b><small>' + esc(k.hosts.join(', ')) + (k.notSent ? ' · not used: ' + esc(k.notSent) : '') + '</small></span>' + (f.sure === k.id ? '<button type="button" class="ce-red" data-delyes="' + esc(k.id) + '">Delete key</button>' : '<button type="button" class="ce-x" data-del="' + esc(k.id) + '" aria-label="Delete the key for ' + esc(k.hosts[0]) + '" data-tip="Delete">✕</button>') + '</div>').join('') +
       (f.adding ? '<div class="ce-add">' + in1('Host', 'Website', 'api.example.com') + in1('Val', 'Key', 'Paste it here', 'password') + in1('Name', 'Name (optional)', 'What it is for') +
-        '<label class="ce-l" for="ceKHow">Sent as</label><select class="ce-in" id="ceKHow">' + HOW.map(([v, l]) => '<option value="' + v + '"' + (t.How === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
-        '<p class="ce-err" role="alert" id="ceKErr"' + (f.keyErr ? '' : ' hidden') + '>' + esc(f.keyErr || '') + '</p><div class="ce-foot"><span></span><button type="button" class="ce-b" data-f="keyno">Cancel</button><button type="button" class="ce-b ce-dark" data-f="keysave"' + (f.keyBusy ? ' disabled' : '') + '>Save key</button></div></div>'
-        : '<button type="button" class="ce-plus" data-f="keyadd">' + PLUS + 'Add key</button>'));
+        '<div class="mks-fd"><label for="ceKHow">Sent as</label><select id="ceKHow">' + HOW.map(([v, l]) => '<option value="' + v + '"' + (t.How === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
+        '<p class="mks-err" role="alert" id="ceKErr"' + (f.keyErr ? '' : ' hidden') + '>' + esc(f.keyErr || '') + '</p><div class="mks-end"><button type="button" class="mks-b" data-f="keyno">Cancel</button><button type="button" class="mks-b is-k" data-f="keysave"' + (f.keyBusy ? ' disabled' : '') + '>Save key</button></div></div>'
+        : '<button type="button" class="mks-b is-s ce-plus" data-f="keyadd">' + PLUS + 'Add key</button>'));
   }
   // (The ways nearly every service takes a key.)
   const HOW = [['Authorization|Bearer', 'Authorization: Bearer (most services)'], ['Authorization|Basic', 'Authorization: Basic'], ['Authorization|', 'Authorization, the key alone'], ['X-Api-Key|', 'X-Api-Key']];
   function footDraw() {
     const f = form;
-    $('#ceFoot').innerHTML = (f.id && !f.def && !(f.was && f.was.archived) ? (f.arch ? '<button type="button" class="ce-red" data-f="archyes">Archive it</button><small class="ce-help">Its chats keep working.</small>' : '<button type="button" class="ce-red" data-f="arch">Archive</button>') : '') + '<span></span>' +
-      '<button type="button" class="ce-b" data-f="close">Cancel</button><button type="button" class="ce-b ce-dark" data-f="save"' + (f.busy ? ' disabled aria-busy="true"' : '') + '>' + (f.id ? 'Save changes' : 'Create') + '</button>';
+    $('#ceFoot').innerHTML = (f.id && !f.def && !(f.was && f.was.archived) ? (f.arch ? '<p class="ce-help">Its chats keep working.</p><button type="button" class="ce-red" data-f="archyes">Archive it</button>' : '<button type="button" class="ce-red" data-f="arch">Archive</button>') + '<span class="mks-gap"></span>' : '') +
+      '<button type="button" class="mks-b" data-f="close">Cancel</button><button type="button" class="mks-b is-k" data-f="save"' + (f.busy ? ' disabled aria-busy="true"' : '') + '>' + (f.id ? 'Save' : 'Create') + '</button>';
   }
-  const err = (t) => { const p = $('#ceErr'); p.textContent = t || ''; p.hidden = !t; if (t) p.scrollIntoView({ block: 'nearest' }); };
+  const err = (t) => { const p = $('#ceErr'); p.textContent = t || ''; p.hidden = !t; };
   async function pressed(e) {
     const f = form, b = e.target.closest('button'); if (!b) return;
     if (b.dataset.net) { f.net = b.dataset.net; return netDraw(); }
     if (b.dataset.del) { f.sure = b.dataset.del; keysDraw(typed()); const y = $('[data-delyes]'); if (y) y.focus(); return; }
     if (b.dataset.delyes) return keyDelete(b.dataset.delyes);
     const what = b.dataset.f;
-    if (what === 'close') return close();
+    if (what === 'close' || b.dataset.x !== undefined) return close();
     if (what === 'keyadd' || what === 'keyno') { f.adding = what === 'keyadd'; f.keyErr = ''; f.sure = ''; keysDraw(); const t = $(f.adding ? '#ceKHost' : '[data-f="keyadd"]'); if (t) t.focus(); return; }
     if (what === 'keysave') return keySave();
     if (what === 'arch') { f.arch = true; footDraw(); $('[data-f="archyes"]').focus(); return; }

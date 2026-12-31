@@ -51,13 +51,20 @@
 
   // ── A BOX OVER THE PAGE ── Escape, Tab kept inside, focus given back; on a phone it stays above the keyboard.
   const open = [];
+  /** The top of a window: its name and the X. (For Coder's own windows too, with `above`: coder.js, cloud-env.js, cloud-continue.js. 2026-12-31.) */
+  const head = (name, id) => '<div class="mks-dh"><h2 dir="auto"' + (id ? ' id="' + esc(id) + '"' : '') + '>' + esc(name) + '</h2><button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 18) + '</button></div>';
+  /** Keeps the window `v` above a phone's keyboard; gives back what ends that. */
+  function above(v) {
+    const W = window.visualViewport; if (!W) return () => {};
+    const fit = () => { const box = v.firstElementChild; v.style.setProperty('--mks-kb', Math.max(0, Math.round(window.innerHeight - W.height - W.offsetTop)) + 'px'); v.style.setProperty('--mks-h', Math.round(W.height) + 'px');
+      // (A phone turned round with its keyboard up leaves so little that all of the box scrolls, not only what is between its title and its buttons.)
+      v.classList.toggle('is-low', W.height < 300); const a = D.activeElement; if (!box || !box.contains(a) || !a.matches('input, textarea')) return; const r = a.getBoundingClientRect(); if (r.top > W.height - 60 || r.bottom < 60) a.scrollIntoView({ block: 'nearest' }); };
+    W.addEventListener('resize', fit); W.addEventListener('scroll', fit); fit(); return () => { W.removeEventListener('resize', fit); W.removeEventListener('scroll', fit); };
+  }
   function layer(cls, label, html, o) {
     const from = D.activeElement, v = D.createElement('div'); v.className = 'mks-veil ' + cls;
     v.innerHTML = '<div class="mks-box" role="' + (o.role || 'dialog') + '" aria-modal="true" aria-label="' + esc(label) + '" tabindex="-1">' + html + '</div>';
-    const box = v.firstChild, L = { box }, W = window.visualViewport;
-    const fit = () => { if (!W) return; v.style.setProperty('--mks-kb', Math.max(0, Math.round(window.innerHeight - W.height - W.offsetTop)) + 'px'); v.style.setProperty('--mks-h', Math.round(W.height) + 'px');
-      // (A phone turned round with its keyboard up leaves so little that all of the box scrolls, not only what is between its title and its buttons.)
-      v.classList.toggle('is-low', W.height < 300); const a = D.activeElement; if (!box.contains(a) || !a.matches('input, textarea')) return; const r = a.getBoundingClientRect(); if (r.top > W.height - 60 || r.bottom < 60) a.scrollIntoView({ block: 'nearest' }); };
+    const box = v.firstChild, L = { box };
     const key = (e) => {
       if (open[open.length - 1] !== L || e.isComposing) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return o.esc(); }
@@ -65,9 +72,9 @@
       const f = [...box.querySelectorAll('button, input, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.tabIndex >= 0 && !x.closest('[inert]') && x.getClientRects().length), a = D.activeElement; if (!f.length) return e.preventDefault();
       if (!box.contains(a) || a === box || (e.shiftKey ? a === f[0] : a === f[f.length - 1])) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
     };
-    L.close = (quiet) => { const i = open.indexOf(L); if (i < 0) return; open.splice(i, 1); D.removeEventListener('keydown', key, true); if (W) { W.removeEventListener('resize', fit); W.removeEventListener('scroll', fit); } v.remove(); if (!quiet && from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (o.gone) o.gone(); };
+    L.close = (quiet) => { const i = open.indexOf(L); if (i < 0) return; open.splice(i, 1); D.removeEventListener('keydown', key, true); low(); v.remove(); if (!quiet && from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (o.gone) o.gone(); };
     let down = null; v.addEventListener('pointerdown', (e) => { down = e.target; }); v.addEventListener('click', (e) => { if (e.target === v && down === v) o.esc(); });
-    D.addEventListener('keydown', key, true); if (W) { W.addEventListener('resize', fit); W.addEventListener('scroll', fit); } fit();
+    D.addEventListener('keydown', key, true); const low = above(v);
     D.body.append(v); open.push(L); return L;
   }
   /** Yes or no; `no` is what the other button says. */
@@ -483,5 +490,5 @@
     if (skill && first) first.then(() => { const w = String(skill).toLowerCase(), s = alive() && !V.at && !V.edit && !pop && (V.skills || []).find((x) => x.name.toLowerCase() === w); if (s) goOpen(s.id); });
     return page;
   }
-  window.MateSkills = { hub, bolded, ui: { layer, ask, toast } };
+  window.MateSkills = { hub, bolded, ui: { layer, ask, toast, head, above } };
 })();

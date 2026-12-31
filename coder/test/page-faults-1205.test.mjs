@@ -134,7 +134,7 @@ test("PF2 /memory + Enter: its row of the / list goes with the text, behind the 
     await p.fill("#cdIn", "/memory");
     await p.waitForFunction(() => { const r = document.querySelectorAll(".cd-composewrap .cd-slash [data-slash]"); return r.length === 1 && r[0].dataset.slash === "/memory" && r[0].getBoundingClientRect().height > 0; }, null, T);
     await p.press("#cdIn", "Enter");
-    await p.waitForFunction(() => { const b = document.querySelector(".cd-sure-box"); return !!b && b.querySelector(".cd-sure-title").textContent === "Memory"; }, null, T);
+    await p.waitForFunction(() => { const b = document.querySelector(".cd-sure-box"); return !!b && b.querySelector("h2").textContent === "Memory"; }, null, T);
     await listGone(p);
     assert.equal(await p.evaluate(() => document.querySelector("#cdForm").classList.contains("has-text")), false, "the Send button is back to its empty look");
     // The Memory page and back: still no list.

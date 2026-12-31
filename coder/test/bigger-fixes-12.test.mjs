@@ -317,10 +317,10 @@ test("M12-9 page: /rewind while Coder works shows 'Rewind opens when Coder finis
     await page.fill("#cdIn", "/rewind");
     await page.press("#cdIn", "Enter");
     await page.waitForFunction(() => /Rewind opens when Coder finishes/.test((document.querySelector(".cd-rewind-line") || {}).textContent || ""), null, { timeout: 5000 });
-    assert.equal(await page.locator(".cd-sure-title").count(), 0, "not open while Coder works");
+    assert.equal(await page.locator(".cd-sure-box h2").count(), 0, "not open while Coder works");
     assert.equal(st.posts.length, 0, "nothing sent to Coder");
     st.running = false;
-    await page.waitForFunction(() => [...document.querySelectorAll(".cd-sure-title")].some((x) => x.textContent === "Rewind"), null, { timeout: 15000 });
+    await page.waitForFunction(() => [...document.querySelectorAll(".cd-sure-box h2")].some((x) => x.textContent === "Rewind"), null, { timeout: 15000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -361,13 +361,13 @@ test("M12-11 page: a message read part-way through a turn is in the Rewind list 
     await page.press("#cdIn", "Enter");
     await page.waitForSelector(".cd-pick-col button", { timeout: 5000 });
     const item = page.locator(".cd-pick-col button", { hasText: "also add a test" });
-    assert.match(await item.textContent(), /No code restore/);
+    assert.match(await item.textContent(), /Only the chat goes back/);
     assert.match(await page.locator(".cd-pick-col button", { hasText: "ask 2" }).textContent(), /1 file changed/);
     await item.click();
     await page.waitForSelector(".cd-pick-col button", { timeout: 5000 });
     const labels = await page.locator(".cd-pick-col button").allTextContents();
-    assert.deepEqual(labels, ["Restore chat", "Summarize from here", "Summarize up to here", "Never mind"]);
-    assert.match(await page.locator(".cd-sure-text").textContent(), /No code restore/);
+    assert.deepEqual(labels, ["Restore chat", "Summarize from here", "Summarize up to here"]);
+    assert.match(await page.locator(".cd-sure-text").textContent(), /only the chat can go back/);
     await page.locator(".cd-pick-col button", { hasText: "Restore chat" }).click();
     await page.waitForFunction(() => !document.querySelector(".cd-sure"), null, { timeout: 5000 });
     for (let k = 0; k < 30 && !st.rewinds.length; k++) await page.waitForTimeout(100);

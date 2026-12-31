@@ -1727,7 +1727,7 @@ export const REPOS_MORE = 3;
 /** What Rewind says to a code restore asked of a message sent while Coder worked (audit M-a-16, as Claude Code guides). */
 /** AFTER A REWIND, READ BEFORE PUBLISHING (pages B, 2026-12-07): what Coder saw of a file before the rewind is out of date. */
 export const REWIND_REREAD = "Before publishing any of these files as a page (or with edits on a publish), read the file again: what you saw of it earlier is out of date.";
-export const NO_CODE_RESTORE = "This message was sent while Coder was working, so it has no code checkpoint of its own (No code restore). To restore the code from that turn, rewind to the message that started it.";
+export const NO_CODE_RESTORE = "You sent this message while Coder was working, so only the chat can go back. To put files back too, rewind to the message that started that work.";
 /**
  * REWIND AND UNDO HOLD THE CHAT WHILE THEY WORK (audit I65; Claude Code's changelog: "Fixed the prompt sent after a `/rewind`
  * being lost, and the removed turns coming back"): a mark on the chat's record, written only over the chat as it was read,
@@ -2020,7 +2020,7 @@ export function restoreNone(paths) {
 }
 export function restoreSkipped(paths) {
   const n = paths.length;
-  return "Restored the code, but skipped " + n + " " + (n === 1 ? "file" : "files") + ": " + RESTORE_SKIP_WHY + ". Skipped files were left untouched: " + namesSaid(paths) + ".";
+  return "Restored the files, but skipped " + n + " " + (n === 1 ? "file" : "files") + ": " + RESTORE_SKIP_WHY + ". Skipped files were left untouched: " + namesSaid(paths) + ".";
 }
 /** Paths named in a sentence: the first 20, then how many more. */
 export function namesSaid(paths, most = 20) {

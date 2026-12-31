@@ -1,6 +1,6 @@
 // LOCAL CHAT COMMANDS, PART 2 (2026-12-03): /btw, /memory, /goal, /add-dir and /loop in a local chat; Esc twice opens Rewind;
 // "/resume (previous session)" in Rewind after /clear; a message typed while Coder works is queued to the running turn and is
-// marked "No code restore" in Rewind. The commands and checkpointing docs, as part 1 (local-cmds-1202).
+// marked "Only the chat goes back" in Rewind. The commands and checkpointing docs, as part 1 (local-cmds-1202).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, symlinkSync } from "node:fs";
@@ -170,7 +170,7 @@ test("LD4 in the browser: /memory is view only (2026-12-05): the auto memory swi
     await p.waitForSelector(".cd-pick-col button");
     const rows = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
     // (Before 2026-12-05 this listed the computer's files, "CLAUDE.md · new: made when you save", and opened one to edit.)
-    assert.deepEqual(rows, ["Auto memory: onTurn it off", "Open the Memory pageYour instructions and this folder's memories, view only", "Never mind"]);
+    assert.deepEqual(rows, ["Auto memory: onTurn it off", "Open the Memory pageYour instructions and this folder's memories, view only"]);
     assert.match(await p.textContent(".cd-sure-box"), /What Coder remembers is view only here\. To add, change or remove a memory, ask Coder in a chat\./);
     await shot(p, "4-memory");
     // The Memory page opens, on this folder's memories: plain text, nothing to press or type in, nothing saved.
@@ -200,7 +200,7 @@ test("LD4 in the browser: /memory is view only (2026-12-05): the auto memory swi
   } finally { await browser.close(); }
 });
 
-test("LD5 in the browser: a message typed while Coder works is queued to the turn; Rewind marks it No code restore; Esc twice opens Rewind; /resume after /clear", skip, async () => {
+test("LD5 in the browser: a message typed while Coder works is queued to the turn; Rewind marks it Only the chat goes back; Esc twice opens Rewind; /resume after /clear", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -217,12 +217,12 @@ test("LD5 in the browser: a message typed while Coder works is queued to the tur
     
     await p.waitForSelector(".cd-pick-col button");
     const rows = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
-    assert.deepEqual(rows, ["also add taxNo code restore", "start the checkout1 file changed", "Never mind"]);
+    assert.deepEqual(rows, ["also add taxOnly the chat goes back", "start the checkout1 file changed"]);
     await shot(p, "6-rewind-queued");
     await p.click(".cd-pick-col button:nth-child(1)");
-    await p.waitForFunction(() => document.querySelector(".cd-sure-title") && document.querySelector(".cd-sure-title").textContent.includes("Rewind to this message"));
+    await p.waitForFunction(() => document.querySelector(".cd-sure-box h2") && document.querySelector(".cd-sure-box h2").textContent.includes("Rewind to this message"));
     const choices = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
-    assert.deepEqual(choices, ["Restore conversation", "Summarize from here", "Summarize up to here", "Never mind"], "no code choices");
+    assert.deepEqual(choices, ["Restore chat", "Summarize from here", "Summarize up to here"], "no code choices");
     await p.click(".cd-sure-no");
     // Esc twice with text in the box clears it.
     await p.fill("#cdIn", "draft"); await p.focus("#cdIn"); await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
@@ -233,7 +233,7 @@ test("LD5 in the browser: a message typed while Coder works is queued to the tur
     await send(p, "/rewind");
     await p.waitForSelector(".cd-pick-col button");
     const r2 = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
-    assert.equal(r2[0], "/resume (previous session)The conversation from before /clear");
+    assert.equal(r2[0], "The chat before /clearGo back to it");
     await shot(p, "7-resume");
     await p.click(".cd-pick-col button:nth-child(1)");
     await p.waitForFunction(() => document.body.textContent.includes("Back to the conversation from before /clear"));

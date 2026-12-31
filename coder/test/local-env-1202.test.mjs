@@ -333,7 +333,7 @@ test("E5 the selector: This computer, the saved environments with their gear, an
   } finally { await browser.close(); }
 });
 
-test("E6 New environment: name, folders (a new one asks to trust it), variables one KEY=value per line, no Worktree box, Create environment", skip, async () => {
+test("E6 New environment: name, folders (a new one asks to trust it), variables one KEY=value per line, no Worktree box, Create", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -356,7 +356,7 @@ test("E6 New environment: name, folders (a new one asks to trust it), variables 
     assert.equal(await p.textContent("#cdEnvAddFolder"), "+ Add folder");
     await p.waitForSelector("#cdEnvVars:not([disabled])");
     await p.fill("#cdEnvVars", "API_URL=http://localhost:3000\nDEBUG=1");
-    assert.equal(await p.textContent("#cdEnvKept"), "One KEY=value per line. Kept encrypted on this computer.");
+    assert.equal(await p.textContent("#cdEnvKept"), "Values your project reads, one NAME=value per line. Kept encrypted on this computer.");
     assert.equal(await p.$("#cdEnvWt"), null, "no Worktree box in the form (the owner, 2026-12-05)");
     assert.equal(/worktree/i.test(await p.textContent("#cdEnvDlg")), false);
     await shot(p, "03-new-environment");
@@ -380,7 +380,7 @@ test("E7 the gear opens Edit environment: Save, and Delete environment", skip, a
     await p.waitForSelector("#cdEnvDlg");
     assert.equal(await p.textContent("#cdEnvT"), "Edit environment");
     assert.equal(await p.inputValue("#cdEnvName"), "shop");
-    assert.equal(await p.textContent("#cdEnvSave"), "Save changes");
+    assert.equal(await p.textContent("#cdEnvSave"), "Save");
     await shot(p, "05-edit-environment");
     await p.fill("#cdEnvName", "Shop (main)");
     await p.click("#cdEnvSave");

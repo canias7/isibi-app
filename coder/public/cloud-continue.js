@@ -20,8 +20,8 @@
   async function start(id) {
     if (box) return;
     const st = { id, p: null, words: [], look: null, github: false, err: '', busy: 'Looking at the folder…', pct: 0, made: '' };
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure cc-wrap'; box = wrap;
-    wrap.innerHTML = '<div class="cd-sure-box cc-box" role="dialog" aria-modal="true" aria-label="Continue in cloud"></div>'; document.body.append(wrap);
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure mks-veil is-new cc-wrap'; box = wrap;
+    wrap.innerHTML = '<div class="cd-sure-box mks-box cc-box" role="dialog" aria-modal="true" aria-label="Continue in cloud"></div>'; document.body.append(wrap);
     const B = wrap.firstChild, live = () => box === wrap;
     const end = () => { if (st.sending) return; if (st.look && st.look.token) H.desk.handoffDone({ token: st.look.token }).catch(() => {}); document.removeEventListener('keydown', key, true); wrap.remove(); if (box === wrap) box = null; };
     const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(); } };
@@ -29,16 +29,16 @@
     const rows = (l, n, f) => '<ul class="cc-list">' + l.map(f).join('') + (n > l.length ? '<li class="cc-more">and ' + many(n - l.length, 'more file') + '</li>' : '') + '</ul>';
     const paint = () => {
       const L = st.look, ok = L && !L.big && !st.busy;
-      B.innerHTML = '<div class="cd-sure-title">Continue in cloud</div>' + (st.err ? '<p class="cc-err" role="alert">' + esc(st.err) + '</p>' : '') + (st.busy ? '<p class="cc-p" role="status"><span class="cd-spin" aria-hidden="true"></span> ' + esc(st.busy) + '</p>' + (st.sending ? '<div class="cc-bar"><i style="width:' + st.pct + '%"></i></div>' : '') : !L ? '' :
-        '<p class="cc-p">' + (st.github ? 'A new cloud chat opens with ' + esc(L.repo) + ' from GitHub' + (L.base ? ' (' + esc(L.base) + ')' : '') + ', and these changes from your computer on the chat’s own branch.' : 'A new cloud chat opens with a copy of this folder.' + (L.repo ? ' ' + esc(L.repo) + ' isn’t among your repositories in Coder, so it starts without GitHub.' : '')) + '</p>' +
-        '<div class="cc-h">Sent</div>' + (L.big ? '<p class="cc-p">' + many(L.count, 'file') + ', ' + size(L.size) + '. That is more than can be sent: at most ' + size(L.max) + ' and ' + many(L.maxFiles, 'file') + '.' + (L.repo ? ' Push your work to GitHub and start a cloud chat there.' : '') + '</p>' :
+      B.innerHTML = window.MateSkills.ui.head('Continue in cloud') + '<div class="mks-form">' + (st.err ? '<p class="mks-err" role="alert">' + esc(st.err) + '</p>' : '') + (st.busy ? '<p class="cc-p" role="status"><span class="cd-spin" aria-hidden="true"></span> ' + esc(st.busy) + '</p>' + (st.sending ? '<div class="cc-bar"><i style="width:' + st.pct + '%"></i></div>' : '') : !L ? '' :
+        '<p class="cc-p">' + (st.github ? 'A new cloud chat opens with ' + esc(L.repo) + ' from GitHub' + (L.base ? ' (' + esc(L.base) + ')' : '') + ', and these changes from your computer.' : 'A new cloud chat opens with a copy of this folder.' + (L.repo ? ' ' + esc(L.repo) + ' isn’t among your repositories in Coder, so it starts without GitHub.' : '')) + '</p>' +
+        '<h2>Sent</h2>' + (L.big ? '<p class="cc-p">' + many(L.count, 'file') + ', ' + size(L.size) + '. That is more than can be sent: at most ' + size(L.max) + ' and ' + many(L.maxFiles, 'file') + '.' + (L.repo ? ' Push your work to GitHub and start a cloud chat there.' : '') + '</p>' :
           '<details class="cc-d"><summary>' + (L.count ? many(L.count, 'file') + ', ' + size(L.size) : 'No files') + (L.gone ? ', and ' + many(L.gone, 'file') + ' you deleted' : '') + '</summary>' + rows(L.files, L.count, (f) => '<li><span>' + esc(f.p) + '</span><em>' + size(f.n) + '</em></li>') + '</details>' +
           '<p class="cc-p cc-words">' + (st.words.length ? 'This chat’s words: ' + many(st.words.length, 'message') + ', yours and Coder’s. Not what commands printed.' : 'No words: this chat has none yet.') + '</p>') +
-        '<div class="cc-h">Stays on this computer</div>' + (L.leftCount ? '<details class="cc-d"' + (L.leftCount < 6 ? ' open' : '') + '><summary>' + many(L.leftCount, 'file') + ' left out</summary>' + rows(L.left, L.leftCount, (f) => '<li><span>' + esc(f.p) + '</span><em>' + esc(f.why) + '</em></li>') + '</details>' : '') +
-        '<p class="cc-p">Installed packages, build output' + (st.github ? '' : ', git history') + ' and anything .gitignore leaves out. This chat stays here too, as it is.</p>' +
+        '<h2>Stays on this computer</h2>' + (L.leftCount ? '<details class="cc-d"' + (L.leftCount < 6 ? ' open' : '') + '><summary>' + many(L.leftCount, 'file') + ' left out</summary>' + rows(L.left, L.leftCount, (f) => '<li><span>' + esc(f.p) + '</span><em>' + esc(f.why) + '</em></li>') + '</details>' : '') +
+        '<p class="cc-p">Installed packages, built files' + (st.github ? '' : ', the history of changes') + ' and what the project tells Git to leave out. This chat stays here too, as it is.</p>' +
         '<p class="cc-p cc-note">A local chat’s history is kept only on this computer. What is sent here goes to your account and your cloud computer.' + (window.gfTeam && window.gfTeam.reads ? window.gfTeam.reads() : '') + '</p>') +
-        '<div class="cd-sure-row"><button type="button" class="cd-sure-no" data-c="no"' + (st.sending ? ' disabled' : '') + '>Cancel</button>' + (st.err && !ok ? '<button type="button" class="cd-sure-yes" data-c="look">Try again</button>' : '<button type="button" class="cd-sure-yes" data-c="yes"' + (ok ? '' : ' disabled') + '>Send and continue</button>') + '</div>';
-      B.querySelector('[data-c="no"]').onclick = end;
+        '</div><div class="mks-end"><button type="button" class="mks-b" data-c="no"' + (st.sending ? ' disabled' : '') + '>Cancel</button>' + (st.err && !ok ? '<button type="button" class="mks-b is-k" data-c="look">Try again</button>' : '<button type="button" class="mks-b is-k" data-c="yes"' + (ok ? '' : ' disabled') + '>Send and continue</button>') + '</div>';
+      B.querySelector('[data-c="no"]').onclick = B.querySelector('[data-x]').onclick = end; B.querySelector('[data-x]').disabled = !!st.sending;
       const y = B.querySelector('[data-c="yes"]'), l = B.querySelector('[data-c="look"]'); if (y) y.onclick = send; if (l) l.onclick = look;
     };
     async function look() {

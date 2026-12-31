@@ -48,12 +48,12 @@ test("H3 every shortcut listed is one the page handles", () => {
     ["Add the comment and send the comments", "if (e.metaKey || e.ctrlKey) return lprSendComments();"],
     ["Show or hide the terminal", "return deskTerm(); }"],
     ["Show or hide the browser", "return deskBrowser(); }"],
-    ["pick that option", "if (k >= 1 && k <= opts.length"],
+    ["pick that option", "const nth = k >= 1 && !e.ctrlKey"],
   ];
   for (const [said, code] of has) { assert.ok(keys.includes(said), said); assert.ok(PAGE.includes(code), code); }
   const win = keys + PAGE.slice(PAGE.indexOf("  function showHelp(opt) {"), PAGE.indexOf("  // ── THE SANDBOX (2026-12-05;"));
   assert.equal(/Claude|Anthropic|\.coder/.test(win), false);
-  assert.ok(CSS.includes("#gfApp .cd-help {"));
+  assert.ok(CSS.includes("#gfApp .cd-help-list {"));
 });
 
 // ── IN CHROMIUM, the desktop bridge stubbed ─────────────────────────────────────────────────────────────────────────────
