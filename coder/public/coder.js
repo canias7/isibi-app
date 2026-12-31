@@ -7506,9 +7506,9 @@
       '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' +
       (mark ? '<button type="button" class="cd-meta-b" data-rewind-to="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' aria-label="Rewind to here" data-tip="Rewind to before this message">' + META_ICON.rewind + '</button>' : '') + '</div>';
   }
-  /** The line a stopped turn ends with: the agent's own, or the page's when it ended the turn itself. */
   /** Whether this chat takes a message here: not an archived one, nor one that lives on another computer (composerHTML has no box then). */
   const canWrite = () => GLOOPY || !(S.project && (S.project.where === 'local' ? !localHere(S.project) : isCloudChat(S.project) && S.project.archived));
+  /** The line a stopped turn ends with: the agent's own, or the page's when it ended the turn itself. */
   const turnStopped = (e) => !!e && (e.type === 'stopped' || (e.type === 'note' && e.text === 'Stopped.'));
   function turnFiles(events, doneIdx) {
     let from = doneIdx;
