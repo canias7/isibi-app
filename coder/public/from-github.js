@@ -132,7 +132,8 @@
       const p = V.id && cur(); if (!p || !p.mine || !p.got.p || !X.mateConnectors || !p.got.p.inside.some((x) => x.address)) return;
       const r = await call('/connectors'); if (!alive() || !r || r.status !== 200 || !Array.isArray(r.data.connectors)) return; V.conn = new Map(r.data.connectors.map((c) => [X.mateConnectors.urlKey(c.url), c])); if (V.id && V.n < 0) draw();
     }
-    const checkNew = async () => { const r = V.mine && V.mine.length ? await call(G + '/check', {}) : null; if (!alive() || !r || r.status !== 200 || !Array.isArray(r.data.newer)) return; const n = new Set(r.data.newer); let d = false; for (const p of V.mine) if (!!p.newer !== n.has(p.id)) { p.newer = n.has(p.id); d = true; } if (d && V.n < 0) draw(); };
+    // (Not without a plan: asked by the page itself, its refusal brought up the card to get one, to somebody who only looks. 2026-12-31.)
+    const checkNew = async () => { const r = V.mine && V.mine.length && !(W.gfPlan && W.gfPlan.locked && W.gfPlan.locked()) ? await call(G + '/check', {}) : null; if (!alive() || !r || r.status !== 200 || !Array.isArray(r.data.newer)) return; const n = new Set(r.data.newer); let d = false; for (const p of V.mine) if (!!p.newer !== n.has(p.id)) { p.newer = n.has(p.id); d = true; } if (d && V.n < 0) draw(); };
 
     // ── DOING ── one after the other.
     let line = Promise.resolve(), waiting = 0;
