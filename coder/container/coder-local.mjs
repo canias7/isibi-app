@@ -40,7 +40,7 @@ import { fitName } from "./coder-text.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
 import { accountMateSkills, cleanMateSkills, localSkillFetcher, makeSkillFiles } from "./mate-skills.mjs";
 import * as skillRunner from "./mate-skill-run.mjs";
-import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
+import { localPlugins, readPlugin, accountPluginNames, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
 import { skillEventList, skillIssues, skillIssueText, SKILLS_MAX } from "./coder-skills.mjs";
@@ -1038,7 +1038,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const mateSkillsNow = async () => { const { list, fresh } = await mateSkills.look(); if (fresh) try { mateStore.clean(cleanMateSkills(list)); } catch { /* the next look's */ } return list; };
   if (gl) try { skillRunner.sweepSkillTemp(); } catch { /* best effort */ }
   let skillsKept = null;
-  const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, withUnpackedSkills(syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames()), syncedRead, realHome));
+  const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, withUnpackedSkills(syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames(), accountPluginNames(partsKept)), syncedRead, realHome));
   // THE ACCOUNT'S PLUGINS, CONNECTORS AND SKILLS, LOADED ONCE AND KEPT (2026-12-14; measured in the real app: the three Worker
   // fetches before every turn took 1.2 to 2.6 s). Claude Code loads them at the session's start and loads them again only on
   // a change (/reload-plugins once the plugin menu closes, its skill folders watched, an MCP server's list_changed). Here:

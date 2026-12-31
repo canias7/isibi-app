@@ -370,6 +370,12 @@ export const syncedHome = (home) => join(home, ".coder", "plugins", SYNCED);
 /** An account plugin's short name: its id ("name@marketplace") before the "@". */
 export const syncedName = (id) => String(id || "").split("@")[0].toLowerCase();
 
+/**
+ * The names of the plugins the person added to their account. One of these with a name one of Go Farther's skills had as a plugin
+ * ("code-review") has that name's switch on this computer to itself: turned off here, it took ours away too. 2026-12-31.
+ */
+export const accountPluginNames = (parts) => new Set((parts && Array.isArray(parts.files) ? parts.files : []).filter((f) => f && typeof f.id === "string" && f.id.includes("@")).map((f) => syncedName(f.id)));
+
 /** This computer's switches for the account's plugins: { all, off: [names] }, from ~/.coder/settings.json only. */
 export function pluginSyncFor(home) {
   const j = (home && readJson(join(home, ".coder", "settings.json"))) || {};
@@ -418,8 +424,8 @@ export function toSyncedPaths(x, home) {
  * computer has. Each id becomes "<name>@synced". `readUnpacked(root)` → the servers in the unpacked folder (readPlugin's).
  */
 export function syncedParts(parts, { home, sync, localNames = [], readUnpacked = null, readMonitors = null } = {}) {
-  const P = obj(parts), taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase()));
-  const ok = (x) => x && typeof x.id === "string" && x.enabled !== false && syncedOn(syncedName(x.id), sync) && !taken.has(syncedName(x.id)) && !taken.has(String(x.plugin || "").toLowerCase());
+  const P = obj(parts), taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase())), theirs = accountPluginNames(P);
+  const ok = (x) => x && typeof x.id === "string" && x.enabled !== false && syncedOn(syncedName(x.id), sync && !x.id.includes("@") && theirs.has(syncedName(x.id)) ? { all: sync.all } : sync) && !taken.has(syncedName(x.id)) && !taken.has(String(x.plugin || "").toLowerCase());
   const re = (x) => ({ ...toSyncedPaths(x, home), id: syncedName(x.id) + "@" + SYNCED, synced: true });
   const pluginHooks = (Array.isArray(P.hooks) ? P.hooks : []).filter(ok).map(re);
   const pluginAgents = (Array.isArray(P.agents) ? P.agents : []).filter(ok).map(re).slice(0, 30);
@@ -538,10 +544,11 @@ export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000 } = 
 
 /** The account's skills with those of the plugins this computer turned off left out (a skill's `plugin` is its id). */
 // (And those of a plugin whose name one of this computer's plugins has: "never override a same-named plugin you installed".)
-export const syncedSkills = (skills, sync, localNames = []) => {
+// (`theirs`: accountPluginNames.)
+export const syncedSkills = (skills, sync, localNames = [], theirs = new Set()) => {
   // (With the saved-skills switch off, only skills that belong to an account plugin are kept.)
   // (Ours stay: they are not the person's saved ones. One that was a plugin follows the switch this computer had for it. 2026-12-27.)
-  const own = (s) => (s && s.ours === true ? s.off === true || typeof s.was !== "string" || !(sync && Array.isArray(sync.off) && sync.off.includes(syncedName(s.was))) : !(sync && sync.skills === false) || (s && typeof s.plugin === "string"));
+  const own = (s) => (s && s.ours === true ? s.off === true || typeof s.was !== "string" || theirs.has(syncedName(s.was)) || !(sync && Array.isArray(sync.off) && sync.off.includes(syncedName(s.was))) : !(sync && sync.skills === false) || (s && typeof s.plugin === "string"));
   const taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase()));
   return (Array.isArray(skills) ? skills : []).filter(own).filter((s) => !s || typeof s.plugin !== "string" || (syncedOn(syncedName(s.plugin), sync) && !taken.has(syncedName(s.plugin))));
 };

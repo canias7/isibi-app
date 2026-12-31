@@ -2,10 +2,12 @@
 // No network, no AI call: the Worker's own code over a made-up bucket.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { handleCoderSkills } from "../src/coder-skills-page.mjs";
 import * as P from "../src/coder-plugins.mjs";
 import { accountSkills } from "../container/local-mcp.mjs";
 import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
+import * as L from "../container/local-plugins.mjs";
 import { withMoreSkills } from "../container/coder-more-skills.mjs";
 import { overrideOffText } from "../container/coder-skill-settings.mjs";
 import { SKILLS_MAX } from "../container/coder-skills.mjs";
@@ -62,4 +64,15 @@ test("a command that goes by another skill's switch says which one to turn on", 
 
 test("/run, /verify and /run-skill-generator say a machine has no screen only of the cloud one", () => {
   for (const s of RUN_SKILLS) { const line = s.body.split("\n").find((l) => /Desktop window/.test(l)); assert.match(line, /on Coder's cloud machine there is no screen for one/, s.name); assert.match(line, /On the owner's own computer it opens on their screen/); assert.doesNotMatch(s.body, /this machine has no screen/); }
+});
+
+test("a plugin with the name one of Go Farther's skills had, turned off on this computer, takes nothing of Go Farther's with it", async () => {
+  const agent = [{ file: "looker.md", text: "---\nname: looker\ndescription: d\n---\nx" }], b = await having([plugin("code-review", 1, { agents: agent, zip: { key: "coder/u1/plugin-files/a.zip" } })]), off = { all: true, skills: true, off: ["code-review"] };
+  const parts = await P.ownerPluginParts(b, "u1"), skills = await P.ownerSkills(b, "u1"), here = (sync, theirs) => L.syncedSkills(skills, sync, [], theirs).map((s) => s.name).filter((n) => /review|pre-push/.test(n)), agents = (p, sync) => L.syncedParts(p, { home: "/home/dev", sync }).pluginAgents.map((a) => a.file);
+  assert.deepEqual([...L.accountPluginNames(parts)], ["code-review"]);
+  assert.match(readFileSync(new URL("../container/coder-local.mjs", import.meta.url), "utf8"), /syncedSkills\(.*localNames\(\), accountPluginNames\(partsKept\)\)/, "the runner says which they are");
+  assert.deepEqual(here(off, L.accountPluginNames(parts)), ["review-changes", "pre-push"]); assert.deepEqual(agents(parts, off), ["code-reviewer.md"]);
+  // (Nobody else's of that name: the switch from when it was a plugin goes on counting, for all of it.)
+  const alone = await P.ownerPluginParts(await having([]), "u1"); assert.deepEqual(here(off, L.accountPluginNames(alone)).filter((n) => n !== "code-review:code-review-0"), []); assert.deepEqual(agents(alone, off), []);
+  assert.deepEqual(here({ ...off, off: [] }, L.accountPluginNames(parts)), ["review-changes", "pre-push", "code-review:code-review-0"]); assert.deepEqual(agents(parts, { ...off, off: [] }).sort(), ["code-reviewer.md", "looker.md"]);
 });
