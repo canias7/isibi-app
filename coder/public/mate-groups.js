@@ -167,7 +167,7 @@
       if (matchMedia('(hover: hover)').matches) box.focus();
     }
     /** What the server (or this computer) answered. */
-    function take(g) { if (!V || g.id !== V.id) return; V.g = { ...V.g, ...g }; const i = S.mgroups.findIndex((x) => x.id === g.id), { events: _e, ...r } = g; if (i >= 0) S.mgroups[i] = { ...S.mgroups[i], ...r }; paint(); G.drawSide(); }
+    function take(g) { if (!V || g.id !== V.id) return; const had = V.g.events && V.g.events.length; V.g = { ...V.g, ...g }; if (window.gfPlan && window.gfPlan.work) { if (typeof had === 'number' && had < V.g.events.length) window.gfPlan.work(g.id, true); window.gfPlan.work(g.id, active()); } const i = S.mgroups.findIndex((x) => x.id === g.id), { events: _e, ...r } = g; if (i >= 0) S.mgroups[i] = { ...S.mgroups[i], ...r }; paint(); G.drawSide(); }
     async function look() {
       if (!V) return; const v = V; clearTimeout(v.timer);
       const r = await api('/gloopy/groups/' + v.id, undefined, v.local);

@@ -17091,7 +17091,7 @@
   // (The plan's own notice in place of the red line when that is what the line is about; else the red line. plans.js, 2026-12-25. A read-only team's: team.js.)
   /** What the last answer ended with, when that was an error: what stopped it halfway, or on this computer, is told there and not to the page. */
   const lastErr = () => { if (S.running || S.sending) return ''; for (let i = (S.events || []).length - 1; i >= 0; i--) { const e = S.events[i]; if (e && /^(?:user|text|done|error)$/.test(e.type)) return e.type === 'error' ? String(e.text || '') : ''; } return ''; };
-  function planOrErrorHTML() { const s = (window.gfPlan ? window.gfPlan.strip(S.error || '', lastErr()) : null) || (window.gfTeam && window.gfTeam.strip(S.error || '')) || null; return s !== null && (s || !S.error) ? s : S.error ? '<div class="cd-errbar">' + esc(meSay(S.error)) + '</div>' : ''; }
+  function planOrErrorHTML() { if (window.gfPlan && window.gfPlan.work && S.project) window.gfPlan.work(S.project.id, !!S.running); const s = (window.gfPlan ? window.gfPlan.strip(S.error || '', lastErr()) : null) || (window.gfTeam && window.gfTeam.strip(S.error || '')) || null; return s !== null && (s || !S.error) ? s : S.error ? '<div class="cd-errbar">' + esc(meSay(S.error)) + '</div>' : ''; }
   // (A SCHEDULED TASK WHOSE ACCOUNT CAN'T START ANYTHING NOW: its History says so, and it runs once when it can again.)
   async function planHeld(run) { const st = window.gfPlan ? await window.gfPlan.stoppedNow().catch(() => null) : null; if (!st) return; window.gfPlan.hold(run.name); throw new Error('Paused: ' + st.words + ' It runs once when it can again.'); }
   async function ltBgTurn(id, o) {

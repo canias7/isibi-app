@@ -14,6 +14,7 @@
 //   gfPlan.strip(error, last)  the notice above the box ('' when there is nothing to say); null: `error` is not about the plan
 //   gfPlan.stopped()          { words } when nothing can be started now, else null (stoppedNow() asks first)
 //   gfPlan.hold(name) / onFree(fn)   a schedule that could not start is remembered, and `fn(name)` runs once when it can
+//   gfPlan.work(id, on)       that chat is being answered now, or isn't: when an answer ends, what is used is asked for again
 (function () {
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,9 +47,13 @@
   }
   // (An answer asked for before the one shown was, and slower than it, is out of date.)
   let asked = 0, shown = 0;
-  function load(fresh) { if (loading && !fresh) return loading; const n = ++asked, p = call(fresh ? '?fresh=1' : '').then((r) => { if (n < shown) return; shown = n; return take(r); }).finally(() => { if (loading === p) loading = null; }); loading = p; return p; }
-  /** Asked again now and then, while the page is used: every minute, or every ten while plans are off. */
+  function load(fresh, anew) { if (loading && !fresh && !anew) return loading; const n = ++asked, p = call(fresh ? '?fresh=1' : '').then((r) => { if (n < shown) return; shown = n; return take(r); }).finally(() => { if (loading === p) loading = null; }); loading = p; return p; }
+  /** Asked again now and then, while the page is looked at: every minute, or every ten while plans are off. (What runs elsewhere is used too, and a month starts again.) */
   function stale() { if (ask && Date.now() - at > (v && v.on === false ? 600000 : 60000) && !loading) { at = Date.now(); load(); } }
+  setInterval(() => { const f = document.activeElement; if (v && document.visibilityState !== 'hidden' && !(f && f.matches('.pl-page select'))) stale(); }, 15000); // (a list that is open stays open)
+  /** AN ANSWER IS OVER, in Coder's chat, a Mate's or a group: the bar moves with it. (A moment later: a chat's name is written just after, and counts too.) */
+  const going = new Set(); let after = 0;
+  function work(id, on) { if (on) going.add(id); else if (going.delete(id)) { clearTimeout(after); after = setTimeout(() => { if (!v || !v.on) return; if (document.visibilityState === 'hidden') at = 0; else load(false, true); }, 1200); } }
   let looked = 0;
   const seen = () => { if (document.visibilityState === 'hidden' || Date.now() - looked < 200) return; looked = Date.now(); if (st.until > Date.now()) check(); else if (v && v.on) { if (locked()) fresh(); else stale(); if (Date.now() - billsAt > 600000) bills(); } if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } };
   // (A phone tells of the tab or the app coming back by the second only.)
@@ -324,6 +329,7 @@
   }
 
   window.gfPlan = {
+    work,
     use(c, m) { ask = c; mount = m; stale(); },
     // (Until the server has answered: as it was the last time, so Settings' list doesn't grow while it is looked at.)
     on: () => (v ? !!v.on : get(ON) === true), seen: () => !!v, sells: () => window.gfPlan.on() && !inApp(), show, pay, strip, month, look: () => draw(),
