@@ -3780,7 +3780,8 @@ gray card for both. A yes or no in a window over the page is one look wherever i
 Coder's other small windows are that one too (`.cd-sure-ask` beside `.cd-sure`: sharing a chat, trusting a folder, a connector's form and sign-in, a notice with one OK);
 a main button that deletes nothing is black there. One with a list or fields is New skill's window (`.mks-veil.is-new`, its head from `MateSkills.ui.head`, `ui.above`
 keeps it over a phone's keyboard): Rewind, Continue in cloud, a folder's connectors and a chat's (/mcp), Help, the keyboard shortcuts, a new environment (cloud and
-computer) and /sandbox. Tests: `test/cards-two-win-1231.test.mjs`.
+computer) and /sandbox. The panels over the message box (`boxPanel` in `coder.js`, `.cd-btw`: /btw, /agents, /output-style) and the row of a running preview are the
+ask card's gray (`--ga-*`), as wide as the box; what only some want to read (tools, model, files) is under "Show details". Tests: `test/cards-two-win-1231.test.mjs`.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row
@@ -4057,8 +4058,8 @@ Built the way Claude Code does them, with Coder's names.
   when the next message's key differs for the same name, `styleEditedNote`
   sends the new text as a note. Chats saved before keys were recorded get no
   edit note (`conversationStyleKey` is null).
-- */btw fork* (`btwFork` in `public/coder.js`). The /btw box has "Fork to a
-  helper" (key `f`): the question and answer become a background helper via
+- */btw fork* (`btwFork` in `public/coder.js`). The /btw box has "Let a helper
+  work on it" (key `f`): the question and answer become a background helper via
   `/subtask`. While Coder is busy in a local chat it starts at once
   (2026-12-15): the page calls the runner's `/forknow`, which hands the task to
   the running job's `deps.liveFork` starter; the fork launches in the

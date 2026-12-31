@@ -765,7 +765,7 @@ Files Coder reads at the start of a chat, so you don't have to repeat yourself. 
 
 - With two of the same name, the project's is used, then yours; one named like a built-in helper replaces it.
 
-- /agents lists them all, and names each file that is not used and why. A helper you add or change can be used right away.
+- /agents lists them all, and names each file that is not used and why. Show details has each one’s tools, model and file. A helper you add or change can be used right away.
 
 - A helper never gets more than the chat allows: your Ask and Block rules hold for it, and in Manual its changes ask you too. A helper that came with a project can loosen that (permissionMode: acceptEdits or auto), run hooks or start connectors only while Trust this folder's settings is on; your own can. With permissionMode: dontAsk, what would ask you is refused instead.
 
@@ -795,7 +795,7 @@ An output style changes how Coder talks to you. Default is Coder as it always is
 
 - /btw asks a quick question without adding it to the chat. With a helper's view open, it answers about that helper's work.
 
-- In the answer box, Fork to a helper (or the f key) turns the question and answer into a helper that keeps working on it in the background. It starts right away, even while Coder is still working on your message.
+- Under the answer, Let a helper work on it (or the f key) turns the question and answer into a helper that keeps working on it in the background. It starts right away, even while Coder is still working on your message.
 
 ### The view, and a debug log
 

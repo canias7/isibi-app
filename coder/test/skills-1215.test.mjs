@@ -233,8 +233,8 @@ test("OS8 the page: /output-style in the / list, the picker, Settings > General'
 
 // ── BF and BH: /btw ──
 
-test("BF1 the page: the /btw box has Copy and Fork to a helper (f); Fork sends /subtask with the question and answer; while Coder works it starts at once (/forknow), queued only when the runner can't", () => {
-  assert.match(PAGE, /data-btw-fork="1"[^']*>Fork to a helper <kbd>f<\/kbd>/);
+test("BF1 the page: the /btw box has Copy and Let a helper work on it (f), which sends /subtask with the question and answer; while Coder works it starts at once (/forknow), queued only when the runner can't", () => {
+  assert.match(PAGE, /data-btw-fork="1"[^']*>Let a helper work on it</);
   assert.match(PAGE, /const task = btwForkTask\(b\), text = '\/subtask ' \+ task;/);
   assert.match(PAGE, /await localCall\('POST', '\/forknow', \{ text: task \}, p\.id\)/);
   assert.match(PAGE, /S\.running\) \{ S\.localQ = \[\.\.\.\(S\.localQ \|\| \[\]\), \{ id: p\.id, qid: '', text, solo: true \}\]/);
@@ -281,7 +281,7 @@ test("BH1 the Worker: /btw with a helper's transcript is answered from it, in th
 test("BH2 the page: with a helper's transcript open, /btw goes with that helper and says so; it has no Fork", () => {
   assert.match(PAGE, /const hp = btwHelper\(\);/);
   assert.match(PAGE, /\.\.\.\(hp \? \{ helper: hp \} : \{\}\)/);
-  assert.match(PAGE, /'About helper ' \+ \(b\.helperName \|\| 'transcript'\)/);
+  assert.match(PAGE, /'About the helper' \+ \(b\.helperName \? ' ' \+ b\.helperName : ''\)/);
   assert.match(PAGE, /const fork = b\.scope \? '' :/);
 });
 
@@ -459,7 +459,7 @@ test("PG1 page in Chromium: /output-style opens the picker, a pick saves it and 
   } finally { await browser.close(); }
 });
 
-test("PG2 page in Chromium: the /btw box shows Fork to a helper; f starts the helper with the question and answer", { skip: !chromium && "playwright not installed" }, async () => {
+test("PG2 page in Chromium: the /btw box shows Let a helper work on it; f starts the helper with the question and answer", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser);
@@ -467,7 +467,7 @@ test("PG2 page in Chromium: the /btw box shows Fork to a helper; f starts the he
     const box = page.locator(".cd-btw[data-btw-box]");
     await box.locator(".cd-btw-a", { hasText: "cart.js" }).waitFor({ timeout: 10000 });
     const fork = box.locator("[data-btw-fork]");
-    assert.equal(await fork.innerText(), "Fork to a helper f");
+    assert.equal(await fork.innerText(), "Let a helper work on it");
     assert.equal(await box.locator("[data-btw-copy]").count(), 1);
     await box.screenshot({ path: SHOTS + "btw-fork-button.png" });
     await page.screenshot({ path: SHOTS + "btw-fork-button-page.png" });

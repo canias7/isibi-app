@@ -256,18 +256,18 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await p.click("#cdBrwMore");
     await p.waitForSelector("[data-desk=pv-stop][data-desk-name=web]");
     assert.match(await p.textContent("#cdBrwMenu"), /web · localhost:3001/);
-    await p.waitForSelector(".cd-desk-card");
+    await p.waitForSelector(".cd-pvrow");
     await shot(p, "4-browser-running.png");
-    // THE PREVIEW ROW (owner-approved 2026-12-12): globe in a soft square, "web is running" over its address, "Open ›"; the
+    // THE PREVIEW ROW (the gray card's look, 2026-12-31): the globe, "Preview is running" over its name and address, a round "Open"; the
     // whole row is one button that opens the browser at that address.
     const row = p.locator(".cd-composewrap .cd-pvrow");
     assert.equal(await row.evaluate((e) => e.tagName + "|" + e.dataset.desk + "|" + e.dataset.deskName), "BUTTON|pv-open|web");
-    assert.equal(await row.locator(".cd-pvrow-t b").innerText(), "web is running");
-    assert.equal(await row.locator(".cd-pvrow-t .cd-ell").innerText(), "localhost:3001");
-    assert.equal(await row.locator(".cd-pvrow-go").innerText(), "Open ›");
+    assert.equal(await row.locator(".cd-pvrow-t b").innerText(), "Preview is running");
+    assert.equal(await row.locator(".cd-pvrow-t .cd-ell").innerText(), "web · localhost:3001");
+    assert.equal(await row.locator(".cd-pvrow-go").innerText(), "Open");
     assert.equal(await row.locator(".cd-pvrow-ic svg circle").count(), 1, "the globe");
-    const st = await row.evaluate((e) => { const c = getComputedStyle(e), i = getComputedStyle(e.querySelector(".cd-pvrow-ic")); return [c.width, c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor, c.paddingTop, c.paddingLeft, i.width, i.backgroundColor, i.borderTopLeftRadius, getComputedStyle(e.querySelector(".cd-pvrow-go")).color]; });
-    assert.deepEqual(st, ["360px", "rgb(235, 235, 235)", "12px", "rgba(0, 0, 0, 0)", "10px", "12px", "30px", "rgb(240, 240, 240)", "8px", "rgb(91, 91, 91)"]);
+    const st = await row.evaluate((e) => { const c = getComputedStyle(e), g = getComputedStyle(e.querySelector(".cd-pvrow-go")); return [c.width, c.borderTopWidth, c.borderTopLeftRadius, c.backgroundColor, c.paddingLeft, g.backgroundColor, g.color, g.borderTopLeftRadius]; });
+    assert.deepEqual(st, ["430px", "0px", "22px", "rgb(239, 239, 239)", "14px", "rgb(22, 22, 22)", "rgb(255, 255, 255)", "19px"], "the gray card");
     if (process.env.PVROW_SHOT) await p.screenshot({ path: process.env.PVROW_SHOT });
     const before = await p.evaluate(() => window.__calls.length);
     await row.click();

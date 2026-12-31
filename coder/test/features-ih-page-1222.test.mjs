@@ -71,8 +71,8 @@ async function open(browser, { dark = false, W = 1200, H = 900, old = false } = 
 const shot = async (p, n) => { if (process.env.IH_SHOT) await p.screenshot({ path: join(process.env.IH_SHOT, n) }); };
 const text = async (p, sel) => (await p.locator(sel).allInnerTexts()).join("\n").replace(/[ \t]+/g, " ");
 const until = async (f, why, ms = 15_000) => { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await f(); if (v) return v; await new Promise((ok) => setTimeout(ok, 50)); } assert.fail("waited for: " + why + "; last: " + String(v).slice(0, 300)); };
-/** The view's groups: { "Yours (~/.coder/agents/)": ["mine"], … }. */
-const groups = (p) => p.evaluate(() => { const o = {}; let k = ""; for (const x of document.querySelectorAll(".cd-agv > *")) { if (x.className === "cd-agv-g") o[k = x.textContent] = []; else if (x.classList.contains("cd-agv-row")) o[k].push(x.querySelector("b").textContent); } return o; });
+/** The view's rows by whose they are: { "Yours": ["mine"], "": [Coder's own], … }, each by the name its file gives it. */
+const groups = (p) => p.evaluate(() => { const o = {}; for (const x of document.querySelectorAll(".cd-agv .cd-agv-row")) { const k = (x.querySelector("i") || {}).textContent || ""; (o[k] = o[k] || []).push(x.dataset.agvRow || x.querySelector("b").textContent); } return o; });
 const HELPERS = (x) => {
   put(join(x.home, ".coder", "agents", "mine.md"), utf16(helper("mine", "description: Checks my writing\ncolor: purple\nmodel: some-model")));
   put(join(x.home, ".coder", "agents", "both.md"), helper("both", "description: The one at home"));
@@ -89,24 +89,25 @@ test("IHP1 /agents shows the files as they are: whose each is, what is not used 
       try {
         HELPERS(x);
         await x.say("/agents");
-        const g = await until(async () => { const v = await groups(p); return v["Yours (~/.coder/agents/)"] && v; }, "the person's own group");
-        assert.deepEqual(g["Yours (~/.coder/agents/)"], ["mine"]);
-        assert.deepEqual(g["This project (.coder/agents/)"].sort(), ["Explore", "both"].sort());
-        assert.ok(!g["Built-in"].includes("Explore") && g["Built-in"].includes("Plan"));
+        const g = await until(async () => { const v = await groups(p); return v["Yours"] && v; }, "the person's own group");
+        assert.deepEqual(g["Yours"], ["mine"]);
+        assert.deepEqual(g["This project"].sort(), ["Explore", "both"].sort());
+        assert.ok(!g[""].includes("Explore") && g[""].includes("Plan"));
         assert.equal(g["Not used"].length, 3, JSON.stringify(g));
+        assert.doesNotMatch(await text(p, ".cd-agv"), /Tools: |some-model/, "tools, model and file stay out of the first view"); await p.click("[data-panel-more]");
         const all = await text(p, ".cd-agv");
         assert.match(all, /some-model \(not a model Coder has, so the chat's\)/);
         assert.match(all, /It does not start with ---/); assert.match(all, /It has no description\./); assert.match(all, /Another helper is named both too, and \.coder\/agents\/both\.md is the one used\./);
         assert.ok(!all.includes("An old one"), "one deleted since the last message is gone");
         assert.ok(await p.evaluate(() => { const v = document.querySelector(".cd-agv"), r = v.getBoundingClientRect(); return v.scrollWidth <= v.clientWidth + 1 && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), "nothing runs off the side");
-        await p.evaluate(() => { const v = document.querySelector(".cd-agv"); v.scrollTop = document.querySelectorAll(".cd-agv-g")[1].offsetTop - v.offsetTop - 8; });
+        await p.evaluate(() => { const v = document.querySelector(".cd-agv .cd-btw-in"); v.scrollTop = document.querySelector('.cd-agv [data-agv-row="mine"]').offsetTop - v.offsetTop - 8; });
         await shot(p, "instructions-helpers-agents-" + name + ".png");
         await p.click('[data-agv-edit="mine"]');
         assert.ok((await p.inputValue("#cdIn")).includes('"mine" in ' + join(x.home, ".coder", "agents", "mine.md")), await p.inputValue("#cdIn"));
         put(join(x.folder, ".coder", "agents", "new.md"), helper("newest", "description: Just made")); unlinkSync(join(x.home, ".coder", "agents", "mine.md"));
         await x.say("/agents");
-        const g2 = await until(async () => { const v = await groups(p); return (v["This project (.coder/agents/)"] || []).includes("newest") && v; }, "the new one");
-        assert.deepEqual(g2["Yours (~/.coder/agents/)"] || [], []);
+        const g2 = await until(async () => { const v = await groups(p); return (v["This project"] || []).includes("newest") && v; }, "the new one");
+        assert.deepEqual(g2["Yours"] || [], []);
         await p.click('[data-agv-del="newest"]');
         assert.ok((await p.inputValue("#cdIn")).includes(", .coder/agents/new.md."));
         assert.equal(x.s.sent, 0, "nothing was sent to the AI"); assert.deepEqual(x.errors, []);
@@ -124,7 +125,7 @@ test("IHP2 with an app that can't read them, or one that doesn't answer, /agents
         x.s.down = down;
         await x.say("/agents"); await p.waitForSelector(".cd-agv"); await p.waitForTimeout(300);
         const g = await groups(p);
-        assert.deepEqual(g["This project (.coder/agents/)"], ["gone"]); assert.equal(g["Built-in"].length, 6);
+        assert.deepEqual(g["This project"], ["gone"]); assert.equal(g[""].length, 6);
         await p.click("[data-agv-close]");
       }
       await x.say("/agents"); await p.click("[data-agv-new]");

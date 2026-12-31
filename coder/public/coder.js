@@ -9469,6 +9469,7 @@
   // THE BUILT-IN HELPER TYPES (as coder-agents.mjs AGENT_TYPES; 2026-12-02 adds coder and coder-guide): name, description,
   // tools and model, for the @ list and the /agents view.
   const SUB_TOOLS = 'every tool available to helpers';
+  const UI_X = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const BUILTIN_AGENTS = [
     { name: 'general-purpose', description: 'General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks', tools: SUB_TOOLS },
     { name: 'coder', description: "A catch-all agent with every tool available to subagents. Use it when a task doesn't fit a more specialized agent", tools: SUB_TOOLS },
@@ -9496,7 +9497,7 @@
     if (S.agentsView) draw();
   }
   const helperRowsNow = () => (S.helperRows && S.project && S.helperRows.id === S.project.id ? S.helperRows : null);
-  function agentsViewShow() { S.agentsView = true; draw(); loadHelpers(); }
+  function agentsViewShow() { S.agentsView = true; S.panelMore = false; draw(); loadHelpers(); }
   function agentsViewList() {
     const live = helperRowsNow(), ev = live || [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list));
     const out = [], seen = new Set();
@@ -9507,19 +9508,26 @@
     if (!live) for (const f of S.files && Array.isArray(S.files.list) ? S.files.list : []) { const m = /^\.coder\/agents\/(?:[^/]+\/)*([\w.-]+)\.md$/.exec(f); if (m && !seen.has(m[1])) add({ name: m[1], description: '', file: f, from: 'repo' }, 'repo'); }
     return out;
   }
+  // (What Coder's own ones are called and do, in plain words: what a file says of itself is shown as it is.)
+  const AGENT_PLAIN = { 'general-purpose': ['General purpose', 'Looks into hard questions and does tasks with many steps'], coder: ['Coder', 'For what no other helper fits'], Explore: ['Explore', 'Finds things in your files, and changes nothing'], Plan: ['Plan', 'Plans how to build something, and changes nothing'],
+    'web-fetch': ['Web reader', 'Reads a web page for Coder'], 'coder-guide': ['Coder guide', 'Answers questions about how Coder works'] };
+  /** The gray panel over the message box (/agents, /btw, /output-style): its name and quiet line, its X, what is in it (it scrolls), its buttons. What
+      only some want to read is `cd-btw-more`, shown by one press on "Show details". */
+  const boxPanel = (o) => '<div class="cd-btw' + (o.cls ? ' ' + o.cls : '') + (S.panelMore ? ' is-more' : '') + '" role="dialog" aria-label="' + esc(o.name) + '"' + (o.at || '') + '><div class="cd-btw-h"><div><b>' + esc(o.name) + '</b>' + (o.sub ? '<span>' + esc(o.sub) + '</span>' : '') + '</div><button type="button" class="cd-btw-x" ' + o.close + '="1" aria-label="Close">' + UI_X + '</button></div>' +
+    '<div class="cd-btw-in">' + o.html + '</div>' + (o.more || o.acts ? '<div class="cd-btw-acts">' + (o.more ? '<button type="button" class="cd-btw-t" data-panel-more="1" aria-expanded="' + !!S.panelMore + '">' + (S.panelMore ? 'Hide details' : 'Show details') + '</button>' : '') + (o.acts || '') + '</div>' : '') + '</div>';
   function agentsViewHTML() {
     if (GLOOPY || !S.agentsView) return '';
-    const list = agentsViewList();
-    const groups = [['builtin', 'Built-in'], ['user', 'Yours (~/.coder/agents/)'], ['repo', 'This project (.coder/agents/)'], ['added', 'Added folders'], ['plugin', 'Plugins']];
+    const list = agentsViewList(), from = { user: 'Yours', repo: 'This project', added: 'Added folder', plugin: 'Plugin' };
     const mine = (a) => ['repo', 'user', 'added'].includes(a.from), bad = (helperRowsNow() || {}).skipped || [];
-    const row = (a) => '<div class="cd-agv-row" data-agv-row="' + esc(a.name) + '">' + (AGENT_COLOR_RE.test(String(a.color || '')) ? '<span class="cd-agent-dot is-' + a.color + '" aria-hidden="true"></span>' : '<span class="cd-agv-nodot"></span>') +
-      '<div class="cd-agv-main"><b>' + esc(a.name) + '</b>' + (a.description ? '<span>' + esc(a.description) + '</span>' : '') +
-      '<em>Tools: ' + esc(Array.isArray(a.tools) ? a.tools.join(', ') : a.tools || 'inherits the chat\'s') + ' · Model: ' + esc(a.model && a.model !== 'inherit' ? a.model + (a.modelUnknown ? ' (not a model Coder has, so the chat\'s)' : '') : 'the chat\'s') + (a.file ? ' · ' + esc(a.file) : '') + '</em></div>' +
-      (mine(a) ? '<button type="button" class="cd-agv-b" data-agv-edit="' + esc(a.name) + '">Edit</button><button type="button" class="cd-agv-b" data-agv-del="' + esc(a.name) + '">Delete</button>' : '') + '</div>';
-    return '<div class="cd-btw cd-agv" role="dialog" aria-label="Helpers"><div class="cd-btw-h"><b>/agents</b><span>Helper types this chat can start</span><button type="button" class="cd-btw-x" data-agv-close="1" aria-label="Close">×</button></div>' +
-      groups.map(([k, t]) => { const g = list.filter((a) => a.from === k); return g.length ? '<p class="cd-agv-g">' + esc(t) + '</p>' + g.map(row).join('') : ''; }).join('') +
-      (bad.length ? '<p class="cd-agv-g">Not used</p>' + bad.map((x) => '<div class="cd-agv-row"><span class="cd-agv-nodot"></span><div class="cd-agv-main"><b>' + esc(x.file) + '</b><span>' + esc(String(x.why || '').charAt(0).toUpperCase() + String(x.why || '').slice(1)) + '.</span></div></div>').join('') : '') +
-      '<p class="cd-agv-tip">To add or change a helper type, ask Coder, or edit the files yourself: in .coder/agents/ for this project, in ~/.coder/agents/ for all your projects.</p><button type="button" class="cd-btw-copy cd-agv-new" data-agv-new="1">Create a helper type</button></div>';
+    const row = (a) => { const own = a.from === 'builtin' && AGENT_PLAIN[a.name], name = own ? own[0] : a.name, says = own ? own[1] : a.description; return '<div class="cd-agv-row" data-agv-row="' + esc(a.name) + '"><div class="cd-agv-main"><span>' + (AGENT_COLOR_RE.test(String(a.color || '')) ? '<span class="cd-agent-dot is-' + a.color + '" aria-hidden="true"></span>' : '') +
+      '<b>' + esc(name) + '</b>' + (from[a.from] ? '<i>' + from[a.from] + '</i>' : '') + '</span>' + (says ? '<small>' + esc(says) + '</small>' : '') +
+      '<em class="cd-btw-more">' + (name !== a.name ? 'Name: ' + esc(a.name) + ' · ' : '') + 'Tools: ' + esc(Array.isArray(a.tools) ? a.tools.join(', ') : a.tools || 'inherits the chat\'s') + ' · Model: ' + esc(a.model && a.model !== 'inherit' ? a.model + (a.modelUnknown ? ' (not a model Coder has, so the chat\'s)' : '') : 'the chat\'s') + (a.file ? ' · ' + esc(a.file) : '') + '</em></div>' +
+      (mine(a) ? '<div class="cd-agv-bs"><button type="button" class="cd-btw-b" data-agv-edit="' + esc(a.name) + '">Edit</button><button type="button" class="cd-btw-b" data-agv-del="' + esc(a.name) + '">Delete</button></div>' : '') + '</div>'; };
+    return boxPanel({ cls: 'cd-agv', name: 'Helpers', sub: 'Coder can start these in this chat', close: 'data-agv-close', more: true,
+      html: ['builtin', 'user', 'repo', 'added', 'plugin'].map((k) => list.filter((a) => a.from === k).map(row).join('')).join('') +
+        bad.map((x) => '<div class="cd-agv-row is-bad"><div class="cd-agv-main"><span><b>' + esc(x.file) + '</b><i>Not used</i></span><small>' + esc(String(x.why || '').charAt(0).toUpperCase() + String(x.why || '').slice(1)) + '.</small></div></div>').join('') +
+        '<p class="cd-btw-more">To change one yourself, edit its file: in .coder/agents/ for this project, in ~/.coder/agents/ for all your projects.</p>',
+      acts: '<button type="button" class="cd-btw-b is-k" data-agv-new="1">New helper</button>' });
   }
   const AGENTS_NEW_PROMPT = 'Create a new helper type (a subagent): ask me what it should do, and whether it is for this project or for all my projects, then write it as a .md file in .coder/agents/ (this project) or ~/.coder/agents/ (all my projects) with name, description, tools, model and color in its frontmatter and its instructions as the body.';
   const helperFileOf = (n) => { const a = agentsViewList().find((x) => x.name === n); return (a && a.file) || ''; };
@@ -10901,9 +10909,9 @@
         draw();
         const r = await localCall('POST', '/forknow', { text: task }, p.id).catch(() => null);
         const got = r && r.status === 200 && r.body ? r.body : null;
-        if (got && got.ok) { note('/btw · Fork started' + (got.name ? ': “' + got.name + '”' : '') + '. It works in the background while Coder goes on; its result comes back to this chat.'); return; }
+        if (got && got.ok) { note('A helper started' + (got.name ? ': “' + got.name + '”' : '') + '. It works in the background while Coder goes on; its result comes back to this chat.'); return; }
         if (got && got.why && !got.notRunning) { note('/btw · ' + got.why); return; }
-        if (S.project && S.project.id === p.id && S.running) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, solo: true }]; note('/btw · The helper starts when Coder’s current turn ends.'); return; }
+        if (S.project && S.project.id === p.id && S.running) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, solo: true }]; note('The helper starts when Coder finishes what it is doing now.'); return; }
       }
       if (!S.project || S.project.id !== p.id) return;
       localSend(text, { typed: true, shown });
@@ -10916,12 +10924,12 @@
     if (GLOOPY || !b || !S.project || b.id !== S.project.id) return '';
     const older = (b.thread || []).filter((x) => !(x.q === b.q && x.a === b.a)).slice(-5);
     // (A helper's /btw says whose transcript it answers from, and has no Fork: the reference's fork is of the main conversation.)
-    const sub = b.scope ? 'About helper ' + (b.helperName || 'transcript') + ' · not added to the chat' : 'Side question · not added to the chat';
-    const fork = b.scope ? '' : '<button type="button" class="cd-btw-copy cd-btw-fork" data-btw-fork="1" data-tip="Start a background helper that inherits this chat plus this question and answer, with full tool access (f)">Fork to a helper <kbd>f</kbd></button>';
-    return '<div class="cd-btw" role="dialog" aria-label="Side question" tabindex="-1" data-btw-box="1"><div class="cd-btw-h"><b>/btw</b><span>' + esc(sub) + '</span><button type="button" class="cd-btw-x" data-btw-close="1" aria-label="Close">×</button></div>' +
-      (older.length ? '<div class="cd-btw-old">' + older.map((x) => '<p>' + esc(x.q) + '</p>').join('') + '</div>' : '') +
-      (b.q ? '<p class="cd-btw-q">' + esc(b.q) + '</p>' : '') +
-      (b.busy ? '<p class="cd-btw-a cd-btw-wait">Answering…</p>' : b.err ? '<p class="cd-btw-a cd-btw-err">' + esc(b.err) + '</p>' : '<div class="cd-btw-a">' + prose(b.a) + '</div>' + '<div class="cd-btw-acts"><button type="button" class="cd-btw-copy" data-btw-copy="1">Copy</button>' + fork + '</div>') + '</div>';
+    const fork = b.scope ? '' : '<button type="button" class="cd-btw-b" data-btw-fork="1" data-tip="A helper goes on with this question in the background. It knows this chat and has every tool (F)">Let a helper work on it</button>';
+    return boxPanel({ name: 'Side question', sub: (b.scope ? 'About the helper' + (b.helperName ? ' ' + b.helperName : '') + '. ' : '') + 'Not added to the chat', at: ' tabindex="-1" data-btw-box="1"', close: 'data-btw-close',
+      html: (older.length ? '<div class="cd-btw-old">' + older.map((x) => '<p>' + esc(x.q) + '</p>').join('') + '</div>' : '') +
+        (b.q ? '<p class="cd-btw-q">' + esc(b.q) + '</p>' : '') +
+        (b.busy ? '<p class="cd-btw-wait">Answering…</p>' : b.err ? '<p class="cd-btw-err">' + esc(b.err) + '</p>' : '<div class="cd-btw-a">' + prose(b.a) + '</div>'),
+      acts: b.busy || b.err ? '' : '<button type="button" class="cd-btw-b" data-btw-copy="1">Copy</button>' + fork });
   }
   // /output-style [style] (2026-12-15; the reference's "List output styles or switch to one": alone it "lists the styles you can
   // pick and marks the current one"; with a name it switches, ignoring case, and the choice is saved to the folder's
@@ -10939,7 +10947,7 @@
     const p = S.project;
     if (!p || p.where !== 'local' || !DESKTOP_LOCAL || !localHere(p)) return note(STYLE_ONLY_LOCAL);
     const want = String(arg || '').trim();
-    if (!want) { S.styleView = { id: p.id, loading: true }; draw(); const r = await styleCall(p.id); if (!S.styleView || S.styleView.id !== p.id) return; S.styleView = { id: p.id, ...r }; draw(); return; }
+    if (!want) { S.styleView = { id: p.id, loading: true }; S.panelMore = false; draw(); const r = await styleCall(p.id); if (!S.styleView || S.styleView.id !== p.id) return; S.styleView = { id: p.id, ...r }; draw(); return; }
     const r = await styleCall(p.id, want);
     if (!r.ok) return note('/output-style · ' + (r.why || 'The output style could not be changed.'));
     note('/output-style · ' + styleSavedText(r));
@@ -10953,20 +10961,21 @@
     if (!r.ok) { S.styleView = { ...v, busy: false, why: r.why || 'The output style could not be changed.' }; return draw(); }
     S.styleView = null; note('/output-style · ' + styleSavedText(r));
   }
-  const STYLE_SOURCE = { 'built-in': 'Built-in', project: 'This project (.coder/output-styles/)', user: 'Yours (~/.coder/output-styles/)', plugin: 'Plugin' };
+  const STYLE_PLAIN = { Default: 'As Coder always answers', Explanatory: 'Also tells you why it builds something the way it does', Learning: 'Also tells you why, and leaves small parts for you to write' }; // (Coder's own ones; your own say what their file says)
+  const STYLE_SOURCE = { project: 'This project', user: 'Yours', plugin: 'Plugin' };
   function styleViewHTML() {
     const v = S.styleView;
     if (GLOOPY || !v || !S.project || v.id !== S.project.id) return '';
-    const head = '<div class="cd-btw cd-osv" role="dialog" aria-label="Output style"><div class="cd-btw-h"><b>/output-style</b><span>How Coder responds in this folder’s chats</span><button type="button" class="cd-btw-x" data-osv-close="1" aria-label="Close">×</button></div>';
-    if (v.loading) return head + '<p class="cd-btw-a cd-btw-wait">Reading the styles…</p></div>';
-    if (v.ok === false && !Array.isArray(v.styles)) return head + '<p class="cd-btw-a cd-btw-err">' + esc(v.why || 'The output styles could not be read.') + '</p></div>';
+    const box = (html, more) => boxPanel({ cls: 'cd-osv', name: 'How Coder answers', sub: 'In this folder’s chats, from your next message', close: 'data-osv-close', html, more });
+    if (v.loading) return box('<p class="cd-btw-wait">Loading…</p>');
+    if (v.ok === false && !Array.isArray(v.styles)) return box('<p class="cd-btw-err">' + esc(v.why || 'The output styles could not be read.') + '</p>');
     const list = Array.isArray(v.styles) ? v.styles : [];
-    const row = (st) => { const on = st.name === v.current; return '<button type="button" class="cd-osv-row' + (on ? ' is-on' : '') + '" data-osv-pick="' + esc(st.name) + '"' + (v.busy ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '"><span class="cd-osv-main"><b>' + esc(st.name) + '</b>' + (st.description ? '<span>' + esc(st.description) + '</span>' : '') + '<em>' + esc(STYLE_SOURCE[st.source] || st.source || '') + '</em></span>' + (on ? '<span class="cd-osv-on" aria-label="current">✓ Current</span>' : '') + '</button>'; };
-    return head + list.map(row).join('') +
-      (v.missing ? '<p class="cd-btw-a cd-btw-err">Your settings name a style that is not here, ' + esc(v.missing) + ', so Coder uses Default.</p>' : '') +
-      (v.forced ? '<p class="cd-agv-tip">A plugin turns on ' + esc(v.current) + ' while it is enabled; it overrides the choice below.</p>' : '') +
-      (v.why ? '<p class="cd-btw-a cd-btw-err">' + esc(v.why) + '</p>' : '') +
-      '<p class="cd-agv-tip">Saved for this folder in .coder/settings.local.json; Coder uses it from your next message. Add your own as .md files in .coder/output-styles/ or ~/.coder/output-styles/.</p></div>';
+    const says = (st) => (st.source === 'built-in' && STYLE_PLAIN[st.name]) || st.description;
+    const row = (st) => { const on = st.name === v.current; return '<button type="button" class="cd-osv-row' + (on ? ' is-on' : '') + '" data-osv-pick="' + esc(st.name) + '"' + (v.busy ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '"><span class="cd-agv-main"><span><b>' + esc(st.name) + '</b>' + (STYLE_SOURCE[st.source] ? '<i>' + STYLE_SOURCE[st.source] + '</i>' : '') + '</span>' + (says(st) ? '<small>' + esc(says(st)) + '</small>' : '') + '</span>' + (on ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' : '') + '</button>'; };
+    return box((v.why ? '<p class="cd-btw-err">' + esc(v.why) + '</p>' : '') +
+      (v.missing ? '<p class="cd-btw-err">' + esc(v.missing) + ' isn’t here any more, so Coder uses Default.</p>' : '') +
+      (v.forced ? '<p>A plugin chose ' + esc(v.current) + '. What you pick here counts once that plugin is off.</p>' : '') + list.map(row).join('') +
+      '<p class="cd-btw-more">Your choice is saved in .coder/settings.local.json. Your own ways of answering are .md files in .coder/output-styles/ (this folder) or ~/.coder/output-styles/ (all of them).</p>', true);
   }
   // /list-agents (/peers) (2026-12-15; the reference's "List the subagents, agent team teammates, and other sessions
   // it can message, with the name to use for each"; "The first line, when present, is this session's own name"): this chat's
@@ -18724,9 +18733,9 @@
   function deskCardsHTML() {
     const p = S.project; if (!deskOk(p)) return '';
     const run = ((S.desk && S.desk.servers && S.desk.servers[p.folder]) || []).filter((c) => c.running);
-    // (THE PREVIEW ROW, owner-approved 2026-12-12: the globe in a soft square, "<name> is running" over its address, "Open ›";
-    // the whole row opens the browser pane at that address.)
-    return run.length ? '<div class="cd-desk-cards">' + run.map((c) => '<button type="button" class="cd-desk-card cd-pvrow" data-desk="pv-open" data-desk-name="' + esc(c.name) + '" data-tip="Open in the browser"><span class="cd-pvrow-ic" aria-hidden="true">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</span><span class="cd-pvrow-t"><b>' + esc(c.name) + ' is running</b><span class="cd-ell">' + esc(c.url.replace(/^https?:\/\//, '')) + '</span></span><span class="cd-pvrow-go">Open ›</span></button>').join('') + '</div>' : '';
+    // (THE PREVIEW ROW: the globe, "Preview is running" over its name and address, "Open"; the whole row opens the browser pane at that address. The gray
+    // card's look since 2026-12-31.)
+    return run.length ? '<div class="cd-desk-cards">' + run.map((c) => '<button type="button" class="cd-pvrow" data-desk="pv-open" data-desk-name="' + esc(c.name) + '" data-tip="Open in the browser"><span class="cd-pvrow-ic" aria-hidden="true">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="20" height="20"') + '</span><span class="cd-pvrow-t"><b>Preview is running</b><span class="cd-ell">' + esc(c.name + ' · ' + c.url.replace(/^https?:\/\//, '')) + '</span></span><span class="cd-pvrow-go">Open</span></button>').join('') + '</div>' : '';
   }
   async function deskServers(folder) {
     try { const l = await DESKTOP_DESK.previewList({ folder }); S.desk.launch = { ...l, folder }; S.desk.servers = { ...(S.desk.servers || {}), [folder]: l.configurations }; }
@@ -21134,6 +21143,7 @@
     // A FILE TO SAVE (Gloopy's, or one the owner attached): fetched signed in, saved as a data: address (the page's rules block blob: ones).
     on('[data-file-get]', 'click', (e) => getFile(e.currentTarget));
     on('[data-slash]', 'mousedown', (e) => { e.preventDefault(); pickSlash(e.currentTarget.dataset.slash); });
+    on('[data-panel-more]', 'click', (e) => { const b = e.currentTarget, on = S.panelMore = !S.panelMore; b.closest('.cd-btw').classList.toggle('is-more', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide details' : 'Show details'; });
     on('[data-btw-close]', 'click', () => { S.btw = null; draw(); });
     on('[data-agv-close]', 'click', () => { S.agentsView = false; draw(); });
     on('[data-agv-new]', 'click', () => agentsAsk(AGENTS_NEW_PROMPT));

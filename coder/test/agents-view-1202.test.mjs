@@ -12,7 +12,7 @@ test("AV1 /agents is in the / menu and opens the helper types view without an AI
   assert.match(PAGE, /\['\/agents', 'See the helper types this chat can start/);
   assert.match(PAGE, /\/\^\\\/agents\$\/i\.test\(text\)\) \{ boxEmpty\(\); agentsViewShow\(\); return; \}/);
   assert.match(PAGE, /btwHTML\(\) \+ agentsViewHTML\(\)/);
-  for (const k of ["data-agv-new", "data-agv-edit", "data-agv-del", "data-agv-close", "Create a helper type", "Tools: ", " · Model: "]) assert.ok(PAGE.includes(k), k);
+  for (const k of ["data-agv-new", "data-agv-edit", "data-agv-del", "data-agv-close", "New helper", "Tools: ", " · Model: "]) assert.ok(PAGE.includes(k), k);
   assert.match(CSS, /\.cd-agv-row/);
 });
 

@@ -1574,28 +1574,38 @@ label.cd-gset-row{cursor:pointer}
 }
 #gfApp .cd-rewind-line { text-align: right; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; margin: 4px 0 8px; }
 /* /btw, the side question's panel (round 6, 2026-11-21) */
-#gfApp .cd-btw{max-width:760px;width:calc(100% - 40px);margin:6px auto 0;background:#fff;border:1px solid #e3e3e3;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.08);padding:10px 14px;max-height:45vh;overflow:auto;box-sizing:border-box}
-#gfApp .cd-btw-h{display:flex;align-items:center;gap:8px;font-size:13px;color:#676767}
-#gfApp .cd-btw-h b{color:#272727}
-#gfApp .cd-btw-x{margin-left:auto;border:0;background:none;font-size:18px;cursor:pointer;color:#676767}
-#gfApp .cd-btw-old p{margin:4px 0;color:#6c6c6c;font-size:13px}
-#gfApp .cd-btw-q{margin:8px 0 4px;font-weight:600;font-size:14px}
-#gfApp .cd-btw-a{font-size:14px;line-height:1.5}
-#gfApp .cd-btw-err{color:#b3261e}
-#gfApp .cd-btw-wait{color:#676767}
-#gfApp .cd-btw-copy{margin-top:6px;border:1px solid #e3e3e3;background:#fbfbfb;border-radius:8px;padding:3px 10px;font-size:12px;cursor:pointer}
-#gfApp .cd-btw:focus{outline:none}
-#gfApp .cd-btw-acts{display:flex;gap:6px;flex-wrap:wrap}
-#gfApp .cd-btw-fork kbd{margin-left:4px;padding:0 4px;border:1px solid #e3e3e3;border-radius:4px;background:#fff;font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#676767}
-#gfApp .cd-btw.cd-osv{max-height:62vh}
-#gfApp .cd-osv-row{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;padding:8px 6px;border:0;border-top:1px solid #efefef;background:none;cursor:pointer;border-radius:8px;font:inherit;color:inherit}
-#gfApp .cd-osv-row:hover{background:#fbfbfb}
-#gfApp .cd-osv-row.is-on{background:#f2f2f2}
-#gfApp .cd-osv-row:disabled{cursor:default;opacity:.7}
-#gfApp .cd-osv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
-#gfApp .cd-osv-main span{color:#272727}
-#gfApp .cd-osv-main em{font-style:normal;color:#6c6c6c;font-size:12px}
-#gfApp .cd-osv-on{flex:none;font-size:12px;color:#272727;font-weight:600;margin-top:2px}
+/* The gray panels over the message box (/btw, /agents, /output-style; 2026-12-31): as wide as it, the ask card's gray, corners, letters and round buttons
+   (ask-card.css). Its name and its buttons stay, what is between them scrolls. */
+#gfApp .cd-btw { display: flex; flex-direction: column; box-sizing: border-box; margin: 6px 0 8px; padding: 14px; max-height: min(420px, 46vh); max-height: min(420px, 46dvh); border-radius: 22px; background: var(--ga-bg); color: var(--ga-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+#gfApp .cd-btw:focus { outline: none; }
+#gfApp .cd-btw :is(p, i, em) { margin: 0; font-style: normal; }
+#gfApp .cd-btw .cd-btw-a > * + * { margin-top: 8px; }
+#gfApp .cd-btw-h { flex: none; display: flex; align-items: flex-start; gap: 10px; }
+#gfApp .cd-btw-h > div { flex: 1; min-width: 0; }
+#gfApp .cd-btw-h b { display: block; font-size: 15.5px; font-weight: 650; line-height: 22px; }
+#gfApp .cd-btw :is(.cd-btw-h span, .cd-agv-main small, .cd-agv-main i, .cd-btw-old, .cd-btw-wait, .cd-btw-more) { font-size: 14px; line-height: 1.4; color: var(--ga-dm); }
+#gfApp .cd-btw-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -3px 0 0; padding: 0; border: 0; border-radius: 50%; background: var(--ga-w); color: var(--ga-tx); cursor: pointer; }
+#gfApp .cd-btw-in { flex: 0 1 auto; min-height: 0; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; margin: 10px -14px 0; padding: 0 14px; }
+#gfApp .cd-btw-q { font-weight: 600; }
+#gfApp .cd-btw .cd-btw-old { margin-bottom: 8px; }
+#gfApp .cd-btw .cd-btw-err { color: var(--ga-bad); }
+#gfApp .cd-btw:not(.is-more) .cd-btw-more { display: none; }
+#gfApp .cd-btw p.cd-btw-more { margin-top: 12px; }
+#gfApp .cd-btw-acts { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+#gfApp .cd-btw-b { min-height: 34px; padding: 4px 14px; border: 0; border-radius: 17px; background: var(--ga-w); color: var(--ga-tx); font: 550 14px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
+#gfApp .cd-btw-b.is-k { background: var(--ga-k); color: var(--ga-kx); }
+#gfApp .cd-btw-t { margin-right: auto; padding: 6px 0; border: 0; background: none; color: var(--ga-dm); font: inherit; font-size: 14px; cursor: pointer; }
+#gfApp .cd-btw button:focus-visible, #gfApp .cd-pvrow:focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }
+#gfApp .cd-agv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 0; }
+#gfApp .cd-agv-main { flex: 1 1 200px; min-width: 0; }
+#gfApp .cd-agv-main b { font-weight: 600; }
+#gfApp .cd-agv-main i { margin-left: 8px; }
+#gfApp .cd-agv-main > * { display: block; }
+#gfApp .cd-agv-bs { display: flex; gap: 6px; }
+#gfApp .cd-osv-row { display: flex; align-items: center; gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 7px 8px; border: 0; border-radius: 11px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#gfApp .cd-osv-row:hover, #gfApp .cd-osv-row.is-on { background: var(--ga-in); }
+#gfApp .cd-osv-row:disabled { cursor: default; opacity: .7; }
+#gfApp .cd-osv-row svg { flex: none; }
 /* SEND NOW ON A WAITING MESSAGE, LIKE THE REFERENCE APP ON THE WEB (audit M-d-12, 2026-11-22), Coder only. */
 
 
@@ -2406,15 +2416,6 @@ html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button { width: 40p
 :is(#gfApp, #gfGloopyApp) .cd-voiceline.is-hint { color: #6c6c6c; }
 
 /* /agents: the helper types view (2026-12-02) */
-#gfApp .cd-agv-g{margin:10px 0 4px;font-size:12px;font-weight:600;color:#676767;text-transform:uppercase;letter-spacing:.03em}
-#gfApp .cd-agv-row{display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-top:1px solid #efefef}
-#gfApp .cd-agv-row .cd-agent-dot{margin-top:6px}
-#gfApp .cd-agv-nodot{width:8px;flex:none;margin-right:6px}
-#gfApp .cd-agv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
-#gfApp .cd-agv-main span{color:#272727}
-#gfApp .cd-agv-main em{font-style:normal;color:#6c6c6c;font-size:12px;overflow-wrap:anywhere}
-#gfApp .cd-agv-b{border:1px solid #e3e3e3;background:#fbfbfb;border-radius:8px;padding:2px 8px;font-size:12px;cursor:pointer;flex:none}
-#gfApp .cd-agv-tip{margin:10px 0 0;font-size:12px;color:#676767}
 
 /* THE DESKTOP'S NEW CHAT (2026-12-03, the owner's approved mockups): the folder card, the box, then the row of chips. */
 #gfApp .cd-nl { gap: 14px; }
@@ -2517,14 +2518,12 @@ body:not(#gf0) .cd-tp.is-float, #gfApp .cd-bw.cd-bw-local.is-dock, #gfApp .cd-sp
 #gfApp .cd-desk-menu { left: auto; right: 0; min-width: 180px; }
 #gfApp .cd-desk-menu i { display: inline-block; width: 16px; font-style: normal; color: #6c6c6c; font-size: 11.5px; }
 #gfApp .cd-desk-cards { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-#gfApp .cd-pvrow { display: flex; align-items: center; gap: 10px; width: 360px; max-width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #ebebeb; border-radius: 12px; background: transparent; font: 13px/1.35 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; text-align: left; cursor: pointer; }
-#gfApp .cd-pvrow:hover { background: rgba(0,0,0,.02); }
-#gfApp .cd-pvrow:focus-visible { outline: 2px solid #0a6c74; outline-offset: 2px; }
-#gfApp .cd-pvrow-ic { flex: none; width: 30px; height: 30px; border-radius: 8px; background: #f0f0f0; color: #5b5b5b; display: flex; align-items: center; justify-content: center; }
+#gfApp .cd-pvrow { display: flex; align-items: center; gap: 9px; box-sizing: border-box; width: 430px; max-width: 100%; padding: 12px 14px; border: 0; border-radius: 22px; background: var(--ga-bg); color: var(--ga-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; cursor: pointer; }
+#gfApp .cd-pvrow-ic { flex: none; align-self: flex-start; display: grid; place-items: center; width: 20px; height: 22px; }
 #gfApp .cd-pvrow-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#gfApp .cd-pvrow-t b { font-weight: 500; }
-#gfApp .cd-pvrow-t .cd-ell { color: #6c6c6c; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfApp .cd-pvrow-go { flex: none; color: #5b5b5b; font-size: 13px; }
+#gfApp .cd-pvrow-t b { font-size: 15.5px; font-weight: 650; line-height: 22px; }
+#gfApp .cd-pvrow-t .cd-ell { font-size: 14px; color: var(--ga-dm); }
+#gfApp .cd-pvrow-go { flex: none; padding: 8px 16px; border-radius: 19px; background: var(--ga-k); color: var(--ga-kx); font-weight: 550; line-height: 22px; }
 #gfApp .cd-desk-dot { width: 8px; height: 8px; border-radius: 50%; background: #c3c3c3; flex: none; }
 #gfApp .cd-desk-dot.on { background: #2f9e5b; }
 #gfApp .cd-desk-none { display: block; padding: 6px 8px; font-size: 12.5px; color: #656565; }
