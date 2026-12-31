@@ -41,7 +41,7 @@ export function fakeStripe({ now = () => Date.now() } = {}) {
       const i = S.invoices.find((y) => y.id === x[1]), p = S.pms[b.payment_method], keep = (status, out) => { S.keys[idem] = { body: init.body, out: structuredClone(out), status }; if (S.lose) { S.lose--; throw new Error("cut off"); } return Response.json(out, { status }); };
       if (!i || i.status !== "open") return no(400, "invoice_already_paid"); if (!p || p.customer !== i.customer) return no(400, "payment_method_not_theirs"); if (S.asManaged) return no(400, "managed");
       if (S.bad.has(p.id)) return keep(402, { error: { code: "card_declined" } }); if (S.asks === p.id) return keep(402, { error: { code: "subscription_payment_intent_requires_action" } });
-      const s = S.subs.find((y) => y.id === billOf(i)); Object.assign(i, { status: "paid", amount_remaining: 0 }); if (s.status !== "canceled") s.status = "active"; charge(i.customer, i.total, id("pi")).pm = p.id; return keep(200, i);
+      const s = S.subs.find((y) => y.id === billOf(i)); Object.assign(i, { status: "paid", amount_remaining: 0 }); if (s.status !== "canceled") s.status = "active"; const c = charge(i.customer, i.total, id("pi")); c.pm = p.id; i.pi = c.payment_intent; return keep(200, i);
     }
     if ((x = /^\/customers\/(\w+)$/.exec(path)) && b.expand && S.customers[x[1]]) { const c = S.customers[x[1]]; return Response.json({ ...c, invoice_settings: { default_payment_method: S.pms[c.theirs] || null } }); }
     if ((x = /^\/customers\/(\w+)$/.exec(path)) && m === "POST") { const c = S.customers[x[1]]; if (!c || c.deleted) return no(404, "resource_missing"); if (b.email) c.email = b.email; return Response.json(c); }

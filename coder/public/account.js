@@ -88,7 +88,7 @@
   function meter(title) {
     const u = now(); if (!u) return ''; const pct = (x) => Math.round(Number(x) || 0);
     const one = (n, x) => '<div class="ac-part"><span>' + n + '</span>' + bar(pct(x), n) + '<b>' + pct(x) + '%</b></div>';
-    return '<div class="ac-use"><div class="ac-ut"><b>' + esc(title || 'This month') + '</b><b>' + u.used + '%</b></div>' + bar(u.used, 'This month', 'is-big') + '<small>Resets ' + (title === null ? '' : 'on ') + esc(u.resets) + '</small>' + (u.split ? one('Mates', u.split.mates) + one('Coder', u.split.coder) : '') + '</div>';
+    return '<div class="ac-use"><div class="ac-ut"><b>' + esc(title || 'This month') + '</b><b>' + u.used + '%</b></div>' + bar(u.used, 'This month', 'is-big') + '<small>' + esc(u.line) + '</small>' + (u.split ? one('Mates', u.split.mates) + one('Coder', u.split.coder) : '') + '</div>';
   }
 
   // ── BUSINESS AND PERSONAL ── both tabs always show; the one there is nothing in yet says how to have it.
