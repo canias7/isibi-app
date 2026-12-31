@@ -8,7 +8,7 @@ import { PLAN, PLANS, TEAM, EVERY, canSell, pricesOf, priceOf, planBy, moveOf, o
 import { account } from "./plan-ledger.mjs";
 import { teamNews } from "./team-stripe.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
-import { tryBackup, sameCard, payOwed } from "./plan-billing.mjs";
+import { tryBackup, sameCard, chosenAt, payOwed } from "./plan-billing.mjs";
 
 const API = "https://api.stripe.com/v1", VERSION = "2026-04-22.dahlia";
 const word = (env, k) => String((env && env[k]) || "").trim();
@@ -468,7 +468,7 @@ export async function webhook(request, env, { fetchFn = fetch, now = Date.now() 
     // (Deleted at Stripe it has no mark left: the news itself says whose it was, and it is looked up whether it was that account's or team's.)
     const c = await stripe(env, "GET", "/customers/" + customer, null, o), mark = c && (c.deleted ? x.metadata : c.metadata), uid = String((mark && mark.uid) || "");
     // (A team's customer: src/team-stripe.mjs.)
-    if (mark && mark.team) return say(200, (await teamNews(env, String(mark.team), customer, String(ev.id), o, String(ev.type))) ? { again: true } : {});
+    if (mark && mark.team) return say(200, (await teamNews(env, String(mark.team), customer, String(ev.id), { ...o, chosen: chosenAt(ev) }, String(ev.type))) ? { again: true } : {});
     if (!/^[\w-]{1,100}$/.test(uid)) return say(200);
     const who = await account(env, uid, "who");
     if (who.customer !== customer) return say(200);
@@ -476,7 +476,7 @@ export async function webhook(request, env, { fetchFn = fetch, now = Date.now() 
     await reconcile(env, uid, o);
     if (ev.type === "customer.subscription.deleted") await dropBills(env, customer, o);
     if (ev.type === "customer.updated") {
-      await sameCard(env, uid, o); const { sub } = await account(env, uid, "who");
+      await sameCard(env, uid, { ...o, chosen: chosenAt(ev) }); const { sub } = await account(env, uid, "who");
       if (sub && ["past_due", "unpaid"].includes(sub.status) && (await payOwed(env, customer, sub.id, o)).owed === "paid") await reconcile(env, uid, o);
     }
     await tryBackup(env, uid, customer, { ...o, now });

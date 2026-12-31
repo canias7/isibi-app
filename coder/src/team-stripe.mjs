@@ -270,8 +270,8 @@ export async function closeTeam(env, id, { fetchFn = fetch } = {}) {
  * ANOTHER CARD PUT IN AT STRIPE: the team's plan is paid with it from now on, and so is a renewal the old one was declined for. Asked when the
  * admin is back from Stripe's page, and on its news. → as `payOwed`
  */
-export async function teamCard(env, id, { fetchFn = fetch } = {}) {
-  const { customer, sub } = await team(env, id, "who"), o = { fetchFn };
+export async function teamCard(env, id, { fetchFn = fetch, chosen = 0 } = {}) {
+  const { customer, sub } = await team(env, id, "who"), o = { fetchFn, chosen };
   if (!customer || !sub || sub.status === "ended") return { owed: "" };
   await cardOf(env, customer, sub.id, o);
   if (sub.status !== "past_due") return { owed: "" };

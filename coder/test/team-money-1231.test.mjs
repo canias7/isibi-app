@@ -9,8 +9,8 @@ const DAY = 86400000;
 const run = (name, fn, o) => test(name, async () => { const w = world(o); try { await fn(w); } finally { w.end(); } });
 /** Stripe's news, signed as Stripe signs it. */
 let told = 0;
-const news = async (w, type = "customer.subscription.updated", object = {}) => {
-  const body = JSON.stringify({ id: "evt_m" + ++told, type, data: { object: { object: "subscription", customer: w.stripe.subs.at(-1).customer, ...object } } }), t = Math.floor(Date.now() / 1000);
+const news = async (w, type = "customer.subscription.updated", object = {}, was) => {
+  const body = JSON.stringify({ id: "evt_m" + ++told, type, created: Math.floor(Date.now() / 1000) + 5, data: { object: { object: "subscription", customer: w.stripe.subs.at(-1).customer, ...object }, ...(was ? { previous_attributes: was } : {}) } }), t = Math.floor(Date.now() / 1000);
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode("whsec_fake"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), v = Buffer.from(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(t + "." + body))).toString("hex");
   return (await w.fetch(new Request("https://coder.test/api/coder/plan/webhook", { method: "POST", body, headers: { "stripe-signature": "t=" + t + ",v1=" + v } }))).status;
 };
@@ -124,8 +124,8 @@ run("the phone app is told no price: not of the bill, the packs or what was give
   for (const [p, b] of [["checkout", { kind: "pack", uid: leo.id, cents: 1000 }], ["portal", {}], ["yearly", {}], ["seats", { seats: seats(3, 1), pay: true }]]) assert.equal((await ana.post("/team/" + t.id + "/" + p, b, app)).status, 403, p);
 });
 /** The admin put another card in on Stripe's page after a declined renewal: what Stripe has then, and what its bank `says`. (The teams' pretend Stripe knows no cards.) */
-const newCard = async (w, says) => {
-  const sub = w.stripe.subs.at(-1), cus = sub.customer, real = w.stripe.fetch, now = Math.floor(Date.now() / 1000), card = (id, created) => ({ id, type: "card", customer: cus, created, card: { brand: "visa", last4: id.slice(-4) } }), old = card("pm_old1111", now - 9e6), fresh = card("pm_new2222", now + 60), had = w.stripe.invoices.at(-1); let own = old;
+const newCard = async (w, says, age = -60) => {
+  const sub = w.stripe.subs.at(-1), cus = sub.customer, real = w.stripe.fetch, now = Math.floor(Date.now() / 1000), card = (id, created) => ({ id, type: "card", customer: cus, created, card: { brand: "visa", last4: id.slice(-4) } }), old = card("pm_old1111", now - 9e6), fresh = card("pm_new2222", now - age), had = w.stripe.invoices.at(-1); let own = old;
   const inv = { ...had, billing_reason: "subscription_cycle", attempted: true, amount_remaining: had.total, status_transitions: { finalized_at: had.created } }, tries = [];
   w.stripe.fetch = async (url, init = {}) => {
     const p = new URL(url).pathname.replace("/v1", ""), m = init.method || "GET", b = new URLSearchParams(init.body || "");
@@ -146,6 +146,11 @@ for (const [says, state, owed] of [["paid", "active", "paid"], ["no", "past_due"
   const r = (await ana.get(at + "&card=1")).d; assert.equal(r.state, state); assert.equal(r.owed, owed); assert.equal(c.own(), "pm_new2222"); assert.deepEqual(c.tries, ["pm_new2222"]);
   if (says === "ask") assert.match(r.owedUrl, /^https:\/\/invoice\.stripe\.com\//); else assert.equal(r.owedUrl, undefined);
   assert.equal((await ana.get(at)).d.owed, undefined);
+}, { more: { STRIPE_MANAGED: "off" } });
+run("a card kept at Stripe from before and made the main one there pays for the team too, from the news of that choice", async (w) => {
+  const ana = w.as("ana"); await w.team(ana); const c = await newCard(w, "paid", 1e7), it = { object: "customer", id: w.stripe.subs.at(-1).customer };
+  assert.equal(await news(w, "customer.updated", it), 200); assert.equal(c.own(), "pm_old1111", "news of something else changes no card");
+  assert.equal(await news(w, "customer.updated", it, { invoice_settings: { default_payment_method: "pm_old1111" } }), 200); assert.equal(c.own(), "pm_new2222"); assert.deepEqual(c.tries, [], "nothing is charged by it");
 }, { more: { STRIPE_MANAGED: "off" } });
 run("a team's days of grace are given once: a second month not paid gives no new ones", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), j = await w.join(t, ana, leo), at = "/team/" + t.id + "?fresh=1", { place } = j;
