@@ -508,9 +508,10 @@ export async function setPluginEnabled(bucket, uid, id, on, seen = []) {
     if (!x) return { error: pluginId(me) + " needs " + d.id + ", which is not installed. Install it first." };
     if (!isEnabled(x)) { const r = await setPluginEnabled(bucket, uid, d.id, true, [...seen, pluginId(me)]); if (r.error) return r; alsoOn.push(d.id, ...(r.alsoOn || [])); }
   }
-  const p = await changePlugin(bucket, uid, id, (x) => { x.enabled = on === true; });
+  // (One of its connectors the person had switched off stays off when the plugin is turned on again, `ownOff`: its settings stay. 2026-12-31.)
+  let wasOn = false; const p = await changePlugin(bucket, uid, id, (x) => { wasOn = isEnabled(x); x.enabled = on === true; });
   if (!p) return { error: "No installed plugin has that name." };
-  await changeConnectors(bucket, uid, (conns) => { let n = 0; for (const c of conns) if (c.fromPlugin === pluginId(p)) { partSettings(c); c.disabled = !p.enabled; n++; } return n ? conns : false; });
+  await changeConnectors(bucket, uid, (conns) => { let n = 0; for (const c of conns) if (c.fromPlugin === pluginId(p)) { const off = c.disabled === true; partSettings(c); c.disabled = !p.enabled || (wasOn ? off : c.ownOff === true); if (p.enabled) delete c.ownOff; else if (wasOn && off) c.ownOff = true; n++; } return n ? conns : false; });
   return { ok: true, enabled: p.enabled, ...(alsoOn.length ? { alsoOn } : {}) };
 }
 

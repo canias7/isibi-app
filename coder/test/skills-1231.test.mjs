@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { handleCoderSkills } from "../src/coder-skills-page.mjs";
 import * as P from "../src/coder-plugins.mjs";
+import * as MCP from "../src/coder-mcp.mjs";
 import { accountSkills } from "../container/local-mcp.mjs";
 import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
 import * as L from "../container/local-plugins.mjs";
@@ -124,4 +125,14 @@ test("a skill or command saved as UTF-16, as Windows' own editors do, reads like
     const issues = [], list = readSkills(root, { issues }); assert.deepEqual(list.map((s) => [s.name, s.description, s.body]), ["big-end", "plain", "ship", "deploy"].map((n) => [n, "Our way to ship.", "Ship it."]));
     assert.deepEqual(issues.map(skillIssueText), ["Skill file did not load as written: " + join(root, ".coder/skills/picture/SKILL.md") + " (it can't be read as text)"]);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a plugin turned off and on again: the connector of it that was off stays off, the others are back", async () => {
+  const { b } = shaky(), c = (name) => ({ id: "c" + name, name: "plugin:kit:" + name, url: "https://" + name + ".test/mcp", auth: "none", status: "ok", tools: [], fromPlugin: "kit@acme", mates: false }), off = async () => (await MCP.readConnectors(b, "u1")).map((x) => !!x.disabled), turn = (on) => P.setPluginEnabled(b, "u1", "kit@acme", on);
+  await b.put("coder/u1/plugins.json", JSON.stringify([plugin("kit", 1)])); await b.put("connectors/u1.json", JSON.stringify([c("docs"), c("mail")]));
+  await MCP.setConnectorState(b, "u1", "cmail", { disabled: true }); assert.deepEqual(await off(), [false, true]);
+  await turn(true); assert.deepEqual(await off(), [false, true], "on already: nothing changes");
+  await turn(false); await turn(false); assert.deepEqual(await off(), [true, true]); await turn(true); assert.deepEqual(await off(), [false, true]);
+  // (Switched on by hand meanwhile: that choice counts.)
+  await turn(false); await MCP.setConnectorState(b, "u1", "cmail", { disabled: false }); await turn(true); assert.deepEqual(await off(), [false, false]);
 });
