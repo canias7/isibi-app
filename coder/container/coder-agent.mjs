@@ -9550,6 +9550,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             // on a command or a file did ask. A page's own Ask is a row's choice, not such a rule.)
             ...((wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc)) && !pageMadeRule(ownRules, askRule) ? { byRule: true } : {}),
             ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
+          // (A CONNECTOR'S TOOL THE PERSON'S OWN RULE ASKS ABOUT: its card says what is sent, as that tool's own card does; it said only "Use mcp__…". 2026-12-31.)
+          if (mcpByName.has(c.name)) { const t = mcpByName.get(c.name), input = connInput(sentArgs(t, c.args)); Object.assign(ruleCard, { tool: "connector", hookTool: c.name, what: scrub("Use " + t.label).slice(0, 300), ...(t.logo ? { logo: t.logo } : {}), ...(input ? { input } : {}) }); }
           // (Where no one can answer, its PermissionRequest hooks still decide: noOneHooks, fix round 4, D5.)
           // (AUTO-FIX'S STEP, WHATEVER THE ANSWER: live, 2026-11-25, its card showed and no "GitHub · Auto-fix" step ever did.)
           const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
