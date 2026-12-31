@@ -119,9 +119,13 @@ SIGNS = {"¼": "1/4", "½": "1/2", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛
 ONE = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?)"
 AMOUNT = re.compile(rf"^(\s*(?:[-*•]\s+)?)({ONE})(?:(\s*(?:-|–|to)\s*)({ONE}))?(?![\d/])")
 METRIC = re.compile(r"^\s*(?:g|kg|ml|cl|dl|l|grams?|kilos?|kilograms?|millilit(?:re|er)s?|lit(?:re|er)s?)\b", re.I)
+SMALL = re.compile(r"^\s*(?:g|ml|grams?|millilit(?:re|er)s?)\b", re.I)
 
 
-def read(text):
+def read(text, rest):
+    # 1,000 g and 1.200 ml are a thousand and more; 1,250 kg and 1.125 cups are a little over one.
+    if re.fullmatch(r"[1-9]\d{0,2}[.,]\d{3}", text) and (SMALL.match(rest) or ("," in text and not METRIC.match(rest))):
+        text = re.sub("[.,]", "", text)
     return sum(Fraction(part.replace(",", ".")) for part in text.split())
 
 
@@ -161,9 +165,9 @@ def main():
                 raise ValueError
             rest = plain[found.end():]
             metric = bool(METRIC.match(rest))
-            text = found[1] + write(read(found[2]) * factor, metric)
+            text = found[1] + write(read(found[2], rest) * factor, metric)
             if found[4]:
-                text += found[3] + write(read(found[4]) * factor, metric)
+                text += found[3] + write(read(found[4], rest) * factor, metric)
             print(text + rest)
         except (ValueError, ZeroDivisionError):
             print(line)
@@ -715,7 +719,7 @@ Change how many people a recipe feeds and still have it work.
 5. Give the whole recipe again with the new amounts in the steps too, not just in the list.
 
 For other units, weigh when you can: a cup of flour is about 120 g, a cup of sugar about 200 g, a cup of butter about 227 g, and a US cup is about 240 ml.
-`, [{ name: "scale_recipe.py", text: SCALE_PY }]),
+`, [{ name: "scale_recipe.py", text: SCALE_PY }], FIRST, Date.UTC(2026, 11, 31)),
   skill("shared-costs", "Split shared costs", "When friends, family or housemates shared costs and we need to know who owes whom.", `
 # Split shared costs
 
