@@ -54,8 +54,8 @@ function matesShare(s, start) {
   for (const [d, x] of Object.entries(s.days)) if (d >= from) for (const [k, v] of Object.entries(x)) { all += v; if (sideOf(k) === "mates") mates += v; }
   return all ? mates / all : 0;
 }
-/** The month of now: started again when its time is up, and for the smaller plan it goes to then (`next`), whether the news of that is here or not. (`mates`: how much of `used` was the Mates'; the rest is Coder's.) */
-export function roll(s, now) {
+/** The month of now: started again when its time is up, and for the smaller plan it goes to then (`next`), whether the news of that is here or not. (`turned`: a bigger one it went to with this month: all of the month is that plan's. `mates`: how much of `used` was the Mates'; the rest is Coder's.) */
+export function roll(s, now, turned = false) {
   if (!running(s, now)) return;
   const p = s.sub, seat = p.plan === "team" ? s.seat : null, less = p.next && now >= p.end && planBy(p.next.plan) && planBy(p.plan) && planBy(p.next.plan).times < planBy(p.plan).times, to = less ? p.next.plan : p.plan, plan = seat ? "team" : planBy(to) ? to : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
   if (!was || was.start !== start) {
@@ -70,11 +70,11 @@ export function roll(s, now) {
   // (Another plan in the middle of a month: it holds the difference for the days left, as the difference in price is for those days.)
   if (seat) m.full = seat.full;
   else if (m.plan !== plan) {
-    const full = monthOf(plan, m.margin), left = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
+    const full = monthOf(plan, m.margin), left = turned ? 1 : Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
     // (That bigger plan's money given back: the month is what it was before it. `ups`: what it was before each one, this month.)
     const ups = m.ups || [], k = ups.findIndex((x) => x.plan === plan);
     if (p.back && full < m.full) { m.max = Math.min(m.max, k < 0 ? full : ups[k].max); m.ups = ups.slice(0, Math.max(0, k)); }
-    else { if (full > m.full) m.ups = [...ups, { plan: m.plan, max: m.max }]; m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); }
+    else { if (full > m.full && !turned) m.ups = [...ups, { plan: m.plan, max: m.max }]; m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); }
     m.full = full; m.plan = plan;
   }
   // (A part for each week was kept here once.)
@@ -310,19 +310,22 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
   if (!s.customer || customer !== s.customer) return { ok: false, why: "customer" };
   if (!(seq > s.applied)) return { ok: true, old: true };
   s.applied = seq;
+  let turned = false;
   if (sub && STATUSES.has(sub.status) && sub.start > 0 && sub.end > sub.start) {
     const was = s.sub && s.sub.id === String(sub.id) ? s.sub : null, late = sub.status === "past_due";
     // (A bigger plan counts only once it is paid.)
     const plan = !planBy(sub.plan) ? (was && was.plan) || PLANS[0].id : late && was && planBy(was.plan) && planBy(sub.plan).times > planBy(was.plan).times ? was.plan : sub.plan;
+    // (The plan it was to go to with this month, heard of only now, or paid for only now: the month is that plan's from its first second.)
+    turned = !!was && (was.turned === sub.start || (!!was.next && was.next.plan === sub.plan && sub.start >= was.end));
     const next = sub.next && planBy(sub.next.plan) && EVERY.includes(sub.next.every) ? { plan: sub.next.plan, every: sub.next.every, at: n(sub.next.at) || sub.end } : null;
     // (Since when it is not paid: its renewal (`coming`: that bill is still open, however late it is heard of), or a payment in the middle that failed. Into the next month unpaid, it is still that day.)
     const since = !late ? 0 : was && was.status === "past_due" ? was.since || was.start : sub.coming || now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
-    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}), ...(sub.back ? { back: true } : {}), ...(sub.coming ? { coming: true } : {}), ...(sub.other ? { other: true } : {}) };
+    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}), ...(sub.back ? { back: true } : {}), ...(sub.coming ? { coming: true } : {}), ...(sub.other ? { other: true } : {}), ...(turned && plan !== sub.plan ? { turned: sub.start } : {}) };
   }
   else if (!sub && s.sub) s.sub = { ...s.sub, status: "ended" };
   takePacks(s, packs);
   if (running(s, now)) s.loose = 0;
-  roll(s, now);
+  roll(s, now, turned);
   return { ok: true };
 }
 function takePacks(s, packs) {

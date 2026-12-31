@@ -63,3 +63,16 @@ run("a team's year given back ends it, also when the month's renewal was paid ju
   late.refunded = true; late.amount_refunded = late.amount; assert.equal(await state(), "active", "only that month's: the year is paid"); late.refunded = false;
   year.refunded = true; year.amount_refunded = year.amount; assert.equal(await state(), "ended");
 });
+test("a bigger plan that begins with the new month holds all of it, also when the news or the payment of it comes late", () => {
+  // (By the year first, so the bigger plan by the month waits for the end of that year.)
+  const T0 = Date.UTC(2027, 4, 1), END = Date.UTC(2028, 4, 1), TO = Date.UTC(2028, 5, 1), was = { id: "sub_1", status: "active", plan: "ultra", every: "year", start: T0, end: END, next: { plan: "ultramax", every: "month", at: END } }, is = { id: "sub_1", status: "active", plan: "ultramax", every: "month", start: END, end: TO };
+  const life = () => { const s = fresh(); s.customer = "cus_1"; let seq = 0; const say = (sub, at) => apply(s, { seq: (seq += 1), customer: "cus_1", sub }, at); say(was, T0); return { s, say, holds: (at) => room(s, at).left / TICKS }; };
+  // (Something is asked in the first second, the word comes a day later.)
+  const a = life(); a.holds(END + 1000); a.say(is, END + DAY_MS); assert.equal(a.holds(END + DAY_MS), 333.33);
+  // (The first word of it is that its payment was declined; it is paid five days later.)
+  const b = life(); b.holds(END + 1000); b.say({ ...is, status: "past_due", coming: true }, END + HOUR); assert.equal(b.holds(END + HOUR), PLAN.graceMost / TICKS);
+  b.say(is, END + 5 * DAY_MS); assert.equal(b.holds(END + 5 * DAY_MS), 333.33);
+  // (A move up in the middle of that same month is still for the days left alone.)
+  const c = life(), half = END + (TO - END) / 2, low = { ...is, plan: "max" }; c.say({ ...was, plan: "pro", next: { plan: "max", every: "month", at: END } }, T0 + 1000); c.holds(END + 1000); c.say(low, END + DAY_MS); assert.equal(c.holds(END + DAY_MS), 66.67);
+  c.say({ ...low, plan: "ultra" }, half); assert.equal(Math.round(c.holds(half) * 100) / 100, 100);
+});
