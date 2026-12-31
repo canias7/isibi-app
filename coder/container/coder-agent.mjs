@@ -108,7 +108,7 @@ const checkAction = async (deps, a = {}) => {
   return v;
 };
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psRemovals, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, alsoChanges, alsoNamed, setsHome, parseRule, allowRuleCovers, readBlockWhy, blockedWhy, inputBlockedWhy, commandReadPaths, psReadPaths, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { insideWork, SHOWN_TOOL_NAME, shownTool, psRemovals, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, alsoChanges, alsoNamed, setsHome, parseRule, allowRuleCovers, readBlockWhy, blockedWhy, inputBlockedWhy, commandReadPaths, psReadPaths, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -4914,14 +4914,66 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (The reference's changelog: "in auto mode ... a skill's or slash command's inline ! shell commands follow default-mode
     // permission rules instead of the classifier; a command no rule decides runs as a reviewed tool call". 2026-12-09.)
     const skMode = () => (modeNow() === "auto" ? "default" : modeNow());
+    // WHAT ONE OF ITS COMMAND LINES MAY DO (the reference's "Permission checks on injected commands"; the owner's rule: as the
+    // reference does it. 2026-12-31): → { verdict, why }.
+    // "deny": the skill doesn't load, in every mode: a deny rule, a row of the Permissions page on Never (the special ones too)
+    // or a protected file. "ask": it would need a yes: outside Auto the skill doesn't load; in Auto Coder runs it as a command
+    // of its own, with the usual checks. "allow": it runs as the skill loads.
+    // In Auto the page's own Always allow and the rules Auto drops (Bash(*) and the like) don't count here, since they stand
+    // for "with the safety checker". A rule the person wrote and the skill's allowed-tools do.
+    const lineRules = () => {
+      if (modeNow() !== "auto") return ownRules;
+      const allow = [...((withoutPageRules(ownRules) || {}).allow || [])], tc = ownRules.toolChoices || {};
+      for (const r of Array.isArray(tc.rowAllow) ? tc.rowAllow : []) { const at = allow.indexOf(r); if (at >= 0) allow.splice(at, 1); }
+      return { ...ownRules, allow: [...allow, ...(offered || github ? [] : skillGrant(sk, vars))].filter((r) => !droppedInAuto(r)) };
+    };
     const verdictOf = async (cmd) => {
+      const home = deps.home || "", hp = posixFull(home) || home, at = posixFull(root0) || root0, real = (p) => realPath(p), shell = psSkill ? "PowerShell" : "Bash";
+      const no = (why) => ({ verdict: "deny", why }), seen = [];
+      const parsed = psSkill ? await psParse(cmd) : null, P = psSkill ? psPaths({ base: root0, home, workdirs }) : null;
+      const psAbs = (x) => { const abs = P.full(x); return abs ? leadsTo(abs, workdirs, realPath) || abs : null; };
+      const judge = (rules) => (psSkill
+        ? psDecision(cmd, { mode: skMode(), rules, gitAlias, parsed, cwd: root0, home, dirs: [root0], pathAbs: psAbs, inside: (x) => { const a = psAbs(x); return !!a && relInside(root0, a) !== null; } })
+        : bashDecision(cmd, { mode: skMode(), rules, gitAlias, cwd: root0, workdirs: [root0], home, isProtected: isProt, real, expand: (p) => expandGlob(p) }));
       let d = null;
-      try {
-        d = psSkill
-          ? psDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
-          : bashDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, cwd: root0, workdirs: [root0], home: deps.home || "", expand: (p) => expandGlob(p) });
-      } catch { d = null; }
-      return d && d.verdict;
+      try { d = judge(lineRules()); } catch { d = null; }
+      if (d && d.verdict === "deny") return no(String(d.why || "") || "a rule doesn't allow it.");
+      // (Any other command on Never: only what a row names, or what only looks.)
+      const tc = ownRules.toolChoices;
+      if (tc && Array.isArray(tc.otherDeny) && tc.otherDeny.includes(shell)) { let o = null; try { o = judge({ allow: (tc.rowRules && tc.rowRules[shell]) || [], ask: [], deny: [] }); } catch { o = null; } if (!o || o.verdict !== "allow") return no(otherNeverWhy(shell)); }
+      const row = (key, told, asks) => { const v = specialOf(key); if (v === "deny") return told; if (v === "ask") seen.push(asks); return ""; };
+      // Deleting important folders.
+      let rm = "";
+      try { rm = psSkill ? (parsed && parsed.valid ? psRemovals(parsed, [], { pathAbs: (x) => P.full(x), cwd: root0, home }).ask || "" : "") : dangerousRm(cmd, { cwd: root0, home: home || undefined, workdirs, off: rmChecksOff || {} }); } catch { rm = RM_UNCHECKED; }
+      if (rm && rm !== RM_UNCHECKED_NO_RM) { if (specialOf("rm") === "deny") return no(rmDenied(rm)); seen.push(rm); }
+      // Password and key folders, and reading outside the chat's folders.
+      const reads = psSkill ? psReadPaths(parsed, cmd, { full: (p) => P.full(p), cwd: root0, home }) : commandReadPaths(cmd, { cwd: at, home: hp });
+      let kf = keyFolderInCommand(cmd, home);
+      for (const f of kf ? [] : reads) { const all = [f.path]; if (f.glob) { try { all.push(...(expandGlob(f.pat && f.pat.startsWith("/") ? f.pat : f.path) || [])); } catch { /* not worked out */ } } kf = all.map((p) => keyFolderAt(posixFull(p) || p)).find(Boolean) || ""; if (kf) break; }
+      if (kf) { const m = row("keys", keysDeniedWhy(kf), keysAskWhy(kf)); if (m) return no(m); }
+      if (outsideReadOf() === "deny") { const out = reads.map((f) => (f.glob ? f.path : leadsTo(f.path, workdirs, realPath) || f.path)).find((p) => !insideWork(p, workdirs)); if (out) return no(outsideNeverWhy(true, winShown(out, workdirs))); }
+      // Safety hook scripts, files outside the chat's folders, protected files.
+      const hs = specialOf("hookScripts") ? await hookScriptOf(cmd, root0, psSkill, psAbs) : "";
+      if (hs) { const m = row("hookScripts", hookScriptDeniedWhy(hs), hookScriptAskWhy(hs)); if (m) return no(m); }
+      if (specialOf("outsideWrite")) {
+        const never = specialOf("outsideWrite") === "deny";
+        let ow = null;
+        if (psSkill) { const out = psChangePaths(parsed, cmd, psAbs).find((p) => !P.inside(p)); if (out) ow = { path: out, why: outsideWhy("write", winShown(out, workdirs)) }; }
+        else ow = outsideWriteOf(cmd, { rules: never ? { allow: [], ask: [], deny: [] } : ownRules, cwd: root0, workdirs, isProtected: isProt, real, home, ownDirs: ownDirsOf(deps), scratch: [SCRATCH] });
+        if (ow && never) return no(outsideNeverWhy(false, winShown(ow.path, workdirs)));
+        if (ow && modeNow() !== "bypassPermissions") seen.push(ow.why);
+      }
+      const own = (full) => !!fileRuleHit(ownRules.allow, "Edit", full, "allow", { root: root0, cwd: root0, home, real, pathOnly: true });
+      const prot = psSkill ? psProtectedAsk(parsed, deps, psAbs, undefined, { named: (p) => P.full(p), command: cmd, allowed: own }) : commandAsk(cmd, deps, root0, { real, allowed: own });
+      const lost = (w) => String(w || "").replace(/The target of this write \([^]*?\) could not be determined\./g, "").trim() === "";
+      if (prot && prot.kind === "protected" && !lost(prot.why)) return no("It changes " + prot.paths.join(", ") + ", " + (prot.paths.length === 1 ? "a protected file." : "protected files."));
+      if (prot) seen.push(String(prot.why || "")); // (a link that leads out, a target that can't be worked out)
+      // A push or a pull request asks first, but for a plain push with the git push row on Always allow.
+      if (onLocal && !localGloopy && !(plainGitPush(cmd) && pushRowOf(shell) === "allow")) { const pw = aiPushWhy(cmd, ""); if (pw) seen.push(pw); }
+      // (A key or a password in what a commit or a push would add always asks.)
+      if (onLocal && !localGloopy && !seen.length) { const sc = await secretScan(cmd, false, psSkill); if (sc && (sc.hits.length || (sc.left || []).length)) seen.push("what it would commit or push has a key or a password in it, or couldn't be looked through."); }
+      if (seen.length) return { verdict: "ask", why: seen[0] };
+      return { verdict: d && d.verdict === "allow" ? "allow" : "ask", why: d && d.verdict !== "allow" ? String(d.why || "") : "" };
     };
     // PRESKILLSHELLCOMMAND HOOKS (Claude Code's hooks reference, 2026-12-03): run for each command that passed its permission
     // check, all before the first command runs ("Claude Code collects your hooks' answers before it runs the first one"); a
@@ -4943,7 +4995,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const source = sk.builtin ? "builtin" : sk.plugin ? "plugin" : sk.owner ? "userSettings" : "projectSettings";
       for (const cmd of cmds) {
         blockedBy.push("");
-        if ((await verdictOf(cmd)) !== "allow") continue;
+        if ((await verdictOf(cmd)).verdict !== "allow") continue;
         const call = { tool: hookTool, input: { command: cmd }, ctx: { cwd: hookCtx().cwd, root: root0, home: deps.home || "" } };
         const hs = hooksFor(preList, "PreSkillShellCommand", hookTool, call);
         if (!hs.length) continue;
@@ -4960,8 +5012,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // the PowerShell tool to be enabled." Judged by the PowerShell rules then. Tools audit, 2026-11-29.)
       if (psSkill && !powershell) return { error: "Shell command failed for pattern \"" + p.raw + "\": this skill sets shell: powershell, and the PowerShell tool is not enabled (CODER_USE_POWERSHELL_TOOL)" };
       const v = await verdictOf(cmd);
-      if (v === "deny") return { error: "Shell command permission check failed for pattern \"" + p.raw + "\"" };
-      if (v !== "allow") {
+      if (v.verdict === "deny") return { error: "Shell command permission check failed for pattern \"" + p.raw + "\": the skill " + sk.name + " runs this command as it loads, so it was not loaded. " + v.why };
+      if (v.verdict !== "allow") {
         if (modeNow() === "auto" && !(sk.fork && sk.agent)) return { output: "[Before you follow this skill, run this command with bash and use its output here: " + cmd + "]" };
         return { error: "Shell command permission check failed for pattern \"" + p.raw + "\": it needs the owner's OK, and a skill's commands never ask (allow it in the skill's allowed-tools or a permission rule)" };
       }
@@ -7088,12 +7140,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // always ask; no rule, hook or checker answers it): "It's fine, continue" runs this one command once, "Remove it" tells
   // Coder to take the secret out and try again. Where no one can answer (a scheduled run, a job from GitHub, a machine that
   // cannot wait), it is refused with a plain reason.
-  const secretScan = async (command, builtIn = false, ps = false) => {
+  async function secretScan(command, builtIn = false, ps = false) {
     if (typeof deps.exec !== "function") return null;
     try {
       return await scanCommand(command, async (sh) => { const r = await deps.exec({ command: sh, timeoutS: 60, tool: true, here: true }); return r && typeof r.output === "string" ? r.output : ""; }, { builtIn, ps, alias: gitAlias && ((n, w, dir) => { const at = (typeof deps.here === "function" && String(deps.here() || "")) || deps.root || ""; return gitAlias(n, w, !dir ? at : /^(\/|~)/.test(dir) ? dir : at + "/" + dir); }) });
     } catch { return null; }
-  };
+  }
   /** → { go: true } or { go: false, why, shown, outcome? } (outcome "stop" or "time" when the turn ends there). */
   const secretGate = async (id, sc, what, word = "") => {
     const w = word || actionWord(sc.action);

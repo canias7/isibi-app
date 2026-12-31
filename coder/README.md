@@ -6018,6 +6018,9 @@ the Manual list. `applyToolChoices` returns the Manual list's rules with `forAut
   Never refuses with `hookScriptDeniedWhy`). It replaced the switch `prefs.hookScriptCheck`.
   A command row's Ask yields to the person's own allow rule for the command (`softAsk`), as their rule set the old Bash
   row aside.
+- **A skill's own command lines** (`` !`…` ``, `verdictOf` in coder-agent.mjs `skillText0`), checked before one runs: a deny
+  rule, a row on Never or a protected file keeps the skill from loading. One that needs a yes doesn't run by itself: outside
+  Auto the skill doesn't load; in Auto it loads with the instruction to run that command first, as Coder's own call.
 
 Tests: `test/permissions-1215.test.mjs`.
 

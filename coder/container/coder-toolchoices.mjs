@@ -558,7 +558,9 @@ function applyList(r, c, list) {
   // (`softAsk`: an ordinary row's ask rules. A rule the owner wrote, or a card's "don't ask again", that allows the command
   // comes first, as a rule they wrote set a row aside before: coder-agent.mjs.)
   // (`gitPush`: the git push row's value per shell, for the push card the machine shows itself: coder-agent.mjs pushRowOf.)
-  tc.otherDeny = []; tc.rowRules = {}; tc.softAsk = []; tc.gitPush = {};
+  // (`rowAllow`: the rules the rows on Always allow added, so a skill's own command lines can tell them from a rule the person
+  // wrote: coder-agent.mjs lineRules. 2026-12-31.)
+  tc.otherDeny = []; tc.rowRules = {}; tc.softAsk = []; tc.gitPush = {}; tc.rowAllow = [];
   for (const shell of ["Bash", "PowerShell"]) {
     const other = CMD_ROWS.find((x) => x.shell === shell && x.other);
     const ov = val(other) || rowDefault(other, list);
@@ -571,6 +573,7 @@ function applyList(r, c, list) {
       // (An ordinary row's Ask adds no ask rule the person already allows in the same words, Bash(mv *) say: their rule comes
       // first, as the machine's softAsk yield would have it anyway.)
       if (kind) for (const n of row.rules) if (!add[kind].includes(n) && !(kind === "ask" && !row.risky && base.allow.includes(n))) add[kind].push(n);
+      if (kind === "allow") tc.rowAllow.push(...row.rules);
       if (kind === "ask" && !row.risky) for (const n of row.rules) if (!tc.softAsk.includes(n)) tc.softAsk.push(n);
     }
     if (ov === "allow" && !add.allow.includes(shell)) add.allow.push(shell);
