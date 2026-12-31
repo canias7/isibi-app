@@ -2,7 +2,9 @@
 // No network, no AI call: the Worker's own code over a made-up bucket.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { handleCoderSkills } from "../src/coder-skills-page.mjs";
 import * as P from "../src/coder-plugins.mjs";
 import { accountSkills } from "../container/local-mcp.mjs";
@@ -10,7 +12,7 @@ import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
 import * as L from "../container/local-plugins.mjs";
 import { withMoreSkills } from "../container/coder-more-skills.mjs";
 import { overrideOffText } from "../container/coder-skill-settings.mjs";
-import { SKILLS_MAX, skillEventList } from "../container/coder-skills.mjs";
+import { SKILLS_MAX, readSkills, skillEventList, skillIssueText } from "../container/coder-skills.mjs";
 import { cleanTeamSkill } from "../src/team-parts.mjs";
 import { repoSkillsMenu } from "../src/coder-repo-skills.mjs";
 import { RUN_SKILLS } from "../container/coder-run-skills.mjs";
@@ -112,4 +114,14 @@ test("a thousand skills don't make every message of a chat carry all their texts
 test("a team's skill keeps the letters of its name: one with an accent stays that letter, as in a skill of one's own", () => {
   const name = (n) => cleanTeamSkill({ name: n, description: "When", body: "Do" }).name;
   assert.deepEqual(["Reclamações", "Café menu", "Kid’s menu", "House style!", "house-style"].map(name), ["reclamacoes", "cafe-menu", "kids-menu", "house-style", "house-style"]);
+});
+
+test("a skill or command saved as UTF-16, as Windows' own editors do, reads like any other; one that is no text is said, not listed", () => {
+  const root = mkdtempSync(join(tmpdir(), "sk-")), put = (f, b) => { mkdirSync(dirname(join(root, ".coder", f)), { recursive: true }); writeFileSync(join(root, ".coder", f), b); }, md = "---\ndescription: Our way to ship.\n---\nShip it.";
+  try {
+    const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(md, "utf16le")]), be = Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(md, "utf16le").swap16()]);
+    put("skills/ship/SKILL.md", le); put("skills/big-end/SKILL.md", be); put("commands/deploy.md", le); put("skills/picture/SKILL.md", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13])); put("skills/plain/SKILL.md", "\ufeff" + md);
+    const issues = [], list = readSkills(root, { issues }); assert.deepEqual(list.map((s) => [s.name, s.description, s.body]), ["big-end", "plain", "ship", "deploy"].map((n) => [n, "Our way to ship.", "Ship it."]));
+    assert.deepEqual(issues.map(skillIssueText), ["Skill file did not load as written: " + join(root, ".coder/skills/picture/SKILL.md") + " (it can't be read as text)"]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

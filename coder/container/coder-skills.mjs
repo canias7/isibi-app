@@ -156,7 +156,11 @@ export function skillFrom(text, fallbackName, dir, { command = false, plugin = f
 function skillHooksField(text) { try { return frontmatterHooks(text); } catch { return null; } }
 
 const list = (d) => { try { return readdirSync(d).sort(); } catch { return []; } };
-const textOf = (f) => { try { const st = statSync(f); return st.isFile() && st.size <= SKILL_FILE_MAX ? readFileSync(f, "utf8") : null; } catch { return null; } };
+// (UTF-16 as well, as Windows' own editors and PowerShell save a file, and no text at all is said, as with CODER.md and output styles,
+// coder-ownfiles.mjs: such a skill was in the list with odd characters for its description and its instructions. 2026-12-31.)
+const wordsOf = (b) => { const le = b[0] === 0xff && b[1] === 0xfe, be = b[0] === 0xfe && b[1] === 0xff, t = le ? b.subarray(2).toString("utf16le") : be ? Buffer.from(b.subarray(2, b.length - (b.length % 2))).swap16().toString("utf16le") : b.toString("utf8"); return t.slice(0, 8000).includes("\0") ? null : t; };
+const textOf = (f) => { try { const st = statSync(f); return st.isFile() && st.size <= SKILL_FILE_MAX ? wordsOf(readFileSync(f)) : null; } catch { return null; } };
+const isFile = (f) => { try { return statSync(f).isFile(); } catch { return false; } };
 const isDir = (f) => { try { return statSync(f).isDirectory(); } catch { return false; } };
 
 const realOf = (f) => { try { return realpathSync(f); } catch { return f; } };
@@ -175,7 +179,7 @@ function skillsIn(claudeDir, { commands = true, skills = true, issues = null, ta
     if (!nameOk(d)) { if (textOf(f) !== null) issue(issues, { kind: "name", file: f, name: d, why: nameRefusal(d) || "it is not a name Coder can use" }); continue; }
     if (tooBig(f)) { issue(issues, { kind: "broken", file: f, why: "it is over " + SKILL_FILE_MAX / 1024 + " KB" }); continue; }
     const t = textOf(f);
-    if (t === null) continue;
+    if (t === null) { if (isFile(f)) issue(issues, { kind: "broken", file: f, why: "it can't be read as text" }); continue; }
     const real = realOf(join(sk, d));
     if (seenT.has(real)) continue;
     seenT.add(real);
@@ -193,7 +197,7 @@ function skillsIn(claudeDir, { commands = true, skills = true, issues = null, ta
       const base = f.replace(/\.md$/i, "");
       if (tooBig(full)) { issue(issues, { kind: "broken", file: full, why: "it is over " + SKILL_FILE_MAX / 1024 + " KB" }); continue; }
       const t = textOf(full);
-      if (t === null) continue;
+      if (t === null) { if (isFile(full)) issue(issues, { kind: "broken", file: full, why: "it can't be read as text" }); continue; }
       const bad = [base, ...prefix.split(":").filter(Boolean)].find((p) => !nameOk(p) || p.includes(":"));
       if (bad !== undefined) { issue(issues, { kind: "name", file: full, name: bad, why: nameRefusal(bad) || "it is not a name Coder can use" }); continue; }
       // (Claude Code: "a file or subfolder in .claude/commands/" named anthropic-skills doesn't load.)
