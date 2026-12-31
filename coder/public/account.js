@@ -107,7 +107,7 @@
         const own = t.role === 'owner' && !t.stop, v = looks(t) && seen(t.id), mine = { uid: t.uid, name: t.me || P.name, pic: t.pic, role: t.role, kind: t.kind }; if (looks(t)) ask(t.id);
         const people = v ? v.people.filter((x) => own || x.uid === t.uid || x.may) : [mine], face = (x) => (t.id === here && x.pic ? T().face(x, 'ac-face') : plain(x.name));
         return '<section class="ac-team"><h3>' + T().sign(t, 'ac-logo') + '<span>' + esc(t.name) + '</span>' + n(t.asks) + '</h3><div class="ac-list">' + people.map((x) => who((x.uid === t.uid ? 'team:' : 'seat:') + t.id + (x.uid === t.uid ? '' : ':' + x.uid), face(x), x.name, SEAT(x), x.uid === t.uid && t.id === here)).join('') +
-          (own ? who('add:' + t.id, '<span class="ac-face ac-chair">' + CHAIR + '</span>', 'Add a seat', '', false, icon('plus', 20, 2)) : '') + '</div></section>';
+          (own && !inApp ? who('add:' + t.id, '<span class="ac-face ac-chair">' + CHAIR + '</span>', 'Add a seat', '', false, icon('plus', 20, 2)) : '') + '</div></section>';
       }).join('') || (L.make && !inApp ? missing(CHAIR, 'Create a team', L.free || !p ? 'Work together, with one bill' : 'From ' + p.month + ' a month' + (seats > 0 ? ', with ' + seats + (seats === 1 ? ' seat' : ' seats') : ''), 'create') : missing(CHAIR, 'No team yet', 'A team you join shows here'));
       if (back) h += '<div class="ac-list ac-more">' + back + '</div>'; if (L.teams.length && L.make && !inApp) h += '<button type="button" class="ac-link" data-sw="create">Create a team</button>';
     } else h = L.personal === false ? (inApp ? missing(icon('person', 56, 1.5), 'No personal account', '') : missing(icon('person', 56, 1.5), 'Create personal account', '', 'personal'))
@@ -129,7 +129,7 @@
       busy = true; said = ''; o.draw(); said = (id === T().here() ? await openSeat(uid) : await T().go(team)) || ''; busy = false; if (said) o.draw(); else o.close(); return;
     }
     if (k === 'create') { o.close(); return T().business(L.free); } if (k === 'personal') { o.close(); return window.gfPlan && window.gfPlan.show('plans'); }
-    if (k === 'add' && id === T().here()) { o.close(); return PAGE().open('team-people'), T().pages.invite(); }
+    if (k === 'add' && id === T().here()) { o.close(); return PAGE().open('team-people'), T().pages.seats(); }
     if ((k === 'team' && id === T().here()) || (k === 'own' && !T().here())) return o.close();
     busy = true; said = ''; o.draw(); said = (await (k === 'undo' ? T().undo(id) : k === 'own' ? T().go(null) : T().go(team, k === 'add' ? '/team/people' : undefined))) || ''; busy = false; o.draw();
   }

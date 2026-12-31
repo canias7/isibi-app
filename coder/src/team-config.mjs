@@ -36,17 +36,22 @@ export const KINDS = Object.freeze([...SOLD, ...PRICE.old.map((x) => x.id)]);
 /** Counts with every kind in them, each from `f(kind)`. */
 export const counts = (f = () => 0) => Object.fromEntries(KINDS.map((k) => [k, f(k)]));
 export const isPremium = (kind) => kind !== "standard" && KINDS.includes(kind);
-/** The seats of the smallest team: its admin's, and one Standard, which is there for the first person who joins on one. */
+export const sum = (c) => KINDS.reduce((a, k) => a + (c[k] || 0), 0);
+/** "3 Standard, 2 Premium". */
+export const seatWords = (c) => [[c.standard, seatBy("standard").name], [sum(c) - c.standard, seatBy("premium").name]].filter(([n]) => n).map(([n, x]) => n + " " + x).join(", ");
+/** The seats of the smallest team: its admin's, and one Standard. */
 export const ONE = Object.freeze(counts((k) => PRICE.start[k] || 0));
-/** The seats a bill is for: those people sit in (`c`), and never fewer than the smallest team's. */
-export const atLeast = (c) => (KINDS.reduce((a, k) => a + c[k], 0) > 1 ? c : { ...c, standard: c.standard + ONE.standard });
+/** Seats for these people, and never fewer than the smallest team's. (What a team begins with; from then on its admin decides how many: `chosen` in team-ledger.mjs.) */
+export const atLeast = (c) => (sum(c) > 1 ? c : { ...c, standard: c.standard + ONE.standard });
 /** The seats somebody picked to buy, from what the browser sent: every kind counted, or null. (`ONE` at least of each, and `TEAM.max` people in all.) */
 export function picked(x) {
   if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).some((k) => !SOLD.includes(k)) || SOLD.some((k) => !Number.isInteger(x[k]))) return null;
   const c = counts((k) => x[k] || 0);
-  return SOLD.every((k) => c[k] >= ONE[k]) && KINDS.reduce((a, k) => a + c[k], 0) <= TEAM.max ? c : null;
+  return SOLD.every((k) => c[k] >= ONE[k]) && sum(c) <= TEAM.max ? c : null;
 }
 export const covers = (have, need) => KINDS.every((k) => need[k] <= have[k]);
 /** What a team with these seats pays, in cents before tax: a month, or a year. */
 export const teamCents = (c, every = "month") => priceFor(KINDS.reduce((a, k) => a + (c[k] || 0) * seatBy(k).cents, 0), every);
+/** The seats for so many people on seats of `kind` beside the admin's, and the smallest team's at least. */
+export const seatsFor = (kind, n) => counts((k) => Math.max(ONE[k], (k === kind ? n : 0) + (k === TEAM.ownerSeat ? 1 : 0)));
 export const seatCents = (kind, every = "month") => priceFor(seatBy(kind).cents, every);

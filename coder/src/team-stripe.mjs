@@ -4,14 +4,15 @@
 // ONE BILL A TEAM. The customer and the subscription belong to the team (their `team` mark), not to its Owner's own account, so an
 // Owner's Personal plan and the team never mix. The subscription has each kind of seat with how many, the Owner's
 // Premium one among them.
-//   somebody joins          their seat is charged at once, for the days left of what is paid; not paid: they don't get in
-//   a seat made Premium     the difference is charged at once, for the days left
-//   somebody leaves, or     nothing is given back: the seat is there until the paid month or year ends, and the next bill is
-//   goes to Standard        for the seats needed then
+//   THE ADMIN DECIDES HOW MANY SEATS THERE ARE (owner, 2026-12-31; `chosen` in team-ledger.mjs), and each bill is for that many, empty ones too
+//   more seats              charged at once, for the days left of what is paid; not paid: nothing changes
+//   fewer seats             nothing is given back: they are there until the paid month or year ends, and the next bill is for fewer
+//   somebody invited        takes an empty seat from then on; joining and leaving change nothing on the bill
+//   a seat made Premium     the difference is charged at once, for the days left (an empty Premium one there: nothing)
 // WHAT IS PAID FOR UNTIL THEN is written on the subscription itself in the same call that changes it (`paid`, with the start of the
 // paid time it is about), so what was charged and what is known of it can never come apart.
 import { EVERY, PLAN, pricesOf } from "./plan-config.mjs";
-import { KINDS, SOLD, counts, covers, seatCents, teamCents } from "./team-config.mjs";
+import { KINDS, SOLD, counts, seatCents, teamCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
@@ -20,6 +21,8 @@ import { bankAsks, cardOf, face, givenBack, payOwed, paysOf } from "./plan-billi
 
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
 const ALIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
+/** Those whose rows are the next bill's: a plan that isn't paid just now too, so its next bill is right as well. */
+const SETTLES = new Set(["active", "ending", "past_due"]);
 const same = (a, b) => KINDS.every((k) => a[k] === b[k]);
 const PAID = /^(?:[a-z_]+:\d{1,3},?){1,8}$/, paidOf = (v) => { if (!PAID.test(String(v || ""))) return null; const m = Object.fromEntries(String(v).split(",").map((x) => x.split(":"))); return counts((k) => Number(m[k]) || 0); };
 const mark = (sub, n) => ({ paid: KINDS.map((k) => k + ":" + (n[k] || 0)).join(","), paid_from: String(sub.start / 1000) });
@@ -97,9 +100,9 @@ async function alone(env, id, fn) {
   if (!(await team(env, id, "lock")).ok) return { why: "busy" };
   try { return await fn(); } finally { await team(env, id, "lock", { off: true }).catch(() => {}); }
 }
-/** The bill made to renew for the seats needed then. Costs nothing, and gives nothing back. (Asked at every change, and on Stripe's news: one that failed is put right by the next.) */
+/** The bill made to renew for the seats chosen. Costs nothing, and gives nothing back. (Asked at every change, and on Stripe's news: one that failed is put right by the next.) */
 export async function settleSeats(env, id, { fetchFn = fetch } = {}) {
-  const right = (w) => !w.sub || !RUNS.has(w.sub.status) || !!w.deleted || same(w.want, w.sub.seats) || !covers(w.paid, w.here);
+  const right = (w) => !w.sub || !SETTLES.has(w.sub.status) || !!w.deleted || same(w.want, w.sub.seats);
   // (Another change is being made just now: it may have looked before this one, so this waits for it and looks again.)
   for (let i = 0; i < 10; i++) {
     if (right(await team(env, id, "who"))) return;
@@ -118,23 +121,26 @@ export async function settleSeats(env, id, { fetchFn = fetch } = {}) {
 /**
  * THE SEATS `asked(paid)` SAYS, paid now for the days left of the month or year: { ok } or { why }. The card refused: nothing changes, the
  * next bill neither.
- * (`asked` is given what is paid at that moment, under the lock, so two people joining together each pay for one seat, and one thing
- * said twice is paid for once: it answers null then.)
+ * (`asked` is given what is paid at that moment, under the lock, so two things asked for together are each paid for once, and one thing
+ * said twice is paid for once: it answers null then. Or { why }: not to be done after all.)
+ * `most`: the most it may cost, in cents before tax, which is what the person was shown and said yes to. More by now: { why: "pay" }, nothing done.
  */
-export async function paySeats(env, id, asked, { fetchFn = fetch } = {}) {
+export async function paySeats(env, id, asked, { fetchFn = fetch, most = Infinity } = {}) {
   const o = { fetchFn }, asIs = () => settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
   const r = await alone(env, id, async () => {
     await reconcileTeam(env, id, o);
     let w = await team(env, id, "who");
     if (!w.sub || !RUNS.has(w.sub.status)) return { why: "unpaid" };
     const n = await asked(w.paid);
+    if (n && n.why) return n;
     if (!n || same(n, w.paid)) return { ok: true };
+    if (costNow(w.sub, w.paid, n, Date.now()) > most) return { why: "pay" };
     // (Seats paid for but not on the next bill are put back on it first, so they are not paid for twice.)
     if (!same(w.sub.seats, w.paid)) { await setRows(env, w.sub, w.paid, w.paid, { proration_behavior: "none" }, o); await reconcileTeam(env, id, o); w = await team(env, id, "who"); }
     try { await setRows(env, w.sub, n, n, { proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" }, o); }
     catch (e) { if (e instanceof StripeError && e.status === 402) return { why: "card" }; throw e; }
     await reconcileTeam(env, id, o);
-    return { ok: true };
+    return { ok: true, bought: true };
   }).catch(async (e) => { await asIs(); throw e; });
   if (r.why === "card") await asIs();
   return r;
@@ -156,7 +162,8 @@ export async function payYearly(env, id, { fetchFn = fetch } = {}) {
   });
 }
 /** What going from the seats paid for to `n` costs now, in cents before tax, for the question before it. */
-export const costNow = (sub, paid, n, now) => Math.max(0, Math.round((teamCents(n, sub.every) - teamCents(paid, sub.every)) * Math.min(1, Math.max(0, (sub.end - now) / (sub.end - sub.start)))));
+export const daysLeft = (sub, now) => Math.min(1, Math.max(0, (sub.end - now) / (sub.end - sub.start)));
+export const costNow = (sub, paid, n, now) => Math.max(0, Math.round((teamCents(n, sub.every) - teamCents(paid, sub.every)) * daysLeft(sub, now)));
 
 const pricesRight = async (env, every, o, kinds = SOLD) => { const P = pricesOf(env); return (await Promise.all(kinds.map((k) => priceRight(env, P["team_" + k + "_" + every], seatCents(k, every), every, o)))).every(Boolean); };
 async function customerOf(env, id, email, o) {

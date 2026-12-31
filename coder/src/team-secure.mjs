@@ -14,7 +14,7 @@
 // them the first time they came in through the company: its account id and the company's own id for them (`sub`), so another person given
 // the same address later is not them. `mail` is the email account of somebody who joined through the company. The accounts themselves
 // are never joined: a Personal place belongs to the email account alone.
-import { active, who, roll, sit, asked, taken, waiting, can, no, nameOf, WORKS, teamState, cleanEmail } from "./team-ledger.mjs";
+import { active, who, roll, sit, asked, taken, filled, fit, lacks, waiting, can, no, nameOf, WORKS, teamState, cleanEmail } from "./team-ledger.mjs";
 import { TEAM } from "./team-config.mjs";
 
 export const HOUR_MS = 60 * 60 * 1000;
@@ -272,10 +272,10 @@ function ssoIn(s, { provider, uid, sub, email, sid, link, place, name, last }, n
     if (!WORKS.has(teamState(s, now))) return refuse("unpaid");
     roll(s, now);
     if (active(s).length + waiting(s, now).length + (inv ? 0 : 1) > TEAM.max) return refuse("full");
-    // (Their seat, as when an invite is accepted: a free one, or one paid for first, which the Owner said yes to with the invite or
-    // with "join by themselves". `need`: what to pay for.)
-    const kind = inv ? inv.kind : JOIN_KIND, seats = s.free ? 0 : s.paid.n[kind] || 0;
-    if (!s.free && taken(s)[kind] >= seats) return { ...(last ? refuse("seat") : no("seat")), need: { ...s.paid.n, [kind]: seats + 1 } };
+    // (Their seat: the one their invite holds, else an empty one, else one paid for first, which the Owner said yes to with "join by themselves" and with
+    // nothing else. `need`: what to pay for.)
+    const kind = inv ? inv.kind : JOIN_KIND, short = s.free ? null : inv && inv.seat ? (taken(s)[kind] < s.paid.n[kind] ? null : no("seat")) : lacks(s, kind, filled(s, now)[kind] + 1);
+    if (short) return short.why === "full" ? refuse("full") : { ...(last ? refuse("seat") : no("seat")), ...(S.join && short.need ? { need: short.need } : {}) };
     // (Asked back by an invite and the same person by the company's own id: their place is as they left it.)
     const old = before.find((x) => x.was === sub);
     // (Another person at the same company account before: their record and place stay apart, under a name of their own.)
@@ -285,7 +285,7 @@ function ssoIn(s, { provider, uid, sub, email, sid, link, place, name, last }, n
     asked(s, p, old);
     s.people[p.uid] = p;
     if (inv) { inv.used = p.uid; inv.usedAt = now; }
-    sit(s, p);
+    sit(s, p); fit(s, now);
     note(s, "joined", now, { to: p.uid });
   }
   p.passes = Object.fromEntries([...Object.entries(p.passes || {}).filter(([, x]) => x > now), [sid, now + SSO_MS]].slice(-PASSES_MAX));

@@ -152,8 +152,8 @@ for (const [where, dark] of LOOKS.slice(0, 2)) {
   const tag = where + (dark ? "-dark" : "");
   run("the Plans page: a year, then Business: " + tag, "none", { dark, at: "/plans", height: 1000 }, async ({ p, see, text }) => {
     await see("Get Pro"); await shot(p, "personal-" + tag); await p.click('[data-pl="every:year"]'); let t = await text(); assert.match(t, /\$200 \/ year.*\$1,000 \/ year.*\$2,000 \/ year.*\$5,000 \/ year/); assert.doesNotMatch(t, /\$\d+ \/ month/, "a year's price is the year's"); assert.match(t, /Renews every year until you cancel/); await shot(p, "personal-year-" + tag);
-    await p.click('[data-pl="side:business"]'); t = await text(); assert.match(t, /\$1,500 \/ year Standard seat \$250 a year for each person, the usage of Pro Premium seat \$1,250 a year for each person, the usage of Max Custom/, "a team can't be made yet: only its prices"); assert.match(t, /Coming soon/); assert.match(t, /A team is up to 100 people/); await shot(p, "business-year-" + tag);
-    await p.click('[data-pl="every:month"]'); t = await text(); assert.match(t, /\$150 \/ month Standard seat \$25 for each person, the usage of Pro Premium seat \$125 for each person, the usage of Max/); await shot(p, "business-" + tag); assert.ok(await p.isDisabled(".pl-card[data-plan=team] .pl-btn"));
+    await p.click('[data-pl="side:business"]'); t = await text(); assert.match(t, /\$1,500 \/ year Standard seat \$250 a year each, the usage of Pro Premium seat \$1,250 a year each, the usage of Max Custom/, "a team can't be made yet: only its prices"); assert.match(t, /Coming soon/); assert.match(t, /A team is up to 100 people/); await shot(p, "business-year-" + tag);
+    await p.click('[data-pl="every:month"]'); t = await text(); assert.match(t, /\$150 \/ month Standard seat \$25 each, the usage of Pro Premium seat \$125 each, the usage of Max/); await shot(p, "business-" + tag); assert.ok(await p.isDisabled(".pl-card[data-plan=team] .pl-btn"));
   });
 }
 run("on a narrow screen of the website: both sides", "none", { at: "/plans?for=business" }, async ({ p, see }) => {

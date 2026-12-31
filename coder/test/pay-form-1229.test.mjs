@@ -92,7 +92,7 @@ test("the phone apps: no price, no form, no key, no page to pay on", async () =>
 const team = async (fn, more = {}) => { const w = world({ more: { ...ON, ...more }, mail: true }); try { await fn(w, w.as("ana"), w.stripe); } finally { w.end(); } };
 const NEW = (n, m, every = "month") => ({ every, seats: seats(n, m), form: true });
 
-test("a team on our own page: the seats bought, changed, paid for at once; people take them for nothing more; empty ones come off the next bill", () => team(async (w, ana, S) => {
+test("a team on our own page: the seats bought, changed, paid for at once; people take them for nothing more; empty ones stay on the bill", () => team(async (w, ana, S) => {
   const P = (await ana.get("/team")).d.prices; assert.equal(P.form, true); assert.deepEqual(P.seats.map((s) => [s.least, s.use, s.year]), [[1, "For everyday work", 25000], [1, "5x the usage of Standard.", 125000]]);
   let r = await ana.post("/team", NEW(1, 1)); assert.equal(r.status, 200); const f = r.d.form, s = S.sessions[0]; assert.deepEqual(lines(s), ["team_standard_month x1", "team_premium_month x1"]); assert.equal(s.asked.return_url, "https://gofarther.dev/team/new?paid=1"); assert.equal(f.secret, s.client_secret);
   const to = (standard, premium, every = "month") => ana.post("/team/recheckout", { session: f.id, every, seats: seats(standard, premium) });
@@ -100,17 +100,18 @@ test("a team on our own page: the seats bought, changed, paid for at once; peopl
   for (const x of [seats(0, 1), seats(1, 0), seats(-3, 1), seats(100, 1), seats("four", 1)]) assert.equal((await ana.post("/team/recheckout", { session: f.id, every: "month", seats: x })).d.why, "seats");
   assert.deepEqual(lines(s), ["team_standard_month x4", "team_premium_month x1"]); assert.equal((await ana.get("/team?paid=1")).d.teams.length, 0, "back without paying: no team");
   S.pay(f.id); assert.equal(S.total(), 22500); const t = (await ana.get("/team?paid=1")).d.made; assert.ok(t && t.setup);
-  let v = (await ana.get("/team/" + t.id)).d; assert.deepEqual([v.spare.standard, v.spare.premium], [4, 0]); assert.equal(S.total(), 22500); assert.equal(S.charges.some((c) => c.refunded), false);
+  let v = (await ana.get("/team/" + t.id)).d; assert.deepEqual([v.seats.spare.standard, v.seats.spare.premium], [4, 0]); assert.equal(S.total(), 22500); assert.equal(S.charges.some((c) => c.refunded), false);
   for (const n of ["leo", "mia", "sam", "eva"]) { const j = await w.join(t, ana, w.as(n)); assert.equal(j.id, t.id); }
-  assert.equal(S.total(), 22500, "four people came into four paid seats: nothing more is charged"); v = (await ana.get("/team/" + t.id)).d; assert.equal(v.spare.standard, 0); assert.equal(S.bill(), 22500);
+  assert.equal(S.total(), 22500, "four people came into four paid seats: nothing more is charged"); v = (await ana.get("/team/" + t.id)).d; assert.equal(v.seats.spare.standard, 0); assert.equal(S.bill(), 22500);
   await w.join(t, ana, w.as("tom")); assert.ok(S.total() > 22500, "the fifth needs a seat of their own");
 }));
 
-test("seats nobody sits in: paid until the month ends, looked at again and again, then not on the next bill", () => team(async (w, ana, S) => {
+test("seats nobody sits in: looked at again and again they stay, on the next bill too, till the admin takes them off", () => team(async (w, ana, S) => {
   const f = (await ana.post("/team", NEW(6, 2))).d.form; S.pay(f.id); const t = (await ana.get("/team?paid=1")).d.made, paid = S.total(); assert.equal(paid, 6 * 2500 + 2 * 12500);
-  for (let i = 0; i < 3; i++) await ana.get("/team/" + t.id + "?fresh=1"); let v = (await ana.get("/team/" + t.id)).d; assert.deepEqual([v.spare.standard, v.spare.premium], [6, 1]); assert.equal(S.total(), paid); assert.equal(S.bill(), 15000, "the next bill is the smallest team's");
-  w.forward(20 * 86400000); await w.join(t, ana, w.as("leo"), { kind: "premium" }); await w.join(t, ana, w.as("mia")); assert.equal(S.total(), paid); assert.equal(S.bill(), 27500);
-  w.forward(11 * 86400000); S.renew(); assert.equal(S.total(), paid + 27500); v = (await ana.get("/team/" + t.id + "?fresh=1")).d; assert.deepEqual([v.spare.standard, v.spare.premium], [0, 0]);
+  for (let i = 0; i < 3; i++) await ana.get("/team/" + t.id + "?fresh=1"); let v = (await ana.get("/team/" + t.id)).d; assert.deepEqual([v.seats.spare.standard, v.seats.spare.premium], [6, 1]); assert.equal(S.total(), paid); assert.equal(S.bill(), paid);
+  w.forward(20 * 86400000); await w.join(t, ana, w.as("leo"), { kind: "premium" }); await w.join(t, ana, w.as("mia")); assert.equal(S.total(), paid); assert.equal(S.bill(), paid);
+  assert.equal((await ana.post("/team/" + t.id + "/seats", { seats: seats(1, 2) })).status, 200); assert.equal(S.bill(), 27500);
+  w.forward(11 * 86400000); S.renew(); assert.equal(S.total(), paid + 27500); v = (await ana.get("/team/" + t.id + "?fresh=1")).d; assert.deepEqual([v.seats.spare.standard, v.seats.spare.premium], [0, 0]);
 }));
 
 test("by the year, and the most people", () => team(async (w, ana, S) => {

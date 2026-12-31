@@ -5375,8 +5375,8 @@ finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`),
 **On gofarther.dev plans and teams are tried with Stripe's fake money** ("The main site's trial", below): every account needs a plan, and only a test card can buy one.
 
 **Personal**: Pro ($20 a month), Max ($100), Ultra ($200) and Ultra Max ($500), for one person. They have the same features; only the use differs (1x, 5x,
-10x, 25x). **Business**: Team, from $150 a month: its admin's Premium seat ($125, the use of Max) and one Standard seat ($25, the use of Pro); each more
-person is one more seat, up to 100 people (its card says "Coming soon" where teams are off) and Custom (a form that arrives as a feedback report with the
+10x, 25x). **Business**: Team, from $150 a month: its admin's Premium seat ($125, the use of Max) and one Standard seat ($25, the use of Pro), and more
+of either as its admin chooses, up to 100 (its card says "Coming soon" where teams are off) and Custom (a form that arrives as a feedback report with the
 area "Sales"). Every plan is paid by the month or by the year (ten months' price for twelve). There is no free trial. The Worker variable
 `CODER_PLANS` switches all of it; while it is off the product is free, with no limit and nothing counted.
 
@@ -5476,7 +5476,7 @@ typed into Stripe's frame and never touches our code.
 - **One page to pay on**, as before: a second tab closes the first one's form, which says so and can be loaded again. A page is good for half an hour, counted from what the server says is
   left (a computer's own clock may be wrong). While somebody is paying on one at that very moment, nothing else is sold, and the account can't be deleted, until it is known how that went.
 - **Safety headers:** Stripe's addresses are let in only on those two addresses (`paysHere`), so going there is a real page load (`gfPay.fits`).
-- **Seats bought** are paid for at once; people invited afterwards take them for nothing more, and those nobody sits in are not on the next bill (`settleSeats`).
+- **Seats bought** are paid for at once, and each bill is for the number chosen; people invited afterwards take them for nothing more ("Teams", Money).
 - Tests: `test/pay-form-1229.test.mjs`, `test/pay-page-1229.test.mjs` (with a stand-in for Stripe's script).
 
 **Trying it with fake money** (2026-12-29): test.gofarther.dev has plans on (`COPIES.test.vars` in `test-copy.mjs`), and with Stripe's test key in the GitHub secret
@@ -5565,10 +5565,21 @@ can look by then than the screen said, they are asked again). A team is paid for
 
 **Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
 are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. A new team chooses its seats on the payment page (Memberships, "Our own payment page"): one Premium and one Standard at least, 100 in all
-at most, checked by `picked` in `src/team-config.mjs`. Who joins takes a paid seat that is free, else one more is paid for then; fewer count from the next renewal.
+at most, checked by `picked` in `src/team-config.mjs`.
+- **How many seats a team has is its admin's to say** (owner, 2026-12-31, as in the teams of ChatGPT and Claude; `chosen` in the team's record). Each bill is for that number, and an empty seat stays until
+  the admin takes it off. `POST /team/<id>/seats` ("Change seats"): more are paid for at once for the days left, fewer count from the next bill and can be kept until then (`keep`); never fewer than the people,
+  the invites that wait and the smallest team (`least`), at most 100. A team from before began with the seats it had paid for.
+- **An invite holds a seat from the moment it is sent** (`seat` on the invite), so nobody's joining charges anybody. None is empty: `invite`, `resend`, `seats` and `seat` answer what it costs (409, "pay"); with
+  `pay: true` it is bought first, and a card that is refused leaves everything as it was. `most` and `bill` are what the button said, now and each time from then on (cents): another price by now is said again, not charged.
+  `look: true` only says it. An invite from before that holds none takes an empty seat, else the person is told, and the admin by email once a day. Company sign-in with "New people join by themselves" is the one
+  place where joining buys a seat, an empty one first.
+- **Another kind of seat for somebody:** an empty one of that kind that stays on the bill is taken at once, for nothing, and theirs stays, empty. None: their seat itself changes, up for the difference now, down at the next bill.
+- **An empty seat gives nobody any use.** What is left in it this month waits for whoever sits down (`month.spare`), so swapping people, or taking seats off and putting them back, makes none.
+- **The phone apps** show how many are empty and can invite into them; no amount, no buying, no "Change seats" and no "Add a seat" (`taken`: "All seats are taken.").
+
 "Give more once" is a paid pack for one person and one month, inside the monthly most the admin set for the team and for each person.
-- **What is paid and what is needed are two numbers** (`src/team-stripe.mjs`). What is paid until the period ends is written on the subscription (`paid`, `paid_from`); its rows
-  are what the next bill needs (`settleSeats`, asked on every change, when the admin looks and on Stripe's news). A kind of seat that is paid but needed by nobody stays as a row
+- **What is paid and what the next bill is for are two numbers** (`src/team-stripe.mjs`). What is paid until the period ends is written on the subscription (`paid`, `paid_from`); its rows
+  are the next bill's (`settleSeats`, asked on every change, when the admin looks and on Stripe's news; also while a renewal waits to be paid). A kind of seat that is paid but not on the next bill stays as a row
   at 0 until the period ends: taken off and added again, Stripe would ask for it a second time. After a declined card the rows go back to what they were (`paySeats`).
 - **From the month to the year** starts a new year today (`billing_cycle_anchor: now`); what is left of the month comes off its price.
 - **The bills go to the admin's own address**: the Stripe customer's email is put right when the admin opens the team, buys, or hands it over (`billTo`).
@@ -5577,7 +5588,7 @@ at most, checked by `picked` in `src/team-config.mjs`. Who joins takes a paid se
 - **The 14 days after a payment that failed are given once** (`since` in the team's record, as an account's own): a second month not paid gives no new ones.
 - **Money given back** is said beside its bill ("refunded", "partly refunded"): Stripe goes on calling the invoice paid. **The card shown** is the plan's own, else the customer's, which is where Stripe's page puts a new one.
 - **One payment for a seat given back** (a refund, or lost to the bank) leaves the seat as it is until the paid time ends; only all of the time's payments given back end the plan. Taking the seat back would make Stripe charge the
-  next person who joins too much: it counts from what it billed last. So give back only the part for the days left, and have the admin move that person to Standard.
+  next seat too much: it counts from what it billed last. So give back only the part for the days left, and have the admin take that seat off with "Change seats".
 
 **What the team can use.** The admin's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
 by address, plugins people install, Mates' computer use (listed only with `MATE_SCREEN` on), voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
@@ -5600,7 +5611,7 @@ logins, tasks, open chats and history are the current place's. So `setPlace` cou
 `{ ask: n }`, the page asks "2 jobs are still working on this computer. Switching stops them." (Switch, Stay), and only Switch goes. From then until
 the page has loaded again, the old page is refused (`placeLeft` in `desktop/main.js`). Tests: DA17 in `desktop/test/desk-app-1222.test.mjs`.
 
-Tests: `test/team-seats.test.mjs`, `test/team-money-1231.test.mjs`, `test/team-bill-page-1231.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
+Tests: `test/team-seats.test.mjs`, `test/team-chosen-1231.test.mjs`, `test/team-seats-history-1231.test.mjs` (random histories: bills equal the seats chosen, use is never more than paid), `test/team-seats-page-1231.test.mjs`, `test/team-money-1231.test.mjs`, `test/team-bill-page-1231.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
 Privacy and Terms show only while teams are on, and are a draft for a lawyer.
 
 ## Messages (2026-12-25, off)

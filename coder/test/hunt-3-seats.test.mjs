@@ -19,22 +19,23 @@ run("two seats made smaller for the same day both change, whoever joined first",
 });
 run("handed to somebody whose seat was to get smaller: they keep it, and the next bill is for it", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id;
-  await w.join(t, ana, leo, { kind: "premium" }); await ana.post(url + "/seat", { uid: leo.id, kind: "standard" }); assert.equal(w.stripe.bill(), 15000);
+  await w.join(t, ana, leo, { kind: "premium" }); await w.join(t, ana, w.as("mia")); await ana.post(url + "/seat", { uid: leo.id, kind: "standard" }); assert.equal(w.stripe.bill(), 17500);
   assert.equal((await ana.post(url + "/hand", { uid: leo.id })).status, 200);
-  assert.equal(w.stripe.bill(), 25000);
+  assert.equal(w.stripe.bill(), 27500);
   await turn(w, leo, url); for (const p of [ana, leo]) assert.ok(part(w, t.id, p.id) > 0, p.name);
 });
-run("an account deleted: its seat is off the team's next bill", async (w) => {
+run("an account deleted: its seat stays, empty, till the admin takes it off", async (w) => {
   const ana = w.as("ana"), mia = w.as("mia"), t = await w.team(ana); await w.join(t, ana, w.as("leo")); await w.join(t, ana, mia); assert.equal(w.stripe.bill(), 17500);
   assert.equal((await mia.post("/account/delete", { confirm: CONFIRM_WORD })).status, 200);
-  assert.equal(w.stripe.bill(), 15000);
+  assert.equal(w.stripe.bill(), 17500); assert.equal((await ana.get("/team/" + t.id)).d.seats.spare.standard, 1);
+  assert.equal((await ana.post("/team/" + t.id + "/seats", { seats: { standard: 1, premium: 1 } })).status, 200); assert.equal(w.stripe.bill(), 15000);
 });
-run("three leaving in one moment: all three are off the next bill", async (w) => {
+run("three leaving in one moment: three empty seats, and the bill is the same", async (w) => {
   const ana = w.as("ana"), all = ["leo", "mia", "sam"].map((n) => w.as(n)), t = await w.team(ana), url = "/team/" + t.id;
   for (const p of all) await w.join(t, ana, p); assert.equal(w.stripe.bill(), 20000);
   const quick = w.stripe.fetch; w.stripe.fetch = async (u, i = {}) => { await new Promise((ok) => setTimeout(ok, i.method === "POST" ? 60 : 5)); return quick(u, i); }; // (as far away as the real one)
   const r = await Promise.all(all.map((p, n) => new Promise((ok) => setTimeout(ok, n * 15)).then(() => p.post(url + "/leave")))); assert.deepEqual(r.map((x) => x.status), [200, 200, 200]);
-  assert.equal(w.stripe.bill(), 15000);
+  assert.equal(w.stripe.bill(), 20000); assert.equal((await ana.get(url)).d.seats.spare.standard, 3); await turn(w, ana, url); assert.equal(w.stripe.charges.at(-1).amount, 20000);
 });
 run("somebody who had asked for more becomes the owner: no question to themselves is left waiting", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id; await w.join(t, ana, leo, { kind: "premium" });

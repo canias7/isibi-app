@@ -129,7 +129,7 @@ run("Messages switched off for the team or for good: the rest of a seat still op
   w.env.CODER_TEAMS = "off"; assert.ok((await look(ana, leo.id)).status >= 400);
 });
 run("Join is the yes to what its page said, and to no more", async (w) => {
-  const [ana, leo, mia] = ["ana", "leo", "mia"].map((n) => w.as(n)), t = await w.team(ana), url = "/team/" + t.id, secret = async (p) => (await ana.post(url + "/invite", { emails: [p.email], kind: "standard" })).d.sent[0].link.split(".").at(-1), s = await secret(leo), s2 = await secret(mia);
+  const [ana, leo, mia] = ["ana", "leo", "mia"].map((n) => w.as(n)), t = await w.team(ana), url = "/team/" + t.id, secret = async (p) => (await ana.post(url + "/invite", { emails: [p.email], kind: "standard", pay: true })).d.sent[0].link.split(".").at(-1), s = await secret(leo), s2 = await secret(mia);
   const seen = (await leo.post("/team/invite", { team: t.id, secret: s })).d; assert.equal(seen.team.premiumSees, false); assert.equal(seen.team.name, "Sunny Shop"); assert.equal((await ana.get(url)).d.people.length, 1, "looking is not joining");
   // The page was opened, then the admin let Premium seats look too: what Leo agreed to is less than that, so he is asked.
   await ana.post(url + "/set", { premiumSees: true }); const a = await leo.post("/team/join", { team: t.id, secret: s, agree: "admin" }); assert.equal(a.d.team.agreed, false); assert.ok(a.d.team.askVer);

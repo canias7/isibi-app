@@ -8,7 +8,7 @@ export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "ter
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
 /** When each page last changed (2026-12-25: the copies of cloud computers, and that they go with the account, what Mate uses on a phone, and a team's Messages; 2026-12-26: what a team's admin can view, and that a plan's use is counted by the month). */
-const UPDATED = { privacy: "Last updated: 2026-12-26", terms: "Last updated: 2026-12-26" };
+const UPDATED = { privacy: "Last updated: 2026-12-26", terms: "Last updated: 2026-12-31" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
 function page(title, body, updated) {
@@ -123,7 +123,7 @@ const TEAMS = {
 `,
   terms: `<h2 id="teams">Teams</h2>
 <p><b>The admin.</b> The person who buys a team is its admin: they pay for it, invite and remove people, choose their seats, and set what the team shares and can use. They can hand it to somebody with a Premium seat, who then has all of that. A person can be in one team at a time, and can have a personal plan beside it, paid for separately.</p>
-<p><b>Paying.</b> A team starts at ${money(teamStart("month"))} a month: the admin's Premium seat and one Standard seat. Each person who joins is added to the bill from that day, for the days that are left, and then with each renewal: ${TEAM.seats.map((x, i) => money(x.cents) + " a month for a " + x.name + " seat").join(", ").replace(/, (?=[^,]*$)/, " or ")}. A year costs ${YEAR_PAYS} months' price. Plus tax where it applies. A seat of somebody who leaves can be given to somebody else until the paid time ends, and then comes off the bill; it isn't paid back. A team is up to ${TEAM.maxPeople} people.</p>
+<p><b>Paying.</b> A team starts at ${money(teamStart("month"))} a month: the admin's Premium seat and one Standard seat. The admin decides how many seats the team has, and each bill is for that number, whether somebody has the seat or it is empty: ${TEAM.seats.map((x, i) => money(x.cents) + " a month for a " + x.name + " seat").join(", ").replace(/, (?=[^,]*$)/, " or ")}. A year costs ${YEAR_PAYS} months' price. Plus tax where it applies. More seats can be added at any time, and are paid for at once for the days that are left. Fewer count from the next bill; only empty seats can be taken off, and nothing is paid back. The seat of somebody who leaves stays in the team, empty, until the admin gives it to somebody else or takes it off. Nobody's joining adds a seat to the bill, unless the admin lets people in through the company's sign-in join by themselves: then each new person can add one. A team is up to ${TEAM.maxPeople} people.</p>
 <p><b>Use.</b> Each seat has its own amount of use each month. When it is used up, that person's new work waits. Only the admin can give more, and sees the price first; nothing is charged by itself.</p>
 <p><b>If a payment fails or the plan ends.</b> The team works for ${PLAN.graceDays} days more after a failed payment, then it is read only until it is paid. After a cancelled plan's last day it is read only, and people can save a copy of their chats.</p>
 <p><b>Work belongs to the team.</b> Between you and the team, what is made in the team's place is the team's, unless you agreed otherwise with it.</p>
