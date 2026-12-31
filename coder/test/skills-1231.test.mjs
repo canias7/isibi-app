@@ -2,9 +2,11 @@
 // No network, no AI call: the Worker's own code over a made-up bucket.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { handleCoderSkills } from "../src/coder-skills-page.mjs";
 import * as P from "../src/coder-plugins.mjs";
 import { accountSkills } from "../container/local-mcp.mjs";
-import { withOwnerSkills } from "../container/coder-plugins.mjs";
+import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
+import { withMoreSkills } from "../container/coder-more-skills.mjs";
 import { SKILLS_MAX } from "../container/coder-skills.mjs";
 import { shaky } from "./fixtures/mate-skill-kit.mjs";
 
@@ -24,4 +26,21 @@ test("a switched-off plugin's helpers don't take the places of one that is on", 
   const agents = (n) => Array.from({ length: n }, (_, i) => ({ file: "a" + i + ".md", text: "---\nname: a" + i + "\ndescription: d\n---\nx" }));
   const b = await having([plugin("resting", 1, { enabled: false, agents: agents(30) }), plugin("working", 1, { agents: agents(4) })]), { agents: sent } = await P.ownerPluginParts(b, "u1");
   assert.equal(sent.filter((a) => a.id === "working@acme").length, 4); assert.equal(sent.length, 30);
+});
+
+/** One call of the plugin and skill tools in a chat of u1's: its answer, and the cards it showed. */
+const tool = async (b, name, args, more = []) => {
+  const skills = withMoreSkills(withOwnerSkills([], [...await P.ownerSkills(b, "u1"), ...more])), replies = [], events = [];
+  await pluginTool(name, { args, id: "c1", deps: { envApi: (body) => P.pluginsApi({}, b, "u1", {}, body) }, emit: (e) => events.push(e), reply: (t) => replies.push(t), skills, canAsk: () => true });
+  return { said: replies.join("\n"), cards: events.filter((e) => /^skills_/.test(e.type)) };
+};
+const page = async (b, path, body) => (await handleCoderSkills(new Request("https://x/api/coder/coder-skills" + path, { method: "POST", body: JSON.stringify(body) }), b, { id: "u1", email: "ana@example.com" }, ("coder-skills" + path).split("/"))).json();
+
+test("asked in a chat about a skill that is off, the team's or Go Farther's: said as what it is, never as a file of the project's", async () => {
+  const b = await having([]); await page(b, "", { name: "my-own", when: "Always", text: "Mine." }); await page(b, "/own-my-own/on", { on: false }); await page(b, "/gf-testing/on", { on: false });
+  const team = [{ name: "house-style", description: "d", body: "Short.", source: "team" }];
+  for (const [name, args] of [["list_skills", { read: "my-own" }], ["propose_skills", { delete: ["my-own"] }], ["propose_skills", { skills: [{ name: "new-name", description: "d", instructions: "i", replaces: "my-own" }] }], ["list_skills", { read: "testing" }]]) { const r = await tool(b, name, args); assert.match(r.said, /^error: (my-own|testing) is switched off on the owner's Skills page/); assert.deepEqual(r.cards, []); }
+  assert.match((await tool(b, "list_skills", { read: "house-style" }, team)).said, /^error: house-style is their team's skill: the team's admin looks after it/);
+  for (const n of ["frontend", "dataviz"]) assert.match((await tool(b, "propose_skills", { delete: [n] })).said, new RegExp("^error: " + n + " is one of Go Farther's skills, for everybody: .* switched off under Plugins, Skills\\. One of the owner's own with the same name is used in its place\\.$"));
+  await page(b, "/own-my-own/on", { on: true }); assert.match((await tool(b, "list_skills", { read: "my-own" })).said, /Mine\./);
 });

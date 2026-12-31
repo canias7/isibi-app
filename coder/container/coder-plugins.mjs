@@ -192,7 +192,10 @@ export async function pluginTool(name, ctx) {
   const notOwn = (n) => {
     const s = (Array.isArray(ctx.skills) ? ctx.skills : []).find((x) => x && !x.owner && lowName(x.name) === lowName(n)), at = String((s && s.dir) || "");
     if (!s) return "error: the owner has no saved skill called " + String(n).slice(0, 80) + ". list_skills lists their skills.";
-    if (s.builtin) return "error: " + s.name + " is one of Coder's built-in skills: it can't be changed or deleted. A new skill of another name can do it the owner's way.";
+    // (Off on the Skills page, or the team's: said as that. It was called a file in .coder/skills, which isn't there. 2026-12-31.)
+    if (s.switchedOff) return "error: " + s.name + " is switched off on the owner's Skills page. It can't be read, changed or deleted from a chat while it is off: they can turn it on under Plugins, Skills.";
+    if (s.source === "team") return "error: " + s.name + " is their team's skill: the team's admin looks after it, on the team's pages.";
+    if (s.builtin) return "error: " + s.name + (skillNameTaken(s.name) ? " is a part of Coder's own pages: it can't be changed or deleted." : " is one of Go Farther's skills, for everybody: it can't be changed or deleted, only switched off under Plugins, Skills. One of the owner's own with the same name is used in its place.");
     if (s.plugin || /^(plugin|connector)/.test(String(s.source || ""))) return "error: " + s.name + " comes from a plugin or a connector: it can't be changed or deleted here.";
     return "error: " + s.name + " is a file" + (at && !at.startsWith("(") ? " in " + at : " in .coder/skills") + ", not a saved skill: change or delete that file instead.";
   };
