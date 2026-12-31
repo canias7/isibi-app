@@ -357,7 +357,17 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   return { ok: true };
 }
 /** The seat given up: what was left of this month's use, which goes to whoever sits there next (without what their work still going on may cost). */
-export function leave(s, a, now) { sweep(s, now); roll(s, now); const left = s.month && running(s, now) ? Math.max(0, s.month.max - s.month.used - mayCost(s, now)) : 0; if (s.month) s.month.max -= left; return { ok: true, left }; }
+export function leave(s, a, now) {
+  sweep(s, now);
+  // (Stopped, or not paid for in time: nobody uses it now, and it is all there for the next person once the team goes on.)
+  const p = s.sub, still = !!p && (p.status === "disputed" || p.status === "past_due");
+  if (still) s.sub = { ...p, status: "active" };
+  roll(s, now);
+  if (still) s.sub = p;
+  const left = s.month && (still || running(s, now)) ? Math.max(0, s.month.max - s.month.used - mayCost(s, now)) : 0;
+  if (s.month) s.month.max -= left;
+  return { ok: true, left };
+}
 
 /**
  * ONE TRY WITH THE BACKUP CARD FOR EACH INVOICE (plan-billing.mjs), written down before it is made: { invoice, pm } takes it, and answers with the

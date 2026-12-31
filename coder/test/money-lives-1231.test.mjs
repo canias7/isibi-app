@@ -41,3 +41,11 @@ run("a renewal that was declined holds little use, however late that is known", 
   const bo = w.as("bo"), c = await buy(w, bo, { plan: "max", every: "month" }); w.stripe.fight(c, "needs_response"); await plan(bo); over(w); w.stripe.renew(false); w.forward(HOUR); await plan(bo); w.forward(9 * DAY_MS);
   w.stripe.fight(c, "won"); const v = await plan(bo), s = w.env.PLAN_ACCOUNT.of(bo.id); assert.equal(v.state, "past_due"); assert.equal(room(structuredClone(s), w.clock()).left, PLAN.graceMost); assert.equal(v.graceUntil, s.sub.start + PLAN.graceDays * DAY_MS);
 });
+run("the seat of somebody who leaves while the bank looks into the team's payment keeps its use", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), mia = w.as("mia"), t = await w.team(ana), url = "/team/" + t.id, S = () => w.env.TEAM.all.get(t.id).it.s, holds = (who) => { const a = structuredClone(w.env.PLAN_ACCOUNT.of(S().people[who.id].place)); return Math.round((room(a, w.clock()).left / TICKS) * 100) / 100; };
+  await w.join(t, ana, leo); assert.equal(holds(leo), 13.33);
+  const c = w.stripe.charges[0]; w.stripe.fight(c, "needs_response"); await ana.get(url + "?fresh=1");
+  assert.equal((await leo.post(url + "/leave")).status, 200);
+  w.stripe.fight(c, "won"); assert.equal((await ana.get(url + "?fresh=1")).d.state, "active");
+  await w.join(t, ana, mia); assert.equal(w.stripe.charges.length, 1, "the empty seat is there: nothing is paid"); assert.equal(holds(mia), 13.33);
+});
