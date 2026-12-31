@@ -10,6 +10,10 @@ import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { phoneKey, sendNative } from "./coder-push-native.mjs";
+import { isPlace, teamOf } from "./team-place.mjs";
+import { listOf } from "./team-one.mjs";
+import { team } from "./team-ledger.mjs";
+import { teamsOn } from "./plan-config.mjs";
 
 /** Where a device's subscription may point: the browsers' own push services only (never any other address). */
 export const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
@@ -136,6 +140,27 @@ export async function dropPhone(bucket, uid, endpoint) {
 }
 
 /**
+ * WHERE A PERSON'S DEVICES ARE (2026-12-31): turned on in their own account or in their team's place, as Messages tells them (messages-notify.mjs pushTo).
+ * Settings says "On for this computer" in both, and what a team's task had to tell reached no device turned on in Personal. → { at: `uid`, then the
+ * other place; link: which place a notification's address is about (public/auth.js goes there), "" without a team }.
+ */
+export async function deviceHomes(env, bucket, uid) {
+  const only = { at: [uid], link: "" };
+  if (!teamsOn(env)) return only;
+  try {
+    if (isPlace(uid)) { const { person } = await team(env, teamOf(uid), "member", { place: uid }); return person ? { at: [uid, person.uid], link: "at=" + uid + "&by=" + encodeURIComponent(person.uid) } : only; }
+    const ids = (await listOf(bucket, uid)).teams.filter((t) => /^[0-9a-f]{12}$/.test(t)).slice(0, 50), all = (await Promise.all(ids.map((id) => team(env, id, "member", { uid })))).map((r) => r.person && r.person.place).filter(isPlace);
+    return all.length ? { at: [uid, ...all], link: "at=" + encodeURIComponent(uid) } : only;
+  } catch (e) { console.log("coder: devices elsewhere not read: " + String((e && e.message) || e).slice(0, 120)); return only; }
+}
+/** Their devices, each once: [{ ...sub, of: where it is kept }]. */
+export async function devicesAt(env, bucket, at) {
+  const out = new Map();
+  for (const uid of at) for (const s of (await readPush(env, bucket, uid)).subs) if (!out.has(s.endpoint)) out.set(s.endpoint, { ...s, of: uid });
+  return [...out.values()];
+}
+
+/**
  * A PUSH TO THE OWNER'S DEVICES. `kind`: "decides" (a long job finished, or Coder was asked to tell them) or
  * "actions" (Coder needs their answer), each with its switch. None about a chat they are looking at. A device
  * the push service says is gone is forgotten.
@@ -143,8 +168,8 @@ export async function dropPhone(bucket, uid, endpoint) {
 export async function notifyOwner(env, uid, { kind, title, body, chat = "" }, { fetchFn = fetch, now = Date.now(), force = false } = {}) {
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return { sent: 0, why: "no storage" };
-  const cfg = await readPush(env, bucket, uid);
-  if (!cfg.subs.length) return { sent: 0, why: "no devices" };
+  const cfg = await readPush(env, bucket, uid), { at, link } = await deviceHomes(env, bucket, uid), subs = await devicesAt(env, bucket, at);
+  if (!subs.length) return { sent: 0, why: "no devices" };
   if (!force && (kind === "actions" ? !cfg.actions : !cfg.decides)) return { sent: 0, why: "off" };
   if (chat && !force) {
     const o = await bucket.get(seenKey(uid));
@@ -153,22 +178,23 @@ export async function notifyOwner(env, uid, { kind, title, body, chat = "" }, { 
     if (seen && seen.id === chat && now - Number(seen.at) < PRESENCE_MS) return { sent: 0, why: "watching" };
   }
   const vapid = await vapidKeys(env, bucket);
+  // (`tag`: a newer one about the same chat takes the older one's place on the device. The first Mate's chat has one name in every place.)
   // Gloopy's chat (GLOOPY_ID in coder-routes.mjs) opens in its own tab, /gloopy: that one, as there are several (gloopys.js load).
-  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: chat || "coder", url: GLOOPY_CHAT_ID.test(chat) ? "/gloopy?chat=" + encodeURIComponent(chat) : chat ? "/?chat=" + encodeURIComponent(chat) : "/" };
+  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: (chat || "coder") + (isPlace(uid) ? "-" + teamOf(uid) : ""), url: GLOOPY_CHAT_ID.test(chat) ? "/gloopy?chat=" + encodeURIComponent(chat) + (link && "&" + link) : chat ? "/?chat=" + encodeURIComponent(chat) + (link && "&" + link) : link ? "/?" + link : "/" };
   let sent = 0;
   const gone = [];
-  for (const s of cfg.subs) {
+  for (const s of subs) {
     // (A PHONE APP, 2026-12-25: through Apple or Google. One that waits for its keys stays on the list.)
     if (s.native) {
       const r = await sendNative(env, s, data, { fetchFn, now, urgent: kind === "actions" }).catch((e) => { try { console.log("coder: phone push " + String((e && e.message) || e).slice(0, 120)); } catch { /* none */ } return null; });
-      if (r && r.gone) gone.push(s.endpoint); else if (r && r.ok) sent++; else if (r && r.why && r.why !== "off") { try { console.log("coder: phone push refused: " + s.native + " " + r.why.slice(0, 80)); } catch { /* none */ } }
+      if (r && r.gone) gone.push(s); else if (r && r.ok) sent++; else if (r && r.why && r.why !== "off") { try { console.log("coder: phone push refused: " + s.native + " " + r.why.slice(0, 80)); } catch { /* none */ } }
       continue;
     }
     const r = await sendPush(s, data, vapid, { fetchFn, urgency: kind === "actions" ? "high" : "normal", now }).catch(() => null);
-    if (r && (r.status === 404 || r.status === 410)) gone.push(s.endpoint);
+    if (r && (r.status === 404 || r.status === 410)) gone.push(s);
     else if (r && r.ok) sent++;
   }
-  if (gone.length) await changePush(env, bucket, uid, (now2) => ({ ...now2, subs: now2.subs.filter((s) => !gone.includes(s.endpoint)) }));
+  for (const of of new Set(gone.map((s) => s.of))) await changePush(env, bucket, of, (now2) => ({ ...now2, subs: now2.subs.filter((s) => !gone.some((g) => g.endpoint === s.endpoint)) }));
   return { sent, gone: gone.length };
 }
 

@@ -9,7 +9,7 @@
 // `al` is what goes with the job it starts, kept on its chat (meta.run.al of a Mate's, meta.alert of Coder's): { id: this one time's, name, on,
 // words, told, what, asked, from }. `from`: the Coder alert it is of. `told`: its one notification has gone, or there is nothing more to tell.
 import { updateJson } from "./coder-store.mjs";
-import { notifyOwner, keepNews, readPush } from "./coder-push.mjs";
+import { notifyOwner, keepNews, readPush, deviceHomes, devicesAt } from "./coder-push.mjs";
 import { alertsDb, onceOnly, addNews, dropNews } from "./alerts-db.mjs";
 import { meetsWords } from "./mate-judge.mjs";
 
@@ -39,7 +39,7 @@ export async function tellAlert(env, uid, { chat = "", id, title, body }, { fetc
   return true;
 }
 /** Whether any device has notifications on, and the person's two switches: for the page. */
-export async function devicesOf(env, uid) { const p = await readPush(env, env.CODER_BUCKET, uid).catch(() => ({ subs: [], decides: true, actions: true })); return { count: p.subs.length, decides: p.decides, actions: p.actions }; }
+export async function devicesOf(env, uid) { const b = env.CODER_BUCKET, p = await readPush(env, b, uid).catch(() => ({ decides: true, actions: true })), n = await deviceHomes(env, b, uid).then((h) => devicesAt(env, b, h.at)).catch(() => []); return { count: n.length, decides: p.decides, actions: p.actions }; }
 
 /**
  * AN ALERT'S JOB IS OVER (`ok`: done, else it failed): its notification, unless it had one. Kept in the alerts' database first, so one cut
