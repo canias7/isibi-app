@@ -104,10 +104,15 @@ async function keptOf(env, customer, sub, start, now, back, o) {
 }
 /** Is the payment of the time that began at `start` still to be taken? (A renewal's bill waits about an hour before the card is asked.) */
 const waiting = (i, start) => !!i && (i.status === "draft" || i.status === "open") && Math.abs(ms(i.created) - start) < 10 * 60_000;
+/**
+ * A MOVE TO A BIGGER PLAN THAT WAS NOT PAID FOR: Stripe leaves the plan as it is and keeps the move waiting on it for up to 23 hours, with an open bill of
+ * its own, the plan's latest (docs.stripe.com/billing/subscriptions/pending-updates). Nobody owes that bill. Is `i` that one?
+ */
+export const unmade = (s, i) => !!(s && s.pending_update && i && i.status === "open" && i.billing_reason === "subscription_update" && idOf(s.latest_invoice) === i.id);
 /** (A move or a seat bought in that first hour has a bill of its own, the newest: the renewal's is then looked for.) */
 export async function dueNow(env, s, start, o) {
   const i = s.latest_invoice, extra = !!i && i.billing_reason === "subscription_update" && ms(i.created) >= start && ms(i.created) < start + PLAN.soonMs;
-  return waiting(i, start) || (extra && (await all(env, "/invoices", { customer: idOf(s.customer), subscription: s.id, created: { gte: Math.floor(start / 1000) - 600 } }, o)).some((x) => x.billing_reason === "subscription_cycle" && waiting(x, start)));
+  return (waiting(i, start) && !unmade(s, i)) || (extra && (await all(env, "/invoices", { customer: idOf(s.customer), subscription: s.id, created: { gte: Math.floor(start / 1000) - 600 } }, o)).some((x) => x.billing_reason === "subscription_cycle" && waiting(x, start)));
 }
 /** What a customer has, read whole: { sub, packs, refundedSub, down }. `sub.status` is the ledger's word. `down`: Stripe must be put on that smaller plan too (`goBack`). */
 export async function truth(env, customer, { fetchFn = fetch } = {}) {
