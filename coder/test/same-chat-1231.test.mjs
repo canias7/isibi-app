@@ -176,3 +176,10 @@ test("SC17 words that go right to left (Arabic, Hebrew) stand in their own order
     assert.deepEqual(r.coder, ["right to left", "right to left", "right to left", "right to left", "plaintext", true]); assert.deepEqual(r.mate, r.coder, "a Mate's");
   }
 });
+
+test("SC18 the guide names the two buttons the cards have, Decline and Allow, and no older pair", async () => {
+  const { readFileSync } = await import("node:fs"), read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  const card = /<button type="button" class="gf-askc-no"' \+ answer\(false\) \+ off \+ '>(\w+)<\/button><button type="button" class="gf-askc-yes"' \+ answer\(w\.yes \|\| true\) \+ off \+ '>(\w+)<\/button>/.exec(read("public/ask-card.js"));
+  assert.deepEqual(card && card.slice(1), ["Decline", "Allow"]);
+  for (const f of ["public/docs.html", "container/coder-docs.txt"]) assert.doesNotMatch(read(f), /Don[’'](?:t|&rsquo;t) (?:allow|install|delete)\b/, f);
+});
