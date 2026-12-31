@@ -4,6 +4,7 @@
 // are checked before every call, whatever the Permissions page says; reading is not. No AI here.
 import { ownPart } from "./gloopy-coder.mjs";
 import { isPassed } from "./mate-core.mjs";
+import { isSummary } from "./coder-compact.mjs";
 
 const PARTS_MAX = 5, PART = 480, READ_MAX = 2600, LOOK_BACK = 40, TEXT_MAX = 60_000;
 const clean = (t) => String(t == null ? "" : t).replace(/[\p{Cf}]/gu, "").replace(/[^\S\n]+/g, " ").replace(/[<>]{3,}/g, "").trim();
@@ -31,7 +32,7 @@ export function readTexts(convo, { helper = false } = {}) {
     if (m.role === "tool") out.push({ from: names.get(m.tool_call_id) || "a tool", text: t.slice(0, TEXT_MAX) });
     else if (m.role === "user") {
       if (helper) { out.push({ from: "the task Mate gave this helper", text: t.slice(0, TEXT_MAX) }); continue; }
-      if (m.summary === true) { out.push({ from: "Mate's summary of what came before", text: t.slice(0, TEXT_MAX) }); continue; }
+      if (isSummary(m)) { out.push({ from: "Mate's summary of what came before", text: t.slice(0, TEXT_MAX) }); continue; }
       // (What an app's note, a call or a connector's answer, or its error, brought along from outside: what the app marked so. Its own notes and what the person showed it are not that.)
       if (m.appNote === true && !t.startsWith("(Note from ")) continue;
       // (Work another Mate handed over, and what others said in a group: theirs, never the person's. 2026-12-29.)

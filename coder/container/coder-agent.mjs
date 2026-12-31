@@ -651,7 +651,7 @@ const ENV_NOTE_START = "(Note from Coder's app, not the owner: since the last me
 const ALLOW_LINE = /^I allowed Coder to (change .+|run command [0-9a-f]{8})\.$/;
 function ownerSaid(convo, want) {
   return convo.some((m) => {
-    if (!m || m.role !== "user" || m.appNote || m.files || m.reread || m.summary || typeof m.content !== "string") return false;
+    if (!m || m.role !== "user" || m.appNote || m.files || m.reread || isSummary(m) || typeof m.content !== "string") return false;
     let t = m.content;
     if (t.startsWith(ENV_NOTE_START) && t.includes(ENV_NOTE_END)) t = t.slice(t.indexOf(ENV_NOTE_END) + ENV_NOTE_END.length);
     const lines = t.trim().split("\n").map((x) => x.trim());

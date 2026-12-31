@@ -13,6 +13,7 @@ import { ownOf, visible } from "./mate-core.mjs";
 import { PHONE_HEAD } from "./gloopy-phonetools.mjs";
 import { isLineReport } from "./gloopy-lines.mjs";
 import { appsSaid } from "./coder-mcperr.mjs";
+import { isSummary } from "./coder-compact.mjs";
 
 export const HANDED_MAX = 3;
 export const CHAIN_MAX = 5;
@@ -142,7 +143,7 @@ export function ownPart(text) {
 }
 /** The person's own words in a conversation. */
 export function personWords(messages, now = "") {
-  const own = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user" && !m.appNote && !m.agentNote && !m.summary).map((m) => (typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("\n") : ""));
+  const own = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user" && !m.appNote && !m.agentNote && !isSummary(m)).map((m) => (typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("\n") : ""));
   return [...own, String(now || "")].map(ownPart).filter(Boolean).join("\n");
 }
 const plain = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
