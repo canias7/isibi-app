@@ -32,7 +32,7 @@ import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
 import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
 import { closeSecurity, resetOf } from "./team-secure-routes.mjs";
-import { closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, teamBills, teamCheckout, teamRecheckout, teamMail, teamPortal, teamRenew } from "./team-stripe.mjs";
+import { billTo, closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, shutPages, teamBills, teamCard, teamCheckout, teamRecheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
 import { isPhoneApp, SESSION } from "./plan-routes.mjs";
 import { payForm } from "./pay-form.mjs";
 import { planFor } from "./coder-account-delete.mjs";
@@ -153,8 +153,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     const seen = async (extra = {}) => json({ ...(await shown(id, by)), ...extra });
     if (m === "GET") {
       if (what === "") {
-        if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); if (!(user.how && user.how.sso)) await teamMail(env, id, user.email, o); await settleSeats(env, id, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
-        return await seen();
+        let card = {};
+        if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); if (url.searchParams.get("card") === "1") card = await teamCard(env, id, o); await settleSeats(env, id, o); if (!(user.how && user.how.sso)) await billTo(env, id, user.email, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
+        return await seen(card.owed ? { owed: card.owed, ...(card.url && !phone ? { owedUrl: card.url } : {}) } : {});
       }
       if (what === "usage") return boss ? json({ ok: true, ...(await usage(id, by)) }) : refuse("role");
       if (what === "shared") return json(await sharedOut(id, boss));
@@ -201,7 +202,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         return what === "leave" ? json({ ok: true, left: true }) : await seen();
       }
       case "seat": return await seat();
-      case "hand": { const no = await ask("hand", { uid }); if (!no) { await pushSeats(env, id); if (sold) await settleSeats(env, id, o).then(async () => teamMail(env, id, (await team(env, id, "boss")).email, o)).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120))); } return no || (await seen()); }
+      case "hand": { const no = await ask("hand", { uid }); if (!no) { await pushSeats(env, id); if (sold) await settleSeats(env, id, o).then(() => billTo(env, id, "", o)).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120))); } return no || (await seen()); }
       case "set": return (await ask("set", { ...(b.name !== undefined ? { name: b.name } : {}), ...(b.more ? { more: b.more } : {}), ...(typeof b.premiumSees === "boolean" ? { premiumSees: b.premiumSees } : {}) })) || (await seen());
       case "logo": { const r = await setLogo(env, bucket, id, by, b.pic, now); return r.ok ? await seen() : r.error ? json({ error: r.error }, 400) : refuse(r.why); }
       case "agree": return (await ask("agree", { uid: by, ver: b.ver })) || (await seen());
@@ -234,7 +235,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         if (cleanTeamName(b.confirm) !== me.teamName) return json({ error: "Type the team’s name to delete it." }, 400);
         // (Not renewed from now on; ended for good when the days to change one's mind are over, with everything in it.)
         const plan = (await team(env, id, "who", {}, now)).sub, renews = !!plan && plan.status !== "ending" && !plan.stops;
-        try { await teamRenew(env, id, false, o); } catch { return json({ error: "The team’s plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
+        try { await teamRenew(env, id, false, o); await shutPages(env, id, o); } catch { return json({ error: "The team’s plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
         // (The company's sign-in ends and its domains are free again; brought back, the team sets them up anew.)
         await closeSecurity(env, id, by, o).catch((e) => console.log("team security: " + String(e.name)));
         const seats = (await team(env, id, "seats", {}, now)).seats, no = await ask("drop", { renews });
@@ -270,7 +271,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         const w = await team(env, id, "who", {}, now), out = { pay: money(costNow(w.sub, w.paid, x.need, now)), next: money(teamCents(x.next, w.sub.every)), every: w.sub.every, until: w.sub.end };
         return b.look === true ? json({ ok: true, ...out }) : json({ error: "This adds to the team’s bill.", why: "pay", now: out.pay, ...out }, 409);
       }
-      if (b.look === true) return x.ok ? json({ ok: true, pay: "", later: x.at || 0 }) : refuse(x.why);
+      if (b.look === true && !x.ok) return refuse(x.why);
+      // (Nothing to pay now, in a seat paid for already: what the next bill is with it is said all the same.)
+      if (b.look === true) { const w = !x.at && !phone && sold ? await team(env, id, "who", {}, now) : null, n = w && w.sub && x.next; return json({ ok: true, pay: "", later: x.at || 0, ...(n && teamCents(n, w.sub.every) > teamCents(w.want, w.sub.every) ? { next: money(teamCents(n, w.sub.every)), every: w.sub.every, until: w.sub.end } : {}) }); }
       const go = async () => {
         let x = await turn();
         if (x.why === "left") { const l = env.PLAN_ACCOUNT ? await account(env, place, "leave") : { left: 0 }; x = await turn(l.left); if (!x.ok) await pushSeats(env, id, uid); }
@@ -318,7 +321,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (!sold) return refuse("price");
       if (kind === "yearly") { const r = await payYearly(env, id, o); return r.why ? refuse(r.why) : await seen(); }
       const origin = originOf(env);
-      const r = kind === "portal" ? await teamPortal(env, id, { origin }, o) : await teamCheckout(env, id, { by, again: true, kind: b.kind === "pack" ? "pack" : "team", every: b.every === "year" ? "year" : "month", uid, cents: Number(b.cents) || 0, email: user.email, app: b.app === true, origin }, { fetchFn, now });
+      const r = kind === "portal" ? await teamPortal(env, id, { origin, app: b.app === true }, o) : await teamCheckout(env, id, { by, again: true, kind: b.kind === "pack" ? "pack" : "team", every: b.every === "year" ? "year" : "month", uid, cents: Number(b.cents) || 0, email: user.email, app: b.app === true, origin }, { fetchFn, now });
       return r.url ? json({ ok: true, url: r.url }) : r.why === "cap" ? json({ error: "That would go over the team’s limit for packs. Nothing was bought.", why: "cap" }, 409) : refuse(r.why);
     }
   } catch (e) {
@@ -382,17 +385,18 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
   }
   async function joined(id, hash, no) {
     // (A team of their own begun and not paid for: given up, so that it can't be paid for as well.)
-    await dropDraft(env, bucket, user, o);
+    if (await dropDraft(env, bucket, user, o)) return oneTeam("one");
     const had = (await team(env, id, "card", { uid: user.id }, now)).place, place = had || newPlace(id), as = await startProfile(bucket, user.id, place, b.name), take = () => team(env, id, "accept", { hash, email: user.email, uid: user.id, ...as, place, agree: b.agree === "premium" ? "premium" : b.agree === "admin" ? "admin" : "" }, now);
     await noted(bucket, user.id, id);
     // NO FREE SEAT: one is paid for, as the Owner said yes to when they sent the invite. Somebody else may join in the same moment.
     let r = await take();
+    let bought = false;
     for (let i = 0; i < 6 && r.why === "seat" && r.need && sold; i++) {
       const paid = await paySeats(env, id, (p) => { const n = {}; for (const k of Object.keys(p)) n[k] = Math.max(p[k], r.need[k]); return n; }, o);
-      if (paid.why === "busy") await wait(700); else if (paid.why) { r = { ok: false, why: paid.why }; break; }
+      if (paid.why === "busy") await wait(700); else if (paid.why) { r = { ok: false, why: paid.why }; break; } else bought = true;
       r = await take();
     }
-    if (!r.ok) return no(r.why);
+    if (!r.ok) { if (bought) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120))); return no(r.why); }
     // (Back again: what ran by itself before is turned off, till they turn it on.)
     if (had && !r.already) await restsHere(env, bucket, r.place, user.email, now);
     await bucket.delete(shutKey(r.place));
@@ -424,14 +428,14 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       out.bill = { ...B, price: money(B.cents), nextPrice: money(B.nextCents), own: money(seatCents((v.people.find((p) => p.uid === by) || {}).kind || PRICE.owner, e)), yearly: money(teamCents(B.next, "year")) };
       out.prices = { ...pricesOut(), pack: { cents: PLAN.packCents, max: TEAM.packCapMax, give: TEAM.give } };
     } else delete out.bill;
-    if (phone) { out.phone = true; delete out.more; }
+    if (phone) { out.phone = true; delete out.more; for (const p of out.people) delete p.packs; if (out.log) out.log = out.log.map((x) => (x.what === "gave more" ? { ...x, detail: "" } : x)); }
     return out;
   }
   async function billsOut(id) { const r = await teamBills(env, id, o); return { card: r.card, bills: r.bills.map((x) => ({ ...x, price: money(x.cents) })) }; }
   async function usage(id, by) {
     const v = await team(env, id, "view", { by }, now), counted = plansOn(env) && v.state !== "free";
     const people = await Promise.all(v.people.map(async (p) => {
-      const base = { uid: p.uid, name: p.name, kind: p.kind, role: p.role, ask: p.ask, spent: p.packs };
+      const base = { uid: p.uid, name: p.name, kind: p.kind, role: p.role, ask: p.ask, ...(phone ? {} : { spent: p.packs }) };
       if (!counted) return { ...base, free: true };
       const r = await account(env, p.place, "view").catch(() => null), u = r && r.view;
       return { ...base, ...(!u ? { down: true } : { used: u.month ? u.month.used : 0, split: u.split || { mates: 0, coder: 0 }, resetsAt: u.month ? u.month.resetsAt : 0, stopped: u.stopped ? u.stopped.which : "" }) };
@@ -525,15 +529,22 @@ async function memberOf(env, bucket, user, now) {
 /** May this account be deleted? An Owner hands over first: null, or why not. Changes nothing. */
 export async function mayLeaveAll(env, bucket, user, now = Date.now()) {
   if (!teamsOn(env)) return null;
+  // (One paid for a moment ago, whose news is on its way, is a team too.)
+  const { draft } = await listOf(bucket, user.id);
+  if (TEAM_ID.test(draft) && teamsSold(env)) await reconcileTeam(env, draft).catch((e) => console.log("team: " + String(e.message).slice(0, 120)));
   const own = (await memberOf(env, bucket, user, now)).mine.find((p) => p.role === "owner");
   return own ? "You look after the team “" + own.teamName + "”. Hand it over or delete it first." : null;
 }
-/** A team begun and never paid for: its page to pay on is closed, or it could still be paid for with nobody left to have it. Throws when that can't be done. */
+/** A team begun and never paid for: its page to pay on is closed, or it could still be paid for with nobody left to have it. Throws when that can't be done.
+ * True: it was paid for a moment ago (its news may be on its way), so it is a team, and stays. */
 export async function dropDraft(env, bucket, user, o = {}) {
   const id = teamsOn(env) ? (await listOf(bucket, user.id)).draft : "";
-  if (!TEAM_ID.test(id) || (await team(env, id, "member", { uid: user.id })).person) return;
+  if (!TEAM_ID.test(id)) return false;
+  if (teamsSold(env)) await reconcileTeam(env, id, o);
+  if ((await team(env, id, "member", { uid: user.id })).person) return true;
   await closeTeam(env, id, o);
   await team(env, id, "forsake", { by: user.id });
+  return false;
 }
 /** A person deletes their own account (coder-account-delete.mjs): they leave every team they are in. Null, or why not. */
 export async function leaveAll(env, bucket, user, now = Date.now(), more = {}) {

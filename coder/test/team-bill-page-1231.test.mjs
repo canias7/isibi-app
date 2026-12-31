@@ -1,0 +1,58 @@
+// TEAM > BILLING, and every place the team's pages say an amount (2026-12-31): what is said is what Stripe charges. The real files, the real
+// Worker and a pretend Stripe (team-page-kit.mjs), in a real browser.
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { open, done, shot, shop, skip } from "./team-page-kit.mjs";
+import { world } from "./team-fakes.mjs";
+
+const DAY = 86400000, HOME = "https://gofarther.test";
+after(done);
+const run = (name, fn) => test(name, skip, async () => { const w = world({ more: { APP_ORIGIN: HOME } }), all = []; try { await fn(w, async (...a) => { const x = await open(w, ...a); all.push(x); return x; }); for (const x of all) assert.deepEqual(x.errors, []); } finally { for (const x of all) await x.ctx.close(); w.end(); } });
+const usd = (c) => "$" + (c / 100).toLocaleString("en-US");
+/** Every amount in the rows above the first bill, added up, is the next bill. */
+const adds = async (x) => { const t = await x.text(), next = /\$([\d,]+) next bill/.exec(t)[1].replace(/,/g, ""), rows = await x.p.$$eval(".tm-page .tm-row", (l) => l.map((r) => r.innerText.replace(/\s+/g, " ")).filter((r) => / \$[\d,]+$/.test(r)).map((r) => Number(/\$([\d,]+)$/.exec(r)[1].replace(/,/g, "")))); assert.equal(rows.reduce((a, b) => a + b, 0), Number(next), t); return Number(next) * 100; };
+
+for (const every of ["month", "year"]) run("a team with only its admin, by the " + every + ": the lines add up, and an invite says what the bill becomes", async (w, page) => {
+  const ana = w.as("ana"), t = await w.team(ana, "Sunny Shop", { every }), k = every === "year" ? 10 : 1, x = await page(ana, { team: t, at: "/team/billing" });
+  await x.see("next bill", ".tm-page"); assert.equal(await adds(x), w.stripe.bill()); assert.match(await x.text(), /1 Standard seat For the first person who joins/); await shot(x.p, "one-" + every);
+  await x.p.evaluate(() => window.gfTeam.show("team-people")); await x.see("1 person", ".tm-page"); await x.p.evaluate(() => window.gfTeam.pages.invite());
+  await x.p.waitForSelector("#tmInv"); await x.p.fill("#tmInv", "leo@shop.test"); await x.see("Your bill stays " + usd(15000 * k) + " a " + every + " when leo joins. A seat for this is paid already until");
+  await x.p.click('[data-kind="premium"]'); await x.see("to " + usd(25000 * k) + " a " + every + " when leo joins."); await shot(x.p, "one-invite-" + every);
+  await x.p.fill("#tmInv", "leo@shop.test, mia@shop.test"); await x.p.click('[data-kind="standard"]'); await x.see("to " + usd(17500 * k) + " a " + every + " when they join. 1 of these seats are paid already until");
+  // …and so it is.
+  await w.join(t, ana, w.as("leo"), { kind: "premium" }); assert.equal(w.stripe.bill(), 25000 * k);
+  await x.p.goto(HOME + "/team/billing"); await x.see("next bill", ".tm-page"); assert.equal(await adds(x), 25000 * k);
+});
+run("a Premium seat that is free: nothing now, and what the bill is after it", async (w, page) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana, "Shop", { seats: { standard: 1, premium: 2 } }); await w.join(t, ana, leo);
+  const x = await page(ana, { team: t, at: "/team/people" }); await x.see("leo", ".tm-page"); await x.p.selectOption('[data-pick="seat:' + leo.id + '"]', "premium");
+  await x.see("Nothing to pay now: this seat is paid until"); await x.see("From then on the team’s bill is $250 a month."); await shot(x.p, "free-premium"); await x.p.click(".tm-win .is-main"); await x.p.waitForFunction(() => !document.querySelector(".tm-win"));
+  assert.equal(w.stripe.total(), 27500); assert.equal(w.stripe.bill(), 25000);
+});
+run("the list of what was paid: a pack with its receipt, a bill that waits to be paid with a way to pay it", async (w, page) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana); await w.join(t, ana, leo); await ana.post("/team/" + t.id + "/set", { more: { on: true, cap: 10000, each: 5000 } });
+  w.forward(DAY); w.stripe.pay((await ana.post("/team/" + t.id + "/checkout", { kind: "pack", uid: leo.id, cents: 2000 })).d.url); w.forward(29 * DAY + 1000); w.stripe.renew(false);
+  const x = await page(ana, { team: t, at: "/team/billing" }); await x.see("$20, paid · Extra usage", ".tm-page"); await x.see("$150, not paid", ".tm-page"); await x.see("Your last payment didn’t go through", ".tm-page");
+  assert.deepEqual(await x.p.$$eval(".tm-page a.tm-link", (l) => l.map((a) => a.innerText + " " + new URL(a.href).host)), ["Pay invoice.stripe.com", "Receipt pay.stripe.com", "Receipt invoice.stripe.com"]); await shot(x.p, "owed");
+});
+run("back from Stripe's page with another card: what came of it is said once, and the address is clean again", async (w, page) => {
+  const ana = w.as("ana"), t = await w.team(ana), said = [["paid", "active", "Paid. The payment that was declined went through with this card."], ["no", "past_due", "This card was declined too. Try another card."], ["ask", "past_due", "Your bank wants to check that it’s you before it pays."]];
+  for (const [owed, state, words] of said) {
+    const v = (await ana.get("/team/" + t.id)).d, asked = [], y = await page(ana, { team: t, at: "/plans" }); y.ctl.map = (p) => (p.endsWith("/team/" + t.id) ? (asked.push(y.calls.at(-1)[1]), { body: { ...v, state, ...(/card=1/.test(asked.at(-1)) ? { owed, ...(owed === "ask" ? { owedUrl: "https://invoice.stripe.com/i/1" } : {}) } : {}) } }) : null);
+    await y.p.goto(HOME + "/team/billing?card=1"); await y.see(words, ".tm-page"); assert.equal(new URL(y.p.url()).search, ""); assert.equal(asked.filter((u) => /card=1/.test(u)).length, 1);
+    assert.equal(await y.p.locator('.tm-page a[href="https://invoice.stripe.com/i/1"]').count(), owed === "ask" ? 1 : 0); await shot(y.p, "card-" + owed);
+  }
+});
+run("the desktop app: Stripe's page for the card opens in the browser, and back in the app what came of it is said", async (w, page) => {
+  const ana = w.as("ana"), t = await w.team(ana), v = (await ana.get("/team/" + t.id)).d, asked = [];
+  const x = await page(ana, { team: t, at: "/plans" }); x.ctl.map = (p) => (p.endsWith("/team/" + t.id) ? (asked.push(x.calls.at(-1)[1]), { body: { ...v, state: "past_due", ...(/card=1/.test(asked.at(-1)) ? { owed: "no" } : {}) } }) : null);
+  await x.ctx.addInitScript(([id, place, me]) => {
+    if (!sessionStorage.getItem("d_s")) sessionStorage.setItem("d_s", localStorage.getItem("gf_session_v1"));
+    const get = () => { const s = JSON.parse(sessionStorage.getItem("d_s")); return { ...s, proof: s.proof + "~" + id, user: { ...s.user, id: place }, place: { id, uid: place, person: me } }; };
+    window.opened = []; window.open = (u) => { window.opened.push(u); return null; };
+    window.gofartherDesktop = { account: { get: async () => get(), refresh: async () => get(), onChange() {}, signOut: async () => true, mfa: async () => true, setPlace: async () => ({ ok: true }) } };
+  }, [t.id, t.place, ana.id]);
+  await x.p.goto(HOME + "/team/billing"); await x.see("next bill", ".tm-page"); await x.p.click('[data-do="portal"]'); await x.p.waitForFunction(() => window.opened.length === 1); assert.match(await x.p.evaluate(() => window.opened[0]), /^https:\/\/billing\.stripe\.com\//);
+  assert.match(w.stripe.asked.at(-1).b.return_url, /\/plan-done\?back=1$/); assert.ok(!asked.some((u) => /card=1/.test(u)));
+  await x.p.waitForTimeout(200); await x.p.evaluate(() => window.dispatchEvent(new Event("focus"))); await x.see("This card was declined too. Try another card.", ".tm-page"); assert.equal(asked.filter((u) => /card=1/.test(u)).length, 1);
+});

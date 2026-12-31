@@ -15,7 +15,7 @@ import { KINDS, SOLD, counts, covers, seatCents, teamCents } from "./team-config
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
-import { stripe, StripeError, CHECKOUT_MS, all, dropBills, mailMark, onePage, pageSetUp, payWay, priceRight, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
+import { stripe, StripeError, CHECKOUT_MS, all, dropBills, mailMark, onePage, openPage, payWay, priceRight, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
 import { cardOf, payOwed } from "./plan-billing.mjs";
 
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
@@ -82,10 +82,13 @@ export async function reconcileTeam(env, id, { fetchFn = fetch } = {}) {
   return true;
 }
 
-/** The bill's rows made `n`; `paid`: what is paid for until the end of the paid time, once this is done. */
+/**
+ * The bill's rows made `n`; `paid`: what is paid for until the end of the paid time, once this is done. (A row nobody needs any more stays, at
+ * none, while something is paid for it: what is left of it is known by its row alone, and it would be paid for twice when it is needed again.)
+ */
 function setRows(env, sub, n, paid, how, o) {
   const P = pricesOf(env), want = n, now = sub.seats, items = [];
-  for (const k of KINDS) if (want[k] !== now[k]) items.push(!want[k] ? { id: sub.items[k], deleted: true } : sub.items[k] ? { id: sub.items[k], quantity: want[k] } : { price: P["team_" + k + "_" + sub.every], quantity: want[k] });
+  for (const k of KINDS) if (want[k] !== now[k]) items.push(!want[k] && !paid[k] ? { id: sub.items[k], deleted: true } : sub.items[k] ? { id: sub.items[k], quantity: want[k] } : { price: P["team_" + k + "_" + sub.every], quantity: want[k] });
   return stripe(env, "POST", "/subscriptions/" + sub.id, { ...(items.length ? { items } : {}), metadata: mark(sub, paid), ...how }, o);
 }
 const RUNS = new Set(["active", "ending"]);
@@ -94,13 +97,15 @@ async function alone(env, id, fn) {
   if (!(await team(env, id, "lock")).ok) return { why: "busy" };
   try { return await fn(); } finally { await team(env, id, "lock", { off: true }).catch(() => {}); }
 }
-/** The bill made to renew for the seats needed then. Costs nothing, and gives nothing back. */
+/** The bill made to renew for the seats needed then. Costs nothing, and gives nothing back. (Asked at every change, and on Stripe's news: one that failed is put right by the next.) */
 export async function settleSeats(env, id, { fetchFn = fetch } = {}) {
   const right = (w) => !w.sub || !RUNS.has(w.sub.status) || !!w.deleted || same(w.want, w.sub.seats) || !covers(w.paid, w.here);
   // (Another change is being made just now: it may have looked before this one, so this waits for it and looks again.)
   for (let i = 0; i < 10; i++) {
     if (right(await team(env, id, "who"))) return;
     const r = await alone(env, id, async () => {
+      // (A renewal whose news hasn't come: what is paid for now would be said of the month before, and lost.)
+      await reconcileTeam(env, id, { fetchFn });
       const w = await team(env, id, "who");
       if (right(w)) return;
       await setRows(env, w.sub, w.want, w.paid, { proration_behavior: "none" }, { fetchFn });
@@ -111,13 +116,14 @@ export async function settleSeats(env, id, { fetchFn = fetch } = {}) {
   }
 }
 /**
- * THE SEATS `asked(paid)` SAYS, paid now for the days left of the month or year: { ok } or { why }. The card refused: nothing changes.
+ * THE SEATS `asked(paid)` SAYS, paid now for the days left of the month or year: { ok } or { why }. The card refused: nothing changes, the
+ * next bill neither.
  * (`asked` is given what is paid at that moment, under the lock, so two people joining together each pay for one seat, and one thing
  * said twice is paid for once: it answers null then.)
  */
 export async function paySeats(env, id, asked, { fetchFn = fetch } = {}) {
-  const o = { fetchFn };
-  return alone(env, id, async () => {
+  const o = { fetchFn }, asIs = () => settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
+  const r = await alone(env, id, async () => {
     await reconcileTeam(env, id, o);
     let w = await team(env, id, "who");
     if (!w.sub || !RUNS.has(w.sub.status)) return { why: "unpaid" };
@@ -129,7 +135,9 @@ export async function paySeats(env, id, asked, { fetchFn = fetch } = {}) {
     catch (e) { if (e instanceof StripeError && e.status === 402) return { why: "card" }; throw e; }
     await reconcileTeam(env, id, o);
     return { ok: true };
-  });
+  }).catch(async (e) => { await asIs(); throw e; });
+  if (r.why === "card") await asIs();
+  return r;
 }
 /** PAID BY THE YEAR from now on: the year starts today, and what is left of the month paid for is taken off its price. */
 export async function payYearly(env, id, { fetchFn = fetch } = {}) {
@@ -141,7 +149,7 @@ export async function payYearly(env, id, { fetchFn = fetch } = {}) {
     const want = w.want, items = [];
     if (!(await pricesRight(env, "year", o, KINDS.filter((k) => want[k])))) return { why: "price" };
     for (const k of KINDS) if (want[k] || w.sub.items[k]) items.push(!want[k] ? { id: w.sub.items[k], deleted: true } : { ...(w.sub.items[k] ? { id: w.sub.items[k] } : {}), price: P["team_" + k + "_year"], quantity: want[k] });
-    try { await stripe(env, "POST", "/subscriptions/" + w.sub.id, { items, metadata: { paid: "", paid_from: "" }, proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" }, o); }
+    try { await stripe(env, "POST", "/subscriptions/" + w.sub.id, { items, metadata: { paid: "", paid_from: "" }, billing_cycle_anchor: "now", proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" }, o); }
     catch (e) { if (e instanceof StripeError && e.status === 402) return { why: "card" }; throw e; }
     await reconcileTeam(env, id, o);
     return { ok: true };
@@ -153,15 +161,15 @@ export const costNow = (sub, paid, n, now) => Math.max(0, Math.round((teamCents(
 const pricesRight = async (env, every, o, kinds = SOLD) => { const P = pricesOf(env); return (await Promise.all(kinds.map((k) => priceRight(env, P["team_" + k + "_" + every], seatCents(k, every), every, o)))).every(Boolean); };
 async function customerOf(env, id, email, o) {
   const w = await team(env, id, "who"), had = w.customer;
-  if (had && !(await customerGone(env, had, o))) { await teamMail(env, id, email, o); return had; }
+  if (had && !(await customerGone(env, had, o))) { await billTo(env, id, email, o); return had; }
   const c = await stripe(env, "POST", "/customers", { email: email || undefined, name: w.name || undefined, metadata: { team: id } }, { ...o, once: "team-customer-" + id + (had ? "-" + had : "") });
   return (await team(env, id, "customer", { id: c.id, was: had, mail: await mailMark(email) })).customer;
 }
-/** The team's receipts go to its Owner of now, at the address they sign in with now (as an account's own: `newMail` in plan-stripe.mjs). */
-export async function teamMail(env, id, email, { fetchFn = fetch } = {}) {
-  const w = await team(env, id, "who"), mark = await mailMark(email);
+/** THE BILLS AND RECEIPTS GO TO WHO LOOKS AFTER THE TEAM NOW, at the address they sign in with (none given: the one the team knows them by), as an account's own do (`newMail` in plan-stripe.mjs). Told only when it is another one. */
+export async function billTo(env, id, email = "", { fetchFn = fetch } = {}) {
+  const w = await team(env, id, "who"), to = String(email || w.ownerMail).trim(), mark = await mailMark(to);
   if (!w.customer || !mark || w.mail === mark) return;
-  await stripe(env, "POST", "/customers/" + w.customer, { email: String(email).trim() }, { fetchFn }).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
+  await stripe(env, "POST", "/customers/" + w.customer, { email: to }, { fetchFn }).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
   await team(env, id, "mail", { customer: w.customer, mark });
 }
 const linesOf = (env, seats, every) => { const P = pricesOf(env); return KINDS.filter((k) => seats[k] > 0).map((k) => ({ price: P["team_" + k + "_" + every], quantity: seats[k] })); };
@@ -202,40 +210,62 @@ export async function teamRecheckout(env, id, { by, session, every, picked }, { 
   await ask(true);
   return { ok: true };
 }
-export async function teamPortal(env, id, { origin }, { fetchFn = fetch } = {}) {
+export async function teamPortal(env, id, { origin, app }, { fetchFn = fetch } = {}) {
   const { customer } = await team(env, id, "who");
   if (!customer) return { why: "none" };
-  const s = await stripe(env, "POST", "/billing_portal/sessions", { customer, configuration: await pageSetUp(env, "bills", { fetchFn }), return_url: origin + "/team/billing" }, { fetchFn });
+  const s = await openPage(env, "bills", { customer, return_url: app ? origin + "/plan-done?back=1" : origin + "/team/billing?card=1" }, { fetchFn });
   return { url: stripePage(s.url) };
 }
-/** For Billing: the card's last digits and the bills so far. */
+/** For Billing: the card's last digits, the bills so far, and the packs (bought once: Stripe makes a receipt for one, and no bill). */
 export async function teamBills(env, id, { fetchFn = fetch } = {}) {
   const { customer, sub } = await team(env, id, "who"), o = { fetchFn };
   if (!customer) return { card: null, bills: [] };
-  const [s, inv] = await Promise.all([
+  const [s, inv, sessions] = await Promise.all([
     sub ? stripe(env, "GET", "/subscriptions/" + sub.id, { expand: { 0: "default_payment_method" } }, o).catch(() => null) : null,
     stripe(env, "GET", "/invoices", { customer, limit: 24 }, o).catch(() => ({ data: [] })),
+    stripe(env, "GET", "/checkout/sessions", { customer, limit: 100, expand: { 0: "data.payment_intent.latest_charge" } }, o).catch(() => ({ data: [] })),
   ]);
   const c = s && s.default_payment_method && s.default_payment_method.card, safe = (u) => { try { return stripePage(u); } catch { return ""; } };
-  return { card: c ? { brand: String(c.brand || ""), last4: String(c.last4 || "") } : null, bills: (inv.data || []).filter((i) => i.status !== "draft" && i.status !== "void").map((i) => ({ at: ms(i.created), cents: Number(i.total) || 0, paid: i.status === "paid", url: safe(i.hosted_invoice_url) })) };
+  const bills = (inv.data || []).filter((i) => i.status !== "draft" && i.status !== "void").map((i) => ({ at: ms(i.created), cents: Number(i.total) || 0, paid: i.status === "paid", ...(i.status === "open" ? { open: true } : {}), url: safe(i.hosted_invoice_url) }));
+  const packs = (sessions.data || []).filter((x) => x.mode === "payment" && x.payment_status === "paid" && x.metadata && x.metadata.kind === "teampack").map((x) => { const paid = (x.payment_intent && x.payment_intent.latest_charge) || {}; return { at: ms(paid.created || x.created), cents: Number(x.amount_total) || 0, paid: true, pack: true, url: safe(paid.receipt_url) }; });
+  return { card: c ? { brand: String(c.brand || ""), last4: String(c.last4 || "") } : null, bills: [...bills, ...packs].sort((x, y) => y.at - x.at).slice(0, 24) };
 }
-/** Not renewed (it runs to its paid end, then it is read only), or renewed after all. */
+/** Not renewed (it runs to its paid end, then it is read only), or renewed after all. (Stripe is asked how the plan stands first: news of a payment that failed may be on its way.) */
 export async function teamRenew(env, id, on, { fetchFn = fetch } = {}) {
-  const { sub, customer } = await team(env, id, "who");
-  if (sub && customer && (await customerGone(env, customer, { fetchFn }))) { await reconcileTeam(env, id, { fetchFn }); return { why: "none" }; }
+  await reconcileTeam(env, id, { fetchFn });
+  const { sub } = await team(env, id, "who");
   if (!sub || !(on ? ["active", "ending", "past_due"] : ["active", "ending", "past_due", "disputed"]).includes(sub.status)) return { why: "none" };
   if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) await stripe(env, "DELETE", "/subscriptions/" + sub.id, null, { fetchFn });
   else await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn });
   await reconcileTeam(env, id, { fetchFn });
   return { ok: true };
 }
+/** The team's pages to pay on that are still open, closed: nobody can pay on them. */
+export async function shutPages(env, id, { fetchFn = fetch } = {}) {
+  const { customer } = await team(env, id, "who"), o = { fetchFn };
+  if (!customer || (await customerGone(env, customer, o))) return;
+  for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, o).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; });
+}
 /** The team is being deleted: nobody is charged for it again. Throws when Stripe can't be told, and then nothing is deleted. */
 export async function closeTeam(env, id, { fetchFn = fetch } = {}) {
   const { customer } = await team(env, id, "who");
   const o = { fetchFn };
   if (!customer || (await customerGone(env, customer, o))) return;
-  for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, o).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; });
+  await shutPages(env, id, o);
   for (const s of await all(env, "/subscriptions", { customer }, o)) if (ALIVE.has(s.status) || s.status === "incomplete" || s.status === "paused") await stripe(env, "DELETE", "/subscriptions/" + s.id, null, o).catch((e) => { if (e.status !== 404) throw e; });
+}
+/**
+ * ANOTHER CARD PUT IN AT STRIPE: the team's plan is paid with it from now on, and so is a renewal the old one was declined for. Asked when the
+ * admin is back from Stripe's page, and on its news. → as `payOwed`
+ */
+export async function teamCard(env, id, { fetchFn = fetch } = {}) {
+  const { customer, sub } = await team(env, id, "who"), o = { fetchFn };
+  if (!customer || !sub || sub.status === "ended") return { owed: "" };
+  await cardOf(env, customer, sub.id, o);
+  if (sub.status !== "past_due") return { owed: "" };
+  const r = await payOwed(env, customer, sub.id, o);
+  if (r.owed === "paid") { await reconcileTeam(env, id, o); await settleSeats(env, id, o); }
+  return r;
 }
 /** Stripe's news about a team's customer (plan-stripe.mjs `webhook` hands it over once it is signed): true when it was dealt with before. */
 export async function teamNews(env, id, customer, eventId, o, type = "") {
@@ -243,11 +273,8 @@ export async function teamNews(env, id, customer, eventId, o, type = "") {
   if ((await team(env, id, "seen", { id: eventId })).had) return true;
   await reconcileTeam(env, id, o);
   if (type === "customer.subscription.deleted") await dropBills(env, customer, o);
-  // (Another card put in at Stripe: the team's plan is paid with it from now on, and so is a renewal the old one was declined for.)
-  if (type === "customer.updated") {
-    const { sub } = await team(env, id, "who");
-    if (sub && sub.status !== "ended") { await cardOf(env, customer, sub.id, o); if (sub.status === "past_due" && (await payOwed(env, customer, sub.id, o)).owed === "paid") await reconcileTeam(env, id, o); }
-  }
+  await settleSeats(env, id, o);
+  if (type === "customer.updated") await teamCard(env, id, o);
   await team(env, id, "seen", { id: eventId, keep: true });
   return false;
 }

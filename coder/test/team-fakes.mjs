@@ -45,8 +45,13 @@ export function stripe({ now = () => Date.now() } = {}) {
   const no = (status, code) => Response.json({ error: { code } }, { status }), page = (rows) => ({ object: "list", data: rows, has_more: false });
   const length = (e) => (e === "year" ? 365 : 30) * DAY, everyOf = (p) => (/_year$/.test(p) ? "year" : "month");
   const item = (price, quantity) => ({ id: id("si"), price: { id: price, recurring: { interval: everyOf(price) } }, quantity: Number(quantity) });
+  // (`billed`: what each row was last charged for. Stripe gives back, in a change paid at once, the days left of THAT, not of what the row
+  // says now ("flexible billing", what its API gives since 2025-09): a row taken away and put on again without being charged gives nothing back.)
+  const billed = new Map(), worthOf = (i) => cents(i.price.id) * i.quantity, allBilled = (s) => { for (const i of s.items.data) billed.set(i.id, worthOf(i)); };
   const worth = (s) => s.items.data.reduce((a, i) => a + cents(i.price.id) * i.quantity, 0);
-  const charge = (customer, amount, extra = {}) => { const c = { id: id("ch"), object: "charge", customer, amount, paid: true, refunded: false, disputed: false, payment_intent: id("pi"), metadata: {}, created: sec(), ...extra }; S.charges.push(c); S.invoices.push({ id: id("in"), customer, created: sec(), total: amount, status: "paid", hosted_invoice_url: "https://invoice.stripe.com/i/" + S.n }); return c; };
+  const invoice = (customer, amount, status = "paid") => { const i = { id: id("in"), object: "invoice", customer, created: sec(), total: amount, amount_remaining: status === "paid" ? 0 : amount, attempted: true, billing_reason: "subscription_cycle", status, hosted_invoice_url: "https://invoice.stripe.com/i/" + S.n }; S.invoices.push(i); return i; };
+  // (`bill: false`: something bought once. Stripe makes no invoice for it, only a receipt.)
+  const charge = (customer, amount, { bill = true, ...extra } = {}) => { const c = { id: id("ch"), object: "charge", customer, amount, paid: true, refunded: false, disputed: false, payment_intent: id("pi"), metadata: {}, created: sec(), receipt_url: "https://pay.stripe.com/receipts/" + S.n, ...extra }; S.charges.push(c); if (bill) invoice(customer, amount); return c; };
   const period = (s, start, end) => { for (const i of s.items.data) { i.current_period_start = start; i.current_period_end = end; } s.p = { start, end }; };
   S.fetch = async (url, init = {}) => {
     const u = new URL(url), path = u.pathname.replace("/v1", ""), m = init.method || "GET", b = nest(new URLSearchParams(m === "POST" ? init.body || "" : u.search));
@@ -59,10 +64,9 @@ export function stripe({ now = () => Date.now() } = {}) {
     if ((x = /^\/prices\/price_(.+)$/.exec(path))) return PRICES[x[1]] ? Response.json({ id: "price_" + x[1], product: "prod_" + x[1], currency: "usd", unit_amount: PRICES[x[1]], recurring: x[1] === "pack" ? null : { interval: everyOf(x[1]), interval_count: 1 } }) : no(404, "resource_missing");
     if (path === "/customers" && m === "POST") { const c = { id: id("cus"), object: "customer", currency: "usd", balance: 0, email: b.email, metadata: b.metadata || {} }; S.customers[c.id] = c; return done(c); }
     if ((x = /^\/customers\/(\w+)\/balance_transactions$/.exec(path))) { const c = S.customers[x[1]]; if (m === "GET") return Response.json({ data: c.balance ? [{ id: "cbtxn_sum", amount: c.balance, currency: "usd" }] : [], has_more: false }); c.balance = (c.balance || 0) + Number(b.amount); return done({ id: id("cbtxn") }); }
-    if ((x = /^\/customers\/(\w+)$/.exec(path)) && m === "POST" && S.customers[x[1]]) { if (b.email) S.customers[x[1]].email = b.email; return Response.json(S.customers[x[1]]); }
-    if ((x = /^\/customers\/(.+)$/.exec(path))) return S.customers[x[1]] ? Response.json(S.customers[x[1]]) : no(404, "resource_missing");
+    if ((x = /^\/customers\/(.+)$/.exec(path))) { const c = S.customers[x[1]]; if (!c) return no(404, "resource_missing"); if (m === "POST" && !c.deleted) { if (b.email !== undefined) c.email = b.email; if (b.name !== undefined) c.name = b.name; } return Response.json(c); }
     if (path === "/checkout/sessions" && m === "POST") { if (b.ui_mode === "form" ? !b.return_url || b.success_url || b.cancel_url : b.return_url || !b.success_url) return no(400, "parameter_invalid"); const s = { id: id("cs"), mode: b.mode, customer: b.customer, metadata: b.metadata, status: "open", payment_status: "unpaid", payment_intent: null, created: sec(), expires_at: Number(b.expires_at), asked: b }; if (b.ui_mode === "form") { s.ui_mode = "form"; s.url = null; s.client_secret = s.id + "_secret_x"; } else s.url = "https://checkout.stripe.com/c/" + s.id; S.sessions.push(s); return done(s); }
-    if (path === "/checkout/sessions") return Response.json(page(S.sessions.filter((s) => s.customer === b.customer && (!b.status || s.status === b.status))));
+    if (path === "/checkout/sessions") { const full = /latest_charge/.test(JSON.stringify(b.expand || "")); return Response.json(page(S.sessions.filter((s) => s.customer === b.customer && (!b.status || s.status === b.status)).map((s) => (full && s.payment_intent ? { ...s, payment_intent: { id: s.payment_intent, latest_charge: S.charges.find((c) => c.payment_intent === s.payment_intent) } } : s)))); }
     if ((x = /^\/checkout\/sessions\/(\w+)\/expire$/.exec(path))) { const s = S.sessions.find((y) => y.id === x[1]); if (s.status !== "open") return no(400, "resource_not_open"); s.status = "expired"; return Response.json(s); }
     if ((x = /^\/checkout\/sessions\/(\w+)$/.exec(path)) && m === "POST") { const s = S.sessions.find((y) => y.id === x[1]); if (S.slow) await S.slow(); if (!s) return no(404, "resource_missing"); if (s.status !== "open" || s.expires_at < sec()) return no(400, "checkout_session_not_open"); if (b.line_items) s.asked = { ...s.asked, line_items: b.line_items }; return Response.json(s); }
     if (path === "/subscriptions") return Response.json(page(S.subs.filter((s) => s.customer === b.customer)));
@@ -70,6 +74,7 @@ export function stripe({ now = () => Date.now() } = {}) {
       const s = S.subs.find((y) => y.id === x[1]); if (!s) return no(404, "resource_missing");
       if (m === "DELETE") { if (s.status === "canceled") return no(404, "resource_missing"); s.status = "canceled"; if (b.prorate === "true") S.customers[s.customer].balance = (S.customers[s.customer].balance || 0) - Math.round(worth(s) * (s.p.end - sec()) / (s.p.end - s.p.start)); return Response.json(s); }
       if (m === "GET") return Response.json({ ...s, default_payment_method: { card: { brand: "visa", last4: "4242" } } });
+      if (s.status === "canceled") return no(400, "subscription_canceled");
       const t = structuredClone(s);
       for (const [k, v] of Object.entries(b.metadata || {})) if (v === "") delete t.metadata[k]; else t.metadata[k] = v;
       if (b.cancel_at_period_end) t.cancel_at_period_end = b.cancel_at_period_end === "true";
@@ -80,10 +85,15 @@ export function stripe({ now = () => Date.now() } = {}) {
         else if (had) { if (i.price) had.price = item(i.price, 1).price; if (i.quantity) had.quantity = Number(i.quantity); } else t.items.data.push(item(i.price, i.quantity));
       }
       const e = everyOf(t.items.data[0].price.id); if (t.items.data.some((i) => everyOf(i.price.id) !== e)) return no(400, "mixed_intervals");
-      const share = (s.p.end - sec()) / (s.p.end - s.p.start), turned = e !== everyOf(s.items.data[0].price.id);
-      const due = b.proration_behavior === "always_invoice" ? Math.round(turned ? worth(t) - worth(s) * share : (worth(t) - worth(s)) * share) : 0;
+      const share = (s.p.end - sec()) / (s.p.end - s.p.start), turned = b.billing_cycle_anchor === "now", now1 = b.proration_behavior === "always_invoice", all = b.items || turned;
+      // (The start of the paid time stays where it is unless it is asked to be now, whatever the rows become.)
+      if (e !== everyOf(s.items.data[0].price.id) && !turned) return no(400, "test_ask_for_the_anchor");
+      const touched = new Set([...s.items.data, ...t.items.data].map((i) => i.id).filter((i) => { const a = s.items.data.find((y) => y.id === i), c = t.items.data.find((y) => y.id === i); return turned || !a || !c || worthOf(a) !== worthOf(c) || a.price.id !== c.price.id; }));
+      const back = [...touched].reduce((a, i) => a + (billed.get(i) || 0), 0) * share, on = t.items.data.filter((i) => touched.has(i.id)).reduce((a, i) => a + worthOf(i), 0) * (turned ? 1 : share);
+      const due = now1 && all ? Math.round(on - back) : 0;
       if (due > 0 && S.refuse) return no(402, "card_declined");
       if (turned) period(t, sec(), sec() + length(e)); else period(t, s.p.start, s.p.end);
+      if (now1 && all) for (const i of touched) billed.set(i, (t.items.data.some((y) => y.id === i) && worthOf(t.items.data.find((y) => y.id === i))) || 0);
       if (due > 0) charge(s.customer, due);
       Object.assign(s, t); return Response.json(s);
     }
@@ -98,13 +108,13 @@ export function stripe({ now = () => Date.now() } = {}) {
     const s = S.sessions.find((y) => y.id === url || String(url).split("#")[0] === y.url);
     if (!s || s.status !== "open") return false;
     Object.assign(s, { status: "complete", payment_status: "paid" });
-    if (s.mode === "payment") { const c = charge(s.customer, PLAN.packCents * Number(s.asked.line_items[0].quantity)); s.payment_intent = c.payment_intent; return c; }
+    if (s.mode === "payment") { const c = charge(s.customer, PLAN.packCents * Number(s.asked.line_items[0].quantity), { bill: false }); Object.assign(s, { payment_intent: c.payment_intent, amount_total: c.amount }); return c; }
     const items = Object.values(s.asked.line_items).map((i) => item(i.price, i.quantity)), sub = { id: id("sub"), object: "subscription", customer: s.customer, status: "active", cancel_at_period_end: false, metadata: { ...(s.asked.subscription_data.metadata) }, created: sec(), items: { data: items } };
-    period(sub, sec(), sec() + length(everyOf(items[0].price.id))); S.subs.push(sub);
+    period(sub, sec(), sec() + length(everyOf(items[0].price.id))); S.subs.push(sub); allBilled(sub);
     return charge(s.customer, worth(sub));
   };
   /** The paid time is over: renewed and paid, or the card refused; or ended, if it was cancelled. */
-  S.renew = (ok = true) => { const s = S.subs.at(-1); if (s.cancel_at_period_end) { s.status = "canceled"; return 0; } period(s, s.p.end, s.p.end + (s.p.end - s.p.start)); s.status = ok ? "active" : "past_due"; if (ok) charge(s.customer, worth(s)); return worth(s); };
+  S.renew = (ok = true) => { const s = S.subs.at(-1); if (s.cancel_at_period_end) { s.status = "canceled"; return 0; } period(s, s.p.end, s.p.end + (s.p.end - s.p.start)); s.status = ok ? "active" : "past_due"; allBilled(s); if (ok) charge(s.customer, worth(s)); else s.latest_invoice = invoice(s.customer, worth(s), "open").id; return worth(s); };
   S.fight = (c, status) => { c.disputed = true; const d = S.disputes.find((x) => x.charge === c.id); if (d) d.status = status; else S.disputes.push({ id: id("dp"), charge: c.id, status }); };
   S.total = () => S.charges.reduce((a, c) => a + c.amount, 0);
   S.bill = () => worth(S.subs.at(-1));

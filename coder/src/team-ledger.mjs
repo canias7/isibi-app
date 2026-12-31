@@ -493,7 +493,8 @@ export function bought(s, { n: k, session }) { const b = s.bill, t = b.tries.fin
 const OPS = {
   make, member, open: placeOpen, invite, again, cancel, look, accept, remove, freed, kind: setKind,
   // (What another kind of seat would take, with nothing changed.)
-  look_kind: (s, a, now) => setKind(structuredClone(s), { ...a, left: 0 }, now), hand, set: setTeam, agree, chat: openChat, seat: openSeat, did, view, seats, apply: applyBill, buy, bought, retry,
+  // (`next`: the seats of the bill after it.)
+  look_kind: (s, a, now) => { const x = structuredClone(s), r = setKind(x, { ...a, left: 0 }, now); return r.ok ? { ...r, next: want(x) } : r; }, hand, set: setTeam, agree, chat: openChat, seat: openSeat, did, view, seats, apply: applyBill, buy, bought, retry,
   // "ASK FOR MORE": the Owner is told once a day at most (`tell`), and the person sees what came of it.
   ask: (s, { uid }, now) => { const p = who(s, uid), o = ownerOf(s); if (!p || p === o) return no("gone"); const a = s.asks[uid], tell = !a || now - a.at >= TEAM.askMs || (!!a.answer && a.answer !== "wait"); if (tell) s.asks[uid] = { at: now }; return { ok: true, tell, ask: s.asks[uid], owner: o.email, name: nameOf(p), team: s.name }; },
   wait: (s, { by, uid, until }, now) => { const p = who(s, uid); if (!can(who(s, by), "run")) return no("role"); if (!p || !asking(s, p, now)) return no("gone"); told(s, p, "wait", now); s.asks[uid].until = until > now && until < 8.64e15 ? when(until) : 0; return { ok: true }; },
@@ -518,15 +519,14 @@ const OPS = {
   erased: (s, { place }) => { const p = Object.values(s.people).find((x) => x.place === place); if (p && s.deleted) {
     Object.assign(p, { erased: 1, chats: [] });
     // (The last one: who they were goes too. What stays says only that there was a team, and that it is gone.)
-    if (Object.values(s.people).every((x) => x.erased)) { for (const x of Object.values(s.people)) Object.assign(x, { name: "", email: "", pic: 0, does: "", yes: {} }); Object.assign(s, { name: "", invites: [], opens: [], log: [], asks: {}, first: null }); }
+    if (Object.values(s.people).every((x) => x.erased)) { for (const x of Object.values(s.people)) Object.assign(x, { name: "", email: "", pic: 0, does: "", yes: {} }); Object.assign(s, { name: "", invites: [], opens: [], log: [], asks: {}, first: null }); s.bill.mail = ""; }
   } return { ok: true }; },
   // (A team never paid for, whose person deletes their account: nothing of it stays.)
-  forsake: (s, { by }) => { if (!s.id || s.deleted || !draft(s) || !Object.hasOwn(s.people, String(by))) return no("have"); const { bill } = s; Object.assign(s, freshTeam(), { bill, first: null }); return { ok: true }; },
+  forsake: (s, { by }) => { if (!s.id || s.deleted || !draft(s) || !Object.hasOwn(s.people, String(by))) return no("have"); const { bill } = s; Object.assign(s, freshTeam(), { bill: { ...bill, mail: "" }, first: null }); return { ok: true }; },
   // (A person deleted their own account: the team keeps the work, not who they were.)
   forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) { const was = p.email; Object.assign(p, { name: "Someone who left", email: "", pic: 0, does: "" }); if (was) { s.invites = s.invites.filter((i) => i.email !== was); for (const x of s.log) if (x.to === was) x.to = p.uid; } } return { ok: true }; },
-  who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, mail: s.bill.mail || "", sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), here: taken(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "" }; },
-  boss: (s) => ({ ok: true, email: (ownerOf(s) || {}).email || "" }),
-  customer: (s, a) => { if (!s.bill.customer || (a.was && a.was === s.bill.customer)) { s.bill.customer = String(a.id || ""); s.bill.mail = String(a.mail || ""); } return { ok: true, customer: s.bill.customer }; },
+  who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, mail: s.bill.mail || "", sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), here: taken(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "", ownerMail: (ownerOf(s) || {}).email || "" }; },
+  customer: (s, a) => { if (!s.bill.customer || (a.was && a.was === s.bill.customer)) Object.assign(s.bill, { customer: String(a.id || ""), mail: String(a.mail || "") }); return { ok: true, customer: s.bill.customer }; },
   // (A mark of the address the payment service was last told; not the address.)
   mail: (s, a) => { if (s.bill.customer && a.customer === s.bill.customer) s.bill.mail = String(a.mark || ""); return { ok: true }; },
   seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer }),
