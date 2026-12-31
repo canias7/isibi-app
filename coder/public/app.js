@@ -145,10 +145,22 @@
     openFirst(attention());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') attention(); });
   }
+  /** Signed out: this browser gets none of the account's notifications any more, as in the phone app (phone-app.js signingOut, signedOut).
+   *  `tell`: the server too, while still signed in. (Never holds the sign-out up for long.) */
+  async function hush(tell) {
+    const stop = async () => {
+      const reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration('/') : null, sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+      if (!sub) return;
+      await sub.unsubscribe();
+      const token = tell ? await window.Auth.accessToken() : null;
+      if (token) await fetch('/api/coder/push/unsubscribe', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof() }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+    };
+    await Promise.race([stop().catch(() => {}), new Promise((ok) => setTimeout(ok, 3000))]);
+  }
   function showGate() {
     $('gfShell').hidden = true;
     $('gfGate').hidden = false;
-    if (window.gfPhone) window.gfPhone.signedOut();
+    if (window.gfPhone) window.gfPhone.signedOut(); else if (!mfaWait()) hush(false);
     if (inDesktop) { step = 1; openSignin(); return; }
     draw();
     if (!inApp) land('front');
@@ -370,7 +382,7 @@
     $('gfMfaOut').addEventListener('click', async () => { if (busy) return; busy = true; draw(); await window.Auth.signOut().catch(() => false); busy = false; step = 1; mfaClear(); say(''); draw(); });
     // SIGN OUT, from the settings screen's Profile (2026-12-11; it was the account menu's last item).
     window.gfSignOut = async (o) => {
-      if (window.gfPhone) await window.gfPhone.signingOut(); // (its notifications stop first)
+      await (window.gfPhone ? window.gfPhone.signingOut() : hush(true)); // (its notifications stop first)
       const done = await window.Auth.signOut();
       // (Not confirmed by the server: signed out here, and told so, as the reference app's /logout says where to revoke it.)
       if (done === false) { try { sessionStorage.setItem('gf_out_note', '1'); } catch (e) {} }
