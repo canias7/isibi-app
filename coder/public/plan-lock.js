@@ -114,7 +114,7 @@
   const mates = () => '<div class="gf-lock-figs" aria-hidden="true">' + ['bunny', 'drip', 'robot'].map((k) => (window.gloopyHTML ? window.gloopyHTML(44, k) : '')).join('') + '</div>';
   function html(o) {
     const x = '<button type="button" class="gf-lock-x" data-l="close" aria-label="Close">' + svg('M6 6l12 12M18 6L6 18', 1.9) + '</button>', gap = '<div class="gf-lock-gap"></div>';
-    if (!o) return x + mates() + '<h2 id="gfLockT">No plan on this account</h2><p>Mates and Coder need a plan to work.</p>' + gap + '<button type="button" class="gf-lock-go" data-l="close">Got it</button>';
+    if (!o) return x + mates() + '<h2 id="gfLockT" class="is-none">No plan on this account</h2><p>Mates and Coder need a plan to work.</p>' + gap + '<button type="button" class="gf-lock-go" data-l="close">Got it</button>';
     return x + mates() + '<h2 id="gfLockT">Get ' + esc(o.name) + '</h2><p>Do more with your Mates and Coder</p><button type="button" class="gf-lock-all" data-l="plans">Compare plans</button><ul>' + HAS.map((t) => '<li>' + svg('M5 13l4.5 4.5L19 7', 2.4) + '<span>' + t + '</span></li>').join('') + '</ul>' + gap +
       '<div class="gf-lock-err" role="alert"></div><button type="button" class="gf-lock-go" data-l="buy">Upgrade for ' + esc(o.price) + '</button><small>Renews every month. Cancel anytime.</small>';
   }

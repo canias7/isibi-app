@@ -7,7 +7,7 @@ html[data-theme="dark"] { --lk-veil: rgba(20, 20, 20, .62); --lk-bg: #262626; --
 .gf-lock-x:hover { background: var(--lk-xh); }
 .gf-lock-figs { display: flex; justify-content: center; gap: 13px; height: 44px; }
 .gf-lock .gg-body { fill: var(--lk-tx); } .gf-lock .gg-white { fill: var(--lk-bg); }
-.gf-lock h2 { margin: 17px 0 0; font: 600 33px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.035em; }
+.gf-lock h2 { margin: 17px 0 0; font: 600 33px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.035em; text-wrap: balance; } .gf-lock h2.is-none { font-size: 28px; line-height: 1.2; }
 .gf-lock p { margin: 7px 0 0; color: var(--lk-dm); font-size: 16.5px; }
 .gf-lock-all { margin: 9px 0 0; padding: 0; border: 0; border-bottom: 1.5px dotted var(--lk-dm); background: none; color: var(--lk-l); font: inherit; font-size: 16px; line-height: 1.35; cursor: pointer; }
 .gf-lock-all:hover { color: var(--lk-tx); border-color: currentColor; }
