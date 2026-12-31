@@ -17,7 +17,7 @@ let browser = null;
 test.after(async () => { if (browser) await browser.close(); });
 const STATES = [["chat-aaaa0001", "Bakery website", "working"], ["chat-aaaa0002", "Photo sorter", "needs"], ["chat-aaaa0003", "Budget script", "done"], ["chat-aaaa0004", "Snake game", "stopped"], ["chat-aaaa0005", "Price list", "waiting"], ["chat-aaaa0006", "Old thing", "deleted"]];
 
-const HEADS = { working: "Coder is building: ", needs: "Coder needs you: ", done: "Coder built: ", stopped: "Coder stopped: ", waiting: "Coder starts soon: ", deleted: "Coder: " };
+const HEADS = { working: "Coder is building: ", needs: "Coder asks: ", done: "Coder built: ", stopped: "Coder stopped: ", waiting: "Coder starts soon: ", deleted: "Coder: " };
 
 for (const dark of [false, true]) for (const view of ["one", "tabs"]) test("GC1 each state of a handed-over chat, " + (dark ? "dark" : "light") + ", " + (view === "one" ? "the new layout" : "the old layout"), { skip }, async () => {
   browser = browser || await require(pw).chromium.launch();
@@ -112,7 +112,7 @@ for (const phone of [false, true]) test("GC3b Coder's plan in Mate's chat is the
   try {
     await p.waitForSelector(".gls-coder .gf-askc.is-plan"); await m.shot("card-plan");
     assert.deepEqual(await p.$eval(".gls-coder .gf-askc", (k) => [k.querySelector(".gf-askc-q").innerText, k.querySelector("[data-ask-in] h4").innerText, k.querySelectorAll("[data-ask-in] ol > li").length, [...k.querySelectorAll(".gf-askc-b button")].map((b) => [b.innerText.trim(), b.dataset.gca, b.className]), k.querySelectorAll("textarea, [data-plan-edit]").length, k.scrollWidth <= k.clientWidth + 1 && k.getBoundingClientRect().right <= innerWidth]),
-      ["Go ahead with this plan?", "Workout tracker", 2, [["No, keep planning", "no", "gf-askc-no"], ["Yes, and use Auto", "auto", "gf-askc-yes"], ["Yes, and use Manual", "acceptEdits", "gf-askc-yes"]], 0, true]);
+      ["Go ahead with this plan?", "Workout tracker", 2, [["Open in Coder", undefined, "gf-askc-no"], ["No, keep planning", "no", "gf-askc-no"], ["Yes, and use Auto", "auto", "gf-askc-yes"], ["Yes, and use Manual", "acceptEdits", "gf-askc-yes"]], 0, true]);
     assert.equal(await p.$(".gls-coder :is(.gls-cw, .gls-ca)"), null, "nothing of the older card"); await p.click(".gls-coder .gf-askc-all"); await p.waitForSelector(".gls-coder [data-ask-in].is-all");
     await p.dblclick('.gls-coder [data-gca="acceptEdits"]'); await p.waitForTimeout(300); assert.deepEqual(x.answers.map((a) => [a[0], a[1].pid, a[1].choice]), [["chat-work0001", "plan0001", "acceptEdits"]]);
     assert.deepEqual(errors, []);
@@ -125,7 +125,7 @@ for (const dark of [false, true]) for (const phone of [false, true]) test("GC4 w
     events: [...ASKED, { type: "note", at: now0 - 5e5, text: "Coder finished “Workout tracker”" }, { type: "done", at: now0 - 4.9e5, text: "Your workout tracker is ready. It keeps your sets, and this week is at the top. Tell me what to change." }, { type: "coder", at: now0 - 3e5, chat: "chat-pict0001", title: "Icon" }] }), { p, x, ctx, errors } = m;
   try {
     await p.waitForSelector(".gls-coder-r .gls-cp iframe.is-shown", { state: "attached" }); assert.equal(await p.$$eval(".gls-cr", (l) => l.length), 1, "only a real page's address, and once");
-    assert.deepEqual(await p.$eval(".gls-cr", (e) => [e.querySelector("a").href, e.querySelector("small").textContent, e.querySelector("[data-page-win].cd-card-yes").dataset.pageWin]), [L1, "Version 2 · Only you can open it. Share it from its page.", L1]);
+    assert.deepEqual(await p.$eval(".gls-cr", (e) => [e.querySelector("a").href, e.querySelector("small").textContent, e.querySelector("[data-page-win].gf-askc-yes").dataset.pageWin]), [L1, "Version 2 · Only you can open it. Share it from its page.", L1]);
     assert.ok(await p.$eval(".gls-coder-r", (e) => /Coder finished/.test(e.previousElementSibling.textContent))); assert.equal(await p.$$eval(".gls-cpic", (l) => l.length), 1);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.$eval(".gls-coder-r", (e) => e.scrollIntoView({ block: "center" })); await m.shot("result");
     x.chats["chat-work0001"].pages[0].version = 3; await p.waitForSelector('.gls-cp iframe[src$="?v=3"].is-shown', { state: "attached", timeout: 25_000 }); // (a new version is drawn anew)

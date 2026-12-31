@@ -1539,7 +1539,9 @@ with the switches above and below; no switch of its own.
 - **The outcome:** once per finished turn, the host's tick (cloud) or the page (local) starts a Gloopy turn with Coder's last words marked as
   information, not instructions; Gloopy tells the person. A local outcome waits while the app is closed and is told when it opens.
 - **The bubble** (`.gls-coder` in `gloopys.css`): "Coder is building: …", its state with the step it is on, and "Open in Coder"; also Waiting (no
-  computer free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it.
+  computer free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it. A chat that waits for the person says
+  "Coder asks: …". The bubble is as wide as every gray card and its buttons are the ask card's own row (`ask-card.css`): the white ones, then the black
+  one last, in one row or each on a row of its own; "Open in Coder" is in that row (`go` of `gfAskCard.card`). Phone calls and meetings have the same card.
 - **Coder's cards in Gloopy's chat** (2026-12-25): a step, a plan or a question shows in the bubble as Coder's page reads it (`CoderView.cardFor`),
   and the person's answer goes to Coder's own `/answer`; Gloopy can't give one. A key and "Trust this folder?" open Coder instead.
 - **The result:** under "Coder finished …", the page Coder published (preview, address, Open, Copy link), always the newest version, or the last
