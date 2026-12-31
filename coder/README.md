@@ -6099,6 +6099,7 @@ Tests: `test/permissions-1215.test.mjs`.
 | `SHOP_PAY_CLIENT_ID`, `SHOP_PAY_CLIENT_SECRET` (secret) | Paying with Shop Pay, at shops that aren't on Shopify |
 
   Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
+  The person approves each order there: the chat asks with the order card (`order` in `public/gloopy-shop.js`), as for Pay and Book.
 - Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs`, `test/mate-buy-fixes-1228.test.mjs` (`SHOTS=<folder>` keeps their pictures).
 
 ## The first page of gofarther.dev (2026-12-25)

@@ -110,3 +110,23 @@ test("CS5 the key's card does what the form did: what is sent, Details, the othe
   c = await keyAt("mate", SITE()); ({ p, card } = c); await p.fill(card + " #glKeyIn", V); assert.equal(await holds(c), false); await p.click(card + " [data-secret-save]"); await p.waitForTimeout(400);
   assert.deepEqual(c.st2.saved, [{ host: "api.stripe.com", name: "Stripe", header: "Authorization", prefix: "Bearer", value: V }]); assert.equal(c.st2.answers.length, 0); assert.equal(await holds(c), false); c.errors.length = 0; await c.end();
 });
+
+test("CS6 number 43, paying with Link: the order's gray card, its rows, buttons and edges; each press does what it did", { skip, timeout: 240e3 }, async () => {
+  const LINK = { type: "wallet", id: "wl1", name: "Link", account: "link", url: "https://app.link.com/activity/approve/x", site: "studio.example.com", total: "$38.50", reason: "Studio Clamp Light", purchase: "bbbbbbbbb" };
+  const PAY = { type: "approval", id: "ap1", step: "place the order", kind: "order", site: "studio.example.com", order: { reason: "Studio Clamp Light", total: "$38.50", payWith: "Visa ending 4242", delivery: "Thursday", items: [{ name: "Studio Clamp Light" }] } };
+  const at = (e, site, api) => openChat(b, "mate", [{ type: "user", text: "Buy the clamp light", at: T }, { type: "text", text: "It’s in the cart." }, e, { type: "done", text: "", at: T + 2000 }], { site, api });
+  const its = ".cd-secret-t, .mso-at, .mso-row, .mso-row > *, .mso-why, .cd-secret-btns > *";
+  for (const [where, site] of WHERE) {
+    const got = []; for (const e of [LINK, PAY]) { const c = e === PAY ? await show("mate", "It’s in the cart.", structuredClone(PAY), site) : await at(e, site); await c.p.waitForSelector(c.A + ".mso .cd-secret-btns"); got.push(await rows(c, ".mso", its)); await c.end(); }
+    const [l, o] = got, look = (r) => [r.x, r.w, r.h, r.look], one = (k, re) => k.find((r) => re.test(r.says)), row = (k, re) => k.find((r) => /^mso-row/.test(r.cls) && re.test(r.says)); assert.ok([...l, ...o].every((r) => r.in), where + ": nothing cut off");
+    assert.deepEqual(l.filter((r) => r.says && !/^mso-row/.test(r.cls)).map((r) => r.says), ["Studio Clamp Light", "studio.example.com", "Pay with", "Link", "Total", "$38.50", "Link asks you on its own page, then gives a card for this order only. Nothing is paid before that.", "Open Link", "I approved it", "Don’t buy it"], where);
+    assert.deepEqual(line(l.slice(0, 3), ["h"]), line(o.slice(0, 3), ["h"]), where + ": the card, its name and the shop"); assert.deepEqual(look(row(l, /^Pay with/)), look(row(o, /^Pay with/)), where);
+    assert.deepEqual(look(one(l, /^Open Link$/)), look(one(o, /^Pay \$38\.50$/)), where + ": the black one"); assert.deepEqual(look(one(l, /^I approved it$/)), look(one(o, /^Cancel$/)), where + ": the white one");
+    const [y, n, no] = l.slice(-3); assert.ok(y.y + y.h <= n.y && n.y + n.h <= no.y, where + ": one under the other"); assert.match(no.look, /\| rgba\(0, 0, 0, 0\) \|/, where + ": the third is plain text");
+  }
+  for (const [name, said] of [["I approved it", "I approved it in Link."], ["Don’t buy it", "I won’t approve it. Don’t buy it."]]) {
+    const st = [], c = await at(LINK, SITE(), (k, body) => { if (/^POST .*\/message$/.test(k)) { st.push(body); return { ok: true, queued: true }; } return undefined; }), a = c.p.locator(c.A + ".mso .cd-secret-btns > a");
+    assert.deepEqual([await a.getAttribute("href"), await a.getAttribute("target"), await a.getAttribute("rel")], [LINK.url, "_blank", "noopener noreferrer"]);
+    await c.p.locator(c.A + ".mso button", { hasText: name }).click(); await c.p.waitForTimeout(400); assert.equal(st.length, 1); assert.equal(st[0].text, said); c.errors.length = 0; await c.end();
+  }
+});
