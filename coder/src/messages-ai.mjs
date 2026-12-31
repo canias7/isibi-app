@@ -95,9 +95,12 @@ export async function matesOf(coder, who) {
   return { status: r.status, mates: (Array.isArray(r.chats) ? r.chats : []).filter((x) => x && typeof x.id === "string").map((x) => ({ id: x.id, name: String(x.name || "Mate").slice(0, 60), shape: String((x.look && x.look.shape) || "drip").slice(0, 20), ...(tintOf(x.look) !== "black" ? { tint: tintOf(x.look) } : {}), at: Number(x.at) || 0, ...(x.where === "local" ? { local: true } : {}) })) };
 }
 
+/** What waits in that chat's own line: written there while it worked, or while its computer was off. */
+const lineOf = async (bucket, who, ai) => { const l = await getJson(bucket, "coder/" + who.id + "/" + ai + "/queue.json", []); return Array.isArray(l) ? l.filter(Boolean) : []; };
 /**
  * AN ASK SENT to that Mate's chat. `job`: { ai (its chat), text, mid, n, private, files: [{ name, bytes() }] }.
- * → { turn, from } sent (`from`: how many steps that chat had); { wait } tried again later; { error }.
+ * → { turn, from } sent (`from`: how many steps that chat had; `turn` 0: it stands in that chat's line, and begins by itself);
+ * { wait } tried again later; { error }.
  */
 export async function sendAsk(bucket, coder, who, job) {
   const ai = job.ai, dir = "coder/" + who.id + "/" + ai + "/";
@@ -105,8 +108,7 @@ export async function sendAsk(bucket, coder, who, job) {
   if (st.state === "deleted") return { error: "That Mate is not there any more." };
   if (st.state === "needs" || st.state === "working") return { wait: true };
   // (WORDS OF THEIRS THAT STILL WAIT IN THAT CHAT go first, on their own: this message is never made one with them. 2026-12-30.)
-  const line = await getJson(bucket, dir + "queue.json", []);
-  if (Array.isArray(line) && line.length) { await api(coder, who, "/projects/" + ai + "/queue", { flush: true }); return { wait: true }; }
+  if ((await lineOf(bucket, who, ai)).length) { await api(coder, who, "/projects/" + ai + "/queue", { flush: true }); return { wait: true }; }
   if (job.private && job.n) await updateJson(bucket, markKey(who.id, ai), (d) => { const l = (d && d.private) || []; return l.includes(job.n) ? undefined : { private: [...l, job.n].slice(-500) }; }, { fallback: {}, tries: 10 });
   const files = [], had = await getJson(bucket, dir + "events.json", []);
   for (const f of job.files) {
@@ -116,7 +118,7 @@ export async function sendAsk(bucket, coder, who, job) {
     files.push(x.id);
   }
   const r = await api(coder, who, "/projects/" + ai + "/message", { text: job.text, mid: job.mid, ...(files.length ? { files } : {}) });
-  if (r.status === 200) return { turn: Number(r.project && r.project.turn) || st.turn + 1, from: Array.isArray(had) ? had.length : 0 };
+  if (r.status === 200) return { turn: r.queued === true ? 0 : Number(r.project && r.project.turn) || st.turn + 1, from: Array.isArray(had) ? had.length : 0 };
   return later(r) ? { wait: true } : { error: String(r.error || "Your Mate could not be reached.").slice(0, 300) };
 }
 /**
@@ -140,25 +142,42 @@ function okd(evs, i) {
   if (head && step && (head === one(step) || (head.endsWith("…") && head.length > 60 && one(step).startsWith(head.slice(0, -1).trimEnd())))) return true;
   return !!m && !!step && (m[1].startsWith(step) || (m[1].endsWith("…") && m[1].length > 60 && step.startsWith(m[1].slice(0, -1).trimEnd())));
 }
+/** Where a turn that nobody's message opened begins (a routine, news from Coder, a command that ended), the first one after turn `n`; or -1. */
+function byItself(meta, evs, n) {
+  const l = (Array.isArray(meta.marks) ? meta.marks : []).filter((m) => m && !m.qid && m.turn > n).sort((a, b) => a.turn - b.turn), at = l.findIndex((m, i) => { const by = evs.slice(m.ev, l[i + 1] ? l[i + 1].ev : undefined).find((e) => e && ["user", "chatmsg"].includes(e.type)); return m.ev < evs.length && (!by || by.queued === true); });
+  return at < 0 ? -1 : l[at].ev;
+}
 /**
- * How it is doing. → { state: "working"|"needs"|"done"|"failed", text, pages, kind }. That chat is its person's own, and they may
- * write in it meanwhile: only what stands between this message and the next one of theirs is ever brought back, and when that can't
- * be told apart, nothing is ("elsewhere").
+ * How it is doing. → { state: "wait"|"working"|"needs"|"done"|"failed", text, pages, kind }. That chat is its person's own, and they may
+ * write in it meanwhile, or it may do something else of theirs: only what stands between this message and the next one of theirs, or
+ * the next turn that began by itself, is ever brought back, and when that can't be told apart, nothing is ("elsewhere").
  */
 export async function lookAsk(bucket, coder, who, job) {
-  const s = await chatState(bucket, coder, who, job.ai);
+  const s = await chatState(bucket, coder, who, job.ai), busy = ["needs", "working", "waiting"].includes(s.state);
   if (s.state === "deleted") return { state: "failed", text: "That Mate was deleted." };
+  if (job.mid && (await lineOf(bucket, who, job.ai)).some((x) => x.mid === job.mid)) return { state: "wait" };
   if (s.turn <= job.turn && s.state === "needs") return { state: "needs", kind: s.kind };
-  if (s.turn < job.turn || (s.turn === job.turn && ["working", "waiting"].includes(s.state))) return { state: "working" };
-  const l = await getJson(bucket, "coder/" + who.id + "/" + job.ai + "/events.json", []), evs = Array.isArray(l) ? l : [], ours = (e) => e && e.type === "user" && typeof e.text === "string" && e.text.trim().startsWith(job.sent.trim());
-  let at = evs.findIndex((e, i) => i >= job.from && ours(e)); if (at < 0) at = evs.findLastIndex(ours);
-  const end = at < 0 ? -1 : evs.findIndex((e, i) => i > at && e && ["user", "chatmsg"].includes(e.type) && !okd(evs, i)), part = at < 0 ? [] : evs.slice(at + 1, end < 0 ? undefined : end);
+  if (s.turn < job.turn || (s.turn === job.turn && busy)) return { state: "working" };
+  const l = await getJson(bucket, "coder/" + who.id + "/" + job.ai + "/events.json", []), meta = (await getJson(bucket, metaKey(who.id, job.ai), null)) || {}, evs = Array.isArray(l) ? l : [];
+  const ours = (e) => e && e.type === "user" && typeof e.text === "string" && e.text.trim().startsWith(job.sent.trim()), began = job.turn > 0 || [meta.mid, ...(Array.isArray(meta.mids) ? meta.mids : [])].includes(job.mid);
+  let at = evs.findIndex((e, i) => i >= job.from && ours(e)); if (at < 0 && began) at = evs.findLastIndex(ours);
+  // (It stood in line: it begins, its steps not written down yet; or its person took it out of there.)
+  if (at < 0 && !job.turn && busy && (!began || meta.mid === job.mid)) return { state: "working" };
+  if (at < 0 && !began) return { state: "failed", text: "It was taken back before it began." };
+  // (Read in the middle of something else, or sent together with it: one answer for both.)
+  const mixed = at >= 0 && evs[at].queued === true, turn = Math.max(job.turn, ...(Array.isArray(meta.marks) ? meta.marks : []).filter((m) => m && m.ev <= at).map((m) => Number(m.turn) || 0));
+  const next = [at < 0 ? -1 : evs.findIndex((e, i) => i > at && e && ["user", "chatmsg"].includes(e.type) && !okd(evs, i)), byItself(meta, evs, turn)].filter((i) => i >= 0), end = next.length ? Math.min(...next) : -1, part = at < 0 || mixed ? [] : evs.slice(at + 1, end < 0 ? undefined : end);
   const done = part.filter((e) => e && e.type === "done" && e.text).at(-1), bad = part.filter((e) => e && (e.type === "stopped" || e.type === "error")).at(-1);
   // (Its person said OK, or answered what it asked: a later turn, and still this message's work until somebody writes something new.)
-  if (!done && !bad && at >= 0 && end < 0 && ["needs", "working", "waiting"].includes(s.state)) return s.state === "needs" ? { state: "needs", kind: s.kind } : { state: "working" };
+  if (!done && !bad && at >= 0 && end < 0 && !mixed && busy) return s.state === "needs" ? { state: "needs", kind: s.kind } : { state: "working" };
   if (!done && !bad) return { state: "done", text: "", elsewhere: true, pages: [] };
   const text = hideKeys(String((bad || done).text || "")).text, pages = (resultOf(part).pages || []).map((p) => ({ title: String(p.title || "Page").slice(0, 120), link: p.link || "", shared: p.shared === true }));
   return { state: bad ? "failed" : "done", text: text.length > M.textMax ? text.slice(0, M.textMax - 1) + "…" : text || (bad ? "It stopped before it was done." : "Done."), more: text.length > M.textMax, pages };
 }
-export const stopAsk = (coder, who, ai) => api(coder, who, "/projects/" + ai + "/stop", {});
+/** An ask stopped: taken out of that chat's line, or its work ended. What that chat does of its person's own goes on. */
+export async function stopAsk(bucket, coder, who, job) {
+  const x = (await lineOf(bucket, who, job.ai)).find((y) => y.mid === job.mid);
+  if (x && (await api(coder, who, "/projects/" + job.ai + "/queue", { remove: x.qid })).status === 200) return;
+  if (["needs", "working"].includes((await lookAsk(bucket, coder, who, job)).state)) await api(coder, who, "/projects/" + job.ai + "/stop", {});
+}
 export { api as asPerson };

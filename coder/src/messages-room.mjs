@@ -42,7 +42,7 @@ const parse = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const PRESENT = "SELECT c.* FROM chats c WHERE c.id = ?";
 /** Said in place of something kept that does not open any more: never an empty message. */
-const BAD = "This message can’t be read. What was kept of it is damaged.", BAD_NAME = "(a name that can’t be read)", BAD_FACE = "❔";
+const BAD = "This message can’t be read. What was kept of it is damaged.", BAD_NAME = "(a name that can’t be read)", BAD_FACE = "❔", BUSY = "It was busy for a whole day. Ask it again.";
 /** (For the log: what went wrong, and never a piece of what was being read, which a JSON error quotes.) */
 const told = (e) => (e instanceof SyntaxError ? "SyntaxError" : String((e && e.message) || e).slice(0, 160));
 /** A shared copy's id, and whether it was taken back: these two stand beside what is sealed, to find it and take it away. */
@@ -354,7 +354,7 @@ export class MessagesRoom {
     }
     if (push.length) {
       const name = await this.chatName(chat);
-      const body = text || (e.files && e.files.length ? (/^image\//.test(e.files[0].type) ? "Picture" : e.files[0].name) : e.share ? "Shared a chat: " + e.share.title : e.ai ? "It stopped before it was done." : "");
+      const body = text || (e.files && e.files.length ? (/^image\//.test(e.files[0].type) ? "Picture" : e.files[0].name) : e.share ? "Shared a chat: " + e.share.title : e.ai ? (e.ai.elsewhere ? "It answered in its own chat." : "It stopped before it was done.") : "");
       this.state.waitUntil(pushTo(this.env, push, { title: chat.kind === "dm" ? from : from + " in " + name, body, tag: "messages-" + m.chat, url: "/messages?team=" + this.team + "&c=" + m.chat }).catch((x) => console.log("messages push: " + told(x))));
     }
     return tell;
@@ -391,9 +391,11 @@ export class MessagesRoom {
     await this.state.storage.deleteAll();
     this.sql.exec(TABLES); this.team = ""; this.fresh = 0; this.seal = null; this.lately.clear(); this.latelySize = 0;
   }
+  /** An ask that is over: what waits for the same Mate has its turn. */
+  closed(mid) { this.sql.exec("UPDATE jobs SET next = 0 WHERE stage = 'send' AND ai = (SELECT ai FROM jobs WHERE id = ?)", mid); this.sql.exec("DELETE FROM jobs WHERE id = ?", mid); }
   /** The bubble of an ask, changed; nothing is sent when nothing changed. When it is over it comes after what was written meanwhile. */
   async bubble(mid, set, text = null) {
-    const over = ["done", "failed"].includes(set.state), m = this.msg(mid), was = m && !m.deleted ? await this.read(m) : null, end = () => over && this.sql.exec("DELETE FROM jobs WHERE id = ?", mid);
+    const over = ["done", "failed"].includes(set.state), m = this.msg(mid), was = m && !m.deleted ? await this.read(m) : null, end = () => over && this.closed(mid);
     if (!was || was.bad) return void end();
     const e = { ...was.e, ai: { ...was.e.ai, ...set } };
     if (JSON.stringify(e) === JSON.stringify(was.e) && (text === null || text === was.text)) return void end();
@@ -416,6 +418,8 @@ export class MessagesRoom {
     const who = { id: person.place, email: person.email, person: person.uid, place: person }, b = this.env.CODER_BUCKET, age = Date.now() - j.at, old = age > M.askMs;
     if (j.stage === "send") {
       const go = await step(async ({ m, s }) => {
+        // (One at a time to one Mate, in the order they were asked: two that reach it together get one answer between them.)
+        if (this.one("SELECT 1 FROM jobs WHERE ai = ? AND id <> ? AND (stage = 'look' OR (stage = 'send' AND rowid < (SELECT rowid FROM jobs WHERE id = ?)))", j.ai, j.id, j.id)) { if (old) await fail(BUSY); else { next(15_000); await this.bubble(j.id, { state: "wait" }); } return null; }
         const along = await this.chain(m, s, j.ai), text = askText((await this.read(m)).text, along, { chat: s.kind === "dm" ? "between two people" : await this.chatName(this.one(PRESENT, m.chat)), n: j.id, name: await this.or("", () => this.words(j.name, AT.job(j, "name"), j.at)) });
         const files = await Promise.all(this.rows("SELECT * FROM files WHERE msg = ?", m.id).map(async (f) => ({ f, x: await this.about(f) }))), sent = await this.seal.text(text.slice(0, 4000), AT.job(j, "sent"));
         // (What is sent is kept first: it is how its answer is told from the rest of that chat.)
@@ -428,17 +432,17 @@ export class MessagesRoom {
       const gone = await this.turn(async () => {
         if (!there()) return true; // (its message was deleted meanwhile)
         if (r.error) return void (await fail(r.error));
-        if (r.wait && old) return void (await fail("It was busy for a whole day. Ask it again."));
+        if (r.wait && old) return void (await fail(BUSY));
         if (r.wait) next(15_000);
         else this.sql.exec("UPDATE jobs SET stage = 'look', turn = ?, since = ?, next = ? WHERE id = ?", r.turn, r.from, Date.now() + 5000, j.id);
-        await this.bubble(j.id, { state: r.wait ? "wait" : "working" });
+        await this.bubble(j.id, { state: r.wait || !r.turn ? "wait" : "working" });
       });
-      if (gone && r.turn) await stopAsk(this.coder, who, j.ai);
+      if (gone && r.turn !== undefined) await stopAsk(b, this.coder, who, { ai: j.ai, mid: "team-" + j.id, turn: r.turn, from: r.from, sent: go.text.slice(0, 4000) });
       return;
     }
     const sent = await this.turn(() => this.or(null, () => this.words(j.sent, AT.job(j, "sent"), j.at)));
     if (sent === null) return this.turn(() => fail(BAD));
-    const s = await lookAsk(b, this.coder, who, { ai: j.ai, turn: j.turn, from: j.since, sent });
+    const s = await lookAsk(b, this.coder, who, { ai: j.ai, mid: "team-" + j.id, turn: j.turn, from: j.since, sent });
     await this.turn(async () => {
       if (!there()) return;
       if (s.state === "done") return end("done", s.text, { pages: s.pages, ...(s.more ? { more: true } : {}), ...(s.elsewhere ? { elsewhere: true } : {}) });
@@ -467,7 +471,7 @@ export class MessagesRoom {
   }
   /** Teammates' Mates that have answered in a chat, as this person sees it: { name, uid }. */
   async others(chat, uid, since) { return (await Promise.all(this.rows("SELECT * FROM msgs WHERE chat = ? AND kind = 'ai' AND uid <> ? AND n > ? AND deleted = 0 ORDER BY n DESC LIMIT 200", chat, uid, since).map(async (x) => ({ uid: x.uid, name: ((await this.read(x)).e.ai || {}).name })))).filter((x) => x.name); }
-  async stops(me, ids) { try { const p = await memberNow(this.env, this.team, { uid: me.uid }); for (const x of ids) await stopAsk(this.coder, { id: p.place, email: p.email, person: p.uid, place: p }, x); } catch { /* it ends by itself */ } }
+  async stops(me, jobs) { try { const p = await memberNow(this.env, this.team, { uid: me.uid }); for (const j of jobs) await stopAsk(this.env.CODER_BUCKET, this.coder, { id: p.place, email: p.email, person: p.uid, place: p }, { ai: j.ai, mid: "team-" + j.id, turn: j.turn, from: j.since, sent: await this.words(j.sent, AT.job(j, "sent"), j.at) }); } catch { /* it ends by itself */ } }
 }
 
 const OPS = {}, op = (name, fn, o = {}) => { OPS[name] = Object.assign(fn, o); };
@@ -563,11 +567,12 @@ op("delete", async function (me, { id: mid }) {
     const e = shareRef(m), j = this.one("SELECT * FROM jobs WHERE id = ?", m.id);
     for (const f of this.rows("SELECT id FROM files WHERE msg = ?", m.id)) keys.push(fileKey(this.team, f.id));
     if (e) keys.push(shareKey(this.team, e.id));
-    if (j && j.ai && j.stage === "look") stop.push(j.ai);
-    this.sql.exec("DELETE FROM files WHERE msg = ?", m.id); this.sql.exec("DELETE FROM reacts WHERE msg = ?", m.id); this.sql.exec("DELETE FROM jobs WHERE id = ?", m.id);
+    if (j && j.ai && j.stage === "look") stop.push(j);
+    this.sql.exec("DELETE FROM files WHERE msg = ?", m.id); this.sql.exec("DELETE FROM reacts WHERE msg = ?", m.id); this.closed(m.id);
     this.alter(m, { text: "", extra: "{}", deleted: 1 });
   } for (const x of quotes) this.sql.exec("UPDATE msgs SET rev = ? WHERE id = ?", this.up("rev"), x.id); });
   this.drop(keys);
+  this.arm();
   for (const m of [...all, ...quotes]) await this.out(m.id);
   if (stop.length) this.state.waitUntil(this.stops(me, stop));
   return { ok: true };
@@ -783,7 +788,8 @@ op("seat.file", async function (me, a) {
 op("halt", async function (me, { id: mid }) {
   const g = this.mine(mid, me.uid), j = this.one("SELECT * FROM jobs WHERE id = ? AND uid = ?", String(mid), me.uid); if (!g || !j) return no("gone");
   await this.bubble(j.id, { state: "failed", needs: "", error: "You stopped it." });
-  if (j.ai && j.stage === "look") this.state.waitUntil(this.stops(me, [j.ai]));
+  this.arm();
+  if (j.ai && j.stage === "look") this.state.waitUntil(this.stops(me, [j]));
   return { ok: true };
 }, { rate: "change" });
 /** A person's own copy of the chats they are in, a part at a time. */

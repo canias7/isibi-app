@@ -72,6 +72,7 @@ run("asked once, whatever is lost on the way; busy waits; switched off is said; 
   await w.ai.turn(who, ROSA, "done", "x"); await w.pass(t, 16000); assert.equal(sent(w).length, 1);
   await w.bucket.put("coder/" + who + "/" + ROSA + "/meta.json", JSON.stringify({ ...w.bucket.json("coder/" + who + "/" + ROSA + "/meta.json"), status: "idle" })); w.room(t).it.sql.exec("UPDATE jobs SET stage = 'send', next = 0"); w.room(t).alarm = 0; await w.pass(t, 0);
   assert.equal(new Set(sent(w).map((x) => x.b.mid)).size, 1); assert.equal(evs(w, who, ROSA).filter((e) => e.type === "user").length, 2, "the same number: once in its chat");
+  await w.bucket.put("coder/" + who + "/" + ROSA + "/meta.json", JSON.stringify({ ...w.bucket.json("coder/" + who + "/" + ROSA + "/meta.json"), status: "running" }));
   await A.post("/delete", { id: r.d.m.id }); assert.ok(w.ai.asked.some((x) => /\/stop$/.test(x.path))); assert.equal((await aiOf(A, all)).deleted, true);
   w.ai.refuse = { status: 503, body: { error: "Mate is not on yet.", paused: true } }; await A.say(all, "@Inbox again"); await w.pass(t, 1000); const b = await aiOf(A, all); assert.equal(b.ai.state, "failed"); assert.equal(b.ai.error, "Mate is not on yet."); assert.equal((await aiOf(L, all)).ai.error, undefined); w.ai.refuse = null;
   // Removed from the team while it waits: nothing is done as them.

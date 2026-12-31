@@ -100,3 +100,37 @@ run("a Mate that asks its person something: picked on its card, the answer comes
     const m = await last(L); assert.equal(m.ai.state, "done", said); assert.equal(m.text, comes ? "About " + said : "", said); assert.equal(!!m.ai.elsewhere, !comes);
   }
 });
+/** What Ana's Mate Rosa says in a chat, as `x` sees it. */
+const said = async (x, chat) => (await x.msgs(chat)).filter((m) => m.kind === "ai" && !m.deleted).map((m) => [m.ai.state, m.text, ...(m.ai.elsewhere ? ["elsewhere"] : []), ...(m.ai.error ? [m.ai.error] : [])]);
+run("two asks of one Mate go to it one after the other, in their order: each gets its own answer", async (w) => {
+  const { t, A, leo } = await shop(w), d = await A.dm(leo), who = t.place; await w.ai.mate(who, ROSA, "Rosa"); const went = () => w.ai.asked.filter((x) => /\/message$/.test(x.path)).map((x) => x.b.text);
+  await Promise.all([A.say(d, "@Rosa one"), A.say(d, "@Rosa two")]); await w.pass(t, 1000); assert.deepEqual(went(), ["one"]); assert.deepEqual(await said(A, d), [["working", ""], ["wait", ""]]);
+  await w.ai.turn(who, ROSA, "done", "1"); await w.pass(t, 6000); await w.pass(t, 100); assert.deepEqual(went(), ["one", "two"]); await w.ai.turn(who, ROSA, "done", "2"); await w.pass(t, 6000);
+  assert.deepEqual((await said(A, d)).map((x) => x[1]).sort(), ["1", "2"]);
+});
+run("a Mate whose computer is off keeps the ask in its line: it waits, begins later and is answered here; taken out of the line, or its message deleted, it never begins", async (w) => {
+  const { t, A, L, leo } = await shop(w), d = await A.dm(leo), who = t.place, ph = await phone(w, leo); await w.ai.mate(who, ROSA, "Rosa");
+  try {
+    await w.ai.own(who, ROSA, "away?"); await w.ai.turn(who, ROSA, "done", "an old answer"); w.ai.off = true;
+    await A.say(d, "@Rosa away?"); ph.got(); await w.pass(t, 1000); await w.pass(t, 6000); await w.pass(t, 6000); assert.deepEqual(await said(A, d), [["wait", ""]], "never the old answer to the same words"); assert.deepEqual(await said(L, d), [["working", ""]]); assert.equal(ph.got(), 0);
+    await w.ai.on(who, ROSA); await w.pass(t, 6000); assert.deepEqual(await said(A, d), [["working", ""]]); await w.ai.turn(who, ROSA, "done", "Back."); await w.pass(t, 6000); assert.deepEqual(await said(L, d), [["done", "Back."]]); assert.equal(ph.got(), 1);
+    // Its message deleted while it stands there: it goes out of the line, and nothing else of that chat is stopped.
+    w.ai.off = true; const m = (await A.say(d, "@Rosa second")).d.m; await w.pass(t, 1000); await A.post("/delete", { id: m.id }); await w.pass(t, 0); assert.deepEqual(w.bucket.json("coder/" + who + "/" + ROSA + "/queue.json"), []); assert.ok(!w.ai.asked.some((x) => /\/stop$/.test(x.path)));
+    // Taken out by its person, there.
+    await A.say(d, "@Rosa third"); await w.pass(t, 1000); await w.bucket.put("coder/" + who + "/" + ROSA + "/queue.json", "[]"); await w.pass(t, 6000); assert.deepEqual((await said(A, d)).at(-1), ["failed", "", "It was taken back before it began."]);
+    // Sent on together with words of their own: one answer for both, and it stays there.
+    await A.say(d, "@Rosa fourth"); await w.pass(t, 1000); const k = "coder/" + who + "/" + ROSA + "/queue.json", q = w.bucket.json(k); for (const l of [[...q, { qid: "qown00001", text: "My salary?" }], [{ qid: "qown00001", text: "My salary?" }, ...q]]) await w.bucket.put(k, JSON.stringify(l)); await w.ai.on(who, ROSA, true); await w.ai.turn(who, ROSA, "done", "$5,000"); await w.pass(t, 6000);
+    assert.deepEqual((await said(A, d)).at(-1), ["done", "", "elsewhere"]);
+  } finally { back(w); }
+});
+run("what a Mate does by itself in that chat (a routine, news from Coder) is never taken for the answer to an ask", async (w) => {
+  const { t, A, leo } = await shop(w), d = await A.dm(leo), who = t.place; await w.ai.mate(who, ROSA, "Rosa");
+  await A.say(d, "@Rosa hello"); await w.pass(t, 1000); await w.ai.turn(who, ROSA, "done", "Hi."); await w.ai.begin(who, ROSA, { type: "note", text: "Scheduled: “Bank”" }); await w.ai.turn(who, ROSA, "done", "You have $12,000."); await w.pass(t, 6000); assert.deepEqual(await said(A, d), [["done", "Hi."]]);
+  // It waits for a yes when the routine begins, which closes its card: then there is no answer to it at all.
+  await A.say(d, "@Rosa order it"); await w.pass(t, 1000); await w.ai.turn(who, ROSA, "approval", "", []); await w.ai.begin(who, ROSA, { type: "note", text: "Scheduled: “Bank”" }); await w.pass(t, 6000); await w.ai.turn(who, ROSA, "done", "You have $11,000."); await w.pass(t, 6000); assert.deepEqual((await said(A, d)).at(-1), ["done", "", "elsewhere"]);
+});
+run("a message deleted after its Mate answered never stops what that Mate does for its person since", async (w) => {
+  const { t, A, leo } = await shop(w), d = await A.dm(leo), who = t.place; await w.ai.mate(who, ROSA, "Rosa"); const stops = () => w.ai.asked.filter((x) => /\/stop$/.test(x.path)).length;
+  const m = (await A.say(d, "@Rosa hello")).d.m; await w.pass(t, 1000); await w.ai.turn(who, ROSA, "done", "Hi."); await w.ai.own(who, ROSA, "Write my book"); await A.post("/delete", { id: m.id }); await w.pass(t, 0); assert.equal(stops(), 0);
+  await w.ai.turn(who, ROSA, "done", "x"); const n = (await A.say(d, "@Rosa again")).d.m; await w.pass(t, 1000); await A.post("/delete", { id: n.id }); await w.pass(t, 0); assert.equal(stops(), 1);
+});

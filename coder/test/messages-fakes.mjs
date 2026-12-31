@@ -62,18 +62,29 @@ export function scripted(bucket) {
     if (S.refuse && req.method === "POST") return Response.json(S.refuse.body, { status: S.refuse.status });
     if (req.method === "GET" && path === "/projects") return Response.json({ ok: true, projects: S.list || [] });
     if (req.method === "GET" && path === "/gloopy/chats") return Response.json({ ok: true, chats: bucket.keys("coder/" + who.id + "/").filter((k) => /\/gloopy-[^/]+\/meta\.json$/.test(k)).map((k) => bucket.json(k)) });
-    const m = /^\/projects\/([^/]+)\/(message|stop|state)$/.exec(path), id = m && m[1], meta = id && read(who.id, id, "meta.json");
+    const m = /^\/projects\/([^/]+)\/(message|stop|state|queue)$/.exec(path), id = m && m[1], meta = id && read(who.id, id, "meta.json");
     if (!meta) return Response.json({ error: "not found" }, { status: 404 });
     if (m[2] === "message") {
       if (meta.status === "running" && meta.mid !== b.mid) return Response.json({ error: "busy" }, { status: 409 });
-      if (meta.mid !== b.mid) { Object.assign(meta, { mid: b.mid, status: "running", turn: meta.turn + 1 }); await put(who.id, id, "events.json", [...read(who.id, id, "events.json"), { type: "user", text: b.text }]); await put(who.id, id, "meta.json", meta); }
-      return Response.json({ ok: true, project: meta });
+      // (Its computer is off: kept in the chat's own line, and it begins by itself later: S.on.)
+      if (S.off && meta.mid !== b.mid) { await put(who.id, id, "queue.json", [...(read(who.id, id, "queue.json") || []), { qid: "q" + S.asked.length + "aaaaaa", text: b.text, mid: b.mid }]); return Response.json({ ok: true, queued: true, project: meta }); }
+      if (meta.mid !== b.mid) await S.begin(who.id, id, { type: "user", text: b.text }, b.mid);
+      return Response.json({ ok: true, project: read(who.id, id, "meta.json") });
+    }
+    if (m[2] === "queue") {
+      const l = read(who.id, id, "queue.json") || []; if (!b.remove) return Response.json({ ok: true });
+      if (!l.some((x) => x.qid === b.remove)) return Response.json({ ok: false }, { status: 409 });
+      await put(who.id, id, "queue.json", l.filter((x) => x.qid !== b.remove)); return Response.json({ ok: true, removed: true });
     }
     if (m[2] === "stop") { await S.turn(who.id, id, "stopped", "You stopped it."); return Response.json({ ok: true }); }
     return Response.json({ ok: true, running: meta.status === "running", asking: S.asking === id, events: [], next: 0 });
   };
+  /** A turn begins, opened by `first` (a step), as the real one writes it down: `marks` say where each turn's steps begin. */
+  S.begin = async (who, id, first, mid = "") => { const meta = read(who, id, "meta.json"), evs = read(who, id, "events.json") || []; await put(who, id, "events.json", [...evs, first]); await put(who, id, "meta.json", { ...meta, status: "running", turn: meta.turn + 1, waiting: "", mid, mids: [...(meta.mids || []), mid].slice(-20), marks: [...(meta.marks || []), { turn: meta.turn + 1, ev: evs.length, msg: 0 }] }); };
   /** Its person writes in it themselves. */
-  S.own = async (who, id, text) => { const meta = read(who, id, "meta.json"); await put(who, id, "events.json", [...read(who, id, "events.json"), { type: "user", text }]); await put(who, id, "meta.json", { ...meta, status: "running", turn: meta.turn + 1, mid: "own" + meta.turn }); };
+  S.own = (who, id, text) => S.begin(who, id, { type: "user", text }, "own-" + S.asked.length + "-" + text.length);
+  /** The computer is on again: what stood in that chat's line goes out, each in a turn of its own (`joined`: all in one). */
+  S.on = async (who, id, joined = false) => { S.off = false; const l = read(who, id, "queue.json") || []; for (const [i, x] of l.entries()) { if (joined && i) { await put(who, id, "events.json", [...read(who, id, "events.json"), { type: "user", text: x.text, queued: true }]); continue; } await S.begin(who, id, { type: "user", text: x.text }, joined && l.length > 1 ? "qsjoined" + i : x.mid); } await put(who, id, "queue.json", []); };
   /** The turn ends: "done", "error" or "stopped", with these words. */
   S.turn = async (who, id, how, text, more = []) => { await put(who, id, "events.json", [...read(who, id, "events.json"), ...more, { type: how, text }]); await put(who, id, "meta.json", { ...read(who, id, "meta.json"), status: "idle" }); };
   return S;
