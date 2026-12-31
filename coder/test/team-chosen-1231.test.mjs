@@ -157,3 +157,28 @@ test("the terms, the guide and making a team say it as it is", async () => {
   for (const s of [terms, read("public/team.js"), read("public/docs.html"), read("container/coder-docs.txt")]) assert.doesNotMatch(s, /added to the bill when they join|Each person who joins is added to the bill/);
   assert.match(read("container/coder-docs.txt"), /## A team's seats\n[\s\S]*an empty seat stays until the admin takes it off\./); assert.doesNotMatch(/<section id="team-seats">[\s\S]*?<\/section>/.exec(read("public/docs.html"))[0], /\$/, "the guide shows in the phone apps too: no price");
 });
+run("paid by the year: what the button said is what is taken; another price by now is said again first", async (w) => {
+  const { ana, url, v, seats } = await shop(w, N(1, 1)), said = (await v()).bill.yearlyCents; assert.equal(said, 150000); await seats(N(5, 1), { pay: true }); const paid = w.stripe.total();
+  const r = await ana.post(url + "/yearly", { bill: said }); assert.deepEqual([r.status, r.d.why, r.d.bill], [409, "pay", 250000]); assert.equal(w.stripe.total(), paid); assert.equal((await v()).bill.every, "month");
+  const y = await ana.post(url + "/yearly", { bill: 250000 }); assert.equal(y.status, 200); assert.equal(y.d.bill.every, "year"); assert.equal(w.stripe.total() - paid, 250000 - 25000);
+});
+run("paid by the year while some seats end with this month: what is left of those comes off too, but not once their usage is used", async (w) => {
+  const { ana, t, url, v, seats } = await shop(w, N(5, 1)), leo = w.as("leo"), a = await w.join(t, ana, leo); await account(w.env, a.place, "open", { id: "u1", est: 1 }); await account(w.env, a.place, "close", { id: "u1", ticks: seatMonthOf("standard") });
+  await ana.post(url + "/remove", { uid: leo.id }); assert.equal((await seats(N(1, 1))).status, 200); const paid = w.stripe.total(), r = await ana.post(url + "/yearly"); assert.deepEqual([r.status, r.d.why], [409, "spent"]); assert.match(r.d.error, /Keep them as they are first, or pay yearly after that bill/); assert.equal(w.stripe.total(), paid); assert.equal((await v()).bill.every, "month");
+  // Kept: it is one of the year's, and what was used of it comes along.
+  await seats(N(5, 1)); assert.equal((await ana.post(url + "/yearly")).status, 200); assert.equal(w.stripe.total() - paid, 250000 - 25000);
+});
+run("the same with somebody who goes to a smaller seat at the next bill", async (w) => {
+  const { ana, t, url } = await shop(w, N(1, 2)), leo = w.as("leo"); await w.join(t, ana, leo, { kind: "premium" }); await w.join(t, ana, w.as("mia")); assert.equal((await ana.post(url + "/seat", { uid: leo.id, kind: "standard" })).status, 200); const paid = w.stripe.total();
+  assert.equal((await ana.post(url + "/yearly")).d.why, "spent"); assert.equal((await ana.post(url + "/seat", { uid: leo.id, kind: "premium" })).status, 200); assert.equal((await ana.post(url + "/yearly")).status, 200); assert.equal(w.stripe.total() - paid, 275000 - 27500);
+});
+run("after the bill the year is for the seats there are then", async (w) => {
+  const { ana, url, v, seats } = await shop(w, N(5, 1)); await seats(N(1, 1)); w.forward(30 * DAY + 1000); assert.equal(w.stripe.renew(), 15000); await v("?fresh=1"); const paid = w.stripe.total();
+  const y = await ana.post(url + "/yearly"); assert.equal(y.status, 200); assert.equal(w.stripe.total() - paid, 150000 - 15000);
+});
+run("a year begun in the middle of a month: what was used of a seat since left empty comes along, as a person's own does", async (w) => {
+  const { ana, t, url, S } = await shop(w, N(3, 1)), leo = w.as("leo"), a = await w.join(t, ana, leo), std = seatMonthOf("standard"); await account(w.env, a.place, "open", { id: "u1", est: 1 }); await account(w.env, a.place, "close", { id: "u1", ticks: std });
+  w.forward(15 * DAY); assert.equal((await ana.post(url + "/remove", { uid: leo.id })).status, 200); assert.equal((await ana.post(url + "/yearly")).status, 200);
+  const l = [...S().month.spare.standard].sort((x, y) => x - y); assert.equal(l.length, 3); assert.ok(Math.abs(l[0] - std / 2) < std / 1000, "half of the month was still to come, and it was used: " + l[0] / std); assert.deepEqual(l.slice(1), [std, std]);
+  w.forward(31 * DAY); await ana.get(url + "?fresh=1"); assert.deepEqual(S().month.spare.standard, [std, std, std], "the next month is whole");
+});

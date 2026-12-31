@@ -253,11 +253,15 @@ jobs:
       # (2026-12-18: the same pinned wrangler the test copies use, run directly, instead of a third-party action that
       # was not pinned to a commit and received every live key. Same order as the action: the keys, then the deploy.)
       # (2026-12-30, coder/stripe-test-setup.mjs: while CODER_PLAN_TRIAL is "on" in wrangler.jsonc, plans on gofarther.dev are tried with Stripe's
-      # fake money: its test side is made ready and the test key is the one set below. Off, this does nothing and the real STRIPE_ secrets count.)
+      # fake money: its test side is made ready and the test key is the one set below. Off, the real STRIPE_ secrets count, and this step stops the deploy
+      # when one is not there: it is told whether each is a real one, never the key itself.)
       - name: "Live: the plans' trial with fake money, with the test key only"
         if: env.TARGET == 'live'
         env:
           STRIPE_SECRET_KEY: ${{ secrets.CODER_TEST_STRIPE_SECRET_KEY }}
+          REAL_KEY: ${{ startsWith(secrets.STRIPE_SECRET_KEY, 'sk_live_') || startsWith(secrets.STRIPE_SECRET_KEY, 'rk_live_') }}
+          REAL_NEWS: ${{ startsWith(secrets.STRIPE_WEBHOOK_SECRET, 'whsec_') }}
+          REAL_PRICES: ${{ secrets.STRIPE_PRICES }}
         run: node stripe-test-setup.mjs live
       - name: "Live: its keys"
         if: env.TARGET == 'live'
@@ -275,10 +279,10 @@ jobs:
           APNS_KEY_P8: ${{ secrets.APNS_KEY_P8 }}
           APNS_TEAM_ID: ${{ secrets.APNS_KEY_P8 && secrets.APPLE_TEAM_ID }}
           FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
-          STRIPE_SECRET_KEY: ${{ env.MADE_STRIPE_TRIAL && secrets.CODER_TEST_STRIPE_SECRET_KEY || secrets.STRIPE_SECRET_KEY }}
-          STRIPE_WEBHOOK_SECRET: ${{ env.MADE_STRIPE_WEBHOOK_SECRET || secrets.STRIPE_WEBHOOK_SECRET }}
-          STRIPE_PRICES: ${{ env.MADE_STRIPE_PRICES || secrets.STRIPE_PRICES }}
-          STRIPE_PUBLISHABLE_KEY: ${{ env.MADE_STRIPE_TRIAL && secrets.CODER_TEST_STRIPE_PUBLISHABLE_KEY || secrets.STRIPE_PUBLISHABLE_KEY }}
+          STRIPE_SECRET_KEY: ${{ env.MADE_STRIPE_TRIAL && secrets.CODER_TEST_STRIPE_SECRET_KEY || !env.MADE_STRIPE_TRIAL && secrets.STRIPE_SECRET_KEY || '' }}
+          STRIPE_WEBHOOK_SECRET: ${{ env.MADE_STRIPE_WEBHOOK_SECRET || !env.MADE_STRIPE_TRIAL && secrets.STRIPE_WEBHOOK_SECRET || '' }}
+          STRIPE_PRICES: ${{ env.MADE_STRIPE_PRICES || !env.MADE_STRIPE_TRIAL && secrets.STRIPE_PRICES || '' }}
+          STRIPE_PUBLISHABLE_KEY: ${{ env.MADE_STRIPE_TRIAL && secrets.CODER_TEST_STRIPE_PUBLISHABLE_KEY || !env.MADE_STRIPE_TRIAL && secrets.STRIPE_PUBLISHABLE_KEY || '' }}
           # (2026-12-29, optional: who may change things from the admin site, src/admin-door.mjs. Without it nothing can be changed from there.)
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
         run: |

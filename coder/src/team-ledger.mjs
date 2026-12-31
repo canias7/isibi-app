@@ -5,7 +5,7 @@
 // A PERSON'S PLACE IN A TEAM IS AN ACCOUNT OF ITS OWN (src/team-place.mjs): `place`, an id no sign-in ever has. It is made once for
 // a person and kept, so somebody who comes back finds their work there.
 import { TEAM, KINDS, ONE, SOLD, atLeast, counts, covers, isPremium, seatWords, sum, teamCents } from "./team-config.mjs";
-import { PLAN, seatBy, seatMonthOf, bookOf } from "./plan-config.mjs";
+import { DAY_MS, PLAN, seatBy, seatMonthOf, bookOf } from "./plan-config.mjs";
 import { LATE_NEWS_MS, addMonths } from "./plan-ledger.mjs";
 import { SECURE_OPS, canon, gate, leave, handBar } from "./team-secure.mjs";
 
@@ -78,10 +78,12 @@ export function roll(s, now) {
   }
   choose(s, had, n, next, now);
   if (!s.month || s.month.start !== m.start) {
-    s.month = { ...m, spare: counts(() => []) };
-    const free = counts((k) => n[k] || 0);
+    // (A year begun before the month was over: the days left of it came off the price, so what was used of an empty seat past the days gone by comes along, as a person's own does: `roll` in plan-ledger.mjs.)
+    const was = s.month, early = was && was.sub === p.id && m.start > was.start && m.start < was.end - DAY_MS, to = early ? (was.end - m.start) / (was.end - was.start) : 0;
+    s.month = { ...m, sub: p.id, spare: counts(() => []) };
+    const free = counts((k) => n[k] || 0), left = counts((k) => (early ? [...was.spare[k]].sort((a, b) => b - a) : []));
     for (const x of active(s)) { delete x.part; give(s, x, "whole", free[x.kind]-- > 0 ? seatMonthOf(x.kind) : 0); }
-    for (const k of KINDS) for (let i = 0; i < free[k]; i++) s.month.spare[k].push(seatMonthOf(k));
+    for (const k of KINDS) for (let i = 0, full = seatMonthOf(k); i < free[k]; i++) s.month.spare[k].push(Math.max(0, full - (i < left[k].length ? Math.max(0, Math.floor(full * to) - left[k][i]) : 0)));
     return;
   }
   s.month.end = m.end;
@@ -464,6 +466,16 @@ export function did(s, { place, chat, kind, where }, now) {
 
 /** THE SEATS OF THE NEXT BILL: those the admin decided on, with who goes to another kind then. (Never paid for yet: the smallest team's.) */
 export const want = (s) => { if (!s.chosen) return atLeast(taken(s, true)); const t = taken(s), on = moves(s); return counts((k) => Math.max(s.chosen[k], t[k]) + on[k]); };
+/**
+ * Is the use of a seat that ends with this month used already, past the days gone by? Then its days left are not to come off another price. (Somebody
+ * who goes to a smaller seat at the next bill counts too: theirs is one that ends.) A cent or so is nothing.
+ */
+export function spent(s, now) {
+  const m = s.month, n = want(s), t = taken(s); if (!m || s.free) return false;
+  if (KINDS.some((k) => isPremium(k) && moves(s)[k] < 0)) return true;
+  const rest = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
+  return KINDS.reduce((a, k) => a + [...m.spare[k]].sort((x, y) => y - x).slice(Math.max(0, n[k] - t[k])).reduce((b, l) => b + Math.max(0, Math.floor(seatMonthOf(k) * rest) - l), 0), 0) > seatMonthOf("standard") / 100;
+}
 export const teamPacks = (s, now) => {
   const from = s.month ? s.month.start : 0, packs = s.bill.packs.filter((p) => p.at >= from && !p.gone), open = s.bill.tries.filter((t) => t.kind === "pack" && t.until > now && !s.bill.packs.some((p) => p.session && p.session === t.session));
   const each = {};
@@ -509,11 +521,12 @@ export function seats(s, a, now) {
 
 const clean = (c) => counts((k) => Math.max(0, Math.min(TEAM.max, Math.floor(Number(c && c[k]) || 0))));
 /** Stripe's truth for the team, as plan-ledger.mjs `apply` takes an account's: an earlier reading never replaces a later one. */
-export function applyBill(s, { seq, customer, sub, packs = [] }, now) {
+export function applyBill(s, { seq, customer, sub, packs = [], prices }, now) {
   const b = s.bill;
   if (!b.customer || customer !== b.customer) return no("customer");
   if (!(seq > b.applied)) return { ok: true, old: true };
   b.applied = seq;
+  if (prices && Object.keys(prices).length) b.prices = prices;
   // (Since when it is not paid: into the next month unpaid, it is still that day. As an account's own.)
   const was = b.sub, since = was && was.status === "past_due" ? was.since || was.start : sub && sub.start;
   if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), ...(sub.stops ? { stops: true } : {}), ...(sub.status === "past_due" ? { since } : {}), ...(sub.coming ? { coming: true } : {}), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: Object.fromEntries(KINDS.map((k) => [k, String((sub.items && sub.items[k]) || "")])) };
@@ -597,11 +610,11 @@ const OPS = {
   forsake: (s, { by }) => { if (!s.id || s.deleted || !draft(s) || !Object.hasOwn(s.people, String(by))) return no("have"); const { bill } = s; Object.assign(s, freshTeam(), { bill: { ...bill, mail: "" }, first: null }); return { ok: true }; },
   // (A person deleted their own account: the team keeps the work, not who they were.)
   forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) { const was = p.email; Object.assign(p, { name: "Someone who left", email: "", pic: 0, does: "" }); if (was) { s.invites = s.invites.filter((i) => i.email !== was); for (const x of s.log) if (x.to === was) x.to = p.uid; } } return { ok: true }; },
-  who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, mail: s.bill.mail || "", sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "", ownerMail: (ownerOf(s) || {}).email || "" }; },
+  who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, mail: s.bill.mail || "", sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), paid: s.paid ? s.paid.n : null, spent: spent(s, now), owner: (ownerOf(s) || {}).uid || "", ownerMail: (ownerOf(s) || {}).email || "" }; },
   customer: (s, a) => { if (!s.bill.customer || (a.was && a.was === s.bill.customer)) Object.assign(s.bill, { customer: String(a.id || ""), mail: String(a.mail || "") }); return { ok: true, customer: s.bill.customer }; },
   // (A mark of the address the payment service was last told; not the address.)
   mail: (s, a) => { if (s.bill.customer && a.customer === s.bill.customer) s.bill.mail = String(a.mark || ""); return { ok: true }; },
-  seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer }),
+  seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer, prices: s.bill.prices || {} }),
   // (One change of the paid seats at a time.)
   lock: (s, a, now) => { if (s.bill.lock && now - s.bill.lock < 60_000 && !a.off) return no("busy"); s.bill.lock = a.off ? 0 : now; return { ok: true }; },
   // (For the team's Messages, src/messages-room.mjs: who is and was in it. `gone`: their account is deleted.)

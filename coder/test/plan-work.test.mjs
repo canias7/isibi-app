@@ -81,6 +81,15 @@ test("the voice line: handed on both ways, the server's key never sent to the ap
   here.on("close", { code: 1000 }); assert.equal(ai.closed, 1000); await new Promise((ok) => setTimeout(ok, 20)); assert.equal(Object.keys(env.PLAN_ACCOUNT.of("u1").open || {}).length, 0);
   assert.equal((await voiceLine(req("nope"), env, null, o)).status, 403); assert.equal((await voiceLine(req((await voicePass(env, "u9", "grok-voice-3.0")).token), env, null, o)).status, 402); assert.equal((await voiceLine(req(v.token), planEnv("off"), null, o)).status, 404);
 });
+test("the voice line: words sent as bytes are read and counted as those sent as text", async () => {
+  // (As the runtime does it: bytes, or a Blob when nothing was said.)
+  const env = await member(planEnv("on", { CODER_TOKEN_KEY: "t".repeat(40) })), sock = () => { const l = {}; return { binaryType: "blob", sent: [], accept() {}, send(x) { this.sent.push(typeof x === "string" ? x : x instanceof ArrayBuffer ? new TextDecoder().decode(x) : String(x)); }, close() {}, addEventListener(k, f) { (l[k] = l[k] || []).push(f); }, on(k, e) { for (const f of l[k] || []) f(e); }, frame(t) { const b = new TextEncoder().encode(t); this.on("message", { data: this.binaryType === "blob" ? new Blob([b]) : b.buffer }); } }; };
+  const here = sock(), ai = sock(), v = await voicePass(env, "u1", "grok-voice-3.0"), words = JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "Hello" }] } });
+  await voiceLine(new Request("https://coder.gofarther.dev" + VOICE_LINE_PATH, { headers: { upgrade: "websocket", "sec-websocket-protocol": "xai-client-secret." + v.token } }), env, null, { fetchFn: async () => ({ webSocket: ai }), pair: () => [sock(), here], upgraded: () => "up" });
+  // (Closed also when a check fails, or the line would keep the test going.)
+  try { for (let i = 0; i < 5; i++) here.frame(words); assert.deepEqual(ai.sent, Array(5).fill(words)); ai.frame("sound"); assert.deepEqual(here.sent, ["sound"]); } finally { here.on("close", { code: 1000 }); }
+  await new Promise((ok) => setTimeout(ok, 20)); const used = env.PLAN_ACCOUNT.of("u1").month.used; assert.ok(used >= 5 * VOICE_TEXT && used < 5 * VOICE_TEXT + VOICE_MINUTE / 60, String(used));
+});
 test("deleting the account: the plan ends first; if that can't be done nothing is deleted; no plan, no obstacle", async () => {
   const U = "11111111-1111-4111-8111-111111111111", V = "22222222-2222-4222-8222-222222222222", S = fakeStripe(), gone = [], env = planEnv(); env.CODER_BUCKET = { async get() { return null; }, async put() { return {}; }, async head() { return null; }, async list() { return { objects: [{ key: "coder/" + U + "/a.json" }], truncated: false }; }, async delete(k) { gone.push(...[].concat(k)); } };
   const c = await (await S.fetch("https://api.stripe.com/v1/customers", { method: "POST", body: "metadata[uid]=" + U, headers: { authorization: "Bearer " + KEYS.STRIPE_SECRET_KEY } })).json(); await account(env, U, "customer", { id: c.id });

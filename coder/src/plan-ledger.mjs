@@ -19,7 +19,7 @@ const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))
 /** (A payment service can be late with its news of a new month: the plan goes on this long past the end it last told us.) */
 export const LATE_NEWS_MS = 2 * DAY_MS;
 
-export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0, backups: {}, mail: "" });
+export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0, backups: {}, mail: "", prices: {} });
 
 /** Is a paid plan running now, and as what: "active", "ending" (cancelled, runs to its end), "past_due" in its days of grace; else "". */
 export function running(s, now) {
@@ -306,12 +306,13 @@ export function tried(s, { n: k, session } = {}) { const t = s.tries.find((x) =>
 /**
  * THE PAYMENT SERVICE'S OWN TRUTH, whole, as read at `seq` (asked for before the reading started): a reading that began earlier
  * never takes the place of a later one, whatever order they arrive in. `sub`: null or { id, status, plan, every, start, end, next };
- * `packs`: [{ id, session, cents, at, gone }].
+ * `packs`: [{ id, session, cents, at, gone }]. `prices`: what the prices it pays are called ({ id: "pro_month" }), kept: an older one is known by it.
  */
-export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
+export function apply(s, { seq, customer, sub, packs = [], prices } = {}, now) {
   if (!s.customer || customer !== s.customer) return { ok: false, why: "customer" };
   if (!(seq > s.applied)) return { ok: true, old: true };
   s.applied = seq;
+  if (prices) s.prices = Object.fromEntries([...Object.entries(s.prices).filter(([k]) => !Object.hasOwn(prices, k)), ...Object.entries(prices)].slice(-20));
   let turned = false;
   if (sub && STATUSES.has(sub.status) && sub.start > 0 && sub.end > sub.start) {
     const was = s.sub && s.sub.id === String(sub.id) ? s.sub : null, late = sub.status === "past_due";
@@ -407,7 +408,7 @@ const OPS = {
   mail: (s, a) => { if (s.customer && a.customer === s.customer) s.mail = String(a.mark || ""); return { ok: true }; },
   backup: (s, a, now) => backup(s, a, now),
   customer: (s, a) => { if (!s.customer || (a.was && a.was === s.customer)) { s.customer = String(a.id || ""); s.mail = String(a.mail || ""); } return { ok: true, customer: s.customer }; },
-  seq: (s) => ({ ok: true, seq: (s.seq += 1), customer: s.customer }),
+  seq: (s) => ({ ok: true, seq: (s.seq += 1), customer: s.customer, prices: s.prices }),
   apply: (s, a, now) => apply(s, a, now),
   seat: (s, a, now) => seat(s, a, now),
   leave: (s, a, now) => leave(s, a, now),

@@ -5507,10 +5507,12 @@ Nobody is on the free list there, and Stripe is not the seller (`STRIPE_MANAGED=
 
 - **Only a test key counts.** With a real key `canSell` says no, so no real money can move while the trial is on. A real card is refused by Stripe.
 - **The live deploy sets it up by itself** (`stripe-test-setup.mjs live`, with the secret `CODER_TEST_STRIPE_SECRET_KEY`) and gives the Worker those values in place of the real
-  `STRIPE_…` secrets. With the trial off that step does nothing, and the real secrets count.
+  `STRIPE_…` secrets; while the trial is on the real ones are never put in, also when Stripe's test side can't be made ready (the Worker then keeps what it has). With the trial off the
+  real secrets count, and the deploy stops there, with their names, when one of the three is missing or is a test one: gofarther.dev then stays as it was.
 - **Kept apart** (`bookOf`, `onceOf`): the records of plans and teams made in the trial have names of their own (`trial:<id>`), so with it over everybody starts with no plan and no
   team, and nothing has to be deleted. test.gofarther.dev shares Stripe's test side, but the two never share a customer or a payment page, and each ignores the other's news.
-- **To take real money:** do "Setting it up" below, decide `STRIPE_MANAGED`, put `CODER_PLAN_TRIAL` to `off`, and deploy. A plan bought with fake money ends there.
+- **To take real money:** do "Setting it up" below, decide `STRIPE_MANAGED`, put `CODER_PLAN_TRIAL` to `off`, and deploy, in this order. A plan bought with fake money ends there, and a team made in the trial
+  is gone with it (its chats can't be opened any more): tell people first.
 
 **Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
 seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); four products,
@@ -5523,6 +5525,9 @@ plan would run before the money is there); the emails below; a webhook to
 `team_standard_year`, `team_premium_month`, `team_premium_year`); for our own payment page, the live publishable key in `STRIPE_PUBLISHABLE_KEY`, and `gofarther.dev` added once at Stripe
 (Settings > Payment method domains) so that Apple Pay and Google Pay show; the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
+
+**Another price for a plan or a seat later:** make the new price at Stripe, put its id in `STRIPE_PRICES` in place of the old one, change the number in `src/plan-config.mjs`, and deploy. Who has the plan already
+goes on at the old price until it is changed at Stripe, with the same plan, use and seats: each record keeps what its own prices are called (`prices`; `known` in `truth` and `teamTruth`).
 
 **Emails about money** are Stripe's own (decided 2026-12-31); this server sends none. Every purchase and every renewal (plan, change of plan, pack, team, seats, a renewal paid with the backup card) is paid by a
 Stripe customer that has the person's address, and Stripe sends the receipt there. With fake money Stripe sends no receipts by itself: on a test payment's page, "Send receipt" sends one by hand.
@@ -5604,7 +5609,8 @@ at most, checked by `picked` in `src/team-config.mjs`.
 - **What is paid and what the next bill is for are two numbers** (`src/team-stripe.mjs`). What is paid until the period ends is written on the subscription (`paid`, `paid_from`); its rows
   are the next bill's (`settleSeats`, asked on every change, when the admin looks and on Stripe's news; also while a renewal waits to be paid). A kind of seat that is paid but not on the next bill stays as a row
   at 0 until the period ends: taken off and added again, Stripe would ask for it a second time. After a declined card the rows go back to what they were (`paySeats`).
-- **From the month to the year** starts a new year today (`billing_cycle_anchor: now`); what is left of the month comes off its price.
+- **From the month to the year** starts a new year today (`billing_cycle_anchor: now`); what is left of the month comes off its price. `bill` is the year's price the window said: another one by now (more seats) is said again, not charged.
+  Seats that end with the month too, unless their use was used already (`spent`: then they are kept first, or it waits for the next bill). What was used of an empty seat comes along into the year's first month, as a person's own does.
 - **The bills go to the admin's own address**: the Stripe customer's email is put right when the admin opens the team, buys, or hands it over (`billTo`).
 - **The bill's list** has invoices and packs. A pack makes no invoice, so its link is Stripe's receipt; an invoice that waits to be paid says "Pay".
 - **A deleted team** has its open payment pages closed (`shutPages`), so nobody can pay for it by an old tab. Somebody paying on one at that very moment: nothing is deleted, and a minute later it can be.
