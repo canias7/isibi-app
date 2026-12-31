@@ -9413,7 +9413,7 @@
     // (A LOCAL CHAT'S OWN SERVERS' RESOURCES too, from the desktop app, 2026-12-15: the reference's @ list has every connected
     // server's. Theirs first; the account's after.)
     const own = DESKTOP_LOCAL && S.project && S.project.where === 'local' && localHere(S.project)
-      ? localCall('GET', '/mcp').then((r) => (r && r.status === 200 && r.body && Array.isArray(r.body.servers) ? r.body.servers : []).filter((x) => x && x.status === 'connected' && Array.isArray(x.resources) && x.resources.length).map((x) => ({ name: x.name, status: 'ok', resources: x.resources }))).catch(() => [])
+      ? localCall('GET', '/mcp').then((r) => (r && r.status === 200 && r.body && Array.isArray(r.body.servers) ? r.body.servers : []).filter((x) => x && x.status === 'connected' && ((Array.isArray(x.resources) && x.resources.length) || (Array.isArray(x.prompts) && x.prompts.length))).map((x) => ({ name: x.name, status: 'ok', resources: x.resources, prompts: x.prompts }))).catch(() => [])
       : Promise.resolve([]);
     Promise.all([call('/connectors'), own]).then(([r, mine]) => {
       const list = [...mine, ...(r && r.status === 200 && r.data && Array.isArray(r.data.connectors) ? r.data.connectors : [])];
@@ -9666,6 +9666,14 @@
   }
   /** The names Go Farther's skills had when they came in plugins (/testing:write-tests): not listed, and they go on working. */
   const oldNames = () => { const a = typeof window !== 'undefined' && window.CoderPluginsUI && window.CoderPluginsUI.accountSkills ? window.CoderPluginsUI.accountSkills() : null; return a ? a.ours.flatMap((x) => x.aliases || []).map((n) => '/' + n) : []; };
+  /** Whether /name is a prompt of a connected connector (/linear:triage, /mcp__linear__triage): true too while the connectors aren't read yet, as the server knows them. */
+  function connPrompt(name) {
+    if (!/:|^mcp__/.test(name)) return false;
+    const c = S.mentionConn;
+    if (!c || (c.busy && !c.list.length)) return true;
+    const same = (x) => { const w = String((x && x.command) || '').toLowerCase(); return w === '/' + name || w.replace(/^\/([^:]*):/, 'mcp__$1__') === name; };
+    return c.list.some((x) => x && !x.disabled && (!x.status || x.status === 'ok') && Array.isArray(x.prompts) && x.prompts.some(same));
+  }
   function unknownSlash(text) {
     const m = /^\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(String(text || ''));
     if (!m) return null;
@@ -9675,7 +9683,8 @@
     // no skills step, it has none. Live round 9, 2026-11-21: `/nosuchthing` went to Grok in a chat with no skills.)
     if (!(S.events || []).some((e) => e && (e.type === 'skills' || e.type === 'done'))) return null;
     const known = [...SLASH.flatMap(([c, , other]) => [c, ...(other || []).map((o) => '/' + o)]), ...SLASH_MORE, ...skillsSlash().map(([c]) => c), ...oldNames(), ...workflowsSlash().map(([c]) => c)].map((c) => c.toLowerCase());
-    if (known.includes('/' + name)) return null;
+    // (And a connector's prompt, which was "Unknown command" in every message after a chat's first. 2026-12-31.)
+    if (known.includes('/' + name) || connPrompt(name)) return null;
     // (What is in the box stays there: a command that waited is looked up while something else is being typed. 2026-12-22.)
     const typed = S.draft;
     S.draft = '/' + name;

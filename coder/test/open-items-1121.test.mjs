@@ -26,6 +26,18 @@ test("OI1 an unknown / command, as Claude Code's (\"Enter submits your text as t
   assert.match(ui, /if \(u\) \{ boxEmpty\(\); note\('Unknown command: \/' \+ u\.name/);
 });
 
+test("OI1b a connector's prompt, /linear:triage or /mcp__linear__triage, goes out in every message, not only a chat's first; one that no connected connector has is still Unknown command", async () => {
+  const S = { draft: "", events: [{ type: "done" }] }, { unknownSlash } = slashFns(S), T = "/linear:triage the login";
+  assert.equal(unknownSlash(T), null, "the connectors aren't read yet: the server knows");
+  // The page's own reading: the account's connectors and, in a chat on this computer, those that run here, with prompts and no resources too.
+  const a = ui.indexOf("  function loadMentionConnectors(force) {"), load = new Function("S", "GLOOPY", "DESKTOP_LOCAL", "localHere", "localCall", "call", "MENTION_CONN_FRESH_MS", "return " + ui.slice(a, ui.indexOf("\n  }\n", a) + 4).trim())(
+    S, false, {}, () => true, async () => ({ status: 200, body: { servers: [{ name: "Desk", status: "connected", resources: [], prompts: [{ name: "tidy", command: "/desk:tidy" }] }] } }), async () => ({ status: 200, data: { connectors: [
+      { name: "Linear", status: "ok", prompts: [{ name: "triage", command: "/linear:triage" }] }, { name: "Notion", status: "disabled", disabled: true, prompts: [{ name: "find", command: "/notion:find" }] }] } }), 60_000);
+  S.project = { id: "local-1", where: "local" }; load(); assert.equal(S.mentionConn.busy, true); assert.equal(unknownSlash(T), null, "while they are read for the first time"); await new Promise((r) => setTimeout(r, 5)); assert.equal(S.mentionConn.busy, false);
+  for (const t of [T, "/mcp__linear__triage", "/Linear:Triage", "/desk:tidy now"]) assert.equal(unknownSlash(t), null, t);
+  for (const t of ["/linear:nope", "/notion:find", "/nosuch:thing", "/mcp__desk__nope"]) assert.ok(unknownSlash(t), t);
+});
+
 test("OI2 the chat's own memory folder is listed and read by commands without asking (Claude Code's memory folder), never another chat's, never through a link out, and writing there is not opened by it", async () => {
   const P = await import("../container/coder-perms.mjs");
   const W = "/work/shop", M = "/data/memory/ana__shop.memory";
