@@ -508,11 +508,11 @@
       if (l.length === 1) return fromGithub({ confirm: l[0] + '@' + mk.name });
       return say('Found ' + l.length + ' plugins there. Install one with /plugin install <name>@' + mk.name + ': ' + l.slice(0, 30).join(', ') + (l.length > 30 ? ' and ' + (l.length - 30) + ' more' : '') + '.');
     }
-    const r = await X.call('/plugins', { method: 'POST', body: JSON.stringify({ name: t }) });
-    if (r && r.status === 200) return say((r.data && r.data.note) || t + ' is on, in every chat.');
+    // (Discover first: Code Review's own page never opened, as one of ours went by that name before there was a Discover. 2026-12-31.)
     const g = await X.call('/plugins/from-github'), low1 = t.toLowerCase();
     if (g && g.status === 200 && g.data && (g.data.list || []).some((p) => p.name === low1)) return fromGithub({ confirm: low1 + '@gofarther' });
-    return say(failText(t, r));
+    const r = await X.call('/plugins', { method: 'POST', body: JSON.stringify({ name: t }) });
+    return say(r && r.status === 200 ? (r.data && r.data.note) || t + ' is on, in every chat.' : failText(t, r));
   }
 
   window.CoderPluginsUI = {

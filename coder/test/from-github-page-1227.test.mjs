@@ -144,6 +144,8 @@ T("FGP14 /plugin in a chat: alone, with a GitHub link, a name from Discover, nam
   const id = (await x.get("/plugins/from-github")).installed[0]; await cmd("install " + id.id); await h1(p, id.title); assert.ok(await p.$('[data-fg="remove"]'));
   assert.match((await cmd("install no-such-plugin")).join(), /no-such-plugin/); assert.match((await cmd("banana")).join(), /\/plugin install with a GitHub link/);
   await cmd("install acme/kit#main"); await p.waitForSelector(".fg-w .fg-in"); await ok(x);
+  // (One of Discover's that is called like a plugin of ours was, before: its page too. One of ours that Discover doesn't have: its skill is on.)
+  await cmd("install code-review"); await h1(p, "Code Review"); assert.ok(await p.$('[data-fg="install"]')); assert.match((await cmd("install testing")).join(), /\/testing .*It is on/);
 });
 
 T("FGP15 what people have from a marketplace they added stays, works and is reachable; one not installed yet opens by its name", async () => {
