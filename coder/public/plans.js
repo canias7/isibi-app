@@ -173,14 +173,15 @@
   // WHAT STANDS OF THE PLAN, IN WORDS: { title, words, value, warn, alarm, fix, more }. `value`: beside Billing's row; `alarm`: what must be seen
   // with every row closed, and `fix`, the button beside it; `more`: buttons under the words.
   function planWords() {
-    const S = v.state, buy = !inApp(), cost = v.plan && v.plan.price ? v.plan.price + ' ' + per(v.plan.every) : '';
+    // (`asks`: the renewal only waits for the bank's check, so that is what helps, not another card. The payment method's own row says it too.)
+    const S = v.state, buy = !inApp(), asks = buy && st.row !== 'card' && window.gfBilling.asks(), bank = ' ' + window.gfBilling.how('ask'), cost = v.plan && v.plan.price ? v.plan.price + ' ' + per(v.plan.every) : '';
     if (S === 'free') return { title: 'Free account', value: 'Free', words: 'This account doesn’t need a plan, and has no limit.', alarm: v.pays && v.plan ? 'You still pay for ' + name() + '. It renews until you cancel it.' : '' };
     const words = {
       none: 'This account has no plan.', active: v.next ? 'You go to ' + v.next.name + (v.next.price ? ', ' + v.next.price + ' ' + per(v.next.every) + ',' : '') + ' on ' + day(v.next.at) + '.' : 'Renews on ' + day(v.end), ending: 'Cancelled. It runs until ' + day(v.end) + ' and won’t renew.',
-      past_due: 'Your last payment didn’t go through.' + (v.stopped && v.stopped.due ? ' You’ve used all your plan has until it’s paid.' + (buy && v.graceUntil ? ' Check your ' + way() + ' before ' + day(v.graceUntil) + '.' : '') : (v.graceUntil ? ' Your plan keeps running, with less use, until ' + day(v.graceUntil) + '.' : '') + (buy ? ' Check your ' + way() + ' before then.' : '')),
-      unpaid: 'Your last payment didn’t go through, so your plan is paused.', disputed: 'Your plan is paused while a payment is being looked into with your bank.' + (v.stops ? ' It’s cancelled and won’t renew.' : ''), refunded: 'Your plan was refunded and has ended.', ended: 'Your plan has ended.',
+      past_due: 'Your last payment didn’t go through.' + (v.stopped && v.stopped.due ? ' You’ve used all your plan has until it’s paid.' + (asks ? bank : buy && v.graceUntil ? ' Check your ' + way() + ' before ' + day(v.graceUntil) + '.' : '') : (v.graceUntil ? ' Your plan keeps running, with less use, until ' + day(v.graceUntil) + '.' : '') + (asks ? bank : buy ? ' Check your ' + way() + ' before then.' : '')),
+      unpaid: 'Your last payment didn’t go through, so your plan is paused.' + (asks ? bank : ''), disputed: 'Your plan is paused while a payment is being looked into with your bank.' + (v.stops ? ' It’s cancelled and won’t renew.' : ''), refunded: 'Your plan was refunded and has ended.', ended: 'Your plan has ended.',
     }[S] || '', late = S === 'past_due' || S === 'unpaid', bad = late || S === 'disputed';
-    return { title: S === 'none' ? 'No plan' : esc(name()) + (cost && running() ? ', ' + esc(cost) : ''), words, warn: bad, alarm: bad ? words : '', fix: late && buy ? btn('card', 'Update your ' + way(), { main: 1 }) : '',
+    return { title: S === 'none' ? 'No plan' : esc(name()) + (cost && running() ? ', ' + esc(cost) : ''), words, warn: bad, alarm: bad ? words : '', fix: late && asks ? '<a class="pl-btn is-main" href="' + esc(asks) + '" target="_blank" rel="noopener" data-pay>Check and pay</a>' : late && buy ? btn('card', 'Update your ' + way(), { main: 1 }) : '',
       value: S === 'none' ? 'No plan' : S === 'ending' ? esc(name() + ', until ' + day(v.end)) : S === 'past_due' ? 'Payment needed' : S === 'unpaid' || S === 'disputed' ? 'Paused' : running() ? esc(name() + ', ' + cost) : 'Ended',
       more: [S === 'ending' ? btn('resume', 'Keep my plan', { main: 1 }) : '', v.next && buy ? btn('stay', 'Keep ' + name()) : ''].join('') };
   }

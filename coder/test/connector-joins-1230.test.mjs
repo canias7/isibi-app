@@ -112,7 +112,7 @@ P("CJ6 a connector connected from a suggestion in the desktop app: the card says
   const sent = () => card.locator(".cd-sg-note", { hasText: /^Finish signing in in your browser, then come back here\.$/ }).waitFor();
   await press(); await sent();
   // Given up in the browser: back here, it can be pressed again.
-  const n = asked; await o.p.evaluate(() => window.dispatchEvent(new Event("focus"))); await note().waitFor({ state: "detached" }); assert.ok(asked > n); assert.equal(await card.locator('button:text-is("Connect")').count(), 1);
+  const n = asked; await o.p.evaluate(() => window.dispatchEvent(new Event("focus"))); await note().waitFor({ state: "detached" }); for (let i = 0; i < 100 && asked <= n; i++) await new Promise((r) => setTimeout(r, 50)); assert.ok(asked > n); assert.equal(await card.locator('button:text-is("Connect")').count(), 1);
   await press(); await sent(); await o.p.evaluate(() => window.__back({ connector: "finish", code: "k", state: "s1", iss: "" }));
   await o.p.waitForFunction(() => /the connector is ready/.test(document.body.innerText)); await o.p.waitForFunction(() => /\bOn\b/.test(document.querySelector("#gfApp .cd-sg-on")?.textContent || "") && !document.querySelector("#gfApp .cd-sg-note"));
   assert.deepEqual(o.errors, []); await o.ctx.close();

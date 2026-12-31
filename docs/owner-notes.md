@@ -50,7 +50,7 @@ What people see of it:
 - A payment that didn't go through is said on the Billing page (a team's on the team's Billing), with the day the plan runs until and the button to pay. No chat says it, in Coder or a Mate, on a computer or a phone. Stripe sends the email.
 - Only someone who sends a message that can't be answered until it's paid reads why, above the box, with a button to Billing. What they wrote stays in the box.
 - The other lines above the box (nearly used up, used up) start at the same edge as the words in the chat.
-- When the bank only wants a yes from the person, Billing says that and has a "Check and pay" link.
+- When the bank only wants a yes from the person, Billing says that at the top, with a "Check and pay" button. Before, it said there to check the card, and the real reason stood inside a closed row. Found by trying it with a fake card on the test site.
 - Someone who pays with Cash App or a bank reads "payment method", not "card".
 - "Monthly" comes first on the Plans page and on the page to pay.
 - A month that is used up says the day it starts again in the person's own time, once. After a cancelled plan it says no day, because it doesn't start again.

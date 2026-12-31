@@ -75,5 +75,5 @@
       '<section class="bl-box">' + rows.map(([key, i, name, value, inside]) => { const on = at === key; return '<div class="bl-row"><h2><button type="button" class="bl-h" id="bl_' + key + '" data-pl="row:' + key + '" aria-expanded="' + on + '"' + (on ? ' aria-controls="blp_' + key + '"' : '') + '><span class="bl-ic">' + icon(i, 20) + '</span><span class="bl-n">' + name + '</span><span class="bl-v">' + value + '</span><span class="bl-c">' + icon(on ? 'up' : 'down', 16, 2) + '</span></button></h2>' + (on ? '<div class="bl-in" id="blp_' + key + '" role="region" aria-labelledby="bl_' + key + '">' + inside(v, st) + '</div>' : '') + '</div>'; }).join('') + '</section>';
   }
 
-  window.gfBilling = { html, way: brand, how: HOW, load: (fresh, k) => { if (k) K = k; return load(fresh); }, take, more: () => { shown += 10; K.draw(); }, start: () => { shown = FEW; }, wants: () => !loading };
+  window.gfBilling = { html, way: brand, how: HOW, asks: () => (d && d.owed === 'ask' && d.url) || '', load: (fresh, k) => { if (k) K = k; return load(fresh); }, take, more: () => { shown += 10; K.draw(); }, start: () => { shown = FEW; }, wants: () => !loading };
 })();

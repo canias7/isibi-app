@@ -92,6 +92,16 @@ run("the last four digits are never cut off on a small phone, nor anything else"
   k.S.pms[k.S.subs[0].default_payment_method].card.brand = "amex"; await go(x, "/settings/billing"); await has(x, "4242");
   const cut = await x.p.evaluate(() => [...document.querySelectorAll(".pl-page :is(.bl-v, .bl-n, .pl-btn, .pl-warn)")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className + ": " + e.innerText)); assert.deepEqual(cut, []);
 });
+for (const [state, first] of [["past_due", "Your last payment didn’t go through. Your plan keeps running, with less use, until "], ["past_due+late+gone", "Your last payment didn’t go through. You’ve used all your plan has until it’s paid."], ["unpaid", "Your last payment didn’t go through, so your plan is paused."]])
+  for (const where of ["web", "small"]) run("a renewal the bank only wants to check: Billing says that first, with the way to it, and asks for no other card: " + state + ", " + where, state, { where }, async (x, k) => {
+    k.S.invoices[0].asks = true; await go(x, "/settings/billing"); const top = ".bl-alarm"; await has(x, first, top); await has(x, "Your bank wants to check that it’s you before it pays.", top); await wait(300);
+    const said = await x.text(top); assert.doesNotMatch(said, /Check your card|Update your card/); assert.match(said, /Check and pay$/); assert.match(await x.p.getAttribute(top + " a", "href"), /^https:\/\/invoice\.stripe\.com\//); assert.equal(await x.p.getAttribute(top + " a", "target"), "_blank");
+    if (process.env.MONEY_SHOTS) await x.p.screenshot({ path: process.env.MONEY_SHOTS + "/bank-" + state.replace(/\W/g, "-") + "-" + where + ".png" });
+    // (The payment method's row, opened, says it itself: the page doesn't say it twice.)
+    await x.p.click('[data-pl="row:card"]'); await x.p.waitForSelector("#blp_card a[data-pay]"); assert.equal((await x.text()).split("Your bank wants to check").length, 2);
+    // (Said yes there, and back here: paid, and nothing is asked for any more.)
+    const i = k.S.invoices[0]; i.status = "paid"; i.amount_remaining = 0; k.S.subs[0].status = "active"; await x.p.click('[data-pl="row:card"]'); await x.p.evaluate(() => document.querySelector(".bl-alarm a[data-pay]").addEventListener("click", (e) => e.preventDefault())); await x.p.click(top + " a"); await k.ask("?fresh=1"); await wait(3100); await back(x); await x.p.waitForFunction(() => !document.querySelector(".bl-alarm"));
+  });
 run("an invoice paid in another tab: this page knows when it is looked at again", "past_due+late", {}, async (x, k) => {
   await go(x, "/settings/billing?open=bills"); await has(x, "Not paid"); const [tab] = await Promise.all([x.ctx.waitForEvent("page"), x.p.click('a[data-pay]')]);
   Object.assign(k.S.invoices[0], { status: "paid", amount_remaining: 0 }); k.S.subs[0].status = "active"; await tab.close(); await back(x);
