@@ -344,6 +344,18 @@ test("a skill that a file brought, from the file's own folder or by its paths, i
   } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
 });
 
+test("/reload-skills says what came and went since the chat's last message; a skill a file brought is not counted as gone", async () => {
+  process.env.CODER_LOCAL_TEST = "1"; const { makeLocalRunner } = await import("../container/coder-local.mjs"), top = mkdtempSync(join(tmpdir(), "again-")), dir = (n) => { const d = join(top, n); mkdirSync(d, { recursive: true }); return d; }, project = "local-again1", home = dir("home"), folder = dir("home/shop"); let steps = [], messages = [];
+  const put = (n) => { dir("home/shop/" + dirname(n) + "/.coder/skills/" + n.split("/").pop()); writeFileSync(join(folder, dirname(n), ".coder/skills", n.split("/").pop(), "SKILL.md"), "---\ndescription: d\n---\nWords\n"); }; put("./old"); put("pkg/ship"); writeFileSync(join(folder, "pkg/a.txt"), "x");
+  const r = await makeLocalRunner({ folder, home, chat: project, memRoot: dir("m"), gitRoot: dir("g"), bgRoot: dir("b"), env: { PATH: process.env.PATH, HOME: home, CODER_ENABLE_PROMPT_SUGGESTION: "false" }, send: async () => steps.shift() || { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } } });
+  const say = async (text) => { assert.equal((await r.call("POST", "/turn", { project, text, messages, mode: "acceptEdits", rules: { allow: [] } })).status, 200); let st = null; for (let i = 0; i < 1500 && !(st && st.result); i++) { st = (await r.call("GET", "/state?project=" + project + "&since=0")).body; if (!st.result) await new Promise((d) => setTimeout(d, 5)); } messages = st.result.messages; return (st.events.find((e) => e.type === "note" && /^Reloaded skills/.test(e.text)) || {}).text; };
+  try {
+    steps = [{ message: { role: "assistant", content: "", tool_calls: [{ id: "t1", type: "function", function: { name: "read", arguments: JSON.stringify({ path: "pkg/a.txt" }) } }] }, usage: { in: 1, out: 1 } }]; await say("look");
+    put("./fresh"); rmSync(join(folder, ".coder/skills/old"), { recursive: true }); assert.match(await say("/reload-skills"), /^Reloaded skills: \d+ available, 1 added, 1 removed\. Added: fresh\. Removed: old\./);
+    assert.match(await say("/reload-skills"), /, 0 added, 0 removed\./);
+  } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
+});
+
 test("a Working folder's skills and helpers are in the / list and in /agents, as they are in the chat; not once it is taken off", async () => {
   process.env.CODER_LOCAL_TEST = "1"; const { makeLocalRunner } = await import("../container/coder-local.mjs"), top = realpathSync(mkdtempSync(join(tmpdir(), "work-"))), dir = (n) => { const d = join(top, n); mkdirSync(d, { recursive: true }); return d; }, folder = dir("home/shop"), home = dir("home"), shared = dir("home/shared"), project = "local-work1"; let sent = [];
   dir("home/shared/.coder/skills/ship"); writeFileSync(join(shared, ".coder/skills/ship/SKILL.md"), "---\nname: ship\ndescription: Ships it\n---\nSHIP-WORDS\n"); dir("home/shared/.coder/agents"); writeFileSync(join(shared, ".coder/agents/mover.md"), "---\nname: mover\ndescription: Moves\n---\nMove.\n");

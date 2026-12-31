@@ -645,6 +645,8 @@ export const JOBS = new Map();
 export const SKILL_HOOKS = new Map();
 /** Each chat's files that brought it a skill: one in the .coder/skills of the file's own folder, or one with `paths` it fits. Kept as the hooks are. */
 export const SKILL_FILES = new Map();
+/** The names of each chat's skills at its last message: what /reload-skills counts as added and removed. Kept as the hooks are. 2026-12-31. */
+export const SKILL_NAMES = new Map();
 /**
  * THE PLUGIN MONITORS STARTED IN EACH CHAT (coder-pluginmonitors.mjs, 2026-12-09): chat → the keys started, so each starts once
  * while this machine runs, as Claude Code's once per session; and the errors already shown on the page.
@@ -9008,6 +9010,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // (The skills' frontmatter hooks registered in this chat, kept between its messages; /clear empties them. And the skills
         // read again when a SessionStart hook says reloadSkills. 2026-11-27, coder-fmhooks.mjs.)
         skillHooks: { get: () => SKILL_HOOKS.get(project) || [], set: (v) => { SKILL_HOOKS.set(project, Array.isArray(v) ? v.slice(0, 2048) : []); } },
+        skillsWere: { get: () => SKILL_NAMES.get(project) || null, set: (v) => { SKILL_NAMES.set(project, v); } },
         skillsBrought: { get: () => SKILL_FILES.get(project) || [], set: (v) => { SKILL_FILES.set(project, v.slice(-200)); } },
         skillRoots: () => chatSkillRoots(dir, skillAdded),
         agentDirs: () => skillAdded,

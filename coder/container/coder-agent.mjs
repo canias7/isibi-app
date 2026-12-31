@@ -3471,6 +3471,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   };
   // (WHAT THE FILES OF EARLIER MESSAGES BROUGHT STAYS, Claude Code: "stay available for the rest of the session". They were gone with the next
   // message, while the page's / menu still offered them. 2026-12-31.)
+  const keepNames = () => { if (!subagent && deps.skillsWere && Array.isArray(skills) && !Array.isArray(tools) && !github) deps.skillsWere.set(skillList.map((s) => s.name)); };
   if (deps.skillsBrought) { if (cleared === true && !(Array.isArray(messages) && messages.length)) deps.skillsBrought.set([]); for (const f of deps.skillsBrought.get()) skillsTouched(f); skillsNews = false; }
   // (A row that takes its tool away, on Never: gloopy-permissions.mjs `gone`.)
   if (Array.isArray(tools)) { const gone = goneTools(permsIn); if (gone.length) tools = tools.filter((t) => !(t && t.function && gone.includes(t.function.name))); }
@@ -6567,13 +6568,15 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // the message, as Claude Code loads it, unless a rule denies that skill.
       // /reload-skills (2026-12-02; coder-workflow-skills.mjs): the skill and command folders read again now, and the count said;
       // saved workflows are read from their files at each run, so an edited one runs as edited.
+      // (Counted from the chat's last message: the folders are read at every message, so what was just added was always "0 added". 2026-12-31.)
       if (!subagent && opening !== "note" && !github && isReloadSkills(text) && typeof deps.reloadSkills === "function") {
         let rep;
-        try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { rep = reloadSkillsReport(skillList, again); skillList = freshSkills(again); } } catch { rep = null; }
+        try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { const were = deps.skillsWere && deps.skillsWere.get(); skillList = freshSkills(again); rep = reloadSkillsReport(were ? were.map((name) => ({ name })) : skillList, skillList); } } catch { rep = null; }
         const said = rep ? rep.text + " Saved workflows are read again from their files each time they run." : "The skills could not be read again; the earlier list stays.";
         emit({ type: "note", text: said });
         convo.push({ role: "user", appNote: true, content: "(Note from Coder's app: the owner ran /reload-skills. " + said + " Tell the owner this in one line; do nothing else.)" });
       }
+      keepNames();
       // /skill-doctor (Claude Code's skills docs, "Find unused skills", 2026-12-03): what each skill costs and how often it was used.
       if (!subagent && opening !== "note" && !github && isSkillDoctor(text)) {
         let used = {};
@@ -13822,7 +13825,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       }
     }
     // (SKILLS A TOUCHED FILE BROUGHT: nested ones, and `paths` ones it turned on; the listing again, and the page's / menu.)
-    if (skillsNews) { skillsNews = false; const ls = !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget(), descChars: skillSet && skillSet.descChars }) : ""; if (ls) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); if (skillList.some((x) => x.user)) emit({ type: "skills", list: skillEventList(skillList, deps.root, scrub, { home: local && local.home }) }); }
+    if (skillsNews) { skillsNews = false; keepNames(); const ls = !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget(), descChars: skillSet && skillSet.descChars }) : ""; if (ls) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); if (skillList.some((x) => x.user)) emit({ type: "skills", list: skillEventList(skillList, deps.root, scrub, { home: local && local.home }) }); }
     // (A round that ended early: the job ends as its No, Stop or pause ends it, every call of the round answered or, for a
     // pause, left for the job that takes it up again. Round 5.)
     if (closing) return closedEnd();
