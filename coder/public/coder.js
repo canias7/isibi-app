@@ -16073,7 +16073,7 @@
   function drawLoopLine() { const el = S.root && S.root.querySelector('.cd-loopline'), html = loopLineHTML(); if (el && html) { el.outerHTML = html; loopStopWire(); } else if (!!el !== !!html) draw(); }
   const loopStopWire = () => { const b = S.root && S.root.querySelector('[data-loop-off]'); if (b) b.onclick = () => { if (S.project) lcLoopOff(S.project.id); }; };
   // (What a loop does, without the command and how often: "check the orders". 2026-12-31.)
-  const loopDoes = (t) => String(t || '').replace(/^\/(?:loop|proactive)\b\s*(?:\d+\s*[a-z]+(?:\s+|$))?/i, '');
+  const loopDoes = (t) => String(t || '').replace(/^\/(?:loop|proactive)\b\s*(?:\d+\s*[smhd](?:\s+|$))?/i, '');
   function loopLineHTML() {
     const x = !GLOOPY && S.project && S.project.where === 'local' ? LCRON.get(S.project.id) : null;
     if (!x) return '';
