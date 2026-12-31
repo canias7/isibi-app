@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { join } from "node:path";
 import * as M from "../src/coder-mcp.mjs";
 import * as S from "../src/signin-ended.mjs";
@@ -205,6 +206,21 @@ test("SE15 an alert of Coder's: its look finds the sign-in ended, and the messag
     r.due(); await r.minute(); r.due(); await r.minute(Date.now() + H);
     assert.deepEqual(Object.values(r.bucket.read(S.endedKey("u1")).asks).map((x) => [x.title, x.line, x.need.kind]), [["Sign in to Linear again", "Linear signed you out. Your alert “" + (await r.alerts())[0].name + "” needs it.", "alert"]]);
   } finally { r.stop(); }
+});
+
+test("SE16 signed in as somebody else: the card and the Connectors page say it in a whole sentence, with the account's name or without one, and the card names no button it doesn't have", async () => {
+  const file = (n) => readFileSync(new URL("../public/" + n, import.meta.url), "utf8"), kept = new Map(), none = () => {};
+  const w = { addEventListener: none }, at = { location: { search: "", href: "https://gofarther.test/" }, history: { replaceState: none }, document: { addEventListener: none, hidden: false }, localStorage: { getItem: (k) => kept.get(k) || null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }, URL, URLSearchParams, setInterval: none, setTimeout: none, console };
+  const c = vm.createContext({ ...at, window: w }); for (const f of ["signin-again.js", "mate-connectors.js"]) vm.runInContext(file(f), c);
+  const card = { id: "k1", title: "Sign in to Notion again", line: "x", connector: "c1", account: "a1", app: "Notion", name: "", side: "mates" };
+  const v = w.SigninAgain.make({ S: { root: null }, mates: true, chat: () => "gloopy-main", draw: none, esc: String, signIn: none, call: async (path) => (path === "/connectors/finish" ? { status: 400, data: { why: "other" } } : { status: 200, data: { card } }) }); await v.look();
+  for (const [account, how] of [["ana@work.test", "as ana@work.test"], ["", "with the one from before"]]) {
+    const said = "You signed in with a different account, so nothing changed. Sign in " + how;
+    assert.equal(w.MateConnectors.wrongOne({ why: "other", account }, "Notion"), said + ", or open Notion and press “+ Add another account”.");
+    kept.set("gf_signin_chat", JSON.stringify({ chat: "gloopy-main", mates: true, app: "Notion", account, state: "s1", at: Date.now() }));
+    assert.ok(await w.SigninAgain.back({ connector: "finish", for: "mates", state: "s1", code: "x" }));
+    assert.equal((/role="alert">([^<]*)</.exec(v.html()) || [])[1], said + ".");
+  }
 });
 
 // ── THE PAGE ──
