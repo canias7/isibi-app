@@ -129,3 +129,11 @@ for (const [where, o] of WAYS) test("SC8 a table's words and numbers are never b
   });
   for (const w of WHO) assert.deepEqual(r[w], { cells: 12, broken: [], last: true }, w);
 });
+
+for (const [where, o] of WAYS.slice(0, 2)) test("SC13 a photo this browser can't show goes along as a file, and nothing says it failed; a broken picture is refused in the name of who is asked, with both: " + where, skip, async () => {
+  for (const who of WHO) {
+    const api = (k) => (/^PUT .*\/files$/.test(k) ? { ok: true, file: { id: "f1", name: "IMG_1.heic", size: 3 } } : undefined), c = await openChat(await browser(), who, [u("Hi"), end("Hi.")], { ...o, api }), put = (name, type) => c.p.evaluate(([A, name, type]) => { const f = document.querySelector(A + "#cdFile"), d = new DataTransfer(); d.items.add(new File(["abc"], name, { type })); f.files = d.files; f.dispatchEvent(new Event("change", { bubbles: true })); }, [c.A, name, type]), said = () => c.p.evaluate((A) => document.querySelector(A + ".cd-log").innerText, c.A);
+    await put("IMG_1.heic", "image/heic"); await c.p.waitForSelector(c.A + "#cdForm .cd-file-chip:not(.is-up)"); await c.p.waitForTimeout(300); assert.doesNotMatch(await said(), /Unable to/, who); assert.equal(await c.p.locator(c.A + "#cdForm .cd-file-chip").count(), 1);
+    await put("a.png", "image/png"); await c.p.waitForFunction((A) => /Unable to resize image/.test(document.querySelector(A + ".cd-log").innerText), c.A); assert.match(await said(), who === "mate" ? /an encoding (?!Coder)\S.* cannot read/ : /an encoding Coder cannot read/, who); await c.end();
+  }
+});

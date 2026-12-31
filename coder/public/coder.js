@@ -9370,7 +9370,7 @@
       const n = here() ? S.pics.length : kept() ? (kept().pics || []).length : 4;
       if (n >= 4) { if (here()) note('At most 4 pictures a message.'); break; }
       const p = await shrink(f);
-      if (p && !p.error) { if (here()) S.pics = [...(S.pics || []), p].slice(0, 4); else if (kept()) kept().pics = [...(kept().pics || []), p].slice(0, 4); } else if (here()) note(picFailText(p));
+      if (p && !p.error) { if (here()) S.pics = [...(S.pics || []), p].slice(0, 4); else if (kept()) kept().pics = [...(kept().pics || []), p].slice(0, 4); } else if (here() && /^image\/(png|jpeg|webp|gif)$/.test(f.type)) note(forWho(picFailText(p))); // (Another kind went along as a file above: nothing failed. 2026-12-31.)
     }
     draw();
   }
