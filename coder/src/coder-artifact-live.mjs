@@ -22,6 +22,7 @@ import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, rulesOfPage, wholeOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
 import { connectorsNow, callTool, permOf, keepsAsking, asksAlways, sameConnector } from "./coder-mcp.mjs";
 import { toolTitle } from "../container/connector-input.mjs";
+import { MAY_HAVE_RUN } from "../container/coder-mcperr.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 import { metered } from "./plan-meter.mjs";
 
@@ -311,6 +312,12 @@ async function assetFile(bucket, a, id) {
   return new Response(o.body || (await o.arrayBuffer()), { headers: { "content-type": ASSET_TYPES.test(type) ? type : "application/octet-stream", "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'", "cache-control": "private, no-store", "content-disposition": "attachment" } });
 }
 
+/** Why an app's step failed, for whoever has the page open: the words for the AI say to it what to do next. `theirs`: it is another person's account. 2026-12-31. */
+function failedWords(r, app, theirs) {
+  if (r.signIn) return theirs ? "The page owner's " + app + " connector needs a new sign-in." : "Your " + app + " connector needs you to sign in again. Do that in Connectors, then reload the page.";
+  const t = String(r.text || "").replace(/^error: /, "").replace(/\. The sign-in still works,[\s\S]*$/, "").replace(MAY_HAVE_RUN, "It may have been done all the same: look before you do it again.").replace(/\. Don't do it another way; say that it is off/, "").trim();
+  return t === "(no output)" || !t ? "The step failed, and " + app + " did not say why." : theirs ? t : t.replace("the owner reconnects", "reconnect");
+}
 /**
  * CONNECTOR CALLS (2026-12-01, viewers' connectors; Claude Code's artifacts page, "How connector calls work for viewers": "By
  * default, when a published page calls a connector, the call uses the account of the person viewing the page, not the account
@@ -378,7 +385,7 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   }
   if (!(await room(bucket, base(a, "mcp-calls", a.f.page.id + ".json"), MCP_PER_HOUR, now))) return err("rate_limited", "This page has called its connectors " + MCP_PER_HOUR + " times in the last hour.", 429);
   const r = await (deps.callTool || callTool)(env, bucket, whose, c.id, t.name, input, { fetchFn: deps.fetchFn || fetch, now, side, ...(ofPage ? { account: s.account || c.id } : c.accounts ? { one: c.id } : {}) });
-  if (r && r.isError) return err("tool_error", String(r.text || "the tool failed").slice(0, 2000), 502);
+  if (r && r.isError) return err("tool_error", failedWords(r, s.server, asOwner && a.role !== "owner").slice(0, 2000), 502);
   let payload = r && r.text; try { payload = JSON.parse(payload); } catch { /* text */ }
   return json({ ok: true, value: { payload } });
 }

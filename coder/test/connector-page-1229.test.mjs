@@ -14,7 +14,7 @@ async function fixture() {
   const r = await artifactNow(env, bucket, "u1", {}, { html: "<!doctype html><title>Trades</title><p>x", title: "Trades", capabilities: { mcp: { servers: [{ server: "Bank", tools: ["balance", "place_order", "note"], write: true }] } } }, { chat: "chat-one" });
   assert.equal(r.ok, true, JSON.stringify(r)); await setPerson(env, bucket, "u1", r.id, "bo", "viewer");
   const ran = [], link = String(r.pageLink).split("/page/")[1];
-  const mcp = async (u, op, args) => { const url = new URL("https://gofarther.dev/api/coder/page-cap/" + link), q = await pageLiveRoute(new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cap: "mcp", op, args }) }), env, bucket, ["page-cap", link], url, { who: async () => u, callTool: async (e, b, uid, cid, tool, input) => { ran.push(uid + " " + tool + " " + JSON.stringify(input)); return { text: "{}" }; } }); return { status: q.status, ...(await q.json()) }; };
+  const mcp = async (u, op, args, ans) => { const url = new URL("https://gofarther.dev/api/coder/page-cap/" + link), q = await pageLiveRoute(new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cap: "mcp", op, args }) }), env, bucket, ["page-cap", link], url, { who: async () => u, callTool: async (e, b, uid, cid, tool, input) => { ran.push(uid + " " + tool + " " + JSON.stringify(input)); return ans ? ans() : { text: "{}" }; } }); return { status: q.status, ...(await q.json()) }; };
   return { mcp, ran, bucket, id: r.id };
 }
 
@@ -43,6 +43,15 @@ test("CP2b what the page asks and says is in plain words: the tool by its title,
   assert.match((await mcp(ANA, "call", { ...ORDER, tool: "note" })).error, /^Allow this page to use “Note” in Bank\? Live sharing is on/);
   bucket.m.set(own, JSON.stringify(JSON.parse(bucket.m.get(own)).map((c) => ({ ...c, tools: c.tools.map((t) => (t.name === "note" ? { ...t, title: "Write a note" } : t)), as: "ana@home.dev", accounts: [{ id: "bsecond001", side: "coder", status: "ok", as: "ana@work.dev" }] })))); live([{ ...S, account: "bsecond001" }]);
   assert.match((await mcp(ANA, "call", { ...ORDER, tool: "note" })).error, /^Allow this page to use “Write a note” in Bank \(ana@work\.dev\)\?/);
+});
+test("CP2c an app's step that failed is told to whoever has the page open: no words meant for the AI, and a sign-in that ended says whose it is", async () => {
+  const { mcp, bucket } = await fixture(), key = [...bucket.m].find(([, v]) => /"title":"Trades"/.test(v) && /^\[/.test(v))[0]; let r = null; const say = async (u, x) => { r = { isError: true, ...x }; return (await mcp(u, "call", { server: "Bank", tool: "balance" }, () => r)).error; };
+  await mcp(BO, "approve", { server: "Bank", tool: "balance" });
+  const NO = { text: "error: Bank said no to this one: not your account. The sign-in still works, and so do the connector's other tools: the account may have no access to it. Say so; don't ask the owner to connect Bank again" }, LOST = { text: "error: the MCP server answered 502. The tool may have run: check whether it did before running it again. If you can't check, say so and ask first.", lost: true }, OVER = { text: "error: the Bank connector needs the owner to sign in again (Plugins, on its page)", signIn: true };
+  assert.equal(await say(BO, NO), "Bank said no to this one: not your account"); assert.equal(await say(BO, LOST), "the MCP server answered 502. It may have been done all the same: look before you do it again.");
+  assert.equal(await say(BO, OVER), "Your Bank connector needs you to sign in again. Do that in Connectors, then reload the page."); assert.equal(await say(BO, { text: "No such row" }), "No such row"); assert.equal(await say(BO, { text: "(no output)" }), "The step failed, and Bank did not say why.");
+  bucket.m.set(key, JSON.stringify(JSON.parse(bucket.m.get(key)).map((p) => ({ ...p, liveShare: true })))); await mcp(ANA, "approve", { server: "Bank", tool: "balance" });
+  assert.equal(await say(BO, OVER), "The page owner's Bank connector needs a new sign-in."); assert.match(await say(ANA, OVER), /^Your Bank connector needs you to sign in again/);
 });
 test("CP3 in the page: two calls are two questions, a remembered answer is not given for one, and the page can't say yes by itself", { timeout: 120000, skip: chromium ? false : "Playwright is not here" }, async () => {
   const s = await site();
