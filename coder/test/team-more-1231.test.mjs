@@ -57,8 +57,9 @@ test("a smaller seat for somebody from the next bill: Settings > Billing says wh
 
 test("a team's plan that has ended, or is paused by the bank, is said of the team, not of a plan of one's own", skip, async () => {
   const o = await shop(), says = async (who, where, at, words) => { const g = await open(o.w, o[who], { team: who === "ana" ? o.t : o.at[who], where, at }); try { await g.see(words); } finally { await g.ctx.close(); } }, url = "/team/" + o.t.id, c = o.w.stripe.charges[0];
-  o.w.stripe.fight(c, "needs_response"); await o.ana.get(url + "?fresh=1"); await says("mia", "web", "/settings/plan", "Your team’s plan is paused while a payment is being looked into with your bank."); o.w.stripe.fight(c, "won"); await o.ana.get(url + "?fresh=1");
+  o.w.stripe.fight(c, "needs_response"); await o.ana.get(url + "?fresh=1"); await says("mia", "web", "/settings/plan", "Your team’s plan is paused while a payment is being looked into with your bank."); for (const at of ["/team/usage", "/team/people"]) await says("ana", "web", at, "This team is paused while a payment is being looked into with your bank."); o.w.stripe.fight(c, "won"); await o.ana.get(url + "?fresh=1");
   await o.ana.post(url + "/cancel", {}); o.w.forward(31 * 86400e3); o.w.stripe.renew(); await o.ana.get(url + "?fresh=1");
+  await says("ana", "web", "/team/usage", "This team is read only until its plan is paid.");
   for (const [who, where] of [["mia", "web"], ["leo", "phone"], ["ana", "web"]]) await says(who, where, "/settings/plan", "Your team’s plan has ended. Your chats and files are all still here to read.");
 });
 
