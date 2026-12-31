@@ -2,7 +2,7 @@
 // No network, no AI call: the Worker's own code over a made-up bucket.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -317,5 +317,18 @@ test("a skill that a file brought, from the file's own folder or by its paths, i
     steps = [{ message: { role: "assistant", content: "", tool_calls: [{ id: "t1", type: "function", function: { name: "read", arguments: JSON.stringify({ path: "pkg/a.txt" }) } }] }, usage: { in: 1, out: 1 } }]; assert.match(await say("look"), /Ships it/);
     assert.equal(await names(), "ship,tidy"); const next = await say("/ship"); assert.match(next, /SHIP-WORDS/); assert.match(next, /Tidies text/);
     messages = []; assert.doesNotMatch(await say("/ship", { cleared: true }), /SHIP-WORDS|Ships it|Tidies text/); assert.equal(await names(), "tidy");
+  } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
+});
+
+test("a program in a plugin's bin folder is found by Coder's commands, after the person's own: the startup file's PATH doesn't take it away", async () => {
+  process.env.CODER_LOCAL_TEST = "1"; const { makeLocalRunner } = await import("../container/coder-local.mjs"), top = realpathSync(mkdtempSync(join(tmpdir(), "bins-"))), dir = (n) => { const d = join(top, n); mkdirSync(d, { recursive: true }); return d; }, project = "local-bins1", home = dir("home"), folder = dir("home/shop"), root = dir("home/.coder/plugins/cache/m/tools one/1.0.0"); let sent = [], steps = [], messages = [];
+  writeFileSync(join(home, ".bashrc"), 'export PATH="$PATH:' + dir("home/mine") + '"\n'); writeFileSync(join(home, "mine", "both"), "#!/bin/sh\necho OWN-BOTH\n", { mode: 0o755 });
+  dir("home/.coder/plugins/cache/m/tools one/1.0.0/bin"); for (const n of ["hello-plugin", "both"]) writeFileSync(join(root, "bin", n), "#!/bin/sh\necho PLUGIN-" + n + "\n", { mode: 0o755 });
+  dir("home/.coder/plugins/cache/m/tools one/1.0.0/.claude-plugin"); writeFileSync(join(root, ".claude-plugin", "plugin.json"), '{"name":"tools"}'); writeFileSync(join(home, ".coder", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "tools@m": [{ scope: "user", installPath: root, version: "1.0.0" }] } })); writeFileSync(join(home, ".coder", "settings.json"), '{"enabledPlugins":{"tools@m":true}}');
+  const r = await makeLocalRunner({ folder, home, chat: project, memRoot: dir("m"), gitRoot: dir("g"), bgRoot: dir("b"), env: { PATH: process.env.PATH, HOME: home, SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, send: async (q) => { sent.push(JSON.stringify(q.messages)); return steps.shift() || { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }; } });
+  try {
+    steps = [{ message: { role: "assistant", content: "", tool_calls: [{ id: "b1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "hello-plugin; both" }) } }] }, usage: { in: 1, out: 1 } }];
+    assert.equal((await r.call("POST", "/turn", { project, text: "go", messages, mode: "acceptEdits", rules: { allow: ["Bash"] } })).status, 200); let st = null; for (let i = 0; i < 3000 && !(st && st.result); i++) { st = (await r.call("GET", "/state?project=" + project + "&since=0")).body; if (!st.result) await new Promise((d) => setTimeout(d, 5)); }
+    assert.match(sent.at(-1), /PLUGIN-hello-plugin/); assert.match(sent.at(-1), /OWN-BOTH/); assert.doesNotMatch(sent.at(-1), /PLUGIN-both/);
   } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
 });

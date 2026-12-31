@@ -3003,13 +3003,16 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     // (Enabled plugins' bin/ folders, after the PATH's own entries, so a plugin can't shadow git or ls: Claude Code's "Plugin
     // bin/ directories come after the user's own PATH entries". 2026-11-28.)
     if (PLUGIN_BINS.length && typeof env.PATH === "string") env.PATH += delimiter + PLUGIN_BINS.join(delimiter);
+    // (And after the startup file's snapshot, whose own PATH stands in the prefix: it took theirs away again, so a plugin's program was
+    // "command not found". 2026-12-31.)
+    const bins = prefix && PLUGIN_BINS.length ? "\\builtin export PATH=\"$PATH\"" + PLUGIN_BINS.map((b) => ":" + shellWord(driveMsys(b) || b)).join("") + "\n" : "";
     const g = Number.isInteger(gid) ? gid : uid;
     const nonce = follow ? randomUUID().replace(/-/g, "").slice(0, 16) : "";
     // The command's own shell goes to its folder first, and follows where it ends.
     // (Then what every command of Coder's reads first: the startup file's aliases and functions, the owner's CODER_ENV_FILE.)
     // (In zsh, the command itself through eval, as Claude Code runs it: zsh reads all of a `-c` script before it runs any of
     // it, so the snapshot's aliases would not apply to it otherwise.)
-    command = (typeof start === "string" && start && start !== dir ? "\\builtin cd -- " + shellWord(start) + " || \\builtin exit 1\n" : "") + (typeof prefix === "string" ? prefix : "") + (follow ? cwdTrap(nonce) : "") + (isZsh(sh) ? "\\builtin eval " + shellWord(command) : command);
+    command = (typeof start === "string" && start && start !== dir ? "\\builtin cd -- " + shellWord(start) + " || \\builtin exit 1\n" : "") + (typeof prefix === "string" ? prefix : "") + bins + (follow ? cwdTrap(nonce) : "") + (isZsh(sh) ? "\\builtin eval " + shellWord(command) : command);
     // (`merge`: the AI's own commands write their errors where their output goes, so lines stay in the order they were
     // written, as Claude Code's one output file keeps them: Bash docs pass 9, two pipes had put every error last.)
     // (`errFile`, a local chat's command whose hooks are told its result: what it writes to its errors also goes to that file,
