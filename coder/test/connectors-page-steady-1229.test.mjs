@@ -110,3 +110,14 @@ T("CPS12 a group folded stays folded when the page is drawn again; Mark as seen 
     await manage(x, "Notion"); let to = ""; await x.ctx.route("https://auth.example.com/**", (e) => { to = e.request().url(); return e.fulfill({ status: 204, body: "" }); }); await p.click('[data-cx="asign"][data-id="asunnyshop1"]'); await until(async () => { const b = p.locator(".mks-veil [data-yes]"); if (await b.count()) await b.click(); return to; }, who + ": its sign-in"); assert.deepEqual(x.errors, []); await x.end();
   }
 });
+
+T("CPS13 one that was disconnected on another device while this list was open: Reconnect says so and its row goes; opening it says so on the list", async () => {
+  for (const [who, gh] of PLACES) {
+    const x = await connectors({ gh, have: [rec("cacme00001", "Acme", { status: "error", error: "It did not answer." }), rec("cbeta00001", "Beta"), rec("cgamma0001", "Gamma")] }), { p } = x, side = gh ? "" : "?for=mates"; await x.row("Acme").waitFor(); await x.row("Gamma").waitFor();
+    for (const id of ["cacme00001", "cbeta00001"]) assert.equal((await x.raw("DELETE", "/connectors/" + id + side)).status, 200);
+    await x.row("Acme").locator("button", { hasText: "Reconnect" }).click(); await until(async () => /any more|no such/.test(await note(p)), who + ": said"); await until(async () => !(await x.row("Acme").count()), who + ": its row goes");
+    assert.deepEqual([await x.row("Beta").count(), await x.row("Gamma").count()], [0, 1], who); assert.deepEqual(x.errors, []); await x.end();
+    const y = await connectors({ gh, have: [rec("cbeta00001", "Beta"), rec("cgamma0001", "Gamma")] }); await y.row("Beta").waitFor(); await y.raw("DELETE", "/connectors/cbeta00001" + side); await y.row("Beta").locator("button").click();
+    await until(async () => (await note(y.p)) === "Beta is no longer connected.", who + ": opened, it is said"); assert.equal(await y.p.locator(".mcx-hd").count(), 0, who + ": the list, not its page"); assert.deepEqual(y.errors, []); await y.end();
+  }
+});

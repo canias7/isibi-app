@@ -126,3 +126,10 @@ test("an account ticked at the moment its connector is disconnected on another d
   const r = await D("POST", "/connectors/" + id + "/accounts/" + one.id + "/use", { on: false });
   assert.equal(gone, true); assert.deepEqual([r.status, r.data], [404, { error: "no such connector" }]);
 });
+
+test("one that was disconnected on another device is answered as gone (404), so the page reads its list again; one that can't be connected isn't", async () => {
+  const b = store(), w = service({ open: false }), D = browser(b, w), id = await signedIn(b, w, { name: "Mail" }), at = "/connectors/" + id;
+  assert.equal((await D("POST", at + "/accounts/a0000000", {})).status, 404, "an account that isn't one of its own"); await D("DELETE", at);
+  for (const [path, body] of [[at, {}], [at, { later: true }], [at + "/accounts", {}], [at + "/accounts/" + id, {}]]) assert.equal((await D("POST", path, body)).status, 404, path + " " + JSON.stringify(body));
+  assert.equal((await D("POST", "/connectors", { name: "X", url: "http://192.168.0.1/mcp" })).status, 400);
+});
