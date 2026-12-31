@@ -40,10 +40,10 @@ import { fitName } from "./coder-text.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
 import { accountMateSkills, cleanMateSkills, localSkillFetcher, makeSkillFiles } from "./mate-skills.mjs";
 import * as skillRunner from "./mate-skill-run.mjs";
-import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
+import { localPlugins, readPlugin, accountPluginNames, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
-import { skillEventList, skillIssues, skillIssueText, SKILLS_MAX } from "./coder-skills.mjs";
+import { skillEventList, skillIssues, skillIssueText, nestedSkillRoots, nestedSkillsFor, SKILLS_MAX } from "./coder-skills.mjs";
 import { planStore } from "./coder-plan-file.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
@@ -1011,7 +1011,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (!f || typeof f.id !== "string") continue;
         const root = toSyncedPaths(String(f.root || ""), realHome);
         if (!existsSync(join(root, ".coder-unpacked"))) continue;
-        try { read.set(root, { id: f.id, parts: readPlugin(realHome, syncedName(f.id) + "@synced", root, { dataDir: toSyncedPaths(String(f.data || ""), realHome), options: f.options || null, entry: f.entry || null }) }); } catch { /* the Worker's copy */ }
+        try { read.set(root, { id: f.id, parts: readPlugin(realHome, syncedName(f.id) + "@synced", root, { dataDir: toSyncedPaths(String(f.data || ""), realHome), options: f.options || null, entry: f.entry || null, starts: f.starts || null }) }); } catch { /* the Worker's copy */ }
       }
       synced = syncedParts(parts, { ...opts, readUnpacked: (root) => (read.has(root) ? unpackedServers(read.get(root).parts) : {}), readMonitors: (root) => { const p = read.has(root) ? read.get(root).parts : null; return p ? { monitors: p.monitors, errors: p.monitorErrors } : null; } });
       syncedRead = synced.pluginFiles.map((f) => read.get(f.root)).filter(Boolean);
@@ -1038,7 +1038,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const mateSkillsNow = async () => { const { list, fresh } = await mateSkills.look(); if (fresh) try { mateStore.clean(cleanMateSkills(list)); } catch { /* the next look's */ } return list; };
   if (gl) try { skillRunner.sweepSkillTemp(); } catch { /* best effort */ }
   let skillsKept = null;
-  const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, withUnpackedSkills(syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames()), syncedRead, realHome));
+  const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, withUnpackedSkills(syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames(), accountPluginNames(partsKept)), syncedRead, realHome));
   // THE ACCOUNT'S PLUGINS, CONNECTORS AND SKILLS, LOADED ONCE AND KEPT (2026-12-14; measured in the real app: the three Worker
   // fetches before every turn took 1.2 to 2.6 s). Claude Code loads them at the session's start and loads them again only on
   // a change (/reload-plugins once the plugin menu closes, its skill folders watched, an MCP server's list_changed). Here:
@@ -1061,12 +1061,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!acctQueued) acctQueued = acctBusy.catch(() => null).then(() => { acctQueued = null; return loadAccount(); });
     return acctQueued;
   };
-  let acctLoaded = false;
+  // (Not loaded while the server could not be reached: the next message asks again. A first message sent with no internet left the one after it,
+  // with internet, without the person's skills and plugins. 2026-12-31.)
+  let acctLoaded = false; const acctThere = () => !acctSkills || acctSkills.real;
   const accountForTurn = async () => {
-    if (!acctLoaded) { await loadAccount(); acctLoaded = true; return; }
+    if (!acctLoaded) { await loadAccount(); acctLoaded = acctThere(); return; }
     if (acctChange) await withinMs(acctChange, RELOAD_WAIT_MS);
   };
-  const accountChanged = () => { const p = loadAccount().catch(() => null); acctChange = p; p.then(() => { if (acctChange === p) acctChange = null; }); acctLoaded = true; return p; };
+  const accountChanged = () => { const p = loadAccount().catch(() => null); acctChange = p; p.then(() => { if (acctChange === p) acctChange = null; acctLoaded = acctThere(); }); acctLoaded = true; return p; };
   // (The wake's look, every wakeMs, for the chats this runner started a turn for: noteWake below.)
   let wakeTimer = null;
   if (typeof wake === "function") {
@@ -1085,6 +1087,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const net = setEnvNet(network);
   // (READ ONLY, 2026-12-19, coder-readonly.mjs: the folder was answered "Read only"; the desktop app says so in `init`.)
   const ro = setReadOnlyChat(readOnly === true);
+  // The folders added to the chat, and the Working folders of its rules as the last message brought them: their skills and helpers are the
+  // chat's, so the / list and /agents have them too. (The list left the second kind out, and one typed was then not run. 2026-12-31.)
+  const addedNow = async () => [...new Set([...extraDirs, ...(await S.extraDirsOf(info.workDirs, realHome).catch(() => []))])].filter((d) => d !== real);
   const box = makeLocalSandbox({ folder: real, home: realHome, platform, env: cmdEnv, cmdEnv, extraDirs, net: () => envNet() });
   S.setLocalSandbox(box);
   // (Auto mode's checker is told it judges actions on the person's own computer: coder-checker.mjs.)
@@ -1185,8 +1190,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // person's own the project's, and never said that a file was skipped. No turn and no model call.)
       if (p === "/state" && /[?&]helpers=1(?:&|$)/.test(String(path || ""))) {
         readPlugins();
-        const listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...extraDirs], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [] }));
-        return { status: 200, body: { ok: true, ...agentsView(readAgentFiles({ cwd: real, home: realHome, added: [...extraDirs, ...listed.dirs] }), [...plugins.pluginAgents, ...synced.pluginAgents]) } };
+        const added = await addedNow(), listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...added], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [] }));
+        return { status: 200, body: { ok: true, ...agentsView(readAgentFiles({ cwd: real, home: realHome, added: [...added, ...listed.dirs] }), [...plugins.pluginAgents, ...synced.pluginAgents]) } };
       }
       // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
       // pass on: their list of allowed paths has no /files.)
@@ -1202,8 +1207,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         await withinMs(readSynced(), MCP_PAGE_MS / 2);
         const own = await ownerSkillsNow();
         // (And those of the trusted folders the project's own .coder/settings.local.json lists. 2026-12-22.)
-        const listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...extraDirs], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [], left: [] }));
-        try { list = withOwnerSkills(S.chatSkills(real, [...extraDirs, ...listed.dirs]), own); } catch { list = []; }
+        const added = await addedNow(), listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...added], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [], left: [] }));
+        try { list = withOwnerSkills(S.chatSkills(real, [...added, ...listed.dirs]), own); } catch { list = []; }
+        // (And those a file of this chat brought from its own folder: they stay, coder-agent.mjs skillsTouched. 2026-12-31.)
+        { const by = S.SKILL_FILES.get(String(chat || (model && model.chat) || "")) || [], roots = by.length ? nestedSkillRoots(real) : [], had = new Set(); for (const f of by) try { list = [...list, ...nestedSkillsFor(real, f, roots, had, list).skills]; } catch { /* without them */ } }
         // (What did not load, or loaded with a warning: the reference's /status list of broken skill and command files, its
         // name-refused and duplicate-name notices, and a plugin that could not be loaded. 2026-12-09.)
         let issues = [];
@@ -1264,6 +1271,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const ownSkills = await ownerSkillsNow(false);
         info.bypass = bypassAllowed(body.allowBypass, now);
         info.projectTrusted = !ro && !!(body.rules && body.rules.trust === true);
+        info.workDirs = !ro && body.rules && Array.isArray(body.rules.dirs) ? body.rules.dirs : [];
         // (The chat's own scratch folder, there before its first command: coder-tools.mjs SCRATCH. Cleared by a restart of the
         // computer or its own tidy-up, so made again each turn.)
         if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }

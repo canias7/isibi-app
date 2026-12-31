@@ -29,10 +29,10 @@ import { fitConnectors } from "./coder-connector-fit.mjs";
 import { lettingGo, behind } from "./connector-signout.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
-import { LINK_MARKET } from "./plugin-github.mjs";
+import { LINK_MARKET, startsOf } from "./plugin-github.mjs";
 import { fromGithubRoutes, updateFromLink, ourMarket, isOurList, forgetNewer } from "./coder-fromgithub.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
-import { skillNameTaken, splitSkill } from "../container/coder-skill-names.mjs";
+import { nameOk, skillNameTaken, splitSkill } from "../container/coder-skill-names.mjs";
 import { updateJson, getJson as readStored, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { mailReport } from "./coder-feedback-mail.mjs";
 import { dropFiles, filesNo } from "./mate-skills.mjs";
@@ -41,6 +41,8 @@ import { satisfies } from "../container/plugin-rules.mjs";
 
 export const SAVED_SKILLS_MAX = 50;
 export const PLUGINS_MAX = 30;
+/** The most skills one chat is sent, as many as the agent takes (container/coder-skills.mjs SKILLS_MAX). It was 130: the last plugins' were missing, and nothing said so. 2026-12-31. */
+export const SKILLS_SENT_MAX = 1000;
 export const GUIDE_MAX = 100_000;
 export const SKILL_BODY_MAX = 20_000;
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
@@ -433,7 +435,8 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   // (A strict:false entry's own language servers go with the install, for local chats; their names join the details. 2026-12-09.)
   const entryLsp = entry.lspServers !== undefined ? { entryLsp: entry.lspServers, lspServers: [...new Set([...(Array.isArray(got.plugin.lspServers) ? got.plugin.lspServers : []), ...lspNamesOf(entry.lspServers)])].slice(0, 30) } : {};
   const rec = { ...got.plugin, ...entryLsp, ...(entry.parts ? { entryParts: entry.parts } : {}), description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(got.commit ? { sha: got.commit } : {}), ...(got.gh ? { gh: got.gh } : {}), ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
-    };
+    // (What it starts by itself, as its page shows it: all a computer starts of it. 2026-12-31.)
+    starts: await startsOf(got.bytes, got.base, got.plugin, { entryLsp: entry.lspServers, entryParts: entry.parts }) };
   // (The switch, the settings and the star as they are now, not as they were before the download. The star was lost by an update until 2026-12-22.)
   let full = false;
   await changeList(bucket, pluginsKey(uid), (v) => {
@@ -506,9 +509,10 @@ export async function setPluginEnabled(bucket, uid, id, on, seen = []) {
     if (!x) return { error: pluginId(me) + " needs " + d.id + ", which is not installed. Install it first." };
     if (!isEnabled(x)) { const r = await setPluginEnabled(bucket, uid, d.id, true, [...seen, pluginId(me)]); if (r.error) return r; alsoOn.push(d.id, ...(r.alsoOn || [])); }
   }
-  const p = await changePlugin(bucket, uid, id, (x) => { x.enabled = on === true; });
+  // (One of its connectors the person had switched off stays off when the plugin is turned on again, `ownOff`: its settings stay. 2026-12-31.)
+  let wasOn = false; const p = await changePlugin(bucket, uid, id, (x) => { wasOn = isEnabled(x); x.enabled = on === true; });
   if (!p) return { error: "No installed plugin has that name." };
-  await changeConnectors(bucket, uid, (conns) => { let n = 0; for (const c of conns) if (c.fromPlugin === pluginId(p)) { partSettings(c); c.disabled = !p.enabled; n++; } return n ? conns : false; });
+  await changeConnectors(bucket, uid, (conns) => { let n = 0; for (const c of conns) if (c.fromPlugin === pluginId(p)) { const off = c.disabled === true; partSettings(c); c.disabled = !p.enabled || (wasOn ? off : c.ownOff === true); if (p.enabled) delete c.ownOff; else if (wasOn && off) c.ownOff = true; n++; } return n ? conns : false; });
   return { ok: true, enabled: p.enabled, ...(alsoOn.length ? { alsoOn } : {}) };
 }
 
@@ -753,17 +757,20 @@ export async function ownerSkills(bucket, uid, { off = false, commands = true } 
     for (const c of team) out.push(teamSkillOff(our.off, c.name) ? { name: c.name, off: true } : { name: c.name, description: c.description, body: c.body, source: "team" });
     out.push(...our.skills);
   }
+  const names = new Set(out.map((x) => low(x.name)));
   for (const p of shared && shared.off.plugins === true ? [] : loadOrder(all)) {
     if (p.notLoaded || isOurs(p) || isEnabled(p) === off) continue;
     for (const s of [...(p.skills || []), ...(commands ? p.commands || [] : [])]) {
-      const c = cleanSkill({ ...s, body: withPluginVars(p, s.body) });
+      // (A command in a folder, /kit:db:migrate, and a skill with a name such as café: not in the / list of a new chat before 2026-12-31.)
+      const c = String(s.name).split(":").every(nameOk) && cleanSkill({ ...s, name: "x", body: withPluginVars(p, s.body) });
       if (!c) continue;
-      const name = nsOf(p) + ":" + c.name;
-      if (out.some((x) => x.name.toLowerCase() === name.toLowerCase())) continue;
+      const name = nsOf(p) + ":" + s.name;
+      if (names.has(low(name))) continue;
+      names.add(low(name));
       out.push({ name, description: c.description, body: c.body, ...(c.asks ? { asks: c.asks } : {}), source: "plugin " + nsOf(p), plugin: pluginId(p), ...(p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(pluginId(p)) } : {}), ...(p.marketplace && s.dir ? { dir: pluginRootOf(p.marketplace, p.name, p.version || "unknown") + "/" + s.dir } : {}) });
     }
   }
-  return out.slice(0, SAVED_SKILLS_MAX * 2 + 30);
+  return out.slice(0, SKILLS_SENT_MAX);
 }
 
 /**
@@ -779,18 +786,21 @@ export async function ownerPluginParts(bucket, uid, env = null) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("plugins:" + uid)));
   const out = { account: Array.from(digest.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join(""), hooks: [], agents: [], files: [], keepData: await readKeptData(bucket, uid).catch(() => []) };
   const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
-  const all = await readPlugins(bucket, uid);
+  const all = await readPlugins(bucket, uid), theirs = (await offHere(bucket, uid)).plugins === true ? [] : loadOrder(all);
   // (Ours: their helpers are there for everybody. What one of them did by itself after a change runs only for who had installed it, while it is on.)
-  out.agents.push(...(await oursForAgent(bucket, uid, { plugins: all })).agents);
-  for (const p of (await offHere(bucket, uid)).plugins === true ? [] : loadOrder(all)) {
+  // (One a plugin the person installed has under the same name, plugin and helper, is theirs, as with its skills: ours was used in its place. 2026-12-31.)
+  const full = (ns, a) => (ns + ":" + (a.sub ? a.sub + ":" : "") + agentName(a)).toLowerCase(), own = new Set(theirs.filter((p) => p.marketplace && isEnabled(p)).flatMap((p) => (Array.isArray(p.agents) ? p.agents : []).map((a) => full(nsOf(p), a))));
+  out.agents.push(...(await oursForAgent(bucket, uid, { plugins: all })).agents.filter((a) => !own.has(full(a.plugin, a))));
+  for (const p of theirs) {
     if (p.notLoaded) continue;
     const id = pluginId(p), on = isEnabled(p);
     const where = p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(id) } : {};
-    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ns: nsOf(p), stamp: Number(p.updatedAt || p.at) || 0, ...(p.userConfig && Object.keys(p.userConfig).length ? { options: optionValues(p, secrets[id], true) } : {}), ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}), ...(p.entryParts ? { entry: p.entryParts } : {}) });
+    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ns: nsOf(p), stamp: Number(p.updatedAt || p.at) || 0, ...(p.userConfig && Object.keys(p.userConfig).length ? { options: optionValues(p, secrets[id], true) } : {}), ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}), ...(p.entryParts ? { entry: p.entryParts } : {}), ...(Array.isArray(p.starts) ? { starts: p.starts } : {}) });
     if (hookCount(p.hooks) && !p.hooksLeftOut) out.hooks.push({ plugin: nsOf(p), id, enabled: on, ...where, ...(p.marketplace ? { options: optionValues(p, secrets[id], true) } : {}), hooks: p.hooks.hooks && typeof p.hooks.hooks === "object" ? p.hooks.hooks : p.hooks });
     for (const a of Array.isArray(p.agents) && !isOurs(p) ? p.agents : []) if (a && typeof a.text === "string") out.agents.push({ plugin: nsOf(p), id, enabled: on, file: clip(a.file, 120), ...(a.sub ? { sub: clip(a.sub, 120) } : {}), text: clip(withPluginVars(p, a.text), 20_000) });
   }
-  out.agents = out.agents.slice(0, 30);
+  // (Those switched on first: a chat takes 30, and a switched-off plugin's took the places of one that is on. 2026-12-31.)
+  out.agents = [...out.agents.filter((a) => a.enabled !== false), ...out.agents.filter((a) => a.enabled === false)].slice(0, 30);
   return out;
 }
 

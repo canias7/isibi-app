@@ -124,6 +124,7 @@ import { worktreeBindStore } from "./coder-worktree.mjs";
 import { checkinMsOf, tellHelper, FORK_DIRECTIVE } from "./coder-agents.mjs";
 import { makeHelperBook, helperChat, logFromMessages, stepsFromLog, HELPER_MSG_MAX, HELPER_MSG_WAIT } from "./coder-helperlog.mjs";
 import { customAgentsFrom, ownHelpersNote, AGENT_ID, pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
+import { cloudPluginSkills } from "./local-plugins.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { monitorsToStart, monitorCommand, pluginMonitorsAllowed } from "./coder-pluginmonitors.mjs";
@@ -642,6 +643,10 @@ export const JOBS = new Map();
 /** Per chat: the files its FileChanged hooks watch (watchPaths) and how they were when last looked at. */
 /** Each chat's registered skill hooks (coder-fmhooks.mjs), kept between its messages while this machine runs. */
 export const SKILL_HOOKS = new Map();
+/** Each chat's files that brought it a skill: one in the .coder/skills of the file's own folder, or one with `paths` it fits. Kept as the hooks are. */
+export const SKILL_FILES = new Map();
+/** The names of each chat's skills at its last message: what /reload-skills counts as added and removed. Kept as the hooks are. 2026-12-31. */
+export const SKILL_NAMES = new Map();
 /**
  * THE PLUGIN MONITORS STARTED IN EACH CHAT (coder-pluginmonitors.mjs, 2026-12-09): chat → the keys started, so each starts once
  * while this machine runs, as Claude Code's once per session; and the errors already shown on the page.
@@ -3000,13 +3005,16 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     // (Enabled plugins' bin/ folders, after the PATH's own entries, so a plugin can't shadow git or ls: Claude Code's "Plugin
     // bin/ directories come after the user's own PATH entries". 2026-11-28.)
     if (PLUGIN_BINS.length && typeof env.PATH === "string") env.PATH += delimiter + PLUGIN_BINS.join(delimiter);
+    // (And after the startup file's snapshot, whose own PATH stands in the prefix: it took theirs away again, so a plugin's program was
+    // "command not found". 2026-12-31.)
+    const bins = prefix && PLUGIN_BINS.length ? "\\builtin export PATH=\"$PATH\"" + PLUGIN_BINS.map((b) => ":" + shellWord(driveMsys(b) || b)).join("") + "\n" : "";
     const g = Number.isInteger(gid) ? gid : uid;
     const nonce = follow ? randomUUID().replace(/-/g, "").slice(0, 16) : "";
     // The command's own shell goes to its folder first, and follows where it ends.
     // (Then what every command of Coder's reads first: the startup file's aliases and functions, the owner's CODER_ENV_FILE.)
     // (In zsh, the command itself through eval, as Claude Code runs it: zsh reads all of a `-c` script before it runs any of
     // it, so the snapshot's aliases would not apply to it otherwise.)
-    command = (typeof start === "string" && start && start !== dir ? "\\builtin cd -- " + shellWord(start) + " || \\builtin exit 1\n" : "") + (typeof prefix === "string" ? prefix : "") + (follow ? cwdTrap(nonce) : "") + (isZsh(sh) ? "\\builtin eval " + shellWord(command) : command);
+    command = (typeof start === "string" && start && start !== dir ? "\\builtin cd -- " + shellWord(start) + " || \\builtin exit 1\n" : "") + (typeof prefix === "string" ? prefix : "") + bins + (follow ? cwdTrap(nonce) : "") + (isZsh(sh) ? "\\builtin eval " + shellWord(command) : command);
     // (`merge`: the AI's own commands write their errors where their output goes, so lines stay in the order they were
     // written, as Claude Code's one output file keeps them: Bash docs pass 9, two pipes had put every error last.)
     // (`errFile`, a local chat's command whose hooks are told its result: what it writes to its errors also goes to that file,
@@ -8824,6 +8832,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     if (pluginVia && !gloopy && body.github !== true && Array.isArray(body.pluginFiles)) {
       const failed = await ensurePluginFiles(body.pluginFiles, zipFetcher(pluginVia), { uid: RUN_UID, gid: RUN_GID, keep: body.pluginKeepData }).catch(() => []);
       for (const f of failed) t.events.push({ at: Date.now(), type: "note", text: "Plugin " + f.id + " could not be unpacked: " + f.error });
+      // (Their skills read whole from there, with their headers. 2026-12-31.)
+      if (Array.isArray(body.ownerSkills)) body.ownerSkills = cloudPluginSkills(body.ownerSkills, body.pluginFiles.filter((f) => f && !failed.some((x) => x.id === f.id)));
       PLUGIN_BINS.length = 0;
       for (const f of body.pluginFiles) if (f && f.enabled !== false && typeof f.root === "string" && f.root.startsWith("/opt/coder-plugins/") && !failed.some((x) => x.id === f.id) && existsSync(join(f.root, "bin"))) PLUGIN_BINS.push(join(f.root, "bin"));
     }
@@ -9000,6 +9010,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // (The skills' frontmatter hooks registered in this chat, kept between its messages; /clear empties them. And the skills
         // read again when a SessionStart hook says reloadSkills. 2026-11-27, coder-fmhooks.mjs.)
         skillHooks: { get: () => SKILL_HOOKS.get(project) || [], set: (v) => { SKILL_HOOKS.set(project, Array.isArray(v) ? v.slice(0, 2048) : []); } },
+        skillsWere: { get: () => SKILL_NAMES.get(project) || null, set: (v) => { SKILL_NAMES.set(project, v); } },
+        skillsBrought: { get: () => SKILL_FILES.get(project) || [], set: (v) => { SKILL_FILES.set(project, v.slice(-200)); } },
         skillRoots: () => chatSkillRoots(dir, skillAdded),
         agentDirs: () => skillAdded,
         // (The helpers' files, read here: no limit of a command's output on them, links followed, and on a Windows computer with

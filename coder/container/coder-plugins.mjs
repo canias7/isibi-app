@@ -124,7 +124,9 @@ export function withOwnerSkills(repo, owner) {
     // (A saved or plugin skill that sets hooks asks before it loads, as a repository's does: its `asks`, or its own frontmatter
     // when its text kept it. The spreadsheet's row 326, 2026-11-24. Since 2026-11-28, as Claude Code's: allowed-tools and
     // disallowed-tools don't ask, and the rest of its frontmatter (arguments, allowed-tools, context: fork …) is read too.)
-    const asks = skillAsks(frontMatterOf(s.body)) || (typeof s.asks === "string" && /\bhooks\b/.test(s.asks) ? "hooks" : "");
+    // (`noGrant`: the tools its header allows itself ask all the same, so nothing is asked for them here. local-plugins.mjs cloudPluginSkills.)
+    const head = frontMatterOf(s.body); if (s.noGrant === true) delete head["allowed-tools"];
+    const asks = skillAsks(head) || (typeof s.asks === "string" && /\bhooks\b/.test(s.asks) ? "hooks" : "");
     // (A marketplace plugin's skill has its folder on the machine, with the files beside its SKILL.md: coder-pluginfiles.mjs.)
     // (Or, in a local chat, its folder in the person's own plugin folders: coder-pluginpath.mjs, 2026-12-02.)
     const dir = typeof s.dir === "string" && ((/^\/opt\/coder-plugins\/cache\/[^\0]{1,400}$/.test(s.dir) && !s.dir.includes("/../")) || (!s.dir.startsWith("/opt/") && pluginPathOk(s.dir))) ? s.dir : "(" + String(s.source || "saved").slice(0, 80) + ": no folder)";
@@ -143,9 +145,9 @@ export function withOwnerSkills(repo, owner) {
     // (`ours`: made by Go Farther, for everybody: one of the built-in ones, with the names it had when it came in a plugin.)
     const names = s.ours === true ? (Array.isArray(s.aliases) ? s.aliases : []).filter((x) => typeof x === "string" && x.length <= 200 && !seen.has(skillNameKey(x))) : saved && !clash ? [full] : [];
     if (s.ours === true) for (const x of names) seen.add(skillNameKey(x));
-    out.push({ ...rest, ...(s.ours === true ? { builtin: true } : {}), ...(saved && Array.isArray(s.files) && s.files.length && typeof s.id === "string" ? { fileSkill: { id: s.id, name: s.name, when: "", text: "-", files: s.files } } : {}), name, description: String(s.description || (fields && fields.description) || "").replace(/\s+/g, " ").slice(0, 1536), body: (fields ? fields.body : s.body).slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(names.length ? { aliases: names } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
+    out.push({ ...rest, ...(s.noGrant === true ? { allowed: [] } : {}), ...(s.ours === true ? { builtin: true } : {}), ...(saved && Array.isArray(s.files) && s.files.length && typeof s.id === "string" ? { fileSkill: { id: s.id, name: s.name, when: "", text: "-", files: s.files } } : {}), name, description: String(s.description || (fields && fields.description) || "").replace(/\s+/g, " ").slice(0, 1536), body: (fields ? fields.body : s.body).slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(names.length ? { aliases: names } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
   }
-  for (const s of shut) out.push({ name: s.name, description: "", body: "", dir: "(switched off: no folder)", source: "bundled", model: false, user: false, override: "off", switchedOff: true, ...(Array.isArray(s.aliases) && s.aliases.length ? { aliases: s.aliases.filter((x) => typeof x === "string" && x.length <= 200 && !seen.has(skillNameKey(x))) } : {}) });
+  for (const s of shut) out.push({ name: s.name, description: "", body: "", dir: "(switched off: no folder)", source: "bundled", model: false, user: false, override: "off", switchedOff: true, ...(typeof s.of === "string" && nameOk(s.of) ? { partOf: s.of } : {}), ...(Array.isArray(s.aliases) && s.aliases.length ? { aliases: s.aliases.filter((x) => typeof x === "string" && x.length <= 200 && !seen.has(skillNameKey(x))) } : {}) });
   return out.slice(0, SKILLS_MAX + 30);
 }
 
@@ -192,7 +194,10 @@ export async function pluginTool(name, ctx) {
   const notOwn = (n) => {
     const s = (Array.isArray(ctx.skills) ? ctx.skills : []).find((x) => x && !x.owner && lowName(x.name) === lowName(n)), at = String((s && s.dir) || "");
     if (!s) return "error: the owner has no saved skill called " + String(n).slice(0, 80) + ". list_skills lists their skills.";
-    if (s.builtin) return "error: " + s.name + " is one of Coder's built-in skills: it can't be changed or deleted. A new skill of another name can do it the owner's way.";
+    // (Off on the Skills page, or the team's: said as that. It was called a file in .coder/skills, which isn't there. 2026-12-31.)
+    if (s.switchedOff) return "error: " + s.name + " is switched off on the owner's Skills page. It can't be read, changed or deleted from a chat while it is off: they can turn it on under Plugins, Skills.";
+    if (s.source === "team") return "error: " + s.name + " is their team's skill: the team's admin looks after it, on the team's pages.";
+    if (s.builtin) return "error: " + s.name + (skillNameTaken(s.name) ? " is a part of Coder's own pages: it can't be changed or deleted." : " is one of Go Farther's skills, for everybody: it can't be changed or deleted, only switched off under Plugins, Skills. One of the owner's own with the same name is used in its place.");
     if (s.plugin || /^(plugin|connector)/.test(String(s.source || ""))) return "error: " + s.name + " comes from a plugin or a connector: it can't be changed or deleted here.";
     return "error: " + s.name + " is a file" + (at && !at.startsWith("(") ? " in " + at : " in .coder/skills") + ", not a saved skill: change or delete that file instead.";
   };
@@ -281,11 +286,13 @@ export async function pluginTool(name, ctx) {
     if (!want.length) return done("error: name 1 to 4 skills from search_skills", false);
     const r = await api({ action: "skills_catalog" });
     if (!Array.isArray(r.skills)) return done(r.error || "error: Coder's server did not answer", false);
-    const found = want.map((n) => r.skills.find((s) => s.name === n)).filter(Boolean);
-    const missing = want.filter((n) => !found.some((s) => s.name === n));
-    if (!found.length) return done("error: none of those can be added. search_skills lists the skills the owner can add.", false);
+    // (One that is switched off is not offered: the card said "Added" beside it. 2026-12-31.)
+    const isOff = (n) => (Array.isArray(ctx.skills) ? ctx.skills : []).some((x) => x && x.switchedOff && lowName(x.name) === lowName(n)), off = want.filter(isOff);
+    const found = want.map((n) => r.skills.find((s) => s.name === n && !isOff(n))).filter(Boolean);
+    const missing = want.filter((n) => !found.some((s) => s.name === n) && !off.includes(n)), offText = off.length ? " Switched off on the owner's Skills page, so not suggested: " + off.join(", ") + "." : "";
+    if (!found.length) return done("error: none of those can be added." + offText + " search_skills lists the skills the owner can add.", false);
     emit({ type: "skills_suggest", id, reason: scrub(String(args.reason || "")).slice(0, 300), skills: found.map((s) => ({ name: s.name, description: s.description, saved: !!s.saved })) });
-    return done("ok: the owner now sees a card suggesting the skill" + (found.length > 1 ? "s " : " ") + found.map((s) => s.name).join(", ") + " (Add, Not now)." + (missing.length ? " Not among the skills that can be added, left out: " + missing.join(", ") + "." : "") + overText(over, 4) + " Carry on with the task.");
+    return done("ok: the owner now sees a card suggesting the skill" + (found.length > 1 ? "s " : " ") + found.map((s) => s.name).join(", ") + " (Add, Not now)." + (missing.length ? " Not among the skills that can be added, left out: " + missing.join(", ") + "." : "") + offText + overText(over, 4) + " Carry on with the task.");
   }
   if (name === "propose_skills") {
     // (Said, never dropped or cut in silence: a fifth skill, a name given twice, instructions past the limit, a long

@@ -119,9 +119,14 @@ SIGNS = {"¼": "1/4", "½": "1/2", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛
 ONE = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?)"
 AMOUNT = re.compile(rf"^(\s*(?:[-*•]\s+)?)({ONE})(?:(\s*(?:-|–|to)\s*)({ONE}))?(?![\d/])")
 METRIC = re.compile(r"^\s*(?:g|kg|ml|cl|dl|l|grams?|kilos?|kilograms?|millilit(?:re|er)s?|lit(?:re|er)s?)\b", re.I)
+SMALL = re.compile(r"^\s*(?:g|ml|grams?|millilit(?:re|er)s?)\b", re.I)
+HALVES = re.compile(r"^(\s*(?:[-*•]\s+)?\d+)\s*(?:-|–|&|\band\b)\s*(\d+)/(\d+)(?![\d/])", re.I)
 
 
-def read(text):
+def read(text, rest):
+    # 1,000 g and 1.200 ml are a thousand and more; 1,250 kg and 1.125 cups are a little over one.
+    if re.fullmatch(r"[1-9]\d{0,2}[.,]\d{3}", text) and (SMALL.match(rest) or ("," in text and not METRIC.match(rest))):
+        text = re.sub("[.,]", "", text)
     return sum(Fraction(part.replace(",", ".")) for part in text.split())
 
 
@@ -155,15 +160,17 @@ def main():
         sys.exit("The file could not be read: " + str(e))
     for line in lines:
         plain = re.sub("[" + "".join(SIGNS) + "]", lambda m: (" " if m.start() else "") + SIGNS[m[0]], line)
+        # 1-1/2 cups and 1 and 1/2 cups are one and a half, not from one to a half.
+        plain = HALVES.sub(lambda m: f"{m[1]} {m[2]}/{m[3]}" if int(m[2]) < int(m[3]) else m[0], plain.replace("⁄", "/"))
         found = AMOUNT.match(plain)
         try:
             if not found:
                 raise ValueError
             rest = plain[found.end():]
             metric = bool(METRIC.match(rest))
-            text = found[1] + write(read(found[2]) * factor, metric)
+            text = found[1] + write(read(found[2], rest) * factor, metric)
             if found[4]:
-                text += found[3] + write(read(found[4]) * factor, metric)
+                text += found[3] + write(read(found[4], rest) * factor, metric)
             print(text + rest)
         except (ValueError, ZeroDivisionError):
             print(line)
@@ -186,6 +193,13 @@ The file has the columns who paid, what, amount, shared by. In "shared by", writ
 import csv
 import sys
 from decimal import Decimal, InvalidOperation
+
+
+def plain(t):
+    """An amount as people write it, 48.00, 1,250.00, 48,00 or 1.250,00, with only a point before the cents."""
+    if t.rfind(",") > t.rfind(".") and len(t) - t.rfind(",") - 1 != 3:
+        return t.replace(".", "").replace(",", ".")
+    return t.replace(",", "")
 
 
 def main():
@@ -212,7 +226,7 @@ def main():
     for line, r in rows:
         payer = (r.get("who paid") or "").strip()
         try:
-            cents = int((Decimal((r.get("amount") or "").strip().replace(",", "")) * 100).to_integral_value())
+            cents = int((Decimal(plain((r.get("amount") or "").strip())) * 100).to_integral_value())
         except (InvalidOperation, ValueError, OverflowError):
             sys.exit(f"Line {line}: the amount could not be read. Write it like 48.00.")
         if not payer or cents <= 0:
@@ -708,7 +722,7 @@ Change how many people a recipe feeds and still have it work.
 5. Give the whole recipe again with the new amounts in the steps too, not just in the list.
 
 For other units, weigh when you can: a cup of flour is about 120 g, a cup of sugar about 200 g, a cup of butter about 227 g, and a US cup is about 240 ml.
-`, [{ name: "scale_recipe.py", text: SCALE_PY }]),
+`, [{ name: "scale_recipe.py", text: SCALE_PY }], FIRST, Date.UTC(2026, 11, 31)),
   skill("shared-costs", "Split shared costs", "When friends, family or housemates shared costs and we need to know who owes whom.", `
 # Split shared costs
 
@@ -725,7 +739,7 @@ Work out who pays whom, with as few payments as possible.
 If a cost isn't shared evenly, write one line for each part: the same person paid, with that part's amount and who it is for.
 Ask when something isn't clear. Don't guess who was there.
 You only work it out. Don't send money or ask anybody for it unless they tell you to.
-`, [{ name: "shared-costs.csv", text: SHARED_CSV }, { name: "settle_up.py", text: SETTLE_PY }]),
+`, [{ name: "shared-costs.csv", text: SHARED_CSV }, { name: "settle_up.py", text: SETTLE_PY }], FIRST, Date.UTC(2026, 11, 31)),
   skill("receipts-to-table", "Receipts to a table", "When I send photos or files of receipts or invoices and want them in a table.", `
 # Receipts to a table
 

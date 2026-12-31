@@ -9416,7 +9416,7 @@
     // (A LOCAL CHAT'S OWN SERVERS' RESOURCES too, from the desktop app, 2026-12-15: the reference's @ list has every connected
     // server's. Theirs first; the account's after.)
     const own = DESKTOP_LOCAL && S.project && S.project.where === 'local' && localHere(S.project)
-      ? localCall('GET', '/mcp').then((r) => (r && r.status === 200 && r.body && Array.isArray(r.body.servers) ? r.body.servers : []).filter((x) => x && x.status === 'connected' && Array.isArray(x.resources) && x.resources.length).map((x) => ({ name: x.name, status: 'ok', resources: x.resources }))).catch(() => [])
+      ? localCall('GET', '/mcp').then((r) => (r && r.status === 200 && r.body && Array.isArray(r.body.servers) ? r.body.servers : []).filter((x) => x && x.status === 'connected' && ((Array.isArray(x.resources) && x.resources.length) || (Array.isArray(x.prompts) && x.prompts.length))).map((x) => ({ name: x.name, status: 'ok', resources: x.resources, prompts: x.prompts }))).catch(() => [])
       : Promise.resolve([]);
     Promise.all([call('/connectors'), own]).then(([r, mine]) => {
       const list = [...mine, ...(r && r.status === 200 && r.data && Array.isArray(r.data.connectors) ? r.data.connectors : [])];
@@ -9598,7 +9598,7 @@
     const fr = S.skillsFresh && S.project && S.skillsFresh.chat === S.project.id && S.skillsFresh.at > at ? S.skillsFresh.list : null;
     // (The runner's list names the folder's, personal, saved and plugin skills; Coder's own and the connectors' stay from the step.)
     const names = fr ? new Set(fr.map((x) => String(x.name).toLowerCase())) : null;
-    const list = fr ? [...fr, ...base.filter((x) => x && !names.has(String(x.name).toLowerCase()) && !['folder', 'personal', 'saved', 'plugin'].includes(x.source))] : base.slice();
+    const list = fr ? [...fr, ...base.filter((x) => x && !names.has(String(x.name).toLowerCase()) && !['folder', 'personal', 'saved', 'team', 'plugin'].includes(x.source))] : base.slice();
     // (THE ACCOUNT'S SAVED SKILLS AS THIS PAGE KNOWS THEM, 2026-12-22: one just saved, on the Plugins page or from a card, was "Unknown
     // command" in a chat whose runner was not running, and one renamed or deleted was still listed.)
     const own = typeof window !== 'undefined' && window.CoderPluginsUI && window.CoderPluginsUI.savedSkills ? window.CoderPluginsUI.savedSkills() : null;
@@ -9614,11 +9614,16 @@
     if (acct) {
       const off = new Set(acct.off), was = new Set(acct.ours.flatMap((x) => x.aliases || []).map((n) => String(n).toLowerCase()));
       for (let i = list.length - 1; i >= 0; i--) { const x = list[i], n = String((x && x.name) || '').toLowerCase(); if (x && x.source !== 'folder' && x.source !== 'personal' && (off.has(n) || (x.source === 'plugin' && was.has(n)))) list.splice(i, 1); }
+      // (Nor one of a plugin, or of the team's, that was switched off or removed since the chat's last message. 2026-12-31.)
+      if (!fr && acct.left && acct.left.size) for (let i = list.length - 1; i >= 0; i--) { const x = list[i], t = x && (x.source === 'plugin' || x.source === 'team') ? acct.left.get(String(x.name).toLowerCase()) : 0; if (t && !(ev && Number(ev.at) > t)) list.splice(i, 1); }
       const there = new Set(list.map((x) => String((x && x.name) || '').toLowerCase()));
       list.push(...acct.ours.filter((x) => !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: 'builtin' })));
+      // (One of a plugin installed, or shared by the team, since the chat's last message: "Unknown command" there until another went. A runner that answered has its own. 2026-12-31.)
+      if (!fr) list.push(...(acct.more || []).filter((x) => x && !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: x.source === 'team' ? 'team' : 'plugin' })));
     }
     const sh = ownShadows();
-    return list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
+    // (Any name that can be typed: one with letters such as é or ñ, /reunión, ran when typed and was not listed. container/coder-skills.mjs SLASH_RE. 2026-12-31.)
+    return list.filter((x) => x && /^[\p{L}\p{N}][\p{L}\p{N}\p{M}_./-]{0,200}(?::[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]{0,63})*$/u.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 1000).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
   }
   // THE ACCOUNT'S PERSONAL WORKFLOWS, FROM THE WORKER (live re-test 2026-12-03: a brand-new chat's / menu left them out until
   // the machine's first reply). The reference app's personal workflows are "available in every project", so the / list has
@@ -9653,10 +9658,11 @@
   const slashHere = () => (cloudSlash() ? SLASH.filter(([c]) => c !== '/sandbox' && !CLOUD_NOT_HERE.test(c)) : SLASH);
   function slashPool() { if (S.phase === 'pick') return slashHere(); const sh = ownShadows(); return [...slashHere().filter(([c]) => !sh.has(c.slice(1).toLowerCase())), ...skillsSlash(), ...workflowsSlash()]; }
   function slashMatches() {
-    if (GLOOPY || S.slashOff || !/^\/[\w:./-]*$/.test(S.draft || '')) return [];
+    if (GLOOPY || S.slashOff || !/^\/[\p{L}\p{N}\p{M}_:./-]*$/u.test(S.draft || '')) return [];
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
     const q = flat(S.draft.slice(1));
-    const hit = (name) => flat(name).startsWith(q) || name.toLowerCase().split(/[-_:]/).slice(1).some((w) => w.startsWith(q));
+    // (From any of its words on, typed as far as one likes: /pr-tools:code-review was found by "code" and gone again at "code-r". 2026-12-31.)
+    const hit = (name) => flat(name).startsWith(q) || [...name.matchAll(/[-_:]/g)].some((m) => flat(name.slice(m.index)).startsWith(q));
     return slashPool().filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit)).map(slashLocal);
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
@@ -9667,6 +9673,14 @@
   }
   /** The names Go Farther's skills had when they came in plugins (/testing:write-tests): not listed, and they go on working. */
   const oldNames = () => { const a = typeof window !== 'undefined' && window.CoderPluginsUI && window.CoderPluginsUI.accountSkills ? window.CoderPluginsUI.accountSkills() : null; return a ? a.ours.flatMap((x) => x.aliases || []).map((n) => '/' + n) : []; };
+  /** Whether /name is a prompt of a connected connector (/linear:triage, /mcp__linear__triage): true too while the connectors aren't read yet, as the server knows them. */
+  function connPrompt(name) {
+    if (!/:|^mcp__/.test(name)) return false;
+    const c = S.mentionConn;
+    if (!c || (c.busy && !c.list.length)) return true;
+    const same = (x) => { const w = String((x && x.command) || '').toLowerCase(); return w === '/' + name || w.replace(/^\/([^:]*):/, 'mcp__$1__') === name; };
+    return c.list.some((x) => x && !x.disabled && (!x.status || x.status === 'ok') && Array.isArray(x.prompts) && x.prompts.some(same));
+  }
   function unknownSlash(text) {
     const m = /^\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(String(text || ''));
     if (!m) return null;
@@ -9676,7 +9690,8 @@
     // no skills step, it has none. Live round 9, 2026-11-21: `/nosuchthing` went to Grok in a chat with no skills.)
     if (!(S.events || []).some((e) => e && (e.type === 'skills' || e.type === 'done'))) return null;
     const known = [...SLASH.flatMap(([c, , other]) => [c, ...(other || []).map((o) => '/' + o)]), ...SLASH_MORE, ...skillsSlash().map(([c]) => c), ...oldNames(), ...workflowsSlash().map(([c]) => c)].map((c) => c.toLowerCase());
-    if (known.includes('/' + name)) return null;
+    // (And a connector's prompt, which was "Unknown command" in every message after a chat's first. 2026-12-31.)
+    if (known.includes('/' + name) || connPrompt(name)) return null;
     // (What is in the box stays there: a command that waited is looked up while something else is being typed. 2026-12-22.)
     const typed = S.draft;
     S.draft = '/' + name;
@@ -10761,7 +10776,7 @@
   }
   function slashHTML() {
     const list = slashMatches();
-    if (!list.length) return !GLOOPY && !S.slashOff && /^\/[\w:-]+$/.test(S.draft || '') ? '<div class="cd-mention cd-slash cd-slash-none" role="note">No commands match "' + esc(S.draft) + '"</div>' : '';
+    if (!list.length) return !GLOOPY && !S.slashOff && /^\/[\p{L}\p{N}\p{M}_:-]+$/u.test(S.draft || '') ? '<div class="cd-mention cd-slash cd-slash-none" role="note">No commands match "' + esc(S.draft) + '"</div>' : '';
     const sel = Math.min(S.slashSel || 0, list.length - 1);
     return '<div class="cd-mention cd-slash" role="listbox">' + list.map(([c, d], i) => '<button type="button" class="cd-mention-i' + (i === sel ? ' on' : '') + '" data-slash="' + esc(c) + '" role="option"><b>' + esc(c) + '</b><span>' + esc(d) + '</span></button>').join('') + '</div>';
   }

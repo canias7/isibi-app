@@ -11,6 +11,7 @@
 // $N, $name, ${CLAUDE_SKILL_DIR}, ${CLAUDE_SESSION_ID}, ${CLAUDE_EFFORT} and ${CLAUDE_PROJECT_DIR}, with \$ escapes; dynamic
 // context (!`cmd` and ```! blocks, run by coder-agent.mjs under the permission checks); nested .claude/skills folders, loaded
 // when Coder first touches a file there, named dir:skill when their name clashes.
+import { nameOk, nameRefusal } from "./coder-skill-names.mjs";
 import { readdirSync, readFileSync, statSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { frontmatterOf, frontmatterHooks } from "./coder-yaml.mjs";
@@ -32,22 +33,8 @@ const reservedName = (n) => { const t = String(n || "").trim().toLowerCase(); re
 export const SKILL_DESC_MAX = 1536;
 /** Claude Code's substitution of a !`cmd` when skill shell execution is off. */
 export const SHELL_OFF_TEXT = "[shell command execution disabled by policy]";
-/**
- * WHY A SKILL OR COMMAND NAME IS REFUSED, or "" (the reference's skills docs, "Characters a skill name can't hold": "A
- * zero-width space or a control character", "A private-use or unassigned character", "A character that changes the direction
- * of the text around it", "A blank other than one plain space between words", "`<` or `>`"). 2026-12-09.
- */
-export function nameRefusal(n) {
-  const s = String(n ?? "");
-  if (!s) return "it is empty";
-  if (/[<>]/.test(s)) return "it holds < or >";
-  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s)) return "it holds a zero-width, control or direction-changing character";
-  if (/[\p{Co}\p{Cn}]/u.test(s)) return "it holds a private-use or unassigned character";
-  if (/[^\S ]/u.test(s) || /[\p{Zs}]/u.test(s.replace(/ /g, "")) || /  /.test(s) || /^ | $/.test(s)) return "it holds a blank other than one plain space between words";
-  return "";
-}
-/** Whether a name is one Coder takes for a skill or command: nothing nameRefusal refuses, no / or \\, at most 200 characters. */
-export const nameOk = (n) => typeof n === "string" && !nameRefusal(n) && n.length <= 200 && !/[/\\]/.test(n) && !/^[.:]/.test(n);
+// (Its names' rules: coder-skill-names.mjs, which Coder's server reads too.)
+export { nameRefusal, nameOk };
 /** The reference's limits on a skill's argument names: "only the first 64 names, each up to 64 characters". */
 export const ARG_NAMES_MAX = 64;
 export const ARG_NAME_CHARS = 64;
@@ -156,7 +143,11 @@ export function skillFrom(text, fallbackName, dir, { command = false, plugin = f
 function skillHooksField(text) { try { return frontmatterHooks(text); } catch { return null; } }
 
 const list = (d) => { try { return readdirSync(d).sort(); } catch { return []; } };
-const textOf = (f) => { try { const st = statSync(f); return st.isFile() && st.size <= SKILL_FILE_MAX ? readFileSync(f, "utf8") : null; } catch { return null; } };
+// (UTF-16 as well, as Windows' own editors and PowerShell save a file, and no text at all is said, as with CODER.md and output styles,
+// coder-ownfiles.mjs: such a skill was in the list with odd characters for its description and its instructions. 2026-12-31.)
+const wordsOf = (b) => { const le = b[0] === 0xff && b[1] === 0xfe, be = b[0] === 0xfe && b[1] === 0xff, t = le ? b.subarray(2).toString("utf16le") : be ? Buffer.from(b.subarray(2, b.length - (b.length % 2))).swap16().toString("utf16le") : b.toString("utf8"); return t.slice(0, 8000).includes("\0") ? null : t; };
+const textOf = (f) => { try { const st = statSync(f); return st.isFile() && st.size <= SKILL_FILE_MAX ? wordsOf(readFileSync(f)) : null; } catch { return null; } };
+const isFile = (f) => { try { return statSync(f).isFile(); } catch { return false; } };
 const isDir = (f) => { try { return statSync(f).isDirectory(); } catch { return false; } };
 
 const realOf = (f) => { try { return realpathSync(f); } catch { return f; } };
@@ -175,7 +166,7 @@ function skillsIn(claudeDir, { commands = true, skills = true, issues = null, ta
     if (!nameOk(d)) { if (textOf(f) !== null) issue(issues, { kind: "name", file: f, name: d, why: nameRefusal(d) || "it is not a name Coder can use" }); continue; }
     if (tooBig(f)) { issue(issues, { kind: "broken", file: f, why: "it is over " + SKILL_FILE_MAX / 1024 + " KB" }); continue; }
     const t = textOf(f);
-    if (t === null) continue;
+    if (t === null) { if (isFile(f)) issue(issues, { kind: "broken", file: f, why: "it can't be read as text" }); continue; }
     const real = realOf(join(sk, d));
     if (seenT.has(real)) continue;
     seenT.add(real);
@@ -193,7 +184,7 @@ function skillsIn(claudeDir, { commands = true, skills = true, issues = null, ta
       const base = f.replace(/\.md$/i, "");
       if (tooBig(full)) { issue(issues, { kind: "broken", file: full, why: "it is over " + SKILL_FILE_MAX / 1024 + " KB" }); continue; }
       const t = textOf(full);
-      if (t === null) continue;
+      if (t === null) { if (isFile(full)) issue(issues, { kind: "broken", file: full, why: "it can't be read as text" }); continue; }
       const bad = [base, ...prefix.split(":").filter(Boolean)].find((p) => !nameOk(p) || p.includes(":"));
       if (bad !== undefined) { issue(issues, { kind: "name", file: full, name: bad, why: nameRefusal(bad) || "it is not a name Coder can use" }); continue; }
       // (Claude Code: "a file or subfolder in .claude/commands/" named anthropic-skills doesn't load.)
@@ -775,11 +766,12 @@ export const SKILL_TOOL = Object.freeze({
 export const withoutFrontMatter = (t) => String(t || "").replace(/^﻿?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").replace(/^(?:[ \t]*\r?\n)+/, "");
 export function skillEventList(list, root, clean = (t) => String(t || ""), { home = "" } = {}) {
   const rel = (d) => { const t = String(d || ""), a = relInside(String(root || ""), t), b = a ? "" : relInside(String(home || ""), t); return a ? a : b ? "~/" + b : t; };
-  return (Array.isArray(list) ? list : []).filter((x) => x && x.user).map((x) => {
+  return (Array.isArray(list) ? list : []).filter((x) => x && x.user).map((x, i) => {
     const src = String(x.source || "");
-    const kind = x.builtin ? "builtin" : src === "saved" ? "saved" : src === "personal" ? "personal" : src.startsWith("plugin") || x.plugin ? "plugin" : src.startsWith("connector") ? "connector" : "folder";
+    const kind = x.builtin ? "builtin" : src === "saved" || src === "team" ? src : src === "personal" ? "personal" : src.startsWith("plugin") || x.plugin ? "plugin" : src.startsWith("connector") ? "connector" : "folder";
     // (A plugin's skill keeps its whole file as its body: its frontmatter is left out here, as a folder's is. 2026-12-06.)
-    const body = kind === "folder" || kind === "personal" || kind === "plugin" ? (kind === "plugin" ? withoutFrontMatter(x.body) : String(x.body || "")) : ""; // (Coder's own skills: their text stays on the machine.)
+    // (The start of its text for the first 130 only: this step is kept with every message, and a chat may have a thousand skills. 2026-12-31.)
+    const body = i >= 130 ? "" : kind === "folder" || kind === "personal" || kind === "plugin" ? (kind === "plugin" ? withoutFrontMatter(x.body) : String(x.body || "")) : ""; // (Coder's own skills: their text stays on the machine.)
     // (An account plugin's skill has no folder on this computer: "(plugin x: no folder)", so no file is named.)
     const file = x.builtin || kind === "saved" || kind === "connector" || String(x.dir || "").startsWith("(") ? "" : rel(x.dir) ? rel(x.dir).replace(/\/$/, "") + (x.command ? "/" + String(x.name).split(":").pop() + ".md" : /\.md$/i.test(String(x.dir)) ? "" : "/SKILL.md") : "";
     return { name: x.name, ...(x.displayName ? { display: clean(x.displayName).slice(0, 100) } : {}), description: clean(x.description).slice(0, 200), ...(x.argHint ? { hint: clean(x.argHint).slice(0, 100) } : {}), source: kind, ...(kind === "plugin" && src ? { plugin: src.replace(/^plugin\s*/, "").slice(0, 60) } : {}), ...(x.model === false ? { manual: true } : {}), ...(file ? { file: clean(file).slice(0, 300) } : {}), ...(body ? { text: clean(body.slice(0, 1500)), ...(body.length > 1500 ? { cut: true } : {}) } : {}) };

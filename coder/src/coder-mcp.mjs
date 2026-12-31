@@ -432,7 +432,7 @@ export const offWords = (c, name = c.name) => name + (c.teamOff ? " is turned of
 /** Switch a whole connector off or on (Claude's "disabled"), or mark its tool changes seen. */
 export async function setConnectorState(bucket, uid, id, { disabled, seen, side = "coder" }) {
   return changeSetting(bucket, uid, id, side, (c) => {
-    if (typeof disabled === "boolean") c.disabled = disabled;
+    if (typeof disabled === "boolean") { c.disabled = disabled; if (!disabled) delete c.ownOff; } // (ownOff: coder-plugins.mjs setPluginEnabled)
     if (seen === true) delete c.changes;
   });
 }

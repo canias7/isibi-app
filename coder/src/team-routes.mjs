@@ -359,8 +359,11 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         full = rest.length >= SHARED_MAX;
         // (A skill with new words stays as it was switched.)
         const was = kind === "skill" && d[list].find((x) => x.name.toLowerCase() === one.name.toLowerCase());
+        // (A new one by the name of one that is there is not put in its place: another admin's words were gone, and nobody was told. 2026-12-31.)
+        if (was && b.add === true) { there = was; return d; }
         return full ? d : { ...d, [list]: [...rest, { ...one, on: !(was && was.on === false), by: me.name }] };
       });
+      if (there && kind === "skill") return json({ error: "Your team already has a skill called " + there.name + ". Pick another name.", field: "name", exists: true }, 409);
       if (there) return json({ error: "Your team shares that address already, as “" + there.name + "”." + (there.on === false ? " It is switched off: switch it on instead." : ""), there: there.name }, 409);
       if (!full) await team(env, id, "note", { by, what: b.remove === true ? "unshared" : change ? (b.on ? "shared on" : "shared off") : "shared", detail: one ? one.name : String(b.name || "") }, now);
       return full ? json({ error: "A team shares at most " + SHARED_MAX + " of these." }, 409) : json(await sharedOut(id, boss));

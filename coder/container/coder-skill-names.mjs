@@ -25,7 +25,23 @@ export function skillNameTaken(name) {
   if (COMMAND_NAMES.includes(n) || MORE_NAMES.includes(n)) return "/" + n + " is one of Coder's own commands. Pick another name.";
   return "";
 }
-/** A skill name: letters, digits, - and _, at most 64 characters. */
+/**
+ * WHY A SKILL OR COMMAND NAME IS REFUSED, or "" (the reference's skills docs, "Characters a skill name can't hold": "A
+ * zero-width space or a control character", "A private-use or unassigned character", "A character that changes the direction
+ * of the text around it", "A blank other than one plain space between words", "`<` or `>`"). 2026-12-09.
+ */
+export function nameRefusal(n) {
+  const s = String(n ?? "");
+  if (!s) return "it is empty";
+  if (/[<>]/.test(s)) return "it holds < or >";
+  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s)) return "it holds a zero-width, control or direction-changing character";
+  if (/[\p{Co}\p{Cn}]/u.test(s)) return "it holds a private-use or unassigned character";
+  if (/[^\S ]/u.test(s) || /[\p{Zs}]/u.test(s.replace(/ /g, "")) || /  /.test(s) || /^ | $/.test(s)) return "it holds a blank other than one plain space between words";
+  return "";
+}
+/** Whether a name is one Coder takes for a skill or command: nothing nameRefusal refuses, no / or \\, at most 200 characters. */
+export const nameOk = (n) => typeof n === "string" && !nameRefusal(n) && n.length <= 200 && !/[/\\]/.test(n) && !/^[.:]/.test(n);
+/** One of the person's own: letters, digits, - and _, at most 64 characters. */
 export const SKILL_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 /**
  * A SKILL'S TEXT IN TWO PARTS: { head, text, keys }. `head` is the settings block at its top (--- … ---, with allowed-tools, hooks and

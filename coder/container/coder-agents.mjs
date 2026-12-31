@@ -1917,7 +1917,7 @@ async function startupOf(entry, k) {
     // (The reference: "If a listed skill is missing or disabled ... Claude Code skips it and logs a warning": Coder has no debug
     // log, so the chat gets the warning as a note. 2026-12-09.)
     if (!sk && typeof k.note === "function") { const off = skillNamed(skills, n); try { k.note("Agent " + String(def.name || entry.type || "") + " did not preload the skill " + String(n).slice(0, 80) + ": " + (denied ? "a permission rule denies it" : off ? "it can't be loaded by Coder (disable-model-invocation, or turned off)" : "there is no skill of that name") + "."); } catch { /* said nothing */ } }
-    if (sk && typeof k.skillText === "function") { try { out += "\n\n<preloaded-skill name=\"" + sk.name + "\">\n" + k.skillText(sk) + "\n</preloaded-skill>"; } catch { /* skipped */ } }
+    if (sk && typeof k.skillText === "function") { try { out += "\n\n<preloaded-skill name=\"" + sk.name + "\">\n" + await k.skillText(sk) + "\n</preloaded-skill>"; } catch { /* skipped */ } }
   }
   if (def.memory && k.memoryOn !== false) {
     const dir = agentMemoryDir(def, { root: k.root || "", home: k.home || "" });

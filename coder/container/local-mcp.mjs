@@ -109,6 +109,9 @@ export function expandConfig(config, env, pluginVars = null) {
   if (typeof config.command === "string") out.command = sub(config.command, false);
   if (Array.isArray(config.args)) out.args = strs(config.args).map((a) => sub(a, false));
   if (config.env) out.env = Object.fromEntries(Object.entries(obj(config.env)).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([k, v]) => [k, sub(String(v), false)]));
+  // (A plugin's own server finds its folders in its environment too, as its hooks and language servers do: plugins-reference "Where each
+  // variable resolves", "Exported to the process". One that read them there didn't start. 2026-12-31.)
+  if (pluginVars && !remote) out.env = { ...pluginVars, ...(out.env || {}) };
   if (typeof config.url === "string") out.url = sub(config.url, remote);
   if (config.headers) out.headers = Object.fromEntries(Object.entries(obj(config.headers)).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, sub(v, remote)]));
   return { config: out, missing: [...missing] };
@@ -223,7 +226,7 @@ export function readServers({ home = "", folder = "", env = {}, plugins = [], ch
     const ex = expandConfig(s.config, env, pv);
     for (const v of ex.missing) warnings.push("Missing environment variable: " + v);
     const t = Number(s.config.timeout);
-    const row = { name: display, key, scope: s.scope, type, config: ex.config, shown: shownOf(s.config), status: "ready", why: "", warnings, timeout: Number.isFinite(t) && t >= 1000 ? t : 0, ...(s.scope === "project" ? { mark: settingsMark(s.config) } : {}), ...(apart.has(s) ? { saved: s.name } : {}), ...(s.plugin ? { plugin: s.plugin.plugin } : {}) };
+    const row = { name: display, key, scope: s.scope, type, config: ex.config, shown: shownOf(s.config), status: "ready", why: "", warnings, timeout: Number.isFinite(t) && t >= 1000 ? t : 0, ...(s.scope === "project" ? { mark: settingsMark(s.config) } : {}), ...(apart.has(s) ? { saved: s.name } : {}), ...(s.plugin ? { plugin: s.plugin.plugin, folders: pv } : {}) };
     // (The three scopes by name: the first wins; a different endpoint is said, "Same name in more than one scope".)
     if (s.scope !== "plugin" && !apart.has(s)) {
       const was = byName.get(s.name);
@@ -366,7 +369,7 @@ export function runHelperDefault({ command, env, cwd, timeoutMs }) {
 // secret-looking name removed (TOKEN, SECRET, PASSWORD, KEY, AUTH), its server's own `env` added back; the person's own scopes
 // with CREDENTIAL_VARS removed, as before.)
 export function helperEnv(env, row) {
-  return helperProcessEnv(env, row, { fixed: CREDENTIAL_VARS });
+  return { ...helperProcessEnv(env, row, { fixed: CREDENTIAL_VARS }), ...(row && row.folders) };
 }
 
 export const AGAIN_WAIT_MS = 2000, RESTART_AGAIN_MS = 10 * 60 * 1000;
@@ -481,7 +484,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   const noteShown = (list) => { for (const x of list) if (x.scope === "project") shownAs.set(x.name, x.mark); return list; };
   let trust = trusted === true;
   const helperKept = new Map(); // server key -> { at, cmd, headers }
-  // (A project's headersHelper runs only once the folder's settings are trusted; the person's own scopes always.)
+  // (A project's headersHelper runs only once the folder's settings are trusted; the person's own scopes always. A plugin's names its folders
+  // as its other parts do, ${CLAUDE_PLUGIN_ROOT}/headers.sh, and has them in its environment: it never ran. 2026-12-31.)
   async function helperFor(row, { fresh = false } = {}) {
     const cmd = typeof row.config.headersHelper === "string" ? row.config.headersHelper : "";
     if (!cmd || !(row.type === "http" || row.type === "sse" || row.type === "ws")) return null;
@@ -491,7 +495,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     const k = helperKept.get(row.key);
     if (!fresh && k && k.cmd === cmd && now() - k.at < HELPER_REUSE_MS) return { headers: { ...k.headers } };
     let r;
-    try { r = await runHelper({ command: cmd, env: helperEnv(env, row), cwd: folder || undefined, timeoutMs: HELPER_TIMEOUT_S * 1000 }); } catch (e) { r = { code: -1, output: "", error: String((e && e.message) || e) }; }
+    try { r = await runHelper({ command: Object.entries(row.folders || {}).reduce((c, [k, v]) => c.split("${" + k + "}").join(v), cmd), env: helperEnv(env, row), cwd: folder || undefined, timeoutMs: HELPER_TIMEOUT_S * 1000 }); } catch (e) { r = { code: -1, output: "", error: String((e && e.message) || e) }; }
     if (r && r.timedOut) return { error: "headersHelper ran past " + HELPER_TIMEOUT_S + " seconds" };
     if (!r || r.code !== 0) return { error: r && r.error ? "headersHelper could not be run: " + String(r.error).slice(0, 200) : "headersHelper exited with code " + (r ? r.code : -1) };
     const h = helperHeaders(r.output);
@@ -1277,25 +1281,43 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
 }
 
 /**
+ * One question to the Worker for the account's skills or its plugins' parts (local-plugins.mjs) → { r, j }. `timeoutMs` for the answer to begin
+ * and between two pieces of it, not for all of it: it has every skill's or helper's whole text, and on a slow connection a long one took more,
+ * so nothing at all was there. A Mate's list has the same time: mate-skills.mjs. 2026-12-31.
+ */
+export async function slowAnswer(fetchFn, url, via, ask, { timeoutMs = 5000, mostMs = 30_000 } = {}) {
+  const stop = new AbortController(), end = Date.now() + mostMs; let t = null;
+  const wait = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), Math.max(1, Math.min(timeoutMs, end - Date.now()))); };
+  try {
+    wait();
+    const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify(ask), signal: stop.signal });
+    if (!r.ok) return { r, j: null };
+    const parts = []; if (r.body && typeof r.body.getReader === "function") for (const reader = r.body.getReader(); ;) { wait(); const x = await reader.read(); if (x.done) break; parts.push(Buffer.from(x.value)); }
+    return { r, j: parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : await r.json() };
+  } finally { clearTimeout(t); }
+}
+
+/**
  * THE ACCOUNT'S SKILLS FOR A LOCAL CHAT (2026-12-06): the person's saved ("Yours") skills and their account plugins' skills,
  * from the Worker (/api/coder/mcp { skills: true }, the desktop app's credential), as the cloud route sent them with each turn.
  * No model call. `get()` gives the list, or the last one it got when the Worker can't be reached (never throws); [] before any.
  * An account plugin skill's folder there was on Coder's old cloud machines, so its folder fields are left out; once the plugin
  * is unpacked on this computer its skills are read from there (local-plugins.mjs withUnpackedSkills).
  */
-export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000, commands = true } = {}) {
+export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000, commands = true, mostMs = 30_000 } = {}) {
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
-  let last = [];
+  let last = [], real = false;
   return {
+    // (`real`: the server has answered once. Not "there are none" while it could not be reached: coder-local.mjs accountForTurn. 2026-12-31.)
+    get real() { return real; },
     async get() {
       try {
-        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ skills: true, ...(commands ? {} : { commands: false }) }), signal: AbortSignal.timeout(timeoutMs) });
-        if (!r.ok) return last;
-        const j = await r.json().catch(() => null);
+        const { r, j } = await slowAnswer(fetchFn, url, via, { skills: true, ...(commands ? {} : { commands: false }) }, { timeoutMs, mostMs });
+        if (!r.ok) { real = real || !(r.status >= 500 || r.status === 408 || r.status === 429); return last; }
         if (!j || !Array.isArray(j.skills)) return last;
-        last = j.skills.filter((x) => x && typeof x.name === "string" && (typeof x.body === "string" || x.off === true)).slice(0, 400).map(({ dir: _d, root: _r, data: _da, ...x }) => x);
-        return last;
+        last = j.skills.filter((x) => x && typeof x.name === "string" && (typeof x.body === "string" || x.off === true)).slice(0, 1000).map(({ dir: _d, root: _r, data: _da, ...x }) => x);
+        real = true; return last;
       } catch { return last; }
     },
   };

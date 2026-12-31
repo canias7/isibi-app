@@ -72,6 +72,14 @@ export function satisfies(version, range) {
 }
 export const validRange = (r) => typeof r === "string" && r.trim().split(/\|\||\s+/).filter(Boolean).every((p) => /^(\^|~|>=|<=|>|<|=)?v?\d+(\.(\d+|[xX*]))?(\.(\d+|[xX*]))?(-[\w.-]+)?$/.test(p) || p === "*");
 
+// ── WHAT A PLUGIN STARTS BY ITSELF (2026-12-31) ─────────────────────────────────────────────────────────────────────────
+// Its connectors that run a command, its programs that keep running and its language servers. The person's computer starts only those the
+// plugin's page shows: each is known by its whole configuration (startText, kept as a digest), whichever file it was found in.
+export const startText = (kind, name, config) => JSON.stringify([kind, String(name), config]);
+/** A connector's name in a plugin: anything that can be shown, at most 64 characters. */
+// eslint-disable-next-line no-control-regex
+export const serverNameOk = (n) => typeof n === "string" && n.length > 0 && n.length <= 64 && n !== "__proto__" && !/[\u0000-\u001f\u007f]/.test(n);
+
 // ── WHAT A MARKETPLACE ENTRY ADDS TO ITS PLUGIN (2026-12-26) ─────────────────────────────────────────────────────────────
 // The manifest reference, "Marketplace entries and the manifest": with no plugin.json the entry is the manifest; beside a
 // plugin.json its commands, agents, skills, output styles and themes are added and its hooks take the place of the manifest's

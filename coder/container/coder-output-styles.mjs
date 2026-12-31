@@ -33,6 +33,7 @@ import { frontMatter, boolOf } from "./coder-skills.mjs";
 import { isSummary } from "./coder-compact.mjs";
 import { createHash } from "node:crypto";
 import { readOwnText } from "./coder-ownfiles.mjs";
+import { startOk } from "./local-plugins.mjs";
 
 export const OUTPUT_STYLE_DIR = ".coder/output-styles";
 // (Only guards: a style over 64 KB, or past the 100th, was missing from the list without a word. 2026-12-22.)
@@ -132,7 +133,7 @@ function pluginStyleFiles(root) {
 /**
  * EVERY STYLE THE CHAT CAN PICK: Default, the built-in ones, the owner's, the project's (nearest folder first) and the enabled
  * plugins'. A project style replaces the owner's of the same name, and either a built-in one. `plugins`: [{ id, root,
- * enabled }] (the runner's plugin files). → [{ name, description, text, keepCoding, source, force? }].
+ * enabled, starts }] (the runner's plugin files; one of an account's plugin is used by itself only when the plugin's page shows it: local-plugins.mjs startOk). → [{ name, description, text, keepCoding, source, force? }].
  */
 export function readOutputStyles({ folder = "", home = "", plugins = [] } = {}) {
   const byKey = new Map();
@@ -152,7 +153,7 @@ export function readOutputStyles({ folder = "", home = "", plugins = [] } = {}) 
     if (!p || p.enabled === false || typeof p.root !== "string" || !p.root) continue;
     const ns = String(p.plugin || String(p.id || "").split("@")[0] || "").trim();
     if (!ns) continue;
-    for (const f of pluginStyleFiles(p.root)) { const t = readSmall(f); const s = t === null ? null : styleFrom(t, basename(f).replace(/\.md$/i, ""), { source: "plugin", plugin: ns, file: f }); if (s) put(s, false); }
+    for (const f of pluginStyleFiles(p.root)) { const t = readSmall(f); const s = t === null ? null : styleFrom(t, basename(f).replace(/\.md$/i, ""), { source: "plugin", plugin: ns, file: f }); if (s && s.force && !startOk(p.starts)("style", basename(f), t)) delete s.force; if (s) put(s, false); }
   }
   return [DEFAULT_STYLE_ROW, ...[...byKey.values()].slice(0, OUTPUT_STYLES_MAX)];
 }

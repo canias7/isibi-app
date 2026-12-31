@@ -63,7 +63,7 @@ export async function freeWithoutPlan(method, parts, body) {
   if ((a === "invite" && n === 2) || (a === "connectors" && b === "ended" && n === 2)) return true;
   if (a === "projects" && n === 3 && CHAT_OK.has(c)) return true;
   // (A skill of one's own taken out of the Marketplace, or back before it is in it.)
-  if (a === "skills" && n === 3 && (c === "take-back" || c === "unlist")) return true;
+  if ((a === "mate-skills" || a === "coder-skills") && (n === 3 || (n === 4 && b === "sent")) && ["take-back", "unlist"].includes(parts[n - 1])) return true;
   const sent = await body();
   if (takesAway(sent)) return true;
   if (a === "pages" || (a === "projects" && c === "pages")) return readsPage(sent);

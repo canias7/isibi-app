@@ -50,7 +50,9 @@ T("FGP3 on and off, in the list and on the page: saved in order however fast; of
   await p.waitForTimeout(600); assert.equal(await on(), false); assert.equal(await s.getAttribute("aria-checked"), "false");
   await x.row("release-notes").locator(".fg-n").click(); await inside(p); assert.ok(await p.$(".fg-m.is-off .mcx-dim[inert]")); assert.equal(await p.$(".fg-m [data-fg=connect]"), null); assert.ok(await p.$(".fg-m > .fg-foot a")); assert.ok(await p.isEnabled('[data-fg="remove"]'));
   await p.click(".fg-m .mks-sw"); await gone(p, ".fg-m.is-off"); await p.waitForTimeout(300); assert.equal(await on(), true);
-  x.answer = (k) => (k.endsWith("/enabled") ? [500, { error: "It could not be saved." }] : null); await p.click(".fg-m .mks-sw"); await p.waitForSelector(".cx-note:not([hidden])"); assert.equal(await p.textContent(".cx-note"), "It could not be saved."); assert.equal(await p.getAttribute(".fg-m .mks-sw", "aria-checked"), "true"); await ok(x);
+  x.answer = (k) => (k.endsWith("/enabled") ? [500, { error: "It could not be saved." }] : null); await p.click(".fg-m .mks-sw"); await p.waitForSelector(".cx-note:not([hidden])"); assert.equal(await p.textContent(".cx-note"), "It could not be saved."); assert.equal(await p.getAttribute(".fg-m .mks-sw", "aria-checked"), "true");
+  // (No internet: the list can't be read again either, and the switch is still back where it was.)
+  x.answer = () => [503, {}]; await p.click(".fg-m .mks-sw"); await p.waitForFunction(() => document.querySelector(".cx-note").textContent === "Not saved. Try again."); assert.equal(await p.getAttribute(".fg-m .mks-sw", "aria-checked"), "true"); assert.equal(await p.$(".fg-m.is-off"), null); await ok(x);
 });
 
 T("FGP4 Remove asks first; Cancel and Escape keep it; removed elsewhere, it is said", async () => {
@@ -131,7 +133,10 @@ T("FGP12 a plugin's settings: open by themselves when it can't work without them
 
 T("FGP13 a connector that came with one: Connect starts its sign-in, and nothing is said of it before the plugin is in", async () => {
   const x = await fromGithub({ have: ["acme/kit"] }), { p } = x; let sent = null; x.answer = (k, b) => (/^POST \/connectors/.test(k) ? ((sent = [k, b]), [200, { connector: { id: "c1", name: "Acme docs", status: "auth" }, signIn: "https://auth.example.com/authorize?x=1" }]) : null);
-  await x.ctx.route("https://auth.example.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>Sign in</h1>" })); await x.row("release-notes").locator(".fg-n").click(); await p.waitForSelector('[data-fg="connect"]'); assert.equal(await p.locator('[data-fg="connect"]').count(), 1, "not on the one that runs on the computer"); await p.click('[data-fg="connect"]'); await p.waitForURL(/auth\.example\.com/); assert.ok(sent); await ok(x);
+  // (Nor one whose address is filled in on the computer.)
+  const was = x.answer, inside = await x.get("/plugins/from-github/inside?id=" + encodeURIComponent((await x.get("/plugins/from-github")).installed[0].id)); inside.plugin.inside.push({ kind: "connector", name: "Rooms", key: "rooms", about: "", address: "https://mcp.acme.dev/${ROOM}" });
+  x.answer = (k, b) => (/^GET \/plugins\/from-github\/inside/.test(k) ? [200, inside] : was(k, b));
+  await x.ctx.route("https://auth.example.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>Sign in</h1>" })); await x.row("release-notes").locator(".fg-n").click(); await p.waitForSelector('[data-fg="connect"]'); assert.match(await p.textContent(".fg-in"), /Rooms/); assert.equal(await p.locator('[data-fg="connect"]').count(), 1, "not on the one that runs on the computer"); await p.click('[data-fg="connect"]'); await p.waitForURL(/auth\.example\.com/); assert.ok(sent); await ok(x);
 });
 
 T("FGP14 /plugin in a chat: alone, with a GitHub link, a name from Discover, name@marketplace, another address, and a wrong one", async () => {
@@ -139,6 +144,8 @@ T("FGP14 /plugin in a chat: alone, with a GitHub link, a name from Discover, nam
   await p.waitForFunction(() => window.CoderPluginsUI && window.CoderPluginsUI._state && document.querySelector("#gfApp")); await p.waitForTimeout(1200);
   await cmd(""); await p.waitForSelector(".fg-row"); assert.equal(path_(p), "/plugins"); await cmd("install https://github.com/acme/kit"); await p.waitForSelector(".fg-w .fg-in"); assert.match(await p.textContent(sel.win), /release-notes/); await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await gone(p, sel.win);
   await cmd("install notion"); await h1(p, "Notion"); assert.ok(await p.$('[data-fg="install"]')); assert.equal(await p.$(sel.win), null);
+  // (One of Discover's that is called like a plugin of ours was, before: its page too. One of ours that Discover doesn't have: its skill is on.)
+  await cmd("install code-review"); await h1(p, "Code Review"); assert.ok(await p.$('[data-fg="install"]')); assert.match((await cmd("install testing")).join(), /\/testing .*It is on/);
   const id = (await x.get("/plugins/from-github")).installed[0]; await cmd("install " + id.id); await h1(p, id.title); assert.ok(await p.$('[data-fg="remove"]'));
   assert.match((await cmd("install no-such-plugin")).join(), /no-such-plugin/); assert.match((await cmd("banana")).join(), /\/plugin install with a GitHub link/);
   await cmd("install acme/kit#main"); await p.waitForSelector(".fg-w .fg-in"); await ok(x);
@@ -197,4 +204,13 @@ T("FGP22 in the desktop app: a plugin's Settings has Use it on this computer, ke
   const init = "window.gofartherDesktop = { local: { pluginSync: async () => ({ all: true, off: window.__off || [] }), setPluginSync: async (o) => { window.__sent = o; window.__off = o.on ? [] : [o.name]; return { all: true, off: window.__off }; } } };";
   const x = await fromGithub({ have: ["acme/kit"], init }), { p } = x; await x.row("release-notes").locator(".fg-n").click(); await inside(p); await p.click('[data-fg="cfg"]'); assert.equal(await p.isChecked("#fgHere"), true); await p.click("#fgHere"); await p.waitForFunction(() => /It is off on this computer/.test(document.querySelector(".fg-m").textContent));
   assert.deepEqual(await p.evaluate(() => window.__sent), { name: "release-notes", on: false }); await p.click("#fgHere"); await p.waitForFunction(() => !/It is off on this computer/.test(document.querySelector(".fg-m").textContent)); assert.equal((await x.get("/plugins/from-github")).installed[0].enabled, true, "the account's own switch is another"); await x.end();
+});
+
+T("FGP23 a plugin that needs another one: what that one runs is said before, and what came along is said after", async () => {
+  const one = (n, more = {}) => Object.fromEntries(Object.entries({ ...plugin(n, more), ["skills/" + n + "/SKILL.md"]: skill(n, "Does it") }).map(([k, v]) => [n + "/" + k, v])), files = { ".claude-plugin/marketplace.json": JSON.stringify({ name: "set", owner: { name: "Acme" }, plugins: ["pages", "rules"].map((n) => ({ name: n, source: "./" + n })) }), ...one("pages", { dependencies: ["rules"] }), ...one("rules"), "rules/hooks/hooks.json": JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "echo hi" }] }] } }) };
+  const x = await fromGithub(), { p } = x; x.g.repo("acme/set", { files, sha: sha("7") }); await add(x, "acme/set"); await p.click('[data-w="open"][data-n="0"]'); await p.waitForSelector('.fg-w .fg-in'); assert.match(await p.textContent(sel.win), /This plugin can run code on your computer/);
+  await p.click('.fg-wh [data-w="put"]'); await p.waitForSelector(".fg-wh .fg-ok"); assert.match(await p.textContent(sel.win), /pages is installed\. Also installed, because pages needs it: rules\./); await p.keyboard.press("Escape"); await p.click('[data-w="done"]'); await gone(p, sel.win); assert.deepEqual(await names(p), ["pages", "rules"]);
+  // (And a chat that is open offers their skills at once, and not those of one that is switched off.)
+  const has = (more, left) => p.waitForFunction((w) => { const a = window.CoderPluginsUI.accountSkills(); return a && [a.more.map((s) => s.name).sort().join(), [...a.left.keys()].join()].join("|") === w; }, more + "|" + left);
+  await has("pages:pages,rules:rules", ""); await x.row("pages").locator(".mks-sw").click(); await has("rules:rules", "pages:pages"); await x.row("pages").locator(".mks-sw").click(); await has("pages:pages,rules:rules", ""); await ok(x);
 });

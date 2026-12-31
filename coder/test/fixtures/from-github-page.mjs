@@ -39,7 +39,7 @@ export async function fromGithub({ repos = null, have = [], bucket = bucketOf(),
   x.link = async (link, only) => { const r = await x.post("/plugins/from-github/look", { link }); if (!r.plugins) throw new Error("look: " + JSON.stringify(r)); const ids = []; for (const p of r.plugins.filter((q) => !only || only.includes(q.name))) ids.push((await x.post("/plugins/from-github/install", { target: p.target })).id); return ids; };
   x.ours = async (name) => (await x.post("/plugins/from-github/install", { name })).id;
   for (const l of have) await x.link(l); if (before) await before(x);
-  const y = await open({ at, wait: false, ...o, answer: (k, b, u) => (/^\/api\/coder\/(plugins|github|connectors)(\/|$)/.test(u.pathname) ? reply(k, b, u) : undefined) });
+  const y = await open({ at, wait: false, ...o, answer: (k, b, u) => (/^\/api\/coder\/(plugins|owner-skills|github|connectors)(\/|$)/.test(u.pathname) ? reply(k, b, u) : undefined) });
   async function reply(k, b, u) { x.asked.push(k + u.search); if (x.slow) await new Promise((r) => setTimeout(r, x.slow)); const a = x.answer && (await x.answer(k, b, u)); if (a) return a; const r = await x.raw(k.split(" ")[0], u.pathname + u.search, k.startsWith("GET") ? null : b); return [r.status, await r.json()]; }
   await y.p.waitForSelector(".fg-row, .fg .mcx-none:not(:has-text('Loading')), .fg-m, .fg-w", { timeout: 15000 }).catch(() => {});
   return Object.assign(x, y, { g, row: (n) => y.p.locator('.fg-row:has(b:text-is("' + n + '"))'), tab: (n) => y.p.click('.fg [data-fg-tab="' + n + '"]') });

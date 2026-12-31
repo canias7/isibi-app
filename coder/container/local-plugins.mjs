@@ -12,14 +12,16 @@
 //     (agents/*.md); hooks (hooks/hooks.json, or the manifest's inline `hooks`); MCP servers (.mcp.json at its root, or the
 //     manifest's inline `mcpServers`), started by local-mcp.mjs; its bin/ folder on the commands' PATH.
 // The same shapes the cloud's plugins take (src/coder-plugins.mjs ownerSkills, ownerPluginParts), so the agent loads them the same way.
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, isAbsolute, basename } from "node:path";
 import { pluginMonitorsOf } from "./coder-pluginmonitors.mjs";
 import { marketplaceLoadError, satisfies } from "./local-plugin-install.mjs";
-import { manifestWithEntry } from "./plugin-rules.mjs";
+import { manifestWithEntry, serverNameOk, startText } from "./plugin-rules.mjs";
 import { lspServerNames } from "./coder-lsp-plugins.mjs";
 import { frontMatter, nameOk, skillFrom, SKILLS_MAX } from "./coder-skills.mjs";
 import { drivePathSlashed } from "./coder-winpath.mjs";
+import { slowAnswer } from "./local-mcp.mjs";
 
 const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8").replace(/^\uFEFF/, "")); return j && typeof j === "object" ? j : null; } catch { return null; } };
 const readText = (f, max = 1_000_000) => { try { const st = statSync(f); return st.isFile() && st.size <= max ? readFileSync(f, "utf8") : null; } catch { return null; } };
@@ -64,16 +66,13 @@ const withVars = (text, root, data, opts = null) => withUserConfig(String(text |
  * A PLUGIN'S userConfig VALUES FOR ITS SKILLS AND AGENTS (the reference's manifest docs: "${user_config.KEY}: substituted in ...
  * skill and agent content. In skill and agent content, only non-sensitive values are substituted, and a sensitive value there
  * becomes a placeholder"; its changelog: "not using the option's declared default"): the value saved under pluginConfigs in
- * ~/.coder/settings.json (or ~/.claude/settings.json), else the option's `default`. → { KEY: text }. 2026-12-09.
+ * ~/.coder/settings.json (Coder's own folder alone, 2026-12-31), else the option's `default`. → { KEY: text }. 2026-12-09.
  */
 export function pluginOptionValues(home, id, manifest, { raw = false, given = null } = {}) {
   const decl = manifest && manifest.userConfig && typeof manifest.userConfig === "object" && !Array.isArray(manifest.userConfig) ? manifest.userConfig : {};
   const saved = {};
-  for (const f of [join(String(home || ""), ".claude", "settings.json"), join(String(home || ""), ".coder", "settings.json")]) {
-    const j = readJson(f);
-    const o = j && j.pluginConfigs && j.pluginConfigs[id] && j.pluginConfigs[id].options;
-    if (o && typeof o === "object") Object.assign(saved, o);
-  }
+  const o = obj(obj(obj(readJson(join(String(home || ""), ".coder", "settings.json"))).pluginConfigs)[id]).options;
+  if (o && typeof o === "object") Object.assign(saved, o);
   // (`given`: an account plugin's values, saved on the account and sent with its files. 2026-12-22.)
   if (given && typeof given === "object") Object.assign(saved, given);
   const out = {};
@@ -166,7 +165,10 @@ export function dependenciesOf(manifest, ownMk) {
 
 /** One plugin's parts from its folder. (`dataDir` and `options`: an account plugin's own data folder and saved values.) */
 const CMDS_WHY = "only its first 100 commands are used", AGENTS_WHY = "only the first 30 agents are used";
-export function readPlugin(home, id, root, { dataDir = "", options = null, entry = null } = {}) {
+// (`starts`: of an account's plugin, what its page shows that starts by itself, src/plugin-github.mjs startsOf. Nothing else of it is started
+// here: a connector its page left out, for its name or the size of its file, ran all the same. One put in before 2026-12-31 has no such list.)
+export const startOk = (starts) => (kind, name, config) => !Array.isArray(starts) || starts.includes(createHash("sha256").update(startText(kind, name, config)).digest("hex").slice(0, 32));
+export function readPlugin(home, id, root, { dataDir = "", options = null, entry = null, starts = null } = {}) {
   const own0 = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json"));
   // (Its marketplace entry's own parts, kept with the install: plugin-rules.mjs manifestWithEntry. 2026-12-26.)
   const merged = manifestWithEntry(own0 || {}, !!own0, entry, String(id).split("@")[0]);
@@ -179,6 +181,9 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
   // (A "skills" path of "." is the plugin's own folder, holding one SKILL.md: the reference's changelog. 2026-12-09.)
   const skillPaths = [manifest.skills, extra.skills].flat().filter((x) => x !== undefined && x !== null);
   const skillDirs = [...new Set([...(merged.onlySkills ? [] : [join(root, "skills")]), ...manifestPaths(root, skillPaths), ...(skillPaths.some((x) => typeof x === "string" && /^\.\/?$/.test(x.trim())) ? [root] : [])])];
+  // (One skill at the plugin's own root: "with no skills/ directory and no skills manifest key, a SKILL.md at the plugin root loads as one
+  // skill". Such a plugin had none. 2026-12-31.)
+  if (!skillPaths.length && !isDir(join(root, "skills"))) skillDirs.push(root);
   // (Read as any skill's file is, PS9, 2026-12-22: a description over several lines, or its text's first line when it has none; a
   // folder with a space in its name; a name that already starts with the plugin's, "acme:fancy", not doubled.)
   const skillOne = (dir, n) => {
@@ -196,7 +201,8 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
     p.skills.push({ name, description: f.description || "", body: withVars(body, root, data, opts), source: "plugin " + ns, plugin: id, root, data, dir });
   };
   for (const d of skillDirs) {
-    if (existsSync(join(d, "SKILL.md"))) { skillOne(d, basename(d)); continue; }
+    // (The plugin's own root goes by the plugin's name, not by its version's folder. A SKILL.md left in skills/ itself hid every skill beside it. 2026-12-31.)
+    if (existsSync(join(d, "SKILL.md")) && !(d === join(root, "skills") && list(d).some((n) => existsSync(join(d, n, "SKILL.md"))))) { skillOne(d, d === root ? ns : basename(d)); continue; }
     // (A folder of hundreds of skills loads whole, as a project's does: SKILLS_MAX. It stopped at 100. 2026-12-22.)
     for (const n of list(d).slice(0, SKILLS_MAX)) skillOne(join(d, n), n);
   }
@@ -285,16 +291,19 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
   // (MCP servers: .mcp.json, then the manifest's: inline, or a path or paths to more .mcp.json-shaped files.)
   // (The file with or without the "mcpServers" wrapper, as the manifest's files and the account's plugins are read. 2026-12-26.)
   const root0 = obj(readJson(join(root, ".mcp.json")));
-  const servers = Object.fromEntries(Object.entries(obj(root0.mcpServers || root0)).filter(([, v]) => v && typeof v === "object" && !Array.isArray(v)));
-  if (manifest.mcpServers && typeof manifest.mcpServers === "object" && !Array.isArray(manifest.mcpServers)) Object.assign(servers, manifest.mcpServers);
-  else for (const f of manifestPaths(root, manifest.mcpServers)) { const j = readJson(f) || {}; Object.assign(servers, obj(j.mcpServers || j)); }
+  const servers = {}, addServers = (m) => { for (const [k, v] of Object.entries(obj(obj(m).mcpServers || m))) if (serverNameOk(k) && v && typeof v === "object" && !Array.isArray(v)) servers[k] = v; };
+  addServers(root0);
+  // (A list may hold some of each, "an array mixing them": one written out in it was left out. 2026-12-31.)
+  for (const x of Array.isArray(manifest.mcpServers) ? manifest.mcpServers : [manifest.mcpServers]) if (typeof x === "string") { for (const f of manifestPaths(root, x)) addServers(readJson(f)); } else addServers(x);
+  const shown = startOk(starts);
+  for (const [k, v] of Object.entries(servers)) if ((typeof v.url !== "string" || v.url.includes("${")) && !shown("connector", k, v)) { delete servers[k]; issues.push("its connector " + k + " is not started: it is not on the plugin's page"); }
   p.servers = withServerOptions(servers, pluginOptionValues(home, id, manifest, { raw: true, given: options }));
   // (The web ones whose address holds a value filled in here: the account can't keep such a connector, so an account plugin's are
   // started on this computer. 2026-12-22.)
   p.filledUrls = Object.keys(servers).filter((k) => typeof obj(servers[k]).url === "string" && servers[k].url.includes("${"));
   // (Monitors: experimental.monitors, else a top-level monitors, else monitors/monitors.json. coder-pluginmonitors.mjs, 2026-12-09.)
   const mon = pluginMonitorsOf(root, manifest, readJson, ns);
-  p.monitors = mon.monitors;
+  p.monitors = mon.monitors.filter((m) => shown("monitor", m.name, [m.command, m.when]) || (mon.errors.push("monitor \"" + m.name + "\" is not started: it is not on the plugin's page"), false));
   p.monitorErrors = mon.errors;
   return p;
 }
@@ -370,6 +379,12 @@ export const syncedHome = (home) => join(home, ".coder", "plugins", SYNCED);
 /** An account plugin's short name: its id ("name@marketplace") before the "@". */
 export const syncedName = (id) => String(id || "").split("@")[0].toLowerCase();
 
+/**
+ * The names of the plugins the person added to their account. One of these with a name one of Go Farther's skills had as a plugin
+ * ("code-review") has that name's switch on this computer to itself: turned off here, it took ours away too. 2026-12-31.
+ */
+export const accountPluginNames = (parts) => new Set((parts && Array.isArray(parts.files) ? parts.files : []).filter((f) => f && typeof f.id === "string" && f.id.includes("@")).map((f) => syncedName(f.id)));
+
 /** This computer's switches for the account's plugins: { all, off: [names] }, from ~/.coder/settings.json only. */
 export function pluginSyncFor(home) {
   const j = (home && readJson(join(home, ".coder", "settings.json"))) || {};
@@ -418,8 +433,8 @@ export function toSyncedPaths(x, home) {
  * computer has. Each id becomes "<name>@synced". `readUnpacked(root)` → the servers in the unpacked folder (readPlugin's).
  */
 export function syncedParts(parts, { home, sync, localNames = [], readUnpacked = null, readMonitors = null } = {}) {
-  const P = obj(parts), taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase()));
-  const ok = (x) => x && typeof x.id === "string" && x.enabled !== false && syncedOn(syncedName(x.id), sync) && !taken.has(syncedName(x.id)) && !taken.has(String(x.plugin || "").toLowerCase());
+  const P = obj(parts), taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase())), theirs = accountPluginNames(P);
+  const ok = (x) => x && typeof x.id === "string" && x.enabled !== false && syncedOn(syncedName(x.id), sync && !x.id.includes("@") && theirs.has(syncedName(x.id)) ? { all: sync.all } : sync) && !taken.has(syncedName(x.id)) && !taken.has(String(x.plugin || "").toLowerCase());
   const re = (x) => ({ ...toSyncedPaths(x, home), id: syncedName(x.id) + "@" + SYNCED, synced: true });
   const pluginHooks = (Array.isArray(P.hooks) ? P.hooks : []).filter(ok).map(re);
   const pluginAgents = (Array.isArray(P.agents) ? P.agents : []).filter(ok).map(re).slice(0, 30);
@@ -465,10 +480,25 @@ export function withUnpackedSkills(skills, read, home) {
   for (const s of Array.isArray(skills) ? skills : []) {
     const r = s && typeof s.plugin === "string" ? by.get(s.plugin.toLowerCase()) : null;
     if (r) { add(r); continue; }
-    if (s && typeof s.plugin === "string" && String(s.body || "").includes(CLOUD_HOME + "/")) out.push({ ...s, body: toSyncedPaths(s.body, home) }); else out.push(s);
+    if (home && s && typeof s.plugin === "string" && String(s.body || "").includes(CLOUD_HOME + "/")) out.push({ ...s, body: toSyncedPaths(s.body, home) }); else out.push(s);
   }
   for (const r of read) add(r);
   return out;
+}
+/**
+ * THE SAME IN A CLOUD CHAT (2026-12-31), whose plugins are unpacked in /opt/coder-plugins (coder-pluginfiles.mjs, `files`): there too the
+ * Worker's text came without its header, so a skill only the person may start could be started by Coder, and named arguments stayed
+ * empty words. The tools a skill's header allows itself still ask here, as before (`noGrant`: coder-plugins.mjs withOwnerSkills).
+ */
+export function cloudPluginSkills(skills, files, { map = (p) => p } = {}) {
+  const read = [];
+  for (const f of Array.isArray(files) ? files : []) {
+    if (!f || f.enabled === false || typeof f.id !== "string" || typeof f.root !== "string") continue;
+    const root = map(f.root); if (!existsSync(join(root, ".coder-unpacked"))) continue;
+    try { read.push({ id: f.id, parts: readPlugin(CLOUD_HOME, f.id, root, { dataDir: map(String(f.data || "")), options: f.options || null, entry: f.entry || null }) }); } catch { /* the Worker's copy */ }
+  }
+  for (const r of read) for (const s of r.parts.skills) s.noGrant = true;
+  return withUnpackedSkills(skills, read, "");
 }
 /**
  * WHOSE EACH DATA FOLDER IS (2026-12-22): ~/.coder/plugins/synced/data-owners.json, { folder: account }. A computer two accounts
@@ -489,7 +519,7 @@ export function othersDataFolders(home, account, mine) {
  */
 export const SYNCED_LSP_FILE = "lsp-plugins.json";
 export function writeSyncedLspIndex(home, pluginFiles) {
-  const list = (Array.isArray(pluginFiles) ? pluginFiles : []).filter((f) => f && typeof f.id === "string" && typeof f.root === "string" && isAbsolute(f.root)).slice(0, 30).map((f) => ({ id: f.id, root: f.root, ...(typeof f.data === "string" ? { data: f.data } : {}), ...(f.lsp !== undefined ? { lsp: f.lsp } : {}) }));
+  const list = (Array.isArray(pluginFiles) ? pluginFiles : []).filter((f) => f && typeof f.id === "string" && typeof f.root === "string" && isAbsolute(f.root)).slice(0, 30).map((f) => ({ id: f.id, root: f.root, ...(typeof f.data === "string" ? { data: f.data } : {}), ...(f.lsp !== undefined ? { lsp: f.lsp } : {}), ...(Array.isArray(f.starts) ? { starts: f.starts } : {}) }));
   try { mkdirSync(syncedHome(home), { recursive: true }); writeFileSync(join(syncedHome(home), SYNCED_LSP_FILE), JSON.stringify({ plugins: list }) + "\n"); } catch { /* best effort */ }
   return list;
 }
@@ -516,16 +546,14 @@ export function localPluginRows(home, folder) {
  * The account plugins' parts from the Worker (/api/coder/mcp { plugins: true }, the desktop app's credential), as
  * accountSkills fetches their skills: `get()` → { hooks, agents, files }, or the last answer when the Worker can't be reached.
  */
-export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000 } = {}) {
+export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000, mostMs = 30_000 } = {}) {
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
   let last = { hooks: [], agents: [], files: [] };
   return {
     async get() {
       try {
-        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ plugins: true }), signal: AbortSignal.timeout(timeoutMs) });
-        if (!r.ok) return last;
-        const j = await r.json().catch(() => null);
+        const { j } = await slowAnswer(fetchFn, url, via, { plugins: true }, { timeoutMs, mostMs });
         if (!j || !Array.isArray(j.hooks) || !Array.isArray(j.agents) || !Array.isArray(j.files)) return last;
         // (`real`: the Worker answered, so an empty list is one with no plugins, not one that could not be read. `keepData`, the
         // data folders kept after an uninstall, was dropped here until 2026-12-22, so "Keep data" kept nothing.)
@@ -538,10 +566,11 @@ export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000 } = 
 
 /** The account's skills with those of the plugins this computer turned off left out (a skill's `plugin` is its id). */
 // (And those of a plugin whose name one of this computer's plugins has: "never override a same-named plugin you installed".)
-export const syncedSkills = (skills, sync, localNames = []) => {
+// (`theirs`: accountPluginNames.)
+export const syncedSkills = (skills, sync, localNames = [], theirs = new Set()) => {
   // (With the saved-skills switch off, only skills that belong to an account plugin are kept.)
   // (Ours stay: they are not the person's saved ones. One that was a plugin follows the switch this computer had for it. 2026-12-27.)
-  const own = (s) => (s && s.ours === true ? s.off === true || typeof s.was !== "string" || !(sync && Array.isArray(sync.off) && sync.off.includes(syncedName(s.was))) : !(sync && sync.skills === false) || (s && typeof s.plugin === "string"));
+  const own = (s) => (s && s.ours === true ? s.off === true || typeof s.was !== "string" || theirs.has(syncedName(s.was)) || !(sync && Array.isArray(sync.off) && sync.off.includes(syncedName(s.was))) : !(sync && sync.skills === false) || (s && typeof s.plugin === "string"));
   const taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase()));
   return (Array.isArray(skills) ? skills : []).filter(own).filter((s) => !s || typeof s.plugin !== "string" || (syncedOn(syncedName(s.plugin), sync) && !taken.has(syncedName(s.plugin))));
 };

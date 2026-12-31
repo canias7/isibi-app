@@ -181,7 +181,13 @@ test("every Marketplace skill keeps to the limits, and its scripts do what they 
     writeFileSync(join(d, "eu.csv"), "\ufeffDate,What,Category,Amount\n1,a,Food,\"-1.250,50\"\n2,b,food,\"(1,000.25)\"\n3,c,,x\n"); assert.match(py("budget_sum.py", "eu.csv"), /Food: 2250\.75[^]*could be read: 4/);
     writeFileSync(join(d, "i.txt"), "1 1/2 cups flour\n250 g butter\n2-3 cloves garlic\n½ tsp salt\nsalt to taste\n- 3 eggs\n1/0 x\n0.5 l water\n");
     assert.equal(py("scale_recipe.py", "--people", "4", "--for", "8", "i.txt"), "3 cups flour\n500 g butter\n4-6 cloves garlic\n1 tsp salt\nsalt to taste\n- 6 eggs\n1/0 x\n1 l water\n"); assert.match(py("scale_recipe.py", "--people", "4", "--for", "6", "i.txt"), /^2 1\/4 cups flour\n375 g butter\n3-4 1\/2 cloves garlic\n3\/4 tsp salt\n/);
+    // (A thousand with its comma or point was read as one: 1,200 ml for twice the people came out as 2.4 ml. 2026-12-31.)
+    writeFileSync(join(d, "k.txt"), "1,000 g flour\n1.200 ml water\n1,000-1,500 g beef\n1,250 kg meat\n1.125 cups sugar\n0.250 g saffron\n1,000 almonds\n1,5 l milk\n"); assert.equal(py("scale_recipe.py", "--people", "4", "--for", "8", "k.txt"), "2000 g flour\n2400 ml water\n2000-3000 g beef\n2.5 kg meat\n2 1/4 cups sugar\n0.5 g saffron\n2000 almonds\n3 l milk\n");
+    // (One and a half written 1-1/2 or 1 and 1/2, as many recipes do, was read as from one to a half. 2026-12-31.)
+    writeFileSync(join(d, "h.txt"), "1-1/2 cups flour\n- 2–1/4 cups milk\n1 and 1/2 tsp salt\n1\u20442 cup oil\n1/2-1 tsp chili\n1-2 eggs\n1 & 3/4 cups rice\n1 android cookie\n1-3/2 x\n"); assert.equal(py("scale_recipe.py", "--people", "4", "--for", "8", "h.txt"), "3 cups flour\n- 4 1/2 cups milk\n3 tsp salt\n1 cup oil\n1-2 tsp chili\n2-4 eggs\n3 1/2 cups rice\n2 android cookie\n2-3 x\n");
     assert.match(py("settle_up.py", "shared-costs.csv"), /Total: 318\.00\nAna: owes 63\.00\nBen: owes 81\.00\nCleo: gets back 144\.00\n\nBen pays Cleo 81\.00\nAna pays Cleo 63\.00\n$/);
+    // (Amounts with a comma before the cents, as much of Europe writes them, were counted a hundred times over. 2026-12-31.)
+    writeFileSync(join(d, "eu-costs.csv"), "who paid,what,amount,shared by\nAna,Food,\"48,00\",everyone\nBen,Cabin,\"1.250,50\",everyone\nAna,Car,\"1,000.25\",everyone\nBen,Fuel,\"1,250\",everyone\n"); assert.match(py("settle_up.py", "eu-costs.csv"), /^Total: 3548\.75\n/);
     for (const a of [["budget_sum.py", "none.csv"], ["scale_recipe.py", "--people", "0", "--for", "2", "i.txt"], ["settle_up.py", "eu.csv"], ["budget_sum.py", "budget-template.csv", "--limit", "Food"]]) { const r = bad(...a); assert.notEqual(r.status, 0); assert.doesNotMatch(r.stderr, /Traceback/, a.join(" ")); }
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

@@ -113,6 +113,13 @@ test("HKB3 a skill's UserPromptSubmit hook starts with the next prompt; /clear r
   assert.equal(t2.hookCalls.filter((c) => c.input.hook_event_name === "UserPromptSubmit").length, 1, "on the next one");
   await hooked([say("done")], {}, { text: "fresh", deps: { skillHooks: kept }, opts: { skills: [sk], cleared: true } });
   assert.deepEqual(kept.get(), [], "the conversation after /clear has none");
+  // One switched off, or removed (a plugin's or the person's own), runs nothing more in a chat that used it, nor when it is on again until it is used
+  // again; a project's whose file is gone keeps its hooks for the chat, as in Claude Code. An app's own turn with a few tools changes nothing.
+  const kit = { ...sk, name: "kit:ship", plugin: "kit" }, next = async (keep, skills, opts = {}) => (await hooked([say("done")], {}, { text: "next", messages: [{ role: "user", content: "x" }, { role: "assistant", content: "y" }], deps: { skillHooks: keep }, opts: { repoTrusted: true, skills, ...opts } })).hookCalls.length;
+  for (const [one, gone, left] of [[kit, [], 0], [kit, [{ ...kit, override: "off" }], 0], [{ ...sk, source: "personal" }, [], 0], [sk, [{ ...sk, override: "off" }], 0], [sk, [], 2]]) {
+    const k = store(); await hooked([say("done")], {}, { text: "/" + one.name + " check", deps: { skillHooks: k }, opts: { skills: [one] } }); assert.equal(k.get().length, 2);
+    await next(k, gone, { tools: [] }); assert.equal(k.get().length, 2); assert.equal(await next(k, [one]), 1); assert.equal(await next(k, gone), left ? 1 : 0, one.name); assert.equal(k.get().length, left); assert.equal(await next(k, [one]), left ? 1 : 0);
+  }
   // Claude Code's limits per source: past 1,024 hooks a skill registers none of its hooks.
   const many = Array.from({ length: 1024 }, (_, i) => ({ event: "PreToolUse", matcher: "M" + i, type: "command", command: "x", skill: "a" + i, skillSource: "project" }));
   const r = F.registerSkillHooks(many, sk, "project");
