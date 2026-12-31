@@ -5,10 +5,12 @@
 // use only, with no button or word that points to buying one (the app stores' rules: README.md, "Memberships").
 //
 //   gfPlan.use(call, mount)   the page's own request function and the page's PAGE.mount
-//   gfPlan.on()               plans are switched on (known once asked)
+//   gfPlan.on()               plans are switched on (known once asked: seen())
 //   gfPlan.sells()            ... and this app may show prices: there is a Billing page
 //   gfPlan.show('plans'|'plan'|'billing', x)   opens that page; for Billing, `x` is the row to open
-//   gfPlan.refused(data)      a request answered 402: an account with no plan goes to Plans, another sees the notice
+//   gfPlan.refused(data)      a request answered 402: an account with no plan sees the card to get one (plan-lock.js), another the notice
+//   gfPlan.locked()           the account never had a plan, or it ended: it can look around only (plan-lock.js); fresh() asks again
+//   gfPlan.offer()            what that card sells: { name, price } by the month; null in the phone apps. buy() begins paying for it
 //   gfPlan.strip(error)       the notice above the box ('' when there is nothing to say); null: `error` is not about the plan
 //   gfPlan.stopped()          { words } when nothing can be started now, else null (stoppedNow() asks first)
 //   gfPlan.hold(name) / onFree(fn)   a schedule that could not start is remembered, and `fn(name)` runs once when it can
@@ -45,7 +47,7 @@
   function load(fresh) { if (loading && !fresh) return loading; const n = ++asked, p = call(fresh ? '?fresh=1' : '').then((r) => { if (n < shown) return; shown = n; return take(r); }).finally(() => { if (loading === p) loading = null; }); loading = p; return p; }
   /** Asked again now and then, while the page is used: every minute, or every ten while plans are off. */
   function stale() { if (ask && Date.now() - at > (v && v.on === false ? 600000 : 60000) && !loading) { at = Date.now(); load(); } }
-  window.addEventListener('focus', () => { if (st.until > Date.now()) check(); else if (v && v.on) stale(); if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } });
+  window.addEventListener('focus', () => { if (st.until > Date.now()) check(); else if (locked()) fresh(); else if (v && v.on) stale(); if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } });
 
   // (Back from the payment page, a browser may show this page as it was left: its buttons work again.)
   window.addEventListener('pageshow', (e) => { if (e.persisted && st.busy) { st.busy = ''; draw(); load(true); bills(true); } });
@@ -269,9 +271,21 @@
     const n = near(); return n && get(LATER) !== n.key ? line(n.words, small('usage', 'Usage'), true) : '';
   }
 
+  // ── WITHOUT A PLAN ── (never one, or ended: with the others what is running, or paid late, goes on as it was. A team's place has its own rules.)
+  const locked = () => !!(v && v.on && !IN && !seat() && v.stopped && /^(none|ended)$/.test(v.stopped.which)), card = () => { if (window.gfPlanLock) window.gfPlanLock.open(); };
+  /** Paid in another tab, on the phone or by a team: asked as soon as it can matter, not once a minute. */
+  const fresh = () => { if (Date.now() - at > 3000 && !loading) { at = Date.now(); load(); } };
+  const offered = () => (v && v.plans && !inApp() ? v.plans.find((x) => x.id === 'pro') || v.plans[0] : null), offer = () => { const x = offered(); return x && x.price ? { name: x.name, price: x.price.month } : null; };
+  /** As "Get Pro" on the Plans page, by the month. → { away } when this tab is leaving for it, { err }, or {} when it opened in the computer's browser. */
+  async function buy() {
+    const x = offered(); if (!x) return { err: 'That didn’t work. Try again.' };
+    st.every = 'month'; st.err = ''; await DO.get(x.id);
+    const err = st.err; st.err = ''; return err ? { err } : D ? {} : { away: true };
+  }
+
   window.gfPlan = {
     use(c, m) { ask = c; mount = m; stale(); },
-    on: () => !!(v && v.on), sells: () => !!(v && v.on && !inApp()), show, pay, strip, month, look: () => draw(),
+    on: () => !!(v && v.on), seen: () => !!v, sells: () => !!(v && v.on && !inApp()), show, pay, strip, month, look: () => draw(),
     /** The plan in use, in a word or two, for the Profile page; '' while plans are off. */
     name: () => (!v || !v.on ? '' : v.state === 'free' ? 'Free' : seat() ? seat().seat + ' seat' : v.plan && running() ? v.plan.name : 'No plan'),
     refused(d) {
@@ -279,8 +293,9 @@
       if (v && v.on) v = { ...v, stopped: { ...p, words: typeof d.error === 'string' ? d.error : (d.error && d.error.message) || '' } };
       wasRefused = true; load().then(tell);
       // (Only for something the person just did: a task on a timer never changes the screen.)
-      if (!IN && (p.which === 'none' || p.which === 'ended') && Date.now() - touched < 20000 && !(page && page.box.isConnected)) setTimeout(() => show('plans'), 0);
+      if ((p.which === 'none' || p.which === 'ended') && Date.now() - touched < 20000 && !(page && page.box.isConnected)) { if (locked()) card(); else if (!v) load().then(card); }
     },
+    locked, fresh, offer, buy,
     stopped: () => (v && v.on && v.stopped ? { words: v.stopped.words } : null),
     async stoppedNow() { if (!v || v.on) await load(); return this.stopped(); },
     hold(name) { const xs = get(HELD) || []; if (name && !xs.includes(name)) put(HELD, [...xs, name].slice(-50)); },

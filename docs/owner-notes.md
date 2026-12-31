@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: without a membership, nothing can be done but looking around
+
+- Someone with no plan can open the app and look at everything, but any button that does something opens a pop-up, "Get Pro", and nothing else happens. That is Connect, Send, a new Mate, a new schedule, adding a skill, attaching a file, the microphone, permission switches and so on. The same for a plan that ended or was refunded.
+- The pop-up is the approved one: three Mates, what you get, "Upgrade for $20", and "Compare plans" for the Plans page. On a phone it fills the screen. Its price is the real one, so it follows if the price changes.
+- What still works with no plan: moving around, opening old chats, search, copy, Settings, billing, making or joining a team. Also deleting, disconnecting, pausing and stopping, because it is their own data. What they typed stays in the box.
+- The server refuses the same things by itself, so it can't be got around from outside the app.
+- A new button added later is locked too, without anyone having to remember it.
+- After paying, everything opens up by itself, without a reload.
+- In the phone apps the pop-up only says "No plan on this account", with no price and nothing to buy (the app stores' rules).
+- Someone with a plan, at the month's limit, late with a payment, on the free list or in a team sees no change.
+- Not live yet: it is built and tested here, and waits for a deploy. Then to try on the site: with an account with no plan, press Connect on a connector, and Send in a chat.
+
 ## 2026-12-30: memberships and teams are on, on gofarther.dev, with fake money (live since 2026-12-30)
 
 - Every account needs a plan, the same as when it is really live. Without one you can look around, read old chats and change settings; sending a message opens the Plans page.

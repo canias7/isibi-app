@@ -5397,6 +5397,8 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 | `src/plan-billing.mjs` | the person's card, backup card and invoices, read from Stripe for Settings > Billing |
 | `public/plans.js`, `public/plans.css` | the Plans page, Settings > Usage and what fills Settings > Billing, the notice above the box |
 | `public/billing.js`, `public/billing.css` | Settings > Billing's box of five rows |
+| `src/plan-lock.mjs` | an account without a plan: what the server lets through (`freeWithoutPlan`), and the one check in front of the routes (`planLock`) |
+| `public/plan-lock.js`, `public/plan-lock.css` | the same on the page: what is moving around, and the card that opens for everything else |
 
 - **A new way to the AI must be counted.** Give it `metered(env, uid, { fetchFn, ctx })` in place of `fetch`, then name its file in
   `test/plan-paths.test.mjs`, which fails until you do.
@@ -5418,7 +5420,15 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   for the same key). Somebody's own plan and their team seat are two things, paid for apart, under one sign-in: paying for a team leaves the personal
   plan as it is (`TEAM.endsPersonal` is false). The page calls `window.gfTeam.create({ every, go })` (`go`: straight to the payment page); `/plans?for=business` or
   `gfPlan.show('plans', 'business')` opens the Business side.
-- **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
+- **No plan** (never had one, or it ended or was refunded; not one that is paid late, disputed or at the month's end, nor a place in a team): looking around, reading,
+  Settings, plans and payment, making or joining a team, and taking things away or off (delete, disconnect, pause, stop, unshare) work. Everything else opens one card,
+  "Get Pro", and does nothing. **What isn't known is locked, on both sides:** a new button or route is locked until it is let through.
+  - *On the server* (`src/plan-lock.mjs`): reads pass, except those that begin or finish a connector's or GitHub's sign-in; a write passes when its route is on the short list there or its
+    body only takes away (`takesAway`). The rest gets the 402 `gate` gives. Only requests of a signed-in person are asked about, so timers, webhooks and shared links go on as before.
+  - *On the page* (`public/plan-lock.js`, the first script): it hears each press, key, choice, drop and paste before the page does. A new control that only opens, shows or takes away is let through by
+    its marks or its own words (Back, Close, Copy, Delete, Disconnect …), or with the mark `data-free`. `test/plan-lock-walk.test.mjs` presses everything on every main screen.
+  - It opens up by itself once there is a plan, with no reload. In the phone apps the card says only that there is no plan: no price, nothing to buy.
+
   This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
   `everyone`) and those in `CODER_FREE_USERS`. With `CODER_PLANS_ALL` on, as on the main site, only those in `CODER_FREE_USERS` are.
 - **Payment** of a plan: on our own page (below) or Stripe's; packs, a changed plan, cards and invoices: always on Stripe's pages. No card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
