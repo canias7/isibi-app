@@ -107,6 +107,12 @@ run("never a file from another turn, one its person sent it, one it only read, o
   w.room(o.t).it.sql.exec("INSERT INTO files (id, chat, uid, msg, name, type, size, w, h, at) VALUES ('big', 'c', 'u', 'm', '', '', ?, 0, 0, ?)", 20 * 1024 ** 3 - 1, Date.now()); await o.ask("@Rosa three"); await o.end("done", "Here.", [await w.ai.gift(o.who, ROSA, "b.txt", "bb")]); await o.look();
   assert.deepEqual([(await last()).text, (await last()).files, (await last()).ai.left], ["Here.", undefined, "A file did not come along (the team’s space for files is full)."]);
 });
+run("two asks that end together bring their files one after the other", async (w) => {
+  const o = await shop(w), TWO = "gloopy-chat-aaaaaaaaaaa2"; await w.ai.mate(o.who, TWO, "Max"); await o.A.say(o.g, "@Rosa and @Max make a list"); await w.pass(o.t, 1000);
+  for (const m of [ROSA, TWO]) await w.ai.turn(o.who, m, "done", "Here.", [await w.ai.gift(o.who, m, m.slice(-1) + "a.txt", "a"), await w.ai.gift(o.who, m, m.slice(-1) + "b.txt", "b")]);
+  const get = w.bucket.get, put = w.bucket.put; let on = 0, most = 0; w.bucket.put = async (k, ...a) => { if (!/teamroom-.*\/files\//.test(k)) return put.call(w.bucket, k, ...a); most = Math.max(most, ++on); await new Promise((ok) => setTimeout(ok, 5)); try { return await put.call(w.bucket, k, ...a); } finally { on--; } };
+  await o.look(); Object.assign(w.bucket, { get, put }); assert.equal(most, 1); assert.deepEqual((await o.ais()).map((m) => m.files.map((f) => f.name).join()).sort(), ["1a.txt,1b.txt", "2a.txt,2b.txt"]);
+});
 run("a file that comes with Coder's outcome comes too; the message deleted while files are on their way leaves none behind", async (w) => {
   const o = await shop(w), { x } = await begun(o); await o.done(x, "made"); await w.ai.minute(); await o.end("done", "Ready.", [await w.ai.gift(o.who, ROSA, "site.zip", PNG)]); await o.look(); assert.deepEqual((await o.ais()).at(-1).files.map((f) => f.name), ["site.zip"]);
   const m = await o.ask("@Rosa two"); await o.end("done", "Here.", [await w.ai.gift(o.who, ROSA, "a.txt", "a")]); const put = w.bucket.put; let n = 0; w.bucket.put = async (k, ...a) => { if (/\/files\//.test(k) && !n++) await o.A.post("/delete", { id: m.id }); return put.call(w.bucket, k, ...a); }; await o.look(); w.bucket.put = put;

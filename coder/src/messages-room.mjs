@@ -442,12 +442,16 @@ export class MessagesRoom {
     for (const y of rows) await this.out(y.x.id, await this.tell(this.msg(y.x.id), this.inside(j.chat), new Set(), j.uid));
   }
   /** How long till an ask is looked at again. */
-  pace(j) { const age = Date.now() - j.at; return age < 60_000 ? 5000 : age < 600_000 ? 12_000 : 30_000; }
+  pace(j) { const age = Date.now() - j.at; return age < 60_000 ? 5000 : age < 600_000 ? 12_000 : age < 3_600_000 ? 30_000 : 60_000; }
   /**
    * THE FILES A MATE GAVE with an answer, put among this chat's own: sealed, in the team's limits, a place first and then the bytes, as when
    * somebody attaches one. → { files, left: what did not come along, in a line }.
    */
-  async carry(j, who, list) {
+  carry(j, who, list) {
+    // (One ask's files at a time: a room has little memory, and several asks may end together.)
+    const one = (this.carrying || Promise.resolve()).then(() => this.carryAll(j, who, list)); this.carrying = one.catch(() => {}); return one;
+  }
+  async carryAll(j, who, list) {
     const b = this.env.CODER_BUCKET, files = [], not = {}, skip = (why) => { not[why] = (not[why] || 0) + 1; };
     for (const { id: from } of list) {
       if (files.length >= M.filesPer) { skip("many"); continue; }
