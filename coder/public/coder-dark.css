@@ -209,14 +209,6 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-localnote.cd-note-warn { color: #e3af8f }
 .cd-localnote.cd-savecard { color: #c9c9c9 }
 .cd-localnote.cd-savecard.cd-note-warn { color: #e3af8f }
-.cd-ctx { color: #c9c9c9; background: #303030 }
-.cd-ctx-parts span { color: #979797 }
-.cd-ctx-items { color: #b5b5b5 }
-.cd-ctx-sys { background: #636363 }
-.cd-ctx-tools { background: #bababa }
-.cd-ctx-free { box-shadow: inset 0 0 0 1px #585858 }
-.cd-ctx-buf { background: repeating-linear-gradient(45deg, #4d4d4d 0 2px, transparent 2px 4px) }
-.cd-ctx-warn { color: #e3af8f }
 .cd-monev { color: #b5b5b5 }
 .cd-monev-head b { color: #ebebeb }
 .cd-monev-caught { color: #ebebeb }
@@ -1430,7 +1422,6 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-lab { color: #ebebeb }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-linkb { color: #ebebeb }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #e0e0e0; border-color: #e1e1e1; color: #212121 }
-#gfApp .cd-usage-list span, #gfApp .cd-usage-none { color: #979797 }
 #gfApp .cd-wakefold { color: #979797 }
 #gfApp .cd-fbcard-f { color: #b1b1b1 }
 #gfApp .cd-fbcard-f input, #gfApp .cd-fbcard-f textarea, #gfApp .cd-fbcard-scope { color: #d1d1d1; border: 1px solid #4b4b4b; background: #262626 }

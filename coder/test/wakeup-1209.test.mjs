@@ -201,9 +201,9 @@ test("W9 browser: a self-paced /loop leaves a wake-up; Ctrl+C at the idle box ca
     await sendText(p, "/usage");
     await p.waitForSelector(".cd-usage", { timeout: 8000 }).catch(async (e) => { console.log("DBG3", (await p.textContent("#gfApp")).slice(-700)); throw e; });
     const u = (await p.textContent(".cd-usage")).replace(/\s+/g, " ");
-    assert.match(u, /\/loop check CI/);
-    assert.match(u, /ran 1 time · 12,345 tokens/);
-    assert.match(u, /All loops: 1 run · 12,345 tokens/);
+    assert.match(u, /^Usagecheck CIRan/);
+    assert.match(u, /Ran 1 time · 12\.3k used/);
+    assert.match(u, /All loops: 1 run · 12\.3k used/);
     await shot(p, "wakeup-1209-usage.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

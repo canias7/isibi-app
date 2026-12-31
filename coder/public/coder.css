@@ -258,21 +258,17 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 /* A personal file or memory Coder saved or deleted from the chat (2026-12-02): a small card. */
 .cd-localnote.cd-savecard { display: block; width: fit-content; color: #404040; padding: 4px 0; }
 .cd-localnote.cd-savecard.cd-note-warn { color: #92400e; }
-/* /context, the reference app's "Context Usage" grid and list (batch 7 of "Go the reference app way", MISS-62). */
-.cd-ctx { color: #404040; font-size: 13px; background: #f3f3f3; border-radius: 10px; padding: 10px 12px; }
-.cd-ctx-h { margin: 0 0 6px; font-weight: 600; }
-.cd-ctx-top { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
-.cd-ctx-grid { display: grid; grid-template-columns: repeat(10, 11px); gap: 3px; flex: none; }
-.cd-ctx-grid i, .cd-ctx-parts i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
-.cd-ctx-parts i { margin-right: 6px; vertical-align: -1px; }
-.cd-ctx-sum { margin: 0 0 4px; }
-.cd-ctx-parts, .cd-ctx-items { list-style: none; margin: 0; padding: 0; line-height: 1.6; }
-.cd-ctx-parts span { color: #727272; }
-.cd-ctx-items { margin-bottom: 6px; color: #545454; }
-.cd-ctx-sys { background: #a2a2a2; } .cd-ctx-tools { background: #727272; } .cd-ctx-mcp { background: #0891b2; } .cd-ctx-mem { background: #d97706; } .cd-ctx-skills { background: #ca8a04; } .cd-ctx-msgs { background: #7c3aed; }
-.cd-ctx-free { background: transparent; box-shadow: inset 0 0 0 1px #c4c4c4; }
-.cd-ctx-buf { background: repeating-linear-gradient(45deg, #c4c4c4 0 2px, transparent 2px 4px); }
-.cd-ctx-warn { margin: 6px 0 0; color: #92400e; }
+/* /context and /usage (batch 7, MISS-62): a gray card (ask-card.css), with the words, rows and grays of the context window card, .cd-ctxc (2026-12-31). */
+.cd-ctx { box-sizing: border-box; width: 100%; max-width: 430px; padding: 14px; border-radius: 22px; background: var(--ga-bg); color: var(--ga-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
+html.ph .cd-ctx { width: calc(100% - 8px); }
+.cd-ctx-grid { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; }
+#gfApp .cd-ctx-grid i { width: auto; height: auto; aspect-ratio: 1; }
+#gfApp .cd-ctx .cd-ctxc-sqfree { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ga-ln); } html { --ga-ln: #c6c6c6; } html[data-theme="dark"] { --ga-ln: #5c5c5c; }
+#gfApp .cd-ctx :is(.cd-ctxc-h span, .cd-ctxc-n, .cd-ctxc-list em, .cd-ctxc-memf, .cd-ctxc-memf b), .cd-ctx-warn { color: var(--ga-dm); }
+#gfApp .cd-ctx .cd-ctxc-list { margin-top: 10px; padding: 0; border: 0; }
+.cd-ctx-h { margin: 12px 0 0; font-size: 14px; }
+#gfApp .cd-ctx .cd-ctx-agents { margin-top: 2px; } #gfApp .cd-ctx .cd-ctx-agents b { margin-right: 0; }
+.cd-ctx-warn { margin: 10px 0 0; font-size: 13.5px; }
 .cd-localnote.cd-note-status { background: transparent; padding: 2px 12px; font-style: italic; }
 .cd-localnote.cd-note-status::before { content: "⋯ "; font-style: normal; }
 /* A monitor's event (the reference app's Monitor, 2026-11-10): its watch's name, then the lines it printed. */
@@ -1639,9 +1635,9 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-sched { padding: 4px 0; margin: 8px 0; font-size: 13px; }
 #gfApp .cd-sched-h { font-weight: 600; margin: 6px 0 4px; }
 #gfApp .cd-sched ul { list-style: none; margin: 0; padding: 0; }
-#gfApp .cd-sched li { padding: 6px 0; overflow-wrap: anywhere; }
+#gfApp .cd-sched li { display: flex; align-items: center; gap: 12px; padding: 6px 0; overflow-wrap: anywhere; }
+#gfApp .cd-sched li > div { min-width: 0; }
 #gfApp .cd-sched li span { opacity: .75; }
-#gfApp .cd-sched-btn { font: inherit; font-size: 12px; padding: 1px 8px; margin-left: 4px; border-radius: 8px; border: 1px solid var(--cd-line, #ccc); background: transparent; color: inherit; cursor: pointer; }
 #gfApp .cd-sched-hook { margin-top: 4px; }
 #gfApp .cd-sched code { font-size: 12px; overflow-wrap: anywhere; }
 #gfApp .cd-sched-none { opacity: .7; margin: 0 0 4px; }
@@ -2887,10 +2883,10 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
 /* (A PHONE'S WIDTH, 2026-12-22: a long status and its button left a name one letter wide. The name has its own line, its type and status under it.) */
 /* /usage and folded no-op loop wake-ups (2026-12-09) */
-#gfApp .cd-usage-list { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.6; }
-#gfApp .cd-usage-list b { font-weight: 600; margin-right: 8px; }
-#gfApp .cd-usage-list span, #gfApp .cd-usage-none { color: #727272; }
-#gfApp .cd-usage-total, #gfApp .cd-usage-none { margin: 0; }
+#gfApp .cd-usage-list { list-style: none; margin: 0; padding: 0; }
+#gfApp .cd-usage-list li + li { margin-top: 8px; }
+#gfApp .cd-usage-list b { display: block; font-size: 14px; font-weight: 500; }
+#gfApp .cd-usage-list span { font-size: 13.5px; color: var(--ga-dm); }
 #gfApp .cd-wakefold { display: flex; align-items: baseline; gap: 6px; margin: 4px 0; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; }
 
 /* The feedback report form (2026-12-09; the draft cards and their list are gone since 2026-12-22) */

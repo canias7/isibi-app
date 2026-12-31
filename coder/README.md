@@ -3397,7 +3397,8 @@ Autocompact buffer (`contextUsage` in `coder-compact.mjs`, estimated as the
 auto-compact estimates, the whole from the last answer's real count), with the
 instruction files and memory by name and the connectors' tools; the Worker keeps it on
 the chat (`contextKept`, `meta.context`), `/clear` empties it, and the page draws a
-grid of 100 squares and the list (`contextHTML`). No AI call; it reads as of Coder's
+grid of 100 squares and the list (`contextHTML`), in a gray card with the rows, sizes and grays of
+the context window card and plain names for the parts (`CTX_SAY`, 2026-12-31). No AI call; it reads as of Coder's
 last answer.
 
 `/export [filename]` (batch 8, MISS-63) saves the chat as plain text, as Claude

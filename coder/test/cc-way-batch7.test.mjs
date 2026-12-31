@@ -190,12 +190,11 @@ test("MISS-62 the page: /context shows the grid, the parts and the memory files,
     await page.press("#cdIn", "Enter");
     await page.waitForSelector(".cd-ctx", { timeout: 5000 });
     const text = await page.textContent(".cd-ctx");
-    assert.match(text, /^Context Usage/);
-    assert.match(text, /Grok 4\.7 · 41\.2k\/500k tokens \(8%\)/);
-    for (const line of ["System prompt: 3.3k tokens (0.7%)", "System tools: 12.4k tokens (2.5%)", "MCP tools: 1.2k tokens (0.2%)", "Memory files: 2.1k tokens (0.4%)", "Messages: 22.2k tokens (4.4%)", "Free space: 426k (85%)", "Autocompact buffer: 33k tokens (6.6%)", "└ mcp__docs__search: 1.2k tokens", "└ Project (CODER.md): 1.8k tokens", "└ Auto memory: 300 tokens"]) assert.ok(text.includes(line), line + " in " + text);
-    assert.ok(!text.includes("Skills:"), "an empty part is left out");
+    // (Since 2026-12-31 in the words, rows and grays of the context window card, with plain names.)
+    assert.match(text, /^Context window8% usedGrok 4\.7 · 41\.2k of 500k/); assert.doesNotMatch(text, /tokens?|System|MCP|Autocompact|mcp__/);
+    assert.deepEqual(await page.$$eval(".cd-ctx .cd-ctxc-list li", (l) => l.map((x) => [...x.querySelectorAll("span, b, em")].map((e) => e.textContent).join(" | "))), ["Coder’s instructions | 3.3k | 0.7%", "Tools (built-in) | 12.4k | 2.5%", "Connectors | 1.2k | 0.2%", "docs · search | 1.2k", "Memory files | 2.1k | 0.4%", "Project (CODER.md) | 1.8k", "Auto memory | 300", "Messages | 22.2k | 4.4%", "Free space | 426k | 85.2%", "Kept for the summary | 33k | 6.6%"], "an empty part is left out");
     assert.equal(await page.$$eval(".cd-ctx-grid i", (l) => l.length), 100);
-    assert.equal(await page.$$eval(".cd-ctx-grid .cd-ctx-buf", (l) => l.length), 7);
+    assert.equal(await page.$$eval(".cd-ctx-grid .cd-ctxc-sqbuf", (l) => l.length), 7);
     assert.equal(await page.inputValue("#cdIn"), "", "the box empties");
     assert.deepEqual(st.posts, [], "nothing is sent: no AI call");
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "context.png"), fullPage: false });

@@ -281,7 +281,7 @@ test("AB12 browser: /context lists the custom helpers by source; /doctor's warni
     await page.keyboard.press("Enter");
     const list = page.locator(".cd-ctx-agents");
     await list.waitFor();
-    assert.deepEqual(await list.locator("li").allTextContents(), ["└ reviewer · Project", "└ notes · Personal", "└ shop:deploy · Plugin"]);
+    assert.deepEqual(await list.locator("li").allTextContents(), ["reviewerProject", "notesPersonal", "shop:deployPlugin"]);
     await list.scrollIntoViewIfNeeded();
     await shot(page, "context-custom-helpers");
     assert.deepEqual(errors, []);
