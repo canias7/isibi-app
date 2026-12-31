@@ -337,7 +337,7 @@ div.cd-gset-in.cd-gset-in:has(> .cd-gset) { padding: 0; border: 0; background: n
 @media (max-width: 1100px) { #gfGloopyApp.gls .cd.scr-open { margin-right: 0; padding-right: 0; } #gfGloopyApp.gls .cd-scr:not(.is-full) { left: 12px; right: 12px; bottom: 12px; width: auto; } #gfGloopyApp.gls.mv-on .cd-scr-pic { max-width: calc((100vh - 414px) * 1.6); } }
 @media (max-width: 640px) {
   #gfGloopyApp.gls .cd-log { padding: 16px 16px 12px; } #gfGloopyApp.gls .cd-composewrap { width: calc(100% - 32px); }
-  #gfGloopyApp.gls :is(.cd-ai, .cd-secret, .cd-ask, .cd-todo, .cd-paused), #gfGloopyApp.gls .cd-user > .cd-bubble { max-width: 88%; }
+  #gfGloopyApp.gls :is(.cd-ai, .cd-secret, .cd-todo, .cd-paused), #gfGloopyApp.gls .cd-user > .cd-bubble { max-width: 88%; }
   #gfGloopyApp.gls .cd-compose > textarea { font-size: 16px; }
   .gls-dlg { padding: 16px 18px 20px; }
   .gls-when > * { flex: 1 1 130px; }

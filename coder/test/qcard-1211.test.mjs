@@ -28,7 +28,7 @@ test("QC1 source: no link, no Notes field, boxes with counts, the card's look", 
   assert.doesNotMatch(css.match(/\.cd-ask-row\{[^}]*\}/)[0], /border/);
   assert.match(css, /\.cd-ask-t small\{font-size:13px;color:#666/);
   assert.match(css, /\.cd-ask-cnt\{position:absolute;right:10px;top:11px/);
-  assert.match(css, /\.cd-ask-in,\.cd-ask-box \.cd-ask-note\{[^}]*resize:none;overflow:hidden/);
+  assert.match(css, /\.cd-ask-in,\.cd-ask-note\{[^}]*resize:none;overflow:hidden/);
   assert.doesNotMatch(css, /\.cd-ask-own/);
 });
 

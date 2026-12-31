@@ -1,0 +1,62 @@
+// CARDS IN CODER'S CHAT THAT WERE NOT GRAY YET (2026-12-31, night; the numbers are those of the page with every card): the look of the gray card that asks,
+// round buttons side by side, plain words, and nothing they had is gone. On a computer, a phone and in the dark, on the real page with made-up answers; no AI call.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium, skip as noPw } from "./phone-site.mjs";
+import { openChat, T } from "./fixtures/phone-chat.mjs";
+import { level } from "./fixtures/logo-level.mjs";
+
+const skip = { ...noPw, timeout: 180000 }; let B = null; const browser = async () => (B = B || await chromium.launch({ args: ["--no-sandbox"] }));
+test.after(async () => { if (B) await B.close(); });
+const PC = { width: 1280, height: 860, touch: false, ua: undefined }, WHO = ["coder", "mate"], SMALL = ["a small phone", { site: { width: 320 } }];
+const WAYS = [["a computer", { site: PC }], ["a phone", {}], ["a phone, dark", { site: { dark: true } }], ["a computer, dark", { site: { ...PC, dark: true } }]];
+let at = T - 9e5; const X = (e) => ({ at: (at += 1000), turn: 2, ...e }), u = (text) => X({ type: "user", text }), a = (text) => X({ type: "text", text }), end = (text) => X({ type: "done", text });
+const open = async (who, ev, o = {}) => openChat(await browser(), who, ev, o);
+/** The card the others are held against: the gray one that asks. */
+const ASK = [{ type: "permission", at: T, pid: "p1", tool: "browser_risk", risk: "download", what: 'Download "prices.csv" from shop.example.com (2 KB)', why: "A high-risk step: Coder's browser asks before it, even on an allowed site." }, { project: { parked: { pid: "p1" } } }];
+/** One card as it stands on the page: itself, its parts [left, width, font, colour, ground, corners, padding], its buttons, and whether everything is inside. `parts` is { name: selector }. */
+const read = ([A, card, parts]) => {
+  const k = [...document.querySelectorAll(A + card)].filter((e) => e.getClientRects().length).at(-1), o = k.getBoundingClientRect(), S = (e) => getComputedStyle(e), say = [...document.querySelectorAll(A + ".cd-thread > .cd-ai")].at(-1), b = say && (say.querySelector(".cl-say") || say).getBoundingClientRect();
+  const one = (e) => { const r = e.getBoundingClientRect(), s = S(e); return [Math.round(r.left - o.left), Math.round(r.width), s.font, s.color, s.backgroundColor, s.borderRadius, s.padding]; }, face = k.previousElementSibling, all = [...k.querySelectorAll("*")].filter((e) => e.getClientRects().length);
+  return { card: [b ? Math.round(o.left - b.left) : 0, Math.round(o.width), S(k).backgroundColor, S(k).borderRadius, S(k).padding, S(k).borderTopWidth, S(k).boxShadow], ...Object.fromEntries(Object.entries(parts).map(([n, q]) => { const e = k.querySelector(q); return [n, e ? one(e) : null]; })),
+    keys: [...k.querySelectorAll(".gf-askc-b > *")].filter((e) => /^(BUTTON|A)$/.test(e.tagName)).map((e) => { const r = e.getBoundingClientRect(); return [e.innerText.trim(), Math.round(r.left - o.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), S(e).backgroundColor, S(e).color, S(e).borderRadius, S(e).borderTopWidth, S(e).font]; }),
+    says: k.innerText.replace(/\n+/g, "\n").trim(), blue: all.filter((e) => { const m = /(\d+), (\d+), (\d+)/.exec(S(e).color); return m && +m[3] - +m[1] > 40; }).length, small: all.filter((e) => e.childElementCount === 0 && e.textContent.trim() && !e.closest("svg, code, pre, .cx-badge, .gf-sr") && parseFloat(S(e).fontSize) < 12).map((e) => e.className),
+    fits: o.right <= innerWidth && k.scrollWidth <= k.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth, face: !!face && face.matches(".cd-aav") };
+};
+const see = async (c, card, parts = {}) => c.p.evaluate(read, [c.A, card, parts]), PARTS = { q: ".gf-askc-q", l: ".gf-askc-l", ic: ".gf-askc-ic" };
+const gray = new Map(); /** The gray card that asks, on that kind of screen. */
+async function askAt(where, o) { if (!gray.has(where)) { const c = await open("coder", [u("Hi"), a("Here."), ASK[0]], { ...o, ...ASK[1] }); gray.set(where, await see(c, ".gf-askc", PARTS)); await c.end(); } return gray.get(where); }
+/** Its buttons: round, side by side, white first and black last, filling the row (or, too many for one row, each on its own). */
+function keysAre(k, names, ask, inner = k.card[1] - 28) {
+  assert.deepEqual(k.keys.map((x) => x[0]), names); const w = ask.keys[0], b = ask.keys.at(-1), rows = new Set(k.keys.map((x) => x[2])).size; assert.ok(rows === 1 || rows === k.keys.length, "side by side, or each on its own row");
+  for (const [n, x] of k.keys.entries()) { const m = n === k.keys.length - 1 && !k.white ? b : w; assert.deepEqual([x[4], ...x.slice(5)], [m[4], ...m.slice(5)], x[0]); } if (rows === 1) assert.equal(k.keys.reduce((s, x) => s + x[3], 0) + 8 * (k.keys.length - 1), inner, "they fill the row");
+}
+const flat = (c) => async () => assert.deepEqual((await level(c.p, c.A)).filter((x) => Math.abs(x.off) > 1), [], "the logo or the face is level with the first line");
+
+// ── 20 and 21: a question ──
+const COLOUR = { header: "Colour", text: "Which colour should the button be?", options: [{ label: "Black", description: "Like the rest of the page." }, { label: "Blue" }] }, PAGES = { header: "Pages", text: "Which pages need it?", multi: true, options: [{ label: "Home" }, { label: "Cart" }] };
+const question = (who, qs) => [u("Add a buy button"), a("Before I start:"), X({ type: "question", id: "q9", ...(who === "coder" ? { pid: "q9" } : {}), questions: qs })], waits = (who) => (who === "coder" ? { running: true, project: { parked: { pid: "q9" } } } : {});
+const QP = { q: ".cd-ask-q", b: ".cd-ask-t b", s: ".cd-ask-t small", f: ".cd-ask-in", n: ".cd-ask-note", c: ".cd-ask-count", h: ".cd-ask-h", no: ".cd-ask-skip", yes: ".cd-ask-go" };
+for (const [where, o] of [...WAYS, SMALL]) test("CC20 and CC21 a question, one or several: the gray card that asks in both, round fields, a white Skip and a black Submit over the whole row, and the yellow line as it was: " + where, skip, async () => {
+  const ask = await askAt(where, o);
+  for (const [n, qs] of [[1, [COLOUR]], [2, [COLOUR, PAGES]]]) {
+    const got = {}; for (const who of WHO) {
+      const c = await open(who, question(who, qs), { ...o, ...waits(who) }), first = await see(c, ".cd-ask.is-live", QP); await flat(c)(); await c.p.click(c.A + '.cd-ask-one[data-q="0"] .cd-ask-row input[value="0"]'); await c.p.waitForSelector(c.A + ".cd-ask-note"); await c.p.waitForTimeout(700); /* (a pressed row springs back) */
+      got[who] = { first, then: await see(c, ".cd-ask.is-live", QP), line: await c.p.$eval(c.A + ".cd-thread > .cd-ask-wait", (e) => [e.innerText, getComputedStyle(e.querySelector(".cd-ask-need")).backgroundColor, getComputedStyle(e).borderLeftWidth, getComputedStyle(e).fontSize]) }; await c.end();
+    }
+    for (const w of ["first", "then"]) { for (const g of [got.mate[w], got.coder[w]]) { const top = g.keys[0][2]; g.keys.forEach((k) => { k[2] -= top; }); } assert.deepEqual(got.mate[w], got.coder[w], w); }
+    const g = got.coder.then; assert.deepEqual(g.card, ask.card); assert.deepEqual([g.fits, g.face, g.small.filter((x) => x !== "cd-ask-h"), g.blue], [true, true, [], 0]); assert.equal(g.q[2], ask.q[2], "the question in the letters of a card that asks"); assert.equal(g.s[3], ask.l[3], "its quiet gray");
+    const phone = /phone/.test(where), key = !phone ? " Ctrl ↵" : ""; keysAre({ ...g, keys: g.keys.map((k) => [k[0].replace(/\s+/g, " "), ...k.slice(1)]) }, ["Skip", (n > 1 ? "Submit answers" : "Submit") + key], ask);
+    for (const f of [g.f, g.n]) assert.deepEqual([f[4], f[5], /(?:^| )(\d+)px/.exec(f[2])[1]], [ask.keys[0][5], "19px", phone ? "16" : "15"], "a round white field"); assert.match(g.says, n > 1 ? /1 of 2 answered/ : /^Colour\n?Which colour should the button be\?\nBlack\nLike the rest of the page\.\nBlue\nOther\nSkip/); if (n > 1) assert.match(g.says, /Which pages need it\?\s*Choose any/);
+    assert.deepEqual(got.mate.line, got.coder.line); assert.deepEqual([got.coder.line[0], got.coder.line[2], got.coder.line[3]], ["Needs your input · answer above to continue", "2px", "13px"]); assert.notEqual(got.coder.line[1], "rgba(0, 0, 0, 0)");
+  }
+});
+test("CC20 and CC21 every way to answer still works in both: a press, a number and Enter, words of your own, a note, Submit, Skip, and nothing chosen", skip, async () => {
+  const sent = (c) => c.st.sent.filter(([k]) => /\/(answer|messages?|send)$/.test(k)).map(([, b]) => b);
+  for (const who of WHO) {
+    let c = await open(who, question(who, [COLOUR, PAGES]), { site: PC, ...waits(who) }); await c.p.click(c.A + '.cd-ask-one[data-q="0"] input[value="1"]'); await c.p.fill(c.A + ".cd-ask-note", "Dark, please"); await c.p.fill(c.A + '.cd-ask-one[data-q="1"] .cd-ask-in', "Checkout"); await c.p.waitForFunction((q) => document.querySelector(q).innerText === "2 of 2 answered", c.A + ".cd-ask-count");
+    const tall = await c.box(".cd-ask-note"); await c.p.fill(c.A + ".cd-ask-note", "Dark, please.\nAnd round"); assert.ok((await c.box(".cd-ask-note")).h > tall.h, "the field grows with its words"); assert.equal(tall.h, 40); await c.p.click(c.A + ".cd-ask-go"); await c.p.waitForTimeout(500);
+    assert.match(JSON.stringify(sent(c)), who === "coder" ? /"options":\[1\][^]*Dark, please[^]*Checkout/ : /Blue \(note: Dark, please\.[^]*Checkout/, who + ": Submit"); await c.ctx.close();
+    c = await open(who, question(who, [COLOUR]), { site: PC, ...waits(who) }); if (who === "mate") { await c.p.click(c.A + ".cd-ask-go"); await c.p.waitForSelector(c.A + ".cd-ask-none"); assert.equal(sent(c).length, 0); } await c.p.click(c.A + ".cd-ask-skip"); await c.p.waitForTimeout(500); assert.match(JSON.stringify(sent(c)), /skip/i, who + ": Skip"); await c.ctx.close();
+  }
+});

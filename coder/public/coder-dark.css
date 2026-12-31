@@ -239,18 +239,10 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-ask-t small { color: #a3a3a3 }
 .cd-ask-cnt { color: #9d9d9d }
 .cd-ask-cnt.is-full { color: #d8646c }
-.cd-ask-in,.cd-ask-box .cd-ask-note { color: #ebebeb; border: 1px solid #414141; background: #262626 }
-.cd-ask-in:focus { border-color: #e1e1e1 }
+.cd-ask-in:focus,.cd-ask-note:focus { box-shadow: 0 0 0 1px #828282 }
 .cd-ask-pv { border: 1px solid #3d3d3d; background: #1b1b1b; color: #ebebeb }
 .cd-ask-pv-none { color: #9d9d9d }
-.cd-ask-notes { color: #9f9f9f }
-.cd-ask-note { color: #ebebeb; border: 1px solid #4a4a4a; background: #262626 }
-.cd-ask-note:focus { border-color: #e1e1e1 }
 .cd-ask-notes-said { color: #9f9f9f }
-.cd-ask-skip { border: 1px solid #414141; background: #262626; color: #ebebeb }
-.cd-ask-go { border: 1px solid #e1e1e1; background: #e0e0e0; color: #212121 }
-.cd-ask-btns .cd-ask-count { color: #9f9f9f }
-.cd-ask-go kbd { color: #808080 }
 .cd-ask:not(.is-live) .cd-ask-row>input { border: 1px solid #898989; background: #262626 }
 .cd-ask:not(.is-live) .cd-ask-row>input:checked { border-color: #e1e1e1; background: #e0e0e0; box-shadow: inset 0 0 0 2.5px #2b2b2b }
 .cd-ask-wait { color: #c5c5c5; border-left: 2px solid #dddddd }
@@ -1758,7 +1750,6 @@ html:not(.ph) .gf-tab.on { background: #525252; }
 #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #1b1b1b, 0 1px 2px rgba(0,0,0,.2); }
 #gfApp .cd-nl-ptab:not(.is-cur) { color: #a4a4a4; }
 /* coder.css */
-#gfApp .cd-ask-go kbd { color: #5c5c5c; }
 #gfApp .cd-del, #gfApp .cd-sf-file .cd-del, #gfApp .cd-sf-files .cd-del, #gfApp .cd-sp .cd-del { color: #e3857d; }
 #gfApp .cd-finding.is-important .cd-sev { color: #e3857d; }
 /* coder-logo.css */

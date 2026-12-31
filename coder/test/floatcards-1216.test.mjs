@@ -78,7 +78,7 @@ test("FC2 the waiting ask above the message box: no box, its lines from where Co
   assert.doesNotMatch(in1, /background/);
   assert.doesNotMatch(CSS, /#gfApp \.cd-permin > \.cd-perm \{ background: #303030/);
   // (Buttons stay buttons, fields stay fields, code stays in its box.)
-  assert.match(CSS, /\.cd-ask-skip\{border:1px solid #e2e2e2;background:#fff/);
+  assert.match(readFileSync(new URL("../public/ask-card.css", import.meta.url), "utf8"), /:is\(\.gf-askc, \.cd-ask\) \.gf-askc-no \{ background: var\(--ga-w\);/); // (a question's Skip: the gray card's white button, 2026-12-31)
   assert.match(CSS, /\.cd-perm-pre \{ background: #fbfbfb; border: 1px solid #ededed;/);
   assert.match(CSS, /#gfApp \.cd-wfc-cv \{ margin-top: 10px; border: 1px solid #e9e9e9;/);
   assert.match(CSS, /\.cd-secret-in\{[^}]*border:1px solid #d6d6d6/);
