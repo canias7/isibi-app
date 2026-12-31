@@ -7,7 +7,7 @@
 // so the page has no backup card then.
 import { account } from "./plan-ledger.mjs";
 import { planBy } from "./plan-config.mjs";
-import { stripe, all, managed, idOf, byPrice, billOf, openPage, onStripe, reconcile, stopsAt, StripeError, CHECKOUT_MS } from "./plan-stripe.mjs";
+import { stripe, all, managed, idOf, byPrice, billOf, openPage, onStripe, reconcile, stopsAt, unmade, StripeError, CHECKOUT_MS } from "./plan-stripe.mjs";
 
 const PM = /^pm_\w{1,80}$|^card_\w{1,80}$/, KIND = "backup", ROWS = 40;
 /** Stripe keeps the answer to a repeated request at least a day: a try whose answer never came is repeated for less than that, then left. */
@@ -36,13 +36,16 @@ const link = (u) => (onStripe(u) ? String(u) : "");
 export const givenBack = (charges) => (!charges.some((c) => Number(c.amount_refunded) > 0 || c.refunded === true) ? "" : charges.every((c) => c.refunded === true) ? "Refunded" : "Partly refunded");
 /** An invoice's own payments. (One given back stays "paid" at Stripe: its payment's charge tells.) */
 export const paysOf = (i, charges) => { const by = ((i.payments && i.payments.data) || []).map((p) => idOf(p.payment && p.payment.payment_intent)).filter(Boolean); return charges.filter((c) => c.paid && by.includes(idOf(c.payment_intent))); };
-/** Invoices and packs, newest first: { at, what, cents, status, url, file }. `subId`: the plan there is; only its own bill can still be paid. */
+/**
+ * Invoices and packs, newest first: { at, what, cents, status, url, file, id }. `subId`: the plan there is; only its own bill can still be paid.
+ * (A bill of a move to a bigger plan that was taken back is left out: the card was refused, nothing changed and nothing was owed.)
+ */
 async function invoices(env, customer, subId, o) {
   const [bills, pages, charges] = await Promise.all([stripe(env, "GET", "/invoices", { customer, limit: ROWS, expand: { 0: "data.payments" } }, o), stripe(env, "GET", "/checkout/sessions", { customer, limit: 100, expand: { 0: "data.payment_intent.latest_charge" } }, o), stripe(env, "GET", "/charges", { customer, limit: 100 }, o)]);
-  const rows = (bills.data || []).filter((i) => i.status !== "draft" && idOf(i.customer) === customer).map((i) => {
+  const rows = (bills.data || []).filter((i) => i.status !== "draft" && !(i.status === "void" && i.billing_reason === "subscription_update") && idOf(i.customer) === customer).map((i) => {
     const lines = (i.lines && i.lines.data) || [], l = lines.filter((x) => x.amount > 0).at(-1) || lines[0] || {}, p = byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price));
     const open = i.status === "open" && !!subId && billOf(i) === subId && link(i.hosted_invoice_url), file = open ? "" : link(i.invoice_pdf), at = (i.status_transitions && i.status_transitions.finalized_at) || i.created;
-    return { at: at * 1000, what: p ? planBy(p.plan).name + " plan" : "Plan", cents: Number(i.total) || 0, status: i.status === "paid" ? givenBack(paysOf(i, charges.data || [])) : i.status === "void" ? "Cancelled" : "Not paid", url: file || link(i.hosted_invoice_url), file: file ? "PDF" : open ? "Pay" : "View" };
+    return { id: i.id, at: at * 1000, what: p ? planBy(p.plan).name + " plan" : "Plan", cents: Number(i.total) || 0, status: i.status === "paid" ? givenBack(paysOf(i, charges.data || [])) : i.status === "void" ? "Cancelled" : "Not paid", url: file || link(i.hosted_invoice_url), file: file ? "PDF" : open ? "Pay" : "View" };
   });
   // (A pack is paid once and makes no invoice at Stripe: it has a receipt.)
   for (const s of pages.data || []) {
@@ -72,7 +75,9 @@ export async function billing(env, uid, { fresh = false, fetchFn = fetch } = {})
   const last = Object.values(who.backups || {}).filter((x) => x.state !== "try" && sub && x.at > sub.start - 60_000).sort((a, b) => b.at - a.at)[0];
   const can = !!c && !byStripe(env, c.sub);
   if (!paid.owed && c && c.sub && sub && ["past_due", "unpaid"].includes(sub.status)) paid = await bankAsks(env, c.sub.latest_invoice, o).catch((e) => { console.log("billing: " + String(e.message).slice(0, 120)); return {}; });
-  return { card: c && face(c.main), backup: c && face(c.backup), canBackup: can, ...(can && last ? { tried: { at: last.at, paid: last.state === "paid" } } : {}), invoices: i && i.rows, moreInvoices: !!i && i.more, ...(paid.owed ? paid : {}) };
+  // (While such a move still waits unpaid, its bill is the plan's latest: left out too.)
+  const waits = c && c.sub && unmade(c.sub, c.sub.latest_invoice) ? c.sub.latest_invoice.id : "", rows = i && i.rows.filter((x) => !waits || x.id !== waits).map(({ id, ...x }) => x);
+  return { card: c && face(c.main), backup: c && face(c.backup), canBackup: can, ...(can && last ? { tried: { at: last.at, paid: last.state === "paid" } } : {}), invoices: rows, moreInvoices: !!i && i.more, ...(paid.owed ? paid : {}) };
 }
 
 /** An unpaid renewal that only waits for the bank's check: `ask`, and Stripe's page for it. (Another card would not help more than a yes there.) */

@@ -5426,6 +5426,9 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 - **By the year** the use still comes month by month, from the day the year started.
 - **Another plan:** more, or from the month to the year, at once: Stripe's page shows the difference and takes it (`change()` in `plan-stripe.mjs`).
   Less, or from the year to the month, from the end of what is paid (a Stripe subscription schedule), and can be taken back until then.
+  A move the card was refused for changes nothing, but Stripe keeps it waiting for 23 hours with an open bill of its own (`pending_update`). Nobody owes that
+  bill: Billing leaves it out, it doesn't count as the month's payment still on its way (`unmade`), and going down or cancelling takes it back first
+  (`dropMove`); another move takes its place at Stripe. Tests: `plan-move-unpaid-1231`.
 - **A move to a bigger plan paid back** (refunded whole, or lost to the bank; `keptOf` and `goBack` in `plan-stripe.mjs`, 2026-12-31): only that move goes back. The person has the plan that is still
   paid for, to the same day, with its own month's use, and Stripe's subscription is put on it, so the next renewal is its price. Nothing is charged or credited. Two moves in one
   month: back by the one paid back. A part refunded changes nothing. Up again only after the renewal: Stripe takes off what it billed last for the days left, also when it was given back since.
