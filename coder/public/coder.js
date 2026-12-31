@@ -8739,7 +8739,7 @@
   // THE SIDEBAR: New chat, Repositories, and Recents (the chats).
   const SIDE_ICON = {
     globe: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
-    plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     search: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
     plugins: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>',
     more: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
@@ -8769,8 +8769,12 @@
     // (A shared chat's page loads no chats of its own: its buttons lead back to the owner's own page, and the list says what this
     // is, not "Connect GitHub to start." Live test r11, 2026-11-23.)
     const sharedView = S.phase === 'shared';
+    // (NEW CHAT IS THE ROUND + at the top right, where a Mate's + is: owner's design, 2026-12-31. Made once, so a press on it is never cut in two.)
+    if (sd.top && !sd.top.querySelector('#cdSideNew')) {
+      sd.top.innerHTML = '<button type="button" class="gf-rb" id="cdSideNew" aria-label="New chat" data-tip="New chat">' + SIDE_ICON.plus + '</button>';
+      sd.top.firstChild.addEventListener('click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
+    }
     const toolsHTML =
-      '<button type="button" class="gf-nav" id="cdSideNew"' + (ready || sharedView ? '' : ' disabled') + '>' + SIDE_ICON.plus + 'New chat</button>' +
       // THE SIDEBAR'S OTHER ITEMS (the owner, 2026-11-23, with a picture of the reference app's sidebar: "under repo ... put plugins
       // with a drop down and it has connectors, skills, etc"): Plugins (folds open) and More (owner: no Search or Artifacts).
       // (REPOSITORIES, back under New chat: the owner, 2026-12-10.)
@@ -8874,7 +8878,6 @@
     const pinBox = sidePinned(sd);
     const pinNew = pinBox ? (pinBox.hidden = !pinned.length || !!U, sideSet(pinBox, pinned.length && !U ? '<div class="gf-rec gf-pin-h">Pinned</div><div class="gf-pin-list">' + pinned.map(row).join('') + '</div>' : '')) : false;
     const on = (el, sel, ev, fn) => { if (el === sd.tools ? toolsNew : el === pinBox ? pinNew : recNew) el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn)); };
-    on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
     on(sd.tools, '#cdSideMemory', 'click', () => showMemory());

@@ -486,6 +486,6 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread.cd-av-on :is(.cd-ai, .cd-user > .cd-bu
   html:not(.ph) #gfGloopyApp.gls.gls .gls-head .gls-chip { height: 42px; padding: 0 16px 0 10px; font-size: 15px; } html:not(.ph) #gfGloopyApp.gls.gls .gls-chip > .gls-g { width: 24px; }
   html:not(.ph) #gfGloopyApp.gls.gls .gls-head .gls-pc { width: 32px; height: 32px; margin-top: 5px; } html:not(.ph) #gfGloopyApp.gls.gls .gls-pc svg { width: 19px; height: 19px; }
   html:not(.ph) .gls-nv button { height: 37px; min-height: 0; font-size: 15px; }
-  html:not(.ph) .gls-bot { min-height: 44px; padding: 4px 12px; border-radius: 20px; } html:not(.ph) .gls-bot > .gls-g { width: 24px; }
+  html:not(.ph) .gls-bot { min-height: 44px; padding: 4px 12px; gap: 9px; border-radius: 20px; } html:not(.ph) .gls-bot > .gls-g { width: 24px; }
   html:not(.ph) body.gls-side .gf-rb:not(.gls-pc) { width: 32px; height: 32px; }
 }

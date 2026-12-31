@@ -70,14 +70,14 @@ test("HS4 a long name: on a phone the greeting drops it when it does not fit on 
   }
 });
 
-test("HS5 the side menu: one row of the tabs in order and + at its end, no round menu button, the pages, Your Mates, the person; nothing moves when Coder is opened, which has no second +", skip, async () => {
+test("HS5 the side menu: one row of the tabs in order and + at its end, no round menu button, the pages, Your Mates, the person; nothing moves when Coder is opened, whose + (New chat, since 2026-12-31) is in the same place", skip, async () => {
   const x = await at({ start: "/gloopy" }), { p } = x; await home(p);
   const tabs = () => p.$$eval(".gf-rail .gf-tab", (l) => l.filter((b) => b.checkVisibility()).map((b) => [b.getAttribute("aria-label"), Math.round(b.getBoundingClientRect().left), Math.round(b.getBoundingClientRect().top), b.innerText.trim(), b.getAttribute("aria-current")]));
   const a = await tabs(); assert.deepEqual(a.map((t) => t[0]), ["Mates", "Coder"]); assert.ok(a.every((t) => t[3] === "" && t[2] === 16)); assert.equal(a[0][4], "page");
   assert.deepEqual(await p.$$eval(".gls-nv button", (l) => l.map((b) => b.innerText.trim())), ["Schedule", "Plugins", "Permissions", "More"]); assert.equal(await p.innerText(".gf-rec"), "Your Mates"); assert.equal(await p.locator("#gfSideWrap input:visible").count(), 0, "no search");
   await p.click("#glsNew"); assert.deepEqual(await p.$$eval('[data-new] b, [data-new]', (l) => l.map((b) => b.dataset.new).filter(Boolean)), ["mate", "group"]); await p.keyboard.press("Escape");
-  await p.click('.gf-tab[data-agent="coder"]'); await p.waitForSelector("#cdSideNew:visible"); const c = await tabs(); assert.deepEqual(c.map((t) => [t[1], t[2]]), a.map((t) => [t[1], t[2]])); assert.equal(await p.locator("#gfTopRight button:visible").count(), 0); assert.equal(await p.innerText(".gf-rec"), "Recents");
-  assert.equal(await p.locator("#gfSideBtn:visible").count(), 0); await p.click('.gf-tab[data-agent="gloopy"]'); const plus = await x.box("#glsNew"), last = await x.box('.gf-tab[data-agent="coder"]'), side = await x.box("#gfSideWrap"); assert.ok(plus.x >= last.x + last.width && plus.x + plus.width <= side.x + side.width - 12 && Math.abs(plus.y + plus.height / 2 - last.y - last.height / 2) <= 1, "one row"); await x.end();
+  await p.click('.gf-tab[data-agent="coder"]'); await p.waitForSelector("#cdSideNew:visible"); const c = await tabs(); assert.deepEqual(c.map((t) => [t[1], t[2]]), a.map((t) => [t[1], t[2]])); assert.deepEqual(await p.$$eval("#gfTopRight button", (l) => l.map((b) => b.getAttribute("aria-label"))), ["New chat"]); const mine = await x.box("#cdSideNew"); assert.equal(await p.innerText(".gf-rec"), "Recents");
+  assert.equal(await p.locator("#gfSideBtn:visible").count(), 0); await p.click('.gf-tab[data-agent="gloopy"]'); const plus = await x.box("#glsNew"), last = await x.box('.gf-tab[data-agent="coder"]'), side = await x.box("#gfSideWrap"); assert.deepEqual(plus, mine, "the same place"); assert.ok(plus.x >= last.x + last.width && plus.x + plus.width <= side.x + side.width - 12 && Math.abs(plus.y + plus.height / 2 - last.y - last.height / 2) <= 1, "one row"); await x.end();
 });
 test("HS6 a narrow and a short window: the menu slides over and goes back, nothing overlaps or sticks out", skip, async () => {
   for (const [width, height] of [[800, 600], [1024, 420], [1920, 1080]]) {

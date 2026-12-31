@@ -73,7 +73,7 @@ test("a narrow window: the name shortens first, then the bar goes, then all of i
 });
 test("the same corner of the start page and the other pages, clear of what is there; not on Plans or in Settings", skip, async () => {
   const x = await open(), { p } = x; await inChat(p);
-  await p.evaluate(() => [...document.querySelectorAll("#gfSideWrap button")].find((b) => b.textContent.trim() === "New chat").click()); await p.waitForSelector("#cdUseTop [data-ut]"); const at = [["new", (await seen(p))[0]]]; assert.equal((await seen(p)).length, 1);
+  await p.evaluate(() => document.getElementById("cdSideNew").click()); await p.waitForSelector("#cdUseTop [data-ut]"); const at = [["new", (await seen(p))[0]]]; assert.equal((await seen(p)).length, 1);
   for (const h of [330, 480, 640]) for (const w of [780, 1000]) { await size(p, w, h); const [b] = await seen(p); assert.ok(b, w + "x" + h); const hit = await p.evaluate((b) => [...document.querySelectorAll(".cd-nl-mid > *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > b.left && r.top < b.top + 30 && r.bottom > b.top; }).map((e) => e.className), b); assert.deepEqual(hit, [], w + "x" + h); } await size(p, 1180);
   for (const k of ["pages", "schedule", "plugins", "memory", "vault", "storage"]) {
     await p.goto("https://gofarther.test/" + k); await p.waitForSelector(".cd-page .cd-page-bar [data-ut]", { state: "attached", timeout: 2500 }).catch(() => {}); if (!(await p.locator(".cd-page").count())) continue; /* (Vault and Storage are Mate's, and Mate is not on for this account) */
