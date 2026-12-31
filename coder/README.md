@@ -91,7 +91,8 @@ plugin format other people publish; `.coder-plugin/` is read first), the page ru
 profile; with teams on, the tabs Business and Personal with everyone's seats and Add a seat.
 With plans on the month's use is at the **top right of the window** (`public/usage-bar.js`, `gfUse`): in Coder's and Mate's chat bar, left of the
 buttons, and in the same corner of the start page and the sidebar's pages; pressed, a small panel with the parts and a way to Usage. How it
-gives way in a narrow bar (the bar, then all of it) is CSS alone (`usage-bar.css`). Not in Settings, a voice call or split view's second pane. The gear opens Settings, a page over the whole window (`PAGE.mountSet` in `public/coder.js`, `body.cd-set-open`): its list on
+gives way in a narrow bar (the bar, then all of it) is CSS alone (`usage-bar.css`). The number is asked for again when an answer
+ends, in a chat or a group (`gfPlan.work`, `public/plans.js`), and at most once a minute while the page is in view. Not in Settings, a voice call or split view's second pane. The gear opens Settings, a page over the whole window (`PAGE.mountSet` in `public/coder.js`, `body.cd-set-open`): its list on
 the left (Team for a team's Owner, Billing and Usage with plans on, General, Help, Sign out at the bottom), the picked page on the
 right, 640px wide. The arrow goes back to the chat it was opened from, a page under another has its own arrow, and Escape goes one
 step back.

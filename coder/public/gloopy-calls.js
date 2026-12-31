@@ -63,7 +63,8 @@
       } else {
         if (x.why) h += '<p>' + esc(x.why) + '</p>';
         if ((x.lines || []).length) h += '<details' + (u.all ? ' open' : '') + '><summary>Text of the ' + (isCall ? 'call' : 'meeting') + '</summary><div class="gls-line-words" tabindex="0" role="region" aria-label="Text of the ' + (isCall ? 'call' : 'meeting') + '">' + words(x) + '</div></details>';
-        if (x.cost) h += '<p class="gls-line-sub">Cost: about $' + (x.cost < 0.01 ? '0.01' : Number(x.cost).toFixed(2)) + (x.more ? ', and the phone line to that country' : '') + '</p>';
+        // (With memberships on it counts in the month's use, and nothing is paid for it apart: no price, which the phone apps may not show either.)
+        if (x.cost && !(window.gfPlan && window.gfPlan.on())) h += '<p class="gls-line-sub">Cost: about $' + (x.cost < 0.01 ? '0.01' : Number(x.cost).toFixed(2)) + (x.more ? ', and the phone line to that country' : '') + '</p>';
       }
       if (u.err) h += '<p class="gls-line-err" role="alert">' + esc(u.err) + '</p>';
       if (go && x.state !== 'ending' && !x.ending) {
