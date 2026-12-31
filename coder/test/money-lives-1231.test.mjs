@@ -85,3 +85,9 @@ run("more use bought for somebody in a team: back when the bank decides for us",
   S.fight(c, "won"); await look(); assert.equal(left(), 20); await look(); assert.equal(left(), 20, "once");
   S.fight(c, "lost"); await look(); assert.equal(left(), 13.33);
 });
+run("a pack given back at once is not counted in a team's limit for packs any more", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id, S = w.stripe; await w.join(t, ana, leo); await ana.post(url + "/set", { more: { on: true, cap: 2000, each: 2000 } });
+  const buy = () => ana.post(url + "/checkout", { kind: "pack", uid: leo.id, cents: 2000 }), spent = async () => { const v = (await ana.get(url + "?fresh=1")).d; return [v.more.spent, v.people.find((p) => p.uid === leo.id).packs]; };
+  const c = S.pay((await buy()).d.url); w.forward(60_000); assert.deepEqual(await spent(), [2000, 2000]);
+  c.refunded = true; c.amount_refunded = c.amount; assert.deepEqual(await spent(), [0, 0]); assert.equal((await buy()).status, 200);
+});
