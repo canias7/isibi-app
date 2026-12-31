@@ -60,7 +60,7 @@ import { readOnlyChat, readOnlyKeeps, readOnlyRefusal, readOnlyTools, READ_ONLY_
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
 // THE SCHEDULE PAGE'S TASKS FROM A LOCAL CHAT (2026-12-15): list_scheduled_tasks, create_scheduled_task, update_scheduled_task.
-import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, taskAskWords, schedTaskCall, schedTaskVerb, schedTaskMode, taskModeUnasked } from "./coder-schedtasks.mjs";
+import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, taskAskWords, taskSets, schedTaskCall, schedTaskVerb, schedTaskMode, taskModeUnasked } from "./coder-schedtasks.mjs";
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
 import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat, splitBypassAsks, SPLIT_BYPASS_WHY } from "./coder-splitview.mjs";
 import { worktreeHookPath, hookWorktreePath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
@@ -2449,11 +2449,11 @@ export const RULE_ASK_WHAT = Object.freeze({
 });
 /**
  * THE WHOLE TEXT A YES SENDS OR KEEPS (2026-12-30): a card's line has only the start of a task's instructions or of a message (120 letters), and of a
- * changed task or a reply to a comment none of it. The card shows this instead, up to ASKED_TEXT_MAX letters, and says when there is more.
+ * changed task or a reply to a comment none of it. The card shows this instead (a task's with what else is set, taskSets), up to ASKED_TEXT_MAX letters, and says when there is more.
  */
 export const ASKED_TEXT_MAX = 6000;
 const TEXT_OF = { create_scheduled_task: "prompt", update_scheduled_task: "prompt", cron_create: "prompt", schedule_wakeup: "prompt", send_message: "message", [ARTIFACT_COMMENTS]: "text" };
-export const askedText = (c) => { const k = c && typeof c.name === "string" && Object.hasOwn(TEXT_OF, c.name) ? TEXT_OF[c.name] : "", t = k && c.args && typeof c.args === "object" ? c.args[k] : ""; return typeof t === "string" ? t.replace(/\r\n?/g, "\n").trim() : ""; };
+export const askedText = (c) => { const k = c && typeof c.name === "string" && Object.hasOwn(TEXT_OF, c.name) ? TEXT_OF[c.name] : "", t = k && c.args && typeof c.args === "object" ? c.args[k] : "", text = typeof t === "string" ? t.replace(/\r\n?/g, "\n").trim() : "", sets = /_scheduled_task$/.test(k && c.args ? c.name : "") ? taskSets(c.name, c.args) : []; return [sets.join("\n"), text].filter(Boolean).join("\n\n"); };
 export const MANUAL_ASKS = Object.freeze(Object.setPrototypeOf({
   ...PLAN_ASKS,
   workflow: (a) => "Run a workflow" + (a && typeof a.name === "string" && a.name ? " (" + String(a.name).slice(0, 80) + ")" : a && typeof a.scriptPath === "string" && a.scriptPath ? " (" + String(a.scriptPath).slice(0, 160) + ")" : a && a.resumeFromRunId ? " (resume " + String(a.resumeFromRunId).slice(0, 40) + ")" : ""),

@@ -114,6 +114,21 @@ export const taskAskWords = (name, a = {}) => {
   return when ? "Change " + task + " to run " + when : a.enabled === true ? "Start " + task + " again" : "Change " + task;
 };
 
+/**
+ * WHAT ELSE A YES SETS (2026-12-31), for the card's box, above the task's instructions: where a new task works when that is another folder, its own
+ * worktree; of a changed one also its new times, its line and that it is on again. The card named the task only. → lines
+ */
+export function taskSets(name, a = {}) {
+  const make = name === "create_scheduled_task", out = [], given = (k) => a[k] !== undefined && a[k] !== null, words = taskWhenWords(a), cron = oneLine(a.cronExpression, 60);
+  if (!make && (given("fireAt") || given("cronExpression"))) out.push("It runs " + words + (/at its own times$/.test(words) ? ": " + cron : "") + ".");
+  if (oneLine(a.folder, 1000)) out.push("It works in the folder " + oneLine(a.folder, 1000) + ".");
+  if (a.worktree === true) out.push("Each run works in its own worktree.");
+  else if (!make && a.worktree === false) out.push("Its runs work in the folder as it is.");
+  if (!make && given("description")) out.push("Its line: " + clipWords(a.description, 300));
+  if (!make && typeof a.enabled === "boolean" && Object.keys(a).some((k) => k !== "taskId" && k !== "enabled")) out.push(a.enabled ? "It is turned on." : "It is turned off.");
+  return out;
+}
+
 /** The step's verb in the chat. */
 export const schedTaskVerb = (name, a = {}) => (name === "list_scheduled_tasks" ? "Listed scheduled tasks" : name === "create_scheduled_task" ? "Created a scheduled task" : a.enabled === false ? "Paused a scheduled task" : a.enabled === true ? "Resumed a scheduled task" : "Changed a scheduled task");
 

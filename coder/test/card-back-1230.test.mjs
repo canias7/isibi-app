@@ -202,3 +202,13 @@ test("CB11 a card has the whole text a yes sends or keeps, not only its start: a
   const big = await one("cron_create", { cron: "0 9 * * *", prompt: "word ".repeat(3000) }, { local: true, mode: "plan" });
   assert.equal(big.cards[0].full.length, ASKED_TEXT_MAX); assert.equal(big.cards[0].fullCut, true);
 });
+
+test("CB11b the card for a scheduled task says all a yes sets: its new times, another folder, its own worktree, on again; not only its name", async () => {
+  const card = async (name, args) => { const r = await one(name, args, { local: true, mode: "plan" }); assert.equal(r.cards.length, 1); return r.cards[0]; };
+  const c = await card("update_scheduled_task", { taskId: "nightly", cronExpression: "0 9 * * 1-5", folder: "/work/other", worktree: false, enabled: true, description: "Look at the shop" });
+  assert.equal(c.full, "It runs every weekday at 9:00 AM.\nIt works in the folder /work/other.\nIts runs work in the folder as it is.\nIts line: Look at the shop\nIt is turned on.");
+  assert.equal((await card("update_scheduled_task", { taskId: "nightly", cronExpression: "*/7 1-3 * * *", prompt: "New words" })).full, "It runs again and again, at its own times: */7 1-3 * * *.\n\nNew words");
+  assert.equal((await card("create_scheduled_task", { taskId: "fresh", prompt: "Look", cronExpression: "0 9 * * *", folder: "/work/other", worktree: true })).full, "It works in the folder /work/other.\nEach run works in its own worktree.\n\nLook");
+  assert.equal((await card("create_scheduled_task", { taskId: "fresh", prompt: "Look", cronExpression: "0 9 * * *" })).full, "Look", "its times are on the card already");
+  assert.equal((await card("update_scheduled_task", { taskId: "nightly", enabled: true })).full, undefined, "the question says it: Resume");
+});
