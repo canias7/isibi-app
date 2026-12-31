@@ -142,7 +142,7 @@ test("S9 @path imports in a skill: files in its folder or the project are put in
   assert.equal(out.split("REF TEXT").length, 2);
   assert.doesNotMatch(out, /root:/);
   assert.equal(withSkillImports("@ref.md", { dir: "(saved: no folder)" }), "@ref.md");
-  assert.match(AGENT, /withSkillImports\(r\.text, sk, \{ root: String\(deps\.root \|\| ""\) \}\)/);
+  assert.match(AGENT, /withSkillImports\(r\.text, sk, \{ root: String\(deps\.root \|\| ""\), denied: readRuleDenies \}\)/);
 });
 
 test("S10 a skill file changing mid-turn runs ConfigChange (source skills); a block skips the reload", () => {

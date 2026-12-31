@@ -4861,6 +4861,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const skE = skillEffort(sk);
     if (skE && !sk.fork && !(hasUltrathink(sk) && !sk.effort && EFFORT_ORDER_SK.indexOf(String(effort || "")) >= EFFORT_ORDER_SK.indexOf(skE))) { const spec = CODER_MODELS.find((x) => x.id === model); if (!spec || spec.efforts.includes(skE)) effort = skE; else { const want = EFFORT_ORDER_SK.indexOf(skE); effort = [...spec.efforts].sort((a, b) => Math.abs(EFFORT_ORDER_SK.indexOf(a) - want) - Math.abs(EFFORT_ORDER_SK.indexOf(b) - want))[0] || effort; } }
   }
+  /** Whether one of the person's Read rules on Deny covers this file: its text is put in nothing the AI is sent. */
+  const readRuleDenies = (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) });
   /**
    * A SKILL'S TEXT, ITS DYNAMIC CONTEXT RUN (Claude Code's "Inject dynamic context"): each command checked against the chat's
    * rules first ("Injected commands never prompt for permission"): a deny aborts; outside Auto anything but allow aborts; in
@@ -4877,7 +4879,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const r = await skillText0(sk, args, by);
     if (!r || typeof r.text !== "string" || (sk && sk.mcp)) return r;
     const more = (own && own.text) || "";
-    try { return { ...r, text: withSkillImports(r.text, sk, { root: String(deps.root || "") }) + more }; } catch { return { ...r, text: r.text + more }; }
+    try { return { ...r, text: withSkillImports(r.text, sk, { root: String(deps.root || ""), denied: readRuleDenies }) + more }; } catch { return { ...r, text: r.text + more }; }
   }
   async function skillText0(sk, args, by = "other") {
     // (A CONNECTOR'S SKILL, Skills over MCP: its SKILL.md read now, from its own server, and verified there against the

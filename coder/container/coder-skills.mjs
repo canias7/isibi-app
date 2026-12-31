@@ -820,8 +820,9 @@ const IMPORT_MAX = 64 * 1024;
  * CLAUDE.md does): each `@path` on a line, outside code spans and fenced blocks, that names a file in the skill's own folder
  * or the project (relative to the skill's folder, or absolute inside one of them), has that file's text put in after the line;
  * up to four hops, each file once, 64 KB each. A skill with no folder on this computer imports nothing. 2026-12-09.
+ * `denied(path)`: a Read rule on Deny covers it, so it isn't put in, as for an instruction file's imports (2026-12-31).
  */
-export function withSkillImports(text, skill, { root = "" } = {}) {
+export function withSkillImports(text, skill, { root = "", denied = null } = {}) {
   const dir = skill && isFullPath(skill.dir) ? skill.dir.replace(/(.)[\\/]+$/, "$1") : "";
   if (!dir || !String(text).includes("@")) return String(text);
   const tops = [dir, String(root || "")].filter((x) => isFullPath(x)).map((x) => { try { return realpathSync(x); } catch { return x; } });
@@ -844,6 +845,7 @@ export function withSkillImports(text, skill, { root = "" } = {}) {
         let real;
         try { real = realpathSync(abs); } catch { continue; }
         if (!inside(real) || seen.has(real)) continue;
+        if (denied && (denied(abs) || denied(real))) continue;
         let st;
         try { st = statSync(real); } catch { continue; }
         if (!st.isFile() || st.size > IMPORT_MAX) continue;
