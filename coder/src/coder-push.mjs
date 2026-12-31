@@ -230,8 +230,11 @@ export async function keepNews(bucket, uid, chat, events, told, now = Date.now()
   await updateJson(bucket, newsKey(uid), (rec) => {
     const asks = { ...((rec && rec.asks) || {}) }, news = rec && Array.isArray(rec.news) ? rec.news : [], had = asks[chat];
     for (const e of list) {
-      if (ASKS.has(e.type) && e.pid) asks[chat] = { pid: String(e.pid), at: now };
-      else if (e.type === "permanswer" ? asks[chat] && asks[chat].pid === String(e.pid) : e.type !== "error" && !ASKS.has(e.type)) delete asks[chat];
+      // (Several can wait at once, its helpers' too: it waits until each has its answer. `more`: those before the newest. 2026-12-31.)
+      const was = asks[chat], rest = was ? [...(Array.isArray(was.more) ? was.more : []), was.pid].filter((p) => p !== String(e.pid)).slice(-20) : [];
+      if (ASKS.has(e.type) && e.pid) asks[chat] = { pid: String(e.pid), at: now, ...(rest.length ? { more: rest } : {}) };
+      else if (e.type === "permanswer") { if (was && rest.length) { const pid = rest.pop(); asks[chat] = { pid, at: was.at, ...(rest.length ? { more: rest } : {}) }; } else delete asks[chat]; }
+      else if (e.type !== "error" && !ASKS.has(e.type)) delete asks[chat];
     }
     if (!told.length && JSON.stringify(had) === JSON.stringify(asks[chat])) return undefined;
     // (Two in the same millisecond keep their order: each is a little later than the last.)
