@@ -51,3 +51,13 @@ for (const [where, o] of WAYS) test("SC5 a file you sent keeps its mark whole, h
   const r = await both(() => [u("See this", { files: [{ id: "f1", name: "a very long name of a file that nobody would read to its end.docx", size: 1200000 }] }), end("Thanks")], o, (A) => { const v = document.querySelector(A + ".cd-user-files svg").getBoundingClientRect(), n = document.querySelector(A + ".cd-user-files .cd-file-n"); return { mark: [v.width, v.height], cut: n.scrollWidth > n.clientWidth }; });
   for (const w of WHO) { assert.equal(r[w].mark[0], r[w].mark[1], w + ": " + r[w].mark); assert.equal(r[w].cut, true, "the name is what gives way"); }
 });
+
+for (const [where, o] of WAYS.slice(1)) test("SC6 a file dropped on the box or beside it goes in the message, once, with both: " + where, skip, async () => {
+  const drop = (c, q) => c.p.evaluate((q) => { const dt = new DataTransfer(); dt.items.add(new File(["a,b"], "prices.csv", { type: "text/csv" })); return ["dragover", "drop"].map((k) => document.querySelector(q).dispatchEvent(new DragEvent(k, { dataTransfer: dt, bubbles: true, cancelable: true }))); }, q);
+  for (const who of WHO) {
+    let up = 0; const api = (k) => (/^PUT .*\/files$/.test(k) ? { ok: true, file: { id: "f" + (++up), name: "prices.csv", size: 3 } } : undefined);
+    const c = await openChat(await browser(), who, [u("Hello"), end("Hi!")], { ...o, api }), n = (x) => c.p.waitForFunction(([q, x]) => document.querySelectorAll(q).length === x, [c.A + "#cdForm .cd-file-chip", x], { timeout: 15000 });
+    for (const [i, q] of [c.A + "#cdIn", c.A + ".cd-thread .cd-ai"].entries()) { assert.deepEqual(await drop(c, q), [false, false], "the browser never opens it in place of the page"); await n(i + 1); }
+    await c.p.waitForFunction((q) => !document.querySelector(q), c.A + "#cdForm .is-up"); assert.match(await c.p.textContent(c.A + "#cdForm .cd-file-chip"), /^prices/, who); assert.equal(up, 2, who + ": each sent once"); await c.end();
+  }
+});
