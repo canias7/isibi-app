@@ -12063,8 +12063,8 @@
     // (One switch, 2026-11-28: approving the plan turns Plan off; then the Tools page decides each tool.)
     if (e.tool === 'plan' && typeof GLOOPY !== 'undefined' && GLOOPY) return [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto'));
     if (e.tool === 'plan') return planOptions(e);
-    // (A password, 2026-12-22: Yes or No, every time; no "always".)
-    if (e.tool === 'browser_password') return [['yes', 'Yes'], ['no', 'No']];
+    // (A password, 2026-12-22: asked every time; no "always". The ask card's own two words since 2026-12-31.)
+    if (e.tool === 'browser_password') return [['yes', 'Allow'], ['no', 'Decline']];
     // (A POSSIBLE SECRET IN A COMMIT OR A PUSH, owner-approved 2026-12-19: "It's fine, continue" runs this one command once;
     // "Remove it" tells Coder to take the secret out and try again. No "always": it asks every time.)
     if (e.tool === 'secret_scan' && secretNone(e)) return [['yes', 'Continue'], ['no', 'Don\u2019t ' + String(e.action || 'commit')]];

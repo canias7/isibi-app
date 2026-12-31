@@ -2,7 +2,7 @@
 // the chat under the last words: what it is about in one short question, one grey line when it helps, and in the darker box exactly what will be run
 // or sent. Under it Decline and Allow (this one time), and "Add a note instead", which opens a field in the card: its words go along with the no.
 // Payments, sign-ins, codes, a Mate's keys, questions and plans have cards of their own and never come here. A possible key in what Coder would save
-// is this card too, with its own two buttons (`own`, 2026-12-31).
+// and a password it would type are this card too, with no note (`own`, 2026-12-31).
 //   window.gfAskCard.coder(e, X)      the words for one of Coder's asks (a `permission` event), or null when it has a card of its own
 //   .mate(e, X)                   the same for a Mate's (an `approval` event); .here(e, X) for a Mate's on this computer
 //   .is(e)                        whether one of Coder's asks is drawn as this card
@@ -169,6 +169,8 @@
       const row = (h) => '<div>' + X.see(h.file + ':' + (Number(h.line) || 0)) + '<span class="gf-askc-k"> · ' + X.see(h.kind || 'Secret') + ' · </span>' + X.see(h.masked || '') + (h.commit ? '<span class="gf-askc-k"> · commit ' + X.see(String(h.commit).slice(0, 7)) + '</span>' : '') + '</div>';
       return w(LOCK, act + ' this with a possible secret in it?', ['Found in ' + plural(hits.length + more, 'place') + '. It would leave this computer.'], { cls: '', html: hits.map(row).join(''), hid: hits.some((h) => X.hidden(h.file + h.kind + h.masked)), after: (more ? '<p class="gf-askc-left">And ' + more + ' more</p>' : '') + (not ? '<p class="gf-askc-left">It is also too large to check all of it. ' + X.see(not) + '</p>' : '') });
     }
+    // (Asked every time, and never with the password itself: the site whose box it is, the page's own when that is another, and whether it can be read on the way.)
+    if (e.tool === 'browser_password') return { ...w(LOCK, 'Type a password on ' + (e.site || 'this site') + '?', ['In Coder’s own browser', e.inside ? 'The password box is part of ' + e.site + ', inside a page of ' + e.inside : '']), warn: e.insecure ? 'This page isn’t secure: others on the network could read the password.' : '' };
     return null;
   }
   function coder(e, X) {

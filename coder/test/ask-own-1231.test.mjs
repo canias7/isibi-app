@@ -1,5 +1,5 @@
-// THE ASK CARD WITH BUTTONS OF ITS OWN (2026-12-31, public/ask-card.js `own`): a possible key in what Coder would save. The same card as every other
-// ask of Coder's: its rows, places, sizes and colours are the plain one's, on a computer, a phone and in the dark; each button sends what it always
+// THE ASK CARD WITH BUTTONS OF ITS OWN (2026-12-31, public/ask-card.js `own`): a possible key in what Coder would save,
+// and a password it would type. The same card as every other ask of Coder's: its rows, places, sizes and colours are the plain one's, on a computer, a phone and in the dark; each button sends what it always
 // sent; and what is left once it is answered. In Chromium with a stand-in server.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -58,4 +58,23 @@ test("AO3 a possible key: each button sends its one answer; Enter goes on, Escap
   assert.deepEqual([await key(KEY, "Enter"), await key(KEY, "Escape"), await key(KEY, "1"), await key(KEY, "2"), await key(KEY, "3")], [["yes"], ["no"], ["yes"], ["no"], []]);
   const c = await open(KEY); c.st.ev.push({ type: "permanswer", pid: KEY.pid, choice: "no", at: T + 4000 }, { type: "text", text: "I took it out.", at: T + 5000 }); await c.p.waitForFunction((A) => /I took it out/.test(document.querySelector(A + ".cd-thread").innerText), c.A);
   assert.equal(await c.p.$(c.A + ".gf-askc"), null); assert.match(await c.p.innerText(c.A + ".cd-rejline"), /^Commit this with a possible secret in it\s*·\s*Declined$/); assert.doesNotMatch(await c.p.innerText(c.A + ".cd-thread"), /sk_l|ghp_/); await c.end();
+});
+
+// ── A PASSWORD CODER'S BROWSER WOULD TYPE ── (the card has no field: the person gave the password in the chat, and it is never on the card)
+const PASS = ask({ tool: "browser_password", site: "shop.example.com", what: "Type a password on shop.example.com?", why: "Coder asks every time before it types a password." });
+
+test("AO4 a password it would type: the plain ask's look, with its warning and without, everywhere", { skip, timeout: 240e3 }, async () => {
+  const step = ask({ tool: "browser_risk", risk: "delete", site: "shop.example.com", what: 'Click "Delete account" (a permanent deletion)', why: "x" }), rows = ["gf-askc-ic", "gf-askc-q", "gf-askc-l", "gf-askc-no", "gf-askc-yes"];
+  await alike(PASS, ask({ tool: "create_page_x", what: "Open the page", why: "In Coder’s own browser" }), rows);
+  await alike({ ...PASS, insecure: true }, step, [...rows.slice(0, 2), "gf-askc-w", ...rows.slice(2)]);
+});
+
+test("AO5 a password: whose box it is, a page that isn't safe, Decline and Allow and no “always”, no field; each sends its one answer, and nothing stays but a line", { skip, timeout: 240e3 }, async () => {
+  const say = async (o) => { const c = await open({ ...PASS, ...o }), x = await says(c); assert.equal(await c.p.$(c.A + ".gf-askc.is-live :is(input, textarea)"), null); await c.end(); assert.deepEqual([x.rest, x.box, x.buttons], [[], "", [["Decline", "no", "gf-askc-no"], ["Allow", "yes", "gf-askc-yes"]]]); return [x.q, x.warn, x.lines]; };
+  assert.deepEqual(await say({}), ["Type a password on shop.example.com?", "", ["In Coder’s own browser"]]);
+  assert.deepEqual(await say({ site: "login.example.net", inside: "shop.example.com", insecure: true, agent: "Sign in" }), ["Type a password on login.example.net?", "This page isn’t secure: others on the network could read the password.", ["Asked by the helper “Sign in”", "In Coder’s own browser", "The password box is part of login.example.net, inside a page of shop.example.com"]]);
+  await press(PASS, "Decline", "no"); await press(PASS, "Allow", "yes");
+  assert.deepEqual([await key(PASS, "Enter"), await key(PASS, "Escape"), await key(PASS, "1"), await key(PASS, "2")], [["yes"], ["no"], ["yes"], ["no"]]);
+  const c = await open(PASS); c.st.ev.push({ type: "permanswer", pid: PASS.pid, choice: "no", at: T + 4000 }, { type: "text", text: "Then I leave it.", at: T + 5000 }); await c.p.waitForFunction((A) => /Then I leave it/.test(document.querySelector(A + ".cd-thread").innerText), c.A);
+  assert.equal(await c.p.$(c.A + ".gf-askc"), null); assert.match(await c.p.innerText(c.A + ".cd-rejline"), /^Type a password on shop\.example\.com\s*·\s*Declined$/); await c.end();
 });

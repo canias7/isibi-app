@@ -126,16 +126,16 @@ test("PW7 a scheduled turn has nobody to answer: refused, with no card, the pass
   assert.equal(x.events.filter((e) => e.type === "permission").length, 0); assert.deepEqual(typedIn(h), []); assert.doesNotMatch(x.state + x.sent.join("") + x.saved, /Zebra/);
 });
 
-test("PW8 the card on the page: the question, Yes and No and nothing else, the lines for a frame of another site and a page with no https, light and dark", skip, async () => {
+test("PW8 the card on the page (the ask card since 2026-12-31): the question, Decline and Allow and nothing else, the lines for a frame of another site and a page with no https, light and dark", skip, async () => {
   const b = await chromium.launch();
   try {
     const plain = { tool: "browser_password", site: "shop.example.com", what: "Type a password on shop.example.com?", why: "Coder asks every time before it types a password." }, both = { ...plain, site: "login.example.net", what: "Type a password on login.example.net?", inside: "shop.example.com", insecure: true };
     for (const [e, theme, pick] of [[plain, "", "yes"], [both, "", "no"], [both, "dark", "yes"]]) {
       const { p, errors, answers } = await cardPage(b, e, { theme, scale: SHOTS ? 2 : 1, text: "Sign in with my password" }), t = await p.$eval(".cd-pl", (x) => x.innerText.replace(/\s+/g, " "));
-      assert.ok(t.includes(e.what), t); assert.equal(t.includes("inside a page of shop.example.com"), !!e.inside, t); assert.equal(/Not a secure page/.test(t), !!e.insecure, t); assert.doesNotMatch(t, /always|Always/);
-      const names = await p.$$eval(".cd-pl button", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ").trim()).filter(Boolean)); assert.equal(names.filter((x) => /^Yes\b/.test(x)).length, 1, names.join("|")); assert.equal(names.filter((x) => /^No\b/.test(x)).length, 1, names.join("|"));
+      assert.ok(t.includes(e.what), t); assert.equal(t.includes("inside a page of shop.example.com"), !!e.inside, t); assert.equal(/This page isn’t secure/.test(t), !!e.insecure, t); assert.doesNotMatch(t, /always|Always/);
+      const names = await p.$$eval(".cd-pl button", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ").trim()).filter(Boolean)); assert.deepEqual(names, ["Decline", "Allow"]);
       if (SHOTS) { await p.waitForTimeout(300); await p.locator(".cd-pl").first().screenshot({ path: join(SHOTS, "password-card" + (e.insecure ? "-frame" : "") + (theme ? "-dark" : "") + ".png") }); }
-      await p.locator(".cd-pl button").filter({ hasText: pick === "yes" ? /^Yes/ : /^No/ }).first().click(); await p.waitForFunction(() => window.__answers.length === 1); assert.equal((await answers())[0].choice, pick);
+      await p.locator(".cd-pl button").filter({ hasText: pick === "yes" ? /^Allow/ : /^Decline/ }).first().click(); await p.waitForFunction(() => window.__answers.length === 1); assert.equal((await answers())[0].choice, pick);
       assert.deepEqual(errors, []); await p.context().close();
     }
   } finally { await b.close(); }
