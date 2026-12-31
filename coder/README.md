@@ -5607,6 +5607,7 @@ at most, checked by `picked` in `src/team-config.mjs`.
   are the next bill's (`settleSeats`, asked on every change, when the admin looks and on Stripe's news; also while a renewal waits to be paid). A kind of seat that is paid but not on the next bill stays as a row
   at 0 until the period ends: taken off and added again, Stripe would ask for it a second time. After a declined card the rows go back to what they were (`paySeats`).
 - **From the month to the year** starts a new year today (`billing_cycle_anchor: now`); what is left of the month comes off its price. `bill` is the year's price the window said: another one by now (more seats) is said again, not charged.
+  Seats that end with the month too, unless their use was used already (`spent`: then they are kept first, or it waits for the next bill). What was used of an empty seat comes along into the year's first month, as a person's own does.
 - **The bills go to the admin's own address**: the Stripe customer's email is put right when the admin opens the team, buys, or hands it over (`billTo`).
 - **The bill's list** has invoices and packs. A pack makes no invoice, so its link is Stripe's receipt; an invoice that waits to be paid says "Pay".
 - **A deleted team** has its open payment pages closed (`shutPages`), so nobody can pay for it by an old tab. Somebody paying on one at that very moment: nothing is deleted, and a minute later it can be.

@@ -81,7 +81,7 @@ for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) test("a team's histo
         // (An empty seat that stays: they take it and leave theirs. Else their own seat changes, and there are as many as before.)
         const x = await view(), done = (paid || q.status === 200) && !p.next && !(kept(to) && full[to] < had.have[to]); assert.deepEqual(x.seats.next, counts((k) => had.next[k] + (done ? (k === to) - (k === p.kind) : p.next ? (k === p.kind) - (k === p.next.kind) : 0)), note);
       } else if (step < 0.88 && e === "month" && seed % 4 === 0) {
-        note = "by the year"; did.push(note); const c = teamCents(had.next, "year") - Math.round(teamCents(had.have) * left), a = await ana.post(url + "/yearly"); if (a.status === 200) paid = c; else assert.equal(a.d.why, "card");
+        note = "by the year"; did.push(note); const c = teamCents(had.next, "year") - Math.round(teamCents(had.have) * left), a = await ana.post(url + "/yearly"); if (a.status === 200) paid = c; else assert.ok(a.d.why === "card" || (a.d.why === "spent" && SOLD.some((k) => had.next[k] < had.have[k])), a.d.why); // (Seats that end with this month, their usage used.)
       } else {
         const d = e === "year" ? any([5, 20, 40, 100]) : any([1, 3, 9, 16]); note = "+" + d + " days"; did.push(note);
         const end = v.bill.end; w.forward(d * DAY);

@@ -156,6 +156,8 @@ export async function payYearly(env, id, { fetchFn = fetch, bill } = {}) {
     const w = await team(env, id, "who");
     if (!w.sub || w.sub.status !== "active" || w.sub.every === "year") return { why: "none" };
     const want = w.want, items = [], year = teamCents(want, "year");
+    // (What is left of the month comes off the price, seats that end with it too: but not once their use is used.)
+    if (w.spent) return { why: "spent" };
     if (bill !== undefined && bill !== year) return { why: "pay", bill: year };
     if (!(await pricesRight(env, "year", o, KINDS.filter((k) => want[k])))) return { why: "price" };
     for (const k of KINDS) if (want[k] || w.sub.items[k]) items.push(!want[k] ? { id: w.sub.items[k], deleted: true } : { ...(w.sub.items[k] ? { id: w.sub.items[k] } : {}), price: P["team_" + k + "_year"], quantity: want[k] });
