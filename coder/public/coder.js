@@ -4745,7 +4745,7 @@
     const before = S.events.slice(0, i), u = before.findLastIndex((e) => e && e.type === 'user');
     const asked = u >= 0 && !before.slice(u + 1).some((e) => e && e.type !== 'note' && e.type !== 'thinking' && !e.once) ? before[u] : null;
     const again = asked && typeof asked.text === 'string' && !asked.images && !(asked.files || []).length && !/^\(see the (picture|attached files?)\)$/.test(asked.text);
-    return '<button type="button" class="cd-card-no cd-resume" data-resume="' + (again ? 'again' : 'lost') + '">' + (again ? 'Try again' : 'Resume') + '</button>';
+    return '<button type="button" class="gls-pill is-sm" data-resume="' + (again ? 'again' : 'lost') + '">' + (again ? 'Try again' : 'Resume') + '</button>';
   }
   function withPending(p, events) {
     if (!p || p.status !== 'running') return events;
@@ -7383,7 +7383,8 @@
       // STOPPED, AND GOING ON FROM THERE (the docs, 2026-11-10; dots' Pause stops the current task, Resume continues it):
       // on Gloopy's last stop, while nothing came after it, a Resume button.
       else if (e.type === 'interrupted') { if (!GLOOPY) { closeTurn(); flush(); out.push(intrHTML(S.events, i)); } }
-      else if (e.type === 'stopped') out.push('<div class="cd-note">Stopped.' + (GLOOPY && !S.running && !S.sending && i === S.events.length - 1 ? ' <button type="button" class="cd-card-no cd-resume" data-resume="1">Resume</button>' : '') + '</div>' + (GLOOPY ? hereUndoHTML(i) : ''));
+      // (Coder's too, 2026-12-31: the same row in both, and the same message goes out. A chat on this computer says it as a note.)
+      else if (turnStopped(e)) out.push('<div class="cd-note">Stopped.' + (!S.running && !S.sending && i === S.events.length - 1 && canWrite() ? ' <button type="button" class="gls-pill is-sm" data-resume="1">Resume</button>' : '') + '</div>' + (GLOOPY ? hereUndoHTML(i) : ''));
       // (A hook's line: its warning when it ended the turn, `warn`; its statusMessage while it ran, `hookStatus`.)
       // (CODE MODE: the code behind the tool calls, a collapsed Code row, as the reference app's transcript view shows it.)
       else if (e.type === 'note' && typeof e.replCode === 'string') { flush(); out.push(replCodeHTML(e, S.events)); }
@@ -7398,7 +7399,7 @@
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
       // (What a message waits for: the pill under it says it, with its number; this only when the pill has nothing to say, and never once it has gone. wait-line.js)
       else if (e.type === 'note' && e.wait === true) { if (waitLineHTML() && i > lastUser) out.push('<div class="cd-localnote wl-note">' + esc(e.text) + '</div>'); }
-      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(meSay(noColor(e.text))) + '</div>' + (GLOOPY && turnStopped(e) ? hereUndoHTML(i) : ''));
+      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(meSay(noColor(e.text))) + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP: not shown (owner, 2026-12-11: "delete the initiated session thing"). The record stays in the chat.
       else if (e.type === 'startup') return;
@@ -7508,6 +7509,8 @@
       (mark ? '<button type="button" class="cd-meta-b" data-rewind-to="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' aria-label="Rewind to here" data-tip="Rewind to before this message">' + META_ICON.rewind + '</button>' : '') + '</div>';
   }
   /** The line a stopped turn ends with: the agent's own, or the page's when it ended the turn itself. */
+  /** Whether this chat takes a message here: not an archived one, nor one that lives on another computer (composerHTML has no box then). */
+  const canWrite = () => GLOOPY || !(S.project && (S.project.where === 'local' ? !localHere(S.project) : isCloudChat(S.project) && S.project.archived));
   const turnStopped = (e) => !!e && (e.type === 'stopped' || (e.type === 'note' && e.text === 'Stopped.'));
   function turnFiles(events, doneIdx) {
     let from = doneIdx;
@@ -20688,8 +20691,10 @@
     on('#cdView', 'click', (e) => { if (e.target === e.currentTarget) { S.view = null; draw(); } });
     on('[data-sched-pause]', 'click', (e) => schedCall({ pause: e.currentTarget.dataset.schedPause }, e.currentTarget));
     on('[data-resume]', 'click', (e) => {
-      const b = e.currentTarget, u = S.events.filter((x) => x && x.type === 'user').pop(); b.disabled = true;
+      const b = e.currentTarget, u = S.events.filter((x) => x && x.type === 'user').pop(), typed = S.draft || ''; b.disabled = true;
       send(b.dataset.resume === 'again' && u ? u.text : b.dataset.resume === 'lost' ? 'Your computer stopped. Carry on with what you were doing.' : 'Carry on with what you were doing when I stopped you.');
+      // (What is typed in the box is not this message: it stays there. 2026-12-31.)
+      if (typed.trim() && !S.draft) { S.draft = typed; draw(); }
     });
     // EDIT, in the owner's own words (Grok Bot's Edit starts "Edit your routine:" in the box); DELETE, once they say so.
     on('[data-sched-edit]', 'click', (e) => {

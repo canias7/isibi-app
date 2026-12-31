@@ -1,0 +1,68 @@
+// THE NOTES IN A CHAT AND THE LINES AROUND ITS BOX (2026-12-31): the same in Coder and with a Mate where both have them, in the look of the gray cards where
+// only Coder does: words start where the bubbles' words do, round buttons, plain words. On a computer, a phone and in the dark, on the real page with made-up
+// answers; no AI call.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium, skip as noPw } from "./phone-site.mjs";
+import { openChat, T } from "./fixtures/phone-chat.mjs";
+import { oneSite } from "./fixtures/one-site.mjs";
+
+const skip = { ...noPw, timeout: 240000 }; let B = null; const browser = async () => (B = B || await chromium.launch({ args: ["--no-sandbox"] }));
+test.after(async () => { if (B) await B.close(); });
+const PC = { width: 1440, height: 900, touch: false, ua: undefined }, WAYS = [["a computer", { site: PC }], ["a phone", {}], ["the dark", { site: { ...PC, dark: true } }], ["a small phone", { site: { width: 320, height: 568 } }]];
+let at = T - 9e5; const u = (text) => ({ type: "user", text, at: (at += 1000), turn: 2 }), d = (text) => ({ type: "done", text, at: (at += 1000), turn: 2 }), x = (text) => ({ type: "text", text, at: (at += 1000), turn: 2 });
+const open = async (who, ev, o = {}) => openChat(await browser(), who, ev, o);
+/** What is under `sel` (the last one), each thing with words or a ground of its own: its words, its place from where the last bubble's words start, its size, font, colours and corners. */
+const look = (c, sel, kids = "*") => c.p.evaluate(([A, sel, kids]) => {
+  const root = [...document.querySelectorAll(A + sel)].filter((e) => e.getClientRects().length).pop(), say = [...document.querySelectorAll(A + ".cd-thread > .cd-ai")].filter((e) => e.getClientRects().length).pop(); if (!root) return null;
+  const b = say && (say.querySelector(".cl-say") || say), words = b ? b.getBoundingClientRect().left + parseFloat(getComputedStyle(b).paddingLeft) : 0, o = root.getBoundingClientRect(), hex = (v) => v;
+  const own = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()), g = document.createRange();
+  const at = (e) => { let r = e.getBoundingClientRect(); if (own(e) && e.tagName !== "BUTTON") { g.selectNodeContents(e); r = [...g.getClientRects()].filter((q) => q.width > .5)[0] || r; } return Math.round(r.left - words); };
+  return { words: root.innerText.replace(/\s+/g, " ").trim(), left: at(root), box: Math.round(o.left - words), w: Math.round(o.width), right: Math.round(o.right), wide: document.documentElement.scrollWidth <= innerWidth, rows: [root, ...root.querySelectorAll(kids)].filter((e) => e.getClientRects().length && !e.closest("svg svg, svg > *")).map((e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return { is: e.tagName, t: e.children.length ? "" : e.textContent.trim(), x: at(e), y: Math.round(r.top - o.top), w: Math.round(r.width), h: Math.round(r.height), f: s.fontSize + " " + s.fontWeight + " " + s.fontFamily.split(",")[0], c: hex(s.color), bg: hex(s.backgroundColor), bd: parseFloat(s.borderTopWidth) ? s.borderTopStyle + " " + s.borderTopColor : "", rad: s.borderTopLeftRadius }; }) };
+}, [c.A, sel, kids]);
+/** A round button: as tall as it is round at its ends, and big enough. */
+const round = (r, why) => { assert.ok(r, why + ": there is a button"); assert.ok(parseFloat(r.rad) >= r.h / 2 - 1, why + ": round, " + r.rad + " on " + r.h); assert.ok(r.h >= 28, why + ": high enough, " + r.h); };
+const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number).map((v) => ((v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; }, contrast = (a, b) => { const [p, q] = [lum(a), lum(b)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
+const gray = (c, why) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 4, why + ": gray, " + c); };
+
+const STOP = { stopped: (o) => ({ type: "stopped", at: (at += 1000), turn: 2, ...o }), note: () => ({ type: "note", text: "Stopped.", at: (at += 1000) }) };
+for (const [where, o] of WAYS) test("CN104 a chat you stopped: “Stopped.” and Resume, the same row with both, for a chat on this computer too: " + where, skip, async () => {
+  const got = {}; for (const who of ["coder", "mate"]) for (const how of ["stopped", "note"]) { const c = await open(who, [u("Go"), x("I’ll start."), STOP[how]()], o); got[who + how] = await look(c, ".cd-thread > .cd-note"); await c.end(); }
+  const m = got.matestopped; assert.equal(m.words, "Stopped. Resume"); assert.equal(m.left, 0, "where the words in the bubbles start"); round(m.rows[1], where); assert.equal(m.wide, true);
+  for (const k of ["coderstopped", "codernote", "matenote"]) assert.deepEqual({ ...got[k], w: 0, right: 0, rows: got[k].rows.map((r, i) => (i ? r : { ...r, w: 0 })) }, { ...m, w: 0, right: 0, rows: m.rows.map((r, i) => (i ? r : { ...r, w: 0 })) }, k);
+});
+test("CN104b Resume goes on in Coder as with a Mate: the same message, once, and what is typed in the box stays; it isn’t there while something came after, while it works, or in a chat that takes no message", skip, async () => {
+  for (const who of ["coder", "mate"]) {
+    const c = await open(who, [u("Go"), x("I’ll start."), STOP.stopped()], { site: PC, api: (k, b, q, st) => (/^POST .*\/message$/.test(k) ? (st.running = true, { ok: true, project: { id: who === "mate" ? "gloopy-travel" : "c1", status: "running", turn: 3 } }) : undefined) });
+    await c.p.fill(c.A + "#cdIn", "And the footer"); await c.p.click(c.A + "[data-resume]"); await c.p.waitForFunction((A) => !document.querySelector(A + "[data-resume]"), c.A);
+    const sent = c.st.sent.filter(([k]) => /\/message$/.test(k)); assert.deepEqual(sent.map(([, b]) => b.text), ["Carry on with what you were doing when I stopped you."], who); assert.equal(await c.p.inputValue(c.A + "#cdIn"), "And the footer", who); await c.p.waitForTimeout(300); assert.deepEqual(c.errors, []); await c.ctx.close();
+  }
+  const row = async (ev, o) => { const c = await open("coder", ev, { site: PC, ...o }), r = await c.p.evaluate((A) => [document.querySelectorAll(A + ".cd-thread > .cd-note").length, document.querySelectorAll(A + "[data-resume]").length], c.A); await c.end(); return r; };
+  assert.deepEqual(await row([u("Go"), STOP.stopped(), u("Hello"), d("Hi!")]), [1, 0], "something came after"); assert.deepEqual(await row([u("Go"), STOP.stopped()], { running: true }), [1, 0], "it works");
+  const c = await open("coder", [u("Go"), STOP.stopped()], { site: PC }), n = () => c.p.evaluate((A) => document.querySelectorAll(A + "[data-resume]").length, c.A); assert.equal(await n(), 1);
+  for (const [f, why] of [[{ archived: true }, "archived"], [{ archived: false, where: "local", repo: "", folder: "/Users/sam/shop", computer: "Studio", computerId: "0123456789abcdef0123456789abcdef" }, "it lives on another computer"]]) { await set(c, f); assert.equal(await n(), 0, why); } await c.end();
+});
+/** The open chat's own record changed, and drawn again. */
+const set = async (c, f) => { await c.p.evaluate((f) => { Object.assign(window.CoderView._state.project, f); window.CoderView.toChat("c1"); }, f); await c.p.waitForTimeout(300); };
+
+// ONE CHAT WITH ALL THE NOTES IN IT, for each way: 106, 111, 112, 113, 114, 115.
+const CTX = { model: "grok-4.7", window: 200000, used: 80000, free: 87000, buffer: 33000, parts: [{ name: "System prompt", tokens: 9000 }, { name: "System tools", tokens: 14000 }, { name: "MCP tools", tokens: 2000 }, { name: "Skills", tokens: 0 }, { name: "Memory files", tokens: 3000 }, { name: "Messages", tokens: 52000 }], memory: [{ name: "CODER.md", tokens: 3000 }], connectors: [{ name: "mcp__docs__search_all", tokens: 2000 }], agents: [{ name: "reviewer", source: "Project" }] };
+const PROBLEM = [{ severity: "error", line: 12, column: 5, message: "'total' is not defined", code: "2304", source: "typescript" }, { severity: "warning", line: 20, column: 1, message: "'old' is never used", code: "", source: "" }];
+const WATCH = (o = {}) => ({ type: "note", text: "Monitor event", at: (at += 1000), monitor: { job: "m1", desc: "New orders in the shop", lines: ["New order 1042: 2 small mugs"], ...o } });
+const NOTES = (who) => [u("Tell me when an order comes"), x("I’m watching."), WATCH(), WATCH({ lines: [], end: { why: "exit", code: 1 } }), WATCH({ desc: "", lines: ["one", "[Monitor stopped — too much output. It was ended.]"] }), ...(who === "mate" ? [] : [
+  { type: "goal", state: "working", condition: "All tests pass", reason: "Two tests still fail.", turns: 1, at: (at += 1000) }, { type: "goal", state: "met", condition: "All tests pass", reason: "All passed.", turns: 3, at: (at += 1000) },
+  { type: "diagnostics", files: [{ path: "src/cart.js", problems: PROBLEM }], at: (at += 1000) }, { type: "diagnostics", files: [{ path: "a.js", problems: PROBLEM.slice(0, 1) }, { path: "b.js", problems: PROBLEM }], at: (at += 1000) },
+  { type: "note", local: true, text: "Context", ctxUsage: CTX, at: (at += 1000) }, { type: "note", local: true, text: "Loops", loopUse: [{ name: "/loop 5m check the orders", runs: 6, tokens: 48200, last: T - 6e5 }, { name: "tidy up", runs: 1, tokens: 900, last: T - 6e5 }], at: (at += 1000) },
+  { type: "note", local: true, text: "Scheduled tasks", cronView: { crons: [{ id: "k1", humanSchedule: "Every day at 9:00 AM", recurring: true, durable: true, next: "Jan 1, 9:00 AM", prompt: "Check the new orders and tell me what is late." }] }, at: (at += 1000) }]), x("That’s all.")];
+const pages = new Map(), notes = async (who, where, o) => { const k = who + where; if (!pages.has(k)) pages.set(k, open(who, NOTES(who), who === "coder" ? { ...o, project: { context: CTX } } : o)); return pages.get(k); };
+/** The ground and the words of the gray cards (ask-card.css) in this page. */
+const grays = (c) => c.p.evaluate(() => { const e = document.createElement("i"), s = (k, v) => { e.style[k] = v; return getComputedStyle(e)[k]; }; document.body.append(e); const r = { bg: s("backgroundColor", "var(--ga-bg)"), tx: s("color", "var(--ga-tx)"), dm: s("color", "var(--ga-dm)") }; e.remove(); return r; });
+const dark = (where) => where === "the dark", ground = (where) => (dark(where) ? "rgb(28, 28, 28)" : "rgb(255, 255, 255)");
+
+const HELP = (n) => ({ background: Array.from({ length: n }, (_, i) => ({ id: "h" + i, helper: "agent", agentId: "agent-" + i, agentType: "Explore", desc: "Look", at: Date.now() - 42e3 })) });
+
+// GITHUB AND THE BOX: 120, 121, 123, 125, 126.
+const GH = { commits: [{ sha: "a1b2c3d", message: "Fix the discount", turn: 1, files: ["src/cart.js"] }], branch: "coder/fix", base: "main" };
+
+// A QUESTION YOU ANSWERED, opened with Show: 131.
+const PAY = [{ header: "Payment", text: "How should people pay?", options: [{ label: "By card", description: "Stripe takes the payment" }, { label: "By invoice", description: "You send a bill" }] }, { header: "Extras", text: "What else?", multi: true, options: [{ label: "Tax" }, { label: "Tips" }] }];

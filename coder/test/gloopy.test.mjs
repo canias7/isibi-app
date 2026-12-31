@@ -4047,8 +4047,8 @@ test("GL83 (2026-11-10) on the page, after the docs again: a card's warning; a c
   assert.match(ui, /if \(!\(await askSure\('Delete this schedule\?', '“' \+ b\.dataset\.name \+ '” won’t run again\.', 'Delete'\)\)\) return;\n\s+schedCall\(\{ remove: b\.dataset\.schedRemove \}, b\);/);
   assert.match(ui, /l\.outcome === 'succeeded' \? '<b class="cd-run-ok">Succeeded<\/b>' : l\.outcome === 'failed' \? '<b class="cd-run-bad">Failed<\/b>' \+ \(l\.why \? ': ' \+ esc\(l\.why\) : ''\) : l\.outcome === 'waiting' \? '<b class="cd-run-wait">Waiting for you<\/b>' : going \? '<b class="cd-run-wait">Running<\/b>'/);
   assert.match(css, /\.cd-sched-task\{/);
-  // Resume after a stop (dots' Pause and Resume): on Gloopy's last stop only.
-  assert.match(ui, /else if \(e\.type === 'stopped'\) out\.push\('<div class="cd-note">Stopped\.' \+ \(GLOOPY && !S\.running && !S\.sending && i === S\.events\.length - 1 \? ' <button type="button" class="cd-card-no cd-resume" data-resume="1">Resume<\/button>' : ''\) \+ '<\/div>' \+ \(GLOOPY \? hereUndoHTML\(i\) : ''\)\);/);
+  // Resume after a stop (dots' Pause and Resume): on the last stop only, in Coder too since 2026-12-31 (chat-notes-1231.test.mjs opens it in both).
+  assert.match(ui, /else if \(turnStopped\(e\)\) out\.push\('<div class="cd-note">Stopped\.' \+ \(!S\.running && !S\.sending && i === S\.events\.length - 1 && canWrite\(\) \? ' <button type="button" class="gls-pill is-sm" data-resume="1">Resume<\/button>' : ''\) \+ '<\/div>' \+ \(GLOOPY \? hereUndoHTML\(i\) : ''\)\);/);
   assert.match(ui, /on\('\[data-resume\]', 'click', \(e\) => \{[\s\S]{0,400}: 'Carry on with what you were doing when I stopped you\.'\);/);
   // The mark on Gloopy's tab (Grok Bot's "Needs attention"): while it waits for the owner, drawn as the chat is, and asked
   // for when the page opens and when the owner comes back to it.
