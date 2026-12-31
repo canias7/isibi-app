@@ -392,7 +392,7 @@ export function onlyOf(list) {
 
 export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS, bundled = null, exists = undefined, clientDocUrl = LOCAL_CLIENT_DOC_DEFAULT, accountOnly = false } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
-  let rows = [];
+  let rows = [], looked = false; // (looked: they were read once)
   // (Sign-ins to web servers, ~/.coder/mcp-auth.json, local-mcp-oauth.mjs; the tools' choices from the Connectors page. 2026-12-09.)
   const auths = auth || makeAuthStore(home);
   let perms = {}, permsAll = {};
@@ -795,7 +795,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const pl = typeof plugins === "function" ? plugins() : plugins;
       const ch = choices();
       readPerms(ch);
-      rows = accountOnly ? [] : noteShown(servers({ home, folder, env, plugins: pl, choices: ch, trusted: trust }));
+      rows = accountOnly ? [] : noteShown(servers({ home, folder, env, plugins: pl, choices: ch, trusted: trust })); looked = true;
       // (A yes from before `approvedAs` counts for what is there now.)
       const older = rows.filter((x) => x.scope === "project" && x.status === "ready" && ch.approved.includes(x.name) && !Object.hasOwn(ch.approvedAs, x.name));
       if (!accountOnly) claimSignIns();
@@ -1148,6 +1148,13 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (!changeChoices(choicesFile, (c) => { c.approved = []; c.approvedAs = {}; c.rejected = []; })) return NOT_KEPT;
         await this.sync();
         return { ok: true };
+      }
+      // (The first thing asked of a runner just started: it knows none yet, so they are read first; one still connecting goes on. 2026-12-31.)
+      if (!looked) {
+        const shown = shownAs.has(name); let timer = null;
+        await Promise.race([this.sync().catch(() => null), new Promise((ok) => { timer = setTimeout(ok, addWaitMs); })]).finally(() => clearTimeout(timer));
+        // (A yes counts for what the person was shown, and this runner didn't show it yet.)
+        if (a === "approve" && !shown && rows.some((r) => r.name === name && r.status === "pending")) return { ok: false, why: "The list was read again just now. Check " + name + " and press Use again." };
       }
       const named = name === "all" ? rows : rows.filter((r) => r.name === name);
       if (!named.length) return { ok: false, why: "No MCP server named " + name };
