@@ -4816,6 +4816,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // Coder's machine between messages (deps.skillHooks), joined to the turn's. 2026-11-27, coder-fmhooks.mjs.
   let skillHooks = [];
   try { const kept = deps.skillHooks && typeof deps.skillHooks.get === "function" ? deps.skillHooks.get() : null; skillHooks = okHooks(Array.isArray(kept) ? kept : []); } catch { skillHooks = []; }
+  // (A SKILL SWITCHED OFF SINCE, or removed, or whose plugin is: its hooks went on running a command at every step of the open chat. A project's
+  // skill whose file is gone keeps them, as in Claude Code: "They're removed when you exit or leave the conversation". 2026-12-31.)
+  if (!subagent && Array.isArray(skills) && !Array.isArray(tools) && !github) {
+    const left = skillHooks.filter((h) => { const sk = skillList.find((x) => x.name.slice(0, 64) === h.skill); return sk ? sk.override !== "off" : h.skillSource === "project"; });
+    if (left.length < skillHooks.length) { skillHooks = left; try { deps.skillHooks.set(left); } catch { /* this job only */ } }
+  }
   // (THE PROJECT'S OWN SKILLS' HOOKS wait for "Trust this folder's settings", as its settings' and its helpers' do. Claude Code: "Frontmatter
   // hooks in a project skill follow the same workspace trust rule as hooks in settings files". 2026-12-31.)
   const hooksOf = (sk) => (sk.plugin ? String(sk.plugin) : sk.owner || sk.builtin || sk.source === "personal" || agentDirs().some((d) => relInside(d, String(sk.dir || ""))) ? "personal" : "project");
