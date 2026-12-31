@@ -4619,13 +4619,15 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const target = Array.isArray(card.lines) && card.lines.length ? card.lines.join("\n").slice(0, 500) : String(card.path || card.url || card.what || "").slice(0, 500);
       // (What Coder is told is Claude Code's message for the ask, `told`, where it differs from the card's line: round 6.)
       const what = scrub(String(card.told || card.why || (card.tool === "plan" ? "approving Coder's plan" : "using " + ccTool(card.hookTool || card.tool))) + (target ? " (" + target + ")" : "")).slice(0, 1000);
+      // (A connector's step as its card would say it, "Use Notion: Create page": the message above has the tool's raw name. 2026-12-31.)
+      const own = card.tool === "connector" && card.what ? scrub(String(card.what)) : what;
       if (skipAsks === true) {
-        const one = what.replace(/\s+/g, " ").trim().slice(0, 300);
+        const one = own.replace(/\s+/g, " ").trim().slice(0, 300);
         if (one && !skippedAsks.includes(one) && skippedAsks.length < SKIPPED_MAX) skippedAsks.push(one);
         emit({ type: "note", text: SKIPPED_NOTE + one, denied: true, skipped: true });
         return { choice: "no", comment: DENY_INSTEAD_TEXT + what, denied: true, skipped: true };
       }
-      emit({ type: "note", text: "Refused without asking you (Settings: refuse instead of asking): " + what.slice(0, 300), denied: true });
+      emit({ type: "note", text: "Refused without asking you (Settings: refuse instead of asking): " + own.slice(0, 300), denied: true });
       return { choice: "no", comment: DENY_INSTEAD_TEXT + what, denied: true };
     }
     const pid = owed ? owed.pid : "p" + (++asked) + Math.random().toString(36).slice(2, 8);
