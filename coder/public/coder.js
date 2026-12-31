@@ -10022,8 +10022,8 @@
     if (!p) return;
     const old = document.querySelector('.cx-lmsign'); if (old && old.parentNode) old.parentNode.remove();
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsign'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Sign in to ' + name);
-    box.innerHTML = '<div class="cd-sure-title">Sign in to ' + esc(name) + '</div><div class="cd-sure-text">Finish signing in in your browser. This closes by itself once you’re signed in. <button type="button" class="cx-linkb" data-again="1">Open the sign-in page again</button></div>' +
+    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsign'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Sign in to ' + cxApp(name));
+    box.innerHTML = '<div class="cd-sure-title">Sign in to ' + esc(cxApp(name)) + '</div><div class="cd-sure-text">Finish signing in in your browser. This closes by itself once you’re signed in. <button type="button" class="cx-linkb" data-again="1">Open the sign-in page again</button></div>' +
       '<label class="cx-lab" for="lmPaste">Browser showed a connection error after you signed in?</label><p class="cx-lm-pastehelp">Copy the whole address from the browser’s address bar and paste it here.</p>' +
       '<input class="cd-sure-in cx-mono" id="lmPaste" placeholder="http://localhost:…/callback?code=…" autocomplete="off" spellcheck="false" inputmode="url">' +
       '<div class="cx-addnote" role="status"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Close</button><button type="submit" class="cx-btn cx-btn-dark">Finish sign-in</button></div>';
