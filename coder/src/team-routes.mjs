@@ -32,7 +32,7 @@ import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
 import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
 import { closeSecurity, resetOf } from "./team-secure-routes.mjs";
-import { closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, teamBills, teamCheckout, teamRecheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
+import { closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, teamBills, teamCheckout, teamRecheckout, teamMail, teamPortal, teamRenew } from "./team-stripe.mjs";
 import { isPhoneApp, SESSION } from "./plan-routes.mjs";
 import { payForm } from "./pay-form.mjs";
 import { planFor } from "./coder-account-delete.mjs";
@@ -153,7 +153,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     const seen = async (extra = {}) => json({ ...(await shown(id, by)), ...extra });
     if (m === "GET") {
       if (what === "") {
-        if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); await settleSeats(env, id, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
+        if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); if (!(user.how && user.how.sso)) await teamMail(env, id, user.email, o); await settleSeats(env, id, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
         return await seen();
       }
       if (what === "usage") return boss ? json({ ok: true, ...(await usage(id, by)) }) : refuse("role");
@@ -201,7 +201,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         return what === "leave" ? json({ ok: true, left: true }) : await seen();
       }
       case "seat": return await seat();
-      case "hand": { const no = await ask("hand", { uid }); if (!no) { await pushSeats(env, id); if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120))); } return no || (await seen()); }
+      case "hand": { const no = await ask("hand", { uid }); if (!no) { await pushSeats(env, id); if (sold) await settleSeats(env, id, o).then(async () => teamMail(env, id, (await team(env, id, "boss")).email, o)).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120))); } return no || (await seen()); }
       case "set": return (await ask("set", { ...(b.name !== undefined ? { name: b.name } : {}), ...(b.more ? { more: b.more } : {}), ...(typeof b.premiumSees === "boolean" ? { premiumSees: b.premiumSees } : {}) })) || (await seen());
       case "logo": { const r = await setLogo(env, bucket, id, by, b.pic, now); return r.ok ? await seen() : r.error ? json({ error: r.error }, 400) : refuse(r.why); }
       case "agree": return (await ask("agree", { uid: by, ver: b.ver })) || (await seen());

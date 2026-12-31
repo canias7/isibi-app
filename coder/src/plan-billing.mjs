@@ -7,7 +7,7 @@
 // so the page has no backup card then.
 import { account } from "./plan-ledger.mjs";
 import { planBy } from "./plan-config.mjs";
-import { stripe, all, managed, idOf, byPrice, openPage, onStripe, reconcile, stopsAt, StripeError, CHECKOUT_MS } from "./plan-stripe.mjs";
+import { stripe, all, managed, idOf, byPrice, billOf, openPage, onStripe, reconcile, stopsAt, StripeError, CHECKOUT_MS } from "./plan-stripe.mjs";
 
 const PM = /^pm_\w{1,80}$|^card_\w{1,80}$/, KIND = "backup", ROWS = 40;
 /** Stripe keeps the answer to a repeated request at least a day: a try whose answer never came is repeated for less than that, then left. */
@@ -32,12 +32,12 @@ async function cards(env, customer, subId, o) {
 }
 
 const link = (u) => (onStripe(u) ? String(u) : "");
-/** Invoices and packs, newest first: { at, what, cents, status, url, file }. */
-async function invoices(env, customer, o) {
+/** Invoices and packs, newest first: { at, what, cents, status, url, file }. `subId`: the plan there is; only its own bill can still be paid. */
+async function invoices(env, customer, subId, o) {
   const [bills, pages] = await Promise.all([stripe(env, "GET", "/invoices", { customer, limit: ROWS }, o), stripe(env, "GET", "/checkout/sessions", { customer, limit: 100, expand: { 0: "data.payment_intent.latest_charge" } }, o)]);
   const rows = (bills.data || []).filter((i) => i.status !== "draft" && idOf(i.customer) === customer).map((i) => {
     const lines = (i.lines && i.lines.data) || [], l = lines.filter((x) => x.amount > 0).at(-1) || lines[0] || {}, p = byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price));
-    const open = i.status === "open" && link(i.hosted_invoice_url), file = open ? "" : link(i.invoice_pdf), at = (i.status_transitions && i.status_transitions.finalized_at) || i.created;
+    const open = i.status === "open" && !!subId && billOf(i) === subId && link(i.hosted_invoice_url), file = open ? "" : link(i.invoice_pdf), at = (i.status_transitions && i.status_transitions.finalized_at) || i.created;
     return { at: at * 1000, what: p ? planBy(p.plan).name + " plan" : "Plan", cents: Number(i.total) || 0, status: i.status === "paid" ? "" : i.status === "void" ? "Cancelled" : "Not paid", url: file || link(i.hosted_invoice_url), file: file ? "PDF" : open ? "Pay" : "View" };
   });
   // (A pack is paid once and makes no invoice at Stripe: it has a receipt.)
@@ -63,7 +63,7 @@ export async function billing(env, uid, { fresh = false, fetchFn = fetch } = {})
     if (sub && ["past_due", "unpaid"].includes(sub.status)) { paid = await payOwed(env, customer, sub.id, o); if (paid.owed === "paid") await reconcile(env, uid, o); }
   } catch (e) { console.log("billing card: " + String(e.message).slice(0, 120)); }
   const or = (p) => p.catch((e) => { console.log("billing: " + String(e.message).slice(0, 120)); return false; });
-  const [c, i] = await Promise.all([or(cards(env, customer, sub && sub.id, o)), or(invoices(env, customer, o))]);
+  const [c, i] = await Promise.all([or(cards(env, customer, sub && sub.id, o)), or(invoices(env, customer, sub && !["ended", "refunded"].includes(sub.status) ? sub.id : "", o))]);
   const last = Object.values(who.backups || {}).filter((x) => x.state !== "try" && sub && x.at > sub.start - 86_400_000).sort((a, b) => b.at - a.at)[0];
   const can = !!c && !byStripe(env, c.sub);
   return { card: c && face(c.main), backup: c && face(c.backup), canBackup: can, ...(can && last ? { tried: { at: last.at, paid: last.state === "paid" } } : {}), invoices: i && i.rows, moreInvoices: !!i && i.more, ...(paid.owed ? paid : {}) };
