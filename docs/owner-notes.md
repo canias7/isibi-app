@@ -26,6 +26,8 @@ Messages had only been tried with stand-ins. Now the whole of it was run on Clou
 - Pressing "Make group" again after the connection was lost no longer makes the group twice.
 - An empty chat can't be shared any more.
 
+Messages is switched on for the test copy, test.gofarther.dev, only. It shows there after its next deploy.
+
 ## 2026-12-31: a test of the Mates' Connectors page reads the page in one go
 
 One test looked at the On/Off switch while the page was being drawn again after the save, found the old switch, and stopped a deploy. It now reads everything in one step. Only the test changed.

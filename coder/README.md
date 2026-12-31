@@ -5603,7 +5603,7 @@ Privacy and Terms show only while teams are on, and are a draft for a lawyer.
 ## Messages (2026-12-25, off)
 
 The people of a team write to each other, in a place of its own at the top beside Mate and Coder (the **#** button). **Off** until `CODER_MESSAGES`
-in `wrangler.jsonc` is `on` as well as `CODER_TEAMS`. While it is off every address of it answers "not found" and the page shows nothing. To take it out:
+in `wrangler.jsonc` is `on` as well as `CODER_TEAMS`. It is on for the test copy alone (`COPIES.test.vars` in `test-copy.mjs`, 2026-12-31). While it is off every address of it answers "not found" and the page shows nothing. To take it out:
 its own files below, the lines that name `messages` in `worker.js`, `coder.js`, `index.html`, `coder-page.mjs` and the desktop's two address lists, and
 the calls to `tellRoom`, `renewLines` and `closePrivate` in the teams' files. The Durable Object class `TeamRoom` then needs a deletion migration.
 
