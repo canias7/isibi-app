@@ -122,6 +122,8 @@ run("an invite: one screen, once; nothing is shared before Join, and not now is 
     if (where === "phone" && dark) { await x.p.click("#tmOneGo"); await into(x, s.t.id); assert.equal(await people(), 5); await x.p.waitForTimeout(600); assert.equal(await x.p.locator(".tm-over").count(), 0, "Join was the yes: not asked again"); assert.equal((await jo.get("/team")).d.teams[0].agreed, true); }
   }
   const eve = await page(s.w.as("eve"), { at }); await eve.see("This invite can’t be used", ".tm-page"); await shot(eve.p, "invite-bad");
+  // (The link opened once more after Join: said, and the next address in the same tab opens as ever.)
+  const again = await page(jo, { at }); await again.see("This invite was used already.", ".tm-page"); await again.p.goto("https://gofarther.test/settings/general"); await again.see("Appearance"); await again.p.waitForTimeout(400); assert.equal(new URL(again.p.url()).pathname, "/settings/general");
 });
 run("an invite for somebody who is in another team: said, and nothing taken", shop, async (s, page) => {
   const zoe = s.w.as("zoe"); await s.w.team(zoe, "Other"); const r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [zoe.email], kind: "standard", pay: true }), u = new URL(r.d.sent[0].link), x = await page(zoe, { at: u.pathname + u.hash });

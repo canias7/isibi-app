@@ -301,7 +301,8 @@
     /** Asked once: what others there can see is said here, and Join is the yes to it. Nothing is shared before. */
     const join = () => { const t = st.d.team, all = t.premiumSees; T.screen({ sign: sign(t, 'is-one'), title: 'Join ' + t.name, text: (all ? 'Your team’s admin and people on Premium seats' : 'Your team’s admin') + ' can view your work and messages in this team.', main: 'Join', fine: 'By joining, you agree to the', gone: () => { forget(); location.href = '/'; },
       press: async (w) => { const r = await call('/join', { ...i, agree: all ? 'premium' : 'admin' }); if (r.status !== 200) return why(r); forget(); w.close(); await enter(r.data.team); p.draw(); return ''; } }); };
-    async function look() { st.err = ''; p.draw(); const r = await call('/invite', i); if (r.status === 200) { st.d = r.data; if (p.on()) join(); } else { st.err = why(r); st.again = !r.status || r.status >= 500; if (r.data && r.data.why === 'inside') { forget(); await T.load(); const t = T.list && T.list.teams.find((x) => x.id === i.team); if (t) await enter(t); } } if (p.on()) p.draw(); }
+    // (One that can never work again is let go of. Kept, it would open here again at every other address in this tab.)
+    async function look() { st.err = ''; p.draw(); const r = await call('/invite', i); if (r.status === 200) { st.d = r.data; if (p.on()) join(); } else { st.err = why(r); st.again = !r.status || r.status >= 500; if (r.data && ['gone', 'used', 'old'].includes(r.data.why)) forget(); if (r.data && r.data.why === 'inside') { forget(); await T.load(); const t = T.list && T.list.teams.find((x) => x.id === i.team); if (t) await enter(t); } } if (p.on()) p.draw(); }
     if (i) look();
   }
   T.show = (key) => {
