@@ -104,7 +104,7 @@ test("CS13 after the first alert, with no device getting notifications, it offer
 
 test("CS14 the phone: a row of days, no Local or Cloud, Back goes to the chats, and the loops in chats can be stopped", async () => {
   const { p, fits, end } = await page({ phone: true, tasks: [T("Daily", { cron_expression: "59 23 * * *" })], chats: [{ id: "w", kind: "wake", chat: "c1", chatTitle: "A chat", prompt: "Keep at it", when: "every hour" }] }); assert.equal(await p.locator(".mts-days button").count(), 7); assert.match(await p.innerText('li[data-id="Daily"]'), /11:59 PM/); assert.match(await p.innerText(".mts-body"), /In your chats/); assert.equal(await fits(), true);
-  await p.click("#mtsNew"); assert.equal(await p.locator(".cds-seg").count(), 0); await p.click("[data-no]"); await p.click("[data-stop]"); await p.waitForSelector('.gls-dlg:has-text("Stop this loop?")'); await end();
+  await p.click("#mtsNew"); assert.equal(await p.locator(".cds-seg").count(), 0); await p.click(".gls-x"); await p.click("[data-stop]"); await p.waitForSelector('.gls-dlg:has-text("Stop this loop?")'); await end();
 });
 
 for (const [w, h, phone] of [[390, 844, true], [360, 640, true], [768, 900], [1280, 640], [1440, 900]]) test("CS15 at " + w + " by " + h + ": long names, 50 tasks and 12 connectors fit; a tall window's middle scrolls and its buttons stay", async () => {
@@ -123,7 +123,7 @@ test("CS17 a run that waits for an answer says so, in the week, in the list and 
 });
 
 test("CS18 Esc closes an empty window; once something is typed it stays, and Cancel closes it", async () => {
-  const { p, end } = await page(); await p.click("#mtsNew"); await p.keyboard.press("Escape"); await p.waitForSelector(".gls-dlg", { state: "detached" }); await p.click("#mtsNew"); await p.fill("#cdsWords", "Half a line"); await p.keyboard.press("Escape"); await p.waitForTimeout(200); assert.equal(await p.inputValue("#cdsWords"), "Half a line"); await p.click("[data-no]"); await p.waitForSelector(".gls-dlg", { state: "detached" }); await end();
+  const { p, end } = await page(); await p.click("#mtsNew"); await p.keyboard.press("Escape"); await p.waitForSelector(".gls-dlg", { state: "detached" }); await p.click("#mtsNew"); await p.fill("#cdsWords", "Half a line"); await p.keyboard.press("Escape"); await p.waitForTimeout(200); assert.equal(await p.inputValue("#cdsWords"), "Half a line"); await p.click(".gls-x"); await p.waitForSelector(".gls-dlg", { state: "detached" }); await end();
 });
 
 test("CS19 with environments of their own a person can choose one, under Advanced settings; with none there is no such row", async () => {

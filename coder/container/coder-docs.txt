@@ -1113,7 +1113,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - In the desktop app the Schedule page shows the tasks on this computer and the ones in the cloud together; each says Local or Cloud. A new task is one or the other: choose at the top of its form. On the website and in the phone app every task runs in the cloud.
 
-- Say what to do, choose the connectors it may use, and how often: once, hourly, daily, weekdays, weekly, monthly, your own times, or only with Run now. + adds another time on the same days, at the same minutes. GitHub is the first connector: all your repositories, or one.
+- Say what to do, choose the connectors it may use, and how often: once, every hour, every day, every weekday, every week, every month, your own times, or only with Run now. + adds another time on the same days, at the same minutes. GitHub is the first connector: all your repositories, or one.
 
 - Notify me sends a notification when a run is done, or only when what you write under it happens.
 

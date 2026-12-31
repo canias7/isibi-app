@@ -45,7 +45,7 @@ html.ph .mts-row { padding: 13px 4px; } .mts > .mts-body > .gls-none { margin: 4
 /* ── The switch, with its word in it ── */
 .mts-sw { flex: none; position: relative; box-sizing: border-box; width: 58px; height: 28px; padding: 0 9px; border: 0; border-radius: 14px; background: var(--mks-off); cursor: pointer; transition: background .15s; } :is(.mts-body, .mts-open, .mts-form) .mts-sw { font: 600 12.5px/28px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: right; color: var(--mks-offt); }
 .mts-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #ffffff; transition: left .15s; } .mts-sw::before { content: ''; position: absolute; inset: -8px -4px; } .mts-sw > span { display: block; }
-:is(.mts-body, .mts-open, .mts-form) .mts-sw[aria-checked="true"] { padding: 0 11px; background: var(--mks-k); color: var(--mks-kt); text-align: left; } .mts-sw[aria-checked="true"]::after { left: 33px; background: var(--mks-knob); } .mts-sw:is(:disabled, [aria-busy="true"]) { opacity: .5; cursor: default; }
+:is(.mts-body, .mts-open, .mts-form) :is(.mts-sw[aria-checked="true"], :checked ~ .mts-sw) { padding: 0 11px; background: var(--mks-k); color: var(--mks-kt); text-align: left; } :is(.mts-sw[aria-checked="true"], :checked ~ .mts-sw)::after { left: 33px; background: var(--mks-knob); } .mts-sw:is(:disabled, [aria-busy="true"]) { opacity: .5; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .mts-sw, .mts-sw::after { transition: none; } }
 
 /* ── Nothing yet ── */
@@ -74,13 +74,13 @@ html.ph .mts-none { padding: 90px 24px; } html.ph .mts-none p { max-width: 300px
 .mts-more { display: inline-flex; align-items: center; gap: 7px; margin-top: 14px; padding: 4px 0; border: 0; background: none; color: var(--mts-d); font: inherit; cursor: pointer; } .mts-more svg { transition: transform .15s; } .mts-more[aria-expanded="true"] svg { transform: rotate(180deg); } #mtsMore[hidden] { display: none; }
 .mts-form .is-wide { margin-top: 20px; }
 
-/* ── A list to pick from, in the open: a picture, a name, a check on what is picked; and the box that ticks all of them ── */
+/* ── A list to pick from, in the open: a picture, a name, a check on the one picked; or, where it can be any of them, a switch on each and one for all ── */
 .mts-ps { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; } .mts-ps > legend { padding: 0; } .mts-ps > legend.gls-l { margin: 0 0 3px; }
-.mts-p { position: relative; display: flex; align-items: center; gap: 12px; min-height: 31px; padding: 0 2px; border-radius: 9px; font-size: 15px; cursor: pointer; } .mts-ps.is-many .mts-p { min-height: 34px; }
+.mts-p { position: relative; display: flex; align-items: center; gap: 12px; min-height: 31px; padding: 0 2px; border-radius: 9px; font-size: 15px; cursor: pointer; } .mts-ps.is-many .mts-p { min-height: 38px; }
 .mts-p > span:not(.mts-lg) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mts-p small { display: block; padding-bottom: 5px; font-size: 13px; color: var(--mts-d); white-space: normal; }
-.mts-p > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .mts-p > i { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--mks-t); visibility: hidden; } .mts-p > input:checked ~ i { visibility: visible; }
+.mts-p > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .mts-p > i:not(.mts-sw) { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--mks-t); visibility: hidden; } .mts-p > input:checked ~ i { visibility: visible; }
 .mts-p.is-off { cursor: default; } .mts-p.is-off > :is(.mts-lg, span) { opacity: .55; } .mts-p.is-off > input { cursor: default; }
-.mts-p.is-all > i { box-sizing: border-box; border: 1.6px solid var(--mks-da); border-radius: 6px; background: var(--gl-bx); visibility: visible; } .mts-p.is-all svg { visibility: hidden; } .mts-p.is-all > input:checked ~ i { border-color: var(--mks-k); background: var(--mks-k); color: var(--mks-kt); } .mts-p.is-all > input:checked ~ i svg { visibility: visible; }
+.mts-p > .mts-sw { pointer-events: none; } .mts-p > .mts-sw > span::before { content: 'Off'; } .mts-p > :checked ~ .mts-sw > span::before { content: 'On'; } .mts-p.is-off > .mts-sw { opacity: .5; }
 .mts-p:has(> input:focus-visible) { outline: 2px solid var(--mks-t); outline-offset: 1px; } @media (hover: hover) { .mts-p:not(.is-off):hover { background: var(--mts-it); } }
 
 /* ── A box as tall as its words, and Notify me ── */
