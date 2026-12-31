@@ -320,6 +320,18 @@ test("a skill that a file brought, from the file's own folder or by its paths, i
   } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
 });
 
+test("a Working folder's skills and helpers are in the / list and in /agents, as they are in the chat; not once it is taken off", async () => {
+  process.env.CODER_LOCAL_TEST = "1"; const { makeLocalRunner } = await import("../container/coder-local.mjs"), top = realpathSync(mkdtempSync(join(tmpdir(), "work-"))), dir = (n) => { const d = join(top, n); mkdirSync(d, { recursive: true }); return d; }, folder = dir("home/shop"), home = dir("home"), shared = dir("home/shared"), project = "local-work1"; let sent = [];
+  dir("home/shared/.coder/skills/ship"); writeFileSync(join(shared, ".coder/skills/ship/SKILL.md"), "---\nname: ship\ndescription: Ships it\n---\nSHIP-WORDS\n"); dir("home/shared/.coder/agents"); writeFileSync(join(shared, ".coder/agents/mover.md"), "---\nname: mover\ndescription: Moves\n---\nMove.\n");
+  const r = await makeLocalRunner({ folder, home, chat: project, memRoot: dir("m"), gitRoot: dir("g"), bgRoot: dir("b"), env: { PATH: process.env.PATH, HOME: home, CODER_ENABLE_PROMPT_SUGGESTION: "false" }, send: async (q) => { sent.push(JSON.stringify(q.messages)); return { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }; } });
+  const say = async (text, dirs) => { sent = []; assert.equal((await r.call("POST", "/turn", { project, text, messages: [], mode: "acceptEdits", rules: { allow: [], dirs } })).status, 200); for (let i = 0; i < 1500 && !(await r.call("GET", "/state?project=" + project + "&since=0")).body.result; i++) await new Promise((ok) => setTimeout(ok, 5)); return sent.join("\n"); };
+  const has = async () => [(await r.call("GET", "/state?skills=1")).body.skills.some((s) => s.name === "ship"), /"mover"/.test(JSON.stringify((await r.call("GET", "/state?helpers=1")).body))].join();
+  try {
+    assert.match(await say("/ship", [shared]), /SHIP-WORDS/); assert.equal(await has(), "true,true");
+    assert.doesNotMatch(await say("/ship", []), /SHIP-WORDS/); assert.equal(await has(), "false,false");
+  } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
+});
+
 test("a program in a plugin's bin folder is found by Coder's commands, after the person's own: the startup file's PATH doesn't take it away", async () => {
   process.env.CODER_LOCAL_TEST = "1"; const { makeLocalRunner } = await import("../container/coder-local.mjs"), top = realpathSync(mkdtempSync(join(tmpdir(), "bins-"))), dir = (n) => { const d = join(top, n); mkdirSync(d, { recursive: true }); return d; }, project = "local-bins1", home = dir("home"), folder = dir("home/shop"), root = dir("home/.coder/plugins/cache/m/tools one/1.0.0"); let sent = [], steps = [], messages = [];
   writeFileSync(join(home, ".bashrc"), 'export PATH="$PATH:' + dir("home/mine") + '"\n'); writeFileSync(join(home, "mine", "both"), "#!/bin/sh\necho OWN-BOTH\n", { mode: 0o755 });

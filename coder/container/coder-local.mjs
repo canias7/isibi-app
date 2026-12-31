@@ -1087,6 +1087,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const net = setEnvNet(network);
   // (READ ONLY, 2026-12-19, coder-readonly.mjs: the folder was answered "Read only"; the desktop app says so in `init`.)
   const ro = setReadOnlyChat(readOnly === true);
+  // The folders added to the chat, and the Working folders of its rules as the last message brought them: their skills and helpers are the
+  // chat's, so the / list and /agents have them too. (The list left the second kind out, and one typed was then not run. 2026-12-31.)
+  const addedNow = async () => [...new Set([...extraDirs, ...(await S.extraDirsOf(info.workDirs, realHome).catch(() => []))])].filter((d) => d !== real);
   const box = makeLocalSandbox({ folder: real, home: realHome, platform, env: cmdEnv, cmdEnv, extraDirs, net: () => envNet() });
   S.setLocalSandbox(box);
   // (Auto mode's checker is told it judges actions on the person's own computer: coder-checker.mjs.)
@@ -1187,8 +1190,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // person's own the project's, and never said that a file was skipped. No turn and no model call.)
       if (p === "/state" && /[?&]helpers=1(?:&|$)/.test(String(path || ""))) {
         readPlugins();
-        const listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...extraDirs], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [] }));
-        return { status: 200, body: { ok: true, ...agentsView(readAgentFiles({ cwd: real, home: realHome, added: [...extraDirs, ...listed.dirs] }), [...plugins.pluginAgents, ...synced.pluginAgents]) } };
+        const added = await addedNow(), listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...added], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [] }));
+        return { status: 200, body: { ok: true, ...agentsView(readAgentFiles({ cwd: real, home: realHome, added: [...added, ...listed.dirs] }), [...plugins.pluginAgents, ...synced.pluginAgents]) } };
       }
       // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
       // pass on: their list of allowed paths has no /files.)
@@ -1204,8 +1207,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         await withinMs(readSynced(), MCP_PAGE_MS / 2);
         const own = await ownerSkillsNow();
         // (And those of the trusted folders the project's own .coder/settings.local.json lists. 2026-12-22.)
-        const listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...extraDirs], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [], left: [] }));
-        try { list = withOwnerSkills(S.chatSkills(real, [...extraDirs, ...listed.dirs]), own); } catch { list = []; }
+        const added = await addedNow(), listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...added], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [], left: [] }));
+        try { list = withOwnerSkills(S.chatSkills(real, [...added, ...listed.dirs]), own); } catch { list = []; }
         // (And those a file of this chat brought from its own folder: they stay, coder-agent.mjs skillsTouched. 2026-12-31.)
         { const by = S.SKILL_FILES.get(String(chat || (model && model.chat) || "")) || [], roots = by.length ? nestedSkillRoots(real) : [], had = new Set(); for (const f of by) try { list = [...list, ...nestedSkillsFor(real, f, roots, had, list).skills]; } catch { /* without them */ } }
         // (What did not load, or loaded with a warning: the reference's /status list of broken skill and command files, its
@@ -1268,6 +1271,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const ownSkills = await ownerSkillsNow(false);
         info.bypass = bypassAllowed(body.allowBypass, now);
         info.projectTrusted = !ro && !!(body.rules && body.rules.trust === true);
+        info.workDirs = !ro && body.rules && Array.isArray(body.rules.dirs) ? body.rules.dirs : [];
         // (The chat's own scratch folder, there before its first command: coder-tools.mjs SCRATCH. Cleared by a restart of the
         // computer or its own tidy-up, so made again each turn.)
         if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }
