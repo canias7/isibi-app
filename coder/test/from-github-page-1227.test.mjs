@@ -50,7 +50,9 @@ T("FGP3 on and off, in the list and on the page: saved in order however fast; of
   await p.waitForTimeout(600); assert.equal(await on(), false); assert.equal(await s.getAttribute("aria-checked"), "false");
   await x.row("release-notes").locator(".fg-n").click(); await inside(p); assert.ok(await p.$(".fg-m.is-off .mcx-dim[inert]")); assert.equal(await p.$(".fg-m [data-fg=connect]"), null); assert.ok(await p.$(".fg-m > .fg-foot a")); assert.ok(await p.isEnabled('[data-fg="remove"]'));
   await p.click(".fg-m .mks-sw"); await gone(p, ".fg-m.is-off"); await p.waitForTimeout(300); assert.equal(await on(), true);
-  x.answer = (k) => (k.endsWith("/enabled") ? [500, { error: "It could not be saved." }] : null); await p.click(".fg-m .mks-sw"); await p.waitForSelector(".cx-note:not([hidden])"); assert.equal(await p.textContent(".cx-note"), "It could not be saved."); assert.equal(await p.getAttribute(".fg-m .mks-sw", "aria-checked"), "true"); await ok(x);
+  x.answer = (k) => (k.endsWith("/enabled") ? [500, { error: "It could not be saved." }] : null); await p.click(".fg-m .mks-sw"); await p.waitForSelector(".cx-note:not([hidden])"); assert.equal(await p.textContent(".cx-note"), "It could not be saved."); assert.equal(await p.getAttribute(".fg-m .mks-sw", "aria-checked"), "true");
+  // (No internet: the list can't be read again either, and the switch is still back where it was.)
+  x.answer = () => [503, {}]; await p.click(".fg-m .mks-sw"); await p.waitForFunction(() => document.querySelector(".cx-note").textContent === "Not saved. Try again."); assert.equal(await p.getAttribute(".fg-m .mks-sw", "aria-checked"), "true"); assert.equal(await p.$(".fg-m.is-off"), null); await ok(x);
 });
 
 T("FGP4 Remove asks first; Cancel and Escape keep it; removed elsewhere, it is said", async () => {
