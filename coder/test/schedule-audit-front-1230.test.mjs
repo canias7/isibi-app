@@ -86,6 +86,11 @@ test("SF11 something deleted on another device is said plainly, and the list is 
   const m = await mates({ phone: true, tasks: [M("Daily")] }); m.s.schedules = []; m.s.fail = [404, { error: "No schedule has that id." }]; await m.p.click('li[data-id="Daily"] .mts-sw'); await m.p.waitForFunction(() => !document.querySelector('li[data-id="Daily"]')); assert.equal(await m.p.innerText('.mts-body .gls-err'), "That is no longer there. It may have been deleted on another device."); await m.end();
 });
 
+for (const phone of [false, true]) test("SF11b the same with its window open, " + (phone ? "on a phone" : "on the site") + ": the window closes and the page says why (2026-12-31)", async () => {
+  const { p, s, end } = await coder({ phone, tasks: [T("Daily")] }); await p.evaluate(() => { const e = document.querySelector('[data-id="Daily"]'); (e.querySelector("[data-open]") || e).click(); }); await p.waitForSelector(".mts-open .mts-sw"); s.tasks = []; s.fail = [404, { error: "no such scheduled task" }]; await p.click(".mts-open .mts-sw");
+  await p.waitForFunction(() => !document.querySelector(".mts-open") && !document.querySelector('[data-id="Daily"]')); assert.equal(await p.innerText(".mts-body .gls-err"), "That is no longer there. It may have been deleted on another device."); await end();
+});
+
 test("SF12 a copy of an alert with a long name still says copy, and an emoji is never cut in half", async () => {
   const name = "n".repeat(74) + "🦊🦊", a = { id: "al", name, instructions: "x", connectors: ["github"], minutes: 15, model: null, effort: "low", mode: "auto", repo: null, notifyOn: true, notify: "", enabled: true, words: "x", source: "github", source_name: "GitHub", repos: [], instant: true, checked: 0, runs: [], at: now - D }, { p, end } = await coder({ alerts: [a] });
   await p.click('[data-mts-top="alerts"]'); await p.click("[data-open]"); await p.click("[data-copy]"); const v = await p.inputValue("#cdsName"); assert.ok(v.endsWith(" copy") && v.length <= 80, v); assert.equal(v.isWellFormed(), true); await end();
