@@ -21,7 +21,7 @@ import { LEGACY_VERSION, LOCAL_CAPS, CLIENT_INFO, PROBE_MS_MAX, MODERN_VERSION, 
 // characters; a command connector's error output kept; a tool name over Grok's 64 characters left out, never cut.)
 import { UNANSWERED } from "./coder-elicit.mjs";
 import { xMcpHeaders, paramHeaders } from "./mcp-param.mjs";
-import { errText, redact, secretsOf, bodyWords, bodyText, wordsOf, withStructured, promptSaid, httpError, stderrTail, mayHaveRun, neverLeft, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
+import { askedId, errText, redact, secretsOf, bodyWords, bodyText, wordsOf, withStructured, promptSaid, httpError, stderrTail, mayHaveRun, neverLeft, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
 
 // (NO CAP ON A SERVER'S TOOLS, 2026-12-22, docs/tool-by-tool.md CN4; Claude Code: "doesn't impose a fixed per-server tool cap". Until
 // then only the first 100 were kept, and nothing said so. What is left is a guard against a list that never ends.)
@@ -125,7 +125,7 @@ async function answerOf(res, id, onNote = null, onRequest = null, at = null) {
     if (!m || typeof m !== "object") return null;
     if (m.method && m.id === undefined) { if (onNote) onNote(m); return null; }
     if (m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { if (onRequest) onRequest(m); return null; }
-    return m.id === id ? m : null;
+    return askedId(m.id) === id ? m : null;
   };
   if (type.includes("text/event-stream") && res.body && typeof res.body.getReader === "function") {
     const reader = res.body.getReader(), dec = new TextDecoder();
@@ -649,7 +649,7 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
     // (A request of the server's: ping, roots/list, elicitation/create served, coder-mcp-client.mjs makeTalk. 2026-12-15.)
     if (m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { const answer = (a) => { try { send(a); } catch { /* ended */ } }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); return; }
     if (m.method) { if (hub.fn) hub.fn(m); return; }
-    const w = m.id !== undefined ? waiting.get(m.id) : null;
+    const w = m.id !== undefined ? waiting.get(askedId(m.id)) : null;
     if (w) w.resolve(m);
   };
   // (A LINE UP TO 16 MiB, 2026-12-22, CN3: until then a line over 4,000,000 characters was thrown away in silence and its call waited
@@ -730,7 +730,7 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
         if (m && m.method && m.id === undefined) { if (hub.fn) hub.fn(m); return false; }
         // (A request of the server's, answered with a POST to its endpoint. 2026-12-15.)
         if (m && m.method && !("result" in m) && !("error" in m)) { const answer = (a) => { fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify(a) }).catch(() => null); }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); return false; }
-        const w = m && m.id !== undefined ? waiting.get(m.id) : null;
+        const w = m && m.id !== undefined ? waiting.get(askedId(m.id)) : null;
         if (w) w.resolve(m);
         return false;
       });
@@ -786,7 +786,7 @@ export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLIN
     let m; try { m = JSON.parse(typeof ev.data === "string" ? ev.data : Buffer.from(ev.data).toString("utf8")); } catch { return; }
     if (m && m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { const answer = (a) => { try { sock.send(JSON.stringify(a)); } catch { /* closed */ } }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); return; }
     if (m && m.method && m.id === undefined) { if (hub.fn) hub.fn(m); return; }
-    const w = m && m.id !== undefined ? waiting.get(m.id) : null;
+    const w = m && m.id !== undefined ? waiting.get(askedId(m.id)) : null;
     if (w) w.resolve(m);
   });
   sock.addEventListener("close", () => fail("the socket closed"));

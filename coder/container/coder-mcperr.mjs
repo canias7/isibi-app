@@ -112,6 +112,8 @@ export const neverLeft = (e) => {
 };
 
 /** "tools/call got HTTP 500: <the server's words>" (the words left out when it said none). */
+/** The id an answer carries, as the number it was asked with: some servers give our number back as text ("3"), which Claude Code takes too. (2026-12-31) */
+export const askedId = (id) => (typeof id === "string" && /^\d{1,15}$/.test(id) ? Number(id) : id);
 export const httpError = (method, status, words) => method + " got HTTP " + status + (words ? ": " + words : "");
 
 /**
