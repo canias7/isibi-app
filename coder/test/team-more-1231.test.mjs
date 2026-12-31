@@ -49,3 +49,11 @@ test("fewer seats from the next bill: Settings > Billing says how many the price
   await o.ana.post("/team/" + o.t.id + "/remove", { uid: o.sam.id }); await o.ana.post("/team/" + o.t.id + "/seats", { seats: { standard: 1, premium: 2 } });
   assert.match(await look(), /2 Premium seats, 2 Standard seats, 1 empty Renews on \w+ \d+ with 3 seats \$275 a month/);
 });
+
+test("the team's Usage at a computer's width: a whole name is read beside its bar, and its line isn't broken into a column", skip, async () => {
+  const o = await shop(); await o.mia.post("/profile", { name: "Alexandria Montgomery" }, { team: o.t.id }); await o.spend("mia", .5); const g = await open(o.w, o.ana, { team: o.t, at: "/team/usage" }), { p } = g;
+  try {
+    await g.see("Alexandria Montgomery"); await g.see("50% used"); const l = await p.$$eval(".tm-row.is-usage", (rows) => rows.map((r) => { const b = r.querySelector(".tm-two b"), s = r.querySelector(".tm-two small"), i = r.querySelector(".tm-use i").getBoundingClientRect(), box = r.querySelector(".tm-use i").parentNode.getBoundingClientRect(); return { cut: b.scrollWidth > b.clientWidth, lines: Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight)), bar: Math.round((100 * i.width) / box.width), said: r.querySelector(".tm-used").textContent }; }));
+    assert.equal(l.length, 4); for (const x of l) { assert.equal(x.cut, false); assert.ok(x.lines <= 2, JSON.stringify(x)); assert.ok(Math.abs(x.bar - parseInt(x.said, 10)) <= 1, "the bar is as long as the number: " + JSON.stringify(x)); }
+  } finally { await g.ctx.close(); }
+});
