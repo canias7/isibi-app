@@ -1842,7 +1842,9 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
   REPLACED by the Permissions page's Folders row "Reading files outside this chat's folders" (`folder:outsideRead`). A
   saved false is moved once onto that row's Manual list as Always allow and then dropped (coder-routes.mjs
   toolChoicesOf, coder-toolchoices.mjs withOutsideReadsPref). runCoder's `outsideReadsAsk` still decides where no lists
-  are sent (Coder's own tests, a job from GitHub). Tests: `test/outsideread-1214.test.mjs`, `test/permissions-1215.test.mjs`.
+  are sent (Coder's own tests, a job from GitHub). In a cloud chat of Coder's its Ask counts as Always allow
+  (2026-12-31: `outsideReadOf` in coder-agent.mjs; commands' reads too), Never stays; there a search of a folder that holds a
+  password and key folder asks as that folder does (`keysUnder`). Tests: `test/outsideread-1214.test.mjs`, `test/permissions-1215.test.mjs`.
 - `hookScriptCheck`: "Check edits to safety hook scripts in Auto" (2026-12-15, the same day replaced): the Permissions
   page's special permission "Editing safety hook scripts" (`special:hookScripts`, Ask / Never, Ask in both lists to start)
   took its place; a saved false is not moved (the owner wants it to always ask). Where the page sends no lists (Coder's own
@@ -3760,7 +3762,8 @@ only if the words made from `what` don't read well. A file a Mate writes carries
 Coder's does (`card.change`, `fresh`, `own`: `writeCard` in `container/mate-cards.mjs`, 2026-12-31), so both show the same card. The note goes with the no: as `comment` to `/answer` (`REJECTED_SAID`), as `note` to `/approve`, which puts it
 under "Denied: <step>" in the person's own next message, never in the app's note; `answered` takes the two apart again for the chat. The stored words
 ("Denied: ", "Allowed: ") stay as they are; only what is shown changed. Tests: `test/ask-card-1230.test.mjs` (the page), `test/ask-note-1230.test.mjs` (past it);
-every kind of event is in `test/fixtures/ask-cards.mjs`.
+every kind of event is in `test/fixtures/ask-cards.mjs`. A step of Coder's
+own browser (`browser_risk`) is said as a Mate's is (2026-12-31): the button by its name in the question, then the site (`site` on the event) and what it means.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row

@@ -138,6 +138,20 @@
     return { ic: c.ic, q: app && !said ? t.replace(/(?: forever)?\?$/, (x) => ' in ' + app + x) : t, l: [...c.l, ...l.filter((x) => !BACK.test(flat(x)) || /\d/.test(x))], warn: one, box: c.box };
   }
 
+  /**
+   * A STEP OF CODER'S OWN BROWSER, said as a Mate's is (2026-12-31): the button by its name in the question, then the site and what the step means.
+   * `what` is container/coder-browser-safety.mjs's (stepRisk): Click "Delete account" (a permanent deletion). Words it does not know stay whole, in the box.
+   */
+  const MEANS = { delete: ['This can’t be undone.', ''], authorize: ['This gives an app access.', ''], download: ['', 'Saved in your Downloads folder'], sensitive: ['', 'This field is for private details.'] };
+  function inBrowser(X, e, why, w) {
+    const t = flat(e.what), on = e.site ? 'On ' + e.site : '', name = (q) => { try { return flat(JSON.parse(q)); } catch (er) { return flat(q.slice(1, -1)); } };
+    const got = e.risk === 'download' && /^Download ("(?:[^"\\]|\\.)*")(?: from (\S+))?(?: \(([\d.]+ [KM]B)\))?$/.exec(t);
+    if (got) return w('Download this file?', [got[2] ? 'From ' + got[2] : '', MEANS.download[1]], list(X, [name(got[1]) + (got[3] ? ', ' + got[3] : '')]));
+    const m = Object.hasOwn(MEANS, e.risk || '') && (/^(Click) (?:("(?:[^"\\]|\\.)*")|a link)(?: \([^()]*\))?$/.exec(t) || /^(Type into) a sensitive field(?: \(("(?:[^"\\]|\\.)*")\))?$/.exec(t));
+    if (!m) return w('Do this in the browser?', [on, e.risk === 'checker' ? why : ''], words(X, t));
+    return { ...w(m[1] + ' ' + (m[2] ? '“' + name(m[2]) + '”' : m[1] === 'Click' ? 'this link' : 'this field') + '?', [on, MEANS[e.risk][1]]), warn: MEANS[e.risk][0] };
+  }
+
   // ── CODER'S ── by the tool, in plain words. Null: it has a card of its own.
   const OWN = ['plan', 'secret_scan', 'browser_password'], is = (e) => !!e && !OWN.includes(e.tool) && !(e.tool === 'exit_worktree' && e.keepRemove) && !(e.tool === 'gloopy' && e.kind !== 'step');
   function coder(e, X) {
@@ -169,7 +183,7 @@
     if (e.tool === 'browser_site') return w((e.onPage ? 'Use ' : 'Open ') + (e.site || host(e.url)) + '?', ['In Coder’s own browser', (e.ownNet || e.financial) && why ? why : '', inChat], ends(code(X, String(e.url || 'https://' + (e.site || '') + '/')), e.url, 500));
     if (e.tool === 'browser_access') return w('Use ' + (e.site || 'this site') + ' in the browser?', [e.ownNet && e.site ? e.site + ' is on your own network, like a router, a printer or a camera' : '', e.financial && e.site ? e.site + ' looks like a financial site' : '', e.scope === 'once' ? 'Allow is for the next time it opens only.' : e.scope === 'site' && !e.ownNet && !e.financial ? 'Allow is for this site in this chat.' : ''], ends(code(X, String(e.url || 'https://' + (e.site || '') + '/')), e.url, 500));
     if (e.tool === 'browser_risk' && e.risk === 'upload') return w('Upload to ' + (e.site || 'the page in Coder’s browser') + '?', ['Asks even on an allowed site'], strs(e.files).length ? files(X, strs(e.files), Number((/ put (\d+) files /.exec(flat(e.why)) || [])[1]) || 0) : list(X, [String(e.what || '')]));
-    if (e.tool === 'browser_risk') { const dl = e.risk === 'download' && /^Download /.test(e.what || ''); return w(dl ? 'Download this file?' : 'Do this in the browser?', [dl ? 'Saved in your Downloads folder' : '', e.risk === 'checker' ? why : 'Asks even on an allowed site'], words(X, dl ? String(e.what).slice(9) : String(e.what || ''))); }
+    if (e.tool === 'browser_risk') return inBrowser(X, e, why, w);
     if (e.tool === 'browser_plan') return { ...w('Follow this plan in the browser?', [e.financial || / is on your own network/.test(why) ? why.replace(/ ?Approving lets Coder[’']s browser use these sites in this chat without asking again\.$/, '') : '', strs(e.sites).length ? 'Allow covers these sites in this chat: ' + strs(e.sites).join(', ') : ''], list(X, strs(e.steps).map((s, i) => (i + 1) + '. ' + s))), yes: 'always' };
     if (e.tool === 'connector_file') { const f = strs(e.files), app = flat(e.app) || 'the connector'; return w('Send ' + (f.length > 1 ? 'these files' : 'this file') + ' to ' + app + '?', ['From your computer'], f.length ? files(X, f, (Number((/ and (\d+) more to /.exec(flat(e.what)) || [])[1]) || -3) + 3) : list(X, [flat(e.what)]), X.badge(app, typeof e.logo === 'string' ? e.logo : '')); }
     if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && ![80, 443].includes(Number(e.port)) ? ':' + Number(e.port) : ''; return w('Let this command reach ' + (e.host || 'this site') + port + '?', [e.asker ? 'Asked by the helper: ' + cut(flat(e.asker), 120) : '', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why], e.what ? ends(code(X, String(e.what)), e.what, 300) : null, CMD); }
@@ -212,7 +226,8 @@
       const inBox = ['upload', 'download'].includes(c.kind) ? 1 : ['share', 'account'].includes(c.kind) ? l.filter((x) => !/^This changes how you/.test(x)).length : c.kind === 'delete' && l[0] && !/^This can’t/.test(l[0]) ? 1 : 0;
       return w(asks(c.title), [at, ...l.slice(inBox)], inBox ? list(X, l.slice(0, inBox)) : null);
     }
-    const step = flat(X.plain(e.step || e.what)), detail = e.detail ? String(e.detail) : '';
+    // (A button or a link is said by its name alone, as in Coder's; a box to tick or a choice stays called that.)
+    const step = flat(X.plain(e.step || e.what)).replace(/^Click the (?:button|link) (?=“)/, 'Click '), detail = e.detail ? String(e.detail) : '';
     if (e.kind === 'connector') { const c = connector(X, e, step, detail); return w(c.q, [...c.l, why], c.box, c.ic); }
     const k = colon(step), head = k > 0 ? step.slice(0, k) : step, tail = k > 0 ? step.slice(k + 2) : '', run = /^Run a command(?: in the background)?$/i.exec(head);
     if (run) return w(/background/i.test(head) ? 'Run this command in the background?' : 'Run this command?', [on, why], detail ? ends(code(X, detail), detail, 1500) : ends(code(X, tail), step, 300), CMD);

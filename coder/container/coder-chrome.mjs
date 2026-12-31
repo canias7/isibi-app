@@ -792,13 +792,15 @@ async function accessGate(rawUrl, scope, { st, ctx }) {
  * A HIGH-RISK STEP (coder-browser-safety.mjs stepRisk): refused when Claude in Chrome prohibits it (purchases, accounts, card
  * or ID details), else asked with a card (Allow once, Deny) even on an allowed site and in Auto mode. Throws when not.
  */
-async function riskGate(risk, { ctx }) {
+async function riskGate(risk, { ctx, hub, lane }) {
   if (!risk) return;
   if (risk.refuse) {
     ctx.emit({ type: "note", warn: true, browserWarn: "refused", text: "Coder's browser stopped before a step it never takes: " + risk.what + ". Do this step yourself if you want it done." });
     throw new Error(refusedText(risk));
   }
-  const card = { tool: "browser_risk", id: ctx.id, risk: risk.kind, what: risk.what, why: "A high-risk step: Coder's browser asks before it, even on an allowed site.", told: "Permission for the step (" + risk.what + ") was not given." };
+  // (Which site it is on, for the card: from the pane, never the page's own words. 2026-12-31.)
+  let site = ""; try { site = siteOfUrl(String(((await hub.describe("", lane)) || {}).url || "")); } catch { /* the pane didn't say: the card has no site */ }
+  const card = { tool: "browser_risk", id: ctx.id, risk: risk.kind, ...(site ? { site } : {}), what: risk.what, why: "A high-risk step: Coder's browser asks before it, even on an allowed site.", told: "Permission for the step (" + risk.what + ") was not given." };
   await askSite(ctx, card);
   return risk.kind;
 }
@@ -818,7 +820,7 @@ async function reviewGate(name, args, lane, { hub, st, ctx }) {
   if (r.block) throw Object.assign(new Error(String(r.block)), { reviewBlock: true, shown: r.shown || "", notRun: r.notRun || "" });
   if (r.ask) {
     const what = (ctx.scrub || ((x) => x))(stepLabel(name, args));
-    await askSite(ctx, { tool: "browser_risk", id: ctx.id, risk: "checker", what, why: String(r.ask), told: "Permission for the step (" + what + ") was not given." });
+    await askSite(ctx, { tool: "browser_risk", id: ctx.id, risk: "checker", site: host, what, why: String(r.ask), told: "Permission for the step (" + what + ") was not given." });
     if (typeof r.onYes === "function") r.onYes();
   }
 }
@@ -1031,7 +1033,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     const key = await passwordGate(kind, { ref }, el, lane, { hub, st, ctx });
     if (key) return key;
     if (heldText) await review(kind === "form_input" ? { ...args, value: text } : { ...args, text });
-    if (text) await riskGate(stepRisk({ kind: "type", el, text }), { ctx });
+    if (text) await riskGate(stepRisk({ kind: "type", el, text }), { ctx, hub, lane });
     return null;
   };
   if (name === "tabs_context_mcp" && live) {
@@ -1234,14 +1236,14 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     const text = heldText ? ctx.typedText : String(args.text ?? "");
     // (No key by that name, with a password box there: its own words are not repeated.)
     const keysHere = (t) => { try { return keysOf(t); } catch (e) { if (heldText && args.text === PASSWORD_MARK) throw new Error("that is not a key's name. To type words use type. Nothing was pressed."); throw e; } };
-    if (["left_click", "double_click", "triple_click"].includes(a)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await seen({ ref, coordinate: coord }) }), { ctx })) === "download";
+    if (["left_click", "double_click", "triple_click"].includes(a)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await seen({ ref, coordinate: coord }) }), { ctx, hub, lane })) === "download";
     if (a === "right_click" || a === "hover") await seen({ ref, coordinate: coord });
     // (Text dragged into a password box is no way round its question.)
     if (a === "left_click_drag") for (const p of [args.start_coordinate, coord]) if (Array.isArray(p)) { const el = await seen({ coordinate: p }); if (p === coord) noPasswordBox(el); }
     if (a === "type") password = await typing("computer", ref, await seen({ ref }), text);
     // (Keys that type are typing, whichever way: a password box asks, a card field is refused, another sensitive one asks. BR12.)
     if (a === "key") { const keys = keysHere(text), el = await seen(); if (changesText(keys)) password = await typing(typedBy(keys) ? "computer" : "computer key", "", el, typedBy(keys)); }
-    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(text)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await seen() }), { ctx })) === "download";
+    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(text)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await seen() }), { ctx, hub, lane })) === "download";
     if (a === "left_click" && ref && !mods && !coord) r = await hub.act({ action: "click", ref }, lane);
     else if (["left_click", "right_click", "double_click", "triple_click"].includes(a)) {
       if (!ref && !coord) throw new Error("give ref or coordinate: what to click");
@@ -1303,7 +1305,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     // (A checkbox or radio button is ticked or not, never typed into: the live test of 2026-12-17 typed "true" into the
     // field that had the focus. Claude in Chrome's form_input sets the value: true or false for those, an option for a select.)
     const box = el.tag === "input" && (el.type === "checkbox" || el.type === "radio") || ["checkbox", "radio", "switch"].includes(String(el.role || ""));
-    if (box) await riskGate(stepRisk({ kind: "click", el: await seen({ ref }) }), { ctx });
+    if (box) await riskGate(stepRisk({ kind: "click", el: await seen({ ref }) }), { ctx, hub, lane });
     else if (el.tag !== "select") password = await typing("form_input", ref, await seen({ ref }), v);
     else if (heldText) await review({ ...args, value: v });
     if (password) return page(await cc("passwordType", { key: password, text: v, how: "form", ref }));
