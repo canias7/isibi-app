@@ -43,6 +43,17 @@ test("SO2: a provider that is off goes back calmly (web: #gf_oauth_off; desktop:
   assert.equal((await s.call("/api/auth/oauth/start?provider=evil&h=" + h)).headers.get("location"), "/#gf_oauth_error=1");
 });
 
+test("SO2b: a sign-in service that can't be asked for a moment is not one that is off: the page is told so, and the start says to try again", async () => {
+  const h = await sha256(K);
+  for (const down of [async () => { throw new TypeError("fetch failed"); }, async () => new Response("busy", { status: 503 }), async () => new Response("<html>")]) {
+    const env = { SUPABASE_URL: "https://sb.example", SUPABASE_ANON_KEY: "anon", CODER_TOKEN_KEY: KEY, CODER_BUCKET: bucket() }, call = (p) => handleOAuth(new Request("https://gofarther.dev" + p), env, { fetchFn: down });
+    assert.deepEqual(await (await call("/api/auth/providers")).json(), { providers: null }, "the page lets the button be pressed");
+    assert.equal((await call("/api/auth/oauth/start?provider=google&h=" + h)).headers.get("location"), "/#gf_oauth_error=1");
+    const t = await (await call("/api/auth/oauth/start?provider=google&from=desktop&h=" + h)).text(); assert.match(t, /Go back to the app and try again/); assert.doesNotMatch(t, /set up yet/);
+  }
+  assert.match(read("public/app.js"), /providersOn = \(d && d\.providers\) \|\| null/, "the page: none known, none refused");
+});
+
 test("SO3: the full web round trip: PKCE start, one-time state, code exchange, claim only with the page's secret, once", async () => {
   const s = setup();
   const h = await sha256(K);
