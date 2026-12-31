@@ -96,7 +96,7 @@ run("Standard to Premium: only the difference, at once, after the owner said yes
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), a = await w.join(t, ana, leo), url = "/team/" + t.id;
   w.forward(15 * DAY); await used(w, a.place, 20);
   const before = w.stripe.total(), q = await ana.post(url + "/seat", { uid: leo.id, kind: "premium" });
-  assert.equal(q.status, 409); assert.equal(q.d.why, "pay"); assert.equal(q.d.now, "$50"); assert.equal(q.d.next, "$250");
+  assert.equal(q.status, 409); assert.equal(q.d.why, "pay"); assert.equal(q.d.pay, "$50"); assert.equal(q.d.next, "$250");
   assert.equal(w.stripe.total(), before);
   const r = await ana.post(url + "/seat", { uid: leo.id, kind: "premium", pay: true });
   assert.equal(r.status, 200); assert.equal(r.d.people.find((p) => p.uid === leo.id).kind, "premium");

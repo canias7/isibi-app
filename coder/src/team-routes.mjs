@@ -17,7 +17,7 @@
 //   GET  /team/<id>/export?at=        a member's own work in the team, chat by chat (also while the team is read only)
 //   POST /team/<id>/seats             { seats: { standard, premium } } how many the team has from the next bill on: more are paid for first, fewer count from then
 //   POST /team/<id>/<what>            see the switch below. What needs a seat that isn't there (seats, invite, resend, seat) is never bought unasked: { look: true }
-//                                     says what it costs, without { pay: true } it is refused with that ("pay"), and { most } is the price that was said yes to
+//                                     says what it costs, without { pay: true } it is refused with that ("pay"), and { most, bill } is what was said yes to: at most this now, and this much each time from then on (cents)
 //   POST /team/invite                 { team, secret } what an invite is for      POST /team/join  { team, secret, agree: "admin" | "premium" }: what the page said others may see, agreed to
 // THE PHONE APPS are shown no price and no way to pay, as with an account's own plan.
 import { eraseAlerts } from "./alerts-db.mjs";
@@ -281,8 +281,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     }
     /** What more seats cost: `x`, what the team's record said of it ("seat"). `pay`: now, for the days left; `most`: that in cents, sent back with the yes to it; `next`: each bill then. */
     async function priced(x) {
-      const w = await team(env, id, "who", {}, now), c = costNow(w.sub, w.paid, x.need, now), e = w.sub.every;
-      return { pay: money(c), now: money(c), most: c, buy: Object.fromEntries(KINDS.filter((k) => x.need[k] > w.paid[k]).map((k) => [k, x.need[k] - w.paid[k]])), next: money(teamCents(x.next, e)), was: money(teamCents(w.want, e)), every: e, until: w.sub.end };
+      const w = await team(env, id, "who", {}, now), need = x.need || w.paid, c = costNow(w.sub, w.paid, need, now), e = w.sub.every;
+      return { pay: c ? money(c) : "", most: c, buy: Object.fromEntries(KINDS.filter((k) => need[k] > w.paid[k]).map((k) => [k, need[k] - w.paid[k]])), next: money(teamCents(x.next, e)), bill: teamCents(x.next, e), was: money(teamCents(w.want, e)), every: e, until: w.sub.end };
     }
     function refuseSeat(r) { return refuse(r.why, { ...(r.max ? { max: r.max } : {}), ...(r.email ? { error: r.email + " is in this team already." } : {}), ...(r.kind ? { kind: r.kind } : {}) }); }
     async function more(x) { return json({ error: "This adds to the team’s bill.", why: "pay", ...(await priced(x)) }, 409); }
@@ -291,12 +291,14 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
      * that is said yes to and paid. → null (they are there), BOUGHT, or the answer to give: a refusal, or what it would take when only that was asked (`look`).
      */
     async function paidFirst(op, what) {
-      const dry = () => team(env, id, "dry", { op, by, ...what }, now), x = await dry();
+      const dry = () => team(env, id, "dry", { op, by, ...what }, now), x = await dry(), W = !phone && sold && owner && x.next ? await team(env, id, "who", {}, now) : null, e = W && W.sub && W.sub.every;
+      // (Another next bill than the one that was on the button: said again, whatever is paid now.)
+      const other = e && b.bill !== undefined && Number(b.bill) !== teamCents(x.next, e);
       if (x.why === "seat") {
         if (phone) return refuse("taken");
         if (!sold || !owner) return refuse(sold ? "seat" : "price");
         if (b.look === true) return json({ ok: true, ...(await priced(x)) });
-        if (b.pay !== true) return await more(x);
+        if (b.pay !== true || other) return await more(x);
         // (Asked again under the lock: said yes to twice, it is paid for once.)
         const paid = await paySeats(env, id, async () => { const y = await dry(); return y.why === "seat" ? y.need : y.ok ? null : { why: y.why }; }, { ...o, ...(b.most === undefined ? {} : { most: Number(b.most) || 0 }) });
         if (paid.why === "pay") return await more(await dry());
@@ -305,9 +307,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         return paid.bought ? BOUGHT : null;
       }
       if (!x.ok) return refuseSeat(x);
-      if (b.look !== true) return null;
-      const w = phone || !sold || !owner ? null : await team(env, id, "who", {}, now), e = w && w.sub && w.sub.every;
-      return json({ ok: true, pay: "", ...(e ? { next: money(teamCents(x.next, e)), was: money(teamCents(w.want, e)), every: e, until: w.sub.end } : {}) });
+      if (b.look !== true) return other ? await more(x) : null;
+      return json({ ok: true, pay: "", ...(e ? { next: money(teamCents(x.next, e)), was: money(teamCents(W.want, e)), every: e, until: W.sub.end } : {}) });
     }
     /** Another kind of seat. More costs the difference now: said first, and paid before it is made. */
     async function seat() {

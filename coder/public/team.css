@@ -144,6 +144,15 @@ textarea.tm-in { resize: vertical; }
 .tm-pick > :last-child:not(:first-child) { flex: none; }
 .tm-pick b { font-weight: 600; }
 .tm-pick[aria-pressed="true"], .tm-pick[aria-checked="true"] { border-color: var(--tm-dk); box-shadow: inset 0 0 0 1px var(--tm-dk); }
+/* how many seats */
+.tm-count { gap: 16px; }
+.tm-step3 { display: flex; align-items: center; flex: none; border: 1px solid var(--tm-ln); border-radius: 10px; }
+.tm-step3 button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--tm-tx); font: 400 20px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
+.tm-step3 button:hover:not(:disabled) { background: var(--tm-on); }
+.tm-step3 button:disabled { opacity: .3; cursor: default; }
+.tm-step3 input { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--tm-tx); font: 600 16px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: center; }
+.tm-sub .tm-link { margin: -6px 0; padding: 6px 0; }
+.tm-win .tm-cost { min-height: 84px; margin-top: 16px; }
 .tm-halves { display: flex; padding: 4px; border-radius: 22px; background: var(--tm-tr); }
 .tm-half { flex: 1; min-height: 36px; border: 0; border-radius: 18px; background: none; color: var(--tm-tx); font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
 .tm-half[aria-pressed="true"] { background: var(--tm-bg); font-weight: 600; }
@@ -165,6 +174,8 @@ textarea.tm-in { resize: vertical; }
   .tm-give:empty { display: none; }
   .tm-nums { gap: 28px; }
   .tm-btn, .tm-link, .tm-dots { min-height: 44px; }
+  .tm-sub .tm-link { margin: -12px 0; }
+  .tm-step3 button, .tm-step3 input { height: 44px; }
   .tm-win { padding: 22px 20px; }
   .tm-chat { max-height: none; }
   .tm-pop { top: 50px; }

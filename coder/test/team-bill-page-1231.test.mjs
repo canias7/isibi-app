@@ -14,18 +14,18 @@ const adds = async (x) => { const t = await x.text(), next = /\$([\d,]+) next bi
 
 for (const every of ["month", "year"]) run("a team with only its admin, by the " + every + ": the lines add up, and an invite says what the bill becomes", async (w, page) => {
   const ana = w.as("ana"), t = await w.team(ana, "Sunny Shop", { every }), k = every === "year" ? 10 : 1, x = await page(ana, { team: t, at: "/team/billing" });
-  await x.see("next bill", ".tm-page"); assert.equal(await adds(x), w.stripe.bill()); assert.match(await x.text(), /1 Standard seat For the first person who joins/); await shot(x.p, "one-" + every);
-  await x.p.evaluate(() => window.gfTeam.show("team-people")); await x.see("1 person", ".tm-page"); await x.p.evaluate(() => window.gfTeam.pages.invite());
-  await x.p.waitForSelector("#tmInv"); await x.p.fill("#tmInv", "leo@shop.test"); await x.see("Your bill stays " + usd(15000 * k) + " a " + every + " when leo joins. A seat for this is paid already until");
-  await x.p.click('[data-kind="premium"]'); await x.see("to " + usd(25000 * k) + " a " + every + " when leo joins."); await shot(x.p, "one-invite-" + every);
-  await x.p.fill("#tmInv", "leo@shop.test, mia@shop.test"); await x.p.click('[data-kind="standard"]'); await x.see("to " + usd(17500 * k) + " a " + every + " when they join. 1 of these seats are paid already until");
+  await x.see("next bill", ".tm-page"); assert.equal(await adds(x), w.stripe.bill()); assert.match(await x.text(), /2 seats, 1 empty Change seats .*1 empty Standard seat \$/); await shot(x.p, "one-" + every);
+  await x.p.evaluate(() => window.gfTeam.show("team-people")); await x.see("1 person", ".tm-page"); await x.p.click('.tm-head [data-do="invite"]');
+  await x.p.waitForSelector("#tmInv"); await x.p.fill("#tmInv", "leo@shop.test"); await x.see("Uses an empty seat. Your bill stays " + usd(15000 * k) + " a " + every + ".");
+  await x.p.click('[data-kind="premium"]'); await x.see("No Premium seat is empty. You pay " + usd(12500 * k) + " now for 1 more, "); await x.see("From then on your bill is " + usd(27500 * k) + " a " + every + "."); await shot(x.p, "one-invite-" + every);
+  await x.p.fill("#tmInv", "leo@shop.test, mia@shop.test"); await x.p.click('[data-kind="standard"]'); await x.see("Uses an empty seat. You pay " + usd(2500 * k) + " now for 1 more, "); await x.see("From then on your bill is " + usd(17500 * k) + " a " + every + ".");
   // …and so it is.
-  await w.join(t, ana, w.as("leo"), { kind: "premium" }); assert.equal(w.stripe.bill(), 25000 * k);
-  await x.p.goto(HOME + "/team/billing"); await x.see("next bill", ".tm-page"); assert.equal(await adds(x), 25000 * k);
+  await w.join(t, ana, w.as("leo"), { kind: "premium" }); assert.equal(w.stripe.bill(), 27500 * k, "the Standard seat stays, empty");
+  await x.p.goto(HOME + "/team/billing"); await x.see("next bill", ".tm-page"); assert.equal(await adds(x), 27500 * k);
 });
-run("a Premium seat that is free: nothing now, and what the bill is after it", async (w, page) => {
-  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana, "Shop", { seats: { standard: 1, premium: 2 } }); await w.join(t, ana, leo);
-  const x = await page(ana, { team: t, at: "/team/people" }); await x.see("leo", ".tm-page"); await x.p.selectOption('[data-pick="seat:' + leo.id + '"]', "premium");
+run("a Premium seat that was to go at the next bill: nothing now, and what the bill is after it", async (w, page) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana, "Shop", { seats: { standard: 1, premium: 2 } }); await w.join(t, ana, leo); await ana.post("/team/" + t.id + "/seats", { seats: { standard: 1, premium: 1 } }); assert.equal(w.stripe.bill(), 15000);
+  const x = await page(ana, { team: t, at: "/team/people" }); await x.see("Keep 3 seats", ".tm-page"); await x.p.selectOption('[data-pick="seat:' + leo.id + '"]', "premium");
   await x.see("Nothing to pay now: this seat is paid until"); await x.see("From then on the team’s bill is $250 a month."); await shot(x.p, "free-premium"); await x.p.click(".tm-win .is-main"); await x.p.waitForFunction(() => !document.querySelector(".tm-win"));
   assert.equal(w.stripe.total(), 27500); assert.equal(w.stripe.bill(), 25000);
 });
