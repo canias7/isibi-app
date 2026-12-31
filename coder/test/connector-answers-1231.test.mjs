@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,6 +85,26 @@ const socket = (data) => class {
   send(s) { const m = JSON.parse(s); if (m.id !== undefined) setTimeout(() => this.emit("message", { data: data(m, this) }), 1); }
   close() { this.emit("close", {}); }
 };
+
+test("over a real socket an app's answers are read as text, in two parts and as bytes", async () => {
+  // (The smallest server of RFC 6455: the handshake, one short masked message at a time, answers under 64 KB.)
+  const frame = (first, t) => { const b = Buffer.from(t), n = b.length; return Buffer.concat([Buffer.from(n < 126 ? [first, n] : [first, 126, n >> 8, n & 255]), b]); };
+  const ways = { text: (t) => [frame(0x81, t)], parts: (t) => [frame(0x01, t.slice(0, 9)), frame(0x80, t.slice(9))], bytes: (t) => [frame(0x82, t)] };
+  let way; const srv = http.createServer().on("upgrade", (q, s) => {
+    s.on("error", () => {}); let buf = Buffer.alloc(0);
+    s.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + createHash("sha1").update(q.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\r\n\r\n");
+    s.on("data", (d) => {
+      buf = Buffer.concat([buf, d]);
+      for (;;) {
+        if (buf.length < 6) return; const long = (buf[1] & 127) === 126, n = long ? buf.readUInt16BE(2) : buf[1] & 127, at = long ? 4 : 2; if (buf.length < at + 4 + n) return;
+        const key = buf.subarray(at, at + 4), text = Buffer.from(buf.subarray(at + 4, at + 4 + n).map((x, i) => x ^ key[i % 4])), end = (buf[0] & 15) === 8; buf = buf.subarray(at + 4 + n);
+        if (end) return void s.end(); const m = JSON.parse(text.toString()); if (m.id !== undefined) for (const f of ways[way](JSON.stringify(answer(m)))) s.write(f);
+      }
+    });
+  });
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  try { for (way of Object.keys(ways)) assert.deepEqual(await computer({ type: "ws", url: "ws://127.0.0.1:" + srv.address().port + "/mcp" }), here, way); } finally { srv.closeAllConnections(); srv.close(); }
+});
 
 test("an answer to another request, or to none, is still no answer to this one", async () => {
   await app((m) => answer(m, m.method === "tools/call" ? String(m.id + 1) : m.id), async (url) => { assert.match((await account(url, "coder")).text, /gave no answer/); });

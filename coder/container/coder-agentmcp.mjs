@@ -784,6 +784,7 @@ export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLIN
   const fail = (why) => { const first = !ended; ended = true; for (const w of [...waiting.values()]) w.reject(new Error(why)); waiting.clear(); if (first && hub.end) hub.end(why); };
   try {
     sock = new WS(url, { headers: extra });
+    sock.binaryType = "arraybuffer"; // (Else bytes come as a Blob, which can't be read at once: such an app never connected. 2026-12-31.)
     await new Promise((ok, no) => {
       const t = setTimeout(() => no(new Error("no answer in time")), timeoutMs);
       sock.addEventListener("open", () => { clearTimeout(t); ok(); });
