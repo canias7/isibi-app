@@ -154,3 +154,10 @@ for (const [where, o] of WAYS) test("SC9 its list of tasks starts where its word
   });
   for (const w of WHO) assert.deepEqual([r[w].title, r[w].dot], [r[w].words, r[w].words], w);
 });
+
+test("SC15 in high contrast (Windows' contrast themes) the picked answers of a question with several can still be told from the others, with both", skip, async () => {
+  for (const who of WHO) {
+    const c = await openChat(await browser(), who, [u("Go"), { type: "question", at: T, ...(who === "coder" ? { pid: "p1" } : {}), questions: [{ header: "Color", text: "Which colors?", multi: true, options: [{ label: "Black" }, { label: "Blue" }] }] }], { site: PC, project: who === "coder" ? { parked: { pid: "p1" } } : {} });
+    await c.p.emulateMedia({ forcedColors: "active" }); await c.p.click(c.A + ".cd-ask-row > input"); assert.deepEqual(await c.p.$$eval(c.A + ".cd-ask-row > input", (l) => l.map((e) => [getComputedStyle(e).appearance, e.checked])), [["auto", true], ["auto", false], ["auto", false]], who + ": the system's own box"); await c.end();
+  }
+});
