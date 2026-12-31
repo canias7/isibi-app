@@ -136,3 +136,8 @@ test("a plugin turned off and on again: the connector of it that was off stays o
   // (Switched on by hand meanwhile: that choice counts.)
   await turn(false); await MCP.setConnectorState(b, "u1", "cmail", { disabled: false }); await turn(true); assert.deepEqual(await off(), [false, false]);
 });
+
+test("a plugin's settings are read from Coder's own folder only", () => {
+  const home = mkdtempSync(join(tmpdir(), "pc-")), put = (d, v) => { mkdirSync(join(home, d), { recursive: true }); writeFileSync(join(home, d, "settings.json"), JSON.stringify({ pluginConfigs: { "kit@m": { options: v } } })); }, get = () => L.pluginOptionValues(home, "kit@m", { userConfig: { team: { type: "string", default: "a" }, place: { type: "string" } } });
+  try { put(".claude", { team: "other", place: "other" }); assert.deepEqual(get(), { team: "a" }); put(".coder", { place: "here" }); assert.deepEqual(get(), { team: "a", place: "here" }); } finally { rmSync(home, { recursive: true, force: true }); }
+});

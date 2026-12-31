@@ -64,16 +64,13 @@ const withVars = (text, root, data, opts = null) => withUserConfig(String(text |
  * A PLUGIN'S userConfig VALUES FOR ITS SKILLS AND AGENTS (the reference's manifest docs: "${user_config.KEY}: substituted in ...
  * skill and agent content. In skill and agent content, only non-sensitive values are substituted, and a sensitive value there
  * becomes a placeholder"; its changelog: "not using the option's declared default"): the value saved under pluginConfigs in
- * ~/.coder/settings.json (or ~/.claude/settings.json), else the option's `default`. → { KEY: text }. 2026-12-09.
+ * ~/.coder/settings.json (Coder's own folder alone, 2026-12-31), else the option's `default`. → { KEY: text }. 2026-12-09.
  */
 export function pluginOptionValues(home, id, manifest, { raw = false, given = null } = {}) {
   const decl = manifest && manifest.userConfig && typeof manifest.userConfig === "object" && !Array.isArray(manifest.userConfig) ? manifest.userConfig : {};
   const saved = {};
-  for (const f of [join(String(home || ""), ".claude", "settings.json"), join(String(home || ""), ".coder", "settings.json")]) {
-    const j = readJson(f);
-    const o = j && j.pluginConfigs && j.pluginConfigs[id] && j.pluginConfigs[id].options;
-    if (o && typeof o === "object") Object.assign(saved, o);
-  }
+  const o = obj(obj(obj(readJson(join(String(home || ""), ".coder", "settings.json"))).pluginConfigs)[id]).options;
+  if (o && typeof o === "object") Object.assign(saved, o);
   // (`given`: an account plugin's values, saved on the account and sent with its files. 2026-12-22.)
   if (given && typeof given === "object") Object.assign(saved, given);
   const out = {};
