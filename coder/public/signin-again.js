@@ -23,7 +23,7 @@
   } catch (e) { /* the page opens as it is */ }
 
   const all = [];
-  /** One side's cards. `X`: { S, call, esc, draw, signIn, chat(): the open chat that may have one, "" for none, mates }. */
+  /** One side's cards. `X`: { S, call, esc, draw, signIn, badge (a connector's logo by its name), chat(): the open chat that may have one, "" for none, mates }. */
   function make(X) {
     const V = { chat: '', card: null, busy: false, note: '', err: '', n: 0 };
     const shown = () => !!X.S.root && X.S.root.isConnected && !!X.S.root.getClientRects().length && !document.hidden;
@@ -64,8 +64,10 @@
     const html = () => {
       const chat = X.chat(); if (chat !== V.chat) setTimeout(look, 0); // (another chat was opened: its own card is asked for)
       const c = chat && chat === V.chat ? V.card : null; if (!c) return '';
-      return '<div class="cd-secret cd-approve gls-ok cd-sia" role="group" aria-label="' + X.esc(c.title) + '"><small>Needs you</small><b class="cd-secret-t">' + X.esc(c.title) + '</b><p>' + X.esc(c.line) + '</p>' + (V.err ? '<p class="cd-sia-err" role="alert">' + X.esc(V.err) + '</p>' : V.note ? '<p class="cd-sia-note" role="status">' + X.esc(V.note) + '</p>' : '') +
-        '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-sia="no">Not now</button><button type="button" class="cd-card-yes" data-sia="yes"' + (V.busy ? ' disabled' : '') + '>Sign in</button></div></div>';
+      // (The gray ask card, ask-card.css, with this one's own words. 2026-12-31.)
+      const ask = String(c.title || '').replace(/[?]?$/, '?');
+      return '<div class="gf-askc cd-sia" role="group" aria-label="' + X.esc(ask) + '"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + X.badge(c.app || '') + '</span><b class="gf-askc-q">' + X.esc(ask) + '</b></div><p class="gf-askc-l">' + X.esc(c.line) + '</p>' + (V.err ? '<p class="gf-askc-err" role="alert">' + X.esc(V.err) + '</p>' : V.note ? '<p class="gf-askc-l" role="status">' + X.esc(V.note) + '</p>' : '') +
+        '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-sia="no">Not now</button><button type="button" class="gf-askc-yes" data-sia="yes"' + (V.busy ? ' disabled' : '') + '>Sign in</button></div></div>';
     };
     // (Its chat didn't open: the phone's sign-in is finished all the same, as its code is good once and for minutes.)
     if (come && come.q.connector === 'finish' && come.w.mates === !!X.mates) setTimeout(() => { if (come && come.w.mates === !!X.mates) { const { q } = come; come = null; finish(q); } }, 15000);

@@ -48,3 +48,22 @@ test("CS2 number 8, uploading a file: Coder's card is a Mate's: “Upload this f
   assert.deepEqual(await say({ site: "", files: ["a.png (3 KB)"] }), [["Upload this file?", "To the page in Coder’s browser"], "a.png, 3 KB"]);
   assert.deepEqual(await say({ files: undefined, what: "Upload a.png to shop.example.com" }), [["Upload this file?", "To shop.example.com"], "Upload a.png to shop.example.com"], "one of an older version, without its list");
 });
+
+test("CS3 number 30, signing in to a connector again: the gray ask card in both, its logo, the question, one quiet line, Not now and Sign in", { skip, timeout: 240e3 }, async () => {
+  const CARD = ".gf-askc.cd-sia", card = (side) => ({ id: "e1", connector: "notion", account: "a1", side, title: "Sign in to Notion again", line: "Notion signed you out. Your 8:00 AM summary needs it.", app: "Notion", name: "" });
+  const at = async (who, site) => { const st = { card: card(who === "mate" ? "mates" : "coder"), no: [], went: [] };
+    const c = await openChat(b, who, [{ type: "user", text: "Any notes for today?", at: T }, { type: "done", text: "I couldn’t read your Notion.", at: T + 2000 }], { site, api: (k, body, q) => { if (/^GET .*\/connectors\/ended/.test(k)) return { card: st.card }; if (/^POST .*\/connectors\/ended/.test(k)) { st.no.push(body); st.card = null; return { ok: true }; } if (/^POST .*\/connectors\/notion\/accounts\/a1/.test(k)) { st.went.push(q.pathname + q.search); return [502, { error: "Notion could not be reached." }]; } if (/^GET .*\/connectors(\?|$)/.test(k)) return { connectors: [{ id: "notion", name: "Notion", status: "auth", logo: "notion.svg" }] }; return undefined; } });
+    await c.p.waitForSelector(c.A + CARD + " .cx-logo img", { timeout: 15000 }); return { ...c, st2: st }; };
+  for (const [where, site] of WHERE) {
+    const got = []; for (const who of ["coder", "mate"]) { const c = await at(who, site); got.push(await rows(c, CARD)); assert.match(await c.p.locator(c.A + CARD + " img").getAttribute("src"), /\/logos\/notion\.svg$/); await c.end(); }
+    const [a, m] = got; assert.deepEqual(a.map((r) => r.says).filter(Boolean), ["Sign in to Notion again?", "Notion signed you out. Your 8:00 AM summary needs it.", "Not now", "Sign in"], where); assert.ok([...a, ...m].every((r) => r.in), where + ": nothing cut off");
+    assert.deepEqual(line(a, ["x"])[0], line(m, ["x"])[0], where); assert.deepEqual(a.slice(1), m.slice(1), where + ": every row in its place, in its size and its colours");
+    // (Against the card of a permission: the same ground, corners, letters and buttons.)
+    const x = await show("mate", "It’s ready.", of(MATE, "connector")[2], site), p = await rows(x); await x.end(); const pick = (l, re) => l.filter((r) => re.test(r.cls)).map((r) => [r.x, r.h, r.look]);
+    for (const re of [/^gf-askc-q/, /^gf-askc-(?:no|yes)/]) assert.deepEqual(pick(m, re), pick(p, re), where + ": " + re); assert.equal(m[0].look, p[0].look, where); assert.equal(m[0].w, p[0].w, where);
+  }
+  for (const who of ["coder", "mate"]) {
+    const c = await at(who, SITE()); await c.p.click(c.A + "[data-sia=yes]"); await c.p.waitForSelector(c.A + CARD + " .gf-askc-err"); assert.match(await c.p.innerText(c.A + CARD), /could not be reached|couldn’t be opened/); assert.match(c.st2.went[0], who === "mate" ? /for=mates/ : /a1$/);
+    await c.p.click(c.A + "[data-sia=no]"); await c.p.waitForFunction((q) => !document.querySelector(q), c.A + CARD); assert.equal(c.st2.no[0].id, "e1"); c.errors.length = 0; await c.end();
+  }
+});

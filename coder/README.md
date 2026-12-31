@@ -4253,7 +4253,8 @@ wrong message. **Whether it ended:** the connector says so (`status: "auth"`), o
 refuses to renew it (`signInHolds`, tried at most once in 25 minutes for each sign-in); a service that is down has refused nothing.
 With several accounts ticked and none known to be used, only when all have ended. One message for each ended sign-in, naming what runs
 first, kept in `coder/<uid>/signin-ended.json`, written conditionally, so two ticks send one. **Not now** is until midnight by the
-person's clock. The card is worked out again at each ask, so signing in anywhere takes it away. Not covered: schedules that run on
+person's clock. The card is worked out again at each ask, so signing in anywhere takes it away. It is the gray ask card
+(`ask-card.css`), with the connector's logo, the same in Coder and in a Mate's chat (2026-12-31). Not covered: schedules that run on
 the person's own computer, and a sign-in that only lacks a permission. Tests: `test/signin-ended-1229.test.mjs`.
 
 ## Connectors on this computer (2026-12-09)

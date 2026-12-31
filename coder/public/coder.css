@@ -515,13 +515,6 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-pageview-save { margin-left: auto; border: 1px solid #d5d5d5; background: #fff; color: #181818; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-pageview-save + .cd-pageview-x { margin-left: 8px; }
 .cd-pageview-frame { flex: 1; width: 100%; border: 0; background: #fff; }
-/* A connector's sign-in ended and a schedule or an alert needs it (2026-12-29, signin-again.js), in Coder's chat; in a Mate's, gloopys.css. */
-#gfApp .cd-sia { width: fit-content; min-width: min(300px, 100%); max-width: min(440px, 100%); box-sizing: border-box; padding: 14px 16px 16px; text-align: left; }
-#gfApp .cd-sia > small { display: block; font-size: 13px; color: #6a6a6a; }
-#gfApp .cd-sia .cd-secret-t { margin: 1px 0 0; font-weight: 600; }
-#gfApp .cd-sia > p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: #1e1e1e; overflow-wrap: anywhere; }
-#gfApp .cd-sia > .cd-sia-note { color: #6a6a6a; } #gfApp .cd-sia > .cd-sia-err { color: #b3261e; }
-#gfApp .cd-sia .cd-secret-btns { gap: 8px; margin-top: 14px; } #gfApp .cd-sia .cd-secret-btns button { flex: none; padding: 8px 18px; font-size: 14px; } #gfApp .cd-sia .cd-card-yes { order: -1; }
 /* Three answers on a phone (Gloopy's approval card): a little more room for each word. */
 @media (max-width: 640px) { .cd-approve .cd-secret-btns { gap: 8px; } .cd-approve .cd-secret-btns button { font-size: 14px; padding: 11px 4px; } }
 

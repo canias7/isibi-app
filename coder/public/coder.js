@@ -985,7 +985,7 @@
   // link, as the phone app's does. An app from before has no `connectorBack`. Finished here, signed in; then the page it was begun on says so.
   const SIGN_BACK = typeof window !== 'undefined' && window.gofartherDesktop && typeof window.gofartherDesktop.connectorBack === 'function' ? window.gofartherDesktop.connectorBack : null;
   // THE CARD OF A SIGN-IN THAT ENDED (2026-12-29, signin-again.js): in a Mate's cloud chat and a cloud chat of Coder's.
-  const SIA = window.SigninAgain && !PANE ? window.SigninAgain.make({ S, call, esc, draw: () => draw(), signIn: (url) => outSignIn(url), mates: GLOOPY, chat: () => { const p = S.project; return S.phase === 'chat' && p && p.id && !p.ended && p.where !== 'local' && !/^local-/.test(p.id) && (GLOOPY ? !S.glOff : !isPrivateId(p.id)) ? p.id : ''; } }) : null;
+  const SIA = window.SigninAgain && !PANE ? window.SigninAgain.make({ S, call, esc, draw: () => draw(), signIn: (url) => outSignIn(url), badge: (n) => askLogo(n, ''), mates: GLOOPY, chat: () => { const p = S.project; return S.phase === 'chat' && p && p.id && !p.ended && p.where !== 'local' && !/^local-/.test(p.id) && (GLOOPY ? !S.glOff : !isPrivateId(p.id)) ? p.id : ''; } }) : null;
   async function signedBack(q) {
     // (Begun on a card: back in its chat, which the page may have left meanwhile.)
     const card = SIA && (await window.SigninAgain.back(q));
