@@ -47,6 +47,10 @@ import { handleMessages, MESSAGES_PATH } from "./src/messages-routes.mjs";
 import { MessagesRoom } from "./src/messages-room.mjs";
 import { tellRoom, renewLines, messagesOn } from "./src/messages-config.mjs";
 import { handleRemote, REMOTE_PREFIX } from "./src/coder-remote.mjs";
+import { bodyUpTo } from "./src/host-cloud.mjs";
+
+/** The most a sign-in's request may hold: addresses, codes and tickets are a few KB. */
+const AUTH_BODY_MAX = 64 * 1024;
 
 /** Each account's plan and use, one object an account (2026-12-25, src/plan-ledger.mjs; the binding PLAN_ACCOUNT). */
 export { PlanAccount } from "./src/plan-ledger.mjs";
@@ -165,6 +169,12 @@ async function answer(request, env, ctx) {
     const ownCors = PAGE_RUNTIME_PATH.test(url.pathname);
     const cors = ownCors ? {} : corsHeaders(request, env);
     if (request.method === "OPTIONS" && !ownCors) return new Response(null, { status: 204, headers: cors });
+    // (Signing in: read only as far as its limit, as nobody is signed in yet. It is a few addresses, codes and tickets.)
+    if (url.pathname.startsWith("/api/auth/") && request.body) {
+      const b = await bodyUpTo(request, AUTH_BODY_MAX);
+      if (!b) return new Response(JSON.stringify({ error: "That is too large." }), { status: 413, headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+      request = new Request(request.url, { method: request.method, headers: request.headers, body: b });
+    }
     let res;
     if (isSeatPass(request) && !seatPassOk(request, url)) {
       // A TEAMMATE'S SEAT IS OPEN IN THE PAGE THAT ASKS (2026-12-26, src/team-view.mjs): it can only look, and only at that.

@@ -6,6 +6,7 @@
 // reading, so news that comes twice, late or in the wrong order ends in the same place.
 import { PLAN, PLANS, TEAM, EVERY, canSell, pricesOf, priceOf, planBy, moveOf, onceOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
+import { bodyUpTo } from "./host-cloud.mjs";
 import { teamNews } from "./team-stripe.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
 import { tryBackup, sameCard, payOwed } from "./plan-billing.mjs";
@@ -455,9 +456,9 @@ export async function signedByStripe(env, body, header, now = Date.now()) {
 export async function webhook(request, env, { fetchFn = fetch, now = Date.now() } = {}) {
   const say = (status, o = {}) => Response.json({ received: status === 200, ...o }, { status, headers: { "cache-control": "no-store" } });
   if (request.method !== "POST") return say(405);
-  if (Number(request.headers.get("content-length")) > 1_000_000) return say(413);
-  const body = await request.text();
-  if (body.length > 1_000_000) return say(413);
+  const sent = await bodyUpTo(request, 1_000_000);
+  if (!sent) return say(413);
+  const body = new TextDecoder().decode(sent);
   if (!canSell(env) || !(await signedByStripe(env, body, request.headers.get("stripe-signature"), now))) return say(400);
   let ev; try { ev = JSON.parse(body); } catch { return say(400); }
   const x = (ev && ev.data && ev.data.object) || {}, o = { fetchFn };
