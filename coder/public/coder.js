@@ -9310,8 +9310,8 @@
     o.id = 'cdPeek'; o.className = 'cd-peek';
     o.innerHTML = '<div class="cd-peek-card" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="cd-peek-head"><b class="cd-peek-t">' + esc(title) + '</b><button type="button" class="cd-peek-x" aria-label="Close">×</button></div><div class="cd-peek-body">' + bodyHTML + '</div></div>';
     o.addEventListener('click', (e) => { if (e.target === o || (e.target.closest && e.target.closest('.cd-peek-x'))) peekClose(); });
-    // (Inside Coder's own area, so its styles stay under #gfApp: 2026-12-11.)
-    (document.getElementById('gfApp') || document.body).appendChild(o);
+    // (Inside the place that is on the screen: with a Mate it went into Coder's, which is hidden there, and nothing opened. 2026-12-31.)
+    cxHost().appendChild(o);
     document.addEventListener('keydown', peekKey_, true);
     if (after) after(o);
   }
