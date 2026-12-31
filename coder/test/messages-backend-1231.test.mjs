@@ -56,3 +56,22 @@ run("a ninth page of one person closes the one opened first, in whatever order t
   const { t, A } = await shop(w), l = []; for (let i = 0; i < 8; i++) { l.push(await A.line()); w.forward(1000); }
   const st = w.room(t).state, real = st.getWebSockets; st.getWebSockets = (x) => real(x).reverse(); await A.line(); assert.deepEqual(l.map((x) => x.open), [false, ...Array(7).fill(true)]); assert.equal(l[0].code, 4408);
 });
+/** A file sent as a browser sends it, with its length said; `each(i)`: called before the i-th MB is given. */
+async function upload(w, p, t, chat, mb, each = () => {}) {
+  const { proofFor } = await import("../src/coder-auth.mjs"), MB = 1048576, name = new TextEncoder().encode("clip.mp4"); let i = -1;
+  const body = new ReadableStream({ async pull(c) { if (i < 0) { i = 0; return c.enqueue(Buffer.concat([Buffer.from([0, name.length]), name])); } if (i === mb) return c.close(); await each(i); c.enqueue(new Uint8Array(MB).fill(65 + i++)); } }, { highWaterMark: 0 });
+  const r = await w.fetch(new Request("https://coder.test/api/coder/messages/" + t.id + "/files?chat=" + chat, { method: "POST", duplex: "half", headers: { authorization: "Bearer " + p.token, "x-coder-proof": await proofFor(w.env, "sid-" + p.name), "content-type": "application/octet-stream", "content-length": String(2 + name.length + mb * MB) }, body })).catch((e) => ({ status: 0, json: async () => ({ error: String(e) }) }));
+  return { status: r.status, d: await r.json(), given: () => i };
+}
+run("a file goes on to the bucket as it comes: a slow bucket never leaves all of it in memory, and it is the same file afterwards", async (w) => {
+  const { t, ana, A, leo, L } = await shop(w), d = await A.dm(leo), put = w.bucket.put; let taken = 0, ahead = 0;
+  w.bucket.put = async (k, x, o) => { if (!k.includes("/files/")) return put.call(w.bucket, k, x, o); assert.ok(x instanceof ReadableStream, "a stream, not all of its bytes"); const l = []; for (const r = x.getReader(); ;) { await new Promise((ok) => setTimeout(ok, 5)); const y = await r.read(); if (y.done) break; taken++; l.push(y.value); } return put.call(w.bucket, k, Buffer.concat(l), o); };
+  const f = await upload(w, ana, t, d, 12, (i) => { ahead = Math.max(ahead, i - taken); }); assert.equal(f.status, 200, JSON.stringify(f.d)); assert.equal(f.d.file.size, 12 * 1048576); assert.ok(ahead <= 3, "at most a few MB ahead: " + ahead);
+  await A.say(d, "", { files: [f.d.file.id] }); const { proofFor } = await import("../src/coder-auth.mjs"), r = await w.fetch(new Request("https://coder.test/api/coder/messages/" + t.id + "/files/" + f.d.file.id, { headers: { authorization: "Bearer " + leo.token, "x-coder-proof": await proofFor(w.env, "sid-leo"), range: "bytes=1048570-1048585" } })); assert.equal(r.status, 206); assert.equal(await r.text(), "A".repeat(6) + "B".repeat(10)); void L;
+});
+run("an upload that is cut off in the middle, or that the bucket does not take, leaves nothing behind", async (w) => {
+  const { t, ana, A, leo } = await shop(w), d = await A.dm(leo), left = () => [w.room(t).it.rows("SELECT * FROM files").length, w.bucket.keys("coder/teamroom-" + t.id + "/files/").length];
+  let f = await upload(w, ana, t, d, 4, (i) => { if (i === 2) throw new Error("the network went"); }); assert.notEqual(f.status, 200); assert.deepEqual(left(), [0, 0]);
+  const put = w.bucket.put; w.bucket.put = async (k, x, o) => { if (k.includes("/files/")) throw new Error("R2 is down"); return put.call(w.bucket, k, x, o); }; f = await upload(w, ana, t, d, 1); assert.notEqual(f.status, 200); assert.deepEqual(left(), [0, 0]); w.bucket.put = put;
+  assert.equal((await upload(w, ana, t, d, 26)).status, 413); assert.equal((await upload(w, ana, t, d, 0)).status, 400); assert.deepEqual(left(), [0, 0]); assert.equal((await upload(w, ana, t, d, 1)).status, 200); assert.deepEqual(left(), [1, 1]);
+});

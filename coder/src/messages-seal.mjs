@@ -44,9 +44,10 @@ const partAt = (at, i, last) => [...at, "part", i, last ? 1 : 0];
 const parts = (size) => Math.ceil(size / PART);
 
 /**
- * A FILE AS IT COMES IN, sealed a part at a time, so it is never all in memory twice. The body is two bytes with the length of its name, the
- * name, then the file (a name in the address or a header would stand in the server's logs). `sent`: the body's length, when it was said.
- * → { name, size, head (its first bytes), bytes (sealed) }, or { why: "bigfile" | "bad" }.
+ * A FILE AS IT COMES IN, sealed a part at a time. The body is two bytes with the length of its name, the name, then the file (a name in the
+ * address or a header would stand in the server's logs). `sent`: the body's length, when it was said (every browser says it): then the file
+ * goes on to the bucket as it comes, and no more than a part or two of it is ever in memory; ten at once would be more than a Worker has.
+ * → { name, size, head (its first bytes), bytes (sealed: all of them, or a stream of them) }, or { why: "bigfile" | "nofile" | "bad" }.
  */
 export async function sealFile(S, body, { max, sent = 0, at }) {
   if (!body) return { why: "nofile" };
@@ -56,7 +57,27 @@ export async function sealFile(S, body, { max, sent = 0, at }) {
   if (!(await need(2))) return { why: "bad" };
   const long = 2 + left[0] * 256 + left[1]; if (long > 4002 || !(await need(long))) { await r.cancel().catch(() => {}); return { why: "bad" }; }
   const name = dec.decode(left.subarray(2, long)); left = left.subarray(long);
-  const most = sent > long ? Math.min(max, sent - long) : max, out = new Uint8Array(most + parts(most) * MORE), part = new Uint8Array(Math.min(PART, most));
+  if (sent) {
+    const size = sent - long, stop = async (why) => { await r.cancel().catch(() => {}); return { why }; };
+    if (size < 1) return stop("nofile");
+    if (size > max) return stop("bigfile");
+    if (!(await need(Math.min(32, size)))) return stop("bad");
+    const head = left.slice(0, Math.min(32, size)), count = parts(size); let i = 0;
+    const s = new ReadableStream({
+      async pull(c) {
+        try {
+          const part = new Uint8Array(Math.min(PART, size - i * PART)); let have = 0;
+          while (have < part.length) { if (!left.length && !(await more())) throw new Error("the file was cut off"); const n = Math.min(left.length, part.length - have); part.set(left.subarray(0, n), have); have += n; left = left.subarray(n); }
+          c.enqueue(await S.bytes(part, partAt(at, i, i === count - 1)));
+          if (++i === count) c.close();
+        } catch (e) { c.error(e); await r.cancel().catch(() => {}); }
+      },
+      cancel: (e) => r.cancel(e).catch(() => {}),
+    }, { highWaterMark: 0 });
+    // (The bucket takes a stream only when its length is known.)
+    return { name, size, head, bytes: typeof FixedLengthStream === "function" ? s.pipeThrough(new FixedLengthStream(size + count * MORE)) : s };
+  }
+  const most = max, out = new Uint8Array(most + parts(most) * MORE), part = new Uint8Array(Math.min(PART, most));
   let head = null, size = 0, have = 0, i = 0, to = 0;
   const shut = async (last) => { if (!head) head = part.slice(0, Math.min(have, 32)); const x = await S.bytes(part.subarray(0, have), partAt(at, i++, last)); out.set(x, to); to += x.length; have = 0; };
   for (;;) {

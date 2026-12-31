@@ -117,8 +117,11 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
     const can = await ask("mayread", { chat: q.get("chat") || "" }); if (!can.ok) return refuse(can);
     const x = await sealFile(await seal(), request.body, { max: M.fileMax, sent: Number(request.headers.get("content-length")) || 0, at: AT.file({ id: can.id, chat: q.get("chat"), uid: me.uid }, "bytes") }); if (x.why) return refuse(x);
     const type = sniffImage(x.head) || (isGif(x.head) ? "image/gif" : ""), r = await ask("filenew", { id: can.id, chat: q.get("chat"), name: x.name, size: x.size, type, w: q.get("w"), h: q.get("h") });
-    if (!r.ok) return refuse(r);
-    try { await bucket.put(fileKey(id, r.file.id), x.bytes, NO_KIND); } catch (e) { await ask("fileout", { id: r.file.id }).catch(() => {}); throw e; }
+    if (!r.ok) { if (x.bytes.cancel) await x.bytes.cancel().catch(() => {}); return refuse(r); }
+    // (An upload that is cut off in the middle: its place is given back, though whoever sent it is gone.)
+    const put = bucket.put(fileKey(id, r.file.id), x.bytes, NO_KIND).then(() => null, async (e) => { await ask("fileout", { id: r.file.id }).catch(() => {}); return e || new Error("not kept"); });
+    if (ctx && ctx.waitUntil) ctx.waitUntil(put);
+    const bad = await put; if (bad) throw bad;
     return json(r);
   }
   if (what === "pic") {
