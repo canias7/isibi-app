@@ -52,20 +52,20 @@ export async function all(env, path, params, o) {
 const ms = (s) => (Number(s) || 0) * 1000;
 export const idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
 const ALIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
-/** Which plan a price is: { plan, every }, or null. */
-export const byPrice = (env, id) => { for (const [name, p] of Object.entries(pricesOf(env))) { const m = /^([a-z]+)_(month|year)$/.exec(name); if (p === id && m && planBy(m[1])) return { plan: m[1], every: m[2] }; } return null; };
-/** A subscription's plan: by its price now, else by what was written on it when it was bought; null: not a personal plan of ours. */
-function planOf(env, s) {
-  const item = (s.items && s.items.data && s.items.data[0]) || {}, got = byPrice(env, idOf(item.price));
+/** Which plan a price is: { plan, every }, or null. `known`: the prices this account paid before, by the names they had then (an older price goes on for who has it after a plan gets a new one). */
+export const byPrice = (env, id, known = {}) => { for (const [name, p] of [...Object.entries(pricesOf(env)), ...Object.entries(known).map(([p, name]) => [name, p])]) { const m = /^([a-z]+)_(month|year)$/.exec(name); if (p === id && m && planBy(m[1])) return { plan: m[1], every: m[2] }; } return null; };
+/** A subscription's plan: by its price now, else by what was written on it when it was bought (moved to another plan since, that is still there); null: not a personal plan of ours. */
+function planOf(env, s, known) {
+  const item = (s.items && s.items.data && s.items.data[0]) || {}, got = byPrice(env, idOf(item.price), known);
   if (got) return got;
   const m = s.metadata && planBy(s.metadata.plan) ? s.metadata.plan : "";
   return m ? { plan: m, every: item.price && item.price.recurring && item.price.recurring.interval === "year" ? "year" : "month" } : null;
 }
 /** What a subscription becomes at the end of what is paid, when that was asked for: { plan, every, at }, or null. */
-function nextOf(env, s, end) {
+function nextOf(env, s, end, known) {
   const c = s.schedule;
   if (!c || typeof c !== "object" || (c.status && c.status !== "active" && c.status !== "not_started")) return null;
-  const f = (c.phases || []).find((p) => ms(p.start_date) >= end - 3_600_000), it = f && f.items && f.items[0], to = it && byPrice(env, idOf(it.price));
+  const f = (c.phases || []).find((p) => ms(p.start_date) >= end - 3_600_000), it = f && f.items && f.items[0], to = it && byPrice(env, idOf(it.price), known);
   return to ? { ...to, at: ms(f.start_date) } : null;
 }
 const period = (s) => { const i = (s.items && s.items.data && s.items.data[0]) || {}; return { start: ms(i.current_period_start || s.current_period_start), end: ms(i.current_period_end || s.current_period_end) }; };
@@ -90,10 +90,10 @@ export const paidFrom = async (env, customer, sub, start, now, o) => billedFrom(
  * for the plan before it (less than nothing) and one for the plan after. A move to the year began a time of its own: what was paid before it is
  * not for the year. → { now: the payments that count, kept: { plan, every }, or null when no move was given back }
  */
-async function keptOf(env, customer, sub, start, now, back, o) {
+async function keptOf(env, customer, sub, start, now, back, o, known) {
   const bills = await billsOf(env, customer, sub, start, o);
   const moves = bills.reverse().filter((i) => i.status === "paid" && i.billing_reason === "subscription_update").sort((a, b) => a.created - b.created).map((i) => {
-    const plan = (less) => (((i.lines && i.lines.data) || []).filter((l) => (less ? l.amount < 0 : l.amount > 0)).map((l) => byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price))).find(Boolean));
+    const plan = (less) => (((i.lines && i.lines.data) || []).filter((l) => (less ? l.amount < 0 : l.amount > 0)).map((l) => byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price), known)).find(Boolean));
     return { at: i.created, from: plan(true), to: plan(false), pays: now.filter((c) => paysOf(i).includes(idOf(c.payment_intent))) };
   }).filter((m) => m.from && m.to);
   const k = moves.findLastIndex((m) => m.from.every !== m.to.every), year = moves[k], ups = moves.slice(k + 1), gone = (m) => m.pays.some(back);
@@ -109,8 +109,8 @@ export async function dueNow(env, s, start, o) {
   const i = s.latest_invoice, extra = !!i && i.billing_reason === "subscription_update" && ms(i.created) >= start && ms(i.created) < start + PLAN.soonMs;
   return waiting(i, start) || (extra && (await all(env, "/invoices", { customer: idOf(s.customer), subscription: s.id, created: { gte: Math.floor(start / 1000) - 600 } }, o)).some((x) => x.billing_reason === "subscription_cycle" && waiting(x, start)));
 }
-/** What a customer has, read whole: { sub, packs, refundedSub, down }. `sub.status` is the ledger's word. `down`: Stripe must be put on that smaller plan too (`goBack`). */
-export async function truth(env, customer, { fetchFn = fetch } = {}) {
+/** What a customer has, read whole: { sub, packs, refundedSub, down, prices }. `sub.status` is the ledger's word. `down`: Stripe must be put on that smaller plan too (`goBack`). `prices`: the names of the plan's price and of the one it goes to, to be known by later (`known`, as in byPrice). */
+export async function truth(env, customer, { fetchFn = fetch, known = {} } = {}) {
   const o = { fetchFn };
   const [subs, sessions, charges] = await Promise.all([
     all(env, "/subscriptions", { customer, status: "all", expand: { 0: "data.schedule", 1: "data.latest_invoice" } }, o),
@@ -134,12 +134,12 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
     const paid = charges.filter((c) => idOf(c.payment_intent) === pi && c.paid);
     packs.push({ id: pi, session: s.id, cents: PLAN.packCents, at: ms(paid[0] ? paid[0].created : s.created), gone: paid.some((c) => back(c) || fight.get(c.id) === "open") });
   }
-  const ours = subs.filter((s) => planOf(env, s) && s.status !== "incomplete" && s.status !== "incomplete_expired").sort((a, b) => b.created - a.created);
+  const ours = subs.filter((s) => planOf(env, s, known) && s.status !== "incomplete" && s.status !== "incomplete_expired").sort((a, b) => b.created - a.created);
   const s = ours.find((x) => ALIVE.has(x.status)) || ours[0] || null;
   if (!s) return { sub: null, packs, refundedSub: "" };
   const p = period(s), mine = charges.filter((c) => c.paid && !packPays.has(idOf(c.payment_intent)) && !(c.metadata && c.metadata.kind === "pack"));
   let now = mine.filter((c) => ms(c.created) >= p.start - 120_000), kept = null;
-  if (now.some(back) && !now.every(back)) ({ now, kept } = await keptOf(env, customer, s.id, p.start, now, back, o));
+  if (now.some(back) && !now.every(back)) ({ now, kept } = await keptOf(env, customer, s.id, p.start, now, back, o, known));
   let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended";
   let refundedSub = "";
   // (The month's payment given back, or lost to the bank: the plan is over, and must not renew.)
@@ -148,9 +148,10 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
   else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open" && ofPlan(c, s))) status = "disputed";
   // (Paid another way than by card, the last time it was asked for: the page then says "payment method".)
   const last = charges.filter((c) => !packPays.has(idOf(c.payment_intent)) && c.payment_method_details).sort((a, b) => b.created - a.created)[0], other = !!last && last.payment_method_details.type !== "card";
-  const is = planOf(env, s), to = kept && kept.every === is.every && planBy(kept.plan).times < planBy(is.plan).times ? kept : null, has = to || is, then = nextOf(env, s, p.end), next = then && (then.plan !== has.plan || then.every !== has.every) ? then : null;
+  const is = planOf(env, s, known), to = kept && kept.every === is.every && planBy(kept.plan).times < planBy(is.plan).times ? kept : null, has = to || is, then = nextOf(env, s, p.end, known), next = then && (then.plan !== has.plan || then.every !== has.every) ? then : null;
+  const prices = {}; for (const x of [s.items.data[0], ...((s.schedule && s.schedule.phases) || []).map((f) => f.items && f.items[0])]) { const k = x && idOf(x.price), n = k && byPrice(env, k); if (n) prices[k] = n.plan + "_" + n.every; }
   return {
-    sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...has, ...(kept ? { back: true } : {}), ...((await dueNow(env, s, p.start, o)) ? { coming: true } : {}), ...(other ? { other } : {}), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? next : null },
+    prices, sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...has, ...(kept ? { back: true } : {}), ...((await dueNow(env, s, p.start, o)) ? { coming: true } : {}), ...(other ? { other } : {}), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? next : null },
     packs, refundedSub, down: to && ALIVE.has(s.status) && !refundedSub ? { id: s.id, was: idOf(s.items.data[0].price), ...to, next } : null,
   };
 }
@@ -195,10 +196,10 @@ async function goBack(env, { id, was, plan, every, next }, o) {
 
 /** The account's record made the same as Stripe's truth now. */
 export async function reconcile(env, uid, { fetchFn = fetch } = {}) {
-  const { seq, customer } = await account(env, uid, "seq");
+  const { seq, customer, prices: known } = await account(env, uid, "seq");
   if (!customer) return false;
-  const t = await truth(env, customer, { fetchFn }).catch(async (e) => { if ([400, 404].includes(e.status) && (await customerGone(env, customer, { fetchFn }))) return { sub: null, packs: [] }; throw e; });
-  await account(env, uid, "apply", { seq, customer, sub: t.sub, packs: t.packs });
+  const t = await truth(env, customer, { fetchFn, known }).catch(async (e) => { if ([400, 404].includes(e.status) && (await customerGone(env, customer, { fetchFn }))) return { sub: null, packs: [] }; throw e; });
+  await account(env, uid, "apply", { seq, customer, sub: t.sub, packs: t.packs, prices: t.prices });
   if (t.refundedSub) await endNow(env, { id: t.refundedSub }, { fetchFn });
   // (Refused for good, it stops nothing else: the person has the smaller plan here all the same.)
   if (t.down) await goBack(env, t.down, { fetchFn }).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; console.log("plan back: " + String(e.message).slice(0, 120)); });

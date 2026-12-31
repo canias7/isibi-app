@@ -5523,6 +5523,9 @@ plan would run before the money is there); the emails below; a webhook to
 (Settings > Payment method domains) so that Apple Pay and Google Pay show; the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
 
+**Another price for a plan or a seat later:** make the new price at Stripe, put its id in `STRIPE_PRICES` in place of the old one, change the number in `src/plan-config.mjs`, and deploy. Who has the plan already
+goes on at the old price until it is changed at Stripe, with the same plan, use and seats: each record keeps what its own prices are called (`prices`; `known` in `truth` and `teamTruth`).
+
 **Emails about money** are Stripe's own (decided 2026-12-31); this server sends none. Every purchase and every renewal (plan, change of plan, pack, team, seats, a renewal paid with the backup card) is paid by a
 Stripe customer that has the person's address, and Stripe sends the receipt there. With fake money Stripe sends no receipts by itself: on a test payment's page, "Send receipt" sends one by hand.
 What to switch in the Stripe dashboard, in live mode:

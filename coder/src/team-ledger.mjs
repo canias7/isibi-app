@@ -509,11 +509,12 @@ export function seats(s, a, now) {
 
 const clean = (c) => counts((k) => Math.max(0, Math.min(TEAM.max, Math.floor(Number(c && c[k]) || 0))));
 /** Stripe's truth for the team, as plan-ledger.mjs `apply` takes an account's: an earlier reading never replaces a later one. */
-export function applyBill(s, { seq, customer, sub, packs = [] }, now) {
+export function applyBill(s, { seq, customer, sub, packs = [], prices }, now) {
   const b = s.bill;
   if (!b.customer || customer !== b.customer) return no("customer");
   if (!(seq > b.applied)) return { ok: true, old: true };
   b.applied = seq;
+  if (prices && Object.keys(prices).length) b.prices = prices;
   // (Since when it is not paid: into the next month unpaid, it is still that day. As an account's own.)
   const was = b.sub, since = was && was.status === "past_due" ? was.since || was.start : sub && sub.start;
   if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), ...(sub.stops ? { stops: true } : {}), ...(sub.status === "past_due" ? { since } : {}), ...(sub.coming ? { coming: true } : {}), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: Object.fromEntries(KINDS.map((k) => [k, String((sub.items && sub.items[k]) || "")])) };
@@ -601,7 +602,7 @@ const OPS = {
   customer: (s, a) => { if (!s.bill.customer || (a.was && a.was === s.bill.customer)) Object.assign(s.bill, { customer: String(a.id || ""), mail: String(a.mail || "") }); return { ok: true, customer: s.bill.customer }; },
   // (A mark of the address the payment service was last told; not the address.)
   mail: (s, a) => { if (s.bill.customer && a.customer === s.bill.customer) s.bill.mail = String(a.mark || ""); return { ok: true }; },
-  seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer }),
+  seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer, prices: s.bill.prices || {} }),
   // (One change of the paid seats at a time.)
   lock: (s, a, now) => { if (s.bill.lock && now - s.bill.lock < 60_000 && !a.off) return no("busy"); s.bill.lock = a.off ? 0 : now; return { ok: true }; },
   // (For the team's Messages, src/messages-room.mjs: who is and was in it. `gone`: their account is deleted.)
