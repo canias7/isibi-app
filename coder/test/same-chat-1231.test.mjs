@@ -24,3 +24,10 @@ for (const [where, o] of WAYS) test("SC1 a message that waits is gray and dashed
   assert.deepEqual(r.mate.waits, r.coder.waits); assert.equal(r.mate.waits.line, "dashed");
   assert.equal(r.mate.waits.ground, r.mate.its, "as gray as its own words"); assert.notEqual(r.mate.waits.ground, r.mate.sent.ground); assert.equal(r.mate.waits.h, r.mate.sent.h, "no taller than one it has read");
 });
+
+for (const [where, o] of WAYS) test("SC2 `code` in the words has a ground you can see, and a quote is dark enough, with both: " + where, skip, async () => {
+  const r = await both(() => [u("Go"), end("See `cart.js`.\n\n> a quote")], o, (A) => {
+    const s = (q) => getComputedStyle(document.querySelector(A + ".cd-thread > .cd-ai " + q)); return { ground: s("code").backgroundColor, words: s("code").color, quote: s("blockquote").color };
+  });
+  assert.deepEqual(r.mate, r.coder); assert.match(r.mate.ground, /^rgba\(.*0?\.\d+\)$/, "a shade over the bubble's gray, whatever that is");
+});

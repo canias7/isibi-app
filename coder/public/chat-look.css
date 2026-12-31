@@ -69,7 +69,7 @@ html.ph :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-ask { max-w
 @media (prefers-reduced-motion: reduce) { #gfApp .cd-draft.is-writing > .cl-say:last-child::after, #gfApp .cd-draft.is-writing > .cl-say:last-child > :last-child::after { animation: none; } }
 
 /* (On the grey of a bubble: code in the words has a ground you can see, and a quote's words are dark enough.) */
-:is(#gfApp .cl-say, html.ph #gfGloopyApp.gls .cd-ai) :not(pre) > code { background: var(--cl-code); color: inherit; } :is(#gfApp .cl-say, html.ph #gfGloopyApp.gls .cd-ai) blockquote { color: var(--cl-dm); border-color: currentColor; }
+:is(#gfApp .cl-say, #gfGloopyApp.gls .cd-ai) :not(pre) > code { background: var(--cl-code); color: inherit; } :is(#gfApp .cl-say, #gfGloopyApp.gls .cd-ai) blockquote { color: var(--cl-dm); border-color: currentColor; }
 
 /* ── The small logos: yours at the right, whose words they are at the left ── */
 html.ph :is(#gfApp, #gfGloopyApp) .cd-uav { width: 24px; height: 24px; font-size: 11px; } html.ph #gfApp .cd-aav > svg { left: -32px; width: 24px; height: 24px; }
