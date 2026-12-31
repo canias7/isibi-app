@@ -40,9 +40,9 @@ export function localFilesIn(args, { full = (p) => p, isFile = fileThere } = {})
   const walk = (v, depth) => {
     if (n >= MAX_STRINGS || depth > MAX_DEPTH) return;
     if (typeof v === "string") {
-      n++;
       const s = v.trim();
       if (!pathLike(s)) return;
+      n++; // (only what is looked for on the disk: a table's other cells before a file's path don't count. 2026-12-31.)
       let p = s;
       if (/^file:\/\//i.test(s)) { try { p = fileURLToPath(s); } catch { return; } }
       let f = "";
