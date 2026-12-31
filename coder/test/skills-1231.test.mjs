@@ -318,6 +318,9 @@ test("the files of a skill of one's own are on the computer in a chat there, typ
   try {
     const where = (t) => { assert.match(t, /PRICE-WORDS/); const m = /- prices\.csv \(5 bytes\): (\S+)/.exec(t); assert.ok(m, "told where it is"); assert.equal(readFileSync(m[1], "utf8"), "tea,4"); };
     where(await say("/price-list")); steps = [{ message: { role: "assistant", content: "", tool_calls: [{ id: "t1", type: "function", function: { name: "skill", arguments: JSON.stringify({ skill: "price-list" }) } }] }, usage: { in: 1, out: 1 } }]; where(await say("What does tea cost?"));
+    // (And a helper that starts with it.)
+    mkdirSync(join(top, "home/.coder/agents"), { recursive: true }); writeFileSync(join(top, "home/.coder/agents/buyer.md"), "---\nname: buyer\ndescription: Buys\nskills: price-list\n---\nYou buy.\n");
+    steps = [{ message: { role: "assistant", content: "", tool_calls: [{ id: "t2", type: "function", function: { name: "agent", arguments: JSON.stringify({ description: "Buy tea", prompt: "Buy tea", subagent_type: "buyer", run_in_background: false }) } }] }, usage: { in: 1, out: 1 } }]; await say("Let the buyer do it"); where(sent.map((m) => m.map((x) => String(x.content)).join("\n")).find((t) => /preloaded-skill/.test(t)));
   } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
 });
 

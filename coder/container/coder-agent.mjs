@@ -4864,15 +4864,17 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
    * does, 2 minutes at most; a failed command aborts the whole invocation (exit code 1 from a search or a diff is a result).
    * disableSkillShellExecution puts Claude Code's placeholder in each command's place. → { text } | { error }.
    */
+  /** (THE FILES OF ONE OF THE PERSON'S OWN SKILLS, 2026-12-27: put on this computer as it is loaded; server.mjs skillFiles.) → [the skill, with its folder here; what is said of its files] */
+  async function withOwnFiles(sk) {
+    if (!sk || !sk.fileSkill || typeof deps.skillFiles !== "function") return [sk, ""];
+    let own = null; try { own = await deps.skillFiles(sk.fileSkill); } catch { own = null; }
+    return [own && own.dir ? { ...sk, dir: own.dir } : sk, (own && own.text) || ""];
+  }
   // (A skill's @path imports, put in as an instruction file's are: coder-skills.mjs withSkillImports. Not a connector's skill or a
   // saved one, which have no folder here. 2026-12-09.)
-  async function skillText(sk, args, by = "other") {
-    // (THE FILES OF ONE OF THE PERSON'S OWN SKILLS, 2026-12-27: put on this computer as it is loaded; server.mjs skillFiles.)
-    let own = null;
-    if (sk && sk.fileSkill && typeof deps.skillFiles === "function") { try { own = await deps.skillFiles(sk.fileSkill); } catch { own = null; } if (own && own.dir) sk = { ...sk, dir: own.dir }; }
-    const r = await skillText0(sk, args, by);
+  async function skillText(sk0, args, by = "other") {
+    const [sk, more] = await withOwnFiles(sk0), r = await skillText0(sk, args, by);
     if (!r || typeof r.text !== "string" || (sk && sk.mcp)) return r;
-    const more = (own && own.text) || "";
     try { return { ...r, text: withSkillImports(r.text, sk, { root: String(deps.root || "") }) + more }; } catch { return { ...r, text: r.text + more }; }
   }
   async function skillText0(sk, args, by = "other") {
@@ -7345,7 +7347,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (!a) return { ok: false, why: card.told };
         const o = answerOutcome(a);
         return o === "go" ? { ok: true } : { ok: false, why: o === "said" ? saidReply(a) : REJECTED };
-      }, mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillDenied: (sk) => !!(skillRule(ownRules, "deny", sk, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)), skillText: (sk) => skillLoaded(sk, "", skillVars(sk)), root: deps.root || "", home: deps.home || "",
+      }, mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillDenied: (sk) => !!(skillRule(ownRules, "deny", sk, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)), skillText: async (sk0) => { const [sk, more] = await withOwnFiles(sk0); return skillLoaded(sk, "", skillVars(sk)) + more; }, root: deps.root || "", home: deps.home || "",
       customAgents: () => typeof deps.agentFiles === "function" ? ownAgentsNow() : (customAgentsP = customAgentsP || (typeof deps.customAgents === "function" ? Promise.resolve(deps.customAgents()) : shRun(agentFilesScript({ added: agentDirs() }), 20).then((r) => customAgentsFrom(agentFilesOf(r && r.output)).defs)).catch(() => [])),
       // (A helper's own worktree's git snapshot, for its context: coder-agents.mjs withOwnGit, 2026-12-01 parity.)
       gitSnapshotOf: async (path) => { const r = await shRun("(\n" + worktreeGitSnapshotScript(path) + "\n)", 20); return r && r.code === 0 ? String(r.output || "").replace(/^[\s\S]*?(?=GIT STATUS \()/, "") : ""; },
