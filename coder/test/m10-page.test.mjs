@@ -62,7 +62,7 @@ test("M-a-15: the Rewind list says under each message how many files it changed,
     await page.press("#cdIn", "Enter");
     await page.waitForSelector(".cd-pick-col .cd-pick-sub", { timeout: 10000 });
     const rows = await page.$$eval(".cd-pick-col button:not(.cd-sure-no)", (bs) => bs.map((b) => [b.querySelector(".cd-pick-main").textContent, b.querySelector(".cd-pick-sub").textContent]));
-    assert.deepEqual(rows, [["Fourth: just a question", "No code changes"], ["Third: old job", "Code changes unknown"], ["Second: fix the bug", "2 files changed"], ["First: read the code", "No code changes"]]);
+    assert.deepEqual(rows, [["Fourth: just a question", "No files changed"], ["Third: old job", "Files may have changed"], ["Second: fix the bug", "2 files changed"], ["First: read the code", "No files changed"]]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

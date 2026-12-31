@@ -2129,7 +2129,6 @@
   // History with each skipped run's reason, Instructions), makes and edits them (Name, Description, Instructions with the
   // permission mode and model, Folder, Schedule: Hourly, Daily, Weekdays, Weekly, Manual or Custom), and starts each run the
   // app hands it as a NEW local chat in the task's folder, with its mode and model (runScheduled).
-  const TRUST_SHORT = 'Trusting turns on everything, its hooks too.';
   const READ_ONLY_TEXT = 'Coder can read and explain the code, but can’t run commands, change files or go online.';
   const TRUST_TEXT = 'Coder will read, change and run files in this folder on this computer. If the folder has settings of its own, its hooks run once you trust it; its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page. Only trust a folder whose contents you know.';
   const DESKTOP_SCHED = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.scheduled ? window.gofartherDesktop.scheduled : null;
@@ -2815,7 +2814,7 @@
   function shareDialog() {
     const p = S.project; if (!p || GLOOPY) return;
     const id = p.id;
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-share'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Share chat');
     wrap.append(box); document.body.append(wrap);
     let vis = p.visibility === 'public' ? 'public' : 'private', busy = false, err = '', copied = false, fresh = false;
@@ -3872,7 +3871,7 @@
     const allFolders = async () => {
       if (!foldersLoaded) await loadFolders();
       if (!wrap.isConnected) return;
-      const bg = document.createElement('div'); bg.className = 'cd-sure cd-automem';
+      const bg = document.createElement('div'); bg.className = 'cd-sure cd-sure-ask cd-automem';
       const win = document.createElement('div'); win.className = 'cd-sure-box cd-am-box'; win.setAttribute('role', 'dialog'); win.setAttribute('aria-modal', 'true'); win.setAttribute('aria-label', 'Auto memory');
       bg.append(win); document.body.append(bg);
       const done = () => { document.removeEventListener('keydown', esc2); bg.remove(); paint(); };
@@ -4445,9 +4444,9 @@
   /** (`more`: one more line under the text, its own paragraph.) */
   function askPick(title, text, choices, more = '') {
     return new Promise((done) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-      const box = document.createElement('div'); box.className = 'cd-sure-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
-      const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure mks-veil is-new';
+      const box = document.createElement('div'); box.className = 'cd-sure-box mks-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
+      box.innerHTML = window.MateSkills.ui.head(title) + '<div class="mks-form"></div><div class="mks-end"></div>'; box.querySelector('[data-x]').onclick = () => end(null);
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
       if (more) { const q = document.createElement('p'); q.className = 'cd-sure-more'; q.textContent = more; p.append(q); }
       const col = document.createElement('div'); col.className = 'cd-pick-col';
@@ -4459,8 +4458,8 @@
         if (sub) { const t = document.createElement('span'); t.className = 'cd-pick-main'; t.textContent = label; const u = document.createElement('span'); u.className = 'cd-pick-sub'; u.textContent = sub; b.append(t, u); } else b.textContent = label;
         col.append(b);
       });
-      const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no'; no.textContent = 'Never mind'; no.onclick = () => end(null); col.append(no);
-      box.append(h, p, col); wrap.append(box); document.body.append(wrap);
+      const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no mks-b'; no.textContent = 'Never mind'; no.onclick = () => end(null); box.querySelector('.mks-end').append(no);
+      box.querySelector('.mks-form').append(p, col); wrap.append(box); document.body.append(wrap);
       wrap.onclick = (e) => { if (e.target === wrap) end(null); };
       document.addEventListener('keydown', key); col.firstChild.focus();
     });
@@ -4492,16 +4491,18 @@
   }
   /**
    * THE LINE UNDER EACH MESSAGE IN THE REWIND LIST (the reference app: "Under each prompt, the rewind menu counts changes to files
-   * the reference app had already edited"; a turn with none reads "No code changes", one not tracked "Code changes unknown"): from the
+   * the reference app had already edited"; a turn with none reads "No files changed", one not tracked "Files may have changed"): from the
    * jobs of that message's turn. A job from before Coder kept its `edited` list: unknown.
    */
+  // (What the second window says, in a cloud chat and in a local one.)
+  const REWIND = { files: 'The files Coder changed go back to how they were before you sent it. Files that only commands changed stay. ', noCode: 'You sent this message while Coder was working, so only the chat can go back. To put files back too, rewind to the message that started that work. ', sum: 'Summarizing makes that part shorter for Coder, to free room. You still see all of it, and files stay as they are.' };
   function rewindChanges(commits, turn) {
     const jobs = (commits || []).filter((c) => Number(c.turn) === turn);
-    if (!jobs.length) return 'No code changes';
-    if (jobs.some((c) => !Array.isArray(c.edited))) return 'Code changes unknown';
+    if (!jobs.length) return 'No files changed';
+    if (jobs.some((c) => !Array.isArray(c.edited))) return 'Files may have changed';
     const files = new Set();
     for (const c of jobs) if (c.tracked !== false) for (const f of c.edited) files.add(f);
-    return !files.size ? 'No code changes' : files.size + (files.size === 1 ? ' file changed' : ' files changed');
+    return !files.size ? 'No files changed' : files.size + (files.size === 1 ? ' file changed' : ' files changed');
   }
   // REWIND (like the reference app's /rewind, 2026-11-06): back to before one of your messages.
   async function rewindPicker() {
@@ -4511,9 +4512,9 @@
     if (!S.project) return note('Open a chat first.');
     // (A message Coder read part-way through a turn is listed too, "No code restore" under it, as in the reference app: audit M-a-16.)
     const marks = (S.project.marks || []).filter((m) => markEv(m) >= 0).map((m) => ({ ...m, ev: markEv(m) })).sort((a, b) => a.ev - b.ev);
-    const list = marks.map((m) => [m.qid ? 'q:' + m.qid : String(m.turn), String(S.events[m.ev].text || '(a picture)').replace(/\s+/g, ' ').slice(0, 90), m.noCode ? 'No code restore' : rewindChanges(S.project.commits, m.turn)]);
+    const list = marks.map((m) => [m.qid ? 'q:' + m.qid : String(m.turn), String(S.events[m.ev].text || '(a picture)').replace(/\s+/g, ' ').slice(0, 90), m.noCode ? 'Only the chat goes back' : rewindChanges(S.project.commits, m.turn)]);
     if (!list.length) return note('Nothing to rewind to yet.');
-    const pick = await askPick('Rewind', 'Restore the session to an earlier message.', list.reverse());
+    const pick = await askPick('Rewind', 'Go back to an earlier message.', list.reverse());
     if (!pick) return;
     const qm = /^q:/.test(pick) ? marks.find((m) => 'q:' + m.qid === pick) : null;
     if (qm) rewind(Number(qm.turn), null, { qid: qm.qid }); else rewind(Number(pick));
@@ -4531,17 +4532,16 @@
     const changed = !noCode && codeToRestore(commits, turn);
     const exact = commits.every((c) => Array.isArray(c.edited));
     const first = mark ? !(S.project.marks || []).some((m) => m.ev < mark.ev) : !(S.project.marks || []).some((m) => m.turn < turn);
-    const choices = [...(changed ? [['both', 'Restore code and chat']] : []), ['chat', changed ? 'Restore chat only' : 'Restore chat'], ...(changed ? [['code', 'Restore code only']] : []),
+    const choices = [...(changed ? [['both', 'Restore files and chat']] : []), ['chat', changed ? 'Restore chat only' : 'Restore chat'], ...(changed ? [['code', 'Restore files only']] : []),
       ...(S.project.compactOff ? [] : [['sumfrom', 'Summarize from here'], ...(first ? [] : [['sumupto', 'Summarize up to here']])])];
-    // (A read-only repository's undo stays on Coder's machine: nothing goes to GitHub there. Live test, 2026-11-13.)
-    const kept = S.project.readOnly ? 'kept on Coder\'s machine (you can\'t push to this repository, so nothing goes to GitHub)' : 'on the branch, never deleted from GitHub';
-    // (the reference app's checkpoints, batch 6, M-a-08: "Rewinding puts the files back on the disk and makes no commit".)
-    const keptFiles = S.project.readOnly ? 'They are put back on Coder\'s machine with no new commit (you can\'t push to this repository, so nothing goes to GitHub). ' : 'They are put back on Coder\'s machine with no new commit, as checkpoints do; your next message\'s save takes them to the branch. ';
-    const pick = given || await askPick('Rewind to this message?', (noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the chat can go back. To restore the code from that turn, rewind to the message that started it. ' : changed ? (exact ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. ' + keptFiles : 'Restoring goes back to how things were before you sent it. Code changes are undone with new commits ' + kept + '. ') : exact && commits.some((c) => Number(c.turn) >= turn) ? 'Only commands changed files after this message, and those stay as they are, so only the chat can go back. ' : 'No job changed files after this message, so only the chat can go back. ') + 'Summarizing turns that part of the conversation into a summary for Coder, to free room; files stay as they are and the chat still shows everything.', choices, appsStay(markEv(mark)));
+    // (A read-only repository's undo stays on Coder's machine: nothing goes to GitHub there. Live test, 2026-11-13. The files are put back
+    // with no new commit, as the reference app's checkpoints do, batch 6, M-a-08: the next message's save takes them to the branch.)
+    const hub = S.project.readOnly ? 'Nothing goes to GitHub. ' : exact ? 'Nothing goes to GitHub before your next message. ' : 'This adds new commits on GitHub, and deletes none. ';
+    const pick = given || await askPick('Rewind to this message?', (noCode ? REWIND.noCode : changed ? (exact ? REWIND.files : 'Everything goes back to how it was before you sent it. ') + hub : exact && commits.some((c) => Number(c.turn) >= turn) ? 'Only commands changed files after this message, and those stay, so only the chat can go back. ' : 'No files changed after this message, so only the chat can go back. ') + REWIND.sum, choices, appsStay(markEv(mark)));
     if (!pick || !S.project) return;
     let body;
     if (pick === 'sumfrom' || pick === 'sumupto') {
-      const focus = await askText('Summarize ' + (pick === 'sumfrom' ? 'from here' : 'up to here'), 'Anything the summary should keep? (Optional: leave it empty for a general summary.)', 'Summarize', '', { optional: true, max: 20000 });
+      const focus = await askText('Summarize ' + (pick === 'sumfrom' ? 'from here' : 'up to here'), 'Anything the summary should keep? You can leave this empty.', 'Summarize', '', { optional: true, max: 20000 });
       if (focus === null || !S.project) return;
       body = { turn, summarize: pick === 'sumfrom' ? 'from' : 'upto', focus };
     } else body = { turn, code: pick !== 'chat', chat: pick !== 'code', ...(o.undo && pick === 'code' ? { undo: true } : {}) };
@@ -4561,7 +4561,7 @@
   // `o.optional`: an empty answer is an answer (""), not a Cancel; `o.max`: the longest answer.
   function askText(title, text, yes, value, o = {}) {
     return new Promise((done) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
       const box = document.createElement('div'); box.className = 'cd-sure-box is-text'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
       const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
@@ -4583,7 +4583,7 @@
   /** A plain notice with a list and one OK; resolves when it is closed. */
   function tellList(title, text, items) {
     return new Promise((done) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tell-list';
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask cd-tell-list';
       const box = document.createElement('div'); box.className = 'cd-sure-box is-text'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
       const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
@@ -4598,8 +4598,8 @@
     });
   }
   function tellRemoveFailed(text) {
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure'; wrap.id = 'cdRemoveFailed';
-    const box = document.createElement('div'); box.className = 'cd-sure-box'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask'; wrap.id = 'cdRemoveFailed';
+    const box = document.createElement('div'); box.className = 'cd-sure-box is-text'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
     const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = 'The chat was not removed';
     const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
     const row = document.createElement('div'); row.className = 'cd-sure-row';
@@ -7588,7 +7588,7 @@
     S.hereUndoing = true; draw();
     const r = await call('/projects/' + encodeURIComponent(p.id) + '/undo', { method: 'POST', body: JSON.stringify({ since: Number(m && m.at) || 0 }) }).catch(() => null), b = (r && r.data) || {};
     S.hereUndoing = false;
-    const said = r && r.status === 200 ? (b.none ? 'Nothing to put back: the files are as they were.' : restoredText(b).replace(/^Restored the code: /, '')) + (missed ? ' ' + missed + (missed === 1 ? ' other changed file' : ' other changed files') + ' can’t be put back.' : '') + (apart.length ? ' Changes in ' + apart.join(', ') + ' can’t be put back.' : '') : '';
+    const said = r && r.status === 200 ? (b.none ? 'Nothing to put back: the files are as they were.' : restoredText(b).replace(/^Restored the files: /, '')) + (missed ? ' ' + missed + (missed === 1 ? ' other changed file' : ' other changed files') + ' can’t be put back.' : '') + (apart.length ? ' Changes in ' + apart.join(', ') + ' can’t be put back.' : '') : '';
     if (said) S.hereUndone = { ...(S.hereUndone || {}), [key]: said };
     else if (S.project && S.project.id === p.id) S.error = b.error || 'The files could not be put back. Try again.';
     draw();
@@ -8647,12 +8647,12 @@
   const chatEnv = (p) => (p && p.where === 'local' && p.envId ? savedEnvs().find((x) => x.id === p.envId) || null : null);
   function envPillHTML(p) {
     const e = chatEnv(p); if (!e) return '';
-    const card = S.envCard ? '<div class="cd-envc" id="cdEnvCard" role="dialog" aria-label="Environment ' + esc(e.name) + '">' +
+    const card = S.envCard ? '<div class="cd-envc mks-body" id="cdEnvCard" role="dialog" aria-label="Environment ' + esc(e.name) + '">' +
       '<b class="cd-envc-name">' + MONITOR_IC + '<span>' + esc(e.name) + '</span></b>' +
       (e.description ? '<div class="cd-envc-desc">' + esc(e.description) + '</div>' : '') +
       '<div class="cd-envc-h">Folders</div>' + (e.folders || []).map((f, i) => '<div class="cd-envc-f" data-tip="' + esc(f.path) + '"><span class="cd-ell">' + esc(f.label || f.path) + '</span>' + (i === 0 ? '<i>main</i>' : '') + '</div>').join('') +
-      '<div class="cd-envc-h">Environment variables</div>' + ((e.varNames || []).length ? (e.varNames || []).map((n) => '<code class="cd-envc-v">' + esc(n) + '</code>').join('') : '<div class="cd-envc-none">None</div>') +
-      '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>Changes apply to new chats</span><button type="button" class="cd-btn-2" id="cdEnvCardEdit">Edit environment</button></div></div>' : '';
+      '<div class="cd-envc-h">Variables</div>' + ((e.varNames || []).length ? (e.varNames || []).map((n) => '<code class="cd-envc-v">' + esc(n) + '</code>').join('') : '<div class="cd-envc-none">None</div>') +
+      '<div class="cd-envc-foot"><span>Changes apply to new chats</span><button type="button" class="mks-b" id="cdEnvCardEdit">Edit environment</button></div></div>' : '';
     return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" data-tip="Environment: ' + esc(e.name) + (e.description ? ' · ' + esc(e.description) : '') + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
   }
   const LOCK_IC = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -8661,11 +8661,11 @@
   const RO_IC = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   function roPillHTML(p) {
     if (!chatReadOnly(p)) return '';
-    const card = S.roCard ? '<div class="cd-envc cd-roc" id="cdRoCard" role="dialog" aria-label="Read only">' +
+    const card = S.roCard ? '<div class="cd-envc mks-body" id="cdRoCard" role="dialog" aria-label="Read only">' +
       '<b class="cd-envc-name">' + RO_IC + '<span>Read only</span></b>' +
-      '<div class="cd-envc-desc">' + esc(READ_ONLY_TEXT) + '</div>' +
-      '<div class="cd-envc-desc">It can read and search the files in <code>' + esc(p.folder) + '</code>. It can’t run commands, edit or write files, fetch or open the web, use the browser or call connectors, and nothing of the folder’s own runs (its hooks, connectors or plugins).</div>' +
-      '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>' + esc(TRUST_SHORT) + '</span><button type="button" class="cd-btn-2" id="cdRoTrust">Trust this folder</button></div></div>' : '';
+      '<p>Coder can read and explain the files in <b data-tip="' + esc(p.folder) + '">' + esc(String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder) + '</b>. It can’t run commands, change files, go online, or use the browser or connectors.</p>' +
+      '<p>Trusting the folder turns all of this on. What the folder brings of its own can then run too.</p>' +
+      '<div class="cd-envc-foot"><button type="button" class="mks-b is-k" id="cdRoTrust">Trust this folder</button></div></div>' : '';
     return '<span class="cd-ro-wrap"><button type="button" class="cd-envpill cd-ropill" id="cdRoPill" aria-haspopup="dialog" aria-expanded="' + !!S.roCard + '" data-tip="Read only: ' + esc(READ_ONLY_TEXT) + '">' + RO_IC + '<span>Read only</span></button>' + card + '</span>';
   }
   /** "Trust this folder" on the Read only label: the folder is trusted, the chat's read-only runner ends, and the next message starts it with everything. */
@@ -9470,6 +9470,7 @@
   // THE BUILT-IN HELPER TYPES (as coder-agents.mjs AGENT_TYPES; 2026-12-02 adds coder and coder-guide): name, description,
   // tools and model, for the @ list and the /agents view.
   const SUB_TOOLS = 'every tool available to helpers';
+  const UI_X = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const BUILTIN_AGENTS = [
     { name: 'general-purpose', description: 'General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks', tools: SUB_TOOLS },
     { name: 'coder', description: "A catch-all agent with every tool available to subagents. Use it when a task doesn't fit a more specialized agent", tools: SUB_TOOLS },
@@ -9497,7 +9498,7 @@
     if (S.agentsView) draw();
   }
   const helperRowsNow = () => (S.helperRows && S.project && S.helperRows.id === S.project.id ? S.helperRows : null);
-  function agentsViewShow() { S.agentsView = true; draw(); loadHelpers(); }
+  function agentsViewShow() { S.agentsView = true; S.panelMore = false; draw(); loadHelpers(); }
   function agentsViewList() {
     const live = helperRowsNow(), ev = live || [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list));
     const out = [], seen = new Set();
@@ -9508,19 +9509,26 @@
     if (!live) for (const f of S.files && Array.isArray(S.files.list) ? S.files.list : []) { const m = /^\.coder\/agents\/(?:[^/]+\/)*([\w.-]+)\.md$/.exec(f); if (m && !seen.has(m[1])) add({ name: m[1], description: '', file: f, from: 'repo' }, 'repo'); }
     return out;
   }
+  // (What Coder's own ones are called and do, in plain words: what a file says of itself is shown as it is.)
+  const AGENT_PLAIN = { 'general-purpose': ['General purpose', 'Looks into hard questions and does tasks with many steps'], coder: ['Coder', 'For what no other helper fits'], Explore: ['Explore', 'Finds things in your files, and changes nothing'], Plan: ['Plan', 'Plans how to build something, and changes nothing'],
+    'web-fetch': ['Web reader', 'Reads a web page for Coder'], 'coder-guide': ['Coder guide', 'Answers questions about how Coder works'] };
+  /** The gray panel over the message box (/agents, /btw, /output-style): its name and quiet line, its X, what is in it (it scrolls), its buttons. What
+      only some want to read is `cd-btw-more`, shown by one press on "Show details". */
+  const boxPanel = (o) => '<div class="cd-btw' + (o.cls ? ' ' + o.cls : '') + (S.panelMore ? ' is-more' : '') + '" role="dialog" aria-label="' + esc(o.name) + '"' + (o.at || '') + '><div class="cd-btw-h"><div><b>' + esc(o.name) + '</b>' + (o.sub ? '<span>' + esc(o.sub) + '</span>' : '') + '</div><button type="button" class="cd-btw-x" ' + o.close + '="1" aria-label="Close">' + UI_X + '</button></div>' +
+    '<div class="cd-btw-in">' + o.html + '</div>' + (o.more || o.acts ? '<div class="cd-btw-acts">' + (o.more ? '<button type="button" class="cd-btw-t" data-panel-more="1" aria-expanded="' + !!S.panelMore + '">' + (S.panelMore ? 'Hide details' : 'Show details') + '</button>' : '') + (o.acts || '') + '</div>' : '') + '</div>';
   function agentsViewHTML() {
     if (GLOOPY || !S.agentsView) return '';
-    const list = agentsViewList();
-    const groups = [['builtin', 'Built-in'], ['user', 'Yours (~/.coder/agents/)'], ['repo', 'This project (.coder/agents/)'], ['added', 'Added folders'], ['plugin', 'Plugins']];
+    const list = agentsViewList(), from = { user: 'Yours', repo: 'This project', added: 'Added folder', plugin: 'Plugin' };
     const mine = (a) => ['repo', 'user', 'added'].includes(a.from), bad = (helperRowsNow() || {}).skipped || [];
-    const row = (a) => '<div class="cd-agv-row" data-agv-row="' + esc(a.name) + '">' + (AGENT_COLOR_RE.test(String(a.color || '')) ? '<span class="cd-agent-dot is-' + a.color + '" aria-hidden="true"></span>' : '<span class="cd-agv-nodot"></span>') +
-      '<div class="cd-agv-main"><b>' + esc(a.name) + '</b>' + (a.description ? '<span>' + esc(a.description) + '</span>' : '') +
-      '<em>Tools: ' + esc(Array.isArray(a.tools) ? a.tools.join(', ') : a.tools || 'inherits the chat\'s') + ' · Model: ' + esc(a.model && a.model !== 'inherit' ? a.model + (a.modelUnknown ? ' (not a model Coder has, so the chat\'s)' : '') : 'the chat\'s') + (a.file ? ' · ' + esc(a.file) : '') + '</em></div>' +
-      (mine(a) ? '<button type="button" class="cd-agv-b" data-agv-edit="' + esc(a.name) + '">Edit</button><button type="button" class="cd-agv-b" data-agv-del="' + esc(a.name) + '">Delete</button>' : '') + '</div>';
-    return '<div class="cd-btw cd-agv" role="dialog" aria-label="Helpers"><div class="cd-btw-h"><b>/agents</b><span>Helper types this chat can start</span><button type="button" class="cd-btw-x" data-agv-close="1" aria-label="Close">×</button></div>' +
-      groups.map(([k, t]) => { const g = list.filter((a) => a.from === k); return g.length ? '<p class="cd-agv-g">' + esc(t) + '</p>' + g.map(row).join('') : ''; }).join('') +
-      (bad.length ? '<p class="cd-agv-g">Not used</p>' + bad.map((x) => '<div class="cd-agv-row"><span class="cd-agv-nodot"></span><div class="cd-agv-main"><b>' + esc(x.file) + '</b><span>' + esc(String(x.why || '').charAt(0).toUpperCase() + String(x.why || '').slice(1)) + '.</span></div></div>').join('') : '') +
-      '<p class="cd-agv-tip">To add or change a helper type, ask Coder, or edit the files yourself: in .coder/agents/ for this project, in ~/.coder/agents/ for all your projects.</p><button type="button" class="cd-btw-copy cd-agv-new" data-agv-new="1">Create a helper type</button></div>';
+    const row = (a) => { const own = a.from === 'builtin' && AGENT_PLAIN[a.name], name = own ? own[0] : a.name, says = own ? own[1] : a.description; return '<div class="cd-agv-row" data-agv-row="' + esc(a.name) + '"><div class="cd-agv-main"><span>' + (AGENT_COLOR_RE.test(String(a.color || '')) ? '<span class="cd-agent-dot is-' + a.color + '" aria-hidden="true"></span>' : '') +
+      '<b>' + esc(name) + '</b>' + (from[a.from] ? '<i>' + from[a.from] + '</i>' : '') + '</span>' + (says ? '<small>' + esc(says) + '</small>' : '') +
+      '<em class="cd-btw-more">' + (name !== a.name ? 'Name: ' + esc(a.name) + ' · ' : '') + 'Tools: ' + esc(Array.isArray(a.tools) ? a.tools.join(', ') : a.tools || 'inherits the chat\'s') + ' · Model: ' + esc(a.model && a.model !== 'inherit' ? a.model + (a.modelUnknown ? ' (not a model Coder has, so the chat\'s)' : '') : 'the chat\'s') + (a.file ? ' · ' + esc(a.file) : '') + '</em></div>' +
+      (mine(a) ? '<div class="cd-agv-bs"><button type="button" class="cd-btw-b" data-agv-edit="' + esc(a.name) + '">Edit</button><button type="button" class="cd-btw-b" data-agv-del="' + esc(a.name) + '">Delete</button></div>' : '') + '</div>'; };
+    return boxPanel({ cls: 'cd-agv', name: 'Helpers', sub: 'Coder can start these in this chat', close: 'data-agv-close', more: true,
+      html: ['builtin', 'user', 'repo', 'added', 'plugin'].map((k) => list.filter((a) => a.from === k).map(row).join('')).join('') +
+        bad.map((x) => '<div class="cd-agv-row is-bad"><div class="cd-agv-main"><span><b>' + esc(x.file) + '</b><i>Not used</i></span><small>' + esc(String(x.why || '').charAt(0).toUpperCase() + String(x.why || '').slice(1)) + '.</small></div></div>').join('') +
+        '<p class="cd-btw-more">To change one yourself, edit its file: in .coder/agents/ for this project, in ~/.coder/agents/ for all your projects.</p>',
+      acts: '<button type="button" class="cd-btw-b is-k" data-agv-new="1">New helper</button>' });
   }
   const AGENTS_NEW_PROMPT = 'Create a new helper type (a subagent): ask me what it should do, and whether it is for this project or for all my projects, then write it as a .md file in .coder/agents/ (this project) or ~/.coder/agents/ (all my projects) with name, description, tools, model and color in its frontmatter and its instructions as the body.';
   const helperFileOf = (n) => { const a = agentsViewList().find((x) => x.name === n); return (a && a.file) || ''; };
@@ -9562,7 +9570,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Write a feedback report (add what went wrong)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used', ['cost', 'stats']], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Write a feedback report (add what went wrong)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage this chat’s connectors: on or off, sign in, reconnect (add, reconnect, enable or disable one or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used', ['cost', 'stats']], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // (No /changelog or /release-notes since 2026-12-20.)
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
@@ -10012,10 +10020,10 @@
   // connectors), each with its status, as the reference app's /mcp list; a project server waiting for approval has Approve and
   // Reject, the others Disable or Enable and Reconnect. container/local-mcp.mjs.
   // CONNECTED, BUT ITS TOOLS COULD NOT BE READ (batch 8 M2, 2026-12-09; the reference app's "connected · tools fetch failed").
-  const MCP_TOOLS_FAILED = 'tools fetch failed';
+  const MCP_TOOLS_FAILED = 'its tools didn’t load';
   // (Batch 8 TS3: the tools left out because the model's API would refuse their schema, each with why.)
   // (2026-12-15: and those whose full name is over the model's 64 characters, left out rather than cut.)
-  const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (the model cannot use them): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
+  const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (Coder can’t use them): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
   // WHY A CONNECTOR FAILED, WITH WHAT IT PRINTED (2026-12-15; the reference app's /mcp says why a command connector failed to
   // start): the reason, then the end of the command's error output in its own box, as it printed it (credentials hidden by
   // the runner, container/coder-mcperr.mjs).
@@ -10023,8 +10031,8 @@
   const mcpWhyHTML = (why, cls) => { const w = String(why || ''), k = w.indexOf(MCP_PRINTED); return k < 0 ? '<div class="' + cls + '">' + esc(w) + '</div>' : '<div class="' + cls + '">' + esc(w.slice(0, k)) + '<div class="cx-printed-h">What it printed</div><pre class="cx-printed">' + esc(w.slice(k + MCP_PRINTED.length)) + '</pre></div>'; };
   /** The "Not working" label's tooltip: the reason, and the last lines the command printed. */
   const mcpWhyTitle = (why) => { const w = String(why || 'Not working'), k = w.indexOf(MCP_PRINTED); return k < 0 ? w.slice(0, 600) : w.slice(0, Math.min(k, 300)) + '\n\n' + w.slice(k + 2).split('\n').slice(-8).join('\n').slice(-500); };
-  const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'], hidden: ['⊘', 'Hidden: using the one on this computer'], 'needs authentication': ['!', 'Needs sign-in'] };
-  const MCP_SCOPE = { local: 'Local', project: 'Project', user: 'User', plugin: 'Plugin', account: 'Connector' };
+  const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Couldn’t connect'], pending: ['⏸', 'Waiting for approval'], rejected: ['✘', 'Not used'], disabled: ['⊘', 'Off'], 'not configured': ['○', 'Not set up'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs sign-in'], hidden: ['⊘', 'Hidden: using the one on this computer'], 'needs authentication': ['!', 'Needs sign-in'] };
+  const MCP_SCOPE = { local: 'This project, only you', project: 'Comes with this folder', user: 'All your projects', plugin: 'From a plugin', account: 'From your account' };
   // ADDING AND MANAGING THIS COMPUTER'S CONNECTORS (2026-12-09; the reference app's `mcp add`, its scopes and /mcp): the
   // Connectors page's "On this computer", /mcp's buttons and `/mcp add` all go to the chat's runner (local-mcp.mjs act). A
   // connector's type is said as "Web" (a web address) or "This computer" (a command run here).
@@ -10057,7 +10065,7 @@
   function mcpSignInBox(p, name, url, done) {
     if (!p) return;
     const old = document.querySelector('.cx-lmsign'); if (old && old.parentNode) old.parentNode.remove();
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsign'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Sign in to ' + cxApp(name));
     box.innerHTML = '<div class="cd-sure-title">Sign in to ' + esc(cxApp(name)) + '</div><div class="cd-sure-text">Finish signing in in your browser. This closes by itself once you’re signed in. <button type="button" class="cx-linkb" data-again="1">Open the sign-in page again</button></div>' +
       '<label class="cx-lab" for="lmPaste">Browser showed a connection error after you signed in?</label><p class="cx-lm-pastehelp">Copy the whole address from the browser’s address bar and paste it here.</p>' +
@@ -10102,7 +10110,7 @@
   /** `/mcp add … --client-secret`: the secret asked for in a masked box, never typed in the chat (the reference app's masked prompt). → the secret, or null when closed. */
   function mcpAskSecret() {
     return new Promise((ok) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
       const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsecret'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Client secret');
       box.innerHTML = '<div class="cd-sure-title">Client secret</div><div class="cd-sure-text">The secret of your own OAuth client. It is kept in ~/.coder/mcp-auth.json on this computer, not in the settings file.</div>' +
         '<input class="cd-sure-in" id="lmSecret" type="password" placeholder="Client secret" autocomplete="off" required>' +
@@ -10163,7 +10171,7 @@
    * Advanced. The name, left empty, comes from the address's host or the command's package. `done(servers, said)` once saved. */
   function mcpAddForm(p, done) {
     if (!p) return;
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmadd'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add local connector');
     const folder = String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '';
     box.innerHTML = '<div class="cd-sure-title">Add local connector</div><div class="cd-sure-text">Runs on this computer, for chats in <b>' + esc(folder) + '</b>.</div>' +
@@ -10241,24 +10249,24 @@
   }
   function mcpApproveAsk(p, list) {
     return new Promise((ok) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-      const box = document.createElement('div'); box.className = 'cd-sure-box cx-lmask'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Use this folder’s connectors?');
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure mks-veil is-new';
+      const box = document.createElement('div'); box.className = 'cd-sure-box mks-box cx-lmask'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Use this folder’s connectors?');
       const folder = String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '';
-      box.innerHTML = '<div class="cd-sure-title">Use this folder’s connectors?</div>' +
-        '<div class="cd-sure-text">The .mcp.json in <b>' + esc(folder) + '</b> adds ' + (list.length === 1 ? 'a connector' : list.length + ' connectors') + ' shared with the project. They run on this computer, so use them only if you trust this folder.</div>' +
-        '<ul class="cx-lm-pend">' + list.map((x) => '<li><b>' + esc(x.name) + '</b><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span>' + (x.shown ? '<code>' + esc(x.shown) + '</code>' : '') + '</li>').join('') + '</ul>' +
-        '<div class="cd-sure-row"><button type="button" class="cd-sure-no" data-use="0">Don’t use</button><button type="button" class="cx-btn cx-btn-dark" data-use="1">Use</button></div>';
+      box.innerHTML = window.MateSkills.ui.head('Use this folder’s connectors?') + '<div class="mks-form">' +
+        '<div class="cd-sure-text"><b>' + esc(folder) + '</b> brings ' + (list.length === 1 ? 'a connector' : list.length + ' connectors') + ' for everyone who works in it. They run on this computer, so use them only if you trust this folder.</div>' +
+        '<ul class="cx-lm-pend">' + list.map((x) => '<li><b>' + esc(x.name) + '</b><span>' + esc(MCP_KIND[x.kind] || 'This computer') + '</span>' + (x.shown ? '<code>' + esc(x.shown) + '</code>' : '') + '</li>').join('') + '</ul></div>' +
+        '<div class="mks-end"><button type="button" class="mks-b" data-use="0">Don’t use</button><button type="button" class="mks-b is-k" data-use="1">Use</button></div>';
       wrap.append(box); document.body.append(wrap);
       const end = (v) => { document.removeEventListener('keydown', key); wrap.remove(); ok(v); };
       const key = (e) => { if (e.key === 'Escape') end(null); };
       document.addEventListener('keydown', key);
-      box.querySelectorAll('[data-use]').forEach((b) => { b.onclick = () => end(b.getAttribute('data-use') === '1'); });
+      box.querySelectorAll('[data-use]').forEach((b) => { b.onclick = () => end(b.getAttribute('data-use') === '1'); }); box.querySelector('[data-x]').onclick = () => end(null);
       wrap.onclick = (e) => { if (e.target === wrap) end(null); };
       box.querySelector('[data-use="1"]').focus();
     });
   }
   async function mcpCmd(arg) {
-    if (!isLocalChat()) return note('/mcp lists the MCP servers of a chat on your computer. Your connectors are on the Connectors page.');
+    if (!isLocalChat()) return note('/mcp shows the connectors of a chat on your computer. The others are on the Connectors page.');
     if (!localHere(S.project)) return note(livesOnText(S.project));
     // (`/mcp add <name> <web address or command>`, with the reference app's --scope, --transport, -e and -H: local-mcp-manage.mjs.)
     const add = /^add(?:\s+([\s\S]*))?$/i.exec(arg.trim());
@@ -10279,7 +10287,7 @@
       return note(MCP_RESET_SAID);
     }
     const m = /^(reconnect|enable|disable)\s+(.+)$/i.exec(arg.trim());
-    if (arg.trim() && !m) return note('Use /mcp, /mcp add <name> <web address or command>, /mcp reset-project-choices, or /mcp reconnect, enable or disable with a server name or all.');
+    if (arg.trim() && !m) return note('Use /mcp, /mcp add <name> <web address or command>, /mcp reset-project-choices, or /mcp reconnect, enable or disable with a connector’s name or all.');
     if (m) {
       const r = await localCall('POST', '/mcp', { action: m[1].toLowerCase(), server: m[2].trim() }).catch(() => null);
       if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
@@ -10287,7 +10295,7 @@
       // (A reconnect that didn't connect is said as that, as on the Connectors page. 2026-12-31.)
       const s = m[1].toLowerCase() === 'reconnect' && r.body && Array.isArray(r.body.servers) ? r.body.servers.find((y) => y.name === m[2].trim()) : null;
       if (s && s.status !== 'connected') return note(s.name + ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() + '.');
-      return note(done + ' ' + (m[2].trim() === 'all' ? 'all MCP servers' : m[2].trim()) + '.');
+      return note(done + ' ' + (m[2].trim() === 'all' ? 'all connectors' : m[2].trim()) + '.');
     }
     const r = await localCall('GET', '/mcp').catch(() => null);
     if (!r || r.status !== 200 || !r.body) return note((r && r.body && r.body.error) || 'The desktop app did not answer.');
@@ -10295,7 +10303,7 @@
   }
   function showMcp(list) {
     const old = document.querySelector('.cd-mcp-wrap'); if (old) { if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); }
-    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap';
+    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap mks-veil is-new';
     // (THE WINDOW STAYS UNTIL CLOSED, 2026-12-04: the page redraws the chat under the same root every few seconds in a local
     // chat, which took the window away with it before Approve could be clicked. Put back whenever a redraw removes it.)
     let keeper = null, note = ''; // (What a press could not do, or how a sign-in ended: said in the window, as on the Connectors page. 2026-12-31.)
@@ -10307,33 +10315,35 @@
     const rowHtml = (x, i) => {
       const st = MCP_STATUS[x.status] || ['·', x.status];
       const local = x.scope !== 'account';
-      const btn = (a, t) => '<button type="button" class="cd-mcp-btn" data-mcpa="' + a + '" data-mcpi="' + i + '">' + t + '</button>';
-      const acts = !local ? '' : x.status === 'pending' ? btn('approve', 'Approve') + btn('reject', 'Reject') : x.status === 'rejected' ? btn('approve', 'Approve') : x.status === 'disabled' ? btn('enable', 'Enable') : ['connected', 'failed', 'connecting'].includes(x.status) ? btn('reconnect', 'Reconnect') + (x.scope === 'project' || x.scope === 'user' || x.scope === 'local' || x.scope === 'plugin' ? btn('disable', 'Disable') : '') : '';
+      const btn = (a, t) => '<button type="button" class="mks-b is-s" data-mcpa="' + a + '" data-mcpi="' + i + '">' + t + '</button>';
+      const acts = !local ? '' : x.status === 'pending' ? btn('reject', 'Don’t use') + btn('approve', 'Use') : x.status === 'rejected' ? btn('approve', 'Use') : x.status === 'disabled' ? btn('enable', 'Turn on') : ['connected', 'failed', 'connecting'].includes(x.status) ? btn('reconnect', 'Reconnect') + (x.scope === 'project' || x.scope === 'user' || x.scope === 'local' || x.scope === 'plugin' ? btn('disable', 'Turn off') : '') : '';
       // (2026-12-09: Sign in and Clear sign-in for a web connector, Remove for one saved on this computer.)
       const more = !local ? '' : (x.kind === 'web' && (x.status === 'needs authentication' || (x.status === 'failed' && !x.signedIn)) ? btn('signin', 'Sign in') : '') + (x.kind === 'web' && x.signedIn ? btn('signout', 'Clear sign-in') : '') + (x.removable ? btn('remove', 'Remove') : '');
       const all = acts + more;
-      return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + (MCP_KIND[x.kind] ? ' · ' + MCP_KIND[x.kind] : '') + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? (x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's')) : '') + '</span></div>'
-        + (x.shown ? '<code class="cd-mcp-cmd">' + esc(x.shown) + '</code>' : '')
+      return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + esc(st[1]) + (x.status === 'connected' ? (x.toolsFailed ? ', ' + MCP_TOOLS_FAILED : ', ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's')) : '') + '</span></div>'
+        + '<div class="cd-mcp-cmd">' + esc((MCP_KIND[x.kind] ? MCP_KIND[x.kind] + ' · ' : '') + (MCP_SCOPE[x.scope] || x.scope)) + (x.shown ? '<br>' + esc(x.shown) : '') + '</div>'
         + (x.why && x.status !== 'connected' ? mcpWhyHTML(x.why, 'cd-mcp-why') : '')
         + (x.status === 'connected' && x.toolsFailed ? '<div class="cd-mcp-why">' + esc(x.toolsFailed) + '</div>' : '')
         + mcpSkippedHTML(x, 'cd-mcp-why')
-        + (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cd-mcp-warn">⚠ ' + esc(w) + '</div>').join('') : '')
-        + (x.saved && local ? '<div class="cd-mcp-why">Saved for: ' + esc(x.saved) + '</div>' : '')
+        + (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cd-mcp-warn">' + esc(w) + '</div>').join('') : '')
         + (all ? '<div class="cd-mcp-acts">' + all + '</div>' : '') + '</li>';
     };
     const paint = () => {
       list.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true })); // (A to Z, as every list of connectors)
-      wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-btn cd-mcp-add" data-mcpadd="1">+ Add a connector</button>' + (list.some((x) => x.scope === 'project') ? '<button type="button" class="cd-mcp-btn" data-mcpreset="1" data-tip="Forget your approvals and rejections of this folder’s shared connectors">Reset choices</button>' : '') + '<button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
-        + '<p class="cd-mcp-sub">From your MCP settings, this folder\'s .mcp.json, your plugins and your connectors. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
+      const at = wrap.querySelector('.mks-form'), top = at ? at.scrollTop : 0; // (Each press draws it again: what is read stays where it is.)
+      wrap.innerHTML = '<div class="cd-mcp mks-box" role="dialog" aria-modal="true" aria-label="Connectors">' + window.MateSkills.ui.head('Connectors') + '<div class="mks-form">'
+        + '<p class="cd-mcp-sub">What this chat can use. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
         + (note ? '<div class="cd-mcp-warn" role="status">' + esc(note) + '</div>' : '')
-        + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. + Add a connector runs one here, or type /mcp add &lt;name&gt; &lt;web address or command&gt;.</p>') + '</div>';
+        + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">None yet.</p>') + '</div>'
+        + '<div class="mks-end">' + (list.some((x) => x.scope === 'project') ? '<button type="button" class="mks-b" data-mcpreset="1" data-tip="Forget what you chose for this folder’s connectors">Reset choices</button>' : '') + '<button type="button" class="mks-b is-k" data-mcpadd="1">Add a connector</button></div></div>';
+      if (top) wrap.querySelector('.mks-form').scrollTop = top;
     };
     paint();
     wrap.addEventListener('click', async (e) => {
-      if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
+      if (e.target === wrap || e.target.closest('[data-x]')) return close();
       if (e.target.closest('[data-mcpadd]')) return mcpAddForm(S.project, (servers) => { if (servers) list = servers; paint(); });
       if (e.target.closest('[data-mcpreset]')) {
-        if (!(await askSure('Reset choices?', 'Your approvals and rejections of this folder’s shared connectors (.mcp.json) are forgotten, and each asks for approval again.', 'Reset'))) return;
+        if (!(await askSure('Reset choices?', 'What you chose for this folder’s connectors is forgotten, and Coder asks about each again.', 'Reset'))) return;
         took(await mcpAsk(S.project, 'POST', { action: 'reset-project-choices' }));
         return paint();
       }
@@ -10341,7 +10351,7 @@
       if (!b) return;
       const x = list[Number(b.dataset.mcpi)];
       if (!x) return;
-      if (b.dataset.mcpa === 'remove' && !(await askSure('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove'))) return;
+      if (b.dataset.mcpa === 'remove' && !(await askSure('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder, for everyone who uses it' : 'your connectors') + ', and its sign-in and tool choices are deleted.', 'Remove'))) return;
       b.disabled = true;
       const r = await mcpAsk(S.project, 'POST', { action: b.dataset.mcpa, server: x.name });
       took(r);
@@ -10395,11 +10405,11 @@
   function showHelp(opt) {
     const keysOnly = !!(opt && opt.keys);
     const old = document.querySelector('.cd-help-wrap'); if (old) { const was = old.classList.contains('cd-keys-wrap'); if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); if (keysOnly && was) return; }
-    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap cd-help-wrap' + (keysOnly ? ' cd-keys-wrap' : '');
+    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap mks-veil is-new cd-help-wrap' + (keysOnly ? ' cd-keys-wrap' : '');
     const back = document.activeElement;
-    let keeper = null, q = '';
+    let keeper = null, q = '', low = null;
     const close = () => {
-      if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove();
+      if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); low(); wrap.remove();
       const box = S.root && S.root.querySelector('#cdIn, #cdNlIn'); if (box) box.focus(); else if (back && back.focus) back.focus();
     };
     wrap.cdClose = close;
@@ -10417,18 +10427,19 @@
     };
     const keys = () => helpKeys().map(([t, r]) => '<section class="cd-help-sec cd-help-keys"><h3>' + esc(t) + '</h3><ul class="cd-help-list">' +
       r.map(([k, d]) => '<li><kbd>' + esc(k) + '</kbd><span>' + esc(d) + '</span></li>').join('') + '</ul></section>').join('');
-    if (keysOnly) wrap.innerHTML = '<div class="cd-mcp cd-help cd-keys" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabindex="-1"><div class="cd-mcp-head"><h2>Keyboard shortcuts</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
-      '<p class="cd-mcp-sub">Type /help in the message box to see the commands too.</p>' + keys() + '</div>';
-    else wrap.innerHTML = '<div class="cd-mcp cd-help" role="dialog" aria-modal="true" aria-label="Help"><div class="cd-mcp-head"><h2>Help</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
-      '<p class="cd-mcp-sub">Type / in the message box to use a command. These open no AI turn: they are what Coder can do.</p>' +
-      '<input type="search" class="cd-help-q" id="cdHelpQ" placeholder="Search commands" aria-label="Search commands" autocomplete="off" spellcheck="false">' +
-      '<h2 class="cd-help-h">Commands</h2><div class="cd-help-cmds" id="cdHelpCmds">' + cmds() + '</div>' +
-      '<h2 class="cd-help-h">Keyboard shortcuts</h2>' + keys() +
-      '<h2 class="cd-help-h">More</h2><p class="cd-help-more">Choose how Coder asks before each tool on the <button type="button" class="cd-help-go" data-help-go="tools">Permissions page</button>, see your skills on the <button type="button" class="cd-help-go" data-help-go="skills">Skills page</button>, and change the rest in <button type="button" class="cd-help-go" data-help-go="settings">Settings</button>.</p></div>';
+    const head = window.MateSkills.ui.head;
+    if (keysOnly) wrap.innerHTML = '<div class="cd-mcp mks-box cd-help cd-keys" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabindex="-1">' + head('Keyboard shortcuts') +
+      '<p class="cd-mcp-sub">Type /help in the message box to see the commands too.</p><div class="mks-form">' + keys() + '</div></div>';
+    else wrap.innerHTML = '<div class="cd-mcp mks-box cd-help" role="dialog" aria-modal="true" aria-label="Help">' + head('Help') +
+      '<p class="cd-mcp-sub">Type / in the message box to use a command.</p>' +
+      '<div class="mks-fd"><input type="search" id="cdHelpQ" placeholder="Search commands" aria-label="Search commands" autocomplete="off" spellcheck="false"></div>' +
+      '<div class="mks-form"><h2>Commands</h2><div class="cd-help-cmds" id="cdHelpCmds">' + cmds() + '</div>' +
+      '<h2>Keyboard shortcuts</h2>' + keys() +
+      '<h2>More</h2><p class="cd-help-more">Choose how Coder asks before each tool on the <button type="button" class="cd-help-go" data-help-go="tools">Permissions page</button>, see your skills on the <button type="button" class="cd-help-go" data-help-go="skills">Skills page</button>, and change the rest in <button type="button" class="cd-help-go" data-help-go="settings">Settings</button>.</p></div></div>';
     const qi = wrap.querySelector('#cdHelpQ') || wrap.querySelector('.cd-keys');
     if (!keysOnly) qi.addEventListener('input', () => { q = qi.value; wrap.querySelector('#cdHelpCmds').innerHTML = cmds(); });
     wrap.addEventListener('click', (e) => {
-      if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
+      if (e.target === wrap || e.target.closest('[data-x]')) return close();
       const g = e.target.closest('[data-help-go]');
       if (!g) return;
       close();
@@ -10436,7 +10447,7 @@
       if (w === 'tools') showSetTools(); else if (w === 'settings') PAGE.open('set'); else if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills');
     });
     const host = document.getElementById('gfApp') || document.body;
-    host.append(wrap);
+    host.append(wrap); low = window.MateSkills.ui.above(wrap);
     if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) { host.append(wrap); (at && wrap.contains(at) ? at : qi).focus(); } }); keeper.observe(host, { childList: true }); }
     // (Taken off by a redraw and put back, the window had lost the keyboard: whoever typed in it goes on where they were. 2026-12-24.)
     let at = null; wrap.addEventListener('focusin', (e) => { at = e.target; });
@@ -10602,7 +10613,7 @@
   }
   function showSandbox(d, not) {
     const old = document.querySelector('.cd-sbx-wrap'); if (old) { if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); }
-    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap cd-sbx-wrap';
+    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap mks-veil is-new cd-sbx-wrap';
     const proj = S.project, chat = proj && proj.id, here = !not && !!chat;
     // (The window stays until closed, as /mcp's: a local chat's redraws put it back.)
     let keeper = null, tab = 'mode', err = '', saved = '', busy = false;
@@ -10688,7 +10699,7 @@
       // the whole page behind scrolled and the panel moved sideways as that scrollbar came. Where the body was scrolled to
       // is kept across a redraw of the same tab.)
       const was = wrap.querySelector('.cd-sbx-body'), top = was && was.dataset.sbxPane === tab ? was.scrollTop : 0;
-      wrap.innerHTML = '<div class="cd-mcp cd-sbx" role="dialog" aria-modal="true" aria-label="Sandbox"><div class="cd-mcp-head"><h2>Sandbox</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
+      wrap.innerHTML = '<div class="cd-mcp mks-box cd-sbx" role="dialog" aria-modal="true" aria-label="Sandbox">' + window.MateSkills.ui.head('Sandbox') +
         '<p class="cd-mcp-sub">A fence around the commands Coder runs on your computer. Inside it a command changes files only in the chat’s folder and a temp folder, and reaches only the sites you allow. Coder’s file tools, hooks and connectors are not inside it.</p>' +
         (cant ? '<p class="cd-rules-warn cd-sbx-cant">' + esc(cant) + '</p>' : '') + state +
         // (A SAVED ENVIRONMENT'S NETWORK ACCESS, Limited or None, 2026-12-14: the sandbox stays on in this chat, and why.)
@@ -10717,7 +10728,7 @@
     };
     paint();
     wrap.addEventListener('click', (e) => {
-      if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
+      if (e.target === wrap || e.target.closest('[data-x]')) return close();
       const t = e.target.closest('[data-sbx-tab]');
       if (t) { tab = t.dataset.sbxTab; err = ''; saved = ''; paint(); const b = wrap.querySelector('[data-sbx-tab="' + tab + '"]'); if (b) b.focus(); return; }
       const del = e.target.closest('[data-sbx-del]');
@@ -10901,9 +10912,9 @@
         draw();
         const r = await localCall('POST', '/forknow', { text: task }, p.id).catch(() => null);
         const got = r && r.status === 200 && r.body ? r.body : null;
-        if (got && got.ok) { note('/btw · Fork started' + (got.name ? ': “' + got.name + '”' : '') + '. It works in the background while Coder goes on; its result comes back to this chat.'); return; }
+        if (got && got.ok) { note('A helper started' + (got.name ? ': “' + got.name + '”' : '') + '. It works in the background while Coder goes on; its result comes back to this chat.'); return; }
         if (got && got.why && !got.notRunning) { note('/btw · ' + got.why); return; }
-        if (S.project && S.project.id === p.id && S.running) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, solo: true }]; note('/btw · The helper starts when Coder’s current turn ends.'); return; }
+        if (S.project && S.project.id === p.id && S.running) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, solo: true }]; note('The helper starts when Coder finishes what it is doing now.'); return; }
       }
       if (!S.project || S.project.id !== p.id) return;
       localSend(text, { typed: true, shown });
@@ -10916,12 +10927,12 @@
     if (GLOOPY || !b || !S.project || b.id !== S.project.id) return '';
     const older = (b.thread || []).filter((x) => !(x.q === b.q && x.a === b.a)).slice(-5);
     // (A helper's /btw says whose transcript it answers from, and has no Fork: the reference's fork is of the main conversation.)
-    const sub = b.scope ? 'About helper ' + (b.helperName || 'transcript') + ' · not added to the chat' : 'Side question · not added to the chat';
-    const fork = b.scope ? '' : '<button type="button" class="cd-btw-copy cd-btw-fork" data-btw-fork="1" data-tip="Start a background helper that inherits this chat plus this question and answer, with full tool access (f)">Fork to a helper <kbd>f</kbd></button>';
-    return '<div class="cd-btw" role="dialog" aria-label="Side question" tabindex="-1" data-btw-box="1"><div class="cd-btw-h"><b>/btw</b><span>' + esc(sub) + '</span><button type="button" class="cd-btw-x" data-btw-close="1" aria-label="Close">×</button></div>' +
-      (older.length ? '<div class="cd-btw-old">' + older.map((x) => '<p>' + esc(x.q) + '</p>').join('') + '</div>' : '') +
-      (b.q ? '<p class="cd-btw-q">' + esc(b.q) + '</p>' : '') +
-      (b.busy ? '<p class="cd-btw-a cd-btw-wait">Answering…</p>' : b.err ? '<p class="cd-btw-a cd-btw-err">' + esc(b.err) + '</p>' : '<div class="cd-btw-a">' + prose(b.a) + '</div>' + '<div class="cd-btw-acts"><button type="button" class="cd-btw-copy" data-btw-copy="1">Copy</button>' + fork + '</div>') + '</div>';
+    const fork = b.scope ? '' : '<button type="button" class="cd-btw-b" data-btw-fork="1" data-tip="A helper goes on with this question in the background. It knows this chat and has every tool (F)">Let a helper work on it</button>';
+    return boxPanel({ name: 'Side question', sub: (b.scope ? 'About the helper' + (b.helperName ? ' ' + b.helperName : '') + '. ' : '') + 'Not added to the chat', at: ' tabindex="-1" data-btw-box="1"', close: 'data-btw-close',
+      html: (older.length ? '<div class="cd-btw-old">' + older.map((x) => '<p>' + esc(x.q) + '</p>').join('') + '</div>' : '') +
+        (b.q ? '<p class="cd-btw-q">' + esc(b.q) + '</p>' : '') +
+        (b.busy ? '<p class="cd-btw-wait">Answering…</p>' : b.err ? '<p class="cd-btw-err">' + esc(b.err) + '</p>' : '<div class="cd-btw-a">' + prose(b.a) + '</div>'),
+      acts: b.busy || b.err ? '' : '<button type="button" class="cd-btw-b" data-btw-copy="1">Copy</button>' + fork });
   }
   // /output-style [style] (2026-12-15; the reference's "List output styles or switch to one": alone it "lists the styles you can
   // pick and marks the current one"; with a name it switches, ignoring case, and the choice is saved to the folder's
@@ -10939,7 +10950,7 @@
     const p = S.project;
     if (!p || p.where !== 'local' || !DESKTOP_LOCAL || !localHere(p)) return note(STYLE_ONLY_LOCAL);
     const want = String(arg || '').trim();
-    if (!want) { S.styleView = { id: p.id, loading: true }; draw(); const r = await styleCall(p.id); if (!S.styleView || S.styleView.id !== p.id) return; S.styleView = { id: p.id, ...r }; draw(); return; }
+    if (!want) { S.styleView = { id: p.id, loading: true }; S.panelMore = false; draw(); const r = await styleCall(p.id); if (!S.styleView || S.styleView.id !== p.id) return; S.styleView = { id: p.id, ...r }; draw(); return; }
     const r = await styleCall(p.id, want);
     if (!r.ok) return note('/output-style · ' + (r.why || 'The output style could not be changed.'));
     note('/output-style · ' + styleSavedText(r));
@@ -10953,20 +10964,21 @@
     if (!r.ok) { S.styleView = { ...v, busy: false, why: r.why || 'The output style could not be changed.' }; return draw(); }
     S.styleView = null; note('/output-style · ' + styleSavedText(r));
   }
-  const STYLE_SOURCE = { 'built-in': 'Built-in', project: 'This project (.coder/output-styles/)', user: 'Yours (~/.coder/output-styles/)', plugin: 'Plugin' };
+  const STYLE_PLAIN = { Default: 'As Coder always answers', Explanatory: 'Also tells you why it builds something the way it does', Learning: 'Also tells you why, and leaves small parts for you to write' }; // (Coder's own ones; your own say what their file says)
+  const STYLE_SOURCE = { project: 'This project', user: 'Yours', plugin: 'Plugin' };
   function styleViewHTML() {
     const v = S.styleView;
     if (GLOOPY || !v || !S.project || v.id !== S.project.id) return '';
-    const head = '<div class="cd-btw cd-osv" role="dialog" aria-label="Output style"><div class="cd-btw-h"><b>/output-style</b><span>How Coder responds in this folder’s chats</span><button type="button" class="cd-btw-x" data-osv-close="1" aria-label="Close">×</button></div>';
-    if (v.loading) return head + '<p class="cd-btw-a cd-btw-wait">Reading the styles…</p></div>';
-    if (v.ok === false && !Array.isArray(v.styles)) return head + '<p class="cd-btw-a cd-btw-err">' + esc(v.why || 'The output styles could not be read.') + '</p></div>';
+    const box = (html, more) => boxPanel({ cls: 'cd-osv', name: 'How Coder answers', sub: 'In this folder’s chats, from your next message', close: 'data-osv-close', html, more });
+    if (v.loading) return box('<p class="cd-btw-wait">Loading…</p>');
+    if (v.ok === false && !Array.isArray(v.styles)) return box('<p class="cd-btw-err">' + esc(v.why || 'The output styles could not be read.') + '</p>');
     const list = Array.isArray(v.styles) ? v.styles : [];
-    const row = (st) => { const on = st.name === v.current; return '<button type="button" class="cd-osv-row' + (on ? ' is-on' : '') + '" data-osv-pick="' + esc(st.name) + '"' + (v.busy ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '"><span class="cd-osv-main"><b>' + esc(st.name) + '</b>' + (st.description ? '<span>' + esc(st.description) + '</span>' : '') + '<em>' + esc(STYLE_SOURCE[st.source] || st.source || '') + '</em></span>' + (on ? '<span class="cd-osv-on" aria-label="current">✓ Current</span>' : '') + '</button>'; };
-    return head + list.map(row).join('') +
-      (v.missing ? '<p class="cd-btw-a cd-btw-err">Your settings name a style that is not here, ' + esc(v.missing) + ', so Coder uses Default.</p>' : '') +
-      (v.forced ? '<p class="cd-agv-tip">A plugin turns on ' + esc(v.current) + ' while it is enabled; it overrides the choice below.</p>' : '') +
-      (v.why ? '<p class="cd-btw-a cd-btw-err">' + esc(v.why) + '</p>' : '') +
-      '<p class="cd-agv-tip">Saved for this folder in .coder/settings.local.json; Coder uses it from your next message. Add your own as .md files in .coder/output-styles/ or ~/.coder/output-styles/.</p></div>';
+    const says = (st) => (st.source === 'built-in' && STYLE_PLAIN[st.name]) || st.description;
+    const row = (st) => { const on = st.name === v.current; return '<button type="button" class="cd-osv-row' + (on ? ' is-on' : '') + '" data-osv-pick="' + esc(st.name) + '"' + (v.busy ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '"><span class="cd-agv-main"><span><b>' + esc(st.name) + '</b>' + (STYLE_SOURCE[st.source] ? '<i>' + STYLE_SOURCE[st.source] + '</i>' : '') + '</span>' + (says(st) ? '<small>' + esc(says(st)) + '</small>' : '') + '</span>' + (on ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' : '') + '</button>'; };
+    return box((v.why ? '<p class="cd-btw-err">' + esc(v.why) + '</p>' : '') +
+      (v.missing ? '<p class="cd-btw-err">' + esc(v.missing) + ' isn’t here any more, so Coder uses Default.</p>' : '') +
+      (v.forced ? '<p>A plugin chose ' + esc(v.current) + '. What you pick here counts once that plugin is off.</p>' : '') + list.map(row).join('') +
+      '<p class="cd-btw-more">Your choice is saved in .coder/settings.local.json. Your own ways of answering are .md files in .coder/output-styles/ (this folder) or ~/.coder/output-styles/ (all of them).</p>', true);
   }
   // /list-agents (/peers) (2026-12-15; the reference's "List the subagents, agent team teammates, and other sessions
   // it can message, with the name to use for each"; "The first line, when present, is this session's own name"): this chat's
@@ -14002,26 +14014,24 @@
     const edit = !!d.id;
     // (THE OWNER'S DESIGN, 2026-12-11: one box, no Local/SSH/Cloud tabs; the variables typed right in it.)
     const varsOff = d.vars === null && !d.locked;
-    return '<div class="cd-sure cd-envdlg-wrap cd-env-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg cd-env-box" role="dialog" aria-modal="true" aria-labelledby="cdEnvT">' +
-      '<div class="cd-sure-title" id="cdEnvT">' + (edit ? 'Edit environment' : 'New environment') + '</div>' +
-      '<label class="cd-envdlg-lbl" for="cdEnvName">Name</label>' +
-      '<input id="cdEnvName" class="cd-envdlg-in" type="text" maxlength="80" autocomplete="off" placeholder="My project" value="' + esc(d.name || '') + '">' +
-      (envNetOk() ? '<label class="cd-envdlg-lbl" for="cdEnvDesc">Description</label>' +
-        '<input id="cdEnvDesc" class="cd-envdlg-in" type="text" maxlength="200" autocomplete="off" placeholder="What this environment is for" value="' + esc(d.desc || '') + '">' : '') +
-      '<div class="cd-envdlg-lbl">Folders</div>' +
-      '<div class="cd-envdlg-folders cd-env-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder cd-env-folder" data-tip="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">✕</button></div>').join('') +
-        '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder</button></div>' +
+    return '<div class="cd-sure mks-veil is-new" id="cdEnvDlg"><div class="cd-sure-box mks-box ce-box cd-env-box" role="dialog" aria-modal="true" aria-labelledby="cdEnvT">' + window.MateSkills.ui.head(edit ? 'Edit environment' : 'New environment', 'cdEnvT') + '<div class="mks-form">' +
+      '<div class="mks-fd"><label for="cdEnvName">Name</label>' +
+      '<input id="cdEnvName" type="text" maxlength="80" autocomplete="off" placeholder="My project" value="' + esc(d.name || '') + '"></div>' +
+      (envNetOk() ? '<div class="mks-fd"><label for="cdEnvDesc">Description</label>' +
+        '<input id="cdEnvDesc" type="text" maxlength="200" autocomplete="off" placeholder="What this environment is for" value="' + esc(d.desc || '') + '"></div>' : '') +
+      '<h2>Folders</h2>' + d.folders.map((f, i) => '<div class="ce-key cd-envdlg-folder" data-tip="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="ce-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">✕</button></div>').join('') +
+        '<button type="button" class="mks-b is-s ce-plus" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder</button>' +
       (envNetOk() ? envNetHTML(d) : '') +
-      '<label class="cd-envdlg-lbl" for="cdEnvVars">Environment variables</label>' +
-      '<textarea id="cdEnvVars" class="cd-envdlg-vars cd-env-vars" rows="5" spellcheck="false" autocomplete="off" placeholder="API_URL=http://localhost:3000"' + (varsOff ? ' disabled' : '') + '>' + esc(d.vars || '') + '</textarea>' +
-      '<p class="cd-envdlg-note cd-env-help" id="cdEnvKept">' + (d.kept === 'plain' ? 'One KEY=value per line. This computer has no keychain the app can use, so they are kept as plain text on this computer.' : 'One KEY=value per line. Kept encrypted on this computer.') + '</p>' +
-      (d.locked && d.vars === null ? '<p class="cd-envdlg-note" id="cdEnvLocked">The saved variables could not be unlocked on this computer. Type them again to replace them.</p>' : '') +
-      (d.error ? '<p class="cd-errline" role="alert" id="cdEnvErr">' + esc(d.error) + '</p>' : '') +
-      (d.confirmDel ? '<p class="cd-envdlg-note cd-envdlg-del-q">Delete this environment? Its variables are deleted too. Chats started from it keep working, without them.</p>' : '') +
-      '<div class="cd-sure-row cd-envdlg-foot">' +
-        (edit ? (d.confirmDel ? '<button type="button" class="cd-envdlg-del" id="cdEnvDelYes">Delete</button>' : '<button type="button" class="cd-envdlg-del cd-env-del" id="cdEnvDel">Delete environment</button>') : '') +
-        '<span class="cd-envdlg-gap"></span><button type="button" class="cd-sure-no" id="cdEnvCancel">Cancel</button>' +
-        '<button type="button" class="cd-trust-yes" id="cdEnvSave"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>' + (edit ? 'Save changes' : 'Create environment') + '</button>' +
+      '<div class="mks-fd"><label for="cdEnvVars">Variables</label>' +
+      '<textarea id="cdEnvVars" class="ce-code" rows="5" spellcheck="false" autocomplete="off" placeholder="API_URL=http://localhost:3000"' + (varsOff ? ' disabled' : '') + '>' + esc(d.vars || '') + '</textarea></div>' +
+      '<p class="ce-help" id="cdEnvKept">Values your project reads, one NAME=value per line. ' + (d.kept === 'plain' ? 'This computer has no safe place for them that the app can use, so they are kept as plain text on it.' : 'Kept encrypted on this computer.') + '</p>' +
+      (d.locked && d.vars === null ? '<p class="ce-help" id="cdEnvLocked">The saved variables could not be unlocked on this computer. Type them again to replace them.</p>' : '') +
+      '</div>' + (d.error ? '<p class="mks-err" role="alert" id="cdEnvErr">' + esc(d.error) + '</p>' : '') +
+      (d.confirmDel ? '<p class="ce-help cd-envdlg-del-q">Delete this environment? Its variables are deleted too. Chats started from it keep working, without them.</p>' : '') +
+      '<div class="mks-end">' +
+        (edit ? (d.confirmDel ? '<button type="button" class="ce-red" id="cdEnvDelYes">Delete</button>' : '<button type="button" class="ce-red" id="cdEnvDel">Delete environment</button>') + '<span class="mks-gap"></span>' : '') +
+        '<button type="button" class="mks-b" id="cdEnvCancel">Cancel</button>' +
+        '<button type="button" class="mks-b is-k" id="cdEnvSave"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>' + (edit ? 'Save' : 'Create') + '</button>' +
       '</div>' +
     '</div></div>';
   }
@@ -14050,15 +14060,15 @@
   }
   function envNetHTML(d) {
     const win = !!(S.local && S.local.info && S.local.info.platform === 'win32');
-    const help = d.net === 'limited' ? 'One site per line. Coder’s commands and web fetches reach these without asking; other sites ask first, and so does web search. Add the package registries you need too, like registry.npmjs.org. Connectors are not affected.'
-      : d.net === 'none' ? 'Coder’s commands and web fetches can’t reach any site, and web search is off. Connectors are not affected.'
-      : 'Coder’s commands and web tools can reach any site.';
-    return '<div class="cd-envdlg-lbl" id="cdEnvNetL">Network access</div>' +
-      '<div class="cd-envnet-seg" role="radiogroup" aria-labelledby="cdEnvNetL" id="cdEnvNet">' + ['full', 'limited', 'none'].map((m) => '<button type="button" role="radio" aria-checked="' + (d.net === m) + '" class="cd-envnet-opt' + (d.net === m ? ' is-cur' : '') + '" data-env-net="' + m + '">' + ENV_NET_LABEL[m] + '</button>').join('') + '</div>' +
-      (d.net === 'limited' ? '<textarea id="cdEnvSites" class="cd-envdlg-vars cd-envnet-sites" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Sites, one per line" placeholder="api.example.com&#10;*.example.org">' + esc(d.sites || '') + '</textarea>' : '') +
-      (d.siteErr ? '<p class="cd-errline" role="alert" id="cdEnvSiteErr">' + esc(d.siteErr) + '</p>' : '') +
-      '<p class="cd-envdlg-note cd-env-help" id="cdEnvNetHelp">' + esc(help) + '</p>' +
-      (win && d.net !== 'full' ? '<p class="cd-envdlg-note cd-envnet-win" id="cdEnvNetWin">On this computer only Coder’s web tools are limited; commands are not.</p>' : '');
+    const help = d.net === 'limited' ? 'One site per line. Coder reaches these without asking, and asks first for any other site and for web search. Add the places packages come from too, like registry.npmjs.org. Connectors are not affected.'
+      : d.net === 'none' ? 'Coder can’t reach any site, and web search is off. Connectors are not affected.'
+      : 'Coder can reach any site.';
+    return '<h2 id="cdEnvNetL">Network access</h2>' +
+      '<div class="ce-seg" role="radiogroup" aria-labelledby="cdEnvNetL" id="cdEnvNet">' + ['full', 'limited', 'none'].map((m) => '<button type="button" role="radio" aria-checked="' + (d.net === m) + '" ' + (d.net === m ? 'class="is-on" ' : '') + 'data-env-net="' + m + '">' + ENV_NET_LABEL[m] + '</button>').join('') + '</div>' +
+      (d.net === 'limited' ? '<div class="mks-fd ce-sites"><textarea id="cdEnvSites" class="ce-code" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Sites, one per line" placeholder="api.example.com&#10;*.example.org">' + esc(d.sites || '') + '</textarea></div>' : '') +
+      (d.siteErr ? '<p class="mks-err" role="alert" id="cdEnvSiteErr">' + esc(d.siteErr) + '</p>' : '') +
+      '<p class="ce-help" id="cdEnvNetHelp">' + esc(help) + '</p>' +
+      (win && d.net !== 'full' ? '<p class="ce-help ce-warn" id="cdEnvNetWin">On this computer only Coder’s web tools are limited; commands are not.</p>' : '');
   }
   async function envAddFolder() {
     const d = S.envDlg; if (!d) return;
@@ -14623,7 +14633,7 @@
   function trustHTML() {
     const f = S.local && S.local.trustAsk;
     if (!f) return '';
-    return '<div class="cd-sure cd-trust-wrap" id="cdTrustWrap"><div class="cd-sure-box cd-trust" role="dialog" aria-modal="true" aria-labelledby="cdTrustT">' +
+    return '<div class="cd-sure cd-sure-ask cd-trust-wrap" id="cdTrustWrap"><div class="cd-sure-box cd-trust" role="dialog" aria-modal="true" aria-labelledby="cdTrustT">' +
       '<div class="cd-sure-title" id="cdTrustT">Trust this folder?</div>' +
       '<code class="cd-trust-path">' + esc(f.path) + '</code>' +
       (f.problem ? '<p class="cd-errline cd-trust-problem" role="alert">' + esc(f.problem) + '</p>' : '<div class="cd-sure-text">' + esc(TRUST_TEXT) + '</div>') +
@@ -15198,7 +15208,7 @@
   const LOCAL_CLEARED_NOTE = '/clear · Started a new conversation with empty context. Your files and the memory stay as they are.';
   // /clear <name> (2026-12-15; the commands reference: "Pass a name to label the previous conversation in the /resume picker"):
   // the conversation before it keeps that name in /rewind's "/resume (previous session)" entry, and the note says so.
-  const clearedNote = (name) => LOCAL_CLEARED_NOTE + (name ? ' The conversation before it is named \u201c' + name + '\u201d: /rewind, then /resume (previous session), goes back to it.' : '');
+  const clearedNote = (name) => LOCAL_CLEARED_NOTE + (name ? ' The conversation before it is named \u201c' + name + '\u201d: /rewind, then “The chat before /clear”, goes back to it.' : '');
   async function localClear(name) {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
@@ -16193,8 +16203,8 @@
     rows.sort((a, b) => (Number(a.users) || 0) - (Number(b.users) || 0));
     const prev = S.localPrev && S.localPrev.id === p.id ? S.localPrev : null;
     if (!rows.length && !prev) return note('Nothing to rewind to yet.');
-    const list = [...(prev ? [['resume', '/resume (previous session)' + (prev.name ? ': ' + prev.name : ''), 'The conversation from before /clear']] : []), ...rows.slice().reverse().map((c) => [c.key, String(c.text || '').replace(/\s+/g, ' ').slice(0, 90) || '(a message)', c.noCode ? 'No code restore' : c.changed ? c.changed + (c.changed === 1 ? ' file changed' : ' files changed') : 'No code changes'])];
-    const pick = await askPick('Rewind', 'Restore the session to an earlier message.', list);
+    const list = [...(prev ? [['resume', 'The chat before /clear' + (prev.name ? ': ' + prev.name : ''), 'Go back to it']] : []), ...rows.slice().reverse().map((c) => [c.key, String(c.text || '').replace(/\s+/g, ' ').slice(0, 90) || '(a message)', c.noCode ? 'Only the chat goes back' : c.changed ? c.changed + (c.changed === 1 ? ' file changed' : ' files changed') : 'No files changed'])];
+    const pick = await askPick('Rewind', 'Go back to an earlier message.', list);
     if (!pick) return;
     if (pick === 'resume') return localResumePrev();
     const c = rows.find((x) => x.key === pick);
@@ -16207,19 +16217,19 @@
   const restoredText = (b) => {
     const list = (x) => (Array.isArray(x) ? x.map(String) : []), n = (k) => k + (k === 1 ? ' file' : ' files');
     const done = list(b.restored), sk = list(b.skipped), kept = list(b.kept), why = b.why && typeof b.why === 'object' ? b.why : {};
-    if (!sk.length) return 'Restored the code: ' + n(done.length) + ' put back as ' + (done.length === 1 ? 'it was' : 'they were') + '.';
+    if (!sk.length) return 'Restored the files: ' + n(done.length) + ' put back as ' + (done.length === 1 ? 'it was' : 'they were') + '.';
     const names = (l, f) => l.slice(0, 10).map(f).join('; ') + (l.length > 10 ? '; and ' + (l.length - 10) + ' more' : '');
-    return (done.length ? 'Restored the code: ' + n(done.length) + ' put back as ' + (done.length === 1 ? 'it was' : 'they were') + ', but skipped ' + n(sk.length) + ': ' : 'No files were put back. Skipped ' + n(sk.length) + ': ') +
+    return (done.length ? 'Restored the files: ' + n(done.length) + ' put back as ' + (done.length === 1 ? 'it was' : 'they were') + ', but skipped ' + n(sk.length) + ': ' : 'No files were put back. Skipped ' + n(sk.length) + ': ') +
       names(sk, (f) => f + ' (' + (why[f] || 'a link, a hard-linked file, or one too big to keep') + ')') + '.' +
       (kept.length ? ' Because of that, the ' + n(kept.length) + ' made since then ' + (kept.length === 1 ? 'was' : 'were') + ' kept: ' + names(kept, (f) => f) + '. Delete what you don’t want.' : '');
   };
   async function localRewind(c, first) {
     const p = S.project;
     const chatOk = Number.isInteger(c.msg) && Number.isInteger(c.ev);
-    const choices = [...(c.code && chatOk ? [['both', 'Restore code and conversation']] : []), ...(chatOk ? [['chat', 'Restore conversation']] : []), ...(c.code ? [['code', 'Restore code']] : []),
+    const choices = [...(c.code && chatOk ? [['both', 'Restore files and chat']] : []), ...(chatOk ? [['chat', c.code ? 'Restore chat only' : 'Restore chat']] : []), ...(c.code ? [['code', chatOk ? 'Restore files only' : 'Restore files']] : []),
       ...(chatOk ? [['sumfrom', 'Summarize from here'], ...(first ? [] : [['sumupto', 'Summarize up to here']])] : [])];
-    if (!choices.length) return note('Nothing to restore for this message: its files are as they were, and the conversation was summarized after it.');
-    const pick = await askPick('Rewind to this message?', (c.code ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. Nothing is committed. ' : '') + (c.noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the conversation can go back. To restore the code from that turn, rewind to the message that started it. ' : '') + (chatOk ? '' : 'The conversation was summarized after this message, so only the code can go back.'), choices, appsStay(Number.isInteger(c.ev) ? c.ev : -1));
+    if (!choices.length) return note('Nothing to go back to at this message: no files changed, and the chat was summarized after it.');
+    const pick = await askPick('Rewind to this message?', (c.code ? REWIND.files + 'Nothing goes to GitHub. ' : '') + (c.noCode ? REWIND.noCode : '') + (chatOk ? REWIND.sum : 'The chat was summarized after this message, so only the files can go back.'), choices, appsStay(Number.isInteger(c.ev) ? c.ev : -1));
     if (!pick || !S.project || S.project.id !== p.id) return;
     // (A background command's end, or a waiting message, may have started a turn while the window was open. 2026-12-22.)
     if (S.running) return note('Coder is still working: /rewind once it is done.');
@@ -16228,7 +16238,7 @@
     // of it; and its long pastes come back as chips.)
     const toBox = () => { if (S.draft) return; const up = userPastes(c.full || c.text || '', c.pastes); if (!up.text && !up.pastes.length) return; S.draft = up.text; if (up.pastes.length) S.pastes = [...(S.pastes || []), ...up.pastes.map((t) => ({ text: t, lines: t.replace(/\n$/, '').split('\n').length }))]; };
     if (pick === 'sumfrom' || pick === 'sumupto') {
-      const focus = await askText('Summarize ' + (pick === 'sumfrom' ? 'from here' : 'up to here'), 'Anything the summary should keep? (Optional: leave it empty for a general summary.)', 'Summarize', '', { optional: true, max: 20000 });
+      const focus = await askText('Summarize ' + (pick === 'sumfrom' ? 'from here' : 'up to here'), 'Anything the summary should keep? You can leave this empty.', 'Summarize', '', { optional: true, max: 20000 });
       if (focus === null || !S.project || S.project.id !== p.id) return;
       if (S.running) return note('Coder is still working: /rewind once it is done.');
       if (pick === 'sumfrom') toBox();
@@ -18720,9 +18730,9 @@
   function deskCardsHTML() {
     const p = S.project; if (!deskOk(p)) return '';
     const run = ((S.desk && S.desk.servers && S.desk.servers[p.folder]) || []).filter((c) => c.running);
-    // (THE PREVIEW ROW, owner-approved 2026-12-12: the globe in a soft square, "<name> is running" over its address, "Open ›";
-    // the whole row opens the browser pane at that address.)
-    return run.length ? '<div class="cd-desk-cards">' + run.map((c) => '<button type="button" class="cd-desk-card cd-pvrow" data-desk="pv-open" data-desk-name="' + esc(c.name) + '" data-tip="Open in the browser"><span class="cd-pvrow-ic" aria-hidden="true">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</span><span class="cd-pvrow-t"><b>' + esc(c.name) + ' is running</b><span class="cd-ell">' + esc(c.url.replace(/^https?:\/\//, '')) + '</span></span><span class="cd-pvrow-go">Open ›</span></button>').join('') + '</div>' : '';
+    // (THE PREVIEW ROW: the globe, "Preview is running" over its name and address, "Open"; the whole row opens the browser pane at that address. The gray
+    // card's look since 2026-12-31.)
+    return run.length ? '<div class="cd-desk-cards">' + run.map((c) => '<button type="button" class="cd-pvrow" data-desk="pv-open" data-desk-name="' + esc(c.name) + '" data-tip="Open in the browser"><span class="cd-pvrow-ic" aria-hidden="true">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="20" height="20"') + '</span><span class="cd-pvrow-t"><b>Preview is running</b><span class="cd-ell">' + esc(c.name + ' · ' + c.url.replace(/^https?:\/\//, '')) + '</span></span><span class="cd-pvrow-go">Open</span></button>').join('') + '</div>' : '';
   }
   async function deskServers(folder) {
     try { const l = await DESKTOP_DESK.previewList({ folder }); S.desk.launch = { ...l, folder }; S.desk.servers = { ...(S.desk.servers || {}), [folder]: l.configurations }; }
@@ -20284,7 +20294,7 @@
     on('#cdEnvAddFolder', 'click', () => envAddFolder());
     on('[data-env-unfold]', 'click', (e) => { if (!S.envDlg) return; S.envDlg.folders.splice(Number(e.currentTarget.dataset.envUnfold), 1); draw(); });
     on('#cdEnvVars', 'input', (e) => { if (S.envDlg) S.envDlg.vars = e.target.value; });
-    on('#cdEnvCancel', 'click', () => { S.envDlg = null; draw(); });
+    on('#cdEnvCancel, #cdEnvDlg [data-x]', 'click', () => { S.envDlg = null; draw(); });
     on('#cdEnvSave', 'click', () => envSave());
     on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });
     on('#cdEnvDelYes', 'click', () => envDelete());
@@ -21133,6 +21143,7 @@
     // A FILE TO SAVE (Gloopy's, or one the owner attached): fetched signed in, saved as a data: address (the page's rules block blob: ones).
     on('[data-file-get]', 'click', (e) => getFile(e.currentTarget));
     on('[data-slash]', 'mousedown', (e) => { e.preventDefault(); pickSlash(e.currentTarget.dataset.slash); });
+    on('[data-panel-more]', 'click', (e) => { const b = e.currentTarget, on = S.panelMore = !S.panelMore; b.closest('.cd-btw').classList.toggle('is-more', on); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Hide details' : 'Show details'; });
     on('[data-btw-close]', 'click', () => { S.btw = null; draw(); });
     on('[data-agv-close]', 'click', () => { S.agentsView = false; draw(); });
     on('[data-agv-new]', 'click', () => agentsAsk(AGENTS_NEW_PROMPT));

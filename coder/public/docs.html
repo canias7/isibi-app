@@ -438,7 +438,7 @@
         <ul>
           <li>A saved environment is a name for where a chat works: its folders, its network access and its variables. On the new chat screen in the desktop app, click <b>This computer</b> under the message box, then <b>+ New environment</b>. Pick one there before you send the first message. <b>Ctrl</b>+<b>Alt</b>+<b>1</b> to <b>9</b> picks one and <b>0</b> makes a new one (<b>Cmd</b>+<b>Option</b> on a Mac).</li>
           <li>It needs a name and at least one folder you trust, up to 20; the first is the chat's own folder. You can have 50 environments.</li>
-          <li><b>Variables</b>: one <code>KEY=value</code> per line, up to 500 lines; lines starting with <code>#</code> are notes. If a line is wrong, the form says which one. Variables already set on your computer keep their own value, and so do <code>PATH</code>, <code>HOME</code> and names starting with <code>CODER_</code>. They are kept only on your computer, encrypted when it has a keychain.</li>
+          <li><b>Variables</b>: values your project reads, one <code>NAME=value</code> per line, up to 500 lines; lines starting with <code>#</code> are notes. If a line is wrong, the form says which one. Variables already set on your computer keep their own value, and so do <code>PATH</code>, <code>HOME</code> and names starting with <code>CODER_</code>. They are kept only on your computer, encrypted when it has a keychain.</li>
           <li><b>Network access</b>: <b>Full</b>, <b>Limited</b> to the sites you list, or <b>None</b>. On Windows this limits Coder's web tools, not its commands.</li>
           <li>To change or delete one, point at it in the list and click its gear. New folders and network access apply to new chats: chats already started keep theirs. New values of the variables reach those chats the next time they start, for example after you reopen the app. If you delete an environment its variables are deleted too, and its chats go on without them.</li>
         </ul>
@@ -781,7 +781,7 @@
           <li>A helper is a <code>.md</code> file in <code>~/.coder/agents/</code> (all your projects) or a project's <code>.coder/agents/</code>. At its top, between two <code>---</code> lines, it has a <code>name</code> and a <code>description</code>; the rest is its instructions. Coder starts one by itself when its description fits the task, or when you name it with @.</li>
           <li>It can also have <code>tools</code>, <code>disallowedTools</code>, <code>model</code>, <code>effort</code>, <code>permissionMode</code>, <code>maxTurns</code>, <code>memory</code> (user, project or local), <code>skills</code>, <code>isolation: worktree</code>, <code>background</code>, <code>mcpServers</code>, <code>hooks</code> and <code>color</code>. What you leave out follows the chat. A value Coder doesn't know is passed by.</li>
           <li>With two of the same name, the project's is used, then yours; one named like a built-in helper replaces it.</li>
-          <li><code>/agents</code> lists them all, and names each file that is not used and why. A helper you add or change can be used right away.</li>
+          <li><code>/agents</code> lists them all, and names each file that is not used and why. <b>Show details</b> has each one’s tools, model and file. A helper you add or change can be used right away.</li>
           <li>A helper never gets more than the chat allows: your Ask and Block rules hold for it, and in Manual its changes ask you too. A helper that came with a project can loosen that (<code>permissionMode: acceptEdits</code> or <code>auto</code>), run hooks or start connectors only while <b>Trust this folder's settings</b> is on; your own can. With <code>permissionMode: dontAsk</code>, what would ask you is refused instead.</li>
         </ul>
       </section>
@@ -808,7 +808,7 @@
         <h3 id="btw-fork">Side questions with /btw</h3>
         <ul>
           <li><code>/btw</code> asks a quick question without adding it to the chat. With a helper's view open, it answers about that helper's work.</li>
-          <li>In the answer box, <b>Fork to a helper</b> (or the <code>f</code> key) turns the question and answer into a helper that keeps working on it in the background. It starts right away, even while Coder is still working on your message.</li>
+          <li>Under the answer, <b>Let a helper work on it</b> (or the <code>f</code> key) turns the question and answer into a helper that keeps working on it in the background. It starts right away, even while Coder is still working on your message.</li>
         </ul>
 
         <h3 id="view-debug">The view, and a debug log</h3>
@@ -1039,8 +1039,8 @@
         <h3 id="cl-env">Cloud environments</h3>
         <ul>
           <li>An environment is what a cloud chat starts with: its network access, its variables, its setup script and its saved keys. Every account has <b>Default</b>. Pick another with the button beside <b>Cloud</b> under the message box (on a phone: <b>Chat settings</b>, <b>Environment</b>); its menu has a pencil to edit each one, and <b>New environment</b>. You can have 30.</li>
-          <li><b>Network access</b>: <b>None</b>, <b>Limited</b> (the websites you list, one per line, with <code>*.</code> for all of a website's subdomains, and, with <b>Allow package managers</b> on, places like npm, PyPI and GitHub) or <b>Full</b>. It is about the commands Coder runs.</li>
-          <li><b>Environment variables</b>: one <code>NAME=value</code> per line. Commands can read them, so don't put passwords there.</li>
+          <li><b>Network access</b>: <b>None</b>, <b>Limited</b> (the websites you list, one per line, with <code>*.</code> for all of a website's subdomains, and, with <b>Allow known places for code</b> on, places like npm, PyPI and GitHub) or <b>Full</b>. It is about the commands Coder runs.</li>
+          <li><b>Variables</b>: values your project reads, one <code>NAME=value</code> per line. Commands can read them, so don't put passwords there.</li>
           <li><b>Setup script</b>: runs as admin in a new chat, before its first message, for at most 5 minutes, for example to install a program. What it installs is kept for about two days, so the next chats start with it and it doesn't run again. It does run again when you change the script or the network access. The kept result is not used when the script failed or wrote into the project's own folder.</li>
           <li><b>Saved keys</b>: a key for one website. It is added to requests to that website on their way out; commands and Coder never see it, and it is never shown again. To change one, delete it and add it again. Coder can also ask you for a key with a card in the chat.</li>
           <li>To change the environment of a chat you already have, open the chat's <b>⋯</b> menu in the list, then <b>Edit environment</b>. Network and key changes reach a working chat in about a minute, variables with its next message, and a changed setup script only new chats. The change is for every chat with that environment.</li>

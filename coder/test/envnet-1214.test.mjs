@@ -404,9 +404,9 @@ test("N11 the form: Description under Name, Network access Full | Limited | None
     const { p, errors } = await site(browser);
     await p.click("#cdNlEnv"); await p.click("#cdNlNewEnv");
     await p.waitForSelector("#cdEnvDlg");
-    // The order: Name, Description, Folders, Network access, Environment variables.
-    const labels = await p.$$eval("#cdEnvDlg .cd-envdlg-lbl", (l) => l.map((x) => x.textContent));
-    assert.deepEqual(labels, ["Name", "Description", "Folders", "Network access", "Environment variables"]);
+    // The order: Name, Description, Folders, Network access, Variables.
+    const labels = await p.$$eval("#cdEnvDlg :is(.mks-form h2, label)", (l) => l.map((x) => x.textContent));
+    assert.deepEqual(labels, ["Name", "Description", "Folders", "Network access", "Variables"]);
     assert.equal(/Instructions|Permissions|Connectors|· new/.test(await p.textContent("#cdEnvDlg")), false, "only the two additions");
     assert.deepEqual(await p.$$eval("[data-env-net]", (l) => l.map((x) => x.textContent + (x.getAttribute("aria-checked") === "true" ? "*" : ""))), ["Full*", "Limited", "None"], "Full by default");
     assert.equal(await p.$("#cdEnvSites"), null);
@@ -416,7 +416,7 @@ test("N11 the form: Description under Name, Network access Full | Limited | None
     await shot(p, "01-new-full-light");
     await p.click("[data-env-net='limited']");
     await p.waitForSelector("#cdEnvSites");
-    assert.match(await p.textContent("#cdEnvNetHelp"), /^One site per line\. Coder’s commands and web fetches reach these without asking; other sites ask first, and so does web search\. Add the package registries you need too, like registry\.npmjs\.org\. Connectors are not affected\.$/);
+    assert.match(await p.textContent("#cdEnvNetHelp"), /^One site per line\. Coder reaches these without asking, and asks first for any other site and for web search\. Add the places packages come from too, like registry\.npmjs\.org\. Connectors are not affected\.$/);
     assert.equal(await p.$("#cdEnvNetWin"), null, "a Mac: commands are fenced, no warning");
     await p.fill("#cdEnvSites", "api.stripe.com\nhttps://github.com\nregistry.npmjs.org");
     await p.click("#cdEnvSave");

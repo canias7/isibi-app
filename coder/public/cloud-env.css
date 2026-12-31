@@ -1,7 +1,7 @@
 /* CLOUD ENVIRONMENTS (2026-12-24; cloud-env.js): the menu's own parts (the rest is .gf-ro's, app.css) and the form. The dark
    colours are here too, from html[data-theme]: this sheet is not one of those coder-dark.css is made from. */
-html { --ce-bg: #ffffff; --ce-ln: #e3e3e3; --ce-tx: #151515; --ce-dm: #676767; --ce-lb: #474747; --ce-hv: #f3f3f3; --ce-seg: #f0f0f0; --ce-on: #ffffff; --ce-dk: #151515; --ce-dkt: #ffffff; --ce-bad: #b3261e; --ce-warn: #8a5a12; }
-html[data-theme="dark"] { --ce-bg: #262626; --ce-ln: #3d3d3d; --ce-tx: #efefef; --ce-dm: #a4a4a4; --ce-lb: #c5c5c5; --ce-hv: #2c2c2c; --ce-seg: #1b1b1b; --ce-on: #3c3c3c; --ce-dk: #efefef; --ce-dkt: #1b1b1b; --ce-bad: #ff9d92; --ce-warn: #e3b566; }
+html { --ce-ln: #e3e3e3; --ce-tx: #151515; --ce-dm: #676767; --ce-warn: #8a5a12; }
+html[data-theme="dark"] { --ce-ln: #3d3d3d; --ce-tx: #efefef; --ce-dm: #a4a4a4; --ce-warn: #e3b566; }
 .ce-ctl .ce-nm { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ce-menu { width: 264px; }
 .ce-list { max-height: min(300px, 40vh); overflow-y: auto; }
@@ -13,48 +13,29 @@ html[data-theme="dark"] { --ce-bg: #262626; --ce-ln: #3d3d3d; --ce-tx: #efefef; 
 .ce-line { height: 1px; background: var(--ce-ln); margin: 5px 4px; }
 .ce-say { margin: 0; padding: 6px 9px 8px; font: 13.5px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ce-dm); }
 .ce-link { border: 0; background: none; padding: 0; font: inherit; color: var(--ce-tx); text-decoration: underline; cursor: pointer; }
-.ce-veil { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 20, 20, .35); font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ce-tx); }
-.ce-box { box-sizing: border-box; width: 100%; max-width: 500px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--ce-bg); border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .18); padding: 20px 20px 0; }
-html[data-theme="dark"] .ce-box { border: 1px solid var(--ce-ln); }
-.ce-box h2 { margin: 0 0 4px; font: 600 16px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
-.ce-l { display: block; margin: 16px 0 6px; font: 600 12.5px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ce-lb); }
-.ce-in { display: block; box-sizing: border-box; width: 100%; border: 1px solid var(--ce-ln); border-radius: 9px; padding: 8px 10px; font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ce-tx); background: var(--ce-bg); outline: 0; }
-.ce-in:focus { border-color: var(--ce-tx); }
-.ce-in:disabled { color: var(--ce-dm); background: var(--ce-hv); }
-.ce-in::placeholder { color: var(--ce-dm); opacity: .75; }
-.ce-code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; min-height: 60px; }
-.ce-help { margin: 6px 0 0; font-size: 12.5px; color: var(--ce-dm); }
+/* (The form: the window, its fields and its buttons are New skill's, mate-skills.css; here is only what New skill doesn't have. 2026-12-31.) */
+.ce-box .ce-code { min-height: 60px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; overflow: auto; }
+.ce-box input:disabled { color: var(--mks-d); }
+.ce-box select { display: block; box-sizing: border-box; width: 100%; min-height: 44px; padding: 9.5px 12px; border: 1.5px solid transparent; border-radius: 16px; outline: 0; background: var(--mks-in); font: inherit; color: inherit; } .ce-box select:focus { border-color: var(--mks-t); }
+.ce-help { margin: 7px 0 0; font-size: 13px; color: var(--mks-d); overflow-wrap: anywhere; }
 .ce-help:empty { display: none; }
 .ce-warn { color: var(--ce-warn); }
-.ce-err { margin: 10px 0 0; font-size: 13px; color: var(--ce-bad); overflow-wrap: anywhere; }
 .ce-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--seg); }
 .ce-seg button { border: 0; background: none; border-radius: 99px; padding: 6px 16px; cursor: pointer; font: 500 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--seg-tx); }
 .ce-seg button.is-on { background: var(--seg-on); color: var(--seg-ontx); }
-.ce-sw { display: flex; align-items: center; gap: 14px; margin-top: 14px; cursor: pointer; }
+.ce-sw { display: flex; align-items: center; gap: 14px; margin-top: 16px; cursor: pointer; }
 .ce-sw span, .ce-key span { flex: 1; min-width: 0; }
-.ce-sw b, .ce-key b { display: block; font-weight: 500; overflow-wrap: anywhere; }
-.ce-sw small, .ce-key small { display: block; font-size: 12.5px; color: var(--ce-dm); overflow-wrap: anywhere; }
-.ce-key { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--ce-ln); }
-.ce-x { border: 0; background: none; border-radius: 7px; padding: 6px 9px; color: var(--ce-dm); cursor: pointer; font-size: 13px; }
-.ce-x:hover, .ce-plus:hover { background: var(--ce-hv); }
-.ce-plus { display: inline-flex; align-items: center; gap: 7px; margin: 8px 0 0 -8px; border: 0; background: none; border-radius: 8px; padding: 6px 9px; cursor: pointer; font: 500 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ce-tx); }
-.ce-add { margin-top: 10px; padding-left: 14px; border-left: 2px solid var(--ce-ln); }
-.ce-add .ce-l:first-child { margin-top: 0; }
-.ce-red { border: 0; background: none; padding: 6px 0; cursor: pointer; font: 500 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ce-bad); }
-.ce-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
-.ce-foot > span { flex: 1; }
-.ce-foot > .ce-help { margin: 0; }
-#ceFoot, .ce-box > .ce-foot { position: sticky; bottom: 0; margin: 14px -20px 0; padding: 12px 20px 16px; background: var(--ce-bg); border-top: 1px solid var(--ce-ln); }
-.ce-b { border: 1px solid var(--ce-ln); background: none; border-radius: 8px; padding: 8px 14px; cursor: pointer; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ce-tx); white-space: nowrap; }
-.ce-b:hover { background: var(--ce-hv); }
-.ce-b.ce-dark, .ce-b.ce-dark:hover { background: var(--ce-dk); border-color: var(--ce-dk); color: var(--ce-dkt); }
-.ce-b:disabled { opacity: .45; cursor: default; }
-:is(.ce-veil, .ce-menu) button:focus-visible { outline: 2px solid #1680f3; outline-offset: 1px; }
+.ce-sw b, .ce-key b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.ce-sw small, .ce-key small { display: block; font-size: 13px; color: var(--mks-d); overflow-wrap: anywhere; }
+.ce-key { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 10px 10px 16px; border-radius: 18px; background: var(--mks-in); }
+.ce-x { border: 0; background: none; border-radius: 50%; width: 32px; height: 32px; padding: 0; } .ce-box .ce-x { color: var(--mks-d); font-size: 13px; } @media (hover: hover) { .ce-x:hover { background: var(--mks-top); } }
+.ce-plus { margin-top: 10px; } .ce-sites { margin-top: 10px; }
+.ce-red { border: 0; background: none; padding: 6px 0; } .ce-box .ce-red { font-weight: 600; color: var(--mks-red); }
+.ce-box .mks-end > .ce-help { flex: 0 0 100%; margin: 0; } #ceFoot { flex-wrap: wrap; } .ce-box > .mks-err { flex: none; }
+.ce-menu button:focus-visible { outline: 2px solid #1680f3; outline-offset: 1px; }
 @media (max-width: 640px) {
   #gfApp .cd-nl .cd-nl-left > .ce-ctl { position: static; }
   .ce-ctl .ce-nm { max-width: 110px; }
-  .ce-veil { padding: 0; align-items: flex-end; }
-  .ce-box { max-width: none; max-height: 92vh; max-height: 92dvh; border-radius: 16px 16px 0 0; }
-  .ce-in { font-size: 16px; } .ce-code { font-size: 14px; }
+  .ce-box :is(.ce-code, select) { font-size: 16px; }
   .ce-pen { padding: 9px; }
 }

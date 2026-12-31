@@ -367,7 +367,7 @@ test("MC9 the account's connectors in a local chat: the Worker's /api/coder/mcp 
 test("MC10 the desktop app lets /mcp through; the page's /mcp: in the / list, its panel from the runner, its reconnect, enable and disable; no product names shown", () => {
   assert.ok(RUN.LOCAL_PATHS.has("/mcp"));
   assert.match(DESKTOP, /"\/memory", "\/mcp",/);
-  assert.match(PUBLIC, /\['\/mcp', 'Manage MCP servers/);
+  assert.match(PUBLIC, /\['\/mcp', 'Manage this chat’s connectors/);
   assert.match(PUBLIC, /if \(!GLOOPY && \/\^\\\/mcp\(\?:\\s\|\$\)\/i\.test\(text\)\) \{ boxEmpty\(\); mcpCmd\(/);
   assert.match(PUBLIC, /localCall\('GET', '\/mcp'\)/);
   assert.match(PUBLIC, /\/\^\(reconnect\|enable\|disable\)\\s\+\(\.\+\)\$\/i/);

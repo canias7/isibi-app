@@ -270,7 +270,7 @@ test("ACP3 long and odd words, a chat deleted since, a phone's width, light and 
 
 // ── ENVIRONMENTS ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 const newEnv = async (p) => { await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm"); await p.click("#cdNlEnv"); await p.click("#cdNlNewEnv"); await p.waitForSelector("#cdEnvName"); };
-const envFill = async (p, s, { name = "Shop", vars = "", folder = 0 } = {}) => { await p.fill("#cdEnvName", name); s.choose = s.dirs[folder]; await p.click("#cdEnvAddFolder"); await p.waitForSelector(".cd-env-folder"); await p.fill("#cdEnvVars", vars); };
+const envFill = async (p, s, { name = "Shop", vars = "", folder = 0 } = {}) => { await p.fill("#cdEnvName", name); s.choose = s.dirs[folder]; await p.click("#cdEnvAddFolder"); await p.waitForSelector(".cd-envdlg-folder"); await p.fill("#cdEnvVars", vars); };
 test("EVP1 the form: what is typed stays through every redraw; a line that is not KEY=value is said by its number and never repeated; Create pressed twice makes one", skip, () => withBrowser(async (b) => {
   const { p, s, errors, close, shot } = await open(b);
   await newEnv(p);

@@ -47,7 +47,7 @@ test("B22 M-r2-16: a restore that put back nothing is a failure and keeps the la
   assert.match(R.restoreNone(["a.txt"]), /^Failed to restore the code: No files were restored\. 1 path was skipped for link safety: .*a\.txt/);
   const src = (await import("node:fs")).readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(src, /if \(!\(restored\.length === 0 && skippedFiles\.length > 0\)\) commits = commits\.filter/);
-  assert.match(R.restoreSkipped(["a.txt"]), /^Restored the code, but skipped 1 file/);
+  assert.match(R.restoreSkipped(["a.txt"]), /^Restored the files, but skipped 1 file/);
 });
 
 test("B22 I46: a job started from GitHub gets no memory and saves none", async () => {

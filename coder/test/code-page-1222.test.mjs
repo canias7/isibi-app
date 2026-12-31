@@ -151,19 +151,19 @@ test("CP2 /undo opens the rewind picker: each message with its file count; Resto
     const box = p.locator(".cd-sure-box").last();
     await box.waitFor({ timeout: 8000 });
     const t = await box.innerText();
-    assert.match(t, /Now only look[\s\S]*No code changes[\s\S]*Fix the types[\s\S]*2 files changed/);
+    assert.match(t, /Now only look[\s\S]*No files changed[\s\S]*Fix the types[\s\S]*2 files changed/);
     await shot(p, "code-1222-rewind.png");
     await box.getByText("Fix the types").click();
     const b2 = p.locator(".cd-sure-box").last();
-    await b2.getByText("Restore code", { exact: true }).waitFor({ timeout: 8000 });
+    await b2.getByText(/^Restore files( only)?$/).waitFor({ timeout: 8000 });
     await shot(p, "code-1222-rewind-2.png");
-    await b2.getByText("Restore code", { exact: true }).click();
+    await b2.getByText(/^Restore files( only)?$/).click();
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/rewind"), null, { timeout: 8000 });
     const call = await p.evaluate(() => window.__calls.find((c) => c[1] === "/rewind")[2]);
     assert.deepEqual([call.id, call.code, call.chat], [1, true, false]);
     await p.waitForTimeout(400);
     await shot(p, "code-1222-restored.png");
-    assert.match(await p.locator("body").innerText(), /Restored the code: 1 file put back as it was, but skipped 2 files: link\.txt \(it is a link\); \/Users\/ana\/notes\/plan\.md \(it could not be written[^)]*\)\. Because of that, the 1 file made since then was kept: src\/new\.ts\./);
+    assert.match(await p.locator("body").innerText(), /Restored the files: 1 file put back as it was, but skipped 2 files: link\.txt \(it is a link\); \/Users\/ana\/notes\/plan\.md \(it could not be written[^)]*\)\. Because of that, the 1 file made since then was kept: src\/new\.ts\./);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

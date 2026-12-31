@@ -96,8 +96,8 @@ test("undo: a link that an edit left alone holds nothing up and isn't named", wi
 test("the page's words after an undo: counts, names, reasons, what was kept", () => {
   const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), a = src.indexOf("  const restoredText = (b) => {"), end = src.indexOf("\n  };", a);
   const say = new Function(src.slice(a, end + 5) + "\nreturn restoredText;")();
-  assert.equal(say({ restored: ["a", "b"], skipped: [] }), "Restored the code: 2 files put back as they were.");
-  assert.equal(say({ restored: ["a"], skipped: ["b"], why: { b: "it is a link" }, kept: ["n"] }), "Restored the code: 1 file put back as it was, but skipped 1 file: b (it is a link). Because of that, the 1 file made since then was kept: n. Delete what you don’t want.");
+  assert.equal(say({ restored: ["a", "b"], skipped: [] }), "Restored the files: 2 files put back as they were.");
+  assert.equal(say({ restored: ["a"], skipped: ["b"], why: { b: "it is a link" }, kept: ["n"] }), "Restored the files: 1 file put back as it was, but skipped 1 file: b (it is a link). Because of that, the 1 file made since then was kept: n. Delete what you don’t want.");
   assert.match(say({ restored: [], skipped: ["b"] }), /^No files were put back\. Skipped 1 file: b \(a link, a hard-linked file, or one too big to keep\)\.$/, "an older agent's answer");
 });
 

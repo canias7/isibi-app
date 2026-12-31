@@ -5,7 +5,7 @@
 //   2. Rewind's "Restore code" puts back only the files Coder's file tools changed, as Claude Code's checkpoints: "A file that
 //      only Bash commands changed isn't tracked and stays as it is"; "Once Claude has edited a file with its file editing
 //      tools in your conversation, /rewind undoes changes that Bash commands make to that file afterward"; links skipped
-//      ("Restored the code, but skipped N files"); the code choices only "when the selected checkpoint has tracked file
+//      ("Restored the files, but skipped N files"); the code choices only "when the selected checkpoint has tracked file
 //      changes to revert".
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -87,11 +87,11 @@ test("CD562 what each commit keeps for Rewind, and what Restore code puts back: 
   assert.ok(body, "coder.js has codeToRestore");
   const pageCheck = new Function("commits", "turn", body[1]);
   for (const [list, turn] of [[cs, 2], [[c1, c2], 2], [cs, 5], [[{ sha: "z0", turn: 1 }, c2], 2], [[c1, c2, c3], 3], [[], 1]]) assert.equal(pageCheck(list, turn), R.codeToRestore(list, turn));
-  assert.match(src, /Restoring the code puts back the files Coder\\'s file tools changed, as they were before you sent it; files only commands changed stay as they are\./);
-  assert.match(src, /Only commands changed files after this message, and those stay as they are, so only the chat can go back\./);
+  assert.match(src, /The files Coder changed go back to how they were before you sent it\. Files that only commands changed stay\./);
+  assert.match(src, /Only commands changed files after this message, and those stay, so only the chat can go back\./);
   // Claude Code's warning for skipped files (2.1.323), with the names.
-  assert.equal(R.restoreSkipped(["link.js"]), "Restored the code, but skipped 1 file: the tracked path is (or became) a link or other non-regular file, its directory changed since the checkpoint, or its backup could not be safely read. Skipped files were left untouched: link.js.");
-  assert.match(R.restoreSkipped(Array.from({ length: 22 }, (_, k) => "f" + k)), /^Restored the code, but skipped 22 files: .* f19 and 2 more\.$/);
+  assert.equal(R.restoreSkipped(["link.js"]), "Restored the files, but skipped 1 file: the tracked path is (or became) a link or other non-regular file, its directory changed since the checkpoint, or its backup could not be safely read. Skipped files were left untouched: link.js.");
+  assert.match(R.restoreSkipped(Array.from({ length: 22 }, (_, k) => "f" + k)), /^Restored the files, but skipped 22 files: .* f19 and 2 more\.$/);
 });
 
 function fakeBucket() {
@@ -149,7 +149,7 @@ test("CD563 Rewind's Restore code in the Worker: the machine is asked to restore
   // Skipped files: Claude Code's warning, with their names; Coder is told too.
   x = await setup(tracked, { ok: true, sha: "f9", restored: ["src/new.js"], skipped: ["src/app.js"] });
   await rw(x.go, { turn: 2, code: true });
-  assert.match(x.read("events.json").at(-1).text, /\(1 file restored, .*\)\. Restored the code, but skipped 1 file: the tracked path is \(or became\) a link or other non-regular file, its directory changed since the checkpoint, or its backup could not be safely read\. Skipped files were left untouched: src\/app\.js\.$/);
+  assert.match(x.read("events.json").at(-1).text, /\(1 file restored, .*\)\. Restored the files, but skipped 1 file: the tracked path is \(or became\) a link or other non-regular file, its directory changed since the checkpoint, or its backup could not be safely read\. Skipped files were left untouched: src\/app\.js\.$/);
   assert.match(x.read("messages.json").at(-1).content, /back as they were: src\/new\.js\. Skipped and left as they are: src\/app\.js\. Files that only commands changed/);
   // Code and chat: the chat is cut too.
   x = await setup(tracked);
@@ -283,7 +283,7 @@ test("CD564 the machine's restore (real git): a file the tools changed goes back
 test("CD565 the README and the docs say both changes", () => {
   const readme = read("README.md");
   assert.match(readme, /read-only commands wait for the checker too/);
-  assert.match(readme, /Restore code puts back only the files Coder's file tools changed/);
+  assert.match(readme, /Restore files puts back only the files Coder's file tools changed/);
 });
 
 test("undoLine: a short line naming what was undone (up to 5 files, else counted)", async () => {

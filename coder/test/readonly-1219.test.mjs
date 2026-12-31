@@ -215,7 +215,7 @@ test("RO7 browser: three answers, Read only kept; the chat's label, its card, an
     await shot(p, "2-chat-with-read-only-label");
     await p.click("#cdRoPill");
     await p.waitForSelector("#cdRoCard #cdRoTrust");
-    assert.match(await p.textContent("#cdRoCard"), /can’t run commands, edit or write files, fetch or open the web, use the browser or call connectors/);
+    assert.match(await p.textContent("#cdRoCard"), /can’t run commands, change files, go online, or use the browser or connectors/);
     await shot(p, "3-read-only-label-clicked");
     await p.click("#cdRoTrust");
     await p.waitForFunction(() => !document.querySelector("#cdRoPill"));

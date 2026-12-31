@@ -423,7 +423,7 @@ test("P6 /clear <name>: the note names the conversation before it, and /rewind's
     await p.waitForFunction(() => document.body.textContent.includes("The conversation before it is named “first try”"));
     await p.fill("#cdIn", "/rewind");
     await p.press("#cdIn", "Enter");
-    await p.waitForFunction(() => document.body.textContent.includes("/resume (previous session): first try"));
+    await p.waitForFunction(() => document.body.textContent.includes("The chat before /clear: first try"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

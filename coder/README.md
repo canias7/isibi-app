@@ -3640,8 +3640,8 @@ Gloopy's chats can't be shared.
 
 `/compact [what to keep]` makes the whole conversation one summary, as a job on
 the chat's machine that Coder does not answer, so its PreCompact, PostCompact and
-SessionStart hooks run (round 5). Rewind offers Claude Code's choices: Restore code and chat, chat only,
-code only (the code ones only when a later job changed files), Summarize from
+SessionStart hooks run (round 5). Rewind offers Claude Code's choices: Restore files and chat, chat only,
+files only (the files ones only when a later job changed files), Summarize from
 here and Summarize up to here (each with an optional focus); after the chat
 goes back, the message returns to the box. Rewind's points inside a summary go.
 The checkpoints can be turned off, as Claude Code's (batch 5): the environment's
@@ -3664,7 +3664,7 @@ Worker's saved copy stays exactly as it was. Gloopy's notes are not affected. Cl
 folders share it: `memoryProject`); the switches are read there from the environment the chat
 started with, the project's settings files and `~/.coder/settings.json`, as the Memory page
 reads them (FC13, FC14, 2026-12-22).
-Since 2026-11-13 Restore code puts back only the files Coder's file tools changed, like
+Since 2026-11-13 Restore files puts back only the files Coder's file tools changed, like
 Claude Code's checkpoints ("A file that only Bash commands changed isn't tracked and stays
 as it is"): each job's result names the files its write and edit changed (`edited`), kept
 with its commit, with whether the commit changed such a file by any means (`tracked`, from
@@ -3674,7 +3674,7 @@ machine's `/restore` (`restoreTracked`) puts each tracked file back as it was be
 message, or, for one first changed after it, as it was before the job that first changed
 it, so a command's later change to a tracked file is undone too, and a file the tools made
 is removed; a link, a hard-linked file, one under a link or where a folder was is skipped
-with Claude Code's warning ("Restored the code, but skipped N files: …"). Since batch 6
+with Claude Code's warning ("Restored the files, but skipped N files: …"). Since batch 6
 (M-a-08, "Go Claude Code way"; Claude Code's checkpoints: "Rewinding puts the files back
 on the disk and makes no commit") there is no commit and no push: the files are back on
 Coder's machine and the next message's save takes them to the branch in that job's own
@@ -3781,6 +3781,12 @@ never approves it. A Mate's chat and Remote Control show it with the choices tha
 Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's shared guide (`.cpx-guide`) are `gf-askc` cards too, and the list of tasks is the same
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
+
+Coder's other small windows are that one too (`.cd-sure-ask` beside `.cd-sure`: sharing a chat, trusting a folder, a connector's form and sign-in, a notice with one OK);
+a main button that deletes nothing is black there. One with a list or fields is New skill's window (`.mks-veil.is-new`, its head from `MateSkills.ui.head`, `ui.above`
+keeps it over a phone's keyboard): Rewind, Continue in cloud, a folder's connectors and a chat's (/mcp), Help, the keyboard shortcuts, a new environment (cloud and
+computer) and /sandbox. The panels over the message box (`boxPanel` in `coder.js`, `.cd-btw`: /btw, /agents, /output-style) and the row of a running preview are the
+ask card's gray (`--ga-*`), as wide as the box; what only some want to read (tools, model, files) is under "Show details". Tests: `test/cards-two-win-1231.test.mjs`.
 
 **The notes in a chat and the lines around its box** (2026-12-31) are drawn by `coder.js` in that look, in everyday words:
 - "Stopped." has Resume in Coder too (`turnStopped`; not in a chat that takes no message, `canWrite`). It sends the message a Mate's sends; what is typed in the box stays there.
@@ -4067,8 +4073,8 @@ Built the way Claude Code does them, with Coder's names.
   when the next message's key differs for the same name, `styleEditedNote`
   sends the new text as a note. Chats saved before keys were recorded get no
   edit note (`conversationStyleKey` is null).
-- */btw fork* (`btwFork` in `public/coder.js`). The /btw box has "Fork to a
-  helper" (key `f`): the question and answer become a background helper via
+- */btw fork* (`btwFork` in `public/coder.js`). The /btw box has "Let a helper
+  work on it" (key `f`): the question and answer become a background helper via
   `/subtask`. While Coder is busy in a local chat it starts at once
   (2026-12-15): the page calls the runner's `/forknow`, which hands the task to
   the running job's `deps.liveFork` starter; the fork launches in the

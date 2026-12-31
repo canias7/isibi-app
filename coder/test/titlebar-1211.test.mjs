@@ -178,7 +178,7 @@ test("TB7 a chat started from a saved environment: the grey pill before Remote C
     await p.click("#cdEnvPill");
     await p.waitForSelector("#cdEnvCard");
     const t = await p.textContent("#cdEnvCard");
-    assert.match(t, /Shop stack.*Folders.*~\/work\/shop-front.*main.*~\/work\/shop-api.*Environment variables.*API_URL.*STRIPE_KEY.*Changes apply to new chats.*Edit environment/s);
+    assert.match(t, /Shop stack.*Folders.*~\/work\/shop-front.*main.*~\/work\/shop-api.*Variables.*API_URL.*STRIPE_KEY.*Changes apply to new chats.*Edit environment/s);
     assert.doesNotMatch(t, /=x/, "no values");
     assert.equal(await p.$$eval("#cdEnvCard .cd-envc-f i", (l) => l.length), 1, "only the first is main");
     if (SHOTS) await p.screenshot({ path: join(SHOTS, "tb-env-card.png") });

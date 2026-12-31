@@ -10,7 +10,7 @@ const skip = { skip: !chromium && "playwright not installed" };
 const box = (p) => p.evaluate(() => (document.querySelector("#cdIn") || {}).value);
 const rewindList = async (p) => { await send(p, "/rewind"); await p.waitForSelector(".cd-pick-col"); return p.evaluate(() => [...document.querySelectorAll(".cd-pick-col button:not(.cd-sure-no)")].map((b) => [b.querySelector(".cd-pick-main").textContent, b.querySelector(".cd-pick-sub").textContent])); };
 const pick = async (p, words) => { await p.locator(".cd-pick-col button", { hasText: words }).first().click(); };
-const choices = async (p) => { await p.waitForFunction(() => /Rewind to this message/.test((document.querySelector(".cd-sure-title") || {}).textContent || "")); return p.evaluate(() => [...document.querySelectorAll(".cd-pick-col button:not(.cd-sure-no)")].map((b) => b.textContent)); };
+const choices = async (p) => { await p.waitForFunction(() => /Rewind to this message/.test((document.querySelector(".cd-sure-box h2") || {}).textContent || "")); return p.evaluate(() => [...document.querySelectorAll(".cd-pick-col button:not(.cd-sure-no)")].map((b) => b.textContent)); };
 /** One whole turn: the message sent, and the chat quiet again for a moment. */
 const turn = async (p, t) => {
   await send(p, t);
@@ -23,7 +23,7 @@ test("RW1 a long message comes back whole to the box, its paste as a chip; only 
     await openChat(p, SHOP, "Fixed the cart total.");
     const long = "Please do these: " + Array.from({ length: 200 }, (_, i) => "item " + i).join(", ") + ". The end.";
     await turn(p, long); await turn(p, "And now?");
-    await rewindList(p); await pick(p, "Please do these"); await choices(p); await pick(p, "Restore conversation");
+    await rewindList(p); await pick(p, "Please do these"); await choices(p); await pick(p, /^Restore chat/);
     await p.waitForFunction(() => (document.querySelector("#cdIn") || {}).value);
     assert.equal(await box(p), long);
     assert.deepEqual(await mine(p), ["Fix the cart"]);
@@ -51,15 +51,15 @@ test("RW2 files, chat or both, at every point: a changed, a new, a deleted, a re
     await p.reload({ waitUntil: "domcontentloaded" }); await openChat(p, SHOP, "Ran.");
     // The code only, back to before the command: the renamed file is back under its name, the command's own new file stays.
     let L = await rewindList(p); assert.deepEqual(L.map((x) => x[0]), ["run it", "make it", "edit it"]);
-    await pick(p, "run it"); assert.deepEqual(await choices(p), ["Restore code and conversation", "Restore conversation", "Restore code", "Summarize from here", "Summarize up to here"]);
-    await pick(p, "Restore code"); await sleep(50);
-    if (await p.locator(".cd-pick-col").count()) await p.locator(".cd-pick-col button", { hasText: /^Restore code$/ }).click().catch(() => {});
+    await pick(p, "run it"); assert.deepEqual(await choices(p), ["Restore files and chat", "Restore chat only", "Restore files only", "Summarize from here", "Summarize up to here"]);
+    await pick(p, "Restore files only"); await sleep(50);
+    if (await p.locator(".cd-pick-col").count()) await p.locator(".cd-pick-col button", { hasText: /^Restore files only$/ }).click().catch(() => {});
     await waitFor(() => existsSync(f("new.js")), 6000);
     assert.ok(existsSync(f("new.js"))); assert.ok(existsSync(f("made.txt")), "a command's own file is not touched");
     // Your own edit, then both back to the first message.
     writeFileSync(f("cart.js"), "mine\n"); renameSync(f("new.js"), f("again.js")); rmSync(f("again.js"));
     await sleep(100);
-    await rewindList(p); await pick(p, "edit it"); await choices(p); await pick(p, "Restore code and conversation");
+    await rewindList(p); await pick(p, "edit it"); await choices(p); await pick(p, "Restore files and chat");
     await p.waitForFunction(() => (document.querySelector("#cdIn") || {}).value === "edit it", null, { timeout: 8000 });
     assert.equal(readFileSync(f("cart.js"), "utf8"), cart); assert.equal(existsSync(f("new.js")), false);
     assert.deepEqual(await mine(p), ["Fix the cart"]);
@@ -74,11 +74,11 @@ test("RW3 a rewind that can't be saved changes nothing, on screen, on disk or in
   await withChat(() => steps[n++] || say("Ok."), async ({ p, c, SHOP, state }) => {
     await openChat(p, SHOP, "Fixed the cart total."); await turn(p, "make it"); assert.ok(existsSync(join(c.proj, "new.js")));
     state.fail = (m, u) => (/local-save$/.test(u) ? 0 : null);
-    await rewindList(p); await pick(p, "make it"); await choices(p); await pick(p, "Restore code and conversation");
+    await rewindList(p); await pick(p, "make it"); await choices(p); await pick(p, "Restore files and chat");
     await seesText(p, "Could not rewind, so nothing was changed");
     assert.ok(existsSync(join(c.proj, "new.js"))); assert.deepEqual(await mine(p), ["Fix the cart", "make it"]);
     state.fail = null;
-    await rewindList(p); await pick(p, "make it"); await choices(p); await pick(p, "Restore code and conversation");
+    await rewindList(p); await pick(p, "make it"); await choices(p); await pick(p, "Restore files and chat");
     await waitFor(() => !existsSync(join(c.proj, "new.js")), 6000);
     assert.equal(existsSync(join(c.proj, "new.js")), false); assert.deepEqual(await mine(p), ["Fix the cart"]);
   });
@@ -91,7 +91,7 @@ test("RW4 another chat opened while a rewind goes on keeps its own messages; the
     // (The runner's own part is held too: that wait is where the chat opened meanwhile was given this one's messages.)
     await p.exposeFunction("__held", async () => { g.waiting++; await g.wait; });
     await p.evaluate(() => { const L = window.gofartherDesktop.local, real = L.call; L.call = async (o) => { if (o.path === "/rewind") await window.__held(); return real(o); }; });
-    await rewindList(p); await pick(p, "Second thing"); await choices(p); await pick(p, "Restore conversation"); await waitFor(() => g.waiting, 6000);
+    await rewindList(p); await pick(p, "Second thing"); await choices(p); await pick(p, /^Restore chat/); await waitFor(() => g.waiting, 6000);
     await p.click('.gf-item[data-chat="' + BLOG + '"]'); await seesText(p, "Wrote it.");
     g.open(); await sleep(600);
     assert.deepEqual(await mine(p), ["Write the post"]); assert.equal(await box(p), "");
@@ -108,7 +108,7 @@ test("RW5 a very long chat, its oldest steps no longer kept: the rewind goes bac
     const x = chats.get(SHOP), cut = x.events.findIndex((e) => e.type === "user" && e.text === "two");
     x.events = x.events.slice(cut); x.messages = x.messages.slice(x.messages.findIndex((m) => m.role === "user" && m.content === "two"));
     await p.reload({ waitUntil: "domcontentloaded" }); await p.click('.gf-item[data-chat="' + SHOP + '"]'); await p.waitForFunction(() => [...document.querySelectorAll("#cdLog .cd-user .cd-bubble")].length === 2);
-    await rewindList(p); await pick(p, "three"); await choices(p); await pick(p, "Restore conversation");
+    await rewindList(p); await pick(p, "three"); await choices(p); await pick(p, /^Restore chat/);
     await p.waitForFunction(() => (document.querySelector("#cdIn") || {}).value === "three");
     assert.deepEqual(await mine(p), ["two"]);
     assert.deepEqual(chats.get(SHOP).messages.filter((m) => m.role === "user" && !m.appNote).map((m) => m.content), ["two"]);
@@ -125,8 +125,8 @@ test("RW6 two messages with the same words, sent while Coder worked, and one aft
     const at = (ms) => ms.map((m, i) => (m.role === "user" && !m.appNote && String(m.content).includes("go on") ? i : -1)).filter((i) => i >= 0);
     const places = at(chats.get(SHOP).messages);
     const L = await rewindList(p);
-    assert.deepEqual(L.filter((x) => x[0] === "go on").map((x) => x[1]), ["No code changes", "No code restore", "No code restore"]);
-    await p.locator(".cd-pick-col button", { hasText: "go on" }).nth(1).click(); await choices(p); await pick(p, "Restore conversation");
+    assert.deepEqual(L.filter((x) => x[0] === "go on").map((x) => x[1]), ["No files changed", "Only the chat goes back", "Only the chat goes back"]);
+    await p.locator(".cd-pick-col button", { hasText: "go on" }).nth(1).click(); await choices(p); await pick(p, /^Restore chat/);
     await p.waitForFunction(() => (document.querySelector("#cdIn") || {}).value === "go on");
     assert.deepEqual(at(chats.get(SHOP).messages), places.slice(0, 1), JSON.stringify(places));
     assert.deepEqual(await mine(p), ["Fix the cart", "start", "go on"]);

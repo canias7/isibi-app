@@ -306,7 +306,7 @@ const markIs = (p) => p.evaluate(() => { const c = document.querySelector("#cdSb
 const mark = (p, on) => p.waitForFunction((want) => !!document.querySelector("#cdSbxChip") === want && !!document.querySelector("#cdIn"), on, { timeout: 15000 });
 const openPanel = async (p) => { await send(p, "/sandbox"); await p.waitForFunction(() => !!document.querySelector('.cd-sbx input[name="cdSbxMode"]')); };
 const pick = async (p, mode, said) => { await p.check('.cd-sbx input[name="cdSbxMode"][value="' + mode + '"]'); await p.waitForFunction((w) => (document.querySelector(".cd-sbx-saved") || {}).textContent === "Saved: " + w, said); };
-const closePanel = async (p) => { await p.click(".cd-sbx .cd-mcp-x"); await p.waitForFunction(() => !document.querySelector(".cd-sbx-wrap")); };
+const closePanel = async (p) => { await p.click(".cd-sbx [data-x]"); await p.waitForFunction(() => !document.querySelector(".cd-sbx-wrap")); };
 const sbxCalls = (p, chat) => p.evaluate((c) => window.__calls.filter((x) => x[1] === "/sandbox" && x[3] === c).map((x) => x[0]), chat);
 
 test("PO5 the Sandboxed mark is the folder's setting as it is now: an older chat whose saved steps say \"on\" shows no mark when the folder is off; a change in one chat shows in every chat of the folder; another folder is untouched", skip, async () => {
