@@ -360,6 +360,20 @@ test("CL7 each state of a connector on this computer has its words and its butto
   } finally { await b.close(); }
 });
 
+test("CL7b a web connector is Hidden only while the one on this computer at its address works or is connecting; while that one doesn't, chats use the web one and the page says how it stands", skip, async () => {
+  const b = await chromium.launch(), at = (status) => [row("same", status, { kind: "web", shown: "https://mcp.linear.app/mcp/" })];
+  try {
+    const { p, errors, ctx } = await site(b, { init: "window.__mcps = " + JSON.stringify(at("connected")) + ";" }), said = {};
+    for (const s of ["connected", "connecting", "failed", "needs authentication", "pending", "rejected", "disabled", "skipped"]) {
+      await p.evaluate((l) => { window.__mcps = l; }, at(s)); await openConnectors(p); await p.waitForSelector(LOCAL);
+      said[s] = (await rowsOf(p)).find((r) => r[0] === "Linear")[2]; await p.click('.mcx-row[data-row="c1"] button'); await p.waitForSelector(".mcx-m"); assert.equal(/Hidden: using the one on this computer/.test(await p.innerText(".mcx-m")), said[s] === "Hidden", s);
+      await p.reload(); await p.waitForSelector('.gf-item[data-chat]');
+    }
+    const own = said.disabled; assert.notEqual(own, "Hidden"); assert.deepEqual(said, { connected: "Hidden", connecting: "Hidden", failed: own, "needs authentication": own, pending: own, rejected: own, disabled: own, skipped: own });
+    assert.deepEqual(errors, []); await ctx.close();
+  } finally { await b.close(); }
+});
+
 test("CL8 Hide my secret keys: under Turn off all connectors, on, its long words behind the (i); off and on are saved on this computer; a file that can't be written is said and the switch stays; not on the website", skip, async () => {
   const b = await chromium.launch(), hide = "window.__sec = []; Object.assign(window.gofartherDesktop.local, { connectorSecrets: async () => ({ hide: true }), setConnectorSecrets: async (x) => { if (window.__no) throw new Error(\"Error invoking remote method 'x': Error: The settings file can't be read.\"); window.__sec.push(x.hide); return { hide: x.hide }; } });";
   try {

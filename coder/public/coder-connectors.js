@@ -119,8 +119,8 @@
         if (r && what === 'remove' && V.id === idOf(x)) { const t = V.note; A.leave(); V.note = t; } draw();
       }
 
-      // ONE CONNECTOR, TWO PLACES (2026-12-11): one on this computer that is on hides a web connector at the same address. The rule of container/mcp-endpoint.mjs urlKey.
-      const over = (c) => (c.via || c.local ? null : rows().find((x) => x.kind === 'web' && x.status !== 'disabled' && x.status !== 'skipped' && X.urlKey(x.shown) && X.urlKey(x.shown) === X.urlKey(c.url)) || null);
+      // ONE CONNECTOR, TWO PLACES (2026-12-11): one on this computer that works, or is connecting, hides a web connector at the same address (one that doesn't leaves the chats the web one, local-mcp.mjs hideNow: until 2026-12-31 the page said Hidden all the same). The rule of container/mcp-endpoint.mjs urlKey.
+      const over = (c) => (c.via || c.local ? null : rows().find((x) => x.kind === 'web' && (x.status === 'connected' || x.status === 'connecting') && X.urlKey(x.shown) && X.urlKey(x.shown) === X.urlKey(c.url)) || null);
 
       // ── HIDE MY SECRET KEYS FROM CONNECTORS ── this computer's own switch (desktop/connector-secrets.js), on unless it is turned off.
       let sec = null; if (desk && typeof desk.connectorSecrets === 'function') Promise.resolve(desk.connectorSecrets()).then((r) => { sec = r; if (alive()) draw(); }, () => {});
