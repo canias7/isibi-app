@@ -518,13 +518,14 @@ export function ghFiltersMatch(filters, payload) {
   });
 }
 /** A kept cloud scheduled task checked again: { id, name, prompt, cron, tz, repo, enabled, effort, at, next, runs, hooks }, or null. */
+// (`ghOff`, since when GitHub is gone: only for one that needs GitHub, so not after its repository was taken away. 2026-12-31.)
 export function cleanTrigger(x) {
   if (!x || typeof x !== "object" || !TRIGGER_ID.test(String(x.id || ""))) return null;
   let t;
   try { t = checkTrigger({}, Number(x.at) || 0, { ...cronLimits(), triggerMinHours: 1 }, x); } catch { return null; }
   const runs = (Array.isArray(x.runs) ? x.runs : []).filter((r) => r && Number.isFinite(r.at)).map((r) => ({ at: r.at, result: String(r.result || "").slice(0, 20), ...(r.chat ? { chat: String(r.chat).slice(0, 80) } : {}), ...(r.why ? { why: String(r.why).slice(0, 200) } : {}), ...(r.via ? { via: String(r.via).slice(0, 20) } : {}), ...(r.open === true ? { open: true } : {}) })).slice(-50);
   const hooks = (Array.isArray(x.hooks) ? x.hooks : []).map(cleanHook).filter(Boolean).slice(0, HOOKS_PER_TRIGGER);
-  return { id: x.id, ...t, ...(Number.isFinite(x.ghOff) && !(t.enabled === true && x.ended === "github_disconnected") ? { ghOff: Number(x.ghOff) } : {}), at: Number(x.at) || 0, next: Number.isFinite(x.next) ? Number(x.next) : null, runs, hooks };
+  return { id: x.id, ...t, ...(Number.isFinite(x.ghOff) && t.repo && !t.chat && !(t.enabled === true && x.ended === "github_disconnected") ? { ghOff: Number(x.ghOff) } : {}), at: Number(x.at) || 0, next: Number.isFinite(x.next) ? Number(x.next) : null, runs, hooks };
 }
 export const newTriggerId = () => "trig_" + base36(12);
 export const newHookId = () => "hook_" + base36(16);

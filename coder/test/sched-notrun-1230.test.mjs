@@ -31,3 +31,11 @@ test("SN2 GitHub is disconnected: told at the first run it skips, and when the t
 test("SN3 a run that starts tells nothing of the kind", () => going(async (r) => {
   await make(r); await due(r); await r.tick(); await r.settle(); assert.ok(!says(r).some((x) => /did not run/.test(x)));
 }));
+
+test("SN2b (2026-12-31) its repository taken away while GitHub is disconnected: it runs, and no longer says it will turn off", () => going(async (r) => {
+  await make(r, { repo: REPO }); await r.bucket.delete("coder/u1/github.json"); for (const k of r.keys("coder/u1/").filter((x) => /github/.test(x))) await r.bucket.delete(k);
+  const see = async () => (await r.json("schedules")).triggers[0]; await due(r); await r.tick(); assert.match((await see()).history_warning, /this task turns off after 72 hours/);
+  await r.json("schedules", { method: "POST", body: { trigger: (await see()).id, update: { repo: "" } } }); assert.match((await see()).history_warning, /^This didn't run .* GitHub is disconnected$/);
+  await due(r); await r.tick(); const t = await see(); assert.equal(t.history_warning, null, "it ran"); assert.equal(t.enabled, true);
+  await r.json("schedules", { method: "POST", body: { trigger: t.id, update: { repo: REPO } } }); await due(r); await r.tick(); assert.match((await see()).history_warning, /^GitHub is disconnected\. Reconnect/); assert.ok(Date.now() - r.bucket.read(KEY).items[0].ghOff < 60_000, "its three days begin now");
+}));
