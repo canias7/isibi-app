@@ -21,7 +21,7 @@
   let ask = null, mount = null, v = null, at = 0, loading = null, failed = '', page = null, touched = 0, free = null, wasRefused = false;
   const st = { busy: '', err: '', row: '', at: '', move: null, side: 'personal', every: '', want: '', form: null, sent: false, paid: '', until: 0, timer: 0 };
   for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { touched = Date.now(); }, true);
-  const HELD = () => 'gf_plan_held_' + ((window.Auth && window.Auth.userId && window.Auth.userId()) || ''); // (each account's own: two may use one computer)
+  const HELD = () => 'gf_plan_held' + IN + '_' + ((window.Auth && window.Auth.userId && window.Auth.userId()) || ''); // (each account's own, and each place's: two may use one computer)
   const get = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const put = (k, x) => { try { localStorage.setItem(k, JSON.stringify(x)); } catch (e) { /* for this page only */ } };
   const day = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', ...(t - Date.now() > 300 * 86400000 ? { year: 'numeric' } : {}) });
