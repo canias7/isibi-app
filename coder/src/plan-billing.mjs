@@ -14,7 +14,7 @@ const PM = /^pm_\w{1,80}$|^card_\w{1,80}$/, KIND = "backup", ROWS = 40;
 export const TRY_AGAIN_MS = 20 * 3_600_000;
 const byStripe = (env, s) => managed(env) || !!(s && s.managed_payments && s.managed_payments.enabled);
 /** What the page may know of a way to pay. */
-const face = (p) => { if (!p || typeof p !== "object") return null; const c = p.card || {}; return p.type === "card" || p.card ? { brand: String(c.brand || "card").slice(0, 20), last4: /^\d{4}$/.test(String(c.last4)) ? String(c.last4) : "", month: Number(c.exp_month) || 0, year: Number(c.exp_year) || 0 } : { brand: String(p.type || "").replace(/_/g, " ").slice(0, 30), last4: "", month: 0, year: 0 }; };
+const face = (p) => { if (!p || typeof p !== "object") return null; const c = p.card || {}; return p.type === "card" || p.card ? { brand: String(c.brand || "card").slice(0, 20), last4: /^\d{4}$/.test(String(c.last4)) ? String(c.last4) : "", month: Number(c.exp_month) || 0, year: Number(c.exp_year) || 0 } : { brand: String(p.type || "").replace(/_/g, " ").slice(0, 30), last4: /^\d{4}$/.test(String((p[p.type] || {}).last4)) ? String(p[p.type].last4) : "", month: 0, year: 0 }; };
 
 /** The ways to pay of one customer: { main, backup, spare, sub, own, theirs }. `main`: the subscription's own, else the customer's. */
 async function cards(env, customer, subId, o) {
@@ -34,11 +34,13 @@ async function cards(env, customer, subId, o) {
 const link = (u) => (onStripe(u) ? String(u) : "");
 /** Invoices and packs, newest first: { at, what, cents, status, url, file }. */
 async function invoices(env, customer, o) {
-  const [bills, pages] = await Promise.all([stripe(env, "GET", "/invoices", { customer, limit: ROWS }, o), stripe(env, "GET", "/checkout/sessions", { customer, limit: 100, expand: { 0: "data.payment_intent.latest_charge" } }, o)]);
+  const [bills, pages, charges] = await Promise.all([stripe(env, "GET", "/invoices", { customer, limit: ROWS, expand: { 0: "data.payments" } }, o), stripe(env, "GET", "/checkout/sessions", { customer, limit: 100, expand: { 0: "data.payment_intent.latest_charge" } }, o), stripe(env, "GET", "/charges", { customer, limit: 100 }, o)]);
+  // (An invoice given back stays "paid" at Stripe: its payment's own charge tells.)
+  const given = (i) => { const by = ((i.payments && i.payments.data) || []).map((p) => idOf(p.payment && p.payment.payment_intent)).filter(Boolean), cs = (charges.data || []).filter((c) => c.paid && by.includes(idOf(c.payment_intent))); return !cs.some((c) => Number(c.amount_refunded) > 0) ? "" : cs.every((c) => c.refunded) ? "Refunded" : "Partly refunded"; };
   const rows = (bills.data || []).filter((i) => i.status !== "draft" && idOf(i.customer) === customer).map((i) => {
     const lines = (i.lines && i.lines.data) || [], l = lines.filter((x) => x.amount > 0).at(-1) || lines[0] || {}, p = byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price));
     const open = i.status === "open" && link(i.hosted_invoice_url), file = open ? "" : link(i.invoice_pdf), at = (i.status_transitions && i.status_transitions.finalized_at) || i.created;
-    return { at: at * 1000, what: p ? planBy(p.plan).name + " plan" : "Plan", cents: Number(i.total) || 0, status: i.status === "paid" ? "" : i.status === "void" ? "Cancelled" : "Not paid", url: file || link(i.hosted_invoice_url), file: file ? "PDF" : open ? "Pay" : "View" };
+    return { at: at * 1000, what: p ? planBy(p.plan).name + " plan" : "Plan", cents: Number(i.total) || 0, status: i.status === "paid" ? given(i) : i.status === "void" ? "Cancelled" : "Not paid", url: file || link(i.hosted_invoice_url), file: file ? "PDF" : open ? "Pay" : "View" };
   });
   // (A pack is paid once and makes no invoice at Stripe: it has a receipt.)
   for (const s of pages.data || []) {
