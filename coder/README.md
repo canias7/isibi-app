@@ -4896,7 +4896,8 @@ scan that holds the command and asks.
 - **On a hit** the command doesn't run. The secret card (`tool: "secret_scan"`, drawn by `coder.js` `permLine` like the
   other asks, floating, no white box) shows "Possible secret in this commit / push", each place as file:line · kind ·
   the value masked (first 4 characters then `••••`; the value never reaches the page, the events or what Coder is told),
-  and two choices: **It's fine, continue** (this one command runs once; a push's own card is not shown again) and
+  and two choices: **It's fine, continue** (this one command runs once; a push's own card is not shown again; where the command does more than stage, commit and push,
+  the rest is still asked about as it always is, since this card doesn't name it) and
   **Remove it** (not run; Coder is told the places and to take the secret out, out of the unpushed commits for a push,
   and run it again; the turn goes on). It asks in every mode, Auto and Bypass too (`strict`, `hooksMayAllow: false`, no
   hooks, no checker). Where no one can answer (a scheduled run, a job from GitHub, a machine that cannot wait) it is

@@ -1,10 +1,11 @@
 // SECRETS IN A COMMIT OR A PUSH, HOWEVER THE COMMAND IS WRITTEN (2026-12-31; what is scanned and the card: secret-commit-1219.test.mjs).
 //   CW1  a commit that names its files, in another folder, twice in one command, by an alias; a push of several branches, all of them or the tags
 //   CW2  a file the same command writes before it commits it; one git ignores, or doesn't take, gives no card
+//   CW3  "It's fine, continue" is a yes to the commit or the push: whatever else the command does is still asked about
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, rmSync, realpathSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -53,4 +54,30 @@ test("CW1 every commit and push of a command is looked at, in its own folder", a
 test("CW2 a file the command writes before it commits it is looked at; one that stays out of the commit is not", async () => {
   await found("", ["echo \"k='" + key() + "'\" > n.js && git add -A && git commit -m x", "cat > n.js <<'E'\nk='" + key() + "'\nE\ngit add n.js && git commit -m x && git push", "echo \"k='" + key() + "'\" >> a.js; git commit -am x", "printf \"k='" + key() + "'\" | tee n.js; git add n.js; git commit -m x", "cd shop && echo \"k='" + key() + "'\" > n.js && git add . && git commit -m x"]);
   await quiet("", ["echo \"k='" + key() + "'\" > .env && git add -A && git commit -m x", "echo \"k='" + key() + "'\" > ../n.js && git add -A && git commit -m x", "echo \"k='" + key() + "'\" > n.js && git commit -am x", "echo hello > n.js && git add -A && git commit -m x", "echo \"k='" + key() + "'\" > n.js"]);
+});
+
+// ── the runner ──────────────────────────────────────────────────────────────────────────────────────────────────────
+const A = await import("../container/coder-agent.mjs");
+const say = (content, command = "") => ({ message: { role: "assistant", content, ...(command ? { tool_calls: [{ id: "b1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command }) } }] } : {}) }, usage: { in: 1, out: 1 } });
+async function job(command, answers) {
+  const work = repo("file"), steps = [say("", command), say("Done.")], events = [], cards = []; let n = 0, k = 0;
+  const run = (s) => { const r = spawnSync("bash", ["-c", s], { cwd: work, env: ENV, encoding: "utf8", maxBuffer: 1 << 28 }); return { code: r.status, output: r.stdout + r.stderr }; };
+  await A.runCoder({
+    send: async () => steps[Math.min(n++, steps.length - 1)], exec: async (x) => run(x.command), emit: (e) => events.push(e),
+    here: () => work, root: work, home: path.dirname(work), where: (p) => (p.startsWith("/") ? p : work + "/" + p),
+    ask: async (pid) => { cards.push(events.find((e) => e.type === "permission" && e.pid === pid)); return answers[k++] || null; },
+  }, { text: "commit it", mode: "default", local: { folder: work, home: path.dirname(work), platform: "linux" }, rules: { allow: [], ask: [], deny: [] } });
+  return { cards, commits: Number(git(work, "rev-list", "--count", "HEAD")), made: existsSync(path.join(work, "made")) };
+}
+
+test("CW3 continuing with the commit is a yes to the commit: the rest of the command has its own card", async () => {
+  const one = await job("git commit -am x", [{ choice: "yes" }]);
+  assert.deepEqual([one.cards.map((c) => c.tool), one.commits], [["secret_scan"], 2]);
+  const all = await job("git add -A && git commit -m x && git status", [{ choice: "yes" }]);
+  assert.deepEqual([all.cards.map((c) => c.tool), all.commits], [["secret_scan"], 2]);
+  const no = await job("git commit -am x && touch made", [{ choice: "yes" }, { choice: "no" }]);
+  assert.deepEqual([no.cards.map((c) => c.tool), no.commits, no.made], [["secret_scan", "bash"], 1, false]);
+  assert.match(no.cards[1].what || no.cards[1].desc || JSON.stringify(no.cards[1]), /touch made/);
+  const yes = await job("git commit -am x && touch made", [{ choice: "yes" }, { choice: "yes" }]);
+  assert.deepEqual([yes.cards.length, yes.commits, yes.made], [2, 2, true]);
 });

@@ -169,7 +169,7 @@ RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
 import { aiPushWhy, plainGitPush, pushHostOf, gitAliasAt } from "./local-git.mjs";
-import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord, tooLargeTold, unreadWords, unreadNote, unreadIn } from "./coder-commitscan.mjs";
+import { scanCommand, onlyCommits, secretCard, removeTold, noOneTold, heldShown, actionWord, tooLargeTold, unreadWords, unreadNote, unreadIn } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { gloopyFields, GLOOPY_CHATS_MAX, SHAPES } from "./gloopy-chats.mjs";
 import { checkSchedule, inTheirWords, notUsed, whenKept, shownSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
@@ -9919,7 +9919,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             if (g.note) c.keyNote = g.note;
             else {
               if (ask && ask.kind === "push") ask = null;
-              if (dec.verdict === "ask" && !dec.byRule) dec = { verdict: "allow", why: "", suggest: null };
+              // (The card names the commit or push alone: whatever else the command does is still asked about, 2026-12-31.)
+              if (dec.verdict === "ask" && !dec.byRule && onlyCommits(command)) dec = { verdict: "allow", why: "", suggest: null };
             }
           }
         }
