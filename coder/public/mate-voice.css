@@ -21,13 +21,9 @@ html[data-theme="dark"] .mv:not(.is-ph) { box-shadow: 0 0 0 1px #3a3a3a; }
 @media (prefers-reduced-motion: reduce) { .mv .mv-fig > .gls-g { transform: none !important; } .mv-wave i { height: 24% !important; transition: none; } }
 .mv-sub { margin: 14px 0 0; min-height: 21px; max-width: 340px; color: var(--mv-dm); font-size: 14px; }
 .mv-note { margin: 10px 0 18px; max-width: 360px; color: var(--mv-dm); font-size: 16px; }
-.mv-row, .mv-card > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.mv-card { box-sizing: border-box; width: min(360px, 100%); margin-top: 12px; padding: 14px 18px 16px; border-radius: 22px; background: rgba(255, 255, 255, .12); display: flex; flex-direction: column; gap: 6px; text-align: left; }
-.mv-card small { color: var(--mv-dm); font-size: 13px; }
-.mv-card b { font-weight: 600; overflow-wrap: anywhere; }
-.mv-card p { margin: 0; color: var(--mv-dm); font-size: 14px; overflow-wrap: anywhere; }
-.mv-card p[role="alert"] { color: #ff9d92; }
-.mv-card > div { justify-content: flex-start; margin-top: 8px; }
+.mv-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* What it asks, while they talk: the chat's own card (ask-card.css), in this panel's colours. */
+.mv .gf-askc.gf-askc.gf-askc { flex: none; margin-top: 12px; } .mv .gf-askc-in.is-all { max-height: 190px; }
 .mv:not(.is-ph) .gls-pill { background: rgba(255, 255, 255, .16); border-color: transparent; color: #ffffff; } .mv:not(.is-ph) .gls-pill.is-main { background: #ffffff; color: #151515; }
 .mv-foot { position: sticky; bottom: 0; flex: none; display: flex; flex-direction: column; align-items: center; padding: 8px 16px 26px; }
 .mv-bar { display: flex; gap: 14px; }
@@ -48,7 +44,7 @@ html.ph #gfGloopyApp.mv-on :is(.cd-foot, .cd-bottom, .cd-composewrap, .cd-compos
 .mv.is-ph .mv-mid { position: relative; flex: 1 1 0; min-height: 0; justify-content: flex-start; padding: var(--at) 30px 0; overflow: hidden; } .mv.is-ph .mv-mid > * { pointer-events: auto; } .mv.is-ph.has-card .mv-mid { overflow-y: auto; }
 .mv.is-ph .mv-mid h2, .mv.is-ph:is([data-mood="talk"], [data-mood="listen"], [data-mood="think"]) .mv-st { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .mv-say { display: block; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: 500 21px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.01em; text-align: center; overflow-wrap: anywhere; } .mv-say[hidden] { display: none; } .mv.has-pc .mv-say { font-size: 17px; }
-.mv.is-ph .mv-card { background: var(--gl-it); } .mv.is-ph :is(.mv-say, .gls-pill):focus-visible { outline-color: var(--gl-tx); }
+.mv.is-ph :is(.mv-say, .gls-pill):focus-visible { outline-color: var(--gl-tx); }
 .mv.is-ph .mv-foot { position: relative; padding: 0 16px max(30px, calc(env(safe-area-inset-bottom, 0px) + 12px)); pointer-events: auto; } .mv.is-ph .mv-wave { margin: 0 0 22px; } .mv.is-ph .mv-bar { gap: 18px; } .mv.is-ph .mv-bar button { width: 60px; height: 60px; } .mv.is-ph .mv-bar button svg { width: 23px; height: 23px; }
 /* (A talk's settings: Voice, Language, Speed, Volume.) */
 .mv-pop { position: fixed; z-index: 96; box-sizing: border-box; width: 256px; max-width: calc(100vw - 16px); padding: 10px 0; overflow-y: auto; border-radius: 32px; background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(250, 250, 250, .9)); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .95), 0 10px 60px rgba(0, 0, 0, .3); color: #151515; font: 16.5px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; --mp-dm: #6d6d6d; --mp-on: #15151512; }

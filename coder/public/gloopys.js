@@ -14,6 +14,7 @@
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z"/>', local: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.500l4 4"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>',
     share: '<path d="M12 15V3.5M7.5 7.5L12 3l4.5 4.5M6 11H5v10h14V11h-1"/>', trash: '<path d="M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l.8 13.5h9.4l.8-13.5M10 10.5v6M14 10.5v6"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5 12 13l8.5-5.5"/>', cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   };
   const ic = (n, s) => svg(I[n], s || 18);
   const SHAPES = (window.gloopyCritters || ['drip']).map((k) => [k, k === 'ufo' ? 'UFO' : k[0].toUpperCase() + k.slice(1)]);
@@ -423,7 +424,7 @@
     /** The setup bubble and the question with its answers (src/gloopy-hello.mjs); no buttons once the person has written. */
     function hello(e, i) {
       const live = !(S.project && S.project.ended) && !S.running && !S.sending && !S.events.slice(i + 1).some((x) => x.type === 'user');
-      if (e.kind === 'connect') return '<div class="cd-secret gls-ok"><b class="cd-secret-t">' + esc(e.title) + '</b><p>' + esc(e.text) + '</p>' + (live ? '<div class="cd-secret-btns"><button type="button" class="cd-card-yes" data-gl-connect>' + esc(e.yes) + '</button><button type="button" class="cd-card-no cd-start" data-answer="' + esc(e.say) + '">' + esc(e.other) + '</button></div>' : '') + '</div>';
+      if (e.kind === 'connect') return '<div class="gf-askc" role="group" aria-label="' + esc(e.title) + '"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ic(e.what === 'calendar' ? 'cal' : 'mail', 20) + '</span><b class="gf-askc-q">' + esc(e.title) + '</b></div><p class="gf-askc-l">' + esc(e.text) + '</p>' + (live ? '<div class="gf-askc-b"><button type="button" class="gf-askc-no cd-card-no cd-start" data-answer="' + esc(e.say) + '">' + esc(e.other) + '</button><button type="button" class="gf-askc-yes cd-card-yes" data-gl-connect>' + esc(e.yes) + '</button></div>' : '') + '</div>';
       return '<div class="cd-ai"><p>' + esc(e.text) + '</p></div>' + (live ? '<div class="gls-picks">' + (e.picks || []).map((t) => '<button type="button" class="cd-start gls-pill" data-answer="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '');
     }
     /** After each drawing: what a click on the new parts does, and the list again once a turn has ended. */

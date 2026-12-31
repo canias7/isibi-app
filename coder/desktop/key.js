@@ -7,8 +7,11 @@
 // sign-in (never a new key), only for a site with a name over https, and only for that site's own domain.
 "use strict";
 
+const fs = require("fs"), path = require("path");
 /** The address the small window opens at (on the site's own origin; served by this app, never fetched). */
 const KEY_PATH = "/.well-known/gofarther-security-key";
+/** The app's font for that page, beside it. */
+const FONT_PATH = KEY_PATH + ".woff2", FONT = path.join(__dirname, "vendor", "dm-sans.woff2");
 /** The most your key's touch is waited for. */
 const KEY_MS = 2 * 60 * 1000;
 const TRANSPORTS = ["usb", "nfc", "ble", "hybrid", "internal", "smart-card"];
@@ -39,11 +42,14 @@ function keyAskOf(origin, raw) {
   return { origin: u.origin, host, request: { challenge: r.challenge, rpId, timeout, userVerification, allowCredentials, ...(appid ? { appid } : {}) } };
 }
 
-/** The small window's own page (made here; the site's page never loads). Its words are set by signIn, not written in. */
+/** The small window's own page (made here; the site's page never loads). Its words are set by signIn, not written in. In the app's font and, in the dark
+ * look (`class="dark"`), in its dark colours (2026-12-31). */
 const KEY_PAGE = '<!doctype html><html><head><meta charset="utf-8"><title>Use your security key</title><style>'
-  + "html,body{margin:0;height:100%;font:15px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#fbfbfb;color:#1a1a1a}"
-  + "main{padding:26px 28px}h1{font-size:17px;margin:0 0 10px}p{margin:0 0 10px;color:#414141}b{color:#1a1a1a}.s{font-size:13px;color:#727272}"
-  + '</style></head><body><main><h1>Use your security key</h1><p>Mate\'s browser wants to sign in to <b id="site"></b>.</p><p>Insert your security key and touch it.</p><p class="s" id="note">This window closes by itself.</p></main></body></html>';
+  + '@font-face{font-family:"DM Sans";src:url("' + FONT_PATH + '") format("woff2");font-weight:100 1000;ascent-override:96.875%;descent-override:24.15%;line-gap-override:0%}'
+  + 'html,body{margin:0;height:100%;font:15px/1.45 "DM Sans",-apple-system,"Segoe UI",system-ui,sans-serif;background:#fbfbfb;color:#1a1a1a}'
+  + "main{padding:26px 28px}h1{font-size:17px;font-weight:650;margin:0 0 10px}p{margin:0 0 10px;color:#414141;overflow-wrap:anywhere}b{font-weight:600;color:#1a1a1a}.s{font-size:14px;color:#696969}"
+  + "html.dark,.dark body{background:#1b1b1b;color:#efefef;color-scheme:dark}.dark p{color:#c4c4c4}.dark b{color:#efefef}.dark .s{color:#aaa}"
+  + '</style></head><body><main><h1>Use your security key</h1><p><span id="who">Mate</span>’s browser wants to sign in to <b id="site"></b>.</p><p>Insert your security key and touch it.</p><p class="s" id="note">This window closes by itself.</p></main></body></html>';
 
 /**
  * IN THE SMALL WINDOW (run there, so self-contained): the request, signed by your key as the browser does for a page of
@@ -51,6 +57,7 @@ const KEY_PAGE = '<!doctype html><html><head><meta charset="utf-8"><title>Use yo
  */
 async function signIn(o) {
   document.getElementById("site").textContent = o.site;
+  if (o.name) document.getElementById("who").textContent = o.name;
   const un = (v) => Uint8Array.from(atob(String(v).replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0));
   const b64u = (b) => { const a = new Uint8Array(b); let t = ""; for (let i = 0; i < a.length; i++) t += String.fromCharCode(a[i]); return btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
   const q = o.request;
@@ -66,8 +73,8 @@ async function signIn(o) {
 }
 
 /**
- * THE APP'S SECURITY KEY SIGN-INS. `deps`: Electron's BrowserWindow and session, and parent (the app's own window, for
- * the small one to sit on). One at a time.
+ * THE APP'S SECURITY KEY SIGN-INS. `deps`: Electron's BrowserWindow and session, parent (the app's own window, for
+ * the small one to sit on) and dark (whether the app is in its dark look). `name`: the Mate that asks. One at a time.
  */
 const KEY_PARTITION = "gofarther-security-key";
 
@@ -75,7 +82,7 @@ function makeKeys(deps) {
   const { BrowserWindow, session } = deps;
   let busy = false;
   return {
-    get: async ({ origin, request } = {}) => {
+    get: async ({ origin, request, name } = {}) => {
       let ask;
       try { ask = keyAskOf(origin, request); } catch (e) { return { error: "SecurityError", message: String(e.message) }; }
       if (busy) return { error: "InvalidStateError", message: "Your key is in use for another sign-in." };
@@ -84,17 +91,19 @@ function makeKeys(deps) {
       // (ONE, USED AGAIN, 2026-12-18: Electron never frees a session, so a new one for each sign-in stayed until the app
       // quit. Only one sign-in runs at a time (busy), and what it held is cleared after each.)
       const part = session.fromPartition(KEY_PARTITION);
-      const at = ask.origin + KEY_PATH;
+      const at = ask.origin + KEY_PATH, who = typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+      const dark = typeof deps.dark === "function" && !!(await Promise.resolve(deps.dark()).catch(() => false));
       try { if (typeof part.protocol.isProtocolHandled === "function" && part.protocol.isProtocolHandled("https")) part.protocol.unhandle("https"); } catch { /* not handled */ }
-      part.protocol.handle("https", (req) => (req.url === at ? new Response(KEY_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } }) : new Response("", { status: 404 })));
+      part.protocol.handle("https", (req) => (req.url === at ? new Response(dark ? KEY_PAGE.replace("<html>", '<html class="dark">') : KEY_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } })
+        : req.url === ask.origin + FONT_PATH ? new Response(fs.readFileSync(FONT), { headers: { "content-type": "font/woff2" } }) : new Response("", { status: 404 })));
       const parent = typeof deps.parent === "function" ? deps.parent() : null;
-      const win = new BrowserWindow({ width: 440, height: 250, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, show: true, title: "Use your security key", autoHideMenuBar: true,
+      const win = new BrowserWindow({ width: 440, height: 250, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, show: true, title: "Use your security key", backgroundColor: dark ? "#1b1b1b" : "#fbfbfb", autoHideMenuBar: true,
         ...(parent && !parent.isDestroyed() ? { parent } : {}), webPreferences: { session: part, contextIsolation: true, sandbox: true, nodeIntegration: false } });
       let timer = null;
       try {
         await win.loadURL(at);
         const r = await Promise.race([
-          win.webContents.executeJavaScript("(" + signIn.toString() + ")(" + JSON.stringify({ site: ask.host, request: ask.request }) + ")", true),
+          win.webContents.executeJavaScript("(" + signIn.toString() + ")(" + JSON.stringify({ site: ask.host, ...(who ? { name: who } : {}), request: ask.request }) + ")", true),
           new Promise((ok) => win.once("closed", () => ok({ error: "NotAllowedError", message: "The window was closed." }))),
           new Promise((ok) => { timer = setTimeout(() => ok({ error: "NotAllowedError", message: "Your key wasn't touched in time." }), KEY_MS + 5000); }),
         ]);

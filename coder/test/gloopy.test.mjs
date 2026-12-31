@@ -6162,11 +6162,11 @@ test("GL119 (2026-11-11) hardware security keys, from Mate's step to the card an
   assert.match(ui, /const DESKTOP_KEY = typeof window !== 'undefined' && window\.gofartherDesktop && window\.gofartherDesktop\.securityKey \? window\.gofartherDesktop\.securityKey : null;/);
   assert.match(ui, /<b class="cd-secret-t">Use your security key for ' \+ site \+ '<\/b>/);
   assert.match(ui, /Your key works from the Go Farther app on your Mac or Windows computer, plugged into it: open this chat there\./);
-  assert.match(ui, /r = await DESKTOP_KEY\.get\(\{ origin: ev\.origin, request: ev\.request \}\);/);
+  assert.match(ui, /r = await DESKTOP_KEY\.get\(\{ origin: ev\.origin, name: 'Mate', request: ev\.request \}\);/);
   assert.match(ui, /cardAnswer\(id, 'key', \{ credential: r\.credential \}, 'Your key’s answer could not be sent\.'\);/);
   assert.match(ui, /cardAnswer\(id, 'key', \{ skip: true \}, 'Your answer could not be sent\.'\);/);
   assert.match(ui, /The page asks for your security key, to sign in to ' \+ esc\(w\.key\.site\) \+ '\./);
-  assert.match(ui, /r = await DESKTOP_KEY\.get\(\{ origin: w\.key\.origin, request: w\.key\.request \}\);/);
+  assert.match(ui, /r = await DESKTOP_KEY\.get\(\{ origin: w\.key\.origin, name: 'Mate', request: w\.key\.request \}\);/);
   assert.match(ui, /const r = await call\(webPath\(\), \{ method: 'POST', body: JSON\.stringify\(\{ key \}\) \}\);/);
   assert.match(ui, /\['approval', 'signin', 'pay', 'handoff', 'key'\]\.includes\(e\.type\)/, "its card counts down like the others");
   // A request that names no key (passkey-style): the app's refusal is said for what it most likely is (live test).

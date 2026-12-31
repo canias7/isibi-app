@@ -167,11 +167,11 @@
     if (!ok) A.toast('That did not reach Mate. Try again.'); else if (x.left > 0) A.toast(files.length >= 10 ? 'Only 10 files come over at once. ' + x.left + ' stayed behind.' : x.left === 1 ? 'One file was too large to bring over.' : x.left + ' files were too large to bring over.');
     else if (text.length >= 20000) A.toast('The text was very long: its first 20,000 characters came over.');
   }
-  /** Which Mate, when there are several. */
+  /** Which Mate, when there are several: a list from the bottom, as the phone's others (phone-view.js), with their faces. */
   function pick(mates) {
     return new Promise((ok) => {
-      const el = D.createElement('div'); el.className = 'gf-pt-over'; const end = (v) => { el.remove(); D.removeEventListener('keydown', key, true); ok(v); }, key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } };
-      el.innerHTML = '<div class="gf-pt-sheet" role="dialog" aria-modal="true" aria-label="Give it to"><b>Give it to</b><div class="gf-pt-list">' + mates.map((m) => '<button type="button" data-m="' + esc(m.id) + '">' + esc(m.name || 'Mate') + '</button>').join('') + '</div><button type="button" class="gf-pt-no" aria-label="Close">Cancel</button></div>';
+      const el = D.createElement('div'); el.className = 'ph-veil gf-pt-over'; const face = (m) => (window.gloopyHTML ? window.gloopyHTML(32, ((m.look && m.look.shape) || 'drip') + ' ' + (window.gloopyTint ? window.gloopyTint(m.look) : '')) : ''); const end = (v) => { el.remove(); D.removeEventListener('keydown', key, true); ok(v); }, key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } };
+      el.innerHTML = '<div class="ph-sheet gf-pt-sheet" role="dialog" aria-modal="true" aria-label="Give it to"><span class="ph-grab" aria-hidden="true"></span><b>Give it to</b><div class="gf-pt-list">' + mates.map((m) => '<button type="button" data-m="' + esc(m.id) + '"><span class="ph-ico" aria-hidden="true">' + face(m) + '</span><span>' + esc(m.name || 'Mate') + '</span></button>').join('') + '</div><button type="button" class="gf-pt-no" aria-label="Close">Cancel</button></div>';
       el.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) end(mates.find((m) => m.id === b.dataset.m)); else if (e.target === el || e.target.closest('.gf-pt-no')) end(null); });
       D.addEventListener('keydown', key, true); D.body.append(el);
     });

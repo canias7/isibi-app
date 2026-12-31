@@ -27,7 +27,7 @@ test("ML1 what switches off the check of a site's certificate is seen, and only 
 test("ML2 it asks with every row on Always allow, on its own card; the yes is for that command alone; with nobody to answer it is not done and said", async () => {
   const c = "curl -k https://a.example/x -o x.txt";
   let t = await turn([run(c), say("no")], { permissions: ALLOW }); const e = t.asked[0];
-  assert.equal(t.asked.length, 1); assert.equal(did(t, "curl"), 0); assert.equal(e.sure.kind, "certificate"); assert.match(e.sure.title, /really a\.example/); assert.equal(e.sure.no, "Don’t do it");
+  assert.equal(t.asked.length, 1); assert.equal(did(t, "curl"), 0); assert.equal(e.sure.kind, "certificate"); assert.equal(e.sure.title, "Skip the safety check of a.example?"); assert.equal(e.sure.no, "Don’t do it");
   const g = t.pending.tool.grant;
   t = await turn([run(c), say("ok")], { permissions: ALLOW, granted: [g] }); assert.equal(t.asked.length, 0); assert.equal(did(t, "curl"), 1);
   t = await turn([run("curl -k https://b.example/x"), say("ok")], { permissions: ALLOW, granted: [g] }); assert.equal(t.asked.length, 1, "not for another site");

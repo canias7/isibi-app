@@ -235,8 +235,8 @@ const NOT_AGAIN = () => "";
 export function certCard({ sites = [], line = "" }) {
   const l = [...new Set(sites.map((s) => one(s, 80)))], where = l.length === 1 ? l[0] : l.length ? l.slice(0, -1).slice(0, 3).join(", ") + (l.length > 4 ? " and " + (l.length - 3) + " more" : " and " + l[l.length - 1]) : "";
   return {
-    kind: "certificate", title: "Go on without checking " + (where ? "that this is really " + where : "that sites are who they say they are") + "?",
-    lines: ["This command skips the safety check of " + (l.length === 1 ? "the site’s" : "each site’s") + " certificate. Someone in between could read or change what is sent and what comes back.", ...(line ? [one(line, 300)] : [])],
+    kind: "certificate", title: "Skip the safety check of " + (where || "the sites it opens") + "?",
+    lines: [(l.length === 1 ? "This may not be the real site." : "These may not be the real sites.") + " Someone could read or change what is sent and what comes back.", ...(line ? [one(line, 300)] : [])],
     yes: "Go on without it", no: "Don’t do it",
   };
 }

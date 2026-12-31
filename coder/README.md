@@ -1340,8 +1340,9 @@ tool holds until the job ends. With no cloud for the account, the list, the rule
 Computer; its files and pages in Storage and its keys in the Vault, both under More in the sidebar; its web addresses (webhooks) are not offered for now (2026-12-28; `MATE_EVENTS`): saved ones go on, and their Mate lists and stops them when asked.
 
 **What always asks** (2026-12-27; `container/mate-sure.mjs`, tests `mate-sure-1227`). Some steps ask on a card of their own even where the row says Always
-allow. The card is `sure: { kind, title, lines, yes, no }` on the step's `approval` (cloud) or `permission` (this computer) event, drawn by `mateSureCard`
-(`public/gloopy-here.js`) with its two buttons. A yes is for that one call: the server takes "always" as "once" (`answerCard`), and it is never answered by voice. Never
+allow. The card is `sure: { kind, title, lines, yes, no }` on the step's `approval` (cloud) or `permission` (this computer) event, drawn as the
+ask card (`sure` in `public/ask-card.js`, 2026-12-31): a command stands in the darker box, as in Coder, also for a card from an older machine; money and passwords in a
+file have their own buttons (`yes`, `no`, `clean`), the others Decline and Allow. A yes is for that one call: the server takes "always" as "once" (`answerCard`), and it is never answered by voice. Never
 stays Never, a helper is refused, and a scheduled run waits on the card.
 - **Deleting for good.** In the browser, on the screen, in a connected service and in a request with a saved key the check says it (`forever`: yes, maybe or no; `gone`:
   what and how many) and `decide` asks before any row, rule or site. `foreverLook` is the look at the words without AI: it decides whether a check is worth making while every
@@ -3782,6 +3783,10 @@ Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's sh
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
 
+A workflow (`workflow`, 2026-12-31) is asked in words: what it is for and its steps, read from its script's `meta` as text (`metaOf`; nothing of it is run), else
+from its `phase` calls or its helpers' names; the script is under Details, on the card (`more`). A web address to watch stands once, in the box. Three buttons are side by
+side, or each on a row of its own where one would stand alone. Tests: `test/cards-two-ask-1231.test.mjs`.
+
 Coder's other small windows are that one too (`.cd-sure-ask` beside `.cd-sure`: sharing a chat, trusting a folder, a connector's form and sign-in, a notice with one OK);
 a main button that deletes nothing is black there. One with a list or fields is New skill's window (`.mks-veil.is-new`, its head from `MateSkills.ui.head`, `ui.above`
 keeps it over a phone's keyboard): Rewind, Continue in cloud, a folder's connectors and a chat's (/mcp), Help, the keyboard shortcuts, a new environment (cloud and
@@ -5201,6 +5206,8 @@ not touched by it.
 
 - `public/mate-voice.js` runs the talk and draws it; `public/mate-voice-logic.js` has the parts without a page (what the voice is told, its five
   tools, which cards may be answered aloud, what counts as a yes, the sums behind the sound); `mate-voice-worklet.js` is the microphone.
+  A card that waits is drawn in the talk as the chat's own ask card (`card`, given by `coder.js`), with the talk's buttons and, on a computer, in the dark
+  panel's colours (`ask-card.css`); what is said aloud is `cardAsks`, not the card's words (2026-12-31).
 - The sound goes straight from the device to Grok's live voice with a pass for one line (`POST /voice/mate {op:"line"}`, `src/gloopy-voice.mjs`,
   `voicePass` in `coder-voice-live.mjs`). The page's rules allow that one address (`connect-src`, `coder-page.mjs`). No sound is stored.
 - The voice has no tools of its own but `give_work`, `check_work`, `stop_work`, `answer_ok` and `end_talk`. `give_work` sends an ordinary message to

@@ -1313,7 +1313,9 @@
     open: (g) => { const r = document.getElementById('gfGloopyApp'), t = [...document.querySelectorAll('.gf-place[data-place="assistant"], .gf-tab[data-agent="gloopy"]')].find((x) => x.getClientRects().length); if (r && r.hidden && t) t.click(); if (window.CoderPage && window.CoderPage.cur) window.CoderPage.close(); if (!S.project || S.project.id !== g.id) GL.openOne(g.id); },
     pick: () => ({ ...(S.pick ? { model: S.pick.model, effort: S.pick.effort } : {}), tz: deviceZone() }),
     saveSound: async (g, sound) => { const m = mateNow(g.id) || g, here = g.where === 'local' || g.here, H = window.gfLocalGloopys, r = here && H ? await H.edit(g.id, { sound }).catch(() => null) : await call('/gloopy/chats/' + encodeURIComponent(g.id), { method: 'POST', body: JSON.stringify({ sound }) }); if (!r || r.error || (r.status && r.status !== 200)) return (r && (r.error || (r.data && r.data.error))) || 'That could not be saved.'; m.sound = sound; if (S.project && S.project.id === g.id) S.project.sound = sound; return true; },
-    typing: (card) => { const r = S.root; if (!r) return; const c = card && [...r.querySelectorAll('.cd-secret, .cd-approve, .cd-secret-key')].pop(); if (c) return c.scrollIntoView({ block: 'center' }); const b = r.querySelector('#cdIn') || r.querySelector('#cdVoiceMode'); if (b && !matchMedia('(pointer: coarse)').matches) b.focus(); } }) : null;
+    // (The question while they talk: the card the chat has beside it, its own sign, words and box, with the talk's own buttons. One without such a card: what it is, in a line. 2026-12-31.)
+    card: (c, btns, err) => { const K = AK(), x = askX(), e = c.e, id = 'mv-' + c.id, A = (e.type === 'permission' ? K.here(e, x) : e.type === 'approval' ? K.mate(e, x) : null) || { ic: K.icons.tool, q: c.what.replace(' asks them ', ' asks you '), l: [c.sends || e.site || ''] }; return K.card(id, A, { ...x, S: { cardAll: { ['ask:' + id]: true } } }, { err, btns }); },
+    typing: (card) => { const r = S.root; if (!r) return; const c = card && [...r.querySelectorAll('.cd-secret, .cd-approve, .gf-askc')].pop(); if (c) return c.scrollIntoView({ block: 'center' }); const b = r.querySelector('#cdIn') || r.querySelector('#cdVoiceMode'); if (b && !matchMedia('(pointer: coarse)').matches) b.focus(); } }) : null;
   /** The chat with what is being said in its voice chat under it, until those words are the chat's own (events). */
   function withVoice(f) {
     const add = MV.on() && S.phase === 'chat' && S.project && MV.id() === S.project.id ? MV.events() : [], was = S.events; if (!add.length) return f();
@@ -7121,7 +7123,7 @@
         // A BROWSER STEP WAITING FOR YOUR OK (Gloopy, 2026-11-09; like Grok Bot's approval cards and dots' Auto-review):
         // the step, the site and why it asks; Allow once, Always allow (a rule for steps like it) or Deny. Live on the last card.
         // A request one of Gloopy's commands sent with a saved key (`request`, the audit, 2026-11-10) shows what it sends.
-        const live = cardOpen(i, e), A = GLS() && AK() ? AK().mate(e, askX()) : null;
+        const live = cardOpen(i, e), A = (GLS() || e.sure) && AK() ? AK().mate(e, askX()) : null;
         // (THE ASK CARD, 2026-12-30, ask-card.js: the one card for everything set to Ask. Once answered, the line its answer wrote stands for it.)
         if (A) {
           const next = S.events.slice(i + 1).find((x) => x.type === 'user' && !x.voice), x = expiredOf(i, e), q = A.q.replace(/\?$/, '');
@@ -7136,8 +7138,6 @@
         // (THE APP'S OWN WORDS FOR THIS STEP, 2026-12-28, container/mate-cards.mjs: a yes or a no.)
         if (GLS() && e.card && typeof e.card === 'object' && window.mateAskCard) { const c = e.card, b = (d, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + d + '" data-card="' + esc(e.id) + '">' + esc(label) + '</button>'; out.push(window.mateAskCard(c, { esc, live, foot: ruleWhy(e) + until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '', btns: live ? b('deny', String(c.no || 'Not now').slice(0, 40), 'cd-card-no') + b('once', String(c.yes || 'Allow').slice(0, 40), 'cd-card-yes') : '' })); return; }
         const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || e.kind === 'connector');
-        // WHAT ASKS EVEN ON ALWAYS ALLOW (2026-12-27, container/mate-sure.mjs): its own words, and a yes or a no for that one step.
-        if (e.sure && typeof e.sure === 'object') { out.push(window.mateSureCard(e, { esc, see: seeAll, live, foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + (c === 'yes' ? 'once' : c === 'clean' ? 'clean' : 'deny') + '" data-card="' + esc(e.id) + '">' + label + '</button>' })); return; }
         const yes = e.byRule || !ruleOffered ? 'Allow' : 'Allow once', nay = e.byRule ? 'Not now' : 'Deny';
         out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">' + meH() + ' wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
           (e.site ? '<p class="cd-secret-how">On <code>' + esc(e.site) + '</code></p>' : '') +
@@ -12561,13 +12561,13 @@
   /** The Mate's ask a message right after it answers, or null. */
   function askedJust(i) { for (let k = i - 1; k >= 0 && S.events[k].type !== 'user'; k--) if (S.events[k].type === 'approval') return S.events[k]; return null; }
   /** The quiet line of an answered ask: how it ended, and its question's own words. */
-  const askLine = (e, how, what) => { const A = AK().mate(e, askX()); return AK().line(how, A ? A.q : what, askX()); };
+  const askLine = (e, how, what) => { const A = /, without the secret parts$/.test(what) ? null : AK().mate(e, askX()); return AK().line(how, A ? A.q : what, askX()); }; // (A copy that went without them: said so.)
   /** An ask of a Mate's on this computer: its card, or its line and your note. False: it has a card of its own. */
   function askHere(out, e, got) {
     const A = AK() ? AK().here(e, askX()) : null; if (!A) return false;
     if (S.running && !got) { out.push(AK().card(e.pid, A, askX(), { err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); return true; }
     const c = got ? got.choice : '';
-    out.push(AK().line({ yes: 'Allowed', no: 'Declined', always: 'Always allowed', allowFolder: 'Always allowed', clean: 'Allowed' }[c] || 'No longer waiting', A.q, askX()));
+    out.push(AK().line({ yes: 'Allowed', no: 'Declined', always: 'Always allowed', allowFolder: 'Always allowed', clean: 'Sent without it:' }[c] || 'No longer waiting', c === 'clean' ? A.q.replace(/^Send (“[^”]*”(?: and \d+ more)?) with .*$/, '$1') : A.q, askX()));
     if (c === 'no' && got.comment) out.push('<div class="cd-user"><div class="cd-bubble">' + esc(got.comment) + '</div></div>');
     return true;
   }
@@ -20593,7 +20593,7 @@
       e.currentTarget.disabled = true;
       S.cardMsg = { id, text: 'Touch your security key…' }; draw();
       let r;
-      try { r = await DESKTOP_KEY.get({ origin: ev.origin, request: ev.request }); } catch (err) { r = { message: String((err && err.message) || err) }; }
+      try { r = await DESKTOP_KEY.get({ origin: ev.origin, name: me(), request: ev.request }); } catch (err) { r = { message: String((err && err.message) || err) }; }
       if (!r || !r.credential) { S.cardMsg = { id, text: keyWords(r, ev.request) }; return draw(); }
       S.cardMsg = null;
       cardAnswer(id, 'key', { credential: r.credential }, 'Your key’s answer could not be sent.');
@@ -20955,7 +20955,7 @@
       e.currentTarget.disabled = true;
       w.msg = 'Touch your security key…'; draw();
       let r;
-      try { r = await DESKTOP_KEY.get({ origin: w.key.origin, request: w.key.request }); } catch (err) { r = { message: String((err && err.message) || err) }; }
+      try { r = await DESKTOP_KEY.get({ origin: w.key.origin, name: me(), request: w.key.request }); } catch (err) { r = { message: String((err && err.message) || err) }; }
       if (S.web !== w) return;
       if (!r || !r.credential) { w.msg = keyWords(r, w.key.request); return draw(); }
       w.msg = ''; webKeySend({ credential: r.credential });

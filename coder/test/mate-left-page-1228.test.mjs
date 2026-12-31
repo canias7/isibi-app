@@ -36,7 +36,7 @@ for (const dark of [false, true]) for (const phone of [false, true]) {
   };
   test("MP1 the cards, " + as + ": the certificate, a file a command writes, with its command, an order to cancel", { skip, timeout: 180_000 }, async () => {
     await chat("certificate", await asks(say("", [call("bash", { command: "curl -k https://a.example/list.csv -o list.csv" })])), async (p) => {
-      const t = await p.innerText(CARD); assert.match(t, /really a\.example/); assert.deepEqual(await p.$$eval(CARD + " [data-approve]", (l) => l.map((b) => b.textContent)), ["Decline", "Allow"]);
+      const t = await p.innerText(CARD); assert.match(t, /Skip the safety check of a\.example\?/); assert.deepEqual(await p.$$eval(CARD + " [data-approve]", (l) => l.map((b) => b.textContent)), ["Decline", "Allow"]);
     });
     await chat("file-by-command", await asks(say("", [call("bash", { command: "curl -o December-bill.pdf https://cityelectric.com/bills/december.pdf" })]), { permissions: { ...ALLOW, t_write: "ask" } }), async (p) => {
       assert.match(await p.innerText(CARD), /^Write December-bill\.pdf\?[\s\S]*It comes from cityelectric\.com\./);
