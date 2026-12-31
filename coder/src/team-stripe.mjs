@@ -16,7 +16,7 @@ import { KINDS, SOLD, counts, seatCents, teamCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
-import { stripe, StripeError, CHECKOUT_MS, all, billOf, dropBills, dueNow, mailMark, onePage, openPage, payWay, priceRight, shut, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
+import { stripe, StripeError, CHECKOUT_MS, all, billOf, dropBills, dueNow, mailMark, ofPlan, onePage, openPage, payWay, priceRight, shut, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
 import { bankAsks, cardOf, face, givenBack, payOwed, paysOf } from "./plan-billing.mjs";
 
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
@@ -62,7 +62,7 @@ export async function teamTruth(env, customer, { fetchFn = fetch } = {}) {
   const mine = charges.filter((c) => c.paid && !packPays.has(idOf(c.payment_intent))), now = mine.filter((c) => ms(c.created) >= start - 120_000);
   let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended", refundedSub = "";
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
-  else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
+  else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open" && ofPlan(c, s))) status = "disputed";
   return { sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...((await dueNow(env, s, start, o)) ? { coming: true } : {}), every: KINDS.some((k) => idOf(base.price) === P["team_" + k + "_year"]) ? "year" : "month", start, end: Math.max(end, start + 1), seats, paid, items: Object.fromEntries(KINDS.map((k) => [k, id("team_" + k)])) }, packs, refundedSub };
 }
 

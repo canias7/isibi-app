@@ -69,6 +69,8 @@ function nextOf(env, s, end) {
 }
 const period = (s) => { const i = (s.items && s.items.data && s.items.data[0]) || {}; return { start: ms(i.current_period_start || s.current_period_start), end: ms(i.current_period_end || s.current_period_end) }; };
 
+/** Was this payment for this plan, and not for one before it? */
+export const ofPlan = (c, s) => ms(c.created) >= ms(s.created) - 120_000;
 /** It won't renew. (Said beside a "disputed" one, whose own word doesn't tell.) */
 export const stopsAt = (s) => !!(s.cancel_at_period_end || s.cancel_at);
 /**
@@ -132,7 +134,8 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
   let refundedSub = "";
   // (The month's payment given back, or lost to the bank: the plan is over, and must not renew.)
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
-  else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
+  // (One about an earlier plan, over by now, pauses nothing: this one was paid for since.)
+  else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open" && ofPlan(c, s))) status = "disputed";
   // (Paid another way than by card, the last time it was asked for: the page then says "payment method".)
   const last = charges.filter((c) => !packPays.has(idOf(c.payment_intent)) && c.payment_method_details).sort((a, b) => b.created - a.created)[0], other = !!last && last.payment_method_details.type !== "card";
   const is = planOf(env, s), to = kept && kept.every === is.every && planBy(kept.plan).times < planBy(is.plan).times ? kept : null, has = to || is, then = nextOf(env, s, p.end), next = then && (then.plan !== has.plan || then.every !== has.every) ? then : null;
