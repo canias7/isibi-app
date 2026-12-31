@@ -5,14 +5,14 @@
 // ONLY A TEST KEY, and only customers made for this: those whose address has "+gfpay" before the @. Nobody else's plan is read or changed.
 // It prints what happened in plain words, with no id, no address and no key: the log is public.
 //
-//   node stripe-test-renew.mjs look            what each of them has
+//   node stripe-test-renew.mjs look            what each of them has, and what Stripe will ask for at the next renewal as things are now
 //   node stripe-test-renew.mjs renew [n]       the plan's month ends in a minute and the next one is asked for ("+gfpay<n>"; without n, the newest)
 //   node stripe-test-renew.mjs refund [n]      the last payment given back whole
 import { fileURLToPath } from "node:url";
 import { stripe, all, StripeError } from "./src/plan-stripe.mjs";
 
 export const TAG = /\+gfpay(\d*)@/i;
-const SOON_S = 75, usd = (c) => "$" + (Number(c || 0) / 100).toFixed(2), day = (s) => (s ? new Date(s * 1000).toISOString().slice(0, 16).replace("T", " ") : "never");
+const SOON_S = 75, usd = (c) => (c < 0 ? "-" : "") + "$" + (Math.abs(Number(c || 0)) / 100).toFixed(2), day = (s) => (s ? new Date(s * 1000).toISOString().slice(0, 16).replace("T", " ") : "never");
 const nap = (ms) => new Promise((r) => setTimeout(r, ms)), idOf = (x) => (x && typeof x === "object" ? x.id : x || "");
 export const testKey = (key) => /^(sk|rk)_test_\w+$/.test(String(key || ""));
 
@@ -33,6 +33,8 @@ export async function look(env, { fetchFn = fetch, say = console.log } = {}) {
     const cards = await all(env, "/customers/" + c.id + "/payment_methods", {}, o);
     say("gfpay" + c.n + ": cards " + (cards.map((p) => (p.card ? p.card.brand + " " + p.card.last4 : p.type) + (p.id === c.card ? " (main)" : "")).join(", ") || "none"));
     for (const s of c.subs) say("  plan: " + s.status + (s.cancel_at_period_end || s.cancel_at ? ", ends" : "") + ", paid until " + day(s.items && s.items.data[0] && s.items.data[0].current_period_end) + (s.default_payment_method ? ", a card of its own" : "") + ", " + s.items.data.map((x) => usd(x.price.unit_amount) + " x" + x.quantity).join(" + "));
+    // (Stripe's own reckoning of the bill to come, credits and all: a month hurried to its end bills less, since that time was paid for before.)
+    for (const s of c.subs.filter((x) => ["active", "trialing", "past_due"].includes(x.status))) { const n = await stripe(env, "POST", "/invoices/create_preview", { customer: c.id, subscription: s.id }, o).catch((e) => { if (e instanceof StripeError) return null; throw e; }); say("  next bill: " + (n ? usd(n.amount_due) + " on " + day(n.next_payment_attempt || n.period_end) + ", " + n.lines.data.map((l) => usd(l.amount)).join(" + ") : "none")); }
     for (const i of (await all(env, "/invoices", { customer: c.id }, o)).slice(0, 6)) say("  invoice: " + invoiceWords(i));
     for (const x of (await all(env, "/charges", { customer: c.id }, o)).slice(0, 6)) say("  payment: " + usd(x.amount) + " " + x.status + (x.payment_method_details && x.payment_method_details.card ? " with " + x.payment_method_details.card.last4 : "") + (x.refunded ? ", given back" : "") + (x.disputed ? ", fought over" : ""));
   }

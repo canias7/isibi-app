@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { look, renew, refund, testKey } from "../stripe-test-renew.mjs";
 
 const at = (f) => new URL(f, import.meta.url), env = { STRIPE_SECRET_KEY: "sk_test_x" };
-function fake({ declined = false } = {}) {
+function fake({ declined = false, none = false } = {}) {
   const calls = [], now = Math.floor(Date.now() / 1000), sub = (id) => ({ id, status: "active", created: now - 50, items: { data: [{ price: { unit_amount: 2000 }, quantity: 1, current_period_end: now + 9e5 }] } });
   const inv = { id: "in_1", billing_reason: "subscription_cycle", status: "draft", total: 2000, created: now + 100, attempted: false };
   const customers = [{ id: "cus_real", email: "somebody@example.com", created: now }, { id: "cus_1", email: "x+gfpay1@example.com", created: now - 90 }, { id: "cus_2", email: "x+gfpay2@example.com", created: now - 60 }];
@@ -20,6 +20,7 @@ function fake({ declined = false } = {}) {
     if (p === "/charges") return list([{ id: "ch_1", amount: 2000, paid: true, status: "succeeded", created: now }]);
     if (/finalize$/.test(p)) { inv.status = "open"; return one(inv); }
     if (/pay$/.test(p)) { inv.attempted = true; if (declined) return one({ error: { code: "card_declined" } }, 402); inv.status = "paid"; return one(inv); }
+    if (p === "/invoices/create_preview") { const b = new URLSearchParams(String(init.body)); assert.equal(b.get("subscription"), "sub_" + b.get("customer")); return none ? one({ error: { code: "invoice_upcoming_none" } }, 404) : one({ amount_due: 1500, next_payment_attempt: now + 9e5, lines: { data: [{ amount: 2000 }, { amount: -500 }] } }); }
     if (p === "/refunds") return one({ amount: 2000, status: "succeeded" });
     return one(p.startsWith("/invoices/") ? inv : sub("sub_x"));
   };
@@ -45,6 +46,11 @@ test("ST3. A declined renewal is said, and is no failure of the button", async (
   const f = fake({ declined: true }), said = []; await renew(env, "2", { ...f, say: (x) => said.push(x), wait: async () => {} });
   assert.match(said.join("\n"), /the main card was declined: card_declined/);
   await assert.rejects(renew(env, "9", { ...f, say: () => {}, wait: async () => {} }), /no such test customer/);
+});
+
+test("ST5. The next bill as Stripe reckons it, credits too; none when nothing renews", async () => {
+  const said = [], say = (x) => said.push(x); await look(env, { ...fake(), say }); assert.equal(said.filter((x) => /^  next bill: \$15\.00 on \d{4}-\d\d-\d\d \d\d:\d\d, \$20\.00 \+ -\$5\.00$/.test(x)).length, 2, said.join("\n"));
+  said.length = 0; await look(env, { ...fake({ none: true }), say }); assert.equal(said.filter((x) => x === "  next bill: none").length, 2);
 });
 
 test("ST4. The workflow has the test key alone", () => {
