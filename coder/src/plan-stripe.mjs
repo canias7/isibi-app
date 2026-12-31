@@ -431,7 +431,8 @@ export async function renew(env, uid, on, { fetchFn = fetch } = {}) {
   // paused, and can still be stopped from being charged again.)
   // (Its bill goes with it. Not answered for just now: Stripe's news that the plan ended does it again.)
   if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) { await endNow(env, { id: sub.id }, { fetchFn }); await dropBills(env, customer, { fetchFn }).catch((e) => console.log("plan bill: " + String(e.message).slice(0, 120))); }
-  else { if (!on) await unplan(env, { id: sub.id }, { fetchFn }); await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn }); }
+  // (Kept already, in another tab, and a change may wait on it since: Stripe takes no word about ending then, and none is needed.)
+  else if (!on || sub.status !== "active") { if (!on) await unplan(env, { id: sub.id }, { fetchFn }); await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn }); }
   await reconcile(env, uid, { fetchFn });
   return { ok: true };
 }
