@@ -3764,7 +3764,8 @@ under "Denied: <step>" in the person's own next message, never in the app's note
 ("Denied: ", "Allowed: ") stay as they are; only what is shown changed. Tests: `test/ask-card-1230.test.mjs` (the page), `test/ask-note-1230.test.mjs` (past it);
 every kind of event is in `test/fixtures/ask-cards.mjs`. A step of Coder's
 own browser (`browser_risk`) is said as a Mate's is (2026-12-31): the button by its name in the question, then the site (`site` on the event) and what it means.
-An ask whose buttons say their own words is this card too (`own`, 2026-12-31): a possible secret in a commit, and a password Coder's browser would type. Its choices are `permOptions`' in `coder.js`
+An ask whose buttons say their own words is this card too (`own`, 2026-12-31): a possible secret in a commit, a password Coder's
+browser would type, and a copy of the folder (a worktree) with work in it: Enter keeps that one (`cd-pl-wt`). Its choices are `permOptions`' in `coder.js`
 (`picks`, the no first), without the note, which it never took; `is` stays false for it. Tests: `test/ask-own-1231.test.mjs`.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it

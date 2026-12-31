@@ -1,8 +1,8 @@
 // THE ASK CARD (2026-12-30; ask-card.css): one card for everything set to Ask, Coder's and the Mates', on the site and on phones. A grey bubble in
 // the chat under the last words: what it is about in one short question, one grey line when it helps, and in the darker box exactly what will be run
 // or sent. Under it Decline and Allow (this one time), and "Add a note instead", which opens a field in the card: its words go along with the no.
-// Payments, sign-ins, codes, a Mate's keys, questions and plans have cards of their own and never come here. A possible key in what Coder would save
-// and a password it would type are this card too, with no note (`own`, 2026-12-31).
+// Payments, sign-ins, codes, a Mate's keys, questions and plans have cards of their own and never come here. A possible key in what Coder would save,
+// a password it would type and a copy of the folder it is done with are this card too, with no note (`own`, 2026-12-31).
 //   window.gfAskCard.coder(e, X)      the words for one of Coder's asks (a `permission` event), or null when it has a card of its own
 //   .mate(e, X)                   the same for a Mate's (an `approval` event); .here(e, X) for a Mate's on this computer
 //   .is(e)                        whether one of Coder's asks is drawn as this card
@@ -171,6 +171,12 @@
     }
     // (Asked every time, and never with the password itself: the site whose box it is, the page's own when that is another, and whether it can be read on the way.)
     if (e.tool === 'browser_password') return { ...w(LOCK, 'Type a password on ' + (e.site || 'this site') + '?', ['In Coder’s own browser', e.inside ? 'The password box is part of ' + e.site + ', inside a page of ' + e.inside : '']), warn: e.insecure ? 'This page isn’t secure: others on the network could read the password.' : '' };
+    // (What removing would lose, by name. `cd-pl-wt`: Enter keeps it, coder.js.)
+    if (e.tool === 'exit_worktree') {
+      const files = strs(e.files), commits = strs(e.commits), t = flat(e.why), m = /^(New work appeared in it since you were asked\. )?It has (.+), which would be lost\.$/.exec(t), part = (h, l, more) => (l.length ? '<b>' + h + '</b>' + l.map((x) => '<div>' + X.see(x) + '</div>').join('') + (Number(more) > 0 ? '<div class="gf-askc-k">and ' + Number(more) + ' more</div>' : '') : '');
+      const lost = m ? cap(m[2].replace(/\buncommitted (?=files?\b|changes\b)/, '').replace(' not pushed or not on the original branch', '')) + ' would be lost.' : t, html = part('Files not committed', files, e.moreFiles) + part('Commits not on another branch', commits, e.moreCommits);
+      return { ...w(TOOL, 'Remove this copy of the folder?', [m && m[1] ? m[1] : '', X.home(e.path || '') + (e.branch ? ', branch ' + e.branch : '')], html ? { cls: '', html, hid: X.hidden([...files, ...commits].join('')) } : null), warn: lost, cls: ' cd-pl-wt' };
+    }
     return null;
   }
   function coder(e, X) {
@@ -273,7 +279,7 @@
     // (Its own choices: the no on the left, as Decline is. `data-perm-n`, its place in the list: the number keys, coder.js.)
     const picks = w.picks ? w.picks.map(([c, label], k) => [c, label, k + 1]).sort((a, z) => (z[0] === 'no') - (a[0] === 'no')) : null;
     const l = w.l.map(flat).filter((t, i, a) => t && a.indexOf(t) === i);
-    return '<div class="gf-askc' + (by === 'perm' && !X.mate ? ' cd-perm cd-pl' : '') + (live ? ' is-live' : '') + (open ? ' is-note' : '') + '" id="gfAskCard-' + at + '" data-ask="' + at + '"' + (by === 'perm' ? ' data-perm="' + at + '"' : '') + ' data-who="' + esc(who) + '" role="group" tabindex="-1" aria-label="' + esc(w.q) + '">' +
+    return '<div class="gf-askc' + (by === 'perm' && !X.mate ? ' cd-perm cd-pl' + (w.cls || '') : '') + (live ? ' is-live' : '') + (open ? ' is-note' : '') + '" id="gfAskCard-' + at + '" data-ask="' + at + '"' + (by === 'perm' ? ' data-perm="' + at + '"' : '') + ' data-who="' + esc(who) + '" role="group" tabindex="-1" aria-label="' + esc(w.q) + '">' +
       '<div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + w.ic + '</span><b class="gf-askc-q">' + X.see(w.q) + '</b></div>' +
       (w.warn ? '<p class="gf-askc-l gf-askc-w">' + X.see(w.warn) + '</p>' : '') + l.map((t) => '<p class="gf-askc-l">' + X.see(t) + '</p>').join('') +
       (b ? '<div class="gf-askc-in' + b.cls + (all ? ' is-all' : '') + '" data-ask-in' + (all ? ' tabindex="0"' : '') + '>' + b.html + '</div><button type="button" class="gf-askc-all" data-card-all="' + esc(key) + '" hidden>Show all</button>' + (b.after || '') : '') + foot +

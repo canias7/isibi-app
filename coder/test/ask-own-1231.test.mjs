@@ -1,5 +1,5 @@
 // THE ASK CARD WITH BUTTONS OF ITS OWN (2026-12-31, public/ask-card.js `own`): a possible key in what Coder would save,
-// and a password it would type. The same card as every other ask of Coder's: its rows, places, sizes and colours are the plain one's, on a computer, a phone and in the dark; each button sends what it always
+// a password it would type and a copy of the folder it is done with. The same card as every other ask of Coder's: its rows, places, sizes and colours are the plain one's, on a computer, a phone and in the dark; each button sends what it always
 // sent; and what is left once it is answered. In Chromium with a stand-in server.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -77,4 +77,18 @@ test("AO5 a password: whose box it is, a page that isn't safe, Decline and Allow
   assert.deepEqual([await key(PASS, "Enter"), await key(PASS, "Escape"), await key(PASS, "1"), await key(PASS, "2")], [["yes"], ["no"], ["yes"], ["no"]]);
   const c = await open(PASS); c.st.ev.push({ type: "permanswer", pid: PASS.pid, choice: "no", at: T + 4000 }, { type: "text", text: "Then I leave it.", at: T + 5000 }); await c.p.waitForFunction((A) => /Then I leave it/.test(document.querySelector(A + ".cd-thread").innerText), c.A);
   assert.equal(await c.p.$(c.A + ".gf-askc"), null); assert.match(await c.p.innerText(c.A + ".cd-rejline"), /^Type a password on shop\.example\.com\s*·\s*Declined$/); await c.end();
+});
+
+// ── A COPY OF THE FOLDER WITH WORK IN IT ── (a worktree: keep it, or remove it and what is only there)
+const COPY = ask({ tool: "exit_worktree", hookTool: "ExitWorktree", id: "x1", keepRemove: true, what: "Remove the worktree at /Users/ana/my-shop-fix and its branch fix", why: "It has 2 uncommitted files and 1 commit not pushed or not on the original branch, which would be lost.", path: "/Users/ana/my-shop-fix", branch: "fix", files: ["src/cart.js", "notes.txt"], commits: ["3f2a1bc Fix the cart total"], moreFiles: 0, moreCommits: 0 });
+
+test("AO6 a copy of the folder: the plain ask's look, everywhere", { skip, timeout: 240e3 }, () => alike(COPY, ask({ tool: "connector", sure: { kind: "delete", title: "Delete this?", lines: ["In the shop"] }, hookTool: "mcp__linear__delete_issue", what: "Use Linear: delete_issue", logo: "", warn: "This can’t be undone.", input: JSON.stringify({ id: "SHOP-1", team: "Shop" }) }), ["gf-askc-ic", "gf-askc-q", "gf-askc-w", "gf-askc-l", "gf-askc-in", "gf-askc-no", "gf-askc-yes"]));
+
+test("AO7 a copy of the folder: where it is, how much would be lost and what, by name; Keep and Remove send what they did, and Enter and Escape both keep it", { skip, timeout: 240e3 }, async () => {
+  const say = async (o) => { const c = await open({ ...COPY, ...o }), x = await says(c); await c.end(); assert.deepEqual([x.q, x.rest.filter((t) => t !== "Show all"), x.buttons], ["Remove this copy of the folder?", [], [["Keep", "no", "gf-askc-no"], ["Remove", "yes", "gf-askc-yes"]]]); return [x.warn, x.lines, x.box]; };
+  assert.deepEqual(await say({}), ["2 files and 1 commit would be lost.", ["~/my-shop-fix, branch fix"], "Files not committed\nsrc/cart.js\nnotes.txt\nCommits not on another branch\n3f2a1bc Fix the cart total"]);
+  assert.deepEqual(await say({ why: "New work appeared in it since you were asked. It has 21 uncommitted files, which would be lost.", branch: undefined, files: ["a.txt"], moreFiles: 20, commits: [], agent: "Tidy up" }), ["21 files would be lost.", ["Asked by the helper “Tidy up”", "New work appeared in it since you were asked.", "~/my-shop-fix"], "Files not committed\na.txt\nand 20 more"]);
+  assert.deepEqual(await say({ why: "It has uncommitted changes that could not be checked and commits that could not be counted, which would be lost.", files: [], commits: [] }), ["Changes that could not be checked and commits that could not be counted would be lost.", ["~/my-shop-fix, branch fix"], ""]);
+  await press(COPY, "Keep", "no"); await press(COPY, "Remove", "yes");
+  assert.deepEqual([await key(COPY, "Enter"), await key(COPY, "Escape"), await key(COPY, "1"), await key(COPY, "2")], [["no"], ["no"], ["no"], ["yes"]]);
 });

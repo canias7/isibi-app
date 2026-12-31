@@ -1047,8 +1047,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-wt-tag { background: #333333; color: #9e9e9e }
 #gfApp .cd-wt-line { color: #9d9d9d }
 #gfApp .cd-wt-line code { color: #9e9e9e }
-#gfApp .cd-wt-lost { color: #c1c1c1 }
-#gfApp .cd-wt-more { color: #9d9d9d }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb { border: 1px solid #3d3d3d; background: #262626 }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb { background: #202020 }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-ph { color: #9d9d9d }

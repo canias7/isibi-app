@@ -2031,15 +2031,10 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-agent-dot.is-pink { background: #d46aa6; }
 #gfApp .cd-agent-dot.is-cyan { background: #2fa8b8; }
 
-/* THE CHAT'S WORKTREE CHIP, A HELPER'S WORKTREE LINE AND THE KEEP-OR-REMOVE CARD'S LIST (2026-11-30). */
+/* THE CHAT'S WORKTREE CHIP AND A HELPER'S WORKTREE LINE (2026-11-30). */
 #gfApp .cd-wt-tag { margin-left: 4px; padding: 0 5px; border-radius: 4px; background: #efefef; color: #6b6b6b; font: 10.5px/1.6 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 #gfApp .cd-wt-line { margin: 2px 0 4px 26px; font-size: 12px; color: #6c6c6c; overflow-wrap: anywhere; }
 #gfApp .cd-wt-line code { font: 11.5px "Geist Mono", ui-monospace, Menlo, monospace; color: #6b6b6b; }
-#gfApp .cd-wt-lost { margin-top: 6px; font-size: 12.5px; color: #484848; }
-#gfApp .cd-wt-lost b { font-weight: 600; }
-#gfApp .cd-wt-lost ul { margin: 2px 0 0; padding-left: 18px; max-height: 12em; overflow: auto; }
-#gfApp .cd-wt-lost code { font: 11.5px "Geist Mono", ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
-#gfApp .cd-wt-more { color: #6c6c6c; list-style: none; margin-left: -18px; }
 /* PAGES ROUND 2 (2026-11-30): the page card's preview, facts and Open beside; the notice and quickstart cards; the
    capability lines on a publish card; the Versions list's View, Compare and diff; comments on a /pages row. */
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb { position: relative; width: 64px; height: 44px; flex: none; border: 1px solid #e8e8e8; border-radius: 8px; overflow: hidden; background: #fff; }
