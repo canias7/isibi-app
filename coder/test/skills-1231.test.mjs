@@ -19,3 +19,9 @@ test("many plugins full of skills: a chat has every one of them, in the cloud an
   assert.equal(from(withOwnerSkills([], sent)), 500);
   assert.equal(P.SKILLS_SENT_MAX, SKILLS_MAX, "as many as the agent takes");
 });
+
+test("a switched-off plugin's helpers don't take the places of one that is on", async () => {
+  const agents = (n) => Array.from({ length: n }, (_, i) => ({ file: "a" + i + ".md", text: "---\nname: a" + i + "\ndescription: d\n---\nx" }));
+  const b = await having([plugin("resting", 1, { enabled: false, agents: agents(30) }), plugin("working", 1, { agents: agents(4) })]), { agents: sent } = await P.ownerPluginParts(b, "u1");
+  assert.equal(sent.filter((a) => a.id === "working@acme").length, 4); assert.equal(sent.length, 30);
+});

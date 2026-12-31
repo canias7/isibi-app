@@ -794,7 +794,8 @@ export async function ownerPluginParts(bucket, uid, env = null) {
     if (hookCount(p.hooks) && !p.hooksLeftOut) out.hooks.push({ plugin: nsOf(p), id, enabled: on, ...where, ...(p.marketplace ? { options: optionValues(p, secrets[id], true) } : {}), hooks: p.hooks.hooks && typeof p.hooks.hooks === "object" ? p.hooks.hooks : p.hooks });
     for (const a of Array.isArray(p.agents) && !isOurs(p) ? p.agents : []) if (a && typeof a.text === "string") out.agents.push({ plugin: nsOf(p), id, enabled: on, file: clip(a.file, 120), ...(a.sub ? { sub: clip(a.sub, 120) } : {}), text: clip(withPluginVars(p, a.text), 20_000) });
   }
-  out.agents = out.agents.slice(0, 30);
+  // (Those switched on first: a chat takes 30, and a switched-off plugin's took the places of one that is on. 2026-12-31.)
+  out.agents = [...out.agents.filter((a) => a.enabled !== false), ...out.agents.filter((a) => a.enabled === false)].slice(0, 30);
   return out;
 }
 
