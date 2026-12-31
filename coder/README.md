@@ -5375,8 +5375,8 @@ finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`),
 **On gofarther.dev plans and teams are tried with Stripe's fake money** ("The main site's trial", below): every account needs a plan, and only a test card can buy one.
 
 **Personal**: Pro ($20 a month), Max ($100), Ultra ($200) and Ultra Max ($500), for one person. They have the same features; only the use differs (1x, 5x,
-10x, 25x). **Business**: Team, from $150 a month: its admin's Premium seat ($125, the use of Max) and one Standard seat ($25, the use of Pro); each more
-person is one more seat, up to 100 people (its card says "Coming soon" where teams are off) and Custom (a form that arrives as a feedback report with the
+10x, 25x). **Business**: Team, from $150 a month: its admin's Premium seat ($125, the use of Max) and one Standard seat ($25, the use of Pro), and more
+of either as its admin chooses, up to 100 (its card says "Coming soon" where teams are off) and Custom (a form that arrives as a feedback report with the
 area "Sales"). Every plan is paid by the month or by the year (ten months' price for twelve). There is no free trial. The Worker variable
 `CODER_PLANS` switches all of it; while it is off the product is free, with no limit and nothing counted.
 
