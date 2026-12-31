@@ -141,7 +141,7 @@ test("a page somebody shares: read without a plan, its own data too; nothing is 
 });
 
 test("back from another service's sign-in: kept with a plan, dropped without one", async () => {
-  const pending = async (r, state) => { await r.bucket.put("connectors/pending/" + state + ".json", JSON.stringify({ box: await seal(r.env, { uid: "u1", id: "cabcdefg", side: "mates", verifier: "v", client: { id: "c" }, where: { token: "https://sign.test/token" }, redirect: "https://gofarther.dev/cb", nonce: "n".repeat(22), until: Date.now() + 600000 }) })); };
+  const pending = async (r, state, nonce = "n".repeat(22)) => { await r.bucket.put("connectors/pending/" + state + ".json", JSON.stringify({ box: await seal(r.env, { uid: "u1", id: "cabcdefg", side: "mates", verifier: "v", client: { id: "c" }, where: { token: "https://sign.test/token" }, redirect: "https://gofarther.dev/cb", nonce, until: Date.now() + 600000 }) })); };
   for (const state of ["none", "active"]) {
     const r = await world(state), out = []; r.world = async (u) => { if (/sign\.test|github\.com|link\.com|stripe/.test(u)) { out.push(u); return new Response("{}", { status: 400 }); } return null; };
     const visit = async (path, cookie) => (await handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { headers: { cookie } }), r.env, {}, { ...r.deps, authUser: async () => null })).headers.get("location");
@@ -151,6 +151,8 @@ test("back from another service's sign-in: kept with a plan, dropped without one
       const gh = await makeState(r.env, "u1", Date.now(), "g".repeat(22)); assert.match(await visit("github/callback?code=k&state=" + encodeURIComponent(gh), STATE_COOKIE + "=" + "g".repeat(22)), /\?github=failed/);
       assert.deepEqual(out.map((u) => new URL(u).hostname), state === "active" ? ["sign.test", "github.com"] : [], state);
       if (state === "none") assert.equal(r.bucket.m.has("connectors/pending/" + st + ".json"), false, "the sign-in can't be used later either");
+      // (One begun in an app goes back to that app, also when the plan ended meanwhile: it stayed on the website in the app's browser.)
+      await pending(r, "t".repeat(32), "app_" + "n".repeat(24)); assert.match(await visit("connectors/callback?code=k&state=" + "t".repeat(32), ""), state === "active" ? /^gofarther:\/\/back\?connector=finish&for=mates&code=k/ : /^gofarther:\/\/back\?connector=failed&for=mates$/);
     } finally { r.stop(); }
   }
   // (A payment account, the same.)

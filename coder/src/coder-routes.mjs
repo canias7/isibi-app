@@ -2307,7 +2307,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Whose list it went to is said, as the page may come back in another tab: public/auth.js. 2026-12-30.)
     const to = async (q) => Response.redirect(back + q + (await pageAt(env, begun.uid)), 302);
     // (Of a place that shut, or an account whose plan ended, while they were away signing in: nothing is kept in it.)
-    if (begun.uid && ((await placeShut(env, begun.uid)) || (await withoutPlan(env, begun.uid)))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return to("?connector=failed" + whose); }
+    if (begun.uid && ((await placeShut(env, begun.uid)) || (await withoutPlan(env, begun.uid)))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return isAppNonce(begun.nonce) ? backToApp({ connector: "failed", ...(whose ? { for: "mates" } : {}) }) : to("?connector=failed" + whose); }
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
     if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=failed" + whose); }
