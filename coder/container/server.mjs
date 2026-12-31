@@ -62,6 +62,7 @@ import { makeHandoff, PACK_LOST } from "./coder-handoff.mjs";
 import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
+import { quietGitEnv, QUIET_SUBMODULES } from "./coder-quiet-git.mjs";
 import { socialTools, SOCIAL_LINE } from "./mate-social.mjs";
 import { cleanReply, keptNotes, leftOutWords } from "./mate-core.mjs";
 import { SCHEDULES_SHOWN } from "./gloopy-schedule.mjs";
@@ -6451,12 +6452,15 @@ export async function gitSnapshot(dir, o = {}) {
  * `env`: the person's environment (their PATH finds their git).
  */
 const LOCAL_GIT_SNAPS = new Map();
+// (In a folder opened read only git starts nothing of the folder's: coder-quiet-git.mjs. 2026-12-31.)
 export async function localGitSnapshot(dir, env = process.env) {
+  const quiet = readOnlyChat();
+  if (quiet) env = quietGitEnv(dir, env);
   const run = (args) => new Promise((ok) => {
     try { execFile("git", ["--no-optional-locks", ...args], { cwd: dir, env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" }, timeout: 5000, maxBuffer: 2 * 1024 * 1024, windowsHide: true }, (e, out) => ok(e ? null : String(out || ""))); } catch { ok(null); }
   });
   if (((await run(["rev-parse", "--is-inside-work-tree"])) || "").trim() !== "true") return "";
-  const [branch, main, status, log] = await Promise.all([run(["rev-parse", "--abbrev-ref", "HEAD"]), run(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]), run(["-c", "core.quotePath=false", "status", "--short"]), run(["log", "--oneline", "-5"])]);
+  const [branch, main, status, log] = await Promise.all([run(["rev-parse", "--abbrev-ref", "HEAD"]), run(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]), run(["-c", "core.quotePath=false", "status", "--short", ...(quiet ? QUIET_SUBMODULES : [])]), run(["log", "--oneline", "-5"])]);
   const lines = String(status || "").split("\n").filter(Boolean);
   const shown = lines.slice(0, GIT_SNAP_STATUS_MAX).concat(lines.length > GIT_SNAP_STATUS_MAX ? ["... and " + (lines.length - GIT_SNAP_STATUS_MAX) + " more"] : []);
   const mainName = String(main || "").trim().replace(/^origin\//, "").split("\n")[0];
@@ -8942,7 +8946,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         // (Not in a local chat: there the person's own git makes and removes worktrees, by the commands' own scripts. 2026-12-03.)
         // (But the sweep of old helper worktrees runs there too, with the person's own git: coder-worktree-local.mjs. A lock of
         // Coder's is stale only when its job is no longer running in this runner. 2026-12-04.)
-        ...(LOCAL && !gloopy ? { worktreeSweep: (a) => localWorktreeSweep({ dir, days: a && a.days, env: commandBase(home, dir), live: { runningJobs: new Set([...turns.values()].filter((x) => x && x.running && x.jobId).map((x) => x.jobId)), currentJobOf: (c) => { const x = turns.get(c); return x && x.running ? String(x.jobId || "") : ""; } } }) } : {}),
+        ...(LOCAL && !gloopy && !readOnlyChat() ? { worktreeSweep: (a) => localWorktreeSweep({ dir, days: a && a.days, env: commandBase(home, dir), live: { runningJobs: new Set([...turns.values()].filter((x) => x && x.running && x.jobId).map((x) => x.jobId)), currentJobOf: (c) => { const x = turns.get(c); return x && x.running ? String(x.jobId || "") : ""; } } }) } : {}),
         worktree: LOCAL ? undefined : async (a) => {
           // (A PR/MR's head, fetched through the chat's git address with the job's pass: its commit, or "".)
           const fetchPr = async (top, ref) => {

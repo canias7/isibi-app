@@ -8,6 +8,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { GIT_NAME_SRC, GIT_OPTS_SRC } from "./coder-gitforms.mjs";
+import { QUIET_SUBMODULES } from "./coder-quiet-git.mjs";
 
 /** The paths the desktop app may call for this. */
 export const GIT_PATHS = ["/git/changes", "/git/diff"];
@@ -61,39 +62,40 @@ export function parseNumstat(text) {
 async function isRepo(run) { const r = await run("git", ["rev-parse", "--is-inside-work-tree"]); return r.code === 0 && r.out.trim() === "true"; }
 // (The person's own git settings, colours, another diff program, other prefixes, change nothing here; paths are the chat's folder's own,
 // which may be a folder inside the repository; a name with other letters than plain English is read as it is. 2026-12-26.)
-const DIFF = ["-c", "core.quotePath=false", "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"];
-async function tracked(run, b) { return parseNumstat((await run("git", [...DIFF, "--relative", "-M", "--numstat", "-z", b])).out); }
+const DIFFS = (quiet) => ["-c", "core.quotePath=false", "--literal-pathspecs", "diff", ...(quiet ? QUIET_SUBMODULES : []), "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"];
+async function tracked(run, b, quiet) { return parseNumstat((await run("git", [...DIFFS(quiet), "--relative", "-M", "--numstat", "-z", b])).out); }
 async function base(run) { const r = await run("git", ["rev-parse", "--verify", "-q", "HEAD"]); return r.code === 0 ? "HEAD" : EMPTY_TREE; }
 async function untracked(run) { const r = await run("git", ["ls-files", "--others", "--exclude-standard", "-z"]); return r.code === 0 ? r.out.split("\0").filter((f) => f && !f.endsWith("/")) : []; } // (a repository inside this one is named as a folder: no file)
 
-async function changes(run, cwd) {
+async function changes(run, cwd, quiet) {
   if (!(await isRepo(run))) return { ok: true, repo: false };
   const b = await base(run);
   // (Before the first commit HEAD names a branch that isn't there yet: its name all the same.)
   const br = await run("git", b === "HEAD" ? ["rev-parse", "--abbrev-ref", "HEAD"] : ["symbolic-ref", "--short", "HEAD"]);
-  const files = await tracked(run, b);
+  const files = await tracked(run, b, quiet);
   for (const f of await untracked(run)) files.push({ path: f, add: lineCount(join(cwd, f)), del: 0, untracked: true });
   const branch = br.code === 0 ? br.out.trim() : "";
   return { ok: true, repo: true, branch, files, add: files.reduce((a, f) => a + f.add, 0), del: files.reduce((a, f) => a + f.del, 0) };
 }
 
-async function diff(run, cwd) {
+async function diff(run, cwd, quiet) {
+  const DIFF = DIFFS(quiet);
   if (!(await isRepo(run))) return { ok: true, repo: false, files: [] };
   const b = await base(run);
   const out = [];
   // (One file's lines up to MAX_PATCH, and MAX_PATCH in all; past that no more diffs are made, so a thousand files are not a thousand gits.)
   let size = 0;
   const patchOf = async (args) => { if (size > MAX_PATCH) return ""; const p = (await run("git", args)).out; if (p.length > MAX_PATCH) return ""; size += p.length; return p; };
-  for (const f of await tracked(run, b)) out.push({ ...f, patch: await patchOf([...DIFF, "--relative", "-M", b, "--", ...(f.from ? [f.from] : []), f.path]) });
+  for (const f of await tracked(run, b, quiet)) out.push({ ...f, patch: await patchOf([...DIFF, "--relative", "-M", b, "--", ...(f.from ? [f.from] : []), f.path]) });
   for (const f of await untracked(run)) out.push({ path: f, add: lineCount(join(cwd, f)), del: 0, untracked: true, patch: await patchOf([...DIFF, "--no-index", "--", process.platform === "win32" ? "NUL" : "/dev/null", f]) });
   return { ok: true, repo: true, files: out };
 }
 
-/** Answers one of GIT_PATHS in the folder: { status, body }. `run` is given by tests. */
-export async function localGit(path, body, { cwd, env = process.env, run = null } = {}) {
+/** Answers one of GIT_PATHS in the folder: { status, body }. `run` is given by tests; `quiet`: a folder opened read only, `env` then coder-quiet-git.mjs's. */
+export async function localGit(path, body, { cwd, env = process.env, run = null, quiet = false } = {}) {
   const R = run || runIn(cwd, env);
   const p = String(path || "").split("?")[0];
-  const b = p === "/git/changes" ? await changes(R, cwd) : p === "/git/diff" ? await diff(R, cwd) : null;
+  const b = p === "/git/changes" ? await changes(R, cwd, quiet) : p === "/git/diff" ? await diff(R, cwd, quiet) : null;
   return b ? { status: 200, body: b } : { status: 404, body: { error: "not found" } };
 }
 

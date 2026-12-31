@@ -50,6 +50,7 @@ import { withOwnerSkills } from "./coder-plugins.mjs";
 import { isPrivateChat, PRIVATE_DIR_PREFIX } from "./coder-private.mjs";
 import { relInside } from "./coder-winpath.mjs";
 import { listedSkillDirs, listedLeftText } from "./coder-listed-dirs.mjs";
+import { quietGitEnv } from "./coder-quiet-git.mjs";
 import { readOwnText, readAgentFiles } from "./coder-ownfiles.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
@@ -945,7 +946,16 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (`fileExists`: how the shells are looked for, the real disk unless a test hides part of it.)
   const sh = localShell(platform, { ...env, ...loginVars }, fileExists, { cwd: process.cwd() });
   const startEnv = localUserEnv({ env, login: loginVars, settingsEnv: null, home: realHome, platform, shellPath: sh.path });
-  const cmdEnv = withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: settings.env, home: realHome, platform, shellPath: sh.path }), vars, startEnv);
+  const plainEnv = withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: settings.env, home: realHome, platform, shellPath: sh.path }), vars, startEnv);
+  // The runner's own environment, for its calls to Coder's server: never a key either.
+  const runEnv = { ...env, PATH: sh.path, CODER_LOCAL: "1" };
+  delete runEnv.CODER_CONTROL_KEY; delete runEnv.XAI_API_KEY;
+  // (WINDOWS looks for a program in the folder it is started in before the PATH; Coder's own programs, git above all, come from the PATH
+  // only. For this process alone: the chat's commands keep the person's own setting. 2026-12-31.)
+  if (platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
+  // (READ ONLY: git starts nothing of the folder's, coder-quiet-git.mjs. 2026-12-31.)
+  const cmdEnv = readOnly === true ? quietGitEnv(main, plainEnv) : plainEnv;
+  const gitEnv = () => (readOnly === true ? quietGitEnv(real, plainEnv) : cmdEnv);
   // (WHAT THE CHAT STARTED WITH, by name: the app's environment, the login shell's and the saved environment's variables, not
   // the ones only ~/.claude/settings.json gives. The project's own `env` goes over the user's settings and under these:
   // server.mjs repoSettings' `launch`. 2026-12-05.)
@@ -953,9 +963,6 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (Worktree on: the session works in its own worktree of the project; not a Git repository, in the folder itself.)
   const wt = worktree === true ? localWorktree(main, chat || "", { env: cmdEnv, location: worktreeLocation, prefix: branchPrefix }) : null;
   const real = wt ? wt.path : main;
-  // The runner's own environment, for its calls to Coder's server: never a key either.
-  const runEnv = { ...env, PATH: sh.path, CODER_LOCAL: "1" };
-  delete runEnv.CODER_CONTROL_KEY; delete runEnv.XAI_API_KEY;
   const roots = memRoot && gitRoot && bgRoot ? { memRoot, gitRoot, bgRoot, memDir: join(memRoot, "memory") } : localDataRoots(realHome, real);
   // A PRIVATE CHAT (2026-12-19, coder-private.mjs): what a turn needs while the chat is open (its plans, to-dos, long output,
   // attached pictures, helpers' notes, undo snapshots) goes in a temporary folder of its own, `<tmp>/coder-private-<chat>`,
@@ -969,7 +976,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // person's choice: the shell is then looked for, zsh first. server.mjs's pickLocalShell, 2026-12-05.)
   const shellUnset = ![env.SHELL, loginVars.SHELL, settings.env && settings.env.SHELL, vars && vars.SHELL].some((v) => typeof v === "string" && v);
   // (`shells`, a test's stand-in for what was found; else looked up here, once. coder-winshell.mjs.)
-  const info = { ...computerInfo(platform, cmdEnv.SHELL || ""), bypass: false, shellUnset, shells: shells && typeof shells === "object" ? shells : localShells(platform, cmdEnv, fileExists, { sh }) };
+  const info = { ...computerInfo(platform, cmdEnv.SHELL || ""), ...(readOnly === true ? { projectTrusted: false } : {}), bypass: false, shellUnset, shells: shells && typeof shells === "object" ? shells : localShells(platform, cmdEnv, fileExists, { sh }) };
   const S = await import("./server.mjs");
   const { createApp } = S;
   // (THE OWNER'S OTHER CHATS ON THIS COMPUTER, 2026-12-11: listed and messaged through the desktop app, coder-chatmsg.mjs.)
@@ -1128,7 +1135,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (p === "/mode" && body && body.mode === "bypassPermissions") return { status: 400, body: { ok: false, why: "Bypass permissions is not allowed in a read-only folder" } };
       }
       // (The Changes card and its diff: the person's own git in the folder, read only, local-git.mjs. 2026-12-02.)
-      if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv });
+      if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: gitEnv(), quiet: ro });
       // (REWIND'S CHECKPOINTS, 2026-12-02: the list, and Restore code; the conversation itself is the page's.)
       if (CHECKPOINT_PATHS.includes(p)) return checkpointCall(cpOf, p, method, path, body);
       // (A workflow saved to the personal location: ~/.claude/workflows/<name>.js on this computer, the reference's place;
@@ -1190,7 +1197,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       }
       // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
       // pass on: their list of allowed paths has no /files.)
-      if (p === "/files" || (p === "/state" && /[?&]files=1(?:&|$)/.test(String(path || "")))) return { status: 200, body: { ok: true, ...localFileList(real, { env: cmdEnv }) } };
+      if (p === "/files" || (p === "/state" && /[?&]files=1(?:&|$)/.test(String(path || "")))) return { status: 200, body: { ok: true, ...localFileList(real, { env: gitEnv() }) } };
       // (THE SKILLS PAGE'S LIST, 2026-12-06: the folder's, the person's own ~/.claude ones (marked personal) and the plugins',
       // read now from the disk, as the turn reads them; no turn and no model call. Also asked as /state?skills=1, which a
       // desktop app installed before that day passes on. Live check: a chat started before the list said where each skill
@@ -1515,6 +1522,11 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
+      // (READ ONLY: git starts nothing of the folder's, whichever part of this process asks it: coder-quiet-git.mjs. 2026-12-31.)
+      if (m.readOnly === true && typeof m.folder === "string") {
+        if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
+        Object.assign(process.env, quietGitEnv(m.folder, process.env));
+      }
       try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, readOnly: m.readOnly === true, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, sent: (chat, paths) => { process.send({ type: "sent", chat: String(chat || ""), paths: (Array.isArray(paths) ? paths : []).filter((x) => typeof x === "string").slice(0, 50) }); return true; }, ...(m.gloopy && typeof m.gloopy === "object" ? { gloopy: m.gloopy, gloopyAllow: (dir) => { process.send({ type: "gloopyAllow", dir: String(dir || "") }); }, browser: makeGloopyBrowser(pane.ask) } : { browser: makePaneHub(pane.ask) }) }); process.send({ type: "ready", ...(runner.gloopy ? { gloopy: true } : {}), folder: runner.folder, shell: runner.shell, net: runner.net, readOnly: runner.readOnly === true, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
