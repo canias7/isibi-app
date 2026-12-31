@@ -261,7 +261,7 @@ async function planChat(browser, { prefs = {}, files = null, after = ["Implement
     await first(s.p);
     await s.p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
     await send(s.p, "Plan the fix for the cart total");
-    await s.p.waitForSelector(".cd-plan.is-live", { timeout: PLAN_WAIT_MS });
+    await s.p.waitForSelector(".gf-askc.is-plan.is-live", { timeout: PLAN_WAIT_MS });
   } catch (e) {
     if (s) await s.ctx.close().catch(() => {});
     await end();
@@ -272,7 +272,7 @@ async function planChat(browser, { prefs = {}, files = null, after = ["Implement
 }
 let chatNo = 0;
 const PLAN_WAIT_MS = Number(process.env.EXITPLAN_WAIT_MS) || 45000;
-const choices = (p) => p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent));
+const choices = (p) => p.$$eval(".gf-askc.is-plan.is-live .gf-askc-b button", (els) => els.map((e) => e.textContent));
 const modeShown = (p) => p.textContent("#cdPlanSw span");
 
 // (E3 first: the runner module keeps the first runner's data folder for the plan file in this one test process, so
@@ -284,23 +284,23 @@ test("E3 the plan card's keys: the mode key approves into Auto, Esc keeps planni
       await t.p.keyboard.press("Control+g");
       assert.ok(await waitFor(() => t.calls.some(([p, b]) => p === "/plan" && b && b.open === true)), "/plan open was asked of the runner");
       assert.ok(await waitFor(() => t.calls.some(([p, b]) => p === "/plan:answer" && b && b.opened === true)), JSON.stringify(t.calls.filter(([p]) => p.startsWith("/plan"))));
-      assert.equal(await t.p.locator(".cd-plan.is-live").count(), 1, "the card still waits");
+      assert.equal(await t.p.locator(".gf-askc.is-plan.is-live").count(), 1, "the card still waits");
       await t.p.keyboard.press("Control+Shift+M");
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 20000 });
       await idle(t.p);
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
-      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
+      await t.p.waitForFunction(() => !document.querySelector(".gf-askc.is-plan"), null, { timeout: 10000 });
       assert.match(await modeShown(t.p), /Auto/, "the key approved the plan, it did not only cycle the switch");
     } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { after: ["What should I change?"] });
     try {
-      await t.p.focus(".cd-plan.is-live");
+      await t.p.focus(".gf-askc.is-plan.is-live");
       await t.p.keyboard.press("Escape");
       await t.p.waitForFunction(() => document.body.textContent.includes("What should I change?"), null, { timeout: 20000 });
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
-      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
+      await t.p.waitForFunction(() => !document.querySelector(".gf-askc.is-plan"), null, { timeout: 10000 });
       assert.equal(await planOn(t.p), true);
     } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
@@ -312,15 +312,15 @@ test("E1 the plan card's choices (Manual back, 2026-12-15): Yes, and use Auto; Y
   await withBrowser(async (browser) => {
     const t = await planChat(browser);
     try {
-      assert.deepEqual(await choices(t.p), ["Yes, and use Auto", "Yes, and use Manual", "No, keep planning"]);
-      assert.match(await t.p.textContent(".cd-plan.is-live .cd-plan-keys"), /Shift\+M to approve with Auto · Esc to keep planning · Ctrl\+G/);
-      if (SHOT) { mkdirSync(dirname(SHOT), { recursive: true }); await t.p.locator(".cd-plan.is-live").screenshot({ path: SHOT }); }
-      await t.p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]");
+      assert.deepEqual(await choices(t.p), ["No, keep planning", "Yes, and use Auto", "Yes, and use Manual"]);
+      assert.match(await t.p.textContent(".gf-askc.is-plan.is-live .gf-askc-keys"), /Shift\+M approves it with Auto, Esc keeps planning, Ctrl\+G opens it in your editor/);
+      if (SHOT) { mkdirSync(dirname(SHOT), { recursive: true }); await t.p.locator(".gf-askc.is-plan.is-live").screenshot({ path: SHOT }); }
+      await t.p.click(".gf-askc.is-plan.is-live [data-perm-choice=acceptEdits]");
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 20000 });
       await idle(t.p);
       assert.deepEqual(t.modes, ["default"]);
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
-      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
+      await t.p.waitForFunction(() => !document.querySelector(".gf-askc.is-plan"), null, { timeout: 10000 });
       assert.match(await modeShown(t.p), /Manual/);
       await send(t.p, "thanks");
       assert.ok(await waitFor(() => t.turnBodies.length === 2));
@@ -334,7 +334,7 @@ test("E1b with auto mode off in Settings the card has no Auto: Yes, and use Manu
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { prefs: { autoOff: true } });
     try {
-      assert.deepEqual(await choices(t.p), ["Yes, and use Manual", "No, keep planning"]);
+      assert.deepEqual(await choices(t.p), ["No, keep planning", "Yes, and use Manual"]);
     } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
 });
@@ -344,11 +344,11 @@ test("E2 showClearContextOnPlanAccept: off by default; on (Settings, or a .coder
     const t = await planChat(browser, { prefs: { showClearContextOnPlanAccept: true }, after: ["Implementing from the plan."] });
     try {
       const cs = await choices(t.p);
-      // (Both clear-context choices now, Auto and Manual, then the two plain Yes and No: Manual back, 2026-12-15.)
+      // (Both clear-context choices now, Auto and Manual, each before its plain Yes: Manual back, 2026-12-15. The No is first since 2026-12-31.)
       assert.equal(cs.length, 5);
-      assert.match(cs[0], /^Yes, clear context \(planning used \d+%\) and use Auto$/);
-      assert.match(cs[2], /^Yes, clear context \(planning used \d+%\) and use Manual$/);
-      await t.p.click(".cd-plan.is-live [data-perm-choice=clearManual]");
+      assert.match(cs[1], /^Yes, clear context \(planning used \d+%\) and use Auto$/);
+      assert.match(cs[3], /^Yes, clear context \(planning used \d+%\) and use Manual$/);
+      await t.p.click(".gf-askc.is-plan.is-live [data-perm-choice=clearManual]");
       assert.ok(await waitFor(() => t.turnBodies.length === 2, 20000), "a new turn started");
       const b = t.turnBodies[1];
       assert.ok(String(b.text).startsWith("Implement the following plan:\n\n# Fix the cart total"), b.text);
@@ -358,7 +358,7 @@ test("E2 showClearContextOnPlanAccept: off by default; on (Settings, or a .coder
       assert.ok(t.calls.some(([p, body]) => p === "/rewind" && body && body.clear === true));
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing from the plan."), null, { timeout: 20000 });
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
-      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
+      await t.p.waitForFunction(() => !document.querySelector(".gf-askc.is-plan"), null, { timeout: 10000 });
       assert.match(await t.p.textContent("body"), /Started a new conversation with empty context/);
       assert.deepEqual(t.errors, []);
     } finally { await t.ctx.close(); await t.end(); t.c.done(); }
@@ -366,7 +366,7 @@ test("E2 showClearContextOnPlanAccept: off by default; on (Settings, or a .coder
   // (A settings file on the computer turns it on too, over the Settings switch's off.)
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { files: { "home/.coder/settings.json": JSON.stringify({ showClearContextOnPlanAccept: true }) } });
-    try { assert.match((await choices(t.p))[0], /^Yes, clear context/); await t.p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]"); await idle(t.p); } finally { await t.ctx.close(); await t.end(); t.c.done(); }
+    try { assert.match((await choices(t.p))[1], /^Yes, clear context/); await t.p.click(".gf-askc.is-plan.is-live [data-perm-choice=acceptEdits]"); await idle(t.p); } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
 });
 
@@ -395,11 +395,11 @@ test("E4 a helper's plan card: two choices, \"Yes, and switch to Auto for this s
     try {
       await first(p);
       await send(p, "go");
-      await p.waitForSelector(".cd-plan.is-live", { timeout: 15000 });
-      assert.deepEqual(await choices(p), ["Yes, and switch to Auto for this session", "No"]);
-      assert.equal(await p.locator(".cd-plan.is-live .cd-plan-keys").count(), 0);
+      await p.waitForSelector(".gf-askc.is-plan.is-live", { timeout: 15000 });
+      assert.deepEqual(await choices(p), ["No", "Yes, and switch to Auto for this session"]);
+      assert.equal(await p.locator(".gf-askc.is-plan.is-live .gf-askc-keys").count(), 0);
       // (2026-12-24: it does what it says. It sent the other choice, and the chat went to Manual.)
-      await p.locator(".cd-plan.is-live button", { hasText: "Yes, and switch to Auto for this session" }).click();
+      await p.locator(".gf-askc.is-plan.is-live button", { hasText: "Yes, and switch to Auto for this session" }).click();
       await p.waitForFunction(() => window.CoderView._state.project.mode === "auto");
       for (let i = 0; i < 50 && !stub.calls.some((c) => c[1] === "/answer"); i++) await p.waitForTimeout(100);
       assert.equal(stub.calls.find((c) => c[1] === "/answer")[3].choice, "auto");
@@ -407,8 +407,8 @@ test("E4 a helper's plan card: two choices, \"Yes, and switch to Auto for this s
     // (Auto switched off in Settings: Manual is what is offered.)
     const off = await site(browser, { runner: stub.handler, prefs: { autoOff: true } });
     try {
-      await first(off.p); await send(off.p, "go"); await off.p.waitForSelector(".cd-plan.is-live", { timeout: 15000 });
-      assert.deepEqual(await choices(off.p), ["Yes, and switch to Manual for this session", "No"]);
+      await first(off.p); await send(off.p, "go"); await off.p.waitForSelector(".gf-askc.is-plan.is-live", { timeout: 15000 });
+      assert.deepEqual(await choices(off.p), ["No", "Yes, and switch to Manual for this session"]);
     } finally { await off.ctx.close(); }
   });
 });
@@ -435,7 +435,7 @@ test("E5 a turn cut off while in Plan, taken up after the chat left Plan, stops 
 });
 
 test("E6 no user-visible words name the reference app", () => {
-  for (const w of ["Yes, and use Auto", "Yes, clear context (planning used ", "Yes, and switch to Auto for this session", "to approve with Auto", "Implement the following plan:"]) assert.ok(PAGE_JS.includes(w), w);
-  const shown = PAGE_JS.split("\n").filter((l) => /Yes, clear context|Offer to clear context|to approve with Auto|Yes, and use Auto/.test(l));
+  for (const w of ["Yes, and use Auto", "Yes, clear context (planning used ", "Yes, and switch to Auto for this session", "approves it with Auto", "Implement the following plan:"]) assert.ok(PAGE_JS.includes(w), w);
+  const shown = PAGE_JS.split("\n").filter((l) => /Yes, clear context|Offer to clear context|approves it with Auto|Yes, and use Auto/.test(l));
   for (const l of shown) assert.doesNotMatch(l.replace(/\/\/.*$/, "").replace(/the reference app/g, ""), /Claude|Anthropic/);
 });

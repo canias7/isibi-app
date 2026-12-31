@@ -48,7 +48,7 @@ test("H3 every shortcut listed is one the page handles", () => {
     ["Add the comment and send the comments", "if (e.metaKey || e.ctrlKey) return lprSendComments();"],
     ["Show or hide the terminal", "return deskTerm(); }"],
     ["Show or hide the browser", "return deskBrowser(); }"],
-    ["pick that option", "if (k >= 1 && k <= opts.length"],
+    ["pick that option", "const nth = k >= 1 && "],
   ];
   for (const [said, code] of has) { assert.ok(keys.includes(said), said); assert.ok(PAGE.includes(code), code); }
   const win = keys + PAGE.slice(PAGE.indexOf("  function showHelp(opt) {"), PAGE.indexOf("  // ── THE SANDBOX (2026-12-05;"));

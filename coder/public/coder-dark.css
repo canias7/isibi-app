@@ -499,14 +499,12 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 .cd-plan-body li::marker { color: #9d9d9d }
 .cd-plan-body code { color: #ededed; background: #323232 }
 .cd-plan .cd-perm-q { border-top: 1px solid #373737; color: #9f9f9f }
-.cd-plan-keys { color: #9d9d9d }
 .cd-plan .cd-perm-opt[data-perm-choice=acceptEdits] { background: #e0e0e0; border-color: #e1e1e1; color: #212121 }
 .cd-plan .cd-perm-opt[data-perm-choice=acceptEdits]:hover:not(:disabled), .cd-plan .cd-perm-opt[data-perm-choice=acceptEdits]:focus-visible { background: #d4d4d4; border-color: #c6c6c6 }
 .cd-plan .cd-perm-opt.is-no { background: #262626; border-color: #4a4a4a }
 .cd-plan .cd-perm-opt.is-sent { box-shadow: 0 0 0 2px #2b2b2b, 0 0 0 4px #e1e1e1 }
 .cd-plan .cd-perm-note { background: #1b1b1b; border-color: #3c3c3c }
 .cd-plan .cd-perm-done { border-top: 1px solid #373737 }
-.cd-plan-edit { color: #84add5 }
 .cd-perm.cd-pl { border-left: 2px solid #3d3d3d }
 .cd-perm.cd-pl.is-live { border-left-color: #e1e1e1 }
 .cd-perm.cd-pl:focus-visible { outline: 2px solid #4a4a4a }
@@ -542,8 +540,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 .cd-pl-n i { color: #9d9d9d }
 .cd-pl-q { color: #9f9f9f }
 .cd-pl .cd-perm-done.cd-pl-ans.cd-pl-denied { color: #ebebeb }
-.cd-pl-count { color: #9d9d9d }
-.cd-pl-count.is-full { color: #d8646c }
 .cd-pl-tellhint { color: #9d9d9d }
 .cd-pl-x { color: #d86564 }
 .cd-permhint { color: #9d9d9d }
@@ -1678,7 +1674,6 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-nl-x { color: #9d9d9d }
 #gfApp .cd-nl-x:hover { color: #cfcfcf; background: #333333 }
 #gfApp .cd-nl-x:focus-visible { outline: 2px solid #7f7f7f; color: #cfcfcf }
-#gfApp .cd-permin > .cd-perm.cd-plan { border: 1px solid #3f3f3f !important; background: #262626 !important; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.09) !important }
 #gfApp .cd-cpr { color: #9f9f9f }
 #gfApp .cd-cpr-t a { color: #ebebeb }
 #gfApp .cd-cpr-ok { color: #91d6a9 }
@@ -1870,8 +1865,6 @@ html:not(.ph) .gf-tab.on { background: #525252; }
 /* coder.css */
 #gfApp .cd-nl-x { color: #828282; }
 #gfApp .cd-nl-x:hover, #gfApp .cd-nl-x:focus-visible { color: #efefef; background: #323232; }
-/* coder.css */
-#gfApp .cd-permin > .cd-perm.cd-plan { background: #2d2d2d !important; border-color: #424242 !important; box-shadow: 0 6px 24px rgba(0, 0, 0, .45) !important; }
 /* coder.css */
 #gfApp .cd-set-mini.cd-set-red { background: #b3261e; border-color: #b3261e; color: #fff; }
 /* coder.css */

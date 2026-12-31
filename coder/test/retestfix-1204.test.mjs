@@ -348,18 +348,18 @@ test("RT1b a question and a plan left waiting by Stop: the question says Stopped
 
   R.held.add("local-shop1");
   await send(p, "Paint the cart");
-  await p.waitForSelector(".cd-ask.is-live"); await p.waitForSelector(".cd-plan.is-live");
+  await p.waitForSelector(".cd-ask.is-live"); await p.waitForSelector(".gf-askc.is-plan.is-live");
   assert.equal((await liveCards(p)).live, 2);
   // (The old card is not live while this turn runs: its buttons were back in the re-test.)
   assert.equal(await p.locator('[data-perm-pid="old1"]').count(), 0);
   // (The plan is a window over the app, so Stop cannot be pressed under it: the owner says No to the plan, then Stops.)
-  await p.click('.cd-permin [data-perm-choice=no]', { timeout: 10000 });
+  await p.click('.gf-askc.is-plan [data-perm-choice=no]', { timeout: 10000 });
   await p.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live"), null, { timeout: 10000 });
   await p.click("#cdStop", { timeout: 10000 });
   await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
   assert.deepEqual(await liveCards(p), NONE_LIVE);
   assert.match(await p.textContent(".cd-qline"), /Stopped/, "the question card, one line (2026-12-11)");
-  assert.equal(await p.locator(".cd-plan, .cd-permin").count(), 0, "the plan's window closed and left nothing (2026-12-12)");
+  assert.equal(await p.locator(".gf-askc.is-plan, .cd-permin").count(), 0, "the plan's window closed and left nothing (2026-12-12)");
   assert.equal(await p.locator(".cd-ask input:not([disabled])").count(), 0, "its choices cannot be changed");
   await shot(p, "1d-question-and-plan-stopped");
   assert.ok(await waitFor(() => saved.some((s) => s.chat === "local-shop1" && !s.partial)));
@@ -427,9 +427,9 @@ test("RT2 approving a plan does not rename a chat the owner named by hand: no 'R
     assert.equal(await sideName(p, "local-shop1"), "LIVETEST2");
     await planPick(p);
     await send(p, "Plan a discount argument");
-    await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
+    await p.waitForSelector(".gf-askc.is-plan.is-live", { timeout: 20000 });
     assert.equal(R.turnBodies[0].customTitle, "LIVETEST2", "Coder is told the chat has a name of the owner's");
-    await p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]");
+    await p.click(".gf-askc.is-plan.is-live [data-perm-choice=acceptEdits]");
     await p.waitForFunction(() => document.body.textContent.includes("Approved: I will start on it."), null, { timeout: 20000 });
     await idle(p);
     assert.ok(await waitFor(() => saved.some((s) => s.chat === "local-shop1" && !s.partial)));
@@ -445,9 +445,9 @@ test("RT2 approving a plan does not rename a chat the owner named by hand: no 'R
     await openChat(p, "local-blog1", "Wrote it.");
     await planPick(p);
     await send(p, "Plan a discount argument");
-    await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
+    await p.waitForSelector(".gf-askc.is-plan.is-live", { timeout: 20000 });
     assert.equal(R.turnBodies.at(-1).customTitle, undefined);
-    await p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]");
+    await p.click(".gf-askc.is-plan.is-live [data-perm-choice=acceptEdits]");
     await p.waitForFunction(() => document.body.textContent.includes("Approved here too."), null, { timeout: 20000 });
     await idle(p);
     assert.ok(await waitFor(() => saved.some((s) => s.chat === "local-blog1" && !s.partial)));

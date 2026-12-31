@@ -12534,7 +12534,7 @@
   const AK = () => window.gfAskCard || null;
   const askX = () => ({
     S, esc, on: null, mate: GLOOPY, see: seeAll, hidden: hiddenIn, draw: () => draw(), who: () => (GLOOPY ? me() : 'Coder'), say: meSay, plain: noRef, rel: chatRel, home: (t) => (GLOOPY && typeof homeShort === 'function' ? permHome(homeShort(t)) : permHome(t)),
-    badge: (n, logo) => askLogo(n, logo), before: (e) => { const k = S.events.indexOf(e); return k < 0 ? S.events : S.events.slice(0, k); }, mark: ICON.gh, gh: plIsGitHub, picks: cardChoices, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
+    badge: (n, logo) => askLogo(n, logo), before: (e) => { const k = S.events.indexOf(e); return k < 0 ? S.events : S.events.slice(0, k); }, mark: ICON.gh, gh: plIsGitHub, picks: cardChoices, prose, planKeys: (e) => (!GLOOPY && !e.agent && !e.withheld && isLocalChat() ? MODE_KEY_LABEL + ' approves it with Auto, Esc keeps planning, Ctrl+G opens it in your editor' : ''), posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
     busy: () => voiceActive() || cvAny() || VF.paused(Date.now()) || !!(window.gfMateVoice && window.gfMateVoice.on()),
     when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
     // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)
@@ -12565,16 +12565,11 @@
     const plan = e.tool === 'plan';
     let body = '';
     // (A heading line with text right under it is a heading too: a plan is often written "## Context" then its lines.)
-    // THE REFERENCE APP'S PLAN CARD (coder-plan.mjs; the owner, 2026-11-14: "Do all the talk to you tools execpt for the notify
-    // one"): one too long to show says approval is withheld; one with no plan says Coder wants to exit plan mode (its
-    // "simplified yes/no dialog"); the plan can be edited before it is approved ("edit it directly before the reference app proceeds"),
-    // and once approved the card shows the plan as approved.
-    const planEditing = plan && live && !sent && S.planEdits && typeof S.planEdits[e.pid] === 'string';
-    const planText = !plan ? '' : ans && typeof ans.plan === 'string' ? ans.plan : (sent === 'auto' || sent === 'acceptEdits') && S.planEdits && typeof S.planEdits[e.pid] === 'string' ? S.planEdits[e.pid] : String(e.plan || '');
+    // (Coder's own plan is the ask card, ask-card.js, since 2026-12-31. This one is an old Mate chat's: Mates have no plans any more.)
+    const planText = !plan ? '' : ans && typeof ans.plan === 'string' ? ans.plan : String(e.plan || '');
     if (plan && e.withheld) body = '<p class="cd-perm-desc">' + esc(e.withheld) + '</p>';
     else if (plan && !planText.trim()) body = '<p class="cd-perm-desc">Coder wants to exit plan mode</p>';
-    else if (planEditing) body = '<textarea class="cd-perm-note cd-plan-text" data-plan-text="' + esc(e.pid) + '" rows="14" maxlength="200000" spellcheck="false" aria-label="Edit the plan">' + esc(S.planEdits[e.pid]) + '</textarea>';
-    else if (plan) body = '<div class="cd-plan-body">' + prose(planText.replace(/^(#{1,4}[ \t]+.*)$/gm, '\n$1\n')) + '</div>' + (live && !sent ? '<button type="button" class="cd-plan-edit" data-plan-edit="' + esc(e.pid) + '">Edit plan</button>' : '');
+    else if (plan) body = '<div class="cd-plan-body">' + prose(planText.replace(/^(#{1,4}[ \t]+.*)$/gm, '\n$1\n')) + '</div>';
     else if (e.tool === 'bash' || e.tool === 'powershell') {
       const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
       const key = 'p:' + e.pid;
@@ -12617,12 +12612,9 @@
         ? '<p class="cd-perm-q">' + (plan ? 'Would you like to proceed?' : 'Do you want to proceed?') + '</p>' +
           '<div class="cd-perm-opts">' + opts.map(([c, label], k) => '<button type="button" class="cd-perm-opt' + (c === 'no' ? ' is-no' : '') + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '"' + (planShort[c] ? ' aria-label="' + esc(label) + '"' : '') + (sent ? ' disabled' : '') + '><kbd>' + (k + 1) + '</kbd><span>' + (planShort[c] || label) + '</span></button>').join('') + '</div>' +
           // (No note on a page fetch's card, as the reference app's: "WebFetch and browser prompts don't offer the field"; 2026-11-14.)
-          (e.tool === 'web_fetch' ? '' : (plan ? '<div class="cd-pl-tellwrap cd-plan-notewrap">' : '') + '<input type="text" class="cd-perm-note" data-perm-note="' + esc(e.pid) + '" value="' + esc(note) + '" maxlength="2000" autocomplete="off" placeholder="' + (plan ? 'Tell Coder what to change' : 'Add a note for Coder (optional)') + '"' + (sent ? ' disabled' : '') + '>' + (plan ? '<span class="cd-pl-count" aria-hidden="true">' + String(note).length + '/2000</span></div>' : '')) +
+          (e.tool === 'web_fetch' ? '' : '<input type="text" class="cd-perm-note" data-perm-note="' + esc(e.pid) + '" value="' + esc(note) + '" maxlength="2000" autocomplete="off" placeholder="' + (plan ? 'Tell Coder what to change' : 'Add a note for Coder (optional)') + '"' + (sent ? ' disabled' : '') + '>') +
           (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '')
         : ans ? '<div class="cd-perm-done">' + permDone(e, ans) + '</div>' : '') +
-      // (The plan card's keys, 2026-12-08, as the reference app's prompt: the mode key approves into Auto, Esc keeps planning,
-      // Ctrl+G opens the plan file in your editor.)
-      (live && plan && !GLOOPY && !e.agent && !e.withheld && isLocalChat() ? '<p class="cd-plan-keys">' + esc(MODE_KEY_LABEL) + ' to approve with Auto · ' + 'Esc to keep planning · Ctrl+G to edit the plan in your editor</p>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait">' + (plan ? 'Waiting for your approval of the plan' : 'Waiting for your approval') + '</div>' : '');
   }
   // A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, container/coder-elicit.mjs; X1 of the recheck of 2026-11-14, the owner:
@@ -13520,7 +13512,7 @@
   /** Coder's own plan card while it waits (not a helper's, not one withheld), or null. */
   function livePlanCard() {
     if (GLOOPY || !S.root || !isLocalChat()) return null;
-    const el = S.root.querySelector('.cd-perm.cd-plan.is-live');
+    const el = S.root.querySelector('.gf-askc.is-plan.is-live');
     if (!el) return null;
     const e = S.events.find((x) => x.type === 'permission' && x.pid === el.dataset.perm);
     return e && e.tool === 'plan' && !e.agent && !e.withheld && !(S.permSent && S.permSent[e.pid]) ? el : null;
@@ -18199,7 +18191,7 @@
         q.options.map((o, n) => '<label class="cd-rcv-opt"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="rcq' + k + '" data-q="' + k + '" value="' + n + '"' + ((V.picks[c.pid] || {})[k + ':' + n] ? ' checked' : '') + '> ' + esc(o) + '</label>').join('') + '</div>').join('') +
         '<div class="cd-perm-opts"><button type="button" class="cd-perm-opt" data-rcv-ans="answers">Submit</button><button type="button" class="cd-perm-opt is-no" data-rcv-ans="skip">Skip</button></div></div>';
     }
-    const ev = c.kind === 'permission' && AK() ? ((V.data && V.data.chat && V.data.chat.events) || []).find((x) => x && x.type === 'permission' && x.pid === c.pid) : null, A = ev ? AK().coder(ev, rcvAskX(V)) : null;
+    const ev = c.kind !== 'question' && AK() ? ((V.data && V.data.chat && V.data.chat.events) || []).find((x) => x && x.type === 'permission' && x.pid === c.pid) : null, A = ev ? AK().coder(ev, { ...rcvAskX(V), picks: () => c.options || [] }) : null; // (its choices as that computer gives them)
     if (A) return '<div data-rcv-pid="' + esc(c.pid) + '">' + AK().card(c.pid, A, rcvAskX(V), { by: 'rcv' }) + '</div>';
     return '<div class="cd-perm is-live cd-rcv-card' + (c.kind === 'plan' ? ' cd-plan' : '') + '" data-rcv-pid="' + esc(c.pid) + '"><div class="cd-perm-head"><b>' + esc(c.kind === 'plan' ? 'Coder’s plan' : (PERM_TITLE[c.tool] || 'Coder asks')) + '</b></div>' +
       (c.plan ? '<div class="cd-plan-body">' + prose(c.plan) + '</div>' : '<pre class="cd-perm-pre">' + esc(c.what) + '</pre>') +
@@ -21196,9 +21188,7 @@
     on('[data-intr-focus]', 'click', () => { const box = S.root && S.root.querySelector('#cdIn'); if (box) box.focus(); });
     root.querySelectorAll('.cd-pl-denied .cd-pl-dt').forEach((t) => { const b = t.parentElement.querySelector('[data-deny-more]'); if (b) b.hidden = !(t.classList.contains('is-open') || t.scrollHeight > t.clientHeight + 1); });
     on('[data-deny-more]', 'click', (e) => { const pid = e.currentTarget.dataset.denyMore; S.denyOpen = { ...(S.denyOpen || {}), [pid]: !(S.denyOpen && S.denyOpen[pid]) }; draw(); });
-    on('[data-perm-note]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permNote]: e.currentTarget.value };
-      // (The plan card's box counts like the No box, "N/2000". Owner, 2026-12-11, mockup 41-two.)
-      const c = e.currentTarget.parentElement && e.currentTarget.parentElement.querySelector('.cd-pl-count'); if (c) { const n = e.currentTarget.value.length; c.textContent = n + '/2000'; c.classList.toggle('is-full', n >= 2000); } });
+    on('[data-perm-note]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permNote]: e.currentTarget.value }; });
     on('[data-perm-note]', 'keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
     // THE PLAN, EDITED ON ITS CARD BEFORE IT IS APPROVED (the reference app's "edit it directly before the reference app proceeds"; the owner,
     // 2026-11-14): Edit plan opens it as text; what is typed is kept for the answer.
@@ -21222,7 +21212,7 @@
       const nth = k >= 1 && !e.ctrlKey && !e.metaKey && !e.altKey ? (e.currentTarget.matches('.gf-askc') ? e.currentTarget.querySelector('[data-perm-n="' + k + '"]') : opts[k - 1]) : null; // (the ask card: only one with choices of its own)
       if (nth) { e.preventDefault(); nth.click(); return; }
       // (Esc on Coder's plan card keeps planning, 2026-12-08, as the reference app's prompt.)
-      if (e.key === 'Escape' && e.currentTarget.classList.contains('cd-plan') && !e.ctrlKey && !e.metaKey) { const b = e.currentTarget.querySelector('[data-perm-choice="no"]:not(:disabled)'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } return; }
+      if (e.key === 'Escape' && e.currentTarget.matches('.is-plan') && !e.ctrlKey && !e.metaKey) { const b = e.currentTarget.querySelector('[data-perm-choice="no"]:not(:disabled)'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } return; }
       // (The approval line's keys, design 16: Enter allows once, Cmd or Ctrl+Enter always, Esc denies.)
       if (!e.currentTarget.classList.contains('cd-pl')) return;
       const pick = (c) => e.currentTarget.querySelector((c === 'yes' && e.currentTarget.matches('.gf-askc') ? '.gf-askc-yes[data-perm-choice]' : '[data-perm-choice="' + c + '"]') + ':not(:disabled)');

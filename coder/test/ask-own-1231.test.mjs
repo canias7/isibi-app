@@ -1,5 +1,5 @@
 // THE ASK CARD WITH BUTTONS OF ITS OWN (2026-12-31, public/ask-card.js `own`): a possible key in what Coder would save,
-// a password it would type and a copy of the folder it is done with. The same card as every other ask of Coder's: its rows, places, sizes and colours are the plain one's, on a computer, a phone and in the dark; each button sends what it always
+// a password it would type, a copy of the folder it is done with and its plan. The same card as every other ask of Coder's: its rows, places, sizes and colours are the plain one's, on a computer, a phone and in the dark; each button sends what it always
 // sent; and what is left once it is answered. In Chromium with a stand-in server.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -91,4 +91,63 @@ test("AO7 a copy of the folder: where it is, how much would be lost and what, by
   assert.deepEqual(await say({ why: "It has uncommitted changes that could not be checked and commits that could not be counted, which would be lost.", files: [], commits: [] }), ["Changes that could not be checked and commits that could not be counted would be lost.", ["~/my-shop-fix, branch fix"], ""]);
   await press(COPY, "Keep", "no"); await press(COPY, "Remove", "yes");
   assert.deepEqual([await key(COPY, "Enter"), await key(COPY, "Escape"), await key(COPY, "1"), await key(COPY, "2")], [["no"], ["no"], ["no"], ["yes"]]);
+});
+
+// ── A PLAN ── (all of it in the box as an answer reads, its own choices, what to change, and Edit plan)
+const PLAN = ask({ tool: "plan", plan: "# Fix the discount\n1. Take it off once in `cart.js`\n2. Add a test for it\n3. Check the total on the page" });
+const LONG = { ...PLAN, plan: "# Take the discount off once\n\n## Context\nIt comes off in `cartTotal()` and again in `checkout()`.\n\n## Files\n1. `src/cart.js`: once\n2. `src/checkout.js`: no more\n\n```js\nconst total = before - off;\n```\n\n- Prices stay in cents\n  - As today\n- **No other page** uses it\n\n| Page | After |\n|---|---|\n| Cart | $10 off |\n\n" + Array.from({ length: 12 }, (_, k) => "Step " + (k + 1) + " is to look at one more page of the shop.").join("\n\n") };
+const CLOUD = [["No, keep planning", "no", "gf-askc-no"], ["Yes, and use Auto", "auto", "gf-askc-yes"], ["Yes, and use Manual", "acceptEdits", "gf-askc-yes"]];
+const here = async (c) => { c.st.project = { ...c.st.project, where: "local" }; await c.p.waitForFunction(() => window.CoderView._state.project.where === "local"); await c.p.waitForSelector(c.A + ".gf-askc-keys"); };
+
+test("AO8 a plan: the plain ask's gray, corners, question, box and buttons, as wide as an answer, everywhere; nothing cut, on a small phone too", { skip, timeout: 240e3 }, async () => {
+  const part = (c) => c.p.evaluate((A) => { const k = document.querySelector(A + ".gf-askc.is-live"), o = k.getBoundingClientRect(), css = (q, l) => { const e = k.querySelector(q), s = getComputedStyle(e || k), r = e && e.getBoundingClientRect(); return [...l.map((p) => s[p]), r && Math.round(r.left - o.left), r && Math.round(r.top - o.top) * (q === ".gf-askc-q" || q === ".gf-askc-ic")].join(" | "); }, type = ["font", "color", "backgroundColor", "borderTopWidth", "borderRadius", "boxShadow"], s = getComputedStyle(k);
+    return { card: [s.backgroundColor, s.borderTopWidth, s.boxShadow, s.borderRadius, s.padding, Math.round(o.left)].join(" | "), ic: css(".gf-askc-ic", type), q: css(".gf-askc-q", type), box: css("[data-ask-in]", ["color", "backgroundColor", "borderTopWidth", "borderRadius", "boxShadow"]), no: css(".gf-askc-no", type), yes: css(".gf-askc-yes", type.slice(0, 6)).replace(/ \| \d+ \| 0$/, "") }; }, c.A);
+  for (const [at, site] of PLACES) {
+    const got = []; for (const e of [COMMAND, PLAN]) { const c = await open(e, site); got.push(await part(c)); if (e === PLAN) { const s = await says(c); assert.deepEqual([s.old, s.n, s.name], [0, 1, s.q], at); } await c.end(); }
+    assert.deepEqual(got[1], got[0], at);
+  }
+  for (const [e, w, wide] of [[LONG, SITE(), 636], [LONG, {}, 0], [LONG, { width: 320 }, 0], [LONG, { width: 760 }, 640], [{ ...LONG, clearSetting: true, ctxPct: 42 }, { width: 320 }, 0]]) {
+    const c = await open(e, w); if (e.clearSetting) await here(c);
+    const x = await c.p.evaluate((A) => { const k = document.querySelector(A + ".gf-askc.is-live"), r = document.createRange(), o = k.getBoundingClientRect(); return { w: Math.round(o.width), in: k.scrollWidth <= k.clientWidth + 1 && o.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth, cut: [...k.querySelectorAll(".gf-askc-b button")].filter((b) => { r.selectNodeContents(b); const t = r.getBoundingClientRect(), z = b.getBoundingClientRect(); return t.left < z.left + 4 || t.right > z.right - 4 || t.top < z.top || t.bottom > z.bottom; }).length, size: getComputedStyle(k.querySelector("[data-ask-in] p")).fontSize, gap: (() => { const s = document.querySelector(A + ".cl-say").getBoundingClientRect(); return Math.round(s.left - o.left); })() }; }, c.A);
+    if (wide) assert.equal(x.w, wide); assert.deepEqual([x.in, x.cut, x.size, x.gap], [true, 0, "15px", 0], JSON.stringify([w, x])); await c.end();
+  }
+});
+
+test("AO9 a plan: its headings, lists, code and table, Show all, its choices, a helper's, none written, and one too long to show", { skip, timeout: 240e3 }, async () => {
+  const say = async (o, f) => { const c = await open({ ...PLAN, ...o }), x = await says(c); if (f) await f(c); await c.end(); return x; }, NOTE = "Tell Coder what to change";
+  const a = await say({}); assert.deepEqual([a.q, a.lines, a.rest, a.buttons], ["Go ahead with this plan?", [], ["Edit plan"], CLOUD]); assert.match(a.box, /^Fix the discount\s+Take it off once in cart\.js\s+Add a test for it\s+Check the total on the page$/);
+  const l = await say(LONG, async (c) => {
+    const box = c.A + ".gf-askc.is-live [data-ask-in]"; assert.deepEqual(await c.p.$eval(box, (b) => [[...b.querySelectorAll("h4")].map((h) => h.innerText), b.querySelectorAll("ol > li").length, b.querySelector("pre").innerText, b.querySelectorAll("ul ul li").length, b.querySelector("b, strong").innerText, b.querySelectorAll("table td").length, b.classList.contains("is-cut")]), [["Take the discount off once", "Context", "Files"], 2, "const total = before - off;", 1, "No other page", 2, true]);
+    assert.ok(await c.p.$eval(c.A + ".gf-askc.is-live .gf-askc-b", (e) => e.getBoundingClientRect().bottom <= innerHeight), "its buttons are in view with a long plan too");
+    await c.p.click(c.A + ".gf-askc-all"); assert.deepEqual(await c.p.$eval(box, (b) => { b.scrollTop = 1e6; const r = b.getBoundingClientRect(), z = b.lastElementChild.getBoundingClientRect(); return [b.classList.contains("is-cut"), z.bottom <= r.bottom, z.innerText || b.lastElementChild.innerText]; }), [false, true, "Step 12 is to look at one more page of the shop."], "all of it can be read");
+  }); assert.deepEqual(l.rest, ["Show all", "Edit plan"]);
+  const field = async (c) => assert.deepEqual(await c.p.$$eval(c.A + ".gf-askc.is-live textarea", (t) => t.map((x) => [x.placeholder, x.getAttribute("aria-label"), x.maxLength])), [[NOTE, NOTE, 2000]]);
+  const h = await say({ agent: "Look at the cart" }, field); assert.deepEqual([h.lines, h.buttons], [["Asked by the helper “Look at the cart”"], [["No", "no", "gf-askc-no"], ["Yes, and switch to Auto for this session", "auto", "gf-askc-yes"]]]);
+  const n = await say({ plan: "" }, field); assert.deepEqual([n.q, n.lines, n.box, n.rest, n.buttons], ["Stop planning and start?", ["Coder wrote no plan."], "", [], CLOUD]);
+  const w = await say({ plan: "", withheld: "x" }, field); assert.deepEqual([w.q, w.lines, w.box, w.rest, w.buttons], ["This plan is too long to show", ["So it can’t be approved here. Ask for a shorter one."], "", [], CLOUD.slice(0, 1)]);
+});
+
+test("AO10 a plan: each choice sends what it did, with what is written; Enter picks nothing, Escape keeps planning, the numbers are its choices as they were", { skip, timeout: 240e3 }, async () => {
+  for (const [label, choice] of CLOUD) await press(PLAN, label, choice);
+  assert.deepEqual([await key(PLAN, "Enter"), await key(PLAN, "Escape"), await key(PLAN, "1"), await key(PLAN, "2"), await key(PLAN, "3"), await key(PLAN, "4")], [[], ["no"], ["auto"], ["acceptEdits"], ["no"], []]);
+  for (const [label, choice] of CLOUD) {
+    const c = await open(PLAN), f = c.A + "[data-perm-note]"; await c.p.click(f); await c.p.keyboard.type("Keep the 2 old tests"); await c.p.keyboard.press("Enter"); assert.deepEqual([sent(c), await c.p.inputValue(f)], [[], "Keep the 2 old tests"], "a number and Enter typed there answer nothing");
+    c.st.ev.push({ type: "note", text: "Still here", at: T + 3500 }); await c.p.waitForTimeout(1300); assert.deepEqual([await c.p.inputValue(f), await c.p.$eval(f, (t) => [document.activeElement === t, t.selectionStart])], ["Keep the 2 old tests", [true, 20]], "it stays, with the cursor, while the chat is drawn again");
+    await c.p.click(c.A + ".gf-askc.is-live button:text-is('" + label + "')"); await c.p.waitForTimeout(300); assert.deepEqual(sent(c), [{ pid: PLAN.pid, choice, comment: "Keep the 2 old tests" }]); await c.end();
+  }
+  const c = await open({ ...PLAN, clearSetting: true, ctxPct: 42 }); await here(c); const x = await says(c);
+  assert.deepEqual(x.buttons.map((b) => b.slice(0, 2)), [["No, keep planning", "no"], ["Yes, clear context (planning used 42%) and use Auto", "clearAuto"], ["Yes, and use Auto", "auto"], ["Yes, clear context (planning used 42%) and use Manual", "clearManual"], ["Yes, and use Manual", "acceptEdits"]]);
+  assert.deepEqual(x.lines, ["Ctrl+Shift+M approves it with Auto, Esc keeps planning, Ctrl+G opens it in your editor"]); await c.end();
+});
+
+test("AO11 a plan edited on its card: it opens as text, stays while the chat is drawn again, and goes with a yes, not with a no; answered, the card is gone and a no leaves its line", { skip, timeout: 240e3 }, async () => {
+  for (const [label, choice] of CLOUD) {
+    const c = await open(PLAN), t = c.A + "[data-plan-text]"; await c.p.click(c.A + "[data-plan-edit]");
+    assert.deepEqual(await c.p.$eval(t, (x) => [x.value, document.activeElement === x, x.selectionStart, x.getAttribute("aria-label"), !!document.querySelector("[data-plan-edit], [data-ask-in]")]), [PLAN.plan, true, 0, "Edit the plan", false]);
+    await c.p.keyboard.press("End"); await c.p.keyboard.type(" 1st"); c.st.ev.push({ type: "note", text: "Still here", at: T + 3500 }); await c.p.waitForTimeout(1300);
+    const now = PLAN.plan.replace("discount\n", "discount 1st\n"); assert.deepEqual(await c.p.$eval(t, (x) => [x.value, document.activeElement === x, x.selectionStart]), [now, true, 22]); assert.deepEqual(sent(c), []);
+    await c.p.click(c.A + ".gf-askc.is-live button:text-is('" + label + "')"); await c.p.waitForTimeout(300); assert.deepEqual(sent(c), [{ pid: PLAN.pid, choice, comment: "", ...(choice === "no" ? {} : { plan: now }) }]);
+    c.st.ev.push({ type: "permanswer", pid: PLAN.pid, choice, at: T + 4000 }, { type: "text", text: "All right.", at: T + 5000 }); await c.p.waitForFunction((A) => /All right/.test(document.querySelector(A + ".cd-thread").innerText), c.A);
+    assert.deepEqual([await c.p.$(c.A + ".gf-askc"), await c.p.$(c.A + ".cd-perm")], [null, null]); assert.deepEqual(await c.p.$$eval(c.A + ".cd-rejline", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ").trim())), choice === "no" ? ["Plan · Rejected"] : []); await c.end();
+  }
 });

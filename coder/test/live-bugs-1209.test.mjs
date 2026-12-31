@@ -241,10 +241,10 @@ async function planChat(browser, { prefs = {}, files = null, after = ["Implement
   if (manual) { await s.p.evaluate(() => { document.querySelector('#cdPlanSw').click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="default"]'); if (r) r.click(); }); await s.p.waitForFunction(() => document.querySelector('#cdPlanSw').dataset.cur === 'default'); }
   if (!noPlan) await s.p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
   await send(s.p, noPlan ? "Fix the cart total" : "Plan the fix for the cart total");
-  if (!noPlan) await s.p.waitForSelector(".cd-plan.is-live", { timeout: 60000 });
+  if (!noPlan) await s.p.waitForSelector(".gf-askc.is-plan.is-live", { timeout: 60000 });
   return { ...s, c, r, seen, modes, turnBodies, calls };
 }
-const choices = (p) => p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent));
+const choices = (p) => p.$$eval(".gf-askc.is-plan.is-live .gf-askc-b button", (els) => els.map((e) => e.textContent));
 const modeShown = (p) => p.textContent("#cdPlanSw span");
 
 const READ = () => callTool("read", { file_path: "cart.js" }, "r1");
@@ -256,8 +256,8 @@ test("L1 (Manual back, 2026-12-15) \"Yes, and use Manual\": the switch shows Man
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { after: [SLOW_READ, EDIT, "Implementing the plan now."] });
     try {
-      assert.deepEqual(await choices(t.p), ["Yes, and use Auto", "Yes, and use Manual", "No, keep planning"]);
-      await t.p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]");
+      assert.deepEqual(await choices(t.p), ["No, keep planning", "Yes, and use Auto", "Yes, and use Manual"]);
+      await t.p.click(".gf-askc.is-plan.is-live [data-perm-choice=acceptEdits]");
       await t.p.waitForSelector(".gf-askc.is-live", { timeout: 60000 });
       assert.match(await modeShown(t.p), /Manual/);
       assert.match(await t.p.textContent(".gf-askc.is-live"), /Edit cart\.js\?/);
@@ -265,7 +265,7 @@ test("L1 (Manual back, 2026-12-15) \"Yes, and use Manual\": the switch shows Man
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 60000 });
       await idle(t.p);
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
-      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
+      await t.p.waitForFunction(() => !document.querySelector(".gf-askc.is-plan"), null, { timeout: 10000 });
       assert.ok(!t.modes.includes("auto"), "never the checker mode: " + JSON.stringify(t.modes));
       assert.deepEqual(t.errors, []);
     } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }

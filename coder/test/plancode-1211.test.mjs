@@ -231,31 +231,30 @@ test("PC1-PC3 the plan card's two choices and counter; grey code blocks that wra
     await first(p);
     await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
     await send(p, "Plan the fix");
-    await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
+    await p.waitForSelector(".gf-askc.is-plan.is-live", { timeout: 20000 });
     // PC1
-    assert.deepEqual(await p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent)), ["Yes, and use Auto", "Yes, and use Manual", "No, keep planning"]); // (Manual back, 2026-12-15)
-    assert.doesNotMatch(await p.textContent(".cd-plan.is-live"), /manually approve/);
-    assert.match(await p.textContent(".cd-plan.is-live .cd-perm-q"), /Would you like to proceed\?/);
-    assert.equal(await p.getAttribute(".cd-plan.is-live [data-perm-note]", "placeholder"), "Tell Coder what to change");
-    assert.equal(await p.textContent(".cd-plan.is-live .cd-pl-count"), "0/2000");
-    await p.fill(".cd-plan.is-live [data-perm-note]", "smaller");
-    assert.equal(await p.textContent(".cd-plan.is-live .cd-pl-count"), "7/2000");
-    assert.ok(await p.$(".cd-plan.is-live .cd-plan-keys"), "the hint line stays");
+    assert.deepEqual(await p.$$eval(".gf-askc.is-plan.is-live .gf-askc-b button", (els) => els.map((e) => e.textContent)), ["No, keep planning", "Yes, and use Auto", "Yes, and use Manual"]); // (Manual back, 2026-12-15)
+    assert.doesNotMatch(await p.textContent(".gf-askc.is-plan.is-live"), /manually approve/);
+    assert.equal(await p.textContent(".gf-askc.is-plan.is-live .gf-askc-q"), "Go ahead with this plan?");
+    assert.equal(await p.getAttribute(".gf-askc.is-plan.is-live [data-perm-note]", "placeholder"), "Tell Coder what to change");
+    await p.fill(".gf-askc.is-plan.is-live [data-perm-note]", "smaller");
+    assert.equal(await p.$eval(".gf-askc.is-plan.is-live [data-perm-note]", (t) => t.maxLength), 2000);
+    assert.ok(await p.$(".gf-askc.is-plan.is-live .gf-askc-keys"), "the hint line stays");
     // PC2 / PC3 on the plan card
     const look = (sel) => p.$eval(sel, (el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, color: s.color, radius: s.borderTopLeftRadius, border: s.borderTopWidth, font: s.fontFamily, size: s.fontSize, weight: s.fontWeight, pad: s.padding, ws: s.whiteSpace, wide: el.scrollWidth > el.clientWidth + 1 }; });
-    const pre = await look(".cd-plan .cd-pre");
-    assert.equal(pre.bg, rgb("#f2f2f2")); assert.equal(pre.color, rgb("#333333")); assert.equal(pre.radius, "6px"); assert.equal(pre.border, "0px");
-    assert.match(pre.font, /Geist Mono/); assert.equal(pre.size, "12.5px"); assert.equal(pre.ws, "pre-wrap"); assert.equal(pre.wide, false, "no horizontal scroll");
-    const ic = await look(".cd-plan-body code");
-    assert.equal(ic.bg, rgb("#f0f0f0")); assert.equal(ic.color, rgb("#111111")); assert.equal(ic.weight, "600"); assert.equal(ic.radius, "4px"); assert.equal(ic.pad, "2px 5px"); assert.match(ic.font, /Geist Mono/);
-    await shot(p, "pc-plan-card", ".cd-plan.is-live");
+    const pre = await look(".gf-askc.is-plan .cd-pre");
+    assert.equal(pre.bg, rgb("#efefef")); assert.equal(pre.color, rgb("#1a1a1a")); assert.equal(pre.radius, "8px"); assert.equal(pre.border, "0px");
+    assert.match(pre.font, /Geist Mono/); assert.equal(pre.size, "13px"); assert.equal(pre.ws, "pre-wrap"); assert.equal(pre.wide, false, "no horizontal scroll");
+    const ic = await look(".gf-askc.is-plan :not(pre) > code"); // (gray on the darker box since 2026-12-31, ask-card.css)
+    assert.equal(ic.bg, rgb("#efefef")); assert.equal(ic.color, rgb("#1a1a1a")); assert.equal(ic.weight, "550"); assert.equal(ic.radius, "5px"); assert.equal(ic.pad, "1px 5px"); assert.match(ic.font, /Geist Mono/);
+    await shot(p, "pc-plan-card", ".gf-askc.is-plan.is-live");
     // In an answer.
-    await p.fill(".cd-plan.is-live [data-perm-note]", "");
-    await p.click(".cd-plan.is-live [data-perm-choice=no]");
+    await p.fill(".gf-askc.is-plan.is-live [data-perm-note]", "");
+    await p.click(".gf-askc.is-plan.is-live [data-perm-choice=no]");
     await p.waitForFunction(() => document.body.textContent.includes("Here is the code"), null, { timeout: 20000 });
-    await p.waitForFunction(() => [...document.querySelectorAll(".cd-pre")].some((x) => !x.closest(".cd-plan")), null, { timeout: 10000 });
+    await p.waitForFunction(() => [...document.querySelectorAll(".cd-pre")].some((x) => !x.closest(".gf-askc.is-plan")), null, { timeout: 10000 });
     // (2026-12-12, permmodal-1212: an answered plan leaves no card, so no "Kept planning" footer.)
-    assert.equal(await p.$(".cd-plan"), null);
+    assert.equal(await p.$(".gf-askc.is-plan"), null);
     // The turn ended: no status line or spinner, no Stop; the send arrow is back.
     await idle(p);
     await p.waitForFunction(() => !document.querySelector(".cd-status") && !document.querySelector(".cd-spin"), null, { timeout: 10000 });

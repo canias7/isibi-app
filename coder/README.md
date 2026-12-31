@@ -3762,7 +3762,7 @@ answer can start with, if it is a line of words, needs its place there. Tests: `
 
 **The ask card** (2026-12-30): `public/ask-card.js` and `ask-card.css` (class `gf-askc`). One card for everything set to Ask: `gfAskCard.coder(e, X)` puts one of
 Coder's `permission` events into words (icon, question, gray lines, what is in the box), `.mate` a Mate's `approval`, `.here` a Mate's on this computer; null means
-that it has a card of its own (`is`, `own`, `KEEP`: payments, sign-ins, codes, keys, plans). `.card` draws it, with `by` saying where its answer goes: `perm`
+that it has a card of its own (`is`, `own`, `KEEP`: payments, sign-ins, codes, keys). `.card` draws it, with `by` saying where its answer goes: `perm`
 (`answerPerm`), `approve` (the Worker's route), `gca` (Coder's card in a Mate's chat), `rcv` (Remote Control). A new kind that asks needs a line in `coder` or `mate`
 only if the words made from `what` don't read well. A file a Mate writes or edits carries its lines as
 Coder's does (`card.change`, `fresh`, `own`: `writeCard` and `editCard` in `container/mate-cards.mjs`, 2026-12-31), so both show the same card. The note goes with the no: as `comment` to `/answer` (`REJECTED_SAID`), as `note` to `/approve`, which puts it
@@ -3774,6 +3774,9 @@ a file it uploads is "Upload this file?", the site, and the file's name and size
 An ask whose buttons say their own words is this card too (`own`, 2026-12-31): a possible secret in a commit, a password Coder's
 browser would type, and a copy of the folder (a worktree) with work in it: Enter keeps that one (`cd-pl-wt`). Its choices are `permOptions`' in `coder.js`
 (`picks`, the no first), without the note, which it never took; `is` stays false for it. Tests: `test/ask-own-1231.test.mjs`.
+Coder's plan is one of them (`tool: "plan"`, `is-plan`, 2026-12-31): the plan in the box as an answer reads, as wide as one, cut with Show all when it is long, so
+its buttons stay in view; Edit plan turns the box into its text; what is written in the field goes with whichever button is pressed. It has no `cd-pl`, so Enter
+never approves it. A Mate's chat and Remote Control show it with the choices that chat gives, without the field and Edit plan.
 Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's shared guide (`.cpx-guide`) are `gf-askc` cards too, and the list of tasks is the same
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
