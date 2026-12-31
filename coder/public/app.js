@@ -79,10 +79,10 @@
     $('gfGloopyApp').hidden = agent !== 'gloopy';
     $('gfAgentName').textContent = agent === 'gloopy' ? 'Mates' : 'Coder';
     document.querySelector('.gf-rec').textContent = agent === 'gloopy' ? 'Your Mates' : 'Recents';
-    if (agent !== 'gloopy') $('gfTopRight').textContent = ''; // (Coder has New chat instead)
+    if (!$(agent === 'gloopy' ? 'glsNew' : 'cdSideNew')) $('gfTopRight').textContent = ''; // (each draws its own + there: gloopys.js, coder.js)
     if (!lent) keepPlace(agent);
     if (agent === 'coder') {
-      if (!coderMounted) { coderMounted = true; window.CoderView.mount($('gfApp'), { tools: $('gfColTools'), recents: $('gfRecents') }); }
+      if (!coderMounted) { coderMounted = true; window.CoderView.mount($('gfApp'), { top: $('gfTopRight'), tools: $('gfColTools'), recents: $('gfRecents') }); }
       else window.CoderView.drawSide();
     } else {
       // GLOOPY'S CHAT (owner, 2026-11-09): your own Gloopy, drawn by coder.js as Gloopy.

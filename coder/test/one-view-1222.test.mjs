@@ -85,7 +85,7 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
 
 test("O4 the sidebar has More, with Permissions; Settings has General and Help; it takes the whole window, and its arrow leads out", { skip }, async () => {
   const { p, ctx, errors } = await site({ open: "c1" });
-  assert.deepEqual(await p.$$eval("#gfColTools .gf-nav", (b) => b.map((x) => x.textContent.trim())), ["New chat", "Pages", "Schedule", "Plugins", "Memory", "More"]); // (as on the website since 2026-12-26: Settings has no Permissions page any more)
+  assert.deepEqual(await p.$$eval("#gfColTools .gf-nav", (b) => b.map((x) => x.textContent.trim())), ["Pages", "Schedule", "Plugins", "Memory", "More"]); // (as on the website since 2026-12-26: Settings has no Permissions page any more)
   await p.click("#gfGear"); await p.waitForSelector(".cd-set-page");
   assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent.trim())), ["General", "Help", "Sign out"]);
   for (const k of ["help", "activity", "profile", "settings"]) {

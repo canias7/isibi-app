@@ -49,17 +49,17 @@ async function open(browser, width = 1200) {
   return { page, errors };
 }
 
-test("sidebar: Pages and Schedule sit under New chat (Repositories removed again, 2026-12-11: the new-chat card does its job); Plugins is one item", { skip: !chromium && "playwright not installed" }, async () => {
+test("sidebar: Pages first, then Schedule (New chat is the + at the top right since 2026-12-31; Repositories removed again, 2026-12-11); Plugins is one item", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser);
     const order = await page.$$eval(".gf-nav", (b) => b.map((x) => x.id));
-    assert.deepEqual(order.slice(0, 4), ["cdSideNew", "cdSidePages", "cdSideSchedule", "cdSidePlugins"]);
+    assert.deepEqual(order.slice(0, 3), ["cdSidePages", "cdSideSchedule", "cdSidePlugins"]);
     // (THE SETTINGS SCREEN, 2026-12-11: Plugins is one item, no drop-down; no More; Tools, Memory, Permission rules,
     // Connectors, Settings and Notifications are settings sections.)
     // (Memory under Plugins, owner 2026-12-13.)
     // (More, holding Permissions, after Memory: owner 2026-12-17, perm-sidebar-1217.)
-    assert.deepEqual(order.slice(3), ["cdSidePlugins", "cdSideMemory", "cdSideMore"]);
+    assert.deepEqual(order.slice(2), ["cdSidePlugins", "cdSideMemory", "cdSideMore"]);
     for (const id of ["cdSideSkills", "cdSideConnectors", "cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideSettings", "cdSideNotify", "cdSideTools"]) assert.equal(await page.$("#" + id), null, id);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-menu.png") });
     assert.equal(await page.$("#cdSideSearch"), null);

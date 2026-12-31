@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: the left side stands in the same places with Coder and with the Mates (on the branch)
+
+On the website and in the desktop app, light and dark:
+
+- Coder's icons, words, More's arrow and the picked chat's grey row moved to where the Mates' are, so nothing jumps when you go from one to the other. The menu under More too.
+- Coder's "New chat" row became the round + at the top right, where the Mates have theirs. Ctrl/Cmd+W and the desktop app's menu still start a new chat.
+- The Mates' names moved 3 pixels, so every word in the side starts on one line.
+
+Phones have no left side, so nothing changed there. New test: `coder/test/side-places-1231.test.mjs` measures both and fails when they differ.
+
 ## 2026-12-31: two tests that stopped the test site's deploy
 
 One test had the old list of the guide's parts, without the new one on team seats. The other looked for a sent message before it had reached the server. Both are right now. Only tests changed.
