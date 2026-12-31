@@ -62,7 +62,7 @@ export async function life(seed, steps, { log = false, stats = {} } = {}) {
     const renewal = async () => { // the paid time ends
       const before = (await ana.get(url)).d, next = two(before.seats ? before.seats.next : M.have), end = sub().p.end * 1000; w.forward(Math.max(0, end + 1000 - now())); const ended = M.st === "ending";
       if (ended) { S.renew(); over("ended"); say("the cancelled team ends"); await news("customer.subscription.deleted", { object: "subscription", id: sub().id, customer: sub().customer }); return; }
-      if (yes(0.5)) { // before Stripe has said anything: everybody can go on, with little
+      if (yes(0.5) && !["past_due", "unpaid"].includes(M.st)) { // before Stripe has said anything: everybody can go on, with little
         const pp = pick(await (async () => (await all()).people)()); if (!(await ai(pp.p, pp.place, 10 * CENT))) fail("stopped in the new month's first minutes", { n: pp.n, room: pp.pv.month }); M.early = 10 * CENT; } else M.early = 0;
       const ok = yes(0.8); w.forward(yes(0.5) ? 1000 : HOUR * R()); const paid = S.renew(ok); near(paid, cost(next, M.every), 0, "the renewal's sum", { next }); M.have = next; M.rest = hold(next) - M.early; M.slack = 0; say("renewal of", JSON.stringify(next), ok ? "paid" : "refused", paid); count(ok ? "renewed" : "renewal refused");
       if (ok) { M.money += paid; M.st = "active"; M.first = S.charges.at(-1); } else { if (!["past_due", "unpaid"].includes(M.st)) { M.st = "past_due"; M.dueAt = now(); } M.due = paid; }
