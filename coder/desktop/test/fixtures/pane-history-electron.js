@@ -31,7 +31,13 @@ app.whenReady().then(async () => {
     const wcs = () => win.contentView.children.filter((v) => v instanceof WebContentsView).map((v) => v.webContents);
     const wcAt = (re) => wcs().find((w) => re.test(w.getURL()));
     // What the page was last told of the tab on screen, once it settles.
-    const now = async () => { await sleep(450); const m = sent.at(-1); return [String(m.url).replace(/^https?:\/\//, "").replace(":" + P, ""), m.back, m.forward].join(" "); };
+    const now = async () => {
+      await sleep(450);
+      // (A slow machine still opens the page then, after a crash above all: waited for, 15 seconds at most.)
+      const busy = () => wcs().some((w) => { try { return w.isLoading(); } catch { return false; } });
+      for (let i = 0; i < 150 && busy(); i++) { await sleep(100); if (!busy()) await sleep(100); }
+      const m = sent.at(-1); return [String(m.url).replace(/^https?:\/\//, "").replace(":" + P, ""), m.back, m.forward].join(" ");
+    };
     const go = async (u) => { await pane.load("/a", u, "c1"); return now(); };
     const nav = async (action) => { await pane.nav({ ...me, action }); return now(); };
     const out = new Proxy({}, { set: (o, k, v) => { o[k] = v; if (process.env.PH_LOG) process.stderr.write("PH " + k + " " + JSON.stringify(v) + "\n"); return true; } });
