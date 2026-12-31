@@ -60,10 +60,11 @@ export function roll(s, now, turned = false) {
   const p = s.sub, seat = p.plan === "team" ? s.seat : null, less = p.next && now >= p.end && planBy(p.next.plan) && planBy(p.plan) && planBy(p.next.plan).times < planBy(p.plan).times, to = less ? p.next.plan : p.plan, plan = seat ? "team" : planBy(to) ? to : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
   if (!was || was.start !== start) {
     // (The month is a new one before the last was over: the plan went from the month to the year. The money for the days left was given
-    // back, so what was used past the days gone by comes along.)
+    // back, as the plan's whole price for those days: what is not there any more of the use they held comes along as used. A bigger plan or a
+    // seat that came in the middle holds less than a whole month, so its share by the days gone by would say too little.)
     const early = was && was.sub === p.id && start > was.start && start < was.end - DAY_MS;
-    const used = early ? Math.max(0, was.used - Math.round((was.max * (start - was.start)) / (was.end - was.start))) : 0, full = seat ? seat.full : monthOf(plan);
-    s.month = { start, end, used, mates: used ? Math.min(used, Math.round(used * (was.mates === undefined ? matesShare(s, was.start) : was.mates / was.used))) : 0, sub: p.id, plan, margin: MARGIN, full, max: full };
+    const used = early ? Math.max(0, Math.round(((was.full || was.max) * (was.end - start)) / (was.end - was.start)) - (was.max - was.used)) : 0, full = seat ? seat.full : monthOf(plan);
+    s.month = { start, end, used, mates: used ? Math.min(used, Math.round(used * (was.mates === undefined ? matesShare(s, was.start) : was.used ? was.mates / was.used : 0))) : 0, sub: p.id, plan, margin: MARGIN, full, max: full };
   }
   if (s.month.mates === undefined) s.month.mates = Math.round(s.month.used * matesShare(s, start));
   const m = s.month; m.end = end;
@@ -355,10 +356,11 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   s.sub = { id: String(sub.id), status: sub.status, plan: "team", every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(sub.status === "past_due" ? { since: sub.since > 0 ? Math.min(sub.since, sub.start) : sub.start } : {}), ...(sub.coming ? { coming: true } : {}) };
   if (running(s, now)) s.loose = 0;
   roll(s, now);
-  for (const g of gifts) { const ticks = (packOf() * n(g.cents)) / PLAN.packCents; if (s.extras[g.id]) s.extras[g.id].ticks = g.gone ? 0 : n(ticks); else if (!g.gone) give(s, { key: g.id, ticks, month: g.month }, now); } // (one won back holds what it did)
+  for (const g of gifts) { const ticks = (packOf() * n(g.cents)) / PLAN.packCents; if (s.extras[g.id]) Object.assign(s.extras[g.id], { ticks: g.gone ? 0 : n(ticks), ...(s.month && g.month === s.month.start ? { month: g.month } : {}) }); else if (!g.gone) give(s, { key: g.id, ticks, month: g.month }, now); } // (one won back holds what it did)
   if (part && s.month && s.month.start === part.start) for (const g of part.list) {
     if (!(g.id > s.seat.id)) continue;
-    s.month.max = g.how === "whole" ? n(g.ticks) : g.how === "on" ? s.month.used + n(g.ticks) : s.month.max + n(g.ticks);
+    // ("on": what is left in the seat they take comes on top of what they used. What they used of a pack is the pack's: it stays used.)
+    s.month.max = g.how === "whole" ? n(g.ticks) : g.how === "on" ? s.month.used - Math.min(extraOf(s), Math.max(0, s.month.used - s.month.max)) + n(g.ticks) : s.month.max + n(g.ticks);
     s.seat.id = g.id;
   }
   return { ok: true };
