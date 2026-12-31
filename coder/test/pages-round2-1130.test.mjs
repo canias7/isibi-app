@@ -112,6 +112,15 @@ test("R2-3 a notice for a watching chat queues a wake; the every-minute run post
   assert.equal(posted.filter((p) => /chat-two/.test(p.url)).length, WAKES_PER_HOUR);
   assert.match(await takeNotices(fx.bucket, "u1", "chat-two"), /n12/);
 });
+test("R2-3b a notice that meets the plan's limit waits for room: hours later it still starts its one turn, and what didn't begin is none of the hour's ten", async () => {
+  const fx = await fixture(), MIN = 60000, t0 = Date.now(); let full = true, asked = 0, begun = 0; const queued = () => [...fx.bucket.m.keys()].filter((k) => k.startsWith(WAKE_PREFIX)).length;
+  await watchPage(fx.bucket, "u1", fx.id, "u1", "chat-two"); await noticeWatchers(fx.bucket, "u1", fx.id, "new version"); const waits = queued(); assert.ok(waits > 0);
+  const deps = { coder: async (req) => { if (!/chat-two/.test(req.url)) return new Response("{}", { status: 202 }); asked++; if (full) return new Response('{"error":"used up"}', { status: 402 }); begun++; return new Response("{}", { status: 202 }); } };
+  for (let i = 1; i <= 200; i++) await runPageWakes(fx.env, deps, t0 + i * MIN);
+  assert.deepEqual([asked, begun, queued()], [200, 0, 1]); full = false; await runPageWakes(fx.env, deps, t0 + 201 * MIN); await runPageWakes(fx.env, deps, t0 + 202 * MIN); assert.deepEqual([begun, queued()], [1, 0]);
+  // Not for ever: an account that stays without a plan is let go of after a month; its notices wait in the chat for the next message.
+  full = true; await noticeWatchers(fx.bucket, "u1", fx.id, "another"); await runPageWakes(fx.env, deps, t0 + 203 * MIN); assert.equal(queued(), 1); await runPageWakes(fx.env, deps, t0 + 33 * 24 * 60 * MIN); assert.equal(queued(), 0); assert.match(await takeNotices(fx.bucket, "u1", "chat-two"), /another/);
+});
 test("R2-4 the message route takes a page notice: held while running, nothing when there are no notices, else the notices on Low", () => {
   const src = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   const at = src.indexOf("if (body.pageNotice === true) {");
