@@ -3506,7 +3506,25 @@ function gitRevPath(x, plain) {
   if (m) return m[1];
   return plain ? x : "";
 }
+/**
+ * THE FOLDERS tree AND fd LIST (2026-12-31): counted as ls's and find's are. `flags`: the command's options, which take a value or don't; `skip`: how
+ * many words come before the folders (fd's pattern); `named`: options whose value is a folder or a file it reads.
+ */
+const listedDirs = (flags, { skip = 0, named = [] } = {}) => (e) => {
+  const out = []; let left = skip, dd = false;
+  for (let k = 0; k < e.length; k++) {
+    const w = e[k]; if (!w) continue;
+    if (!dd && w === "--") { dd = true; continue; }
+    if (dd || w === "-" || !w.startsWith("-")) { if (left > 0) left--; else out.push(w); continue; }
+    const q = w.indexOf("="), name = q > 0 ? w.slice(0, q) : w, last = !w.startsWith("--") && w.length > 2 && !flags[name] ? "-" + w.at(-1) : name;
+    const v = q > 0 ? w.slice(q + 1) : flags[last] && flags[last] !== "none" ? e[++k] : "";
+    if (v && named.includes(last)) out.push(v);
+  }
+  return out.length ? out : ["."];
+};
+const fdDirs = listedDirs(FD_FLAGS, { skip: 1, named: ["--search-path", "--base-directory", "--ignore-file"] });
 const READ_PATHS = {
+  tree: (e) => listedDirs(SAFE.tree.flags, { named: ["--gitfile", "--infofile"] })(e), fd: fdDirs, fdfind: fdDirs,
   cd: (e) => { const n = posArgs(e); if (!n.length) return e.at(-1) === "-" ? ["-"] : ["~"]; return [n[0]]; },
   ls: (e) => { const n = posArgs(e); return n.length ? n : ["."]; },
   find: (e) => {
