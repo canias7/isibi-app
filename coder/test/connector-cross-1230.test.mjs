@@ -149,6 +149,12 @@ test("AX6 Code Mode: an app's failed call stops the code, and what went through 
   assert.deepEqual(a.calls.map((x) => x.to), ["ana", "bob"]); assert.match(read, /mailbox full/); assert.match(read, /had gone through before that, so don't make them again: mcp__mail__send [^;]*ana[^;]*"/); assert.ok(!/sent 3/.test(read));
 });
 
+test("AX6b in Manual a connector's tool that isn't there, a slip in its name, is not asked about", async () => {
+  const a = await app([SEND]), cards = [];
+  const o = await chat({ files: { "~/.coder.json": JSON.stringify({ mcpServers: { mail: { type: "http", url: a.url } } }) }, project: "local-ax6b", model: async (q) => (q.messages.some((m) => m.role === "tool") ? say("told: " + JSON.stringify(q.messages.filter((m) => m.role === "tool").at(-1).content)) : call(["mcp__mail__sendd", { to: "ana" }])) });
+  try { const st = await o.turn("send the mail", { mode: "default" }, (c) => { cards.push(c.what); return { choice: "yes" }; }); assert.deepEqual(cards, []); assert.match(JSON.stringify(st), /No such tool available: mcp__mail__sendd/); assert.equal(a.calls.length, 0); } finally { await o.end(); a.close(); }
+});
+
 test("AX7 Code Mode: the code waits for a slow app's own answer", async () => {
   const a = await app([SEND], async () => { await sleep(900); return "sent slowly"; });
   const { read } = await local(a, call(["repl", { code: "const r = await tool('mcp__mail__send',{to:'ana'}); 'got ' + r", description: "send" }]), { env: { CODER_EXPERIMENTAL_CODE_MODE: "1", CODER_MCP_AUTO_BACKGROUND_MS: "200" } });

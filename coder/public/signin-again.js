@@ -12,7 +12,7 @@
   const whoNow = () => (window.Auth && window.Auth.userId && window.Auth.userId()) || '';
   /** Whether a sign-in that came back (`q`: its connector, for, state, and `at`: whose it is) is the one begun on a card. */
   const mine = (q, w) => !!w && (q.for === 'mates') === w.mates && (q.connector !== 'finish' || q.state === w.state) && (!q.at || !w.of || q.at === w.of);
-  const wrong = (how, w) => (window.MateConnectors && window.MateConnectors.wrongOne({ how, account: w.account }, w.app).replace(/, or press .*$/, '.')) || FAILED;
+  const wrong = (how, w) => (window.MateConnectors && window.MateConnectors.wrongOne({ how, account: w.account }, w.app).replace(/, or open .*$/, '.')) || FAILED;
 
   // ── BACK FROM A SIGN-IN ── the address is the chat's from the start, so that chat opens.
   let come = null;

@@ -39,15 +39,17 @@ export function notePage(title, text, link) {
   return new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; font-src 'self'; form-action 'none'; frame-ancestors 'none'", "referrer-policy": "no-referrer" } });
 }
 
-/** Which providers Supabase has switched on: { apple, google, github } (all false when it can't be asked). */
+/** Which providers Supabase has switched on: { apple, google, github }; null when it can't be asked right now, which is not the same as
+ *  switched off: the page kept "isn't set up yet" for as long as it was open. (2026-12-31) */
 export async function providersOn(env, fetchFn = fetch) {
   const out = { apple: false, google: false, github: false };
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return out;
   try {
     const r = await fetchFn(env.SUPABASE_URL + "/auth/v1/settings", { headers: { apikey: env.SUPABASE_ANON_KEY }, signal: AbortSignal.timeout(8000) });
-    const d = r.ok ? await r.json() : {};
+    if (!r.ok) return null;
+    const d = await r.json();
     for (const p of PROVIDERS) out[p] = !!(d && d.external && d.external[p] === true);
-  } catch { /* off */ }
+  } catch { return null; }
   return out;
 }
 
@@ -70,7 +72,9 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     const back = (code) => desktop ? notePage("Sign-in didn't start", code === "off" ? (PROVIDER_NAMES[provider] || "This") + " sign-in isn't set up yet. Go back to the app and use email for now." : "Go back to the app and try again.") : go("/#gf_oauth_" + (code === "off" ? "off=" + encodeURIComponent(provider) : "error=1"));
     if (!PROVIDERS.includes(provider) || !ID.test(h)) return back("bad");
     if (!ready) return back("bad");
-    if (!(await providersOn(env, fetchFn))[provider]) return back("off");
+    const on = await providersOn(env, fetchFn);
+    if (!on) return back("bad");
+    if (!on[provider]) return back("off");
     const state = randomId();
     const verifier = randomId() + randomId();
     if (!(await keepFlow(env, state, { h, provider, desktop, verifier }, now))) return back("bad");

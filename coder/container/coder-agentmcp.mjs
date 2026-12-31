@@ -21,7 +21,7 @@ import { LEGACY_VERSION, LOCAL_CAPS, CLIENT_INFO, PROBE_MS_MAX, MODERN_VERSION, 
 // characters; a command connector's error output kept; a tool name over Grok's 64 characters left out, never cut.)
 import { UNANSWERED } from "./coder-elicit.mjs";
 import { xMcpHeaders, paramHeaders } from "./mcp-param.mjs";
-import { errText, redact, secretsOf, bodyWords, bodyText, wordsOf, withStructured, promptSaid, httpError, stderrTail, mayHaveRun, neverLeft, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
+import { askedId, errSaid, errText, redact, secretsOf, bodyWords, bodyText, wordsOf, withStructured, promptSaid, httpError, stderrTail, mayHaveRun, neverLeft, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
 
 // (NO CAP ON A SERVER'S TOOLS, 2026-12-22, docs/tool-by-tool.md CN4; Claude Code: "doesn't impose a fixed per-server tool cap". Until
 // then only the first 100 were kept, and nothing said so. What is left is a guard against a list that never ends.)
@@ -36,7 +36,7 @@ export const RESULT_CHARS_CEILING = 500_000;
 const TASK_MS_DEFAULT = 28 * 60 * 60 * 1000;
 /** A JSON-RPC error answer as an Error, its code and data kept (the probe reads -32022's). */
 // (`answered`: the server's own words over a connection that works, whatever they say. 2026-12-26.)
-const rpcError = (method, m) => { const x = new Error(String((m.error && m.error.message) || "error")); x.answered = true; if (m.error && Number.isInteger(m.error.code)) x.rpcCode = m.error.code; if (m.error && m.error.data !== undefined) x.data = m.error.data; x.method = method; return x; };
+const rpcError = (method, m) => { const x = new Error(errSaid(m.error)); x.answered = true; if (m.error && Number.isInteger(m.error.code)) x.rpcCode = m.error.code; if (m.error && m.error.data !== undefined) x.data = m.error.data; x.method = method; return x; };
 const NOT_FOUND = (id) => ({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "x";
 
@@ -92,6 +92,9 @@ function sseBlocks(onBlock) {
  */
 const NO_CANCEL = new Set(["initialize", "server/discover"]);
 const stopWords = (signal) => String((signal && typeof signal.reason === "string" && signal.reason) || "the call was stopped");
+/** The messages in one that came: itself, or each of a list, which MCP 2025-03-26 lets a server send wherever a message goes. */
+// (Until 2026-12-31 a list from a command, a socket or in an event stream was passed over, and its call waited to its time limit.)
+const eachOf = (m) => (Array.isArray(m) ? m : [m]).filter((x) => x && typeof x === "object");
 const cancelNotice = (id, reason) => ({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason } });
 function awaitAnswer({ waiting, id, method, ms, ctx = null, tell, start }) {
   const signal = ctx && ctx.signal;
@@ -121,11 +124,13 @@ async function answerOf(res, id, onNote = null, onRequest = null, at = null) {
     const lines = block.split(/\r?\n/), data = lines.filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
     if (at) for (const l of lines) { const x = /^(id|retry): ?(.*)$/.exec(l); if (x && x[1] === "id") at.id = x[2]; else if (x && /^\d{1,6}$/.test(x[2])) at.retry = Number(x[2]); }
     if (!data) return null;
-    let m; try { m = JSON.parse(data); } catch { return null; }
-    if (!m || typeof m !== "object") return null;
-    if (m.method && m.id === undefined) { if (onNote) onNote(m); return null; }
-    if (m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { if (onRequest) onRequest(m); return null; }
-    return m.id === id ? m : null;
+    let j, got = null; try { j = JSON.parse(data); } catch { return null; }
+    for (const m of eachOf(j)) {
+      if (m.method && m.id === undefined) { if (onNote) onNote(m); }
+      else if (m.method && !("result" in m) && !("error" in m)) { if (onRequest) onRequest(m); }
+      else if (askedId(m.id) === id && !got) got = m;
+    }
+    return got;
   };
   if (type.includes("text/event-stream") && res.body && typeof res.body.getReader === "function") {
     const reader = res.body.getReader(), dec = new TextDecoder();
@@ -144,7 +149,8 @@ async function answerOf(res, id, onNote = null, onRequest = null, at = null) {
     for (const block of text.split(/\r?\n\r?\n/)) { const m = take(block); if (m) return m; }
     return null;
   }
-  try { return JSON.parse(text); } catch { return null; }
+  // (An answer sent as a list, which MCP 2025-03-26 allows: the one for this request in it. Until 2026-12-31 it read as "no output", and its tools as none.)
+  try { const j = JSON.parse(text); return Array.isArray(j) ? j.find((x) => x && typeof x === "object" && typeof x.method !== "string" && askedId(x.id) === id) || null : j; } catch { return null; }
 }
 
 /** A stream taken up again: this many failed tries in a row, and this many times in all (the Worker's STREAM_RETRIES and STREAM_REOPENS_MAX). */
@@ -238,9 +244,8 @@ export async function connectInline(name, config, { fetchFn = fetch, spawnFn = n
           const reader = res.body.getReader(), dec = new TextDecoder();
           const sse = sseBlocks((block) => {
             const data = block.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
-            let m; try { m = JSON.parse(data); } catch { return false; }
-            if (!m || typeof m !== "object" || !m.method) return false;
-            if (m.id === undefined) { if (hub.fn) hub.fn(m); } else if (hub.req) hub.req(m, reply); else reply(NOT_FOUND(m.id));
+            let j; try { j = JSON.parse(data); } catch { return false; }
+            for (const m of eachOf(j)) { if (!m.method) continue; if (m.id === undefined) { if (hub.fn) hub.fn(m); } else if (hub.req) hub.req(m, reply); else reply(NOT_FOUND(m.id)); }
             return false;
           });
           for (;;) { const { value, done } = await reader.read(); if (done) break; sse.feed(dec.decode(value, { stream: true })); }
@@ -645,11 +650,13 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
     // (Words the program printed without ending their line stand before its next message: read from where that begins, or its answer was
     // lost and the call waited half an hour. 2026-12-30.)
     let m; try { m = JSON.parse(line); } catch { const i = line.search(/\{"(?:jsonrpc|result|error|id|method)"\s*:/); if (i < 1) return; try { m = JSON.parse(line.slice(i)); } catch { return; } }
-    if (!m || typeof m !== "object") return;
+    for (const x of eachOf(m)) onMessage(x);
+  };
+  const onMessage = (m) => {
     // (A request of the server's: ping, roots/list, elicitation/create served, coder-mcp-client.mjs makeTalk. 2026-12-15.)
     if (m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { const answer = (a) => { try { send(a); } catch { /* ended */ } }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); return; }
     if (m.method) { if (hub.fn) hub.fn(m); return; }
-    const w = m.id !== undefined ? waiting.get(m.id) : null;
+    const w = m.id !== undefined ? waiting.get(askedId(m.id)) : null;
     if (w) w.resolve(m);
   };
   // (A LINE UP TO 16 MiB, 2026-12-22, CN3: until then a line over 4,000,000 characters was thrown away in silence and its call waited
@@ -726,14 +733,17 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
         const data = lines.filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
         // (Messages go to the server itself, with its sign-in and headers: an address on another site ends it, as the Worker's sseSession. 2026-12-29.)
         if (ev === "endpoint") { try { const to = new URL(data, url); if (to.origin !== new URL(url).origin) fail("the server sent messages elsewhere"); else { post = to.href; gotEndpoint.ok(post); } } catch { fail("a bad endpoint"); } return false; }
-        let m; try { m = JSON.parse(data); } catch { return false; }
-        if (m && m.method && m.id === undefined) { if (hub.fn) hub.fn(m); return false; }
-        // (A request of the server's, answered with a POST to its endpoint. 2026-12-15.)
-        if (m && m.method && !("result" in m) && !("error" in m)) { const answer = (a) => { fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify(a) }).catch(() => null); }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); return false; }
-        const w = m && m.id !== undefined ? waiting.get(m.id) : null;
-        if (w) w.resolve(m);
+        let j; try { j = JSON.parse(data); } catch { return false; }
+        for (const m of eachOf(j)) onMessage(m);
         return false;
       });
+      const onMessage = (m) => {
+        if (m.method && m.id === undefined) { if (hub.fn) hub.fn(m); return; }
+        // (A request of the server's, answered with a POST to its endpoint. 2026-12-15.)
+        if (m.method && !("result" in m) && !("error" in m)) { const answer = (a) => { fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify(a) }).catch(() => null); }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); return; }
+        const w = m.id !== undefined ? waiting.get(askedId(m.id)) : null;
+        if (w) w.resolve(m);
+      };
       try {
         for await (const chunk of res.body) sse.feed(typeof chunk === "string" ? chunk : dec.decode(chunk, { stream: true }));
         fail("the server's stream ended");
@@ -774,6 +784,7 @@ export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLIN
   const fail = (why) => { const first = !ended; ended = true; for (const w of [...waiting.values()]) w.reject(new Error(why)); waiting.clear(); if (first && hub.end) hub.end(why); };
   try {
     sock = new WS(url, { headers: extra });
+    sock.binaryType = "arraybuffer"; // (Else bytes come as a Blob, which can't be read at once: such an app never connected. 2026-12-31.)
     await new Promise((ok, no) => {
       const t = setTimeout(() => no(new Error("no answer in time")), timeoutMs);
       sock.addEventListener("open", () => { clearTimeout(t); ok(); });
@@ -783,12 +794,15 @@ export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLIN
   sock.addEventListener("message", (ev) => {
     // (Claude Code: a message over 16 MiB closes the connection, and the calls in progress fail. CN3, 2026-12-22.)
     if ((typeof ev.data === "string" ? ev.data.length : (ev.data && ev.data.byteLength) || 0) > RESPONSE_MAX) { fail(TOO_BIG); try { sock.close(); } catch { /* gone */ } return; }
-    let m; try { m = JSON.parse(typeof ev.data === "string" ? ev.data : Buffer.from(ev.data).toString("utf8")); } catch { return; }
-    if (m && m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { const answer = (a) => { try { sock.send(JSON.stringify(a)); } catch { /* closed */ } }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); return; }
-    if (m && m.method && m.id === undefined) { if (hub.fn) hub.fn(m); return; }
-    const w = m && m.id !== undefined ? waiting.get(m.id) : null;
-    if (w) w.resolve(m);
+    let j; try { j = JSON.parse(typeof ev.data === "string" ? ev.data : Buffer.from(ev.data).toString("utf8")); } catch { return; }
+    for (const m of eachOf(j)) onMessage(m);
   });
+  const onMessage = (m) => {
+    if (m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { const answer = (a) => { try { sock.send(JSON.stringify(a)); } catch { /* closed */ } }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); return; }
+    if (m.method && m.id === undefined) { if (hub.fn) hub.fn(m); return; }
+    const w = m.id !== undefined ? waiting.get(askedId(m.id)) : null;
+    if (w) w.resolve(m);
+  };
   sock.addEventListener("close", () => fail("the socket closed"));
   const rpc = async (method, params, notify = false, ms = 0, ctx = null) => {
     if (ended) { const x = new Error("the server has ended"); x.unsent = true; throw x; }

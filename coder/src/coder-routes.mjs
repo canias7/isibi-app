@@ -2311,7 +2311,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Whose list it went to is said, as the page may come back in another tab: public/auth.js. 2026-12-30.)
     const to = async (q) => Response.redirect(back + q + (await pageAt(env, begun.uid)), 302);
     // (Of a place that shut, or an account whose plan ended, while they were away signing in: nothing is kept in it.)
-    if (begun.uid && ((await placeShut(env, begun.uid)) || (await withoutPlan(env, begun.uid)))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return to("?connector=failed" + whose); }
+    if (begun.uid && ((await placeShut(env, begun.uid)) || (await withoutPlan(env, begun.uid)))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return isAppNonce(begun.nonce) ? backToApp({ connector: "failed", ...(whose ? { for: "mates" } : {}) }) : to("?connector=failed" + whose); }
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
     if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=failed" + whose); }
@@ -2321,7 +2321,7 @@ export async function handleCoder(request, env, ctx, deps) {
     let id = "", how = "connected";
     try {
       // (Finished also when the page is closed meanwhile.)
-      const work = finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce, iss: url.searchParams.get("iss") || "", fetchFn }); if (behind(ctx)) behind(ctx)(work.catch(() => {}));
+      const work = finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce, iss: url.searchParams.get("iss") || "", fetchFn, later: behind(ctx) }); if (behind(ctx)) behind(ctx)(work.catch(() => {}));
       // (`done`: this page loaded again, after it was connected.)
       const d = await work.catch((e) => { if (e && e.done) return e.done; throw e; }); id = d.id; if (d.unread) how = "unread"; logoLater(d.uid, d.id, { icons: d.icons || [] });
     }
@@ -2514,7 +2514,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}, done = null; try { b = (await request.json()) || {}; } catch { b = {}; }
-      try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }).catch((e) => { if (e && e.done) return { ...e.done, again: true }; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
+      try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn, later: behind(ctx) }).catch((e) => { if (e && e.done) return { ...e.done, again: true }; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
       catch (e) { return json({ error: "The sign-in did not finish. Try again.", ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
       return json({ ok: true, for: done.side, id: done.id, name: done.name, ...(done.again ? { again: true } : {}), ...(done.unread ? { unread: true } : {}) }); // (`again`: it was finished before)
     }
@@ -2538,7 +2538,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // A WHOLE CONNECTOR SWITCHED OFF OR ON (Claude's "disabled"), or its tool changes marked seen.
     if (parts.length > 2 && !accounts && !(parts.length === 3 && ["state", "perms"].includes(parts[2]))) return json({ error: "not found" }, 404);
     // (Ticked or not: whether it is used.)
-    if (accounts && parts[4]) { if (typeof body.on !== "boolean") return json({ error: "On or off?" }, 400); if (!aid || !(await tickAccount(bucket, uid, cid, aid, side, body.on))) return json({ error: "no such account" }, 404); return json({ ok: true, connector: out((await readConnectors(bucket, uid, side)).find((c) => c.id === cid)) }); }
+    if (accounts && parts[4]) { if (typeof body.on !== "boolean") return json({ error: "On or off?" }, 400); if (!aid || !(await tickAccount(bucket, uid, cid, aid, side, body.on))) return json({ error: "no such account" }, 404); const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === cid); return c ? json({ ok: true, connector: out(c) }) : json({ error: "no such connector" }, 404); } // (gone: disconnected on another device just then)
     if (shared && (body.disabled === false || !parts[2] || accounts)) {
       const at = cid ? ((await readConnectors(bucket, uid, side)).find((x) => x.id === cid) || {}).url : String(body.url || "");
       if (at && connectorOff(shared, at, !!catalogEntryOf(at))) return json({ error: TEAM_OFF, teamOff: "connector" }, 403);
@@ -2556,7 +2556,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = accounts ? await signInAccount(env, bucket, uid, cid, { aid, nonce, side, fetchFn }) : await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
-    catch (e) { if (e instanceof StoreError) throw e; if (e && (e.noKey || /CODER_TOKEN_KEY/.test(String(e.message)))) return json({ error: "Sign-ins can’t be opened or kept right now. Nothing is lost. Try again later." }, 503); return json({ error: (side === "mates" ? whyNotConnected : whyNotConnectedCoder)(e, { again: !!cid }) }, 400); }
+    catch (e) { if (e instanceof StoreError) throw e; if (e && (e.noKey || /CODER_TOKEN_KEY/.test(String(e.message)))) return json({ error: "Sign-ins can’t be opened or kept right now. Nothing is lost. Try again later." }, 503); return json({ error: (side === "mates" ? whyNotConnected : whyNotConnectedCoder)(e, { again: !!cid }) }, cid && /^no such (?:connector|account)$/.test(String(e && e.message)) ? 404 : 400); } // (404: gone from another device, so the page reads its list again. 2026-12-31)
     if (cid && !accounts && r.connector.every) r.connector = (await checkAccounts(env, bucket, uid, cid, { side, fetchFn })) || r.connector;
     if (!accounts) logoLater(uid, r.connector.id, { icons: (r.connector.tools && r.connector.tools.icons) || null, again: !!cid });
     const res = json({ ok: true, connector: await outOne(r.connector), ...(r.signIn ? { signIn: r.signIn, ...(r.tell ? { tell: true } : {}) } : {}) });

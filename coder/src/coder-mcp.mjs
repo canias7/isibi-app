@@ -37,7 +37,7 @@ import { serverTalk, withUnasked, keepAnswer, streamedCall, pollAnswer, elicitKe
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
 // (When a connector fails, 2026-12-15: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a tool name over Grok's 64 characters left out, never cut. container/coder-mcperr.mjs.)
-import { askedScopes, cutNote, mayHaveRun, neverLeft, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errText, wordsOf, withStructured, promptSaid, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
+import { askedId, askedScopes, cutNote, mayHaveRun, neverLeft, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errSaid, errText, wordsOf, withStructured, promptSaid, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
 import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, speaksModern, modernHeaders, withExtra, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, METHOD_NOT_FOUND, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
@@ -609,11 +609,11 @@ export async function readAnswer(res, id, { onChunk = null, signal = null, onMes
     try { const j = JSON.parse(text); if (Array.isArray(j)) msgs.push(...j); else msgs.push(j); } catch { throw Object.assign(new Error("the MCP server's answer could not be read"), { unreadable: true }); }
   }
   // (A message with a method is the server's own, even with the same id: ids are each side's own.)
-  const m = msgs.find((x) => x && x.id === id && typeof x.method !== "string");
+  const m = msgs.find((x) => x && askedId(x.id) === id && typeof x.method !== "string");
   if (onMessage) for (const x of msgs) if (x && typeof x.method === "string") onMessage(x);
   if (!m) throw new Error("the MCP server gave no answer");
   // (Its JSON-RPC code kept with it: a 2026-07-28 server's HeaderMismatch has its call made again, callTool.)
-  if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(m.error.message || "error")), { rpcCode: m.error.code });
+  if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(errSaid(m.error))), { rpcCode: m.error.code });
   return m.result;
 }
 
@@ -700,7 +700,7 @@ async function readEvents(res, id, { onChunk, signal, onMessage, resume = null, 
     for (const x of Array.isArray(j) ? j : [j]) {
       if (!x || typeof x !== "object") continue;
       if (typeof x.method === "string") onMessage(x);
-      else if ((x.id === id || (resumed && x.id !== undefined)) && !found) found = x;
+      else if ((askedId(x.id) === id || (resumed && x.id !== undefined)) && !found) found = x;
     }
   };
   for (;;) {
@@ -733,7 +733,7 @@ async function readEvents(res, id, { onChunk, signal, onMessage, resume = null, 
     reader = next.body.getReader(); dec = new TextDecoder(); resumed = true;
   }
   if (!found) throw new Error("the MCP server gave no answer");
-  if (found.error) throw Object.assign(new Error("the MCP server said: " + errText(found.error.message || "error")), { rpcCode: found.error.code });
+  if (found.error) throw Object.assign(new Error("the MCP server said: " + errText(errSaid(found.error))), { rpcCode: found.error.code });
   return found.result;
 }
 
@@ -1166,8 +1166,8 @@ export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch,
           let m; try { m = JSON.parse(ev.data); } catch { continue; }
           if (!m) continue;
           if (typeof m.method === "string") { talk.message(m, ctx); continue; }
-          if (m.id !== msg.id) continue;
-          if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(m.error.message || "error")), { rpcCode: m.error.code });
+          if (askedId(m.id) !== msg.id) continue;
+          if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(errSaid(m.error))), { rpcCode: m.error.code });
           return m.result;
         }
       };
@@ -1678,7 +1678,7 @@ export async function signInNow(env, bucket, state) {
 /** The sign-in's return: the code for a token. Gives { uid, id, side, name } of the connector now signed in, or throws (`done`: it was signed in already, the same). */
 // (`appFor`, 2026-12-25: the signed-in account finishing it in the phone app, whose browser sheet has no cookie of ours: only a
 // sign-in the app itself started, and only for the account that started it.)
-export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", appFor = "", fetchFn = fetch, now = Date.now() }) {
+export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", appFor = "", fetchFn = fetch, now = Date.now(), later = null }) {
   if (!/^[\w-]{20,64}$/.test(String(state || "")) || !code) throw new Error("not a sign-in");
   const ended = (more = {}) => Object.assign(new Error("that sign-in has ended; try again"), more);
   let kept = await signInKept(env, bucket, state);
@@ -1693,11 +1693,11 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
     throw ended(how === "connected" ? { done: { uid, id, side: sideFrom(side), name } } : how === "failed" ? {} : { why: how, side: sideFrom(side), id, name, account, aid });
   }
   const told = async (how, more) => { await putJson(bucket, doneKey(state), await doneRec(env, p, how, now, more)).catch(() => {}); };
-  try { return await signInDone(env, bucket, p, { code, iss, told, fetchFn, now }); }
+  try { return await signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later }); }
   catch (e) { await told(e && e.why ? e.why : "failed", e && e.why ? { name: e.name, account: e.account, aid: e.aid } : {}); throw e; }
 }
-/** The one time a sign-in is finished: `p` is what its start kept. `told(how, more)`: what came of it, for the return page loaded again. */
-async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
+/** The one time a sign-in is finished: `p` is what its start kept. `told(how, more)`: what came of it, for the return page loaded again. `later(p)`: work left behind the answer. */
+async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later }) {
   if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");
   const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, p.client, fetchFn);
   // (Its side let go of it meanwhile: not signed in for the other. What the service just gave is given back: nobody has it. Not where that would end
@@ -1705,7 +1705,7 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
   const side = sideFrom(p.side), all = (await readConnectors(bucket, p.uid, side)).find((x) => x.id === p.id), back = async (who = "") => cancelLetGo(env, new Map([["", { url: (all && all.url) || p.where.resource, name: (all && all.name) || "", as: "", box: await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource, revoke: p.where.revoke, scopes: p.where.scopes || "", ...(who ? { who } : {}) } }) }]]), await signInsHeld(bucket, p.uid), { fetchFn, uid: p.uid });
   if (!all) { await back(); throw new Error("that connector was removed"); }
   const have = all.every || [{ id: all.aid || all.id, ...signOf(all), name: all.only || all.as || "" }], aid = p.add ? "" : p.aid || all.id, was = have.find((a) => a.id === aid);
-  if (!p.add && !was) throw new Error("that account was removed");
+  if (!p.add && !was) { await back(); throw new Error("that account was removed"); }
   // WHICH ACCOUNT IT IS (2026-12-27), where the service says: one that is here already is not kept twice, and signing one in again as somebody
   // else is refused (with one account too, 2026-12-29), or what was set up for the one would go on with the other. Either way everything stays
   // as it was. Where the service doesn't say, it goes on as it is.
@@ -1720,7 +1720,8 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
   }
   if (was && me.who && was.box) {
     const o = await unseal(env, was.box).then((b) => b.oauth || {}).catch(() => ({})), old = o.who || (o.access && o.expires > now ? (await whoSigned({ access_token: o.access, scope: o.scopes }, p.where, p.client, { fetchFn, ask: true })).who : "");
-    if (old && old !== me.who) wrong("other", was);
+    // (Refused, so given back too, behind the answer: that account went on listing this site as signed in, and nobody had it. 2026-12-31.)
+    if (old && old !== me.who) { const g = back(me.who); if (later) later(g); else await g; wrong("other", was); }
   }
   const c = all.every && was ? { ...all, aid } : p.add ? { ...all, aid: "" } : all;
   c.auth = "oauth"; if (me.name) c.as = me.name; else if (p.add) delete c.as;
@@ -1892,6 +1893,18 @@ async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
     const token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true });
     if (!token) throw e;
     return await fn(token, true);
+  }
+}
+
+/** One of an app's prompts, resources or skills asked for. A sign-in that has ended, or a no to that one thing (a 403), is kept and said as for a tool's call. 2026-12-31. */
+async function askApp(env, bucket, uid, c, steps, { fetchFn, keep, toYou = false }) {
+  // (`toYou`: the words are for the person, not for the AI.)
+  const say = (t) => new Error(toYou ? t.replace(/\. The sign-in still works,.*$/, "").replace("the owner reconnects", "reconnect").replace("needs the owner", "needs you") : t);
+  try { return await withToken(env, bucket, uid, c, { fetchFn, now: keep.now }, (token, again) => keptSession(bucket, uid, c, token, steps, { fetchFn }, { fresh: again, keep })); }
+  catch (e) {
+    if (!(e instanceof NeedsSignIn) || c.auth !== "oauth") throw e;
+    if (e.status === 403 && e.during !== "initialize") { if (e.scope) await wantsMore(bucket, uid, c, e.header); throw say(refusedWords(c, e)); }
+    await signInOver(bucket, uid, c, e.scope ? e.header : ""); throw say("the " + c.name + " connector " + (e.scope ? scopeWhy(c, e.needed) : SIGN_AGAIN));
   }
 }
 
@@ -2525,7 +2538,7 @@ export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fe
   const find = (name) => list.find((c) => typedOf(c) === String(name).toLowerCase());
   const mentions = said.map((m) => ({ m, c: find(m[1]) })).filter((x) => x.c);
   const cmd = typed ? promptNamed(t, list.map((c) => typedOf(c)), (k, p) => ((find(k) || {}).prompts || []).some((x) => x.name === p)) : null;
-  const session = async (c, steps) => withToken(env, bucket, uid, c, { fetchFn, now }, (token, again) => keptSession(bucket, uid, c, token, steps, { fetchFn }, { fresh: again, keep: { env, side: mine.side, chat, now } }));
+  const session = (c, steps) => askApp(env, bucket, uid, c, steps, { fetchFn, keep: { env, side: mine.side, chat, now }, toYou: true });
   if (cmd) {
     const c = find(cmd.server), name = cmd.prompt;
     const p = c && (c.prompts || []).find((x) => x.name === name);
@@ -2601,7 +2614,7 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
   const near = named ? all.find((c) => c.accounts && serverMatch(c, named)) : null, pick = named ? working.filter((c) => serverMatch(c, named) || (near && c.id === near.id)) : working;
   if (near && pick.length > 1 && (op === "read" || op === "dir")) return { error: "error: " + near.name + " has more than one account here: give server as one of " + pick.map((c) => "\"" + c.name + "\"").join(", ") };
   if (named && !pick.length) return { error: "error: Server \"" + named + "\" not found. Available servers: " + (working.map((c) => c.name).join(", ") || "none") };
-  const session = async (c, steps) => withToken(env, bucket, uid, c, { fetchFn, now }, (token, again) => keptSession(bucket, uid, c, token, steps, { fetchFn }, { fresh: again, keep: { env, side, chat, now } }));
+  const session = (c, steps) => askApp(env, bucket, uid, c, steps, { fetchFn, keep: { env, side, chat, now } });
   if (op === "refresh") return refreshCall(env, bucket, uid, all, on, named, { fetchFn, now, side });
   if (op === "dir") {
     // CLAUDE CODE'S ReadMcpResourceDirTool: a folder resource's direct children (not recursive), from the server's
@@ -2837,7 +2850,7 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   const args = yes ? yes.args : body.args;
   if (cloud && side === "mates" && !yes) {
     const c = (await readConnectors(bucket, uid, side)).find((x) => x.id === which.id), t = (c && (c.tools || []).find((x) => x.name === which.tool)) || { name: which.tool };
-    if (c && !asksAlways(c, t) && permOf(c, t, side) === "ask") return answer({ text: "not done: this plugin's tool is set to Ask on the owner's Permissions page now. Say what you were about to do and stop; it asks them on a card in your next message.", isError: true });
+    if (c && mateMode(c, t) === "ask") return answer({ text: "not done: this plugin's tool is set to Ask on the owner's Permissions page now. Say what you were about to do and stop; it asks them on a card in your next message.", isError: true });
   }
   // A JOB THAT CAN ASK THE OWNER (`ask`, Coder's own chats) gets the call as a stream: the server's questions as they come,
   // then its answer (src/coder-elicit.mjs). Any other gets the answer alone, and a question is cancelled.

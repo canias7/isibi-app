@@ -171,6 +171,7 @@ test("CF6 what counts as a file: localFilesIn and the approvals file", () => {
     const full = (p) => (p.startsWith("/") ? p : join(top, p));
     const got = CF.localFilesIn({ x: "a.pdf", y: ["d/b", "d", "not here.pdf", "https://e.example/a.pdf", "plain words", { z: pathToFileURL(join(top, "a.pdf")).href }], n: 3 }, { full });
     assert.deepEqual(got.map((f) => f.name), ["a.pdf", "b"], "each once; a folder, a missing file, a web address and words are not files");
+    const table = Array.from({ length: 120 }, (_, i) => ["Row " + i, "open", "Ana"]); assert.deepEqual(CF.localFilesIn({ rows: table, attach: "a.pdf" }, { full }).map((f) => f.name), ["a.pdf"], "after a long table too");
     assert.equal(CF.ownFileTools("Google Drive"), true);
     assert.equal(CF.ownFileTools("gmail"), true);
     assert.equal(CF.ownFileTools("Microsoft 365"), true);

@@ -24,6 +24,7 @@ async function job(steps, opts = {}) {
     emit: (e) => events.push(e),
     here: () => "/work/shop", root: "/work/shop", where: (p) => (p.startsWith("/") ? p : "/work/shop/" + p),
     ask: async (pid) => { cards.push(events.find((e) => e.type === "permission" && e.pid === pid)); return { choice: "yes" }; },
+    ...(opts.connectors ? { mcp: async (name) => { ran.push(name); return { text: "ran", isError: false }; } } : {}),
   }, { text: "nightly chores", mode: "default", checker: false, checkWhere: { key: "sk-" + Math.random() }, ...opts });
   const told = (id) => (r.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content || "";
   return { r, events, seen, ran, cards, told };
@@ -63,6 +64,16 @@ test("SK2 Skip: the step is refused at once in Claude Code's words, never run, a
   assert.match(rep[0].text, /^Skipped because they needed your OK:\n- .*npm publish.*\n- .*git push origin main/);
   // (ask_user is not offered, as under denyInsteadOfPrompting.)
   assert.ok(!(t.seen[0].tools || []).some((x) => x.function && x.function.name === "ask_user"));
+});
+
+test("SK2b a connector's step that was skipped is told in the words of its card, never with the tool's raw name; Coder is told which tool", async () => {
+  const { connectorTools } = await import("../container/coder-agent.mjs"), connectors = connectorTools([{ name: "mcp__notion__create_page", label: "Notion: Create page", server: "notion", perm: "ask", description: "Makes a page" }]);
+  for (const [opts, before] of [[{ skipAsks: true }, "Skipped, it needs your OK: "], [{ denyInstead: true }, "Refused without asking you (Settings: refuse instead of asking): "]]) {
+    const t = await job([say("", [call("tool_search", { query: "select:mcp__notion__create_page" }, "s1")]), say("", [call("mcp__notion__create_page", { q: "x" }, "n1")]), say("done")], { ...opts, connectors });
+    assert.deepEqual([t.cards.length, t.ran], [0, []]); assert.match(t.told("n1"), /was denied/); assert.match(t.told("n1"), /mcp__notion__create_page/);
+    const notes = t.events.filter((e) => e.type === "note").map((e) => e.text); assert.ok(notes.includes(before + "Use Notion: Create page"), JSON.stringify(notes));
+    assert.ok(!notes.some((x) => /mcp__/.test(x)), JSON.stringify(notes)); if (opts.skipAsks) assert.deepEqual(t.r.skippedAsks, ["Use Notion: Create page"]);
+  }
 });
 
 test("SK3 Skip keeps the safety rules: a deny rule still refuses (not listed as skipped), an allow rule still runs, the same step twice is listed once", async () => {

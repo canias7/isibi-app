@@ -57,21 +57,28 @@ export function moneyCard({ who: mate = "Mate", money = null, step = "", site = 
  * plainly say it. `money`: what the check read. Its amount counts only when the call holds that very number as the whole price: never the price of one
  * of several, nor a sum of its own. Without it (a live page's button has no check), what the call says alone. A plain 5000 beside "usd" may be cents: not known.
  */
-const WHOLE = /total|amount|sum\b|charge|budget|value/i, ONE = /price|cost|fee|fare/i, EACH = /unit|each|per_?|tax|tip|discount|shipping|saved?|min|max/i, CENTS = /cents?$|minor|pence/i, MANY = /^(?:quantity|qty|count|units?|nights|days|seats|tickets|persons?|people|guests|copies)$/i;
+const WHOLE = /total|amount|sum\b|charge|budget|value/i, ONE = /price|cost|fee|fare/i, EACH = /unit|each|per_?|tax|tip|discount|shipping|saved?|min|max/i, CENTS = /cents?$|minor|pence/i, 
+  // (How many of it, in any of its usual words; what comes on top of a price. Beside the price of one, the whole isn't known. 2026-12-31.)
+  MANY = /^(?:(?:num(?:ber)?|no|total)_?(?:of_?)?|\w+_(?=quantity|qty|count))?(?:quantity|qty|count|units?|nights|days|weeks|months|hours|seats|tickets|persons?|people|guests|adults|child(?:ren)?|kids|passengers|travell?ers|rooms|items|pieces|copies|licen[cs]es)$/i,
+  MORE = /^(?:\w+_)?(?:tip|gratuity|shipping|postage|delivery|tax)(?:_(?:amount|cost|price|fee))?$/i, SHORT = /\d\s?(?:k|m|bn)\b|\de\+?\d/i;
 export function priceGiven(args, money = null) {
-  const hits = [], curs = new Set(); let many = false;
-  const walk = (v, k, deep) => {
+  const hits = [], curs = new Set(); let many = false, short = false;
+  const walk = (v, k, deep, part = false) => { // (`part`: one of several in a list)
     if (deep > 8 || v === null || v === undefined) return;
-    if (Array.isArray(v)) { for (const x of v.slice(0, 200)) walk(x, k, deep + 1); return; }
-    if (typeof v === "object") { for (const [n, x] of Object.entries(v).slice(0, 200)) walk(x, n, deep + 1); return; }
+    if (Array.isArray(v)) { for (const x of v.slice(0, 200)) walk(x, k, deep + 1, part || v.length > 1); return; }
+    if (typeof v === "object") { for (const [n, x] of Object.entries(v).slice(0, 200)) walk(x, n, deep + 1, part); return; }
     const key = String(k).replace(/([a-z])(?=[A-Z])/g, "$1_"), t = String(v).trim();
     if (/currency/i.test(key) && CURRENCIES.includes(t.toUpperCase())) { curs.add(t.toUpperCase()); if (t === t.toLowerCase()) curs.small = true; return; }
     if (MANY.test(key) && Number(t) > 1) { many = true; return; }
+    if (/^sub_?total/i.test(key)) return; // (what comes before the rest of it)
+    if (MORE.test(key) && /[1-9]/.test(t)) many = true;
     if (t.length > 24 || !/\d/.test(t) || typeof v === "boolean" || !(WHOLE.test(key) || ONE.test(key))) return;
+    if (SHORT.test(t)) { short = true; return; } // ("$2k" was read as $2)
     const n = parseMoney(t), bare = n ? null : /^\d[\d.,'’ ]*$/.test(t);
-    if (n || bare) hits.push({ t, n, whole: WHOLE.test(key) && !EACH.test(key), cents: CENTS.test(key), round: typeof v === "number" && Number.isInteger(v) });
+    if (n || bare) hits.push({ t, n, whole: WHOLE.test(key) && !EACH.test(key) && !part, cents: CENTS.test(key), round: typeof v === "number" && Number.isInteger(v) });
   };
   walk(args, "", 0);
+  if (short) return null;
   const cur = curs.size === 1 ? [...curs][0] : "", as = (h) => h.n || (cur || said ? parseMoney(h.t, cur || said.currency) : null);
   const text = money && money.amount ? String(money.amount) : "", said = text ? parseMoney(text, cur) : null; if (text && !said) return null;
   const worth = (h) => { const m = as(h); return m && h.cents && !h.n ? { ...m, amount: Math.round(m.amount / 100) } : m; };

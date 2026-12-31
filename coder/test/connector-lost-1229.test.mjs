@@ -29,10 +29,10 @@ async function web(onCall) {
   st.url = "http://127.0.0.1:" + s.address().port + "/mcp"; st.close = () => new Promise((ok) => { s.closeAllConnections(); s.close(() => ok()); }); ends.push(st.close);
   return st;
 }
-async function local(server, env = {}) {
+async function local(server, env = {}, wait = (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5)))) {
   const home = mkdtempSync(join(tmpdir(), "cl-")), folder = join(home, "p"); mkdirSync(folder);
   writeFileSync(join(home, ".coder.json"), JSON.stringify({ mcpServers: { mail: server } }));
-  const m = makeLocalMcp({ home, folder, choicesFile: join(home, "c.json"), env: { PATH: process.env.PATH, HOME: home, ...env }, wait: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))) });
+  const m = makeLocalMcp({ home, folder, choicesFile: join(home, "c.json"), env: { PATH: process.env.PATH, HOME: home, ...env }, wait });
   made.push(m); await m.sync(); assert.equal(m.status()[0].status, "connected", m.status()[0].why);
   return m;
 }
@@ -109,4 +109,16 @@ test("LA6 the account's connectors: the app's own answer lost after our server s
   const fails = (code) => () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code } }); };
   for (const [how, f] of Object.entries({ reset: fails("ECONNRESET"), "504": () => new Response("Gateway timeout", { status: 504 }), "ended with no answer": () => new Response(": hi\n\n", { headers: { "content-type": "text/event-stream" } }) })) { const t = await go(f); assert.equal(times(t), 1, how + ": " + t); }
   for (const [how, f] of Object.entries({ refused: fails("ECONNREFUSED"), "the app's no": (q) => J({ jsonrpc: "2.0", id: q.id, error: { code: -32602, message: "no such person" } }), "400": () => J({ message: "bad" }, 400) })) { const t = await go(f); assert.equal(times(t), 0, how + ": " + t); }
+});
+
+test("LA7 on this computer: while a lost server is connected to again it is “connecting”, never one that waits for the person's approval; then connected, or not working", async () => {
+  for (const back of [true, false]) {
+    let go = null; const w = await web((r, a) => (r.destroyed ? null : r.socket.destroy())), m = await local({ type: "http", url: w.url }, {}, () => new Promise((ok) => { go = ok; }));
+    const at = () => m.status()[0].status, until = async (f) => { for (let i = 0; i < 400 && !f(); i++) await new Promise((ok) => setTimeout(ok, 10)); assert.ok(f(), "in time"); };
+    if (!back) await w.close();
+    const call = m.call("mcp__mail__send", { to: "ana" }); await until(() => go);
+    assert.equal(at(), "connecting", "it is on; nobody is asked anything"); assert.deepEqual(m.pending(), []);
+    const more = setInterval(() => { if (go) { const g = go; go = null; g(); } }, 5); await call; await until(() => at() !== "connecting"); clearInterval(more);
+    assert.equal(at(), back ? "connected" : "failed");
+  }
 });

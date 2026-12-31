@@ -4,6 +4,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as L from "../src/connector-logo.mjs";
 import * as MCP from "../src/coder-mcp.mjs";
@@ -279,4 +280,10 @@ T("CLP3 the page is opened with one from before logos: it is drawn at once with 
   const x = worker(web({ "https://acme.com/": page(link("/i.png")), "https://acme.com/i.png": PIC })); await x.list((l) => { l.push(OLD("cold00001", "acme.com", { name: "Acme" })); });
   const y = await pageOf(x), { p } = y; await p.waitForSelector("#gfGloopyApp .mcx-row[data-row]"); assert.deepEqual(await badge(p, "Acme"), { letter: "A" }); await x.settle();
   await p.waitForFunction(() => { const i = document.querySelector("#gfGloopyApp .mcx-row[data-row] .cx-logo img"); return i && i.naturalWidth === 64; }, null, { timeout: 15_000 }); assert.deepEqual(y.errors, []); await y.end();
+});
+
+test("CL17 with no logo the badge is the name's first letter, whole: a name that starts with an emoji shows it, not half of it", () => {
+  const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), at = src.indexOf("  const cxBadge = "), line = src.slice(at, src.indexOf("\n", at));
+  const badge = new Function("cxOwn", "cxLogo", "CX_BROKEN", "esc", line + "\nreturn cxBadge;")(() => false, () => "", new Set(), (s) => String(s)), says = (n) => />([^<]*)<\/span>$/.exec(badge(n, "", true))[1];
+  assert.deepEqual(["acme", "🙂🙂", " été", "", "   "].map(says), ["A", "🙂", "É", "?", "?"]);
 });

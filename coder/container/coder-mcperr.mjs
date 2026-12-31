@@ -50,6 +50,9 @@ export function secretsOf(config) {
   return vals.filter((v) => v.length >= 6);
 }
 
+/** An app's own error in its words: its message; one that is no text as what it holds (read "[object Object]" before), one that is only text as that. 2026-12-31. */
+export const errSaid = (e) => { const v = e && typeof e === "object" ? e.message : e; return v && typeof v === "object" ? JSON.stringify(v) : String(v || "error"); };
+
 /** Connector error text as it is shown and told: credentials hidden, then Claude Code's first and last 5,000 characters. */
 export const errText = (text, values = []) => headTail(redact(text, values));
 
@@ -112,6 +115,8 @@ export const neverLeft = (e) => {
 };
 
 /** "tools/call got HTTP 500: <the server's words>" (the words left out when it said none). */
+/** The id an answer carries, as the number it was asked with: some servers give our number back as text ("3"), which Claude Code takes too. (2026-12-31) */
+export const askedId = (id) => (typeof id === "string" && /^\d{1,15}$/.test(id) ? Number(id) : id);
 export const httpError = (method, status, words) => method + " got HTTP " + status + (words ? ": " + words : "");
 
 /**

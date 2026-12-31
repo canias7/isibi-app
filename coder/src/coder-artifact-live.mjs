@@ -21,6 +21,8 @@ import { noteWatch, dropWatch, WATCH_MAX } from "./coder-page-watch.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, rulesOfPage, wholeOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
 import { connectorsNow, callTool, permOf, keepsAsking, asksAlways, sameConnector } from "./coder-mcp.mjs";
+import { toolTitle } from "../container/connector-input.mjs";
+import { MAY_HAVE_RUN } from "../container/coder-mcperr.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 import { metered } from "./plan-meter.mjs";
 
@@ -312,6 +314,12 @@ async function assetFile(bucket, a, id) {
   return new Response(o.body || (await o.arrayBuffer()), { headers: { "content-type": ASSET_TYPES.test(type) ? type : "application/octet-stream", "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'", "cache-control": "private, no-store", "content-disposition": "attachment" } });
 }
 
+/** Why an app's step failed, for whoever has the page open: the words for the AI say to it what to do next. `theirs`: it is another person's account. 2026-12-31. */
+function failedWords(r, app, theirs) {
+  if (r.signIn) return theirs ? "The page owner's " + app + " connector needs a new sign-in." : "Your " + app + " connector needs you to sign in again. Do that in Connectors, then reload the page.";
+  const t = String(r.text || "").replace(/^error: /, "").replace(/\. The sign-in still works,[\s\S]*$/, "").replace(MAY_HAVE_RUN, "It may have been done all the same: look before you do it again.").replace(/\. Don't do it another way; say that it is off/, "").trim();
+  return t === "(no output)" || !t ? "The step failed, and " + app + " did not say why." : theirs ? t : t.replace("the owner reconnects", "reconnect");
+}
 /**
  * CONNECTOR CALLS (2026-12-01, viewers' connectors; Claude Code's artifacts page, "How connector calls work for viewers": "By
  * default, when a published page calls a connector, the call uses the account of the person viewing the page, not the account
@@ -355,16 +363,18 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   const changes = !t.readOnly || keepsAsking(c, t);
   if (changes && s.write !== true && !anyPage) return err("blocked_by_policy", "Pages call read-only connector tools unless the page declares write: true.", 403);
   const k = keyOf(s, t.name), ofPage = asOwner || whose === a.f.uid;
+  // (What a person reads: the tool's name in plain words and the account by its name, as on every card; never create_page, never an id. 2026-12-31.)
+  const acct = asOwner && s.account ? (c.every || []).find((x) => x.id === s.account) : null, say = "“" + toolTitle(t) + "” in " + s.server + (acct && acct.name ? " (" + acct.name + ")" : "");
   const input = args.input && typeof args.input === "object" && !Array.isArray(args.input) ? args.input : {};
   // (A TOOL THAT ALWAYS ASKS, 2026-12-29: a yes is for one call, the one that was shown, by whoever's account it uses, within 10 minutes.)
   if (asksAlways(c, t)) {
-    if (asOwner && a.role !== "owner") return err("not_granted", t.name + " asks for an OK each time, so only the page's owner can use it here.", 403);
+    if (asOwner && a.role !== "owner") return err("not_granted", "“" + toolTitle(t) + "” asks for an OK each time, so only the page's owner can use it here.", 403);
     const mine = "!" + a.user.id, one = k + " " + [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(input))))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const live = (v) => Object.fromEntries(Object.entries((v && v[mine]) || {}).filter(([, at]) => Number(at) > now - 600_000));
     if (op === "approve") { await updateJson(bucket, okKey, (v) => ({ ...(v || {}), [mine]: { ...live(v), [one]: now } }), { fallback: {}, tries: 12 }); return json({ ok: true, value: { allowed: true } }); }
     let yes = false;
     if (op === "call") await updateJson(bucket, okKey, (v) => { const l = live(v); yes = !!l[one]; delete l[one]; return yes ? { ...v, [mine]: l } : undefined; }, { fallback: {}, tries: 12 });
-    if (op === "call" && !yes) return json({ ok: false, code: "needs_approval", each: true, error: "“" + String(a.f.page.title || "This page") + "” wants to use " + t.name + " in " + s.server + ", through your account. It asks you every time." + (Object.keys(input).length ? " It sends: " + JSON.stringify(input).slice(0, 600) : "") }, 403);
+    if (op === "call" && !yes) return json({ ok: false, code: "needs_approval", each: true, error: "“" + String(a.f.page.title || "This page") + "” wants to use " + say + ", through your account. It asks you every time." + (Object.keys(input).length ? " It sends: " + JSON.stringify(input).slice(0, 600) : "") }, 403);
   } else if (op === "approve") {
     if (asOwner && a.role !== "owner") return err("not_owner", "Only the page's owner can allow its connector tools.", 403);
     await updateJson(bucket, okKey, (v) => ({ ...(v || {}), ...(asOwner ? { [k]: now } : { [viewerKey]: { at: now, tools: servers.flatMap((x) => x.tools.flatMap((n) => [x.server + "/" + n, ...(x.write === true ? [x.server + "/" + n + " write"] : [])])) } }) }), { fallback: {}, tries: 12 });
@@ -373,11 +383,11 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   if (op !== "call") return err("bad_op", "mcp: list, call or approve");
   if (!asksAlways(c, t) && !allowed(k, changes && s.write === true)) {
     if (!asOwner) return err("needs_approval", "“" + String(a.f.page.title || "This page") + "” wants to use your connectors (" + servers.map((x) => x.server).join(", ") + "). Calls go through your account.", 403);
-    return a.role === "owner" ? err("needs_approval", "Allow this page to call " + k + "? Live sharing is on: the calls run through your account for everyone who opens it.", 403) : err("not_granted", "The page's owner has not allowed this page to call " + k + " yet.", 403);
+    return a.role === "owner" ? err("needs_approval", "Allow this page to use " + say + "? Live sharing is on: the calls run through your account for everyone who opens it.", 403) : err("not_granted", "The page's owner has not allowed this page to use " + say + " yet.", 403);
   }
   if (!(await room(bucket, base(a, "mcp-calls", a.f.page.id + ".json"), MCP_PER_HOUR, now))) return err("rate_limited", "This page has called its connectors " + MCP_PER_HOUR + " times in the last hour.", 429);
   const r = await (deps.callTool || callTool)(env, bucket, whose, c.id, t.name, input, { fetchFn: deps.fetchFn || fetch, now, side, ...(ofPage ? { account: s.account || c.id } : c.accounts ? { one: c.id } : {}) });
-  if (r && r.isError) return err("tool_error", String(r.text || "the tool failed").slice(0, 2000), 502);
+  if (r && r.isError) return err("tool_error", failedWords(r, s.server, asOwner && a.role !== "owner").slice(0, 2000), 502);
   let payload = r && r.text; try { payload = JSON.parse(payload); } catch { /* text */ }
   return json({ ok: true, value: { payload } });
 }

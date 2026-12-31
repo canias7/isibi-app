@@ -352,8 +352,27 @@ test("CL7 each state of a connector on this computer has its words and its butto
     assert.deepEqual(await sent(), [{ action: "tool", server: "ready", tool: "drop_table", perm: "block" }, { action: "tool", server: "ready", tool: "*", perm: "allow" }, { action: "disable", server: "ready" }]);
     await p.click('[data-cx="l-remove"]'); await p.waitForSelector('[role="alertdialog"]'); assert.match(await p.innerText('[role="alertdialog"]'), /^Remove ready\?/); await p.keyboard.press("Escape"); assert.equal((await sent()).length, 3);
     await p.click('[data-cx="l-remove"]'); await p.click('[role="alertdialog"] [data-yes]'); await p.waitForSelector(".mcx-row[data-row]"); assert.equal((await sent()).at(-1).action, "remove");
+    await p.click('.mcx-row[data-row="local:bad"] button'); await p.waitForSelector(".mcx .cx-note:has-text('bad: failed to connect.')"); assert.equal((await sent()).at(-1).action, "reconnect"); // (it read "Reconnected bad.")
+    await p.click('.mcx-row[data-row="local:nolist"] button'); await p.waitForSelector(".mcx .cx-note:has-text('Reconnected nolist.')");
+    const PLUG = '.mcx-row[data-row="local:plugin:db-tools:query"] button'; assert.equal(await p.getAttribute(PLUG, "aria-label"), "Manage query"); await p.click(PLUG); await p.click('[data-cx="l-disable"]'); await p.waitForFunction(() => document.querySelector(".mcx .cx-note").textContent === "query is off."); assert.deepEqual((await sent()).at(-1), { action: "disable", server: "plugin:db-tools:query" }); await p.click(".mks-page .cd-page-back"); // (its name as in its row)
     await p.click('.mcx-row[data-row="local:asks"] button'); await p.click('[data-cx="l-approve"]'); await p.waitForSelector(".mcx .cx-note:has-text('use asks')"); assert.equal((await sent()).at(-1).action, "approve"); await p.click(".mks-page .cd-page-back");
     await p.click('.mcx-row[data-row="c1"] button'); assert.match(await p.innerText(".mcx-m"), /Hidden: using the one on this computer\./); await p.click('[data-cx="l-unhide"]'); await p.waitForSelector(".mcx .cx-note:has-text('same on this computer is off.')"); assert.deepEqual((await sent()).at(-1), { action: "disable", server: "same" });
+    assert.deepEqual(errors, []); await ctx.close();
+  } finally { await b.close(); }
+});
+
+test("CL7b a web connector is Hidden only while the one on this computer at its address works or is connecting; while that one doesn't, chats use the web one and the page says how it stands", skip, async () => {
+  const b = await chromium.launch(), at = (status) => [row("same", status, { kind: "web", shown: "https://mcp.linear.app/mcp/" })];
+  try {
+    const { p, errors, ctx } = await site(b, { init: "window.__mcps = " + JSON.stringify(at("connected")) + ";" }), said = {};
+    for (const s of ["connected", "connecting", "failed", "needs authentication", "pending", "rejected", "disabled", "skipped"]) {
+      await p.evaluate((l) => { window.__mcps = l; }, at(s)); await openConnectors(p); await p.waitForSelector(LOCAL);
+      said[s] = (await rowsOf(p)).find((r) => r[0] === "Linear")[2]; await p.click('.mcx-row[data-row="c1"] button'); await p.waitForSelector(".mcx-m"); assert.equal(/Hidden: using the one on this computer/.test(await p.innerText(".mcx-m")), said[s] === "Hidden", s);
+      // (Connecting when the page was opened: it follows it to its end by itself.)
+      if (s === "connecting") { await p.click(".mks-page .cd-page-back"); await p.waitForSelector(LOCAL); await p.evaluate((l) => { window.__mcps = l; }, at("connected")); await p.waitForFunction((q) => [...document.querySelectorAll(q)].some((e) => /same/.test(e.textContent) && /Connected/.test(e.textContent)), LOCAL, { timeout: 15000 }); }
+      await p.reload(); await p.waitForSelector('.gf-item[data-chat]');
+    }
+    const own = said.disabled; assert.notEqual(own, "Hidden"); assert.deepEqual(said, { connected: "Hidden", connecting: "Hidden", failed: own, "needs authentication": own, pending: own, rejected: own, disabled: own, skipped: own });
     assert.deepEqual(errors, []); await ctx.close();
   } finally { await b.close(); }
 });

@@ -3963,7 +3963,7 @@
   // (A CUSTOM CONNECTOR'S OWN LOGO, 2026-12-26: our copy of the one the server found, src/connector-logo.mjs. `own`: a custom one
   // never gets a company's logo for being called like it. One that can't be shown gives way to the letter.)
   const cxOwn = (logo) => /^\/api\/coder\/connector-logo\/[\w-]{1,80}\/[\w-]{32}$/.test(String(logo || ''));
-  const cxBadge = (name, logo, own) => { const lg = cxOwn(logo) ? logo : /^[a-z0-9-]+\.(svg|png)$/.test(String(logo || '')) ? '/logos/' + logo : !own && cxLogo(name) ? '/logos/' + cxLogo(name) : ''; if (lg && !CX_BROKEN.has(lg)) return '<span class="cx-badge cx-logo" data-n="' + esc(name) + '"><img src="' + lg + '" alt="" width="18" height="18" loading="lazy"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(n.trim().charAt(0).toUpperCase() || '?') + '</span>'; };
+  const cxBadge = (name, logo, own) => { const lg = cxOwn(logo) ? logo : /^[a-z0-9-]+\.(svg|png)$/.test(String(logo || '')) ? '/logos/' + logo : !own && cxLogo(name) ? '/logos/' + cxLogo(name) : ''; if (lg && !CX_BROKEN.has(lg)) return '<span class="cx-badge cx-logo" data-n="' + esc(name) + '"><img src="' + lg + '" alt="" width="18" height="18" loading="lazy"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(([...n.trim()][0] || '?').toUpperCase()) + '</span>'; };
   document.addEventListener('error', (e) => { const i = e.target, b = i && i.tagName === 'IMG' && i.isConnected ? i.closest('.cx-badge.cx-logo') : null; if (!b) return; CX_BROKEN.add(i.getAttribute('src')); b.outerHTML = cxBadge(b.dataset.n || '', '', true); }, true);
   window.addEventListener('online', () => CX_BROKEN.clear()); // (one that failed with no internet)
   // THE BUILT-IN GITHUB CONNECTOR (the owner, 2026-11-24, approved mockup): Coder's GitHub tools as a connector, "github",
@@ -10049,8 +10049,8 @@
     if (!p) return;
     const old = document.querySelector('.cx-lmsign'); if (old && old.parentNode) old.parentNode.remove();
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsign'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Sign in to ' + name);
-    box.innerHTML = '<div class="cd-sure-title">Sign in to ' + esc(name) + '</div><div class="cd-sure-text">Finish signing in in your browser. This closes by itself once you’re signed in. <button type="button" class="cx-linkb" data-again="1">Open the sign-in page again</button></div>' +
+    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsign'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Sign in to ' + cxApp(name));
+    box.innerHTML = '<div class="cd-sure-title">Sign in to ' + esc(cxApp(name)) + '</div><div class="cd-sure-text">Finish signing in in your browser. This closes by itself once you’re signed in. <button type="button" class="cx-linkb" data-again="1">Open the sign-in page again</button></div>' +
       '<label class="cx-lab" for="lmPaste">Browser showed a connection error after you signed in?</label><p class="cx-lm-pastehelp">Copy the whole address from the browser’s address bar and paste it here.</p>' +
       '<input class="cd-sure-in cx-mono" id="lmPaste" placeholder="http://localhost:…/callback?code=…" autocomplete="off" spellcheck="false" inputmode="url">' +
       '<div class="cx-addnote" role="status"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Close</button><button type="submit" class="cx-btn cx-btn-dark">Finish sign-in</button></div>';
@@ -10069,6 +10069,8 @@
       const g = await mcpAsk(p, 'GET');
       const list = g && g.body && Array.isArray(g.body.servers) ? g.body.servers : null;
       const s = list && list.find((y) => y.name === name);
+      // (It ended without one: said, not taken for the sign-in from before. What a pasted address answered stays to be read. 2026-12-31.)
+      if (open && s && s.signInFailed) { if (!/^The sign-in did not finish/.test(box.querySelector('.cx-addnote').textContent)) finish(list, 'The sign-in did not finish. Try again.'); return; }
       if (open && s && s.signedIn && !s.signingIn) return finish(list, name + ' is signed in' + (s.status === 'connected' ? ' and connected' : '') + '.');
       setTimeout(tick, 3000);
     };
@@ -10273,6 +10275,9 @@
       const r = await localCall('POST', '/mcp', { action: m[1].toLowerCase(), server: m[2].trim() }).catch(() => null);
       if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
       const done = { reconnect: 'Reconnected', enable: 'Enabled', disable: 'Disabled' }[m[1].toLowerCase()];
+      // (A reconnect that didn't connect is said as that, as on the Connectors page. 2026-12-31.)
+      const s = m[1].toLowerCase() === 'reconnect' && r.body && Array.isArray(r.body.servers) ? r.body.servers.find((y) => y.name === m[2].trim()) : null;
+      if (s && s.status !== 'connected') return note(s.name + ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() + '.');
       return note(done + ' ' + (m[2].trim() === 'all' ? 'all MCP servers' : m[2].trim()) + '.');
     }
     const r = await localCall('GET', '/mcp').catch(() => null);
@@ -10284,11 +10289,12 @@
     const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap';
     // (THE WINDOW STAYS UNTIL CLOSED, 2026-12-04: the page redraws the chat under the same root every few seconds in a local
     // chat, which took the window away with it before Approve could be clicked. Put back whenever a redraw removes it.)
-    let keeper = null;
+    let keeper = null, note = ''; // (What a press could not do, or how a sign-in ended: said in the window, as on the Connectors page. 2026-12-31.)
     const close = () => { if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove(); };
     wrap.cdClose = close;
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
+    const took = (r) => { if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers; note = !r ? 'The desktop app did not answer.' : r.status === 200 ? '' : (r.body && (r.body.why || r.body.error)) || 'That did not work.'; };
     const rowHtml = (x, i) => {
       const st = MCP_STATUS[x.status] || ['·', x.status];
       const local = x.scope !== 'account';
@@ -10310,6 +10316,7 @@
       list.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true })); // (A to Z, as every list of connectors)
       wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-btn cd-mcp-add" data-mcpadd="1">+ Add a connector</button>' + (list.some((x) => x.scope === 'project') ? '<button type="button" class="cd-mcp-btn" data-mcpreset="1" data-tip="Forget your approvals and rejections of this folder’s shared connectors">Reset choices</button>' : '') + '<button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
         + '<p class="cd-mcp-sub">From your MCP settings, this folder\'s .mcp.json, your plugins and your connectors. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
+        + (note ? '<div class="cd-mcp-warn" role="status">' + esc(note) + '</div>' : '')
         + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. + Add a connector runs one here, or type /mcp add &lt;name&gt; &lt;web address or command&gt;.</p>') + '</div>';
     };
     paint();
@@ -10318,8 +10325,7 @@
       if (e.target.closest('[data-mcpadd]')) return mcpAddForm(S.project, (servers) => { if (servers) list = servers; paint(); });
       if (e.target.closest('[data-mcpreset]')) {
         if (!(await askSure('Reset choices?', 'Your approvals and rejections of this folder’s shared connectors (.mcp.json) are forgotten, and each asks for approval again.', 'Reset'))) return;
-        const r = await mcpAsk(S.project, 'POST', { action: 'reset-project-choices' });
-        if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
+        took(await mcpAsk(S.project, 'POST', { action: 'reset-project-choices' }));
         return paint();
       }
       const b = e.target.closest('[data-mcpa]');
@@ -10329,10 +10335,10 @@
       if (b.dataset.mcpa === 'remove' && !(await askSure('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove'))) return;
       b.disabled = true;
       const r = await mcpAsk(S.project, 'POST', { action: b.dataset.mcpa, server: x.name });
-      if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
+      took(r);
       if (r && r.body && r.body.signIn) {
         mcpOpenSignIn(r.body.signIn);
-        mcpSignInBox(S.project, x.name, r.body.signIn, (servers) => { if (servers) { list = servers; paint(); } });
+        mcpSignInBox(S.project, x.name, r.body.signIn, (servers, said) => { if (servers) list = servers; note = said || ''; paint(); });
         // (Read again every few seconds until the browser's sign-in is done, up to five minutes.)
         let n = 0; const tick = async () => { if (!wrap.isConnected || ++n > 60) return; const g = await mcpAsk(S.project, 'GET'); if (g && g.body && Array.isArray(g.body.servers)) { list = g.body.servers; paint(); const s = list.find((y) => y.name === x.name); if (s && s.status === 'connected') return; } setTimeout(tick, 5000); }; setTimeout(tick, 4000);
       }
@@ -13070,7 +13076,7 @@
     const connHTML = () => {
       return connTools().map((c) => foldHTML('conn:' + c.id, cxApp(c.name), 'plug', c.tools.map((t) => {
         const now = busy === 'c:' + c.id + ':' + t.name && want ? want : connVal(t), name = cxTitle(t);
-        return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(c.name) + ' asks to always confirm this</small>' : '') + '</div>' +
+        return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(cxApp(c.name)) + ' asks to always confirm this</small>' : '') + '</div>' +
           pickHTML('data-cpick', name, ['allow', 'ask', 'deny'], now, busy === 'c:' + c.id + ':' + t.name, !!t.always) + '</div>';
       }).join(''), ' data-pm-conn="' + esc(c.id) + '"')).join('');
     };
@@ -13200,7 +13206,7 @@
           busy = 'c:' + cid + ':' + tool; want = value; err = ''; paint();
           const x = await call('/connectors/' + encodeURIComponent(cid) + '/perms', { method: 'POST', body: JSON.stringify({ tool, perm: value === 'deny' ? 'block' : value }) });
           busy = '';
-          if (x.status === 200 && x.data && x.data.connector) { conns = conns.map((c) => (c.id === cid ? x.data.connector : c)); flash(tool + ', ' + NAMES[value]); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
+          if (x.status === 200 && x.data && x.data.connector) { conns = conns.map((c) => (c.id === cid ? x.data.connector : c)); const c = conns.find((y) => y.id === cid), t = c && (c.tools || []).find((y) => y.name === tool); flash((t ? cxTitle(t) : tool) + ', ' + NAMES[value]); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
           paint(); backTo('[data-conn="' + CSS.escape(cid) + '"][data-ctool="' + CSS.escape(tool) + '"]');
         };
       });

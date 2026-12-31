@@ -66,6 +66,17 @@ test("SI8 one account, signed in again as somebody else: nothing changes and it 
   }
 });
 
+test("SI8b signed in again as somebody else: what the app just gave is given back, behind the answer; not where that account is in use on the other side; never for one it already had", async () => {
+  const given = [], slow = { on: true }, meta = { revocation_endpoint: "https://id-mail.test/revoke" }, { b, w, go } = rig({ who: "ana@work.test", meta }), id = await signedIn(b, w, { side: "coder" });
+  w.hook = async (u, init) => { if (u.pathname !== "/revoke") return null; if (slow.on) await wait(400); given.push(new URLSearchParams(init.body).get("token")); return J({}); };
+  const again = async (who) => { w.who = who; w.end(); await M.changeConnector(b, UID, id, (c) => { c.status = "auth"; }); const href = (await go("POST", "/connectors/" + id, {})).data.signIn; given.length = 0; const t = Date.now(), r = (await go.back(href)).to, ms = Date.now() - t, n = w.n; await Promise.all(go.later); return { r, ms, n, given: [...given] }; };
+  let x = await again("ana@home.test"); assert.match(x.r, /connector=other/); assert.ok(x.ms < 390, "a slow app doesn't hold the answer: " + x.ms); assert.deepEqual(x.given, ["refresh-" + x.n, "access-" + x.n]); slow.on = false;
+  x = await again("ana@work.test"); assert.match(x.r, /connected/); assert.ok(!x.given.includes("refresh-" + x.n), "the one it goes on with is kept"); assert.equal((await list(b, "coder"))[0].status, "ok");
+  // (The Mates' own Notion is signed in as the other one: giving this one back could end theirs too.)
+  w.who = "ana@home.test"; await go.back((await go("POST", "/connectors?for=mates", { name: "Mail", url: "https://mail.test/mcp" })).data.signIn); assert.equal((await list(b, "mates")).length, 1);
+  x = await again("ana@home.test"); assert.match(x.r, /connector=other/); assert.deepEqual(x.given, []);
+});
+
 test("SI9 an app that doesn't say whose account it is goes on working as it did, and one learnt to be somebody's keeps them", async () => {
   const { b, w, go } = rig(), id = await signedIn(b, w), again = async () => { w.end(); await M.changeConnector(b, UID, id, (c) => { c.status = "auth"; }); return (await go.back((await go("POST", "/connectors/" + id, {})).data.signIn)).to; };
   assert.match(await again(), /connected/); assert.equal((await go("GET", "/connectors")).data.connectors[0].as, undefined);

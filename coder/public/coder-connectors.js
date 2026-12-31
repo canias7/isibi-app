@@ -45,17 +45,18 @@
 
       // ── THE CONNECTORS ON THIS COMPUTER ── read from the open chat's folder (or the latest chat's here), through its runner: container/local-mcp.mjs.
       const L = { p: desk ? lm.target() : null, servers: null, err: '', tries: 0 }, shut = {};
-      const rows = () => (L.servers || []).filter((x) => x.scope !== 'account'), idOf = (x) => 'local:' + x.name, find = (id) => rows().find((x) => idOf(x) === id) || null;
+      const rows = () => (L.servers || []).filter((x) => x.scope !== 'account'), idOf = (x) => 'local:' + x.name, find = (id) => rows().find((x) => idOf(x) === id) || null,
+        plain = (n) => String(n || '').replace(/^plugin:[^:]*:(?=.)/, ''); // (a plugin's, as its row says it: the notes and its sign-in said “plugin:pack:notes”, until 2026-12-31)
       const btn = (k, x, w, dark) => '<button type="button" class="cx-btn' + (dark ? ' cx-btn-dark' : '') + '" data-cx="l-' + k + '" data-id="' + esc(idOf(x)) + '">' + w + '</button>';
       function words(x) {
-        const man = '<button type="button" class="cx-btn" data-cx="open" data-id="' + esc(idOf(x)) + '" aria-label="Manage ' + esc(x.name) + '">Manage</button>', at = x.status;
+        const man = '<button type="button" class="cx-btn" data-cx="open" data-id="' + esc(idOf(x)) + '" aria-label="Manage ' + esc(plain(x.name)) + '">Manage</button>', at = x.status;
         if (at === 'connected' && x.toolsFailed) return [['warn', 'Tools didn’t load', 'Connected, but its tools didn’t load. ' + String(x.toolsFailed).slice(0, 600)], btn('reconnect', x, 'Reconnect')];
         if (at === 'connected') return [['ok', 'Connected'], man];
         if (at === 'needs authentication') return [['warn', 'Needs sign-in'], btn('signin', x, 'Sign in', true)];
         const off = { pending: 'Waiting for approval', disabled: 'Off', connecting: 'Connecting…', rejected: 'Not used', skipped: 'Skipped', 'not configured': 'Not set up' }[at];
         return off ? [['off', off], man] : [['warn', 'Not working', lm.whyTitle(x.why)], btn('reconnect', x, 'Reconnect')];
       }
-      const item = (x) => { const [w, b] = words(x); return { id: idOf(x), name: x.scope === 'plugin' ? x.name.replace(/^plugin:[^:]*:/, '') : x.name, url: x.shown || '', type: x.scope === 'plugin' ? 'From GitHub' : 'Local', words: w, btn: b, disabled: x.status === 'disabled', status: 'local', tools: [], local: x }; };
+      const item = (x) => { const [w, b] = words(x); return { id: idOf(x), name: x.scope === 'plugin' ? plain(x.name) : x.name, url: x.shown || '', type: x.scope === 'plugin' ? 'From GitHub' : 'Local', words: w, btn: b, disabled: x.status === 'disabled', status: 'local', tools: [], local: x }; };
       const took = (x) => { if (x && x.body && Array.isArray(x.body.servers)) { L.servers = x.body.servers; return true; } return false; };
       async function readLocal() {
         if (!desk) return; if (!L.p) L.p = lm.target();
@@ -63,21 +64,23 @@
         if (!L.p) { if (L.tries++ < 60) setTimeout(() => { if (alive()) readLocal(); }, 500); return; }
         const x = await lm.ask(L.p, 'GET'); if (!alive()) return;
         if (x && x.status === 200 && took(x)) L.err = ''; else if (!L.servers) L.err = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.';
-        draw();
+        // (Opened while one is connecting, it said “Connecting…” until something was pressed. 2026-12-31.)
+        draw(); if (L.servers && L.servers.some((y) => y.status === 'connecting')) settle();
       }
       async function act(body, said) {
         const x = await lm.ask(L.p, 'POST', body); took(x); if (!alive()) return null;
         if (!x || x.status !== 200) { V.note = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return null; }
         if (x.body.signIn) {
-          lm.openSignIn(x.body.signIn); V.note = 'Finish signing in to ' + body.server + ' in your browser, then come back here.'; poll(body.server);
+          lm.openSignIn(x.body.signIn); V.note = 'Finish signing in to ' + plain(body.server) + ' in your browser, then come back here.'; poll(body.server);
           lm.signInBox(L.p, body.server, x.body.signIn, (servers, t) => { if (servers) L.servers = servers; if (alive()) { V.note = t; draw(); } }); return x;
         }
         if (said) V.note = said; return x;
       }
       // (After a sign-in opened in the browser, and after an add that is still connecting: the list read again every few seconds, for a few minutes.)
       const every = (first, then, most, done) => { let n = 0; const tick = async () => { if (!alive() || ++n > most) return; const x = await lm.ask(L.p, 'GET'); if (!alive()) return; if (took(x)) { const y = done(); draw(); if (y) return; } setTimeout(tick, then); }; setTimeout(tick, first); };
-      const poll = (name) => every(4000, 5000, 60, () => { const s = L.servers.find((y) => y.name === name); if (!s || s.status !== 'connected') return false; V.note = name + ' is signed in and connected.'; return true; });
-      const settle = () => every(1500, 3000, 40, () => !L.servers.some((y) => y.status === 'connecting'));
+      const poll = (name) => every(4000, 5000, 60, () => { const s = L.servers.find((y) => y.name === name); if (s && s.signInFailed) { V.note = 'The sign-in did not finish. Try again.'; return true; } if (!s || s.status !== 'connected') return false; V.note = plain(name) + ' is signed in and connected.'; return true; });
+      let settling = 0; // (one at a time: the latest)
+      const settle = () => { const me = ++settling; every(1500, 3000, 40, () => me !== settling || !L.servers.some((y) => y.status === 'connecting')); };
 
       // (Its page, as it has been: every line and button a connector here has.)
       const tool = (t) => { const name = X.title({ name: t.tool }); return '<div class="cx-tool"><span class="cx-tname">' + esc(name) + (t.description ? '<span class="cx-info" tabindex="0" role="note" aria-label="' + esc(t.description) + '" data-tip="' + esc(t.description) + '">i</span>' : '') + '</span><span class="cx-perms" role="group" aria-label="' + esc(name) + '">' + Object.keys(PERM).map((p) => '<button type="button" class="' + (t.perm === p ? 'on' : '') + '" data-cx="l-tool" data-v="' + p + '" data-g="' + esc(t.tool) + '" data-tip="' + PERM[p] + '" aria-label="' + PERM[p] + '" aria-pressed="' + (t.perm === p) + '">' + X.icon[p] + '</button>').join('') + '</span></div>'; };
@@ -107,18 +110,20 @@
       const SAID = { signout: (n) => n + ' is signed out.', reconnect: (n) => 'Reconnected ' + n + '.', remove: (n) => n + ' was removed.', enable: (n) => n + ' is on.', disable: (n) => n + ' is off.', approve: (n) => 'Chats in this folder use ' + n + '.', reject: (n) => 'Chats in this folder don’t use ' + n + '.' };
       async function press(k, b) {
         if (k === 'local') { A.shutMenu(true); return lm.addForm(L.p, (servers, said) => { if (servers) L.servers = servers; if (!alive()) return; V.tab = 'yours'; V.note = said; draw(); settle(); }); }
-        if (k === 'l-unhide') { b.disabled = true; const n = b.dataset.g; await act({ action: 'disable', server: n }, n + ' on this computer is off. Chats here use the web connector.'); if (alive()) draw(); return; }
+        if (k === 'l-unhide') { b.disabled = true; const n = b.dataset.g; await act({ action: 'disable', server: n }, plain(n) + ' on this computer is off. Chats here use the web connector.'); if (alive()) draw(); return; }
         const x = find(b.dataset.id || V.id); if (!x) return;
         if (k === 'l-shut') { shut[b.dataset.g] = !shut[b.dataset.g]; return draw(); }
         if (k === 'l-tool') return perm(x, { tool: b.dataset.g }, b.dataset.v);
         const what = k.slice(2);
         if (what === 'remove' && !(await A.ui.ask('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove', 'Cancel', true))) return;
-        b.disabled = true; const r = await act({ action: what, server: x.name }, SAID[what] && SAID[what](x.name)); if (!alive()) return;
+        b.disabled = true; const r = await act({ action: what, server: x.name }, SAID[what] && SAID[what](plain(x.name))); if (!alive()) return;
+        // (A Reconnect that didn't connect said “Reconnected” all the same. 2026-12-31.)
+        const now = r && what === 'reconnect' && L.servers.find((y) => y.name === x.name); if (now && now.status !== 'connected') V.note = plain(x.name) + ': ' + String((lm.STATUS[now.status] || [])[1] || now.status).toLowerCase() + '.';
         if (r && what === 'remove' && V.id === idOf(x)) { const t = V.note; A.leave(); V.note = t; } draw();
       }
 
-      // ONE CONNECTOR, TWO PLACES (2026-12-11): one on this computer that is on hides a web connector at the same address. The rule of container/mcp-endpoint.mjs urlKey.
-      const over = (c) => (c.via || c.local ? null : rows().find((x) => x.kind === 'web' && x.status !== 'disabled' && x.status !== 'skipped' && X.urlKey(x.shown) && X.urlKey(x.shown) === X.urlKey(c.url)) || null);
+      // ONE CONNECTOR, TWO PLACES (2026-12-11): one on this computer that works, or is connecting, hides a web connector at the same address (one that doesn't leaves the chats the web one, local-mcp.mjs hideNow: until 2026-12-31 the page said Hidden all the same). The rule of container/mcp-endpoint.mjs urlKey.
+      const over = (c) => (c.via || c.local ? null : rows().find((x) => x.kind === 'web' && (x.status === 'connected' || x.status === 'connecting') && X.urlKey(x.shown) && X.urlKey(x.shown) === X.urlKey(c.url)) || null);
 
       // ── HIDE MY SECRET KEYS FROM CONNECTORS ── this computer's own switch (desktop/connector-secrets.js), on unless it is turned off.
       let sec = null; if (desk && typeof desk.connectorSecrets === 'function') Promise.resolve(desk.connectorSecrets()).then((r) => { sec = r; if (alive()) draw(); }, () => {});
@@ -132,7 +137,7 @@
         q: '', later: true, who: 'Coder', me: 'Coder', mine: 'Coder', lead: 'Connect Coder to a tool',
         items: () => [hub, ...rows().map(item)], page, read: () => { readHub(); readLocal(); },
         hidden: (c) => (over(c) ? ['off', 'Hidden', 'A connector on this computer points at the same address, so chats here use that one.'] : null),
-        note: (c) => { const x = !c.disabled && over(c); return x ? '<div class="cx-note"><b>Hidden: using the one on this computer.</b> ' + esc(x.name) + ' on this computer points at the same address, so chats here use that one. To use this web connector instead, turn the one on this computer off. <button type="button" class="cx-btn" data-cx="l-unhide" data-g="' + esc(x.name) + '">Turn off the one on this computer</button></div>' : ''; },
+        note: (c) => { const x = !c.disabled && over(c); return x ? '<div class="cx-note"><b>Hidden: using the one on this computer.</b> ' + esc(plain(x.name)) + ' on this computer points at the same address, so chats here use that one. To use this web connector instead, turn the one on this computer off. <button type="button" class="cx-btn" data-cx="l-unhide" data-g="' + esc(x.name) + '">Turn off the one on this computer</button></div>' : ''; },
         switches: () => (sec ? '<div class="mcx-sec"><label class="cx-alloff"><input type="checkbox" class="cd-switch" role="switch" data-cx-sec' + (sec.hide !== false ? ' checked' : '') + '><span><b>Hide my secret keys from connectors</b></span></label><span class="cx-info" tabindex="0" role="note" aria-label="' + esc(SECRETS) + '" data-tip="' + esc(SECRETS) + '">i</span></div>' + (sec.error ? '<div class="cx-note cpx-err">' + esc(sec.error) + '</div>' : '') : ''),
         foot: () => (!L.p || V.q.trim() ? '' : L.err ? '<div class="mcx-none">' + esc(L.err) + '</div>' : L.servers ? '' : '<div class="mcx-none">Reading this computer’s connectors…</div>'),
         local: () => (!desk ? 'Only in the desktop app' : L.p ? '' : 'Start a chat on this computer first'),

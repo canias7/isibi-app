@@ -36,7 +36,7 @@ import { programToStart } from "./coder-winprog.mjs";
 import { TASK_MARK, markOf } from "./coder-freeze.mjs";
 import { macMarked, winStop } from "./coder-stop.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN } from "./local-mcp-manage.mjs";
-import { authStore as makeAuthStore, startSignIn, tokenFor, signInsOf, insufficientScopeOf } from "./local-mcp-oauth.mjs";
+import { authStore as makeAuthStore, startSignIn, tokenFor, renewTrouble, signInsOf, insufficientScopeOf } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
 import { chooseTools, connectorEnv, missingCommand, missingMessage, notFound } from "./local-tools.mjs";
 import { toolTitle, appTitle } from "./connector-input.mjs";
@@ -395,7 +395,9 @@ export function onlyOf(list) {
 
 export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS, bundled = null, exists = undefined, clientDocUrl = LOCAL_CLIENT_DOC_DEFAULT, accountOnly = false } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
-  let rows = [];
+  let rows = [], looked = false; // (looked: they were read once)
+  // (A clock that ran ahead and was put right: what it noted then lies in the future, and waited for hours. 2026-12-31.)
+  const ago = (at) => Math.abs(now() - at);
   // (Sign-ins to web servers, ~/.coder/mcp-auth.json, local-mcp-oauth.mjs; the tools' choices from the Connectors page. 2026-12-09.)
   const auths = auth || makeAuthStore(home);
   let perms = {}, permsAll = {};
@@ -405,7 +407,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   const everywhere = (row) => !!everyFile && (row.scope === "user" || row.scope === "plugin");
   const readPerms = (ch = choices()) => { perms = ch.tools || {}; permsAll = everyFile ? readChoices(everyFile).tools : {}; };
   const STRICT = ["", "allow", "ask", "block"];
-  const signing = new Map();
+  const signing = new Map(), notSigned = new Set(); // (and those whose last sign-in ended without one: "No" at the app, or its time ran out. 2026-12-31.)
   // (Own entries only: a server or tool called "constructor" is no setting of anyone's. 2026-12-22, CN15.)
   const setIn = (all, r, t) => { const m = Object.hasOwn(all, r.row.name) ? all[r.row.name] : null; return m && Object.hasOwn(m, t.tool) ? m[t.tool] : ""; };
   const permOf = (r, t) => { const a = setIn(perms, r, t), b = everywhere(r.row) ? setIn(permsAll, r, t) : ""; return STRICT.indexOf(b) > STRICT.indexOf(a) ? b : a; };
@@ -444,7 +446,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // (Everything about a connector goes through these two: what isn't picked is never started, listed, called or named to the chat.)
   let only = null;
   let hidden = null; // the addresses the account's list was last asked to leave out
-  const hideNow = () => rows.filter((r) => { const l = live.get(r.key); return r.status === "ready" && (isWeb(r) || r.type === "ws") && urlKey(r.config.url) && !!l && !!(l.session || l.connecting || l.pending); }).map((r) => String(r.config.url)).slice(0, 100);
+  const hideNow = () => rows.filter((r) => { const l = live.get(r.key); return r.status === "ready" && (isWeb(r) || r.type === "ws") && urlKey(r.config.url) && !!l && !!((l.session && !l.auth) || l.connecting || l.pending); }).map((r) => String(r.config.url)).slice(0, 100);
   let known = []; // every connector of this folder's chat, picked or not
   const servers = (o) => { known = readServers(o); return known.filter((r) => !only || only.local(r.name)); };
   const ofAcct = (t) => String((t && (t.connector || t.name)) || t || "");
@@ -493,7 +495,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     const bad = helperCommandProblem(cmd);
     if (bad) return { error: bad };
     const k = helperKept.get(row.key);
-    if (!fresh && k && k.cmd === cmd && now() - k.at < HELPER_REUSE_MS) return { headers: { ...k.headers } };
+    if (!fresh && k && k.cmd === cmd && ago(k.at) < HELPER_REUSE_MS) return { headers: { ...k.headers } };
     let r;
     try { r = await runHelper({ command: Object.entries(row.folders || {}).reduce((c, [k, v]) => c.split("${" + k + "}").join(v), cmd), env: helperEnv(env, row), cwd: folder || undefined, timeoutMs: HELPER_TIMEOUT_S * 1000 }); } catch (e) { r = { code: -1, output: "", error: String((e && e.message) || e) }; }
     if (r && r.timedOut) return { error: "headersHelper ran past " + HELPER_TIMEOUT_S + " seconds" };
@@ -512,7 +514,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // sign-in, and a 403 insufficient_scope gives the "needs additional permissions" message. An Authorization header in the
   // configuration (or from its headersHelper) is sent as it is, never replaced.
   const authSeen = new Map(); // server key -> { www, scope: { scope } | null, expired }
-  const seenOf = (key) => { let x = authSeen.get(key); if (!x) authSeen.set(key, (x = { www: "", scope: null, expired: false })); return x; };
+  const seenOf = (key) => { let x = authSeen.get(key); if (!x) authSeen.set(key, (x = { www: "", scope: null, expired: false, passing: "" })); return x; };
   const hasAuthIn = (h) => !!h && typeof h === "object" && Object.keys(h).some((k) => k.toLowerCase() === "authorization");
   const withBearer = (h, tok) => { const out = {}; for (const [k, v] of Object.entries(obj(h))) if (k.toLowerCase() !== "authorization") out[k] = v; if (tok) out.Authorization = "Bearer " + tok; return out; };
   function fetchFor(row) {
@@ -540,11 +542,12 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         // (Another request may have refreshed it meanwhile: that newer token first.)
         const fresh = rec.access_token && rec.access_token !== tok ? rec.access_token : await tokenFor(ep, auths, fetchFn, now(), { force: true }).catch(() => "");
         if (fresh) res = note(await send(fresh));
+        else seen.passing = renewTrouble(ep, auths);
       } else if (rec) {
         res = note(await send(""));
         if (res.ok) auths.clear(ep);
       }
-      if (res.status === 401) seen.expired = true;
+      if (res.status === 401 && !seen.passing) seen.expired = true;
       return res;
     };
   }
@@ -557,10 +560,17 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     const pin = pinnedOf(row), left = pin && scope ? scope.split(/\s+/).filter((x) => x && !pin.includes(x)) : [];
     return "MCP server \"" + row.name + "\" needs additional permissions" + (scope ? " (scope: \"" + scope + "\")" : "") + (left.length ? ". Its pinned scopes (oauth.scopes) leave out \"" + left.join(" ") + "\": add it there, then sign in again from /mcp or the Connectors page." : ". Sign in again from /mcp or the Connectors page.");
   };
+  // (NOT RENEWED FOR A TROUBLE THAT PASSES, 2026-12-31: the sign-in server was down or too busy. The sign-in is still good, so nobody is asked
+  // to sign in; it is tried again as for a server that was away. Until then one bad second of it asked for a new sign-in, and a new chat was
+  // without the connector's tools. The account's side does the same, src/coder-mcp.mjs tokenCall.)
+  const passed = (s, key) => (s.error && authError(s.error) && seenOf(key).passing ? { error: seenOf(key).passing, passing: true } : s);
   /** A tool call refused for its sign-in: the message, and the server marked as needing sign-in. null for any other answer. */
   function authRefused(r, out) {
+    // (Asked to sign in, and it works after all: the mark goes.)
+    if (out && !out.isError && r.auth && r.error === signAgainWhy(r.row.name)) { r.auth = false; r.error = ""; }
     if (!out || !out.isError || !(r.row.type === "http" || r.row.type === "sse") || hasAuthHeader(r.row.config) || r.row.config.headersHelper) return null;
     const seen = seenOf(r.row.key);
+    if (out.httpStatus === 401 && seen.passing) return { text: "error: " + seen.passing, isError: true };
     // (The refusal of the request itself, not a tool's own words about one. 2026-12-26.)
     const why = out.httpStatus === 403 && seen.scope ? morePermsWhy(r.row, seen.scope.scope) : out.httpStatus === 401 ? signAgainWhy(r.row.name) : "";
     if (!why) return null;
@@ -575,10 +585,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   /** When the sign-in this connector uses was made (0: none, or it uses none): a renewal keeps it. */
   const signedAt = (row) => { if (!isWeb(row) || hasAuthHeader(row.config)) return 0; const x = auths.get(signInKey(row)); return Number(x && x.at) || 0; };
   const restarted = new Map(); // a command connector's key -> when it was last started again by itself
-  const mayRestart = (key) => !(now() - (restarted.get(key) ?? -Infinity) < RESTART_AGAIN_MS);
+  const mayRestart = (key) => !(ago(restarted.get(key) ?? -Infinity) < RESTART_AGAIN_MS);
   /** One quick try for a web server that was away, the message held 2 seconds at most (not at all for one that doesn't answer). */
   function tryAgain(r) {
-    if (r.row.scope === "plugin" && now() - (Number(fails()[r.row.key]) || 0) < PLUGIN_FAIL_SKIP_MS) return null;
+    if (r.row.scope === "plugin" && ago(Number(fails()[r.row.key]) || 0) < PLUGIN_FAIL_SKIP_MS) return null;
     const slow = /timed? ?out|no answer/i.test(r.error), p = reconnect(r, null, { soon: true, tries: 1, quiet: true }).catch(() => null).then((s) => { if (r.row.scope === "plugin") setFail(r.row.key, s ? 0 : now()); });
     if (slow) return null;
     let timer = null;
@@ -588,7 +598,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     let row = row0;
     if (row.scope === "plugin" && !live.get(row.key)) {
       const at = Number(fails()[row.key]) || 0;
-      if (at && now() - at < PLUGIN_FAIL_SKIP_MS) { live.set(row.key, { sig: JSON.stringify([row.type, row.config, row.timeout]), session: null, row, error: "Failed " + Math.max(1, Math.round((now() - at) / 60000)) + " min ago; not tried again for 15 minutes. Use Reconnect to try now.", tools: [], at: Date.now() }); return null; }
+      if (at && ago(at) < PLUGIN_FAIL_SKIP_MS) { live.set(row.key, { sig: JSON.stringify([row.type, row.config, row.timeout]), session: null, row, error: "Failed " + Math.max(1, Math.round(ago(at) / 60000)) + " min ago; not tried again for 15 minutes. Use Reconnect to try now.", tools: [], at: Date.now() }); return null; }
     }
     const help = await helperFor(row);
     if (help && help.error) {
@@ -624,7 +634,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const missing = row.type === "stdio" ? missingCommand(row.config.command, { env: connectorEnvNow(), platform, cwd: folder, ...(exists ? { exists } : {}) }) : "";
       if (missing) s = { error: missing, missing: true };
       for (let i = 0; !missing; i++) {
-        const seen = seenOf(row.key); seen.scope = null; seen.expired = false;
+        const seen = seenOf(row.key); seen.scope = null; seen.expired = false; seen.passing = "";
         try { s = await connectInline(row.name, row.config, { fetchFn: fetchFor(row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key, ...ownOpts() }); }
         catch (e) { s = { error: String((e && e.message) || e) }; }
         // (A 401 or 403 with a headersHelper: run it again and try once more.)
@@ -633,7 +643,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
           const again = await helperFor(base, { fresh: true });
           if (again && again.headers) { row = withHelper(base, again); rec.row = row; continue; }
         }
-        if (!s.error || !remote || i >= FIRST_TRIES || !transientError(s.error) || live.get(row.key) !== rec) break;
+        s = passed(s, row.key);
+        if (!s.error || !remote || i >= FIRST_TRIES || !(s.passing || transientError(s.error)) || live.get(row.key) !== rec) break;
         await wait(BACKOFF_MS * 2 ** i);
       }
       if (live.get(row.key) !== rec) { if (s && s.close) await s.close().catch(() => {}); return; }
@@ -645,7 +656,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       else if (!s.error && row.scope === "plugin" && fails()[row.key]) setFail(row.key, 0);
       if (s.error) {
         rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true) && !(help && help.headers);
-        rec.again = row.type !== "stdio" && !rec.auth && transientError(s.error);
+        rec.again = row.type !== "stdio" && !rec.auth && (s.passing === true || transientError(s.error));
         const seen = seenOf(row.key);
         if (rec.auth && seen.scope) rec.error = morePermsWhy(row, seen.scope.scope);
         else if (rec.auth && row.signedIn && seen.expired) rec.error = signAgainWhy(row.name);
@@ -700,7 +711,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       arm();
       return Promise.race([sess.call(t.orig, args, o), ...(late ? [late] : [])]).finally(() => { answered = true; clearTimeout(timer); if (stop) stop.removeEventListener("abort", onStop); });
     };
-    const seen = seenOf(r.row.key); seen.scope = null; seen.expired = false;
+    const seen = seenOf(r.row.key); seen.scope = null; seen.expired = false; seen.passing = "";
     const sess = r.session;
     let out = await once(sess);
     const refused = authRefused(r, out);
@@ -736,21 +747,21 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     r.reconnecting = (async () => {
       if (lost) { try { await lost.close(); } catch { /* gone */ } }
       r.session = null; r.pending = !quiet; r.hadResources = hadResources; r.again = false;
-      let last = "";
+      let last = "", away = false;
       for (let i = 0; i < tries; i++) {
         if (!soon || i) await wait(BACKOFF_MS * 2 ** i);
         if (live.get(r.row.key) !== r) return null;
         // (Its headersHelper runs again for each new connection. 2026-12-26.)
         const help = await helperFor(r.base, { fresh: true });
         if (help && help.headers) r.row = withHelper(r.base, help);
-        let s; if (help && help.error) s = { error: "The connector was not reached: " + help.error }; else try { s = await connectInline(r.row.name, r.row.config, { fetchFn: fetchFor(r.row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key, ...ownOpts() }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+        seenOf(r.row.key).passing = ""; let s; if (help && help.error) s = { error: "The connector was not reached: " + help.error }; else try { s = await connectInline(r.row.name, r.row.config, { fetchFn: fetchFor(r.row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key, ...ownOpts() }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (live.get(r.row.key) !== r) { if (s && s.close) await s.close().catch(() => {}); return null; }
         if (!s.error) { r.session = s; r.pending = false; r.auth = false; r.error = ""; r.signAt = signedAt(r.row); watch(r, s); return s; }
-        r.error = last = s.error;
+        s = passed(s, r.row.key); r.error = last = s.error; away = s.passing === true;
         if (help && help.error) { last = ""; break; }
         if (authError(s.error) && (help || !hasAuthHeader(r.row.config))) { r.auth = true; break; }
       }
-      r.again = !r.auth && transientError(last);
+      r.again = !r.auth && (away || transientError(last));
       r.pending = false; r.tools = []; if (!r.error) r.error = "the server could not be reached again";
       return null;
     })().finally(() => { r.reconnecting = null; });
@@ -799,7 +810,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const pl = typeof plugins === "function" ? plugins() : plugins;
       const ch = choices();
       readPerms(ch);
-      rows = accountOnly ? [] : noteShown(servers({ home, folder, env, plugins: pl, choices: ch, trusted: trust }));
+      rows = accountOnly ? [] : noteShown(servers({ home, folder, env, plugins: pl, choices: ch, trusted: trust })); looked = true;
       // (A yes from before `approvedAs` counts for what is there now.)
       const older = rows.filter((x) => x.scope === "project" && x.status === "ready" && ch.approved.includes(x.name) && !Object.hasOwn(ch.approvedAs, x.name));
       if (!accountOnly) claimSignIns();
@@ -1027,6 +1038,9 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const acctHas = (Array.isArray(acct.connectors) ? acct.connectors : []).some((t) => t && t.name === name);
       if (own && (!acctHas || (opts && opts.server === own.row.key))) return { text: own.session ? "error: No such tool available: " + name + ". The server " + own.row.name + " no longer offers it." : "error: MCP server \"" + own.row.name + "\" is not connected" + (own.error ? ": " + errText(own.error) : "."), isError: true };
       if (only && !acctHas) return { text: "error: No such tool available: " + name + ". It " + NOT_PICKED + ".", isError: true };
+      // (One of this computer's, turned off or removed while the job works: said as for the account's, and nothing is asked of the account. 2026-12-31.)
+      const was = opts && opts.server && !acctHas && name.startsWith("mcp__" + opts.server + "__") ? opts.server : "", row = was && rows.find((r) => r.key === was);
+      if (was) return { text: !row ? "error: that connector was removed" : row.status === "disabled" ? "not done: the " + appTitle(row.name) + " connector is turned off now. Don't do it another way; tell them so." : "error: MCP server \"" + row.name + "\" is not connected" + (row.why ? ": " + errText(row.why) : "."), isError: true };
       if (account && typeof account.call === "function") return account.call(name, args, opts);
       return { text: "error: No such tool available: " + name, isError: true };
     },
@@ -1088,7 +1102,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     status() {
       const list = rows.map((r) => {
         const l = live.get(r.key);
-        const status = r.status !== "ready" ? r.status : !l ? "failed" : l.connecting ? "connecting" : l.pending ? "pending" : l.auth ? "needs authentication" : l.error ? "failed" : "connected";
+        const status = r.status !== "ready" ? r.status : !l ? "failed" : l.connecting || l.pending ? "connecting" : l.auth ? "needs authentication" : l.error ? "failed" : "connected";
         const web = r.type === "http" || r.type === "sse";
         return { name: r.name, scope: r.scope, type: r.type, kind: web || r.type === "ws" ? "web" : r.type === "stdio" ? "computer" : r.type, saved: SAVED_IN[r.scope] || "", shown: r.shown, status, why: r.status !== "ready" ? r.why : l && l.error ? l.error : "", warnings: r.warnings, tools: l && l.session ? l.tools.length : 0, toolNames: l && l.session ? l.tools.map((t) => t.tool).slice(0, 1000) : [],
           toolList: l && l.session ? l.tools.slice(0, 1000).map((t) => ({ tool: t.tool, description: String(t.description || "").slice(0, 300), readOnly: t.readOnly === true, perm: permOf(l, t) || "ask", ...(t.always === true ? { always: true } : {}) })) : [],
@@ -1099,7 +1113,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
           prompts: l && l.session && Array.isArray(l.session.prompts) ? l.session.prompts.slice(0, 500).map((x) => ({ name: x.name, description: x.description, command: "/" + r.key + ":" + x.name })) : [],
           ...(l && l.session && l.session.toolsFailed ? { toolsFailed: errText(l.session.toolsFailed) } : {}),
           ...(l && l.session && Array.isArray(l.session.skipped) && l.session.skipped.length ? { skipped: l.session.skipped.slice(0, 50) } : {}),
-          signedIn: web && r.status !== "pending" && r.status !== "rejected" && !!signIns.key(whoOf(r)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope),
+          signedIn: web && r.status !== "pending" && r.status !== "rejected" && !!signIns.key(whoOf(r)), signingIn: signing.has(r.name), ...(notSigned.has(r.name) ? { signInFailed: true } : {}), removable: ["local", "project", "user"].includes(r.scope),
           ...(web && r.config.oauth && r.config.oauth.clientId ? { ownClient: true } : {}), ...(web && r.config.oauth && typeof r.config.oauth.scopes === "string" && r.config.oauth.scopes.trim() ? { scopes: r.config.oauth.scopes.trim() } : {}), ...(web && r.config.oauth && Number(r.config.oauth.callbackPort) > 0 ? { callbackPort: Number(r.config.oauth.callbackPort) } : {}) };
       });
       // (The account's connectors from Coder's Settings, each by its tools' server, below the computer's own servers.)
@@ -1149,6 +1163,13 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (!changeChoices(choicesFile, (c) => { c.approved = []; c.approvedAs = {}; c.rejected = []; })) return NOT_KEPT;
         await this.sync();
         return { ok: true };
+      }
+      // (The first thing asked of a runner just started: it knows none yet, so they are read first; one still connecting goes on. 2026-12-31.)
+      if (!looked) {
+        const shown = shownAs.has(name); let timer = null;
+        await Promise.race([this.sync().catch(() => null), new Promise((ok) => { timer = setTimeout(ok, addWaitMs); })]).finally(() => clearTimeout(timer));
+        // (A yes counts for what the person was shown, and this runner didn't show it yet.)
+        if (a === "approve" && !shown && rows.some((r) => r.name === name && r.status === "pending")) return { ok: false, why: "The list was read again just now. Check " + name + " and press Use again." };
       }
       const named = name === "all" ? rows : rows.filter((r) => r.name === name);
       if (!named.length) return { ok: false, why: "No MCP server named " + name };
@@ -1204,13 +1225,13 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (name === "all" || !(r.type === "http" || r.type === "sse")) return { ok: false, why: "Only a web connector signs in." };
         let s;
         // (Pressed again: the one that was waiting ends, so its port is free. 2026-12-26.)
-        const old = signing.get(r.name);
+        const old = signing.get(r.name); notSigned.delete(r.name);
         if (old && old.cancel) { signing.delete(r.name); old.cancel(); await old.after; }
         try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: signIns.storeOf(whoOf(r)), fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null, wwwAuth: seenOf(r.key).www, clientDocUrl }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (!s || s.error) return { ok: false, why: (s && s.error) || "The sign-in could not be started." };
         const job = { paste: typeof s.paste === "function" ? s.paste : null, cancel: typeof s.cancel === "function" ? s.cancel : null, after: null };
         signing.set(r.name, job);
-        job.after = Promise.resolve(s.finished).then(async (f) => { if (signing.get(r.name) === job) signing.delete(r.name); if (f && f.ok) { await closeKey(r.key); await this.sync().catch(() => null); } return f; }, () => { if (signing.get(r.name) === job) signing.delete(r.name); return { ok: false, why: "the sign-in did not finish" }; });
+        job.after = Promise.resolve(s.finished).then(async (f) => { if (signing.get(r.name) === job) { signing.delete(r.name); if (!f || !f.ok) notSigned.add(r.name); } if (f && f.ok) { await closeKey(r.key); await this.sync().catch(() => null); } return f; }, () => { if (signing.get(r.name) === job) { signing.delete(r.name); notSigned.add(r.name); } return { ok: false, why: "the sign-in did not finish" }; });
         return { ok: true, signIn: s.url, ...(s.redirect ? { redirect: s.redirect } : {}) };
       } else if (a === "signin-paste") {
         // (THE BROWSER'S ADDRESS, PASTED, 2026-12-15; Claude Code: "If the browser redirect fails with a connection error after

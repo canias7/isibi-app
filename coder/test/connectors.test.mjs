@@ -466,7 +466,7 @@ test("MC14 (2026-11-11, Claude Code's MCP docs read in full) idle limit reset by
   assert.doesNotMatch(seen[0].messages[0].content, /CONNECTOR INSTRUCTIONS/);
   const toolMsgs = seen[1].messages.filter((x) => x.role === "tool");
   assert.ok(toolMsgs[0].content.length > 120_000, "under the tool's own 200,000 limit: not cut, not to a file");
-  assert.match(toolMsgs[1].content, /^\(This came[^\n]*\nS{5000}\n…\(8,000 characters left out\)…\nE{5000}$/);
+  assert.match(toolMsgs[1].content, /^\(This came[^\n]*\n\(The connector marked this answer as an error[^\n]*\nS{5000}\n…\(8,000 characters left out\)…\nE{5000}$/);
   assert.ok(events.some((e) => e.type === "note" && /Large answer from X: big: about 30,000 tokens/.test(e.text)));
   assert.ok(seen[1].messages.some((x) => x.readPics && x.images[0] === "data:image/png;base64,iVBORw0KGgo="));
 });
