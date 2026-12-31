@@ -3777,6 +3777,8 @@ browser would type, and a copy of the folder (a worktree) with work in it: Enter
 Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's shared guide (`.cpx-guide`) are `gf-askc` cards too, and the list of tasks is the same
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
+Coder's other small windows are that one too (`.cd-sure-ask` beside `.cd-sure`: sharing a chat, trusting a folder, a connector's form and sign-in, a notice with one OK);
+a main button that deletes nothing is black there. Tests: `test/cards-two-win-1231.test.mjs`.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row

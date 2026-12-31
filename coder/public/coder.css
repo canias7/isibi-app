@@ -299,7 +299,6 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 /* (These two boxes, a folder's question and Import, stand outside the app's root, so their rules start at .cd-sure: they never applied.
    A long list scrolls inside its box, and a box taller than the window scrolls: its buttons can always be reached. 2026-12-22.) */
 .cd-sure .cx-lm-pend { max-height: min(52vh, 460px); overflow-y: auto; }
-.cd-sure > .cx-addbox { max-height: calc(100vh - 32px); overflow-y: auto; }
 .cd-sure .cx-lm-pend { list-style: none; padding: 0; margin: 12px 0 4px; border-top: 1px solid #e8e8e8; }
 .cd-sure .cx-lm-pend li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px solid #e8e8e8; font-size: 14px; }
 .cd-sure .cx-lm-pend code { flex-basis: 100%; font-size: 12px; color: #6a6a6a; word-break: break-all; }
@@ -586,9 +585,6 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-picks .cd-pick-branch { display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; color: #727272; }
 .cd-picks .cd-pick-branch svg { flex: none; }
 .cd-pick-branch select { max-width: 160px; text-overflow: ellipsis; }
-.cd-sure-in { display: block; width: 100%; box-sizing: border-box; margin-top: 12px; font: inherit; font-size: 14px; border: 1px solid #d6d6d6; border-radius: 10px; padding: 9px 12px; color: #1e1e1e; }
-.cd-sure-in:focus { outline: none; border-color: #1e1e1e; }
-.cd-sure-box.is-text .cd-sure-row .cd-sure-yes { background: #1e1e1e; border-color: #1e1e1e; }
 
 /* REWIND (2026-11-06, like the reference app): a small button on your messages, and its three choices. */
 .cd-user{position:relative}
@@ -1005,7 +1001,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-am-t b { font-size: 14px; font-weight: 600; color: #1e1e1e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-am-t small { font-size: 12.5px; color: #6a6a6a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-am-t .cd-am-why { color: #8a5a00; white-space: normal; }
-.cd-sure-row .cd-am-done { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
 .cd-mem-empty { color: #6a6a6a; padding-top: 40px; }
 .cd-mem-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 12px; }
 /* The title keeps its own width; a long reason beside Edit goes to the next line instead of squeezing it (2026-12-16). */
@@ -2843,10 +2838,6 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-rp-rmdir:hover{background:#efefef;color:#1e1e1e}
 /* THIS COMPUTER'S CONNECTORS (2026-12-09): their Add form, the folder's question and /mcp's Add, in the Connectors page's own
    look. Since 2026-12-14 they are rows of the page's one list (below). */
-#gfApp .cx-lmadd { max-width: 460px; width: 100%; }
-:is(#gfApp, #gfGloopyApp) .cx-lab { display: block; font-size: 13px; color: #6a6a6a; margin: 12px 0 4px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
-:is(#gfApp, #gfGloopyApp) .cx-lmadd select.cd-sure-in { background: #fff; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd textarea.cd-sure-in { resize: vertical; min-height: 64px; }
 #gfApp .cx-lmseg { display: inline-flex; }
 #gfApp .cx-mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
@@ -2861,11 +2852,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-addmenu .cd-mdd-row:focus-visible { outline: none; background: #f2f2f2; }
 #gfApp .cx-addmenu .cd-mdd-row[disabled] { cursor: default; opacity: .55; }
 #gfApp .cx-addmenu .cd-mdd-row[disabled]:hover { background: transparent; }
-:is(#gfApp, #gfGloopyApp) .cx-lmadd { max-width: 460px; width: 100%; padding: 22px 24px 18px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-title { font-size: 17px; margin-bottom: 6px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-text { margin-bottom: 4px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lab { font-size: 13px; color: #1e1e1e; font-weight: 500; margin: 16px 0 6px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lmseg { display: inline-flex; margin-top: 14px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lmseg button { font-size: 13px; padding: 5px 12px; }
 :is(#gfApp, #gfGloopyApp) .cx-trust { margin-top: 12px; font-size: 12.5px; line-height: 1.45; color: #6c6c6c; }
@@ -2876,23 +2863,15 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, #gfGloopyApp) .cx-adv2[open] summary svg { transform: rotate(90deg); }
 :is(#gfApp, #gfGloopyApp) .cx-adv2 p { margin: 6px 0; line-height: 1.45; }
 :is(#gfApp, #gfGloopyApp) .cx-adv2 .cx-when { margin-top: 12px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-row { margin-top: 20px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-row .cx-btn-dark { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
 /* A LOCAL CONNECTOR'S OWN OAUTH CLIENT AND SIGN-IN PORT, AND ITS SIGN-IN POP-UP WITH THE PASTE BOX (2026-12-15): the Add
    pop-up's look. */
-:is(#gfApp, #gfGloopyApp) .cx-lmadd, :is(#gfApp, #gfGloopyApp) .cx-lmsign { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lm-oauth .cd-sure-in + .cd-sure-in { margin-top: 8px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lm-oauth .cx-cb { margin: 6px 0 8px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-scopehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #6c6c6c; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lm-porthelp, :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-lm-pastehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #6c6c6c; }
-:is(#gfApp, #gfGloopyApp) .cx-lmsign, :is(#gfApp, #gfGloopyApp) .cx-lmsecret { max-width: 460px; width: 100%; padding: 22px 24px 18px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-title, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-title { font-size: 17px; margin-bottom: 6px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-lab { font-size: 13px; color: #1e1e1e; font-weight: 500; margin: 16px 0 0; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-lm-pastehelp { margin: 4px 0 8px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-in, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cx-linkb { border: 0; background: none; padding: 0; font: inherit; color: #1e1e1e; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-:is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row { margin-top: 20px; }
-:is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
 /* (A PHONE'S WIDTH, 2026-12-22: a long status and its button left a name one letter wide. The name has its own line, its type and status under it.) */
 /* /usage and folded no-op loop wake-ups (2026-12-09) */
 #gfApp .cd-usage-list { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.6; }

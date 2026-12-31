@@ -2815,7 +2815,7 @@
   function shareDialog() {
     const p = S.project; if (!p || GLOOPY) return;
     const id = p.id;
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-share'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Share chat');
     wrap.append(box); document.body.append(wrap);
     let vis = p.visibility === 'public' ? 'public' : 'private', busy = false, err = '', copied = false, fresh = false;
@@ -3872,7 +3872,7 @@
     const allFolders = async () => {
       if (!foldersLoaded) await loadFolders();
       if (!wrap.isConnected) return;
-      const bg = document.createElement('div'); bg.className = 'cd-sure cd-automem';
+      const bg = document.createElement('div'); bg.className = 'cd-sure cd-sure-ask cd-automem';
       const win = document.createElement('div'); win.className = 'cd-sure-box cd-am-box'; win.setAttribute('role', 'dialog'); win.setAttribute('aria-modal', 'true'); win.setAttribute('aria-label', 'Auto memory');
       bg.append(win); document.body.append(bg);
       const done = () => { document.removeEventListener('keydown', esc2); bg.remove(); paint(); };
@@ -4561,7 +4561,7 @@
   // `o.optional`: an empty answer is an answer (""), not a Cancel; `o.max`: the longest answer.
   function askText(title, text, yes, value, o = {}) {
     return new Promise((done) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
       const box = document.createElement('div'); box.className = 'cd-sure-box is-text'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
       const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
@@ -4583,7 +4583,7 @@
   /** A plain notice with a list and one OK; resolves when it is closed. */
   function tellList(title, text, items) {
     return new Promise((done) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tell-list';
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask cd-tell-list';
       const box = document.createElement('div'); box.className = 'cd-sure-box is-text'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
       const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
@@ -4598,8 +4598,8 @@
     });
   }
   function tellRemoveFailed(text) {
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure'; wrap.id = 'cdRemoveFailed';
-    const box = document.createElement('div'); box.className = 'cd-sure-box'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask'; wrap.id = 'cdRemoveFailed';
+    const box = document.createElement('div'); box.className = 'cd-sure-box is-text'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
     const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = 'The chat was not removed';
     const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
     const row = document.createElement('div'); row.className = 'cd-sure-row';
@@ -10061,7 +10061,7 @@
   function mcpSignInBox(p, name, url, done) {
     if (!p) return;
     const old = document.querySelector('.cx-lmsign'); if (old && old.parentNode) old.parentNode.remove();
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsign'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Sign in to ' + cxApp(name));
     box.innerHTML = '<div class="cd-sure-title">Sign in to ' + esc(cxApp(name)) + '</div><div class="cd-sure-text">Finish signing in in your browser. This closes by itself once you’re signed in. <button type="button" class="cx-linkb" data-again="1">Open the sign-in page again</button></div>' +
       '<label class="cx-lab" for="lmPaste">Browser showed a connection error after you signed in?</label><p class="cx-lm-pastehelp">Copy the whole address from the browser’s address bar and paste it here.</p>' +
@@ -10106,7 +10106,7 @@
   /** `/mcp add … --client-secret`: the secret asked for in a masked box, never typed in the chat (the reference app's masked prompt). → the secret, or null when closed. */
   function mcpAskSecret() {
     return new Promise((ok) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
       const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsecret'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Client secret');
       box.innerHTML = '<div class="cd-sure-title">Client secret</div><div class="cd-sure-text">The secret of your own OAuth client. It is kept in ~/.coder/mcp-auth.json on this computer, not in the settings file.</div>' +
         '<input class="cd-sure-in" id="lmSecret" type="password" placeholder="Client secret" autocomplete="off" required>' +
@@ -10167,7 +10167,7 @@
    * Advanced. The name, left empty, comes from the address's host or the command's package. `done(servers, said)` once saved. */
   function mcpAddForm(p, done) {
     if (!p) return;
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmadd'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add local connector');
     const folder = String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '';
     box.innerHTML = '<div class="cd-sure-title">Add local connector</div><div class="cd-sure-text">Runs on this computer, for chats in <b>' + esc(folder) + '</b>.</div>' +
@@ -14630,7 +14630,7 @@
   function trustHTML() {
     const f = S.local && S.local.trustAsk;
     if (!f) return '';
-    return '<div class="cd-sure cd-trust-wrap" id="cdTrustWrap"><div class="cd-sure-box cd-trust" role="dialog" aria-modal="true" aria-labelledby="cdTrustT">' +
+    return '<div class="cd-sure cd-sure-ask cd-trust-wrap" id="cdTrustWrap"><div class="cd-sure-box cd-trust" role="dialog" aria-modal="true" aria-labelledby="cdTrustT">' +
       '<div class="cd-sure-title" id="cdTrustT">Trust this folder?</div>' +
       '<code class="cd-trust-path">' + esc(f.path) + '</code>' +
       (f.problem ? '<p class="cd-errline cd-trust-problem" role="alert">' + esc(f.problem) + '</p>' : '<div class="cd-sure-text">' + esc(TRUST_TEXT) + '</div>') +
