@@ -113,6 +113,12 @@ run("a renewal the card refused: no seat can be bought till it is paid, and taki
   assert.equal((await seats(N(2, 1))).status, 200); assert.equal(w.stripe.bill(), 17500, "the bill after this one"); assert.equal(w.stripe.invoices.at(-1).total, 20000, "the one that waits is as it was");
   w.stripe.subs[0].status = "active"; const x = await v("?fresh=1"); assert.deepEqual([x.state, two(x.seats.have), two(x.seats.next)], ["active", [3, 1], [2, 1]]);
 });
+run("a renewal the card refused: a seat's price isn't said first, only that the bill comes first", async (w) => {
+  const { ana, t, url, v, invite } = await shop(w, N(2, 1)), leo = w.as("leo"); await w.join(t, ana, leo); w.forward(30 * DAY + 1000); w.stripe.renew(false); assert.equal((await v("?fresh=1")).state, "past_due"); const n = w.stripe.total();
+  for (const r of [await ana.post(url + "/seat", { uid: leo.id, kind: "premium", look: true }), await ana.post(url + "/seat", { uid: leo.id, kind: "premium" }), await invite(["a@x.test", "b@x.test", "c@x.test"])]) { assert.deepEqual([r.status, r.d.why, r.d.pay, r.d.most], [409, "owed", undefined, undefined]); assert.match(r.d.error, /See Billing/); }
+  assert.equal((await invite(["a@x.test"])).status, 200, "an empty seat costs nothing"); assert.equal(w.stripe.total(), n);
+  w.stripe.subs[0].status = "active"; await v("?fresh=1"); const q = await ana.post(url + "/seat", { uid: leo.id, kind: "premium", look: true }); assert.equal(q.status, 200); assert.equal(q.d.pay, "$100");
+});
 run("taken off while the plan is cancelled, kept again, handed over, deleted and brought back: always the number chosen", async (w) => {
   const { ana, t, url, seats, v } = await shop(w, N(4, 2)), leo = w.as("leo"); await w.join(t, ana, leo, { kind: "premium" }); await ana.post(url + "/cancel"); assert.equal((await seats(N(2, 2))).status, 200); await ana.post(url + "/resume"); assert.equal(w.stripe.bill(), 30000); assert.equal((await v()).state, "active");
   assert.equal((await ana.post(url + "/hand", { uid: leo.id })).status, 200); assert.equal(w.stripe.bill(), 30000); assert.equal((await ana.post(url + "/seats", { seats: N(1, 2) })).status, 403); assert.equal((await leo.post(url + "/seats", { seats: N(1, 2) })).status, 200); assert.equal(w.stripe.bill(), 27500);

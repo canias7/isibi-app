@@ -286,6 +286,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       return { pay: c ? money(c) : "", most: c, buy: Object.fromEntries(KINDS.filter((k) => need[k] > w.paid[k]).map((k) => [k, need[k] - w.paid[k]])), next: money(teamCents(x.next, e)), bill: teamCents(x.next, e), was: money(teamCents(w.want, e)), every: e, until: w.sub.end };
     }
     function refuseSeat(r) { return refuse(r.why, { ...(r.max ? { max: r.max } : {}), ...(r.email ? { error: r.email + " is in this team already." } : {}), ...(r.kind ? { kind: r.kind } : {}) }); }
+    /** While the last bill is owed nothing can be bought: said at once, with no price first. (With a yes, `paySeats` looks at Stripe: it may be paid by now.) */
+    async function owing() { return b.pay !== true && (await team(env, id, "who", {}, now)).state === "past_due"; }
     async function more(x) { return json({ error: "This adds to the team’s bill.", why: "pay", ...(await priced(x)) }, 409); }
     /**
      * WHAT NEEDS SEATS (`op`: "invite", "again", "seats"), AND WHETHER THEY ARE THERE. Not enough: what they cost is said first, and nothing is done until
@@ -298,6 +300,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (x.why === "seat") {
         if (phone) return refuse("taken");
         if (!sold || !owner) return refuse(sold ? "seat" : "price");
+        if (await owing()) return refuse("owed");
         if (b.look === true) return json({ ok: true, ...(await priced(x)) });
         if (b.pay !== true || other) return await more(x);
         // (Asked again under the lock: said yes to twice, it is paid for once.)
@@ -320,6 +323,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const x = b.look === true || b.pay !== true ? await team(env, id, "dry", { op: "kind", by, uid, kind }, now) : null;
       if (x && x.why === "seat") {
         if (phone || !sold) return refuse(phone ? "taken" : "price");
+        if (await owing()) return refuse("owed");
         return b.look === true ? json({ ok: true, ...(await priced(x)) }) : await more(x);
       }
       if (b.look === true && !x.ok) return refuse(x.why);
