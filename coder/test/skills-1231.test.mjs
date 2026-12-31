@@ -122,6 +122,12 @@ test("a skill of a project with letters such as é or ñ in its name is in the /
   assert.deepEqual([seen("/reunió"), seen("/año"), seen("/日"), seen("/dep"), seen("/reunión x")], [["/reunión"], ["/kit:año-nuevo"], ["/日本語"], ["/deploy"], []]);
 });
 
+test("a skill found in the / list by a later word of its name is still there when more of the name is typed", () => {
+  const events = [step(["pr-tools:code-review", "weekly-sales-report", "code"].map((name) => ({ name, description: "d", body: "b", user: true, source: "plugin p", plugin: "p@x" })))], seen = (draft) => slash({ events, draft }).matches.join(" ");
+  for (const t of ["/rev", "/code-", "/code-r", "/code-review", "/tools:code-review", "/pr-tools:code-review"]) assert.match(seen(t), /\/pr-tools:code-review/, t);
+  assert.deepEqual([seen("/sales-r"), seen("/sales-report"), seen("/report"), seen("/ales"), seen("/tools-report")], ["/weekly-sales-report", "/weekly-sales-report", "/weekly-sales-report", "", ""]);
+});
+
 test("a thousand skills don't make every message of a chat carry all their texts", () => {
   const list = skillEventList(Array.from({ length: 1000 }, (_, i) => ({ name: "p:s" + i, description: "d", body: "b".repeat(5000), user: true, source: "plugin p", plugin: "p@x" })), "/w");
   assert.equal(list.length, 1000); assert.equal(list[0].text.length, 1500); assert.ok(JSON.stringify(list).length < 300_000, String(JSON.stringify(list).length));

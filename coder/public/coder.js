@@ -9654,7 +9654,8 @@
     if (GLOOPY || S.slashOff || !/^\/[\p{L}\p{N}\p{M}_:./-]*$/u.test(S.draft || '')) return [];
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
     const q = flat(S.draft.slice(1));
-    const hit = (name) => flat(name).startsWith(q) || name.toLowerCase().split(/[-_:]/).slice(1).some((w) => w.startsWith(q));
+    // (From any of its words on, typed as far as one likes: /pr-tools:code-review was found by "code" and gone again at "code-r". 2026-12-31.)
+    const hit = (name) => flat(name).startsWith(q) || [...name.matchAll(/[-_:]/g)].some((m) => flat(name.slice(m.index)).startsWith(q));
     return slashPool().filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit)).map(slashLocal);
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
