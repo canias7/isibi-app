@@ -41,3 +41,10 @@ test("refused, and then cancelled: nothing is left to pay, and the plan runs to 
   const t = await setup("max", 3 * 86400), bill = await t.refused("ultra"), r = await t.me("/cancel", {});
   assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.state, "ending"); assert.equal(r.data.plan.id, "max"); assert.equal(bill.status, "void"); assert.equal(t.taken(), 10000);
 });
+test("Billing never shows a move that was not paid for as something owed: not while it waits, not once it is taken back; one that was paid is there", async () => {
+  const t = await setup("max", 3 * 86400), rows = async () => (await t.me("/billing")).data.invoices.map((x) => [x.what, x.cents, x.status, x.file]), had = [["Max plan", 10000, "", "PDF"]];
+  const bill = await t.refused("ultra"); assert.deepEqual(await rows(), had); const again = await t.refused("ultramax"); assert.equal(bill.status, "void"); assert.deepEqual(await rows(), had);
+  assert.ok(t.S.payBill(again.id)); assert.deepEqual(await rows(), [["Ultra Max plan", again.total, "", "PDF"], ...had]);
+  // (A renewal that failed is owed, and says so.)
+  t.S.renew(false); await t.me("?fresh=1"); assert.deepEqual((await rows())[0].slice(2), ["Not paid", "Pay"]);
+});
