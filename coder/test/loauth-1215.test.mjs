@@ -663,6 +663,35 @@ test("LO11 the sign-in pop-up: the browser's address pasted when its redirect fa
   } finally { await mcp.close(); c.done(); }
 });
 
+// (2026-12-31: “No” pressed at the app. One whose sign-in from before had ended was then called signed in; a new one's box waited on without a word.)
+const sayNo = (url) => { const au = new URL(url); return visit(au.searchParams.get("redirect_uri") + "?error=access_denied&state=" + au.searchParams.get("state")); };
+test("LO11b a sign-in that ends without one is known to have: never taken for the one from before, and forgotten at the next press", async () => {
+  for (const before of [false, true]) {
+    const c = computer(), w = world({ refreshRefused: true }); addSrv(c);
+    const mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, fetchFn: w.fetchFn, ...(before ? { auth: stored(c, { access_token: "stale", refresh_token: "r-old" }) } : {}) }), now = () => { const s = statusOf(mcp, "srv"); return [s.signedIn, s.signingIn, s.signInFailed === true]; };
+    try {
+      await mcp.sync(); assert.deepEqual(now(), [before, false, false]);
+      let r = await mcp.act({ action: "signin", server: "srv" }); assert.deepEqual(now(), [before, true, false]); await sayNo(r.signIn); assert.ok(await until(() => !statusOf(mcp, "srv").signingIn)); assert.deepEqual(now(), [before, false, true]);
+      // (Pressed again while one waits: that one is only given up for the new one.)
+      r = await mcp.act({ action: "signin", server: "srv" }); assert.deepEqual(now(), [before, true, false]); await mcp.act({ action: "signin", server: "srv" }); await sleep(50); assert.deepEqual(now(), [before, true, false]);
+      await signInVia(mcp, "srv"); assert.deepEqual(now(), [true, false, false]);
+    } finally { await mcp.close(); c.done(); }
+  }
+});
+test("LO11c “No” at the app closes the sign-in pop-up and says so on the page, with Sign in there again; a pasted address's own answer stays to be read", skip, async () => {
+  const c = computer(), w = world({ refreshRefused: true }); addSrv(c); const mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, fetchFn: w.fetchFn, auth: stored(c, { access_token: "stale", refresh_token: "r-old" }) }), run = runnerFor(mcp);
+  try {
+    await withBrowser(async (browser) => {
+      const { ctx, p, errors } = await site(browser, run.handler), press = '.mcx-row[data-row^="local:"] [data-cx="l-signin"]'; await openChat(p); await toConnectors(p);
+      await p.waitForSelector(press, { timeout: 15000 }); await p.click(press); await p.waitForSelector(".cx-lmsign"); await sayNo(await p.evaluate(() => window.__opened[0]));
+      await p.waitForFunction(() => !document.querySelector(".cx-lmsign"), null, { timeout: 15000 }); await p.waitForSelector("text=The sign-in did not finish. Try again."); assert.doesNotMatch(await p.innerText(".mcx"), /signed in/);
+      await p.click(press); await p.waitForSelector(".cx-lmsign"); const au = new URL(await p.evaluate(() => window.__opened[1])), at = (q) => au.searchParams.get("redirect_uri") + "?" + q + "&state=" + au.searchParams.get("state");
+      await p.fill("#lmPaste", at("error=server_error")); await p.click(".cx-lmsign [type=submit]"); await p.waitForSelector(".cx-lmsign .cx-addnote:has-text('did not finish: server_error')"); await p.waitForTimeout(4000); assert.match(await p.innerText(".cx-lmsign .cx-addnote"), /server_error/);
+      assert.deepEqual(errors, []); await ctx.close();
+    });
+  } finally { await mcp.close(); c.done(); }
+});
+
 test("LO12 /mcp add … --client-secret asks for the secret in a masked box, never in the chat; /mcp's Sign in opens the same pop-up", skip, async () => {
   const c = computer();
   const w = world({ register: false });

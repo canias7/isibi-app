@@ -402,7 +402,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   const everywhere = (row) => !!everyFile && (row.scope === "user" || row.scope === "plugin");
   const readPerms = (ch = choices()) => { perms = ch.tools || {}; permsAll = everyFile ? readChoices(everyFile).tools : {}; };
   const STRICT = ["", "allow", "ask", "block"];
-  const signing = new Map();
+  const signing = new Map(), notSigned = new Set(); // (and those whose last sign-in ended without one: "No" at the app, or its time ran out. 2026-12-31.)
   // (Own entries only: a server or tool called "constructor" is no setting of anyone's. 2026-12-22, CN15.)
   const setIn = (all, r, t) => { const m = Object.hasOwn(all, r.row.name) ? all[r.row.name] : null; return m && Object.hasOwn(m, t.tool) ? m[t.tool] : ""; };
   const permOf = (r, t) => { const a = setIn(perms, r, t), b = everywhere(r.row) ? setIn(permsAll, r, t) : ""; return STRICT.indexOf(b) > STRICT.indexOf(a) ? b : a; };
@@ -1098,7 +1098,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
           prompts: l && l.session && Array.isArray(l.session.prompts) ? l.session.prompts.slice(0, 500).map((x) => ({ name: x.name, description: x.description, command: "/" + r.key + ":" + x.name })) : [],
           ...(l && l.session && l.session.toolsFailed ? { toolsFailed: errText(l.session.toolsFailed) } : {}),
           ...(l && l.session && Array.isArray(l.session.skipped) && l.session.skipped.length ? { skipped: l.session.skipped.slice(0, 50) } : {}),
-          signedIn: web && r.status !== "pending" && r.status !== "rejected" && !!signIns.key(whoOf(r)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope),
+          signedIn: web && r.status !== "pending" && r.status !== "rejected" && !!signIns.key(whoOf(r)), signingIn: signing.has(r.name), ...(notSigned.has(r.name) ? { signInFailed: true } : {}), removable: ["local", "project", "user"].includes(r.scope),
           ...(web && r.config.oauth && r.config.oauth.clientId ? { ownClient: true } : {}), ...(web && r.config.oauth && typeof r.config.oauth.scopes === "string" && r.config.oauth.scopes.trim() ? { scopes: r.config.oauth.scopes.trim() } : {}), ...(web && r.config.oauth && Number(r.config.oauth.callbackPort) > 0 ? { callbackPort: Number(r.config.oauth.callbackPort) } : {}) };
       });
       // (The account's connectors from Coder's Settings, each by its tools' server, below the computer's own servers.)
@@ -1210,13 +1210,13 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (name === "all" || !(r.type === "http" || r.type === "sse")) return { ok: false, why: "Only a web connector signs in." };
         let s;
         // (Pressed again: the one that was waiting ends, so its port is free. 2026-12-26.)
-        const old = signing.get(r.name);
+        const old = signing.get(r.name); notSigned.delete(r.name);
         if (old && old.cancel) { signing.delete(r.name); old.cancel(); await old.after; }
         try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: signIns.storeOf(whoOf(r)), fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null, wwwAuth: seenOf(r.key).www, clientDocUrl }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (!s || s.error) return { ok: false, why: (s && s.error) || "The sign-in could not be started." };
         const job = { paste: typeof s.paste === "function" ? s.paste : null, cancel: typeof s.cancel === "function" ? s.cancel : null, after: null };
         signing.set(r.name, job);
-        job.after = Promise.resolve(s.finished).then(async (f) => { if (signing.get(r.name) === job) signing.delete(r.name); if (f && f.ok) { await closeKey(r.key); await this.sync().catch(() => null); } return f; }, () => { if (signing.get(r.name) === job) signing.delete(r.name); return { ok: false, why: "the sign-in did not finish" }; });
+        job.after = Promise.resolve(s.finished).then(async (f) => { if (signing.get(r.name) === job) { signing.delete(r.name); if (!f || !f.ok) notSigned.add(r.name); } if (f && f.ok) { await closeKey(r.key); await this.sync().catch(() => null); } return f; }, () => { if (signing.get(r.name) === job) { signing.delete(r.name); notSigned.add(r.name); } return { ok: false, why: "the sign-in did not finish" }; });
         return { ok: true, signIn: s.url, ...(s.redirect ? { redirect: s.redirect } : {}) };
       } else if (a === "signin-paste") {
         // (THE BROWSER'S ADDRESS, PASTED, 2026-12-15; Claude Code: "If the browser redirect fails with a connection error after

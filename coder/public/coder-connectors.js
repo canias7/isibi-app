@@ -76,7 +76,7 @@
       }
       // (After a sign-in opened in the browser, and after an add that is still connecting: the list read again every few seconds, for a few minutes.)
       const every = (first, then, most, done) => { let n = 0; const tick = async () => { if (!alive() || ++n > most) return; const x = await lm.ask(L.p, 'GET'); if (!alive()) return; if (took(x)) { const y = done(); draw(); if (y) return; } setTimeout(tick, then); }; setTimeout(tick, first); };
-      const poll = (name) => every(4000, 5000, 60, () => { const s = L.servers.find((y) => y.name === name); if (!s || s.status !== 'connected') return false; V.note = name + ' is signed in and connected.'; return true; });
+      const poll = (name) => every(4000, 5000, 60, () => { const s = L.servers.find((y) => y.name === name); if (s && s.signInFailed) { V.note = 'The sign-in did not finish. Try again.'; return true; } if (!s || s.status !== 'connected') return false; V.note = name + ' is signed in and connected.'; return true; });
       const settle = () => every(1500, 3000, 40, () => !L.servers.some((y) => y.status === 'connecting'));
 
       // (Its page, as it has been: every line and button a connector here has.)

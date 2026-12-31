@@ -10042,6 +10042,8 @@
       const g = await mcpAsk(p, 'GET');
       const list = g && g.body && Array.isArray(g.body.servers) ? g.body.servers : null;
       const s = list && list.find((y) => y.name === name);
+      // (It ended without one: said, not taken for the sign-in from before. What a pasted address answered stays to be read. 2026-12-31.)
+      if (open && s && s.signInFailed) { if (!/^The sign-in did not finish/.test(box.querySelector('.cx-addnote').textContent)) finish(list, 'The sign-in did not finish. Try again.'); return; }
       if (open && s && s.signedIn && !s.signingIn) return finish(list, name + ' is signed in' + (s.status === 'connected' ? ' and connected' : '') + '.');
       setTimeout(tick, 3000);
     };
