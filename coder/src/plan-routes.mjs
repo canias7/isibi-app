@@ -43,6 +43,7 @@ const WHY = {
   old: "This payment form can’t be used any more: it was open for a long time, or another one was opened. Nothing was charged on it.",
   ending: "Your plan is cancelled. Keep it first, then change it.",
   next: "Another change is waiting already. Take it back first.",
+  back: "Your last move to a bigger plan was paid back. You can move up again when your plan renews.",
 };
 export const isPhoneApp = (request) => /GoFartherApp\//.test(String(request.headers.get("user-agent") || ""));
 

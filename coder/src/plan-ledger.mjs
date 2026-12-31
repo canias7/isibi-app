@@ -71,7 +71,11 @@ export function roll(s, now) {
   if (seat) m.full = seat.full;
   else if (m.plan !== plan) {
     const full = monthOf(plan, m.margin), left = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
-    m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); m.full = full; m.plan = plan;
+    // (That bigger plan's money given back: the month is what it was before it. `ups`: what it was before each one, this month.)
+    const ups = m.ups || [], k = ups.findIndex((x) => x.plan === plan);
+    if (p.back && full < m.full) { m.max = Math.min(m.max, k < 0 ? full : ups[k].max); m.ups = ups.slice(0, Math.max(0, k)); }
+    else { if (full > m.full) m.ups = [...ups, { plan: m.plan, max: m.max }]; m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); }
+    m.full = full; m.plan = plan;
   }
   // (A part for each week was kept here once.)
   delete s.week;
@@ -295,7 +299,7 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
     const next = sub.next && planBy(sub.next.plan) && EVERY.includes(sub.next.every) ? { plan: sub.next.plan, every: sub.next.every, at: n(sub.next.at) || sub.end } : null;
     // (Since when it is not paid: its renewal, or a payment in the middle that failed. Into the next month unpaid, it is still that day.)
     const since = !late ? 0 : was && was.status === "past_due" ? was.since || was.start : now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
-    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}) };
+    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}), ...(sub.back ? { back: true } : {}) };
   }
   else if (!sub && s.sub) s.sub = { ...s.sub, status: "ended" };
   takePacks(s, packs);

@@ -71,7 +71,26 @@ const period = (s) => { const i = (s.items && s.items.data && s.items.data[0]) |
 
 /** It won't renew. (Said beside a "disputed" one, whose own word doesn't tell.) */
 export const stopsAt = (s) => !!(s.cancel_at_period_end || s.cancel_at);
-/** What a customer has, read whole: { sub, packs, refundedSub }. `sub.status` is the ledger's word. */
+/**
+ * ONE OF THE TIME'S PAYMENTS WAS GIVEN BACK (or lost to the bank): was it a move to a bigger plan? That goes back alone, to what is still paid for: the plan the time
+ * began with and each move whose money we have; the biggest plan that is worth. Which payment was for what is on Stripe's invoices: a move has a line
+ * for the plan before it (less than nothing) and one for the plan after. A move to the year began a time of its own: what was paid before it is
+ * not for the year. → { now: the payments that count, kept: { plan, every }, or null when no move was given back }
+ */
+async function keptOf(env, customer, sub, start, now, back, o) {
+  const bills = await all(env, "/invoices", { customer, subscription: sub, created: { gte: Math.floor(start / 1000) - 120 }, expand: { 0: "data.payments" } }, o);
+  const moves = bills.reverse().filter((i) => i.status === "paid" && i.billing_reason === "subscription_update").sort((a, b) => a.created - b.created).map((i) => {
+    const plan = (less) => (((i.lines && i.lines.data) || []).filter((l) => (less ? l.amount < 0 : l.amount > 0)).map((l) => byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price))).find(Boolean));
+    const pays = ((i.payments && i.payments.data) || []).map((x) => idOf(x.payment && x.payment.payment_intent)).filter(Boolean);
+    return { at: i.created, from: plan(true), to: plan(false), pays: now.filter((c) => pays.includes(idOf(c.payment_intent))) };
+  }).filter((m) => m.from && m.to);
+  const k = moves.findLastIndex((m) => m.from.every !== m.to.every), year = moves[k], ups = moves.slice(k + 1), gone = (m) => m.pays.some(back);
+  if (year) now = now.filter((c) => year.pays.includes(c) || c.created > year.at);
+  if (!ups.some(gone)) return { now, kept: null };
+  const worth = ups.reduce((a, m) => a + (gone(m) ? 0 : planBy(m.to.plan).cents - planBy(m.from.plan).cents), planBy(ups[0].from.plan).cents);
+  return { now, kept: { plan: (PLANS.filter((x) => x.cents <= worth).at(-1) || PLANS[0]).id, every: ups[0].from.every } };
+}
+/** What a customer has, read whole: { sub, packs, refundedSub, down }. `sub.status` is the ledger's word. `down`: Stripe must be put on that smaller plan too (`goBack`). */
 export async function truth(env, customer, { fetchFn = fetch } = {}) {
   const o = { fetchFn };
   const [subs, sessions, charges] = await Promise.all([
@@ -100,13 +119,18 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
   const s = ours.find((x) => ALIVE.has(x.status)) || ours[0] || null;
   if (!s) return { sub: null, packs, refundedSub: "" };
   const p = period(s), mine = charges.filter((c) => c.paid && !packPays.has(idOf(c.payment_intent)) && !(c.metadata && c.metadata.kind === "pack"));
-  const now = mine.filter((c) => ms(c.created) >= p.start - 120_000);
+  let now = mine.filter((c) => ms(c.created) >= p.start - 120_000), kept = null;
+  if (now.some(back) && !now.every(back)) ({ now, kept } = await keptOf(env, customer, s.id, p.start, now, back, o));
   let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended";
   let refundedSub = "";
   // (The month's payment given back, or lost to the bank: the plan is over, and must not renew.)
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
   else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
-  return { sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...planOf(env, s), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? nextOf(env, s, p.end) : null }, packs, refundedSub };
+  const is = planOf(env, s), to = kept && kept.every === is.every && planBy(kept.plan).times < planBy(is.plan).times ? kept : null, has = to || is, then = nextOf(env, s, p.end), next = then && (then.plan !== has.plan || then.every !== has.every) ? then : null;
+  return {
+    sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...has, ...(kept ? { back: true } : {}), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? next : null },
+    packs, refundedSub, down: to && ALIVE.has(s.status) && !refundedSub ? { id: s.id, was: idOf(s.items.data[0].price), ...to, next } : null,
+  };
 }
 
 /** A subscription ended at once. (A change waiting on it holds it: let go first.) */
@@ -132,6 +156,21 @@ async function unplan(env, s, o) {
   if (id) await stripe(env, "POST", "/subscription_schedules/" + id + "/release", {}, o).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
 }
 
+/** What runs now and what comes after it, for the change that waits on a subscription: `price` until the end of what is paid, then `next`. Nothing is charged for it. */
+const waits = (env, id, p, price, next, every, o) => stripe(env, "POST", "/subscription_schedules/" + id, { end_behavior: "release", proration_behavior: "none", phases: {
+  0: { items: { 0: { price, quantity: 1 } }, start_date: p.start / 1000, end_date: p.end / 1000, proration_behavior: "none" },
+  1: { items: { 0: { price: next, quantity: 1 } }, duration: { interval: every, interval_count: 1 }, proration_behavior: "none" },
+} }, o);
+/** The subscription put on the smaller plan that is still paid for (`truth`'s `down`): that is its next renewal's price. Nothing is charged or credited for it, and a change that waits goes on waiting. */
+async function goBack(env, { id, was, plan, every, next }, o) {
+  const s = await stripe(env, "GET", "/subscriptions/" + id, null, o), item = s.items.data[0], price = priceId(env, plan, every), wait = idOf(s.schedule);
+  // (Changed again since it was read: the next reading knows.)
+  if (idOf(item.price) !== was || !ALIVE.has(s.status)) return;
+  if (wait && next) return waits(env, wait, period(s), price, priceId(env, next.plan, next.every), next.every, o);
+  await unplan(env, s, o);
+  await stripe(env, "POST", "/subscriptions/" + id, { items: { 0: { id: item.id, price, quantity: 1 } }, proration_behavior: "none" }, o);
+}
+
 /** The account's record made the same as Stripe's truth now. */
 export async function reconcile(env, uid, { fetchFn = fetch } = {}) {
   const { seq, customer } = await account(env, uid, "seq");
@@ -139,6 +178,8 @@ export async function reconcile(env, uid, { fetchFn = fetch } = {}) {
   const t = await truth(env, customer, { fetchFn }).catch(async (e) => { if ([400, 404].includes(e.status) && (await customerGone(env, customer, { fetchFn }))) return { sub: null, packs: [] }; throw e; });
   await account(env, uid, "apply", { seq, customer, sub: t.sub, packs: t.packs });
   if (t.refundedSub) await endNow(env, { id: t.refundedSub }, { fetchFn });
+  // (Refused for good, it stops nothing else: the person has the smaller plan here all the same.)
+  if (t.down) await goBack(env, t.down, { fetchFn }).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; console.log("plan back: " + String(e.message).slice(0, 120)); });
   return true;
 }
 
@@ -291,6 +332,8 @@ export async function change(env, uid, { plan, every, app, origin }, { fetchFn =
   if (move === "same") return { why: "same" };
   // (One change waiting at a time, and never one lost without a word: it is taken back first.)
   if (sub.next) return sub.next.plan === plan && sub.next.every === every ? { ok: true } : { why: "next" };
+  // (Stripe takes off what it billed last for the days left, also when that was given back since: up again would cost nothing, or too little.)
+  if (move === "now" && sub.back) return { why: "back" };
   const price = priceId(env, plan, every);
   if (!(await priceRight(env, price, priceOf(plan, every), every, o))) return { why: "price" };
   const live = await stripe(env, "GET", "/subscriptions/" + sub.id, null, o), item = live.items.data[0];
@@ -306,11 +349,7 @@ export async function change(env, uid, { plan, every, app, origin }, { fetchFn =
   let id = idOf(live.schedule);
   // (Two taps: the second finds the first one's.)
   if (!id) id = (await stripe(env, "POST", "/subscription_schedules", { from_subscription: sub.id }, o).catch(async (e) => { if (e.status !== 400) throw e; const again = idOf((await stripe(env, "GET", "/subscriptions/" + sub.id, null, o)).schedule); if (!again) throw e; return { id: again }; })).id;
-  const p = period(live);
-  await stripe(env, "POST", "/subscription_schedules/" + id, { end_behavior: "release", proration_behavior: "none", phases: {
-    0: { items: { 0: { price: idOf(item.price), quantity: 1 } }, start_date: p.start / 1000, end_date: p.end / 1000, proration_behavior: "none" },
-    1: { items: { 0: { price, quantity: 1 } }, duration: { interval: every, interval_count: 1 }, proration_behavior: "none" },
-  } }, o);
+  await waits(env, id, period(live), idOf(item.price), price, every, o);
   await reconcile(env, uid, o);
   return { ok: true };
 }
