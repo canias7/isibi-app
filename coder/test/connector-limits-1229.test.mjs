@@ -18,6 +18,12 @@ test("CL1 the price is what the call itself says, whole; anything else isn't kno
   for (const [a, m] of [[{ cart: "c1" }, "unknown"], [{ total: 500 }, "500"], [{ amount: 5000, currency: "usd" }, "$50"], [{ amount: 5000, currency: "usd" }], [{ price: "$10", quantity: 3 }, "$10"], [{ items: [{ price: "$10" }, { price: "$20" }] }, "$10"], [{ total: "$500" }, "$5"]]) assert.equal(p(a, m), null, JSON.stringify(a));
   assert.deepEqual([{ text: "ok" }, { isError: true, text: "error: card declined" }, { isError: true, text: "error: upstream 504 gateway" }, { isError: true, text: "error: it timed out" }, null].map(moneyWent), ["paid", "no", "", "", ""]);
 });
+test("CL1b a subtotal, the price of one with how many in other words or with shipping beside it, one line of several, and \"$2k\" are never taken for the whole price", () => {
+  const usd = (n) => ({ amount: n, currency: "USD" }), p = (a, amount) => priceGiven(a, amount && { amount });
+  for (const [a, m] of [[{ subtotal: "$40", tip: "$6" }, "$40"], [{ price: "$10", num_tickets: 4 }, "$10"], [{ price: "$10", numberOfGuests: 4 }, "$10"], [{ price: "$10", adults: 2, children: 2 }, "$10"], [{ price: "$10", item_quantity: "3" }, "$10"], [{ price: "$10", shipping: "$5" }, "$10"], [{ units: [{ amount: "$10" }, { amount: "$10" }] }, "$10"], [{ total: "$2k" }, "$2k"], [{ total: "$2k" }, "$2"]])
+    for (const said of [m, undefined]) assert.equal(p(a, said), null, JSON.stringify(a) + " " + said);
+  assert.deepEqual(p({ subtotal: "$40", tip: "$6", total: "$46" }), usd(4600)); assert.deepEqual(p({ units: [{ amount: "$10" }, { amount: "$10" }], total: "$20" }), usd(2000)); assert.deepEqual(p({ units: [{ amount: "$10" }] }), usd(1000)); assert.deepEqual(p({ total: "$40", num_tickets: 4, shipping: "$5" }, "$40"), usd(4000)); assert.deepEqual(p({ price: "$10", num_tickets: 1, tip: 0, discount: "$2" }), usd(1000)); assert.deepEqual(p({ price: "$10", account: 7, order_no: 12 }), usd(1000));
+});
 test("CL2 over the limit for one purchase, or for the month: not placed, and the Mate is told both amounts; within them it is bought and listed", async () => {
   const k = await book(); let t = await run(k, { total: "$500" }, buy("$500"));
   assert.equal(t.ran.length, 0); assert.equal(t.card, undefined); assert.match(t.told(), /^not done: \$500\.00 is over the owner's limit of \$50\.00 for one purchase\. Nothing was paid\./); assert.equal((await k.list()).length, 0);
