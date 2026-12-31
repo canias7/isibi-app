@@ -26,7 +26,9 @@ export const M = Object.freeze({
   shareMax: 2 * 1024 * 1024,
 });
 /** For each person: how many, in how long. */
-export const RATES = Object.freeze({ send: [40, 60_000], file: [40, 600_000], ask: [12, 300_000], find: [40, 60_000], react: [60, 60_000], group: [20, 3_600_000], change: [60, 60_000], ticket: [40, 60_000], share: [20, 600_000], look: [300, 60_000] });
+export const RATES = Object.freeze({ send: [40, 60_000], file: [40, 600_000], ask: [12, 300_000], find: [40, 60_000], react: [60, 60_000], group: [20, 3_600_000], change: [60, 60_000], ticket: [40, 60_000], share: [20, 600_000], look: [300, 60_000],
+  // (Files and pictures, and what an open line says, are counted apart: a chat full of pictures, scrolled through, never stops the reading or cuts the line.)
+  bytes: [1500, 60_000], line: [300, 60_000] });
 
 /** Everything kept of a team's Messages outside its room: files, groups' pictures, shared copies. (Nobody's own account id is in the name.) */
 export const roomDir = (teamId) => "coder/teamroom-" + teamId + "/";

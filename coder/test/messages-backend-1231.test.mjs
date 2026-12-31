@@ -75,3 +75,9 @@ run("an upload that is cut off in the middle, or that the bucket does not take, 
   const put = w.bucket.put; w.bucket.put = async (k, x, o) => { if (k.includes("/files/")) throw new Error("R2 is down"); return put.call(w.bucket, k, x, o); }; f = await upload(w, ana, t, d, 1); assert.notEqual(f.status, 200); assert.deepEqual(left(), [0, 0]); w.bucket.put = put;
   assert.equal((await upload(w, ana, t, d, 26)).status, 413); assert.equal((await upload(w, ana, t, d, 0)).status, 400); assert.deepEqual(left(), [0, 0]); assert.equal((await upload(w, ana, t, d, 1)).status, 200); assert.deepEqual(left(), [1, 1]);
 });
+run("a chat full of pictures, scrolled through: the pictures come, reading goes on, and the open line stays", async (w) => {
+  const { t, A, leo, L } = await shop(w), d = await A.dm(leo), f = (await A.file(d, "a.png", PNG)).d.file, l = await L.line(); await A.say(d, "", { files: [f.id] });
+  for (let i = 0; i < 400; i++) assert.equal((await L.get("/files/" + f.id)).status, 200, String(i)); assert.equal((await L.get("/chat?id=" + d)).status, 200); await l.tell({ t: "at", vis: true, chat: d }); assert.equal(l.open, true); await A.say(d, "still here"); assert.equal(l.of("msg").at(-1).m.text, "still here");
+  // A line that never stops talking is still shut.
+  for (let i = 0; i < 310 && l.open; i++) await l.tell({ t: "typing", chat: d }); assert.deepEqual([l.open, l.code], [false, 4400]); assert.equal((await L.get("/chat?id=" + d)).status, 200); void t;
+});

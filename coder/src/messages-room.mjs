@@ -264,7 +264,7 @@ export class MessagesRoom {
   }
   async webSocketMessage(ws, data) {
     const a = ws.deserializeAttachment();
-    if (!a || typeof data !== "string" || data.length > 500 || this.slow(a.uid, "look")) { ws.close(4400, "no"); return; }
+    if (!a || typeof data !== "string" || data.length > 500 || this.slow(a.uid, "line")) { ws.close(4400, "no"); return; }
     let b; try { b = JSON.parse(data) || {}; } catch { return; }
     try { await this.sync(); } catch { /* the last word on who is in it still holds */ }
     return this.turn(() => this.heard(ws, b));
@@ -726,8 +726,8 @@ op("file", async function (me, { id: f }) {
   if (!x || (x.msg ? !this.mine(x.msg, me.uid) : x.uid !== me.uid || !this.seat(x.chat, me.uid))) return no("gone");
   const a = await this.about(x); if (!a) return no("broken");
   return { ok: true, name: a.name, type: a.type, size: x.size, chat: x.chat, uid: x.uid, plain: !x.name.startsWith(MARK) };
-}, { rate: "look" });
-op("pic", function (me, { chat }) { const c = this.seat(chat, me.uid) && this.one(PRESENT, chat); return c && c.pic ? { ok: true, plain: c.pic <= this.old } : no("gone"); }, { rate: "look" });
+}, { rate: "bytes" });
+op("pic", function (me, { chat }) { const c = this.seat(chat, me.uid) && this.one(PRESENT, chat); return c && c.pic ? { ok: true, plain: c.pic <= this.old } : no("gone"); }, { rate: "bytes" });
 op("sharing", function (me, { chat }) { return this.seat(chat, me.uid) ? { ok: true, id: id("s") } : no("gone"); }, { writes: true, rate: "share" });
 op("mayread", function (me, { chat }) { return this.seat(chat, me.uid) ? { ok: true, id: id("f") } : no("gone"); }, { writes: true });
 // (Asked before a picture's bytes are put over the one that is there: somebody who would be told that it changed meanwhile puts nothing. The
@@ -777,7 +777,7 @@ op("seat.file", async function (me, a) {
   if (!s || m.deleted || m.n <= s.since) return no("gone");
   const f = await this.about(x); if (!f) return no("broken");
   return { ok: true, name: f.name, type: f.type, size: x.size, chat: x.chat, uid: x.uid, plain: !x.name.startsWith(MARK) };
-}, { rate: "look" });
+}, { rate: "bytes" });
 
 /** A Mate at work, stopped by its person. */
 op("halt", async function (me, { id: mid }) {
