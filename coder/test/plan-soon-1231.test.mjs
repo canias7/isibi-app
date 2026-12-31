@@ -66,3 +66,19 @@ test("a team: each seat is held back the same way, and nobody is shut out", asyn
     assert.equal(L.room(rec(), w.clock()).left, PLAN.graceMost); paid(); await ana.get(at); assert.equal(rec().sub.coming, undefined); assert.ok(L.room(rec(), w.clock()).left > PLAN.graceMost);
   } finally { w.end(); }
 });
+test("something bought in that first hour has a bill of its own: the month is held back until its own bill is paid, a person's and a team's", async () => {
+  const env = planEnv("on", { STRIPE_MANAGED: "off" }), S = fakeStripe(), me = async (what, body) => (await handlePlan(new Request("https://gofarther.dev/api/coder/plan" + what, { method: body ? "POST" : "GET", ...(body ? { body: JSON.stringify(body) } : {}) }), env, null, { authUser: async () => ({ id: "u1", email: "ana@x.test" }), coderAllowed: () => true }, { fetchFn: S.fetch })).json();
+  const news = async (type) => assert.equal((await handlePlan(await S.news(S.subs[0], { type }), env, null, {}, { fetchFn: S.fetch })).status, 200), left = (now) => L.room(structuredClone(env.PLAN_ACCOUNT.of("u1")), now).left;
+  await me(""); S.pay((await me("/checkout", { kind: "plan", plan: "max", every: "month" })).url); await me("?fresh=1"); S.renew(); const s = S.subs[0], start = s.items.data[0].current_period_start * 1000, paid = waits(S, s, start);
+  S.invoices.push({ ...S.invoices.at(-1), id: "in_more", status: "paid", billing_reason: "subscription_update", created: start / 1000 + 600 }); s.latest_invoice = "in_more"; await news("customer.subscription.updated");
+  assert.equal(left(start + 700_000), Math.max(PLAN.graceMost, Math.round(monthOf("max") * PLAN.soonShare))); paid(); await news("invoice.paid"); assert.equal(left(start + 700_000), monthOf("max"));
+  const w = world(); try {
+    // (Its seats are fewer from this month on, and one more is bought in the first hour: that one is paid for and there, the rest waits as before.)
+    const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana, "Shop", { seats: { standard: 4, premium: 1 } }), { place } = await w.join(t, ana, leo), url = "/team/" + t.id, Q = w.stripe, q = Q.subs.at(-1), rec = () => structuredClone(w.env.PLAN_ACCOUNT.of(place)), two = (c) => [c.standard, c.premium];
+    assert.equal((await ana.post(url + "/seats", { seats: { standard: 2, premium: 1 } })).status, 200); w.forward(30 * DAY_MS + 1000); assert.equal(Q.renew(), 17500); const done = waits(Q, q, q.items.data[0].current_period_start * 1000);
+    let v = (await ana.get(url + "?fresh=1")).d; assert.deepEqual([two(v.seats.have), two(v.seats.next), v.seats.at], [[2, 1], [2, 1], undefined]); assert.equal(rec().sub.coming, true);
+    const had = Q.total(), r = await ana.post(url + "/seats", { seats: { standard: 3, premium: 1 }, pay: true }); assert.equal(r.status, 200); assert.ok(Math.abs(Q.total() - had - 2500) < 20, String(Q.total() - had));
+    const more = Q.invoices.at(-1); more.billing_reason = "subscription_update"; q.latest_invoice = more.id; v = (await ana.get(url + "?fresh=1")).d; assert.deepEqual([two(v.seats.have), two(v.seats.next)], [[3, 1], [3, 1]]); assert.equal(rec().sub.coming, true); assert.equal(L.room(rec(), w.clock()).left, PLAN.graceMost);
+    done(); await ana.get(url + "?fresh=1"); assert.equal(rec().sub.coming, undefined); assert.ok(L.room(rec(), w.clock()).left > PLAN.graceMost); assert.equal(Q.bill(), 20000);
+  } finally { w.end(); }
+});

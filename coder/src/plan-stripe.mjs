@@ -91,7 +91,12 @@ async function keptOf(env, customer, sub, start, now, back, o) {
   return { now, kept: { plan: (PLANS.filter((x) => x.cents <= worth).at(-1) || PLANS[0]).id, every: ups[0].from.every } };
 }
 /** Is the payment of the time that began at `start` still to be taken? (A renewal's bill waits about an hour before the card is asked.) */
-export const dueNow = (s, start) => { const i = s.latest_invoice; return !!i && (i.status === "draft" || i.status === "open") && Math.abs(ms(i.created) - start) < 10 * 60_000; };
+const waiting = (i, start) => !!i && (i.status === "draft" || i.status === "open") && Math.abs(ms(i.created) - start) < 10 * 60_000;
+/** (A move or a seat bought in that first hour has a bill of its own, the newest: the renewal's is then looked for.) */
+export async function dueNow(env, s, start, o) {
+  const i = s.latest_invoice, extra = !!i && i.billing_reason === "subscription_update" && ms(i.created) >= start && ms(i.created) < start + PLAN.soonMs;
+  return waiting(i, start) || (extra && (await all(env, "/invoices", { customer: idOf(s.customer), subscription: s.id, created: { gte: Math.floor(start / 1000) - 600 } }, o)).some((x) => x.billing_reason === "subscription_cycle" && waiting(x, start)));
+}
 /** What a customer has, read whole: { sub, packs, refundedSub, down }. `sub.status` is the ledger's word. `down`: Stripe must be put on that smaller plan too (`goBack`). */
 export async function truth(env, customer, { fetchFn = fetch } = {}) {
   const o = { fetchFn };
@@ -132,7 +137,7 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
   const last = charges.filter((c) => !packPays.has(idOf(c.payment_intent)) && c.payment_method_details).sort((a, b) => b.created - a.created)[0], other = !!last && last.payment_method_details.type !== "card";
   const is = planOf(env, s), to = kept && kept.every === is.every && planBy(kept.plan).times < planBy(is.plan).times ? kept : null, has = to || is, then = nextOf(env, s, p.end), next = then && (then.plan !== has.plan || then.every !== has.every) ? then : null;
   return {
-    sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...has, ...(kept ? { back: true } : {}), ...(dueNow(s, p.start) ? { coming: true } : {}), ...(other ? { other } : {}), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? next : null },
+    sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...has, ...(kept ? { back: true } : {}), ...((await dueNow(env, s, p.start, o)) ? { coming: true } : {}), ...(other ? { other } : {}), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? next : null },
     packs, refundedSub, down: to && ALIVE.has(s.status) && !refundedSub ? { id: s.id, was: idOf(s.items.data[0].price), ...to, next } : null,
   };
 }

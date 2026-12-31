@@ -63,7 +63,7 @@ export async function teamTruth(env, customer, { fetchFn = fetch } = {}) {
   let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended", refundedSub = "";
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
   else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
-  return { sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...(dueNow(s, start) ? { coming: true } : {}), every: KINDS.some((k) => idOf(base.price) === P["team_" + k + "_year"]) ? "year" : "month", start, end: Math.max(end, start + 1), seats, paid, items: Object.fromEntries(KINDS.map((k) => [k, id("team_" + k)])) }, packs, refundedSub };
+  return { sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...((await dueNow(env, s, start, o)) ? { coming: true } : {}), every: KINDS.some((k) => idOf(base.price) === P["team_" + k + "_year"]) ? "year" : "month", start, end: Math.max(end, start + 1), seats, paid, items: Object.fromEntries(KINDS.map((k) => [k, id("team_" + k)])) }, packs, refundedSub };
 }
 
 /** Every place's own meter made to hold its seat (or one person's). A place nobody sits in holds nothing. */
