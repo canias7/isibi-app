@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, realpathSync, symlinkSync, chmodSync, statSync, lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { KEYISH } from "../container/coder-checks.mjs";
 import { MATE_SKILL_LIMITS as L, cleanMateSkills, findSkill, fileNameOk, diskName, skillFolder, makeSkillFiles, accountMateSkills, cloudSkillFetcher, skillFilesText } from "../container/mate-skills.mjs";
 import { gloopySkills, gloopySkillsLine, gloopySkillText } from "../container/gloopy-agent.mjs";
 import { withOwnerSkills } from "../container/coder-plugins.mjs";
@@ -97,6 +98,8 @@ test("MK8 a link in the way is never written through", async () => {
 test("MK9 names a disk can't hold get another, and folders come from the id; many loads at once are one", async () => {
   assert.equal(diskName("a:b?.py", 2, "win32"), "file-3.py"); assert.equal(diskName("con.txt", 0, "win32"), "file-1.txt"); assert.equal(diskName("a:b?.py", 2, "linux"), "a:b?.py"); assert.equal(diskName("я".repeat(120) + ".docx", 0, "linux"), "file-1.docx");
   for (const id of ["../x", "A B", "", "a/b", "x".repeat(80), "CON", "con"]) assert.match(skillFolder(id), /^s-[0-9a-f]{32}$/, id); assert.equal(skillFolder("sk_1-a"), "sk_1-a");
+  // (A path in it is shown whole on a card: nothing of it looks like a secret key.)
+  const at = "/home/dev/.mate-skills/" + skillFolder("sk-ce645974fe09b675") + "/settle_up.py"; assert.equal(KEYISH.some((re) => at.search(re) >= 0), false, at); assert.notEqual(skillFolder("sk-ce645974fe09b675"), skillFolder("sk-ce645974fe09b676"));
   const a = made("s1", { ["я".repeat(116) + ".py"]: "1", "file-1.py": "2" }), d = disk(a.bytes);
   try { const all = await Promise.all([1, 2, 3, 4].map(() => d.store.load(a.s))); assert.equal(d.asked.length, 2); for (const g of all) { assert.equal(g.files.length, 2); assert.notEqual(g.files[0].path, g.files[1].path); } } finally { d.done(); }
 });

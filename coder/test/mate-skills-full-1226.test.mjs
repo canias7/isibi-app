@@ -20,7 +20,7 @@ import { cleanMate } from "../src/mate-share.mjs";
 import { handleEnvApi } from "../src/coder-envapi.mjs";
 import { modelPass } from "../src/coder-model-gate.mjs";
 import { changeSchedules } from "../src/gloopy-schedules.mjs";
-import { cleanMateSkills, findSkill, fileNameOk, makeSkillFiles, sameName } from "../container/mate-skills.mjs";
+import { cleanMateSkills, findSkill, fileNameOk, makeSkillFiles, sameName, skillFolder } from "../container/mate-skills.mjs";
 
 const MB = 1024 * 1024, DAY = 86_400_000, UID = "6c656f78-7878-4aaa-8aaa-6c656f787878", LIST = "coder/u1/mate-skills.json";
 const one = (id) => { const { b, s } = shaky(); return { b, s, p: person(b, id) }; };
@@ -132,7 +132,7 @@ test("FL13 on the computer with 150 at their longest: the last own one and the t
   const c = computer(), w = worker(), rows = [...fullSkills().map((s) => ({ row: { id: s.id, name: s.name, when: s.when, text: s.text, by: "Ana", reviewed: false, files: s.files }, bytes: Object.fromEntries(s.files.map((f, k) => [f.id, k < 2 ? TEN : k === 2 ? FIVE : DOT])) })), ...Array.from({ length: 50 }, (_, i) => ({ row: { id: "team-t" + i, name: "t" + i, when: "w", text: "語".repeat(19_990) + "TEAM-" + i + ".", by: "Shop", reviewed: false, files: [] }, bytes: {} }))]; w.skills = rows;
   const m = await mate(c, w); try {
     const x = await m.turn([call("skill", { skill: rows[99].row.name }), call("skill", { skill: "t49" }), say("ok")]); assert.ok(x.tools[0].includes(".END-099.")); assert.equal((x.tools[0].match(/^- \d{3}é+\.txt \(/gm) || []).length, 20); assert.doesNotMatch(x.tools[0], /NOT HERE/); assert.ok(x.tools[1].includes("TEAM-49."));
-    assert.equal(w.fetched(), 20); assert.deepEqual(readdirSync(c.root).filter((n) => !n.startsWith(".")), [rows[99].row.id]); assert.deepEqual(w.used, [rows[99].row.id, "team-t49"]); const said = JSON.parse(x.said).messages.map((q) => q.content).join("\n"); for (const s of rows) assert.ok(said.includes("- " + s.row.name), s.row.name);
+    assert.equal(w.fetched(), 20); assert.deepEqual(readdirSync(c.root).filter((n) => !n.startsWith(".")), [skillFolder(rows[99].row.id)]); assert.deepEqual(w.used, [rows[99].row.id, "team-t49"]); const said = JSON.parse(x.said).messages.map((q) => q.content).join("\n"); for (const s of rows) assert.ok(said.includes("- " + s.row.name), s.row.name);
   } finally { await m.close(); c.done(); }
 });
 test("FL14 on the computer, in a group and as a scheduled task: the skill, the Mate's job and what is said are all there, with the order between them", { timeout: 60_000 }, async () => {

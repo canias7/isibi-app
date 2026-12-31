@@ -64,8 +64,11 @@ export function findSkill(skills, name) {
 
 // ── THE FILES ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const SAFE_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/, WIN_NAME = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i;
-/** The folder a skill's files are in: its id when that is a plain name on every disk, else one made from it. */
-export const skillFolder = (id) => (SAFE_ID.test(str(id)) && !WIN_NAME.test(id) ? id : "s-" + createHash("sha256").update(str(id)).digest("hex").slice(0, 32));
+/**
+ * The folder a skill's files are in: its id when that is a plain name on every disk, else one made from it. (Ids begin with "sk-", as secret
+ * keys do, so a card and a step that named a skill's file said [hidden] in the middle of its path: "skill-" there. 2026-12-31.)
+ */
+export const skillFolder = (id) => (SAFE_ID.test(str(id)) && !WIN_NAME.test(id) ? id.replace(/^sk-/, "skill-") : "s-" + createHash("sha256").update(str(id)).digest("hex").slice(0, 32));
 /** The name a file has on the disk: its own, unless a disk can't hold it (over 200 bytes, a sign Windows doesn't take): then file-N with its ending. */
 export function diskName(name, i, platform = process.platform) {
   const n = str(name).normalize("NFC");
