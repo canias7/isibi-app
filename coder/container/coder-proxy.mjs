@@ -28,6 +28,7 @@ import { bearerFor, sigv4, withBodyParam } from "./coder-auth.mjs";
 import { lookup as dnsLookup } from "node:dns";
 import { isIP } from "node:net";
 import { privateAddress } from "./coder-tools.mjs";
+import { foreverLook } from "./gloopy-check.mjs";
 /** decodeURIComponent that gives the text back as it is when it isn't valid. */
 function decodeURIComponentSafe(x) { try { return decodeURIComponent(x); } catch { return String(x); } }
 export { okHost, HEADER_RE, PREFIXES, headerValue } from "./coder-secrets.mjs";
@@ -330,6 +331,10 @@ export async function startProxy({ dir = "/srv/coder-proxy", systemCa = "/etc/ss
     up.on("error", (e) => { if (hold) hold.done(false); if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" }); res.end("Coder's proxy could not reach Coder's server for " + host + ": " + String(e.code || e.message)); });
     if (body) up.end(body); else req.pipe(up);
   };
+  /** What a request does, by its method: the change it names in a header, for sites that take the method from there, else its own. */
+  const methodOf = (req) => { const h = req.headers, x = [h["x-http-method-override"], h["x-http-method"], h["x-method-override"]].map((v) => String(v || "").trim().toUpperCase()).find((v) => /^(POST|PUT|PATCH|DELETE)$/.test(v)); return x || String(req.method || "GET").toUpperCase(); };
+  /** Is it one the check looks at: anything but a read, and a read whose address says it deletes (coder-agent.mjs, deps.writes.check)? */
+  const isChecked = (req, url) => { const m = methodOf(req); return !["GET", "HEAD", "OPTIONS"].includes(m) || (m === "GET" && !!foreverLook({ request: { method: m, url } })); };
   /** A keyed request checked first (writeCheck): its body read (at most 10 MB), then sent on, held, or refused. */
   const checkedEgress = async (req, res, host, target) => {
     const chunks = []; let size = 0;
@@ -337,7 +342,7 @@ export async function startProxy({ dir = "/srv/coder-proxy", systemCa = "/etc/ss
     catch (e) { res.writeHead(413, { "content-type": "text/plain" }); return res.end("Coder's proxy: " + String((e && e.message) || e)); }
     const body = Buffer.concat(chunks);
     let v;
-    try { v = await writeCheck({ method: String(req.method || "GET").toUpperCase(), url: "https://" + host + target, type: String(req.headers["content-type"] || ""), body: new Uint8Array(body.buffer, body.byteOffset, body.length) }); }
+    try { v = await writeCheck({ method: methodOf(req), url: "https://" + host + target, type: String(req.headers["content-type"] || ""), body: new Uint8Array(body.buffer, body.byteOffset, body.length) }); }
     catch (e) { v = { go: false, text: "Not sent: the check could not be made (" + String((e && e.message) || e).slice(0, 200) + ")." }; }
     if (v && v.hold && typeof v.done === "function") return toEgress(req, res, host, target, { body, hold: { id: String(v.hold), step: String(v.step || ""), done: v.done } });
     if (!v || v.go !== true) { res.writeHead(403, { "content-type": "text/plain", "x-coder-refused": "check" }); return res.end(String((v && v.text) || "Not sent.")); }
@@ -402,7 +407,7 @@ export async function startProxy({ dir = "/srv/coder-proxy", systemCa = "/etc/ss
     // that secret, it is not reachable at all.
     if (!pathOk && !hostAllowed(host, network, [])) { blocked(host, "a path outside its saved key's paths"); res.writeHead(403, { "content-type": "text/plain", "x-coder-blocked": host }); return res.end(BLOCKED(host + " (outside the secret's paths)")); }
     const s = pathOk ? rule : null;
-    if (s && s.egress) return writeCheck && !["GET", "HEAD", "OPTIONS"].includes(String(req.method || "GET").toUpperCase()) ? checkedEgress(req, res, host, target) : toEgress(req, res, host, target);
+    if (s && s.egress) return writeCheck && isChecked(req, "https://" + host + target) ? checkedEgress(req, res, host, target) : toEgress(req, res, host, target);
     const headers = { ...req.headers, host };
     for (const k of Object.keys(headers)) if (/^proxy-/i.test(k)) delete headers[k];
     const set = (name, value) => { for (const k of Object.keys(headers)) if (k.toLowerCase() === name.toLowerCase()) delete headers[k]; headers[name] = value; };
