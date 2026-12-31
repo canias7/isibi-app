@@ -34,7 +34,6 @@
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
 import { unreadNote, unreadIn } from "../container/coder-commitscan.mjs";
-import { bucketBlocked } from "./coder-account-scope.mjs";
 export { unreadNote };
 import { isBranch } from "../container/coder-branch.mjs";
 import { openToEmail } from "./coder-open.mjs";
@@ -1206,10 +1205,11 @@ const keyOf = (uid, ...rest) => ["coder", uid, ...rest].join("/");
  */
 const sharedKey = (id) => "coder-shared/" + id + ".json";
 export const SHARE_GONE = "This chat isn't shared: it is private, or it no longer exists.";
-async function sharedChat(bucket, id, viewer) {
+async function sharedChat(env, bucket, id, viewer) {
   if (!PROJECT_ID.test(String(id || ""))) return json({ error: SHARE_GONE }, 404);
   const rec = await getJson(bucket, sharedKey(id), null);
-  if (!rec || typeof rec.uid !== "string" || rec.id !== id || (await bucketBlocked(bucket, rec.uid))) return json({ error: SHARE_GONE }, 404);
+  // (Shared from a team: as a page or a Mate shared from there, while its person is in it, or as the team kept what they shared. 2026-12-31.)
+  if (!rec || typeof rec.uid !== "string" || rec.id !== id || (await placeShut(env, rec.uid, { shared: true }))) return json({ error: SHARE_GONE }, 404);
   const meta = await getJson(bucket, keyOf(rec.uid, id, "meta.json"), null);
   if (!meta || meta.visibility !== "public" || isGloopy(meta)) return json({ error: SHARE_GONE }, 404);
   const gh = await getJson(bucket, "coder/" + rec.uid + "/github.json", null);
@@ -2865,7 +2865,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); if (isGuideId(parts[1])) return json({ error: GUIDE_GONE }, 404); }
   // (A shared guide taken down by the person who shared it: "Stop sharing" on its card and on its page. 2026-12-22, FO18.)
   if (parts[0] === "shared" && isGuideId(parts[1]) && parts.length === 2 && request.method === "DELETE") { const r = await removeGuide(bucket, uid, parts[1]); return json(r, r.ok ? 200 : r.status || 404); }
-  if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") return sharedChat(bucket, parts[1], uid);
+  if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") return sharedChat(env, bucket, parts[1], uid);
   // CLOUD ENVIRONMENTS (2026-12-24, coder-envroutes.mjs): only while this account has cloud chats.
   if (parts[0] === "environments") return coderPaused ? pausedAnswer(false) : environmentRoutes({ request, url, env, bucket, uid, parts, container: deps.container });
   if (parts[0] !== "projects") return json({ error: "not found" }, 404);
