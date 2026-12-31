@@ -55,6 +55,13 @@ test("a smaller seat for somebody from the next bill: Settings > Billing says wh
   try { await g.see("Renews on"); assert.match(await line(g.p, ".pl-head"), /2 Premium seats, 2 Standard seats Renews on \w+ \d+ with 1 Premium seat, 3 Standard seats \$200 a month/); } finally { await g.ctx.close(); }
 });
 
+test("a team's plan that has ended, or is paused by the bank, is said of the team, not of a plan of one's own", skip, async () => {
+  const o = await shop(), says = async (who, where, at, words) => { const g = await open(o.w, o[who], { team: who === "ana" ? o.t : o.at[who], where, at }); try { await g.see(words); } finally { await g.ctx.close(); } }, url = "/team/" + o.t.id, c = o.w.stripe.charges[0];
+  o.w.stripe.fight(c, "needs_response"); await o.ana.get(url + "?fresh=1"); await says("mia", "web", "/settings/plan", "Your team’s plan is paused while a payment is being looked into with your bank."); o.w.stripe.fight(c, "won"); await o.ana.get(url + "?fresh=1");
+  await o.ana.post(url + "/cancel", {}); o.w.forward(31 * 86400e3); o.w.stripe.renew(); await o.ana.get(url + "?fresh=1");
+  for (const [who, where] of [["mia", "web"], ["leo", "phone"], ["ana", "web"]]) await says(who, where, "/settings/plan", "Your team’s plan has ended. Your chats and files are all still here to read.");
+});
+
 test("the team's Usage at a computer's width: a whole name is read beside its bar, and its line isn't broken into a column", skip, async () => {
   const o = await shop(); await o.mia.post("/profile", { name: "Alexandria Montgomery" }, { team: o.t.id }); await o.spend("mia", .5); const g = await open(o.w, o.ana, { team: o.t, at: "/team/usage" }), { p } = g;
   try {

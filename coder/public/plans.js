@@ -104,7 +104,7 @@
 
   // IN A TEAM'S PLACE (team.js) there is nothing to buy for oneself: the seat's use, and "Ask for more".
   const seat = () => (v && v.on && v.team && v.team.id ? v.team : null), T = () => window.gfTeam;
-  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace(/^Your last payment/, 'Your team’s last payment').replace(/\byour plan has\b/, 'your seat has').replace("all of this month's plan", 'all your seat has this month').replace("left of this month's plan", 'left in your seat this month');
+  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace(/^Your last payment/, 'Your team’s last payment').replace(/^Your plan (has ended|is paused)/, 'Your team’s plan $1').replace(/\byour plan has\b/, 'your seat has').replace("all of this month's plan", 'all your seat has this month').replace("left of this month's plan", 'left in your seat this month');
   // (An admin in a phone app has nothing to press: more is bought on a computer, and the app says nothing of that.)
   const askBtn = () => (T() && !(seat().role === 'owner' && inApp()) ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
   /** The month's use, as the card at the bottom left and the bar under a phone's tabs have it (account.js); `split`: Mates' and Coder's own parts of it. */
