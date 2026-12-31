@@ -28,7 +28,9 @@ export const githubToolNo = async (bucket, uid, tool) => (await githubGate(bucke
 export const ACTION_TOOL = Object.freeze({ pr_read: "pr_read", pull_request: "pull_request", pr_update: "pull_request", pr_review: "pr_comments", pr_diff: "review" });
 /** The tool one of `gh`'s requests is: a change to the pull requests, to what is said on them, or to the code; or a pull request read. */
 export function ghRequestTool(method, path) {
-  const rest = String(path || "").replace(/^\/repos\/[^/]+\/[^/]+/, ""), read = ["GET", "HEAD"].includes(String(method || "").toUpperCase());
+  // (As GitHub reads the address: %70ulls is pulls, "//" is "/", and one more "/" at the end is nothing.)
+  let at = String(path || ""); try { at = decodeURIComponent(at); } catch { /* as it is */ }
+  const rest = at.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1").replace(/^\/repos\/[^/]+\/[^/]+/, ""), read = ["GET", "HEAD"].includes(String(method || "").toUpperCase());
   if (read) return /^\/pulls(\/|$)/.test(rest) ? "pr_read" : "";
   if (/^\/pulls\/\d+\/(comments|reviews)(\/|$)/.test(rest) || /^\/pulls\/comments(\/|$)/.test(rest)) return "pr_comments";
   if (/^\/pulls\/\d+\/(merge|update-branch)$/.test(rest)) return "push_branch";

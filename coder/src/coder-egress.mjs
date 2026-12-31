@@ -78,7 +78,7 @@ export async function githubApi(request, env, bucket, uid, meta, target, { fetch
   let asked = {};
   try { asked = JSON.parse(dec.decode(Uint8Array.from(atob(String(h.get("x-coder-headers") || "e30").replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0)))); } catch { asked = {}; }
   const headers = {};
-  for (const [k, v] of Object.entries(asked && typeof asked === "object" ? asked : {})) if (!HOP.test(k) && !/^(authorization|cookie|host)$/i.test(k) && typeof v === "string" && v.length < 8192) headers[k.toLowerCase()] = v;
+  for (const [k, v] of Object.entries(asked && typeof asked === "object" ? asked : {})) if (!HOP.test(k) && !/^(authorization|cookie|host|x-http-method(-override)?|x-method-override)$/i.test(k) && typeof v === "string" && v.length < 8192) headers[k.toLowerCase()] = v;
   headers.authorization = "Bearer " + t.token;
   if (!headers["user-agent"]) headers["user-agent"] = "gofarther-coder";
   let body = null;
