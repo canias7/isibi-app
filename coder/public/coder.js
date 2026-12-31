@@ -5870,11 +5870,9 @@
    * A MONITOR'S EVENT IN THE CHAT (the reference app's Monitor, 2026-11-10): what it watches, the lines its command printed (the
    * newest 40), and how it ended, when it did. Only text, never markup.
    */
-  // (A WebSocket watch's end: how its socket closed, CD385.)
-  const wsEnd = (w) => (w.error ? 'could not connect' : w.tooBig ? 'ended: a message over 1 MiB' : 'closed (code ' + esc(String(w.close)) + ')');
-  const MONITOR_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? wsEnd(e.ws) : 'ended (exit ' + esc(String(e.code)) + ')'), limit: () => 'reached its deadline', flood: () => 'stopped: too many lines', stopped: () => 'stopped', coder: () => 'stopped' };
-  // (In a Mate's chat, in everyday words, with no exit codes. 2026-12-28.)
-  const MATE_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? 'ended' : e.code ? 'ended, but it didn’t work' : 'ended'), limit: () => 'reached its time limit' };
+  // (In everyday words, with no exit codes: a Mate's since 2026-12-28, Coder's too since 2026-12-31. A WebSocket watch's end: how its socket closed, CD385.)
+  const wsEnd = (w) => (w.error ? 'could not connect' : w.tooBig ? 'ended: a message was too big' : 'ended');
+  const MONITOR_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? wsEnd(e.ws) : e.code ? 'ended, but it didn’t work' : 'ended'), limit: () => 'reached its time limit', flood: () => 'stopped: too many lines', stopped: () => 'stopped', coder: () => 'stopped' };
   // A WORKFLOW RUN IN THE CHAT (2026-11-30, the owner: "mirror the reference app"; its /workflows progress view: "each phase with its
   // agent counts", an agent's status and "each agent's token usage", log() "a message above the phases", "x: Stop the selected
   // agent"): one block a run, folded open while it runs; its name and description, the log lines, a group per phase with its
@@ -6067,24 +6065,24 @@
   const wfOver = (chat, run) => { S.wfGone = { ...(S.wfGone || {}), [chat + ' ' + run]: true }; };
   function monitorHTML(m) {
     const lines = Array.isArray(m.lines) ? m.lines.filter((l) => typeof l === 'string').slice(-40) : [];
-    const end = m.end && typeof m.end === 'object' ? ((GLOOPY && MATE_END[m.end.why]) || MONITOR_END[m.end.why] || MONITOR_END.exit)(m.end) : '';
+    const end = m.end && typeof m.end === 'object' ? (MONITOR_END[m.end.why] || MONITOR_END.exit)(m.end) : '';
     // (EACH EVENT ITS OWN ROW, SHOWING THE LINE IT CAUGHT, 2026-12-09: the reference app's "monitor events show the line caught"
-    // and "Monitor event rows … show what each event printed instead of repeating the description". The description stays as
-    // the row's tooltip and on the end row; an event's further lines go under its row.)
+    // and "Monitor event rows … show what each event printed instead of repeating the description". The row starts with the
+    // watch's own name, as a Mate's (2026-12-31; before, Coder's said "Monitor event"); an event's further lines go under its row.)
     const desc = String(m.desc || '');
     const rows = lines.map((line) => {
-      // (The app's own words to the Mate about lines it held back, said for the person. 2026-12-28.)
-      const held = GLOOPY && /^\[(\d+) events suppressed/.exec(line);
-      if (GLOOPY && /^\[Monitor stopped \u2014 too much output/.test(line)) return '';
+      // (The app's own words to Coder or the Mate about lines it held back, said for the person. 2026-12-28.)
+      const held = /^\[(\d+) events suppressed/.exec(line);
+      if (/^\[Monitor stopped \u2014 too much output/.test(line)) return '';
       const ev = held ? held[1] + ' more left out' : line;
       const all = noColor(ev).split('\n');
       const k = Math.max(0, all.findIndex((l) => l.trim()));
       const rest = all.slice(k + 1).join('\n');
-      return '<div class="cd-monev-head" data-tip="' + esc(desc) + '">' + stepIcon({ monitor: true }) + '<span><b>' + (GLOOPY ? esc(desc || 'Watching') : 'Monitor event') + '</b> · <span class="cd-monev-caught">' + esc(all[k] || '') + '</span></span></div>' +
+      return '<div class="cd-monev-head" data-tip="' + esc(desc) + '">' + stepIcon({ monitor: true }) + '<span><b>' + esc(desc || 'Watching') + '</b> · <span class="cd-monev-caught">' + esc(all[k] || '') + '</span></span></div>' +
         (rest.trim() ? '<pre class="cd-monev-lines">' + esc(rest) + '</pre>' : '');
     }).join('');
     return '<div class="cd-monev">' + rows + (Number(m.dropped) > 0 ? '<div class="cd-monev-more">(' + esc(String(m.dropped)) + ' more left out)</div>' : '') +
-      (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span>' + (GLOOPY ? '<b>' + esc(desc || 'Watching') + '</b>' : '<b>Monitor</b> · ' + esc(desc)) + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
+      (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span><b>' + esc(desc || 'Watching') + '</b>' + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
   }
   function stepIcon(e) {
     const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : /^phone_/.test(e.tool || '') ? 'phone' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';

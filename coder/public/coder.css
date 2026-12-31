@@ -1293,7 +1293,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-head #cdMakePr:hover { background: #353535; }
 #gfApp .cd-head .cd-branch { color: #6c6c6c; }
 #gfApp .cd-pick select { field-sizing: content; }
-#gfApp .cd-sic { background: transparent; border: 0; width: 18px; color: #6c6c6c; }
+#gfApp :not(.cd-monev-head) > .cd-sic { background: transparent; border: 0; width: 18px; color: #6c6c6c; }
 
 /* UNDER THE MESSAGE BOX, LIKE THE REFERENCE APP (the owner, 2026-11-15: "look under the chatbox"): one quiet row of plain grey
    words, model, effort, mode, connectors; no arrows, no icons, no colours. Coder only. */
