@@ -314,7 +314,8 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   // create_trigger: "Omit both for a poke-only scheduled task that never fires on its own schedule"): cron_expression: null
   // with no run_once_at. It runs only on its GitHub events, its web address and Run now. A new cron or time gives it one again.
   const dropSched = b.cron_expression === null && (b.run_once_at === undefined || b.run_once_at === null) && b.delay_minutes === undefined;
-  const askedCron = !dropSched && (b.cron_expression !== undefined || b.cron !== undefined && !!b.cron);
+  // (null beside a run_once_at says "no cron", as the Schedule page sends it for Once: every such task was refused. 2026-12-31.)
+  const askedCron = !dropSched && ((b.cron_expression !== undefined && b.cron_expression !== null) || !!b.cron);
   const askedOnce = !dropSched && ((b.run_once_at !== undefined && b.run_once_at !== null) || b.delay_minutes !== undefined);
   const noSchedule = dropSched || (!askedCron && !askedOnce && o.noSchedule === true && !Number.isFinite(b.once));
   if (askedCron && askedOnce) throw new Error("body: give cron_expression or run_once_at (or delay_minutes), not both");
