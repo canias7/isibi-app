@@ -5613,7 +5613,8 @@ teams' one check (`memberNow`) and then the room's own: is this person in this c
 
 **Never twice, never out of order.** A message carries a number its writer made (`nonce`), so sending it again changes nothing. Every change gets the
 next `rev`; a page that was away asks for what came after the last one it has (more than 300 changes: it starts anew). Without a line the page asks
-every 8 seconds. A new chat, and an archived one that comes back, reach every open page with its first message.
+every 8 seconds. A new chat, and an archived one that comes back, reach every open page with its first message. A new group takes a `nonce` too: asked for
+again after a lost answer, it is the same group. From a search's hit far back the page reads on with `chat?id=&after=<n>`, while the answer says `cut`.
 
 **A group with no name** is called by the others in it, for each reader their own ("Kim and Leo", "Kim, Leo, Mia and 4 others"): the chat then carries
 `unnamed: true`. It can be named later; a name can be changed, not taken away.

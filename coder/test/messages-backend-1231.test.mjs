@@ -151,3 +151,26 @@ run("a group made with no name is called by the others in it, for each reader th
   await A.post("/add", { chat: g, people: [leo.id] }); const line = await L.line(), ver = (await A.start()).chats.find((y) => y.id === g).ver, set = await A.post("/set", { chat: g, ver, name: "Shop" }); assert.equal(set.status, 200); assert.deepEqual(await name(L), ["Shop", undefined]); assert.ok(JSON.stringify(line.got).includes('"name":"Shop"'));
   assert.equal((await A.post("/set", { chat: g, ver: set.d.chat.ver, name: " " })).status, 400, "a name is not taken away again");
 });
+run("from a hit far back one reads on to the end, a page at a time, and never what was written before one came", async (w) => {
+  const s = await shop(w), { A, L, ana, leo, mia, t } = s, d = await A.dm(leo), room = w.room(t).it; const hit = (await A.say(d, "The needle")).d.m;
+  for (let i = 0; i < 420; i++) { const m = await room.made(d, i % 2 ? ana.id : leo.id, "text", "Line " + i, {}); room.whole(() => room.put(m)); }
+  const r = (await L.get("/chat?id=" + d + "&around=" + hit.id)).d; assert.equal(r.cut, true); const got = [...r.msgs]; let last = r, asks = 0;
+  while (last.cut) { last = (await L.get("/chat?id=" + d + "&after=" + got.at(-1).n)).d; asks++; assert.ok(last.msgs.length <= 40 && last.msgs.length > 0); got.push(...last.msgs); }
+  assert.deepEqual(got.map((m) => m.text), ["The needle", ...Array.from({ length: 420 }, (_, i) => "Line " + i)]); assert.equal(asks, 3); assert.deepEqual((await L.get("/chat?id=" + d + "&after=" + got.at(-1).n)).d.msgs, []);
+  assert.equal((await w.at(mia, t).get("/chat?id=" + d + "&after=1")).status, 404);
+  const g = await A.group("Site", leo); await A.say(g, "before"); await A.post("/add", { chat: g, people: [mia.id] }); await A.say(g, "since"); assert.ok(!(await w.at(mia, t).get("/chat?id=" + g + "&after=1")).d.msgs.some((m) => m.text === "before"));
+});
+run("a group asked for again after its answer was lost is the same group; both presses at once too", async (w) => {
+  const { A, L, leo, ana, t } = await shop(w), b = { name: "Trip", people: [leo.id], nonce: "nonce-trip-1" }, one = await A.post("/group", b), two = await A.post("/group", b); assert.deepEqual([one.status, two.status, two.d.again], [200, 200, true]); assert.equal(one.d.id, two.d.id);
+  const [x, y] = await Promise.all([A.post("/group", { ...b, nonce: "nonce-trip-2" }), A.post("/group", { ...b, nonce: "nonce-trip-2" })]); assert.equal(x.d.id, y.d.id); assert.notEqual(x.d.id, one.d.id, "another press is another group"); assert.equal((await L.start()).chats.filter((c) => c.name === "Trip").length, 2);
+  // Somebody else's number is not theirs, a number of a message is none of a group, and what they left is not given back.
+  assert.notEqual((await L.post("/group", { name: "Mine", people: [ana.id], nonce: "nonce-trip-1" })).d.id, one.d.id); assert.equal((await A.say(one.d.id, "hi", { nonce: "nonce-trip-1" })).status, 200); await A.post("/out", { chat: one.d.id, uid: ana.id }); assert.equal((await A.post("/group", b)).status, 404); assert.equal((await A.post("/group", { ...b, nonce: "x" })).status, 400); void t;
+});
+run("a chat with nothing in it is not shared; a file whose name can't be used has another; an hour that is none changes nothing", async (w) => {
+  const { A, L, leo, t, ana } = await shop(w), d = await A.dm(leo), place = w.env.TEAM.of(t.id).people[ana.id].place; await w.ai.mate(place, ROSA, "Rosa"); await w.bucket.put("coder/" + place + "/" + ROSA + "/events.json", JSON.stringify([{ type: "text", text: "Hi! I'm Rosa", hello: true }]));
+  const r = await A.post("/share", { chat: d, what: ROSA, nonce: "share-0001" }); assert.deepEqual([r.status, r.d.error], [409, "There is nothing in that chat yet."]); assert.equal((await L.start()).chats.filter((c) => c.id === d).length, 0, "nothing was sent"); assert.equal(w.bucket.keys("coder/teamroom-" + t.id + "/").length, 0);
+  await w.bucket.put("coder/" + place + "/" + ROSA + "/events.json", "[]"); assert.equal((await A.post("/share", { chat: d, what: ROSA, nonce: "share-0002" })).status, 409); await w.bucket.put("coder/" + place + "/" + ROSA + "/events.json", JSON.stringify([{ type: "text", text: "Hi! I'm Rosa", hello: true }, { type: "user", text: "Prices?" }])); assert.equal((await A.post("/share", { chat: d, what: ROSA, nonce: "share-0003" })).status, 200);
+  for (const n of ["..", "", " . "]) { const f = await A.file(d, n, "abc"); assert.deepEqual([f.status, f.d.file && f.d.file.name], [200, "file"]); }
+  const quiet = async () => (await A.start()).quiet; await A.post("/own", { quiet: { on: true, from: "22:15", to: "06:45", tz: "UTC" } }); for (const q of [{ on: true, from: "", to: "06:45" }, { on: true, from: "22:15", to: "25:00" }]) assert.equal((await A.post("/own", { quiet: q })).status, 400); assert.deepEqual(await quiet(), { on: true, from: "22:15", to: "06:45", tz: "UTC" });
+  await A.post("/own", { quiet: { on: false } }); assert.deepEqual(await quiet(), { on: false, from: "22:15", to: "06:45", tz: "UTC" }); await A.post("/own", { quiet: { from: "21:00" } }); assert.deepEqual(await quiet(), { on: false, from: "21:00", to: "06:45", tz: "UTC" });
+});

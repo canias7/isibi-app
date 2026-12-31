@@ -22,6 +22,9 @@ Messages had only been tried with stand-ins. Now the whole of it was run on Clou
 - Files and pictures a Mate makes come with its answer. Passwords and keys inside a text file are hidden.
 - A group can be made with no name: it is then called by its people, like "Kim and Leo".
 - A blocked account gets no notifications.
+- Opening a search result from long ago lets you read on from there to the end.
+- Pressing "Make group" again after the connection was lost no longer makes the group twice.
+- An empty chat can't be shared any more.
 
 ## 2026-12-31: a test of the Mates' Connectors page reads the page in one go
 

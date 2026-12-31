@@ -18,7 +18,7 @@ import { memberNow, mayWrite, PlaceStop, PLACE_WORDS, TEAM_ID } from "./team-pla
 import { M, RATES, cleanText, cleanGroup, fileKey, picKey, shareKey, roomDir } from "./messages-config.mjs";
 import { sniffImage } from "./coder-profile.mjs";
 import { called, askText, noCode, sendAsk, lookAsk, lookLater, giftOf, stopAsk } from "./messages-ai.mjs";
-import { quietNow, cleanQuiet, pushTo } from "./messages-notify.mjs";
+import { quietNow, cleanQuiet, pushTo, HM } from "./messages-notify.mjs";
 import { attachName } from "./coder-attach.mjs";
 import { sealer, SealStop, MARK, AT, openFile, sealFile } from "./messages-seal.mjs";
 
@@ -562,12 +562,14 @@ op("ticket", function (me) {
   return { ok: true, ticket: t };
 }, { rate: "ticket" });
 /** A chat's messages: the last ones, those before a number, or those around one that was found. */
-op("chat", async function (me, { chat, before, around }) {
+op("chat", async function (me, { chat, before, around, after }) {
   const s = this.seat(chat, me.uid); if (!s) return no("gone");
+  // (On from a place far back, a page at a time, as far as `cut` says that there is more.)
+  if (Number(after) > 0) { const l = this.rows("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n LIMIT ?", chat, Math.max(s.since, Number(after)), M.page + 1); return { ok: true, rev: this.get("rev", 0), msgs: await Promise.all(l.slice(0, M.page).map((m) => this.look(m, me.uid, s.since))), ...(l.length > M.page ? { cut: true } : {}) }; }
   const at = around ? this.mine(around, me.uid) : null; if (around && (!at || at.m.chat !== chat)) return no("gone");
   const upTo = at ? at.m.n + 1 : Number(before) > 0 ? Number(before) : Number.MAX_SAFE_INTEGER;
   const up = this.rows("SELECT * FROM msgs WHERE chat = ? AND n > ? AND n < ? ORDER BY n DESC LIMIT ?", chat, s.since, upTo, M.page + 1), down = at ? this.rows("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n LIMIT ?", chat, at.m.n, M.behind + 1) : [];
-  // (Too far back to show everything after it: the page asks for the last ones again when it leaves.)
+  // (Too far back to show everything after it: the page asks on from the last of these, `after`.)
   return { ok: true, rev: this.get("rev", 0), msgs: await Promise.all([...up.slice(0, M.page).reverse(), ...down.slice(0, M.behind)].map((m) => this.look(m, me.uid, s.since))), more: up.length > M.page, ...(down.length > M.behind ? { cut: true } : {}) };
 }, { rate: "look" });
 
@@ -709,12 +711,16 @@ op("dm", async function (me, { uid }) {
 }, { writes: true, rate: "change" });
 const peopleOf = (room, me, l) => { const u = [...new Set((Array.isArray(l) ? l : []).filter((x) => typeof x === "string" && x !== me.uid))].slice(0, 200); return u.every((x) => room.person(x)) ? u : null; };
 op("group", async function (me, b) {
+  // (Sent again after a lost answer, by the sender's own number: the group that was made then, never a second one.)
+  if (b.nonce !== undefined && !/^[\w-]{8,64}$/.test(String(b.nonce))) return no("bad");
+  const nonce = b.nonce === undefined ? null : me.uid + " group:" + b.nonce, had = nonce && this.one("SELECT chat FROM msgs WHERE nonce = ?", nonce);
+  if (had) return this.seat(had.chat, me.uid) ? { ok: true, id: had.chat, chat: await this.chatFor(had.chat, me.uid), again: true } : no("gone");
   const name = cleanGroup(b.name), people = peopleOf(this, me, b.people);
   if (!people) return no("gone");
   if (!people.length) return no("alone");
   if (this.one("SELECT count(*) AS k FROM chats WHERE kind = 'group'").k >= M.groups) return no("groups");
   const c = id("c"), kept = await this.seal.text(name, AT.chat(c)), made = await this.note(c, me.uid, "made", name ? { name } : {});
-  this.whole(() => { this.sql.exec("INSERT INTO chats (id, kind, name, by, at) VALUES (?, 'group', ?, ?, ?)", c, kept, me.uid, Date.now()); for (const u of [me.uid, ...people]) this.sql.exec("INSERT INTO inchat (chat, uid, since, seen) VALUES (?, ?, 0, 0)", c, u); this.put(made); });
+  this.whole(() => { this.sql.exec("INSERT INTO chats (id, kind, name, by, at) VALUES (?, 'group', ?, ?, ?)", c, kept, me.uid, Date.now()); for (const u of [me.uid, ...people]) this.sql.exec("INSERT INTO inchat (chat, uid, since, seen) VALUES (?, ?, 0, 0)", c, u); this.put(made, "", nonce); });
   await this.lists([me.uid, ...people]);
   return { ok: true, id: c, chat: await this.chatFor(c, me.uid) };
 }, { writes: true, rate: "group" });
@@ -778,21 +784,22 @@ op("out", async function (me, b) {
 }, { rate: "change" });
 /** A person's own: quiet hours, and for a chat what they are told of and whether it is put away. */
 op("own", async function (me, b) {
+  // (An hour that is none is said, and nothing is changed. One that is not sent stays as it was.)
+  if (b.quiet !== undefined && ["from", "to"].some((k) => b.quiet && b.quiet[k] !== undefined && !HM.test(b.quiet[k]))) return no("hour");
   if (b.chat !== undefined) {
     if (!this.seat(b.chat, me.uid)) return no("gone");
     if (b.notify !== undefined && !["all", "me", "off"].includes(b.notify)) return no("bad");
     if (b.archived !== undefined) this.sql.exec("UPDATE inchat SET archived = ? WHERE chat = ? AND uid = ?", b.archived === true ? 1 : 0, b.chat, me.uid);
     if (b.notify !== undefined) this.sql.exec("UPDATE inchat SET notify = ? WHERE chat = ? AND uid = ?", b.notify, b.chat, me.uid);
   }
-  if (b.quiet !== undefined) this.sql.exec("UPDATE people SET quiet = ? WHERE uid = ?", JSON.stringify(cleanQuiet(b.quiet)), me.uid);
+  if (b.quiet !== undefined) this.sql.exec("UPDATE people SET quiet = ? WHERE uid = ?", JSON.stringify(cleanQuiet({ ...parse(me.quiet), ...b.quiet })), me.uid);
   this.up("rev"); await this.lists([me.uid]);
   return { ok: true, ...(await this.everything(me.uid)) };
 }, { rate: "change" });
 
 // Files: an id (`mayread`: the Worker seals the bytes to it), a place kept, then their bytes (the Worker puts them), then a message names them.
 op("filenew", async function (me, b) {
-  const s = this.seat(b.chat, me.uid), name = attachName(b.name), size = Math.floor(Number(b.size)) || 0, px = (v) => Math.min(20000, Math.max(0, Math.floor(Number(v)) || 0)); if (!s) return no("gone");
-  if (!name) return no("bad");
+  const s = this.seat(b.chat, me.uid), name = attachName(b.name) || "file", size = Math.floor(Number(b.size)) || 0, px = (v) => Math.min(20000, Math.max(0, Math.floor(Number(v)) || 0)); if (!s) return no("gone");
   if (!/^f[0-9a-f]{20}$/.test(String(b.id)) || this.one("SELECT 1 FROM files WHERE id = ?", b.id)) return no("bad");
   if (size < 1) return no("nofile");
   if (size > M.fileMax) return no("bigfile");

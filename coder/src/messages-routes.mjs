@@ -7,7 +7,7 @@
 //   GET  /messages/<team>/changes?since= the same as now, with every message changed since (a page whose line is down asks this)
 //   POST /messages/<team>/ticket         { ticket } good for one line, for a minute
 //   GET  /messages/<team>/live           the line: a WebSocket, asked for with the ticket (never with the sign-in)
-//   GET  /messages/<team>/chat?id=&before=|around=      a chat's messages       POST …/find   { q, before } words in them
+//   GET  /messages/<team>/chat?id=&before=|around=|after=    a chat's messages       POST …/find   { q, before } words in them
 //   POST /messages/<team>/<what>         send edit delete react read · dm group set add out own · halt · unshare share
 //   POST /messages/<team>/files?chat=    one file: its name, then its bytes (sealFile), then its id goes with a message
 //   GET  /messages/<team>/files/<id>     the file, or a stretch of it (Range)
@@ -38,6 +38,7 @@ const WHY = {
   left: ["They are not in this team any more.", 409], reply: ["The message you reply to is gone.", 409], ver: ["Somebody changed this just now. Here is how it is.", 409], name: ["Give the group a name.", 400], alone: ["Add somebody to the group.", 400], groups: ["This team has as many groups as it can have.", 409], many: ["That message has as many reactions as it can hold.", 409],
   locked: ["Messages can’t be opened right now. Nothing is lost. Try again in a while.", 503], broken: ["That can’t be read. What was kept of it is damaged.", 409],
   mates: ["Your Mates can’t be reached right now. Try again in a moment.", 503],
+  hour: ["That is not an hour. Write it like 20:00.", 400], nothing: ["There is nothing in that chat yet.", 409],
   pic: ["Use a JPEG, PNG or WebP picture of at most 200 KB.", 400], local: ["That chat could not be read on this computer.", 400],
 };
 export const refuse = (r) => { const w = WHY[r.why] || WHY.gone, { ok, ...more } = r; return json({ ...more, error: w[0] }, w[1]); };
@@ -99,7 +100,7 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
     if (parts.length === 2) switch (what) {
       case "start": return send(await ask("start"));
       case "changes": return send(await ask("changes", { since: Number(q.get("since")) }));
-      case "chat": return send(await ask("chat", { chat: q.get("id") || "", before: Number(q.get("before")) || 0, around: q.get("around") || "" }));
+      case "chat": return send(await ask("chat", { chat: q.get("id") || "", before: Number(q.get("before")) || 0, after: Number(q.get("after")) || 0, around: q.get("around") || "" }));
       case "export": return send(await ask("export", { after: Number(q.get("after")) || 0 }));
       case "mates": { const r = await matesOf(coder, as); return json({ ok: true, mates: r.mates }); }
       case "chats": return json({ ok: true, chats: await ownChats() });
@@ -169,6 +170,8 @@ async function answer(request, env, ctx, { authUser, coderAllowed, coder }) {
     const mate = /^gloopy/.test(cid), local = meta.where === "local"; let events;
     if (local) { if (!Array.isArray(b.events) || !b.events.length) return refuse({ why: "local" }); events = readable(b.events); }
     else events = await wordsOf(bucket, me.place, cid);
+    // (A new Mate's greeting alone is nothing said.)
+    if (!events.length || (mate && events.length === 1 && events[0].type === "text")) return refuse({ why: "nothing" });
     const title = String((mate ? meta.name : meta.title) || (local && b.title) || meta.name || "Chat").replace(/\s+/g, " ").slice(0, 120), d = { title, kind: mate ? "mate" : "coder", at: Date.now(), events };
     while (d.events.length > 1 && JSON.stringify(d).length > M.shareMax) { d.events = d.events.slice(Math.ceil(d.events.length / 4)); d.cut = true; }
     await bucket.put(shareKey(id, s.id), await (await seal()).bytes(new TextEncoder().encode(JSON.stringify(d)), AT.share(b.chat, s.id)), NO_KIND);

@@ -4,7 +4,7 @@ import { sendNative } from "./coder-push-native.mjs";
 import { readPush, changePush, vapidKeys, sendPush } from "./coder-push.mjs";
 import { accountBlocked } from "./coder-account-scope.mjs";
 
-const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Do not disturb: { on, from, to, tz }, the hours by that person's own clock. */
 export function cleanQuiet(q) {
   const x = q && typeof q === "object" ? q : {}, tz = String(x.tz || "").slice(0, 60);
