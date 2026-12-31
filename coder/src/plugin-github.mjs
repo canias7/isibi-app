@@ -147,7 +147,7 @@ export async function pluginsIn(bytes, { scope = "", sha = "", repo = ""} = {}) 
   const top = ((es[0] && es[0].name.split("/")[0]) || "") + "/", at = top + (scope ? scope + "/" : "");
   const files = es.filter((e) => e.name.startsWith(at) && !e.name.endsWith("/") && !/(^|\/)node_modules\//.test(e.name)), get = (n) => files.find((e) => e.name === at + n);
   const read = async (e) => new TextDecoder().decode(await zipRead(bytes, e));
-  const market = await marketOfRepo(repo), out = [], seen = new Set();
+  const market = await marketOfRepo(repo), out = [], seen = new Set(); let itself = "";
   const put = async (name, path, { entry = null, skill = false, description = "" } = {}) => {
     const nm = slug(name);
     if (!nm || seen.has(nm) || out.length >= FOUND_MAX) return;
@@ -159,7 +159,7 @@ export async function pluginsIn(bytes, { scope = "", sha = "", repo = ""} = {}) 
     if (r.error || (skill && !r.plugin.skills.length)) return;
     seen.add(nm);
     const version = computeVersion({ manifestVersion: r.plugin.manifestVersion, entryVersion: entry && entry.version, commit: sha });
-    const plugin = { ...r.plugin, name: nm, marketplace: market, version, defaultEnabled: entry && typeof entry.defaultEnabled === "boolean" ? entry.defaultEnabled : r.plugin.defaultEnabled !== false };
+    const plugin = { ...r.plugin, name: nm, marketplace: market, version, ...(itself && r.plugin.dependencies ? { dependencies: r.plugin.dependencies.map((d) => (d.marketplace === itself ? { ...d, marketplace: undefined } : d)) } : {}), defaultEnabled: entry && typeof entry.defaultEnabled === "boolean" ? entry.defaultEnabled : r.plugin.defaultEnabled !== false };
     if (/^Plugin /.test(plugin.description) && entry && entry.description) plugin.description = entry.description;
     if (entry && entry.displayName && !plugin.displayName) plugin.displayName = entry.displayName;
     out.push({ name: nm, path, ...(skill ? { skill: true } : {}), entry: entry || { name: nm, source: "./" + path }, plugin, bytes: zip, base: "plugin/", version });
@@ -167,6 +167,7 @@ export async function pluginsIn(bytes, { scope = "", sha = "", repo = ""} = {}) 
   const list = get(".coder-plugin/marketplace.json") || get(".claude-plugin/marketplace.json");
   if (list && list.usize < 5 * 1024 * 1024) {
     const mk = readMarketplace(await read(list).catch(() => ""));
+    itself = mk.name || ""; // (One it needs from "name@this list" is here too. It was looked for among the lists added by name. 2026-12-31.)
     for (const e of mk.plugins || []) {
       const s = e.source;
       if (typeof s === "string") { const f = cleanFolder(s.replace(/^\.\/?/, "")); if (f !== null && !e.partsError) await put(e.name, [scope, f].filter(Boolean).join("/"), { entry: e }); continue; }

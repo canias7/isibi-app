@@ -230,3 +230,10 @@ test("FG15 one that brings another plugin along: what that one runs counts, and 
   const put = (n) => install(b, g, { target: l.find((p) => p.name === n).target }), short = (r) => (r.data.dependencies || []).map((d) => d.split("@")[0]); assert.deepEqual(short(await put("calm")), ["plain"]); assert.deepEqual(short(await put("pages")), ["rules"]); assert.deepEqual(short(await put("top")), []);
   l = (await look(b, g, "acme/set")).plugins; assert.equal(l.find((p) => p.name === "top").runs, false, "they have what it needs already");
 });
+
+test("FG16 a plugin that names the one it needs with its own list's name installs from a link", async () => {
+  const J = JSON.stringify, b = bucket(), g = hub(), at = (n, more) => Object.fromEntries(Object.entries({ ...plugin(n, more), ["skills/" + n + "/SKILL.md"]: skill(n, "Does it") }).map(([k, v]) => [n + "/" + k, v]));
+  g.repo("acme/set", { sha: sha("7"), files: { ".claude-plugin/marketplace.json": J({ name: "acme-tools", owner: { name: "Acme" }, plugins: ["pages", "rules", "other"].map((n) => ({ name: n, source: "./" + n })) }), ...at("pages", { dependencies: [{ name: "rules", marketplace: "acme-tools" }] }), ...at("rules"), ...at("other", { dependencies: ["rules@someone-else"] }) } });
+  const l = (await look(b, g, "acme/set")).plugins, r = await install(b, g, { target: l[0].target }); assert.equal(r.data.error, undefined); assert.deepEqual((await P.readPlugins(b, U)).map((p) => p.name).sort(), ["pages", "rules"]);
+  assert.match((await install(b, g, { target: l[2].target })).data.error, /someone-else/, "one from another list is not taken from here");
+});
