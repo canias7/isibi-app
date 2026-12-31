@@ -93,6 +93,11 @@ test("AO7 a copy of the folder: where it is, how much would be lost and what, by
   assert.deepEqual([await key(COPY, "Enter"), await key(COPY, "Escape"), await key(COPY, "1"), await key(COPY, "2")], [["no"], ["no"], ["no"], ["yes"]]);
 });
 
+test("AO12 a copy of the folder: Enter in the empty message box keeps it too, where a plain ask takes it for its yes", { skip, timeout: 120e3 }, async () => {
+  const inBox = async (e) => { const c = await open(e); await c.p.focus(c.A + "#cdIn"); await c.p.waitForTimeout(1500); await c.p.keyboard.press("Enter"); await c.p.waitForTimeout(300); const r = sent(c).map((x) => x.choice); await c.end(); return r; };
+  assert.deepEqual([await inBox(COPY), await inBox(COMMAND)], [["no"], ["yes"]]);
+});
+
 // ── A PLAN ── (all of it in the box as an answer reads, its own choices, what to change, and Edit plan)
 const PLAN = ask({ tool: "plan", plan: "# Fix the discount\n1. Take it off once in `cart.js`\n2. Add a test for it\n3. Check the total on the page" });
 const LONG = { ...PLAN, plan: "# Take the discount off once\n\n## Context\nIt comes off in `cartTotal()` and again in `checkout()`.\n\n## Files\n1. `src/cart.js`: once\n2. `src/checkout.js`: no more\n\n```js\nconst total = before - off;\n```\n\n- Prices stay in cents\n  - As today\n- **No other page** uses it\n\n| Page | After |\n|---|---|\n| Cart | $10 off |\n\n" + Array.from({ length: 12 }, (_, k) => "Step " + (k + 1) + " is to look at one more page of the shop.").join("\n\n") };
