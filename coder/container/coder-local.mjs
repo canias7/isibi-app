@@ -457,9 +457,16 @@ export function mainCheckout(folder) {
     if (!m) return folder;
     const gitdir = resolve(folder, m[1]);
     const common = resolve(gitdir, readFileSync(join(gitdir, "commondir"), "utf8").trim());
-    if (basename(common) !== ".git") return folder;
+    if (basename(common) !== ".git" || !ownWorktree(folder, gitdir, common)) return folder;
     return realpathSync(dirname(common));
   } catch { return folder; }
+}
+/** Whether that repository knows this worktree as its own: its record of it, <repository>/.git/worktrees/<name>/gitdir, names this folder, or one that is gone (a worktree moved by hand). 2026-12-31. */
+function ownWorktree(folder, gitdir, common) {
+  if (realpathSync(dirname(gitdir)) !== join(realpathSync(common), "worktrees")) return false;
+  let said = ""; try { said = readFileSync(join(gitdir, "gitdir"), "utf8").trim(); } catch { said = ""; }
+  const at = said ? dirname(resolve(gitdir, said)) : "";
+  return !at || !existsSync(at) || realpathSync(at) === realpathSync(folder);
 }
 /**
  * WHOSE MEMORY A FOLDER HAS (2026-12-22, FC14; the reference app's memory docs: "The <project> path is derived from the git

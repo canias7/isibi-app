@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync, readdirSync, copyFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync, readdirSync, copyFileSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -258,6 +258,16 @@ test("AF6 a worktree's memory is its project's: the Memory page and a chat in it
   assert.ok(existsSync(join(old, "deploy.md")), "the old files stay where they were");
   RUNNER.localDataRoots(home, wt);
   assert.equal(m.list(shop).files["MEMORY.md"], "- [Tests](tests.md)\n- [Deploy](deploy.md)\n", "brought over once, not again");
+});
+
+test("AF6b a folder has a repository's memory only when that repository has it as a worktree of its own; one moved by hand still has it", () => {
+  const d = tmp("wt-own"), home = join(d, "home"), shop = join(d, "shop"), wt = join(d, "wt"), other = join(d, "other"), third = join(d, "third"); mkdirSync(home);
+  const git = repo(shop); git("worktree", "add", "-q", "-b", "w", wt);
+  mkdirSync(join(other, "g"), { recursive: true }); writeFileSync(join(other, ".git"), "gitdir: ./g\n"); writeFileSync(join(other, "g", "commondir"), "../../shop/.git\n"); writeFileSync(join(other, "g", "gitdir"), join(other, ".git") + "\n");
+  mkdirSync(third); writeFileSync(join(third, ".git"), "gitdir: ../shop/.git/worktrees/wt\n");
+  for (const f of [other, third]) { assert.equal(mainCheckout(f), f); assert.equal(RUNNER.mainCheckout(f), f); assert.notEqual(memoryDir(home, f), memoryDir(home, shop)); assert.notEqual(RUNNER.localDataRoots(home, f).memDir, RUNNER.localDataRoots(home, shop).memDir); }
+  assert.equal(mainCheckout(wt), shop); const moved = join(d, "moved"); renameSync(wt, moved);
+  for (const m of [mainCheckout, RUNNER.mainCheckout]) assert.equal(m(moved), shop);
 });
 
 test("AF7 two folders whose names differ only by punctuation each have their own memory; what they shared before is kept by both", () => {
