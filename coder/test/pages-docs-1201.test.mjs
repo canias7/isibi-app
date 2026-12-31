@@ -35,11 +35,11 @@ async function fixture(caps) {
   assert.equal(r.ok, true, JSON.stringify(r));
   return { bucket, env, id: r.id, link: String(r.pageLink).split("/page/")[1] };
 }
-async function call(fx, user, pth, { method = "GET", body, coderAs } = {}) {
+async function call(fx, user, pth, { method = "GET", body, coderAs, fetchFn } = {}) {
   const url = new URL("https://gofarther.dev/api/coder/" + pth);
   const req = new Request(url, { method, headers: body !== undefined ? { "content-type": "application/json" } : {}, body: body === undefined ? undefined : JSON.stringify(body) });
   const parts = url.pathname.replace(/^\/api\/coder\/?/, "").split("/").filter(Boolean);
-  const r = await pageLiveRoute(req, fx.env, fx.bucket, parts, url, { who: async () => user, coderAs: coderAs || (async () => ({ status: 200, data: {} })) });
+  const r = await pageLiveRoute(req, fx.env, fx.bucket, parts, url, { who: async () => user, coderAs: coderAs || (async () => ({ status: 200, data: {} })), fetchFn });
   return { status: r.status, data: await r.json().catch(() => ({})) };
 }
 const pagesPost = async (fx, body) => { const r = await artifactPages(new Request("https://gofarther.dev/api/coder/pages", { method: "POST", body: JSON.stringify(body) }), fx.env, fx.bucket, "u1"); return { status: r.status, data: await r.json() }; };
@@ -107,6 +107,18 @@ test("PD3 the shared version: viewers and the public link see the version chosen
   assert.match(await open(BO), /<p>two<\/p>/);
   const js = readFileSync(new URL("../public/page-share.js", import.meta.url), "utf8");
   assert.match(js, /Always share latest version/); assert.match(js, /'Sharing version ' \+ v\.version/);
+});
+test("PD3 a question asked inside the page is answered from the version the asker sees", async () => {
+  const fx = await fixture({ sample: {} }); fx.env.XAI_API_KEY = "x";
+  await artifactNow(fx.env, fx.bucket, "u1", {}, { html: PAGE("two"), title: "Plan", id: fx.id, base: 1, capabilities: { sample: {} } }, { chat: "chat-one" });
+  await call(fx, ANA, "page-share/" + fx.link, { method: "POST", body: { who: "bo", role: "viewer" } });
+  await call(fx, ANA, "page-share/" + fx.link, { method: "POST", body: { shareVersion: 1 } });
+  let sent = "";
+  const fetchFn = async (url, init) => { sent = JSON.parse(init.body).input[0].content; return Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: "ok" }] }] }); };
+  const ask = async (u) => { sent = ""; assert.equal((await call(fx, u, "page-cap/" + fx.link, { method: "POST", body: { cap: "sample", op: "ask", args: { input: "What does it say?" } }, fetchFn })).status, 200); return (/<page>(.*)<\/page>/s.exec(sent) || [])[1]; };
+  assert.match(await ask(BO), /one/); assert.doesNotMatch(await ask(BO), /two/);
+  assert.match(await ask(ANA), /two/);
+  await call(fx, ANA, "page-share/" + fx.link, { method: "POST", body: { who: "bo", role: "editor" } }); assert.match(await ask(BO), /two/, "an editor sees the newest");
 });
 
 test("PD4 a public page: the owner is asked on the permission card before each reply to a comment", async () => {
