@@ -151,7 +151,7 @@ const DOWN = "Your plan could not be checked just now. Try again in a moment.";
 const downAnswer = () => new Response(JSON.stringify({ error: { message: DOWN } }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": "2" } });
 
 /** Too many at once for what is left: said as the AI says it is busy, so whoever asked waits a little (not all of them equally long) and asks again. */
-const WAIT = "Many things are running at once, and together they may need more than what is left of this month's plan. This goes on when one of them is done.";
+export const WAIT = "Many things are running at once, and together they may need more than what is left of this month's plan. This goes on when one of them is done.";
 const waitAnswer = () => new Response(JSON.stringify({ error: { message: WAIT, code: "plan_wait" } }), { status: 429, headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": String(8 + Math.floor(Math.random() * 13)) } });
 
 const later = (ctx, p) => { const q = Promise.resolve(p).catch((e) => console.log("plan meter: " + String((e && e.message) || e).slice(0, 200))); try { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(q); } catch { /* the request is over */ } return q; };

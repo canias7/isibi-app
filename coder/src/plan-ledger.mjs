@@ -178,7 +178,7 @@ export function stopOf(s, now) {
  * ONE CALL ABOUT TO GO OUT. `turn` names the piece of work it belongs to: work under way when a limit is reached may finish
  * (PLAN.finishMs, finishOver); new work may not start. `quiet`: counted only (plans not switched on).
  * `lasts`: how long it may take, when that is longer than an answer does (a meeting). `by`: the person
- * it is for. `side`: whose use it is, when `who` doesn't tell (sideOf). `whole`: a dear one (a picture, a video, a call): it starts only when all of its guess is left.
+ * it is for. `side`: whose use it is, when `who` doesn't tell (sideOf). `whole`: a dear one (a picture, a video, a call): it starts only when all of its guess is left, and waits too while what is being written may need that.
  * `most`: what it may cost at its longest (crowded, above). → { ok: true }, { ok: false, stop } or { ok: false, wait: true }: not used up, only too many at once
  */
 export function open(s, { id, est, turn = "", who = "coder", quiet = false, free, lasts = 0, by = "", side = "", whole = false, most = 0 } = {}, now) {
@@ -188,6 +188,7 @@ export function open(s, { id, est, turn = "", who = "coder", quiet = false, free
   const put = () => { s.open[id] = { at: now, est: n(est), ...(n(most) ? { most: n(most) } : {}), who: who === "coder" && s.mates.includes(turn) ? "mate" : who, ...(by ? { by: String(by) } : {}), ...(side === "mates" || side === "coder" ? { side } : {}), ...(quiet || s.free ? { quiet: true } : {}), ...(n(lasts) > LOST_MS ? { for: n(lasts) } : {}) }; return { ok: true }; };
   if (quiet || s.free) return put();
   const r = room(s, now), left = r.left - held(s);
+  if (whole && left > 0 && left >= n(est) && crowded(s, r, n(est), now)) return { ok: false, wait: true };
   if (whole) return left > 0 && left >= n(est) ? put() : { ok: false, stop: { ...stopOf(s, now), ...(left > 0 ? { short: true } : {}) } };
   if (left > 0) { if (crowded(s, r, n(most), now)) return { ok: false, wait: true }; if (turn) s.turns[turn] = { at: now }; return put(); }
   const t = turn && s.turns[turn];

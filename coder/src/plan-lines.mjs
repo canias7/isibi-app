@@ -3,7 +3,7 @@
 // Everything here does nothing while plans are off.
 import { freeHere } from "./team-place.mjs";
 import { dollars, plansMode, ABROAD_MINUTE } from "./plan-config.mjs";
-import { stopWords } from "./plan-meter.mjs";
+import { stopWords, WAIT } from "./plan-meter.mjs";
 import { usage } from "./plan-ledger.mjs";
 
 const HOUR = 3_600_000, name = (id) => "line-" + id;
@@ -16,7 +16,7 @@ export async function lineStart(env, r, seconds, now = Date.now()) {
   const wait = Math.max(0, (r.joinAt || 0) - now);
   try {
     const x = await usage(env, r.uid, "open", { id: name(r.id), est: wait ? 0 : guess(r, seconds), whole: true, who: "lines", quiet: mode !== "on", free: freeHere(env, r.uid, r.email), lasts: wait + seconds * 1000 + 24 * HOUR }, now);
-    return x.ok ? "" : stopWords(x.stop);
+    return x.ok ? "" : x.wait ? WAIT : stopWords(x.stop);
   } catch { return mode === "on" ? "the owner's plan could not be checked just now. Try again in a minute" : ""; }
 }
 /** A meeting booked before, about to be joined: "" or why it isn't now. */
