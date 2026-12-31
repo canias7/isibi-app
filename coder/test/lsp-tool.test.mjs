@@ -818,7 +818,7 @@ test("LS14 LSP(param:value) deny and ask rules, as Claude Code's \"Match by inpu
   assert.equal(dec({ allow: ["LSP(operation:hover)"], deny: ["LSP(operation:hover)"] }).verdict, "deny", "an allow rule approves nothing here");
 });
 
-test("LS15 the chat shows Claude Code's row for every note: \"Found N new diagnostic issues in M files\", all its files counted, the issues a tap away with Claude Code's marks; the owner's values are hidden in it when saved", async () => {
+test("LS15 the chat shows Claude Code's row for every note, in plain words: \"Found 2 problems in cart.js\", or in how many files, all its files counted, the issues a tap away with Claude Code's marks; the owner's values are hidden in it when saved", async () => {
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const body = ui.slice(ui.indexOf("  function diagnosticsHTML(e, i) {"), ui.indexOf("\n  }\n", ui.indexOf("  function diagnosticsHTML(e, i) {")) + 4);
   const S = { open: {} };
@@ -826,8 +826,8 @@ test("LS15 the chat shows Claude Code's row for every note: \"Found N new diagno
   const make = new Function("S", "esc", "vOpen", body + "\nreturn diagnosticsHTML;");
   const draw = make(S, esc, (k) => !!S.open[k]); // (vOpen: the Verbose view, 2026-12-15)
   const e = { type: "diagnostics", files: [{ path: "src/a.ts", problems: [{ severity: "error", line: 2, column: 5, message: "Type 'string' is not <assignable>", code: "2322", source: "typescript" }, { severity: "warning", line: 3, column: 1, message: "unused", code: "", source: "" }] }, { path: "b.py", problems: [{ severity: "hint", line: 1, column: 1, message: "h", code: "", source: "Pyright" }] }] };
-  assert.match(draw(e, 7), /^<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="diag:7">Found 3 new diagnostic issues in 2 files<span>Show<\/span><\/button><\/div>$/);
-  assert.match(draw({ files: [{ path: "x.py", problems: [{ severity: "error", line: 1, column: 1, message: "m" }] }] }, 1), />Found 1 new diagnostic issue in 1 file</);
+  assert.match(draw(e, 7), /^<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="diag:7">Found 3 problems in 2 files<span>Show<\/span><\/button><\/div>$/);
+  assert.match(draw({ files: [{ path: "src/x.py", problems: [{ severity: "error", line: 1, column: 1, message: "m" }] }] }, 1), />Found 1 problem in x\.py</);
   assert.equal(draw({ files: [] }, 1), "");
   S.open["diag:7"] = true;
   const open = draw(e, 7);

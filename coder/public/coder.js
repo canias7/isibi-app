@@ -6255,7 +6255,7 @@
       stepChange(r, key) +
       // THE FILES A COMMAND CHANGED, under its step (the reference app's bashEditDiff, with CODER_BASH_EDIT_DIFF on).
       stepFiles(r, key) +
-      // THE NEW PROBLEMS IT MADE, by the language server (the reference app: "Found N new diagnostic issues in M files").
+      // THE NEW PROBLEMS IT MADE, by the language server ("Found 2 problems").
       stepProblems(r, key) +
       // WHAT THE SANDBOX STOPPED IT FROM DOING (2026-12-05), under its step.
       sbxViolations(r) +
@@ -6332,9 +6332,8 @@
     return '<div class="cd-files">' + rows + rest + note + '</div>';
   }
   /**
-   * WHAT THE LANGUAGE SERVERS REPORTED, ONE ROW FOR EACH NOTE CODER WAS GIVEN (the reference app's: "Found N new diagnostic issues in
-   * M files (ctrl+o to expand)", every problem of every file counted; "Fix base on the reference app docs, please", 2026-11-14), and
-   * the issues a tap away as its expanded view shows them: each file by its path, each problem with the reference app's mark for its
+   * WHAT THE LANGUAGE SERVERS REPORTED, ONE ROW FOR EACH NOTE CODER WAS GIVEN (the reference app's, 2026-11-14: every problem of every
+   * file counted; in plain words since 2026-12-31: "Found 2 problems in cart.js"), and the problems a tap away as its expanded view shows them: each file by its path, each problem with the reference app's mark for its
    * severity (✘ ⚠ ℹ ★, ● for any other), its line and column, its code and its source. Only text, never markup.
    */
   function diagnosticsHTML(e, i) {
@@ -6343,12 +6342,12 @@
     const n = files.reduce((a, f) => a + f.problems.length, 0);
     const k = 'diag:' + i, open = vOpen(k);
     const mark = (s) => ({ error: '✘', warning: '⚠', info: 'ℹ', hint: '★' }[s] || '●');
-    return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + n + ' new diagnostic issue' + (n === 1 ? '' : 's') + ' in ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
+    return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + n + ' problem' + (n === 1 ? '' : 's') + ' in ' + (files.length === 1 ? esc(files[0].path.split(/[\\/]/).pop()) : files.length + ' files') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
       (open ? '<pre class="cd-probs-list">' + files.map((f) => esc(f.path) + ':\n' + f.problems.map((p) => '  ' + mark(p && p.severity) + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '') + (p.source ? ' (' + esc(p.source) + ')' : '')).join('\n')).join('\n\n') + '</pre>' : '') +
     '</div>';
   }
   /**
-   * "Found N new diagnostic issues in 1 file", and the issues themselves a tap away (as the reference app's Ctrl+O shows them), each
+   * "Found N problems", under the step that names the file, and the problems themselves a tap away (as the reference app's Ctrl+O shows them), each
    * with the reference app's mark for its severity (✘ ⚠ ℹ ★: the owner, 2026-11-14, "start fixing and filling in gaps on those tools").
    * (A write's or an edit's own, in a chat from before 2026-11-14's per-step reports: diagnosticsHTML since.)
    */
@@ -6357,7 +6356,7 @@
     if (!list.length) return '';
     const all = Math.max(list.length, Number.isInteger(r.problemsAll) ? r.problemsAll : 0);
     const k = key + ':problems', open = vOpen(k);
-    return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + all + ' new diagnostic issue' + (all === 1 ? '' : 's') + ' in 1 file<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
+    return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + all + ' problem' + (all === 1 ? '' : 's') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
       (open ? '<pre class="cd-probs-list">' + list.map((p) => ({ warning: '⚠', info: 'ℹ', hint: '★' }[p.severity] || '✘') + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '')).join('\n') + (all > list.length ? '\n… and ' + (all - list.length) + ' more' : '') + '</pre>' : '') +
     '</div>';
   }

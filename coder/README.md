@@ -634,8 +634,8 @@ runs on the person's computer, and on the cloud machines. The original three ste
    they are not written.
    After each write of a JavaScript, TypeScript or Python file, the language server
    reports the new errors and warnings (`newProblems` in `coder-lsp.mjs`): to Grok as
-   Claude Code's "new diagnostics" note, to the chat as "Found N new diagnostic issues
-   in 1 file". (Showing a write while Grok writes it can't be done: xAI sends a tool
+   Claude Code's "new diagnostics" note, to the chat as "Found 2 problems in cart.js".
+   (Showing a write while Grok writes it can't be done: xAI sends a tool
    call whole, at the end.)
 
    **Edit is Claude Code's Edit** (tool 3, the owner, 2026-11-09: "Notebook for later,
@@ -767,8 +767,8 @@ runs on the person's computer, and on the cloud machines. The original three ste
      Since 2026-11-14 the machine starts the keeper (`LSP_KEEPERS`, as the AI's user in
      its sandbox) and keeps it, and what it already reported, for the whole chat; after
      every step, whatever the tool, Coder takes what came in (`lsp_take`), and late
-     reports come with the next message; the page shows "Found N new diagnostic issues
-     in M files". A missing file is refused before any hook (`lsp_file`), and
+     reports come with the next message; the page shows "Found N problems in cart.js"
+     (or "in M files"). A missing file is refused before any hook (`lsp_file`), and
      `LSP(operation:hover)`-style rules work. Tests: `test/lsp-tool.test.mjs`.
    - *web_fetch* (`coder-webfetch.mjs`; the pre-approved sites and domain rules in
      `coder-webfetch-sites.mjs`, which loads no Node module, for the Worker): Claude
