@@ -30,9 +30,10 @@
     // rows and what opens a row
     '[data-open]', '[data-mem]', '[data-only]', '[data-pg-type]', '[data-act-chat]', '[data-goto]', '[data-sc-pick]', '[data-sc-filter]', '[data-gs-page]', '[data-voice-set]', '#gsOutHost', '.mcx-row', '.fg-row', '[data-do="open"]', '[data-do="more"]', '.mts-days button', '#mtsPrev', '#mtsNext', '#mtsToday', '.mts-body button[data-id]:not([role])',
     '[data-mks="open"]', '[data-mks="market"]', '[data-mks="info"]', '[data-mks="file"]', '[data-mks="sort"]', '[data-cx="open"]', '[data-cx="fold"]', '[data-fg="open"]', '[data-fg="item"]', '[data-fg="file"]', '[data-w="open"]', '[data-w="back"]', '[data-w="done"]',
-    '#cdMemRepo', '[data-repo][role="option"]', '[data-folder][role="option"]', '#cdPgSort', '#cfRepo', '#cdChRepo', '#cdCompare', '[data-pg-cmp-a]', '[data-pg-cmp-b]', '[data-pg-vers]', '[data-pg-win]', '[data-pm-list]',
+    '#cdMemHere', '#cdMemCloud', '#cdMemAll', '#cdsOld', '#cdLscOpen', '#cdMemRepo', '[data-repo][role="option"]', '[data-folder][role="option"]', '#cdPgSort', '#cfRepo', '#cdChRepo', '#cdCompare', '[data-pg-cmp-a]', '[data-pg-cmp-b]', '[data-pg-vers]', '[data-pg-win]', '[data-pm-list]',
     // inside a chat: its steps, files, pages and side lists
-    '[data-tl]', '[data-tl-row]', '[data-tl-all]', '[data-cf]', '[data-dk]:not([data-dk^="fe-"])', '[data-desk="changes"]', '[data-desk="files"]', '[data-desk^="menu"]', '[data-file-view]', '[data-file-get]', '[data-page-win]', '[data-page-winid]', '[data-pwin-size]', '[data-pwin-x]',
+    '[data-tl]', '[data-tl-row]', '[data-tl-all]', '.cd-group-head', '[data-lpr="diff"]', '[data-lpr="tab"]', '[data-cf]', '[data-dk]:not([data-dk^="fe-"])', '[data-desk="changes"]', '[data-desk="files"]', '[data-desk^="menu"]', '[data-file-view]', '[data-file-get]', '[data-page-win]', '[data-page-winid]', '[data-pwin-size]', '[data-pwin-x]',
+    '[data-peek]', '[data-upeek-pic]', '[data-upeek-file]', '[data-upeek-paste]', '[data-sent-view]', // (a picture, a file or pasted words, shown large)
     '[data-bg-tr]', '[data-bg-etr]', '[data-bg-back]', '[data-bg-kind]', '[data-bg-show]', '[data-bg-showmenu]', '[data-bg-panel]', '[data-bg-xyes]', '[data-peer-chat]', '[data-coder-open]', '[data-finding-file]', '[data-step]:not([data-allow-next])', '[data-change]', '[data-problems]', '[data-card-all]', '#cdCtxChip', '#cdEarlier', '#cdMini',
   ].join(', ');
   const SAFE = '.gfp-grid, .gfp-page, .cd-rules, .cd-tools, .cd-gset'; // (switches there ask or limit: off is not less)

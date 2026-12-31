@@ -17,10 +17,11 @@
 (function () {
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const D = window.gofartherDesktop, IN = window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : '', LATER = 'gf_plan_seen' + IN, HELD = 'gf_plan_held' + IN, ON = 'gf_plan_on';
+  const D = window.gofartherDesktop, IN = window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : '', LATER = 'gf_plan_seen' + IN, ON = 'gf_plan_on';
   let ask = null, mount = null, v = null, at = 0, loading = null, failed = '', page = null, touched = 0, free = null, wasRefused = false;
   const st = { busy: '', err: '', row: '', at: '', move: null, side: 'personal', every: '', want: '', form: null, sent: false, paid: '', until: 0, timer: 0 };
   for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { touched = Date.now(); }, true);
+  const HELD = () => 'gf_plan_held' + IN + '_' + ((window.Auth && window.Auth.userId && window.Auth.userId()) || ''); // (each account's own, and each place's: two may use one computer)
   const get = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const put = (k, x) => { try { localStorage.setItem(k, JSON.stringify(x)); } catch (e) { /* for this page only */ } };
   const day = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', ...(t - Date.now() > 300 * 86400000 ? { year: 'numeric' } : {}) });
@@ -37,7 +38,7 @@
       const had = JSON.stringify(v), was = v; v = r.data; at = Date.now(); failed = ''; put(ON, !!v.on); if (!v.stopped) wasRefused = false;
       if (JSON.stringify(v) !== had) { draw(); tell(); }
       // (What a schedule could not start is started once, now that it can.)
-      if (v.on && !v.stopped && free) { const xs = get(HELD) || []; if (xs.length) { put(HELD, []); for (const n of xs) free(n); } }
+      if (v.on && !v.stopped && free) { const xs = get(HELD()) || []; if (xs.length) { put(HELD(), []); for (const n of xs) free(n); } }
       ready();
       return !was || was.state !== v.state;
     }
@@ -52,6 +53,8 @@
   const seen = () => { if (document.visibilityState === 'hidden' || Date.now() - looked < 200) return; looked = Date.now(); if (st.until > Date.now()) check(); else if (v && v.on) { if (locked()) fresh(); else stale(); if (Date.now() - billsAt > 600000) bills(); } if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } };
   // (A phone tells of the tab or the app coming back by the second only.)
   window.addEventListener('focus', seen); document.addEventListener('visibilitychange', seen);
+  // (The desktop app is left alone for hours: what waits there for the plan, a task or a chat's loop, goes on without anybody looking.)
+  if (D) setInterval(() => { if (v && v.on && v.stopped) stale(); }, 300000);
 
   // (Back from the payment page, a browser may show this page as it was left: its buttons work again.)
   window.addEventListener('pageshow', (e) => { if (e.persisted && st.busy) { st.busy = ''; draw(); load(true); bills(true); } });
@@ -113,8 +116,10 @@
     const t = seat(), said = T() && T().asked ? T().answer(T().asked) : '', own = t.role === 'owner', tv = own ? window.gfAccount.team() : null, B = tv && tv.bill, buy = !inApp(), bill = part === 'billing';
     const have = tv && tv.seats && tv.seats.have, spare = tv && tv.seats ? Object.values(tv.seats.spare).reduce((a, n) => a + n, 0) : 0, count = (std) => (have ? (std ? have.standard : (have.premium || 0) + (have.premium_plus || 0)) : tv.people.filter((p) => (p.kind === 'standard') === std).length), some = (n, w) => (n ? n + ' ' + w + (n === 1 ? ' seat' : ' seats') : '');
     const info = v.state === 'free' ? 'This team is free to use, and has no limit.' : !own ? 'In ' + t.name + '. Your team pays for it.' : tv ? [some(count(false), 'Premium'), some(count(true), 'Standard'), spare ? spare + ' empty' : ''].filter(Boolean).join(', ') : '';
-    const words = own && B && B.end && v.state !== 'free' ? (tv.state === 'active' ? 'Renews on ' : tv.state === 'ending' ? 'Cancelled. It runs until ' : 'Paid until ') + day(B.end) : '';
-    const head = '<section class="pl-box pl-head"><div><h2>' + (v.state === 'free' ? 'Free' : own ? 'Team' : esc(t.seat) + ' seat') + '</h2>' + (info ? '<p>' + esc(info) + '</p>' : '') + (words ? '<p>' + esc(words) + '</p>' : '') + '</div>' + (own && buy && v.state !== 'free' ? '<div class="pl-hr">' + (B ? '<span><b>' + esc(B.nextPrice) + '</b> ' + per(B.every) + '</span>' : '') + btn('team-billing', 'Manage plan', { main: 1 }) + '</div>' : '') + '</section>';
+    // (What was declined, or is over, isn't paid until any day: said in the words of the team's own Billing.)
+    const wrong = own && B && v.state !== 'free' ? { past_due: 'Your last payment didn’t go through.' + (B.graceUntil ? ' The team works until ' + day(B.graceUntil) + '.' : ''), unpaid: 'The team is read only, because the last payment didn’t go through.', stopped: 'The team is paused while a payment is being looked into with your bank.', ended: 'The team’s plan has ended.' }[tv.state] || '' : '';
+    const words = wrong || (own && B && B.end && v.state !== 'free' ? (tv.state === 'active' ? 'Renews on ' : tv.state === 'ending' ? 'Cancelled. It runs until ' : 'Paid until ') + day(B.end) : '');
+    const head = '<section class="pl-box pl-head"><div><h2>' + (v.state === 'free' ? 'Free' : own ? 'Team' : esc(t.seat) + ' seat') + '</h2>' + (info ? '<p>' + esc(info) + '</p>' : '') + (words ? '<p' + (wrong ? ' class="pl-warn" role="status"' : '') + '>' + esc(words) + '</p>' : '') + '</div>' + (own && buy && v.state !== 'free' ? '<div class="pl-hr">' + (B ? '<span><b>' + esc(B.nextPrice) + '</b> ' + per(B.every) + '</span>' : '') + btn('team-billing', 'Manage plan', { main: 1 }) + '</div>' : '') + '</section>';
     if (bill) return head + (own && v.state !== 'free' ? rows([['team-billing', 'card', 'Payment method', '', PL], ['team-billing', 'doc', 'Invoices', '', PL]]) : '');
     // (Whose bill it is stands on Billing for the admin; what seat somebody has, beside its use.)
     return (own && buy && v.state !== 'free' ? '' : head) + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(stopSaid(v.stopped))) + '</p>' : '') + useHTML('Your usage this month', (v.state !== 'past_due' && (v.stopped || near()) ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '')) +
@@ -334,7 +339,7 @@
     locked, fresh, offer, buy,
     stopped: () => (v && v.on && v.stopped ? { words: stopSaid(v.stopped) } : null),
     async stoppedNow() { if (!v || v.on) await load(); return this.stopped(); },
-    hold(name) { const xs = get(HELD) || []; if (name && !xs.includes(name)) put(HELD, [...xs, name].slice(-50)); },
+    hold(name) { const xs = get(HELD()) || []; if (name && !xs.includes(name)) put(HELD(), [...xs, name].slice(-50)); },
     onFree(fn) { free = fn; },
   };
 })();

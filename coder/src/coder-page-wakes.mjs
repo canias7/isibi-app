@@ -8,7 +8,7 @@
  *
  * Kept: coder/page-wakes/<uid>--<chat>.json { uid, chat, at } (one per chat), and coder/<uid>/<chat>/page-wakes-at.json [times].
  */
-export const WAKES_PER_HOUR = 10, WAKE_WINDOW_MS = 60 * 60 * 1000;
+export const WAKES_PER_HOUR = 10, WAKE_WINDOW_MS = 60 * 60 * 1000, PLAN_WAIT_MS = 32 * 24 * 60 * 60 * 1000;
 export const WAKE_PREFIX = "coder/page-wakes/";
 const UID = /^[\w-]{1,80}$/, CHAT = /^[a-z0-9][a-z0-9-]{2,40}$/;
 async function getJson(bucket, key, fallback) {
@@ -53,8 +53,13 @@ export async function runPageWakes(env, deps, now = Date.now()) {
     if (!(await takeWake(bucket, rec.uid, rec.chat, now))) { held++; continue; }
     const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + rec.chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pageNotice: true, effort: "low" }) }), { id: rec.uid, email: prof.email }).catch(() => null);
     if (res && (res.status === 200 || res.status === 202)) woken++;
-    // (At the plan's limit, 2026-12-25: the notice waits for room.)
-    else if (res && res.status === 402) { await putJson(bucket, key, rec); held++; }
+    // (At the plan's limit, 2026-12-25: the notice waits for room, a month at most: the plan has begun again by then. A turn that didn't begin
+    // is none of the hour's.)
+    else if (res && res.status === 402) {
+      const times = timesKey(rec.uid, rec.chat); await putJson(bucket, times, (await getJson(bucket, times, [])).filter((t) => t !== now));
+      if (now - Number(rec.at || now) < PLAN_WAIT_MS) await putJson(bucket, key, rec);
+      held++;
+    }
   }
   return { woken, held };
 }

@@ -465,7 +465,7 @@ export function did(s, { place, chat, kind, where }, now) {
 /** THE SEATS OF THE NEXT BILL: those the admin decided on, with who goes to another kind then. (Never paid for yet: the smallest team's.) */
 export const want = (s) => { if (!s.chosen) return atLeast(taken(s, true)); const t = taken(s), on = moves(s); return counts((k) => Math.max(s.chosen[k], t[k]) + on[k]); };
 export const teamPacks = (s, now) => {
-  const from = s.month ? s.month.start : 0, packs = s.bill.packs.filter((p) => p.at >= from && !p.gone), open = s.bill.tries.filter((t) => t.kind === "pack" && t.until > now && !packs.some((p) => p.session && p.session === t.session));
+  const from = s.month ? s.month.start : 0, packs = s.bill.packs.filter((p) => p.at >= from && !p.gone), open = s.bill.tries.filter((t) => t.kind === "pack" && t.until > now && !s.bill.packs.some((p) => p.session && p.session === t.session));
   const each = {};
   for (const p of packs) each[p.uid] = (each[p.uid] || 0) + p.cents;
   for (const t of open) each[t.uid] = (each[t.uid] || 0) + t.cents;

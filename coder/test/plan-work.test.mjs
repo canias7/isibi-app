@@ -2,6 +2,8 @@
 // stand-in model; no network, no AI call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { rig } from "./fixtures/mate-rig.mjs";
 import { ghRig } from "./fixtures/github-stand-in.mjs";
 import { put, say } from "./fixtures/cloud-rig.mjs";
@@ -104,4 +106,18 @@ test("PW-MV a Mate's voice chat with plans on: the line is this server's own add
   const no = await go("u9", { op: "start", talk: T, mate: "gloopy-main", name: "Rosa" }); assert.equal(no.status, 402); assert.ok((await no.json()).error);
   assert.equal((await go("u9", { op: "line", talk: T })).status, 402); assert.equal((await go("u9", { op: "end", talk: T })).status, 200);
   const off = await (await go("u1", { op: "line", talk: T }, planEnv("off"))).json(); assert.match(off.url, /^wss:\/\/api\.x\.ai\//); assert.equal(out, 1);
+});
+
+test("a task on this computer that waited for the plan starts in the place it waited in, for the account it waited for", async () => {
+  const kept = new Map(), nothing = () => {}, code = readFileSync(new URL("../public/plans.js", import.meta.url), "utf8");
+  // (The page as it loads in one place: what has to wait, and what starts once this place's plan has room.)
+  const page = async (who, team, stopped, hold) => {
+    const started = [], window = { gofartherDesktop: {}, addEventListener: nothing, dispatchEvent: nothing, Auth: { userId: () => who, team: () => team } };
+    vm.runInNewContext(code, { window, document: { addEventListener: nothing, visibilityState: "visible" }, localStorage: { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => kept.set(k, v) }, CustomEvent: class {}, setInterval: nothing, setTimeout: nothing, clearTimeout: nothing });
+    window.gfPlan.onFree((name) => started.push(name)); window.gfPlan.use(async () => ({ status: 200, data: { ok: true, on: true, state: "active", stopped: stopped ? { which: "month" } : null } }), null);
+    await window.gfPlan.stoppedNow(); if (hold) window.gfPlan.hold(hold); return started.join();
+  };
+  await page("ana", "aaaaaaaaaaaa", true, "team-news"); await page("ana", "", true, "my-news");
+  assert.equal(await page("leo", "", false), ""); assert.equal(await page("ana", "", false), "my-news"); assert.equal(await page("ana", "", false), "");
+  assert.equal(await page("ana", "aaaaaaaaaaaa", false), "team-news");
 });

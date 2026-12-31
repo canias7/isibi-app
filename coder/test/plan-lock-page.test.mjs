@@ -88,6 +88,12 @@ run("the shortcuts that do something open it too; the ones that move don't", { a
   assert.equal(await p.evaluate(() => window.gfPlanLock.stop()), true, "what starts by another way than a press"); await x.up(); await p.keyboard.press("Escape"); await x.gone();
   await p.keyboard.press("Control+,"); await p.waitForSelector(".cd-set-page"); assert.equal(await x.card(), 0);
 });
+run("the desktop app's own buttons that only show something: another list, all folders, a chat's changes and its steps", { at: "/plugins" }, async (x) => {
+  const code = ["coder.js", "coder-schedule.js", "messages.js"].map((f) => readFileSync(new URL("../public/" + f, import.meta.url), "utf8")).join("\n"), tag = (q) => { const m = new RegExp("<button[^>]*" + q + "[^>]*>[^<]*").exec(code); assert.ok(m, q); return m[0] + "</button>"; };
+  const free = (q) => x.p.evaluate((h) => { const d = document.createElement("div"); d.innerHTML = h; document.querySelector("#gfApp").append(d); const f = window.gfPlanLock.free(d.firstChild); d.remove(); return f; }, tag(q));
+  for (const q of ['id="cdMemHere"', 'id="cdMemCloud"', 'id="cdMemAll"', 'id="cdsOld"', 'id="cdLscOpen"', 'data-lpr="diff"', 'data-lpr="tab"', 'data-group="\' \\+ esc\\(gk\\)']) assert.equal(await free(q), true, q);
+  for (const q of ['data-lpr="send"', "data-sc-run", "data-group>"]) assert.equal(await free(q), false, q);
+});
 run("a button drawn again while it is pressed: the card all the same; not for a press that is dragged away", {}, async (x) => {
   const { p } = x, add = p.locator("[data-cx=add]"), at = await add.boundingBox(), y = at.y + at.height / 2, redraw = () => p.evaluate(() => { const b = document.querySelector("[data-cx=add]"); b.outerHTML = b.outerHTML; });
   await p.mouse.move(at.x + 20, y); await p.mouse.down(); await redraw(); await p.mouse.up(); await x.up(); await p.keyboard.press("Escape"); await x.gone();

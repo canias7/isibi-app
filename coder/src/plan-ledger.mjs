@@ -54,10 +54,10 @@ function matesShare(s, start) {
   for (const [d, x] of Object.entries(s.days)) if (d >= from) for (const [k, v] of Object.entries(x)) { all += v; if (sideOf(k) === "mates") mates += v; }
   return all ? mates / all : 0;
 }
-/** The month of now: started again when its time is up. (`mates`: how much of `used` was the Mates'; the rest is Coder's.) */
-export function roll(s, now) {
+/** The month of now: started again when its time is up, and for the smaller plan it goes to then (`next`), whether the news of that is here or not. (`turned`: a bigger one it went to with this month: all of the month is that plan's. `mates`: how much of `used` was the Mates'; the rest is Coder's.) */
+export function roll(s, now, turned = false) {
   if (!running(s, now)) return;
-  const p = s.sub, seat = p.plan === "team" ? s.seat : null, plan = seat ? "team" : planBy(p.plan) ? p.plan : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
+  const p = s.sub, seat = p.plan === "team" ? s.seat : null, less = p.next && now >= p.end && planBy(p.next.plan) && planBy(p.plan) && planBy(p.next.plan).times < planBy(p.plan).times, to = less ? p.next.plan : p.plan, plan = seat ? "team" : planBy(to) ? to : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
   if (!was || was.start !== start) {
     // (The month is a new one before the last was over: the plan went from the month to the year. The money for the days left was given
     // back, so what was used past the days gone by comes along.)
@@ -70,11 +70,11 @@ export function roll(s, now) {
   // (Another plan in the middle of a month: it holds the difference for the days left, as the difference in price is for those days.)
   if (seat) m.full = seat.full;
   else if (m.plan !== plan) {
-    const full = monthOf(plan, m.margin), left = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
+    const full = monthOf(plan, m.margin), left = turned ? 1 : Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
     // (That bigger plan's money given back: the month is what it was before it. `ups`: what it was before each one, this month.)
     const ups = m.ups || [], k = ups.findIndex((x) => x.plan === plan);
     if (p.back && full < m.full) { m.max = Math.min(m.max, k < 0 ? full : ups[k].max); m.ups = ups.slice(0, Math.max(0, k)); }
-    else { if (full > m.full) m.ups = [...ups, { plan: m.plan, max: m.max }]; m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); }
+    else { if (full > m.full && !turned) m.ups = [...ups, { plan: m.plan, max: m.max }]; m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); }
     m.full = full; m.plan = plan;
   }
   // (A part for each week was kept here once.)
@@ -234,7 +234,8 @@ export function view(s, now) {
   sweep(s, now); roll(s, now);
   const on = running(s, now), p = s.sub, r = room(s, now), used = on ? pct(s.month.used, maxOf(s, now)) : 0;
   const state = s.free ? "free" : on === "past_due" ? "past_due" : on ? on : p ? (p.status === "disputed" || p.status === "refunded" ? p.status : p.status === "past_due" ? "unpaid" : "ended") : "none";
-  const packed = s.packs.filter((x) => !x.gone);
+  // (Of the packs since there were none left: those used up before would make a new one look nearly used up.)
+  const since = s.packs.findLastIndex((x) => x.anew), packed = s.packs.filter((x, i) => !x.gone && (i >= since || x.left > 0));
   const parts = {};
   const from = on ? new Date(s.month.start).toISOString().slice(0, 10) : "";
   for (const [d, x] of Object.entries(s.days)) if (d >= from) for (const [k, v] of Object.entries(x)) parts[k] = (parts[k] || 0) + v;
@@ -310,23 +311,26 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
   if (!s.customer || customer !== s.customer) return { ok: false, why: "customer" };
   if (!(seq > s.applied)) return { ok: true, old: true };
   s.applied = seq;
+  let turned = false;
   if (sub && STATUSES.has(sub.status) && sub.start > 0 && sub.end > sub.start) {
     const was = s.sub && s.sub.id === String(sub.id) ? s.sub : null, late = sub.status === "past_due";
     // (A bigger plan counts only once it is paid.)
     const plan = !planBy(sub.plan) ? (was && was.plan) || PLANS[0].id : late && was && planBy(was.plan) && planBy(sub.plan).times > planBy(was.plan).times ? was.plan : sub.plan;
+    // (The plan it was to go to with this month, heard of only now, or paid for only now: the month is that plan's from its first second.)
+    turned = !!was && (was.turned === sub.start || (!!was.next && was.next.plan === sub.plan && sub.start >= was.end));
     const next = sub.next && planBy(sub.next.plan) && EVERY.includes(sub.next.every) ? { plan: sub.next.plan, every: sub.next.every, at: n(sub.next.at) || sub.end } : null;
-    // (Since when it is not paid: its renewal, or a payment in the middle that failed. Into the next month unpaid, it is still that day.)
-    const since = !late ? 0 : was && was.status === "past_due" ? was.since || was.start : now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
-    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}), ...(sub.back ? { back: true } : {}), ...(sub.coming ? { coming: true } : {}), ...(sub.other ? { other: true } : {}) };
+    // (Since when it is not paid: its renewal (`coming`: that bill is still open, however late it is heard of), or a payment in the middle that failed. Into the next month unpaid, it is still that day.)
+    const since = !late ? 0 : was && was.status === "past_due" ? was.since || was.start : sub.coming || now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
+    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}), ...(sub.back ? { back: true } : {}), ...(sub.coming ? { coming: true } : {}), ...(sub.other ? { other: true } : {}), ...(turned && plan !== sub.plan ? { turned: sub.start } : {}) };
   }
   else if (!sub && s.sub) s.sub = { ...s.sub, status: "ended" };
   takePacks(s, packs);
   if (running(s, now)) s.loose = 0;
-  roll(s, now);
+  roll(s, now, turned);
   return { ok: true };
 }
 function takePacks(s, packs) {
-  const had = new Map(s.packs.map((p) => [p.id, p]));
+  const had = new Map(s.packs.map((p) => [p.id, p])), none = !packsLeft(s);
   for (const p of packs) {
     const old = had.get(p.id);
     // (A pack given back or fought over holds nothing; one won back holds what it had left.)
@@ -334,6 +338,7 @@ function takePacks(s, packs) {
     else s.packs.push({ id: String(p.id), session: String(p.session || ""), ticks: packOf(), left: packOf(), cents: n(p.cents), at: p.at, ...(p.gone ? { gone: true } : {}) });
   }
   s.packs.sort((a, b) => a.at - b.at);
+  const first = none && s.packs.find((p) => !had.has(p.id)); if (first) first.anew = true;
 }
 /**
  * A SEAT IN A TEAM (2026-12-25, src/team-ledger.mjs): a person's place in a team has its own record here, and the team says what is in
@@ -348,7 +353,7 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   s.sub = { id: String(sub.id), status: sub.status, plan: "team", every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(sub.status === "past_due" ? { since: sub.since > 0 ? Math.min(sub.since, sub.start) : sub.start } : {}), ...(sub.coming ? { coming: true } : {}) };
   if (running(s, now)) s.loose = 0;
   roll(s, now);
-  for (const g of gifts) { if (g.gone) { if (s.extras[g.id]) s.extras[g.id].ticks = 0; } else give(s, { key: g.id, ticks: (packOf() * n(g.cents)) / PLAN.packCents, month: g.month }, now); }
+  for (const g of gifts) { const ticks = (packOf() * n(g.cents)) / PLAN.packCents; if (s.extras[g.id]) s.extras[g.id].ticks = g.gone ? 0 : n(ticks); else if (!g.gone) give(s, { key: g.id, ticks, month: g.month }, now); } // (one won back holds what it did)
   if (part && s.month && s.month.start === part.start) for (const g of part.list) {
     if (!(g.id > s.seat.id)) continue;
     s.month.max = g.how === "whole" ? n(g.ticks) : g.how === "on" ? s.month.used + n(g.ticks) : s.month.max + n(g.ticks);
@@ -357,7 +362,17 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   return { ok: true };
 }
 /** The seat given up: what was left of this month's use, which goes to whoever sits there next (without what their work still going on may cost). */
-export function leave(s, a, now) { sweep(s, now); roll(s, now); const left = s.month && running(s, now) ? Math.max(0, s.month.max - s.month.used - mayCost(s, now)) : 0; if (s.month) s.month.max -= left; return { ok: true, left }; }
+export function leave(s, a, now) {
+  sweep(s, now);
+  // (Stopped, or not paid for in time: nobody uses it now, and it is all there for the next person once the team goes on.)
+  const p = s.sub, still = !!p && (p.status === "disputed" || p.status === "past_due");
+  if (still) s.sub = { ...p, status: "active" };
+  roll(s, now);
+  if (still) s.sub = p;
+  const left = s.month && (still || running(s, now)) ? Math.max(0, s.month.max - s.month.used - mayCost(s, now)) : 0;
+  if (s.month) s.month.max -= left;
+  return { ok: true, left };
+}
 
 /**
  * ONE TRY WITH THE BACKUP CARD FOR EACH INVOICE (plan-billing.mjs), written down before it is made: { invoice, pm } takes it, and answers with the

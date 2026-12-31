@@ -72,3 +72,18 @@ run("money given back is said beside its bill, and another way to pay by its nam
   Object.assign(c, { refunded: true, amount_refunded: c.amount }); cus.invoice_settings.default_payment_method = { type: "cashapp", cashapp: {} };
   await x.p.goto(HOME + "/team/billing"); await x.see("$150, refunded", ".tm-page"); await x.see("Cash App", ".tm-page");
 });
+run("a team's last month, and one that isn't paid: Usage doesn't say that it starts again, and no bill is announced that won't come", async (w, page) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id; await w.join(t, ana, leo); const day = (d) => new Date(d).toLocaleDateString("en-US", { day: "numeric", month: "long" }), end = (await ana.get(url)).d.bill.end;
+  const x = await page(ana, { team: t, at: "/team/usage" }), out = async () => { await x.p.evaluate((u) => window.gfTeam.pages.ranOut(u), leo.id); await x.see("Leo", ".tm-win").catch(() => x.see("leo", ".tm-win")); const s = await x.text(".tm-win"); await x.p.keyboard.press("Escape"); return s; };
+  await x.see("This month. Starts again on " + day(end) + ".", ".tm-page"); assert.match(await out(), new RegExp("fills up again on " + day(end)));
+  assert.equal((await ana.post(url + "/cancel", {})).status, 200); await x.p.goto(HOME + "/team/usage"); await x.see("This month. Ends on " + day(end) + ".", ".tm-page"); let s = await out(); assert.doesNotMatch(s, /fills up again|can work again on/); assert.match(s, /If you keep the plan, your bill goes from \$150 to \$250 a month\. \$[\d.]+ now/);
+  await x.p.evaluate(() => window.gfTeam.show("team-people")); await x.see("2 people", ".tm-page"); await x.p.selectOption('[data-pick="seat:' + leo.id + '"]', "premium"); await x.see("If you keep the plan, from then on the team’s bill is $250 a month.", ".tm-win"); await x.p.keyboard.press("Escape");
+  const y = await page(ana, { team: t, at: "/team/usage", where: "phone" }); await y.see("% used", ".tm-page"); assert.doesNotMatch(await y.text(), /tarts again/); // (the phone app isn't told of the bill)
+  await ana.post(url + "/resume", {}); w.forward(30 * DAY + 1000); w.stripe.renew(false); await ana.get(url + "?fresh=1"); await x.p.goto(HOME + "/team/usage"); await x.see("% used", ".tm-page"); assert.doesNotMatch(await x.text(), /[Ss]tarts again on/); assert.doesNotMatch(await out(), /fills up again|can work again on/);
+});
+run("Settings > Billing of a team whose payment was declined, is looked into, or that has ended: said there, and not that it is paid until some day", async (w, page) => {
+  const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id, x = await page(ana, { team: t, at: "/settings/billing" }), at = async (words) => { await ana.get(url + "?fresh=1"); await x.p.goto(HOME + "/settings/billing"); await x.see(words, ".pl-page"); assert.doesNotMatch(await x.text(".pl-page"), /Paid until|Renews on/); };
+  await x.see("Renews on", ".pl-page"); w.stripe.fight(w.stripe.charges[0], "needs_response"); await at("The team is paused while a payment is being looked into with your bank."); w.stripe.fight(w.stripe.charges[0], "won");
+  w.forward(31 * DAY); w.stripe.renew(false); await at("Your last payment didn’t go through. The team works until "); await shot(x.p, "settings-owed"); w.forward(14 * DAY); await at("The team is read only, because the last payment didn’t go through.");
+  assert.equal((await ana.post(url + "/cancel", {})).status, 200); await at("The team’s plan has ended.");
+});
