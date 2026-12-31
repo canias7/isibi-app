@@ -16,6 +16,7 @@ import * as L from "../container/local-plugins.mjs";
 import { withMoreSkills } from "../container/coder-more-skills.mjs";
 import { overrideOffText } from "../container/coder-skill-settings.mjs";
 import { pluginLspServers } from "../container/coder-lsp-plugins.mjs";
+import { activeOutputStyle } from "../container/coder-output-styles.mjs";
 import { SKILLS_MAX, readSkills, skillEventList, skillIssueText } from "../container/coder-skills.mjs";
 import { cleanTeamSkill } from "../src/team-parts.mjs";
 import { repoSkillsMenu } from "../src/coder-repo-skills.mjs";
@@ -252,4 +253,17 @@ test("a long skill or command of a plugin is shown whole on its page, as a chat 
   for (const n of ["a", "b"]) { assert.ok(of(n).endsWith("The end."), n); assert.ok(got["kit:" + n].body.endsWith("The end."), n); }
   assert.equal(found.runs, true);
   assert.ok(of("c").length <= 60_010 && of("c").endsWith("\n…"));
+});
+
+test("a way of answering a plugin gives every chat by itself is on the plugin's page, and only then used by itself", async () => {
+  const st = (more = "") => "---\nname: Pirate\ndescription: Talks like a pirate\nforce-for-plugin: true\n" + more + "---\nTalk like a pirate.", used = (root, f) => { const a = activeOutputStyle({ plugins: [{ ...f, root }] }); return a.forced ? a.style.text : ""; };
+  const auto = (k) => k.found.inside.filter((x) => x.kind === "auto").map((x) => [x.name, x.about, x.when, x.text]), row = ["Pirate", "Talks like a pirate", "By itself, the whole time a chat is open.", "Talk like a pirate."];
+  for (const files of [{ "output-styles/p.md": st() }, { ".claude-plugin/plugin.json": JSON.stringify({ name: "kit", outputStyles: ["./looks", "./one.md"] }), "one.md": st(), "output-styles/no.md": st() }]) {
+    const k = await kit({ ...md("skills/a/SKILL.md"), ...files }, used);
+    assert.deepEqual([auto(k), k.looked, k.found.runs], [[row], "Talk like a pirate.", false]);
+  }
+  let k = await kit({ ...md("skills/a/SKILL.md"), ".claude-plugin/plugin.json": JSON.stringify({ name: "kit", outputStyles: "looks/../odd" }), "odd/p.md": st() }, used);
+  assert.deepEqual([auto(k), k.looked], [[], ""]);
+  k = await kit({ ...md("skills/a/SKILL.md"), "output-styles/p.md": st().replace("true", "false") }, used);
+  assert.deepEqual([auto(k), k.looked], [[], ""]);
 });

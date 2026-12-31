@@ -213,20 +213,27 @@ function filesOf(bytes, base) {
   const js = async (rel) => { try { return JSON.parse(String(await text(rel, 500_000)).replace(/^\uFEFF/, "")); } catch { return null; } };
   return { bad: !!es.error, names: [...files.keys()], text, js };
 }
-/** Its connectors that run a command, its programs that keep running (as container/coder-pluginmonitors.mjs reads them) and its language servers: { servers, monitors, lsp }. */
-async function startsIn({ js }, plugin, { entryLsp = null, entryParts = null } = {}) {
-  const inPlug = (p) => String(p || "").replace(/^\.\//, "").replace(/\/+$/, ""), manifest = { ...(entryParts || {}), ...((await js(".coder-plugin/plugin.json")) || (await js(".claude-plugin/plugin.json")) || {}) };
+/** Its connectors that run a command, its programs that keep running (as container/coder-pluginmonitors.mjs reads them), its language servers, and the output styles every chat gets by themselves (container/coder-output-styles.mjs): { servers, monitors, lsp, styles }. */
+async function startsIn({ js, text, names }, plugin, { entryLsp = null, entryParts = null } = {}) {
+  const inPlug = (p) => String(p || "").replace(/^\.\//, "").replace(/\/+$/, ""), own = (await js(".coder-plugin/plugin.json")) || (await js(".claude-plugin/plugin.json")) || {}, manifest = { ...(entryParts || {}), ...own };
   const servers = Object.fromEntries(Object.entries(plugin.mcpServers || {}).filter(([, v]) => typeof v.command === "string" || (typeof v.headersHelper === "string" && String(v.url || "").includes("${"))));
   const at = manifest.experimental && manifest.experimental.monitors !== undefined ? manifest.experimental.monitors : manifest.monitors, got = Array.isArray(at) ? at : await js(typeof at === "string" ? inPlug(at) : "monitors/monitors.json");
   const monitors = (Array.isArray(got) ? got : []).slice(0, 20).filter((m) => m && typeof m.name === "string" && typeof m.command === "string");
   const maps = [await js(".lsp.json")], lsp = {};
   for (const x of [manifest.lspServers, entryLsp].flat()) maps.push(typeof x === "string" ? await js(inPlug(x)) : x);
   for (const m of maps) if (m && typeof m === "object" && !Array.isArray(m)) for (const [k, v] of Object.entries(m)) if (/^[\w.-]{1,64}$/.test(k) && k !== "__proto__" && v && typeof v.command === "string") lsp[k] = v;
-  return { servers, monitors, lsp: Object.fromEntries(Object.entries(lsp).slice(0, 30)) };
+  const styles = [];
+  for (const x of [own.outputStyles === undefined ? "output-styles" : own.outputStyles].flat()) if (typeof x === "string") for (const f of names) {
+    const at = inPlug(x).replace(/^\.$/, "");
+    if (!/\.md$/i.test(f) || styles.some((z) => z.file === f) || (f !== at && f.split("/").slice(0, -1).join("/") !== at)) continue;
+    const t = await text(f, 1_100_000), m = t === null ? null : frontmatter(t);
+    if (m && m.body.trim() && /^(?:true|yes|on|1)$/i.test(String(m.fields["force-for-plugin"] || "").trim())) styles.push({ file: f, all: t, name: String(m.fields.name || "").trim() || f.split("/").pop().replace(/\.md$/i, ""), about: String(m.fields.description || ""), text: m.body.trim() });
+  }
+  return { servers, monitors, lsp: Object.fromEntries(Object.entries(lsp).slice(0, 30)), styles };
 }
 /** What a plugin's page shows that starts by itself, each as a digest: kept with the plugin, and all the person's computer starts of it (container/local-plugins.mjs readPlugin). 2026-12-31. */
 export async function startsOf(bytes, base, plugin, more = {}) {
-  const s = await startsIn(filesOf(bytes, base), plugin, more), texts = [...Object.entries(s.servers).map(([k, v]) => startText("connector", k, v)), ...s.monitors.map((m) => startText("monitor", m.name.trim().slice(0, 100), [m.command, m.when === undefined ? "always" : m.when])), ...Object.entries(s.lsp).map(([k, v]) => startText("language server", k, v))];
+  const s = await startsIn(filesOf(bytes, base), plugin, more), texts = [...Object.entries(s.servers).map(([k, v]) => startText("connector", k, v)), ...s.monitors.map((m) => startText("monitor", m.name.trim().slice(0, 100), [m.command, m.when === undefined ? "always" : m.when])), ...Object.entries(s.lsp).map(([k, v]) => startText("language server", k, v)), ...s.styles.map((x) => startText("style", x.file.split("/").pop(), x.all))];
   return Promise.all(texts.map(async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("")));
 }
 /**
@@ -271,6 +278,7 @@ export async function insideOf(bytes, base, plugin, { entryLsp = null, entryPart
     items.push({ kind: "auto", name: String(h.statusMessage || "").replace(/[.…]+$/, "").slice(0, 60) || named(c, plain(when.replace(/^every time /, "").replace(/"/g, ""))), about: "Runs by itself " + when + ".", when: "By itself, " + when + ".", ...(ask ? { text: ask.slice(0, TEXT_MAX) } : { runs: true, code: c }) });
   }
   for (const m of starts.monitors) { runs = true; const skill = /^on-skill-invoke:(.+)$/.exec(m.when || ""); items.push({ kind: "auto", name: plain(m.name.slice(0, 60)), about: String(m.description || "").slice(0, 300), runs: true, when: "By itself, " + (skill ? "from when its skill " + skill[1].slice(0, 60) + " is used, until the chat ends" : "the whole time a chat is open") + ".", code: await code(m.command) }); }
+  for (const x of starts.styles) items.push({ kind: "auto", name: plain(x.name.slice(0, 60)), about: x.about.slice(0, 300), when: "By itself, the whole time a chat is open.", text: x.text.length > TEXT_MAX ? x.text.slice(0, TEXT_MAX) + "\n…" : x.text });
   for (const a of plugin.agents || []) { const f = frontmatter(a.text || ""); items.push({ kind: "helper", name: plain(f.fields.name || a.file), key: String(f.fields.name || a.file).replace(/\.md$/, ""), about: String(f.fields.description || "").slice(0, 300), text: f.body.trim() }); }
   for (const [k, v] of Object.entries(starts.lsp)) { runs = true; const x = Object.keys(v.extensionToLanguage || {}).slice(0, 8).join(", "); items.push({ kind: "checker", name: plain(k), about: "Finds mistakes in code while Coder works" + (x ? " (" + x + ")" : "") + ".", runs: true, when: "By itself, when Coder works on " + (x ? x + " files." : "files it understands."), code: await code(v.command, v.args, v.env) }); }
   return { items, runs };
