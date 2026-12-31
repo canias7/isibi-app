@@ -2447,7 +2447,7 @@ test("CD85 the cloud settings store that is left (2026-12-05: the environment ro
   // THE PAGE: no environment card, no call to the deleted routes; the key card's words stay.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   for (const gone of ["cdEnvSel", "askText('Add environment'", "head('Environment: '", "Archive this environment", "Create new environment?", "call('/environments'", "/envchange'", "Update the setup script of", "S.envInfo"]) assert.equal(ui.includes(gone), false, gone);
-  assert.match(ui, /This secret is saved on the environment of this chat/);
+  assert.match(ui, /It’s kept in this chat’s environment, for every chat that uses it/);
 });
 
 test("CD-F9 the @ file list: GitHub failing to list the tree is an error (not an empty list), so the page asks again; an empty repository (409) is an empty list", async () => {
