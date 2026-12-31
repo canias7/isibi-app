@@ -1,0 +1,41 @@
+# A PLAN'S RENEWAL OR REFUND ON THE TEST SITE, NOW (2026-12-31): coder/stripe-test-renew.mjs, with Stripe's TEST key only. It touches only
+# the customers made for this (their address has "+gfpay" in it), prints no id and no address, and can move no real money.
+name: test stripe
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "look: what the test customers have · renew: the month ends in a minute · refund: the last payment given back"
+        type: choice
+        options: [look, renew, refund]
+        default: look
+      which:
+        description: "Which test customer: the number after +gfpay (empty: the newest)"
+        default: ""
+  # (While this file is not on main its button can't be pressed: there, a change of this one file is the press.)
+  push:
+    branches: [claude/wizardly-newton-5x24q6]
+    paths: [.github/test-stripe-press.txt]
+permissions:
+  contents: read
+concurrency:
+  group: test-stripe
+  cancel-in-progress: false
+jobs:
+  stripe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Do it, with the test key
+        working-directory: coder
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.CODER_TEST_STRIPE_SECRET_KEY }}
+          WHAT: ${{ github.event.inputs.what }}
+          WHICH: ${{ github.event.inputs.which }}
+        run: |
+          if [ -z "$WHAT" ]; then read -r WHAT WHICH < ../.github/test-stripe-press.txt || true; fi
+          node stripe-test-renew.mjs "$WHAT" $( [ -n "$WHICH" ] && echo "$WHICH" )
