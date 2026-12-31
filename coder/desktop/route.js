@@ -80,19 +80,28 @@ function closedV4(a) {
   const n = v4n(a);
   return V4_CLOSED.some(([base, bits]) => (bits === 0 ? true : ((n >>> (32 - bits)) === (v4n(base) >>> (32 - bits)))));
 }
+/** An IPv6 address as its eight numbers, however it is written, or null. */
+function wordsOf(a) {
+  const t = a.replace(/%.*$/, "").replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_, b, c, d, e) => ((b << 8) | c).toString(16) + ":" + ((d << 8) | e).toString(16));
+  const [l, r] = t.split("::"), one = (x) => (x ? x.split(":").map((y) => parseInt(y, 16)) : []);
+  const left = one(l), right = r === undefined ? [] : one(r), w = r === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill(0), ...right];
+  return w.length === 8 && w.every((x) => x >= 0 && x <= 0xffff) ? w : null;
+}
 /** An address on a private network, a VPN's, this computer's own, or not one a site has (multicast, reserved…). */
 function isClosedAddress(ip) {
   const a = String(ip || "").replace(/^\[|\]$/g, "").toLowerCase();
   if (net.isIPv4(a)) return closedV4(a);
   if (!net.isIPv6(a)) return true;
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a) || /^64:ff9b::(\d+\.\d+\.\d+\.\d+)$/.exec(a);
-  if (mapped) return closedV4(mapped[1]);
-  if (a === "::" || a === "::1") return true;
-  const first = parseInt(a.split(":")[0] || "0", 16);
+  // (An IPv4 address can be written inside an IPv6 one, and a browser writes it in hex: ::ffff:7f00:1. It is judged as the IPv4 one.)
+  const words = wordsOf(a), v4in = words && (words.slice(0, 5).every((x) => !x) && (words[5] === 0xffff || !words[5]) || (words[0] === 0x64 && words[1] === 0xff9b && words.slice(2, 6).every((x) => !x)));
+  if (!words) return true;
+  if (v4in) return closedV4([words[6] >> 8, words[6] & 255, words[7] >> 8, words[7] & 255].join("."));
+  const first = words[0];
+  if (first === 0x2002) return closedV4([words[1] >> 8, words[1] & 255, words[2] >> 8, words[2] & 255].join(".")); // 2002::/16, an IPv4 network's own
   if ((first & 0xfe00) === 0xfc00) return true; // fc00::/7, unique local (many VPNs)
-  if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10, link-local
+  if ((first & 0xff80) === 0xfe80) return true; // fe80::/10, link-local, and fec0::/10, site-local
   if ((first & 0xff00) === 0xff00) return true; // ff00::/8, multicast
-  if (/^2001:0?db8:/.test(a)) return true; // documentation
+  if (first === 0x2001 && words[1] === 0xdb8) return true; // documentation
   return false;
 }
 

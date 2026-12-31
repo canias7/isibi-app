@@ -19,6 +19,11 @@ test("D7 this computer's private and VPN addresses are never opened for Mate; on
     assert.equal(isClosedAddress(a), true, a);
   for (const a of ["93.184.216.34", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700::6810:85e5", "::ffff:93.184.216.34", "1.1.1.1"])
     assert.equal(isClosedAddress(a), false, a);
+  // An IPv4 address inside an IPv6 one is judged as the IPv4 one, in every way it is written (a browser writes it in hex).
+  for (const a of ["::ffff:7f00:1", "[::ffff:c0a8:10a]", "0:0:0:0:0:ffff:7f00:1", "::ffff:192.168.1.10", "::7f00:1", "::10.0.0.1", "64:ff9b::7f00:1", "64:ff9b::192.168.1.1", "2002:c0a8:101::1", "fec0::1", "fe80::1%en0", "2001:db8::1"])
+    assert.equal(isClosedAddress(a), true, a);
+  for (const a of ["::ffff:5db8:d822", "64:ff9b::5db8:d822", "2001:4860:4860::8888", "2606:4700:4700:0:0:0:0:1111"])
+    assert.equal(isClosedAddress(a), false, a);
   for (const h of ["example.com", "www.shop.example", "a-b.c_d.example", "93.184.216.34", "[2606:4700::1]", "localhost"]) assert.equal(okHost(h), true, h);
   for (const h of ["", "a b", "x".repeat(254), "exa mple.com", "http://x", "a/b", 5]) assert.equal(okHost(h), false, String(h));
 });
