@@ -182,10 +182,10 @@ test("SW1b code: the question cards keep checkboxes for several answers, drawn a
   const css = readFileSync(PUB + "coder.css", "utf8");
   assert.doesNotMatch(css, /\.cd-ask-row > input\.cd-switch|\.cd-rcv-opt > input\.cd-switch/);
   // Drawn as the radio's round marker, not a square tick box: on all three cards, in light and dark.
-  assert.match(css, /#gfApp \.cd-ask-row > input\[type="checkbox"\], :is\(#gfApp, body\) \.cd-rcv-opt > input\[type="checkbox"\], :is\(#gfApp, #gfGloopyApp\) \.cd-el-pick > input\[type="checkbox"\] \{ -webkit-appearance: none; appearance: none; box-sizing: border-box; border-radius: 50%; border: 1px solid #767676; background: #fff;/);
-  assert.match(css, /#gfApp \.cd-ask-row > input\[type="checkbox"\] \{ width: 17px; height: 17px;/, "the single-answer card's size");
+  assert.match(css, /:is\(#gfApp, #gfGloopyApp\) \.cd-ask-row > input\[type="checkbox"\], :is\(#gfApp, body\) \.cd-rcv-opt > input\[type="checkbox"\], :is\(#gfApp, #gfGloopyApp\) \.cd-el-pick > input\[type="checkbox"\] \{ -webkit-appearance: none; appearance: none; box-sizing: border-box; border-radius: 50%; border: 1px solid #767676; background: #fff;/);
+  assert.match(css, /:is\(#gfApp, #gfGloopyApp\) \.cd-ask-row > input\[type="checkbox"\] \{ width: 17px; height: 17px;/, "the single-answer card's size");
   assert.match(css, /:checked \{ border-color: #1e1e1e; background: #1e1e1e; box-shadow: inset 0 0 0 2\.5px #fff; \}/, "picked: a dark ring and a dark dot");
-  assert.match(css, /@media \(--gf-dark\) \{\n  #gfApp \.cd-ask-row > input\[type="checkbox"\][^\n]*\{ border-color: #818181; background: #3b3b3b; \}/, "dark: like the browser's dark radio");
+  assert.match(css, /@media \(--gf-dark\) \{\n  :is\(#gfApp, #gfGloopyApp\) \.cd-ask-row > input\[type="checkbox"\][^\n]*\{ border-color: #818181; background: #3b3b3b; \}/, "dark: like the browser's dark radio");
   assert.match(readFileSync(PUB + "coder-dark.css", "utf8"), /\.cd-ask-row > input\[type="checkbox"\]:checked[^\n]*\{ border-color: #f0f0f0; background: #f0f0f0; box-shadow: inset 0 0 0 2\.5px #3b3b3b; \}/);
 });
 

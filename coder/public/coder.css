@@ -43,7 +43,9 @@
 .cd-gh { display: flex; gap: 8px; align-items: center; color: #404040; font-size: 13px; padding: 4px 0; overflow-wrap: anywhere; }
 .cd-gh > svg { flex: none; }
 .cd-err, .cd-errbar { color: #b42318; padding: 4px 0; font-size: 13px; }
-.cd-errbar { max-width: 760px; margin: 0 auto 6px; width: calc(100% - 40px); box-sizing: border-box; }
+.cd-errbar { max-width: 760px; margin: 0 auto 6px; width: calc(100% - 40px); padding: 4px 14px 4px 56px; box-sizing: border-box; }
+/* (Its words start where the words in the bubbles do, as every line outside them and as the plan's line, plans.css. 2026-12-31.) */
+html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720px; } html.ph .cd-errbar { width: 100%; max-width: none; padding: 4px 20px 4px 62px; }
 /* The last answer is not saved yet (2026-12-13): the error bar's look, with "Save now" at its right. */
 .cd-unsaved { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cd-unsaved button { flex: none; font: inherit; font-weight: 600; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 8px; padding: 3px 10px; cursor: pointer; }
@@ -478,9 +480,10 @@
 .cd-hook-how code { font-size: 12px; }
 /* Gloopy's files (2026-11-09): chips for files attached to a message, and a card for a file Gloopy made. */
 .cd-attach-list, .cd-user-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-.cd-user-files { justify-content: flex-end; }
-.cd-file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; padding: 6px 10px; border: 1px solid #e8e8e8; border-radius: 12px; background: #fff; color: #1e1e1e; font: inherit; font-size: 13px; cursor: pointer; }
+.cd-user-files { justify-content: flex-end; } .cd-user-att, .cd-user-att > div { max-width: 100%; } /* (On a very small phone a long name went out of the screen at the left. 2026-12-31.) */
+.cd-file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: min(280px, 100%); padding: 6px 10px; border: 1px solid #e8e8e8; border-radius: 12px; background: #fff; color: #1e1e1e; font: inherit; font-size: 13px; cursor: pointer; }
 .cd-file-chip.is-up { opacity: .6; cursor: default; }
+.cd-file-chip > svg { flex: none; } /* (a long name is cut, not the mark before it) */
 .cd-file-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-file-chip small { color: #727272; flex: none; }
 .cd-file-chip button { border: 0; background: none; font-size: 16px; line-height: 1; padding: 0 0 0 2px; color: #727272; cursor: pointer; }
@@ -2119,7 +2122,7 @@ label.cd-gset-row{cursor:pointer}
 /* THE BACKGROUND TASKS (the owner's design, 2026-11-30): the blue link above the message box, and its panel. */
 #gfApp .cd-bgline, #gfGloopyApp .cd-bgline { margin: 0 0 6px 2px; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 /* The loop's line over the box (2026-12-04): what loops, when the next round is, how to stop it. */
-#gfApp .cd-loopline { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px 2px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; }
+#gfApp .cd-loopline { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px 56px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; }
 #gfApp .cd-loopline-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-loopline-off { flex: none; color: #6c6c6c; }
 #gfApp .cd-loopline-off b { font-weight: 600; color: #727272; }
@@ -2441,10 +2444,10 @@ html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec { padd
 html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button { width: 40px; height: 40px; }
 @media (prefers-reduced-motion: no-preference) { .cd-vcar { animation: cdVcar 1.1s steps(1) infinite; } @keyframes cdVcar { 50% { opacity: 0; } } }
 @media (prefers-reduced-motion: reduce) { :is(#gfApp, #gfGloopyApp) .cd-vwave i { height: 30% !important; transition: none; } }
-#gfApp .cd-voiceline { margin: 6px 8px 0; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6a6a6a; }
-#gfApp .cd-voiceline.is-rec { color: #b42318; font-weight: 600; }
-#gfApp .cd-voiceline.is-err { color: #b42318; }
-#gfApp .cd-voiceline.is-hint { color: #6c6c6c; }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline { margin: 6px 8px 0; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6a6a6a; } /* (A Mate's too: it was plain text there. 2026-12-31.) */
+:is(#gfApp, #gfGloopyApp) .cd-voiceline.is-rec { color: #b42318; font-weight: 600; }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline.is-err { color: #b42318; }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline.is-hint { color: #6c6c6c; }
 
 /* /agents: the helper types view (2026-12-02) */
 #gfApp .cd-agv-g{margin:10px 0 4px;font-size:12px;font-weight:600;color:#676767;text-transform:uppercase;letter-spacing:.03em}
@@ -3182,10 +3185,11 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-qline-ok{color:#2e7d32;font-weight:700}
 #gfApp .cd-qline-show{border:0;background:none;padding:0;margin-left:4px;font:inherit;font-size:12px;color:#6c6c6c;text-decoration:underline;cursor:pointer}
 #gfApp .cd-qline-show:hover{color:#1e1e1e}
-#gfApp .cd-qpop-box{position:relative;max-width:620px;max-height:85vh;overflow:auto;padding-top:36px}
-#gfApp .cd-qpop-box .cd-ask{margin:0}
-#gfApp .cd-qpop-x{position:absolute;right:12px;top:8px;border:0;background:none;font-size:20px;line-height:1;color:#6c6c6c;cursor:pointer;padding:4px 8px;border-radius:8px}
-#gfApp .cd-qpop-x:hover{background:#f1f1f1}
+/* (This window stands outside the app's root, so these start at .cd-sure: they never applied. A question taller than the window scrolls in it. 2026-12-31.) */
+.cd-sure .cd-qpop-box{position:relative;max-width:620px;max-height:85vh;overflow:auto;padding-top:36px}
+.cd-sure .cd-qpop-box .cd-ask{margin:0}
+.cd-sure .cd-qpop-x{position:absolute;right:12px;top:8px;border:0;background:none;font-size:20px;line-height:1;color:#6c6c6c;cursor:pointer;padding:4px 8px;border-radius:8px}
+.cd-sure .cd-qpop-x:hover{background:#f1f1f1}
 /* A HELPER IN THE CHAT (owner-approved 2026-12-11, mockup 38): its steps and asks indented under its line with a thin line. */
 #gfApp .cd-hl-kids { margin: 2px 0 4px 6px; padding: 2px 0 2px 18px; border-left: 1px solid #e8e8e8; display: flex; flex-direction: column; gap: 8px; }
 #gfApp .cd-hl-kids > .cd-perm.cd-pl { margin: 0; }
@@ -3315,7 +3319,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-boxatt .cd-pic{position:relative;width:56px;height:56px;border-radius:12px;overflow:visible;border:0;background:transparent;cursor:pointer;flex:none}
 #gfApp .cd-boxatt .cd-pic img{width:56px;height:56px;object-fit:cover;border-radius:12px;display:block}
 #gfApp .cd-boxatt .cd-pic button{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;border:1px solid #e8e8e8;background:#fff;color:#545454;font-size:12px;line-height:16px;padding:0;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-#gfApp .cd-boxatt .cd-file-chip,#gfApp .cd-user-att .cd-file-chip{height:48px;box-sizing:border-box;gap:8px;padding:0 12px;max-width:300px;background:#fff;border:1px solid #efefef;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.08);transform:translateY(-2px);font-size:14px;color:#1e1e1e}
+#gfApp .cd-boxatt .cd-file-chip,#gfApp .cd-user-att .cd-file-chip{height:48px;box-sizing:border-box;gap:8px;padding:0 12px;max-width:min(300px,100%);background:#fff;border:1px solid #efefef;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.08);transform:translateY(-2px);font-size:14px;color:#1e1e1e}
 #gfApp .cd-boxatt .cd-file-chip svg,#gfApp .cd-user-att .cd-file-chip svg{flex:none;color:#545454}
 #gfApp .cd-file-chip .cd-file-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #gfApp .cd-boxatt .cd-file-chip small,#gfApp .cd-user-att .cd-file-chip small{color:#6c6c6c;font-size:14px;white-space:nowrap}
@@ -3337,25 +3341,25 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-user-att .cd-thumbs img{width:48px;height:48px;max-width:none;max-height:none;object-fit:cover;border-radius:12px;border:0;cursor:pointer}
 #gfApp .cd-user-att .cd-file-chip{cursor:pointer;font:inherit;font-size:14px}
 #gfApp .cd-user-att .cd-file-chip small{font-size:13px}
-#gfApp .cd-peek{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(251, 251, 251,.55);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);padding:16px}
-#gfApp .cd-peek-card{width:640px;max-width:100%;height:460px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:#fff;border:1px solid #ededed;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.14);overflow:hidden}
-#gfApp .cd-peek-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 12px 2px 16px}
-#gfApp .cd-peek-t{font:600 14px "DM Sans", "DM Sans wait",system-ui,sans-serif;color:#1e1e1e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#gfApp .cd-peek-x{border:0;background:transparent;color:#545454;font-size:20px;line-height:1;width:28px;height:28px;border-radius:8px;cursor:pointer}
-#gfApp .cd-peek-x:hover{background:#f3f3f3}
-#gfApp .cd-peek-body{flex:1;min-height:0;margin:12px;border-radius:10px;background:#f7f7f7;overflow:auto;display:flex}
-#gfApp .cd-peek-img{margin:auto;max-width:100%;max-height:100%;object-fit:contain;display:block}
-#gfApp .cd-peek-text{margin:0;padding:14px 16px;flex:1;font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;color:#1e1e1e;white-space:pre;overflow:auto}
-#gfApp .cd-peek-none{margin:auto;color:#727272;font-size:14px;display:flex;align-items:center;gap:8px}
-#gfApp .cd-peek-pdf{flex:1;display:flex;justify-content:center;padding:20px 0 0}
-#gfApp .cd-peek-page{width:300px;min-height:390px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12);padding:24px;box-sizing:border-box;display:flex;flex-direction:column}
-#gfApp .cd-peek-page pre{margin:0;flex:1;font:13px/1.6 "DM Sans", "DM Sans wait",system-ui,sans-serif;white-space:pre-wrap;color:#1e1e1e}
-#gfApp .cd-peek-pno{margin:12px 0 0;text-align:center;color:#6c6c6c;font-size:12px}
-#gfApp .cd-peek-pdf.is-real{display:block;padding:12px;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;box-sizing:border-box}
-#gfApp .cd-peek-canvas{display:block;margin:0 auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
-#gfApp .cd-peek-nav{display:inline-flex;align-items:center;gap:6px;margin-left:auto;margin-right:8px;color:#5b5b5b;font-size:13px;white-space:nowrap}
-#gfApp .cd-peek-nav button{width:28px;height:28px;border:1px solid #e5e5e5;border-radius:6px;background:#fff;color:#1e1e1e;font-size:18px;line-height:1;cursor:pointer}
-#gfApp .cd-peek-nav button:disabled{opacity:.4;cursor:default}
+:is(#gfApp, #gfGloopyApp) .cd-peek{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(251, 251, 251,.55);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);padding:16px}
+:is(#gfApp, #gfGloopyApp) .cd-peek-card{width:640px;max-width:100%;height:460px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:#fff;border:1px solid #ededed;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.14);overflow:hidden}
+:is(#gfApp, #gfGloopyApp) .cd-peek-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 12px 2px 16px}
+:is(#gfApp, #gfGloopyApp) .cd-peek-t{font:600 14px "DM Sans", "DM Sans wait",system-ui,sans-serif;color:#1e1e1e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(#gfApp, #gfGloopyApp) .cd-peek-x{border:0;background:transparent;color:#545454;font-size:20px;line-height:1;width:28px;height:28px;border-radius:8px;cursor:pointer}
+:is(#gfApp, #gfGloopyApp) .cd-peek-x:hover{background:#f3f3f3}
+:is(#gfApp, #gfGloopyApp) .cd-peek-body{flex:1;min-height:0;margin:12px;border-radius:10px;background:#f7f7f7;overflow:auto;display:flex}
+:is(#gfApp, #gfGloopyApp) .cd-peek-img{margin:auto;max-width:100%;max-height:100%;object-fit:contain;display:block}
+:is(#gfApp, #gfGloopyApp) .cd-peek-text{margin:0;padding:14px 16px;flex:1;font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;color:#1e1e1e;white-space:pre;overflow:auto}
+:is(#gfApp, #gfGloopyApp) .cd-peek-none{margin:auto;color:#727272;font-size:14px;display:flex;align-items:center;gap:8px}
+:is(#gfApp, #gfGloopyApp) .cd-peek-pdf{flex:1;display:flex;justify-content:center;padding:20px 0 0}
+:is(#gfApp, #gfGloopyApp) .cd-peek-page{width:300px;min-height:390px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12);padding:24px;box-sizing:border-box;display:flex;flex-direction:column}
+:is(#gfApp, #gfGloopyApp) .cd-peek-page pre{margin:0;flex:1;font:13px/1.6 "DM Sans", "DM Sans wait",system-ui,sans-serif;white-space:pre-wrap;color:#1e1e1e}
+:is(#gfApp, #gfGloopyApp) .cd-peek-pno{margin:12px 0 0;text-align:center;color:#6c6c6c;font-size:12px}
+:is(#gfApp, #gfGloopyApp) .cd-peek-pdf.is-real{display:block;padding:12px;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;box-sizing:border-box}
+:is(#gfApp, #gfGloopyApp) .cd-peek-canvas{display:block;margin:0 auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+:is(#gfApp, #gfGloopyApp) .cd-peek-nav{display:inline-flex;align-items:center;gap:6px;margin-left:auto;margin-right:8px;color:#5b5b5b;font-size:13px;white-space:nowrap}
+:is(#gfApp, #gfGloopyApp) .cd-peek-nav button{width:28px;height:28px;border:1px solid #e5e5e5;border-radius:6px;background:#fff;color:#1e1e1e;font-size:18px;line-height:1;cursor:pointer}
+:is(#gfApp, #gfGloopyApp) .cd-peek-nav button:disabled{opacity:.4;cursor:default}
 #gfApp .cd-compose:has(> .cd-boxatt){flex-wrap:wrap}
 #gfApp .cd-compose > .cd-boxatt{flex:0 0 100%;order:-1}
 #gfApp .cd-compose:has(> .cd-boxatt) textarea{flex:1 1 0}
@@ -3615,25 +3619,25 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
    multi-answer card looks like the single-answer one. Its tick boxes are drawn as the same round marker as the radio (a grey
    ring; picked, a dark ring with a dark dot), on Coder's card, Remote Control's copy and a connector's question. Still
    checkboxes underneath: several can be picked, and screen readers hear a multi-select. */
-#gfApp .cd-ask-row > input[type="checkbox"], :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { -webkit-appearance: none; appearance: none; box-sizing: border-box; border-radius: 50%; border: 1px solid #767676; background: #fff; cursor: pointer; }
-#gfApp .cd-ask-row > input[type="checkbox"] { width: 17px; height: 17px; margin: 2px 0 0; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"], :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { -webkit-appearance: none; appearance: none; box-sizing: border-box; border-radius: 50%; border: 1px solid #767676; background: #fff; cursor: pointer; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"] { width: 17px; height: 17px; margin: 2px 0 0; }
 :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { width: 13px; height: 13px; }
 :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"] { margin: 3px 3px 0 5px; }
 /* (Remote Control's single-answer radios take the same dark colour, so both kinds match Coder's own card.) */
 :is(#gfApp, body) .cd-rcv-opt > input[type="radio"] { accent-color: #1e1e1e; }
 :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { margin: 0; }
-#gfApp .cd-ask-row > input[type="checkbox"]:hover:not(:disabled), :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:hover, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:hover:not(:disabled) { border-color: #4f4f4f; }
-#gfApp .cd-ask-row > input[type="checkbox"]:checked, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { border-color: #1e1e1e; background: #1e1e1e; box-shadow: inset 0 0 0 2.5px #fff; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:hover:not(:disabled), :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:hover, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:hover:not(:disabled) { border-color: #4f4f4f; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:checked, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { border-color: #1e1e1e; background: #1e1e1e; box-shadow: inset 0 0 0 2.5px #fff; }
 :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { box-shadow: inset 0 0 0 2px #fff; }
-#gfApp .cd-ask-row > input[type="checkbox"]:focus-visible, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:focus-visible, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:focus-visible { outline: 2px solid #1e1e1e; outline-offset: 1px; }
-#gfApp .cd-ask-row > input[type="checkbox"]:disabled, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:disabled { cursor: default; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:focus-visible, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:focus-visible, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:focus-visible { outline: 2px solid #1e1e1e; outline-offset: 1px; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:disabled, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:disabled { cursor: default; }
 /* Dark: the browser's own dark radio (a grey disc with a lighter ring; picked, a light ring and dot), so both cards match. */
 @media (--gf-dark) {
-  #gfApp .cd-ask-row > input[type="checkbox"], :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { border-color: #818181; background: #3b3b3b; }
-  #gfApp .cd-ask-row > input[type="checkbox"]:hover:not(:disabled), :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:hover, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:hover:not(:disabled) { border-color: #a8a8a8; }
-  #gfApp .cd-ask-row > input[type="checkbox"]:checked, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { border-color: #f0f0f0; background: #f0f0f0; box-shadow: inset 0 0 0 2.5px #3b3b3b; }
+  :is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"], :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { border-color: #818181; background: #3b3b3b; }
+  :is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:hover:not(:disabled), :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:hover, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:hover:not(:disabled) { border-color: #a8a8a8; }
+  :is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:checked, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { border-color: #f0f0f0; background: #f0f0f0; box-shadow: inset 0 0 0 2.5px #3b3b3b; }
   :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { box-shadow: inset 0 0 0 2px #3b3b3b; }
-  #gfApp .cd-ask-row > input[type="checkbox"]:focus-visible, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:focus-visible, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:focus-visible { outline-color: #f0f0f0; }
+  :is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:focus-visible, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:focus-visible, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:focus-visible { outline-color: #f0f0f0; }
 }
 
 /* SETTINGS → PERMISSION RULES, DESIGN 1 (owner, 2026-12-13): the Tools page's cards and rows, an Add a rule card on top. */

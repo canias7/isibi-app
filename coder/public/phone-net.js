@@ -33,8 +33,8 @@
     const on = (V) => V && V.reread && V._state && V._state.root, C = W.CoderView, G = W.GloopyView, P = W.CoderPage && W.CoderPage.cur, quiet = (f) => Promise.resolve().then(f).catch(() => null);
     // (Coder's list is asked for by its own listener, but for one that never came. The Mates' has none; a Mate that could not be opened opens with it.)
     if (on(G)) quiet(() => G.reread()); if (on(C) && (C._state.phase === 'error' || C._state.projectsFailed)) quiet(() => C.reread()); if (P && P.wrap.gfAgain) quiet(() => P.wrap.gfAgain());
-    // (A chat or a page that said it could not be opened, with its Try again: tried again.)
-    for (const b of D.querySelectorAll('#cdOpenRetry, .mks-none [data-mks="again"], .mks-none [data-mks="reopen"]')) if (b.getClientRects().length) b.click();
+    // (A chat or a page that said it could not be opened, with its Try again: tried again. Never a chat behind the list: from there nothing opens by itself. 2026-12-31.)
+    for (const b of D.querySelectorAll('#cdOpenRetry, .mks-none [data-mks="again"], .mks-none [data-mks="reopen"]')) if (b.getClientRects().length && !(b.id === 'cdOpenRetry' && U.listOpen())) b.click();
   }
 
   // ── THE LINE ──

@@ -95,7 +95,10 @@ for (const dark of [false, true]) for (const phone of [false, true]) test("GC3 C
     await p.click('[data-gca="answers"]'); assert.match(await p.$eval(".gls-coder .gls-err", (e) => e.textContent), /Pick an answer/);
     await p.click('.gls-cq:nth-of-type(1) label:nth-of-type(2)'); await p.click('.gls-cq:nth-of-type(2) label:nth-of-type(1)'); await p.fill('[data-gco="1"]', "Heart rate");
     x.chats["chat-work0001"].title = "Workout tracker 2"; await p.waitForFunction(() => document.querySelector(".gls-coder b").textContent.endsWith("tracker 2"), null, { timeout: 9000 }); assert.equal(await p.inputValue('[data-gco="1"]'), "Heart rate"); assert.equal(await p.$eval(".gls-cq label:nth-of-type(2) span", (e) => e.textContent), "Pounds <b>");
-    assert.equal(await p.$eval(".gls-cq legend", (e) => e.textContent), "Which units should it use?"); assert.equal(await p.$(".gls-coder .gls-err"), null, "the hint goes once it is answered"); await m.shot("card-question"); await p.click('[data-gca="answers"]'); await p.waitForFunction(() => document.querySelector(".gls-cq").disabled);
+    assert.equal(await p.$eval(".gls-cq legend", (e) => e.textContent), "Which units should it use?"); assert.equal(await p.$(".gls-coder .gls-err"), null, "the hint goes once it is answered"); await m.shot("card-question");
+    // (Several answers have round markers, as on Coder's own question, never tick boxes: a dark dot in the picked one.)
+    const mark = await p.$$eval('.gls-cq input[type="checkbox"]', (l) => l.map((e) => { const s = getComputedStyle(e); return [s.appearance, s.borderTopLeftRadius, s.backgroundColor]; })); assert.deepEqual(mark.map((k) => k.slice(0, 2)), [["none", "50%"], ["none", "50%"]]); assert.notEqual(mark[0][2], mark[1][2]);
+    await p.click('[data-gca="answers"]'); await p.waitForFunction(() => document.querySelector(".gls-cq").disabled);
     assert.deepEqual(x.answers.at(-1)[1], { pid: "ques0001", choice: "answers", answers: [{ options: [1], other: "" }, { options: [0], other: "Heart rate" }] });
     x.chats["chat-work0001"] = { title: "Workout tracker", state: "needs", kind: "secret" }; await p.waitForFunction(() => /You add it in Coder/.test(document.querySelector(".gls-coder").innerText), null, { timeout: 9000 }); assert.equal(await p.$(".gls-cc"), null, "a key is never typed here");
     assert.deepEqual(errors, []);

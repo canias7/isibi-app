@@ -60,3 +60,15 @@ test("PN4 what is being written stays, with the cursor in it; dark, small and st
   await p.setViewportSize({ width: 1100, height: 700 }); await p.waitForFunction(() => !document.documentElement.classList.contains("ph")); assert.equal((await x.bar()).on, false); assert.deepEqual(x.s.errors, []);
   const s = await site(browser, { width: 1280, height: 800, touch: false }); t.after(() => s.ctx.close()); await s.ctx.setOffline(true); await s.page.waitForTimeout(1800); assert.equal(await s.page.$("#phNet"), null); assert.equal(await s.page.evaluate(() => document.documentElement.classList.contains("ph-net")), false);
 });
+
+test("PN5 a chat that could not be opened, left for the list: back online, the list stays, with Coder and with a Mate; its row opens it", skip, async (t) => {
+  const got = {};
+  for (const [who, start, row, view] of [["coder", "/", '[data-chat="c2"]', "CoderView"], ["mate", "/gloopy", '[data-gl="gloopy-rosa"]', "GloopyView"]]) {
+    const x = await phone(t, { start }), { p, st } = x; await p.evaluate(() => window.gfPhoneUI.toList()); await settled(p); await p.tap(`.gf-tab[data-agent="${who === "coder" ? "coder" : "gloopy"}"]`); await p.waitForSelector("#gfRecents " + row); await settled(p);
+    st.dead = true; await p.tap("#gfRecents " + row); await p.waitForFunction((v) => !!window[v]._state.openFailed, view, { timeout: 20000 }); await x.says("No internet"); await p.evaluate(() => window.gfPhoneUI.toList()); await settled(p);
+    st.dead = false; await x.says("Back online"); await x.quiet(); await settled(p); got[who] = await p.evaluate(() => window.gfPhoneUI.listOpen());
+    if (got[who]) { await p.tap("#gfRecents " + row); await p.waitForFunction((v) => !window.gfPhoneUI.listOpen() && !!window[v]._state.project && !window[v]._state.openFailed, view, { timeout: 15000 }); }
+    assert.deepEqual(x.s.errors, []);
+  }
+  assert.deepEqual(got, { coder: true, mate: true });
+});

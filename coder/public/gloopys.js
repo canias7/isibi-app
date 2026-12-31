@@ -687,6 +687,8 @@
     }
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { home, first, bare: () => home() || first(), menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, dots, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
+    /** The Mate pressed is there, but its chat could not be read. */
+    const lost = () => !!S.openFailed && !(MG && MG.cur()) && !S.glOff && !S.opening && list().some((g) => g.id === S.openFailed);
+    return { home, first, lost, bare: () => home() || first(), menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, dots, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
   };
 })();

@@ -203,9 +203,8 @@ html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: calc((100vh - 230px) * 1.6
 .ph-b1 { background: var(--ph-on); color: var(--ph-onx); }
 .ph-b2 { background: var(--ph-bx); color: var(--ph-tx); }
 
-/* MESSAGES THAT WAIT (2026-12-29): with a Mate they were as black as one it had read; now they are grey and dashed until then, as in Coder. The ✕ is
+/* MESSAGES THAT WAIT (2026-12-29): with a Mate they were as black as one it had read; now they are grey and dashed until then, as in Coder (chat-look.css). The ✕ is
    as big as a finger, and your picture stands beside the words, not beside "Queued". */
-html.ph #gfGloopyApp.gls .cd-queued > .cd-bubble { padding: 8px 15px; border: 1px dashed var(--ph-rl); background: var(--gl-it); color: var(--gl-dm); }
 html.ph .cd-queued-x { position: relative; } html.ph .cd-queued-x::after { content: ''; position: absolute; inset: -14px -10px -13px -15px; }
 
 /* ── SMALL FLAWS FROM THE PHONE'S TRIAL WALK (2026-12-29) ── */
