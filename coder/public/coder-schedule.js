@@ -99,6 +99,8 @@
     const called = (n) => String(n || '').replace(/^plugin:[^:]*:(?=.)/, '');
     const starts = (x) => (x.al ? up(x.words || x.instructions) + (x.source_name && !String(x.words || '').toLowerCase().includes(x.source_name.toLowerCase()) ? ' · ' + called(x.source_name) : '') : (x.hooks || []).map(hookWords).join('. ') || when(x));
     const words = (x) => (x.al ? x.instructions : x.prompt) || '', lastRun = (x) => (x.runs || [])[0], isFailed = (x) => { const r = lastRun(x); return x.al ? !!r && r.state === 'failed' : r ? r.result === 'failed' : !!x.last_run && x.last_run.status === 'FAILED'; };
+    // (One meant to run once whose run failed or was skipped is over too, but it is not "done": Recents says what happened. 2026-12-31.)
+    const ranOnce = (x) => { const r = (x.runs || []).find((y) => (y.via ? y.via === 'schedule' : y.tag !== 'Run now')); return !r || !['failed', 'skipped'].includes(r.result); };
     const isWaiting = (x) => { const r = lastRun(x); return !!r && (x.al ? r.state === 'waiting' : r.needs === true); }, stateOf = (x) => (isWaiting(x) ? needs : isFailed(x) ? failed : '');
     const modelName = (id) => { const m = models().find((y) => y.id === id); return m ? m.name : id ? 'Unavailable model' : models()[0].name; }, effortName = (x) => { const l = efforts(x.model); return ((l.find((e) => e[0] === (x.effort || models()[0].effort)) || l[0])[1]) + ' effort'; };
     const EVERY = [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [180, '3 hours'], [1440, '1 day']], everyName = (m) => (EVERY.find((e) => e[0] === m) || [0, m + ' minutes'])[1];
@@ -186,7 +188,7 @@
         const note = (x) => (!x.enabled ? '' : x.trouble || (x.rest && x.rest.why) || '');
         return head + tools() + (!n && d.alerts_ready === false ? '<div class="mts-line"></div>' + none('Alerts are not ready yet', 'Coder can’t keep alerts here for now. Try again later.') : !n ? '<div class="mts-line"></div>' + none('No alerts yet', 'Coder can start by itself when something happens on GitHub or in one of your connectors.') : l.length ? ul(l.sort((a, b) => !!b.enabled - !!a.enabled || (Number(b.at) || Date.parse(b.created_at) || 0) - (Number(a.at) || Date.parse(a.created_at) || 0)).map((x) => row(x, starts(x), { how: stateOf(x), note: note(x) }))) : '<div class="mts-line"></div>' + noMatch()) + (wide ? '' : usedHTML());
       }
-      async function flip(x, to) { if (busy.has(x.id)) return ''; busy.add(x.id); const r = await DO.onOff(x, to); busy.delete(x.id); if (take(r)) { tell.textContent = x.name + (to ? ' is on' : ' is off'); return ''; } if (r.status === 404) await load(); return say(r, FAIL); }
+      async function flip(x, to) { if (busy.has(x.id)) return ''; busy.add(x.id); const r = await DO.onOff(x, to); busy.delete(x.id); if (take(r)) { tell.textContent = x.name + (to ? ' is on' : ' is off'); return ''; } if (r.status === 404) { await load(); bad = say(r, FAIL); paint(); } return say(r, FAIL); } // (On the page: its open window closes with the list read again, and took the words with it. 2026-12-31.)
       const goChat = (id) => { [...D.querySelectorAll('.gls-veil .gls-x')].reverse().forEach((b) => b.click()); window.CoderPage.close(); openProject(id); };
       function wire() {
         const $ = (s) => body.querySelector(s), by = (s, f) => { const e = $(s); if (e) e.onclick = f; }, move = (n) => { week = plus(week, n); day = plus(day, n); paint(); };
@@ -213,7 +215,7 @@
         const state = () => {
           const y = find(id); if (!y) return; const s = $('.mts-sws'), f = s.contains(D.activeElement), at = Date.parse(y.next_run_at || ''), n = !y.enabled ? '' : y.trouble || (y.rest && y.rest.why) || String(y.history_warning || '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (m) => atWord(Date.parse(m)));
           if (run) { const now = !!t && !!y.t.running; run.disabled = now; run.lastChild.textContent = now ? 'Running…' : 'Run now'; } if (!gh) s.innerHTML = sw(y.enabled, y.name); if (!gh) s.firstChild.onclick = async () => { const b = s.firstChild; b.setAttribute('aria-busy', 'true'); w.err(await flip(y, b.getAttribute('aria-checked') !== 'true')); if (w.box.isConnected) state(); }; if (f && !gh) s.firstChild.focus();
-          $('.cds-next').textContent = a ? (y.enabled && y.checked ? 'Looked ' + atWord(y.checked) : '') : !y.enabled ? (y.loc && y.t.ended ? 'Done: it ' + y.t.ended : y.ended_reason === 'run_once_fired' ? 'Done: it ran once' : '') : at ? 'Next: ' + atWord(at) : y.cron_expression || y.run_once_at ? 'Nothing to come' : ''; $('.mts-note').textContent = n; $('.mts-note').hidden = !n;
+          $('.cds-next').textContent = a ? (y.enabled && y.checked ? 'Looked ' + atWord(y.checked) : '') : !y.enabled ? (!ranOnce(y) ? '' : y.loc && y.t.ended ? 'Done: it ' + y.t.ended : y.ended_reason === 'run_once_fired' ? 'Done: it ran once' : '') : at ? 'Next: ' + atWord(at) : y.cron_expression || y.run_once_at ? 'Nothing to come' : ''; $('.mts-note').textContent = n; $('.mts-note').hidden = !n;
         };
         const recents = () => {
           const l = (full ? (t ? runs.slice(0, most) : runs) : runs.slice(0, FEW)), more = full ? (t ? runs.length > most : !!next) : total() > l.length;

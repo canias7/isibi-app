@@ -2336,6 +2336,16 @@
   // name and the working dot at once (S.schedStarting); the chat's own row takes its place when the chat is made, and it
   // goes if the run could not start. It opens nothing until then.
   let lscQueue = Promise.resolve();
+  // (A COMPUTER THAT WAKES HAS NO CONNECTION FOR A MOMENT, 2026-12-31: the run it slept through starts at once and failed there, as "sign in again".
+  // It is asked again for a minute. Null: still no connection.)
+  const NO_REACH = 'Coder could not be reached. Check your connection.';
+  async function lscSignin() {
+    for (let i = 0; ; i++) {
+      const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null);
+      if (si || i >= 12) return si;
+      await new Promise((ok) => setTimeout(ok, Number(window.__lscNetMs) || 5000));
+    }
+  }
   // (A Gloopy's jobs are on Gloopy's Schedule page, not Coder's. 2026-12-24.)
   function lscMine(t) { return !!t && !t.gloopy && !mateFolder(t.folder); }
   function runScheduled(run) {
@@ -2348,9 +2358,8 @@
         await planHeld(run);
         S.local = S.local || {};
         if (!S.local.info) await loadLocal();
-        const a = await authPair();
-        const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
-        if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local. Sign in again and retry.');
+        const si = await lscSignin();
+        if (!si || !si.ok) throw new Error(si ? 'The desktop app could not be signed in for Local. Sign in again and retry.' : NO_REACH);
         const info = S.local.info || {};
         const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: run.folder, computer: info.computer || '', computerId: si.computerId || info.computerId || '' }) });
         if (r.status !== 200 || !r.data || !r.data.project) throw new Error((r.data && r.data.error) || 'The chat could not be made.');
@@ -14867,7 +14876,7 @@
       await planHeld(run);
       await ghLoad(); if (!GH.may || !ghHere()) throw new Error('Mates run in the cloud now, so this one can’t take new work on this computer.');
       await ghHere().info(); if (window.gfHanded) window.gfHanded.person(id); if (window.gfLocalGroups) window.gfLocalGroups.person(id); if (window.gfMateLines) window.gfMateLines.person(id);
-      const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in. Sign in again and retry.');
+      const si = await lscSignin(); if (!si || !si.ok) throw new Error(si ? 'The desktop app could not be signed in. Sign in again and retry.' : NO_REACH.replace('Coder', 'Mate'));
       if ((await storeAsk({ op: 'state', id })).state !== 'kept') throw new Error('That Mate was deleted.');
       const till = Date.now() + 12 * 60000, busy = () => LT.has(id) || LT_ENDING.has(id) || LQ_OUT.has(id) || !!(S.ltBusy && S.ltBusy.has(id));
       while (busy()) { if (Date.now() > till) throw new Error('It was still busy with something else.'); await new Promise((ok) => setTimeout(ok, 500)); }
@@ -16027,7 +16036,8 @@
   }
   { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') S.lcReady = Promise.resolve().then(() => d.cronsLoad()).then((all) => lcCome(all)).catch(() => {}); }
   // (Busy: a turn of that chat is running, starting or ending. The task waits.)
-  const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
+  // (Just opened, and still looked at: its timer waits for that, or it was taken for sent and lost when another chat was opened meanwhile. 2026-12-31.)
+  const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || LT_LOOKING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
   // (Or it runs in split view's other pane, whose turns this page doesn't follow.)
   function lcPaneBusy(id) { try { const p = typeof splitPeer === 'function' ? splitPeer() : null; return !!p && (p.holds(id) || (p.shows() === id && p.running())); } catch (er) { return false; } }
   function lcTick() {

@@ -314,7 +314,8 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   // create_trigger: "Omit both for a poke-only scheduled task that never fires on its own schedule"): cron_expression: null
   // with no run_once_at. It runs only on its GitHub events, its web address and Run now. A new cron or time gives it one again.
   const dropSched = b.cron_expression === null && (b.run_once_at === undefined || b.run_once_at === null) && b.delay_minutes === undefined;
-  const askedCron = !dropSched && (b.cron_expression !== undefined || b.cron !== undefined && !!b.cron);
+  // (null beside a run_once_at says "no cron", as the Schedule page sends it for Once: every such task was refused. 2026-12-31.)
+  const askedCron = !dropSched && ((b.cron_expression !== undefined && b.cron_expression !== null) || !!b.cron);
   const askedOnce = !dropSched && ((b.run_once_at !== undefined && b.run_once_at !== null) || b.delay_minutes !== undefined);
   const noSchedule = dropSched || (!askedCron && !askedOnce && o.noSchedule === true && !Number.isFinite(b.once));
   if (askedCron && askedOnce) throw new Error("body: give cron_expression or run_once_at (or delay_minutes), not both");
@@ -361,7 +362,8 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   // (A task GitHub's disconnect turned off goes back on when turned on: routines.md, "you turn it back on after reconnecting".)
   const ended = askedCron || askedOnce || dropSched || (b.enabled === true && o.ended === "github_disconnected") ? "" : String(b.ended ?? o.ended ?? "");
   // (A one-off that ran, given a new time, is on again: routines.md, "To run it again ... set a new date and time ... and save".)
-  const revived = !!o.ended && askedOnce && b.enabled === undefined;
+  // (And a copy of one that had run: its time was over before it was made, so it was never turned off by the person. 2026-12-31.)
+  const revived = (!!o.ended || (Number.isFinite(o.once) && o.once <= Number(o.at))) && askedOnce && b.enabled === undefined;
   const enabled = (b.enabled === undefined ? o.enabled !== false || revived : b.enabled !== false) && !ended;
   // GITHUB AS ONE OF ITS CONNECTORS (2026-12-27): "all", or a list with "github" in it, is kept as `gh`; the repository is then chosen at
   // each run when none is picked. A task from before has none of this and keeps its GitHub by its repository.
@@ -518,13 +520,14 @@ export function ghFiltersMatch(filters, payload) {
   });
 }
 /** A kept cloud scheduled task checked again: { id, name, prompt, cron, tz, repo, enabled, effort, at, next, runs, hooks }, or null. */
+// (`ghOff`, since when GitHub is gone: only for one that needs GitHub, so not after its repository was taken away. 2026-12-31.)
 export function cleanTrigger(x) {
   if (!x || typeof x !== "object" || !TRIGGER_ID.test(String(x.id || ""))) return null;
   let t;
   try { t = checkTrigger({}, Number(x.at) || 0, { ...cronLimits(), triggerMinHours: 1 }, x); } catch { return null; }
   const runs = (Array.isArray(x.runs) ? x.runs : []).filter((r) => r && Number.isFinite(r.at)).map((r) => ({ at: r.at, result: String(r.result || "").slice(0, 20), ...(r.chat ? { chat: String(r.chat).slice(0, 80) } : {}), ...(r.why ? { why: String(r.why).slice(0, 200) } : {}), ...(r.via ? { via: String(r.via).slice(0, 20) } : {}), ...(r.open === true ? { open: true } : {}) })).slice(-50);
   const hooks = (Array.isArray(x.hooks) ? x.hooks : []).map(cleanHook).filter(Boolean).slice(0, HOOKS_PER_TRIGGER);
-  return { id: x.id, ...t, ...(Number.isFinite(x.ghOff) && !(t.enabled === true && x.ended === "github_disconnected") ? { ghOff: Number(x.ghOff) } : {}), at: Number(x.at) || 0, next: Number.isFinite(x.next) ? Number(x.next) : null, runs, hooks };
+  return { id: x.id, ...t, ...(Number.isFinite(x.ghOff) && t.repo && !t.chat && !(t.enabled === true && x.ended === "github_disconnected") ? { ghOff: Number(x.ghOff) } : {}), at: Number(x.at) || 0, next: Number.isFinite(x.next) ? Number(x.next) : null, runs, hooks };
 }
 export const newTriggerId = () => "trig_" + base36(12);
 export const newHookId = () => "hook_" + base36(16);
@@ -827,7 +830,7 @@ function remoteTrigger(st, a, now) {
       const t = checkTrigger(body, now, L, old, st.zone, st.chat);
       delete t.noRepo;
       st.triggerOps.push({ op: "update", id: old.id, trigger: t });
-      const merged = { ...old, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, model: undefined, ...t };
+      const merged = { ...old, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, env: undefined, model: undefined, ...t };
       return rt(200, triggerView({ ...merged, next: triggerNext(merged, now) }, st.base), "Updated " + old.id + ": “" + t.name + "”, " + triggerWhen(t) + (t.enabled ? "" : t.ended ? ", ended (" + t.ended + ")" : ", disabled") + ". Kept when your turn ends.");
     }
     if (action === "delete") {

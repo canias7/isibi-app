@@ -22,7 +22,7 @@ import { readConnectors } from "./coder-mcp.mjs";
 import { eventTrusted, seesRepo } from "./coder-ghcloud.mjs";
 import { queueStart } from "./coder-mentions.mjs";
 import { isOwnText, githubOffNow } from "./coder-github.mjs";
-import { updateJson } from "./coder-store.mjs";
+import { readJson, updateJson } from "./coder-store.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { gate } from "./plan-meter.mjs";
 import { readNews } from "./coder-push.mjs";
@@ -79,19 +79,26 @@ export const GH_EVENT_GONE = "GitHub-event tasks are no longer offered: a schedu
 const READ = new WeakMap();
 const asRead = (d) => { READ.set(d, JSON.stringify(d)); return d; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** One and the same run, written down by two looks at the clock at once: a run opens a chat of its own (unless the task has one), so it is in the history once. 2026-12-31. */
+const oneRun = (it, a, b) => !it.chat && a.via === "schedule" && b.via === "schedule" && !!a.chat && a.chat === b.chat && a.result === b.result;
 /** Items by id: what `mine` added, changed or removed since `base`, on `now`. */
 function onto(base, mine, now) {
   const by = (l) => new Map((l || []).map((x) => [x.id, x])), b = by(base), m = by(mine), n = by(now);
   const one = (x) => {
     const was = b.get(x.id), is = m.get(x.id); if (!was || !is) return x;
-    const out = { ...x };
+    // WHO GAVE IT ITS NEXT TIME (2026-12-31): `moved`, this change did (a person's new time: with it go the next run and, for one that runs once,
+    // that it is on); `theirs`, somebody else did meanwhile. The clock only marks a run as begun, and that must not undo a new time or an Off.
+    const out = { ...x }, when = (y) => [y.cron, y.once, y.tz], moved = !same(when(was), when(is)), theirs = !same(when(was), when(x)), off = was.enabled !== false && is.enabled === false;
+    const goes = (k) => moved && (k === "next" || (Number.isFinite(was.once) && (k === "enabled" || k === "ended")));
     for (const k of new Set([...Object.keys(was), ...Object.keys(is)])) {
-      if (same(was[k], is[k])) continue;
-      if (k === "runs") out.runs = [...(x.runs || []), ...is.runs.filter((r) => ![...(was.runs || []), ...(x.runs || [])].some((y) => same(y, r)))].slice(-50);
+      if (same(was[k], is[k]) && !goes(k)) continue;
+      if (k === "runs") out.runs = [...(x.runs || []), ...is.runs.filter((r) => ![...(was.runs || []), ...(x.runs || [])].some((y) => same(y, r) || oneRun(x, y, r)))].slice(-50);
       else if (k === "hooks") out.hooks = onto(was.hooks, is.hooks, x.hooks);
-      else if ((k === "next" || k === "fire") && !same(x[k], was[k])) continue; // (given another time meanwhile, or turned off)
+      else if ((k === "next" || k === "fire") && !moved && !(off && !theirs) && !same(x[k], was[k])) continue; // (given another time meanwhile, or turned off)
+      else if ((k === "enabled" || k === "ended") && !moved && theirs) continue; // (its one run began, and the person gave it a new time meanwhile: it is on for that)
       else if (is[k] === undefined) delete out[k]; else out[k] = is[k];
     }
+    if (moved && out.enabled === false) out.next = null;
     return out;
   };
   return [...(now || []).filter((x) => m.has(x.id) || !b.has(x.id)).map(one), ...(mine || []).filter((x) => !b.has(x.id) && !n.has(x.id))];
@@ -108,6 +115,15 @@ async function writeChanged(bucket, key, data, stored, shape) {
   asRead(data);
   return next;
 }
+/** When the next one is due, from the list as it is kept now (checked as it was written), and again while somebody else changed it: of two at once the slower wrote its own, a later time or none. 2026-12-31. */
+async function noteDue(bucket, key, dueKey, rec, times) {
+  for (let i = 0, was = await readJson(bucket, key, null); i < 5; i++) {
+    const next = times(was.value).filter(Number.isFinite).reduce((m, t) => (m === null || t < m ? t : m), null);
+    if (next === null) await drop(bucket, dueKey); else await putJson(bucket, dueKey, { ...rec, next });
+    const now = await readJson(bucket, key, null); if (now.etag === was.etag) return;
+    was = now;
+  }
+}
 export const readCrons = async (bucket, uid, chat) => asRead(cronsOf(await getJson(bucket, cronsKey(uid, chat), null)));
 function cronsOf(d) {
   return { items: (d && Array.isArray(d.items) ? d.items : []).map(cleanCron).filter(Boolean).slice(0, 50), wake: cleanWake(d && d.wake), hour: d && typeof d.hour === "string" ? d.hour : "", runs: d && Number.isInteger(d.runs) && typeof d.hour === "string" ? d.runs : 0, ...(d && cleanLoopRun(d.loopRun) ? { loopRun: cleanLoopRun(d.loopRun) } : {}), ...(d && Number(d.held) > 0 ? { held: Number(d.held) } : {}) };
@@ -115,19 +131,17 @@ function cronsOf(d) {
 /** The wake-up whose run is going on (for the loop's keep-alive check-in): its prompt, reason and start, and whether it was the check-in. */
 const cleanLoopRun = (x) => { const w = cleanWake(x); return w ? { ...w, ...(x.keepalive === true ? { keepalive: true } : {}) } : null; };
 export async function writeCrons(bucket, uid, email, chat, data) {
-  data = await writeChanged(bucket, cronsKey(uid, chat), data, cronsOf, (x) => ({ items: x.items, wake: x.wake, hour: x.hour || "", runs: x.runs || 0, ...(x.loopRun ? { loopRun: x.loopRun } : {}), ...(x.held ? { held: x.held } : {}) }));
-  const next = [...data.items.map((c) => c.fire ?? c.next), ...(data.wake ? [data.wake.at] : [])].filter(Number.isFinite).reduce((m, t) => (m === null || t < m ? t : m), null);
-  if (!data.items.length && !data.wake && !data.loopRun) { await drop(bucket, cronsKey(uid, chat)); await drop(bucket, cronDueKey(uid, chat)); return; }
-  if (next === null) await drop(bucket, cronDueKey(uid, chat)); else await putJson(bucket, cronDueKey(uid, chat), { uid, email: String(email || ""), chat, next });
+  await writeChanged(bucket, cronsKey(uid, chat), data, cronsOf, (x) => ({ items: x.items, wake: x.wake, hour: x.hour || "", runs: x.runs || 0, ...(x.loopRun ? { loopRun: x.loopRun } : {}), ...(x.held ? { held: x.held } : {}) }));
+  // (An empty list stays as it is: deleting it took along a timer set in that moment. 2026-12-31.)
+  await noteDue(bucket, cronsKey(uid, chat), cronDueKey(uid, chat), { uid, email: String(email || ""), chat }, (d) => (d ? [...d.items.map((c) => c.fire ?? c.next), ...(d.wake ? [d.wake.at] : [])] : []));
 }
 export const readTriggers = async (bucket, uid) => asRead(triggersOf(await getJson(bucket, triggersKey(uid), null)));
 function triggersOf(d) {
   return { items: (d && Array.isArray(d.items) ? d.items : []).map((x) => { const t = cleanTrigger(x); return t && Number(x.held) > 0 ? { ...t, held: Number(x.held) } : t; }).filter(Boolean).slice(0, 50), back: d ? d.back === true : true, day: d && typeof d.day === "string" ? d.day : "", runs: d && Number.isInteger(d.runs) ? d.runs : 0 };
 }
 export async function writeTriggers(bucket, uid, email, data) {
-  data = await writeChanged(bucket, triggersKey(uid), data, triggersOf, (x) => ({ items: x.items, day: x.day, runs: x.runs, ...(x.back === true ? { back: true } : {}) }));
-  const next = data.items.filter((t) => t.enabled && Number.isFinite(t.next)).reduce((m, t) => (m === null || t.next < m ? t.next : m), null);
-  if (next === null) await drop(bucket, trigDueKey(uid)); else await putJson(bucket, trigDueKey(uid), { uid, email: String(email || ""), next });
+  await writeChanged(bucket, triggersKey(uid), data, triggersOf, (x) => ({ items: x.items, day: x.day, runs: x.runs, ...(x.back === true ? { back: true } : {}) }));
+  await noteDue(bucket, triggersKey(uid), trigDueKey(uid), { uid, email: String(email || "") }, (d) => (d ? d.items.filter((t) => t.enabled).map((t) => t.next) : []));
 }
 
 /**
@@ -201,6 +215,11 @@ const logLine = (e) => {
   return "";
 };
 
+/** A changed task's next run: a time that is the same, on a task that was on, keeps the run that comes or waits (2026-12-31: it was gone when only the words changed); else from now. */
+function nextOf(was, it, now) {
+  const kept = was.enabled && it.enabled && Number.isFinite(was.next) && ["cron", "once", "tz", "noSchedule"].every((k) => was[k] === it[k]);
+  it.next = kept ? was.next : triggerNext(it, now); if (kept && was.held) it.held = was.held;
+}
 /**
  * WHAT A CODER TURN CHANGED (its result: cronAdds, cronRemovals, wakeup, triggerOps), checked again here and kept, within the
  * caps (never as the machine says). `repo`: the chat's repository, for a cloud scheduled task that names none.
@@ -250,9 +269,9 @@ export async function applyCronTurn(env, bucket, uid, email, chat, result, repo 
         if (i < 0) continue;
         // (The machine sends the whole task as checked: what it leaves out, such as a one-shot time after a cron, is gone.)
         if (rearmBlocked(t, t.items[i], o.trigger, L, now)) continue;
-        const it = cleanTrigger({ ...t.items[i], noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, model: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
+        const it = cleanTrigger({ ...t.items[i], noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, env: undefined, model: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
         if (!it) continue;
-        it.next = triggerNext(it, now);
+        nextOf(t.items[i], it, now);
         t.items[i] = it; out.triggers++;
       } else if (o.op === "hook") {
         // A WEBHOOK TRIGGER (create_webhook_trigger): an inbound address; its secret is made by the owner on the page.
@@ -343,11 +362,8 @@ const listKeys = async (bucket, prefix) => {
   do { const page = await bucket.list({ prefix, cursor }); for (const o of page.objects || []) keys.push(o.key); cursor = page.truncated ? page.cursor : undefined; } while (cursor);
   return keys;
 };
-const note = async (bucket, uid, chat, text, now) => {
-  const k = ["coder", uid, chat, "events.json"].join("/");
-  const ev = await getJson(bucket, k, []);
-  await putJson(bucket, k, [...(Array.isArray(ev) ? ev : []), { at: now, type: "note", text }].slice(-4000));
-};
+// (Put onto the chat as it is at that moment: a message being written there was lost to it. 2026-12-31.)
+const note = (bucket, uid, chat, text, now) => updateJson(bucket, ["coder", uid, chat, "events.json"].join("/"), (ev) => [...(Array.isArray(ev) ? ev : []), { at: now, type: "note", text }].slice(-4000), { tries: 10 });
 
 /**
  * EVERY MINUTE (worker.js): each chat with a cron or wake-up due gets its earliest due one, as a message from the owner's app
@@ -358,25 +374,27 @@ export async function runCoderCrons(env, deps, now = Date.now()) {
   const bucket = env.CODER_BUCKET;
   const L = cronLimits(env);
   const out = { started: 0, waiting: 0, skipped: 0, triggers: 0 };
-  for (const key of await listKeys(bucket, CRON_DUE)) {
+  // (ONE ACCOUNT'S FILES THAT CAN'T BE READ, 2026-12-31: its turn comes again in a minute, and the others' goes on now.)
+  const each = async (prefix, f) => { for (const key of await listKeys(bucket, prefix)) await f(key).catch((e) => console.log("coder clock: " + String((e && e.message) || e).slice(0, 160))); };
+  await each(CRON_DUE, async (key) => {
     const rec = await getJson(bucket, key, null);
     // (`deps.only`: whose; `deps.triggers: false`: the chats' own prompts, never a cloud scheduled task. src/coder-cloud.mjs.)
-    if (typeof deps.only === "function" && !deps.only(rec || {})) continue;
-    if (!rec || typeof rec.uid !== "string" || !CHAT.test(String(rec.chat || ""))) { await drop(bucket, key); continue; }
-    if (!(Number(rec.next) <= now)) continue;
+    if (typeof deps.only === "function" && !deps.only(rec || {})) return;
+    if (!rec || typeof rec.uid !== "string" || !CHAT.test(String(rec.chat || ""))) { await drop(bucket, key); return; }
+    if (!(Number(rec.next) <= now)) return;
     const r = await runCronDue(env, bucket, deps, rec, L, now).catch(() => "error");
     if (r in out) out[r]++;
-  }
-  for (const key of deps.triggers === false ? [] : await listKeys(bucket, TRIGGER_DUE)) {
+  });
+  if (deps.triggers !== false) await each(TRIGGER_DUE, async (key) => {
     const rec = await getJson(bucket, key, null);
-    if (!rec || typeof rec.uid !== "string") { await drop(bucket, key); continue; }
-    if (typeof deps.only === "function" && !deps.only(rec)) continue;
-    if (!(Number(rec.next) <= now)) continue;
+    if (!rec || typeof rec.uid !== "string") { await drop(bucket, key); return; }
+    if (typeof deps.only === "function" && !deps.only(rec)) return;
+    if (!(Number(rec.next) <= now)) return;
     const t = await triggersFor(bucket, rec.uid, rec.email, deps);
     const due = t.items.filter((x) => x.enabled && x.next !== null && x.next <= now).sort((a, b) => a.next - b.next)[0];
     if (due) { const last = () => (due.runs || []).filter((r) => r.via !== "rearm").at(-1), was = last(); await startTrigger(env, bucket, deps, rec, t, due, L, now).catch(() => null); out.triggers++; if (last() !== was) await tellNotRun(env, rec, due, last(), was, deps, now).catch(() => {}); }
     else await writeTriggers(bucket, rec.uid, rec.email, t);
-  }
+  });
   return out;
 }
 
@@ -779,7 +797,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
       if (again) return reply({ error: again }, 429);
       const n = cleanTrigger({ ...it, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, env: undefined, model: undefined, ...c, id: it.id, at: it.at, runs: it.runs, hooks: it.hooks });
       if (!n) throw new Error("the task could not be kept");
-      n.next = triggerNext(n, now); t.items[t.items.indexOf(it)] = n;
+      nextOf(it, n, now); t.items[t.items.indexOf(it)] = n;
     } catch (e) { return reply({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
   } else if (b.remove === true) {
     await dropTriggerHooks(bucket, it);
@@ -790,7 +808,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     if (b.enabled && it.ended) return reply({ error: "“" + it.name + "” already ran its one run; give it a new time first." }, 409);
     // (A one-time task paused until its time had passed ran at once; as on a computer, it asks for a new time.)
     if (b.enabled && !it.enabled && Number.isFinite(it.once) && it.once <= now) return reply({ error: "“" + it.name + "”: its time has passed; give it a new time first." }, 409);
-    it.enabled = b.enabled; it.next = triggerNext(it, now);
+    const was = { ...it }; it.enabled = b.enabled; nextOf(was, it, now);
   }
   await writeTriggers(bucket, uid, email, t);
   return reply({ ...(await view()), ...(token ? { token } : {}) });

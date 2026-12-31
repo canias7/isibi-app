@@ -156,23 +156,32 @@ export function pageText(bytes, type = "") {
 }
 /** Words as they are compared: capitals, curly or straight quotes, kinds of dash and space, and how an accent is written make no difference. */
 const flat = (t) => String(t).normalize("NFC").toLowerCase().replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2014]/g, "-").replace(/\s+/g, " ");
-/** A page's words, one line each: no code, no markup, the same text every time for the same page. */
+/** A page's words, one line each: no code, no markup, the same text every time for the same page. (A line that stands there twice is there twice: each size's "Sold out". 2026-12-31.) */
 export function pageLines(html) {
   const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", euro: "€", pound: "£", copy: "©" };
   const t = String(html || "").replace(/<!--[\s\S]*?(-->|$)/g, " ").replace(/<(script|style|noscript|template|svg|iframe|head)\b[\s\S]*?(<\/\1\s*>|$)/gi, "\n")
     .replace(/<\/?(?:p|div|li|ul|ol|tr|td|th|table|h[1-6]|section|article|header|footer|main|nav|aside|br|hr|button|form|option|dt|dd|label|figcaption)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "")
     .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{1,7});/gi, (m, e) => { if (e[0] !== "#") { const at = SIGNS.indexOf(e); return at >= 0 ? String.fromCharCode(161 + at) : named[e.toLowerCase()] ?? m; } const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 31 && n < 0x110000 && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : " "; });
-  return [...new Set(t.split("\n").map((l) => one(l, 500)).filter(Boolean))].slice(0, 3000);
+  const had = new Set(), out = []; let n = 0;
+  for (const l of t.split("\n")) { const x = one(l, 500); if (!x) continue; if ((had.add(x).size > 3000) || (n += x.length) > 1_500_000 || out.length >= 9000) break; out.push(x); }
+  return out;
 }
 /** A line without what changes by itself: clock times, "3 minutes ago", long numbers and codes. Prices and dates stay. */
 export const steady = (l) => l.toLowerCase().replace(/\b\d{1,2}:\d{2}(:\d{2})?(\s?[ap]\.?m\.?)?\b/g, "·").replace(/\b(\d+|an?|one|few)\s+(second|sec|minute|min|hour|hr|day)s?\s+ago\b/g, "·").replace(/\bjust now\b/g, "·").replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{12,}\b/g, "·").replace(/\s+/g, " ").trim();
 export const hasWords = (lines, text) => flat(lines.join(" ")).includes(flat(text).trim());
 /** The line of a page that says them, or -1. */
 export const lineWith = (lines, text) => { const t = flat(text).trim(); return lines.findIndex((l) => flat(l).includes(t)); };
-/** What is new between two looks at a page: { added, gone } lines, only those with `text` when it is given. */
+/** Whether a page was kept with each line once, as they were before 2026-12-31: how often one stood there isn't known then. */
+export const eachOnce = (lines) => new Set(lines).size === lines.length;
+/**
+ * What is new between two looks at a page: { added, gone } lines, only those with `text` when it is given. A line that stands there more often than
+ * before is new too: the M is "In stock" now, as the S was already.
+ */
 export function pageDiff(was, is, text = "", steady1 = steady) {
-  const about = (l) => !text || hasWords([l], text), a = new Set(was.map(steady1)), b = new Set(is.map(steady1)), says = (l) => /[\p{L}\p{N}]/u.test(steady1(l));
-  return { added: is.filter((l) => about(l) && (steady1 === steady ? steady(l) !== "·" : says(l)) && !a.has(steady1(l))), gone: was.filter((l) => about(l) && (steady1 === steady ? steady(l) !== "·" : says(l)) && !b.has(steady1(l))) };
+  const about = (l) => !text || hasWords([l], text), says = (l) => (steady1 === steady ? steady(l) !== "·" : /[\p{L}\p{N}]/u.test(steady1(l))), once = eachOnce(was);
+  const times = (lines) => { const m = new Map(); for (const l of lines) { const k = steady1(l); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const more = (lines, than) => { const at = times(than), n = new Map(); return lines.filter((l) => { const k = steady1(l), i = (n.get(k) || 0) + 1; n.set(k, i); return about(l) && says(l) && i > (once && at.has(k) ? Infinity : at.get(k) || 0); }); };
+  return { added: more(is, was), gone: more(was, is) };
 }
 /** Steadier still, for one in the person's own words: how many look at it, likes and the like, today's clock and codes of any kind don't count either. */
 export const calm = (l) => steady(l).replace(/\b\d[\d.,]*\s?[km]?\+?\s+(?:other\s+)?(?:views?|visits?|visitors?|viewers?|people|persons?|shoppers?|users?|others?|likes?|shares?|followers?|subscribers?|online|watching|viewing|clicks?|downloads?|hits?)\b(?:\s+(?:are\s+)?(?:viewing|watching|looking|online|now|right now|have|this|at)\b)*/g, "·").replace(/\b(?:last\s+)?(?:updated|refreshed|checked|generated|loaded)(?:\s+(?:at|on))?:?\s+[\w ,/:.·-]{1,40}$/g, "·").replace(/\b(?=\w*\d)(?=\w*[a-z])[\w-]{16,}\b/g, "·").replace(/\b\d{10,}\b/g, "·").replace(/\s+/g, " ").trim();
@@ -230,10 +239,15 @@ export function inAccounts(w, parts, read) {
   for (const p of parts) for (const x of read(p.text)) { const y = { ...x, id: (p.id ? p.id + "@@" : "") + x.id, text: (p.name ? "(in " + p.name + ") " : "") + x.text }; items.push(y); if (seen && !before.includes(p.id)) seen[y.id] = y.state; }
   return { items, seen, ids: (w.ids || []).filter((id) => looked.includes(whose(id))), looked };
 }
+/**
+ * Whether what stands after all that is known can be old ones from below: only in a list cut at its end, and that one doesn't get longer. In one that
+ * has more than at the last look (`long`; 0: not known), what came last is new: a sheet's rows, a list with the oldest first. 2026-12-31.
+ */
+const cutList = (items, long) => items.length >= 10 && !(long > 0 && items.length > long);
 /** Those of them that are new or not as they were at the last reading (`seen`: { id: state }); a list cut at its end can bring up old ones from below. */
-export function changedThings(items, seen) {
-  const last = items.findLastIndex((x) => Object.hasOwn(seen, x.id));
-  return items.filter((x, i) => (Object.hasOwn(seen, x.id) ? seen[x.id] !== x.state : !(last >= 0 && i > last && items.length >= 10)));
+export function changedThings(items, seen, long = 0) {
+  const last = items.findLastIndex((x) => Object.hasOwn(seen, x.id)), cut = cutList(items, long);
+  return items.filter((x, i) => (Object.hasOwn(seen, x.id) ? seen[x.id] !== x.state : !(last >= 0 && i > last && cut)));
 }
 /** Whether an item is one the watch is about: its words, its sender, its subject. */
 export function itemFits(w, item) {
@@ -244,8 +258,8 @@ export function itemFits(w, item) {
  * WHAT IS NEW IN AN APP'S LIST: `seen`, { id: state } of the looks before (null: the first look, when all there is counts as
  * seen). Something made before the watch began was there already; a list cut at its limit can bring up old ones from below.
  */
-export function newItems(w, items, seen) {
-  const now = {}, news = [];
+export function newItems(w, items, seen, long = 0) {
+  const now = {}, news = [], cut = cutList(items, long);
   // (`off`: a date that isn't one moment tells nothing near the time the watch began: its place in the list does then. 2026-12-29.)
   const tells = (x) => x.made && !(x.off && Math.abs(x.made - w.at) <= x.off);
   const lastKnown = seen ? items.findLastIndex((x) => Object.hasOwn(seen, x.id)) : -1;
@@ -253,7 +267,7 @@ export function newItems(w, items, seen) {
     now[x.id] = x.state;
     if (!seen || !itemFits(w, x)) return;
     const known = Object.hasOwn(seen, x.id);
-    if (known ? w.on.includes("changed") && seen[x.id] !== x.state : tells(x) ? x.made >= w.at - 60_000 : !(lastKnown >= 0 && i > lastKnown && items.length >= 10)) news.push(x);
+    if (known ? w.on.includes("changed") && seen[x.id] !== x.state : tells(x) ? x.made >= w.at - 60_000 : !(lastKnown >= 0 && i > lastKnown && cut)) news.push(x);
   });
   const keep = { ...(seen || {}) }; for (const k of Object.keys(now)) { delete keep[k]; keep[k] = now[k]; }
   return { news, seen: Object.fromEntries(Object.entries(keep).slice(-SEEN_MAX)) };
@@ -296,15 +310,15 @@ export function allNew(t, args, parts, seen, read) {
   const n = Number(args[manyOf(t)]) || 0;
   return n > 0 && parts.some((p) => { const l = read(p.text); return l.length >= n && !l.some((x) => Object.hasOwn(seen, (p.id ? p.id + "@@" : "") + x.id)); });
 }
-/** A list read, and read again longer when it is all new: { r, at, more } (`at`: inAccounts; `more`: there may be others still) or { trouble }. */
+/** A list read, and read again longer when it is all new: { r, at, more, long } (`at`: inAccounts; `more`: there may be others still; `long`: how many were in it at the last look, 0 when that can't be compared) or { trouble }. */
 export async function readList(w, t, args, call, read, first) {
   let r = await call(args); if (r.trouble) return r;
-  const seenIn = (x) => inAccounts(w, x.parts || [{ id: "", text: x.text }], read); let at = seenIn(r), more = false;
+  const seenIn = (x) => inAccounts(w, x.parts || [{ id: "", text: x.text }], read); let at = seenIn(r), more = false, long = !first && at.looked.join() === (Array.isArray(w.looked) ? w.looked : [""]).join() ? Number(w.long) || 0 : 0;
   if (!first && at.seen && allNew(t, args, r.parts || [{ id: "", text: r.text }], at.seen, read)) {
     const b = wider(t, args), r2 = b ? await call(b) : null; more = true;
-    if (r2 && !r2.trouble) { r = r2; at = seenIn(r); more = allNew(t, b, r.parts || [{ id: "", text: r.text }], at.seen, read); }
+    if (r2 && !r2.trouble) { r = r2; long = 0; at = seenIn(r); more = allNew(t, b, r.parts || [{ id: "", text: r.text }], at.seen, read); }
   }
-  return { r, at, more };
+  return { r, at, more, long };
 }
 /** A list tool's input, filled from its own definition; null when it needs something nobody here can know. */
 export function argsFor(w, c, t) {

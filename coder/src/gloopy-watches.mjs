@@ -13,7 +13,7 @@ import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
 import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
 import { accountForTask, connectorsNow, callTool, permOf, asksAlways, badgeOf, offWords } from "./coder-mcp.mjs";
-import { toolTitle } from "../container/connector-input.mjs";
+import { toolTitle, appTitle } from "../container/connector-input.mjs";
 import { lookOwn, itsApp, canWatch, mayLook, splitWords, NOT_READ, NOT_SET_UP } from "./mate-judge.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
@@ -122,7 +122,9 @@ export async function readPage(url, fetchFn) {
       const parts = []; let n = 0;
       if (r.body) for (const rd = r.body.getReader(); ;) { const { done, value } = await rd.read(); if (done) break; n += value.length; parts.push(value); if (n > PAGE_BYTES) { await rd.cancel().catch(() => {}); break; } }
       const all = new Uint8Array(n); let k = 0; for (const p of parts) { all.set(p, k); k += p.length; }
-      const lines = pageLines(pageText(all, type));
+      // (A very long page is cut at the same place each time, and without the line it is cut in: how much came at once differs from look to look, and its
+      // end came and went as if the page had changed. 2026-12-31.)
+      const lines = pageLines(pageText(all.subarray(0, PAGE_BYTES), type)); if (n > PAGE_BYTES) lines.pop();
       return lines.join("").length < 20 ? { trouble: "The page shows nothing to read without a browser." } : { lines };
     }
     return { trouble: "The page keeps moving to another address." };
@@ -153,9 +155,9 @@ function appFor(w, connectors) {
 export async function callApp(env, uid, c, t, args, { fetchFn, now, side = "mates", account = "" }) {
   const l = account ? [(c.every || []).find((a) => a.id === account) || { id: account, name: "" }] : c.accounts || [{ id: c.aid || c.id, name: "" }];
   const got = await Promise.all(l.map(async (a) => {
-    const name = c.name + (a.name ? " · " + a.name : ""), r = await callTool(env, env.CODER_BUCKET, uid, c.id, t.name, args, { fetchFn, now, side, account: a.id }).catch(() => null);
+    const name = appTitle(c.name) + (a.name ? " · " + a.name : ""), r = await callTool(env, env.CODER_BUCKET, uid, c.id, t.name, args, { fetchFn, now, side, account: a.id }).catch(() => null);
     if (!r) return { trouble: name + " could not be reached." };
-    if (r.isError && /^error: that account of the .* was disconnected/.test(r.text)) return { trouble: "The " + c.name + " account it looks at was disconnected. Name another one in it, or none to look in every ticked one." };
+    if (r.isError && /^error: that account of the .* was disconnected/.test(r.text)) return { trouble: "The " + appTitle(c.name) + " account it looks at was disconnected. Name another one in it, or none to look in every ticked one." };
     if (r.isError && /^error: that account of the .* isn't ticked/.test(r.text)) return { trouble: name + " isn’t ticked in Plugins." };
     return r.isError ? { trouble: r.signIn ? "Connect " + name + " again in Plugins." : r.more ? name + " needs more access for this. Press Reconnect on its page in Plugins." : name + " didn't answer the way it should." } : { r, part: { id: a.id === c.id ? "" : a.id, name: a.name, text: r.text } };
   }));
@@ -188,8 +190,8 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = 
   const f = appFor(w, await connectorsNow(bucket, uid, "mates")); if (f.error) return { trouble: f.error, asks: f.asks === true };
   const args = w.tool ? f.args : argsFor(w, f.c, f.t);
   const r = await readList({ ...w, seen: w.seen || {} }, f.t, args || {}, (a) => callApp(env, uid, f.c, f.t, a, { fetchFn, now, account: w.account }), itemsOf, first || !w.seen); if (r.trouble) return r;
-  const at = r.at, items = at.items, got = newItems(w, items, first ? null : at.seen);
-  return { set: { looked: at.looked, seen: got.seen, app: f.c.name, ...(w.connector || w.tool ? {} : { appId: f.c.id }) }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + (r.more ? "(" + got.news.length + " or more are new: the list goes on, and only these were read)\n\n" : "") + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
+  const at = r.at, items = at.items, got = newItems(w, items, first ? null : at.seen, r.long);
+  return { set: { looked: at.looked, long: items.length, seen: got.seen, app: f.c.name, ...(w.connector || w.tool ? {} : { appId: f.c.id }) }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + (r.more ? "(" + got.news.length + " or more are new: the list goes on, and only these were read)\n\n" : "") + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
 }
 const near = (lines, text) => { const i = Math.max(0, lineWith(lines, text)); return "the page's words around it:\n" + lines.slice(Math.max(0, i - 6), i + 7).join("\n"); };
 
@@ -528,10 +530,12 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
     Object.assign(w, r.set || {}, { checked: now }); if (r.page) pages[w.id] = r.page;
   }
   // (In the person's own words, and so already: they are told at once.)
-  const told = !!news && !!w.when && !w.paused;
+  const told = () => !!news && !!w.when && !w.paused;
+  // (Turned off, or on, while the new words were being read: that stays. 2026-12-31.)
+  const offNow = (x, o) => { if (b.action !== "edit" || (o.paused === true) === (was.paused === true)) return; if (o.paused) x.paused = true; else delete x.paused; if (news && x.when && x.paused) x.untold = true; else delete x.untold; };
   // (The limits once more in the write itself: two set at the same moment can't both be the last one.)
   let bad = "", ev = null;
-  await change(env, uid, email, (l) => { ev = null; const i = l.findIndex((x) => x.id === w.id); bad = full(l) || (was && i < 0 ? "Nothing here has that id." : ""); if (bad) return false; if (goesOn) { const { name, task, minutes, again, until, chat, notify, notifyOn, instructions } = w; l[i] = { ...l[i], name, task, again, until, chat, notify, notifyOn, instructions, ...(minutes ? { minutes, next: Math.min(l[i].next, now + minutes * MIN) } : {}) }; if (notify !== was.notify) l[i].metNotify = false; w = l[i]; } else { w = structuredClone(w); if (i >= 0) l[i] = w; else l.push(w); if (told) ev = hit(w, news, now); } }, now, { more: () => ({ pages, news: ev ? [ev] : [] }) });
+  await change(env, uid, email, (l) => { ev = null; const i = l.findIndex((x) => x.id === w.id); bad = full(l) || (was && i < 0 ? "Nothing here has that id." : ""); if (bad) return false; if (goesOn) { const { name, task, minutes, again, until, chat, notify, notifyOn, instructions } = w; l[i] = { ...l[i], name, task, again, until, chat, notify, notifyOn, instructions, ...(minutes ? { minutes, next: Math.min(l[i].next, now + minutes * MIN) } : {}) }; if (notify !== was.notify) l[i].metNotify = false; w = l[i]; } else { w = structuredClone(w); if (i >= 0) { offNow(w, l[i]); l[i] = w; } else l.push(w); if (told()) ev = hit(w, news, now); } }, now, { more: () => ({ pages, news: ev ? [ev] : [] }) });
   if (bad) return no(bad);
   if (ev) await after(env, { uid, email, coder, fetchFn }, ev, now);
   return { ok: true, watch: shownWatch(w), ...(ev ? { alerted: true } : {}) };

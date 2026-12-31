@@ -158,18 +158,18 @@ async function raise(env, uid, c, a, need, { fetchFn, now }) {
 const chatThere = async (bucket, uid, chat) => !!chat && !!(await getJson(bucket, ["coder", uid, chat, "meta.json"].join("/"), null));
 /** The chat of the newest run that is still there. */
 async function lastChat(bucket, uid, runs) { for (const r of [...(runs || [])].reverse()) if (r && r.chat && (await chatThere(bucket, uid, r.chat))) return r.chat; return ""; }
-/** The need as it is now: { chat } (its chat now, "" when it has none), or null when it is over: paused, deleted, or run. */
+/** The need as it is now: { chat, run } (its chat now, "" when it has none; `run`: its name and its next time, when it has one), or null when it is over: paused, deleted, or run. */
 async function stands(env, uid, n, now) {
-  const bucket = env.CODER_BUCKET, late = n.once === true && now >= n.at && now < n.at + ONCE_STAYS_MS;
+  const bucket = env.CODER_BUCKET, late = n.once === true && now >= n.at && now < n.at + ONCE_STAYS_MS, run = (x) => (x && Number.isFinite(x.next) ? { run: { name: x.name || "", at: x.next, tz: x.tz } } : {});
   if (n.kind === "schedule") {
     const d = await readSchedules(bucket, uid), it = d.items.find((x) => x.id === n.id), chat = it ? chatOf(it) : n.chat;
     if (d.paused || (it ? it.paused : !late)) return null;
-    return { chat: chat === GLOOPY_ID || (await chatThere(bucket, uid, chat)) ? chat : GLOOPY_ID };
+    return { chat: chat === GLOOPY_ID || (await chatThere(bucket, uid, chat)) ? chat : GLOOPY_ID, ...run(it) };
   }
   if (n.kind === "watch") { const w = (await readWatches(env, uid, now)).find((x) => x.id === n.id); return w && !w.paused && !w.ended ? { chat: n.chat } : null; }
   if (n.kind === "alert") { const it = ((await readAlerts(env, "coder", uid)).list || []).map((x) => x.item).find((x) => x.id === n.id); return it && !it.off ? { chat: await lastChat(bucket, uid, it.runs) } : null; }
-  if (n.kind === "task") { const it = (await readTriggers(bucket, uid)).items.find((x) => x.id === n.id); return it && (it.enabled || late) ? { chat: it.chat || (await lastChat(bucket, uid, it.runs)) } : null; }
-  if (n.kind === "cron") { const m = await getJson(bucket, ["coder", uid, n.chat, "meta.json"].join("/"), null); return m && !m.archived && ((await readCrons(bucket, uid, n.chat)).items.some((x) => x.id === n.id) || late) ? { chat: n.chat } : null; }
+  if (n.kind === "task") { const it = (await readTriggers(bucket, uid)).items.find((x) => x.id === n.id); return it && (it.enabled || late) ? { chat: it.chat || (await lastChat(bucket, uid, it.runs)), ...run(it) } : null; }
+  if (n.kind === "cron") { const m = await getJson(bucket, ["coder", uid, n.chat, "meta.json"].join("/"), null); const it = m && !m.archived ? (await readCrons(bucket, uid, n.chat)).items.find((x) => x.id === n.id) : null; return m && !m.archived && (it || late) ? { chat: n.chat, ...run(it) } : null; }
   return null;
 }
 
@@ -184,7 +184,9 @@ export async function endedCard(env, uid, chat, now = Date.now()) {
     if (!e || boxMark(e) !== a.box) { over.push([key, a.id]); continue; }
     if (out) continue;
     const at = await stands(env, uid, a.need, now);
-    if (at && at.chat === chat) out = { id: a.id, title: a.title, line: a.line, side: a.side, connector: a.cid, account: a.aid, app: a.app || "", name: a.account || "" };
+    // (Its schedule moved or renamed since: said as it is now. 2026-12-31.)
+    const line = at && at.run ? outWords(a.app, a.account) + whatWords(at.run.name, a.app, at.run.at, at.run.tz) : a.line;
+    if (at && at.chat === chat) out = { id: a.id, title: a.title, line, side: a.side, connector: a.cid, account: a.aid, app: a.app || "", name: a.account || "" };
   }
   if (over.length) await change(bucket, uid, (x) => { let n = 0; for (const [k, id] of over) if (x.asks[k] && x.asks[k].id === id) { delete x.asks[k]; n++; } return n > 0; }).catch(() => {});
   return out;

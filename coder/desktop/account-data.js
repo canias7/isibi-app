@@ -61,4 +61,10 @@ function makeAccountData({ dir, also = {}, fsx = fs }) {
   return { use, isOther: (uid) => { const n = read().now; return !!uid && isName(n) && n !== nameOf(uid); }, shared: () => { const s = read().seen, n = Array.isArray(s) ? s.filter(isName).length : 0; return n > 1 || (!n && fsx.existsSync(file)) || (!n && aside().length > 0); } };
 }
 
-module.exports = { makeAccountData, OWN_FILES, nameOf };
+/** What is put aside of one of these files, for each account that is not signed in now: its text. */
+function putAside(dir, file) {
+  let all = []; try { all = fs.readdirSync(path.join(dir, DIR)); } catch { return []; }
+  return all.map((a) => { try { return fs.readFileSync(path.join(dir, DIR, a, file), "utf8"); } catch { return ""; } }).filter(Boolean);
+}
+
+module.exports = { makeAccountData, putAside, OWN_FILES, nameOf };

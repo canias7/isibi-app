@@ -10,7 +10,7 @@ import * as M from "../src/coder-mcp.mjs";
 import * as S from "../src/signin-ended.mjs";
 import { signInsMinute } from "../worker.js";
 import { handleCoder } from "../src/coder-routes.mjs";
-import { changeSchedules } from "../src/gloopy-schedules.mjs";
+import { changeSchedules, editSchedule } from "../src/gloopy-schedules.mjs";
 import { writeTriggers, readTriggers, writeCrons, readCrons } from "../src/coder-schedules.mjs";
 import { changePush, cleanSub, readNews } from "../src/coder-push.mjs";
 import { isPlace } from "../src/team-place.mjs";
@@ -152,6 +152,16 @@ test("SE8 several schedules, one message, and it names the first; that one delet
   await x.tick(T + 15 * MIN); assert.equal(x.w.pushed.length, 1); assert.match((await x.card("gloopy-chat-0a0a0a0a0a0a")).line, /Your 8:10 AM digest needs it\./);
 });
 
+test("SE8b its schedule moved or renamed while the card is up: the card says the new time and name, a one-time one that ran keeps its words", async () => {
+  const x = await place(); await x.end(); await x.jobs({}); await x.tick(); assert.equal((await x.card()).line, LINE);
+  const spec = { name: "Tasks list", task: "Send me a summary of my Notion tasks.", tz: NY, every: "day", time: "18:00" }; await changeSchedules(x.bucket, UID, EMAIL, (d) => editSchedule(d, "sabcdefgh0", { name: spec.name, spec }, T + MIN));
+  for (const at of [T + 2 * MIN, T + 30 * H]) assert.equal((await x.card(MAIN, at)).line, "Notion signed you out. Your 6:00 PM tasks list needs it.");
+  assert.equal(x.w.pushed.length, 1);
+  const y = await place(); await y.sign("Notion", N, "coder"); await y.end("coder"); await y.chat("night-1"); const run = [{ chat: "night-1", at: T - DAY, via: "schedule" }];
+  await y.tasks({ connectors: ["Notion"], runs: run }); await y.tick(); assert.match((await y.card("night-1")).line, /Your 8:00 AM morning report needs it\.$/);
+  await y.tasks({ connectors: ["Notion"], runs: run, name: "Weekly list", cron: "15 9 * * 1", next: T + 6 * DAY + 105 * MIN }); assert.match((await y.card("night-1")).line, /Your 9:15 AM weekly list needs it\.$/);
+  const z = await place(); await z.end(); await z.jobs({ every: undefined, time: undefined, once: EIGHT }); await z.tick(); await z.jobs(); assert.equal((await z.card(MAIN, EIGHT + MIN)).line, LINE);
+});
 test("SE9 the edges: made less than half an hour before, every few minutes, once only, and a Mate that was deleted", async () => {
   const x = await place(); await x.end(); await x.jobs({ next: T + 7 * MIN }); await x.tick(); assert.equal(x.w.pushed[0].body, "Notion signed you out. Your 7:37 AM summary needs it.");
   const y = await place(); await y.end(); for (let i = 0; i < 6; i++) { await y.jobs({ next: T + (i * 5 + 3) * MIN, every: "hours", hours: 1, anchor: T }); await y.tick(T + i * 5 * MIN); } assert.equal(y.w.pushed.length, 1);

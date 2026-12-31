@@ -17,6 +17,7 @@
 import { alertsDb, readAlerts, moveIn, changeAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo, setInstalls, stampMarks, marksAt, keepNewsAt } from "./alerts-db.mjs";
 import { lookOwn, itsApp, readAlert, judgeEvent, EVENTS } from "./mate-judge.mjs";
 import { tellAlert, jobOver, devicesOf, cleanAl, oneShort } from "./alert-tell.mjs";
+import { appTitle } from "../container/connector-input.mjs";
 import { listTools, everyOf, notifyOf, READS_PER_DAY } from "../container/gloopy-watch.mjs";
 import { modelOf, taskModeOf, ghEventMatches, EFFORTS } from "../container/coder-schedule.mjs";
 import { accountForTask, connectorsNow, permOf, offWords } from "./coder-mcp.mjs";
@@ -55,10 +56,11 @@ export const alertCount = async (env, uid) => (alertsDb(env) ? (await readAlerts
 /** Which of a Coder connector's tools may be looked at with nobody there: one that only reads and is on Always allow. */
 export const mayLookCoder = (c, t) => !!t.readOnly && !t.always && permOf(c, t) === "allow";
 function whyNot(c) {
-  if (c.noneOn) return "No account of " + c.name + " is ticked in Plugins.";
-  if (c.disabled) return offWords(c);
-  if ((c.status || "ok") !== "ok") return "Connect " + c.name + " again in Plugins.";
-  return listTools({ when: "x", kind: "app", on: ["changed"] }, c, mayLookCoder).length ? "" : c.name + " has no list set to Always allow on the Permissions page, so it can’t be looked at by itself.";
+  const name = appTitle(c.name); // (One from a plugin by its own name, as the list to tick says it. 2026-12-31.)
+  if (c.noneOn) return "No account of " + name + " is ticked in Plugins.";
+  if (c.disabled) return offWords(c, name);
+  if ((c.status || "ok") !== "ok") return "Connect " + name + " again in Plugins.";
+  return listTools({ when: "x", kind: "app", on: ["changed"] }, c, mayLookCoder).length ? "" : name + " has no list set to Always allow on the Permissions page, so it can’t be looked at by itself.";
 }
 async function githubWhy(env, uid) {
   if (await githubOffNow(env.CODER_BUCKET, uid)) return "GitHub is turned off in Plugins.";
@@ -97,7 +99,7 @@ async function readInto(env, uid, x, how) {
   if (r.error) return no(r.error); if (r.question) return no(r.question, { question: true });
   const c = cs.find((k) => k.id === r.connector) || cs.find((k) => lower(k.name) === lower(r.connector));
   if (!c) return no("Connect " + r.connector + " in Plugins first.");
-  if (!ticked(c)) return no("Tick " + c.name + " in this alert first."); if (!c.ok) return no(c.why);
+  if (!ticked(c)) return no("Tick " + appTitle(c.name) + " in this alert first."); if (!c.ok) return no(c.why);
   const had = { account: x.account, name: x.accountName };
   for (const k of ["kind", "events", "also", "condition", "repos", "when", "connector", "account", "accountName", "looked", "app", "tool", "args", "seen", "ids", "met", "metNotify", "title", "trouble", "fails", "rest", "resting", "next"]) delete x[k];
   x.when = r.when;
@@ -179,8 +181,13 @@ export async function alertAsk(env, { uid, email }, b, { fetchFn = fetch, now = 
   let over = false;
   const r = await change(env, uid, email, (l) => {
     over = false; const i = l.findIndex((y) => y.id === x.id); if (was && i < 0) return false; if (!was && l.length + tasks >= most) { over = true; return false; }
-    // (Only what the person changed, onto how it is now: a run that ended meanwhile stays as it ended.)
-    if (was) { x.runs = [...(l[i].runs || []), ...x.runs.filter((q) => !(l[i].runs || []).some((o) => o.id === q.id))].slice(-RUNS_KEPT); if (!afresh) for (const k of ["seen", "ids", "looked", "met", "metNotify", "checked", "trouble", "rest", "resting", "tool", "args", "off"]) if (l[i][k] === undefined) delete x[k]; else x[k] = l[i][k]; l[i] = x; } else l.push(x);
+    // (Only what the person changed, onto how it is now: a run that ended meanwhile stays as it ended, and what another device set while new words
+    // were being read, its name or Off, stays set. 2026-12-31.)
+    if (was) {
+      const o = l[i], y = { ...x, runs: [...(o.runs || []), ...x.runs.filter((q) => !(o.runs || []).some((e) => e.id === q.id))].slice(-RUNS_KEPT) };
+      for (const k of afresh ? ["name", "minutes", "mode", "model", "effort", "off"] : new Set([...Object.keys(was), ...Object.keys(o)])) if (k !== "runs" && JSON.stringify(x[k]) === JSON.stringify(was[k])) { if (o[k] === undefined) delete y[k]; else y[k] = o[k]; }
+      l[i] = y;
+    } else l.push(x);
     return { change: true, out: true, news: alerted ? [alerted] : [] };
   }, { now });
   if (r.out !== true) return over ? full() : { status: 404, error: "There is no such alert." };
@@ -199,7 +206,7 @@ export async function alertsView(env, uid, cloud) {
 const EV = new Map(EVENTS.map((e) => [e[0], e[1]]));
 function shown(x, cs, asks, now) {
   const src = x.kind === "github" ? "github" : x.connector, c = x.kind === "github" ? cs.find((k) => k.id === src) : itsApp(x, cs.filter((k) => k.id !== "github")), all = x.kind === "github" && x.repos.includes("*");
-  const trouble = !c ? "Connect " + (x.app || "it") + " in Plugins first." : c.why || x.trouble || "";
+  const trouble = !c ? "Connect " + (appTitle(x.app) || "it") + " in Plugins first." : c.why || x.trouble || "";
   return { id: x.id, name: x.name, instructions: x.words, connectors: x.picks, repo: x.repo || "", mode: x.mode || "default", minutes: x.minutes, model: x.model || null, effort: x.effort || null, notifyOn: x.notifyOn !== false, notify: x.notify || "", enabled: !x.off,
     words: x.kind === "github" ? x.events.map((e) => EV.get(e)).join(", or ") + (all ? "" : " in " + x.repos.join(", ")) + (x.condition ? ": " + x.condition : "") : x.when, source: src, source_name: c ? c.name : x.app || "", repos: all ? [] : x.repos || [], instant: x.kind === "github", checked: Number(x.checked) || 0,
     ...(trouble ? { trouble } : {}), ...(Number(x.rest) > now ? { rest: { until: x.rest, why: (RESTS[x.resting] || RESTS.read) + " It goes on tomorrow." } } : {}),
@@ -208,7 +215,7 @@ function shown(x, cs, asks, now) {
 
 // ── LOOKING AT A CONNECTOR ──
 async function look(env, uid, x, { email, fetchFn, ctx, now, first = false, cs = null }) {
-  const l = cs || (await connectorsNow(env.CODER_BUCKET, uid, SIDE)), app = () => { const c = itsApp(x, l); return !c ? { plugin: true, trouble: "Connect " + (x.app || "it") + " in Plugins first." } : whyNot(c) ? { plugin: true, trouble: whyNot(c) } : c; };
+  const l = cs || (await connectorsNow(env.CODER_BUCKET, uid, SIDE)), app = () => { const c = itsApp(x, l); return !c ? { plugin: true, trouble: "Connect " + (appTitle(x.app) || "it") + " in Plugins first." } : whyNot(c) ? { plugin: true, trouble: whyNot(c) } : c; };
   return lookOwn(env, uid, x, { side: SIDE, email, fetchFn, ctx, now, first, count: readsOf(env, x, now), may: mayLookCoder, app, call: (c, t, args) => callApp(env, uid, c, t, args, { fetchFn, now, side: SIDE, account: x.account }) });
 }
 /** What a look saw, onto the alert. → its news, or null. (With the day's jobs used up, what was seen stays unseen, so it is found again tomorrow.) */
@@ -338,7 +345,7 @@ export async function goOnWith(env, n, { coder, fetchFn = fetch, ctx, now = Date
       const count = readsOf(env, x, now);
       if (await count.take()) {
         const j = await judgeEvent(env, uid, { side: SIDE, email, fetchFn, ctx, now }, { when: x.when, condition: x.condition, notify: words, data: n.data });
-        if (j.error) { if (j.free) await count.back(); await change(env, uid, email, (l) => { const y = l.find((q) => q.id === x.id); if (!y || y.trouble === j.error) return false; y.trouble = j.error; }, { now }); throw new Error("not read yet"); }
+        if (j.error) { if (j.free) await count.back(); await change(env, uid, email, (l) => { const y = l.find((q) => q.id === x.id); if (!y || y.trouble === j.error) return false; y.trouble = j.error; }, { now }); const why = j.free ? j.error : ""; if ((n.why || "") !== why) { n.why = why; await keepNewsAt(env, n.id, { ...n, uid: undefined, email: undefined, side: undefined, tries: undefined }); } throw new Error("not read yet"); }
         // (Nothing more than the event itself: the event is enough.)
         main = main && (j.so || !x.condition); tell = j.notify; n.what = j.what;
       } else if (x.condition || !main) { await rest("read"); await over(); return; }
@@ -355,10 +362,11 @@ export async function goOnWith(env, n, { coder, fetchFn = fetch, ctx, now = Date
   if (r.why) { await onRun(env, uid, email, x.id, n.id, { state: "failed", ...(r.chat ? { chat: r.chat } : {}) }); await jobOver(env, { uid, email, side: SIDE, chat: r.chat || "", title: x.name, al, ok: false, text: r.why }, { ...how, ctx, then: () => onRun(env, uid, email, x.id, n.id, { told: true }) }); }
   await over();
 }
-/** Its work could not begin, after many tries: said on the alert. */
+/** Its work could not begin, after many tries: said on the alert. (`why`: the plan's own words, when it is the plan that stopped it. 2026-12-31.) */
 export async function gaveUp(env, n, how = {}) {
-  await change(env, n.uid, n.email, (l) => { const x = l.find((y) => y.id === n.alert); if (!x) return false; x.trouble = "Something happened, but its job could not be started. It goes on with what comes next."; const r = (x.runs || []).find((q) => q.id === n.id); if (r) r.state = "failed"; });
-  const x = (await mine(env, n.uid, n.email)).find((y) => y.id === n.alert); if (x && !x.off) await jobOver(env, { uid: n.uid, email: n.email, side: SIDE, chat: "", title: x.name, al: { id: n.id, from: x.id, name: x.name, on: x.notifyOn !== false, words: "", told: false, what: "", asked: x.words }, ok: false, text: "It could not be started." }, how);
+  const why = typeof n.why === "string" ? n.why : "";
+  await change(env, n.uid, n.email, (l) => { const x = l.find((y) => y.id === n.alert); if (!x) return false; x.trouble = why || "Something happened, but its job could not be started. It goes on with what comes next."; const r = (x.runs || []).find((q) => q.id === n.id); if (r) r.state = "failed"; });
+  const x = (await mine(env, n.uid, n.email)).find((y) => y.id === n.alert); if (x && !x.off) await jobOver(env, { uid: n.uid, email: n.email, side: SIDE, chat: "", title: x.name, al: { id: n.id, from: x.id, name: x.name, on: x.notifyOn !== false, words: "", told: false, what: "", asked: x.words }, ok: false, text: why || "It could not be started." }, how);
 }
 const onRun = (env, uid, email, id, run, set) => change(env, uid, email, (l) => { const x = l.find((y) => y.id === id), r = x && (x.runs || []).find((q) => q.id === run); if (!r) return false; Object.assign(r, set); }).catch((e) => console.log("alert: its run is not kept: " + String((e && e.message) || e).slice(0, 120)));
 /** Its chat, with the person's instructions as its first message. → { chat } or { why, chat? } (it can't start). Throws when it may in a minute. */

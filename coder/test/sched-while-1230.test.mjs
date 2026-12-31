@@ -49,3 +49,29 @@ test("SW4 a deleted account's tasks are gone with it, and nothing of them runs",
   assert.equal(res.status, 200, await res.clone().text()); assert.deepEqual(r.keys("coder/trigger-due/"), []); assert.deepEqual(r.keys("coder/github-jobs/"), []); assert.deepEqual(r.keys("coder/" + U + "/"), []);
   await r.tick(); await r.settle(); assert.equal(mine(), 0);
 }));
+
+test("SW5 one meant to run once, given a new time while its run starts: it runs again at the new time (2026-12-31)", () => going(async (r) => {
+  const x = await ask(r, { create: { name: "Once", prompt: "say hi", run_once_at: new Date(Date.now() + 3600_000).toISOString() } }), id = x.created; await due(r);
+  { const t = r.bucket.read(KEY); t.items[0].once = t.items[0].next; await put(r, KEY, t); }
+  const later = Math.floor(Date.now() / 60_000) * 60_000 + 8 * 3600_000; let said = null;
+  const back = during(r, async () => { said = await ask(r, { trigger: id, update: { run_once_at: new Date(later).toISOString() } }); });
+  await r.tick(); assert.ok(back()); await r.settle(); assert.equal(said.status, 200, JSON.stringify(said));
+  const it = r.bucket.read(KEY).items[0]; assert.deepEqual([it.enabled, it.ended, it.once, it.next, it.runs.length], [true, undefined, later, later, 1]); assert.equal(r.bucket.read(DUE).next, later);
+}));
+
+test("SW6 the person's change was on its way when the clock began the run: a new time and Off both hold, and the run is in its history once (2026-12-31)", () => going(async (r) => {
+  // (`f` once, after the person's request has read the list and just before it writes.)
+  const between = (f) => { const real = r.bucket.put; let done = false; r.bucket.put = async (k, ...a) => { if (!done && k === KEY) { done = true; await f(); } return real.call(r.bucket, k, ...a); }; return () => { r.bucket.put = real; return done; }; };
+  for (const [first, body, look] of [
+    [{}, { update: { cron_expression: "0 12 * * *" } }, (x) => x.enabled && x.cron === "0 12 * * *" && new Date(x.next).getUTCHours() === 12],
+    [{}, { enabled: false }, (x) => x.enabled === false && x.next === null],
+    [{}, { update: { prompt: "say bye" } }, (x) => x.enabled && x.prompt === "say bye" && new Date(x.next).getUTCHours() === 9 && x.next > Date.now()],
+    [{ once: true }, { update: { run_once_at: new Date(Math.floor(Date.now() / 60_000) * 60_000 + 8 * 3600_000).toISOString() } }, (x) => x.enabled && x.once > Date.now() + 7 * 3600_000 && x.next === x.once],
+  ]) {
+    const id = first.once ? (await ask(r, { create: { name: "Once", prompt: "say hi", run_once_at: new Date(Date.now() + 3600_000).toISOString() } })).created : await make(r); await due(r);
+    if (first.once) { const t = r.bucket.read(KEY); t.items[0].once = t.items[0].next; await put(r, KEY, t); }
+    const back = between(() => r.tick()), said = await ask(r, { trigger: id, ...body }); assert.ok(back()); await r.settle(); assert.equal(said.status, 200, JSON.stringify(said));
+    const x = r.bucket.read(KEY).items.find((y) => y.id === id); assert.ok(look(x), JSON.stringify([body, x])); assert.equal(x.runs.filter((y) => y.via === "schedule").length, 1, JSON.stringify(x.runs));
+    if (x.enabled) assert.ok(r.bucket.read(DUE).next <= x.next); await ask(r, { trigger: id, remove: true });
+  }
+}));

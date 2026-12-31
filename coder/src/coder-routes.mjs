@@ -331,7 +331,7 @@ import { pullRefOf, commitWords } from "../container/coder-prref.mjs";
 import { mentionedPaths } from "../container/coder-text.mjs";
 import { branchIn, extraIn, fixOf, fixSet, reposIn, sameRepo, triesNext } from "./coder-prfix.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
-import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush, takePhone, dropPhone } from "./coder-push.mjs";
+import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush, takePhone, dropPhone, deviceHomes, personOf, devicesAt } from "./coder-push.mjs";
 import { nativeReady, cleanNative } from "./coder-push-native.mjs";
 import { cloudTerm } from "./coder-cloudterm.mjs";
 import { cloudHandoff } from "./coder-handoff.mjs";
@@ -2606,22 +2606,25 @@ export async function handleCoder(request, env, ctx, deps) {
     // What the cloud chats had to tell lately, for the desktop app and the sidebar (coder-push.mjs keepNews).
     if (parts[1] === "news" && request.method === "GET") return json({ ok: true, ...(await readNews(bucket, uid)) });
     const cfg = await readPush(env, bucket, uid);
-    if (parts.length === 1 && request.method === "GET") return json({ ok: true, key: (await vapidKeys(env, bucket)).publicKey, decides: cfg.decides, actions: cfg.actions, devices: cfg.subs.length, native: nativeReady(env) });
+    // (Their devices, those turned on in their other place too: coder-push.mjs deviceHomes, 2026-12-31.)
+    const homes = async () => (await deviceHomes(env, bucket, uid)).at, count = async () => (await devicesAt(env, bucket, await homes())).length;
+    if (parts.length === 1 && request.method === "GET") return json({ ok: true, key: (await vapidKeys(env, bucket)).publicKey, decides: cfg.decides, actions: cfg.actions, devices: await count(), native: nativeReady(env) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (parts[1] === "subscribe") {
       // (THE PHONE APP, 2026-12-25: { native: "ios" | "android", token }; `was`: the token it had before, which Apple or Google replaced.)
       const s = body.native ? cleanNative(body) : cleanSub(body), was = body.native && body.was ? cleanNative({ native: body.native, token: body.was }) : null;
       if (!s) return json({ error: body.native ? "that is not a phone's push token" : "that is not a browser's push address" }, 400);
-      if (s.native) { if (!nativeReady(env)[s.native]) return json({ error: "Notifications are not set up for this app yet." }, 503); await takePhone(env, bucket, uid, s); }
-      if (was && was.endpoint !== s.endpoint) await dropPhone(bucket, uid, was.endpoint);
-      const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: [...c.subs.filter((x) => x.endpoint !== s.endpoint && !(was && x.endpoint === was.endpoint)), { ...s, at: Date.now() }].slice(-MAX_DEVICES) }));
-      return json({ ok: true, devices: subs.length });
+      // (KEPT WITH THE PERSON, turned on in a team too, 2026-12-31: it was the team's, so once they left it nothing told them in Personal, where Settings still said On.)
+      const own = await personOf(env, uid);
+      if (s.native) { if (!nativeReady(env)[s.native]) return json({ error: "Notifications are not set up for this app yet." }, 503); await takePhone(env, bucket, own, s); }
+      if (was && was.endpoint !== s.endpoint) await dropPhone(bucket, own, was.endpoint);
+      await changePush(env, bucket, own, (c) => ({ ...c, subs: [...c.subs.filter((x) => x.endpoint !== s.endpoint && !(was && x.endpoint === was.endpoint)), { ...s, at: Date.now() }].slice(-MAX_DEVICES) }));
+      return json({ ok: true, devices: await count() });
     }
     if (parts[1] === "unsubscribe") {
-      const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: c.subs.filter((x) => x.endpoint !== String(body.endpoint || "")) }));
-      await dropPhone(bucket, uid, body.endpoint);
-      return json({ ok: true, devices: subs.length });
+      for (const at of await homes()) { if (at !== uid && !(await readPush(env, bucket, at)).subs.some((x) => x.endpoint === String(body.endpoint || ""))) continue; await changePush(env, bucket, at, (c) => ({ ...c, subs: c.subs.filter((x) => x.endpoint !== String(body.endpoint || "")) })); await dropPhone(bucket, at, body.endpoint); }
+      return json({ ok: true, devices: await count() });
     }
     if (parts[1] === "settings") {
       const next = await changePush(env, bucket, uid, (c) => ({ ...c, ...(typeof body.decides === "boolean" ? { decides: body.decides } : {}), ...(typeof body.actions === "boolean" ? { actions: body.actions } : {}) }));

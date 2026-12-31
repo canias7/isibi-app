@@ -59,7 +59,7 @@ function pageCron({ now = Date.now(), desk = null } = {}) {
   const clock = { t: now };
   const env = { S: { project: null, running: false }, LT: new Map(), LT_ENDING: new Map(), LT_SENDING: new Map(), sent: [], bg: [], notes: [], bgOk: true, desk };
   const fn = new Function("env", "Date0", `
-    const S = env.S, LT = env.LT, LT_ENDING = env.LT_ENDING, LT_SENDING = env.LT_SENDING, GLOOPY = false, DESKTOP_LOCAL = env.desk;
+    const S = env.S, LT = env.LT, LT_ENDING = env.LT_ENDING, LT_SENDING = env.LT_SENDING, LT_LOOKING = new Map(), GLOOPY = false, DESKTOP_LOCAL = env.desk;
     const Date = class extends globalThis.Date { constructor(...a) { if (a.length) super(...a); else super(Date0.t); } static now() { return Date0.t; } };
     const ltOn = (id) => !!(S.project && S.project.id === id);
     const localSend = (text, o) => env.sent.push({ text, ...o });

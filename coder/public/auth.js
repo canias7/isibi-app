@@ -412,12 +412,15 @@ const Auth = (() => {
   load();
   // BACK FROM A CONNECTOR'S SIGN-IN, WHERE IT WAS BEGUN (2026-12-30): a service may end it in a new tab, and a new tab opens where the last one
   // was, so Personal said "Signed in" of what went to the team. `at`: whose list it went to, `by`: whose place in a team that is. This tab goes there; somebody else's is nothing to say here.
+  // (A pressed notification says so too, 2026-12-31: a team's chat was looked for in Personal, and another chat opened. coder-push.mjs deviceHomes.)
   if (!DESK) try {
-    const u = new URL(location.href), at = u.searchParams.get('connector') ? u.searchParams.get('at') || '' : '', me = (session && session.user && session.user.id) || '', t = /^([0-9a-f]{8})-([0-9a-f]{4})-8[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/.exec(at);
+    const u = new URL(location.href); let at = u.searchParams.get('at') || ''; const me = (session && session.user && session.user.id) || '', t = /^([0-9a-f]{8})-([0-9a-f]{4})-8[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/.exec(at);
     if (at && me && at !== (placeNow() ? place.uid : me)) {
       if (at === me || (t && u.searchParams.get('by') === me)) { place = t ? okPlace({ id: t[1] + t[2], uid: at, person: me }) : null; sessionStorage.setItem(PLACE_KEY, JSON.stringify(place)); }
-      else history.replaceState(null, '', location.pathname);
+      else { history.replaceState(null, '', location.pathname); at = ''; }
     }
+    // (Said once: left in the address, it would bring the tab back from Personal at its next load.)
+    if (at && me && !u.searchParams.get('connector')) { u.searchParams.delete('at'); u.searchParams.delete('by'); history.replaceState(null, '', u.pathname + u.search); }
   } catch (e) { /* the page opens where this tab was */ }
   // (The desktop app's session, asked for once at the start; app.js waits for it. Then every change: a renewed token is kept;
   //  signed in or out reloads the page, as a sign-in in another tab does on the web.)

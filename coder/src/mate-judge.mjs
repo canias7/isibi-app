@@ -9,7 +9,7 @@
 import { metered } from "./plan-meter.mjs";
 import { coderModel, CODER_ENDPOINT } from "../container/coder-model.mjs";
 import { mateMode } from "./coder-mcp.mjs";
-import { WHEN_MAX, pageDiff, calm, thingsOf, changedThings, listTools, argsFor, readList } from "../container/gloopy-watch.mjs";
+import { WHEN_MAX, pageDiff, eachOnce, calm, thingsOf, changedThings, listTools, argsFor, readList } from "../container/gloopy-watch.mjs";
 
 const NAMES = { mates: "Mate", coder: "Coder" }, WHO = { mates: "mate", coder: "coder" };
 export const notRead = (side) => (NAMES[side] || "Mate") + " could not read it just now. It tries again at the next look.";
@@ -177,7 +177,7 @@ export async function lookOwn(env, uid, w, { side = "mates", email, fetchFn, ctx
   if (w.kind === "page") {
     const p = await read(w.url); if (p.trouble) return p;
     const was = first ? null : (await lines()) || null, d = was ? pageDiff(was, p.lines, "", calm) : null;
-    if (d && !d.added.length && !d.gone.length) return { set: { rest: 0 }, news: null };
+    if (d && !d.added.length && !d.gone.length) return { set: { rest: 0 }, news: null, ...(eachOnce(was) && !eachOnce(p.lines) ? { page: p.lines } : {}) };
     first = !was; page = p.lines; where = "the web page " + w.url;
     shown = [["new-on-the-page", d ? cut(d.added, 8000) : ""], ["no-longer-on-the-page", d ? cut(d.gone, 4000) : ""], ["the-page-now", shorter(p.lines, w.when)]];
   } else {
@@ -191,9 +191,9 @@ export async function lookOwn(env, uid, w, { side = "mates", email, fetchFn, ctx
     }
     const t = all.find((x) => x.t.name === tool).t, got = await readList(w, t, { ...(argsFor(w, c, t) || {}), ...(args || {}) }, (a) => call(c, t, a), thingsOf, first || !w.seen); if (got.trouble) return got;
     const at = got.at, now1 = at.items, was = first ? null : at.seen, ids = now1.map((x) => x.id).slice(0, 100);
-    const changed = was ? changedThings(now1, was) : now1, gone = was && now1.length < 10 ? at.ids.filter((id) => !ids.includes(id)) : [];
+    const changed = was ? changedThings(now1, was, got.long) : now1, gone = was && now1.length < 10 ? at.ids.filter((id) => !ids.includes(id)) : [];
     if (w.app && w.connector !== c.id && w.connector !== c.name) { set.connector = c.id; if (Array.isArray(w.picks)) set.picks = [...new Set(w.picks.map((p) => (p === w.connector ? c.id : p)))]; }
-    set.app = c.name; set.looked = at.looked; new1 = { list: t.name, ids: changed.map((x) => String(x.id)) };
+    set.app = c.name; set.looked = at.looked; set.long = now1.length; new1 = { list: t.name, ids: changed.map((x) => String(x.id)) };
     if (was && !changed.length && !gone.length) return { set: { ...set, rest: 0, ids }, news: null };
     first = !was; where = "the connected app " + c.name + ", its list " + t.name;
     set.ids = ids; set.seen = Object.fromEntries([...Object.entries(was || {}).filter(([id]) => !ids.includes(id)), ...now1.map((x) => [x.id, x.state])].slice(-500));
