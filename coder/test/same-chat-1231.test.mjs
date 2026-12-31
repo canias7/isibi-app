@@ -88,3 +88,12 @@ for (const [where, site] of [["a phone", {}], ["a computer", DESK]]) test("SC10 
     c.s.cut = false; await c.p.click(c.A + "#cdOpenRetry"); await c.p.waitForFunction((A) => /On it/.test(document.querySelector(A + ".cd-log").innerText), c.A); assert.equal(await c.p.$(c.A + "#cdOpenRetry"), null, who); assert.deepEqual(c.errors, [], who); await c.ctx.close();
   }
 });
+
+for (const [where, o] of WAYS) test("SC14 the red line over the box starts where the words in the bubbles do, with both: " + where, skip, async () => {
+  for (const who of WHO) {
+    const c = await openChat(await browser(), who, [u("Go"), end("Hi.")], { ...o, api: (k) => (/^POST .*\/message$/.test(k) ? [429, { error: "Too many messages at once. Try again in a minute, or send them as one. Nothing was lost: the words are back in the box." }] : undefined) });
+    await c.p.fill(c.A + "#cdIn", "one more"); await c.p.press(c.A + "#cdIn", "Enter"); await c.p.waitForSelector(c.A + ".cd-errbar"); await c.p.waitForTimeout(200);
+    const x = await c.p.evaluate((A) => { const left = (e) => { const w = document.createTreeWalker(e, 4); let n; while ((n = w.nextNode()) && !n.data.trim()); const g = document.createRange(); g.selectNodeContents(n); return Math.round(g.getBoundingClientRect().left); }, b = document.querySelector(A + ".cd-errbar"), r = b.getBoundingClientRect(); return { line: left(b), words: left([...document.querySelectorAll(A + ".cd-thread > .cd-ai")].at(-1)), in: r.left >= 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth }; }, c.A);
+    assert.deepEqual([x.line, x.in], [x.words, true], who); await c.end();
+  }
+});
