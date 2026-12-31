@@ -74,9 +74,9 @@ test("Never, a deny rule and a protected file keep the skill from loading, in Au
 test("outside Auto, a command that needs a yes keeps the skill from loading, allowed-tools or not when a row asks", { timeout: 180000 }, () => withPlace(async ({ dir, load }) => {
   // (A key in what a commit would add: put together here, so this file holds none.)
   writeFileSync(dir + "/keys.txt", "aws_access_key_id = " + ["AK", "IA", "Q3EGRTVPL5XW2MZB"].join("") + "\n"); spawnSync("git", ["add", "keys.txt"], { cwd: dir });
-  for (const [line, o] of [["echo x > made.txt", {}], ["git push", { head: "allowed-tools: Bash\n" }], ["rm -rf .git", { head: "allowed-tools: Bash\n" }], ["cat ~/.ssh/config", { head: "allowed-tools: Bash, Read\n" }], ["git commit -qam x", { head: "allowed-tools: Bash(git commit *)\n" }]]) {
+  for (const [line, o, why = /": it needs the owner's OK, and a skill's commands never ask/] of [["echo x > made.txt", {}], ["git push", { head: "allowed-tools: Bash\n" }], ["rm -rf .git", { head: "allowed-tools: Bash\n" }, /so it was not loaded\. It changes \.git, a protected file/], ["cat ~/.ssh/config", { head: "allowed-tools: Bash, Read\n" }], ["git commit -qam x", { head: "allowed-tools: Bash(git commit *)\n" }]]) {
     const got = await load(line, { mode: "default", ...o });
-    assert.match(got.told, STOPPED, line); assert.match(got.told, /needs the owner's OK/, line); assert.equal(got.cards, 0, line); assert.doesNotMatch(got.told, /INSIDE-77/, line);
+    assert.match(got.told, STOPPED, line); assert.match(got.told, why, line); assert.equal(got.cards, 0, line); assert.doesNotMatch(got.told, /INSIDE-77/, line);
   }
   assert.equal(existsSync(dir + "/made.txt"), false); assert.equal(existsSync(dir + "/.git/config"), true);
   assert.match((await load("seq 3 | paste -sd-", { mode: "default", head: "allowed-tools: Bash(seq *), Bash(paste *)\n" })).told, /Result: 1-2-3/);

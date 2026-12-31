@@ -46,19 +46,19 @@ test("MS1 Mac and Windows: Local and back, by mouse and by keys; what is typed g
   for (const platform of ["darwin", "win32"]) {
     const o = await open({ platform }), { p } = o; await at(p, "Cloud"); await p.fill("#gfGloopyApp #cdIn", "Sort my photos");
     await p.click(".gls-pick"); assert.deepEqual(await o.items(), [["cloud", CLOUD, "true", null], ["local", LOCAL, "false", null]]); assert.equal(await p.getAttribute(".gls-pick", "aria-expanded"), "true"); await o.shot("menu-" + platform);
-    await p.click('.gls-places [data-to="local"]'); await at(p, "Local"); await p.waitForFunction(() => window.GloopyView._state.project.id === "local-n1");
+    await p.click('.gls-places [data-to="local"]'); await at(p, "Local"); await p.waitForFunction(() => window.GloopyView._state.project?.id === "local-n1");
     assert.deepEqual(await o.names(), ["local-n1"]); assert.equal(await p.inputValue("#gfGloopyApp #cdIn"), "Sort my photos"); assert.equal(await p.locator("#gfGloopyApp .gls-line").count(), 1, "still the empty screen");
     assert.deepEqual(await p.evaluate(() => window.__did.map((x) => [x[0], x[1].name, x[1].look.shape, x[1].quiet])), [["create", "Mate", "drip", true]]);
     await p.focus(".gls-pick"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-places"); await p.keyboard.press("Escape"); assert.equal(await p.locator(".gls-places").count(), 0); assert.equal(await p.evaluate(() => document.activeElement.className), "gls-pick");
     await o.again("local-n1"); await at(p, "Local"); assert.deepEqual(await o.names(), ["local-n1"], "after a reload too");
-    await p.focus(".gls-pick"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-places"); await p.keyboard.press("ArrowUp"); await p.keyboard.press("Enter"); await at(p, "Cloud"); await p.waitForFunction(() => window.GloopyView._state.project.id === "gloopy-main"); assert.deepEqual(await o.names(), ["gloopy-main"]);
-    await p.click(".gls-pick"); await p.click('.gls-places [data-to="local"]'); await at(p, "Local"); await p.waitForFunction(() => window.GloopyView._state.project.id === "local-n1");
+    await p.focus(".gls-pick"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-places"); await p.keyboard.press("ArrowUp"); await p.keyboard.press("Enter"); await at(p, "Cloud"); await p.waitForFunction(() => window.GloopyView._state.project?.id === "gloopy-main"); assert.deepEqual(await o.names(), ["gloopy-main"]);
+    await p.click(".gls-pick"); await p.click('.gls-places [data-to="local"]'); await at(p, "Local"); await p.waitForFunction(() => window.GloopyView._state.project?.id === "local-n1");
     assert.deepEqual(await p.evaluate(() => window.__did), [], "the same one again, not another"); assert.deepEqual(o.st.posts.filter(([k]) => /gloopy\/chats|DELETE/.test(k)), []);
     await o.end();
   }
 });
 test("MS2 the other one shows again once something is said in it; its changes go along with a pick", skip, async () => {
-  const o = await open({}), { p } = o; await at(p, "Cloud"); await p.click(".gls-pick"); await p.click('.gls-places [data-to="local"]'); await at(p, "Local"); await p.waitForFunction(() => window.GloopyView._state.project.id === "local-n1");
+  const o = await open({}), { p } = o; await at(p, "Cloud"); await p.click(".gls-pick"); await p.click('.gls-places [data-to="local"]'); await at(p, "Local"); await p.waitForFunction(() => window.GloopyView._state.project?.id === "local-n1");
   o.st.last = "Your parcel is here"; await p.evaluate(() => window.GloopyView.heard ? window.GloopyView.heard() : 0); await o.again("local-n1"); await p.waitForSelector('[data-gl="gloopy-main"]'); assert.deepEqual((await o.names()).sort(), ["gloopy-main", "local-n1"]);
   o.st.last = ""; await p.evaluate(() => { const l = JSON.parse(localStorage.t_here); l[0].name = l[0].title = "Rosa"; localStorage.t_here = JSON.stringify(l); }); await o.again("local-n1"); await at(p, "Local"); await p.click(".gls-pick"); await p.click('.gls-places [data-to="cloud"]'); await at(p, "Cloud");
   assert.deepEqual(o.st.posts.filter(([k]) => /gloopy\/chats/.test(k)).map(([k, b]) => [k, b.name]), [["POST /gloopy/chats/gloopy-main", "Rosa"]]); await o.end();

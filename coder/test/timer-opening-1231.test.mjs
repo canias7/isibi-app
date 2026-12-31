@@ -106,7 +106,7 @@ async function opening(n) {
 
 test("TL1 a timer comes due as its chat opens, and another chat is opened before the look is over: it runs all the same, once", skip, async () => {
   const { browser, p, errors } = await opening(1); try {
-    await p.click(row("local-a")); await p.waitForFunction(() => window.CoderView._state.project.id === "local-a"); await answer(p); await p.waitForTimeout(1500); await again(p);
+    await p.click(row("local-a")); await p.waitForFunction(() => window.CoderView._state.project?.id === "local-a"); await answer(p); await p.waitForTimeout(1500); await again(p);
     await p.waitForFunction(() => window.__said.some((q) => q[0] === "local-b"), null, { timeout: 8000 }); await p.waitForTimeout(1500); assert.deepEqual(await prompts(p, "local-b"), ["timer 1"]); assert.deepEqual(await prompts(p, "local-a"), []); assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

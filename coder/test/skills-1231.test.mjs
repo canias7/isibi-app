@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { fork } from "node:child_process";
+import { fork, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -330,7 +330,7 @@ test("the files of a skill of one's own are on the computer in a chat there, typ
     // (And a helper that starts with it.)
     mkdirSync(join(top, "home/.coder/agents"), { recursive: true }); writeFileSync(join(top, "home/.coder/agents/buyer.md"), "---\nname: buyer\ndescription: Buys\nskills: price-list\n---\nYou buy.\n");
     steps = [{ message: { role: "assistant", content: "", tool_calls: [{ id: "t2", type: "function", function: { name: "agent", arguments: JSON.stringify({ description: "Buy tea", prompt: "Buy tea", subagent_type: "buyer", run_in_background: false }) } }] }, usage: { in: 1, out: 1 } }]; await say("Let the buyer do it"); where(sent.map((m) => m.map((x) => String(x.content)).join("\n")).find((t) => /preloaded-skill/.test(t)));
-  } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
+  } finally { await r.close(); spawnSync("chmod", ["-R", "u+w", top]); rmSync(top, { recursive: true, force: true }); } // (the skill's files are read only)
 });
 
 test("a plugin's own server has its two folders in its environment, as its hooks do; one of the person's own, and one on the web, has not", () => {
