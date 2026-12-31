@@ -85,7 +85,7 @@
   }
   const aiLine = (m) => { const a = m.ai, me = m.uid === A.me; return { working: 'Working on it', wait: 'Busy with something else, then this', needs: 'Waits for you. Open it to answer.', failed: a.error || 'Stopped before it was done' }[a.state] || (a.elsewhere ? (me ? 'Its answer is in your own chat with it.' : 'It answered ' + P(m.uid).name + ' in their own chat.') : 'Done'); };
   /** Under an answer: files of it that did not come along, and how the work goes that the Mate gave to Coder. */
-  const aiMore = (m) => { const a = m.ai, me = m.uid === A.me, who = P(m.uid).name; return a.state !== 'done' ? [] : [a.left, { working: 'Coder is still working on it.', waits: me ? 'The work waits for you. Open it to answer.' : 'The work waits for ' + who + '.', elsewhere: 'What came of the work is in ' + (me ? 'your' : who + '’s') + ' own chats.' }[a.coder]].filter(Boolean); };
+  const aiMore = (m) => { const a = m.ai, me = m.uid === A.me, who = P(m.uid).name; return !['done', 'failed'].includes(a.state) ? [] : [a.left, { working: 'Coder is still working on it.', waits: me ? 'The work waits for you. Open it to answer.' : 'The work waits for ' + who + '.', elsewhere: 'What came of the work is in ' + (me ? 'your' : who + '’s') + ' own chats.' }[a.coder]].filter(Boolean); };
   const from = (m) => (m.ai ? m.ai.name : nameOf(m.uid)), fromLong = (m) => (m.ai ? m.ai.name + ' · ' + (m.uid === A.me ? 'Your Mate' : P(m.uid).name + '’s Mate') : nameOf(m.uid));
 
   // ── WHAT COMES IN: kept by id, the newest `rev` wins, shown by `n` ──
@@ -93,7 +93,7 @@
   function take(m, n) {
     const l = box(m.chat), c = chatOf(m.chat);
     if (m.nonce && A.pend.some((p) => p.nonce === m.nonce)) done(m.nonce);
-    if (l && l.loaded) { const had = l.by.get(m.id), max = l.cut ? Math.max(...[...l.by.values()].map((x) => x.n)) : Infinity; if (had ? m.rev >= had.rev : m.n <= max && (m.n >= l.low || !l.more)) l.by.set(m.id, m); }
+    if (l && l.loaded) { const had = l.by.get(m.id), max = l.cut ? Math.max(...[...l.by.values()].map((x) => x.n)) : Infinity; if (had ? m.rev >= had.rev : m.n <= max && (m.n >= l.low || !l.more)) l.by.set(m.id, m); else if (l.late && m.n > max) l.late.push(m); }
     // (Not loaded yet: kept till it is, load puts the two together.)
     else if (l) { const had = l.by.get(m.id); if (!had || m.rev >= had.rev) l.by.set(m.id, m); }
     if (c && (!c.last || m.n > c.last.n || (m.id === c.last.id && m.rev >= c.last.rev))) {
@@ -183,18 +183,20 @@
   // ── OPENING A CHAT ──
   async function load(id, o = {}) {
     let l = box(id); if (!l || o.around || o.anew) { l = { by: new Map(), loaded: false, more: false, cut: false, low: 0, error: '' }; A.lists.set(id, l); }
-    if (l.busy) return; l.busy = true; l.error = ''; const team = A.team; if (!l.loaded) draw();
-    const r = await get('/chat?id=' + encodeURIComponent(id) + (o.before ? '&before=' + o.before : o.around ? '&around=' + encodeURIComponent(o.around) : '')).catch(() => null);
+    if (l.busy) return; l.busy = true; l.error = ''; l.late = o.after ? [] : null; const team = A.team; if (!l.loaded) draw();
+    const r = await get('/chat?id=' + encodeURIComponent(id) + (o.before ? '&before=' + o.before : o.after ? '&after=' + o.after : o.around ? '&around=' + encodeURIComponent(o.around) : '')).catch(() => null);
     l.busy = false; if (team !== A.team || A.lists.get(id) !== l) return;
     if (!r || r.status !== 200) { l.error = r && r.data && r.data.error ? r.data.error : 'These messages could not be loaded.'; return draw(); }
     // (What came by the line while this was asked is newer: it stays.)
     for (const m of r.data.msgs) { const had = l.by.get(m.id); if (!had || had.rev <= m.rev) l.by.set(m.id, m); }
+    // (Read on to the last one: what came by the line meanwhile is after it.)
+    if (l.late && !r.data.cut) for (const m of l.late) { const had = l.by.get(m.id); if (!had || had.rev <= m.rev) l.by.set(m.id, m); } l.late = null;
     // (But not an older one that changed meanwhile: there would be a gap after it.)
     if (!l.loaded && r.data.msgs.length) { const ns = r.data.msgs.map((m) => m.n), lo = r.data.more ? Math.min(...ns) : 0, hi = r.data.cut ? Math.max(...ns) : Infinity; for (const m of [...l.by.values()]) if (m.n < lo || m.n > hi) l.by.delete(m.id); }
-    l.loaded = true; l.more = r.data.more; if (!o.before) l.cut = !!r.data.cut; l.low = l.by.size ? Math.min(...[...l.by.values()].map((m) => m.n)) : 0;
+    l.loaded = true; if (!o.after) l.more = r.data.more; if (!o.before) l.cut = !!r.data.cut; l.low = l.by.size ? Math.min(...[...l.by.values()].map((m) => m.n)) : 0;
     const d = !A.reply && id === A.open && store.get(key('d_' + id), null); if (d && d.reply && l.by.get(d.reply)) A.reply = l.by.get(d.reply);
-    const el = $('.ms-log'), was = el && o.before ? el.scrollHeight - el.scrollTop : 0;
-    draw(); if (o.before && el) el.scrollTop = el.scrollHeight - was; else if (o.around) flash(o.around); else if (A.open === id) toEnd();
+    const el = $('.ms-log'), was = el && o.before ? el.scrollHeight - el.scrollTop : 0, top = el && o.after ? el.scrollTop : 0;
+    draw(); if (o.before && el) el.scrollTop = el.scrollHeight - was; else if (o.after) { if (el && A.open === id) el.scrollTop = top; } else if (o.around) flash(o.around); else if (A.open === id) toEnd();
     // (Something may have changed between this answer and the line: asked once more.)
     if (r.data.rev > A.rev && !L.up) look(); read();
   }
@@ -510,12 +512,12 @@
   async function small(f) { const src = await dataOf(f), im = new Image(); await new Promise((ok) => { im.onload = im.onerror = ok; im.src = src; }); if (!im.naturalWidth) return null; const c = document.createElement('canvas'), s = Math.min(im.naturalWidth, im.naturalHeight); c.width = c.height = 320; c.getContext('2d').drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, 320, 320); const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.86)); return b ? new File([b], 'picture.jpg', { type: 'image/jpeg' }) : null; }
   const setPic = async (c, f) => { const b = await small(f); if (!b) return { data: { error: 'Use a JPEG, PNG or WebP picture.' } }; return get('/pic?chat=' + c.id + '&ver=' + c.ver, { method: 'POST', raw: b }); };
   function groupMaker() {
-    const sel = new Set(); let f = null; const p = pop('New group', '<div class="ms-gtop"><label class="ms-gpic" data-tip="Add a picture"><span class="ms-av ms-t1" data-face>' + svg(I.people, 24) + '</span><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="The group’s picture"></label><input class="ms-inp" data-name data-first maxlength="60" placeholder="Group name" aria-label="Group name"></div><input class="ms-inp" data-q type="search" placeholder="Add people" aria-label="Add people"><div data-people></div><p class="ms-dim">' + svg(I.lock, 14) + 'Private to the people in it.</p><div class="ms-acts"><button type="button" class="ms-btn is-main" data-make disabled>Make group</button></div>');
-    const d = chooser(p, sel, () => true), n = p.el.querySelector('[data-name]'), go = p.el.querySelector('[data-make]'), ok = () => { go.disabled = !(n.value.trim() && sel.size); }; n.oninput = ok;
+    const sel = new Set(); let f = null; const p = pop('New group', '<div class="ms-gtop"><label class="ms-gpic" data-tip="Add a picture"><span class="ms-av ms-t1" data-face>' + svg(I.people, 24) + '</span><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="The group’s picture"></label><input class="ms-inp" data-name data-first maxlength="60" placeholder="Group name (optional)" aria-label="Group name (optional)"></div><input class="ms-inp" data-q type="search" placeholder="Add people" aria-label="Add people"><div data-people></div><p class="ms-dim">' + svg(I.lock, 14) + 'Private to the people in it.</p><div class="ms-acts"><button type="button" class="ms-btn is-main" data-make disabled>Make group</button></div>');
+    const d = chooser(p, sel, () => true), n = p.el.querySelector('[data-name]'), go = p.el.querySelector('[data-make]'), ok = () => { go.disabled = !sel.size; }; let mark = '', asked = ''; // (`mark`: this group's own number. Its answer lost and pressed again, it is the same group; another name or other people make another.)
     p.el.querySelector('.ms-gpic input').onchange = async (e) => { f = e.target.files[0] || null; const b = f && (await small(f)); if (!b) { f = null; return err(p, 'Use a JPEG, PNG or WebP picture.'); } p.el.querySelector('[data-face]').innerHTML = '<img alt="" src="' + (await dataOf(b)) + '">'; };
     p.body.addEventListener('click', async (e) => {
       const u = e.target.closest('[data-u]'); if (u) { const x = u.dataset.u; if (sel.has(x)) sel.delete(x); else sel.add(x); d(); return ok(); }
-      if (!e.target.closest('[data-make]')) return; go.disabled = true; const r = await post('/group', { name: n.value.trim(), people: [...sel] }).catch(() => null); if (!r || r.status !== 200) { ok(); return err(p, why(r)); }
+      if (!e.target.closest('[data-make]')) return; go.disabled = true; const g = { name: n.value.trim(), people: [...sel].sort() }; if (asked !== JSON.stringify(g)) { asked = JSON.stringify(g); mark = nonce(); } const r = await post('/group', { ...g, nonce: mark }).catch(() => null); if (!r || r.status !== 200) { ok(); return err(p, why(r)); }
       have(r.data.chat); if (f) { const q = await setPic(r.data.chat, f).catch(() => null); if (q && q.status === 200) have(q.data.chat); else toast('The group is made, but its picture did not go up.'); } p.shut(); openChat(r.data.id);
     });
   }
@@ -524,7 +526,7 @@
     const seg = (c) => '<div class="ms-seg" role="radiogroup" aria-label="Notifications">' + [['all', 'All'], ['me', 'Only @me'], ['off', 'Off']].map(([k, n]) => '<button type="button" role="radio" aria-checked="' + (c.notify === k) + '" data-notify="' + k + '">' + n + '</button>').join('') + '</div>';
     const d = (again) => {
       const c = chatOf(id); if (!c) return p.shut(); const o = c.kind === 'dm' ? P(other(c)) : null, g = c.kind === 'group', ppl = c.people.filter((u) => P(u).in), mayOut = c.by === A.me || P(A.me).role === 'owner';
-      const h = '<div class="ms-about">' + (g ? '<label class="ms-gpic" data-tip="Change the picture">' + chatFace(c) + '<input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Change the picture"></label><input class="ms-inp" data-name maxlength="60" aria-label="Group name" value="' + esc(c.name) + '">' : chatFace(c) + '<b>' + esc(titleOf(c)) + '</b>') + (o && o.does ? '<span>' + esc(o.does) + '</span>' : '') + '</div><p class="ms-dim">' + svg(I.lock, 14) + '<span>' + esc(privacy(c)) + '.</span></p>' +
+      const h = '<div class="ms-about">' + (g ? '<label class="ms-gpic" data-tip="Change the picture">' + chatFace(c) + '<input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Change the picture"></label><input class="ms-inp" data-name maxlength="60" aria-label="Group name"' + (c.unnamed ? ' placeholder="' + esc(c.name) + '" value=""' : ' value="' + esc(c.name) + '"') + '>' : chatFace(c) + '<b>' + esc(titleOf(c)) + '</b>') + (o && o.does ? '<span>' + esc(o.does) + '</span>' : '') + '</div><p class="ms-dim">' + svg(I.lock, 14) + '<span>' + esc(privacy(c)) + '.</span></p>' +
         '<h3>Notifications</h3>' + seg(c) + '<label class="ms-line"><span>Archived</span><input type="checkbox" class="cd-switch" role="switch" data-arch' + (c.archived ? ' checked' : '') + '></label><button type="button" class="ms-line" data-all><span>Do not disturb, and a copy of your messages</span></button>' +
         (o ? '' : '<h3>' + (ppl.length === 1 ? '1 person' : ppl.length + ' people') + '</h3><div>' + ppl.map((u) => '<div class="ms-row ms-p">' + withDot(u) + '<span class="ms-rt"><b>' + esc(P(u).name + (u === A.me ? ' (you)' : '')) + '</b><span>' + esc(P(u).does || '') + '</span></span>' + (g && mayOut && u !== A.me ? '<button type="button" class="ms-link" data-out="' + esc(u) + '">Take out</button>' : '') + '</div>').join('') + '</div>' +
           (!g ? '' : adding ? '<input class="ms-inp" data-q type="search" placeholder="Add people" aria-label="Add people"><div data-people></div><p class="ms-dim">They see what is written from now on, not what was said before.</p><div class="ms-acts"><button type="button" class="ms-btn is-main" data-add>Add</button></div>' : '<div class="ms-acts"><button type="button" class="ms-btn" data-adding>Add people</button><button type="button" class="ms-btn is-bad" data-leave>Leave group</button></div>'));
@@ -534,7 +536,7 @@
     p.again = () => { if (!busy) d(true); }; // (the group changed, or they are not in it any more)
     const save = async (path, b) => { if (busy) return null; busy = true; const r = await (typeof path === 'string' ? post(path, b) : path).catch(() => null); busy = false; if (r && r.data && r.data.chat) have(r.data.chat); if (r && r.data && r.data.chats) lists(r.data); const ok = r && r.status === 200; if (p.el.isConnected) d(); if (!ok) err(p, why(r)); draw(); return ok ? r : null; };
     d();
-    p.body.addEventListener('change', async (e) => { const c = chatOf(id), t = e.target; if (!c) return; if (t.dataset.arch !== undefined) return save('/own', { chat: id, archived: t.checked }); if (t.dataset.name !== undefined && t.value.trim() && t.value.trim() !== c.name) return save('/set', { chat: id, name: t.value.trim(), ver: c.ver }); if (t.type === 'file' && t.files[0]) return save(setPic(c, t.files[0])); });
+    p.body.addEventListener('change', async (e) => { const c = chatOf(id), t = e.target; if (!c) return; if (t.dataset.arch !== undefined) return save('/own', { chat: id, archived: t.checked }); if (t.dataset.name !== undefined && !t.value.trim()) { t.value = c.unnamed ? '' : c.name; return; } /* (a name can be changed, not taken away) */ if (t.dataset.name !== undefined && (c.unnamed || t.value.trim() !== c.name)) return save('/set', { chat: id, name: t.value.trim(), ver: c.ver }); if (t.type === 'file' && t.files[0]) return save(setPic(c, t.files[0])); });
     p.body.addEventListener('click', async (e) => {
       const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
       if (x.notify) return save('/own', { chat: id, notify: x.notify }); if (x.all !== undefined) { p.shut(); return settings(); }
@@ -623,7 +625,7 @@
     root.addEventListener('pointerup', () => { const p = at; stop(); if (p && p.dx > 56) { const m = msgOf(p.el); if (m) replyTo(m); } }); root.addEventListener('pointercancel', stop);
     root.addEventListener('contextmenu', (e) => { if (touch() && e.target.closest('[data-m]')) e.preventDefault(); });
     root.addEventListener('click', (e) => { if (held && e.target.closest('[data-m]')) { e.preventDefault(); e.stopPropagation(); held = false; } }, true);
-    root.addEventListener('scroll', (e) => { if (!e.target.classList || !e.target.classList.contains('ms-log')) return; hideBar(); if (menu && menu.on) shutMenu(); const l = box(A.open); if (e.target.scrollTop < 80 && l && l.loaded && l.more && !l.busy && e.target.scrollHeight > e.target.clientHeight) load(A.open, { before: l.low }); if (atEnd()) { const c = chatOf(A.open); if (c && c.unread) { read(); draw(); } } }, true);
+    root.addEventListener('scroll', (e) => { if (!e.target.classList || !e.target.classList.contains('ms-log')) return; hideBar(); if (menu && menu.on) shutMenu(); const l = box(A.open); if (e.target.scrollTop < 80 && l && l.loaded && l.more && !l.busy && e.target.scrollHeight > e.target.clientHeight) load(A.open, { before: l.low }); if (l && l.loaded && l.cut && !l.busy && e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < 200) load(A.open, { after: Math.max(...[...l.by.values()].map((m) => m.n)) }); if (atEnd()) { const c = chatOf(A.open); if (c && c.unread) { read(); draw(); } } }, true);
     document.addEventListener('pointerdown', (e) => { if (menu && !menu.el.contains(e.target) && !root.contains(e.target) && !side.contains(e.target)) shutMenu(); }, true);
     // (Another place at the top, or a chat or page of Coder's in the side menu on a phone, leaves this one.)
     document.addEventListener('click', (e) => { if (!shown() || !e.target.closest || side.contains(e.target) || e.target.closest('.gf-sidetop')) return; const p = e.target.closest('.gf-place, .gf-tab:not(#gfTabYou)'); if ((p && p !== spot) || (!p && e.target.closest('.gf-col button, .gf-col .gf-item') && !e.target.closest('.gf-me, .gf-updbox, .ac-card'))) hide(true); setTimeout(() => { const P = window.CoderPage; if (shown() && P && P.cur && !P.cur.set) hide(); }, 0); }, true); // (or a page opened from the person's line)
