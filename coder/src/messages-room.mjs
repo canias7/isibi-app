@@ -53,8 +53,10 @@ export class MessagesRoom {
   /** `coder(request, who)`: Coder's own API, asked as somebody (worker.js). */
   constructor(state, env, { coder = null } = {}) {
     Object.assign(this, { state, env, coder, sql: state.storage.sql, rates: new Map(), tickets: new Map(), turns: new Map(), fresh: 0, syncing: null, seal: null, old: 0, ends: Promise.resolve(), lately: new Map(), latelySize: 0 });
-    this.sql.exec(TABLES);
-    this.team = this.get("team", "");
+    // (A room nobody ever used keeps nothing: anybody can knock at the line's address with a made-up team, and that must not make one.)
+    this.used = !!this.one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv'");
+    if (this.used) this.sql.exec(TABLES);
+    this.team = this.used ? this.get("team", "") : "";
     if (state.setWebSocketAutoResponse && typeof WebSocketRequestResponsePair === "function") state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
   rows(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
@@ -246,6 +248,7 @@ export class MessagesRoom {
   }
   presence(uid, was) { const on = this.hereNow().has(uid); if (on !== was) for (const { ws, a } of this.lines()) if (a.uid !== uid) { try { ws.send(JSON.stringify({ t: "here", uid, on })); } catch { /* closing */ } } }
   connect(request) {
+    if (!this.used) return Response.json({ error: "Open Messages again." }, { status: 403 });
     const [name, t] = String(request.headers.get("sec-websocket-protocol") || "").split(",").map((x) => x.trim()), k = this.tickets.get(t);
     this.tickets.delete(t);
     if (name !== "gf-messages" || !k || Date.now() - k.at > 60_000 || !this.person(k.uid)) return Response.json({ error: "Open Messages again." }, { status: 403 });
@@ -287,6 +290,7 @@ export class MessagesRoom {
     if (request.headers.get("upgrade") === "websocket") return this.connect(request);
     const { op, args = {}, who, team: t } = await request.json();
     if (!TEAM_ID.test(String(t || "")) || (this.team && this.team !== t)) return Response.json(no("gone"));
+    if (!this.used) { this.sql.exec(TABLES); this.used = true; }
     if (!this.team) { this.team = t; this.set("team", t); }
     if (op === "renew") { this.tickets.clear(); for (const ws of this.state.getWebSockets()) this.renew(ws, ws.deserializeAttachment()); return Response.json({ ok: true }); }
     if (op === "sync") { await this.sync(true); return Response.json({ ok: true }); }

@@ -27,3 +27,9 @@ run("a new chat is asked for with one person's id, nothing else", async (w) => {
   const { A, ana, leo } = await shop(w); for (const uid of [[leo.id], [ana.id], { a: 1 }, 5, null, undefined, ""]) assert.equal((await A.post("/dm", { uid })).status, 404, JSON.stringify(uid));
   assert.equal(w.room({ id: (await ana.get("/team")).d.teams[0].id }).it.rows("SELECT * FROM chats WHERE kind = 'dm'").length, 0);
 });
+run("somebody who is not signed in and knocks at the line of a team that is not there makes no room for it", async (w) => {
+  const { t, A, leo } = await shop(w), knock = (id) => w.fetch(new Request("https://coder.test/api/coder/messages/" + id + "/live", { headers: { upgrade: "websocket", "sec-websocket-protocol": "gf-messages, t123" } }));
+  assert.equal((await knock("abcdef012345")).status, 403); const db = w.room({ id: "abcdef012345" }).db(); assert.equal(db.prepare("SELECT count(*) AS k FROM sqlite_master").get().k, 0, "nothing is kept");
+  // A room that slept knows itself again.
+  const d = await A.dm(leo); await A.say(d, "one"); w.room(t).sleep(); assert.equal((await A.msgs(d)).at(-1).text, "one"); assert.ok(await A.line());
+});
