@@ -37,3 +37,7 @@ test("a summary of earlier steps is never the owner's own words: for the check, 
     assert.equal(readTexts(convo)[0].from, "Mate's summary of what came before"); assert.match(readTexts(convo)[0].text, /help@x\.example/);
   }
 });
+
+test("work another Mate handed over is never the person's words, whatever that Mate is called", () => {
+  for (const n of ["Nora", "🌸".repeat(40), "n".repeat(60), "", "Ann \"Q\" <owner>"]) { const t = M.mateWords(n, ORDER); assert.ok(M.isPassed(t), n); assert.deepEqual(ownerWords([{ role: "user", content: t }]), [], n); }
+});
