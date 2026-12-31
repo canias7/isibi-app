@@ -148,14 +148,15 @@ export async function paySeats(env, id, asked, { fetchFn = fetch, most = Infinit
   if (r.why === "card" || r.why === "bank") await asIs();
   return r;
 }
-/** PAID BY THE YEAR from now on: the year starts today, and what is left of the month paid for is taken off its price. */
-export async function payYearly(env, id, { fetchFn = fetch } = {}) {
+/** PAID BY THE YEAR from now on: the year starts today, and what is left of the month paid for is taken off its price. `bill`: the year's price that was said yes to, in cents; another one by now: { why: "pay", bill }, nothing done. */
+export async function payYearly(env, id, { fetchFn = fetch, bill } = {}) {
   const o = { fetchFn }, P = pricesOf(env);
   return alone(env, id, async () => {
     await reconcileTeam(env, id, o);
     const w = await team(env, id, "who");
     if (!w.sub || w.sub.status !== "active" || w.sub.every === "year") return { why: "none" };
-    const want = w.want, items = [];
+    const want = w.want, items = [], year = teamCents(want, "year");
+    if (bill !== undefined && bill !== year) return { why: "pay", bill: year };
     if (!(await pricesRight(env, "year", o, KINDS.filter((k) => want[k])))) return { why: "price" };
     for (const k of KINDS) if (want[k] || w.sub.items[k]) items.push(!want[k] ? { id: w.sub.items[k], deleted: true } : { ...(w.sub.items[k] ? { id: w.sub.items[k] } : {}), price: P["team_" + k + "_year"], quantity: want[k] });
     try { await stripe(env, "POST", "/subscriptions/" + w.sub.id, { items, metadata: { paid: "", paid_from: "" }, billing_cycle_anchor: "now", proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" }, o); }

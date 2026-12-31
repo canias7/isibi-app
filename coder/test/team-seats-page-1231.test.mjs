@@ -54,6 +54,11 @@ run("a card refused is said in the window; another price by now is shown first a
   // (The window stood open into the next month.)
   s.w.forward(16 * DAY); s.w.stripe.renew(); const paid = s.w.stripe.total(); await main(x).click(); await x.see("The price has changed. Read it again first.", ".tm-win"); assert.equal(s.w.stripe.total(), paid); assert.match(await main(x).innerText(), /^Pay \$2[45](\.\d\d)? now$/); const now = Math.round(Number((await main(x).innerText()).match(/\$([\d.]+)/)[1]) * 100); await main(x).click(); await x.see("4 seats, 1 empty", ".tm-page"); assert.equal(s.w.stripe.total(), paid + now); await x.ctx.close();
 });
+run("by the year: the window says the year's price; seats bought elsewhere since, and the new one is shown and asked again", async (make) => {
+  const s = await make(0), x = await open(s.w, s.ana, { team: s.t, at: "/team/billing" }); await x.see("Pay yearly"); await x.p.click('[data-do="yearly"]'); assert.match(await win(x), /You pay \$1,750 for a year, less what is left of this month, now\./);
+  await s.ana.post(s.url + "/seats", { seats: { standard: 6, premium: 1 }, pay: true }); const paid = s.w.stripe.total(); await main(x).click(); await x.see("The price has changed. Read it again first.", ".tm-win"); assert.equal(s.w.stripe.total(), paid); assert.match(await win(x), /You pay \$2,750 for a year/);
+  await main(x).click(); await x.see("You pay yearly now.", ".tm-page"); assert.equal(s.w.stripe.total() - paid, 275000 - 27500); assert.deepEqual(x.errors, []); await x.ctx.close();
+});
 run("the same number said in two windows is bought once", async (make) => {
   const s = await make(0), x = await people(s); await x.see("Change seats"); await x.p.click('[data-do="seats"]'); await more(x, "standard"); await s.ana.post(s.url + "/seats", { seats: { standard: 3, premium: 1 }, pay: true }); const paid = s.w.stripe.total(); await main(x).click(); await x.see("4 seats, 1 empty", ".tm-page"); assert.equal(s.w.stripe.total(), paid); assert.equal(s.w.stripe.bill(), 20000); await x.ctx.close();
 });

@@ -17,7 +17,7 @@
 //   GET  /team/<id>/export?at=        a member's own work in the team, chat by chat (also while the team is read only)
 //   POST /team/<id>/seats             { seats: { standard, premium } } how many the team has from the next bill on: more are paid for first, fewer count from then
 //   POST /team/<id>/<what>            see the switch below. What needs a seat that isn't there (seats, invite, resend, seat) is never bought unasked: { look: true }
-//                                     says what it costs, without { pay: true } it is refused with that ("pay"), and { most, bill } is what was said yes to: at most this now, and this much each time from then on (cents)
+//                                     says what it costs, without { pay: true } it is refused with that ("pay"), and { most, bill } is what was said yes to: at most this now, and this much each time from then on (cents); "yearly" has { bill }, the year's price
 //   POST /team/invite                 { team, secret } what an invite is for      POST /team/join  { team, secret, agree: "admin" | "premium" }: what the page said others may see, agreed to
 // THE PHONE APPS are shown no price and no way to pay, as with an account's own plan.
 import { eraseAlerts } from "./alerts-db.mjs";
@@ -376,7 +376,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (kind === "cancel" || kind === "resume") { const r = await teamRenew(env, id, kind === "resume", o); return r.why ? refuse(r.why) : await seen(); }
       if (phone) return json({ error: "That isn’t available in this app." }, 403);
       if (!sold) return refuse("price");
-      if (kind === "yearly") { const r = await payYearly(env, id, o); return r.why ? refuse(r.why) : await seen(); }
+      if (kind === "yearly") { const r = await payYearly(env, id, { ...o, ...(b.bill === undefined ? {} : { bill: Number(b.bill) || 0 }) }); return r.why === "pay" ? json({ error: "The price has changed.", why: "pay", bill: r.bill }, 409) : r.why ? refuse(r.why) : await seen(); }
       const origin = originOf(env);
       const r = kind === "portal" ? await teamPortal(env, id, { origin, app: b.app === true }, o) : await teamCheckout(env, id, { by, again: true, kind: b.kind === "pack" ? "pack" : "team", every: b.every === "year" ? "year" : "month", uid, cents: Number(b.cents) || 0, email: user.email, app: b.app === true, origin }, { fetchFn, now });
       return r.url ? json({ ok: true, url: r.url }) : r.why === "cap" ? json({ error: "That would go over the team’s limit for packs. Nothing was bought.", why: "cap" }, 409) : refuse(r.why);
@@ -478,7 +478,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (owner && !phone) {
       const B = v.bill, e = B.every;
       // (`left`: how much of what is paid for is still to come, for what more seats cost now.)
-      out.bill = { ...B, ...(B.start ? { left: daysLeft(B, now) } : {}), price: money(B.cents), nextPrice: money(B.nextCents), own: money(seatCents((v.people.find((p) => p.uid === by) || {}).kind || PRICE.owner, e)), yearly: money(teamCents(B.next, "year")) };
+      out.bill = { ...B, ...(B.start ? { left: daysLeft(B, now) } : {}), price: money(B.cents), nextPrice: money(B.nextCents), own: money(seatCents((v.people.find((p) => p.uid === by) || {}).kind || PRICE.owner, e)), yearly: money(teamCents(B.next, "year")), yearlyCents: teamCents(B.next, "year") };
       out.prices = { ...pricesOut(), pack: { cents: PLAN.packCents, max: TEAM.packCapMax, give: TEAM.give } };
     } else delete out.bill;
     if (phone) { out.phone = true; delete out.more; if (out.seats) delete out.seats.keep; for (const p of out.people) delete p.packs; if (out.log) out.log = out.log.map((x) => (x.what === "gave more" ? { ...x, detail: "" } : x)); }

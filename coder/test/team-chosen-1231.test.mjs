@@ -157,3 +157,8 @@ test("the terms, the guide and making a team say it as it is", async () => {
   for (const s of [terms, read("public/team.js"), read("public/docs.html"), read("container/coder-docs.txt")]) assert.doesNotMatch(s, /added to the bill when they join|Each person who joins is added to the bill/);
   assert.match(read("container/coder-docs.txt"), /## A team's seats\n[\s\S]*an empty seat stays until the admin takes it off\./); assert.doesNotMatch(/<section id="team-seats">[\s\S]*?<\/section>/.exec(read("public/docs.html"))[0], /\$/, "the guide shows in the phone apps too: no price");
 });
+run("paid by the year: what the button said is what is taken; another price by now is said again first", async (w) => {
+  const { ana, url, v, seats } = await shop(w, N(1, 1)), said = (await v()).bill.yearlyCents; assert.equal(said, 150000); await seats(N(5, 1), { pay: true }); const paid = w.stripe.total();
+  const r = await ana.post(url + "/yearly", { bill: said }); assert.deepEqual([r.status, r.d.why, r.d.bill], [409, "pay", 250000]); assert.equal(w.stripe.total(), paid); assert.equal((await v()).bill.every, "month");
+  const y = await ana.post(url + "/yearly", { bill: 250000 }); assert.equal(y.status, 200); assert.equal(y.d.bill.every, "year"); assert.equal(w.stripe.total() - paid, 250000 - 25000);
+});
