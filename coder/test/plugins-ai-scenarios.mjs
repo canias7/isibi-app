@@ -412,7 +412,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
         ["skill", { skill: "sh-grep" }, "a search with no hit (exit 1) is fine", loadedText(/G\[\s+\]G/)],
       ] },
       { mode: "manual", deny: ["Bash(echo *)"], calls: [["skill", { skill: "sh-ok" }, "a deny rule stops the load", /Shell command permission check failed for pattern/]] },
-      { mode: "auto", calls: [["skill", { skill: "sh-ask" }, "in Auto, whose Permissions list allows mkdir, it runs and the skill loads", (out) => [/^Launching skill: sh-ask[\s\S]*X\s+Y$/.test(out), out]]] },
+      { mode: "auto", calls: [["skill", { skill: "sh-ask" }, "in Auto it loads and the command is Coder's own next step, which the safety check sees: the Permissions list's Always allow means with that check", (out) => [/^Launching skill: sh-ask[\s\S]*X \[Before you follow this skill, run this command with bash and use its output here: mkdir made-by-skill\] Y$/.test(out), out]]] },
     ],
   }));
   list.push(S({ id: "skill-shell-off", what: "disableSkillShellExecution", setup: (c) => { c.settings({ disableSkillShellExecution: true }); c.skill("sh", D("Runs"), "A !`echo RAN` B"); }, turns: [{ calls: [["skill", { skill: "sh" }, "the command is replaced, not run", loadedText(/A \[shell command execution disabled by policy\] B/)]] }] }));

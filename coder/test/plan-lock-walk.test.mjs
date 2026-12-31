@@ -33,7 +33,8 @@ const LIST = () => {
       out: /^sign out/i.test(name) || e.matches("a[href][target], a[href^='http']"), now: ["aria-selected", "aria-pressed", "aria-checked", "aria-current"].some((n) => on(e, n)) || !!e.closest(".is-on, .on") || /^(copied|try again)$/i.test(w) };
   });
 };
-const LOOK = () => { let h = 0; const s = location.href + document.body.innerHTML + [...document.querySelectorAll("*")].map((e) => (e.scrollTop ? 1 : 0)).join(""); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return s.length + ":" + h; };
+// (A switch that turned counts as something seen: its state is no part of the page's text.)
+const LOOK = () => { let h = 0; const s = location.href + document.body.innerHTML + [...document.querySelectorAll("*")].map((e) => (e.scrollTop ? 1 : 0) + (e.checked ? 2 : 0)).join(""); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return s.length + ":" + h; };
 
 async function walk(screens, phone) {
   const x = await J.open(B, { as: WHO, at: screens[0], ...(phone ? { phone: true, size: [393, 852] } : { size: [1440, 900] }), before: (ctx) => ctx.addInitScript(() => {
