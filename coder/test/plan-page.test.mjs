@@ -49,7 +49,7 @@ async function setUp(state, o = {}) {
   if (o.more) await ask("/more", "POST", JSON.stringify({ on: true, cap: 5000 }));
   return { env, S, ask, use, rec, email };
 }
-async function open(state, { where = "web", dark = false, at = "/", more = false, buy = null, height = 860 } = {}) {
+async function open(state, { where = "web", dark = false, at = "/", more = false, buy = null, height = 860, clock = false } = {}) {
   const k = await setUp(state, { more, buy }), phone = where === "phone", posts = [], errors = [], ctl = { down: false, hold: null };
   const chat = { id: "shop-aaaa1", name: "ana/shop", repo: "ana/shop", title: "Add a gift card page", base: "main", branch: "coder/shop-aaaa1", turn: 1, at: Date.now(), status: "idle", mode: "default" };
   const ua = "Mozilla/5.0 " + (phone ? "(iPhone) GoFartherApp/1.0" : "(Macintosh)");
@@ -76,6 +76,7 @@ async function open(state, { where = "web", dark = false, at = "/", more = false
   await ctx.route("https://checkout.stripe.com/**", (route) => route.fulfill({ contentType: "text/html", body: "PAY HERE" }));
   await ctx.route("https://billing.stripe.com/**", (route) => route.fulfill({ contentType: "text/html", body: "RECEIPTS" }));
   await ctx.route(/^(?!https:\/\/(gofarther\.test|checkout\.stripe\.com|billing\.stripe\.com)|data:|blob:).*/, (route) => route.abort());
+  if (clock) await ctx.clock.install();
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
   await p.goto("https://gofarther.test" + at, { waitUntil: "domcontentloaded" });
   await p.waitForSelector(".gf-item[data-chat]", { state: "attached" });
@@ -134,6 +135,11 @@ run("a scheduled task on this computer pauses, says so, and runs once when it ca
   await p.waitForFunction(() => window.schedRun); await p.evaluate(() => { window.schedRun({ id: "r1", name: "morning-news", prompt: "x", folder: "/a" }); window.schedRun({ id: "r2", name: "morning-news", prompt: "x", folder: "/a" }); });
   await p.waitForFunction(() => window.schedFailed.length === 2); assert.match((await p.evaluate(() => window.schedFailed))[0].why, /^Paused: This account has no plan yet.*It runs once when it can again\./); assert.equal(await p.locator(".pl-page").count(), 0, "a task on a timer changes no screen");
   const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(() => window.gfPlan.show("plan")); await p.waitForFunction(() => window.schedRan.length); await p.waitForTimeout(300); assert.deepEqual(await p.evaluate(() => window.schedRan), ["morning-news"]);
+});
+run("the desktop app left alone: the task that waited runs once there is a plan, though nobody looks at it", "none", { where: "desktop", clock: true }, async ({ p, k }) => {
+  await p.waitForFunction(() => window.schedRun); await p.evaluate(() => { window.schedRun({ id: "r1", name: "morning-news", prompt: "x", folder: "/a" }); }); await p.waitForFunction(() => window.schedFailed.length === 1);
+  const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); assert.deepEqual(await p.evaluate(() => window.schedRan), []); // (on the phone)
+  await p.clock.runFor(6 * 60000); await p.waitForFunction(() => window.schedRan.length); assert.deepEqual(await p.evaluate(() => [window.schedRan, window.gfPlan.stopped()]), [["morning-news"], null]);
 });
 run("Buy more: off until switched on, the person's own limit, a pack", "gone", { at: "/settings/plan" }, async ({ p, see, k }) => {
   await see("Buy more usage"); await p.click('.pl-page [data-pl="buymore"]'); await see("Nothing is ever bought by itself"); assert.equal(await p.locator('[data-pl="pack"]').count(), 0); await p.click('[data-plsw="on"]'); await see("Buy for $10"); await p.selectOption('[data-plsw="cap"]', "5000"); await see("$0 of $50 spent"); await shot(p, "buymore-web");

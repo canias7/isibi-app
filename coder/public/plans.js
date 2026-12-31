@@ -52,6 +52,8 @@
   const seen = () => { if (document.visibilityState === 'hidden' || Date.now() - looked < 200) return; looked = Date.now(); if (st.until > Date.now()) check(); else if (v && v.on) { if (locked()) fresh(); else stale(); if (Date.now() - billsAt > 600000) bills(); } if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } };
   // (A phone tells of the tab or the app coming back by the second only.)
   window.addEventListener('focus', seen); document.addEventListener('visibilitychange', seen);
+  // (The desktop app is left alone for hours: what waits there for the plan, a task or a chat's loop, goes on without anybody looking.)
+  if (D) setInterval(() => { if (v && v.on && v.stopped) stale(); }, 300000);
 
   // (Back from the payment page, a browser may show this page as it was left: its buttons work again.)
   window.addEventListener('pageshow', (e) => { if (e.persisted && st.busy) { st.busy = ''; draw(); load(true); bills(true); } });
