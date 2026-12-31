@@ -263,7 +263,7 @@ export async function applyCronTurn(env, bucket, uid, email, chat, result, repo 
         if (i < 0) continue;
         // (The machine sends the whole task as checked: what it leaves out, such as a one-shot time after a cron, is gone.)
         if (rearmBlocked(t, t.items[i], o.trigger, L, now)) continue;
-        const it = cleanTrigger({ ...t.items[i], noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, model: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
+        const it = cleanTrigger({ ...t.items[i], noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, env: undefined, model: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
         if (!it) continue;
         nextOf(t.items[i], it, now);
         t.items[i] = it; out.triggers++;

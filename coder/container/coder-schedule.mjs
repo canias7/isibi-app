@@ -827,7 +827,7 @@ function remoteTrigger(st, a, now) {
       const t = checkTrigger(body, now, L, old, st.zone, st.chat);
       delete t.noRepo;
       st.triggerOps.push({ op: "update", id: old.id, trigger: t });
-      const merged = { ...old, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, model: undefined, ...t };
+      const merged = { ...old, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, env: undefined, model: undefined, ...t };
       return rt(200, triggerView({ ...merged, next: triggerNext(merged, now) }, st.base), "Updated " + old.id + ": “" + t.name + "”, " + triggerWhen(t) + (t.enabled ? "" : t.ended ? ", ended (" + t.ended + ")" : ", disabled") + ". Kept when your turn ends.");
     }
     if (action === "delete") {
