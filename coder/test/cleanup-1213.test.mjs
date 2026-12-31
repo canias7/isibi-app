@@ -21,8 +21,8 @@ test("CL1 dark: the dim layer behind a dialog stays dark, and a small see-throug
 });
 
 test("CL2 dark: the running step's words keep their shape (no background shorthand), and an off switch can be seen", () => {
-  assert.match(CSS, /#gfApp \.cd-sf-sh \{ background-image: linear-gradient\([^)]*\); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;/);
-  const sh = DARK.split("\n").filter((l) => l.startsWith("#gfApp .cd-sf-sh {"));
+  assert.match(CSS, /:is\(#gfApp, #gfGloopyApp\) \.cd-sf-sh \{ background-image: linear-gradient\([^)]*\); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;/);
+  const sh = DARK.split("\n").filter((l) => l.startsWith(":is(#gfApp, #gfGloopyApp) .cd-sf-sh {"));
   assert.ok(sh.length >= 2);
   for (const l of sh) assert.doesNotMatch(l, /background:/, "the shorthand would reset background-clip: " + l);
   assert.match(DARK, /#gfApp \.cd-switch, input\.cd-switch\[type="checkbox"\], \.cx-switch span \{ background: #6c6c6c; \}/);
