@@ -88,12 +88,15 @@ function itemLetters(x) {
   const len = (v) => (typeof v === "string" ? v.length : 0), texts = (l) => (Array.isArray(l) ? l.reduce((a, c) => a + len(c && c.text), 0) : 0);
   return Math.max(texts(x.summary), Math.round(len(x.encrypted_content) * 0.75)) + texts(x.content) + len(x.name) + len(x.arguments) + len(x.input);
 }
+/** The least an AI thinks in a second, in tokens: thinking that is cut off before its end is never sent, and is charged all the same. */
+const THINK_SECOND = 50;
 /** Reads a streamed answer's lines as they pass: its last word on the cost, and how much came before a cut. */
-export function streamReader(model, input) {
+export function streamReader(model, input, now = Date.now) {
   const dec = new TextDecoder(), parts = new Map();
-  let rest = "", cost = null, failed = false;
+  let rest = "", cost = null, failed = false, first = 0;
+  const began = now();
   // (Each piece of the answer once: by its small bits as they come, or whole when it is done.)
-  const came = (k, n, whole) => parts.set(k, whole ? Math.max(parts.get(k) || 0, n) : (parts.get(k) || 0) + n);
+  const came = (k, n, whole) => { first ||= now(); parts.set(k, whole ? Math.max(parts.get(k) || 0, n) : (parts.get(k) || 0) + n); };
   const line = (l) => {
     if (!l.startsWith("data:")) return;
     const type = (/"type":\s*"([\w.]{1,80})"/.exec(l.slice(0, 200)) || [])[1] || "", at = () => (/"output_index":\s*(\d{1,6})/.exec(l) || [])[1] || "";
@@ -120,8 +123,8 @@ export function streamReader(model, input) {
     /** The call's cost: what it said, else what was sent and what came (nothing for one that failed before a word came). */
     cost() {
       if (rest) { line(rest); rest = ""; }
-      const letters = [...parts.values()].reduce((a, b) => a + b, 0);
-      return cost !== null ? cost : failed && !letters ? 0 : tokensCost(model, { input, cached: input >> 1, output: Math.ceil(letters / 4) });
+      const letters = [...parts.values()].reduce((a, b) => a + b, 0), quiet = Math.min(600, Math.max(0, (first || now()) - began) / 1000);
+      return cost !== null ? cost : failed && !letters ? 0 : tokensCost(model, { input, cached: input >> 1, output: Math.max(Math.ceil(letters / 4), Math.floor(quiet * THINK_SECOND)) });
     },
   };
 }

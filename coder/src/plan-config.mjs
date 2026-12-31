@@ -92,7 +92,7 @@ export const PLAN = Object.freeze({
   finishMs: 30 * 60 * 1000,
   finishOver: dollars(0.5),
   /** Answers being written side by side may together cost, at their longest, what is left and this much more; the next one waits for one of them to end. */
-  sideOver: dollars(4),
+  sideOver: dollars(7),
   /** An answer is over by then: one nobody closed no longer keeps the others waiting. */
   answerMs: 30 * 60 * 1000,
 });

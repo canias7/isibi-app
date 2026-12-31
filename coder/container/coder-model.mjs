@@ -168,10 +168,14 @@ export function plainErrorText(e, clean = (x) => x) {
   const why = m ? m[1].replace(/\\n/g, " ").replace(/\\(.)/g, "$1") : /[{}<>]/.test(said) ? "" : said;
   return "The AI didn't take this message" + (why ? ": " + why : ". Try saying it another way.");
 }
+/** How often a call asks whether its turn has come (src/plan-meter.mjs `waitAnswer`: many answers at once, for what is left of the plan): about a quarter of an hour. */
+export const PLAN_WAITS = 60;
+/** The line for that, said once. */
+const turnLine = (waits) => (waits === 1 ? "Many things are running at once. This goes on when one of them is done." : "");
 /** Its line while the call is tried again: one the second time, one when it goes on longer; "" for the others. */
-export const mateRetryLine = ({ attempt }) => (attempt === 2 ? "The AI isn't answering. Trying again\u2026" : attempt === 6 ? "Still no answer. Trying for a few more minutes\u2026" : "");
+export const mateRetryLine = ({ attempt, waits }) => (waits ? turnLine(waits) : attempt === 2 ? "The AI isn't answering. Trying again\u2026" : attempt === 6 ? "Still no answer. Trying for a few more minutes\u2026" : "");
 /** Coder's: at every try, with how long it waits. */
-export const retryLine = ({ attempt, maxRetries, waitMs, error }) =>
+export const retryLine = ({ attempt, maxRetries, waitMs, error, waits }) => waits ? turnLine(waits) :
   (/^AI call failed: (?:429|529)/.test(String(error || "")) ? "The AI is busy right now." : "The AI isn't answering.") +
   " Trying again in " + Math.max(1, Math.ceil((Number(waitMs) || 0) / 1000)) + "s (" + attempt + " of " + maxRetries + ")";
 
@@ -287,7 +291,7 @@ export function coderSend(env, { firstByteMs = null, chatIdleMs = null, fetchFn 
     // tool call a turn, parallel_tool_calls, and its sources asked for, include. 2026-11-14.)
     const make = () => JSON.stringify({ model: req.model || coderModel(env), instructions, input, ...(() => { const t = toResponsesTools(req.tools, { webSearch: req.webSearch || false }); return t.length ? { tools: t, tool_choice: req.tool_choice || "auto" } : {}; })(), ...(Number.isInteger(req.maxTurns) && req.maxTurns > 0 ? { max_turns: req.maxTurns } : {}), ...(req.parallelToolCalls === false ? { parallel_tool_calls: false } : {}), ...(Array.isArray(req.include) && req.include.length ? { include: req.include.filter((x) => typeof x === "string") } : {}), store: false, ...(withEffort ? { reasoning: { effort: req.effort } } : {}), ...(streamed ? { stream: true } : {}) });
     let body = make();
-    let attempt = 0, effortAsked = false, unanswered = 0, silent = 0, firstWait = 0;
+    let attempt = 0, waits = 0, effortAsked = false, unanswered = 0, silent = 0, firstWait = 0;
     const quietMs = idleMs || (streamed ? chatIdleMs || chatIdleMsOf(env) : 0);
     // (Stopped by the job, `req.signal`: the owner's Stop while Grok answers, round 6. No retry after it, and no request.)
     const stopIfAborted = () => { if (req.signal && req.signal.aborted) throw Object.assign(new Error("the request was stopped"), { name: "AbortError" }); };
@@ -330,8 +334,11 @@ export function coderSend(env, { firstByteMs = null, chatIdleMs = null, fetchFn 
       const should = String(hget("x-should-retry") || "").trim().toLowerCase();
       const ra = hget("retry-after"), raN = ra === null || String(ra).trim() === "" ? NaN : Number(ra);
       const canRetry = should === "false" ? false : should === "true" ? !r.ok : retryable(r.status);
-      if (canRetry && !(Number.isFinite(raN) && raN > 60) && attempt < maxRetries) {
+      if (canRetry && !(Number.isFinite(raN) && raN > 60) && (attempt < maxRetries || (r.status === 429 && waits < PLAN_WAITS))) {
         const t = await r.text().catch(() => "");
+        // (Its turn hasn't come: none of the tries is used up, which are for an AI that doesn't answer.)
+        if (r.status === 429 && waits < PLAN_WAITS && /"code":\s*"plan_wait"/.test(t)) { stopIfAborted(); const ms = retryWaitMs(1, ra, rand); waits++; if (typeof req.onRetry === "function") { try { req.onRetry({ waits, waitMs: ms }); } catch { /* the call goes on */ } } await wait(ms); continue; }
+        if (attempt >= maxRetries) throw Object.assign(new Error("AI call failed: " + r.status + (t ? " " + t.replace(/\s+/g, " ").slice(0, 160) : "")), { status: r.status });
         await again(retryWaitMs(attempt + 1, ra, rand), "AI call failed: " + r.status + (t ? " " + t.replace(/\s+/g, " ").slice(0, 160) : ""));
         continue;
       }

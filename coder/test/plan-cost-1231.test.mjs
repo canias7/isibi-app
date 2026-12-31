@@ -32,6 +32,12 @@ test("stopped half way: the thinking that came is counted, and a tool's call tha
   const bits = Array.from({ length: 80 }, () => line({ type: "response.function_call_arguments.delta", delta: "x".repeat(100), item_id: "fc", output_index: 1 }));
   assert.ok(Math.abs(read([...bits, call]) - base() - whole) < tokensCost("grok-4.7", { output: 20 }));
 });
+test("stopped while it was still thinking: the time it thought is counted, though nothing came", () => {
+  let t = 0; const cut = (secs, lines = []) => { t = 0; const m = streamReader("grok-4.7", 1000, () => t); t = secs * 1000; for (const l of lines) m.take(enc.encode(l)); t += 60_000 * (lines.length ? 1 : 0); return m.cost() - base(); };
+  assert.equal(cut(0), 0); assert.equal(cut(60), tokensCost("grok-4.7", { output: 3000 })); assert.equal(cut(9999), tokensCost("grok-4.7", { output: 30_000 }));
+  assert.equal(cut(2, [said("word".repeat(1000))]), tokensCost("grok-4.7", { output: 1000 }), "what came counts when it is more, and time spent writing isn't thinking");
+  assert.equal(cut(60, [done(777)]) + base(), 777);
+});
 test("an answer's own cost is read whatever the tools it repeats are called", () => {
   assert.equal(read([said("Hi"), done(777, { tools: [{ type: "function", name: "t", parameters: { delta: "x", type: "response.x.delta" } }] })]), 777);
 });
@@ -99,7 +105,7 @@ test("a thousand questions at once can't run a plan's month up many times over",
 test("at the end of the month: one long answer may always begin, few beside it, and what was at work finishes a few at a time", () => {
   const s = plan(); L.open(s, { id: "a", est: 1 }, T); L.close(s, { id: "a", ticks: monthOf("pro") - dollars(0.1) }, T);
   assert.ok(L.open(s, { id: "big", est: dollars(1.3), most: dollars(9) }, T).ok); L.close(s, { id: "big", ticks: 1 }, T);
-  const n = rush(s, T, { turn: "t" }); assert.ok(n >= 5 && n <= 7, String(n));
+  const n = rush(s, T, { turn: "t" }); assert.ok(n >= 8 && n <= 10, String(n)); // (A few chats with their helpers, and the month nearly used up: nobody waits.)
 });
 test("a call nobody closed (its computer went away) keeps no place for the others for longer than an answer can take", () => {
   const s = plan(), n = rush(s, T); assert.equal(L.open(s, { id: "x", est: 1, most: dollars(0.78) }, T + 60_000).wait, true);
@@ -120,6 +126,18 @@ test("waiting its turn reads as the AI's own 'busy', which every app already tri
   const rs = await Promise.all(all), wait = rs.filter((r) => r.status === 429); assert.equal(wait.length, 200 - sent);
   assert.ok(Number(wait[0].headers.get("retry-after")) > 0 && Number(wait[0].headers.get("retry-after")) <= 60); assert.notEqual(wait[0].headers.get("x-should-retry"), "false");
   assert.equal((await go(AI_URL, post())).status, 200);
+});
+test("a call waits for its turn without using up its tries, says so once, and is answered", async () => {
+  const { coderSend, retryLine, mateRetryLine } = await import("../container/coder-model.mjs"), env = await member(planEnv()), lines = [], waits = []; let let_go, sent = 0; const gate = new Promise((ok) => { let_go = ok; });
+  const go = metered(env, "u1", { fetchFn: async () => { sent++; if (sent < 100) await gate; return Response.json({ status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "Done." }] }], usage: { cost_in_usd_ticks: 1000 } }); } });
+  const others = Array.from({ length: 60 }, () => go(AI_URL, post())); await new Promise((ok) => setTimeout(ok, 200)); assert.ok(sent < 60);
+  const send = coderSend({ XAI_API_KEY: "k" }, { fetchFn: (u, i) => go(u, { ...i, body: enc.encode(i.body) }), wait: async (ms) => { waits.push(ms); if (waits.length === 25) { let_go(); await Promise.all(others); } } });
+  const r = await send({ messages: [{ role: "user", content: "hi" }], tools: [], onRetry: (x) => lines.push(retryLine(x) + "|" + mateRetryLine(x)) });
+  assert.equal(r.message.content, "Done."); assert.equal(waits.length, 25); assert.ok(waits.every((ms) => ms >= 8000 && ms <= 20_000));
+  const said = "Many things are running at once. This goes on when one of them is done."; assert.deepEqual(lines.filter((l) => l !== "|"), [said + "|" + said]);
+  // (An AI that is busy by itself is asked as often as before.)
+  let n = 0; const busy = coderSend({ XAI_API_KEY: "k" }, { fetchFn: async () => { n++; return new Response("{}", { status: 429 }); }, wait: async () => {} });
+  await assert.rejects(busy({ messages: [{ role: "user", content: "hi" }], tools: [] }), /429/); assert.equal(n, 11);
 });
 test("a seat left while its person's work still runs: what that work may cost doesn't go to the next one in the seat too", () => {
   const seat = L.fresh(); L.seat(seat, { sub: { id: "t", status: "active", every: "month", start: T, end: T + MONTH }, full: monthOf("pro"), part: { start: T, list: [{ id: 1, how: "whole", ticks: monthOf("pro") }] } }, T);
