@@ -1678,7 +1678,7 @@ export async function signInNow(env, bucket, state) {
 /** The sign-in's return: the code for a token. Gives { uid, id, side, name } of the connector now signed in, or throws (`done`: it was signed in already, the same). */
 // (`appFor`, 2026-12-25: the signed-in account finishing it in the phone app, whose browser sheet has no cookie of ours: only a
 // sign-in the app itself started, and only for the account that started it.)
-export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", appFor = "", fetchFn = fetch, now = Date.now() }) {
+export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", appFor = "", fetchFn = fetch, now = Date.now(), later = null }) {
   if (!/^[\w-]{20,64}$/.test(String(state || "")) || !code) throw new Error("not a sign-in");
   const ended = (more = {}) => Object.assign(new Error("that sign-in has ended; try again"), more);
   let kept = await signInKept(env, bucket, state);
@@ -1693,11 +1693,11 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
     throw ended(how === "connected" ? { done: { uid, id, side: sideFrom(side), name } } : how === "failed" ? {} : { why: how, side: sideFrom(side), id, name, account, aid });
   }
   const told = async (how, more) => { await putJson(bucket, doneKey(state), await doneRec(env, p, how, now, more)).catch(() => {}); };
-  try { return await signInDone(env, bucket, p, { code, iss, told, fetchFn, now }); }
+  try { return await signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later }); }
   catch (e) { await told(e && e.why ? e.why : "failed", e && e.why ? { name: e.name, account: e.account, aid: e.aid } : {}); throw e; }
 }
-/** The one time a sign-in is finished: `p` is what its start kept. `told(how, more)`: what came of it, for the return page loaded again. */
-async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
+/** The one time a sign-in is finished: `p` is what its start kept. `told(how, more)`: what came of it, for the return page loaded again. `later(p)`: work left behind the answer. */
+async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later }) {
   if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");
   const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, p.client, fetchFn);
   // (Its side let go of it meanwhile: not signed in for the other. What the service just gave is given back: nobody has it. Not where that would end
@@ -1705,7 +1705,7 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
   const side = sideFrom(p.side), all = (await readConnectors(bucket, p.uid, side)).find((x) => x.id === p.id), back = async (who = "") => cancelLetGo(env, new Map([["", { url: (all && all.url) || p.where.resource, name: (all && all.name) || "", as: "", box: await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource, revoke: p.where.revoke, scopes: p.where.scopes || "", ...(who ? { who } : {}) } }) }]]), await signInsHeld(bucket, p.uid), { fetchFn, uid: p.uid });
   if (!all) { await back(); throw new Error("that connector was removed"); }
   const have = all.every || [{ id: all.aid || all.id, ...signOf(all), name: all.only || all.as || "" }], aid = p.add ? "" : p.aid || all.id, was = have.find((a) => a.id === aid);
-  if (!p.add && !was) throw new Error("that account was removed");
+  if (!p.add && !was) { await back(); throw new Error("that account was removed"); }
   // WHICH ACCOUNT IT IS (2026-12-27), where the service says: one that is here already is not kept twice, and signing one in again as somebody
   // else is refused (with one account too, 2026-12-29), or what was set up for the one would go on with the other. Either way everything stays
   // as it was. Where the service doesn't say, it goes on as it is.
@@ -1720,7 +1720,8 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now }) {
   }
   if (was && me.who && was.box) {
     const o = await unseal(env, was.box).then((b) => b.oauth || {}).catch(() => ({})), old = o.who || (o.access && o.expires > now ? (await whoSigned({ access_token: o.access, scope: o.scopes }, p.where, p.client, { fetchFn, ask: true })).who : "");
-    if (old && old !== me.who) wrong("other", was);
+    // (Refused, so given back too, behind the answer: that account went on listing this site as signed in, and nobody had it. 2026-12-31.)
+    if (old && old !== me.who) { const g = back(me.who); if (later) later(g); else await g; wrong("other", was); }
   }
   const c = all.every && was ? { ...all, aid } : p.add ? { ...all, aid: "" } : all;
   c.auth = "oauth"; if (me.name) c.as = me.name; else if (p.add) delete c.as;
