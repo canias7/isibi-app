@@ -11,6 +11,7 @@ import * as L from "../container/local-plugins.mjs";
 import { withMoreSkills } from "../container/coder-more-skills.mjs";
 import { overrideOffText } from "../container/coder-skill-settings.mjs";
 import { SKILLS_MAX, skillEventList } from "../container/coder-skills.mjs";
+import { cleanTeamSkill } from "../src/team-parts.mjs";
 import { repoSkillsMenu } from "../src/coder-repo-skills.mjs";
 import { RUN_SKILLS } from "../container/coder-run-skills.mjs";
 import { shaky } from "./fixtures/mate-skill-kit.mjs";
@@ -106,4 +107,9 @@ test("a team's skill in the / list: gone once the person switches it off, and ne
 test("a thousand skills don't make every message of a chat carry all their texts", () => {
   const list = skillEventList(Array.from({ length: 1000 }, (_, i) => ({ name: "p:s" + i, description: "d", body: "b".repeat(5000), user: true, source: "plugin p", plugin: "p@x" })), "/w");
   assert.equal(list.length, 1000); assert.equal(list[0].text.length, 1500); assert.ok(JSON.stringify(list).length < 300_000, String(JSON.stringify(list).length));
+});
+
+test("a team's skill keeps the letters of its name: one with an accent stays that letter, as in a skill of one's own", () => {
+  const name = (n) => cleanTeamSkill({ name: n, description: "When", body: "Do" }).name;
+  assert.deepEqual(["Reclamações", "Café menu", "Kid’s menu", "House style!", "house-style"].map(name), ["reclamacoes", "cafe-menu", "kids-menu", "house-style", "house-style"]);
 });
