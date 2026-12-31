@@ -27,6 +27,7 @@ import { permsHere } from "./team-shared.mjs";
 import { bucketBlocked } from "./coder-account-scope.mjs";
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { lineStart, lineDue, lineOver, lineDropped } from "./plan-lines.mjs";
+import { ABROAD_MINUTE, TICKS } from "./plan-config.mjs";
 import { readJson, keysUnder, some, openTo, bodyUpTo, reply as json } from "./host-cloud.mjs";
 import { meKey } from "./coder-profile.mjs";
 import { cleanPermissions } from "../container/gloopy-permissions.mjs";
@@ -146,8 +147,10 @@ export async function askedOfLines(L, { who, mate, here = false, turn = 0, from 
 const guestOf = (p, r) => ({ link: r.link, person: r.name, at: r.joinAt, words: at(p, "meeting-words", r), lang: r.lang, seconds: p.seconds, id: r.id });
 
 // ── HOW ONE GOES ──
-const VOICE_MIN = 0.08, PHONE_MIN = 0.0184, MEET_HOUR = 0.65; // (dollars, 2026-12: the live voice; a US call with its sound sent here; the meeting guest with its words)
+const VOICE_MIN = 0.08, PHONE_MIN = 0.0184, SECOND_MIN = 0.014, MEET_HOUR = 0.65; // (dollars, 2026-12: the live voice; a US call with its sound sent here; the call to the person's own US phone when they take one over; the meeting guest with its words)
 const NO_ANSWER = { busy: "The line was busy.", "no-answer": "Nobody answered.", canceled: "It was ended before anybody answered.", failed: "The call could not be connected." };
+/** What the second call cost, to the phone of a person who took one over: by its own minutes, begun ones whole. */
+const secondCall = (r, till) => (r.taken ? Math.max(1, Math.ceil((till - r.taken.at) / MIN)) * (r.taken.home ? SECOND_MIN : ABROAD_MINUTE / TICKS) : 0);
 /** A call's record with what is known now put together: the same one, or one that is over. */
 export function settleCall(r, now) {
   if (r.kind !== "call" || !lineOpen(r.state)) return r;
@@ -155,7 +158,7 @@ export function settleCall(r, now) {
   if (over && (!r.joined || r.bridged || r.state === "taken" || now - over.at > 20_000)) {
     if (!r.joined) return end({ state: "failed", seconds: 0, why: r.ended ? NO_ANSWER.canceled : NO_ANSWER[over.status] || "Nobody was reached." });
     const b = r.bridged || {}, mins = Math.max(1, Math.ceil(over.seconds / 60)), voice = (Number(b.seconds) || (r.state === "taken" ? 0 : over.seconds)) / 60, home = r.country === "US" || r.country === "CA";
-    return end({ seconds: over.seconds, cost: Math.round((voice * VOICE_MIN + (home ? mins * PHONE_MIN : 0)) * 100) / 100, ...(home ? {} : { more: true }), outcome: b.outcome || "", why: r.state === "taken" ? "You took it over." : b.summary || (r.ended ? "You ended it." : { time: "It reached the longest time a call may take.", voice: "The voice was cut off.", left: "They hung up." }[b.how] || "") });
+    return end({ seconds: over.seconds, cost: Math.round((voice * VOICE_MIN + (home ? mins * PHONE_MIN : 0) + secondCall(r, over.at)) * 100) / 100, ...(home ? {} : { more: true }), outcome: b.outcome || "", why: r.state === "taken" ? "You took it over." : b.summary || (r.ended ? "You ended it." : { time: "It reached the longest time a call may take.", voice: "The voice was cut off.", left: "They hung up." }[b.how] || "") });
   }
   // (The phone service never said it ended: a while after our side did, or long after any call can last.)
   if (r.bridged && r.state !== "taken" && now - r.bridged.at > 90_000) return settleCall({ ...r, over: { at: r.bridged.at, status: "completed", seconds: r.bridged.seconds } }, now);
@@ -220,13 +223,13 @@ async function endLine(L, x, now = Date.now()) {
   return { ok: true, id: r.id, title: r.title, was: r.state, state: r.state };
 }
 /** The person takes a call over on their own phone. */
-async function takeOver(L, x, number) {
+async function takeOver(L, x, number, now = Date.now()) {
   const p = phoneOf(L.env), r = await readRec(L.bucket, x); if (!p || !r || r.kind !== "call") return { error: "That call isn't there." };
   if (r.state !== "on") return { error: r.state === "taken" ? "You have taken it over already." : "The call isn't going." };
   const n = checkNumber(number, p.countries); if (n.error) return { error: n.error.charAt(0).toUpperCase() + n.error.slice(1) + "." };
   if (n.number === r.number || n.number === p.from) return { error: "Give your own phone number." };
-  let mine = false; await patch(L.bucket, x, (d) => { mine = d.state === "on"; return mine ? { state: "taken" } : undefined; });
-  if (mine && !(await putThrough(p, L.fetchFn, r.ref, n.number, r.lang))) { await patch(L.bucket, x, (d) => (d.state === "taken" && !d.bridged ? { state: "on" } : undefined)); return { error: "It could not be put through. Try again." }; }
+  let mine = false; await patch(L.bucket, x, (d) => { mine = d.state === "on"; return mine ? { state: "taken", taken: { at: now, home: n.country === "US" || n.country === "CA" } } : undefined; });
+  if (mine && !(await putThrough(p, L.fetchFn, r.ref, n.number, r.lang))) { await patch(L.bucket, x, (d) => (d.state === "taken" && !d.bridged ? { state: "on", taken: undefined } : undefined)); return { error: "It could not be put through. Try again." }; }
   return { ok: true };
 }
 

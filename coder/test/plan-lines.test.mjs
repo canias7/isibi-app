@@ -75,3 +75,16 @@ test("a call abroad adds its phone part; a three-hour meeting outlives the time 
   await account(env, "u1", "may", {}, now + 4 * 3_600_000); await lineOver(env, { ...m, cost: 1.95 }, now + 4 * 3_600_000); assert.equal(env.PLAN_ACCOUNT.of("u1").month.used, dollars(1.95));
   await lineDropped(env, null, now); env.PLAN_ACCOUNT.fail = true; assert.match(await lineStart(env, { ...m, id: "m2" }, 60, now), /could not be checked/);
 });
+test("a call the person takes over is two calls, and both are counted: the second by its own minutes, dearer when their phone is abroad", async () => {
+  const { settleCall } = await import("../src/gloopy-lines.mjs"), T = Date.UTC(2027, 0, 5), base = { kind: "call", at: T, joined: T, country: "US", state: "on", bridged: { at: T + 60_000, how: "left", seconds: 60 }, over: { at: T + 600_000, status: "completed", seconds: 600 } };
+  const plain = settleCall(base, T + 700_000).cost, took = (home) => settleCall({ ...base, state: "taken", taken: { at: T + 60_000, home } }, T + 700_000);
+  assert.equal(plain, 0.26); assert.equal(took(true).cost, 0.39); assert.equal(took(false).cost, 1.61); assert.equal(took(true).why, "You took it over.");
+  const r = await on();
+  try {
+    const { id } = await r.ask(CALL); await r.f.answer(r);
+    assert.equal((await r.json("gloopy/lines/" + id, { method: "POST", body: { chat: M, do: "take", number: "+1 415 555 0132" } })).line.state, "taken");
+    const { taken } = r.bucket.read("coder/u1/gloopy/lines/" + M + "/" + id + ".json"); assert.equal(taken.home, true); assert.ok(taken.at > 0);
+    await r.f.over(r, "completed", 65); await Promise.all(r.waits); const d = await r.look(id);
+    assert.ok(d.cost >= 0.05, d.cost + ": two minutes of the first call, one of the second"); assert.equal(r.used(), dollars(d.cost)); assert.deepEqual(r.plan().open, {});
+  } finally { r.stop(); }
+});
