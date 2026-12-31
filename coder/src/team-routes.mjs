@@ -158,7 +158,10 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (m === "GET") {
       if (what === "") {
         let card = {};
-        if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); if (url.searchParams.get("card") === "1") card = await teamCard(env, id, o); await settleSeats(env, id, o); if (!(user.how && user.how.sso)) await billTo(env, id, user.email, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
+        // (Paid until a day that is over, and no news of the next: asked for whoever of the team looks, as an account's own plan is (`late`). Else it would be said to have ended two days later.)
+        const late = async () => { const { sub } = await team(env, id, "who", {}, now); return !!sub && ["active", "ending"].includes(sub.status) && now >= sub.end; };
+        if (sold && ((owner && url.searchParams.get("fresh") === "1") || (await late()))) await reconcileTeam(env, id, o).catch((e) => console.log("team: " + String(e.message).slice(0, 120)));
+        if (owner && sold) { try { if (url.searchParams.get("card") === "1") card = await teamCard(env, id, o); await settleSeats(env, id, o); if (!(user.how && user.how.sso)) await billTo(env, id, user.email, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
         return await seen(card.owed ? { owed: card.owed, ...(card.url && !phone ? { owedUrl: card.url } : {}) } : {});
       }
       if (what === "usage") return boss ? json({ ok: true, ...(await usage(id, by)) }) : refuse("role");

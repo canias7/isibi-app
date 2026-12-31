@@ -28,6 +28,11 @@ run("a card declined for somebody invited leaves the next bill as it was", async
   const uid = w.as("leo").id; assert.equal((await ana.post("/team/" + t.id + "/seat", { uid, kind: "premium", pay: true })).status, 402);
   assert.equal(w.stripe.bill(), 15000);
 });
+run("a renewal that was paid and whose news never came: the team goes on when anybody of it looks, not only from its Billing", async (w) => {
+  const ana = w.as("ana"), t = await w.team(ana), leo = w.as("leo"); await w.join(t, ana, leo); w.forward(30 * DAY + 1000); w.stripe.renew(); w.forward(3 * DAY); const paid = w.stripe.total(); assert.equal((await leo.get("/plan", { team: t.id })).d.stopped.which, "ended", "before anybody has looked");
+  const v = (await leo.get("/team/" + t.id)).d; assert.equal(v.state, "active"); const mine = (await leo.get("/plan", { team: t.id })).d; assert.equal(mine.state, "active"); assert.equal(mine.stopped, null);
+  assert.equal((await ana.get("/team/" + t.id)).d.state, "active"); assert.equal(w.stripe.total(), paid);
+});
 run("the bank wants to check first that it is them: that is said, not that the card was refused, and nothing is changed", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana), leo = w.as("leo"); await w.join(t, ana, leo); assert.equal((await change(ana, t, 3, 1, { pay: true })).status, 200); assert.equal((await change(ana, t, 1, 1)).status, 200);
   const paid = w.stripe.total(), bill = w.stripe.bill(); w.stripe.refuse = "bank";

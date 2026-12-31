@@ -5614,7 +5614,7 @@ at most, checked by `picked` in `src/team-config.mjs`.
 
 "Give more once" is a paid pack for one person and one month, inside the monthly most the admin set for the team and for each person.
 - **What is paid and what the next bill is for are two numbers** (`src/team-stripe.mjs`). What is paid until the period ends is written on the subscription (`paid`, `paid_from`); its rows
-  are the next bill's (`settleSeats`, asked on every change, when the admin looks and on Stripe's news; also while a renewal waits to be paid). A kind of seat that is paid but not on the next bill stays as a row
+  are the next bill's (`settleSeats`, asked on every change, when the admin looks and on Stripe's news; also while a renewal waits to be paid). A paid time that is over with no news of the next is asked about when anybody of the team looks (`late`). A kind of seat that is paid but not on the next bill stays as a row
   at 0 until the period ends: taken off and added again, Stripe would ask for it a second time. After a declined card the rows go back to what they were (`paySeats`).
 - **From the month to the year** starts a new year today (`billing_cycle_anchor: now`); what is left of the month comes off its price. `bill` is the year's price the window said: another one by now (more seats) is said again, not charged.
   Seats that end with the month too, unless their use was used already (`spent`: then they are kept first, or it waits for the next bill). What was used of an empty seat comes along into the year's first month, as a person's own does. A pack given to somebody for that month is theirs in the year's first month too, less what they used (`month.from`).
