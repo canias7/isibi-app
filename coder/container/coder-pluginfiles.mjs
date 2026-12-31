@@ -161,9 +161,14 @@ export async function ensurePluginFiles(files, fetchZip, { uid = null, gid = nul
           writeFileSync(join(from, DONE), f.stamp ? "at " + f.stamp : String(Date.now()));
           // (Another chat put it there while this one fetched it: that copy is left as it is, its files may be in use. 2026-12-22.)
           if (there()) continue;
-          rmSync(f.root, { recursive: true, force: true });
+          // (Or in this very moment, as when an update is told to several open chats at once: "could not be unpacked", or its files were gone for
+          // a while. So it is put there whole, and an older copy is moved aside, not deleted in its place. 2026-12-31.)
           mkdirSync(join(f.root, ".."), { recursive: true, mode: 0o755 });
-          renameSync(from, f.root);
+          const put = () => { try { renameSync(from, f.root); return true; } catch (e) { if (!existsSync(f.root)) throw e; return false; } };
+          if (!put() && !there()) {
+            try { renameSync(f.root, join(tmp, "old")); } catch { rmSync(f.root, { recursive: true, force: true }); }
+            if (!put() && !there()) throw new Error("another copy of it is in its place");
+          }
           // (Not on Windows, which has no chmod: its failure left the plugin without its data folder. 2026-12-22.)
           if (process.platform !== "win32") execFileSync("chmod", ["-R", "u+rwX,go+rX,go-w", f.root], { stdio: "ignore" });
         } finally { rmSync(tmp, { recursive: true, force: true }); makeData(f.data); }

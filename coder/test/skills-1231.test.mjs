@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { fork } from "node:child_process";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -342,6 +343,15 @@ test("a skill that a file brought, from the file's own folder or by its paths, i
     assert.equal(await names(), "ship,tidy"); const next = await say("/ship"); assert.match(next, /SHIP-WORDS/); assert.match(next, /Tidies text/);
     messages = []; assert.doesNotMatch(await say("/ship", { cleared: true }), /SHIP-WORDS|Ships it|Tidies text/); assert.equal(await names(), "tidy");
   } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
+});
+
+test("several open chats, each a program of its own, unpack one plugin at the same moment: none is told it could not, and none finds files missing", async () => {
+  const top = mkdtempSync(join(tmpdir(), "same-")), at = join(top, "one.mjs"), N = 6, zip = join(top, "z");
+  writeFileSync(zip, zipOf(Object.fromEntries(Array.from({ length: 200 }, (_, i) => ["skills/ship/ref/f" + i, "x" + i]))));
+  writeFileSync(at, `import { readFileSync, readdirSync } from "node:fs"; import { PLUGIN_HOME as H, ensurePluginFiles } from ${JSON.stringify(new URL("../container/coder-pluginfiles.mjs", import.meta.url).href)};
+    const zip = readFileSync(${JSON.stringify(zip)}); process.on("message", async ({ home, when }) => { while (Date.now() < when); const root = "/cache/m/kit/1", failed = await ensurePluginFiles([{ id: "kit@m", key: "k", base: "", root: H + root, data: H + "/data/kit", stamp: 5 }], async () => zip, { home, map: (p) => home + p.slice(H.length) }); let gone = 0; for (let i = 0; i < 150; i++) { try { if (readdirSync(home + root + "/skills/ship/ref").length !== 200) gone++; } catch { gone++; } } process.send({ failed, gone }); }); process.send("ready");`);
+  const chats = Array.from({ length: N }, () => fork(at)), said = (c) => new Promise((ok) => c.once("message", ok));
+  try { await Promise.all(chats.map(said)); for (let n = 0; n < 40; n++) { const when = Date.now() + 25, got = await Promise.all(chats.map((c) => { const r = said(c); c.send({ home: join(top, String(n)), when }); return r; })); assert.deepEqual(got, Array.from({ length: N }, () => ({ failed: [], gone: 0 }))); } } finally { for (const c of chats) c.kill(); rmSync(top, { recursive: true, force: true }); }
 });
 
 test("/reload-skills says what came and went since the chat's last message; a skill a file brought is not counted as gone", async () => {
