@@ -5506,10 +5506,12 @@ Nobody is on the free list there, and Stripe is not the seller (`STRIPE_MANAGED=
 
 - **Only a test key counts.** With a real key `canSell` says no, so no real money can move while the trial is on. A real card is refused by Stripe.
 - **The live deploy sets it up by itself** (`stripe-test-setup.mjs live`, with the secret `CODER_TEST_STRIPE_SECRET_KEY`) and gives the Worker those values in place of the real
-  `STRIPE_…` secrets. With the trial off that step does nothing, and the real secrets count.
+  `STRIPE_…` secrets; while the trial is on the real ones are never put in, also when Stripe's test side can't be made ready (the Worker then keeps what it has). With the trial off the
+  real secrets count, and the deploy stops there, with their names, when one of the three is missing or is a test one: gofarther.dev then stays as it was.
 - **Kept apart** (`bookOf`, `onceOf`): the records of plans and teams made in the trial have names of their own (`trial:<id>`), so with it over everybody starts with no plan and no
   team, and nothing has to be deleted. test.gofarther.dev shares Stripe's test side, but the two never share a customer or a payment page, and each ignores the other's news.
-- **To take real money:** do "Setting it up" below, decide `STRIPE_MANAGED`, put `CODER_PLAN_TRIAL` to `off`, and deploy. A plan bought with fake money ends there.
+- **To take real money:** do "Setting it up" below, decide `STRIPE_MANAGED`, put `CODER_PLAN_TRIAL` to `off`, and deploy, in this order. A plan bought with fake money ends there, and a team made in the trial
+  is gone with it (its chats can't be opened any more): tell people first.
 
 **Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
 seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); four products,

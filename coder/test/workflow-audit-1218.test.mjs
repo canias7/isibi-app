@@ -74,7 +74,7 @@ test("WA5 the test copies can have keys of their own: a separate token seed and 
   // The live keys step never reads the test secrets, but for Stripe's two test keys, and those only while the main site's trial with fake
   // money is on (2026-12-30: MADE_STRIPE_TRIAL comes from `stripe-test-setup.mjs live`; plan-trial-1230.test.mjs).
   const live = y.slice(y.indexOf('- name: "Live: its keys"'), y.indexOf("- name: Deploy Coder"));
-  assert.deepEqual(live.match(/.*CODER_TEST_.*/g).map((l) => l.trim()), ["SECRET", "PUBLISHABLE"].map((k) => "STRIPE_" + k + "_KEY: ${{ env.MADE_STRIPE_TRIAL && secrets.CODER_TEST_STRIPE_" + k + "_KEY || secrets.STRIPE_" + k + "_KEY }}"));
+  assert.deepEqual(live.match(/.*CODER_TEST_.*/g).map((l) => l.trim()), ["SECRET", "PUBLISHABLE"].map((k) => "STRIPE_" + k + "_KEY: ${{ env.MADE_STRIPE_TRIAL && secrets.CODER_TEST_STRIPE_" + k + "_KEY || !env.MADE_STRIPE_TRIAL && secrets.STRIPE_" + k + "_KEY || '' }}"));
 });
 
 test("WA6 every delete button deletes only when pressed on main", () => {

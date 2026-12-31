@@ -8,12 +8,13 @@
 // made, so each deploy makes the address anew and takes the old one of ours away.
 //
 // THE MAIN SITE'S TRIAL (2026-12-30): `node stripe-test-setup.mjs live` does the same for gofarther.dev, with the same test key, while CODER_PLAN_TRIAL
-// is "on" in wrangler.jsonc, and nothing otherwise. The two sites share the prices; each has its own address for the news.
+// is "on" in wrangler.jsonc. The two sites share the prices; each has its own address for the news.
+// THE TRIAL OVER (2026-12-31): the same step then looks whether the payment account's own keys are all there, and stops the deploy when one is not:
+// a key that is left out would keep the trial's at the Worker. It is told which kind each is, never the key.
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { PLANS, TEAM, PLAN, EVERY, priceFor } from "./src/plan-config.mjs";
+import { PLANS, TEAM, PLAN, EVERY, PRICE_NAMES, planTrial, priceFor, pricesOf, teamPriceNames } from "./src/plan-config.mjs";
 import { stripe, all } from "./src/plan-stripe.mjs";
-import { planTrial } from "./src/plan-config.mjs";
 import { stripJsonc } from "./test-copy.mjs";
 
 const NEWS = "/api/coder/plan/webhook";
@@ -67,17 +68,30 @@ export async function setUp(key, { fetchFn = fetch, news: at = NEWS_URL } = {}) 
   return { prices: line.join(","), secret: news.secret, made, wallets };
 }
 
+const varsOf = (text) => JSON.parse(stripJsonc(text)).vars || {}, on = (v) => String(v || "").trim().toLowerCase() === "on";
 /** Is the main site's trial on, in these settings (wrangler.jsonc's text)? */
-export const trialOn = (text) => planTrial(JSON.parse(stripJsonc(text)).vars);
+export const trialOn = (text) => planTrial(varsOf(text));
+/** What the main site still needs, by the secrets' names, to sell for real with these settings; [] while the trial is on or plans are not. `key`, `news`: is the real one there ("true")? `prices`: STRIPE_PRICES. */
+export function missingFor(text, { key, news, prices } = {}) {
+  const v = varsOf(text), has = pricesOf({ STRIPE_PRICES: prices }), names = [...PRICE_NAMES, ...(on(v.CODER_TEAMS) ? teamPriceNames() : [])].filter((n) => !has[n]);
+  if (planTrial(v) || !on(v.CODER_PLANS)) return [];
+  return [...(key === "true" ? [] : ["STRIPE_SECRET_KEY (it must begin with sk_live_ or rk_live_)"]), ...(news === "true" ? [] : ["STRIPE_WEBHOOK_SECRET (it must begin with whsec_)"]), ...(names.length ? ["STRIPE_PRICES (without " + names.join(", ") + ")"] : [])];
+}
 
 // `node stripe-test-setup.mjs` (or `… live`): the key in STRIPE_SECRET_KEY; what was made goes to the deploy's next steps, never to the log.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const live = process.argv[2] === "live";
-  if (live && !trialOn(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"))) { console.log("The main site's trial with fake money is off: nothing to set up."); process.exit(0); }
+  const live = process.argv[2] === "live", text = live ? readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8") : "", E = process.env;
+  if (live && !trialOn(text)) {
+    const no = missingFor(text, { key: E.REAL_KEY, news: E.REAL_NEWS, prices: E.REAL_PRICES });
+    if (no.length) { console.log("::error::The trial with fake money is over, but this is not in GitHub's secrets yet: " + no.join("; ") + ". Nothing was deployed: gofarther.dev is as it was."); process.exit(1); }
+    console.log("The main site's trial with fake money is off: nothing to set up."); process.exit(0);
+  }
+  // (Said first: while the trial is on the real keys are never put in, also when the rest here doesn't work.)
+  if (live) appendFileSync(E.GITHUB_ENV, "MADE_STRIPE_TRIAL=yes\n");
   try {
     const r = await setUp(process.env.STRIPE_SECRET_KEY, live ? { news: LIVE_NEWS_URL } : {});
     console.log("::add-mask::" + r.secret);
-    appendFileSync(process.env.GITHUB_ENV, "MADE_STRIPE_WEBHOOK_SECRET=" + r.secret + "\nMADE_STRIPE_PRICES=" + r.prices + "\n" + (live ? "MADE_STRIPE_TRIAL=yes\n" : ""));
+    appendFileSync(process.env.GITHUB_ENV, "MADE_STRIPE_WEBHOOK_SECRET=" + r.secret + "\nMADE_STRIPE_PRICES=" + r.prices + "\n");
     console.log("Stripe's test side is ready: " + r.prices.split(",").length + " prices (" + r.made + " new) and the address for its news.");
     if (!r.wallets) console.log("::warning::Stripe was not told the address for Apple Pay and Google Pay; cards work without it.");
   } catch (e) {
