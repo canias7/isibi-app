@@ -3,6 +3,7 @@
 // the real page, with pretend services (fixtures/team-apps.mjs). No network, no AI call.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { world } from "./team-fakes.mjs";
 import { member } from "./plan-fakes.mjs";
 import { apps } from "./fixtures/team-apps.mjs";
@@ -114,4 +115,12 @@ test("CT8 an address the team shares already isn't shared twice, however it is w
   await x.ana.post(x.T + "/connector", { name: "Our Linear", on: false }); assert.equal((await share("Linear 2", L)).d.error, "Your team shares that address already, as “Our Linear”. It is switched off: switch it on instead.");
   const two = await Promise.all([share("Notion A", N), share("Notion B", N)]); assert.deepEqual(two.map((r) => r.status).sort(), [200, 409], "two at the same moment"); assert.equal((await share("Our Linear", L)).status, 200, "the same one again is that one");
   const shared = x.B.json("coder/teams/" + x.id + ".json").connectors; assert.equal(shared.length, 2);
+});
+
+test("CT9 another app shared under a name the team has already is not put in that one's place: it says so, and the one there stays", async (t) => {
+  const x = await team(t), share = (name, url) => x.ana.post(x.T + "/connector", { name, url, add: true }), list = () => x.B.json("coder/teams/" + x.id + ".json").connectors.map((c) => [c.name, c.url]);
+  assert.equal((await share("Stock", L)).status, 200);
+  for (const name of ["Stock", "stock"]) { const r = await share(name, N); assert.equal(r.status, 409); assert.equal(r.d.error, "Your team already has a connector called “Stock”. Give this one another name."); }
+  assert.deepEqual(list(), [["Stock", L]]); assert.equal((await share("Stock", L)).status, 200, "the same one again is that one"); assert.equal((await share("Stock 2", N)).status, 200); assert.equal(list().length, 2);
+  assert.match(readFileSync(new URL("../public/team-pages.js", import.meta.url), "utf8"), /url: st\.url, add: true/, "the team's page says that it is a new one");
 });
