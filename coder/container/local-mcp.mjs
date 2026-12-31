@@ -1023,6 +1023,9 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const acctHas = (Array.isArray(acct.connectors) ? acct.connectors : []).some((t) => t && t.name === name);
       if (own && (!acctHas || (opts && opts.server === own.row.key))) return { text: own.session ? "error: No such tool available: " + name + ". The server " + own.row.name + " no longer offers it." : "error: MCP server \"" + own.row.name + "\" is not connected" + (own.error ? ": " + errText(own.error) : "."), isError: true };
       if (only && !acctHas) return { text: "error: No such tool available: " + name + ". It " + NOT_PICKED + ".", isError: true };
+      // (One of this computer's, turned off or removed while the job works: said as for the account's, and nothing is asked of the account. 2026-12-31.)
+      const was = opts && opts.server && !acctHas && name.startsWith("mcp__" + opts.server + "__") ? opts.server : "", row = was && rows.find((r) => r.key === was);
+      if (was) return { text: !row ? "error: that connector was removed" : row.status === "disabled" ? "not done: the " + appTitle(row.name) + " connector is turned off now. Don't do it another way; tell them so." : "error: MCP server \"" + row.name + "\" is not connected" + (row.why ? ": " + errText(row.why) : "."), isError: true };
       if (account && typeof account.call === "function") return account.call(name, args, opts);
       return { text: "error: No such tool available: " + name, isError: true };
     },
