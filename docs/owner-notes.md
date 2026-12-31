@@ -13,6 +13,17 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 One test looked at the On/Off switch while the page was being drawn again after the save, found the old switch, and stopped a deploy. It now reads everything in one step. Only the test changed.
 
+## 2026-12-31: a team's admin decides how many seats the team has (not on the site yet)
+
+- The admin chooses how many Standard and Premium seats there are. The bill is for all of them, also the empty ones. An empty seat stays until the admin takes it off.
+- People and Billing say it at the top ("5 seats, 2 empty"), with a button "Change seats".
+- More seats are paid for right away, for the days left. Fewer count from the next bill, and until then "Keep 5 seats" takes that back. Only empty seats can go.
+- An invite holds a seat from the moment it is sent. If none is empty, the window says what one more costs, and the button is "Buy 1 seat and invite". Joining itself costs nothing.
+- When somebody leaves, their seat stays, empty, for the next person.
+- The window says the price before the button is pressed. If the price changed since then, it is shown again and nothing is charged. A declined card changes nothing.
+- The phone app shows how many seats are empty and can invite into them. It has no prices and no buying.
+- Teams from before begin with the seats they have paid for. The Terms and the guide say all this too.
+
 ## 2026-12-31: memberships and teams checked for money mistakes, and what was put right (not on the site yet)
 
 Plans of one person:
@@ -38,12 +49,11 @@ What people see of it:
 Counting use:
 - What is counted is closer to what the AI really charges: an answer you stop, a long talk, a search and a changed picture.
 - When a lot runs at once and the month is nearly used up, the next answer waits for one to finish and the chat says so. About 25 can run at once on a new Pro month, and 8 at its very end, so a few chats with helpers never wait.
-- When a new month starts, the card is asked about an hour later. Until it is paid, a small part of the month can be used ($5, or a tenth of a bigger plan), then all of it. Most people won't notice.
+- When a new month starts, the card is asked about an hour later. Until it is paid, a small part of the month can be used ($5, or a tenth of a bigger plan), then all of it. Most people won't notice. Buying a bigger plan or one more seat in that hour doesn't open the rest early.
 
 Teams:
 - A seat given up and taken again in the same month is not charged twice. A card that was declined no longer raises the next bill.
 - Billing adds up line by line, lists extra usage that was bought, says "refunded" beside a bill that was given back, and shows the new card after it was changed.
-- The first invite says that the bill stays $150, because a team starts with two seats.
 - Receipts go to whoever is the admin now. The 14 days are given once for a team too.
 - A team isn't deleted while somebody is paying for it at that moment.
 
