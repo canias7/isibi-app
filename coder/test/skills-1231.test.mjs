@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { handleCoderSkills } from "../src/coder-skills-page.mjs";
+import { coderSkillFile, handleCoderSkills } from "../src/coder-skills-page.mjs";
 import * as P from "../src/coder-plugins.mjs";
 import { freeWithoutPlan } from "../src/plan-lock.mjs";
 import { pluginAgentsFrom } from "../container/coder-agents.mjs";
@@ -305,6 +305,19 @@ test("a first message with no internet doesn't leave the next one, with internet
     assert.doesNotMatch(await say("/weekly-report"), /WEEKLY-WORDS/); online = true;
     assert.match(await say("/weekly-report"), /WEEKLY-WORDS/); await new Promise((d) => setTimeout(d, 50)); const n = asks;
     assert.match(await say("/weekly-report"), /WEEKLY-WORDS/); assert.ok(asks <= n + 1, "once it is there, no message waits for the server");
+  } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
+});
+
+test("the files of a skill of one's own are on the computer in a chat there, typed or loaded by Coder: it is told where each is, and can read it", async () => {
+  process.env.CODER_LOCAL_TEST = "1"; const { makeLocalRunner } = await import("../container/coder-local.mjs"), top = mkdtempSync(join(tmpdir(), "own-")), dir = (n) => { const d = join(top, n); mkdirSync(d, { recursive: true }); return d; }, project = "local-own1", home = dir("home"), b = await having([]); let sent = [], steps = [];
+  const go = async (path, body) => (await handleCoderSkills(new Request("https://x/api/coder/coder-skills" + path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }), b, { id: "u1", email: "ana@example.com" }, ("coder-skills" + path.split("?")[0]).split("/"))).json();
+  const file = (await go("/upload?name=prices.csv", "tea,4")).file; await go("", { name: "price-list", when: "For prices", text: "PRICE-WORDS", files: [file.id] });
+  const fetchFn = async (_u, o) => { const q = JSON.parse(o.body); return q.coderSkillFile ? coderSkillFile(b, "u1", q.coderSkillFile) : Response.json({ ok: true, ...(q.skills ? { skills: await P.ownerSkills(b, "u1") } : { hooks: [], agents: [], files: [], connectors: [] }) }); };
+  const r = await makeLocalRunner({ folder: dir("home/shop"), home, chat: project, model: { url: "https://gofarther.test/api/coder/model", token: "t", desktop: "d", chat: project }, fetchFn, memRoot: dir("m"), gitRoot: dir("g"), bgRoot: dir("b"), env: { PATH: process.env.PATH, HOME: home, CODER_ENABLE_PROMPT_SUGGESTION: "false" }, send: async (q) => { sent.push(q.messages); return steps.shift() || { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }; } });
+  const say = async (text) => { sent = []; assert.equal((await r.call("POST", "/turn", { project, text, messages: [], mode: "acceptEdits", rules: { allow: [] } })).status, 200); for (let i = 0; i < 1500 && !(await r.call("GET", "/state?project=" + project + "&since=0")).body.result; i++) await new Promise((d) => setTimeout(d, 5)); return sent.map((m) => m.map((x) => (typeof x.content === "string" ? x.content : JSON.stringify(x.content))).join("\n")).at(-1); };
+  try {
+    const where = (t) => { assert.match(t, /PRICE-WORDS/); const m = /- prices\.csv \(5 bytes\): (\S+)/.exec(t); assert.ok(m, "told where it is"); assert.equal(readFileSync(m[1], "utf8"), "tea,4"); };
+    where(await say("/price-list")); steps = [{ message: { role: "assistant", content: "", tool_calls: [{ id: "t1", type: "function", function: { name: "skill", arguments: JSON.stringify({ skill: "price-list" }) } }] }, usage: { in: 1, out: 1 } }]; where(await say("What does tea cost?"));
   } finally { await r.close(); rmSync(top, { recursive: true, force: true }); }
 });
 
