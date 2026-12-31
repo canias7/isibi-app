@@ -120,6 +120,7 @@ ONE = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?)"
 AMOUNT = re.compile(rf"^(\s*(?:[-*•]\s+)?)({ONE})(?:(\s*(?:-|–|to)\s*)({ONE}))?(?![\d/])")
 METRIC = re.compile(r"^\s*(?:g|kg|ml|cl|dl|l|grams?|kilos?|kilograms?|millilit(?:re|er)s?|lit(?:re|er)s?)\b", re.I)
 SMALL = re.compile(r"^\s*(?:g|ml|grams?|millilit(?:re|er)s?)\b", re.I)
+HALVES = re.compile(r"^(\s*(?:[-*•]\s+)?\d+)\s*(?:-|–|&|\band\b)\s*(\d+)/(\d+)(?![\d/])", re.I)
 
 
 def read(text, rest):
@@ -159,6 +160,8 @@ def main():
         sys.exit("The file could not be read: " + str(e))
     for line in lines:
         plain = re.sub("[" + "".join(SIGNS) + "]", lambda m: (" " if m.start() else "") + SIGNS[m[0]], line)
+        # 1-1/2 cups and 1 and 1/2 cups are one and a half, not from one to a half.
+        plain = HALVES.sub(lambda m: f"{m[1]} {m[2]}/{m[3]}" if int(m[2]) < int(m[3]) else m[0], plain.replace("⁄", "/"))
         found = AMOUNT.match(plain)
         try:
             if not found:
