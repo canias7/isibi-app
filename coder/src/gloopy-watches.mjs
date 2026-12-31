@@ -122,7 +122,9 @@ export async function readPage(url, fetchFn) {
       const parts = []; let n = 0;
       if (r.body) for (const rd = r.body.getReader(); ;) { const { done, value } = await rd.read(); if (done) break; n += value.length; parts.push(value); if (n > PAGE_BYTES) { await rd.cancel().catch(() => {}); break; } }
       const all = new Uint8Array(n); let k = 0; for (const p of parts) { all.set(p, k); k += p.length; }
-      const lines = pageLines(pageText(all, type));
+      // (A very long page is cut at the same place each time, and without the line it is cut in: how much came at once differs from look to look, and its
+      // end came and went as if the page had changed. 2026-12-31.)
+      const lines = pageLines(pageText(all.subarray(0, PAGE_BYTES), type)); if (n > PAGE_BYTES) lines.pop();
       return lines.join("").length < 20 ? { trouble: "The page shows nothing to read without a browser." } : { lines };
     }
     return { trouble: "The page keeps moving to another address." };
