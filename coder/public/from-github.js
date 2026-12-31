@@ -181,7 +181,7 @@
     let gh = null; // (the person's GitHub: { on, login, repos, install, err })
     function add(link, go) {
       if (V.win) return; const w = V.win = { view: 'form', link: link || '', pick: '', q: '', err: '', busy: false, found: null, p: null, n: -1, files: new Set(), put: new Set(), did: false, seq: 0 };
-      const L = ui.layer('mcx-add fg-add', 'Add from GitHub', '<div class="fg-w"></div>', { esc: () => { if (w.view === 'item' || w.view === 'one') back1(); else shut(); }, gone: () => { if (V.win === w) V.win = null; } }), box = L.box.firstChild, q = (s) => box.querySelector(s);
+      const L = ui.layer('fg-add', 'Add from GitHub', '<div class="fg-w"></div>', { esc: () => { if (w.view === 'item' || w.view === 'one') back1(); else shut(); }, gone: () => { if (V.win === w) V.win = null; } }), box = L.box.firstChild, q = (s) => box.querySelector(s);
       const shut = (quiet) => { if (V.win !== w) return; w.seq++; V.win = null; L.close(quiet); if (!quiet) unstep(0); if (w.did && !V.id) { V.tab = 'yours'; V.q = ''; draw(); } };
       const can = () => !!(w.link.trim() || w.pick) && !w.busy, mine = (p) => p.id || (V.mine && p.done) || '';
       const at = (p, n) => (mine(p) ? '<span class="fg-ok" tabindex="-1">Installed</span>' : '<button type="button" class="cx-btn cx-btn-dark" data-w="put" data-n="' + n + '" aria-label="Install ' + esc(p.title) + '"' + (w.put.has(p) ? ' disabled' : '') + '>' + (w.put.has(p) ? 'Installing…' : 'Install') + '</button>');

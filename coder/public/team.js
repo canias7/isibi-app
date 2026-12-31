@@ -79,8 +79,8 @@
     const w = { box: null, close, say(t) { const e = w.box.querySelector('.tm-err'); e.textContent = t || ''; e.hidden = !t; }, draw() {
       const f = document.activeElement, k = f && back.contains(f) ? f.id : '', buttons = o.buttons(), body = o.body(), full = !o.fixed && /<(input|select|textarea|button)\b|role="radio"/.test(body), was = back.querySelector('.mks-form'), top = was ? was.scrollTop : 0;
       if (!w.box) { back.innerHTML = '<div class="tm-win mks-box" role="dialog" aria-modal="true" aria-labelledby="tmWinT" tabindex="-1"></div>'; w.box = back.firstElementChild; } back.classList.add(full ? 'is-new' : 'is-ask');
-      const head = o.head ? o.head() : '<h2 id="tmWinT">' + esc(o.title) + '</h2>', err = '<p class="tm-err" role="alert" hidden></p>';
-      w.box.innerHTML = (full ? '<div class="mks-dh">' + head + window.MateSkills.ui.SHUT + '</div><div class="mks-form">' + body + '</div>' + err : head + body + err) + '<div class="tm-btns mks-end">' + (  // (The main button last, on the right, as in every other window of the app.)
+      const U = window.MateSkills.ui, head = o.head ? o.head() : '<h2 id="tmWinT">' + esc(o.title) + '</h2>', err = '<p class="tm-err" role="alert" hidden></p>';
+      w.box.innerHTML = (full ? (o.head ? '<div class="mks-dh">' + head + U.SHUT + '</div>' : U.head(o.title, 'tmWinT')) + '<div class="mks-form">' + body + '</div>' + err : head + body + err) + '<div class="tm-btns mks-end">' + (  // (The main button last, on the right, as in every other window of the app.)
         buttons.map((b, i) => [b, i]).sort(([a], [b]) => !!a[2] - !!b[2])).map(([[words, , look], i]) => '<button type="button" class="mks-b' + (look === 'main' ? ' is-main is-k' : look === 'bad' ? ' is-k is-bad' : '') + '" data-win="' + i + '">' + esc(words) + '</button>').join('') + '</div>';
       T.faces(back); if (full) { back.querySelector('.mks-form').scrollTop = top; back.querySelector('[data-x]').onclick = () => { if (!busy) close(); }; }
       buttons.forEach(([, fn], i) => { back.querySelector('[data-win="' + i + '"]').onclick = async (e) => { if (busy) return; if (!fn) return close(); const b = e.currentTarget, was = b.textContent; busy = true; w.say(''); back.querySelectorAll('[data-win]').forEach((x) => { x.disabled = true; }); b.textContent = 'One moment…'; let bad = ''; try { bad = await fn(w); } finally { busy = false; } if (!back.isConnected) return; if (b.isConnected) { back.querySelectorAll('[data-win]').forEach((x) => { x.disabled = false; }); b.textContent = was; } if (bad === false) return; if (bad) w.say(bad); else close(); }; });
@@ -94,7 +94,7 @@
     };
     document.addEventListener('keydown', key, true);
     let down = null; back.addEventListener('pointerdown', (e) => { down = e.target; }); back.addEventListener('click', (e) => { if (e.target === back && down === back && !o.fixed && !busy) close(); });
-    document.body.append(back); w.draw(); rest = window.MateSkills.ui.keep(back, true); w.box.focus({ preventScroll: true });
+    document.body.append(back); w.draw(); rest = window.MateSkills.ui.above(back, true); w.box.focus({ preventScroll: true });
     return w;
   };
   /**

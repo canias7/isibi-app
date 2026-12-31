@@ -31,7 +31,10 @@
 .fg-set :is(input:not([type="checkbox"]), select) { display: block; box-sizing: border-box; width: 100%; height: 40px; margin-top: 7px; padding: 0 12px; border: 1px solid var(--mks-ed); border-radius: 11px; background: var(--mks-bx); color: var(--mks-t); font: inherit; } .fg-cfg .mcx-e { margin: 10px 0 0; color: var(--mks-red); overflow-wrap: anywhere; } .fg-cfg form .cx-btn { margin-top: 14px; padding: 8px 16px; }
 
 /* ── The Add window ── */
-.fg-add .mks-box { width: 520px; } .fg-w { flex: 1 1 auto; min-height: 0; padding: 24px; overflow-y: auto; } .fg-add .fg-w > form { padding: 0; overflow: visible; }
+.mks-veil.fg-add { z-index: 205; } .fg-add p { margin: 0; color: var(--mks-d); } .fg-add form > h2 { margin: 0 0 8px; font-size: 17px; } .fg-add form > label { display: block; margin: 18px 0 7px; font-size: 13.5px; font-weight: 600; } .fg-add .mcx-e { margin-top: 10px; color: var(--mks-red); overflow-wrap: anywhere; } .fg-add .mcx-tr { margin-top: 14px; font-size: 13px; }
+.fg-add input { display: block; box-sizing: border-box; width: 100%; height: 42px; margin: 0; padding: 0 13px; border: 1px solid var(--mks-ed); border-radius: 11px; outline: 0; background: var(--mks-bx); } .fg-add input::placeholder { color: var(--mks-ph); opacity: 1; } .fg-add input:focus { border-color: var(--mks-t); } .fg-add input[aria-invalid="true"] { border-color: var(--mks-red); }
+.fg-add .mks-end .cx-btn { height: 40px; padding: 0 16px; border-radius: 11px; font-size: 14px; }
+.fg-add .mks-box { width: 520px; padding: 0; border-radius: 20px; } .fg-w { flex: 1 1 auto; min-height: 0; padding: 24px; overflow-y: auto; }
 .fg-w h2:focus { outline: 0; } .fg-w > h2 { margin: 0 0 8px !important; font-size: 17px !important; } .fg-w > p { overflow-wrap: anywhere; } .fg-w .fg-h { font-size: 14.5px !important; margin: 18px 0 9px !important; } .fg-w > p + .fg-in { margin-top: 14px; } .fg-w .fg-in li { padding: 0; } .fg-w .fg-k { display: none; } .fg-w .fg-in small > i { display: inline; }
 .fg-w .fg-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; } .fg-w .fg-foot .cx-btn { padding: 9px 16px; border-radius: 11px; font-size: 14px; }
 .fg-wh { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } .fg-wh h2 { flex: 1; min-width: 0; margin: 0 !important; font-size: 17px !important; overflow-wrap: anywhere; } .fg-wh .cx-btn { padding: 9px 15px; font-weight: 500; } .fg-back { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: -7px; padding: 0; border: 0; border-radius: 50%; background: none; }
@@ -47,7 +50,7 @@
 /* ── A narrow window and a phone ── */
 @media (max-width: 760px) {
   .fg-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; padding: 0 4px; } .fg-by, .fg-row .fg-d { display: none; } .fg-tx > .fg-by2 { display: block; } .fg-k { display: none; } .fg-in small > i { display: inline; } .fg-in li { padding: 0 4px; }
-  .fg-m .mcx-hd .fg-ic { width: 32px; height: 32px; } .fg-m .mcx-hd h1 { font-size: 20px; } .fg-w { padding: 20px 20px 18px; } .fg-set :is(input:not([type="checkbox"]), select), .fg-add .fg-rq input { font-size: 16px; }
+  .fg-m .mcx-hd .fg-ic { width: 32px; height: 32px; } .fg-m .mcx-hd h1 { font-size: 20px; } .fg-w { padding: 20px 20px 18px; } .fg-set :is(input:not([type="checkbox"]), select), .fg-add input { font-size: 16px; } .mks-veil.fg-add { padding-bottom: calc(16px + var(--mks-kb, 0px)); }
 }
 @media (max-width: 359px) { .fg-m .mcx-hd { flex-wrap: wrap; } .fg-in li .fg-n { gap: 10px; } .fg-w { padding: 16px; } }
 /* (A word at the bottom with a very long name in it stays inside the window.) */

@@ -143,12 +143,12 @@
         local: () => (!desk ? 'Only in the desktop app' : L.p ? '' : 'Start a chat on this computer first'),
         press: (k, b) => { if (k !== 'local' && !/^l-/.test(k)) return false; press(k, b); return true; },
         picked: (t, c) => { if (t.hasAttribute('data-cx-sec')) { hide(t.checked); return true; } if (!t.dataset.lgroup || !c || !c.local) return false; if (t.value) perm(c.local, { group: t.dataset.lgroup }, t.value); return true; },
-        // ADVANCED (closed at first): when to sign in, a client of one's own for apps that only let approved ones sign in, and the scopes asked for.
-        more: () => '<details class="cx-adv2"><summary>Advanced: sign-in, your own OAuth client, scopes ' + lm.CHEV + '</summary>' +
+        // ADVANCED (closed at first): when to sign in, a client of one's own for apps that only let approved ones sign in, and what it may do (its scopes).
+        more: () => '<details class="cx-adv2"><summary>Advanced: signing in, your own app, what it may do ' + lm.CHEV + '</summary>' +
           '<div class="cx-when"><label><input type="radio" name="mcxWhen" value="now" checked> Sign in now</label><label><input type="radio" name="mcxWhen" value="later"> Sign in when needed</label></div>' +
-          '<p>Your own OAuth client, for apps that only let approved apps sign in (Google, Microsoft, Slack, Zoom): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb">' + esc(V.cb || '') + '</code>' +
-          '<input id="mcxCid" aria-label="Client ID" placeholder="Client ID" autocomplete="off" spellcheck="false"><input id="mcxCsec" type="password" aria-label="Client secret" placeholder="Client secret (if it has one)" autocomplete="off">' +
-          '<label for="mcxScopes">Scopes</label><input id="mcxScopes" placeholder="Any the server asks for if left empty" autocomplete="off" spellcheck="false"><p class="cx-scopehelp">Separated by spaces, e.g. <code>channels:read chat:write</code>. Only these are asked for when you sign in.</p></details>',
+          '<p>Google, Microsoft, Slack, Zoom and some others only let approved apps sign in. Make an app of your own there, give it this address (its redirect URL), then paste its Client ID and secret.</p><code class="cx-cb">' + esc(V.cb || '') + '</code>' +
+          '<div class="mks-fd"><input id="mcxCid" aria-label="Client ID" placeholder="Client ID" autocomplete="off" spellcheck="false"><input id="mcxCsec" type="password" aria-label="Client secret" placeholder="Client secret (if it has one)" autocomplete="off"></div>' +
+          '<div class="mks-fd"><label for="mcxScopes">What it may do</label><input id="mcxScopes" placeholder="Left empty: all it asks for" autocomplete="off" spellcheck="false"></div><p class="cx-scopehelp">Its permissions (scopes), with a space between them, like <code>channels:read chat:write</code>. Only these are asked for when you sign in.</p></details>',
         body: (box) => { const v = (s) => box.querySelector(s).value, s = v('#mcxScopes').trim(); return { later: v('input[name=mcxWhen]:checked') === 'later', clientId: v('#mcxCid'), clientSecret: v('#mcxCsec'), ...(s ? { scopes: s } : {}) }; },
       };
     } });

@@ -52,8 +52,10 @@
   // ── A BOX OVER THE PAGE ── Escape, Tab kept inside, focus given back; on a phone it stays above the keyboard.
   const open = [];
   const SHUT = '<button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 18) + '</button>'; // (the X of every window with fields)
-  /** A box over the page (`v`) stays above a phone's keyboard; `stack`: its buttons go under each other when they don't fit side by side. → what ends that */
-  function keep(v, stack) {
+  /** The top of a window: its name and the X. (For the other files' windows too, with `above`.) */
+  const head = (name, id) => '<div class="mks-dh"><h2 dir="auto"' + (id ? ' id="' + esc(id) + '"' : '') + '>' + esc(name) + '</h2>' + SHUT + '</div>';
+  /** Keeps the window `v` above a phone's keyboard; `stack`: its buttons go under each other when they don't fit side by side. Gives back what ends that. */
+  function above(v, stack) {
     const W = window.visualViewport, row = () => { const r = stack && v.querySelector('.mks-end'); if (!r) return; r.classList.remove('is-tall'); const l = [...r.children]; r.classList.toggle('is-tall', l.reduce((n, b) => n + b.offsetWidth + 9, -9) > r.clientWidth); };
     const fit = () => { row(); if (!W) return; v.style.setProperty('--mks-kb', Math.max(0, Math.round(window.innerHeight - W.height - W.offsetTop)) + 'px'); v.style.setProperty('--mks-h', Math.round(W.height) + 'px');
       // (A phone turned round with its keyboard up leaves so little that all of the box scrolls, not only what is between its title and its buttons.)
@@ -75,7 +77,7 @@
     };
     L.close = (quiet) => { const i = open.indexOf(L); if (i < 0) return; open.splice(i, 1); D.removeEventListener('keydown', key, true); rest(); v.remove(); if (!quiet && from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (o.gone) o.gone(); };
     let down = null; v.addEventListener('pointerdown', (e) => { down = e.target; }); v.addEventListener('click', (e) => { if (e.target === v && down === v) o.esc(); });
-    D.addEventListener('keydown', key, true); const rest = keep(v);
+    D.addEventListener('keydown', key, true); const rest = above(v);
     D.body.append(v); open.push(L); return L;
   }
   /** Yes or no; `no` is what the other button says. */
@@ -462,7 +464,7 @@
     // ── DRAWING ──
     function draw() {
       // (The other tabs' own part, mate-connectors.js for one. It stays as it is while the page is open.)
-      const n = note || ''; let o = pane(); if (!o) { o = paneOf(V.top, { ui: { layer, ask, why, toast, SHUT }, step, unstep, top: () => drawTop(), alive, note: n, close: () => P.close() }); if (o) panes[V.top] = o; } else if (n) o.say(n);
+      const n = note || ''; let o = pane(); if (!o) { o = paneOf(V.top, { ui: { ...window.MateSkills.ui, why }, step, unstep, top: () => drawTop(), alive, note: n, close: () => P.close() }); if (o) panes[V.top] = o; } else if (n) o.say(n);
       note = ''; drawTop(); body.classList.toggle('mks-body', !o);
       if (o) { if (o.root.parentNode !== body) body.replaceChildren(o.root); return; }
       body.innerHTML = V.edit ? editHTML() : V.at ? openedHTML() : listHTML();
@@ -491,5 +493,5 @@
     if (skill && first) first.then(() => { const w = String(skill).toLowerCase(), s = alive() && !V.at && !V.edit && !pop && (V.skills || []).find((x) => x.name.toLowerCase() === w); if (s) goOpen(s.id); });
     return page;
   }
-  window.MateSkills = { hub, bolded, ui: { layer, keep, ask, toast, SHUT } };
+  window.MateSkills = { hub, bolded, ui: { layer, ask, toast, head, above, SHUT } };
 })();
