@@ -284,11 +284,13 @@ export async function pluginTool(name, ctx) {
     if (!want.length) return done("error: name 1 to 4 skills from search_skills", false);
     const r = await api({ action: "skills_catalog" });
     if (!Array.isArray(r.skills)) return done(r.error || "error: Coder's server did not answer", false);
-    const found = want.map((n) => r.skills.find((s) => s.name === n)).filter(Boolean);
-    const missing = want.filter((n) => !found.some((s) => s.name === n));
-    if (!found.length) return done("error: none of those can be added. search_skills lists the skills the owner can add.", false);
+    // (One that is switched off is not offered: the card said "Added" beside it. 2026-12-31.)
+    const isOff = (n) => (Array.isArray(ctx.skills) ? ctx.skills : []).some((x) => x && x.switchedOff && lowName(x.name) === lowName(n)), off = want.filter(isOff);
+    const found = want.map((n) => r.skills.find((s) => s.name === n && !isOff(n))).filter(Boolean);
+    const missing = want.filter((n) => !found.some((s) => s.name === n) && !off.includes(n)), offText = off.length ? " Switched off on the owner's Skills page, so not suggested: " + off.join(", ") + "." : "";
+    if (!found.length) return done("error: none of those can be added." + offText + " search_skills lists the skills the owner can add.", false);
     emit({ type: "skills_suggest", id, reason: scrub(String(args.reason || "")).slice(0, 300), skills: found.map((s) => ({ name: s.name, description: s.description, saved: !!s.saved })) });
-    return done("ok: the owner now sees a card suggesting the skill" + (found.length > 1 ? "s " : " ") + found.map((s) => s.name).join(", ") + " (Add, Not now)." + (missing.length ? " Not among the skills that can be added, left out: " + missing.join(", ") + "." : "") + overText(over, 4) + " Carry on with the task.");
+    return done("ok: the owner now sees a card suggesting the skill" + (found.length > 1 ? "s " : " ") + found.map((s) => s.name).join(", ") + " (Add, Not now)." + (missing.length ? " Not among the skills that can be added, left out: " + missing.join(", ") + "." : "") + offText + overText(over, 4) + " Carry on with the task.");
   }
   if (name === "propose_skills") {
     // (Said, never dropped or cut in silence: a fifth skill, a name given twice, instructions past the limit, a long

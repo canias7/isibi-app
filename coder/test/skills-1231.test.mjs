@@ -44,3 +44,9 @@ test("asked in a chat about a skill that is off, the team's or Go Farther's: sai
   for (const n of ["frontend", "dataviz"]) assert.match((await tool(b, "propose_skills", { delete: [n] })).said, new RegExp("^error: " + n + " is one of Go Farther's skills, for everybody: .* switched off under Plugins, Skills\\. One of the owner's own with the same name is used in its place\\.$"));
   await page(b, "/own-my-own/on", { on: true }); assert.match((await tool(b, "list_skills", { read: "my-own" })).said, /Mine\./);
 });
+
+test("a skill that is off is not suggested in a chat, and is not called Added", async () => {
+  const b = await having([]); await page(b, "/gf-commit-messages/on", { on: false });
+  const one = await tool(b, "suggest_skills", { skills: ["commit-messages"] }); assert.deepEqual(one.cards, []); assert.match(one.said, /^error: none of those can be added\. Switched off on the owner's Skills page, so not suggested: commit-messages\./);
+  const two = await tool(b, "suggest_skills", { skills: ["commit-messages", "explain-code", "nope"] }); assert.deepEqual(two.cards[0].skills.map((s) => s.name), ["explain-code"]); assert.match(two.said, /left out: nope\. Switched off on the owner's Skills page, so not suggested: commit-messages\./);
+});
