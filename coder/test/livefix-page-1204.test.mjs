@@ -504,13 +504,13 @@ test("LP6 a running loop shows whenever its chat is open: the line over the box 
   await idle(p);
   await p.waitForSelector(".cd-loopline");
   const line = async () => (await p.textContent(".cd-loopline")).replace(/\s+/g, " ");
-  assert.match(await line(), /Looping every minute · next round \d{1,2}:\d\d.*: \/loop 1m say tick/);
-  assert.match(await line(), /Type \/loop off to stop it/);
+  assert.match(await line(), /Loop is on · every minute, next at \d{1,2}:\d\d.*: say tick/);
+  assert.equal(await p.innerText(".cd-loopline button"), "Stop");
   // Left and come back: the line is there.
   await openChat(p, "local-blog1", "Wrote it.");
   assert.equal(await p.locator(".cd-loopline").count(), 0, "the other chat has no loop");
   await openChat(p, "local-shop1", "tick");
-  assert.match(await line(), /Looping every minute/);
+  assert.match(await line(), /Loop is on · every minute/);
   // (Since 2026-12-15 a loop is parked: not in the running count or the Background window; its line over the box stays.)
   assert.match(await p.textContent(".cd-bglink"), /^0 running tasks$/);
   await shot(p, "5a-loop-line");

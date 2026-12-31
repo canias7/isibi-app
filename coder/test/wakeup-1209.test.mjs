@@ -192,7 +192,7 @@ test("W9 browser: a self-paced /loop leaves a wake-up; Ctrl+C at the idle box ca
     const { p, errors } = await site(browser);
     await sendText(p, "/loop check CI");
     await p.waitForSelector(".cd-loopline", { timeout: 15000 }).catch(async (e) => { console.log("DBG", (await p.textContent("#gfApp")).slice(-800), JSON.stringify(await p.evaluate(() => window.__calls.map((c) => c[1])))); throw e; });
-    assert.match(await p.textContent(".cd-loopline"), /Looping self-paced/);
+    assert.match(await p.textContent(".cd-loopline"), /Loop is on · next at/);
     await shot(p, "wakeup-1209-loopline.png");
     await p.focus("#cdIn");
     await p.keyboard.press("Control+c");

@@ -9023,7 +9023,7 @@
       (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (S.cloudOn && window.gfCloudFiles ? window.gfCloudFiles.menuItem(p) : '') + cloudPaneBits(p, 'menuItem') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
   }
   /** In place of the message box of an archived cloud chat: it can be read, and takes no message until it is unarchived. */
-  const archivedBoxHTML = (p) => '<div class="cd-composewrap"><p class="cd-local-away cd-arch" id="cdArchived" role="status">This chat is archived. Unarchive it to send a message.<button type="button" class="cd-btn-2" data-unarchive="' + esc(p.id) + '">Unarchive</button></p></div>';
+  const archivedBoxHTML = (p) => '<div class="cd-composewrap"><p class="cd-local-away cd-arch" id="cdArchived" role="status">This chat is archived. Unarchive it to send a message.<button type="button" class="gls-pill is-sm" data-unarchive="' + esc(p.id) + '">Unarchive</button></p></div>';
   // Archive or unarchive: only the chat's mark changes, on the server (and a cloud chat's work stops); nothing is deleted, and a
   // failure leaves it as it was.
   async function archiveChat(id, archived) {
@@ -16074,15 +16074,19 @@
     if (S.project && LCRON.has(S.project.id) && !S.running) drawLoopLine();
     lcTimer();
   }
-  // (The grey line over the box while the chat has a loop: what it runs, how often, the next run, how to stop it.)
-  function drawLoopLine() { const el = S.root && S.root.querySelector('.cd-loopline'), html = loopLineHTML(); if (el && html) el.outerHTML = html; else if (!!el !== !!html) draw(); }
+  // (The grey line over the box while the chat has a loop: how often, the next run, what it does, and Stop, which does what /loop off does.)
+  function drawLoopLine() { const el = S.root && S.root.querySelector('.cd-loopline'), html = loopLineHTML(); if (el && html) { el.outerHTML = html; loopStopWire(); } else if (!!el !== !!html) draw(); }
+  const loopStopWire = () => { const b = S.root && S.root.querySelector('[data-loop-off]'); if (b) b.onclick = () => { if (S.project) lcLoopOff(S.project.id); }; };
+  // (What a loop does, without the command and how often: "check the orders". 2026-12-31.)
+  const loopDoes = (t) => String(t || '').replace(/^\/(?:loop|proactive)\b\s*(?:\d+\s*[a-z]+(?:\s+|$))?/i, '');
   function loopLineHTML() {
     const x = !GLOOPY && S.project && S.project.where === 'local' ? LCRON.get(S.project.id) : null;
     if (!x) return '';
     const c = x.crons.find((k) => k.loop);
-    const what = x.wake ? 'self-paced · next round ' + lcClock(x.wake.at) + ': ' + (x.wake.loop || '/loop') : c ? lcWords(c) + ' · next round ' + lcClock(Math.max(Date.now(), c.fire)) + ': ' + c.loop : '';
-    if (!what) return '';
-    return '<div class="cd-loopline" role="status"><span class="cd-loopline-ic" aria-hidden="true">&#10227;</span><span class="cd-loopline-t">' + esc('Looping ' + what) + '</span><span class="cd-loopline-off">Type <b>/loop off</b> to stop it</span></div>';
+    if (!x.wake && !c) return '';
+    const does = loopDoes(x.wake ? x.wake.loop : c.loop);
+    const says = 'Loop is on · ' + (x.wake ? 'next at ' + lcClock(x.wake.at) : lcWords(c) + ', next at ' + lcClock(Math.max(Date.now(), c.fire))) + (does ? ': ' + does : '');
+    return '<div class="cd-loopline" role="status"><span class="cd-loopline-t" data-tip="' + esc(says) + '">' + esc(says) + '</span><button type="button" class="gls-pill is-sm" data-loop-off="1" aria-label="Stop the loop">Stop</button></div>';
   }
   // (/loop off: the loop's tasks and its wake-up end. Other scheduled tasks stay; Coder cancels those with cron_delete.)
   function lcLoopOff(id) {
@@ -16633,9 +16637,9 @@
   function lsNoticeHTML() {
     const u = S.project && S.project.where === 'local' ? lsMap().get(S.project.id) : null;
     // (Still being tried by itself: the same line; Save now makes the next try at once.)
-    if (!u && S.project && S.project.where === 'local' && S.lsTrying && S.lsTrying.has(S.project.id)) return '<div class="cd-errbar cd-unsaved is-trying" role="status"><span>The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.</span><button type="button" id="cdSaveRetry">Save now</button></div>';
+    if (!u && S.project && S.project.where === 'local' && S.lsTrying && S.lsTrying.has(S.project.id)) return '<div class="cd-errbar cd-unsaved is-trying" role="status"><span>The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.</span><button type="button" class="gls-pill is-sm" id="cdSaveRetry">Save now</button></div>';
     if (!u) return '';
-    return '<div class="cd-errbar cd-unsaved" role="status"><span>' + (u.busy ? 'Saving the last answer…' : 'The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.') + '</span><button type="button" id="cdSaveRetry"' + (u.busy ? ' disabled' : '') + '>Save now</button></div>';
+    return '<div class="cd-errbar cd-unsaved" role="status"><span>' + (u.busy ? 'Saving the last answer…' : 'The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.') + '</span><button type="button" class="gls-pill is-sm" id="cdSaveRetry"' + (u.busy ? ' disabled' : '') + '>Save now</button></div>';
   }
   const LT_SAVE_MS = 3000;
   // (YOUR MESSAGE, SAVED ONCE, audit 2026-12-12: the copy on screen carries the stand-in's time, the runner's copy its own. The
@@ -18568,7 +18572,7 @@
     const xs = cprRepos(p); const c = cprOf(p);
     // (WORK THAT NEVER REACHED GITHUB, a failed push: sent again from here, as well as with the next message. 2026-12-24.)
     const left = p.readOnly ? 0 : (Number(p.unpushed) || 0) + (p.repos || []).reduce((n, x) => n + (x.readOnly ? 0 : Number(((p.repoWork || {})[x.repo] || {}).unpushed) || 0), 0);
-    const push = left > 0 && !S.running && !S.sending ? '<div class="cd-cpr" id="cdCprLeft"><span class="cd-cpr-t">' + left + (left === 1 ? ' commit isn’t' : ' commits aren’t') + ' on GitHub yet</span><span class="cd-cpr-r"><button type="button" class="cd-cpr-go" id="cdCprPush"' + (c.busy ? ' disabled' : '') + '>' + (c.busy === 'push' ? 'Pushing…' : 'Push') + '</button></span></div>' : '';
+    const push = left > 0 && !S.running && !S.sending ? '<div class="cd-cpr" id="cdCprLeft"><span class="cd-cpr-t">' + left + (left === 1 ? ' saved change isn’t' : ' saved changes aren’t') + ' on GitHub yet</span><span class="cd-cpr-r"><button type="button" class="gls-pill is-sm is-main" id="cdCprPush"' + (c.busy ? ' disabled' : '') + '>' + (c.busy === 'push' ? 'Sending…' : 'Send to GitHub') + '</button></span></div>' : '';
     return push + xs.map((repo) => cprLineHTML(p, repo, xs.length > 1)).join('');
   }
   function cprLineHTML(p, repo, named) {
@@ -18578,8 +18582,8 @@
     if (!pr || !pr.number) {
       if (!at.work) return err;
       const off = S.running || S.sending || c.busy ? ' disabled' : '';
-      return '<div class="cd-cpr" ' + id('cpr') + '>' + PR_IC.none + '<span class="cd-cpr-t">' + name + 'No pull request yet</span><span class="cd-cpr-r"><label class="cd-cpr-sw">Draft <input type="checkbox" class="cd-switch" role="switch" ' + id('cpr-draft') + (c.draft ? ' checked' : '') + off + '></label>' +
-        '<button type="button" class="cd-cpr-go" ' + id('cpr-make') + off + '>' + (c.busy === 'make' ? 'Creating…' : 'Create PR') + '</button></span></div>' + err;
+      return '<div class="cd-cpr is-new" ' + id('cpr') + '>' + PR_IC.none + '<span class="cd-cpr-t">' + name + 'No pull request yet</span><span class="cd-cpr-r"><label class="cd-cpr-sw">Draft <input type="checkbox" class="cd-switch" role="switch" ' + id('cpr-draft') + (c.draft ? ' checked' : '') + off + '></label>' +
+        '<button type="button" class="gls-pill is-sm is-main" ' + id('cpr-make') + off + '>' + (c.busy === 'make' ? 'Creating…' : 'Create pull request') + '</button></span></div>' + err;
     }
     const open = pr.state === 'open' || pr.state === 'draft', word = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' }[pr.state] || 'Open';
     const tired = open && at.fix && at.tries >= 3;
@@ -18593,8 +18597,8 @@
     c.busy = what; c.err = ''; draw();
     const r = await call('/projects/' + encodeURIComponent(p.id) + (what === 'make' ? '/pr' : what === 'push' ? '/push' : '/autofix'), { method: 'POST', body: JSON.stringify(what === 'make' ? { draft: c.draft === true, ...(repo ? { repo } : {}) } : what === 'push' ? {} : { on, ...(repo ? { repo } : {}) }) }).catch(() => null);
     c.busy = '';
-    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'push') { for (const x of cprRepos(p)) cprOf(p, x).at = 0; if (Array.isArray(r.data.left) && r.data.left.length) c.err = 'Not pushed: ' + r.data.left.join('; '); } if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
-    else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || (what === 'make' ? 'The pull request could not be created.' : what === 'push' ? 'The push failed. Try again.' : 'Auto-fix could not be changed.');
+    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'push') { for (const x of cprRepos(p)) cprOf(p, x).at = 0; if (Array.isArray(r.data.left) && r.data.left.length) c.err = 'Not sent: ' + r.data.left.join('; '); } if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
+    else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error.replace(/^Not pushed: (?:could not push: )?/, 'Not sent: ')) || (what === 'make' ? 'The pull request could not be created.' : what === 'push' ? 'They could not be sent to GitHub. Try again.' : 'Auto-fix could not be changed.');
     draw();
   }
   if (typeof window !== 'undefined' && !GLOOPY) setInterval(() => { if (document.visibilityState === 'visible') cprLook(); }, 15000);
@@ -20268,6 +20272,7 @@
     on('[data-cpr-make]', 'click', (e) => cprDo('make', false, e.currentTarget.dataset.cprMake)); on('[data-cpr-fix]', 'change', (e) => cprDo('fix', e.currentTarget.checked, e.currentTarget.dataset.cprFix)); on('[data-cpr-draft]', 'change', (e) => { const p = cprChat(); if (p) cprOf(p, e.currentTarget.dataset.cprDraft).draft = e.currentTarget.checked; });
     on('#cdRetry', 'click', load);
     // (The line "The last answer in this chat is not saved yet": Save now. 2026-12-13.)
+    loopStopWire();
     on('#cdSaveRetry', 'click', () => { if (!S.project) return; const kick = S.lsKicks && S.lsKicks.get(S.project.id); if (kick) kick(); else lsRetry(S.project.id); });
     // (A chat that could not be opened: Try again. 2026-12-13.)
     on('#cdOpenRetry', 'click', () => { if (S.openFailed) openProject(S.openFailed); });

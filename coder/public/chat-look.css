@@ -54,7 +54,7 @@ html.ph #gfApp .cd-meta-u { margin: 1px 4px 0 0; } #gfApp .cd-thread > .cd-meta-
 #gfApp .cd-table :is(th, td) { overflow-wrap: normal; word-break: normal; } #gfApp .cd-table td:last-child:not(:first-child) { min-width: 120px; }
 .cl-say > :first-child { margin-top: 0; } .cl-say > :last-child { margin-bottom: 0; } :is(.cl-say, #gfGloopyApp.gls .cd-ai) > :is(ul, ol):first-child > li:first-child { margin-top: 0; } :is(.cl-say, #gfGloopyApp.gls .cd-ai) > :is(ul, ol):last-child > li:last-child { margin-bottom: 0; } .cl-say:empty { min-height: calc(16px + 1.45em); }
 /* (What it did between its words, and every other line with no ground of its own, starts where the words do.) */
-#gfApp .cd-thread > :is(.cd-sf, .cd-sf-live, .cd-status, .cd-probs, .cd-findings, .cd-goalline, .cd-gh, .cd-err, .cd-intr, .cd-localnote:not(.cd-sbx-test, .cd-note-status)) { margin-left: 14px; }
+#gfApp .cd-thread > :is(.cd-sched, .cd-cpr, .cd-cpr-note, .cd-cpr-err, .cd-sf, .cd-sf-live, .cd-status, .cd-probs, .cd-findings, .cd-goalline, .cd-gh, .cd-err, .cd-intr, .cd-localnote:not(.cd-sbx-test, .cd-note-status)) { margin-left: 14px; }
 #gfApp#gfApp .cd-thread .cd-sf-files { margin-left: 14px; }
 /* (A Mate's too; and in both an app's own question, what was said no to, a command left running, an answer that was given, and "Needs your input". 2026-12-30.) */
 #gfGloopyApp.gls .cd-thread > :is(.cd-sf, .cd-sf-live, .cd-findings, .cd-goalline, .cd-gh, .cd-err, .cd-intr, .cd-localnote, .cd-qlines), :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > :is(.cd-cmd, .cd-perm:not(.gf-askc, .cd-plan), .cd-perm-done, .cd-monev, .cd-bgwait) { margin-left: 14px; }

@@ -223,7 +223,7 @@ test("CF12 Push with several repositories: one that stayed behind is named, and 
     o.over = async (m, path) => { if (/\/pr(\?|$)/.test(path) && m === "GET") { look.push(path.split("repo=")[1] || ""); return { body: { ok: true, pr: null } }; }
       return /\/push$/.test(path) ? { body: { ok: true, project: { unpushed: 0 }, left: ["ana/blog"] } } : null; };
     await p.evaluate(() => { const S = window.CoderView._state; Object.assign(S.project, { pushed: true, unpushed: 2, repos: [{ repo: "ana/blog", base: "main", slot: 1 }], repoWork: { "ana/blog": { pushed: true, unpushed: 1 } } }); window.dispatchEvent(new CustomEvent("gf:cloud-files")); });
-    const b = p.locator("button:visible", { hasText: /^Push/ }).first(); await b.click(); await o.see("Not pushed: ana/blog");
+    const b = p.locator("button:visible", { hasText: /^Send to GitHub/ }).first(); await b.click(); await o.see("Not sent: ana/blog");
     for (let i = 0; i < 40 && !look.some((x) => /blog/.test(x)); i++) await p.waitForTimeout(100);
     assert.ok(look.some((x) => /blog/.test(x))); assert.deepEqual(o.errors, []); await o.ctx.close();
   } finally { R.stop(); }

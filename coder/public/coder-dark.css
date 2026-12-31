@@ -1078,8 +1078,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-wf-error { color: #d86565 }
 #gfApp .cd-wf-result pre { background: #202020 }
 #gfApp .cd-loopline { color: #979797 }
-#gfApp .cd-loopline-off { color: #9d9d9d }
-#gfApp .cd-loopline-off b { color: #979797 }
 #gfApp .cd-set-fact { color: #979797 }
 #gfApp .cd-bglink { color: #6e98db }
 #gfApp .cd-bgp-back, #gfGloopyApp .cd-bgp-back { background: rgba(0, 0, 0, 0.55) }

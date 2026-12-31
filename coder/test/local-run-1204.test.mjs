@@ -484,7 +484,7 @@ test("LR12 /autocompact and /loop in a local chat: the window is kept and goes w
     world.finish("local-shop1", "Nothing pending.", { wakeup: { at: (await now()) + 120000, prompt: P, reason: "all quiet", started: await now() } });
     await p.waitForFunction(() => document.body.textContent.includes("Nothing pending."));
     await until(() => chats["local-shop1"].meta.turn === 2);
-    await p.waitForFunction(() => /Looping self-paced · next round/.test(document.body.textContent));
+    await p.waitForFunction(() => /Loop is on · next at/.test(document.body.textContent));
     // Not before its wait is over; then, with the chat off screen, the wake-up runs there.
     await openChat(p, "local-blog1", "Wrote it.");
     await new Promise((ok) => setTimeout(ok, 2500));
@@ -507,7 +507,7 @@ test("LR12 /autocompact and /loop in a local chat: the window is kept and goes w
     assert.match(turns(calls, "local-blog1")[0].text, /Call cron_create once with cron "\*\/5 \* \* \* \*"/);
     const at = await now();
     world.finish("local-blog1", "Scheduled ab12cd34.", { cronAdds: [{ id: "ab12cd34", cron: "*/5 * * * *", prompt: "check the deploy", recurring: true, durable: false, at, next: at + 300000, expires: at + 30 * 86400000 }] });
-    await p.waitForFunction(() => document.body.textContent.includes("Looping every 5 minutes"));
+    await p.waitForFunction(() => document.body.textContent.includes("Loop is on · every 5 minutes"));
     await until(() => chats["local-blog1"].meta.turn === 2);
     await shift(6 * 60000);
     await until(() => turns(calls, "local-blog1").length === 2, 9000, "the next round on its cron");

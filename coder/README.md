@@ -1151,8 +1151,8 @@ runs on the person's computer, and on the cloud machines. The original three ste
    background after a turn once 5 commits (`PUSH_AFTER_COMMITS`) or 30 minutes
    (`PUSH_AFTER_MS`) are waiting. The chat then says "Pushed to the
    branch …". See changes shows unpushed work from the machine.  A **pull request**
-   opens only when the user presses Create PR or Create draft PR in the chat,
-   or asks Coder for one, as on Claude Code. The user merges it on GitHub.
+   opens only when the user presses Create pull request in the chat (a draft with
+   Draft on), or asks Coder for one, as on Claude Code. The user merges it on GitHub.
    **Pushed and opened at once, mid-turn** (2026-11-16, like Claude Code's
    cloud session, whose `git push` goes through its GitHub proxy whenever it
    runs): `push_branch` commits what is on the disk and pushes it right away
@@ -4848,7 +4848,7 @@ Code: `container/coder-sandbox-config.mjs` (settings),
 ## Local chats and Git (2026-12-24)
 
 A local chat works on a folder and nothing else. Coder's GitHub App, and every tool and button made on it (`push_branch`, `pull`,
-`pull_request`, `pr_*`, `review`, `reply_review`, `auto_fix`, Create PR, Auto-fix, `@coder`, code review), belong to cloud chats only: the
+`pull_request`, `pr_*`, `review`, `reply_review`, `auto_fix`, Create pull request, Auto-fix, `@coder`, code review), belong to cloud chats only: the
 next section but one. What a local chat has is the computer's own git (the Windows app carries MinGit, `desktop/git-path.js`): Coder
 runs `git` in Bash or PowerShell, pushes with the person's own git sign-in when asked, and never gets a token from the Worker.
 
@@ -4978,7 +4978,7 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
   (`connectors`: "account:<name>" or "local:<name>"; none named is all): the runner holds the chat to them before its first turn and in every one (`onlyOf` in `container/local-mcp.mjs`), and a run
   that can't be held doesn't start. `notifyOn` and `notify` go with it. An app without `scheduled.can` isn't shown those fields. Tests: `coder-schedule-page-1227`, `desk-schedule-page-1227`,
   `schedule-real-server-1227` (the real server code), `sched-connectors-1227`, `desktop/test/sched-fields-1227`.
-  Also one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,
+  Also one line in a cloud chat on a repository (`cprHTML`): Create pull request with Draft,
   then the pull request, its state and checks, and the Auto-fix switch.
 - **The tools**: `review` takes a pull request's number or address, and `pull` works.
 - **The switches for each repository rest** (2026-12-27: Code review and Auto-fix are ordinary tools of the chat's own repository). `REPO_SWITCHES` in

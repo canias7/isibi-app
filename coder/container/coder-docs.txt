@@ -685,7 +685,7 @@ In a cloud chat started on a GitHub project, Coder can push its branch, open pul
 
 ### Pull requests
 
-- The line at the end of a cloud chat has Create PR, with a Draft switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the Auto-fix switch. In a chat with several repositories, each has a line of its own.
+- The line at the end of a cloud chat has Create pull request, with a Draft switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the Auto-fix switch. In a chat with several repositories, each has a line of its own.
 
 - Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.
 
