@@ -14,6 +14,14 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - There is no "Everyone" chat any more. A team starts with no chats, and only the chats somebody starts are there.
 - A new group tells you about every message until you choose something else (All, Only @me, or Off).
 - Search also finds files by their name.
+- The whole page is drawn as in the drawings you agreed to: the chats, the messages, the windows and the menus look like the Mates' chats now, on the website and on the phone, light and dark.
+- The left side has only your chats. The + at its top opens New chat, New group and, for the admin, Invite people. While nobody has joined yet, the page says "Invite your team" with the button for it.
+- New chat, New group and Chat settings open at the right, beside the chat; on a phone they take the whole screen. One tap on a person opens the chat with them.
+- Press the name over a chat for its settings: notifications, archive, and for a group its name, picture, members and Leave group.
+- Point at a message for ··· (hold it on a phone): six emoji, Reply, Copy, and for your own Edit and Delete.
+- The + in the box has Photos, Files and Share a chat; on a phone also Camera. Pictures, files and shared chats stand in the chat by themselves, without a box around them.
+- Search opens the chat at the message it found, with a black line around it that fades. ✕ brings the list back.
+- Do not disturb and Save a copy moved to Settings, General, Messages settings. Only a team that has Messages sees that row.
 
 ## 2026-12-31: Messages, the part behind the page, checked and put right (still off on the site)
 

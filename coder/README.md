@@ -5630,7 +5630,7 @@ Privacy and Terms show only while teams are on, and are a draft for a lawyer.
 
 The people of a team write to each other, in a place of its own at the top beside Mate and Coder (the **#** button). **Off** until `CODER_MESSAGES`
 in `wrangler.jsonc` is `on` as well as `CODER_TEAMS`. It is on for the test copy alone (`COPIES.test.vars` in `test-copy.mjs`, 2026-12-31). While it is off every address of it answers "not found" and the page shows nothing. To take it out:
-its own files below, the lines that name `messages` in `worker.js`, `coder.js`, `index.html`, `coder-page.mjs` and the desktop's two address lists, and
+its own files below, the lines that name `messages` in `worker.js`, `coder.js`, `account.js`, `phone-view.js`, `index.html`, `coder-page.mjs` and the desktop's two address lists, and
 the calls to `tellRoom`, `renewLines` and `closePrivate` in the teams' files. The Durable Object class `TeamRoom` then needs a deletion migration.
 
 **One room a team.** `TeamRoom` (a SQLite Durable Object) keeps the team's chats and messages, puts them in one order, and holds the open lines
@@ -5644,6 +5644,12 @@ again after a lost answer, it is the same group. From a search's hit far back th
 
 **Only chats that somebody began** (2026-12-31): one with a person (`dm`) or a group. Nobody is put into a chat by joining the team; a chat with a person shows for the
 other one with its first message.
+
+**The page** (`public/messages.js`, `messages.css`; its look since 2026-12-31) is drawn in the look of the Mates' chats and uses their own classes: windows, tiles and pills are
+`gloopys.css` and `mate-groups.css` (`.gls-dlg.is-mate`, `.mg-pick`, `.mg-new`), the menu of the + in the box is `plus-menu.js` with one row more, the phone's search is the Mates'. What is changed there
+changes here too. New chat, New group and Chat settings stand beside the chat on a computer (`win(…, { side: true })`) and are a whole screen on a phone. The + is in `#gfTopRight`, where Mates and Coder have
+theirs, and on a phone the round button at the top. Do not disturb and Save a copy are a page of Settings (`/settings/messages`, under General), there only in a team with Messages. Each piece of a chat is drawn
+again only when it changed (`patch`), so a long chat, words picked in it and the keyboard's place stay as they are.
 
 **A group with no name** is called by the others in it, for each reader their own ("Kim and Leo", "Kim, Leo, Mia and 4 others"): the chat then carries
 `unnamed: true`. It can be named later; a name can be changed, not taken away.
