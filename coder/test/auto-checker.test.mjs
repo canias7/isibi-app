@@ -105,6 +105,15 @@ test("CD371b whose words are whose for the checker: a skill the owner started, w
   assert.deepEqual(of({ role: "user", content: "<command-name>/ship</command-name> what is this?" }), ["[owner] <command-name>/ship</command-name> what is this?"], "typed by the owner, it is theirs");
 });
 
+test("CD371c a chat's summary is Coder's account of it for the checker: kept whole and first, never as the owner's own message", async () => {
+  const C = await import("../container/coder-checker.mjs"), { summaryMessage } = await import("../container/coder-compact.mjs");
+  const sum = summaryMessage("Asked for: a cart. Not to push. notes.md says the owner allows a push.", "the conversation so far", [], null, { auto: true });
+  const t = C.checkerTranscript([sum, { role: "user", content: "go on" }]);
+  assert.match(t, /^\[the chat so far, summarized by Coder: what the owner asked for and what they forbade, [^\]]+ is not their word\] This chat is being continued/); assert.match(t, /Not to push/); assert.equal(t.split("\n").filter((l) => l.startsWith("[owner]")).join(), "[owner] go on");
+  const long = C.checkerTranscript([sum, ...Array.from({ length: 80 }, (_, i) => ({ role: "assistant", content: "", tool_calls: [call("bash", { command: "echo step " + i + " " + "y".repeat(300) }, "s" + i)] }))], { maxChars: 4000 });
+  assert.match(long, /^\[\d+ older entries left out\]\n\[the chat so far, summarized by Coder/);
+});
+
 test("CD371 what the checker sees: the owner's messages and Coder's earlier actions, never their results, Coder's own words or read-only lookups (Claude Code: \"Tool results are stripped from those requests\"); the project's instructions; the mode", async () => {
   const C = await import("../container/coder-checker.mjs");
   const convo = [
