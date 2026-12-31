@@ -10259,11 +10259,12 @@
     const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap';
     // (THE WINDOW STAYS UNTIL CLOSED, 2026-12-04: the page redraws the chat under the same root every few seconds in a local
     // chat, which took the window away with it before Approve could be clicked. Put back whenever a redraw removes it.)
-    let keeper = null;
+    let keeper = null, note = ''; // (What a press could not do, or how a sign-in ended: said in the window, as on the Connectors page. 2026-12-31.)
     const close = () => { if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove(); };
     wrap.cdClose = close;
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
+    const took = (r) => { if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers; note = !r ? 'The desktop app did not answer.' : r.status === 200 ? '' : (r.body && (r.body.why || r.body.error)) || 'That did not work.'; };
     const rowHtml = (x, i) => {
       const st = MCP_STATUS[x.status] || ['·', x.status];
       const local = x.scope !== 'account';
@@ -10285,6 +10286,7 @@
       list.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true })); // (A to Z, as every list of connectors)
       wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-btn cd-mcp-add" data-mcpadd="1">+ Add a connector</button>' + (list.some((x) => x.scope === 'project') ? '<button type="button" class="cd-mcp-btn" data-mcpreset="1" data-tip="Forget your approvals and rejections of this folder’s shared connectors">Reset choices</button>' : '') + '<button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
         + '<p class="cd-mcp-sub">From your MCP settings, this folder\'s .mcp.json, your plugins and your connectors. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
+        + (note ? '<div class="cd-mcp-warn" role="status">' + esc(note) + '</div>' : '')
         + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. + Add a connector runs one here, or type /mcp add &lt;name&gt; &lt;web address or command&gt;.</p>') + '</div>';
     };
     paint();
@@ -10293,8 +10295,7 @@
       if (e.target.closest('[data-mcpadd]')) return mcpAddForm(S.project, (servers) => { if (servers) list = servers; paint(); });
       if (e.target.closest('[data-mcpreset]')) {
         if (!(await askSure('Reset choices?', 'Your approvals and rejections of this folder’s shared connectors (.mcp.json) are forgotten, and each asks for approval again.', 'Reset'))) return;
-        const r = await mcpAsk(S.project, 'POST', { action: 'reset-project-choices' });
-        if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
+        took(await mcpAsk(S.project, 'POST', { action: 'reset-project-choices' }));
         return paint();
       }
       const b = e.target.closest('[data-mcpa]');
@@ -10304,10 +10305,10 @@
       if (b.dataset.mcpa === 'remove' && !(await askSure('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove'))) return;
       b.disabled = true;
       const r = await mcpAsk(S.project, 'POST', { action: b.dataset.mcpa, server: x.name });
-      if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
+      took(r);
       if (r && r.body && r.body.signIn) {
         mcpOpenSignIn(r.body.signIn);
-        mcpSignInBox(S.project, x.name, r.body.signIn, (servers) => { if (servers) { list = servers; paint(); } });
+        mcpSignInBox(S.project, x.name, r.body.signIn, (servers, said) => { if (servers) list = servers; note = said || ''; paint(); });
         // (Read again every few seconds until the browser's sign-in is done, up to five minutes.)
         let n = 0; const tick = async () => { if (!wrap.isConnected || ++n > 60) return; const g = await mcpAsk(S.project, 'GET'); if (g && g.body && Array.isArray(g.body.servers)) { list = g.body.servers; paint(); const s = list.find((y) => y.name === x.name); if (s && s.status === 'connected') return; } setTimeout(tick, 5000); }; setTimeout(tick, 4000);
       }

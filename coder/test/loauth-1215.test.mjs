@@ -724,3 +724,17 @@ test("LO12 /mcp add … --client-secret asks for the secret in a masked box, nev
     });
   } finally { await mcp.close(); c.done(); }
 });
+
+test("LO12b what a press in the /mcp window could not do is said in it, and so is a sign-in that did not finish; the next press takes the words away", skip, async () => {
+  const c = computer(), o = { register: false }, w = world(o); addSrv(c); const mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, fetchFn: w.fetchFn }), run = runnerFor(mcp);
+  try {
+    await withBrowser(async (browser) => {
+      const { ctx, p, errors } = await site(browser, run.handler), press = '.cd-mcp [data-mcpa="signin"]', says = (t) => p.waitForFunction((x) => (((document.querySelector('.cd-mcp [role="status"]') || {}).textContent) || "").includes(x), t, { timeout: 15000 });
+      await openChat(p); await p.fill("#cdIn", "/mcp"); await p.press("#cdIn", "Enter"); await p.waitForSelector(press, { timeout: 15000 }); assert.equal(await p.locator('.cd-mcp [role="status"]').count(), 0);
+      const why = (await mcp.act({ action: "signin", server: "srv" })).why; assert.ok(why); await p.click(press); await says(why.slice(0, 60)); assert.equal(await p.locator(".cx-lmsign").count(), 0);
+      addSrv(c, { oauth: { clientId: "my-app" } }); await mcp.sync(); await p.click(press); await p.waitForSelector(".cx-lmsign"); assert.equal(await p.locator('.cd-mcp [role="status"]').count(), 0);
+      await sayNo(await p.evaluate(() => window.__opened[0])); await says("The sign-in did not finish. Try again."); assert.equal(await p.locator(".cx-lmsign").count(), 0); await shot(p, "loauth-1215-mcp-said-light.png", ".cd-mcp");
+      assert.deepEqual(errors, []); await ctx.close();
+    });
+  } finally { await mcp.close(); c.done(); }
+});
