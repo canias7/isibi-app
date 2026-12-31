@@ -86,26 +86,12 @@ export function pageWrapperHtml() {
     '.pv-ask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}' +
     '.pv-ask-box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.2)}' +
     '.pv-ask-box p{margin:0 0 14px}.pv-ask-box .pv-row{justify-content:flex-end}' +
-    '.gfs-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;z-index:30;padding:10vh 16px 16px;overflow:auto}' +
-    '.gfs-box{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px;box-sizing:border-box;width:100%;max-width:492px;box-shadow:0 10px 40px rgba(0,0,0,.2)}' +
-    '.gfs-head{display:flex;align-items:center;margin-bottom:12px}.gfs-title{flex:1;font-size:16px}.gfs-x{border:0;background:none;color:var(--soft);font-size:22px;cursor:pointer}' +
-    '.gfs-invite{display:flex;gap:6px}.gfs-who{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 9px}' +
-    '.gfs-role{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:5px 6px}' +
-    '.gfs-btn{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}' +
-    '.gfs-go{background:var(--ink);color:var(--bg);border-color:var(--ink)}.gfs-err{color:#b42318;font-size:13px;margin:8px 0 0}.gfs-none{color:var(--soft)}' +
-    '.gfs-people{margin:12px 0;display:flex;flex-direction:column;gap:8px}.gfs-person{display:flex;align-items:center;gap:8px}' +
-    '.gfs-av{width:28px;height:28px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none}' +
-    '.gfs-main{flex:1;min-width:0;display:flex;flex-direction:column}.gfs-main span{font-size:12px;color:var(--soft);overflow:hidden;text-overflow:ellipsis}' +
-    '.gfs-rm{font-size:12px;padding:3px 8px}.gfs-pub{display:flex;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}' +
-    '.gfs-foot{display:flex;justify-content:flex-end;gap:8px}' +
-    '.gfs-ver{display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.gfs-ver label{display:flex;gap:8px;align-items:center}' +
     // (Switches, never tick boxes, owner 2026-12-15: the share box's on/off settings are sliding toggles, in the page's colours.)
     'input.cd-switch{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:36px;height:20px;margin:0;border-radius:10px;background:var(--sw);cursor:pointer;transition:background .15s}' +
     'input.cd-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .15s}' +
     'input.cd-switch:checked{background:var(--ink)}input.cd-switch:checked::after{left:18px;background:var(--bg)}input.cd-switch:focus-visible{outline:2px solid #1680f3;outline-offset:2px}' +
-    '.gfs-invites{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--line)}.gfs-inv-make,.gfs-inv{display:flex;gap:6px;align-items:center}.gfs-inv-url{font-size:12px}.gfs-inv-role{font-size:12px;color:var(--soft);white-space:nowrap}' +
     '@media (max-width:700px){.pv-body{flex-direction:column}.pv-side{width:auto;border-left:0;border-top:1px solid var(--line);max-height:55vh}}' +
-    '</style><link rel="stylesheet" href="/mate-live.css"></head><body>' +
+    '</style><link rel="stylesheet" href="/mate-live.css"><link rel="stylesheet" href="/mate-skills.css"><link rel="stylesheet" href="/page-share.css"></head><body>' +
     '<header class="pv-bar"><a class="pv-home" href="/">Go Farther</a><span class="pv-t" id="pvTitle"></span><span class="pv-tag" id="pvTag" hidden></span><span class="pv-by" id="pvBy" hidden></span>' +
     '<button type="button" class="pv-copy" id="pvComments" hidden>Comments</button><button type="button" class="pv-copy" id="pvShare" hidden>Share</button>' +
     '<button type="button" class="pv-copy" id="pvCopy" hidden>Copy link</button></header>' +

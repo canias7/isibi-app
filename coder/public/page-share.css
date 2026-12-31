@@ -1,0 +1,11 @@
+/* A PAGE'S SHARE BOX (page-share.js): the window, its fields, lists and buttons are the app's own (mate-skills.css, as New skill); here are
+   only its rows. For the box in the app and the one on a page's own link (src/coder-page.mjs). */
+.mks-veil.gfs-wrap { z-index: 400; } .gfs-box p { margin: 14px 0 0; overflow-wrap: anywhere; } .gfs-box .mks-form { margin-top: 8px; } .gfs-none { color: var(--mks-d); } .gfs-err { color: var(--mks-red); } .gfs-err + .mks-b { margin-top: 14px; }
+.gfs-invite, .gfs-inv-make, .gfs-inv, .gfs-person { display: flex; align-items: center; gap: 9px; } .gfs-invite { padding-top: 8px; } .gfs-box .mks-fd { flex: 1 1 0; min-width: 0; }
+.gfs-people { display: flex; flex-direction: column; gap: 12px; margin: 18px 0; } .gfs-av { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--mks-s); font-weight: 600; }
+.gfs-main { flex: 1; min-width: 0; } .gfs-main > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gfs-main b { font-weight: 600; } .gfs-main span { font-size: 13px; color: var(--mks-d); }
+/* (Under a line each: the invite links, who can open it, live sharing, the version. A switch is on the right, as in every other window.) */
+.gfs-invites, .gfs-pub, .gfs-ver { padding: 14px 0; border-top: 1px solid var(--mks-l2); } .gfs-invites { display: flex; flex-direction: column; gap: 12px; } .gfs-inv-role { flex: none; font-size: 13px; color: var(--mks-d); }
+.gfs-pub, .gfs-ver label { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; } .gfs-ver-pick { width: 100%; margin-top: 12px; }
+/* (On a phone the field, and the person's name, have a line of their own.) */
+@media (max-width: 480px) { .gfs-invite, .gfs-inv, .gfs-person { flex-wrap: wrap; } .gfs-invite .mks-fd, .gfs-inv .mks-fd { flex-basis: 100%; } .gfs-invite .mks-sel, .gfs-person .mks-sel, .gfs-inv-role { flex: 1; } .gfs-main { flex-basis: calc(100% - 43px); } }

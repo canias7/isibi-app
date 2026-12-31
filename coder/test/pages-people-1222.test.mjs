@@ -297,7 +297,7 @@ web("PU17 on a phone, light and dark: the list, its menu, Versions, the share bo
     await g.click('.cd-pgc[data-pg="' + p.id + '"] .cd-pgc-name'); await g.waitForSelector("#cdPageWin"); await fits("window", "#cdPageWin");
     await ana.open(p.linkId); await ana.frame(); await g.click("#pvComments"); await g.waitForSelector(".pv-th"); await fits("comments", ".pv-th"); await g.click("#pvComments");
     await g.click("#pvShare"); await g.waitForSelector(".gfs-people"); await fits("share", ".gfs-box");
-    assert.ok((await g.$eval(".gfs-box", (x) => x.getBoundingClientRect().left)) >= 15, "a gutter beside the share box");
+    assert.deepEqual(await g.$eval(".gfs-box", (x) => { const b = x.getBoundingClientRect(); return [b.left, b.width, Math.round(innerHeight - b.bottom)]; }), [0, 390, 0], "from the bottom, as New skill");
     assert.equal(await g.$eval(".gfs-ver label", (x) => getComputedStyle(x).display), "flex");
     assert.deepEqual(ana.errors, []);
   }
