@@ -192,7 +192,13 @@ test("a plugin connector that failed is skipped for 15 minutes in every chat; Re
   t += 16 * 60 * 1000;
   const c = mk(); await c.sync();
   assert.ok(spawns > failedAt, "tried again after 15 minutes");
-  await a.close(); await b.close(); await c.close();
+  // (The clock ran three hours ahead when it failed, and is put right: it isn't left alone for three hours.)
+  const then = spawns; t -= 3 * 60 * 60 * 1000;
+  const d = mk(); await d.sync();
+  assert.ok(spawns > then, "tried again once the clock is right");
+  const after = spawns, e = mk(); await e.sync();
+  assert.equal(spawns, after, "and then the 15 minutes count as ever");
+  await a.close(); await b.close(); await c.close(); await d.close(); await e.close();
 });
 
 test("this computer can stop syncing the account's saved skills", () => {

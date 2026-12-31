@@ -393,6 +393,8 @@ export function onlyOf(list) {
 export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS, bundled = null, exists = undefined, clientDocUrl = LOCAL_CLIENT_DOC_DEFAULT, accountOnly = false } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [], looked = false; // (looked: they were read once)
+  // (A clock that ran ahead and was put right: what it noted then lies in the future, and waited for hours. 2026-12-31.)
+  const ago = (at) => Math.abs(now() - at);
   // (Sign-ins to web servers, ~/.coder/mcp-auth.json, local-mcp-oauth.mjs; the tools' choices from the Connectors page. 2026-12-09.)
   const auths = auth || makeAuthStore(home);
   let perms = {}, permsAll = {};
@@ -489,7 +491,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     const bad = helperCommandProblem(cmd);
     if (bad) return { error: bad };
     const k = helperKept.get(row.key);
-    if (!fresh && k && k.cmd === cmd && now() - k.at < HELPER_REUSE_MS) return { headers: { ...k.headers } };
+    if (!fresh && k && k.cmd === cmd && ago(k.at) < HELPER_REUSE_MS) return { headers: { ...k.headers } };
     let r;
     try { r = await runHelper({ command: cmd, env: helperEnv(env, row), cwd: folder || undefined, timeoutMs: HELPER_TIMEOUT_S * 1000 }); } catch (e) { r = { code: -1, output: "", error: String((e && e.message) || e) }; }
     if (r && r.timedOut) return { error: "headersHelper ran past " + HELPER_TIMEOUT_S + " seconds" };
@@ -579,10 +581,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   /** When the sign-in this connector uses was made (0: none, or it uses none): a renewal keeps it. */
   const signedAt = (row) => { if (!isWeb(row) || hasAuthHeader(row.config)) return 0; const x = auths.get(signInKey(row)); return Number(x && x.at) || 0; };
   const restarted = new Map(); // a command connector's key -> when it was last started again by itself
-  const mayRestart = (key) => !(now() - (restarted.get(key) ?? -Infinity) < RESTART_AGAIN_MS);
+  const mayRestart = (key) => !(ago(restarted.get(key) ?? -Infinity) < RESTART_AGAIN_MS);
   /** One quick try for a web server that was away, the message held 2 seconds at most (not at all for one that doesn't answer). */
   function tryAgain(r) {
-    if (r.row.scope === "plugin" && now() - (Number(fails()[r.row.key]) || 0) < PLUGIN_FAIL_SKIP_MS) return null;
+    if (r.row.scope === "plugin" && ago(Number(fails()[r.row.key]) || 0) < PLUGIN_FAIL_SKIP_MS) return null;
     const slow = /timed? ?out|no answer/i.test(r.error), p = reconnect(r, null, { soon: true, tries: 1, quiet: true }).catch(() => null).then((s) => { if (r.row.scope === "plugin") setFail(r.row.key, s ? 0 : now()); });
     if (slow) return null;
     let timer = null;
@@ -592,7 +594,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     let row = row0;
     if (row.scope === "plugin" && !live.get(row.key)) {
       const at = Number(fails()[row.key]) || 0;
-      if (at && now() - at < PLUGIN_FAIL_SKIP_MS) { live.set(row.key, { sig: JSON.stringify([row.type, row.config, row.timeout]), session: null, row, error: "Failed " + Math.max(1, Math.round((now() - at) / 60000)) + " min ago; not tried again for 15 minutes. Use Reconnect to try now.", tools: [], at: Date.now() }); return null; }
+      if (at && ago(at) < PLUGIN_FAIL_SKIP_MS) { live.set(row.key, { sig: JSON.stringify([row.type, row.config, row.timeout]), session: null, row, error: "Failed " + Math.max(1, Math.round(ago(at) / 60000)) + " min ago; not tried again for 15 minutes. Use Reconnect to try now.", tools: [], at: Date.now() }); return null; }
     }
     const help = await helperFor(row);
     if (help && help.error) {
