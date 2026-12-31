@@ -182,6 +182,8 @@ test("every Marketplace skill keeps to the limits, and its scripts do what they 
     writeFileSync(join(d, "i.txt"), "1 1/2 cups flour\n250 g butter\n2-3 cloves garlic\n½ tsp salt\nsalt to taste\n- 3 eggs\n1/0 x\n0.5 l water\n");
     assert.equal(py("scale_recipe.py", "--people", "4", "--for", "8", "i.txt"), "3 cups flour\n500 g butter\n4-6 cloves garlic\n1 tsp salt\nsalt to taste\n- 6 eggs\n1/0 x\n1 l water\n"); assert.match(py("scale_recipe.py", "--people", "4", "--for", "6", "i.txt"), /^2 1\/4 cups flour\n375 g butter\n3-4 1\/2 cloves garlic\n3\/4 tsp salt\n/);
     assert.match(py("settle_up.py", "shared-costs.csv"), /Total: 318\.00\nAna: owes 63\.00\nBen: owes 81\.00\nCleo: gets back 144\.00\n\nBen pays Cleo 81\.00\nAna pays Cleo 63\.00\n$/);
+    // (Amounts with a comma before the cents, as much of Europe writes them, were counted a hundred times over. 2026-12-31.)
+    writeFileSync(join(d, "eu-costs.csv"), "who paid,what,amount,shared by\nAna,Food,\"48,00\",everyone\nBen,Cabin,\"1.250,50\",everyone\nAna,Car,\"1,000.25\",everyone\nBen,Fuel,\"1,250\",everyone\n"); assert.match(py("settle_up.py", "eu-costs.csv"), /^Total: 3548\.75\n/);
     for (const a of [["budget_sum.py", "none.csv"], ["scale_recipe.py", "--people", "0", "--for", "2", "i.txt"], ["settle_up.py", "eu.csv"], ["budget_sum.py", "budget-template.csv", "--limit", "Food"]]) { const r = bad(...a); assert.notEqual(r.status, 0); assert.doesNotMatch(r.stderr, /Traceback/, a.join(" ")); }
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

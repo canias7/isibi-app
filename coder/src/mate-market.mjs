@@ -188,6 +188,13 @@ import sys
 from decimal import Decimal, InvalidOperation
 
 
+def plain(t):
+    """An amount as people write it, 48.00, 1,250.00, 48,00 or 1.250,00, with only a point before the cents."""
+    if t.rfind(",") > t.rfind(".") and len(t) - t.rfind(",") - 1 != 3:
+        return t.replace(".", "").replace(",", ".")
+    return t.replace(",", "")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("Use it like this: python3 settle_up.py costs.csv")
@@ -212,7 +219,7 @@ def main():
     for line, r in rows:
         payer = (r.get("who paid") or "").strip()
         try:
-            cents = int((Decimal((r.get("amount") or "").strip().replace(",", "")) * 100).to_integral_value())
+            cents = int((Decimal(plain((r.get("amount") or "").strip())) * 100).to_integral_value())
         except (InvalidOperation, ValueError, OverflowError):
             sys.exit(f"Line {line}: the amount could not be read. Write it like 48.00.")
         if not payer or cents <= 0:
@@ -725,7 +732,7 @@ Work out who pays whom, with as few payments as possible.
 If a cost isn't shared evenly, write one line for each part: the same person paid, with that part's amount and who it is for.
 Ask when something isn't clear. Don't guess who was there.
 You only work it out. Don't send money or ask anybody for it unless they tell you to.
-`, [{ name: "shared-costs.csv", text: SHARED_CSV }, { name: "settle_up.py", text: SETTLE_PY }]),
+`, [{ name: "shared-costs.csv", text: SHARED_CSV }, { name: "settle_up.py", text: SETTLE_PY }], FIRST, Date.UTC(2026, 11, 31)),
   skill("receipts-to-table", "Receipts to a table", "When I send photos or files of receipts or invoices and want them in a table.", `
 # Receipts to a table
 
