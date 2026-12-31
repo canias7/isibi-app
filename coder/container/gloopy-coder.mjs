@@ -129,6 +129,8 @@ export function stoppedWords(turn) {
 /** The line in Gloopy's chat above that answer. */
 export const reportShown = ({ title, state }) => (state === "done" ? "Coder finished “" : state === "failed" ? "Coder could not start “" : "Coder stopped on “") + line(title, 80) + "”";
 
+/** A comment on a page, sent on to the chat that made it (src/coder-artifact-comments.mjs commentTurnText). */
+export const isPageComment = (t) => /^\[Page comment sent to (?:Coder|you)\] /.test(String(t || ""));
 /**
  * WHAT THE PERSON THEMSELVES SAID IN A MESSAGE OF A CHAT (2026-12-25), or "": many a turn opens with something else. Coder's
  * outcome, an app's note (a card's answer, with what a service sent back) and a wake-up Mate set for itself are none of
@@ -137,6 +139,8 @@ export const reportShown = ({ title, state }) => (state === "done" ? "Coder fini
  */
 export function ownPart(text) {
   const t = ownOf(String(text || ""));
+  // (Nor a comment on one of its pages, sent on to it: whoever the page is shared with wrote it. 2026-12-31.)
+  if (isPageComment(t)) return "";
   if (t.startsWith(REPORT_HEAD) || isLineReport(t) || t.startsWith(PHONE_HEAD) || /^\(Note from /.test(t) || /^\(Scheduled run of “[^\n]*”: the wake-up you set /.test(t)) return "";
   // (A message from a team chat brings what other people wrote there along, last: messages-ai.mjs, askText.)
   return (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t).replace(/\n\n\[\[team messages [a-z0-9]*\]\][\s\S]*$/, "").replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "").trim();

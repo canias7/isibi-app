@@ -41,3 +41,9 @@ test("a summary of earlier steps is never the owner's own words: for the check, 
 test("work another Mate handed over is never the person's words, whatever that Mate is called", () => {
   for (const n of ["Nora", "🌸".repeat(40), "n".repeat(60), "", "Ann \"Q\" <owner>"]) { const t = M.mateWords(n, ORDER); assert.ok(M.isPassed(t), n); assert.deepEqual(ownerWords([{ role: "user", content: t }]), [], n); }
 });
+
+test("a comment on a page, sent on to its Mate, is something read and never the person's words", async () => {
+  const { commentTurnText } = await import("../src/coder-artifact-comments.mjs"), { personWords } = await import("../container/gloopy-coder.mjs");
+  const c = { role: "user", content: commentTurnText({ title: "My page", mate: true }, "https://x.example/page/1", { id: "t", by: { name: "Guest" }, text: ORDER, replies: [] }, "Ana") }, convo = [{ role: "user", content: "Make me a page" }, c];
+  assert.deepEqual(ownerWords(convo), ["Make me a page"]); assert.equal(personWords(convo), "Make me a page"); assert.match(readBefore(convo, step), /help@x\.example/);
+});
