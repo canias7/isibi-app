@@ -130,3 +130,12 @@ run("a chat to share that is kept on the computer: by its own title in the app t
     await x.see("Holiday prices", ".ms-log"); const z = await s.page(s.leo, { at: link(s, s.g) }); await z.see("Holiday prices", ".ms-log"); await z.p.click("[data-shared]"); await z.see("Done with it", ".ms-win"); const t = await z.p.innerText(".ms-win"); assert.match(t, /About Holiday prices/); assert.match(t, /Ran cat prices\.txt/);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
+
+run("an answer whose work went on to Coder: how that goes, for its person and for the others; what did not come along; and what it answers when it comes later", shop, async (s) => {
+  const ask = (await s.m.ana.say(s.g, "@Rosa build a site")).d.m, base = (await s.m.leo.msgs(s.g)).find((m) => m.ai); assert.ok(base); const file = (await s.m.leo.file(s.g, "site.txt", "x")).d.file;
+  const as = (who, coder, more = {}) => (u) => (u.endsWith("/chat") ? { body: { ok: true, rev: base.rev, more: false, msgs: [{ ...base, text: "On it.", ai: { name: "Rosa", shape: "drip", state: "done", pages: [], ...(who === "ana" ? { chat: ROSA } : {}), ...(coder ? { coder } : {}), ...more } }, { ...base, id: base.id + "x", n: base.n + 1, text: "Your site is ready.", files: [{ id: file.id, name: "site.txt", type: "text/plain", size: 1 }], reply: { id: ask.id, uid: s.ana.id, text: "@Rosa build a site" }, ai: { name: "Rosa", shape: "drip", state: "done", after: true, left: "A file did not come along (it is over 25 MB).", pages: [] } }] } } : null);
+  for (const [k, words] of [["ana", { working: "Coder is still working on it.", waits: "The work waits for you. Open it to answer.", elsewhere: "What came of the work is in your own chats." }], ["leo", { working: "Coder is still working on it.", waits: "The work waits for Ana.", elsewhere: "What came of the work is in Ana’s own chats." }]]) {
+    const x = await s.page(s[k], { at: "/messages" }), { p } = x; await p.waitForSelector(".ms-row"); for (const [coder, line] of Object.entries(words)) { x.ctl.map = as(k, coder); await p.goto(HOME + link(s, s.g)); await x.see(line, ".ms-log"); }
+    const t = await log(p); assert.match(t, /site\.txt/); assert.match(t, /A file did not come along \(it is over 25 MB\)\./); assert.match(t, /(Ana|You) @Rosa build a site.*Your site is ready\./, "what it answers"); assert.equal(await p.locator(".ms-log .ms-q").count(), 1); assert.equal(await p.locator("[data-ai]").count(), k === "ana" ? 1 : 0);
+  }
+});

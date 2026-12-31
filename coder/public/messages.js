@@ -84,6 +84,8 @@
     return { made: by + ' made this group', named: by + ' named it ' + (n.name || ''), pic: by + ' changed the picture', added: by + ' added ' + who, removed: by + ' took ' + who + ' out', left: by + ' left' }[n.what] || '';
   }
   const aiLine = (m) => { const a = m.ai, me = m.uid === A.me; return { working: 'Working on it', wait: 'Busy with something else, then this', needs: 'Waits for you. Open it to answer.', failed: a.error || 'Stopped before it was done' }[a.state] || (a.elsewhere ? (me ? 'Its answer is in your own chat with it.' : 'It answered ' + P(m.uid).name + ' in their own chat.') : 'Done'); };
+  /** Under an answer: files of it that did not come along, and how the work goes that the Mate gave to Coder. */
+  const aiMore = (m) => { const a = m.ai, me = m.uid === A.me, who = P(m.uid).name; return a.state !== 'done' ? [] : [a.left, { working: 'Coder is still working on it.', waits: me ? 'The work waits for you. Open it to answer.' : 'The work waits for ' + who + '.', elsewhere: 'What came of the work is in ' + (me ? 'your' : who + '’s') + ' own chats.' }[a.coder]].filter(Boolean); };
   const from = (m) => (m.ai ? m.ai.name : nameOf(m.uid)), fromLong = (m) => (m.ai ? m.ai.name + ' · ' + (m.uid === A.me ? 'Your Mate' : P(m.uid).name + '’s Mate') : nameOf(m.uid));
 
   // ── WHAT COMES IN: kept by id, the newest `rev` wins, shown by `n` ──
@@ -360,11 +362,11 @@
   function aiHTML(m, c) {
     const a = m.ai, me = m.uid === A.me, busy = ['working', 'wait'].includes(a.state);
     const says = a.state === 'done' && m.text ? '<div class="ms-tx">' + words(m.text, c, true) + '</div>' + (a.more ? '<div class="ms-dim">' + (me ? 'Open it for the rest.' : 'The rest is in ' + esc(P(m.uid).name) + '’s own chat with it.') + '</div>' : '') : '<div class="ms-tx' + (busy ? ' is-busy' : a.state === 'failed' ? ' is-bad' : a.elsewhere ? ' ms-dim' : '') + '">' + (busy ? '<span class="ms-dots" aria-hidden="true"><i></i><i></i><i></i></span>' : '') + esc(aiLine(m)) + '</div>';
-    return says + (a.pages || []).filter((p) => /^https?:\/\//.test(p.link)).map((p) => '<a class="ms-pg" href="' + esc(p.link) + '" target="_blank" rel="noopener noreferrer">' + svg(I.file, 16) + esc(p.title) + '</a>').join('') + (me && a.chat ? '<div class="ms-work"><span></span><button type="button" class="ms-open" data-ai="' + esc(a.chat) + '">Open</button></div>' : '');
+    return says + aiMore(m).map((t) => '<div class="ms-dim">' + esc(t) + '</div>').join('') + (a.pages || []).filter((p) => /^https?:\/\//.test(p.link)).map((p) => '<a class="ms-pg" href="' + esc(p.link) + '" target="_blank" rel="noopener noreferrer">' + svg(I.file, 16) + esc(p.title) + '</a>').join('') + (me && a.chat ? '<div class="ms-work"><span></span><button type="button" class="ms-open" data-ai="' + esc(a.chat) + '">Open</button></div>' : '');
   }
   function bubble(m, c) {
     const big = !m.reply && !m.ai && !(m.files || []).length && m.text && onlyEmoji(m.text), s = m.share, q = m.quote || m.reply; if (m.deleted) return '<div class="ms-b is-gone">Deleted</div>';
-    const body = (q && !m.ai ? quoteHTML(q) : '') + filesHTML(m.files) + (m.ai ? aiHTML(m, c) : m.text ? '<div class="ms-tx">' + words(m.text, c) + (m.edited ? ' <small class="ms-ed">edited</small>' : '') + '</div>' : '') +
+    const body = (q && (!m.ai || m.ai.after) ? quoteHTML(q) : '') + filesHTML(m.files) + (m.ai ? aiHTML(m, c) : m.text ? '<div class="ms-tx">' + words(m.text, c) + (m.edited ? ' <small class="ms-ed">edited</small>' : '') + '</div>' : '') +
       (s ? '<div class="ms-share"><b>' + esc(s.title) + '</b><small>' + (s.kind === 'mate' ? 'Mate chat' : 'Coder chat') + '</small></div><div class="ms-work">' + (s.off ? '<span class="ms-dim">Not shared any more</span>' : '<span></span><button type="button" class="ms-open" data-shared="' + esc(s.id) + '">Open</button>') + '</div>' : '');
     const re = Object.entries(m.reacts || {}).map(([e, l]) => '<button type="button" class="ms-re' + (l.includes(A.me) ? ' is-mine' : '') + '" data-re="' + esc(e) + '" aria-pressed="' + l.includes(A.me) + '" data-tip="' + esc(list(l.map(nameOf))) + '" aria-label="' + esc(e + ' ' + list(l.map(nameOf))) + '">' + esc(e) + (l.length > 1 ? ' ' + l.length : '') + '</button>').join('');
     return '<div class="ms-b' + (big ? ' is-big' : '') + (s || m.ai ? ' is-wide' : '') + '">' + body + '</div>' + (re ? '<div class="ms-res">' + re + '</div>' : '');
