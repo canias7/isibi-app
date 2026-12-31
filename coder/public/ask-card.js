@@ -62,9 +62,10 @@
     const many = (x) => /[^s]s$/.test(x) && !/(?:us|is)$/.test(x), what = up(of.join(' ')), last = of[of.length - 1] || '';
     if (Object.hasOwn(READ, v)) return !READ[v] ? name : !of.length ? (READ[v] === 'Search' ? 'Search ' + app + '?' : name) : READ[v] + (READ[v] === 'Read' && !many(last) ? ' this ' : ' ') + what + ' in ' + app + '?';
     if (!DO.includes(v) || !of.length) return name;
-    if (of.length > 2 || of.some((x) => /^(?:to|from|in|on|of|for|by|with|as|and|or)$/.test(x))) return cap(v) + ' ' + what + ' in ' + app + '?';
+    if (/^(?:to|from|in|on|of|for|by|with|as|and|or)$/.test(last)) return name; // ("Deploy to vercel": the app's own name was taken out behind it)
+    if (of.length > 2 || of.some((x) => /^(?:to|from|in|on|of|for|by|with|as|and|or|all|every|each|my|your)$/.test(x))) return cap(v) + ' ' + what + ' in ' + app + '?';
     // (Several by its name, but only one is sent: "Add this page", not "these pages".)
-    const l = args && typeof args === 'object' ? Object.entries(args).find(([k, x]) => k.toLowerCase() === last && Array.isArray(x)) : null, single = !many(last) || (l && l[1].length === 1), it = (single ? 'this ' : 'these ') + [...of.slice(0, -1), single ? one(last) : last].map(up).join(' ');
+    const l = args && typeof args === 'object' ? Object.entries(args).find(([k, x]) => k.toLowerCase() === last && Array.isArray(x)) : null, single = !many(last) || (l && l[1].length === 1), it = (single ? 'this ' : 'these ') + [...of.slice(0, -1), single && many(last) ? one(last) : last].map(up).join(' ');
     return (v === 'create' && INTO.test(last) ? 'Add ' : cap(v) + ' ') + it + (['add', 'append', 'insert', 'upload', 'import'].includes(v) || (v === 'create' && INTO.test(last)) ? ' to ' : ['delete', 'remove'].includes(v) ? ' from ' : ' in ') + app + '?';
   }
   const label = (k) => cap(String(k).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()), WRAP = /^(?:properties|fields|data|args|arguments|input|params|parameters|attributes|payload)$/i, TITLE = /^(?:title|subject|name|summary|headline)$/i, BODY = /^(?:body|text|content|message|description|markdown|html|comment|note|notes)$/i;

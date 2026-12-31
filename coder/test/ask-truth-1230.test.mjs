@@ -134,6 +134,12 @@ test("TR13 a connector’s tools are asked about alike, in plain words; one whos
   assert.deepEqual(["confirm_cost", "constructor", "zap"].map(say), ["Use “Confirm cost” in Supabase?", "Use “Constructor” in Supabase?", "Use “Zap” in Supabase?"]);
 });
 
+test("TR19 a word that only looks like several stays whole (“status”), and small words are not taken for the thing itself", () => {
+  const w = {}; new Function("window", "document", readFileSync((process.env.PAGE_PUBLIC || new URL("../public/", import.meta.url).pathname) + "/ask-card.js", "utf8"))(w, {}); const say = ([app, t]) => w.gfAskCard.ofTool(t, app, {});
+  assert.deepEqual([["Linear", "Update issue status"], ["Hex", "Send analysis"], ["Vercel", "Deploy to vercel"], ["Acme", "Delete all users"], ["Acme", "Update my profile"], ["Notion", "Create pages"], ["Acme", "Delete addresses"]].map(say),
+    ["Update this issue status in Linear?", "Send this analysis in Hex?", "Use “Deploy to vercel” in Vercel?", "Delete all users in Acme?", "Update my profile in Acme?", "Add these pages to Notion?", "Delete these addresses from Acme?"]);
+});
+
 test("TR14 a step declined with a note stays in the chat with your words while Coder goes on, and when another one is declined after it; on a phone its words are whole", { skip, timeout: 90e3 }, async () => {
   const no = (pid, comment) => ({ type: "permanswer", pid, choice: "no", ...(comment ? { comment } : {}), at: T + 4 }), one = [{ type: "user", text: "Go.", at: T }, use("execute_sql", { query: "delete from old" }, { at: T + 3 }), no("c-execute_sql", "Only read, don’t delete")], on = { type: "text", text: "I’ll only read.", at: T + 6 };
   const two = [{ type: "permission", pid: "b1", id: "s1", tool: "bash", lines: ["npm test"], at: T + 7 }, no("b1"), { type: "bash", id: "s1", command: "npm test", at: T + 8 }, { type: "result", id: "s1", code: -1, ran: false, output: "Not run: you said no.", at: T + 9 }];
