@@ -103,6 +103,7 @@
         '<p class="tm-part">Skills</p>' + (s.skills.map((k) => row(two(k.name, (k.description || '') + (k.by ? ' · Added by ' + k.by : '')), sw('skill:' + k.name, k.on, k.name) + btn('editskill:' + k.name, 'Edit', { link: 1 }) + btn('drop:skill:' + k.name, 'Remove', { link: 1 }))).join('') || '<p class="tm-dim">None yet. A skill tells Coder and Mate how your team does something.</p>');
     },
     'team-billing'() {
+      const wayName = (b) => (b === 'cashapp' ? 'Cash App' : b.replace(/(^| )\w/g, (c) => c.toUpperCase()));
       const v = S.v, B = v.bill, b = S.b || { bills: [] }, e = B && B.every, st = v.state; if (!B) return head('Billing', '') + say('Only your team’s admin sees this.');
       if (st === 'free') return head('Billing', 'This team is free.') + say('There is nothing to pay.');
       if (!v.sold && !b.bills.length) return head('Billing', 'Team, paid ' + e + 'ly.') + say(b.err || 'Payments are switched off just now.');
@@ -114,8 +115,8 @@
         row(two('Your seat', seatOf(own.next ? own.next.kind : own.kind).name), esc(seatOf(own.next ? own.next.kind : own.kind).price[e])) + lines + extra +
         (spare && st !== 'ended' ? '<p class="tm-dim">Seats for ' + esc(B.price) + ' ' + per(e) + ' are paid until ' + esc(day(B.end)) + '. A free one is used first when somebody joins.</p>' : '') +
         (e === 'month' && st === 'active' ? row(two('Pay yearly', 'Save ' + v.prices.save + '%, ' + B.yearly + ' a year'), btn('yearly', 'Switch')) : '') +
-        (B.customer ? row(two('Card', b.card ? 'Ends in ' + b.card.last4 : b.err || 'Kept by our payment service'), btn('portal', 'Change')) : '') +
-        b.bills.map((x) => row(two(day(x.at), x.price + ', ' + (x.paid === false ? 'not paid' : 'paid') + (x.pack ? ' · Extra usage' : '')), x.url ? '<a class="tm-link" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (x.open ? 'Pay' : x.paid === false ? 'View' : 'Receipt') + '</a>' : '')).join('') +
+        (B.customer ? row(two('Card', b.card ? (b.card.last4 ? 'Ends in ' + b.card.last4 : wayName(b.card.brand)) : b.err || 'Kept by our payment service'), btn('portal', 'Change')) : '') +
+        b.bills.map((x) => row(two(day(x.at), x.price + ', ' + (x.paid === false ? 'not paid' : x.back ? x.back.toLowerCase() : 'paid') + (x.pack ? ' · Extra usage' : '')), x.url ? '<a class="tm-link" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (x.open ? 'Pay' : x.paid === false ? 'View' : 'Receipt') + '</a>' : '')).join('') +
         (st === 'active' || st === 'past_due' || st === 'unpaid' || (st === 'stopped' && !B.stops) ? row(two('Cancel the plan', st === 'active' ? 'Everybody can work until ' + day(B.end) + '. No money back for days that are left.' : st === 'stopped' ? 'It won’t renew, and you won’t be charged for it again.' : 'It ends now, and the card isn’t tried again.'), btn('cancel', 'Cancel plan', { link: 1, bad: 1 })) : '');
     },
     'set-team'() {

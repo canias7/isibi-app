@@ -216,7 +216,7 @@ export async function priceRight(env, id, cents, every, o) {
 }
 
 /** A page to pay on, closed: "" (it was, or its time was up), "paid", or "paying": somebody is paying on it at this very moment, and nobody knows yet. */
-async function shut(env, id, o) {
+export async function shut(env, id, o) {
   try { await stripe(env, "POST", "/checkout/sessions/" + id + "/expire", {}, o); return ""; } catch (e) { if (e.status === 0 || e.status >= 500) throw e; }
   const s = await stripe(env, "GET", "/checkout/sessions/" + id, null, o).catch((e) => { if (e.status === 404) return {}; throw e; });
   return s.status === "complete" ? "paid" : s.status === "open" ? "paying" : "";

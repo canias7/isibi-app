@@ -56,3 +56,10 @@ run("the desktop app: Stripe's page for the card opens in the browser, and back 
   assert.match(w.stripe.asked.at(-1).b.return_url, /\/plan-done\?back=1$/); assert.ok(!asked.some((u) => /card=1/.test(u)));
   await x.p.waitForTimeout(200); await x.p.evaluate(() => window.dispatchEvent(new Event("focus"))); await x.see("This card was declined too. Try another card.", ".tm-page"); assert.equal(asked.filter((u) => /card=1/.test(u)).length, 1);
 });
+run("money given back is said beside its bill, and another way to pay by its name", async (w, page) => {
+  const ana = w.as("ana"), t = await w.team(ana), c = w.stripe.charges[0], cus = w.stripe.customers[w.stripe.subs.at(-1).customer]; c.amount_refunded = 5000; w.stripe.card = null;
+  cus.invoice_settings = { default_payment_method: { type: "card", card: { brand: "mastercard", last4: "4444" } } };
+  const x = await page(ana, { team: t, at: "/team/billing" }); await x.see("Ends in 4444", ".tm-page"); await x.see("$150, partly refunded", ".tm-page"); await shot(x.p, "given-back");
+  Object.assign(c, { refunded: true, amount_refunded: c.amount }); cus.invoice_settings.default_payment_method = { type: "cashapp", cashapp: {} };
+  await x.p.goto(HOME + "/team/billing"); await x.see("$150, refunded", ".tm-page"); await x.see("Cash App", ".tm-page");
+});

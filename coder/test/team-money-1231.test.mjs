@@ -141,3 +141,45 @@ for (const [says, state, owed] of [["paid", "active", "paid"], ["no", "past_due"
   if (says === "ask") assert.match(r.owedUrl, /^https:\/\/invoice\.stripe\.com\//); else assert.equal(r.owedUrl, undefined);
   assert.equal((await ana.get(at)).d.owed, undefined);
 }, { more: { STRIPE_MANAGED: "off" } });
+run("a team's days of grace are given once: a second month not paid gives no new ones", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), j = await w.join(t, ana, leo), at = "/team/" + t.id + "?fresh=1", { place } = j;
+  w.forward(30 * DAY + 1000); w.stripe.renew(false); const first = (await ana.get(at)).d; assert.equal(first.state, "past_due");
+  w.forward(20 * DAY); assert.equal((await ana.get(at)).d.state, "unpaid");
+  w.forward(10 * DAY + 1000); w.stripe.renew(false); const next = (await ana.get(at)).d;
+  assert.equal(next.state, "unpaid"); assert.equal(next.bill.graceUntil, first.bill.graceUntil);
+  assert.notEqual((await account(w.env, place, "view")).view.state, "past_due", "and their seat is as shut as the team");
+  w.stripe.subs.at(-1).status = "active"; assert.equal((await ana.get(at)).d.state, "active");
+  w.forward(30 * DAY); w.stripe.renew(false); assert.equal((await ana.get(at)).d.state, "past_due", "paid in between, there are 14 days again");
+});
+run("a team is not deleted while somebody pays on its page at that very moment", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana); await w.join(t, ana, leo); await ana.post("/team/" + t.id + "/set", { more: { on: true, cap: 10000, each: 5000 } });
+  const p = (await ana.post("/team/" + t.id + "/checkout", { kind: "pack", uid: leo.id, cents: 2000 })).d.url, del = () => ana.post("/team/" + t.id + "/delete", { confirm: "Sunny Shop" }), sub = w.stripe.subs.at(-1);
+  w.stripe.paying = w.stripe.sessions.at(-1).id;
+  const r = await del(); assert.equal(r.status, 502); assert.match(r.d.error, /nothing was deleted/); assert.equal(sub.cancel_at_period_end, false, "the plan goes on as it was"); assert.equal((await ana.get("/team/" + t.id)).d.state, "active");
+  w.stripe.paying = ""; w.stripe.pay(p); assert.equal((await del()).status, 200); assert.equal(sub.cancel_at_period_end, true);
+});
+run("a team begun is not given up while it is being paid for at that very moment", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), r = await leo.post("/team", { name: "Leo's", every: "month" }), i = await ana.post("/team/" + t.id + "/invite", { emails: [leo.email], kind: "standard" }), secret = i.d.sent[0].link.split(".").at(-1);
+  w.stripe.paying = w.stripe.sessions.at(-1).id;
+  assert.ok((await leo.post("/team/join", { team: t.id, secret })).status >= 500);
+  w.stripe.paying = ""; w.stripe.pay(r.d.url); assert.equal((await leo.get("/team?paid=1")).d.teams[0].name, "Leo's");
+});
+run("cancelled after a declined renewal: its bill is taken back too, so nobody pays it for nothing", async (w) => {
+  const ana = w.as("ana"), t = await w.team(ana); w.forward(30 * DAY + 1000); w.stripe.renew(false); const i = w.stripe.invoices.at(-1); assert.equal(i.status, "open");
+  assert.equal((await ana.post("/team/" + t.id + "/cancel", {})).status, 200); assert.equal(i.status, "void");
+  assert.deepEqual((await ana.get("/team/" + t.id + "/bills")).d.bills.map((x) => x.paid), [true]);
+});
+run("the bill's list says what was given back, and which card pays now", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), bills = async () => (await ana.get("/team/" + t.id + "/bills")).d, cus = w.stripe.customers[w.stripe.subs.at(-1).customer];
+  await w.join(t, ana, leo); await ana.post("/team/" + t.id + "/set", { more: { on: true, cap: 10000, each: 5000 } });
+  w.forward(DAY); const pack = w.stripe.pay((await ana.post("/team/" + t.id + "/checkout", { kind: "pack", uid: leo.id, cents: 2000 })).d.url), first = w.stripe.charges[0];
+  assert.deepEqual((await bills()).bills.map((x) => x.back), [undefined, undefined]);
+  Object.assign(pack, { refunded: true, amount_refunded: pack.amount }); first.amount_refunded = 5000;
+  assert.deepEqual((await bills()).bills.map((x) => x.back), ["Refunded", "Partly refunded"]);
+  Object.assign(first, { refunded: true, amount_refunded: first.amount }); assert.equal((await bills()).bills[1].back, "Refunded");
+  // (A card put in on Stripe's page is the customer's; the plan has none of its own then.)
+  assert.deepEqual((await bills()).card, { brand: "visa", last4: "4242" });
+  w.stripe.card = null; assert.equal((await bills()).card, null);
+  cus.invoice_settings = { default_payment_method: { type: "card", card: { brand: "mastercard", last4: "4444" } } }; assert.deepEqual((await bills()).card, { brand: "mastercard", last4: "4444" });
+  cus.invoice_settings.default_payment_method = { type: "cashapp", cashapp: {} }; assert.deepEqual((await bills()).card, { brand: "cashapp", last4: "" });
+});

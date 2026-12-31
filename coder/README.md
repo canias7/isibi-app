@@ -5560,7 +5560,11 @@ at most, checked by `picked` in `src/team-config.mjs`. Who joins takes a paid se
 - **From the month to the year** starts a new year today (`billing_cycle_anchor: now`); what is left of the month comes off its price.
 - **The bills go to the admin's own address**: the Stripe customer's email is put right when the admin opens the team, buys, or hands it over (`billTo`).
 - **The bill's list** has invoices and packs. A pack makes no invoice, so its link is Stripe's receipt; an invoice that waits to be paid says "Pay".
-- **A deleted team** has its open payment pages closed (`shutPages`), so nobody can pay for it by an old tab.
+- **A deleted team** has its open payment pages closed (`shutPages`), so nobody can pay for it by an old tab. Somebody paying on one at that very moment: nothing is deleted, and a minute later it can be.
+- **The 14 days after a payment that failed are given once** (`since` in the team's record, as an account's own): a second month not paid gives no new ones.
+- **Money given back** is said beside its bill ("refunded", "partly refunded"): Stripe goes on calling the invoice paid. **The card shown** is the plan's own, else the customer's, which is where Stripe's page puts a new one.
+- **One payment for a seat given back** (a refund, or lost to the bank) leaves the seat as it is until the paid time ends; only all of the time's payments given back end the plan. Taking the seat back would make Stripe charge the
+  next person who joins too much: it counts from what it billed last. So give back only the part for the days left, and have the admin move that person to Standard.
 
 **What the team can use.** The admin's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
 by address, plugins people install, Mates' computer use (listed only with `MATE_SCREEN` on), voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets

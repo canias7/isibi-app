@@ -339,7 +339,7 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   s.seat = { id: 0, ...(s.seat || {}), full: n(full) };
   if (!sub) { if (s.sub) s.sub = { ...s.sub, status: "ended" }; return { ok: true }; }
   if (!STATUSES.has(sub.status) || !(sub.start > 0) || !(sub.end > sub.start)) return { ok: false, why: "sub" };
-  s.sub = { id: String(sub.id), status: sub.status, plan: "team", every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(sub.status === "past_due" ? { since: sub.start } : {}) };
+  s.sub = { id: String(sub.id), status: sub.status, plan: "team", every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(sub.status === "past_due" ? { since: sub.since > 0 ? Math.min(sub.since, sub.start) : sub.start } : {}) };
   if (running(s, now)) s.loose = 0;
   roll(s, now);
   for (const g of gifts) { if (g.gone) { if (s.extras[g.id]) s.extras[g.id].ticks = 0; } else give(s, { key: g.id, ticks: (packOf() * n(g.cents)) / PLAN.packCents, month: g.month }, now); }

@@ -15,8 +15,8 @@ import { KINDS, SOLD, counts, covers, seatCents, teamCents } from "./team-config
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
-import { stripe, StripeError, CHECKOUT_MS, all, dropBills, mailMark, onePage, openPage, payWay, priceRight, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
-import { cardOf, payOwed } from "./plan-billing.mjs";
+import { stripe, StripeError, CHECKOUT_MS, all, dropBills, mailMark, onePage, openPage, payWay, priceRight, shut, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
+import { cardOf, face, givenBack, payOwed, paysOf } from "./plan-billing.mjs";
 
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
 const ALIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
@@ -220,31 +220,34 @@ export async function teamPortal(env, id, { origin, app }, { fetchFn = fetch } =
 export async function teamBills(env, id, { fetchFn = fetch } = {}) {
   const { customer, sub } = await team(env, id, "who"), o = { fetchFn };
   if (!customer) return { card: null, bills: [] };
-  const [s, inv, sessions] = await Promise.all([
+  const [s, c, inv, sessions, charges] = await Promise.all([
     sub ? stripe(env, "GET", "/subscriptions/" + sub.id, { expand: { 0: "default_payment_method" } }, o).catch(() => null) : null,
-    stripe(env, "GET", "/invoices", { customer, limit: 24 }, o).catch(() => ({ data: [] })),
+    // (A card put in on Stripe's page can be the customer's, and the plan then has none of its own.)
+    stripe(env, "GET", "/customers/" + customer, { expand: { 0: "invoice_settings.default_payment_method" } }, o).catch(() => null),
+    stripe(env, "GET", "/invoices", { customer, limit: 24, expand: { 0: "data.payments" } }, o).catch(() => ({ data: [] })),
     stripe(env, "GET", "/checkout/sessions", { customer, limit: 100, expand: { 0: "data.payment_intent.latest_charge" } }, o).catch(() => ({ data: [] })),
+    stripe(env, "GET", "/charges", { customer, limit: 100 }, o).catch(() => ({ data: [] })),
   ]);
-  const c = s && s.default_payment_method && s.default_payment_method.card, safe = (u) => { try { return stripePage(u); } catch { return ""; } };
-  const bills = (inv.data || []).filter((i) => i.status !== "draft" && i.status !== "void").map((i) => ({ at: ms(i.created), cents: Number(i.total) || 0, paid: i.status === "paid", ...(i.status === "open" ? { open: true } : {}), url: safe(i.hosted_invoice_url) }));
-  const packs = (sessions.data || []).filter((x) => x.mode === "payment" && x.payment_status === "paid" && x.metadata && x.metadata.kind === "teampack").map((x) => { const paid = (x.payment_intent && x.payment_intent.latest_charge) || {}; return { at: ms(paid.created || x.created), cents: Number(x.amount_total) || 0, paid: true, pack: true, url: safe(paid.receipt_url) }; });
-  return { card: c ? { brand: String(c.brand || ""), last4: String(c.last4 || "") } : null, bills: [...bills, ...packs].sort((x, y) => y.at - x.at).slice(0, 24) };
+  const card = face((s && s.default_payment_method) || (c && c.invoice_settings && c.invoice_settings.default_payment_method)), back = (list) => { const g = givenBack(list); return g ? { back: g } : {}; }, safe = (u) => { try { return stripePage(u); } catch { return ""; } };
+  const bills = (inv.data || []).filter((i) => i.status !== "draft" && i.status !== "void").map((i) => ({ at: ms(i.created), cents: Number(i.total) || 0, paid: i.status === "paid", ...back(paysOf(i, charges.data || [])), ...(i.status === "open" ? { open: true } : {}), url: safe(i.hosted_invoice_url) }));
+  const packs = (sessions.data || []).filter((x) => x.mode === "payment" && x.payment_status === "paid" && x.metadata && x.metadata.kind === "teampack").map((x) => { const paid = (x.payment_intent && x.payment_intent.latest_charge) || {}; return { at: ms(paid.created || x.created), cents: Number(x.amount_total) || 0, paid: true, pack: true, ...back([paid]), url: safe(paid.receipt_url) }; });
+  return { card: card ? { brand: card.brand, last4: card.last4 } : null, bills: [...bills, ...packs].sort((x, y) => y.at - x.at).slice(0, 24) };
 }
 /** Not renewed (it runs to its paid end, then it is read only), or renewed after all. (Stripe is asked how the plan stands first: news of a payment that failed may be on its way.) */
 export async function teamRenew(env, id, on, { fetchFn = fetch } = {}) {
   await reconcileTeam(env, id, { fetchFn });
-  const { sub } = await team(env, id, "who");
+  const { sub, customer } = await team(env, id, "who");
   if (!sub || !(on ? ["active", "ending", "past_due"] : ["active", "ending", "past_due", "disputed"]).includes(sub.status)) return { why: "none" };
-  if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) await stripe(env, "DELETE", "/subscriptions/" + sub.id, null, { fetchFn });
+  if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) { await stripe(env, "DELETE", "/subscriptions/" + sub.id, null, { fetchFn }); await dropBills(env, customer, { fetchFn }).catch((e) => console.log("team bill: " + String(e.message).slice(0, 120))); }
   else await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn });
   await reconcileTeam(env, id, { fetchFn });
   return { ok: true };
 }
-/** The team's pages to pay on that are still open, closed: nobody can pay on them. */
+/** The team's pages to pay on that are still open, closed: nobody can pay on them. (Somebody paying on one at this very moment: it throws, and a minute later it is known what they paid for.) */
 export async function shutPages(env, id, { fetchFn = fetch } = {}) {
   const { customer } = await team(env, id, "who"), o = { fetchFn };
   if (!customer || (await customerGone(env, customer, o))) return;
-  for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, o).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; });
+  for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) if ((await shut(env, s.id, o)) === "paying") throw new StripeError(409, "paying");
 }
 /** The team is being deleted: nobody is charged for it again. Throws when Stripe can't be told, and then nothing is deleted. */
 export async function closeTeam(env, id, { fetchFn = fetch } = {}) {
@@ -253,6 +256,7 @@ export async function closeTeam(env, id, { fetchFn = fetch } = {}) {
   if (!customer || (await customerGone(env, customer, o))) return;
   await shutPages(env, id, o);
   for (const s of await all(env, "/subscriptions", { customer }, o)) if (ALIVE.has(s.status) || s.status === "incomplete" || s.status === "paused") await stripe(env, "DELETE", "/subscriptions/" + s.id, null, o).catch((e) => { if (e.status !== 404) throw e; });
+  await dropBills(env, customer, o);
 }
 /**
  * ANOTHER CARD PUT IN AT STRIPE: the team's plan is paid with it from now on, and so is a renewal the old one was declined for. Asked when the

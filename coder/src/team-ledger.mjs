@@ -35,7 +35,7 @@ export function teamState(s, now) {
   const p = s.bill.sub;
   if (!p) return "new";
   if (p.status === "disputed") return "stopped";
-  if (p.status === "past_due") return now < p.start + TEAM.graceMs ? "past_due" : "unpaid";
+  if (p.status === "past_due") return now < (p.since || p.start) + TEAM.graceMs ? "past_due" : "unpaid";
   if (p.status === "active" || p.status === "ending") return now < p.end + (p.status === "ending" ? 0 : LATE_NEWS_MS) ? p.status : "ended";
   return "ended";
 }
@@ -427,14 +427,14 @@ export function view(s, { by }, now) {
       log: s.log.slice(-LOG_SHOWN).reverse().map((x) => ({ ...x, by: name(x.by), ...(x.to ? { to: Object.hasOwn(s.people, x.to) ? name(x.to) : x.to } : {}) })),
       count: active(s).length + waiting(s, now).length, seats: taken(s), more: { ...s.more, spent: spent.all }, ...(s.paid ? { spare: Object.fromEntries(KINDS.map((k) => [k, Math.max(0, s.paid.n[k] - taken(s)[k])])) } : {}),
     } : {}),
-    ...(owner ? { bill: { every: p && p.every === "year" ? "year" : "month", next, paid: s.paid ? s.paid.n : null, cents: teamCents(s.paid ? s.paid.n : next, p && p.every), nextCents: teamCents(next, p && p.every), customer: !!s.bill.customer, ...(p ? { start: p.start, end: p.end, status: p.status, ...(p.stops ? { stops: true } : {}), graceUntil: p.start + TEAM.graceMs } : {}) } } : {}),
+    ...(owner ? { bill: { every: p && p.every === "year" ? "year" : "month", next, paid: s.paid ? s.paid.n : null, cents: teamCents(s.paid ? s.paid.n : next, p && p.every), nextCents: teamCents(next, p && p.every), customer: !!s.bill.customer, ...(p ? { start: p.start, end: p.end, status: p.status, ...(p.stops ? { stops: true } : {}), graceUntil: (p.since || p.start) + TEAM.graceMs } : {}) } } : {}),
   };
 }
 /** What each place's own meter must hold (src/plan-ledger.mjs, "seat"): sent after every change, again and again without harm. */
 export function seats(s, a, now) {
   roll(s, now);
   const p = s.bill.sub, gone = !!s.deleted;
-  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, gifts: s.month ? s.bill.packs.filter((k) => k.uid === x.uid && k.at >= s.month.start).map((k) => ({ id: k.id, cents: k.cents, month: s.month.start, gone: !!k.gone })) : [] })) };
+  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", ...(p.since ? { since: p.since } : {}), start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, gifts: s.month ? s.bill.packs.filter((k) => k.uid === x.uid && k.at >= s.month.start).map((k) => ({ id: k.id, cents: k.cents, month: s.month.start, gone: !!k.gone })) : [] })) };
 }
 
 const clean = (c) => counts((k) => Math.max(0, Math.min(TEAM.max, Math.floor(Number(c && c[k]) || 0))));
@@ -444,7 +444,9 @@ export function applyBill(s, { seq, customer, sub, packs = [] }, now) {
   if (!b.customer || customer !== b.customer) return no("customer");
   if (!(seq > b.applied)) return { ok: true, old: true };
   b.applied = seq;
-  if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), ...(sub.stops ? { stops: true } : {}), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: Object.fromEntries(KINDS.map((k) => [k, String((sub.items && sub.items[k]) || "")])) };
+  // (Since when it is not paid: into the next month unpaid, it is still that day. As an account's own.)
+  const was = b.sub, since = was && was.status === "past_due" ? was.since || was.start : sub && sub.start;
+  if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), ...(sub.stops ? { stops: true } : {}), ...(sub.status === "past_due" ? { since } : {}), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: Object.fromEntries(KINDS.map((k) => [k, String((sub.items && sub.items[k]) || "")])) };
   else if (!sub && b.sub) b.sub = { ...b.sub, status: "ended" };
   const had = new Set(b.packs.map((p) => p.id));
   b.packs = packs.filter((p) => Object.hasOwn(s.people, String(p.uid)));

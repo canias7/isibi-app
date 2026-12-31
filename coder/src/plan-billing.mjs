@@ -14,7 +14,7 @@ const PM = /^pm_\w{1,80}$|^card_\w{1,80}$/, KIND = "backup", ROWS = 40;
 export const TRY_AGAIN_MS = 20 * 3_600_000;
 const byStripe = (env, s) => managed(env) || !!(s && s.managed_payments && s.managed_payments.enabled);
 /** What the page may know of a way to pay. */
-const face = (p) => { if (!p || typeof p !== "object") return null; const c = p.card || {}; return p.type === "card" || p.card ? { brand: String(c.brand || "card").slice(0, 20), last4: /^\d{4}$/.test(String(c.last4)) ? String(c.last4) : "", month: Number(c.exp_month) || 0, year: Number(c.exp_year) || 0 } : { brand: String(p.type || "").replace(/_/g, " ").slice(0, 30), last4: "", month: 0, year: 0 }; };
+export const face = (p) => { if (!p || typeof p !== "object") return null; const c = p.card || {}; return p.type === "card" || p.card ? { brand: String(c.brand || "card").slice(0, 20), last4: /^\d{4}$/.test(String(c.last4)) ? String(c.last4) : "", month: Number(c.exp_month) || 0, year: Number(c.exp_year) || 0 } : { brand: String(p.type || "").replace(/_/g, " ").slice(0, 30), last4: "", month: 0, year: 0 }; };
 
 /** The ways to pay of one customer: { main, backup, spare, sub, own, theirs }. `main`: the subscription's own, else the customer's. */
 async function cards(env, customer, subId, o) {
@@ -32,6 +32,10 @@ async function cards(env, customer, subId, o) {
 }
 
 const link = (u) => (onStripe(u) ? String(u) : "");
+/** What of these payments' money was given back, in words: "Refunded", "Partly refunded" or "". */
+export const givenBack = (charges) => (!charges.some((c) => Number(c.amount_refunded) > 0 || c.refunded === true) ? "" : charges.every((c) => c.refunded === true) ? "Refunded" : "Partly refunded");
+/** An invoice's own payments. (One given back stays "paid" at Stripe: its payment's charge tells.) */
+export const paysOf = (i, charges) => { const by = ((i.payments && i.payments.data) || []).map((p) => idOf(p.payment && p.payment.payment_intent)).filter(Boolean); return charges.filter((c) => c.paid && by.includes(idOf(c.payment_intent))); };
 /** Invoices and packs, newest first: { at, what, cents, status, url, file }. `subId`: the plan there is; only its own bill can still be paid. */
 async function invoices(env, customer, subId, o) {
   const [bills, pages] = await Promise.all([stripe(env, "GET", "/invoices", { customer, limit: ROWS }, o), stripe(env, "GET", "/checkout/sessions", { customer, limit: 100, expand: { 0: "data.payment_intent.latest_charge" } }, o)]);

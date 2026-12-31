@@ -235,7 +235,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         if (cleanTeamName(b.confirm) !== me.teamName) return json({ error: "Type the team’s name to delete it." }, 400);
         // (Not renewed from now on; ended for good when the days to change one's mind are over, with everything in it.)
         const plan = (await team(env, id, "who", {}, now)).sub, renews = !!plan && plan.status !== "ending" && !plan.stops;
-        try { await teamRenew(env, id, false, o); await shutPages(env, id, o); } catch { return json({ error: "The team’s plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
+        try { await shutPages(env, id, o); await teamRenew(env, id, false, o); } catch { return json({ error: "The team’s plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
         // (The company's sign-in ends and its domains are free again; brought back, the team sets them up anew.)
         await closeSecurity(env, id, by, o).catch((e) => console.log("team security: " + String(e.name)));
         const seats = (await team(env, id, "seats", {}, now)).seats, no = await ask("drop", { renews });
