@@ -5724,6 +5724,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // A SPECIAL PERMISSION's value in the chat's list now: "ask" or "deny"; "" where the page sends none (Coder's own tests, a
   // job from GitHub): Coder's checks then work as before. coder-toolchoices.mjs SPECIAL_ROWS.
   const specialOf = (k) => { if (localGloopy || hereHelper) return { keys: "deny", rm: "deny", outsideWrite: perms.t_outside === "allow" ? "" : perms.t_outside }[k] || ""; if (github) return ""; const sp = ownRules.toolChoices && ownRules.toolChoices.special; const v = sp && sp[k]; return v === "ask" || v === "deny" ? v : ""; };
+  /** The password and key folder a full path is in, by its own spelling or by where its links lead: "" or the folder. 2026-12-31. */
+  const keyFolderAt = (at) => {
+    const posix = (x) => String(x || "").replace(/\\/g, "/"), to = (p) => { try { return posix(realPath(p)); } catch { return ""; } };
+    const h = posix(deps.home), lands = h ? to(at) : "";
+    return keyFolderOf(at, h) || (lands && (keyFolderOf(lands, to(h)) || keyFolderOf(lands, h))) || "";
+  };
   // (The safety checker's Ask: a block shows the person its reason on the card, where someone can answer.)
   const checkerAsks = () => specialOf("checker") === "ask" && canAsk();
   // THE GIT PUSH ROW (Permissions page, the owner 2026-12-21, "B"): its value in the chat's list now, per shell, "ask" (the
@@ -12118,12 +12124,14 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const kh = String(deps.home || "").replace(/\\/g, "/");
           const raw = String(fileTarget).replace(/\\/g, "/");
           const full = raw.startsWith("~/") && kh ? kh + raw.slice(1) : /^([A-Za-z]:)?\//.test(raw) ? raw : pathPosix.join(String(ruleCwd() || "/").replace(/\\/g, "/"), raw);
-          const kf = keyFolderOf(pathPosix.normalize(full), kh);
+          // (By a link that leads there too, as for a command. 2026-12-31.)
+          const kf = keyFolderAt(pathPosix.normalize(full));
           const ks = kf ? specialOf("keys") : "";
           if (ks === "deny") { const m = keysDeniedWhy(kf); emit({ type: "result", id: c.id, code: 1, ran: false, output: m }); reply(m); continue; }
           // (Outside the chat's folders, where the outside card asks anyway, that one card is the question: no second card.)
-          const fullN = pathPosix.normalize(full), inside = workdirs.some((d) => { const w = String(d).replace(/\\/g, "/").replace(/\/+$/, ""); return fullN === w || fullN.startsWith(w + "/"); });
-          const mk = modeNow(), orv = outsideReadOf(), outsideAsks = !inside && mk !== "bypassPermissions" && (OUTSIDE_EDITS.has(c.name) ? specialOf("outsideWrite") !== "deny" : orv ? orv === "ask" : outsideReadsAsk !== false && mk !== "auto");
+          const fullN = (leadsTo(pathPosix.normalize(full), workdirs, (x) => realPath(x)) || pathPosix.normalize(full)).replace(/\\/g, "/"), inside = workdirs.some((d) => { const w = String(d).replace(/\\/g, "/").replace(/\/+$/, ""); return fullN === w || fullN.startsWith(w + "/"); });
+          // (A read that a rule opens has no outside card, so this row's own question is asked. 2026-12-31.)
+          const mk = modeNow(), orv = outsideReadOf(), outsideAsks = !inside && mk !== "bypassPermissions" && (OUTSIDE_EDITS.has(c.name) ? specialOf("outsideWrite") !== "deny" : (orv ? orv === "ask" : outsideReadsAsk !== false && mk !== "auto") && !outsideReadAllowed(withoutPageRules(ownRules), c.name, fullN, { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) }));
           if (ks === "ask" && !outsideAsks && !(fileDec && fileDec.verdict === "ask")) fileDec = { ...(fileDec || {}), verdict: "ask", why: keysAskWhy(kf), keys: kf };
         }
         // EDITING SAFETY HOOK SCRIPTS (Special permissions, the owner 2026-12-15): a write, an edit or a notebook edit of a
@@ -13191,6 +13199,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (net && net.end === "stop") { ended = "stop"; break; }
           if (net) { failed.push(path + ": " + net.told); continue; }
           let f = await facts(path, networkPath(path));
+          let asked = false;
           const how = f.error ? (/^that path (is|leads) outside the project\b/.exec(f.error) || [])[1] || "" : "";
           if (how) {
             // READ'S CHECK FOR A PATH OUTSIDE (outsidePlan): Never refuses; bypass permissions, the row's Always allow, Auto (with
@@ -13203,6 +13212,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             if (!ok) {
               if (m1 === "dontAsk") { failed.push(path + ": " + outsideTold("read", where)); continue; }
               const card = { tool: "read", hookTool: "SendUserFile", id: c.id, path: where, what: "Send you " + where, why: outsideWhy("read", where), told: outsideTold("read", where) };
+              asked = true;
               const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
               if (!a) { failed.push(path + ": " + card.told); continue; }
               const o = answerOutcome(a);
@@ -13214,6 +13224,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           } else if (dec && dec.verdict === "ask" && !f.error) {
             // (An ask rule on reading it asks, as for read.)
             const card = { tool: "read", hookTool: "SendUserFile", id: c.id, path: where, what: "Send you " + where, why: dec.why, told: dec.why, byRule: true };
+            asked = true;
             const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
             if (!a) { failed.push(path + ": " + dec.why); continue; }
             const o = answerOutcome(a);
@@ -13223,7 +13234,17 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           }
           if (f.error) { failed.push(path + ": " + f.error); continue; }
           // (A password and key folder: its special permission, Never refuses.)
-          { const at = pathPosix.normalize(String(f.path).replace(/\\/g, "/")), homes = [String(deps.home || "")]; try { homes.push(String(realPath(homes[0]) || "")); } catch { /* as written */ } const kf = homes.map((h) => keyFolderOf(at, h.replace(/\\/g, "/"))).find(Boolean) || ""; if (kf && specialOf("keys") === "deny") { failed.push(path + ": " + keysDeniedWhy(kf)); continue; } }
+          { const at = pathPosix.normalize(String(f.path).replace(/\\/g, "/")), homes = [String(deps.home || "")]; try { homes.push(String(realPath(homes[0]) || "")); } catch { /* as written */ } const kf = homes.map((h) => keyFolderOf(at, h.replace(/\\/g, "/"))).find(Boolean) || ""; if (kf && specialOf("keys") === "deny") { failed.push(path + ": " + keysDeniedWhy(kf)); continue; }
+            // (Its Ask asks, unless a card above was the question already. 2026-12-31.)
+            if (kf && !asked && specialOf("keys") === "ask") {
+              const card = { tool: "read", hookTool: "SendUserFile", id: c.id, path: where, what: "Send you " + where, why: keysAskWhy(kf), told: keysAskWhy(kf) };
+              const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+              if (!a) { failed.push(path + ": " + card.told); continue; }
+              const o = answerOutcome(a);
+              if (o === "stop") { ended = "stop"; break; }
+              if (o === "said") { failed.push(path + ": " + saidReply(a)); continue; }
+              if (o !== "go") { failed.push(path + ": the owner said no"); continue; }
+            } }
           if (sentNow.some((x) => x.path === f.path)) continue;
           filesSent++;
           sentNow.push(f);
