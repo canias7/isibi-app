@@ -373,3 +373,18 @@ test("SF wiring: the runner tells the desktop app over IPC, the app keeps it per
   }
   assert.ok(JSON.parse(src("desktop/package.json")).build.files.includes("sent-files.js"));
 });
+
+test("without a plan what a chat shows still opens: a picture that was sent, a picture, a file and pasted words of one's own", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", long = Array.from({ length: 40 }, (_, i) => "line " + i).join("\n");
+    const { p, errors } = await site(browser, { events: [{ ...RECORD[0], text: RECORD[0].text + "\n\n" + long, pastes: [long.length], images: 1, thumbs: [dot], files: [{ name: "list.zip", size: 900 }] }, ...RECORD.slice(1)] });
+    await p.waitForSelector(".cd-sentf-img img"); await p.evaluate(() => { window.gfPlan.locked = () => true; });
+    assert.equal(await p.evaluate(() => window.gfPlanLock.on()), true);
+    for (const [press, shown] of [[".cd-sentf-img", "#cdSentLb img"], ["[data-upeek-pic]", "#cdPeek .cd-peek-img"], ["[data-upeek-file]", "#cdPeek .cd-peek-none"], ["[data-upeek-paste]", "#cdPeek .cd-peek-text"]]) {
+      await p.locator(press).first().click(); await p.waitForTimeout(250); assert.equal(await p.locator(".gf-lock").count(), 0, press + ": the card about plans came instead");
+      await p.waitForSelector(shown); await p.keyboard.press("Escape"); await p.waitForSelector(shown, { state: "detached" });
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
