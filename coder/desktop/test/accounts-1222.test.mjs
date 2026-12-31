@@ -33,6 +33,22 @@ test("AC1 another account signs in: the first one's voice talk, tasks and lists 
   assert.equal(a.use(""), false, "signed out: nothing moves");
 });
 
+test("AC1b what Coder did in one account's chats (the Activity page's list, in ~/.coder) isn't shown to another, and is back when the first signs in again (2026-12-31)", () => {
+  const d = temp(), home = temp(), log = join(home, ".coder", "activity.jsonl"), a = makeAccountData({ dir: d, also: { "activity.jsonl": log } });
+  fs.mkdirSync(join(home, ".coder")); a.use("ana"); fs.writeFileSync(log, "ANA");
+  a.use("ben"); assert.equal(rd(log), null); fs.writeFileSync(log, "BEN");
+  a.use("ana"); assert.equal(rd(log), "ANA"); a.use("ben"); assert.equal(rd(log), "BEN");
+  // (Two disks: copied. Held by another program: it stays, whole, and the rest is changed over all the same.)
+  for (const code of ["EXDEV", "EBUSY"]) {
+    const d2 = temp(), h2 = temp(), l2 = join(h2, "activity.jsonl"), fsx = { ...fs, renameSync: (x, y) => { if (x === l2 || y === l2) throw Object.assign(new Error(code), { code }); return fs.renameSync(x, y); } };
+    const b = makeAccountData({ dir: d2, also: { "activity.jsonl": l2 }, fsx }); b.use("ana"); fs.writeFileSync(l2, "ANA"); fs.writeFileSync(join(d2, "voice-past.json"), "ANA");
+    assert.equal(b.use("ben"), true); assert.equal(rd(join(d2, "voice-past.json")), null);
+    assert.equal(rd(l2), code === "EXDEV" ? null : "ANA"); b.use("ana"); assert.equal(rd(l2), "ANA"); assert.equal(rd(join(d2, "voice-past.json")), "ANA");
+  }
+  const main = fs.readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(main, /also: \{ "activity\.jsonl": path\.join\(os\.homedir\(\), "\.coder", "activity\.jsonl"\) \}/);
+});
+
 test("AC2 the computer stops in the middle of the change: the next start finishes it, and nothing is mixed or lost", () => {
   for (let at = 0; at < 14; at++) {
     const d = temp(); let n = 0, armed = false;

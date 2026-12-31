@@ -5347,7 +5347,8 @@ subagent memory and everything in the projects, and lists what it could not dele
   `voice-past-coder.json`, `voice-picks.json`, `voice-terms.json`, `sent-files.json`, `window.json`, what older versions left (`computer.json`, `screen-helper.json`,
   `voice-transcript-screen.json`, `coder-window.json`, `one-view.json`), the activity log
   (`activity.json`, `activity.jsonl` or `activity/`) and `logs/` (and a Mac's `~/Library/Logs/Go Farther`); in `~/.coder`
-  `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/` and `scheduled-tasks/`.
+  `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/`, `scheduled-tasks/` and the
+  Activity page's `activity.jsonl` (which also changes over with the account: `desktop/account-data.js`).
 - Kept: `account.bin`, `desktop-install.json` and the browser storage (the sign-in), `agent/`, `remote.json` and the launcher
   files (Remote Control and the phone helper keep their own switches), `whats-new.json`; in `~/.coder` CODER.md, settings.json,
   rules, skills, commands, agents, workflows, output-styles, plugins, mcp-auth.json, agent-memory, hook-worktrees, and the
