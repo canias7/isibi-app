@@ -315,8 +315,8 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
     // (A bigger plan counts only once it is paid.)
     const plan = !planBy(sub.plan) ? (was && was.plan) || PLANS[0].id : late && was && planBy(was.plan) && planBy(sub.plan).times > planBy(was.plan).times ? was.plan : sub.plan;
     const next = sub.next && planBy(sub.next.plan) && EVERY.includes(sub.next.every) ? { plan: sub.next.plan, every: sub.next.every, at: n(sub.next.at) || sub.end } : null;
-    // (Since when it is not paid: its renewal, or a payment in the middle that failed. Into the next month unpaid, it is still that day.)
-    const since = !late ? 0 : was && was.status === "past_due" ? was.since || was.start : now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
+    // (Since when it is not paid: its renewal (`coming`: that bill is still open, however late it is heard of), or a payment in the middle that failed. Into the next month unpaid, it is still that day.)
+    const since = !late ? 0 : was && was.status === "past_due" ? was.since || was.start : sub.coming || now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
     s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}), ...(sub.back ? { back: true } : {}), ...(sub.coming ? { coming: true } : {}), ...(sub.other ? { other: true } : {}) };
   }
   else if (!sub && s.sub) s.sub = { ...s.sub, status: "ended" };

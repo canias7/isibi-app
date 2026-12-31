@@ -2,8 +2,11 @@
 // disputes, played against the rules. Each case here is one that ended differently from what the person had paid for.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DAY_MS, PLAN, TICKS } from "../src/plan-config.mjs";
+import { room } from "../src/plan-ledger.mjs";
 import { world } from "./team-fakes.mjs";
 
+const HOUR = 3_600_000;
 const run = (name, fn, more = {}) => test(name, async () => { const w = world({ more: { CODER_PLANS_ALL: "on", STRIPE_MANAGED: "off", ...more } }); try { await fn(w); } finally { w.end(); } });
 const plan = async (p) => (await p.get("/plan?fresh=1")).d;
 const buy = async (w, p, what = { plan: "pro", every: "month" }) => { const r = await p.post("/plan/checkout", { kind: "plan", ...what }); assert.equal(r.status, 200, JSON.stringify(r.d)); const c = w.stripe.pay(r.d.url); assert.ok(c); assert.equal((await plan(p)).state, "active"); return c; };
@@ -28,4 +31,13 @@ run("the same for a team", async (w) => {
   const r = await ana.post(url + "/checkout", { kind: "team", every: "month" }); assert.equal(r.status, 200, JSON.stringify(r.d)); assert.ok(w.stripe.pay(r.d.url));
   assert.equal(await state(), "active");
   w.stripe.fight(w.stripe.charges.at(-1), "needs_response"); assert.equal(await state(), "stopped");
+});
+run("a renewal that was declined holds little use, however late that is known", async (w) => {
+  const ana = w.as("ana"), rec = () => w.env.PLAN_ACCOUNT.of(ana.id), left = () => room(structuredClone(rec()), w.clock()).left / TICKS, late = async () => { const v = await plan(ana); assert.equal(v.state, "past_due"); assert.equal(v.graceUntil, rec().sub.start + PLAN.graceDays * DAY_MS); assert.equal(left(), PLAN.graceMost / TICKS); };
+  // (The new month was known, and the news that its payment was declined comes five days later.)
+  await buy(w, ana, { plan: "max", every: "month" }); over(w); w.stripe.renew(false); w.stripe.subs[0].status = "active"; assert.equal((await plan(ana)).state, "active");
+  w.stripe.subs[0].status = "past_due"; w.forward(5 * DAY_MS); await late();
+  // (A plan that was disputed as it renewed, and isn't any more.)
+  const bo = w.as("bo"), c = await buy(w, bo, { plan: "max", every: "month" }); w.stripe.fight(c, "needs_response"); await plan(bo); over(w); w.stripe.renew(false); w.forward(HOUR); await plan(bo); w.forward(9 * DAY_MS);
+  w.stripe.fight(c, "won"); const v = await plan(bo), s = w.env.PLAN_ACCOUNT.of(bo.id); assert.equal(v.state, "past_due"); assert.equal(room(structuredClone(s), w.clock()).left, PLAN.graceMost); assert.equal(v.graceUntil, s.sub.start + PLAN.graceDays * DAY_MS);
 });
