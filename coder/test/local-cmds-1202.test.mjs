@@ -232,9 +232,9 @@ test("LC8 in the browser: /context, /compact, /context again, /status and /clear
     // the numbers are there.)
     for (let i = 0; i < 20; i++) {
       await send(p, "/context");
-      if (await p.waitForFunction(() => document.body.textContent.includes("Context Usage"), null, { timeout: 1500 }).then(() => true, () => false)) break;
+      if (await p.waitForFunction(() => document.body.textContent.includes("Coder’s instructions"), null, { timeout: 1500 }).then(() => true, () => false)) break;
     }
-    await p.waitForFunction(() => document.body.textContent.includes("Context Usage"));
+    await p.waitForFunction(() => document.body.textContent.includes("Coder’s instructions"));
     await shot(p, "2-context");
     await send(p, "/status");
     await p.waitForFunction(() => document.body.textContent.includes("Folder: Ana’s MacBook: /Users/ana/projects/shop"));

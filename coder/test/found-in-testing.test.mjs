@@ -1522,8 +1522,8 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   const agentSrc = readFileSync(HERE("container/coder-agent.mjs"), "utf8");
   const per = /At most about ([\d,]+) characters per call/.exec(agentSrc);
   assert.ok(per && page.includes("Up to about <b>" + per[1] + " characters</b>"), "the size write's description gives");
-  assert.match(ui, /new diagnostic issue/);
-  assert.ok(page.includes("<code>Found 1 new diagnostic issue in 1 file</code>"));
+  assert.match(ui, />Found ' \+ all \+ ' problem'/);
+  assert.ok(page.includes("<b>Found 1 problem in cart.js</b>"));
   for (const d of [".husky", ".vscode", ".devcontainer"]) assert.ok(A.PROTECTED_DIRS.includes(d) && page.includes("<code>" + d + "</code>"), d);
   for (const f of [".envrc", ".npmrc", ".pre-commit-config.yaml", ".mcp.json"]) assert.ok(A.PROTECTED_FILES.includes(f) && page.includes("<code>" + f + "</code>"), f);
   // Edit's, from the code too: its size limit, the notebook's way round, the card's cut mark, a folder's instructions.
@@ -2036,7 +2036,7 @@ test("CD259 after each write or edit of a file a language server takes, its new 
   // write's own list in a chat from before stays as it was.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   assert.match(ui, /else if \(e\.type === 'diagnostics'\) out\.push\(diagnosticsHTML\(e, i\)\);/);
-  assert.match(ui, /'">Found ' \+ n \+ ' new diagnostic issue' \+ \(n === 1 \? '' : 's'\) \+ ' in ' \+ files\.length \+ ' file' \+ \(files\.length === 1 \? '' : 's'\)/);
+  assert.match(ui, /'">Found ' \+ n \+ ' problem' \+ \(n === 1 \? '' : 's'\) \+ ' in ' \+ \(files\.length === 1 \? esc\(files\[0\]\.path/);
   assert.match(ui, /const mark = \(s\) => \(\{ error: '✘', warning: '⚠', info: 'ℹ', hint: '★' \}\[s\] \|\| '●'\);/);
   assert.match(ui, /stepChange\(r, key\) \+\n[^\n]*\n\s+stepFiles\(r, key\) \+\n[^\n]*\n\s+stepProblems\(r, key\) \+/);
   assert.match(ui, /on\('\.cd-probs-row', 'click'/);

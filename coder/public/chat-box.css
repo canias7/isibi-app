@@ -69,4 +69,4 @@ html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec) > :is(.cd-vmode
 html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec):is(.has-text, :has(> :is(.cd-boxatt, .cd-stop))) > .cd-vmode { display: none; } html:not(.ph) #gfApp#gfApp #cdForm:not(.is-cvoice, .is-voicerec):has(> .cd-boxatt) > .cd-main-send { display: grid; }
 
 /* "N RUNNING TASKS", OVER THE BOX: its words start where the box's own do (on a computer the bubbles' too); on a phone also when the box has two rows. */
-:is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-bgline { margin-left: 56px; } html.ph :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-composewrap:has(> .cd-compose.is-wide) .cd-bgline { margin-left: 16px; }
+:is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) :is(.cd-bgline, .cd-goalbar, .cd-loopline) { margin-left: 56px; } html.ph :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-composewrap:has(> .cd-compose.is-wide) :is(.cd-bgline, .cd-goalbar) { margin-left: 16px; }

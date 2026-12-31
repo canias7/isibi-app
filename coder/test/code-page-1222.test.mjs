@@ -110,7 +110,7 @@ test("CP1 the steps of lsp, stop_job and memory, and the problems row that opens
     for (const s of await p.locator(".tl-done").all()) await s.click();
     const log = await p.locator(".cd-log").innerText();
     await shot(p, "code-1222-steps.png");
-    assert.match(log, /Found 1 new diagnostic issue in 1 file/);
+    assert.match(log, /Found 1 problem in [^\s/]+\.\w+/);
     assert.match(log, /Saved 2 memories/);
     assert.match(log, /Stopped/);
     assert.match(log, /goToDefinition|Looked up/);

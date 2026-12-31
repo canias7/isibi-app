@@ -127,13 +127,13 @@ test("CD381c the page shows a monitor's step with the eye, and each event with t
   const STEP_ICON = { bash: "b", monitor_job: "m" };
   const { monitorHTML } = new Function("esc", "STEP_ICON", "const GLOOPY = false;\n" + ends + grab("noColor") + grab("stepIcon") + grab("monitorHTML") + "return { monitorHTML };")(esc, STEP_ICON);
   const h = monitorHTML({ job: "job7", desc: "The <server>'s log", lines: ["GET /api 500", "<b>x</b>"], dropped: 2, end: { why: "exit", code: 0 } });
-  // (Since 2026-12-09 each event is its own row showing the line it caught, as Claude Code's; the description is on the end row.)
-  assert.match(h, /<b>Monitor event<\/b> · <span class="cd-monev-caught">GET \/api 500<\/span>/);
-  assert.match(h, /<b>Monitor event<\/b> · <span class="cd-monev-caught">&lt;b&gt;x&lt;\/b&gt;<\/span>/);
+  // (Since 2026-12-09 each event is its own row showing the line it caught, under the watch's own name, as a Mate's since 2026-12-31.)
+  assert.match(h, /<b>The &lt;server&gt;&#39;s log<\/b> · <span class="cd-monev-caught">GET \/api 500<\/span>/);
+  assert.match(h, /<b>The &lt;server&gt;&#39;s log<\/b> · <span class="cd-monev-caught">&lt;b&gt;x&lt;\/b&gt;<\/span>/);
   assert.match(h, /\(2 more left out\)/);
-  assert.match(h, /<b>Monitor<\/b> · The &lt;server&gt;&#39;s log · ended \(exit 0\)/);
+  assert.match(h, /<b>The &lt;server&gt;&#39;s log<\/b> · ended<\/span>/);
   assert.match(h, /<path d="m"\/>/, "the eye");
-  assert.match(monitorHTML({ desc: "Deploy", lines: [], end: { why: "limit" } }), /<b>Monitor<\/b> · Deploy · reached its deadline<\/span><\/div><\/div>$/);
+  assert.match(monitorHTML({ desc: "Deploy", lines: [], end: { why: "limit" } }), /<b>Deploy<\/b> · reached its time limit<\/span><\/div><\/div>$/);
   assert.match(src, /else if \(e\.type === 'note'\) out\.push\(e\.monitor && typeof e\.monitor === 'object' \? monitorHTML\(e\.monitor\) : /);
   assert.match(src, /const k = e\.tool === 'monitor' \|\| e\.monitor === true \? 'monitor_job' : /);
   // The group line says "started 1 monitor" (a step of the old monitor, in an old chat, still "checked 1 background job").

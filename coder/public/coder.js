@@ -4745,7 +4745,7 @@
     const before = S.events.slice(0, i), u = before.findLastIndex((e) => e && e.type === 'user');
     const asked = u >= 0 && !before.slice(u + 1).some((e) => e && e.type !== 'note' && e.type !== 'thinking' && !e.once) ? before[u] : null;
     const again = asked && typeof asked.text === 'string' && !asked.images && !(asked.files || []).length && !/^\(see the (picture|attached files?)\)$/.test(asked.text);
-    return '<button type="button" class="cd-card-no cd-resume" data-resume="' + (again ? 'again' : 'lost') + '">' + (again ? 'Try again' : 'Resume') + '</button>';
+    return '<button type="button" class="gls-pill is-sm" data-resume="' + (again ? 'again' : 'lost') + '">' + (again ? 'Try again' : 'Resume') + '</button>';
   }
   function withPending(p, events) {
     if (!p || p.status !== 'running') return events;
@@ -5870,11 +5870,9 @@
    * A MONITOR'S EVENT IN THE CHAT (the reference app's Monitor, 2026-11-10): what it watches, the lines its command printed (the
    * newest 40), and how it ended, when it did. Only text, never markup.
    */
-  // (A WebSocket watch's end: how its socket closed, CD385.)
-  const wsEnd = (w) => (w.error ? 'could not connect' : w.tooBig ? 'ended: a message over 1 MiB' : 'closed (code ' + esc(String(w.close)) + ')');
-  const MONITOR_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? wsEnd(e.ws) : 'ended (exit ' + esc(String(e.code)) + ')'), limit: () => 'reached its deadline', flood: () => 'stopped: too many lines', stopped: () => 'stopped', coder: () => 'stopped' };
-  // (In a Mate's chat, in everyday words, with no exit codes. 2026-12-28.)
-  const MATE_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? 'ended' : e.code ? 'ended, but it didn’t work' : 'ended'), limit: () => 'reached its time limit' };
+  // (In everyday words, with no exit codes: a Mate's since 2026-12-28, Coder's too since 2026-12-31. A WebSocket watch's end: how its socket closed, CD385.)
+  const wsEnd = (w) => (w.error ? 'could not connect' : w.tooBig ? 'ended: a message was too big' : 'ended');
+  const MONITOR_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? wsEnd(e.ws) : e.code ? 'ended, but it didn’t work' : 'ended'), limit: () => 'reached its time limit', flood: () => 'stopped: too many lines', stopped: () => 'stopped', coder: () => 'stopped' };
   // A WORKFLOW RUN IN THE CHAT (2026-11-30, the owner: "mirror the reference app"; its /workflows progress view: "each phase with its
   // agent counts", an agent's status and "each agent's token usage", log() "a message above the phases", "x: Stop the selected
   // agent"): one block a run, folded open while it runs; its name and description, the log lines, a group per phase with its
@@ -6067,24 +6065,24 @@
   const wfOver = (chat, run) => { S.wfGone = { ...(S.wfGone || {}), [chat + ' ' + run]: true }; };
   function monitorHTML(m) {
     const lines = Array.isArray(m.lines) ? m.lines.filter((l) => typeof l === 'string').slice(-40) : [];
-    const end = m.end && typeof m.end === 'object' ? ((GLOOPY && MATE_END[m.end.why]) || MONITOR_END[m.end.why] || MONITOR_END.exit)(m.end) : '';
+    const end = m.end && typeof m.end === 'object' ? (MONITOR_END[m.end.why] || MONITOR_END.exit)(m.end) : '';
     // (EACH EVENT ITS OWN ROW, SHOWING THE LINE IT CAUGHT, 2026-12-09: the reference app's "monitor events show the line caught"
-    // and "Monitor event rows … show what each event printed instead of repeating the description". The description stays as
-    // the row's tooltip and on the end row; an event's further lines go under its row.)
+    // and "Monitor event rows … show what each event printed instead of repeating the description". The row starts with the
+    // watch's own name, as a Mate's (2026-12-31; before, Coder's said "Monitor event"); an event's further lines go under its row.)
     const desc = String(m.desc || '');
     const rows = lines.map((line) => {
-      // (The app's own words to the Mate about lines it held back, said for the person. 2026-12-28.)
-      const held = GLOOPY && /^\[(\d+) events suppressed/.exec(line);
-      if (GLOOPY && /^\[Monitor stopped \u2014 too much output/.test(line)) return '';
+      // (The app's own words to Coder or the Mate about lines it held back, said for the person. 2026-12-28.)
+      const held = /^\[(\d+) events suppressed/.exec(line);
+      if (/^\[Monitor stopped \u2014 too much output/.test(line)) return '';
       const ev = held ? held[1] + ' more left out' : line;
       const all = noColor(ev).split('\n');
       const k = Math.max(0, all.findIndex((l) => l.trim()));
       const rest = all.slice(k + 1).join('\n');
-      return '<div class="cd-monev-head" data-tip="' + esc(desc) + '">' + stepIcon({ monitor: true }) + '<span><b>' + (GLOOPY ? esc(desc || 'Watching') : 'Monitor event') + '</b> · <span class="cd-monev-caught">' + esc(all[k] || '') + '</span></span></div>' +
+      return '<div class="cd-monev-head" data-tip="' + esc(desc) + '">' + stepIcon({ monitor: true }) + '<span><b>' + esc(desc || 'Watching') + '</b> · <span class="cd-monev-caught">' + esc(all[k] || '') + '</span></span></div>' +
         (rest.trim() ? '<pre class="cd-monev-lines">' + esc(rest) + '</pre>' : '');
     }).join('');
     return '<div class="cd-monev">' + rows + (Number(m.dropped) > 0 ? '<div class="cd-monev-more">(' + esc(String(m.dropped)) + ' more left out)</div>' : '') +
-      (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span>' + (GLOOPY ? '<b>' + esc(desc || 'Watching') + '</b>' : '<b>Monitor</b> · ' + esc(desc)) + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
+      (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span><b>' + esc(desc || 'Watching') + '</b>' + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
   }
   function stepIcon(e) {
     const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : /^phone_/.test(e.tool || '') ? 'phone' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';
@@ -6257,7 +6255,7 @@
       stepChange(r, key) +
       // THE FILES A COMMAND CHANGED, under its step (the reference app's bashEditDiff, with CODER_BASH_EDIT_DIFF on).
       stepFiles(r, key) +
-      // THE NEW PROBLEMS IT MADE, by the language server (the reference app: "Found N new diagnostic issues in M files").
+      // THE NEW PROBLEMS IT MADE, by the language server ("Found 2 problems").
       stepProblems(r, key) +
       // WHAT THE SANDBOX STOPPED IT FROM DOING (2026-12-05), under its step.
       sbxViolations(r) +
@@ -6334,9 +6332,8 @@
     return '<div class="cd-files">' + rows + rest + note + '</div>';
   }
   /**
-   * WHAT THE LANGUAGE SERVERS REPORTED, ONE ROW FOR EACH NOTE CODER WAS GIVEN (the reference app's: "Found N new diagnostic issues in
-   * M files (ctrl+o to expand)", every problem of every file counted; "Fix base on the reference app docs, please", 2026-11-14), and
-   * the issues a tap away as its expanded view shows them: each file by its path, each problem with the reference app's mark for its
+   * WHAT THE LANGUAGE SERVERS REPORTED, ONE ROW FOR EACH NOTE CODER WAS GIVEN (the reference app's, 2026-11-14: every problem of every
+   * file counted; in plain words since 2026-12-31: "Found 2 problems in cart.js"), and the problems a tap away as its expanded view shows them: each file by its path, each problem with the reference app's mark for its
    * severity (✘ ⚠ ℹ ★, ● for any other), its line and column, its code and its source. Only text, never markup.
    */
   function diagnosticsHTML(e, i) {
@@ -6345,12 +6342,12 @@
     const n = files.reduce((a, f) => a + f.problems.length, 0);
     const k = 'diag:' + i, open = vOpen(k);
     const mark = (s) => ({ error: '✘', warning: '⚠', info: 'ℹ', hint: '★' }[s] || '●');
-    return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + n + ' new diagnostic issue' + (n === 1 ? '' : 's') + ' in ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
+    return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + n + ' problem' + (n === 1 ? '' : 's') + ' in ' + (files.length === 1 ? esc(files[0].path.split(/[\\/]/).pop()) : files.length + ' files') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
       (open ? '<pre class="cd-probs-list">' + files.map((f) => esc(f.path) + ':\n' + f.problems.map((p) => '  ' + mark(p && p.severity) + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '') + (p.source ? ' (' + esc(p.source) + ')' : '')).join('\n')).join('\n\n') + '</pre>' : '') +
     '</div>';
   }
   /**
-   * "Found N new diagnostic issues in 1 file", and the issues themselves a tap away (as the reference app's Ctrl+O shows them), each
+   * "Found N problems", under the step that names the file, and the problems themselves a tap away (as the reference app's Ctrl+O shows them), each
    * with the reference app's mark for its severity (✘ ⚠ ℹ ★: the owner, 2026-11-14, "start fixing and filling in gaps on those tools").
    * (A write's or an edit's own, in a chat from before 2026-11-14's per-step reports: diagnosticsHTML since.)
    */
@@ -6359,7 +6356,7 @@
     if (!list.length) return '';
     const all = Math.max(list.length, Number.isInteger(r.problemsAll) ? r.problemsAll : 0);
     const k = key + ':problems', open = vOpen(k);
-    return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + all + ' new diagnostic issue' + (all === 1 ? '' : 's') + ' in 1 file<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
+    return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + all + ' problem' + (all === 1 ? '' : 's') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
       (open ? '<pre class="cd-probs-list">' + list.map((p) => ({ warning: '⚠', info: 'ℹ', hint: '★' }[p.severity] || '✘') + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '')).join('\n') + (all > list.length ? '\n… and ' + (all - list.length) + ' more' : '') + '</pre>' : '') +
     '</div>';
   }
@@ -7383,7 +7380,8 @@
       // STOPPED, AND GOING ON FROM THERE (the docs, 2026-11-10; dots' Pause stops the current task, Resume continues it):
       // on Gloopy's last stop, while nothing came after it, a Resume button.
       else if (e.type === 'interrupted') { if (!GLOOPY) { closeTurn(); flush(); out.push(intrHTML(S.events, i)); } }
-      else if (e.type === 'stopped') out.push('<div class="cd-note">Stopped.' + (GLOOPY && !S.running && !S.sending && i === S.events.length - 1 ? ' <button type="button" class="cd-card-no cd-resume" data-resume="1">Resume</button>' : '') + '</div>' + (GLOOPY ? hereUndoHTML(i) : ''));
+      // (Coder's too, 2026-12-31: the same row in both, and the same message goes out. A chat on this computer says it as a note.)
+      else if (turnStopped(e)) out.push('<div class="cd-note">Stopped.' + (!S.running && !S.sending && i === S.events.length - 1 && canWrite() ? ' <button type="button" class="gls-pill is-sm" data-resume="1">Resume</button>' : '') + '</div>' + (GLOOPY ? hereUndoHTML(i) : ''));
       // (A hook's line: its warning when it ended the turn, `warn`; its statusMessage while it ran, `hookStatus`.)
       // (CODE MODE: the code behind the tool calls, a collapsed Code row, as the reference app's transcript view shows it.)
       else if (e.type === 'note' && typeof e.replCode === 'string') { flush(); out.push(replCodeHTML(e, S.events)); }
@@ -7398,7 +7396,7 @@
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
       // (What a message waits for: the pill under it says it, with its number; this only when the pill has nothing to say, and never once it has gone. wait-line.js)
       else if (e.type === 'note' && e.wait === true) { if (waitLineHTML() && i > lastUser) out.push('<div class="cd-localnote wl-note">' + esc(e.text) + '</div>'); }
-      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(meSay(noColor(e.text))) + '</div>' + (GLOOPY && turnStopped(e) ? hereUndoHTML(i) : ''));
+      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(meSay(noColor(e.text))) + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP: not shown (owner, 2026-12-11: "delete the initiated session thing"). The record stays in the chat.
       else if (e.type === 'startup') return;
@@ -7410,8 +7408,8 @@
       // chat". A "Voice chat" item an earlier build saved is not shown.)
       else if (e.type === 'voicechat') { /* not shown */ }
       else if (e.type === 'notify') out.push('<div class="cd-localnote">Notified you: ' + esc(e.text) + '</div>');
-      // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped.
-      else if (e.type === 'goal') out.push('<div class="cd-goalline is-' + esc(String(e.state || '')) + '">' + (e.state === 'met' ? '◎ Goal achieved: ' + esc(e.condition || '') : e.state === 'impossible' ? '◎ Goal failed: judged impossible' : e.state === 'stalled' ? '◎ Goal loop stopped' : e.state === 'paused' ? '◎ Goal paused' : '◎ Goal not yet met · check ' + (Number(e.turns) || 1)) + (e.reason ? '<small>' + esc(e.reason) + '</small>' : '') + '</div>');
+      // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped (goalSays).
+      else if (e.type === 'goal') out.push('<div class="cd-goalline is-' + esc(String(e.state || '')) + '"' + (typeof e.condition === 'string' ? ' data-tip="' + esc(e.condition) + '"' : '') + '>' + esc(goalSays(e)) + (e.reason ? '<small>' + esc(e.reason) + '</small>' : '') + '</div>');
       // THE REFERENCE APP'S ReportFindings (2026-11-23, coder-worktree.mjs): findingsHTML. (No EndConversation since 2026-12-08: an
       // old chat's `ended` step shows nothing. Nor a feedback draft since 2026-12-22, `feedback` and `feedback_count`: Coder drafts none.)
       else if (e.type === 'findings') out.push(findingsHTML(e, i));
@@ -7477,7 +7475,8 @@
       if (h.startsWith('<div class="cd-peer')) { after = true; lastAt = -1; res.push(h); continue; }
       // (A logo beside each of its messages, a question or a card too, 2026-12-30; none at the line of what it did. "Thinking…", a note
       // or what went wrong has one only where an answer starts with it.)
-      if (IT_SAYS.test(h) || (after && !IT_DID.test(h) && !h.startsWith('<p class="gf-askc-done"'))) { lastAt = res.length; res.push(aiAvatarHTML(false)); }
+      // (Nor at your message's own wait for a computer: it says nothing itself. 2026-12-31.)
+      if (IT_SAYS.test(h) || (after && !IT_DID.test(h) && !/^<(?:p class="gf-askc-done|div class="(?:wl|cd-localnote wl-note))"/.test(h))) { lastAt = res.length; res.push(aiAvatarHTML(false)); }
       after = false; res.push(h);
     }
     if (lastAt >= 0 && S.running) res[lastAt] = aiAvatarHTML(true);
@@ -7508,6 +7507,8 @@
       (mark ? '<button type="button" class="cd-meta-b" data-rewind-to="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' aria-label="Rewind to here" data-tip="Rewind to before this message">' + META_ICON.rewind + '</button>' : '') + '</div>';
   }
   /** The line a stopped turn ends with: the agent's own, or the page's when it ended the turn itself. */
+  /** Whether this chat takes a message here: not an archived one, nor one that lives on another computer (composerHTML has no box then). */
+  const canWrite = () => GLOOPY || !(S.project && (S.project.where === 'local' ? !localHere(S.project) : isCloudChat(S.project) && S.project.archived));
   const turnStopped = (e) => !!e && (e.type === 'stopped' || (e.type === 'note' && e.text === 'Stopped.'));
   function turnFiles(events, doneIdx) {
     let from = doneIdx;
@@ -9022,7 +9023,7 @@
       (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (S.cloudOn && window.gfCloudFiles ? window.gfCloudFiles.menuItem(p) : '') + cloudPaneBits(p, 'menuItem') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
   }
   /** In place of the message box of an archived cloud chat: it can be read, and takes no message until it is unarchived. */
-  const archivedBoxHTML = (p) => '<div class="cd-composewrap"><p class="cd-local-away cd-arch" id="cdArchived" role="status">This chat is archived. Unarchive it to send a message.<button type="button" class="cd-btn-2" data-unarchive="' + esc(p.id) + '">Unarchive</button></p></div>';
+  const archivedBoxHTML = (p) => '<div class="cd-composewrap"><p class="cd-local-away cd-arch" id="cdArchived" role="status">This chat is archived. Unarchive it to send a message.<button type="button" class="gls-pill is-sm" data-unarchive="' + esc(p.id) + '">Unarchive</button></p></div>';
   // Archive or unarchive: only the chat's mark changes, on the server (and a cloud chat's work stops); nothing is deleted, and a
   // failure leaves it as it was.
   async function archiveChat(id, archived) {
@@ -9809,23 +9810,22 @@
   // WHAT FILLS THE CONVERSATION (the reference app's /context: "Context Usage", a grid of 100 squares and its parts by name, then
   // the memory files and connector tools it loaded): the chat's breakdown from Coder's last answer (S.project.context).
   const CTX_FMT = (n) => (n < 1000 ? String(n) : n < 100000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : Math.round(n / 1000) + 'k');
-  const CTX_PCT = (n, w) => { const p = (n / Math.max(1, w)) * 100; return (p >= 10 ? p.toFixed(0) : p.toFixed(1)).replace(/\.0$/, '') + '%'; };
-  const CTX_KINDS = { 'System prompt': 'sys', 'System tools': 'tools', 'MCP tools': 'mcp', 'Memory files': 'mem', Skills: 'skills', Messages: 'msgs', 'Tool results': 'res' };
+  const CTX_PCT = (n, w) => ((n / Math.max(1, w)) * 100).toFixed(1) + '%';
+  /** The parts by plain names (2026-12-31), in the grays of the context window card (CTX_CARD, whose other names these are). */
+  const CTX_SAY = { 'System prompt': 'Coder’s instructions', 'MCP tools': 'Connectors', free: 'Free space', buffer: 'Kept for the summary' }, ctxSays = (k) => CTX_SAY[k] || (CTX_CARD.find(([n]) => n === k) || [0, k])[1];
+  const ctxHead = (c) => ((MODELS.find((x) => x.id === c.model) || {}).name || c.model || 'Grok') + ' · ' + CTX_FMT(c.used) + ' of ' + CTX_FMT(c.window);
+  const ctxRow = (w, cls, label, n) => '<li><i class="cd-ctxc-sq ' + cls + '"></i><span>' + esc(label) + '</span><b>' + esc(CTX_FMT(n)) + '</b><em>' + CTX_PCT(n, w) + '</em></li>', ctxMcp = (t) => String(t).replace(/^mcp__/, '').replace(/__/g, ' \u00b7 ').replace(/_/g, ' ');
   /** How many skills made the listing Coder is given (the reference's /context line). */
   function skillsListedLine(s) {
     const n = Number(s.listed) || 0, d = Number(s.described) || 0;
     return 'Skills: ' + n + ' in the listing' + (d < n ? ' (' + d + ' with their description, ' + (n - d) + ' by name only)' : '');
   }
   function contextText(c) {
-    const model = (MODELS.find((x) => x.id === c.model) || {}).name || c.model || 'Grok';
-    const lines = ['Context Usage', model + ' · ' + CTX_FMT(c.used) + '/' + CTX_FMT(c.window) + ' tokens (' + CTX_PCT(c.used, c.window).replace(/\.\d+%$/, '%') + ')'];
-    for (const p of c.parts || []) if (p.tokens > 0) lines.push(p.name + ': ' + CTX_FMT(p.tokens) + ' tokens (' + CTX_PCT(p.tokens, c.window) + ')');
-    lines.push('Free space: ' + CTX_FMT(c.free) + ' (' + CTX_PCT(c.free, c.window) + ')');
-    if (c.buffer > 0) lines.push('Autocompact buffer: ' + CTX_FMT(c.buffer) + ' tokens (' + CTX_PCT(c.buffer, c.window) + ')');
-    if ((c.connectors || []).length) { lines.push('', 'MCP tools'); for (const t of c.connectors) lines.push('└ ' + t.name + ': ' + CTX_FMT(t.tokens) + ' tokens'); }
-    if ((c.memory || []).length) { lines.push('', 'Memory files'); for (const m of c.memory) lines.push('└ ' + m.name + ': ' + CTX_FMT(m.tokens) + ' tokens'); }
+    const lines = ['Context window', ctxHead(c) + ' (' + ctxPctUsed(c) + '% used)'], line = (k, n) => ctxSays(k) + ': ' + CTX_FMT(n) + ' (' + CTX_PCT(n, c.window) + ')', of = { 'MCP tools': (c.connectors || []).map((t) => ({ ...t, name: ctxMcp(t.name) })), 'Memory files': c.memory || [] };
+    for (const p of c.parts || []) if (p.tokens > 0) lines.push(line(p.name, p.tokens), ...(of[p.name] || []).map((m) => '  ' + m.name + ': ' + CTX_FMT(m.tokens)));
+    lines.push(line('free', c.free)); if (c.buffer > 0) lines.push(line('buffer', c.buffer));
     if (c.skillsListed && c.skillsListed.listed > 0) lines.push('', skillsListedLine(c.skillsListed));
-    if ((c.agents || []).length) { lines.push('', 'Custom helpers'); for (const a of c.agents) lines.push('└ ' + a.name + ' · ' + a.source); }
+    if ((c.agents || []).length) { lines.push('', 'Custom helpers'); for (const a of c.agents) lines.push('  ' + a.name + ' · ' + a.source); }
     if (c.warning) lines.push('', c.warning);
     return lines.join('\n');
   }
@@ -9837,17 +9837,16 @@
       '<pre class="cd-repl-pre">' + esc(e.replCode) + '</pre></details>' + (err ? '<div class="cd-repl-err">' + esc(err) + '</div>' : '');
   }
   function contextHTML(c) {
-    const cells = [];
-    for (const p of c.parts || []) { const k = Math.round((p.tokens / Math.max(1, c.window)) * 100); for (let i = 0; i < (p.tokens > 0 ? Math.max(1, k) : 0) && cells.length < 100; i++) cells.push(CTX_KINDS[p.name] || 'msgs'); }
-    const tail = c.buffer > 0 ? Math.max(1, Math.round((c.buffer / Math.max(1, c.window)) * 100)) : 0;
-    while (cells.length < 100 - tail) cells.push('free');
-    while (cells.length < 100) cells.push('buf');
-    const grid = '<div class="cd-ctx-grid" aria-hidden="true">' + cells.map((k) => '<i class="cd-ctx-' + k + '"></i>').join('') + '</div>';
-    const model = (MODELS.find((x) => x.id === c.model) || {}).name || c.model || 'Grok';
-    const row = (k, label, n, words) => '<li><i class="cd-ctx-' + k + '"></i>' + esc(label) + ': ' + esc(CTX_FMT(n)) + (words ? ' tokens' : '') + ' <span>(' + esc(CTX_PCT(n, c.window)) + ')</span></li>';
-    const parts = (c.parts || []).filter((p) => p.tokens > 0).map((p) => row(CTX_KINDS[p.name] || 'msgs', p.name, p.tokens, true)).join('') + row('free', 'Free space', c.free, false) + (c.buffer > 0 ? row('buf', 'Autocompact buffer', c.buffer, true) : '');
-    const list = (title, arr) => (arr && arr.length ? '<p class="cd-ctx-h">' + esc(title) + '</p><ul class="cd-ctx-items">' + arr.map((x) => '<li>└ ' + esc(x.name) + ': ' + esc(CTX_FMT(x.tokens)) + ' tokens</li>').join('') + '</ul>' : '');
-    return '<div class="cd-ctx" role="group" aria-label="Context usage"><p class="cd-ctx-h">Context Usage</p><div class="cd-ctx-top">' + grid + '<div><p class="cd-ctx-sum">' + esc(model) + ' · ' + esc(CTX_FMT(c.used)) + '/' + esc(CTX_FMT(c.window)) + ' tokens (' + esc(CTX_PCT(c.used, c.window).replace(/\.\d+%$/, '%')) + ')</p><ul class="cd-ctx-parts">' + parts + '</ul></div></div>' + list('MCP tools', c.connectors) + list('Memory files', c.memory) + ((c.agents || []).length ? '<p class="cd-ctx-h">Custom helpers</p><ul class="cd-ctx-items cd-ctx-agents">' + c.agents.map((a) => '<li>└ ' + esc(a.name) + ' · <span>' + esc(a.source) + '</span></li>').join('') + '</ul>' : '') + (c.warning ? '<p class="cd-ctx-warn">' + esc(c.warning) + '</p>' : '') + '</div>';
+    const w = Number(c.window), kind = (k) => 'cd-ctxc-g' + Math.max(0, CTX_CARD.findIndex(([n]) => n === k)), parts = (c.parts || []).filter((p) => p.tokens > 0), cells = [];
+    for (const p of parts) for (let i = 0; i < Math.max(1, Math.round((p.tokens / Math.max(1, w)) * 100)) && cells.length < 100; i++) cells.push(kind(p.name));
+    const bufs = c.buffer > 0 ? Math.max(1, Math.round((c.buffer / Math.max(1, w)) * 100)) : 0;
+    while (cells.length < 100 - bufs) cells.push('cd-ctxc-sqfree');
+    while (cells.length < 100) cells.push('cd-ctxc-sqbuf');
+    // (What a part is made of stands under it, as in that card with the part opened.)
+    const under = (list, name = (x) => x) => (list || []).map((x) => '<li class="cd-ctxc-memf"><span data-tip="' + esc(x.name) + '">' + esc(name(x.name)) + '</span><b>' + esc(CTX_FMT(x.tokens)) + '</b></li>').join(''), kids = { 'MCP tools': under(c.connectors, ctxMcp), 'Memory files': under(c.memory) };
+    return '<div class="cd-ctx" role="group" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>' + ctxPctUsed(c) + '% used</span></div><div class="cd-ctx-grid" aria-hidden="true">' + cells.map((k) => '<i class="cd-ctxc-sq ' + k + '"></i>').join('') + '</div><p class="cd-ctxc-n">' + esc(ctxHead(c)) + '</p>' +
+      '<ul class="cd-ctxc-list">' + parts.map((p) => ctxRow(w, kind(p.name), ctxSays(p.name), p.tokens) + (kids[p.name] || '')).join('') + ctxRow(w, 'cd-ctxc-sqfree', ctxSays('free'), c.free) + (c.buffer > 0 ? ctxRow(w, 'cd-ctxc-sqbuf', ctxSays('buffer'), c.buffer) : '') + '</ul>' +
+      ((c.agents || []).length ? '<p class="cd-ctx-h">Custom helpers</p><ul class="cd-ctxc-list cd-ctx-agents">' + c.agents.map((a) => '<li class="cd-ctxc-memf"><span>' + esc(a.name) + '</span><b>' + esc(a.source) + '</b></li>').join('') + '</ul>' : '') + (c.warning ? '<p class="cd-ctx-warn">' + esc(c.warning) + '</p>' : '') + '</div>';
   }
   // THE CONTEXT WINDOW CARD (the owner picked design 3, 2026-11-25): a chip at the end of the composer's row with the share of
   // Grok's window in use, amber from 80%; clicked, a card above it (Esc or a click outside closes it) with a greyscale bar,
@@ -9868,10 +9867,9 @@
     if (!has) return '<div class="cd-ctxc" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>0% used</span>' + chev + '</div><div class="cd-ctxc-bar"></div><p class="cd-ctxc-n">No messages yet</p>' + (fold ? '' : '<p class="cd-ctxc-foot">The breakdown shows after Coder\'s first answer.</p>') + '</div>';
     const w = Number(c.window), by = Object.fromEntries((c.parts || []).map((x) => [x.name, Number(x.tokens) || 0]));
     const rows = CTX_CARD.map(([k, label], i) => ({ k, label, n: by[k] || 0, i }));
-    const pc = (n) => ((n / w) * 100).toFixed(1) + '%';
+    const pc = (n) => CTX_PCT(n, w), row = (cls, label, n) => ctxRow(w, cls, label, n);
     const segs = rows.filter((x) => x.n > 0).map((x) => '<i class="cd-ctxc-s cd-ctxc-g' + x.i + '" style="width:' + ((x.n / w) * 100).toFixed(3) + '%"></i>').join('');
     const bar = '<div class="cd-ctxc-bar" aria-hidden="true">' + segs + '<i class="cd-ctxc-free"></i>' + (c.buffer > 0 ? '<i class="cd-ctxc-buf" style="width:' + ((c.buffer / w) * 100).toFixed(3) + '%"></i>' : '') + '</div>';
-    const row = (cls, label, n) => '<li><i class="cd-ctxc-sq ' + cls + '"></i><span>' + esc(label) + '</span><b>' + esc(CTX_FMT(n)) + '</b><em>' + pc(n) + '</em></li>';
     // (Memory files opens to the files themselves, each by its path and size, as the reference app's /context shows them: the owner,
     // 2026-11-30.)
     // (Every part with items opens to them, as the reference app's /context does: System prompt to its sections, System tools to each
@@ -9879,12 +9877,11 @@
     // (deferred)" row for the tools tool search holds back, not counted in the window. The owner, 2026-11-30.)
     const kb = (b) => (b >= 1024 ? (b / 1024).toFixed(1).replace(/\.0$/, '') + 'K' : b + 'B');
     const short = (t) => (t.length > 34 ? t.slice(0, 14) + '\u2026' + t.slice(-17) : t);
-    const mcpName = (t) => String(t).replace(/^mcp__/, '').replace(/__/g, ' \u00b7 ').replace(/_/g, ' ');
     const arr = (v) => (Array.isArray(v) ? v : []);
     const KIDS = {
       'System prompt': { key: 'sys', items: arr(c.systemSections), show: (m) => m.name, size: (m) => CTX_FMT(m.tokens) },
       'System tools': { key: 'tools', items: arr(c.systemTools), show: (m) => m.name, size: (m) => CTX_FMT(m.tokens) },
-      'MCP tools': { key: 'mcp', items: arr(c.connectors), show: (m) => mcpName(m.name), size: (m) => CTX_FMT(m.tokens) },
+      'MCP tools': { key: 'mcp', items: arr(c.connectors), show: (m) => ctxMcp(m.name), size: (m) => CTX_FMT(m.tokens) },
       'Memory files': { key: 'mem', items: arr(c.memory), show: (m) => m.name, size: (m) => (m.bytes ? kb(m.bytes) : CTX_FMT(m.tokens)) },
       deferred: { key: 'def', items: arr(c.deferredTools), show: (m) => m.name, size: (m) => CTX_FMT(m.tokens) },
     };
@@ -9913,8 +9910,8 @@
   // THE SCHEDULES VIEW (/scheduled): the Worker's list (src/coder-schedules.mjs schedulesRoute), drawn in the chat.
   const whenOf = (ms) => { try { return new Date(ms).toLocaleString(); } catch (x) { return ''; } };
   function cronViewHTML(v, i) {
-    const crons = (v.crons || []).map((c) => '<li><b>' + esc(c.humanSchedule) + '</b>' + (c.recurring ? '' : ' (once)') + (c.durable ? ' · durable' : '') + ' · next ' + esc(c.next || whenOf(c.nextFireAt)) + '<br><span>' + esc(String(c.prompt).slice(0, 160)) + '</span> <button type="button" class="cd-sched-btn" data-cron-cancel="' + esc(c.id) + '" data-sched-ev="' + i + '">Cancel</button></li>').join('');
-    const wake = v.wake ? '<li><b>Loop wake-up</b> · ' + esc(whenOf(v.wake.at)) + '<br><span>' + esc(v.wake.reason || '') + '</span> <button type="button" class="cd-sched-btn" data-wake-stop="1" data-sched-ev="' + i + '">Stop</button></li>' : '';
+    const crons = (v.crons || []).map((c) => '<li><div><b>' + esc(c.humanSchedule) + '</b>' + (c.recurring ? '' : ' (once)') + (c.durable ? ' · also after a restart' : '') + ' · next ' + esc(c.next || whenOf(c.nextFireAt)) + '<br><span>' + esc(String(c.prompt).slice(0, 160)) + '</span></div><button type="button" class="gls-pill is-sm" data-cron-cancel="' + esc(c.id) + '" data-sched-ev="' + i + '">Cancel</button></li>').join('');
+    const wake = v.wake ? '<li><div><b>Loop</b> · next ' + esc(whenOf(v.wake.at)) + '<br><span>' + esc(v.wake.reason || '') + '</span></div><button type="button" class="gls-pill is-sm" data-wake-stop="1" data-sched-ev="' + i + '">Stop</button></li>' : '';
     const trig = (v.triggers || []).map((t) => '<li><b>' + esc(t.name) + '</b> · ' + esc(t.schedule) + ' · ' + esc(t.repo) + (t.enabled ? '' : ' · off') + '<br><span>' + esc(String(t.prompt).slice(0, 160)) + '</span> <button type="button" class="cd-sched-btn" data-trig-toggle="' + esc(t.id) + '" data-on="' + (t.enabled ? '1' : '') + '" data-sched-ev="' + i + '">' + (t.enabled ? 'Turn off' : 'Turn on') + '</button> <button type="button" class="cd-sched-btn" data-trig-del="' + esc(t.id) + '" data-sched-ev="' + i + '">Delete</button>' + (t.hooks || []).map((h) => h.source === 'github' ? '<div class="cd-sched-hook">GitHub events on <code>' + esc(h.repo) + '</code>: ' + esc((h.events || []).join(', ')) + (h.calls ? ' · ' + h.calls + ' run' + (h.calls === 1 ? '' : 's') : '') + ' <button type="button" class="cd-sched-btn" data-hook-del="' + esc(t.id + ' ' + h.id) + '" data-sched-ev="' + i + '">Remove</button></div>' : '<div class="cd-sched-hook">Web address: <code>' + esc(h.url) + '</code> ' + (h.hasToken ? '(token made)' : '(no token yet)') + ' <button type="button" class="cd-sched-btn" data-hook-token="' + esc(t.id + ' ' + h.id) + '" data-sched-ev="' + i + '">' + (h.hasToken ? 'New token' : 'Make token') + '</button></div>').join('') + '</li>').join('');
     const token = v.token ? '<p class="cd-sched-token">Token (shown once; send it as Authorization: Bearer): <code>' + esc(v.token) + '</code></p>' : '';
     return '<div class="cd-sched" role="group" aria-label="Scheduled tasks"><p class="cd-sched-h">This chat\'s scheduled tasks</p>' + (crons || wake ? '<ul>' + crons + wake + '</ul>' : '<p class="cd-sched-none">None.</p>') + '</div>';
@@ -9931,7 +9928,6 @@
   function contextAgents() { return agentsViewList().filter((a) => a.from !== 'builtin').slice(0, 50).map((a) => ({ name: String(a.name), source: helperSource(a) })); }
   // /usage: THE LOOPS' RUNS AND TOKENS (2026-12-09, owner approved; the reference app's /usage has a loops breakdown). Kept by
   // this page while the app is open (LOOP_USE, filled by loopUse from each turn's result), as the loops themselves are.
-  const tokWords = (n) => (Number(n) || 0).toLocaleString('en-US');
   // /todos: THE CHAT'S TASK LIST AS IT IS NOW (batch 8 T3): the latest list Coder wrote, one line each, or that there is none.
   const TODO_MARK = { done: '[x]', in_progress: '[~]', pending: '[ ]' };
   // (An item's open blockers as the reference app writes them, "#1, #3"; "" for none or a task that is done. TL7, 2026-12-21.)
@@ -9959,14 +9955,14 @@
   function usageCmd() {
     const m = S.project && LOOP_USE.get(S.project.id);
     const rows = m ? [...m.entries()].map(([name, u]) => ({ name, runs: u.runs, tokens: u.tokens, last: u.last })) : [];
-    const text = rows.length ? 'Loops: ' + rows.map((r) => r.name + ' ran ' + r.runs + (r.runs === 1 ? ' time' : ' times') + ', ' + tokWords(r.tokens) + ' tokens').join('; ') : 'No loops have run in this chat yet.';
+    const text = rows.length ? 'Loops: ' + rows.map((r) => (loopDoes(r.name) || 'Loop') + ' ran ' + r.runs + (r.runs === 1 ? ' time' : ' times') + ', ' + CTX_FMT(Number(r.tokens) || 0) + ' used').join('; ') : 'No loops have run in this chat yet.';
     S.events.push({ type: 'note', text, loopUse: rows, at: Date.now(), local: true });
     draw(true);
   }
   function usageHTML(rows) {
     const total = rows.reduce((a, r) => ({ runs: a.runs + (Number(r.runs) || 0), tokens: a.tokens + (Number(r.tokens) || 0) }), { runs: 0, tokens: 0 });
-    const li = rows.map((r) => '<li><b>' + esc(r.name) + '</b><span>ran ' + esc(String(r.runs)) + (r.runs === 1 ? ' time' : ' times') + ' · ' + esc(tokWords(r.tokens)) + ' tokens' + (r.runs ? ' · about ' + esc(tokWords(Math.round(r.tokens / r.runs))) + ' a run' : '') + (r.last ? ' · last run ' + esc(lcClock(r.last)) : '') + '</span></li>').join('');
-    return '<div class="cd-ctx cd-usage" role="group" aria-label="Usage"><p class="cd-ctx-h">Usage</p>' + (rows.length ? '<ul class="cd-usage-list">' + li + '</ul><p class="cd-usage-total">All loops: ' + esc(String(total.runs)) + (total.runs === 1 ? ' run' : ' runs') + ' · ' + esc(tokWords(total.tokens)) + ' tokens</p>' : '<p class="cd-usage-none">No loops have run in this chat yet. Start one with /loop.</p>') + '</div>';
+    const li = rows.map((r) => '<li><b>' + esc(loopDoes(r.name) || 'Loop') + '</b><span>Ran ' + esc(String(r.runs)) + (r.runs === 1 ? ' time' : ' times') + ' · ' + esc(CTX_FMT(Number(r.tokens) || 0)) + ' used' + (r.runs > 1 ? ', about ' + esc(CTX_FMT(Math.round(r.tokens / r.runs))) + ' each time' : '') + (r.last ? ' · last at ' + esc(lcClock(r.last)) : '') + '</span></li>').join('');
+    return '<div class="cd-ctx cd-usage" role="group" aria-label="Usage"><div class="cd-ctxc-h"><b>Usage</b></div>' + (rows.length ? '<ul class="cd-usage-list">' + li + '</ul><p class="cd-ctxc-n">All loops: ' + esc(String(total.runs)) + (total.runs === 1 ? ' run' : ' runs') + ' · ' + esc(CTX_FMT(total.tokens)) + ' used</p>' : '<p class="cd-ctxc-n">No loops have run in this chat yet. Start one with /loop.</p>') + '</div>';
   }
   function contextCmd() {
     const c = S.project && S.project.context;
@@ -10750,11 +10746,18 @@
   }
   // /goal: the condition is at most 4,000 characters, as the reference app's.
   const GOAL_MAX = 4000, GOAL_CLEAR = ['clear', 'stop', 'off', 'reset', 'none', 'cancel'];
-  const goalAge = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm'; };
+  const goalAge = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + ' sec' : s < 3600 ? Math.floor(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.floor((s % 3600) / 60) + ' min'; };
+  const goalChecked = (n) => 'Checked ' + (n === 1 ? 'once' : n + ' times'), goalUsed = (n) => 'Used ' + CTX_FMT(n);
+  /** A verdict in plain words, a long goal cut short (all of it in its tooltip): "Goal: npm test passes · not there yet". (2026-12-31) */
+  function goalSays(e) {
+    const g = String(e.condition || '').replace(/\s+/g, ' ').trim(), c = g.length > 120 ? g.slice(0, 119).trimEnd() + '…' : g, n = Number(e.turns) || 1;
+    if (e.state === 'met') return 'Goal reached' + (c ? ': ' + c : '');
+    return (c ? 'Goal: ' + c + ' · ' : 'Goal ') + (e.state === 'impossible' ? 'can’t be reached' : e.state === 'stalled' ? 'stopped for now' : e.state === 'paused' ? 'paused' : 'not there yet' + (n > 1 ? ', checked ' + n + ' times' : ''));
+  }
   function goalStatusText(p) {
     const g = p && p.goal, d = p && p.goalDone;
-    if (g && typeof g.condition === 'string') return ['◎ /goal active · ' + goalAge(Date.now() - Number(g.at || Date.now())), 'Condition: ' + g.condition].concat(Number(g.turns) > 0 ? ['Turns evaluated: ' + g.turns, 'Tokens: ' + (Number(g.tokens) || 0).toLocaleString('en-US')] : []).concat(g.reason ? ['Last check: ' + g.reason] : []).join('\n');
-    if (d && d.state === 'met') return 'No goal set. Achieved earlier: ' + d.condition + '\n' + goalAge(Number(d.ms) || 0) + ' · ' + (Number(d.turns) || 0) + ' turns · ' + (Number(d.tokens) || 0).toLocaleString('en-US') + ' tokens';
+    if (g && typeof g.condition === 'string') return ['Goal is on · ' + goalAge(Date.now() - Number(g.at || Date.now())), 'Goal: ' + g.condition].concat(Number(g.turns) > 0 ? [goalChecked(Number(g.turns)), goalUsed(Number(g.tokens) || 0)] : []).concat(g.reason ? ['Last check: ' + g.reason] : []).join('\n');
+    if (d && d.state === 'met') return 'No goal set. Reached earlier: ' + d.condition + '\n' + [goalAge(Number(d.ms) || 0), goalChecked(Number(d.turns) || 0), goalUsed(Number(d.tokens) || 0)].join(' · ');
     return 'No goal set';
   }
   // (Set, replaced or cleared while a local chat's turn runs: that turn is told too, so it checks the goal as it is now.)
@@ -10792,7 +10795,7 @@
     // (Setting a goal starts a turn at once, with the condition itself as the message.)
     send(a);
   }
-  const goalBarHTML = () => (!GLOOPY && S.project && S.project.goal && typeof S.project.goal.condition === 'string' ? '<div class="cd-goalbar" data-tip="' + esc(S.project.goal.condition) + '">◎ /goal active · ' + goalAge(Date.now() - Number(S.project.goal.at || Date.now())) + '</div>' : '');
+  const goalBarHTML = () => (!GLOOPY && S.project && S.project.goal && typeof S.project.goal.condition === 'string' ? '<div class="cd-goalbar" data-tip="' + esc(S.project.goal.condition) + '">Goal is on · ' + goalAge(Date.now() - Number(S.project.goal.at || Date.now())) + '</div>' : '');
   async function autoCompactCmd(arg) {
     if (!S.project) return;
     const id = S.project.id;
@@ -11235,15 +11238,13 @@
   // answer said "running", so "Workflow · 2 running" stayed after it ended, and after a reload. Once the turn is over, its
   // row stays only while the machine's background list still has it running.)
   const bgOnce = (rows) => { const seen = new Set(); return rows.filter((b) => { const k = b && bgIsHelper(b) && b.agentId ? b.helper + ':' + (b.parentEv ? b.evId : b.agentId) : ''; if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); };
-  // "WAITING FOR N BACKGROUND AGENTS TO FINISH" (batch 8 WR7, 2026-12-09; the reference app's changelog: after the answer, a
-  // timer reads "Waiting for N background agents/workflows to finish", then the total time): under the chat's last answer
+  // "A HELPER IS STILL WORKING" (batch 8 WR7, 2026-12-09, the reference app's timer after the answer; in plain words since
+  // 2026-12-31): under the chat's last answer
   // while its helpers or workflows still run, with the time since the answer; once they are all done, how long it took. Kept
   // per chat while the page is open (S.bgWait: chat → { at, n, kinds, doneMs }).
   function bgWaitWords(agents, workflows) {
-    const parts = [];
-    if (agents) parts.push(agents + ' background agent' + (agents === 1 ? '' : 's'));
-    if (workflows) parts.push(workflows + ' workflow' + (workflows === 1 ? '' : 's'));
-    return 'Waiting for ' + parts.join(' and ') + ' to finish';
+    const some = (n, w) => (n === 1 ? 'a ' + w : n + ' ' + w + 's'), t = [agents ? some(agents, 'helper') : '', workflows ? some(workflows, 'workflow') : ''].filter(Boolean).join(' and ');
+    return t.charAt(0).toUpperCase() + t.slice(1) + (agents + workflows === 1 ? ' is' : ' are') + ' still working';
   }
   const bgWaitClock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
   function bgWaitHTML() {
@@ -11262,7 +11263,7 @@
       if (w && w.doneMs === undefined && w.after !== lastAt && !(S.events || []).some((e) => e && e.type === 'user' && Number(e.at) > w.at)) w.after = lastAt;
       if (!w || w.doneMs !== undefined || w.after !== lastAt) { w = { at: Date.now(), after: lastAt }; S.bgWait.set(id, w); }
       if (!S.bgWaitT) S.bgWaitT = setInterval(() => { const el = S.root && S.root.querySelector('.cd-bgwait[data-live] .cd-bgwait-t'); const ww = S.bgWait && S.project && S.bgWait.get(S.project.id); if (!el || !ww || ww.doneMs !== undefined) { clearInterval(S.bgWaitT); S.bgWaitT = null; return; } el.textContent = bgWaitClock(Date.now() - ww.at); }, 1000);
-      return '<div class="cd-bgwait" data-live><span class="cd-bgwait-dot" aria-hidden="true"></span>' + esc(bgWaitWords(agents, workflows)) + ' · <span class="cd-bgwait-t">' + esc(bgWaitClock(Date.now() - w.at)) + '</span></div>';
+      return '<div class="cd-bgwait" data-live>' + esc(bgWaitWords(agents, workflows)) + ' · <span class="cd-bgwait-t">' + esc(bgWaitClock(Date.now() - w.at)) + '</span></div>';
     }
     if (w && w.doneMs === undefined) w.doneMs = Date.now() - w.at;
     return w && w.after === lastAt ? '<div class="cd-bgwait is-done">Background work finished · ' + esc(bgWaitClock(w.doneMs)) + '</div>' : '';
@@ -16060,15 +16061,19 @@
     if (S.project && LCRON.has(S.project.id) && !S.running) drawLoopLine();
     lcTimer();
   }
-  // (The grey line over the box while the chat has a loop: what it runs, how often, the next run, how to stop it.)
-  function drawLoopLine() { const el = S.root && S.root.querySelector('.cd-loopline'), html = loopLineHTML(); if (el && html) el.outerHTML = html; else if (!!el !== !!html) draw(); }
+  // (The grey line over the box while the chat has a loop: how often, the next run, what it does, and Stop, which does what /loop off does.)
+  function drawLoopLine() { const el = S.root && S.root.querySelector('.cd-loopline'), html = loopLineHTML(); if (el && html) { el.outerHTML = html; loopStopWire(); } else if (!!el !== !!html) draw(); }
+  const loopStopWire = () => { const b = S.root && S.root.querySelector('[data-loop-off]'); if (b) b.onclick = () => { if (S.project) lcLoopOff(S.project.id); }; };
+  // (What a loop does, without the command and how often: "check the orders". 2026-12-31.)
+  const loopDoes = (t) => String(t || '').replace(/^\/(?:loop|proactive)\b\s*(?:\d+\s*[smhd](?:\s+|$))?/i, '');
   function loopLineHTML() {
     const x = !GLOOPY && S.project && S.project.where === 'local' ? LCRON.get(S.project.id) : null;
     if (!x) return '';
     const c = x.crons.find((k) => k.loop);
-    const what = x.wake ? 'self-paced · next round ' + lcClock(x.wake.at) + ': ' + (x.wake.loop || '/loop') : c ? lcWords(c) + ' · next round ' + lcClock(Math.max(Date.now(), c.fire)) + ': ' + c.loop : '';
-    if (!what) return '';
-    return '<div class="cd-loopline" role="status"><span class="cd-loopline-ic" aria-hidden="true">&#10227;</span><span class="cd-loopline-t">' + esc('Looping ' + what) + '</span><span class="cd-loopline-off">Type <b>/loop off</b> to stop it</span></div>';
+    if (!x.wake && !c) return '';
+    const does = loopDoes(x.wake ? x.wake.loop : c.loop);
+    const says = 'Loop is on · ' + (x.wake ? 'next at ' + lcClock(x.wake.at) : lcWords(c) + ', next at ' + lcClock(Math.max(Date.now(), c.fire))) + (does ? ': ' + does : '');
+    return '<div class="cd-loopline" role="status"><span class="cd-loopline-t" data-tip="' + esc(says) + '">' + esc(says) + '</span><button type="button" class="gls-pill is-sm" data-loop-off="1" aria-label="Stop the loop">Stop</button></div>';
   }
   // (/loop off: the loop's tasks and its wake-up end. Other scheduled tasks stay; Coder cancels those with cron_delete.)
   function lcLoopOff(id) {
@@ -16619,9 +16624,9 @@
   function lsNoticeHTML() {
     const u = S.project && S.project.where === 'local' ? lsMap().get(S.project.id) : null;
     // (Still being tried by itself: the same line; Save now makes the next try at once.)
-    if (!u && S.project && S.project.where === 'local' && S.lsTrying && S.lsTrying.has(S.project.id)) return '<div class="cd-errbar cd-unsaved is-trying" role="status"><span>The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.</span><button type="button" id="cdSaveRetry">Save now</button></div>';
+    if (!u && S.project && S.project.where === 'local' && S.lsTrying && S.lsTrying.has(S.project.id)) return '<div class="cd-errbar cd-unsaved is-trying" role="status"><span>The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.</span><button type="button" class="gls-pill is-sm" id="cdSaveRetry">Save now</button></div>';
     if (!u) return '';
-    return '<div class="cd-errbar cd-unsaved" role="status"><span>' + (u.busy ? 'Saving the last answer…' : 'The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.') + '</span><button type="button" id="cdSaveRetry"' + (u.busy ? ' disabled' : '') + '>Save now</button></div>';
+    return '<div class="cd-errbar cd-unsaved" role="status"><span>' + (u.busy ? 'Saving the last answer…' : 'The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.') + '</span><button type="button" class="gls-pill is-sm" id="cdSaveRetry"' + (u.busy ? ' disabled' : '') + '>Save now</button></div>';
   }
   const LT_SAVE_MS = 3000;
   // (YOUR MESSAGE, SAVED ONCE, audit 2026-12-12: the copy on screen carries the stand-in's time, the runner's copy its own. The
@@ -18554,7 +18559,7 @@
     const xs = cprRepos(p); const c = cprOf(p);
     // (WORK THAT NEVER REACHED GITHUB, a failed push: sent again from here, as well as with the next message. 2026-12-24.)
     const left = p.readOnly ? 0 : (Number(p.unpushed) || 0) + (p.repos || []).reduce((n, x) => n + (x.readOnly ? 0 : Number(((p.repoWork || {})[x.repo] || {}).unpushed) || 0), 0);
-    const push = left > 0 && !S.running && !S.sending ? '<div class="cd-cpr" id="cdCprLeft"><span class="cd-cpr-t">' + left + (left === 1 ? ' commit isn’t' : ' commits aren’t') + ' on GitHub yet</span><span class="cd-cpr-r"><button type="button" class="cd-cpr-go" id="cdCprPush"' + (c.busy ? ' disabled' : '') + '>' + (c.busy === 'push' ? 'Pushing…' : 'Push') + '</button></span></div>' : '';
+    const push = left > 0 && !S.running && !S.sending ? '<div class="cd-cpr" id="cdCprLeft"><span class="cd-cpr-t">' + left + (left === 1 ? ' saved change isn’t' : ' saved changes aren’t') + ' on GitHub yet</span><span class="cd-cpr-r"><button type="button" class="gls-pill is-sm is-main" id="cdCprPush"' + (c.busy ? ' disabled' : '') + '>' + (c.busy === 'push' ? 'Sending…' : 'Send to GitHub') + '</button></span></div>' : '';
     return push + xs.map((repo) => cprLineHTML(p, repo, xs.length > 1)).join('');
   }
   function cprLineHTML(p, repo, named) {
@@ -18564,8 +18569,8 @@
     if (!pr || !pr.number) {
       if (!at.work) return err;
       const off = S.running || S.sending || c.busy ? ' disabled' : '';
-      return '<div class="cd-cpr" ' + id('cpr') + '>' + PR_IC.none + '<span class="cd-cpr-t">' + name + 'No pull request yet</span><span class="cd-cpr-r"><label class="cd-cpr-sw">Draft <input type="checkbox" class="cd-switch" role="switch" ' + id('cpr-draft') + (c.draft ? ' checked' : '') + off + '></label>' +
-        '<button type="button" class="cd-cpr-go" ' + id('cpr-make') + off + '>' + (c.busy === 'make' ? 'Creating…' : 'Create PR') + '</button></span></div>' + err;
+      return '<div class="cd-cpr is-new" ' + id('cpr') + '>' + PR_IC.none + '<span class="cd-cpr-t">' + name + 'No pull request yet</span><span class="cd-cpr-r"><label class="cd-cpr-sw">Draft <input type="checkbox" class="cd-switch" role="switch" ' + id('cpr-draft') + (c.draft ? ' checked' : '') + off + '></label>' +
+        '<button type="button" class="gls-pill is-sm is-main" ' + id('cpr-make') + off + '>' + (c.busy === 'make' ? 'Creating…' : 'Create pull request') + '</button></span></div>' + err;
     }
     const open = pr.state === 'open' || pr.state === 'draft', word = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' }[pr.state] || 'Open';
     const tired = open && at.fix && at.tries >= 3;
@@ -18579,8 +18584,8 @@
     c.busy = what; c.err = ''; draw();
     const r = await call('/projects/' + encodeURIComponent(p.id) + (what === 'make' ? '/pr' : what === 'push' ? '/push' : '/autofix'), { method: 'POST', body: JSON.stringify(what === 'make' ? { draft: c.draft === true, ...(repo ? { repo } : {}) } : what === 'push' ? {} : { on, ...(repo ? { repo } : {}) }) }).catch(() => null);
     c.busy = '';
-    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'push') { for (const x of cprRepos(p)) cprOf(p, x).at = 0; if (Array.isArray(r.data.left) && r.data.left.length) c.err = 'Not pushed: ' + r.data.left.join('; '); } if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
-    else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || (what === 'make' ? 'The pull request could not be created.' : what === 'push' ? 'The push failed. Try again.' : 'Auto-fix could not be changed.');
+    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'push') { for (const x of cprRepos(p)) cprOf(p, x).at = 0; if (Array.isArray(r.data.left) && r.data.left.length) c.err = 'Not sent: ' + r.data.left.join('; '); } if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
+    else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error.replace(/^Not pushed: (?:could not push: )?/, 'Not sent: ')) || (what === 'make' ? 'The pull request could not be created.' : what === 'push' ? 'They could not be sent to GitHub. Try again.' : 'Auto-fix could not be changed.');
     draw();
   }
   if (typeof window !== 'undefined' && !GLOOPY) setInterval(() => { if (document.visibilityState === 'visible') cprLook(); }, 15000);
@@ -20254,6 +20259,7 @@
     on('[data-cpr-make]', 'click', (e) => cprDo('make', false, e.currentTarget.dataset.cprMake)); on('[data-cpr-fix]', 'change', (e) => cprDo('fix', e.currentTarget.checked, e.currentTarget.dataset.cprFix)); on('[data-cpr-draft]', 'change', (e) => { const p = cprChat(); if (p) cprOf(p, e.currentTarget.dataset.cprDraft).draft = e.currentTarget.checked; });
     on('#cdRetry', 'click', load);
     // (The line "The last answer in this chat is not saved yet": Save now. 2026-12-13.)
+    loopStopWire();
     on('#cdSaveRetry', 'click', () => { if (!S.project) return; const kick = S.lsKicks && S.lsKicks.get(S.project.id); if (kick) kick(); else lsRetry(S.project.id); });
     // (A chat that could not be opened: Try again. 2026-12-13.)
     on('#cdOpenRetry', 'click', () => { if (S.openFailed) openProject(S.openFailed); });
@@ -20680,8 +20686,10 @@
     on('#cdView', 'click', (e) => { if (e.target === e.currentTarget) { S.view = null; draw(); } });
     on('[data-sched-pause]', 'click', (e) => schedCall({ pause: e.currentTarget.dataset.schedPause }, e.currentTarget));
     on('[data-resume]', 'click', (e) => {
-      const b = e.currentTarget, u = S.events.filter((x) => x && x.type === 'user').pop(); b.disabled = true;
+      const b = e.currentTarget, u = S.events.filter((x) => x && x.type === 'user').pop(), typed = S.draft || ''; b.disabled = true;
       send(b.dataset.resume === 'again' && u ? u.text : b.dataset.resume === 'lost' ? 'Your computer stopped. Carry on with what you were doing.' : 'Carry on with what you were doing when I stopped you.');
+      // (What is typed in the box is not this message: it stays there. 2026-12-31.)
+      if (typed.trim() && !S.draft) { S.draft = typed; draw(); }
     });
     // EDIT, in the owner's own words (Grok Bot's Edit starts "Edit your routine:" in the box); DELETE, once they say so.
     on('[data-sched-edit]', 'click', (e) => {

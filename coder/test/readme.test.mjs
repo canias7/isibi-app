@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 test("CD150 the README says what Coder does now: pull requests only on the owner's word, many tools, 8 minutes for a start, no saved keys for the setup script (old lines said otherwise); and those are true", async () => {
   const md = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   for (const old of [/its only tool/, /opens a\s+\*\*pull request\*\* into the main branch/, /given 3 minutes/, /setup script use saved keys/]) assert.doesNotMatch(md, old, String(old));
-  assert.match(md, /A \*\*pull request\*\*\s+opens only when the user presses Create PR or Create draft PR in the chat,\s+or asks Coder for one/);
+  assert.match(md, /A \*\*pull request\*\*\s+opens only when the user presses Create pull request in the chat \(a draft with\s+Draft on\), or asks Coder for one/);
   assert.match(md, /given 8 minutes before the job counts as lost \(`START_GRACE_MS`/);
   assert.match(md, /setup script never gets the owner's saved keys or variables/);
   assert.doesNotMatch(readFileSync(new URL("../../CLAUDE.md", import.meta.url), "utf8"), /one tool, `bash`/);

@@ -634,8 +634,8 @@ runs on the person's computer, and on the cloud machines. The original three ste
    they are not written.
    After each write of a JavaScript, TypeScript or Python file, the language server
    reports the new errors and warnings (`newProblems` in `coder-lsp.mjs`): to Grok as
-   Claude Code's "new diagnostics" note, to the chat as "Found N new diagnostic issues
-   in 1 file". (Showing a write while Grok writes it can't be done: xAI sends a tool
+   Claude Code's "new diagnostics" note, to the chat as "Found 2 problems in cart.js".
+   (Showing a write while Grok writes it can't be done: xAI sends a tool
    call whole, at the end.)
 
    **Edit is Claude Code's Edit** (tool 3, the owner, 2026-11-09: "Notebook for later,
@@ -767,8 +767,8 @@ runs on the person's computer, and on the cloud machines. The original three ste
      Since 2026-11-14 the machine starts the keeper (`LSP_KEEPERS`, as the AI's user in
      its sandbox) and keeps it, and what it already reported, for the whole chat; after
      every step, whatever the tool, Coder takes what came in (`lsp_take`), and late
-     reports come with the next message; the page shows "Found N new diagnostic issues
-     in M files". A missing file is refused before any hook (`lsp_file`), and
+     reports come with the next message; the page shows "Found N problems in cart.js"
+     (or "in M files"). A missing file is refused before any hook (`lsp_file`), and
      `LSP(operation:hover)`-style rules work. Tests: `test/lsp-tool.test.mjs`.
    - *web_fetch* (`coder-webfetch.mjs`; the pre-approved sites and domain rules in
      `coder-webfetch-sites.mjs`, which loads no Node module, for the Worker): Claude
@@ -1151,8 +1151,8 @@ runs on the person's computer, and on the cloud machines. The original three ste
    background after a turn once 5 commits (`PUSH_AFTER_COMMITS`) or 30 minutes
    (`PUSH_AFTER_MS`) are waiting. The chat then says "Pushed to the
    branch …". See changes shows unpushed work from the machine.  A **pull request**
-   opens only when the user presses Create PR or Create draft PR in the chat,
-   or asks Coder for one, as on Claude Code. The user merges it on GitHub.
+   opens only when the user presses Create pull request in the chat (a draft with
+   Draft on), or asks Coder for one, as on Claude Code. The user merges it on GitHub.
    **Pushed and opened at once, mid-turn** (2026-11-16, like Claude Code's
    cloud session, whose `git push` goes through its GitHub proxy whenever it
    runs): `push_branch` commits what is on the disk and pushes it right away
@@ -3397,7 +3397,8 @@ Autocompact buffer (`contextUsage` in `coder-compact.mjs`, estimated as the
 auto-compact estimates, the whole from the last answer's real count), with the
 instruction files and memory by name and the connectors' tools; the Worker keeps it on
 the chat (`contextKept`, `meta.context`), `/clear` empties it, and the page draws a
-grid of 100 squares and the list (`contextHTML`). No AI call; it reads as of Coder's
+grid of 100 squares and the list (`contextHTML`), in a gray card with the rows, sizes and grays of
+the context window card and plain names for the parts (`CTX_SAY`, 2026-12-31). No AI call; it reads as of Coder's
 last answer.
 
 `/export [filename]` (batch 8, MISS-63) saves the chat as plain text, as Claude
@@ -3780,6 +3781,16 @@ never approves it. A Mate's chat and Remote Control show it with the choices tha
 Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's shared guide (`.cpx-guide`) are `gf-askc` cards too, and the list of tasks is the same
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
+
+**The notes in a chat and the lines around its box** (2026-12-31) are drawn by `coder.js` in that look, in everyday words:
+- "Stopped." has Resume in Coder too (`turnStopped`; not in a chat that takes no message, `canWrite`). It sends the message a Mate's sends; what is typed in the box stays there.
+- A watch's news (`monitorHTML`) stands under the watch's own name, its end in words (`MONITOR_END`); the model still reads the runner's words.
+- The wait for a cloud computer (`wait-line.css`), `/context` and `/usage` (`.cd-ctx`) are gray cards with `ask-card.css`'s colours and start at the bubbles' edge.
+- A helper that still works (`.cd-bgwait`), a goal (`goalSays`, `goalBarHTML`), problems in the code, `/scheduled`, the pull request's rows and work not on GitHub yet start 14px in, gray.
+- Their buttons are the Mates' round ones, small: `gls-pill is-sm`, black (`is-main`) for the main one. A loop's line has Stop, which does what `/loop off` does (`lcLoopOff`).
+- A question already answered, opened with Show: what was picked is black, the rest pale.
+
+Tests: `test/chat-notes-1231.test.mjs` opens each in Coder and, where a Mate has it, with a Mate: on a computer, a phone, a 320px phone and in the dark.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row
@@ -4854,7 +4865,7 @@ Code: `container/coder-sandbox-config.mjs` (settings),
 ## Local chats and Git (2026-12-24)
 
 A local chat works on a folder and nothing else. Coder's GitHub App, and every tool and button made on it (`push_branch`, `pull`,
-`pull_request`, `pr_*`, `review`, `reply_review`, `auto_fix`, Create PR, Auto-fix, `@coder`, code review), belong to cloud chats only: the
+`pull_request`, `pr_*`, `review`, `reply_review`, `auto_fix`, Create pull request, Auto-fix, `@coder`, code review), belong to cloud chats only: the
 next section but one. What a local chat has is the computer's own git (the Windows app carries MinGit, `desktop/git-path.js`): Coder
 runs `git` in Bash or PowerShell, pushes with the person's own git sign-in when asked, and never gets a token from the Worker.
 
@@ -4984,7 +4995,7 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
   (`connectors`: "account:<name>" or "local:<name>"; none named is all): the runner holds the chat to them before its first turn and in every one (`onlyOf` in `container/local-mcp.mjs`), and a run
   that can't be held doesn't start. `notifyOn` and `notify` go with it. An app without `scheduled.can` isn't shown those fields. Tests: `coder-schedule-page-1227`, `desk-schedule-page-1227`,
   `schedule-real-server-1227` (the real server code), `sched-connectors-1227`, `desktop/test/sched-fields-1227`.
-  Also one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,
+  Also one line in a cloud chat on a repository (`cprHTML`): Create pull request with Draft,
   then the pull request, its state and checks, and the Auto-fix switch.
 - **The tools**: `review` takes a pull request's number or address, and `pull` works.
 - **The switches for each repository rest** (2026-12-27: Code review and Auto-fix are ordinary tools of the chat's own repository). `REPO_SWITCHES` in

@@ -49,7 +49,7 @@ const CARDS = [
   [CSS, "#gfApp .cd-sf-files"], [CSS, "#gfApp .cd-sf-fhead"], [CSS, "#gfApp .cd-hd-box"], [CSS, "#gfApp .cd-hd-row"],
   [CSS, "#gfApp .cd-findings"], [CSS, ".cd-sched"], [CSS, ".cd-sched-row"], [CSS, "#gfApp .cd-sched"], [CSS, "#gfApp .cd-sched li"],
   [CSS, "#gfApp .cd-wfc"], [CSS, ".cd-monev"], [CSS, ".cd-gh"], [CSS, ".cd-err, .cd-errbar"], [CSS, ".cd-localnote.cd-savecard"], [CSS, ".cd-localnote.cd-savecard.cd-note-warn"],
-  [CSS, "#gfApp .cd-goalline"], [CSS, "#gfApp .cd-goalline.is-met"], [CSS, "#gfApp .cd-watchroom"],
+  [CSS, "#gfApp .cd-goalline"], [CSS, "#gfApp .cd-watchroom"],
   [PLUG, "#gfApp .cpx-card"], [PLUG, "#gfApp .cpx-foot"], [PLUG, "#gfApp .cpx-cardwarn"],
 ];
 
@@ -90,7 +90,7 @@ test("FC3 the dark sheet has no box for them either", () => {
   const sels = [".cd-ask", ".cd-ask-q", ".cd-ask-row", ".cd-perm", ".cd-perm.is-live", "#gfApp .cd-permin > .cd-perm",
     ".cd-pagecard", ":is(#gfApp, #gfGloopyApp) .cd-qscard", "#gfApp .cd-sf-files", "#gfApp .cd-sf-fhead", ".tl-list", "#gfApp .cd-hd-box",
     "#gfApp .cd-findings", ".cd-sched", ".cd-sched-row", "#gfApp .cd-sched", "#gfApp .cd-wfc", ".cd-monev", ".cd-gh", ".cd-err, .cd-errbar",
-    ".cd-localnote.cd-savecard", ".cd-localnote.cd-savecard.cd-note-warn", "#gfApp .cd-goalline", "#gfApp .cd-goalline.is-met", "#gfApp .cd-watchroom", "#gfApp .cpx-card", "#gfApp .cpx-cardwarn"];
+    ".cd-localnote.cd-savecard", ".cd-localnote.cd-savecard.cd-note-warn", "#gfApp .cd-goalline", "#gfApp .cd-watchroom", "#gfApp .cpx-card", "#gfApp .cpx-cardwarn"];
   for (const sel of sels) for (const body of rules(DARK, sel)) assert.doesNotMatch(body, BOX, "dark " + sel + " {" + body + "}");
   assert.doesNotMatch(DARK, /#gfApp \.cpx-foot, #gfApp \.cpx-prop \{ border-color/);
 });
@@ -99,7 +99,7 @@ test("FC3 the dark sheet has no box for them either", () => {
 // chat and in the ask above the box is checked for a box of its own. What may keep one: chips, icon tiles, the waiting
 // line's highlighter, output (a step's Input and Output), and the workflow's phases diagram; and Coder's own words and its question, gray since 2026-12-30.
 const BOXED = ".cd-secret";
-const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z-]+)*|gf-askc-(in|no|yes|f)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
+const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z-]+)*|gf-askc-(in|no|yes|f)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|cd-sic|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
 const SHOTS = process.env.FLOAT_SHOTS || "";
 const PLAYS = [
   ["ask", ".cd-ask.is-live"], ["plan", ".gf-askc.is-plan.is-live"], ["perm", ".gf-askc.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
@@ -146,7 +146,7 @@ test("FC5 the key card and its family, and an old Mate chat's plan, keep their c
   assert.match(DARK, /\.cd-plan \.cd-perm-done \{ border-top: 1px solid #373737 \}/);
 });
 
-const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote|cd-note|cd-cmd|cd-perm-done)( |$)/; // (chat-look.css)
+const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-sched|cd-monev|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote|cd-note|cd-cmd|cd-perm-done)( |$)/; // (chat-look.css)
 for (const dark of [false, true]) {
   test("FC6 the page" + (dark ? ", dark" : "") + ": floating items start where Coder's words do and end on one right edge", skip, async () => {
     const browser = await chromium.launch();

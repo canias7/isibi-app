@@ -75,7 +75,7 @@ Write makes a new file, or replaces a whole file with new content. For a change 
 
 - Under each write, what it wrote: a new file's lines, or what changed in a replaced file (lines taken out in red, lines added in green), with the counts on the step, such as +12 or +3 &minus;2. The first lines show; tap for the rest.
 
-- For JavaScript, TypeScript and Python files, a language server checks the file after the write. New mistakes show as Found 1 new diagnostic issue in 1 file (tap to see them), and Coder is told about them at its next step, so it can fix them.
+- For JavaScript, TypeScript and Python files, a language server checks the file after the write. New mistakes show as Found 1 problem in cart.js (tap to see them), and Coder is told about them at its next step, so it can fix them.
 
 - Up to about 90,000 characters at a time. A longer file is written in parts: the start first, then the rest added with edit.
 
@@ -115,7 +115,7 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - Under each edit, what changed: lines taken out in red, lines added in green, with the counts on the step, such as +3 &minus;2. The first lines show; tap for the rest.
 
-- For JavaScript, TypeScript and Python files, a language server checks the file after the edit, as after a write. New mistakes show as Found 1 new diagnostic issue in 1 file, and Coder is told about them at its next step, so it can fix them.
+- For JavaScript, TypeScript and Python files, a language server checks the file after the edit, as after a write. New mistakes show as Found 1 problem in cart.js, and Coder is told about them at its next step, so it can fix them.
 
 - After an edit in a folder with its own CODER.md (or AGENTS.md), Coder is shown that file, so it follows that folder's instructions. It is looked up at that moment, so one made during the job counts too.
 
@@ -685,7 +685,7 @@ In a cloud chat started on a GitHub project, Coder can push its branch, open pul
 
 ### Pull requests
 
-- The line at the end of a cloud chat has Create PR, with a Draft switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the Auto-fix switch. In a chat with several repositories, each has a line of its own.
+- The line at the end of a cloud chat has Create pull request, with a Draft switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the Auto-fix switch. In a chat with several repositories, each has a line of its own.
 
 - Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.
 

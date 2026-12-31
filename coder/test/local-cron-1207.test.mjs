@@ -190,7 +190,7 @@ test("LC5 the page keeps and fires them: between turns, no catch-up, one-shot go
   P.lcApply("c3", { cronRemovals: ["c3c3c3c3"] }, "");
   // A /loop's task: the line over the box, and /loop off.
   P.lcApply("c3", { cronAdds: [add({ id: "dddddddd" })] }, "/loop 5m check the deploy");
-  assert.match(P.loopLineHTML(), /Looping every 5 minutes · next round .*: \/loop 5m check the deploy/);
+  assert.match(P.loopLineHTML(), /Loop is on · every 5 minutes, next at [^<]*: check the deploy</);
   P.lcLoopOff("c3");
   assert.equal(env.notes.at(-1), "Loop stopped.");
   assert.equal(P.loopLineHTML(), "");

@@ -227,7 +227,7 @@
         <h3 id="write-see">What you see</h3>
         <ul>
           <li>Under each write, what it wrote: a new file's lines, or what changed in a replaced file (lines taken out in red, lines added in green), with the counts on the step, such as <code>+12</code> or <code>+3 &minus;2</code>. The first lines show; tap for the rest.</li>
-          <li>For JavaScript, TypeScript and Python files, a language server checks the file after the write. New mistakes show as <code>Found 1 new diagnostic issue in 1 file</code> (tap to see them), and Coder is told about them at its next step, so it can fix them.</li>
+          <li>For JavaScript, TypeScript and Python files, a language server checks the file after the write. New mistakes show as <b>Found 1 problem in cart.js</b> (tap to see them), and Coder is told about them at its next step, so it can fix them.</li>
           <li>Up to about <b>90,000 characters</b> at a time. A longer file is written in parts: the start first, then the rest added with edit.</li>
         </ul>
 
@@ -265,7 +265,7 @@
         <h3 id="edit-see">What you see</h3>
         <ul>
           <li>Under each edit, what changed: lines taken out in red, lines added in green, with the counts on the step, such as <code>+3 &minus;2</code>. The first lines show; tap for the rest.</li>
-          <li>For JavaScript, TypeScript and Python files, a language server checks the file after the edit, as after a write. New mistakes show as <code>Found 1 new diagnostic issue in 1 file</code>, and Coder is told about them at its next step, so it can fix them.</li>
+          <li>For JavaScript, TypeScript and Python files, a language server checks the file after the edit, as after a write. New mistakes show as <b>Found 1 problem in cart.js</b>, and Coder is told about them at its next step, so it can fix them.</li>
           <li>After an edit in a folder with its own <code>CODER.md</code> (or <code>AGENTS.md</code>), Coder is shown that file, so it follows that folder's instructions. It is looked up at that moment, so one made during the job counts too.</li>
         </ul>
 
@@ -723,7 +723,7 @@
 
         <h3 id="gh-pr">Pull requests</h3>
         <ul>
-          <li>The line at the end of a cloud chat has <b>Create PR</b>, with a <b>Draft</b> switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the <b>Auto-fix</b> switch. In a chat with several repositories, each has a line of its own.</li>
+          <li>The line at the end of a cloud chat has <b>Create pull request</b>, with a <b>Draft</b> switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the <b>Auto-fix</b> switch. In a chat with several repositories, each has a line of its own.</li>
           <li>Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.</li>
           <li>A pull request you ask for is a normal one, ready for review. For a draft, say so: "Open a draft pull request." The card tells you when it is a draft.</li>
           <li>When Coder works without you, in a scheduled task, after a background command or in auto-fix, it opens a <b>draft</b>, so nobody is asked to review work you haven't seen. If you write in the chat while it works, it counts you as there.</li>

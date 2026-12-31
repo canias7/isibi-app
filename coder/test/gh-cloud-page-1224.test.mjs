@@ -153,7 +153,7 @@ test("GP3 a task on this computer that started on a GitHub event says so and is 
   await n.p.click(".mts-open .gls-x"); await n.p.click("#mtsNew"); await n.p.waitForSelector(".mts-form"); assert.equal(await n.p.$(".cds-seg"), null); assert.deepEqual(n.errors, []); await n.ctx.close();
 });
 
-test("GP4 a cloud chat's pull request: Create PR with Draft, then its state, its checks and Auto-fix, one floating line", skip, async () => {
+test("GP4 a cloud chat's pull request: Create pull request with Draft, then its state, its checks and Auto-fix, one floating line", skip, async () => {
   for (const [where, dark] of [["web", false], ["web", true], ["phone", false]]) {
     const o = await open(await browser(), { where, dark }), { p } = o, tag = where + (dark ? "-dark" : "");
     await o.openChat("shop-aaaa1"); await p.waitForSelector("#cdCprMake");
@@ -175,7 +175,7 @@ test("GP4 a cloud chat's pull request: Create PR with Draft, then its state, its
     await shot(f.p, "pr-failed-" + tag);
     assert.deepEqual(f.errors, []); await f.ctx.close();
   }
-  // Refused: the reason, under the line, and Create PR is there to press again.
+  // Refused: the reason, under the line, and Create pull request is there to press again.
   const o = await open(await browser(), { fail: (m, u) => (m === "POST" && u.endsWith("/pr") ? { status: 403, body: { error: "You can read ana/shop but not push to it." } } : null) });
   await o.openChat("shop-aaaa1"); await o.p.click("#cdCprMake"); await o.p.waitForSelector(".cd-cpr-err");
   assert.match(await o.p.innerText(".cd-cpr-err"), /not push to it/); assert.equal(await o.p.isDisabled("#cdCprMake"), false);
@@ -187,7 +187,7 @@ test("GP5 a chat on this computer that began on a repository opens as a folder c
   await o.openChat("local-repo1"); await p.waitForTimeout(800);
   assert.match(await p.innerText("#cdLog"), /Fix the cart/);
   assert.equal(await p.$("#cdCpr"), null);
-  assert.doesNotMatch(await p.innerText("#gfApp"), /Create PR|Auto-fix/);
+  assert.doesNotMatch(await p.innerText("#gfApp"), /Create pull request|Auto-fix/);
   await shot(p, "old-local-repo-chat");
   const calls = await p.evaluate(() => window.__calls.map((c) => c[1]).filter((x) => typeof x === "string" && x.startsWith("/git/")));
   assert.deepEqual([...new Set(calls.map((x) => x.split("?")[0]))].filter((x) => !["/git/changes", "/git/diff"].includes(x)), [], "nothing of GitHub's is asked");

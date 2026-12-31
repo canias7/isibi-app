@@ -159,6 +159,8 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 .gls-pill.is-main:hover, .gls-pill.is-bad:hover { opacity: .88; background: var(--gl-you); }
 .gls-pill.is-bad:hover { background: #b3261e; }
 .gls-pill:disabled, #gfGloopyApp.gls .cd-secret-btns > button:disabled { opacity: .5; cursor: default; }
+/* (The small one, at the end of a line in the chat or over its box, Coder's too: Resume, Stop, Cancel, Create pull request. 2026-12-31.) */
+.gls-pill.is-sm { position: relative; padding: 4px 14px; font-size: 13.5px; white-space: nowrap; } @media (pointer: coarse) { .gls-pill.is-sm::after { content: ""; position: absolute; inset: -7px -3px; } }
 .gls-pill.is-wide { width: 100%; margin-top: 22px; padding: 11px 16px; font-size: 15px; }
 
 /* The message box: one line, + at the left; mic and voice (or Send) at the right; where it runs under it. */

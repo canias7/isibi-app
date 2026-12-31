@@ -48,8 +48,6 @@
 html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720px; } html.ph .cd-errbar { width: 100%; max-width: none; padding: 4px 20px 4px 62px; }
 /* The last answer is not saved yet (2026-12-13): the error bar's look, with "Save now" at its right. */
 .cd-unsaved { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.cd-unsaved button { flex: none; font: inherit; font-weight: 600; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 8px; padding: 3px 10px; cursor: pointer; }
-.cd-unsaved button:disabled { opacity: .5; cursor: default; }
 .cd-note { color: #6d6d6d; font-size: 12.5px; text-align: center; }
 
 /* Working. */
@@ -139,8 +137,8 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 /* THE NEW PROBLEMS A WRITE MADE (the owner, 2026-11-09): one line under the step, the list a tap away. It floats like the other rows,
    lined up with Coder's words: no border, no background (it was an amber box until 2026-12-22, O-FC4). */
 .cd-probs { margin: 0 0 8px; }
-.cd-probs-row { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; color: #6c6c6c; padding: 4px 0; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; cursor: pointer; }
-.cd-probs-row span { color: #0f766e; }
+.cd-probs-row { display: inline-flex; align-items: center; gap: 10px; min-width: 0; border: 0; background: none; color: #6c6c6c; padding: 4px 0; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.cd-probs-row span { flex: none; text-decoration: underline; text-decoration-color: #b9b9b9; text-underline-offset: 3px; }
 .cd-probs-list { margin: 2px 0 0; padding: 0; border: 0; background: none; color: #545454; font: 12px/1.55 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-x: auto; }
 /* The pages Gloopy's browser ended on, under its answer (2026-11-12, Grok Bot's result screenshots). */
 .cd-result-pics { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 12px; }
@@ -260,21 +258,17 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 /* A personal file or memory Coder saved or deleted from the chat (2026-12-02): a small card. */
 .cd-localnote.cd-savecard { display: block; width: fit-content; color: #404040; padding: 4px 0; }
 .cd-localnote.cd-savecard.cd-note-warn { color: #92400e; }
-/* /context, the reference app's "Context Usage" grid and list (batch 7 of "Go the reference app way", MISS-62). */
-.cd-ctx { color: #404040; font-size: 13px; background: #f3f3f3; border-radius: 10px; padding: 10px 12px; }
-.cd-ctx-h { margin: 0 0 6px; font-weight: 600; }
-.cd-ctx-top { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
-.cd-ctx-grid { display: grid; grid-template-columns: repeat(10, 11px); gap: 3px; flex: none; }
-.cd-ctx-grid i, .cd-ctx-parts i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
-.cd-ctx-parts i { margin-right: 6px; vertical-align: -1px; }
-.cd-ctx-sum { margin: 0 0 4px; }
-.cd-ctx-parts, .cd-ctx-items { list-style: none; margin: 0; padding: 0; line-height: 1.6; }
-.cd-ctx-parts span { color: #727272; }
-.cd-ctx-items { margin-bottom: 6px; color: #545454; }
-.cd-ctx-sys { background: #a2a2a2; } .cd-ctx-tools { background: #727272; } .cd-ctx-mcp { background: #0891b2; } .cd-ctx-mem { background: #d97706; } .cd-ctx-skills { background: #ca8a04; } .cd-ctx-msgs { background: #7c3aed; }
-.cd-ctx-free { background: transparent; box-shadow: inset 0 0 0 1px #c4c4c4; }
-.cd-ctx-buf { background: repeating-linear-gradient(45deg, #c4c4c4 0 2px, transparent 2px 4px); }
-.cd-ctx-warn { margin: 6px 0 0; color: #92400e; }
+/* /context and /usage (batch 7, MISS-62): a gray card (ask-card.css), with the words, rows and grays of the context window card, .cd-ctxc (2026-12-31). */
+.cd-ctx { box-sizing: border-box; width: 100%; max-width: 430px; padding: 14px; border-radius: 22px; background: var(--ga-bg); color: var(--ga-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
+html.ph .cd-ctx { width: calc(100% - 8px); }
+.cd-ctx-grid { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; }
+#gfApp .cd-ctx-grid i { width: auto; height: auto; aspect-ratio: 1; }
+#gfApp .cd-ctx .cd-ctxc-sqfree { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ga-ln); } html { --ga-ln: #c6c6c6; } html[data-theme="dark"] { --ga-ln: #5c5c5c; }
+#gfApp .cd-ctx :is(.cd-ctxc-h span, .cd-ctxc-n, .cd-ctxc-list em, .cd-ctxc-memf, .cd-ctxc-memf b), .cd-ctx-warn { color: var(--ga-dm); }
+#gfApp .cd-ctx .cd-ctxc-list { margin-top: 10px; padding: 0; border: 0; }
+.cd-ctx-h { margin: 12px 0 0; font-size: 14px; }
+#gfApp .cd-ctx .cd-ctx-agents { margin-top: 2px; } #gfApp .cd-ctx .cd-ctx-agents b { margin-right: 0; }
+.cd-ctx-warn { margin: 10px 0 0; font-size: 13.5px; }
 .cd-localnote.cd-note-status { background: transparent; padding: 2px 12px; font-style: italic; }
 .cd-localnote.cd-note-status::before { content: "⋯ "; font-style: normal; }
 /* A monitor's event (the reference app's Monitor, 2026-11-10): its watch's name, then the lines it printed. */
@@ -372,7 +366,12 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-compose.is-locked textarea{cursor:not-allowed;opacity:.7}
 
 .cd-ask-go kbd{font:inherit;font-size:11px;font-weight:400;color:#bbb;margin-left:6px}
-.cd-ask:not(.is-live) .cd-ask-row{cursor:default;opacity:.6}
+.cd-ask:not(.is-live) .cd-ask-row{cursor:default}
+/* (Answered, behind "Show": what was picked is black, the rest pale, and "Answered" gray. 2026-12-31.) */
+.cd-ask:not(.is-live) .cd-ask-row:not(:has(>input:checked)){opacity:.6}
+.cd-ask:not(.is-live) .cd-ask-row>input{-webkit-appearance:none;appearance:none;box-sizing:border-box;border:1px solid #767676;border-radius:50%;background:#fff;cursor:default}
+.cd-ask:not(.is-live) .cd-ask-row>input:checked{border-color:#1e1e1e;background:#1e1e1e;box-shadow:inset 0 0 0 2.5px #fff}
+.cd-qpop .cd-perm-ok{color:inherit}
 /* The waiting line under a card (owner, 2026-12-11): no fill, a dark rule on the left. */
 .cd-ask-wait{display:block;font-size:13px;font-weight:500;color:#444;background:none;border-left:2px solid #222;border-radius:0;padding:0 0 0 12px;margin:0 0 10px}
 .cd-ask-hint{color:#6c6c6c}
@@ -1099,7 +1098,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-run-wait{color:#8a5a00;font-weight:600}
 .cd-sched-btns{flex-wrap:wrap;justify-content:flex-end;max-width:56%}
 @media (max-width: 640px) { .cd-sched-btns { max-width: none; justify-content: flex-start; } }
-.cd-note .cd-resume,.cd-err .cd-resume{font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:5px 14px;margin-left:8px;cursor:pointer;vertical-align:middle}
+:is(.cd-note,.cd-err)>.gls-pill{margin-left:8px;vertical-align:middle}
 
 /* GLOOPY'S SETTINGS (2026-11-10), laid out as Grok Bot's (2026-11-12): a menu down the left (each page an icon and its
    name, the open one on a grey pill), the page on the right (its title, small grey labels over white cards, each row a
@@ -1281,7 +1280,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-head #cdMakePr:hover { background: #353535; }
 #gfApp .cd-head .cd-branch { color: #6c6c6c; }
 #gfApp .cd-pick select { field-sizing: content; }
-#gfApp .cd-sic { background: transparent; border: 0; width: 18px; color: #6c6c6c; }
+#gfApp :not(.cd-monev-head) > .cd-sic { background: transparent; border: 0; width: 18px; color: #6c6c6c; }
 
 /* UNDER THE MESSAGE BOX, LIKE THE REFERENCE APP (the owner, 2026-11-15: "look under the chatbox"): one quiet row of plain grey
    words, model, effort, mode, connectors; no arrows, no icons, no colours. Coder only. */
@@ -1353,7 +1352,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-chatmore .cd-title-menu { left: auto; right: 0; min-width: 160px; }
 #gfApp .cd-title-sep { display: block; height: 1px; background: #e8e8e8; margin: 4px 2px; }
 #gfApp .cd-title-menu .cd-title-del { color: #cf222e; }
-#gfApp .cd-local-away.cd-arch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#gfApp .cd-local-away.cd-arch { display: flex; align-items: center; gap: 12px; padding-left: 56px; } @media (max-width: 640px) { #gfApp .cd-local-away.cd-arch { padding-left: 46px; } } /* (where the bubbles’ words start, 2026-12-31) */
 /* INLINE RENAME (2026-12-11): the title becomes a box in place, same font; a small grey hint sits under it. */
 #gfApp .cd-title-bar[role="button"] { cursor: text; }
 #gfApp .cd-title-edit { position: relative; display: inline-flex; flex: 0 2 auto; min-width: 12ch; }
@@ -1497,9 +1496,7 @@ label.cd-gset-row{cursor:pointer}
 #gfGloopyApp .cd-vmode { background: #1e1e1e; color: #ffffff; }
 #gfGloopyApp .cd-compose.has-text .cd-vmode { background: #f2f2f2; color: #1e1e1e; }
 #gfGloopyApp .cd-vmode-tip { position: absolute; right: 8px; bottom: calc(100% + 6px); background: #1e1e1e; color: #ffffff; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 5px 9px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
-#gfGloopyApp .cd-bgwait { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 13px; color: #6a6a6a; }
-#gfGloopyApp .cd-bgwait-dot { width: 7px; height: 7px; border-radius: 50%; background: #c96442; animation: cdBgWait 1.4s ease-in-out infinite; }
-#gfGloopyApp .cd-bgwait.is-done { color: #6c6c6c; }
+#gfGloopyApp .cd-bgwait { margin: 6px 0 10px; font-size: 13px; color: #6c6c6c; }
 #gfGloopyApp .cd-av-on > .cd-peer { margin-left: -42px; padding-right: 42px; }
 @media (max-width: 640px) {
   #gfGloopyApp .cd-av-on > .cd-peer { margin-left: -32px; padding-right: 32px; }
@@ -1631,20 +1628,18 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-sched { padding: 4px 0; margin: 8px 0; font-size: 13px; }
 #gfApp .cd-sched-h { font-weight: 600; margin: 6px 0 4px; }
 #gfApp .cd-sched ul { list-style: none; margin: 0; padding: 0; }
-#gfApp .cd-sched li { padding: 6px 0; overflow-wrap: anywhere; }
+#gfApp .cd-sched li { display: flex; align-items: center; gap: 12px; padding: 6px 0; overflow-wrap: anywhere; }
+#gfApp .cd-sched li > div { min-width: 0; }
 #gfApp .cd-sched li span { opacity: .75; }
-#gfApp .cd-sched-btn { font: inherit; font-size: 12px; padding: 1px 8px; margin-left: 4px; border-radius: 8px; border: 1px solid var(--cd-line, #ccc); background: transparent; color: inherit; cursor: pointer; }
 #gfApp .cd-sched-hook { margin-top: 4px; }
 #gfApp .cd-sched code { font-size: 12px; overflow-wrap: anywhere; }
 #gfApp .cd-sched-none { opacity: .7; margin: 0 0 4px; }
 #gfApp .cd-sched-token { margin-top: 8px; }
 
 /* /goal (2026-11-23): the active goal above the message box, and each verdict in the chat. */
-#gfApp .cd-goalbar{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#3b4fa8;background:#e9edff;border-radius:999px;padding:3px 11px;margin:0 0 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#gfApp .cd-goalline{font-size:13px;color:#3b4fa8;margin:6px 0;padding:4px 0}
-#gfApp .cd-goalline small{display:block;color:#616161;font-size:12px;margin-top:2px;white-space:pre-wrap}
-#gfApp .cd-goalline.is-met{color:#17663a}
-#gfApp .cd-goalline.is-impossible,#gfApp .cd-goalline.is-stalled,#gfApp .cd-goalline.is-paused{color:#9a5b00}
+#gfApp .cd-goalbar{margin-bottom:6px;font-size:13px;color:#6c6c6c}
+#gfApp .cd-goalline{font-size:13px;color:#6c6c6c;margin:6px 0;padding:4px 0;overflow-wrap:anywhere}
+#gfApp .cd-goalline small{display:block;font-size:13px;margin-top:2px;white-space:pre-wrap}
 
 /* THE TOOLS PAGE (the owner, 2026-11-24, from the approved mockup): opened from the sidebar's More, Tools. It sits in
    #gfApp, so its styles are scoped there. */
@@ -2049,10 +2044,8 @@ label.cd-gset-row{cursor:pointer}
 /* THE BACKGROUND TASKS (the owner's design, 2026-11-30): the blue link above the message box, and its panel. */
 #gfApp .cd-bgline, #gfGloopyApp .cd-bgline { margin: 0 0 6px 2px; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 /* The loop's line over the box (2026-12-04): what loops, when the next round is, how to stop it. */
-#gfApp .cd-loopline { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px 56px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; }
+#gfApp .cd-loopline { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; }
 #gfApp .cd-loopline-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfApp .cd-loopline-off { flex: none; color: #6c6c6c; }
-#gfApp .cd-loopline-off b { font-weight: 600; color: #727272; }
 #gfApp .cd-set-fact { margin: 4px 0 10px; color: #727272; font-size: 13px; line-height: 1.45; }
 #gfApp .cd-bglink { border: 0; background: none; padding: 0; color: #2457a6; font: inherit; cursor: pointer; }
 #gfApp .cd-bglink:hover { text-decoration: underline; }
@@ -2851,10 +2844,10 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, #gfGloopyApp) .cx-lmsign .cd-sure-row .cx-btn-dark, :is(#gfApp, #gfGloopyApp) .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
 /* (A PHONE'S WIDTH, 2026-12-22: a long status and its button left a name one letter wide. The name has its own line, its type and status under it.) */
 /* /usage and folded no-op loop wake-ups (2026-12-09) */
-#gfApp .cd-usage-list { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.6; }
-#gfApp .cd-usage-list b { font-weight: 600; margin-right: 8px; }
-#gfApp .cd-usage-list span, #gfApp .cd-usage-none { color: #727272; }
-#gfApp .cd-usage-total, #gfApp .cd-usage-none { margin: 0; }
+#gfApp .cd-usage-list { list-style: none; margin: 0; padding: 0; }
+#gfApp .cd-usage-list li + li { margin-top: 8px; }
+#gfApp .cd-usage-list b { display: block; font-size: 14px; font-weight: 500; }
+#gfApp .cd-usage-list span { font-size: 13.5px; color: var(--ga-dm); }
 #gfApp .cd-wakefold { display: flex; align-items: baseline; gap: 6px; margin: 4px 0; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; }
 
 /* The feedback report form (2026-12-09; the draft cards and their list are gone since 2026-12-22) */
@@ -2883,10 +2876,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-wf-stop1 { display: inline-flex; align-items: center; gap: 5px; }
 #gfApp .cd-wf-sq { width: 7px; height: 7px; border-radius: 1px; background: currentColor; display: inline-block; }
 /* "Waiting for N background agents to finish" under the last answer (batch 8 WR7, 2026-12-09). */
-#gfApp .cd-bgwait { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 13px; color: #6a6a6a; }
-#gfApp .cd-bgwait-dot { width: 7px; height: 7px; border-radius: 50%; background: #c96442; animation: cdBgWait 1.4s ease-in-out infinite; }
-#gfApp .cd-bgwait.is-done { color: #6c6c6c; }
-@keyframes cdBgWait { 0%, 100% { opacity: .35 } 50% { opacity: 1 } }
+#gfApp .cd-bgwait { margin: 6px 0 10px; font-size: 13px; color: #6c6c6c; }
 #gfApp .cd-wfc-run { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
 #gfApp .cd-wfc-ra { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
 #gfApp .cd-wfc-rl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3c3c3c; }
@@ -3756,8 +3746,8 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 @media (max-width: 720px) {
   #gfApp .cd-chatrepos.has-more > .cd-ghline { flex: 1 0 100%; }
   #gfApp .cd-chatrepos .cd-ghmore .cd-nl-x { width: 28px; height: 28px; margin-left: auto; }
-  #gfApp .cd-cpr { flex-wrap: wrap; }
-  #gfApp .cd-cpr-t { flex: 1 1 calc(100% - 40px); }
+  #gfApp .cd-cpr.is-new { flex-wrap: wrap; }
+  #gfApp .cd-cpr.is-new .cd-cpr-t { flex: 1 1 calc(100% - 40px); }
   #gfApp .cd-compare { flex-wrap: wrap; }
   #gfApp .cd-compare label { flex: 0 0 auto; }
   #gfApp .cd-chatrepos.has-more .cd-repo-add { width: auto; gap: 6px; padding: 0 8px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
