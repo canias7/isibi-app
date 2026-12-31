@@ -22,7 +22,7 @@ test("CP1 the viewer's own connector: a yes to the page is not a yes to that too
   const { mcp, ran } = await fixture();
   assert.equal((await mcp(BO, "approve", { server: "Bank", tool: "balance" })).ok, true); assert.equal((await mcp(BO, "call", { server: "Bank", tool: "balance" })).ok, true); assert.equal((await mcp(BO, "call", { server: "Bank", tool: "note" })).ok, true, "one that doesn't always ask goes on as before"); ran.length = 0;
   for (let i = 1; i <= 2; i++) {
-    const input = { buy: i }, no = await mcp(BO, "call", { ...ORDER, input }); assert.equal(no.code, "needs_approval"); assert.equal(no.each, true); assert.match(no.error, /“Trades”.*place_order.*Bank/); assert.ok(no.error.includes('"buy":' + i), no.error);
+    const input = { buy: i }, no = await mcp(BO, "call", { ...ORDER, input }); assert.equal(no.code, "needs_approval"); assert.equal(no.each, true); assert.match(no.error, /“Trades” wants to use “Place order” in Bank, /); assert.ok(no.error.includes('"buy":' + i), no.error);
     assert.equal((await mcp(BO, "approve", { ...ORDER, input })).ok, true); assert.equal((await mcp(BO, "call", { ...ORDER, input: { buy: 99 } })).code, "needs_approval", "not for another call");
     assert.equal((await mcp(ANA, "call", { ...ORDER, input })).code, "needs_approval", "not for another person");
     const two = await Promise.all([1, 2].map(() => mcp(BO, "call", { ...ORDER, input }))); assert.deepEqual(two.map((x) => !!x.ok).sort(), [false, true]);
@@ -35,6 +35,14 @@ test("CP2 live sharing: the owner is asked each time too, and nobody else can us
   const input = { buy: 1 };
   assert.equal((await mcp(ANA, "call", { ...ORDER, input })).each, true); await mcp(ANA, "approve", { ...ORDER, input }); assert.equal((await mcp(BO, "call", { ...ORDER, input })).code, "not_granted");
   assert.equal((await mcp(ANA, "call", { ...ORDER, input })).ok, true); assert.equal((await mcp(ANA, "call", { ...ORDER, input })).code, "needs_approval"); assert.deepEqual(ran, ['u1 place_order {"buy":1}']);
+});
+test("CP2b what the page asks and says is in plain words: the tool by its title, the account by its name", async () => {
+  const { mcp, bucket } = await fixture(), key = [...bucket.m].find(([, v]) => /"title":"Trades"/.test(v) && /^\[/.test(v))[0], own = "connectors/u1.json";
+  const live = (servers) => bucket.m.set(key, JSON.stringify(JSON.parse(bucket.m.get(key)).map((p) => ({ ...p, liveShare: true, capabilities: { mcp: { servers } } })))), S = { server: "Bank", tools: ["balance", "place_order", "note"], write: true };
+  live([S]); assert.equal((await mcp(BO, "call", ORDER)).error, "“Place order” asks for an OK each time, so only the page's owner can use it here."); assert.equal((await mcp(BO, "call", { ...ORDER, tool: "note" })).error, "The page's owner has not allowed this page to use “Note” in Bank yet.");
+  assert.match((await mcp(ANA, "call", { ...ORDER, tool: "note" })).error, /^Allow this page to use “Note” in Bank\? Live sharing is on/);
+  bucket.m.set(own, JSON.stringify(JSON.parse(bucket.m.get(own)).map((c) => ({ ...c, tools: c.tools.map((t) => (t.name === "note" ? { ...t, title: "Write a note" } : t)), as: "ana@home.dev", accounts: [{ id: "bsecond001", side: "coder", status: "ok", as: "ana@work.dev" }] })))); live([{ ...S, account: "bsecond001" }]);
+  assert.match((await mcp(ANA, "call", { ...ORDER, tool: "note" })).error, /^Allow this page to use “Write a note” in Bank \(ana@work\.dev\)\?/);
 });
 test("CP3 in the page: two calls are two questions, a remembered answer is not given for one, and the page can't say yes by itself", { timeout: 120000, skip: chromium ? false : "Playwright is not here" }, async () => {
   const s = await site();
