@@ -91,6 +91,10 @@ export const PLAN = Object.freeze({
   /** What was already working when a limit is reached may finish: for this long, and for at most this much more. */
   finishMs: 30 * 60 * 1000,
   finishOver: dollars(0.5),
+  /** Answers being written side by side may together cost, at their longest, what is left and this much more; the next one waits for one of them to end. */
+  sideOver: dollars(4),
+  /** An answer is over by then: one nobody closed no longer keeps the others waiting. */
+  answerMs: 30 * 60 * 1000,
 });
 
 /**
@@ -157,7 +161,13 @@ export const PRICES = Object.freeze({
 export const LONG_FROM = 200_000;
 /** What one token costs in ticks is the price for a million times this. */
 const PER_TOKEN = TICKS / 1_000_000;
+/** The most tokens one answer is written in, when nothing smaller is asked for. */
+export const ANSWER_MOST = 128_000;
+/** What the AI charges for a request it refuses because of what it asks for. */
+export const REFUSED_FEE = dollars(0.05);
 export const SEARCH_TICKS = dollars(0.005);
+/** A search of X in a talk, which doesn't say how many posts it brought (each costs as much as a search of the web): counted as this many. */
+export const X_SEARCH = SEARCH_TICKS * 10;
 export const VOICE_MINUTE = dollars(0.08), VOICE_TEXT = dollars(0.004);
 export const SPOKEN_CHAR = TICKS * 15 / 1_000_000;
 /** Dictation: the Worker's own speech reader, about $0.00051 a minute of sound. */

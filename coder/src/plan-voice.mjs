@@ -5,7 +5,7 @@
 // handed on as they come; only the kind of each message from the app is looked at.
 import { placeShut } from "./team-place.mjs";
 import { accountBlocked, BLOCKED_WORDS } from "./coder-account-scope.mjs";
-import { VOICE_MINUTE, VOICE_TEXT, SEARCH_TICKS, plansOn } from "./plan-config.mjs";
+import { VOICE_MINUTE, VOICE_TEXT, SEARCH_TICKS, X_SEARCH, plansOn } from "./plan-config.mjs";
 import { hold, stopWords } from "./plan-meter.mjs";
 
 export const VOICE_LINE_PATH = "/api/coder/voice/line";
@@ -40,29 +40,53 @@ export async function readPass(env, token, now = Date.now()) {
 
 /** Counts one talk: `start()` before the line opens, `said(kind)` for what passes, `end()` once it is over. `onStop(words)`: the plan is used up. */
 export function talkMeter(env, uid, { ctx, onStop, now = () => Date.now(), step = 60_000, timer = setInterval, untimer = clearInterval }) {
-  let h = null, from = 0, extra = 0, tick = null, over = false, queue = Promise.resolve();
+  let h = null, from = 0, extra = 0, tick = null, over = false, due = false, queue = Promise.resolve();
   const turn = "talk/" + crypto.randomUUID();
   const cost = () => Math.round(((now() - from) / 60_000) * VOICE_MINUTE) + extra;
   const next = async () => {
     const got = await hold(env, uid, { est: VOICE_MINUTE, turn, who: "voice", ctx });
     if (got.stop || got.down) return got;
-    h = got; from = now(); extra = 0;
+    h = got;
     return null;
   };
+  // (What is said while the last minute is being written down belongs to the next one.)
+  const take = () => { const c = cost(); from = now(); extra = 0; due = false; return h.close(c); };
   const roll = () => (queue = queue.then(async () => {
     if (over) return;
-    await h.close(cost()); h = null;
+    await take(); h = null;
     // (Blocked while talking: the line ends within the minute. A read that fails cuts nobody off.)
     if (await accountBlocked(env, uid).catch(() => false)) return void onStop(BLOCKED_WORDS);
     const no = await next();
     if (no && !over) onStop(no.stop ? stopWords(no.stop) : "Voice was cut off. Try again.");
   }).catch(() => { if (!over) onStop("Voice was cut off. Try again."); }));
   return {
-    async start() { const no = await next(); if (!no) tick = timer(roll, step); return no; },
-    said(kind) { if (kind === "text") extra += VOICE_TEXT; if (kind === "search") extra += SEARCH_TICKS; },
+    async start() { from = now(); const no = await next(); if (!no) tick = timer(roll, step); return no; },
+    // (Many texts or searches in one minute: written down at once, so they can't go past the plan before the minute is over.)
+    said(kind, times = 1) { extra += times * (kind === "text" ? VOICE_TEXT : kind === "search" ? SEARCH_TICKS : kind === "x" ? X_SEARCH : 0); if (extra >= VOICE_MINUTE && !due && !over) { due = true; roll(); } },
     roll,
-    end() { if (over) return queue; over = true; if (tick) untimer(tick); return (queue = queue.then(async () => { if (h) await h.close(cost()); h = null; })); },
+    end() { if (over) return queue; over = true; if (tick) untimer(tick); return (queue = queue.then(async () => { if (h) await take(); h = null; })); },
   };
+}
+
+const TEXT_BIG = 2_000_000;
+/** The texts one message from the app puts into the talk (0 for sound and all else). */
+export function textsIn(data) {
+  const b = typeof data === "string" ? null : data instanceof ArrayBuffer ? new Uint8Array(data) : data instanceof Uint8Array ? data : null;
+  if (b ? b[0] !== 123 : typeof data !== "string") return 0;
+  if ((b || data).length > TEXT_BIG) return 1;
+  let j; try { j = JSON.parse(b ? new TextDecoder().decode(b) : data); } catch { return 0; }
+  const parts = j && j.item && Array.isArray(j.item.content) ? j.item.content : [];
+  return parts.filter((x) => x && x.type === "input_text").length;
+}
+/** The search one message from the AI says it has made: "search" (the web), "x" (posts on X) or "". `had`: those counted already, by their ids. */
+export function searchIn(data, had) {
+  if (typeof data !== "string" || !/"type"\s*:\s*"response\.(?:web_search_call\.completed|x_search_call\.completed|output_item\.done)"/.test(data.slice(0, 400))) return "";
+  let j; try { j = JSON.parse(data); } catch { return ""; }
+  const item = j.item || {}, kind = /^response\.(web|x)_search_call\.completed$/.exec(String(j.type)) || /^(web|x)_search_call$/.exec(String(item.type)) || (/^(?:custom_tool_call|function_call)$/.test(item.type) && /^(x)_(?:keyword|semantic|user)_search$|^(x)_thread_fetch$/.exec(String(item.name)));
+  const id = String(j.item_id || item.id || "");
+  if (!kind || (id && had.has(id))) return "";
+  if (id) had.add(id);
+  return (kind[1] || kind[2]) === "web" ? "search" : "x";
 }
 
 const no = (error, status) => new Response(JSON.stringify({ error }), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -76,6 +100,7 @@ export async function voiceLine(request, env, ctx, { fetchFn = fetch, pair = () 
   const conv = new URL(request.url).searchParams.get("conversation_id") || "";
   const pipes = pair(), app = pipes[0], here = pipes[1];
   let ai = null, shut = false;
+  const had = new Set();
   const close = (code, why) => {
     if (shut) return; shut = true; clearTimeout(limit);
     meter.end();
@@ -93,12 +118,12 @@ export async function voiceLine(request, env, ctx, { fetchFn = fetch, pair = () 
   here.addEventListener("message", (e) => {
     if (shut) return;
     // (Text put into the talk is billed by the piece; sound by the minute.)
-    if (typeof e.data === "string" && e.data.length < 200_000 && /"type"\s*:\s*"input_text"/.test(e.data)) meter.said("text");
+    const texts = textsIn(e.data); if (texts) meter.said("text", texts);
     try { ai.send(e.data); } catch { close(1011, "the line dropped"); }
   });
   ai.addEventListener("message", (e) => {
     if (shut) return;
-    if (typeof e.data === "string" && /^\{[^{]{0,300}"type"\s*:\s*"response\.web_search_call\.completed"/.test(e.data)) meter.said("search");
+    const kind = searchIn(e.data, had); if (kind) meter.said(kind);
     try { here.send(e.data); } catch { close(1011, "the line dropped"); }
   });
   const gone = (e) => close(e && e.code >= 1000 && e.code < 5000 && ![1005, 1006, 1015].includes(e.code) ? e.code : 1011, "");
