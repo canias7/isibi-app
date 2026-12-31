@@ -4836,7 +4836,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     try { if (sk && !subagent && deps.skillUsage && typeof deps.skillUsage.bump === "function") deps.skillUsage.bump(sk.name); } catch { /* not counted */ }
     skillTurn(sk);
     if (!sk || !sk.hooks || offered) return;
-    if (repoTrusted !== true && hooksOf(sk) === "project") { emit({ type: "note", text: scrub("The hooks in skill " + sk.name + " did not run: turn on \u201cTrust this folder\u2019s settings\u201d in Permissions first."), warn: true }); return; }
+    if (repoTrusted !== true && hooksOf(sk) === "project") { emit({ type: "note", text: scrub("The hooks in skill " + sk.name + " did not run: turn on \u201cTrust this " + (local ? "folder" : "repository") + "\u2019s settings\u201d in Permissions first."), warn: true }); return; }
     const r = registerSkillHooks(skillHooks, sk, hooksOf(sk));
     if (r.refused) { emit({ type: "note", text: scrub(r.refused).slice(0, 300), warn: true }); return; }
     if (!r.added) return;

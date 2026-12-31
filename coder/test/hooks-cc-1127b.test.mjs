@@ -115,7 +115,8 @@ test("HKB3 a skill's UserPromptSubmit hook starts with the next prompt; /clear r
   assert.deepEqual(kept.get(), [], "the conversation after /clear has none");
   // Until "Trust this folder's settings" is on, a project's skill does its work without its hooks and says so; the person's own has them. Turned off later, they stop.
   const kept4 = store(), off = await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: kept4 }, opts: { skills: [sk] } });
-  assert.deepEqual(kept4.get(), []); assert.match(off.events.map((e) => e.text || "").join("\n"), /The hooks in skill secure-operations did not run: turn on “Trust this folder’s settings” in Permissions first\./);
+  assert.deepEqual(kept4.get(), []); assert.match(off.events.map((e) => e.text || "").join("\n"), /The hooks in skill secure-operations did not run: turn on “Trust this repository’s settings” in Permissions first\./);
+  const here = await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: store() }, opts: { skills: [sk], local: { home: "/home/ana" } } }); assert.match(here.events.map((e) => e.text || "").join("\n"), /turn on “Trust this folder’s settings” in Permissions first\./, "each by the name its switch has there");
   await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: kept4 }, opts: { skills: [{ ...sk, source: "personal" }] } }); assert.equal(kept4.get().length, 2);
   const kept5 = store(); await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: kept5 }, opts: { repoTrusted: true, skills: [sk] } }); assert.equal(kept5.get().length, 2);
   const later = await hooked([say("done")], {}, { text: "next", messages: [{ role: "user", content: "x" }, { role: "assistant", content: "y" }], deps: { skillHooks: kept5 }, opts: { skills: [sk] } }); assert.equal(later.hookCalls.length, 0);
