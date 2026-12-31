@@ -104,7 +104,8 @@ export function fakeStripe({ now = () => Date.now() } = {}) {
     const left = (i.current_period_end - sec()) / (i.current_period_end - i.current_period_start), same = price.recurring.interval === i.price.recurring.interval, had = S.prices[c.sub.billed], off = had.unit_amount * left, due = Math.round((same ? price.unit_amount * left : price.unit_amount) - off);
     const made = () => { i.price = price; c.sub.billed = price.id; if (!same) { if (!S.keeps) i.current_period_start = sec(); i.current_period_end = i.current_period_start + long(price); } }, was = c.sub.billed;
     // (Its page was still open when a smaller plan or the end was chosen elsewhere: what is paid for here takes those back. Seen so on the test site, 2026-12-31.)
-    if (ok) { made(); c.sub.cancel_at_period_end = false; const w = S.schedules.find((x) => x.id === c.sub.schedule); if (w) { w.status = "released"; c.sub.schedule = null; } }
+    // (Refused there: the end that was chosen stays, a smaller plan that waited is taken back all the same. Seen so too.)
+    if (ok) { made(); c.sub.cancel_at_period_end = false; } const w = S.schedules.find((x) => x.id === c.sub.schedule); if (w) { w.status = "released"; c.sub.schedule = null; }
     const v = bill(c.sub, "subscription_update", ok, ok && due > 0 ? charge(c.sub.customer, due, id("pi")) : null), line = (amount, x) => ({ amount, pricing: { price_details: { price: x.id } }, parent: { type: "subscription_item_details", subscription_item_details: { subscription: c.sub.id, proration: true } } });
     v.total = Math.max(0, due); v.lines.data = [line(-Math.round(off), had), line(due + Math.round(off), price)]; if (ok) return due;
     c.sub.billed = was; v.amount_remaining = v.total; c.sub.pending_update = { expires_at: Math.min(sec() + 23 * 3600, i.current_period_end), subscription_items: [{ id: i.id, price }] }; S.moves.set(v.id, made); return 0;
