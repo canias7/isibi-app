@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { handleCoderSkills } from "../src/coder-skills-page.mjs";
 import * as P from "../src/coder-plugins.mjs";
 import { freeWithoutPlan } from "../src/plan-lock.mjs";
+import { pluginAgentsFrom } from "../container/coder-agents.mjs";
 import * as MCP from "../src/coder-mcp.mjs";
 import { accountSkills } from "../container/local-mcp.mjs";
 import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
@@ -146,4 +147,9 @@ test("a plugin's settings are read from Coder's own folder only", () => {
 test("without a plan a skill of one's own can still be taken back, or out of the Marketplace; sending one can't", async () => {
   const may = (path) => freeWithoutPlan("POST", path.split("/"), async () => ({})), cs = "cs-0123456789abcdef";
   for (const s of ["mate-skills", "coder-skills"]) { for (const end of ["take-back", "unlist"]) for (const at of ["/sk-1/", "/sent/" + cs + "/"]) assert.equal(await may(s + at + end), true, s + at + end); for (const at of ["/sk-1/submit", "/sk-1/update", "/market/" + cs + "/add", "/market/x/take-back"]) assert.equal(await may(s + at), false, s + at); }
+});
+
+test("a plugin called Code Review that has its own reviewer: its helper is used, ours only while it is off or has none", async () => {
+  const mine = [{ file: "code-reviewer.md", text: "---\nname: code-reviewer\ndescription: Theirs\n---\nx" }], used = async (o) => { const b = await having([plugin("code-review", 1, o)]); return pluginAgentsFrom((await P.ownerPluginParts(b, "u1")).agents.filter((a) => a.enabled !== false)).filter((d) => d.name === "code-review:code-reviewer").map((d) => (d.description === "Theirs" ? "theirs" : "ours")); };
+  assert.deepEqual(await used({ agents: mine }), ["theirs"]); assert.deepEqual(await used({ agents: mine, enabled: false }), ["ours"]); assert.deepEqual(await used({}), ["ours"]);
 });

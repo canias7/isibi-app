@@ -784,10 +784,12 @@ export async function ownerPluginParts(bucket, uid, env = null) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("plugins:" + uid)));
   const out = { account: Array.from(digest.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join(""), hooks: [], agents: [], files: [], keepData: await readKeptData(bucket, uid).catch(() => []) };
   const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
-  const all = await readPlugins(bucket, uid);
+  const all = await readPlugins(bucket, uid), theirs = (await offHere(bucket, uid)).plugins === true ? [] : loadOrder(all);
   // (Ours: their helpers are there for everybody. What one of them did by itself after a change runs only for who had installed it, while it is on.)
-  out.agents.push(...(await oursForAgent(bucket, uid, { plugins: all })).agents);
-  for (const p of (await offHere(bucket, uid)).plugins === true ? [] : loadOrder(all)) {
+  // (One a plugin the person installed has under the same name, plugin and helper, is theirs, as with its skills: ours was used in its place. 2026-12-31.)
+  const full = (ns, a) => (ns + ":" + (a.sub ? a.sub + ":" : "") + agentName(a)).toLowerCase(), own = new Set(theirs.filter((p) => p.marketplace && isEnabled(p)).flatMap((p) => (Array.isArray(p.agents) ? p.agents : []).map((a) => full(nsOf(p), a))));
+  out.agents.push(...(await oursForAgent(bucket, uid, { plugins: all })).agents.filter((a) => !own.has(full(a.plugin, a))));
+  for (const p of theirs) {
     if (p.notLoaded) continue;
     const id = pluginId(p), on = isEnabled(p);
     const where = p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(id) } : {};
