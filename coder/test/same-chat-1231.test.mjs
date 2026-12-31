@@ -161,3 +161,18 @@ test("SC15 in high contrast (Windows' contrast themes) the picked answers of a q
     await c.p.emulateMedia({ forcedColors: "active" }); await c.p.click(c.A + ".cd-ask-row > input"); assert.deepEqual(await c.p.$$eval(c.A + ".cd-ask-row > input", (l) => l.map((e) => [getComputedStyle(e).appearance, e.checked])), [["auto", true], ["auto", false], ["auto", false]], who + ": the system's own box"); await c.end();
   }
 });
+
+test("SC17 words that go right to left (Arabic, Hebrew) stand in their own order in a chat with both, in the bubbles, a list, a question and the box; others stay as they are", skip, async () => {
+  const yours = "افتح الملف index.html من فضلك", its = "تم فتح الملف index.html الآن\n\n- السطر الأول app.js هنا\n\nAll good, it works.";
+  for (const site of [PC, {}]) { const r = {};
+    for (const who of WHO) {
+      const c = await openChat(await browser(), who, [u(yours), a(its), end("Done."), u("Ask me"), { type: "question", at: (at += 1000), ...(who === "coder" ? { pid: "p1" } : {}), questions: [{ header: "x", text: "أي ملف index.html تريد؟", options: [{ label: "A" }, { label: "B" }] }] }], { site, project: who === "coder" ? { parked: { pid: "p1" } } : {} });
+      r[who] = await c.p.evaluate((A) => {
+        const way = (e, first) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let f = null, l = null; const x = (n, i) => { const g = document.createRange(); g.setStart(n, i); g.setEnd(n, i + 1); return g.getBoundingClientRect().x; }; for (let n = w.nextNode(); n; n = w.nextNode()) { const i = n.data.indexOf(first), j = n.data.search(/\.(html|js)/); if (i >= 0) f = x(n, i); if (j >= 0) l = x(n, j); } return f > l ? "right to left" : "left to right"; };
+        const q = (s) => document.querySelector(A + s), p = [...document.querySelectorAll(A + ".cd-ai p")];
+        return [way(q(".cd-user .cd-bubble"), "افتح"), way(p[0], "تم"), way(q(".cd-ai li"), "السطر"), way(q(".cd-ask-qt"), "أي"), getComputedStyle(q("#cdIn")).unicodeBidi, p.some((e) => e.textContent === "All good, it works." && e.firstChild && (() => { const g = document.createRange(); g.selectNodeContents(e); return Math.abs(g.getBoundingClientRect().x - e.getBoundingClientRect().x) < 1; })())];
+      }, c.A); await c.end();
+    }
+    assert.deepEqual(r.coder, ["right to left", "right to left", "right to left", "right to left", "plaintext", true]); assert.deepEqual(r.mate, r.coder, "a Mate's");
+  }
+});

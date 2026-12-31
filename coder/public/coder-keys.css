@@ -36,7 +36,7 @@
 
 /* RIGHT TO LEFT (Arabic, Hebrew): each paragraph, line and cell goes the way its own words go, so a sentence with a file's name
    in it reads in order. Words left to right look as they did. */
-#gfApp :is(.cd-bubble, .cd-bubble p, .cd-ai :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote), .cd-ask-qt, .cd-composewrap textarea, .cd-nl-form textarea), .gf-item-t { unicode-bidi: plaintext; }
+:is(#gfApp, #gfGloopyApp) :is(.cd-bubble, .cd-bubble p, .cd-ai :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote), .cd-ask-qt, .cd-composewrap textarea, .cd-nl-form textarea), .gf-item-t { unicode-bidi: plaintext; }
 #gfApp .cd-ai :is(p, li, h1, h2, h3, h4, h5, h6, blockquote) { text-align: start; }
 
 /* A VERY SHORT WINDOW (400 percent, or a phone with its keyboard open on its side): the bar and the message box took all of it and
