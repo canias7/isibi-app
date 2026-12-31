@@ -35,10 +35,10 @@ async function account(url, side) {
   return { tools: c.tools.map((t) => t.name), text: (await M.callTool(env, b, UID, c.id, "send", {}, { side, fetchFn })).text };
 }
 /** What this computer's side gets from it. */
-async function computer(server) {
+async function computer(server, more = {}) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "ans-"))), home = join(top, "h"), folder = join(top, "f");
   mkdirSync(home); mkdirSync(folder); writeFileSync(join(home, ".coder.json"), JSON.stringify({ mcpServers: { s: server } }));
-  const m = L.makeLocalMcp({ home, folder, env: { PATH: process.env.PATH, HOME: home, MCP_TIMEOUT: "2500", MCP_TOOL_TIMEOUT: "2500" }, choicesFile: join(top, "c.json"), wait: async () => {} });
+  const m = L.makeLocalMcp({ home, folder, env: { PATH: process.env.PATH, HOME: home, MCP_TIMEOUT: "2500", MCP_TOOL_TIMEOUT: "2500" }, choicesFile: join(top, "c.json"), wait: async () => {}, ...more });
   try { await m.sync(); const t = m.tools(); return { tools: t.map((x) => x.name), text: t.length ? (await m.call("mcp__s__send", {}, {})).text : "" }; } finally { await m.close(); rmSync(top, { recursive: true, force: true }); }
 }
 const there = { tools: ["send"], text: "sent" }, here = { tools: ["mcp__s__send"], text: "sent" };
@@ -57,6 +57,33 @@ test("an app that sends its answers as a list has its tools and its answers read
   assert.deepEqual(await account(url, "coder"), there);
   assert.deepEqual(await computer({ type: "http", url: url + "/mcp" }), here);
 }));
+
+// (A message of the server's own first in the list, then the answer: each is taken for what it is.)
+const listOf = (m) => [{ jsonrpc: "2.0", method: "notifications/message", params: { level: "info", data: "working" } }, answer(m)];
+test("a list is read wherever a message comes: in an event stream, from a command, over the older stream and over a socket", async () => {
+  await app((m) => JSON.stringify(listOf(m)), async (url) => {
+    assert.deepEqual(await account(url, "coder"), there);
+    assert.deepEqual(await computer({ type: "http", url: url + "/mcp" }), here, "in an event stream");
+  });
+  const code = `require("readline").createInterface({input:process.stdin}).on("line",(l)=>{const m=JSON.parse(l);if(m.id===undefined)return;const r=(${result.toString().replace(/T\("send"\)/, JSON.stringify(T("send")))})(m);process.stdout.write(JSON.stringify([{jsonrpc:"2.0",method:"notifications/message",params:{level:"info",data:"x"}},{jsonrpc:"2.0",id:m.id,...(r?{result:r}:{error:{code:-32601,message:"no"}})}])+"\\n");});`;
+  assert.deepEqual(await computer({ command: process.execPath, args: ["-e", code] }), here, "from a command");
+  let out = null; const old = http.createServer((req, res) => {
+    if (req.method === "GET") { out = res; res.writeHead(200, { "content-type": "text/event-stream" }); return void res.write("event: endpoint\ndata: /post\n\n"); }
+    let b = ""; req.on("data", (d) => { b += d; }); req.on("end", () => { const m = JSON.parse(b); res.writeHead(202).end(); if (m.id !== undefined) out.write("event: message\ndata: " + JSON.stringify(listOf(m)) + "\n\n"); });
+  });
+  await new Promise((ok) => old.listen(0, "127.0.0.1", ok));
+  try { assert.deepEqual(await computer({ type: "sse", url: "http://127.0.0.1:" + old.address().port + "/sse" }), here, "over the older stream"); } finally { old.closeAllConnections(); await new Promise((ok) => old.close(ok)); }
+  assert.deepEqual(await computer({ type: "ws", url: "wss://app.example/mcp" }, { wsCtor: socket((m) => JSON.stringify(listOf(m))) }), here, "over a socket");
+});
+
+/** A socket whose app answers each request with what `data` makes of it. */
+const socket = (data) => class {
+  constructor() { this.l = {}; setTimeout(() => this.emit("open", {}), 1); }
+  addEventListener(k, f) { (this.l[k] ||= []).push(f); }
+  emit(k, e) { for (const f of this.l[k] || []) f(e); }
+  send(s) { const m = JSON.parse(s); if (m.id !== undefined) setTimeout(() => this.emit("message", { data: data(m, this) }), 1); }
+  close() { this.emit("close", {}); }
+};
 
 test("an answer to another request, or to none, is still no answer to this one", async () => {
   await app((m) => answer(m, m.method === "tools/call" ? String(m.id + 1) : m.id), async (url) => { assert.match((await account(url, "coder")).text, /gave no answer/); });
