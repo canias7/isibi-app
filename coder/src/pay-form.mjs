@@ -17,10 +17,10 @@ export function payForm(env) {
 }
 /** Where a page to pay on ends: our own page's one address to come back to, or the hosted page's two. */
 export const endsAt = (form, done, back) => (form ? { ui_mode: "form", return_url: done } : { success_url: done, cancel_url: back });
-/** What our page needs to show Stripe's form. */
-export function formOf(env, s, until) {
+/** What our page needs to show Stripe's form. (`lasts`: how long it can be paid on, from now; the clock of the person's computer may be wrong.) */
+export function formOf(env, s, until, now = Date.now()) {
   if (!/^cs_\w+$/.test(String(s.id)) || !s.client_secret) throw new Error("stripe: no form");
-  return { id: s.id, secret: s.client_secret, key: payForm(env), until };
+  return { id: s.id, secret: s.client_secret, key: payForm(env), until, lasts: Math.max(0, until - now) };
 }
 /** An open page's lines made these, all of them at once. → false: it can't be paid on any more (paid, run out, or closed). */
 export const reline = (env, session, lines, o) => stripe(env, "POST", "/checkout/sessions/" + session, { line_items: Object.fromEntries(lines.map((l, i) => [i, l])) }, o).then(() => true, (e) => { if (e.status === 400 || e.status === 404) return false; throw e; });

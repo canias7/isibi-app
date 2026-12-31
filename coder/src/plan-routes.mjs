@@ -17,11 +17,11 @@
 // THE PHONE APPS are told the plan and its use only: no price, no page to pay on, nothing that points to one. The app stores'
 // rules allow an account's plan from the web to work there, not selling it (README.md, "Memberships").
 import { FONT, FONT_FACE } from "./page-font.mjs";
-import { PLAN, PLANS, EVERY, TEAM, seatBy, teamStart, canSellTeams, GIVES, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
+import { PLAN, PLANS, EVERY, TEAM, seatBy, teamStart, canSell, canSellTeams, GIVES, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { stopWords } from "./plan-meter.mjs";
 import { payForm } from "./pay-form.mjs";
-import { checkout, recheckout, change, stay, portal, renew, reconcile, webhook } from "./plan-stripe.mjs";
+import { checkout, recheckout, change, stay, portal, renew, reconcile, webhook, mailMark, newMail } from "./plan-stripe.mjs";
 import { billing, cardPage, backupPage, dropBackup } from "./plan-billing.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
 import { submitReport } from "./coder-plugins.mjs";
@@ -43,6 +43,7 @@ const WHY = {
   old: "This payment form can’t be used any more: it was open for a long time, or another one was opened. Nothing was charged on it.",
   ending: "Your plan is cancelled. Keep it first, then change it.",
   next: "Another change is waiting already. Take it back first.",
+  back: "Your last move to a bigger plan was paid back. You can move up again when your plan renews.",
 };
 export const isPhoneApp = (request) => /GoFartherApp\//.test(String(request.headers.get("user-agent") || ""));
 
@@ -53,7 +54,7 @@ async function viewOf(env, user, phone) {
     const { state, month, split, parts, stopped } = view;
     return { late: false, out: { ok: true, on: true, notice: PLAN.noticeAt * 100, state, ...(month ? { month, split } : {}), parts, stopped: stopped ? { ...stopped, more: false, words: stopWords(stopped) } : null, team: { id: t.team, name: t.teamName, role: t.role, owner: t.owner, kind: t.kind, seat: (seatBy(t.kind) || {}).name || "" } } };
   }
-  const { view, late } = await account(env, user.id, "view", { free: freeEmail(env, user.email) });
+  const { view, late, mail } = await account(env, user.id, "view", { free: freeEmail(env, user.email), mail: await mailMark(user.email) });
   const v = { ...view, ...(view.stopped ? { stopped: { ...view.stopped, words: stopWords(view.stopped) } } : {}) };
   delete v.customer;
   // `plan`: which one the account has or had, by name.
@@ -61,9 +62,9 @@ async function viewOf(env, user, phone) {
   v.plan = mine ? of(mine.id, view.every) : null; delete v.every;
   if (view.next) v.next = { ...of(view.next.plan, view.next.every), at: view.next.at };
   const out = { ok: true, on: true, notice: PLAN.noticeAt * 100, ...v };
-  if (phone) { delete out.more; delete out.packs; if (out.stopped) delete out.stopped.more; return { late, out: { ...out, phone: true } }; }
+  if (phone) { delete out.more; delete out.packs; if (out.stopped) delete out.stopped.more; return { late, mail, out: { ...out, phone: true } }; }
   const now = mine && ["active", "ending", "past_due"].includes(view.state) ? { plan: mine.id, every: view.every } : null, both = (f) => Object.fromEntries(EVERY.map((e) => [e, f(e)]));
-  return { late, out: { ...out,
+  return { late, mail, out: { ...out,
     plans: PLANS.map((p) => ({ id: p.id, name: p.name, head: p.head, about: p.about, ...(p.best ? { best: true } : {}), use: p.use || p.times + "x the usage of " + PLANS[0].name, price: both((e) => money(priceOf(p.id, e))), cents: both((e) => priceOf(p.id, e)), ...(now ? { move: both((e) => moveOf(now, { plan: p.id, every: e })) } : {}) })),
     gives: GIVES, save: yearSave(), ...(payForm(env) ? { form: true } : {}),
     team: { open: canSellTeams(env), price: both((e) => money(teamStart(e))), seats: TEAM.seats.map((x) => ({ id: x.id, name: x.name, price: both((e) => money(priceFor(x.cents, e))) })), kinds: kindsOf(both), most: TEAM.maxPeople, ...(now && canSellTeams(env) ? { note: teamNote(planBy(now.plan).name) } : {}), ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
@@ -87,6 +88,8 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
     if (what === "") {
       if (m !== "GET") return json({ error: "method" }, 405);
       const v = await viewOf(env, user, phone);
+      // (They sign in with another address now: the receipts go there from here on.)
+      if (v.mail && canSell(env)) { const p = newMail(env, uid, user.email, { fetchFn }).catch((e) => console.log("plan mail: " + String(e.message).slice(0, 120))); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; }
       if (url.searchParams.get("fresh") === "1" || v.late) { try { await reconcile(env, uid, { fetchFn }); return await now_(); } catch (e) { console.log("plan: " + String(e.message).slice(0, 120)); } }
       return json(v.out);
     }

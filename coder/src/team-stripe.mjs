@@ -15,7 +15,7 @@ import { KINDS, SOLD, counts, covers, seatCents, teamCents } from "./team-config
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
-import { stripe, StripeError, CHECKOUT_MS, all, onePage, pageSetUp, payWay, priceRight, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
+import { stripe, StripeError, CHECKOUT_MS, all, dropBills, mailMark, onePage, pageSetUp, payWay, priceRight, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
 import { cardOf, payOwed } from "./plan-billing.mjs";
 
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
@@ -153,9 +153,16 @@ export const costNow = (sub, paid, n, now) => Math.max(0, Math.round((teamCents(
 const pricesRight = async (env, every, o, kinds = SOLD) => { const P = pricesOf(env); return (await Promise.all(kinds.map((k) => priceRight(env, P["team_" + k + "_" + every], seatCents(k, every), every, o)))).every(Boolean); };
 async function customerOf(env, id, email, o) {
   const w = await team(env, id, "who"), had = w.customer;
-  if (had && !(await customerGone(env, had, o))) return had;
+  if (had && !(await customerGone(env, had, o))) { await teamMail(env, id, email, o); return had; }
   const c = await stripe(env, "POST", "/customers", { email: email || undefined, name: w.name || undefined, metadata: { team: id } }, { ...o, once: "team-customer-" + id + (had ? "-" + had : "") });
-  return (await team(env, id, "customer", { id: c.id, was: had })).customer;
+  return (await team(env, id, "customer", { id: c.id, was: had, mail: await mailMark(email) })).customer;
+}
+/** The team's receipts go to its Owner of now, at the address they sign in with now (as an account's own: `newMail` in plan-stripe.mjs). */
+export async function teamMail(env, id, email, { fetchFn = fetch } = {}) {
+  const w = await team(env, id, "who"), mark = await mailMark(email);
+  if (!w.customer || !mark || w.mail === mark) return;
+  await stripe(env, "POST", "/customers/" + w.customer, { email: String(email).trim() }, { fetchFn }).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
+  await team(env, id, "mail", { customer: w.customer, mark });
 }
 const linesOf = (env, seats, every) => { const P = pricesOf(env); return KINDS.filter((k) => seats[k] > 0).map((k) => ({ price: P["team_" + k + "_" + every], quantity: seats[k] })); };
 /** A page to pay on: { url }, { form } or { why }. `kind`: "team" (`every`: "month" or "year"; `picked`: the seats chosen, none: the smallest) or "pack" (`uid`: for whom). `form`: on our own page (pay-form.mjs). */
@@ -235,6 +242,7 @@ export async function teamNews(env, id, customer, eventId, o, type = "") {
   if (!/^[0-9a-f]{12}$/.test(id) || !env.TEAM || (await team(env, id, "who")).customer !== customer) return false;
   if ((await team(env, id, "seen", { id: eventId })).had) return true;
   await reconcileTeam(env, id, o);
+  if (type === "customer.subscription.deleted") await dropBills(env, customer, o);
   // (Another card put in at Stripe: the team's plan is paid with it from now on, and so is a renewal the old one was declined for.)
   if (type === "customer.updated") {
     const { sub } = await team(env, id, "who");

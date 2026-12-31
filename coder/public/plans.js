@@ -159,7 +159,7 @@
     }[S] || '', late = S === 'past_due' || S === 'unpaid', bad = late || S === 'disputed';
     return { title: S === 'none' ? 'No plan' : esc(name()) + (cost && running() ? ', ' + esc(cost) : ''), words, warn: bad, alarm: bad ? words : '', fix: late && buy ? btn('card', 'Update your card', { main: 1 }) : '',
       value: S === 'none' ? 'No plan' : S === 'ending' ? esc(name() + ', until ' + day(v.end)) : S === 'past_due' ? 'Payment needed' : S === 'unpaid' || S === 'disputed' ? 'Paused' : running() ? esc(name() + ', ' + cost) : 'Ended',
-      more: [S === 'ending' ? btn('resume', 'Keep my plan', { main: 1 }) : '', v.next ? btn('stay', 'Keep ' + name()) : ''].join('') };
+      more: [S === 'ending' ? btn('resume', 'Keep my plan', { main: 1 }) : '', v.next && buy ? btn('stay', 'Keep ' + name()) : ''].join('') };
   }
   const stops = () => (v.state === 'free' ? !!(v.pays && v.plan) : ['active', 'past_due', 'unpaid'].includes(v.state) || (v.state === 'disputed' && !v.stops)), packable = () => !!(!inApp() && v.more && v.pack && v.state !== 'free' && (running() || packs()));
   const mainBtn = () => { const S = v.state; return S === 'active' ? btn('plans', 'Manage plan', { main: 1 }) : S === 'free' || running() || S === 'unpaid' || S === 'disputed' ? '' : btn('plans', 'See plans', { main: 1 }); };

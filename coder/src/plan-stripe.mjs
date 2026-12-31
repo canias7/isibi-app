@@ -24,13 +24,15 @@ export const CHECKOUT_MS = 31 * 60 * 1000;
 
 export class StripeError extends Error { constructor(status, code) { super("stripe: " + status + " " + code); this.status = status; this.code = code; } }
 const form = (o, at = "", out = new URLSearchParams()) => { for (const [k, v] of Object.entries(o)) { const n = at ? at + "[" + k + "]" : k; if (v === undefined || v === null) continue; if (typeof v === "object") form(v, n, out); else out.append(n, String(v)); } return out; };
-export async function stripe(env, method, path, params = null, { fetchFn = fetch, once = "" } = {}) {
+export async function stripe(env, method, path, params = null, { fetchFn = fetch, once = "", again = 0 } = {}) {
   const q = params ? form(params).toString() : "";
   let r;
   try {
     r = await fetchFn(API + path + (method !== "POST" && q ? "?" + q : ""), { method, signal: AbortSignal.timeout(20_000), headers: { authorization: "Bearer " + word(env, "STRIPE_SECRET_KEY"), "stripe-version": VERSION, ...(method === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {}), ...(once ? { "idempotency-key": onceOf(env, once) } : {}) }, ...(method === "POST" ? { body: q } : {}) });
   } catch { throw new StripeError(0, "unreachable"); }
   const j = await r.json().catch(() => null);
+  // (The very same request is being answered just now, asked from another tab: a moment later both have the one answer. docs.stripe.com/error-low-level)
+  if (r.status === 409 && once && again < 5) { await new Promise((ok) => setTimeout(ok, 400 * (again + 1))); return stripe(env, method, path, params, { fetchFn, once, again: again + 1 }); }
   // (Stripe's own message can name a customer: only its code is kept, for the log.)
   if (!r.ok || !j) throw new StripeError(r.status, String((j && j.error && (j.error.code || j.error.type)) || "failed").slice(0, 60));
   return j;
@@ -69,7 +71,26 @@ const period = (s) => { const i = (s.items && s.items.data && s.items.data[0]) |
 
 /** It won't renew. (Said beside a "disputed" one, whose own word doesn't tell.) */
 export const stopsAt = (s) => !!(s.cancel_at_period_end || s.cancel_at);
-/** What a customer has, read whole: { sub, packs, refundedSub }. `sub.status` is the ledger's word. */
+/**
+ * ONE OF THE TIME'S PAYMENTS WAS GIVEN BACK (or lost to the bank): was it a move to a bigger plan? That goes back alone, to what is still paid for: the plan the time
+ * began with and each move whose money we have; the biggest plan that is worth. Which payment was for what is on Stripe's invoices: a move has a line
+ * for the plan before it (less than nothing) and one for the plan after. A move to the year began a time of its own: what was paid before it is
+ * not for the year. → { now: the payments that count, kept: { plan, every }, or null when no move was given back }
+ */
+async function keptOf(env, customer, sub, start, now, back, o) {
+  const bills = await all(env, "/invoices", { customer, subscription: sub, created: { gte: Math.floor(start / 1000) - 120 }, expand: { 0: "data.payments" } }, o);
+  const moves = bills.reverse().filter((i) => i.status === "paid" && i.billing_reason === "subscription_update").sort((a, b) => a.created - b.created).map((i) => {
+    const plan = (less) => (((i.lines && i.lines.data) || []).filter((l) => (less ? l.amount < 0 : l.amount > 0)).map((l) => byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price))).find(Boolean));
+    const pays = ((i.payments && i.payments.data) || []).map((x) => idOf(x.payment && x.payment.payment_intent)).filter(Boolean);
+    return { at: i.created, from: plan(true), to: plan(false), pays: now.filter((c) => pays.includes(idOf(c.payment_intent))) };
+  }).filter((m) => m.from && m.to);
+  const k = moves.findLastIndex((m) => m.from.every !== m.to.every), year = moves[k], ups = moves.slice(k + 1), gone = (m) => m.pays.some(back);
+  if (year) now = now.filter((c) => year.pays.includes(c) || c.created > year.at);
+  if (!ups.some(gone)) return { now, kept: null };
+  const worth = ups.reduce((a, m) => a + (gone(m) ? 0 : planBy(m.to.plan).cents - planBy(m.from.plan).cents), planBy(ups[0].from.plan).cents);
+  return { now, kept: { plan: (PLANS.filter((x) => x.cents <= worth).at(-1) || PLANS[0]).id, every: ups[0].from.every } };
+}
+/** What a customer has, read whole: { sub, packs, refundedSub, down }. `sub.status` is the ledger's word. `down`: Stripe must be put on that smaller plan too (`goBack`). */
 export async function truth(env, customer, { fetchFn = fetch } = {}) {
   const o = { fetchFn };
   const [subs, sessions, charges] = await Promise.all([
@@ -98,13 +119,18 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
   const s = ours.find((x) => ALIVE.has(x.status)) || ours[0] || null;
   if (!s) return { sub: null, packs, refundedSub: "" };
   const p = period(s), mine = charges.filter((c) => c.paid && !packPays.has(idOf(c.payment_intent)) && !(c.metadata && c.metadata.kind === "pack"));
-  const now = mine.filter((c) => ms(c.created) >= p.start - 120_000);
+  let now = mine.filter((c) => ms(c.created) >= p.start - 120_000), kept = null;
+  if (now.some(back) && !now.every(back)) ({ now, kept } = await keptOf(env, customer, s.id, p.start, now, back, o));
   let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended";
   let refundedSub = "";
   // (The month's payment given back, or lost to the bank: the plan is over, and must not renew.)
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
   else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
-  return { sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...planOf(env, s), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? nextOf(env, s, p.end) : null }, packs, refundedSub };
+  const is = planOf(env, s), to = kept && kept.every === is.every && planBy(kept.plan).times < planBy(is.plan).times ? kept : null, has = to || is, then = nextOf(env, s, p.end), next = then && (then.plan !== has.plan || then.every !== has.every) ? then : null;
+  return {
+    sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...has, ...(kept ? { back: true } : {}), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? next : null },
+    packs, refundedSub, down: to && ALIVE.has(s.status) && !refundedSub ? { id: s.id, was: idOf(s.items.data[0].price), ...to, next } : null,
+  };
 }
 
 /** A subscription ended at once. (A change waiting on it holds it: let go first.) */
@@ -112,19 +138,48 @@ async function endNow(env, s, o, body = null) {
   await unplan(env, s, o).catch((e) => { if (e.status !== 404) throw e; });
   await stripe(env, "DELETE", "/subscriptions/" + s.id, body, o).catch((e) => { if (e.status !== 404) throw e; });
 }
+/**
+ * THE UNPAID BILLS OF PLANS THAT ARE OVER, taken back: Stripe leaves such a bill open, and its page would still take the money for nothing.
+ * (Those of a plan that is still there stay, and so does a bill that is for no plan.)
+ */
+export async function dropBills(env, customer, o) {
+  const open = (await all(env, "/invoices", { customer, status: "open" }, o).catch((e) => { if (e.status === 400 || e.status === 404) return []; throw e; })).filter(billOf);
+  if (!open.length) return;
+  const there = new Set((await all(env, "/subscriptions", { customer, status: "all" }, o)).filter((s) => !/^(canceled|incomplete_expired)$/.test(s.status)).map((s) => s.id));
+  for (const i of open) if (!there.has(billOf(i))) await stripe(env, "POST", "/invoices/" + i.id + "/void", {}, o).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
+}
+/** The subscription a bill is for. */
+export const billOf = (i) => idOf(i && i.parent && i.parent.subscription_details && i.parent.subscription_details.subscription);
 /** The change waiting on a subscription taken back; the subscription goes on as it is. */
 async function unplan(env, s, o) {
   const x = "schedule" in s ? s : await stripe(env, "GET", "/subscriptions/" + s.id, null, o), id = idOf(x.schedule);
   if (id) await stripe(env, "POST", "/subscription_schedules/" + id + "/release", {}, o).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
 }
 
+/** What runs now and what comes after it, for the change that waits on a subscription: `price` until the end of what is paid, then `next`. Nothing is charged for it. */
+const waits = (env, id, p, price, next, every, o) => stripe(env, "POST", "/subscription_schedules/" + id, { end_behavior: "release", proration_behavior: "none", phases: {
+  0: { items: { 0: { price, quantity: 1 } }, start_date: p.start / 1000, end_date: p.end / 1000, proration_behavior: "none" },
+  1: { items: { 0: { price: next, quantity: 1 } }, duration: { interval: every, interval_count: 1 }, proration_behavior: "none" },
+} }, o);
+/** The subscription put on the smaller plan that is still paid for (`truth`'s `down`): that is its next renewal's price. Nothing is charged or credited for it, and a change that waits goes on waiting. */
+async function goBack(env, { id, was, plan, every, next }, o) {
+  const s = await stripe(env, "GET", "/subscriptions/" + id, null, o), item = s.items.data[0], price = priceId(env, plan, every), wait = idOf(s.schedule);
+  // (Changed again since it was read: the next reading knows.)
+  if (idOf(item.price) !== was || !ALIVE.has(s.status)) return;
+  if (wait && next) return waits(env, wait, period(s), price, priceId(env, next.plan, next.every), next.every, o);
+  await unplan(env, s, o);
+  await stripe(env, "POST", "/subscriptions/" + id, { items: { 0: { id: item.id, price, quantity: 1 } }, proration_behavior: "none" }, o);
+}
+
 /** The account's record made the same as Stripe's truth now. */
 export async function reconcile(env, uid, { fetchFn = fetch } = {}) {
   const { seq, customer } = await account(env, uid, "seq");
   if (!customer) return false;
-  const t = await truth(env, customer, { fetchFn });
+  const t = await truth(env, customer, { fetchFn }).catch(async (e) => { if ([400, 404].includes(e.status) && (await customerGone(env, customer, { fetchFn }))) return { sub: null, packs: [] }; throw e; });
   await account(env, uid, "apply", { seq, customer, sub: t.sub, packs: t.packs });
   if (t.refundedSub) await endNow(env, { id: t.refundedSub }, { fetchFn });
+  // (Refused for good, it stops nothing else: the person has the smaller plan here all the same.)
+  if (t.down) await goBack(env, t.down, { fetchFn }).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; console.log("plan back: " + String(e.message).slice(0, 120)); });
   return true;
 }
 
@@ -132,33 +187,49 @@ export async function reconcile(env, uid, { fetchFn = fetch } = {}) {
 const customerGone = (env, id, o) => stripe(env, "GET", "/customers/" + id, null, o).then((c) => c.deleted === true, (e) => { if (e.status === 404) return true; throw e; });
 /** The account's customer at Stripe, made once (and once more when Stripe has deleted it). */
 async function customerFor(env, uid, email, o) {
-  const had = (await account(env, uid, "who")).customer;
-  if (had && !(await customerGone(env, had, o))) return had;
+  const { customer: had, mail } = await account(env, uid, "who"), mark = await mailMark(email);
+  if (had && !(await customerGone(env, had, o))) { if (mark && mark !== mail) await newMail(env, uid, email, o); return had; }
   const c = await stripe(env, "POST", "/customers", { email: email || undefined, metadata: { uid } }, { ...o, once: "customer-" + uid + (had ? "-" + had : "") });
-  return (await account(env, uid, "customer", { id: c.id, was: had })).customer;
+  return (await account(env, uid, "customer", { id: c.id, was: had, mail: mark })).customer;
+}
+/**
+ * STRIPE SENDS ITS RECEIPTS TO THE CUSTOMER'S ADDRESS, so that has to be the one the person signs in with now, also after they changed it.
+ * The account's record keeps only a mark of the address Stripe was last told (`mailMark`), never the address itself.
+ */
+export const mailMark = async (email) => { const x = String(email || "").trim().toLowerCase(); return x ? hex(await crypto.subtle.digest("SHA-256", enc.encode(x))).slice(0, 16) : ""; };
+export async function newMail(env, uid, email, { fetchFn = fetch } = {}) {
+  const { customer } = await account(env, uid, "who"), mark = await mailMark(email);
+  if (!customer || !mark) return;
+  await stripe(env, "POST", "/customers/" + customer, { email: String(email).trim() }, { fetchFn }).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
+  await account(env, uid, "mail", { customer, mark });
 }
 // (The price at Stripe must be the one the page shows, or nothing is sold. Checked once for each price, by each running copy.)
 const checked = new Set();
 export async function priceRight(env, id, cents, every, o) {
   if (!id) return false;
-  if (checked.has(id + cents)) return true;
+  const key = [id, cents, every].join(":");
+  if (checked.has(key)) return true;
   const p = await stripe(env, "GET", "/prices/" + encodeURIComponent(id), null, o);
   const ok = p.active !== false && p.currency === "usd" && p.unit_amount === cents && (every ? !!p.recurring && p.recurring.interval === every && (p.recurring.interval_count || 1) === 1 : !p.recurring) && p.tax_behavior !== "inclusive";
-  if (ok) checked.add(id + cents); else console.log("plan: the price " + id + " at Stripe is not the one in plan-config.mjs");
+  if (ok) checked.add(key); else console.log("plan: the price " + id + " at Stripe is not the one in plan-config.mjs");
   return ok;
 }
 
+/** A page to pay on, closed: "" (it was, or its time was up), "paid", or "paying": somebody is paying on it at this very moment, and nobody knows yet. */
+async function shut(env, id, o) {
+  try { await stripe(env, "POST", "/checkout/sessions/" + id + "/expire", {}, o); return ""; } catch (e) { if (e.status === 0 || e.status >= 500) throw e; }
+  const s = await stripe(env, "GET", "/checkout/sessions/" + id, null, o).catch((e) => { if (e.status === 404) return {}; throw e; });
+  return s.status === "complete" ? "paid" : s.status === "open" ? "paying" : "";
+}
 /**
  * ONE PAGE TO PAY ON, also when two were asked for in the same moment (two tabs, a phone and a computer), before either could see the other:
  * looked at again once this one (`mine`) is there. The one asked for last stays. → "" when that is this one, else why it was closed.
  */
 export async function onePage(env, customer, meta, mine, o) {
-  const shut = (id) => stripe(env, "POST", "/checkout/sessions/" + id + "/expire", {}, o).then(() => true, (e) => { if (e.status === 0 || e.status >= 500) throw e; return false; });
   const open = (await all(env, "/checkout/sessions", { customer, status: "open" }, o)).filter((s) => s.id !== mine.id && s.metadata && s.metadata.kind === meta.kind && (s.metadata.person || "") === (meta.person || ""));
   let why = open.some((s) => Number(s.metadata.n) > meta.n) ? "newer" : "";
-  // (One that can't be closed was paid just now, or closed itself a moment ago.)
-  if (!why) for (const s of open) if (!(await shut(s.id)) && (await all(env, "/checkout/sessions", { customer, status: "complete" }, o)).some((x) => x.id === s.id)) why = "have";
-  if (why) await shut(mine.id);
+  if (!why) for (const s of open) if (await shut(env, s.id, o)) why = "have";
+  if (why) await shut(env, mine.id, o);
   return why;
 }
 const priceId = (env, plan, every) => pricesOf(env)[plan + "_" + every];
@@ -174,10 +245,13 @@ export async function checkout(env, uid, { kind, plan, every, email, app, form =
   if (!t.ok) return { why: t.why };
   const meta = { uid, kind: pack ? "pack" : "plan", n: t.n };
   // ONE PAGE TO PAY ON: those opened before for the same thing are closed first. One that can't be was paid just now: read again,
-  // and not sold twice.
-  let closed = true;
-  for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) if (s.metadata && s.metadata.kind === meta.kind && s.metadata.n !== String(t.n)) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, o).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; closed = false; });
-  if (!closed) {
+  // and not sold twice. (Or it is being paid at this moment: then nothing else is sold until that is known.)
+  let paid = false;
+  for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) if (s.metadata && s.metadata.kind === meta.kind && s.metadata.n !== String(t.n)) {
+    const how = await shut(env, s.id, o); if (how) paid = true;
+    if (how === "paying") { await account(env, uid, "bought", { n: t.n }); return { why: "have" }; }
+  }
+  if (paid) {
     await reconcile(env, uid, o);
     const v = (await account(env, uid, "view")).view;
     if (!pack && ["active", "ending", "past_due"].includes(v.state)) { await account(env, uid, "bought", { n: t.n }); return { why: "have" }; }
@@ -190,11 +264,11 @@ export async function checkout(env, uid, { kind, plan, every, email, app, form =
       ...endsAt(form, app ? origin + "/plan-done" : origin + "/plans?paid=" + (pack ? "pack" : "plan"), app ? origin + "/plan-done?back=1" : origin + (pack ? "/settings/billing?open=extra" : "/plans")),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { uid, plan } } }),
       ...payWay(env),
-    }, { ...o, once: "checkout-" + uid + "-" + t.n });
+    }, { ...o, once: "checkout-" + uid + "-" + t.n + "-" + t.until });
     const other = await onePage(env, customer, meta, s, o);
     if (other) { await account(env, uid, "bought", { n: t.n }); return { why: other }; }
     await account(env, uid, "bought", { n: t.n, session: s.id });
-    if (form) return { form: formOf(env, s, t.until) };
+    if (form) return { form: formOf(env, s, t.until, now) };
     if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url))) throw new StripeError(200, "no page");
     return { url: s.url };
   } catch (e) { if ([400, 402, 404].includes(e.status) && !/^idempotency/.test(e.code)) await account(env, uid, "bought", { n: t.n }); throw e; }
@@ -258,6 +332,8 @@ export async function change(env, uid, { plan, every, app, origin }, { fetchFn =
   if (move === "same") return { why: "same" };
   // (One change waiting at a time, and never one lost without a word: it is taken back first.)
   if (sub.next) return sub.next.plan === plan && sub.next.every === every ? { ok: true } : { why: "next" };
+  // (Stripe takes off what it billed last for the days left, also when that was given back since: up again would cost nothing, or too little.)
+  if (move === "now" && sub.back) return { why: "back" };
   const price = priceId(env, plan, every);
   if (!(await priceRight(env, price, priceOf(plan, every), every, o))) return { why: "price" };
   const live = await stripe(env, "GET", "/subscriptions/" + sub.id, null, o), item = live.items.data[0];
@@ -273,11 +349,7 @@ export async function change(env, uid, { plan, every, app, origin }, { fetchFn =
   let id = idOf(live.schedule);
   // (Two taps: the second finds the first one's.)
   if (!id) id = (await stripe(env, "POST", "/subscription_schedules", { from_subscription: sub.id }, o).catch(async (e) => { if (e.status !== 400) throw e; const again = idOf((await stripe(env, "GET", "/subscriptions/" + sub.id, null, o)).schedule); if (!again) throw e; return { id: again }; })).id;
-  const p = period(live);
-  await stripe(env, "POST", "/subscription_schedules/" + id, { end_behavior: "release", proration_behavior: "none", phases: {
-    0: { items: { 0: { price: idOf(item.price), quantity: 1 } }, start_date: p.start / 1000, end_date: p.end / 1000, proration_behavior: "none" },
-    1: { items: { 0: { price, quantity: 1 } }, duration: { interval: every, interval_count: 1 }, proration_behavior: "none" },
-  } }, o);
+  await waits(env, id, period(live), idOf(item.price), price, every, o);
   await reconcile(env, uid, o);
   return { ok: true };
 }
@@ -332,11 +404,12 @@ export const unpaidNow = async (env, id, o) => ["past_due", "unpaid"].includes((
 export async function renew(env, uid, on, { fetchFn = fetch } = {}) {
   // (News may not have come yet: a plan that ended or wasn't paid meanwhile is another matter than a running one.)
   await reconcile(env, uid, { fetchFn });
-  const { sub } = await account(env, uid, "who");
+  const { sub, customer } = await account(env, uid, "who");
   if (!sub || !(on ? ["active", "ending", "past_due"] : ["active", "ending", "past_due", "disputed"]).includes(sub.status)) return { why: "none" };
   // (A plan whose payment failed has no paid days left: it ends now, so the card is not tried again. One the bank is looking into is
   // paused, and can still be stopped from being charged again.)
-  if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) await endNow(env, { id: sub.id }, { fetchFn });
+  // (Its bill goes with it. Not answered for just now: Stripe's news that the plan ended does it again.)
+  if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) { await endNow(env, { id: sub.id }, { fetchFn }); await dropBills(env, customer, { fetchFn }).catch((e) => console.log("plan bill: " + String(e.message).slice(0, 120))); }
   else { if (!on) await unplan(env, { id: sub.id }, { fetchFn }); await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn }); }
   await reconcile(env, uid, { fetchFn });
   return { ok: true };
@@ -348,9 +421,10 @@ export async function closePlan(env, uid, { fetchFn = fetch } = {}) {
   // (No payment account set up: an account that never paid is not held up by this.)
   const key = word(env, "STRIPE_SECRET_KEY"), who = await account(env, uid, "who").catch((e) => { if (key) throw e; return {}; });
   if (who.customer && key && !(await customerGone(env, who.customer, { fetchFn }))) {
-    const open = await all(env, "/checkout/sessions", { customer: who.customer, status: "open" }, { fetchFn });
-    for (const s of open) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, { fetchFn }).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; });
+    // (Paying at this very moment: the plan would begin for an account that is gone. A minute later it is known, and ends with the rest.)
+    for (const s of await all(env, "/checkout/sessions", { customer: who.customer, status: "open" }, { fetchFn })) if ((await shut(env, s.id, { fetchFn })) === "paying") throw new StripeError(409, "paying");
     for (const s of await all(env, "/subscriptions", { customer: who.customer }, { fetchFn })) if (ALIVE.has(s.status) || s.status === "incomplete" || s.status === "paused") await endNow(env, s, { fetchFn });
+    await dropBills(env, who.customer, { fetchFn });
   } else if (who.customer && !key) throw new StripeError(0, "no key");
   await account(env, uid, "wipe").catch((e) => { if (key) throw e; });
 }
@@ -382,16 +456,16 @@ export async function webhook(request, env, { fetchFn = fetch, now = Date.now() 
     let customer = x.object === "customer" ? x.id : idOf(x.customer);
     if (!customer && x.charge) customer = idOf((await stripe(env, "GET", "/charges/" + encodeURIComponent(idOf(x.charge)), null, o)).customer);
     if (!/^cus_\w{1,60}$/.test(String(customer))) return say(200);
-    const c = await stripe(env, "GET", "/customers/" + customer, null, o), uid = c && c.metadata && String(c.metadata.uid || "");
+    // (Deleted at Stripe it has no mark left: the news itself says whose it was, and it is looked up whether it was that account's or team's.)
+    const c = await stripe(env, "GET", "/customers/" + customer, null, o), mark = c && (c.deleted ? x.metadata : c.metadata), uid = String((mark && mark.uid) || "");
     // (A team's customer: src/team-stripe.mjs.)
-    // (Deleted at Stripe it has no mark left: the news itself says whose it was, and `teamNews` looks whether it was that team's.)
-    const mark = c && (c.deleted ? x.metadata : c.metadata);
     if (mark && mark.team) return say(200, (await teamNews(env, String(mark.team), customer, String(ev.id), o, String(ev.type))) ? { again: true } : {});
-    if (!uid || !/^[\w-]{1,100}$/.test(uid) || c.deleted) return say(200);
+    if (!/^[\w-]{1,100}$/.test(uid)) return say(200);
     const who = await account(env, uid, "who");
     if (who.customer !== customer) return say(200);
     if ((await account(env, uid, "seen", { id: String(ev.id) })).had) return say(200, { again: true });
     await reconcile(env, uid, o);
+    if (ev.type === "customer.subscription.deleted") await dropBills(env, customer, o);
     if (ev.type === "customer.updated") {
       await sameCard(env, uid, o); const { sub } = await account(env, uid, "who");
       if (sub && ["past_due", "unpaid"].includes(sub.status) && (await payOwed(env, customer, sub.id, o)).owed === "paid") await reconcile(env, uid, o);

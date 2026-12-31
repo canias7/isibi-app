@@ -19,7 +19,7 @@ const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))
 /** (A payment service can be late with its news of a new month: the plan goes on this long past the end it last told us.) */
 export const LATE_NEWS_MS = 2 * DAY_MS;
 
-export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0, backups: {} });
+export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0, backups: {}, mail: "" });
 
 /** Is a paid plan running now, and as what: "active", "ending" (cancelled, runs to its end), "past_due" in its days of grace; else "". */
 export function running(s, now) {
@@ -71,7 +71,11 @@ export function roll(s, now) {
   if (seat) m.full = seat.full;
   else if (m.plan !== plan) {
     const full = monthOf(plan, m.margin), left = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
-    m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); m.full = full; m.plan = plan;
+    // (That bigger plan's money given back: the month is what it was before it. `ups`: what it was before each one, this month.)
+    const ups = m.ups || [], k = ups.findIndex((x) => x.plan === plan);
+    if (p.back && full < m.full) { m.max = Math.min(m.max, k < 0 ? full : ups[k].max); m.ups = ups.slice(0, Math.max(0, k)); }
+    else { if (full > m.full) m.ups = [...ups, { plan: m.plan, max: m.max }]; m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); }
+    m.full = full; m.plan = plan;
   }
   // (A part for each week was kept here once.)
   delete s.week;
@@ -96,7 +100,7 @@ export const extraOf = (s, who = "") => Object.values(s.extras).reduce((a, x) =>
 
 /** The most this month holds. (A renewal not paid yet holds little, whatever the plan.) */
 function maxOf(s, now) {
-  const m = s.month, grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
+  const m = s.month, grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since <= s.sub.start);
   return grace ? Math.min(m.max, PLAN.graceMost) : m.max + extraOf(s);
 }
 
@@ -293,9 +297,9 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
     // (A bigger plan counts only once it is paid.)
     const plan = !planBy(sub.plan) ? (was && was.plan) || PLANS[0].id : late && was && planBy(was.plan) && planBy(sub.plan).times > planBy(was.plan).times ? was.plan : sub.plan;
     const next = sub.next && planBy(sub.next.plan) && EVERY.includes(sub.next.every) ? { plan: sub.next.plan, every: sub.next.every, at: n(sub.next.at) || sub.end } : null;
-    // (Since when it is not paid: its renewal, or a payment in the middle that failed.)
-    const since = !late ? 0 : was && was.status === "past_due" && was.start === sub.start ? was.since || sub.start : now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
-    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}) };
+    // (Since when it is not paid: its renewal, or a payment in the middle that failed. Into the next month unpaid, it is still that day.)
+    const since = !late ? 0 : was && was.status === "past_due" ? was.since || was.start : now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
+    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}), ...(sub.back ? { back: true } : {}) };
   }
   else if (!sub && s.sub) s.sub = { ...s.sub, status: "ended" };
   takePacks(s, packs);
@@ -359,14 +363,16 @@ const OPS = {
   rename: (s, a) => { const o = s.open[a.id]; if (o && a.to && !s.open[a.to]) { delete s.open[a.id]; s.open[a.to] = o; } return { ok: true }; },
   may: (s, a, now) => may(s, a, now),
   due: (s, a, now) => due(s, a, now),
-  view: (s, a, now) => { if (a && typeof a.free === "boolean") s.free = a.free; return { ok: true, view: view(s, now), late: !!(s.sub && PAID.has(s.sub.status) && now >= s.sub.end) }; },
+  // (`mail`: the mark of the address they sign in with now; `mail` in the answer: the payment service was told another one. plan-stripe.mjs `newMail`)
+  view: (s, a, now) => { if (a && typeof a.free === "boolean") s.free = a.free; return { ok: true, view: view(s, now), mail: !!(s.customer && a && a.mail && a.mail !== s.mail), late: !!(s.sub && PAID.has(s.sub.status) && now >= s.sub.end) }; },
   more: (s, a) => setMore(s, a),
   buy: (s, a, now) => tryBuy(s, a, now),
   bought: (s, a) => tried(s, a),
   retry: (s, a, now) => retry(s, a, now),
-  who: (s) => ({ ok: true, customer: s.customer, sub: s.sub, backups: s.backups }),
+  who: (s) => ({ ok: true, customer: s.customer, mail: s.mail, sub: s.sub, backups: s.backups }),
+  mail: (s, a) => { if (s.customer && a.customer === s.customer) s.mail = String(a.mark || ""); return { ok: true }; },
   backup: (s, a, now) => backup(s, a, now),
-  customer: (s, a) => { if (!s.customer || (a.was && a.was === s.customer)) s.customer = String(a.id || ""); return { ok: true, customer: s.customer }; },
+  customer: (s, a) => { if (!s.customer || (a.was && a.was === s.customer)) { s.customer = String(a.id || ""); s.mail = String(a.mail || ""); } return { ok: true, customer: s.customer }; },
   seq: (s) => ({ ok: true, seq: (s.seq += 1), customer: s.customer }),
   apply: (s, a, now) => apply(s, a, now),
   seat: (s, a, now) => seat(s, a, now),

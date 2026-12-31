@@ -92,7 +92,8 @@
       if (r.status !== 200) return refused(r);
       if (r.data.url) return STRIPE.test(r.data.url) ? location.assign(r.data.url) : refused({ status: 500 });
       if (!r.data.form) return refused({ status: 500 });
-      F = r.data.form; has = asked;
+      // (`lasts`: how long it can be paid on, counted from here: this computer's clock may be wrong.)
+      F = r.data.form; F.ends = F.lasts > 0 ? Date.now() + F.lasts : F.until; has = asked;
       try {
         const Stripe = await stripeJs(); if (!mine()) return;
         checkout = Stripe(F.key).initCheckoutFormSdk({ clientSecret: F.secret, appearance: look(), fonts: [{ family: 'DM Sans', src: 'url(' + location.origin + '/landing/dm-sans.woff2)', weight: '100 1000' }] });
@@ -106,11 +107,11 @@
         checkout.on('change', (s) => { if (mine()) { sess = s; ended() || paint(); } });
       } catch (e) { if (mine()) stop('The payment form could not be loaded. Nothing was charged.', [['Try again', () => load()], THERE]); return; }
       $('.pay-wait').hidden = true;
-      over = setTimeout(() => { if (mine() && !paying) old(true); }, Math.max(0, F.until - Date.now() - 20000));
+      over = setTimeout(() => { if (mine() && !paying) old(true); }, Math.max(0, F.ends - Date.now() - 20000));
       if (!ended()) { paint(); if (key() !== has) sync(); }
     }
     /** Paid (the page after paying), or closed by another one or by time. */
-    const ended = () => { const t = sess && sess.status && sess.status.type; if (t === 'complete') { location.assign(o.done); return true; } if (t === 'expired') { old(F && Date.now() > F.until - 30000); return true; } return false; };
+    const ended = () => { const t = sess && sess.status && sess.status.type; if (t === 'complete') { location.assign(o.done); return true; } if (t === 'expired') { old(F && Date.now() > F.ends - 30000); return true; } return false; };
 
     // ── WHAT IS CHOSEN CHANGES ── A few presses are one change; one at a time; the last one wins.
     function touch() { clearTimeout(wait); paint(); if (act && !busy && key() !== has) wait = setTimeout(sync, 400); }
@@ -137,7 +138,7 @@
         // (What Stripe would take must be what is shown here.)
         if (key() !== has || sess.total.subtotal.minorUnitsAmount !== sum()) return stop('The price changed. Nothing was charged. Look at it again, then pay.', [AGAIN]);
         await act.confirm({ formConfirmEvent: e }); // (a refused card is said by the form itself; paid, Stripe goes on to the next page)
-      } catch (x) { if (mine()) { const n = $('.pay-note'); n.hidden = false; n.innerHTML = '<p role="alert">That didn’t work. Try again.</p>'; } }
+      } catch (x) { if (mine()) { const n = $('.pay-note'); n.hidden = false; n.innerHTML = '<p role="alert">That didn’t work, or its answer didn’t arrive. Try again: nothing is paid twice.</p>'; } }
       finally { if (mine()) { paying = false; if (act) { sess = act.getSession(); if (!ended()) paint(); } } }
     }
 
