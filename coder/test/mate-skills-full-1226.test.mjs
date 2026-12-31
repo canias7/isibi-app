@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shaky, person, zip, MD } from "./fixtures/mate-skill-kit.mjs";
 import { world } from "./team-fakes.mjs";
+import { member } from "./plan-fakes.mjs";
 import { rig, say as says, sleep } from "./fixtures/mate-rig.mjs";
 import { mate, computer, worker, call, say, sha } from "./fixtures/mate-skill-rig.mjs";
 import * as S from "../src/mate-skills.mjs";
@@ -192,6 +193,7 @@ test("FL18 an account with 100 skills of 20 files, uses, a hundred waiting: dele
 test("FL19 taken out of the team while a cloud Mate of that seat works: its pass gets no more of the skills' files, and what is at home is untouched", async () => {
   const w = world(); try {
     const ana = w.as("ana"), mia = w.as("mia"), t = await w.team(ana), at = await w.join(t, ana, mia), o = { team: t.id }, url = "/team/" + t.id; await mia.post(url + "/agree", { ver: (await mia.get("/team")).d.teams[0].askVer });
+    await member(w.env, mia.id, "active", w.clock()); // (a plan of their own, for Personal)
     const p = person(w.bucket, at.place), f = (await p.up("a.txt", "work")).file.id, s = (await p.make({ files: [f] })).skill, who = at.place + "/gloopy-main", until = String(w.clock() + 600_000); await mia.post("/mate-skills", { name: "At home", text: "Home." });
     await w.bucket.put("coder/" + who + "/meta.json", JSON.stringify({ id: "gloopy-main", kind: "gloopy", turn: 3 })); const pass = await modelPass(w.env, who, "3", until), ask = () => handleEnvApi(new Request("https://x.dev/api/coder/environment", { method: "POST", headers: { "x-coder-chat": who, "x-coder-turn": "3", "x-coder-until": until, "x-coder-model": pass }, body: JSON.stringify({ mateSkillFile: { skill: s.id, file: f } }) }), w.env);
     assert.equal(await (await ask()).text(), "work"); await ana.post(url + "/remove", { uid: mia.id }); assert.equal((await ask()).status, 403); assert.equal((await mia.get("/mate-skills", o)).status, 403); assert.deepEqual((await mia.get("/mate-skills")).d.skills.map((x) => x.name), ["At home"]);

@@ -8,6 +8,7 @@ import { mateSkills } from "./fixtures/mate-skills-fake.mjs";
 import { phoneApi, GROUPS } from "./fixtures/phone-list.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";
 import * as K from "./team-page-kit.mjs";
+import { member as paid } from "./plan-fakes.mjs";
 let B = null; after(async () => { await done(); await K.done(); if (B) await B.close(); });
 const T = (n, f) => test(n, { skip: !chromium && "playwright not installed", timeout: 120000 }, async () => { const all = [], keep = (x) => { x.p.setDefaultTimeout(8000); all.push(x); return x; }; try { await f(async (o) => keep(await open(o)), keep); for (const x of all) assert.deepEqual(x.errors, []); } finally { for (const x of all) { await x.ctx.close().catch(() => {}); if (x.w) x.w.end(); } } });
 const EDIT = '[data-mks="edit"]', wait = (p, ms = 300) => p.waitForTimeout(ms), names = (p) => p.$$eval(".mks-f:not(.mks-af) b", (l) => l.map((e) => e.textContent)), up = (p, n) => p.waitForSelector('.mks-f:not(.is-up):has(b:text-is("' + n + '"))'), toast = (p, t) => p.waitForSelector('.mks-toast:has-text("' + t + '")');
@@ -62,7 +63,8 @@ T("ML6 a chat's notification opens Coder, or the page picks the other agent: ask
 
 /** Skills with the real sign-in script, for somebody in a team, who is now in Personal. `desk`: in the desktop app. */
 const member = async (keep, desk) => {
-  const s = await K.shop(); await s.agree("mia"); const x = keep(Object.assign(await K.open(s.w, s.mia), { w: s.w })), { p } = x, g = mateSkills(); await serve(p, g, phoneApi({ groups: GROUPS }).api);
+  const s = await K.shop(); await s.agree("mia"); for (const k of [s.mia, s.leo]) await paid(s.w.env, k.id, "active", s.w.clock()); // (plans of their own: Personal is what is pressed here)
+  const x = keep(Object.assign(await K.open(s.w, s.mia), { w: s.w })), { p } = x, g = mateSkills(); await serve(p, g, phoneApi({ groups: GROUPS }).api);
   if (desk) await x.ctx.addInitScript(([v, t, n]) => { const at = () => sessionStorage.getItem("d_at") || "", who = () => sessionStorage.getItem("d_who") || v.user.id, get = () => (who() === "none" ? null : at() ? { ...v, user: { ...v.user, id: t.place }, place: { id: t.id, uid: t.place, person: v.user.id } } : { ...v, user: { ...v.user, id: who() } }); let tell = () => {}; window.turnTo = (id) => { sessionStorage.setItem("d_who", id); tell(get()); }; window.sets = []; window.gofartherDesktop = { account: { get: async () => get(), refresh: async () => get(), onChange: (f) => { tell = f; }, signOut: async () => true, mfa: async () => true, setPlace: async (id, stop) => { window.sets.push(id); if (n && !stop) return { ask: n }; sessionStorage.setItem("d_at", id); tell(get()); return { ok: true }; } } }; },
     [await p.evaluate(() => JSON.parse(localStorage.getItem("gf_session_v1"))), { id: s.t.id, place: s.at.mia.place }, desk === true ? 0 : desk]);
   await p.goto("https://gofarther.test/gloopy/plugins/skills"); await p.waitForSelector(".mks-row"); await p.waitForSelector("#tmMe:not([hidden])", { state: "attached" }); p.on("dialog", (d) => { x.native = (x.native || 0) + 1; void d.accept(); });
