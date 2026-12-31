@@ -588,6 +588,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
 
   /** The every-minute check. `wake`: at the start and after sleep, when a missed run is caught up (one, the latest). */
   function tick({ wake = false } = {}) {
+    // (THE COMPUTER IS IN ANOTHER TIME ZONE NOW, 2026-12-31: a laptop that travelled with the app open went on with the old place's hours until the
+    // app was started again. Taking this name away, though it isn't there, is what makes Node look at the computer's zone anew.)
+    if (!process.env.TZ) delete process.env.TZ;
     if (unread) load();
     const n = now();
     for (const t of tasks) {
