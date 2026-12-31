@@ -61,3 +61,11 @@ test("an app that sends its answers as a list has its tools and its answers read
 test("an answer to another request, or to none, is still no answer to this one", async () => {
   await app((m) => answer(m, m.method === "tools/call" ? String(m.id + 1) : m.id), async (url) => { assert.match((await account(url, "coder")).text, /gave no answer/); });
 });
+
+test("an app's own error is told in its words also when it is not the text it should be, on both sides", async () => {
+  for (const [error, said] of [[{ code: 1, message: { why: "the board is full" } }, '{"why":"the board is full"}'], ["the board is full", "the board is full"], [{ code: 1, message: "the board is full" }, "the board is full"]])
+    await app((m) => (m.method === "tools/call" ? { jsonrpc: "2.0", id: m.id, error } : answer(m)), async (url) => {
+      const a = (await account(url, "coder")).text, b = (await computer({ type: "http", url: url + "/mcp" })).text;
+      for (const t of [a, b]) { assert.ok(t.includes(said), t); assert.doesNotMatch(t, /\[object/); }
+    });
+});

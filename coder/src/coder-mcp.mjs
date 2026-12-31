@@ -37,7 +37,7 @@ import { serverTalk, withUnasked, keepAnswer, streamedCall, pollAnswer, elicitKe
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
 // (When a connector fails, 2026-12-15: the server's own words, credentials hidden, Claude Code's first and last 5,000
 // characters; a tool name over Grok's 64 characters left out, never cut. container/coder-mcperr.mjs.)
-import { askedId, askedScopes, cutNote, mayHaveRun, neverLeft, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errText, wordsOf, withStructured, promptSaid, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
+import { askedId, askedScopes, cutNote, mayHaveRun, neverLeft, mentionedUri, mentionsLeft, promptNamed, MENTIONS_MAX, errSaid, errText, wordsOf, withStructured, promptSaid, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
 import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, speaksModern, modernHeaders, withExtra, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, METHOD_NOT_FOUND, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
@@ -613,7 +613,7 @@ export async function readAnswer(res, id, { onChunk = null, signal = null, onMes
   if (onMessage) for (const x of msgs) if (x && typeof x.method === "string") onMessage(x);
   if (!m) throw new Error("the MCP server gave no answer");
   // (Its JSON-RPC code kept with it: a 2026-07-28 server's HeaderMismatch has its call made again, callTool.)
-  if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(m.error.message || "error")), { rpcCode: m.error.code });
+  if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(errSaid(m.error))), { rpcCode: m.error.code });
   return m.result;
 }
 
@@ -733,7 +733,7 @@ async function readEvents(res, id, { onChunk, signal, onMessage, resume = null, 
     reader = next.body.getReader(); dec = new TextDecoder(); resumed = true;
   }
   if (!found) throw new Error("the MCP server gave no answer");
-  if (found.error) throw Object.assign(new Error("the MCP server said: " + errText(found.error.message || "error")), { rpcCode: found.error.code });
+  if (found.error) throw Object.assign(new Error("the MCP server said: " + errText(errSaid(found.error))), { rpcCode: found.error.code });
   return found.result;
 }
 
@@ -1167,7 +1167,7 @@ export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch,
           if (!m) continue;
           if (typeof m.method === "string") { talk.message(m, ctx); continue; }
           if (askedId(m.id) !== msg.id) continue;
-          if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(m.error.message || "error")), { rpcCode: m.error.code });
+          if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(errSaid(m.error))), { rpcCode: m.error.code });
           return m.result;
         }
       };

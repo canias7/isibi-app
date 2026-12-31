@@ -21,7 +21,7 @@ import { LEGACY_VERSION, LOCAL_CAPS, CLIENT_INFO, PROBE_MS_MAX, MODERN_VERSION, 
 // characters; a command connector's error output kept; a tool name over Grok's 64 characters left out, never cut.)
 import { UNANSWERED } from "./coder-elicit.mjs";
 import { xMcpHeaders, paramHeaders } from "./mcp-param.mjs";
-import { askedId, errText, redact, secretsOf, bodyWords, bodyText, wordsOf, withStructured, promptSaid, httpError, stderrTail, mayHaveRun, neverLeft, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
+import { askedId, errSaid, errText, redact, secretsOf, bodyWords, bodyText, wordsOf, withStructured, promptSaid, httpError, stderrTail, mayHaveRun, neverLeft, TOOL_NAME_MAX, longNameWhy } from "./coder-mcperr.mjs";
 
 // (NO CAP ON A SERVER'S TOOLS, 2026-12-22, docs/tool-by-tool.md CN4; Claude Code: "doesn't impose a fixed per-server tool cap". Until
 // then only the first 100 were kept, and nothing said so. What is left is a guard against a list that never ends.)
@@ -36,7 +36,7 @@ export const RESULT_CHARS_CEILING = 500_000;
 const TASK_MS_DEFAULT = 28 * 60 * 60 * 1000;
 /** A JSON-RPC error answer as an Error, its code and data kept (the probe reads -32022's). */
 // (`answered`: the server's own words over a connection that works, whatever they say. 2026-12-26.)
-const rpcError = (method, m) => { const x = new Error(String((m.error && m.error.message) || "error")); x.answered = true; if (m.error && Number.isInteger(m.error.code)) x.rpcCode = m.error.code; if (m.error && m.error.data !== undefined) x.data = m.error.data; x.method = method; return x; };
+const rpcError = (method, m) => { const x = new Error(errSaid(m.error)); x.answered = true; if (m.error && Number.isInteger(m.error.code)) x.rpcCode = m.error.code; if (m.error && m.error.data !== undefined) x.data = m.error.data; x.method = method; return x; };
 const NOT_FOUND = (id) => ({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "x";
 
