@@ -18,7 +18,7 @@ test("TC1 (2026-11-10) wrangler.jsonc read as JSON: comments go, never a // or /
 
 test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: its own name, address, storage and machines, the page and its machines told its address; everything else as live; nothing of the live Worker's own, nor of the other copy's", () => {
   assert.deepEqual(COPIES, {
-    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test", vars: { CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off", CODER_TEAMS: "on", CODER_PLAN_TRIAL: "off" } },
+    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", alerts: "gofarther-alerts-test", vars: { CODER_PLANS: "on", CODER_USERS: "everyone", STRIPE_MANAGED: "off", CODER_TEAMS: "on", CODER_MESSAGES: "on", CODER_PLAN_TRIAL: "off" } },
     jessica: { name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", alerts: "gofarther-alerts-jessica", vars: { CODER_PLANS: "off", CODER_TEAMS: "off", CODER_PLAN_TRIAL: "off" } },
   });
   assert.equal(TEST, COPIES.test);
@@ -42,6 +42,8 @@ test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: i
   // Plans with fake money: on test.gofarther.dev, and on the main site as a trial of its own (2026-12-30); none on the other copy.
   assert.deepEqual([testConfig(LIVE).vars.CODER_PLANS, c.vars.CODER_PLANS, LIVE.vars.CODER_PLANS], ["on", "off", "on"]);
   assert.deepEqual([testConfig(LIVE).vars.CODER_PLAN_TRIAL, c.vars.CODER_PLAN_TRIAL, LIVE.vars.CODER_PLAN_TRIAL], ["off", "off", "on"]);
+  // The teams' Messages: tried on test.gofarther.dev only (2026-12-31).
+  assert.deepEqual([testConfig(LIVE).vars.CODER_MESSAGES, c.vars.CODER_MESSAGES, LIVE.vars.CODER_MESSAGES], ["on", "off", "off"]);
   // The live settings are not changed by it.
   assert.equal(LIVE.name, "gofarther-coder");
   assert.equal(LIVE.r2_buckets[0].bucket_name, "gofarther-coder");

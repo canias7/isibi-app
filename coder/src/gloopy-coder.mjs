@@ -4,15 +4,18 @@
 // CODER'S CARDS (2026-12-25): the page shows the one that waits in Gloopy's chat (`card`, handedStates) and sends the person's answer to
 // Coder's own /answer route, signed in as them. Gloopy itself has no way to answer one: nothing here takes an answer.
 //
-//   coder/<uid>/gloopy/coder.json    { items: [{ chat, gloopy, title, at, on, open, turn, hold?, told? }] }  what was handed over
+//   coder/<uid>/gloopy/coder.json    { items: [{ chat, gloopy, title, at, on, open, turn, hold?, told?, from?, news?, end? }] }  what was handed over
 //   coder/gloopy-coder/<uid>.json    { uid, email }  there while something is still open: the tick's list
 //
 // `hold`: { text, mid, files? } a task or follow-up not taken yet (no machine, or Coder still at work), tried at each tick.
+// `from`: what set going the turns whose words Coder's last message carries (a Mate's own `root`); `news`: each outcome it was told of:
+// { in: its turn that heard it, said: the line that turn opens with, from, own: the person wrote to Coder there themselves, pages }.
+// With these a team's chat knows whose ask an outcome belongs to (messages-ai.mjs). `end`: how it ended, "told" or without a word.
 // `on`: Gloopy's turn that asked (for CHAIN_MAX). A chat Gloopy started is the person's own: deleting that Gloopy leaves it.
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readJson, keysUnder, some } from "./host-cloud.mjs";
 import { parkedOf } from "../container/coder-park.mjs";
-import { HANDED_MAX, CHAIN_MAX, TASK_MAX, FILES_MAX, coderAsk, coderReport, isOpen, REPORT_MAX, openCard, nowOf, resultOf, stoppedWords } from "../container/gloopy-coder.mjs";
+import { HANDED_MAX, CHAIN_MAX, TASK_MAX, FILES_MAX, coderAsk, coderReport, reportShown, isOpen, REPORT_MAX, openCard, nowOf, resultOf, stoppedWords } from "../container/gloopy-coder.mjs";
 import { fileOf } from "./gloopy-files.mjs";
 import { keepAttach } from "./coder-attach.mjs";
 
@@ -60,7 +63,8 @@ export async function chatState(bucket, coder, who, id, { hold = null, words = f
   let from = list.length - 1;
   while (from > 0 && !(list[from] && ["user", "chatmsg"].includes(list[from].type))) from--;
   const turn = list.slice(from), bad = turn.filter((e) => e && (e.type === "stopped" || e.type === "error")).at(-1), done = turn.filter((e) => e && e.type === "done" && e.text).at(-1);
-  return { ...out, state: bad || !done ? "stopped" : "done", ...(words ? { text: String((done && done.text) || [bad && bad.text, stoppedWords(turn)].filter(Boolean).join("\n") || "").slice(0, REPORT_MAX) } : {}), ...(words || show ? resultOf(list) : {}) };
+  // (`own`: the person's own words opened, or came into, what Coder did last.)
+  return { ...out, state: bad || !done ? "stopped" : "done", ...(words && turn[0] && turn[0].type === "user" ? { own: true } : {}), ...(words ? { text: String((done && done.text) || [bad && bad.text, stoppedWords(turn)].filter(Boolean).join("\n") || "").slice(0, REPORT_MAX) } : {}), ...(words || show ? resultOf(list) : {}) };
 }
 
 /** What is held goes to its chat: "sent", "held", or { error } when that chat will never take it. */
@@ -103,10 +107,10 @@ export async function askedOfCoder({ bucket, coder, who, gloopy, args, now = Dat
     const had = mine.find((x) => x.chat === a.chat);
     if (!had) return { error: "you started no chat with that id" };
     // (What was not taken yet is taken back; the end is not told as news: the owner asked for it.)
-    await patch(bucket, uid, a.chat, { hold: null, open: false });
+    await patch(bucket, uid, a.chat, { hold: null, open: false, end: "stopped" });
     const s = await chatState(bucket, coder, who, a.chat);
     if (s.state === "deleted") return { error: "the owner deleted that chat" };
-    if (isOpen(s.state)) { const r = await ask(coder, who, "/" + a.chat + "/stop", {}); if (r.status !== 200) { await patch(bucket, uid, a.chat, { open: true }); return { error: "Coder could not be stopped just now: " + String(r.error || "try again").slice(0, 200) }; } }
+    if (isOpen(s.state)) { const r = await ask(coder, who, "/" + a.chat + "/stop", {}); if (r.status !== 200) { await patch(bucket, uid, a.chat, { open: true, end: "" }); return { error: "Coder could not be stopped just now: " + String(r.error || "try again").slice(0, 200) }; } }
     // (With what it had done by then, once its last step is written down: a message it already sent is not sent again. 2026-12-30.)
     let end = s;
     if (isOpen(s.state)) for (let i = 0; i < 6; i++) { end = await chatState(bucket, coder, who, a.chat, { words: true }); if (!isOpen(end.state)) break; await new Promise((r) => setTimeout(r, 400)); }
@@ -114,6 +118,7 @@ export async function askedOfCoder({ bucket, coder, who, gloopy, args, now = Dat
   }
   // NO ENDLESS BACK AND FORTH: what was asked since the person last wrote (or a schedule of theirs ran).
   const gm = (await getJson(bucket, metaKeyOf(uid, gloopy), null)) || {}, turn = Number(gm.turn) || 0;
+  const root = String(gm.root || gloopy + ":" + turn);
   const asked = mine.flatMap((x) => (Array.isArray(x.on) ? x.on : [])).filter((n) => n >= (Number(gm.chainFrom) || 0)).length;
   if (asked >= CHAIN_MAX) return { error: "you have asked Coder " + CHAIN_MAX + " times since the owner last wrote: say where things stand and wait for them" };
   const hold = (text, files) => ({ text, mid: "gloopy-" + crypto.randomUUID().slice(0, 18), at: now, ...(files.length ? { files } : {}) });
@@ -131,7 +136,7 @@ export async function askedOfCoder({ bucket, coder, who, gloopy, args, now = Dat
     await updateJson(bucket, metaKeyOf(uid, chat), (m) => (m ? { ...m, title: a.title, at: now } : undefined));
     const files = await passFiles(bucket, uid, chat, a.attach);
     if (files.error) { await ask(coder, who, "/" + chat, null, "DELETE"); return files; }
-    item = { chat, gloopy, title: a.title, at: now, on: [turn], open: true, turn: 1, hold: hold(a.task, files.ids) };
+    item = { chat, gloopy, title: a.title, at: now, on: [turn], open: true, turn: 1, from: [root], hold: hold(a.task, files.ids) };
     await change(bucket, uid, (l) => [...l, item]);
   } else {
     const had = mine.find((x) => x.chat === a.chat);
@@ -145,12 +150,12 @@ export async function askedOfCoder({ bucket, coder, who, gloopy, args, now = Dat
     if (had.hold && (had.hold.files || []).length + a.attach.length > FILES_MAX) return { error: "what already waits for Coder there and this have over " + FILES_MAX + " files together: send these once Coder has begun on the rest" };
     const files = await passFiles(bucket, uid, had.chat, a.attach);
     if (files.error) return files;
-    item = { ...had, title: s.title || had.title, at: now, on: [...(had.on || []), turn].slice(-20), open: true, turn: s.turn + 1, hold: had.hold ? { ...had.hold, text: had.hold.text + "\n\n" + a.message, ...(had.hold.files || files.ids.length ? { files: [...(had.hold.files || []), ...files.ids] } : {}) } : hold(a.message, files.ids) };
+    item = { ...had, title: s.title || had.title, at: now, on: [...(had.on || []), turn].slice(-20), open: true, end: "", turn: s.turn + 1, from: [...new Set([...(had.hold ? had.from || [""] : []), root])], hold: had.hold ? { ...had.hold, text: had.hold.text + "\n\n" + a.message, ...(had.hold.files || files.ids.length ? { files: [...(had.hold.files || []), ...files.ids] } : {}) } : hold(a.message, files.ids) };
     await change(bucket, uid, (l) => [...l.filter((x) => x.chat !== had.chat), item]);
   }
   await putJson(bucket, HANDED_PREFIX + uid + ".json", { uid, email: who.email });
   const d = await deliver(bucket, coder, who, item, String(gm.name || "Mate"));
-  if (d.error) { await patch(bucket, uid, item.chat, { open: false, hold: null }); return { error: d.error }; }
+  if (d.error) { await patch(bucket, uid, item.chat, { open: false, hold: null, end: "failed" }); return { error: d.error }; }
   return { ok: true, chat: item.chat, title: item.title, state: d === "sent" ? "working" : "waiting" };
 }
 
@@ -186,20 +191,23 @@ export async function handedTick(bucket, coder, { only, free = () => true }, now
       // (That Gloopy was deleted: its Coder chat goes on as the person's own.)
       if (!gm) { await change(bucket, who.id, (l) => l.filter((y) => y.chat !== x.chat)); continue; }
       let s = await chatState(bucket, coder, who, x.chat, { hold: x.hold, words: true });
-      if (s.state === "deleted") { await gone({}); continue; }
+      if (s.state === "deleted") { await gone({ end: "deleted" }); continue; }
       if (x.hold) {
         const d = await deliver(bucket, coder, who, x, String(gm.name || "Mate"));
         if (d === "sent") { out.sent++; continue; }
         if (!d.error && now - Number(x.hold.at) < HOLD_MAX_MS) continue;
-        s = { ...s, state: "failed", text: d.error || "There was no computer for it for a day." };
+        s = { ...s, state: "failed", own: false, text: d.error || "There was no computer for it for a day." };
       }
       if (isOpen(s.state)) continue;
       if (s.state !== "failed" && s.turn < Number(x.turn)) continue;
-      if (now - Number(x.at) > TELL_MAX_MS) { await gone({}); continue; }
+      if (now - Number(x.at) > TELL_MAX_MS) { await gone({ end: "late" }); continue; }
       if (!free(gm)) continue;
       const what = { chat: x.chat, title: s.title || x.title, state: s.state };
       const r = await ask(coder, who, "/" + x.gloopy + "/message", { text: coderReport({ ...what, text: s.text, pages: s.pages }), mid: ("coder-" + x.chat + "-" + s.turn + "-" + s.state).slice(0, 64), fromCoder: what });
-      if (r.status === 200) { await gone({ told: s.state }); out.told++; }
+      if (r.status === 200) {
+        const heard = { in: Number(r.project && r.project.turn) || 0, said: reportShown(what), from: x.from || [""], ...(s.own ? { own: true } : {}), pages: (s.pages || []).map((p) => ({ title: p.title, link: p.link, shared: p.shared })) };
+        await gone({ told: s.state, end: "told", news: [...(Array.isArray(x.news) ? x.news : []), heard].slice(-5) }); out.told++;
+      }
     }
     if (!(await readHanded(bucket, who.id)).some((y) => y.open)) await bucket.delete(key);
   });

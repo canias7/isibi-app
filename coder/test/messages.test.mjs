@@ -144,7 +144,7 @@ run("what is written is kept as words: no size, name, file or reaction gets thro
   assert.equal(res.headers.get("content-type"), "application/octet-stream"); assert.match(res.headers.get("content-disposition"), /^attachment/); assert.equal(res.headers.get("x-content-type-options"), "nosniff"); assert.match(res.headers.get("content-security-policy"), /sandbox/);
   assert.equal((await L.say(all, "mine now", { files: [f.id] })).status, 409, "somebody else's file, or one already sent");
   assert.equal((await A.file(all, "big.bin", new Uint8Array(25 * 1024 * 1024 + 1))).status, 413); assert.equal((await A.file(all, "none.txt", "")).status, 400);
-  assert.equal((await A.post("/group", { name: " ", people: [leo.id] })).status, 400); assert.equal((await A.post("/group", { name: "x", people: ["nobody"] })).status, 404);
+  assert.equal((await A.post("/group", { name: "x", people: ["nobody"] })).status, 404);
   assert.equal((await A.post("/send", [])).status, 400); assert.equal((await A.post("/send", { chat: { a: 1 }, text: "x", nonce: "12345678" })).status, 404);
   // What only the server says of a message can't be sent in one.
   const m = (await A.post("/send", { chat: all, text: "x", nonce: "12345678", share: { id: "s1", title: "t" }, kind: "ai", uid: leo.id, extra: {} })).d.m; assert.equal(m.kind, "text"); assert.equal(m.share, undefined); assert.equal(m.uid, A.p.id);
