@@ -21,6 +21,7 @@ import { manifestWithEntry, serverNameOk, startText } from "./plugin-rules.mjs";
 import { lspServerNames } from "./coder-lsp-plugins.mjs";
 import { frontMatter, nameOk, skillFrom, SKILLS_MAX } from "./coder-skills.mjs";
 import { drivePathSlashed } from "./coder-winpath.mjs";
+import { slowAnswer } from "./local-mcp.mjs";
 
 const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8").replace(/^\uFEFF/, "")); return j && typeof j === "object" ? j : null; } catch { return null; } };
 const readText = (f, max = 1_000_000) => { try { const st = statSync(f); return st.isFile() && st.size <= max ? readFileSync(f, "utf8") : null; } catch { return null; } };
@@ -545,16 +546,14 @@ export function localPluginRows(home, folder) {
  * The account plugins' parts from the Worker (/api/coder/mcp { plugins: true }, the desktop app's credential), as
  * accountSkills fetches their skills: `get()` → { hooks, agents, files }, or the last answer when the Worker can't be reached.
  */
-export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000 } = {}) {
+export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000, mostMs = 30_000 } = {}) {
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
   let last = { hooks: [], agents: [], files: [] };
   return {
     async get() {
       try {
-        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ plugins: true }), signal: AbortSignal.timeout(timeoutMs) });
-        if (!r.ok) return last;
-        const j = await r.json().catch(() => null);
+        const { j } = await slowAnswer(fetchFn, url, via, { plugins: true }, { timeoutMs, mostMs });
         if (!j || !Array.isArray(j.hooks) || !Array.isArray(j.agents) || !Array.isArray(j.files)) return last;
         // (`real`: the Worker answered, so an empty list is one with no plugins, not one that could not be read. `keepData`, the
         // data folders kept after an uninstall, was dropped here until 2026-12-22, so "Keep data" kept nothing.)

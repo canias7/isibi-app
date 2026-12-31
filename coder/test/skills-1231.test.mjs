@@ -276,13 +276,14 @@ test("a way of answering a plugin gives every chat by itself is on the plugin's 
 });
 
 test("on a slow connection the skills still reach a chat on the person's computer, and one that stops coming is not waited for", async () => {
-  const all = JSON.stringify({ ok: true, skills: [{ name: "my-skill", description: "d", body: "é".repeat(5000) }] }), bytes = Buffer.from(all); let stuck = false;
-  const site = createServer(async (q, r) => { for await (const _ of q); r.writeHead(200); for (let i = 0; i < 8; i++) { if (stuck && i === 3) return; if (r.destroyed) return; r.write(bytes.subarray((i * bytes.length) >> 3, ((i + 1) * bytes.length) >> 3)); await new Promise((d) => setTimeout(d, 100)); } r.end(); });
+  const all = JSON.stringify({ ok: true, skills: [{ name: "my-skill", description: "d", body: "é".repeat(5000) }] }), bytes = Buffer.from(all), plugs = Buffer.from(JSON.stringify({ hooks: [], agents: [{ name: "a", body: "é".repeat(5000) }], files: [] })); let stuck = false, what = bytes;
+  const site = createServer(async (q, r) => { for await (const _ of q); r.writeHead(200); for (let i = 0; i < 8; i++) { if (stuck && i === 3) return; if (r.destroyed) return; r.write(what.subarray((i * what.length) >> 3, ((i + 1) * what.length) >> 3)); await new Promise((d) => setTimeout(d, 100)); } r.end(); });
   await new Promise((d) => site.listen(0, "127.0.0.1", d)); const at = { url: "http://127.0.0.1:" + site.address().port + "/api/coder/model", headers: {} };
   try {
     const got = await accountSkills(at, fetch, { timeoutMs: 400 }).get(); assert.deepEqual(got.map((s) => [s.name, s.body.length]), [["my-skill", 5000]]);
     stuck = true; const t = Date.now(); assert.deepEqual(await accountSkills(at, fetch, { timeoutMs: 400 }).get(), []); assert.ok(Date.now() - t < 5000);
     stuck = false; assert.deepEqual(await accountSkills(at, fetch, { timeoutMs: 400, mostMs: 500 }).get(), [], "nor for ever");
+    what = plugs; assert.equal((await L.accountPluginParts(at, fetch, { timeoutMs: 400 }).get()).agents[0].body.length, 5000, "the plugins' helpers, hooks and files too");
   } finally { site.closeAllConnections(); await new Promise((d) => site.close(d)); }
 });
 

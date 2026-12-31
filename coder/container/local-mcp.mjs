@@ -1277,6 +1277,23 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
 }
 
 /**
+ * One question to the Worker for the account's skills or its plugins' parts (local-plugins.mjs) → { r, j }. `timeoutMs` for the answer to begin
+ * and between two pieces of it, not for all of it: it has every skill's or helper's whole text, and on a slow connection a long one took more,
+ * so nothing at all was there. A Mate's list has the same time: mate-skills.mjs. 2026-12-31.
+ */
+export async function slowAnswer(fetchFn, url, via, ask, { timeoutMs = 5000, mostMs = 30_000 } = {}) {
+  const stop = new AbortController(), end = Date.now() + mostMs; let t = null;
+  const wait = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), Math.max(1, Math.min(timeoutMs, end - Date.now()))); };
+  try {
+    wait();
+    const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify(ask), signal: stop.signal });
+    if (!r.ok) return { r, j: null };
+    const parts = []; if (r.body && typeof r.body.getReader === "function") for (const reader = r.body.getReader(); ;) { wait(); const x = await reader.read(); if (x.done) break; parts.push(Buffer.from(x.value)); }
+    return { r, j: parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : await r.json() };
+  } finally { clearTimeout(t); }
+}
+
+/**
  * THE ACCOUNT'S SKILLS FOR A LOCAL CHAT (2026-12-06): the person's saved ("Yours") skills and their account plugins' skills,
  * from the Worker (/api/coder/mcp { skills: true }, the desktop app's credential), as the cloud route sent them with each turn.
  * No model call. `get()` gives the list, or the last one it got when the Worker can't be reached (never throws); [] before any.
@@ -1290,21 +1307,14 @@ export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000, commands
   return {
     // (`real`: the server has answered once. Not "there are none" while it could not be reached: coder-local.mjs accountForTurn. 2026-12-31.)
     get real() { return real; },
-    // (`timeoutMs` for the answer to begin and between two pieces of it, not for all of it: the list has every skill's whole text, and on
-    // a slow connection a long one took more, so no skill at all was there. A Mate's list has the same time: mate-skills.mjs. 2026-12-31.)
     async get() {
-      const stop = new AbortController(), end = Date.now() + mostMs; let t = null;
-      const wait = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), Math.max(1, Math.min(timeoutMs, end - Date.now()))); };
       try {
-        wait();
-        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ skills: true, ...(commands ? {} : { commands: false }) }), signal: stop.signal });
+        const { r, j } = await slowAnswer(fetchFn, url, via, { skills: true, ...(commands ? {} : { commands: false }) }, { timeoutMs, mostMs });
         if (!r.ok) { real = real || !(r.status >= 500 || r.status === 408 || r.status === 429); return last; }
-        const parts = []; if (r.body && typeof r.body.getReader === "function") for (const reader = r.body.getReader(); ;) { wait(); const x = await reader.read(); if (x.done) break; parts.push(Buffer.from(x.value)); }
-        const j = parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : await r.json();
         if (!j || !Array.isArray(j.skills)) return last;
         last = j.skills.filter((x) => x && typeof x.name === "string" && (typeof x.body === "string" || x.off === true)).slice(0, 1000).map(({ dir: _d, root: _r, data: _da, ...x }) => x);
         real = true; return last;
-      } catch { return last; } finally { clearTimeout(t); }
+      } catch { return last; }
     },
   };
 }
