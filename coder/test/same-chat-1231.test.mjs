@@ -41,3 +41,8 @@ for (const [where, o] of WAYS) test("SC3 a question with several answers has rou
   });
   assert.deepEqual(r.mate, r.coder); assert.deepEqual([...new Set(r.mate.kind)], ["checkbox"]); assert.equal(r.mate.first[1], "50%"); assert.equal(r.mate.on, true); assert.notDeepEqual(r.mate.picked, r.mate.first);
 });
+
+for (const [where, o] of WAYS) test("SC4 Stop is the round button Send is, with no ring of its own, with both: " + where, skip, async () => {
+  const r = await both(() => [u("Go"), a("I am on it")], { ...o, running: true }, (A) => { const e = document.querySelector(A + "#cdStop"), s = getComputedStyle(e); return { line: s.borderTopWidth, size: [e.offsetWidth, e.offsetHeight], round: s.borderTopLeftRadius }; });
+  assert.deepEqual(r.mate, r.coder); assert.equal(r.mate.line, "0px");
+});

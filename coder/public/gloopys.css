@@ -465,7 +465,7 @@ html.ph .is-mate .gls-del { margin-top: 6px; } html.ph .is-mate .gls-sub { font-
 #gfGloopyApp.gls .cd-thread > .gls-dots { box-sizing: border-box; width: fit-content; max-width: 88%; min-height: 41px; margin: 0; padding: 9px 16px; gap: 11px; border-radius: 22px; background: var(--gl-it); color: var(--gl-dm); font: 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .gls-dots.is-bare > .cd-status-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #gfGloopyApp.gls .cd-thread > .gls-dots.is-bare { position: relative; }
 .gls-dots .mg-dotsb i { width: 8px; height: 8px; opacity: 1; } .gls-dots .mg-dotsb i:nth-child(2) { opacity: .7; } .gls-dots .mg-dotsb i:nth-child(3) { opacity: .4; }
-#gfGloopyApp.gls .cd-compose > .cd-stop svg { width: 15px; height: 15px; }
+#gfGloopyApp.gls .cd-compose > .cd-stop { padding: 0; border: 0; } #gfGloopyApp.gls .cd-compose > .cd-stop svg { width: 15px; height: 15px; }
 html:not(.ph) #gfGloopyApp.gls .cd-thread.cd-av-on :is(.cd-ai, .cd-user > .cd-bubble) { max-width: 100%; }
 .gls-who em.is-ok { font-weight: 700; color: var(--gl-tx); }
 
