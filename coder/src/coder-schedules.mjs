@@ -86,15 +86,19 @@ function onto(base, mine, now) {
   const by = (l) => new Map((l || []).map((x) => [x.id, x])), b = by(base), m = by(mine), n = by(now);
   const one = (x) => {
     const was = b.get(x.id), is = m.get(x.id); if (!was || !is) return x;
-    const out = { ...x };
+    // WHO GAVE IT ITS NEXT TIME (2026-12-31): `moved`, this change did (a person's new time: with it go the next run and, for one that runs once,
+    // that it is on); `theirs`, somebody else did meanwhile. The clock only marks a run as begun, and that must not undo a new time or an Off.
+    const out = { ...x }, when = (y) => [y.cron, y.once, y.tz], moved = !same(when(was), when(is)), theirs = !same(when(was), when(x)), off = was.enabled !== false && is.enabled === false;
+    const goes = (k) => moved && (k === "next" || (Number.isFinite(was.once) && (k === "enabled" || k === "ended")));
     for (const k of new Set([...Object.keys(was), ...Object.keys(is)])) {
-      if (same(was[k], is[k])) continue;
+      if (same(was[k], is[k]) && !goes(k)) continue;
       if (k === "runs") out.runs = [...(x.runs || []), ...is.runs.filter((r) => ![...(was.runs || []), ...(x.runs || [])].some((y) => same(y, r) || oneRun(x, y, r)))].slice(-50);
       else if (k === "hooks") out.hooks = onto(was.hooks, is.hooks, x.hooks);
-      else if ((k === "next" || k === "fire") && !same(x[k], was[k])) continue; // (given another time meanwhile, or turned off)
-      else if ((k === "enabled" || k === "ended") && Number.isFinite(x.next) && !same(x.next, was.next)) continue; // (its one run began, and the person gave it a new time meanwhile: it is on for that)
+      else if ((k === "next" || k === "fire") && !moved && !(off && !theirs) && !same(x[k], was[k])) continue; // (given another time meanwhile, or turned off)
+      else if ((k === "enabled" || k === "ended") && !moved && theirs) continue; // (its one run began, and the person gave it a new time meanwhile: it is on for that)
       else if (is[k] === undefined) delete out[k]; else out[k] = is[k];
     }
+    if (moved && out.enabled === false) out.next = null;
     return out;
   };
   return [...(now || []).filter((x) => m.has(x.id) || !b.has(x.id)).map(one), ...(mine || []).filter((x) => !b.has(x.id) && !n.has(x.id))];
