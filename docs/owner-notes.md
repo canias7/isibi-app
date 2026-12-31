@@ -89,6 +89,12 @@ What was wrong, and is right now:
 
 Sending a skill to the Marketplace is still switched off. It was tried from start to end in a made-up world: send, approve, add, update, take down, and people keep their copy.
 
+## 2026-12-31: the new page of Messages, tried by two people on the test copy
+
+Two test people wrote to each other on test.gofarther.dev, at computer width and at phone width, filmed. No AI call. One thing was put right:
+
+- The notice at the top about a new message goes away as soon as you open that chat. On a phone it stayed up to six seconds over the back button and the chat's name.
+
 ## 2026-12-31: the new page of Messages (still off on the site)
 
 - There is no "Everyone" chat any more. A team starts with no chats, and only the chats somebody starts are there.
