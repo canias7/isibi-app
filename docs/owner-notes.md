@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: four small things found while trying memberships on the test site
+
+- You already had a card saved at Stripe and made it the main one there: the plan went on using the other card. Now the card you chose last pays, from the next payment on. The same for a team.
+- An admin adds a seat, and their bank wants to check that it's them first: it said "The card was refused". Now it says that the bank wants to check, that nothing was changed, and that another card can be put in under Billing.
+- A team's payment waits only for that check: Billing said "Check and pay" and, right under it, "Change the card before then". The second one is gone in that case, because another card isn't needed.
+- With a page open, Plugins say, the card that comes up when you press your name was cut off by it, and "Edit profile" couldn't be pressed. It lies over the page now.
+
 ## 2026-12-31: the left side stands in the same places with Coder and with the Mates (on the branch)
 
 On the website and in the desktop app, light and dark:
