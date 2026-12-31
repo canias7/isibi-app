@@ -122,6 +122,7 @@ test("R2-4 high-risk steps on an allowed site: refused or asked (Allow once, Den
   assert.equal(x.cards.length, 1);
   assert.equal(x.cards[0].tool, "browser_risk");
   assert.match(x.cards[0].what, /Delete account.*permanent deletion/);
+  assert.equal(x.cards[0].site, "shop.example", "the card can say which site it is on (2026-12-31)");
   assert.equal(x.r, "no");
   assert.equal(hub.seen.filter((s) => s.action === "click").length, 0);
   x = await run(hub, "computer", { action: "left_click", ref: "e6" }, { ctx: allowed, answers: [{ choice: "yes" }] });
@@ -319,7 +320,7 @@ test("R2-8 page: the site ask, then (one window at a time, 2026-12-12) the high-
     assert.deepEqual(await words(risk), ["Decline", "Allow"]);
     // (No repaint loop while the window is up, 2026-12-12: across two polls the window and the sidebar's row stay the same nodes.)
     assert.deepEqual(await page.evaluate(() => new Promise((ok) => { const m = document.querySelector(".gf-askc.is-live"), r = document.querySelector("#gfRecents [data-chat='c1']"); setTimeout(() => ok([m.isConnected, r.isConnected]), 3500); })), [true, true]);
-    assert.match(await risk.textContent(), /Do this in the browser\?.*Click "Delete account" \(a permanent deletion\)/);
+    assert.match(await risk.textContent(), /Click “Delete account”\?\s*This can’t be undone\./);
     await risk.locator("[data-perm-choice='yes']").click();
     for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa3risk"); i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.ok(answers.some((a) => a.pid === "pa3risk" && a.choice === "yes"), JSON.stringify(answers));

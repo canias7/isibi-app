@@ -3762,7 +3762,8 @@ only if the words made from `what` don't read well. A file a Mate writes carries
 Coder's does (`card.change`, `fresh`, `own`: `writeCard` in `container/mate-cards.mjs`, 2026-12-31), so both show the same card. The note goes with the no: as `comment` to `/answer` (`REJECTED_SAID`), as `note` to `/approve`, which puts it
 under "Denied: <step>" in the person's own next message, never in the app's note; `answered` takes the two apart again for the chat. The stored words
 ("Denied: ", "Allowed: ") stay as they are; only what is shown changed. Tests: `test/ask-card-1230.test.mjs` (the page), `test/ask-note-1230.test.mjs` (past it);
-every kind of event is in `test/fixtures/ask-cards.mjs`.
+every kind of event is in `test/fixtures/ask-cards.mjs`. A step of Coder's
+own browser (`browser_risk`) is said as a Mate's is (2026-12-31): the button by its name in the question, then the site (`site` on the event) and what it means.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row

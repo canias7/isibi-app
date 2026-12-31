@@ -15,6 +15,7 @@ Going through the list of every card, by its number. Not live yet.
 
 - **4, New file:** a Mate's card is now the same as Coder's. It says "Create Miami budget.md?", whose folder it goes in, "A new file, 3 lines", and shows what will be in the file, in green. Before, a Mate only said that it was a new file, and never what was in it. When the file is there already, the card says that it replaces it, and shows the new text too.
 - **5, Read a file outside the folder:** this card is for Local chats only now. On your own computer, everything outside the chosen folder is yours, so Coder asks. A cloud chat runs on a cloud computer with only your projects on it, so there it reads without asking (an error log, for example). Never still means never, the password and key folders still ask, and so does changing a file outside.
+- **7, Do a step on a website:** Coder's card is now the same as a Mate's. It names the button in the question ("Click “Delete account”?"), says which site it is on, and what the step means ("This can't be undone."). Before, Coder only said "Do this in the browser?" and put the button in the gray box. A download says the file's name and size, as a Mate's does. When it asks has not changed.
 
 ## 2026-12-31: everything from the night is live
 

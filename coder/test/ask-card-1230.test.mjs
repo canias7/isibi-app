@@ -76,6 +76,25 @@ test("AC2c a new file: a Mate's card is Coder's (2026-12-31): the same rows, the
   assert.deepEqual((await say({ change: undefined })).slice(0, 2), ["Write Miami budget.md?", ["A new file in Travel’s folder."]], "a machine with older code sends no lines: as before");
 });
 
+test("AC2d a step on a website: Coder's card is a Mate's (2026-12-31): the button by its name, the site, what it means; the same rows, sizes and colours, on a computer and a phone, light and dark", { skip, timeout: 240e3 }, async () => {
+  const says = "Everything is ready.", risk = (r, what, o = {}) => ({ type: "permission", pid: "p-step", tool: "browser_risk", risk: r, site: "shop.example.com", what, why: "A high-risk step: Coder's browser asks before it, even on an allowed site.", ...o });
+  const step = { type: "approval", id: "a-step", step: "Click the button “Delete account”", site: "shop.example.com", url: "", warn: "This can’t be undone." };
+  const looks = (c) => c.p.evaluate((A) => { const k = document.querySelector(A + ".gf-askc.is-live"), o = k.getBoundingClientRect(); return [k, ...k.querySelectorAll(".gf-askc-q, .gf-askc-l, button:not([hidden])")].map((e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.className.replace(/\bcd-\S+\s*/g, "").trim(), e === k ? "" : e.innerText.trim(), Math.round(r.left - o.left), Math.round(r.top - o.top), Math.round(r.width), Math.round(r.height), s.font, s.color, s.backgroundColor, s.borderRadius, s.padding]; }); }, c.A);
+  for (const [at, o] of [["computer", SITE()], ["phone", {}], ["dark", SITE({ dark: true })]]) {
+    const got = []; for (const [who, e] of [["coder", risk("delete", 'Click "Delete account" (a permanent deletion)')], ["mate", step]]) { const c0 = chatOf(who, says, clone(e)), c = await openChat(b, who, c0.events, { ...c0.o, ...o }); got.push(await looks(c)); await c.end(); }
+    assert.deepEqual(got[0], got[1], at); assert.deepEqual(got[0].slice(1, 4).map((r) => r[1]), ["Click “Delete account”?", "This can’t be undone.", "On shop.example.com"], at);
+  }
+  const say = async (e) => { const c0 = chatOf("coder", says, e), c = await openChat(b, "coder", c0.events, { ...c0.o, ...SITE() }), x = await look(c); await c.end(); return [x.q, x.lines.filter(Boolean), x.box || ""]; };
+  for (const [e, want] of [
+    [risk("authorize", 'Click "Install app" (grants an authorization)'), ["Click “Install app”?", ["This gives an app access.", "On shop.example.com"], ""]],
+    [risk("download", 'Click "Download prices" (downloads a file)'), ["Click “Download prices”?", ["On shop.example.com", "Saved in your Downloads folder"], ""]],
+    [risk("download", 'Download "prices (1).csv" from shop.example.com (2 KB)', { site: undefined }), ["Download this file?", ["From shop.example.com", "Saved in your Downloads folder"], "prices (1).csv, 2 KB"]],
+    [risk("sensitive", 'Type into a sensitive field ("IBAN")'), ["Type into “IBAN”?", ["On shop.example.com", "This field is for private details."], ""]],
+    [risk("delete", 'Click "Delete account" (a permanent deletion)', { site: undefined }), ["Click “Delete account”?", ["This can’t be undone."], ""]], // (a computer with older code sends no site)
+    [risk("checker", "left click ref_4", { why: "It would delete everything." }), ["Do this in the browser?", ["On shop.example.com", "It would delete everything."], "left click ref_4"]],
+  ]) assert.deepEqual(await say(e), want);
+});
+
 test("AC2b a connector's card from a machine with older code: its logo is found on the person's own list, once, never by a name alone; and no code words for why", { skip, timeout: 240e3 }, async () => {
   const card = () => ({ tool: "connector", hookTool: "mcp__supabase__list_projects", what: "Use Supabase: List projects", input: "{}", why: "Coder requested permissions to use mcp__supabase__list_projects, but you haven't granted it yet."});
   for (const [what, list, src] of [["the catalog's", [{ id: "c1", name: "Supabase", status: "ok", logo: "supabase.svg" }], "/logos/supabase.svg"], ["one of their own with that name", [{ id: "c1", name: "Supabase", status: "ok", custom: true }], ""], ["two with that name", [{ id: "c1", name: "Supabase", status: "ok", logo: "supabase.svg" }, { id: "c2", name: "Supabase", status: "ok", custom: true }], ""], ["not on the list", [{ id: "c1", name: "Linear", status: "ok", logo: "linear.svg" }], ""]]) {
