@@ -352,6 +352,11 @@ export function keyFolderOf(full, home) {
   for (const k of KEY_FOLDERS) { const at = hl + "/" + k; if (low === at || low.startsWith(at + "/")) return "~/" + k; }
   return "";
 }
+/** The first keys folder that is somewhere under a full path (a search of the whole home folder looks in ~/.ssh too), of those `there` says exist; "" or its name. */
+export function keyFolderUnder(full, home, there) {
+  const h = String(home || "").replace(/[\\/]+$/, "").replace(/\\/g, "/"), f = String(full || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase() + "/";
+  return h && full ? KEY_FOLDERS.filter((k) => (h + "/" + k).toLowerCase().startsWith(f) && there(h + "/" + k)).map((k) => "~/" + k)[0] || "" : "";
+}
 /** The home folder in a command, as a pattern: a Windows one as C:\Users\x, C:/Users/x or Git Bash's /c/Users/x (FC36, 2026-12-22). */
 const homeWords = (h) => { const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), m = /^([A-Za-z]):\/(.*)$/s.exec(h); return m ? "(?:" + m[1] + ":|/" + m[1] + "|/cygdrive/" + m[1] + ")[\\\\/]+" + m[2].split("/").map(esc).join("[\\\\/]+") : esc(h); };
 /** The keys folders a command names (by ~, $HOME or the home folder's own path): the first one, or "". */

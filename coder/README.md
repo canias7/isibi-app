@@ -1842,7 +1842,9 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
   REPLACED by the Permissions page's Folders row "Reading files outside this chat's folders" (`folder:outsideRead`). A
   saved false is moved once onto that row's Manual list as Always allow and then dropped (coder-routes.mjs
   toolChoicesOf, coder-toolchoices.mjs withOutsideReadsPref). runCoder's `outsideReadsAsk` still decides where no lists
-  are sent (Coder's own tests, a job from GitHub). Tests: `test/outsideread-1214.test.mjs`, `test/permissions-1215.test.mjs`.
+  are sent (Coder's own tests, a job from GitHub). In a cloud chat of Coder's its Ask counts as Always allow
+  (2026-12-31: `outsideReadOf` in coder-agent.mjs; commands' reads too), Never stays; there a search of a folder that holds a
+  password and key folder asks as that folder does (`keysUnder`). Tests: `test/outsideread-1214.test.mjs`, `test/permissions-1215.test.mjs`.
 - `hookScriptCheck`: "Check edits to safety hook scripts in Auto" (2026-12-15, the same day replaced): the Permissions
   page's special permission "Editing safety hook scripts" (`special:hookScripts`, Ask / Never, Ask in both lists to start)
   took its place; a saved false is not moved (the owner wants it to always ask). Where the page sends no lists (Coder's own

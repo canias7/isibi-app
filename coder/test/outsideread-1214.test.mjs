@@ -268,6 +268,18 @@ test("OR9 the real local runner: an account with the switch on (nothing sent) ge
   assert.ok(desk.ended);
 });
 
+test("OR10 a cloud chat of Coder's (2026-12-31, the card is for Local chats): in Manual it reads outside its folder with no card, its commands too; a Local one still asks; Never still refuses, the password and key folders and a change outside still ask", async () => {
+  const c = await computer(), calls = [...outsideCalls(c).slice(1), ["read", { file_path: join(c.proj, "link-out.txt") }, "rl", /far away/], ["bash", { command: "cat " + join(c.out, "b.txt") }, "b1", /./]], go = (list, over, cloud, more = {}) => loop(c.proj, [...list.map(([n, a, id]) => say("", [call(n, a, id)])), say("Done.")], { home: c.home, rules: pageRules(over), opts: cloud ? { cloudModes: true } : {}, ...more });
+  const [cloud, other, asked, never, nobody] = await Promise.all([go(calls, {}, true), go(calls, {}, false), go(calls, { [TC.OUTSIDE_READ]: "ask" }, true), go(calls, { [TC.OUTSIDE_READ]: "deny" }, true), go(calls, {}, true, { ask: null })]);
+  for (const t of [cloud, asked, nobody]) { assert.deepEqual(t.cards, []); for (const [, , id, want] of calls) assert.match(t.told(id), want, id); assert.doesNotMatch(t.told("b1"), /blocked|granted/); }
+  assert.deepEqual(other.cards.map((x) => x.id), calls.map((x) => x[2]));
+  assert.deepEqual(never.cards, []); for (const [, , id] of calls) assert.match(never.told(id), /set to Never on the Permissions page/, id);
+  // (The password and key folders: by name, and by a search of a folder that holds one. In one that holds none, no question.)
+  const keys = [["read", { file_path: join(c.home, ".ssh", "id_rsa") }, "k1"], ["grep", { pattern: "KEY", path: c.home }, "k2"], ["glob", { pattern: "**/*", path: c.home }, "k3"], ["bash", { command: "grep -r KEY " + c.home }, "k4"], ["bash", { command: "cat " + join(c.home, ".ssh", "id_rsa") }, "k5"]];
+  const k = await go(keys, {}, true, { ask: async () => ({ choice: "no" }) }); assert.equal(k.cards.length, 1); assert.match(k.cards[0].why, /~\/\.ssh, one of the password and key folders/);
+  const kAll = await go([...keys, ["grep", { pattern: "notes", path: join(c.home, "Desktop") }, "d1"], ["write", { file_path: join(c.out, "new.txt"), content: "x" }, "w1"]], {}, true);
+  assert.deepEqual(kAll.cards.map((x) => x.id), ["k1", "k2", "k3", "k4", "k5", "w1"]); assert.ok(kAll.cards.slice(0, 5).every((x) => /~\/\.ssh, one of the password and key folders/.test(x.why))); assert.match(kAll.cards[5].why, /outside the working folders/);
+});
 test("OR tree and fd list folders as ls and find do: outside the chat's folders they ask in Manual, are refused on Never, and run on Always allow (2026-12-31)", async () => {
   const c = await computer(), outside = ["tree " + c.out, "tree -L 2 " + c.out, "fd . " + c.out, "fd -HI x " + c.out, "fd --search-path=" + c.out + " x", "fdfind x " + c.out], inside = ["tree", "tree -L 2 src", "fd x", "fd -t f x src", "fd -g '*.js' ."];
   const run = async (command, opts) => { const ran = []; const t = await loop(c.proj, [say("", [call("bash", { command, description: "Look" }, "b1")]), say("Done.")], { home: c.home, ...opts, deps: { exec: async (x) => { ran.push(String(x.command)); return { code: 0, output: "" }; } } }); return { ran: ran.some((x) => x.includes(command)), cards: t.events.filter((e) => e.type === "permission").length }; };

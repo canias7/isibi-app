@@ -21,7 +21,7 @@
 // `tool_calls` and `tool` answers), which Grok speaks natively; the next
 // message continues from the same messages.
 import { branchNameOk, branchWord } from "./coder-branch.mjs";
-import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderInCommand, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS } from "./coder-toolchoices.mjs";
+import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderUnder, keyFolderInCommand, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS } from "./coder-toolchoices.mjs";
 import { localFilesIn, ownFileTools, approvedConnectors, fileAskLine, fileRefused, fileNoOne } from "./coder-connfile.mjs";
 import { isMemoryPath, isMemoryDir, memoryDirOf, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "./memory-files.mjs";
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
@@ -5806,6 +5806,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const h = posix(deps.home), lands = h ? to(at) : "";
     return keyFolderOf(at, h) || (lands && (keyFolderOf(lands, to(h)) || keyFolderOf(lands, h))) || "";
   };
+  // (A cloud chat reads outside its folder with no card, so a search or a command on a folder that holds one of them is this row's question there. 2026-12-31.)
+  const keysUnder = (at) => (inCloud && at ? keyFolderUnder(at, deps.home, pathExists) : "");
   // (The safety checker's Ask: a block shows the person its reason on the card, where someone can answer.)
   const checkerAsks = () => specialOf("checker") === "ask" && canAsk();
   // THE GIT PUSH ROW (Permissions page, the owner 2026-12-21, "B"): its value in the chat's list now, per shell, "ask" (the
@@ -5819,7 +5821,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // list, Manual Always allow / Ask / Never (Ask to start), Auto Always allow / Never (Always allow to start). It took the
   // place of General's switch, `outsideReadsAsk`, which still decides where the page sends no lists (Coder's own tests, a
   // job from GitHub). "" then.
-  const outsideReadOf = () => { if (localGloopy || hereHelper) return perms.t_outside; if (github) return ""; const v = ownRules.toolChoices && ownRules.toolChoices.outsideRead; return v === "allow" || v === "ask" || v === "deny" ? v : ""; };
+  // (ASK IS FOR LOCAL CHATS, the owner 2026-12-31: there everything outside the folder is the person's own. A cloud chat's computer has their project on it,
+  // and nothing of theirs beside it but their other cloud chats: it reads there with no card. Never stays Never, and the password and key folders keep their own row.)
+  const outsideReadOf = () => { if (localGloopy || hereHelper) return perms.t_outside; if (github) return ""; const v = ownRules.toolChoices && ownRules.toolChoices.outsideRead; return v === "deny" ? v : v === "allow" || v === "ask" ? (inCloud ? "allow" : v) : ""; };
   // NO VERDICT FROM THE CHECKER (Bash docs pass 8; Claude Code 2.1.322: an action a check declined to judge is "denied once,
   // noting that retrying won't help"; when a check "gave no answer", "retries now back off, and the turn stops with a message
   // after ten in a row"): `noVerdictRow` counts Coder's responses in a row that got none; an action declined once is not
@@ -9940,7 +9944,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (By any path that leads there too: `cd ~; cat .ssh/config`, `cat ../.ssh/config`, a link. 2026-12-22.)
         const px0 = (x) => posixFull(x) || x;
         const cmdReads = github || c.rerun ? [] : c.ps ? psReadPaths(await psParse(command), command, { full: psNamed, cwd: where0 || deps.root || "/", home: deps.home || "" }) : commandReadPaths(command, { cwd: px0(where0 || deps.root || "/"), home: px0(deps.home || "") });
-        const keysHit = () => { const h = deps.home || "", hr = (() => { try { return realPath(h) || h; } catch { return h; } })(); for (const f of cmdReads) { const all = [f.path]; if (f.glob) { try { all.push(...(expandGlob(f.pat && f.pat.startsWith("/") ? f.pat : f.path) || [])); } catch { /* not worked out */ } } for (const p of all) { let to = ""; try { to = realPath(p) || ""; } catch { to = ""; } const k = keyFolderOf(px0(p), px0(h)) || (to && (keyFolderOf(px0(to), px0(hr)) || keyFolderOf(px0(to), px0(h)))); if (k) return k; } } return ""; };
+        const keysHit = () => { const h = deps.home || "", hr = (() => { try { return realPath(h) || h; } catch { return h; } })(); for (const f of cmdReads) { const all = [f.path]; if (f.glob) { try { all.push(...(expandGlob(f.pat && f.pat.startsWith("/") ? f.pat : f.path) || [])); } catch { /* not worked out */ } } for (const p of all) { let to = ""; try { to = realPath(p) || ""; } catch { to = ""; } const k = keyFolderOf(px0(p), px0(h)) || (to && (keyFolderOf(px0(to), px0(hr)) || keyFolderOf(px0(to), px0(h)))) || keysUnder(px0(p)); if (k) return k; } } return ""; };
         // (Never, here and in the three rows below, refuses also where the command has another question already. 2026-12-31.)
         if (!github && !c.rerun) { const kf = keyFolderInCommand(command, deps.home || "") || keysHit(); const ks = kf ? specialOf("keys") : ""; if (ks === "deny") { refuse(keysDeniedWhy(kf)); continue; } if (ks === "ask" && !ask) ask = { kind: "keys", paths: [], allow: [allowRunText(command)], why: keysAskWhy(kf), note: "it reads or changes " + kf, github: keysAskWhy(kf) }; }
         // READING FILES OUTSIDE THIS CHAT'S FOLDERS, BY A COMMAND (2026-12-22). The Folders row decided only for the read, grep and
@@ -12206,7 +12210,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const raw = String(fileTarget).replace(/\\/g, "/");
           const full = raw.startsWith("~/") && kh ? kh + raw.slice(1) : /^([A-Za-z]:)?\//.test(raw) ? raw : pathPosix.join(String(ruleCwd() || "/").replace(/\\/g, "/"), raw);
           // (By a link that leads there too, as for a command. 2026-12-31.)
-          const kf = keyFolderAt(pathPosix.normalize(full));
+          const kf = keyFolderAt(pathPosix.normalize(full)) || (c.name === "grep" || c.name === "glob" ? keysUnder(pathPosix.normalize(full)) : "");
           const ks = kf ? specialOf("keys") : "";
           if (ks === "deny") { const m = keysDeniedWhy(kf); emit({ type: "result", id: c.id, code: 1, ran: false, output: m }); reply(m); continue; }
           // (Outside the chat's folders, where the outside card asks anyway, that one card is the question: no second card.)
