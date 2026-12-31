@@ -5558,7 +5558,7 @@ A sign-in's return says whose list it went to (`pageAt`: `&at=`, `&by=`), and th
 Ending one's own sign-in (a connector's, GitHub's) is the one thing that can still be done in a team that isn't paid for or agreed to (`OWN_OUT`, `src/team-place.mjs`).
 
 **Notifications in two places.** A device turned on in Personal or in the team is told of both places' work, each once (`deviceHomes`, `src/coder-push.mjs`; Messages
-does the same); the two switches are each place's own. A notification's address says which place it is about (`&at=`, `&by=`), and the tab it opens in goes there.
+does the same); it is kept with the person, so it stays on when they leave the team; the two switches are each place's own. A notification's address says which place it is about (`&at=`, `&by=`), and the tab it opens in goes there.
 
 **One team for each person.** Who is in a team can't make or join another: they leave first, or use another email address (`src/team-one.mjs`; asked when
 making, joining, coming in with a company's sign-in and bringing a deleted team back; two at the same moment are kept apart by a note in `teams.json`).

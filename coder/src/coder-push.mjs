@@ -153,6 +153,8 @@ export async function deviceHomes(env, bucket, uid) {
     return all.length ? { at: [uid, ...all], link: "at=" + encodeURIComponent(uid) } : only;
   } catch (e) { console.log("coder: devices elsewhere not read: " + String((e && e.message) || e).slice(0, 120)); return only; }
 }
+/** Whose a place in a team is; anybody else is themselves. */
+export const personOf = async (env, uid) => (teamsOn(env) && isPlace(uid) ? ((await team(env, teamOf(uid), "member", { place: uid })).person || { uid }).uid : uid);
 /** Their devices, each once: [{ ...sub, of: where it is kept }]. */
 export async function devicesAt(env, bucket, at) {
   const out = new Map();

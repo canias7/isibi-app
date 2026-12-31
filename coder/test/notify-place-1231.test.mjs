@@ -36,13 +36,13 @@ run("NP1 turned on in Personal, or in the team: told of both places' work, each 
 run("NP2 the switches are each place's own; off for a device is off in both; one the service says is gone is forgotten where it was", async (w) => {
   const x = await two(w); await x.on(x.leo, await device("laptop")); await x.on(x.leo, await device("phone"), true); await x.on(x.leo, await device("old"));
   await x.leo.post("/push/settings", { decides: false }, x.o); assert.deepEqual(await x.tell(x.place), []); assert.equal((await x.tell(x.leo.id)).length, 3); await x.leo.post("/push/settings", { decides: true }, x.o);
-  await x.tell(x.place, SAY, ["old"]); assert.deepEqual([await has(w, x.leo.id), await has(w, x.place)], [["laptop"], ["phone"]]);
+  await x.tell(x.place, SAY, ["old"]); assert.deepEqual([await has(w, x.leo.id), await has(w, x.place)], [["laptop", "phone"], []]);
   const r = await x.leo.post("/push/unsubscribe", { endpoint: "https://fcm.googleapis.com/fcm/send/laptop" }, x.o); assert.equal(r.d.devices, 1); assert.deepEqual(await x.tell(x.leo.id).then((l) => l.map((y) => y[0])), ["phone"]);
 });
-run("NP3 out of the team: its place tells nobody's devices, and Personal is told as before, with a plain address", async (w) => {
+run("NP3 out of the team: Personal is told on every device, one turned on in the team too, with a plain address", async (w) => {
   const x = await two(w); await x.on(x.leo, await device("laptop")); await x.on(x.leo, await device("phone"), true);
   assert.equal((await x.ana.post("/team/" + x.t.id + "/remove", { uid: x.leo.id })).status, 200);
-  assert.deepEqual(await x.tell(x.leo.id), [["laptop", "/?chat=" + CHAT]]);
+  assert.deepEqual(await x.tell(x.leo.id), [["laptop", "/?chat=" + CHAT], ["phone", "/?chat=" + CHAT]], "Settings still says On there: it was silent");
   const max = w.as("max"), d = await device("max"); assert.equal((await max.post("/push/subscribe", d.sub)).status, 200); let url = ""; await notifyOwner(w.env, max.id, SAY, { fetchFn: async (u, q) => { url = (await d.open(q.body)).url; return new Response("", { status: 201 }); } }); assert.equal(url, "/?chat=" + CHAT, "nobody in a team: as ever");
 });
 

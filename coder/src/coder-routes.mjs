@@ -332,7 +332,7 @@ import { pullRefOf, commitWords } from "../container/coder-prref.mjs";
 import { mentionedPaths } from "../container/coder-text.mjs";
 import { branchIn, extraIn, fixOf, fixSet, reposIn, sameRepo, triesNext } from "./coder-prfix.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
-import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush, takePhone, dropPhone, deviceHomes, devicesAt } from "./coder-push.mjs";
+import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush, takePhone, dropPhone, deviceHomes, personOf, devicesAt } from "./coder-push.mjs";
 import { nativeReady, cleanNative } from "./coder-push-native.mjs";
 import { cloudTerm } from "./coder-cloudterm.mjs";
 import { cloudHandoff } from "./coder-handoff.mjs";
@@ -2611,9 +2611,11 @@ export async function handleCoder(request, env, ctx, deps) {
       // (THE PHONE APP, 2026-12-25: { native: "ios" | "android", token }; `was`: the token it had before, which Apple or Google replaced.)
       const s = body.native ? cleanNative(body) : cleanSub(body), was = body.native && body.was ? cleanNative({ native: body.native, token: body.was }) : null;
       if (!s) return json({ error: body.native ? "that is not a phone's push token" : "that is not a browser's push address" }, 400);
-      if (s.native) { if (!nativeReady(env)[s.native]) return json({ error: "Notifications are not set up for this app yet." }, 503); await takePhone(env, bucket, uid, s); }
-      if (was && was.endpoint !== s.endpoint) await dropPhone(bucket, uid, was.endpoint);
-      await changePush(env, bucket, uid, (c) => ({ ...c, subs: [...c.subs.filter((x) => x.endpoint !== s.endpoint && !(was && x.endpoint === was.endpoint)), { ...s, at: Date.now() }].slice(-MAX_DEVICES) }));
+      // (KEPT WITH THE PERSON, turned on in a team too, 2026-12-31: it was the team's, so once they left it nothing told them in Personal, where Settings still said On.)
+      const own = await personOf(env, uid);
+      if (s.native) { if (!nativeReady(env)[s.native]) return json({ error: "Notifications are not set up for this app yet." }, 503); await takePhone(env, bucket, own, s); }
+      if (was && was.endpoint !== s.endpoint) await dropPhone(bucket, own, was.endpoint);
+      await changePush(env, bucket, own, (c) => ({ ...c, subs: [...c.subs.filter((x) => x.endpoint !== s.endpoint && !(was && x.endpoint === was.endpoint)), { ...s, at: Date.now() }].slice(-MAX_DEVICES) }));
       return json({ ok: true, devices: await count() });
     }
     if (parts[1] === "unsubscribe") {
