@@ -94,3 +94,25 @@ test("Stripe as the seller: no backup card to add, none used, and the rest is th
   const t = await setup({ managed: "", backup: false }), d = (await t.me("/billing")).data; assert.equal(d.canBackup, false); assert.deepEqual(d.card, V); assert.equal(d.invoices.length, 1);
   assert.equal((await t.me("/backup", {})).status, 409); t.S.renew(false); assert.equal(await t.news(t.S.invoices[0]), 200); assert.equal(t.pays().length, 0);
 });
+
+// ANOTHER CARD PUT IN AFTER A DECLINED RENEWAL (2026-12-31): what is owed is asked for at once, with that card.
+const late = async (o = { backup: false }) => { const t = await setup(o); t.S.renew(false); const i = t.S.invoices[0]; i.created += 30; i.status_transitions.finalized_at += 30; assert.equal(await t.news(i), 200); assert.equal((await t.me("")).data.state, "past_due"); return t; };
+const swap = async (t, f = () => {}) => { const p = t.S.newCard((await t.me("/card", {})).data.url, "visa", "1111"); p.created += 60; f(p); return p; };
+test("back with another card: the declined renewal is paid with it, once, and the plan runs again", async () => {
+  const t = await late(), p = await swap(t), d = (await t.me("/billing?fresh=1")).data;
+  assert.equal(d.owed, "paid"); assert.equal(d.card.last4, "1111"); assert.equal((await t.me("")).data.state, "active"); assert.equal(t.S.charges.at(-1).pm, p.id); assert.equal(d.invoices[0].status, "", "nothing says Not paid any more");
+  await t.me("/billing?fresh=1"); await t.news(t.S.customers[t.sub.customer], { type: "customer.updated" }); assert.equal(t.S.charges.length, 2); assert.equal(t.pays().length, 1);
+});
+test("Stripe's news of the new card does it alone, and at the same moment as the page only one payment is made", async () => {
+  const t = await late(); await swap(t); assert.equal(await t.news(t.S.customers[t.sub.customer], { type: "customer.updated" }), 200); assert.equal((await t.me("")).data.state, "active"); assert.equal(t.S.charges.length, 2);
+  const u = await late(); await swap(u); const [d] = await Promise.all([u.me("/billing?fresh=1"), u.news(u.S.customers[u.sub.customer], { type: "customer.updated" })]); assert.equal(d.status, 200); assert.equal(u.S.charges.length, 2); assert.equal((await u.me("")).data.state, "active");
+});
+test("the new card is declined too, or the bank wants to check: said, and still owed", async () => {
+  const t = await late(); await swap(t, (p) => t.S.bad.add(p.id)); let d = (await t.me("/billing?fresh=1")).data; assert.equal(d.owed, "no"); assert.equal((await t.me("")).data.state, "past_due"); assert.deepEqual([d.invoices[0].status, d.invoices[0].file], ["Not paid", "Pay"]); assert.match(d.invoices[0].url, /^https:\/\/invoice\.stripe\.com\//);
+  const u = await late(); await swap(u, (p) => { u.S.asks = p.id; }); d = (await u.me("/billing?fresh=1")).data; assert.equal(d.owed, "ask"); assert.match(d.url, /^https:\/\/invoice\.stripe\.com\//);
+});
+test("nothing is asked for with a card that was there before, for a cancelled plan, or when nothing is owed", async () => {
+  const no = async (what, f, make = late) => { const t = await make({ backup: false }); await f(t); const d = (await t.me("/billing?fresh=1")).data; assert.equal(d.owed, undefined, what); assert.equal(t.pays().length, 0, what); };
+  await no("looked at only", () => {}); await no("an older card", (t) => swap(t, (p) => { p.created = t.S.invoices[0].created - 5; })); await no("cancelled", async (t) => { await swap(t); t.sub.cancel_at_period_end = true; }); await no("paid up", (t) => swap(t), setup);
+  await no("not a renewal", async (t) => { await swap(t); t.S.invoices[0].billing_reason = "subscription_update"; });
+});

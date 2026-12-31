@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: billing tried with fake cards on the test site, and what that found (on the test site first)
+
+- Bought a plan on our own payment page with a card whose bank asks for a check, with a declined card, and with the bank's check failed. Each says the right thing, and only the good one buys.
+- Found: after a declined renewal, putting in a new card left "Payment needed" there for days, because the missed payment wasn't asked for again. Now it is paid with the new card at once, and the page says how that went: paid, declined too, or the bank wants to check that it's you (with a link to do that).
+- The same for a team, where a new card was never used at all: the old one went on paying.
+- An unpaid invoice in the list says "Pay" and opens the page to pay it.
+- New button for us, "test stripe" (GitHub Actions): makes a test account's month end now, or gives a payment back, so a renewal can be tried without waiting a month. Fake money only.
+
 ## 2026-12-30: memberships and teams are on, on gofarther.dev, with fake money (live since 2026-12-30)
 
 - Every account needs a plan, the same as when it is really live. Without one you can look around, read old chats and change settings; sending a message opens the Plans page.

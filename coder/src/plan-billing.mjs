@@ -37,8 +37,8 @@ async function invoices(env, customer, o) {
   const [bills, pages] = await Promise.all([stripe(env, "GET", "/invoices", { customer, limit: ROWS }, o), stripe(env, "GET", "/checkout/sessions", { customer, limit: 100, expand: { 0: "data.payment_intent.latest_charge" } }, o)]);
   const rows = (bills.data || []).filter((i) => i.status !== "draft" && idOf(i.customer) === customer).map((i) => {
     const lines = (i.lines && i.lines.data) || [], l = lines.filter((x) => x.amount > 0).at(-1) || lines[0] || {}, p = byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price));
-    const file = link(i.invoice_pdf), at = (i.status_transitions && i.status_transitions.finalized_at) || i.created;
-    return { at: at * 1000, what: p ? planBy(p.plan).name + " plan" : "Plan", cents: Number(i.total) || 0, status: i.status === "paid" ? "" : i.status === "void" ? "Cancelled" : "Not paid", url: file || link(i.hosted_invoice_url), file: file ? "PDF" : "View" };
+    const open = i.status === "open" && link(i.hosted_invoice_url), file = open ? "" : link(i.invoice_pdf), at = (i.status_transitions && i.status_transitions.finalized_at) || i.created;
+    return { at: at * 1000, what: p ? planBy(p.plan).name + " plan" : "Plan", cents: Number(i.total) || 0, status: i.status === "paid" ? "" : i.status === "void" ? "Cancelled" : "Not paid", url: file || link(i.hosted_invoice_url), file: file ? "PDF" : open ? "Pay" : "View" };
   });
   // (A pack is paid once and makes no invoice at Stripe: it has a receipt.)
   for (const s of pages.data || []) {
@@ -51,17 +51,22 @@ async function invoices(env, customer, o) {
 
 /**
  * What the Billing page shows: { card, backup, canBackup, tried, invoices, moreInvoices }. A part Stripe didn't answer for is `false`, and the
- * others still show. `fresh`: just back from Stripe's page, so a card changed there is made the plan's.
+ * others still show. `fresh`: just back from Stripe's page, so a card changed there is made the plan's, and a declined renewal is asked for
+ * again with it (`owed`: how that went, see `payOwed`).
  */
 export async function billing(env, uid, { fresh = false, fetchFn = fetch } = {}) {
   const o = { fetchFn }, who = await account(env, uid, "who"), { customer, sub } = who;
   if (!customer) return { card: null, backup: null, canBackup: false, invoices: [], moreInvoices: false };
-  if (fresh) await sameCard(env, uid, o).catch((e) => console.log("billing card: " + String(e.message).slice(0, 120)));
+  let paid = {};
+  if (fresh) try {
+    await sameCard(env, uid, o);
+    if (sub && ["past_due", "unpaid"].includes(sub.status)) { paid = await payOwed(env, customer, sub.id, o); if (paid.owed === "paid") await reconcile(env, uid, o); }
+  } catch (e) { console.log("billing card: " + String(e.message).slice(0, 120)); }
   const or = (p) => p.catch((e) => { console.log("billing: " + String(e.message).slice(0, 120)); return false; });
   const [c, i] = await Promise.all([or(cards(env, customer, sub && sub.id, o)), or(invoices(env, customer, o))]);
   const last = Object.values(who.backups || {}).filter((x) => x.state !== "try" && sub && x.at > sub.start - 86_400_000).sort((a, b) => b.at - a.at)[0];
   const can = !!c && !byStripe(env, c.sub);
-  return { card: c && face(c.main), backup: c && face(c.backup), canBackup: can, ...(can && last ? { tried: { at: last.at, paid: last.state === "paid" } } : {}), invoices: i && i.rows, moreInvoices: !!i && i.more };
+  return { card: c && face(c.main), backup: c && face(c.backup), canBackup: can, ...(can && last ? { tried: { at: last.at, paid: last.state === "paid" } } : {}), invoices: i && i.rows, moreInvoices: !!i && i.more, ...(paid.owed ? paid : {}) };
 }
 
 const back = (origin, app) => (app ? origin + "/plan-done" : origin + "/settings/billing?card=1");
@@ -78,11 +83,36 @@ export async function cardPage(env, uid, { origin, app }, { fetchFn = fetch } = 
  */
 export async function sameCard(env, uid, o) {
   const { customer, sub } = await account(env, uid, "who");
-  if (managed(env) || !customer || !sub || sub.status === "ended") return false;
-  const c = await cards(env, customer, sub.id, o);
+  return !!customer && !!sub && sub.status !== "ended" && cardOf(env, customer, sub.id, o);
+}
+/** The same for any customer (a person's or a team's) and its plan. */
+export async function cardOf(env, customer, subId, o) {
+  if (managed(env)) return false;
+  const c = await cards(env, customer, subId, o);
   if (byStripe(env, c.sub) || !c.sub || !["active", "trialing", "past_due", "unpaid"].includes(c.sub.status) || !c.own || !c.theirs || idOf(c.own) === idOf(c.theirs) || !(c.theirs.created > c.own.created) || idOf(c.theirs.customer) !== customer) return false;
   await stripe(env, "POST", "/subscriptions/" + c.sub.id, { default_payment_method: idOf(c.theirs) }, o);
   return true;
+}
+/**
+ * WHAT IS OWED, PAID WITH THE NEW CARD (2026-12-31): the main card was declined for a renewal and the person put another one in its place.
+ * Stripe asks again only days later, and until then the plan would stand as unpaid: here the renewal is asked for at once. Only for a card
+ * newer than that renewal, once for each card (the request carries both marks), and never for a plan that is cancelled.
+ * → "paid", "no" (declined too), "ask" (the bank wants to check that it is them: `url`, where it can), or "" (nothing to do)
+ */
+export async function payOwed(env, customer, subId, o) {
+  if (managed(env)) return { owed: "" };
+  const c = await cards(env, customer, subId, o), s = c.sub, inv = s && s.latest_invoice, main = c.main;
+  if (!s || !["past_due", "unpaid"].includes(s.status) || stopsAt(s) || byStripe(env, s) || !inv || typeof inv !== "object" || !main || idOf(main.customer) !== customer) return { owed: "" };
+  if (inv.status !== "open" || inv.billing_reason !== "subscription_cycle" || !inv.attempted || !(inv.amount_remaining > 0) || idOf(inv.customer) !== customer) return { owed: "" };
+  if (!(main.created > ((inv.status_transitions && inv.status_transitions.finalized_at) || inv.created))) return { owed: "" };
+  try { return { owed: (await stripe(env, "POST", "/invoices/" + inv.id + "/pay", { payment_method: main.id, off_session: true }, { ...o, once: "card-" + inv.id + "-" + main.id })).status === "paid" ? "paid" : "no" }; }
+  catch (e) {
+    if (!(e instanceof StripeError) || ![400, 402, 409].includes(e.status)) throw e;
+    // (Paid, or being paid, in the same moment by the news of the same change.)
+    if (e.status === 409) { await new Promise((r) => setTimeout(r, o.wait ?? 2500)); if ((await stripe(env, "GET", "/invoices/" + inv.id, null, o)).status !== "paid") return { owed: "" }; return { owed: "paid" }; }
+    if (e.status === 400) return { owed: (await stripe(env, "GET", "/invoices/" + inv.id, null, o)).status === "paid" ? "paid" : "no" };
+    return /requires_action|authentication_required/.test(e.code) ? { owed: "ask", url: link(inv.hosted_invoice_url) } : { owed: "no" };
+  }
 }
 
 /** Stripe's page to save a backup card: nothing is paid there. */

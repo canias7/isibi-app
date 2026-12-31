@@ -5432,6 +5432,9 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 - **Backup card** (`tryBackup`): when a **renewal** is declined, the backup is tried once for that invoice, from Stripe's news. The invoice is claimed in the account's record first, and the
   payment has a key of its own, so news twice or out of order never pays twice. Not for a plan that is ending, ended, disputed or refunded, nor for plan changes, packs or teams.
   **It does not work while Stripe is the seller** (`STRIPE_MANAGED` on): Stripe then lets nobody pay an invoice with another card, so the row is hidden and nothing is tried.
+- **A new card after a declined renewal** (`payOwed`, 2026-12-31): the renewal is asked for at once with it, when the person comes back from Stripe's page and on Stripe's news `customer.updated`, once for each card and
+  invoice (the request's own mark); never with a card from before that renewal, nor for a plan that ends. The same for a team (`teamNews`), whose plan also goes on with the new card (`cardOf`).
+- **Trying a renewal without waiting a month**: `stripe-test-renew.mjs`, by the workflow "test stripe" (`look`, `renew`, `refund`); a test key only, and only customers whose address has "+gfpay" in it.
 - **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
   3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
 

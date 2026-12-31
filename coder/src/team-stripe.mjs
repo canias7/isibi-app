@@ -16,6 +16,7 @@ import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
 import { stripe, StripeError, CHECKOUT_MS, all, onePage, pageSetUp, payWay, priceRight, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
+import { cardOf, payOwed } from "./plan-billing.mjs";
 
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
 const ALIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
@@ -230,10 +231,15 @@ export async function closeTeam(env, id, { fetchFn = fetch } = {}) {
   for (const s of await all(env, "/subscriptions", { customer }, o)) if (ALIVE.has(s.status) || s.status === "incomplete" || s.status === "paused") await stripe(env, "DELETE", "/subscriptions/" + s.id, null, o).catch((e) => { if (e.status !== 404) throw e; });
 }
 /** Stripe's news about a team's customer (plan-stripe.mjs `webhook` hands it over once it is signed): true when it was dealt with before. */
-export async function teamNews(env, id, customer, eventId, o) {
+export async function teamNews(env, id, customer, eventId, o, type = "") {
   if (!/^[0-9a-f]{12}$/.test(id) || !env.TEAM || (await team(env, id, "who")).customer !== customer) return false;
   if ((await team(env, id, "seen", { id: eventId })).had) return true;
   await reconcileTeam(env, id, o);
+  // (Another card put in at Stripe: the team's plan is paid with it from now on, and so is a renewal the old one was declined for.)
+  if (type === "customer.updated") {
+    const { sub } = await team(env, id, "who");
+    if (sub && sub.status !== "ended") { await cardOf(env, customer, sub.id, o); if (sub.status === "past_due" && (await payOwed(env, customer, sub.id, o)).owed === "paid") await reconcileTeam(env, id, o); }
+  }
   await team(env, id, "seen", { id: eventId, keep: true });
   return false;
 }

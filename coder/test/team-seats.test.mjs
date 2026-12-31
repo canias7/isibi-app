@@ -217,3 +217,22 @@ run("a person's own plan and the team's are two things", async (w) => {
   await used(w, t.place, 50);
   assert.ok(!((await ana.get("/plan")).d.month || {}).used);
 });
+run("another card after a declined renewal: the team's plan is paid with it from then on, and what is owed at once", async (w) => {
+  const ana = w.as("ana"), t = await w.team(ana), sub = w.stripe.subs.at(-1), cus = sub.customer, real = w.stripe.fetch, paid = [];
+  w.forward(30 * DAY + 1000); w.stripe.renew(false); await ana.get("/team/" + t.id + "?fresh=1"); assert.equal((await ana.get("/team/" + t.id)).d.state, "past_due");
+  const now = Math.floor(Date.now() / 1000), card = (id, created) => ({ id, type: "card", customer: cus, created, card: { brand: "visa", last4: "1111" } }), old = card("pm_old", now - 9e6), fresh = card("pm_new", now + 60); let own = old;
+  const inv = { id: "in_due", customer: cus, status: "open", billing_reason: "subscription_cycle", attempted: true, amount_remaining: 15000, created: now, status_transitions: { finalized_at: now }, hosted_invoice_url: "" };
+  // (What the pretend Stripe of the teams doesn't know: the cards, and an invoice paid with one.)
+  w.stripe.fetch = async (url, init = {}) => {
+    const p = new URL(url).pathname.replace("/v1", ""), m = init.method || "GET", b = new URLSearchParams(init.body || "");
+    if (p === "/customers/" + cus && /expand/.test(decodeURIComponent(url))) return Response.json({ ...w.stripe.customers[cus], invoice_settings: { default_payment_method: fresh } });
+    if (/payment_methods$/.test(p)) return Response.json({ data: [fresh, old], has_more: false });
+    if (p === "/subscriptions/" + sub.id && m === "GET") return Response.json({ ...sub, default_payment_method: own, latest_invoice: inv });
+    if (p === "/subscriptions/" + sub.id && b.get("default_payment_method")) { own = { pm_new: fresh }[b.get("default_payment_method")]; return Response.json(sub); }
+    if (p === "/invoices/in_due/pay") { paid.push(b.get("payment_method")); inv.status = "paid"; sub.status = "active"; return Response.json(inv); }
+    return real(url, init);
+  };
+  const said = async (type, id) => { const body = JSON.stringify({ id, type, data: { object: { object: "customer", id: cus } } }), at = Math.floor(Date.now() / 1000), k = await crypto.subtle.importKey("raw", new TextEncoder().encode("whsec_fake"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), v = Buffer.from(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(at + "." + body))).toString("hex"); return (await w.fetch(new Request("https://coder.test/api/coder/plan/webhook", { method: "POST", body, headers: { "stripe-signature": "t=" + at + ",v1=" + v } }))).status; };
+  assert.equal(await said("customer.updated", "evt_c1"), 200); assert.equal(own.id, "pm_new"); assert.deepEqual(paid, ["pm_new"]); assert.equal((await ana.get("/team/" + t.id)).d.state, "active");
+  assert.equal(await said("customer.updated", "evt_c2"), 200); assert.equal(paid.length, 1);
+}, { more: { STRIPE_MANAGED: "off" } });

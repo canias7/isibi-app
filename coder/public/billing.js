@@ -40,6 +40,9 @@
       h += b ? line('Backup card', said(b) + (ends(b) ? '. ' + ends(b) : '') + '<br>' + use, K.btn('unbackup', 'Remove', { say: 'Remove the backup card' })) : line('Backup card', use, K.btn('backup', 'Add', { say: 'Add a backup card' }));
       if (d.tried) h += '<p class="bl-say bl-note">' + (d.tried.paid ? 'Your main card was declined on ' + esc(K.day(d.tried.at)) + ', so your backup card was used.' : 'Your backup card was tried on ' + esc(K.day(d.tried.at)) + ' and declined too.') + '</p>';
     }
+    // (Just back with another card, and the declined renewal was asked for with it at once: how that went.)
+    const how = { paid: ['bl-say bl-note', 'status', 'Paid. The payment that was declined went through with this card.'], no: ['pl-err', 'alert', 'This card was declined too. Try another card.'], ask: ['pl-err', 'alert', 'Your bank wants to check that it’s you before it pays.'] }[d.owed];
+    if (how) h += '<p class="' + how[0] + '" role="' + how[1] + '">' + how[2] + (d.owed === 'ask' && d.url ? ' <a href="' + esc(d.url) + '" target="_blank" rel="noopener">Check and pay</a>' : '') + '</p>';
     return h + K.err('card');
   }
   function extraIn(v, st) {

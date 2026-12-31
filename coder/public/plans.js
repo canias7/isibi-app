@@ -215,8 +215,8 @@
   document.addEventListener('input', (e) => { const k = e.target && e.target.dataset && e.target.dataset.plf; if (k && st.form) st.form[k] = e.target.value; });
   document.addEventListener('change', (e) => { const k = e.target && e.target.dataset && e.target.dataset.plsw; if (k) act('more', '/more', k === 'on' ? { on: e.target.checked } : { cap: Number(e.target.value) }); });
 
-  /** The card and the invoices, for an account that has any. */
-  const bills = (fresh) => { if (page && page.kind === 'billing' && v && v.on && v.bills && !seat()) window.gfBilling.load(fresh, KIT); };
+  /** The card and the invoices, for an account that has any. (Just back with another card, a declined payment may be paid by now.) */
+  const bills = (fresh) => { if (page && page.kind === 'billing' && v && v.on && v.bills && !seat()) window.gfBilling.load(fresh, KIT).then(() => { if (fresh && ['past_due', 'unpaid'].includes(v.state)) load(true); }); };
   /** `side`: "business" opens the plans on Business (so does the address /plans?for=business). */
   function show(kind, side) {
     if (!mount) return;
