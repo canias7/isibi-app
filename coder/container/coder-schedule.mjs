@@ -362,7 +362,8 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   // (A task GitHub's disconnect turned off goes back on when turned on: routines.md, "you turn it back on after reconnecting".)
   const ended = askedCron || askedOnce || dropSched || (b.enabled === true && o.ended === "github_disconnected") ? "" : String(b.ended ?? o.ended ?? "");
   // (A one-off that ran, given a new time, is on again: routines.md, "To run it again ... set a new date and time ... and save".)
-  const revived = !!o.ended && askedOnce && b.enabled === undefined;
+  // (And a copy of one that had run: its time was over before it was made, so it was never turned off by the person. 2026-12-31.)
+  const revived = (!!o.ended || (Number.isFinite(o.once) && o.once <= Number(o.at))) && askedOnce && b.enabled === undefined;
   const enabled = (b.enabled === undefined ? o.enabled !== false || revived : b.enabled !== false) && !ended;
   // GITHUB AS ONE OF ITS CONNECTORS (2026-12-27): "all", or a list with "github" in it, is kept as `gh`; the repository is then chosen at
   // each run when none is picked. A task from before has none of this and keeps its GitHub by its repository.
