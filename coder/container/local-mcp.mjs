@@ -1294,7 +1294,7 @@ export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000, commands
         if (!r.ok) return last;
         const j = await r.json().catch(() => null);
         if (!j || !Array.isArray(j.skills)) return last;
-        last = j.skills.filter((x) => x && typeof x.name === "string" && (typeof x.body === "string" || x.off === true)).slice(0, 400).map(({ dir: _d, root: _r, data: _da, ...x }) => x);
+        last = j.skills.filter((x) => x && typeof x.name === "string" && (typeof x.body === "string" || x.off === true)).slice(0, 1000).map(({ dir: _d, root: _r, data: _da, ...x }) => x);
         return last;
       } catch { return last; }
     },

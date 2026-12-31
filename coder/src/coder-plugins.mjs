@@ -41,6 +41,8 @@ import { satisfies } from "../container/plugin-rules.mjs";
 
 export const SAVED_SKILLS_MAX = 50;
 export const PLUGINS_MAX = 30;
+/** The most skills one chat is sent, as many as the agent takes (container/coder-skills.mjs SKILLS_MAX). It was 130: the last plugins' were missing, and nothing said so. 2026-12-31. */
+export const SKILLS_SENT_MAX = 1000;
 export const GUIDE_MAX = 100_000;
 export const SKILL_BODY_MAX = 20_000;
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
@@ -753,17 +755,19 @@ export async function ownerSkills(bucket, uid, { off = false, commands = true } 
     for (const c of team) out.push(teamSkillOff(our.off, c.name) ? { name: c.name, off: true } : { name: c.name, description: c.description, body: c.body, source: "team" });
     out.push(...our.skills);
   }
+  const names = new Set(out.map((x) => low(x.name)));
   for (const p of shared && shared.off.plugins === true ? [] : loadOrder(all)) {
     if (p.notLoaded || isOurs(p) || isEnabled(p) === off) continue;
     for (const s of [...(p.skills || []), ...(commands ? p.commands || [] : [])]) {
       const c = cleanSkill({ ...s, body: withPluginVars(p, s.body) });
       if (!c) continue;
       const name = nsOf(p) + ":" + c.name;
-      if (out.some((x) => x.name.toLowerCase() === name.toLowerCase())) continue;
+      if (names.has(low(name))) continue;
+      names.add(low(name));
       out.push({ name, description: c.description, body: c.body, ...(c.asks ? { asks: c.asks } : {}), source: "plugin " + nsOf(p), plugin: pluginId(p), ...(p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(pluginId(p)) } : {}), ...(p.marketplace && s.dir ? { dir: pluginRootOf(p.marketplace, p.name, p.version || "unknown") + "/" + s.dir } : {}) });
     }
   }
-  return out.slice(0, SAVED_SKILLS_MAX * 2 + 30);
+  return out.slice(0, SKILLS_SENT_MAX);
 }
 
 /**
