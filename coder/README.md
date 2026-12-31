@@ -5401,10 +5401,12 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 - **A new way to the AI must be counted.** Give it `metered(env, uid, { fetchFn, ctx })` in place of `fetch`, then name its file in
   `test/plan-paths.test.mjs`, which fails until you do.
 - **Counting:** the cost the AI's answer states, else its tokens at the published price (over 200,000 the higher one). An answer that is
-  cut off is counted at what had come, or at the guess. Counted once, whatever comes back twice.
+  cut off is counted at what had come (its words, the thinking sent with it, a tool's call), or at the guess; one given up on after a time at what was sent. The AI's own fee for a
+  request it refuses because of what it asks is counted too. In a talk, each text and each search is counted on top of its minutes. Counted once, whatever comes back twice.
 - **Limits:** the month's included use, and nothing shorter: no day's or week's part. A notice at 80%. At the end, what is already working finishes
   (30 minutes at most), then new work is refused with when it starts again. A picture, a video, a call or a meeting starts only when all it can cost
-  is left. Nothing is charged for going over. Packs are off until the person turns on Buy more, never bought by themselves, and never past the
+  is left. Answers written side by side may together cost, at their longest, what is left and $4 more (`PLAN.sideOver`; about 20 at once on a new Pro month, 5 at its very end): the next one is told the AI is busy
+  (429, with how long to wait) and goes on when one of them ends. One alone always goes. Nothing is charged for going over. Packs are off until the person turns on Buy more, never bought by themselves, and never past the
   monthly limit the person set. Schedules wait, say so once and run once.
 - **Whose use it was:** the answer has `split: { mates, coder }`, each one's part of the month's limit in percent, rounded so that the two make the total
   shown, and when it starts again. Mates' is what Mate asked, its voice, calls, pictures and videos (dictation too); Coder's is the rest. What was counted

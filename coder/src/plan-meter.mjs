@@ -7,7 +7,7 @@
 //
 // test/plan-paths.test.mjs reads src/ and fails when a file reaches the AI without this.
 import { freeHere } from "./team-place.mjs";
-import { plansMode, tokensCost, SPOKEN_CHAR, PICTURE, VIDEO_SECOND, VIDEO_LITE_SECOND } from "./plan-config.mjs";
+import { plansMode, tokensCost, SPOKEN_CHAR, PICTURE, VIDEO_SECOND, VIDEO_LITE_SECOND, ANSWER_MOST, REFUSED_FEE } from "./plan-config.mjs";
 import { usage } from "./plan-ledger.mjs";
 
 const AI = /^https:\/\/api\.x\.ai\/v1\//;
@@ -39,20 +39,26 @@ function modelIn(body) {
   if (!(body instanceof Uint8Array)) return "";
   return (/"model":\s*"([\w.-]{1,60})"/.exec(dec.decode(body.subarray(0, LOOK))) || /"model":\s*"([\w.-]{1,60})"/.exec(dec.decode(body.subarray(-LOOK))) || [])[1] || "";
 }
+/** The most tokens this answer is written in: what one of the server's own questions asks for (they are text here; a chat's call is bytes, and has no such limit). */
+const longest = (body) => Math.min(ANSWER_MOST, (typeof body === "string" && Number((/"max_output_tokens":\s*(\d{1,9})/.exec(body.slice(0, LOOK)) || /"max_output_tokens":\s*(\d{1,9})/.exec(body.slice(-LOOK)) || [])[1])) || ANSWER_MOST);
 const jsonOf = (b) => { try { return JSON.parse(typeof b === "string" ? b : new TextDecoder().decode(b)); } catch { return {}; } };
 
 /**
- * What a call to the AI is, and a guess of its cost before it goes. `kind`: "words" (an answer), "speech", "picture", "video",
+ * What a call to the AI is, and a guess of its cost before it goes (`most`: what an answer may cost at its longest). `kind`: "words" (an answer), "speech", "picture", "video",
  * "look" (asking whether a video is ready: its cost comes with the look that finds it done), or "" (free: a key, a list).
  */
 export function callKind(url, init = {}) {
   const path = new URL(url).pathname, post = String(init.method || "GET").toUpperCase() === "POST";
   if (path === "/v1/responses" && post) {
     const model = modelIn(init.body), input = bodyTokens(init.body);
-    return { kind: "words", model, input, est: tokensCost(model, { input, cached: input >> 1, output: 1500 }) };
+    return { kind: "words", model, input, est: tokensCost(model, { input, cached: input >> 1, output: 1500 }), most: tokensCost(model, { input, output: longest(init.body) }) };
   }
   if (path === "/v1/tts" && post) return { kind: "speech", est: Math.round(String(jsonOf(init.body).text || "").length * SPOKEN_CHAR) };
-  if (/^\/v1\/images\/(generations|edits)$/.test(path) && post) return { kind: "picture", est: PICTURE * Math.min(10, Math.max(1, Number(jsonOf(init.body).n) || 1)) };
+  if (/^\/v1\/images\/(generations|edits)$/.test(path) && post) {
+    // (A picture changed is charged with the pictures it is made from.)
+    const b = jsonOf(init.body), from = Array.isArray(b.images) ? b.images.length : b.image ? 1 : 0;
+    return { kind: "picture", est: PICTURE * (Math.min(10, Math.max(1, Number(b.n) || 1)) + Math.min(10, from)) };
+  }
   if (/^\/v1\/videos\/(generations|edits|extensions)$/.test(path) && post) return { kind: "video", est: (/-lite$/.test(modelIn(init.body)) ? VIDEO_LITE_SECOND : VIDEO_SECOND) * Math.min(30, Math.max(1, Number(jsonOf(init.body).duration) || 8)) };
   const look = /^\/v1\/videos\/([\w-]{1,100})$/.exec(path);
   if (look && !post) return { kind: "look", video: look[1], est: 0 };
@@ -66,22 +72,43 @@ export function usageCost(u, model) {
   if (c !== null) return c;
   if (!u || !Number(u.input_tokens)) return null;
   const t = u.server_side_tool_usage_details || {};
-  return tokensCost(model, { input: Number(u.input_tokens) || 0, cached: Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0, output: Number(u.output_tokens) || 0, searches: (Number(t.web_search_calls) || 0) + (Number(t.x_search_calls) || 0) });
+  // (A search of X is charged by what it brings: each post as much as a search of the web, each person's page as two.)
+  return tokensCost(model, { input: Number(u.input_tokens) || 0, cached: Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0, output: Number(u.output_tokens) || 0, searches: (Number(t.web_search_calls) || 0) + (Number(t.x_posts_fetched) || 0) + 2 * (Number(t.x_users_fetched) || 0) });
 }
 
+/** The letters of one text in a line as it came, from `at` to its closing mark (a mark inside it has a stroke before it). */
+function lettersAt(l, at) {
+  let i = at;
+  while (i < l.length && l[i] !== '"') i += l[i] === "\\" ? 2 : 1;
+  return Math.min(i, l.length) - at;
+}
+/** The letters a whole piece of an answer stands for: its words, a tool's call, its thinking (sent locked: four letters for three). */
+function itemLetters(x) {
+  if (!x || typeof x !== "object") return 0;
+  const len = (v) => (typeof v === "string" ? v.length : 0), texts = (l) => (Array.isArray(l) ? l.reduce((a, c) => a + len(c && c.text), 0) : 0);
+  return Math.max(texts(x.summary), Math.round(len(x.encrypted_content) * 0.75)) + texts(x.content) + len(x.name) + len(x.arguments) + len(x.input);
+}
 /** Reads a streamed answer's lines as they pass: its last word on the cost, and how much came before a cut. */
 export function streamReader(model, input) {
-  const dec = new TextDecoder();
-  let rest = "", cost = null, letters = 0, over = false;
+  const dec = new TextDecoder(), parts = new Map();
+  let rest = "", cost = null, failed = false;
+  // (Each piece of the answer once: by its small bits as they come, or whole when it is done.)
+  const came = (k, n, whole) => parts.set(k, whole ? Math.max(parts.get(k) || 0, n) : (parts.get(k) || 0) + n);
   const line = (l) => {
     if (!l.startsWith("data:")) return;
-    const d = l.indexOf('"delta":"');
-    if (d > 0) { letters += Math.max(1, l.length - d - 12); return; }
-    if (!/"response\.(completed|incomplete|failed)"/.test(l.slice(0, 400)) && !(l.includes('"usage":{'))) return;
+    const type = (/"type":\s*"([\w.]{1,80})"/.exec(l.slice(0, 200)) || [])[1] || "", at = () => (/"output_index":\s*(\d{1,6})/.exec(l) || [])[1] || "";
+    if (/\.delta$/.test(type)) {
+      const d = /"delta":\s*"/.exec(l);
+      if (d) came(at(), Math.max(1, lettersAt(l, d.index + d[0].length)));
+      return;
+    }
+    if (type === "error") { failed = true; return; }
+    if (type !== "response.output_item.done" && !/^response\.(completed|incomplete|failed)$/.test(type) && !l.includes('"usage":{')) return;
     let j; try { j = JSON.parse(l.slice(5)); } catch { return; }
+    if (type === "response.output_item.done") { came(String(j.output_index ?? ""), itemLetters(j.item), true); return; }
     const r = j.response || j, c = usageCost(r.usage, r.model || model);
     if (c !== null) cost = c;
-    if (/^response\.(completed|incomplete|failed)$/.test(String(j.type || ""))) over = true;
+    if (j.type === "response.failed") failed = true;
   };
   return {
     take(chunk) {
@@ -90,8 +117,12 @@ export function streamReader(model, input) {
       while ((i = rest.indexOf("\n", at)) >= 0) { line(rest.slice(at, i).replace(/\r$/, "")); at = i + 1; }
       rest = rest.slice(at);
     },
-    /** The call's cost: what it said, else what was sent and what came. */
-    cost() { if (rest) { line(rest); rest = ""; } return cost !== null ? cost : over && !letters ? 0 : tokensCost(model, { input, cached: input >> 1, output: Math.ceil(letters / 4) }); },
+    /** The call's cost: what it said, else what was sent and what came (nothing for one that failed before a word came). */
+    cost() {
+      if (rest) { line(rest); rest = ""; }
+      const letters = [...parts.values()].reduce((a, b) => a + b, 0);
+      return cost !== null ? cost : failed && !letters ? 0 : tokensCost(model, { input, cached: input >> 1, output: Math.ceil(letters / 4) });
+    },
   };
 }
 
@@ -113,17 +144,21 @@ export const stopAnswer = (stop) => plain({ error: { message: stopWords(stop), c
 const DOWN = "Your plan could not be checked just now. Try again in a moment.";
 const downAnswer = () => new Response(JSON.stringify({ error: { message: DOWN } }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": "2" } });
 
+/** Too many at once for what is left: said as the AI says it is busy, so whoever asked waits a little (not all of them equally long) and asks again. */
+const WAIT = "Many things are running at once, and together they may need more than what is left of this month's plan. This goes on when one of them is done.";
+const waitAnswer = () => new Response(JSON.stringify({ error: { message: WAIT, code: "plan_wait" } }), { status: 429, headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": String(8 + Math.floor(Math.random() * 13)) } });
+
 const later = (ctx, p) => { const q = Promise.resolve(p).catch((e) => console.log("plan meter: " + String((e && e.message) || e).slice(0, 200))); try { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(q); } catch { /* the request is over */ } return q; };
 
-/** Keeps what one call will cost, before a path that doesn't go through `metered`: → { stop } or { close(ticks) }. */
-export async function hold(env, uid, { est, turn = "", who = "coder", side = "", email, ctx, now, whole = false } = {}) {
+/** Keeps what one call will cost, before a path that doesn't go through `metered`: → { stop }, { wait } (too many at once: again in a moment) or { close(ticks) }. */
+export async function hold(env, uid, { est, most = 0, turn = "", who = "coder", side = "", email, ctx, now, whole = false } = {}) {
   const mode = plansMode(env);
   if (mode === "off" || !uid) return { close: async () => {} };
   const id = crypto.randomUUID();
   let r;
-  try { r = await usage(env, uid, "open", { id, est, turn, who, ...(side ? { side } : {}), ...(whole ? { whole } : {}), quiet: mode !== "on", ...(email !== undefined ? { free: freeHere(env, uid, email) } : {}) }, now); }
+  try { r = await usage(env, uid, "open", { id, est, ...(most ? { most } : {}), turn, who, ...(side ? { side } : {}), ...(whole ? { whole } : {}), quiet: mode !== "on", ...(email !== undefined ? { free: freeHere(env, uid, email) } : {}) }, now); }
   catch (e) { if (mode === "on") return { down: true, stop: null, close: async () => {} }; return { close: async () => {} }; }
-  if (!r.ok) return { stop: r.stop, close: async () => {} };
+  if (!r.ok) return { ...(r.wait ? { wait: true } : { stop: r.stop }), close: async () => {} };
   let done = false;
   const once = (op, args) => { if (done) return Promise.resolve(); done = true; return later(ctx, usage(env, uid, op, { id, ...args })); };
   return { close: (ticks) => once("close", { ticks }), keepAs: (to) => once("rename", { to }) };
@@ -145,13 +180,24 @@ export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", s
     if (c.kind === "look") return lookAt(env, uid, c.video, await fetchFn(url, init), ctx);
     // (A picture or a video starts only when what it will cost is left.)
     const dear = c.kind === "picture" || c.kind === "video";
-    const h = await hold(env, uid, { est: c.est, turn, who: c.kind === "speech" ? "voice" : dear ? "media" : who, side: side || (dear && who === "coder" ? "coder" : ""), email, ctx, whole: dear });
+    const h = await hold(env, uid, { est: c.est, most: c.most, turn, who: c.kind === "speech" ? "voice" : dear ? "media" : who, side: side || (dear && who === "coder" ? "coder" : ""), email, ctx, whole: dear });
     if (h.down) return downAnswer();
+    if (h.wait) return waitAnswer();
     if (h.stop) return stopAnswer(h.stop);
     let r;
     // (An answer that never came: the AI may or may not have worked on it, so it is counted as what was sent, not as nothing.)
-    try { r = await fetchFn(url, init); } catch (e) { await h.close(e && e.name === "AbortError" && c.kind === "words" ? tokensCost(c.model, { input: c.input, cached: c.input >> 1 }) : 0); throw e; }
-    if (!r.ok) { await h.close(0); return r; }
+    try { r = await fetchFn(url, init); }
+    catch (e) {
+      const left = e && (e.name === "AbortError" || e.name === "TimeoutError");
+      await h.close(!left ? 0 : c.kind === "words" ? tokensCost(c.model, { input: c.input, cached: c.input >> 1 }) : c.kind === "picture" ? c.est : 0);
+      throw e;
+    }
+    if (!r.ok) {
+      if (r.status !== 400 && r.status !== 403) { await h.close(0); return r; }
+      const t = await r.text().catch(() => "");
+      await h.close(/usage guidelines/i.test(t) ? REFUSED_FEE : 0);
+      return again(t, r);
+    }
     if (c.kind === "speech") { await h.close(c.est); return r; }
     if (c.kind === "words" && /event-stream/.test(r.headers.get("content-type") || "") && r.body) return passOn(r, streamReader(c.model, c.input), h, ctx);
     // (An answer in one piece: read here, sent on as it was.)

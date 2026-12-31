@@ -103,6 +103,16 @@ function maxOf(s, now) {
 const packsLeft = (s) => s.packs.reduce((a, p) => a + (p.gone ? 0 : p.left), 0);
 const held = (s) => Object.values(s.open).reduce((a, o) => a + (o.quiet ? 0 : o.est), 0);
 
+/**
+ * MUST THIS ONE WAIT for another to end? What an answer costs is known when it is over: each one going out could be the longest there is (`most`).
+ * Together they may come to what is left and PLAN.sideOver more; one alone always goes.
+ */
+function crowded(s, r, most, now) {
+  if (!most) return false;
+  const others = Object.values(s.open).filter((o) => !o.quiet && now - o.at < (o.for || PLAN.answerMs)), all = others.reduce((a, o) => a + Math.max(o.est, o.most || 0), 0);
+  return others.length > 0 && all + most > r.left - r.over + PLAN.sideOver;
+}
+
 /** What is left, and what it is that ends: { left, over, which: "month" | "none" | "ended" | "past_due" | "stopped", resetsAt }. */
 export function room(s, now) {
   roll(s, now);
@@ -159,19 +169,20 @@ export function stopOf(s, now) {
  * ONE CALL ABOUT TO GO OUT. `turn` names the piece of work it belongs to: work under way when a limit is reached may finish
  * (PLAN.finishMs, finishOver); new work may not start. `quiet`: counted only (plans not switched on).
  * `lasts`: how long it may take, when that is longer than an answer does (a meeting). `by`: the person
- * it is for. `side`: whose use it is, when `who` doesn't tell (sideOf). `whole`: a dear one (a picture, a video, a call): it starts only when all of its guess is left. → { ok: true } or { ok: false, stop }
+ * it is for. `side`: whose use it is, when `who` doesn't tell (sideOf). `whole`: a dear one (a picture, a video, a call): it starts only when all of its guess is left.
+ * `most`: what it may cost at its longest (crowded, above). → { ok: true }, { ok: false, stop } or { ok: false, wait: true }: not used up, only too many at once
  */
-export function open(s, { id, est, turn = "", who = "coder", quiet = false, free, lasts = 0, by = "", side = "", whole = false } = {}, now) {
+export function open(s, { id, est, turn = "", who = "coder", quiet = false, free, lasts = 0, by = "", side = "", whole = false, most = 0 } = {}, now) {
   sweep(s, now);
   if (typeof free === "boolean") s.free = free;
   if (s.open[id]) return { ok: true };
-  const put = () => { s.open[id] = { at: now, est: n(est), who: who === "coder" && s.mates.includes(turn) ? "mate" : who, ...(by ? { by: String(by) } : {}), ...(side === "mates" || side === "coder" ? { side } : {}), ...(quiet || s.free ? { quiet: true } : {}), ...(n(lasts) > LOST_MS ? { for: n(lasts) } : {}) }; return { ok: true }; };
+  const put = () => { s.open[id] = { at: now, est: n(est), ...(n(most) ? { most: n(most) } : {}), who: who === "coder" && s.mates.includes(turn) ? "mate" : who, ...(by ? { by: String(by) } : {}), ...(side === "mates" || side === "coder" ? { side } : {}), ...(quiet || s.free ? { quiet: true } : {}), ...(n(lasts) > LOST_MS ? { for: n(lasts) } : {}) }; return { ok: true }; };
   if (quiet || s.free) return put();
   const r = room(s, now), left = r.left - held(s);
   if (whole) return left > 0 && left >= n(est) ? put() : { ok: false, stop: { ...stopOf(s, now), ...(left > 0 ? { short: true } : {}) } };
-  if (left > 0) { if (turn) s.turns[turn] = { at: now }; return put(); }
+  if (left > 0) { if (crowded(s, r, n(most), now)) return { ok: false, wait: true }; if (turn) s.turns[turn] = { at: now }; return put(); }
   const t = turn && s.turns[turn];
-  if (r.which !== "stopped" && t && now - t.at < PLAN.finishMs && r.over - left < PLAN.finishOver) return put();
+  if (r.which !== "stopped" && t && now - t.at < PLAN.finishMs && r.over - left < PLAN.finishOver) return crowded(s, r, n(most), now) ? { ok: false, wait: true } : put();
   return { ok: false, stop: stopOf(s, now) };
 }
 /** The call is over: its real cost (`ticks`), or its guess corrected by what came back. Once: a call already closed is not counted again. */

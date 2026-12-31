@@ -39,7 +39,10 @@ test("many at once can't run past the month by more than what may finish", async
   const env = await member(planEnv()); let sent = 0; const h0 = await hold(env, "u1", { est: 1 }); await h0.close(monthOf("pro") - TICKS);
   const go = metered(env, "u1", { fetchFn: async () => { sent++; await new Promise((ok) => setTimeout(ok, 5)); return sse({ ticks: TICKS / 10 }); } });
   const rs = await Promise.all(Array.from({ length: 200 }, async () => { const r = await go(AI_URL, post("x".repeat(100_000))); await r.text(); return r.status; }));
-  assert.ok(rs.includes(402)); assert.ok(sent < 60, sent + " went out");
+  // (Those too many at once are told to wait a moment, 429; test/plan-cost-1231.test.mjs. Asked again when the month is used up: 402.)
+  assert.ok(rs.every((x) => x === 200 || x === 402 || x === 429)); assert.ok(sent < 60, sent + " went out");
+  for (let i = 0; i < 30; i++) await (await go(AI_URL, post("x".repeat(100_000)))).text();
+  assert.equal((await go(AI_URL, post())).status, 402);
 });
 test("cut off by the reader: counted from what was sent and what came, once", async () => {
   const env = await member(planEnv());
