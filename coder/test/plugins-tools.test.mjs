@@ -266,7 +266,7 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     const { page, errors, posts, saved } = await openPage(browser, { events });
     await page.waitForSelector("#gfApp .cpx-card .cpx-row", { timeout: 15000 });
     const cards = page.locator("#gfApp .cpx-card");
-    assert.deepEqual(await cards.locator(".cpx-head b").allInnerTexts(), ["Suggested plugins", "Suggested skills", "Proposed skill", "Onboarding guide shared"]);
+    assert.deepEqual(await cards.locator(".cpx-head b").allInnerTexts(), ["Suggested plugins", "Suggested skills", "Proposed skill"]);
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-suggested-plugins.png") });
     // (What everybody has since 2026-12-27, Go Farther's own, has nothing to add on a card from before.)
     assert.deepEqual([await cards.nth(0).locator('.cpx-on').allInnerTexts(), await cards.nth(1).locator('.cpx-on').allInnerTexts()], [["Added"], ["Added"]]);
@@ -290,8 +290,9 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     await cards.nth(2).locator('[data-cpx="save-skill"]').click();
     await page.waitForFunction(() => /release-notes is saved/.test(document.querySelectorAll("#gfApp .cpx-card")[2].textContent));
     assert.deepEqual(saved[1], { name: "release-notes", description: "Write release notes from merged pull requests.", body: "List the pull requests merged since the last tag, group them, and write short notes." });
-    if (SHOTS) await cards.nth(3).screenshot({ path: path.join(SHOTS, "card-guide-shared.png") });
-    assert.equal(await cards.nth(3).locator("a").getAttribute("href"), "https://gofarther.dev/?share=guide-0123456789abcdef");
+    const guide = page.locator("#gfApp .cpx-guide"); assert.equal(await guide.locator(".gf-askc-q").innerText(), "Onboarding guide shared");
+    if (SHOTS) await guide.screenshot({ path: path.join(SHOTS, "card-guide-shared.png") });
+    assert.equal(await guide.locator("a").getAttribute("href"), "https://gofarther.dev/?share=guide-0123456789abcdef");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

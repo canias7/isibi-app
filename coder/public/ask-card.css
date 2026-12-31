@@ -49,7 +49,7 @@ html.ph .gf-askc .gf-askc-f textarea { font-size: 16px; } /* (smaller, and an iP
 
 /* AN APP'S OWN QUESTION in the middle of a step (coder.js elicitHTML; owner, 2026-12-30: the same card). What it asks, or its form, or its address, in the darker box. */
 .gf-askc :is(.cd-el-sub, .cd-el-msg) { white-space: pre-wrap; max-height: 320px; overflow: auto; } .gf-askc-h > .cd-perm-dn { line-height: 22px; }
-.gf-askc .gf-askc-in.cd-el-url { max-height: 160px; overflow: auto; word-break: break-all; } .gf-askc-in.cd-el-url b { display: inline; }
+.gf-askc .gf-askc-in.cd-el-url { max-height: 160px; overflow: auto; word-break: break-all; } .gf-askc-in.cd-el-url b { display: inline; } .gf-askc-in.cd-el-url a { color: inherit; }
 .gf-askc .gf-askc-in.cd-el-form { display: flex; flex-direction: column; gap: 12px; max-height: none; padding: 11px 12px 12px; overflow: visible; white-space: normal; }
 .cd-el-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; } .cd-el-l { font-size: 14.5px; font-weight: 600; } .cd-el-req { margin-left: 3px; color: var(--ga-bad); } .cd-el-desc { font-size: 13.5px; line-height: 1.4; color: #575757; } html[data-theme="dark"] .cd-el-desc { color: #b0b0b0; }
 .gf-askc .cd-el-in { box-sizing: border-box; width: 100%; min-width: 0; min-height: 38px; margin: 0; padding: 8px 11px; border: 0; border-radius: 10px; outline: 0; background-color: var(--ga-w); color: var(--ga-tx); font: 15px/22px "DM Sans", "DM Sans wait", system-ui, sans-serif; box-shadow: none; }
