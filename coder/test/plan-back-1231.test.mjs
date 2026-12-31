@@ -93,3 +93,10 @@ test("the ledger alone: a smaller plan without that word is as before; an old re
   s = rec(); apply(s, on(1, "pro"), T); s.month.max = dollars(5); apply(s, on(2, "max"), T + 29.9 * DAY_MS); delete s.month.ups; const had = s.month.max; apply(s, on(3, "pro", { back: true }), T + 29.9 * DAY_MS); assert.equal(s.month.max, had);
   s = rec(); apply(s, on(1, "pro"), T); apply(s, on(2, "max"), T); s.month.used = dollars(50); apply(s, on(3, "pro", { back: true }), T + DAY_MS); assert.equal(view(s, T + DAY_MS).month.used, 100); assert.equal(view(s, T + DAY_MS).stopped.which, "month"); roll(s, E + 1); assert.equal(s.month.used, 0); assert.equal(s.month.max, monthOf("pro"));
 });
+test("to the year in a renewal's first hour, whose payment comes in after it: the year's own given back ends the plan, that month's doesn't", async () => {
+  for (const [which, want] of [["year", ["refunded", "pro"]], ["month", ["active", "pro"]]]) {
+    const t = setup(); await buy(t); days(t, 30); t.S.renew(); const late = t.S.charges.pop(), bill = t.S.invoices[0]; bill.created -= 1200; t.item().current_period_start -= 1200; await t.me("?fresh=1");
+    const year = await up(t, "pro", "year"); late.created = year.created + 2400; t.S.charges.push(late); assert.deepEqual(await now_(t), ["active", "pro"]);
+    await back(t, which === "year" ? year : late); assert.deepEqual(await now_(t), want, which);
+  }
+});

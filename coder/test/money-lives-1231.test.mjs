@@ -56,3 +56,10 @@ test("going down counts from the first second of the new month, also when the ne
   const late = END + 1.5 * DAY_MS; assert.equal(left(late), 13.33);
   apply(s, { seq: 2, customer: "cus_1", sub: { ...sub, plan: "pro", start: END, end: Date.UTC(2027, 2, 31), next: null } }, late); assert.equal(left(late), 13.33);
 });
+run("a team's year given back ends it, also when the month's renewal was paid just after the move to the year", async (w) => {
+  const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id, S = w.stripe, state = async () => (await ana.get(url + "?fresh=1")).d.state;
+  over(w); S.renew(); const late = S.charges.pop(); w.forward(20 * 60_000); assert.equal(await state(), "active");
+  assert.equal((await ana.post(url + "/yearly")).status, 200); const year = S.charges.at(-1); w.forward(30 * 60_000); late.created = Math.floor(w.clock() / 1000); S.charges.push(late); assert.equal(await state(), "active");
+  late.refunded = true; late.amount_refunded = late.amount; assert.equal(await state(), "active", "only that month's: the year is paid"); late.refunded = false;
+  year.refunded = true; year.amount_refunded = year.amount; assert.equal(await state(), "ended");
+});

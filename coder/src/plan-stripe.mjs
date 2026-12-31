@@ -73,6 +73,16 @@ const period = (s) => { const i = (s.items && s.items.data && s.items.data[0]) |
 export const ofPlan = (c, s) => ms(c.created) >= ms(s.created) - 120_000;
 /** It won't renew. (Said beside a "disputed" one, whose own word doesn't tell.) */
 export const stopsAt = (s) => !!(s.cancel_at_period_end || s.cancel_at);
+/** What was paid on a bill: Stripe's ids of the payments. (Asked for with it: `data.payments`.) */
+const paysOf = (i) => ((i.payments && i.payments.data) || []).map((x) => idOf(x.payment && x.payment.payment_intent)).filter(Boolean);
+/**
+ * Those of these payments whose bill was made at `from` (seconds) or later. (A month's renewal is charged an hour after its bill is made, and the move to the
+ * year may have come in between: that payment is still the month's.)
+ */
+const billedFrom = (bills, from, now) => { const ids = bills.filter((i) => i.created >= from).flatMap(paysOf); return now.filter((c) => ids.includes(idOf(c.payment_intent))); };
+export const billsOf = (env, customer, sub, start, o) => all(env, "/invoices", { customer, subscription: sub, created: { gte: Math.floor(start / 1000) - 120 }, expand: { 0: "data.payments" } }, o);
+/** A team's payments of the time that began at `start`, looked at when one of them was given back. */
+export const paidFrom = async (env, customer, sub, start, now, o) => billedFrom(await billsOf(env, customer, sub, start, o), Math.floor(start / 1000) - 5, now);
 /**
  * ONE OF THE TIME'S PAYMENTS WAS GIVEN BACK (or lost to the bank): was it a move to a bigger plan? That goes back alone, to what is still paid for: the plan the time
  * began with and each move whose money we have; the biggest plan that is worth. Which payment was for what is on Stripe's invoices: a move has a line
@@ -80,14 +90,13 @@ export const stopsAt = (s) => !!(s.cancel_at_period_end || s.cancel_at);
  * not for the year. → { now: the payments that count, kept: { plan, every }, or null when no move was given back }
  */
 async function keptOf(env, customer, sub, start, now, back, o) {
-  const bills = await all(env, "/invoices", { customer, subscription: sub, created: { gte: Math.floor(start / 1000) - 120 }, expand: { 0: "data.payments" } }, o);
+  const bills = await billsOf(env, customer, sub, start, o);
   const moves = bills.reverse().filter((i) => i.status === "paid" && i.billing_reason === "subscription_update").sort((a, b) => a.created - b.created).map((i) => {
     const plan = (less) => (((i.lines && i.lines.data) || []).filter((l) => (less ? l.amount < 0 : l.amount > 0)).map((l) => byPrice(env, idOf(l.pricing && l.pricing.price_details && l.pricing.price_details.price))).find(Boolean));
-    const pays = ((i.payments && i.payments.data) || []).map((x) => idOf(x.payment && x.payment.payment_intent)).filter(Boolean);
-    return { at: i.created, from: plan(true), to: plan(false), pays: now.filter((c) => pays.includes(idOf(c.payment_intent))) };
+    return { at: i.created, from: plan(true), to: plan(false), pays: now.filter((c) => paysOf(i).includes(idOf(c.payment_intent))) };
   }).filter((m) => m.from && m.to);
   const k = moves.findLastIndex((m) => m.from.every !== m.to.every), year = moves[k], ups = moves.slice(k + 1), gone = (m) => m.pays.some(back);
-  if (year) now = now.filter((c) => year.pays.includes(c) || c.created > year.at);
+  if (year) now = billedFrom(bills, year.at, now);
   if (!ups.some(gone)) return { now, kept: null };
   const worth = ups.reduce((a, m) => a + (gone(m) ? 0 : planBy(m.to.plan).cents - planBy(m.from.plan).cents), planBy(ups[0].from.plan).cents);
   return { now, kept: { plan: (PLANS.filter((x) => x.cents <= worth).at(-1) || PLANS[0]).id, every: ups[0].from.every } };
