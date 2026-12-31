@@ -107,7 +107,7 @@ test("PR4 the wiring: the push card only on Ask; a force push, a pull request an
   assert.match(AGENT, /aiPushWhy\(command, pushHostOf\(command, /);
   // (The secret scan comes after, for every push: an Always allow push is scanned too, BV7.)
   const wire = AGENT.indexOf("pushRowOf(c.ps ? \"PowerShell\" : \"Bash\") === \"allow\"");
-  assert.ok(wire > 0 && AGENT.indexOf("const sc = await secretScan(command);", wire) > wire);
+  assert.ok(wire > 0 && AGENT.indexOf("const sc = await secretScan(command, ", wire) > wire);
   assert.doesNotMatch(AGENT, /Pushing to GitHub always asks first/);
   // (The page's rows come from the same module: the Auto list's Ask for git push is offered there.)
   assert.match(readFileSync(path.join(ROOT, "src/coder-routes.mjs"), "utf8"), /offer: Object\.fromEntries\(LISTS\.map\(\(l\) => \[l, rowChoices\(r, l\)\]\)\)/);
