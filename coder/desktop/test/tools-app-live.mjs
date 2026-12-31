@@ -375,13 +375,13 @@ try {
     // (The list shows while Coder works.)
     const t = await until(async () => { const x = await box(p, ".cd-todo"); return /blocked by/.test(x) ? x : null; }, 120000);
     if (!t) log("  (told: " + JSON.stringify(outsOf("SETUP-TASKS")).slice(0, 700) + " · events " + (await st(p, "return S.events.map((e) => e.type + (e.items ? ':' + e.items.length : '')).join(' ');")) + ")");
-    check("Tasks · 0/2 done, the second marked as blocked by #1", /Tasks\s*· 0\/2 done/i.test(t || "") && /Build it\s*› blocked by #1/.test(t || ""), t);
+    check("Tasks 0 of 2 done, the second marked as blocked by #1", /Tasks\s*0 of 2 done/i.test(t || "") && /Build it\s*› blocked by #1/.test(t || ""), t);
     await p.shot("tasks-blocked");
     await idle(p);
     if (DRY) {
       await type(p, task("SETUP-MANY", [...Array.from({ length: 139 }, (_, k) => ["task_create", { subject: "Task number " + (k + 3), description: "One of many" }]), ["bash", { command: "sleep 8", description: "Work on them" }]]));
-      const m = await until(async () => { const x = await box(p, ".cd-todo"); return /141 done/.test(x) ? x : null; }, 240000);
-      check("141 tasks: counted, five shown and the rest as more", /0\/141 done/.test(m || "") && /\+ ?\d+ more/.test(m || ""), m);
+      const m = await until(async () => { const x = await box(p, ".cd-todo"); return /of 141 done/.test(x) ? x : null; }, 240000);
+      check("141 tasks: counted, five shown and the rest as more", /0 of 141 done/.test(m || "") && /\+ ?\d+ more/.test(m || ""), m);
       await p.shot("tasks-141"); await idle(p);
     }
   });

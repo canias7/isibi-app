@@ -6777,11 +6777,11 @@
     // "Ran 1 shell command" rows when todo/task updates were interleaved between them"): its latest showing is drawn after the
     // group it came in.
     let plan = '';
-    // (Coder's task list titled as the reference app titles its own: "Tasks · 2/5 done". Gloopy's checklist keeps "Plan". 2026-11-14.)
+    // (One gray card for Coder and the Mates, "Tasks 2 of 5 done": Coder's was plain text under "TASKS · 2/5 done", a Mate's was called "PLAN". 2026-12-31.)
     // THE CHECKLIST CAN BE HIDDEN AND SHOWN (batch 8 T5, 2026-12-09; the reference app's task list: Ctrl+T hides or shows it,
     // it shows at most 5 tasks, its open or shut state is kept when the chat is opened again, and it starts shut when
     // empty). Coder's: its title is a button (and Ctrl+T), at most 5 shown with "+ N more", the state kept per chat.
-    // (Plain look, owner-approved 2026-12-11: no box, no checkboxes, no arrow; a 7px dot per item, the header folds it.)
+    // (No checkboxes and no arrow, owner-approved 2026-12-11: a 7px dot per item, the header folds it.)
     // (A TASK WAITING ON OTHERS, TL7 2026-12-21: the reference app's task list marks one with open blockers "› blocked by #1";
     // Coder's machine sends their ids with each such item, `blockedBy`.)
     const todoItemHTML = (x) => { const b = todoBlockers(x); return '<div class="cd-todo-i is-' + esc(x.status) + (b ? ' is-blocked' : '') + '"><span class="cd-todo-dot"></span><span class="cd-todo-t">' + esc(x.text) + (b ? '<span class="cd-todo-b"> \u203a blocked by ' + esc(b) + '</span>' : '') + '</span></div>'; };
@@ -6789,10 +6789,11 @@
       const items = e.items || [];
       // (An emptied list is none: its title stood alone in a bubble. 2026-12-28.)
       if (GLOOPY && !items.length) return '';
-      if (GLOOPY) return '<div class="cd-todo"><b>Plan</b>' + items.map(todoItemHTML).join('') + '</div>';
+      const head = '<b>Tasks</b> <span class="cd-todo-n">' + items.filter((x) => x && x.status === 'done').length + ' of ' + items.length + ' done</span>';
+      if (GLOOPY) return '<div class="cd-todo"><div class="cd-todo-head">' + head + '</div>' + items.map(todoItemHTML).join('') + '</div>';
       const open = todoOpen(items.length);
       const shown = todoShown(items);
-      return '<div class="cd-todo' + (open ? '' : ' is-shut') + '"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="' + open + '" data-tip="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · ' + items.filter((x) => x && x.status === 'done').length + '/' + items.length + ' done</span></b></button>' + (open ? shown.map(todoItemHTML).join('') + (items.length > shown.length ? '<div class="cd-todo-more">+ ' + (items.length - shown.length) + ' more</div>' : '') : '') + '</div>';
+      return '<div class="cd-todo' + (open ? '' : ' is-shut') + '"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="' + open + '" data-tip="Hide or show the task list (Ctrl+T)">' + head + '</button>' + (open ? shown.map(todoItemHTML).join('') + (items.length > shown.length ? '<div class="cd-todo-more">+ ' + (items.length - shown.length) + ' more</div>' : '') : '') + '</div>';
     };
     // (A step's kind for the summary line: a saved sign-in or card, a terminal search or listing, a new file "created".)
     const kindOf = (e) => { const r = results[e.id]; if (e.tool === 'sign_in' && r && r.saved === true) return 'sign_in_saved'; if (e.tool === 'sign_in' && r && r.emailed === true) return 'sign_in_code'; if (e.tool === 'pay' && r && (r.saved === true || /^Filled your saved /.test(String(r.label || '')))) return 'pay_saved'; if (e.tool === 'pay' && ((r && r.receipt === true) || /^(Paid|Not paid)$/.test(String(e.verb || '')))) return 'pay_result'; if (!e.tool && e.monitor !== true && typeof bashSearch === 'function' && bashSearch(e.command)) return 'bash_' + bashSearch(e.command).kind; if (!e.tool && e.monitor === true) return 'monitor_start'; return e.tool || ''; };

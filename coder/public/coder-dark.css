@@ -240,7 +240,7 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-shared-head { border-bottom: 1px solid #3a3a3a }
 .cd-shared-head span { color: #9f9f9f }
 .cd-shared-step { color: #979797 }
-.cd-todo b { color: #9d9d9d }
+.cd-todo-n { color: #aaaaaa }
 .cd-todo-i { color: #c5c5c5 }
 .cd-todo-dot { border: 1.5px solid #6b6b6b }
 .cd-todo-i.is-done { color: #9d9d9d }

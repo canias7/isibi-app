@@ -323,9 +323,9 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-shared-step { color: #727272; font-size: 13px; font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 
 /* Coder's checklist (the todo tool), only the latest one is shown. */
-.cd-todo{margin:8px 0;font-size:14px}
-.cd-todo b{display:block;font-size:12.5px;color:#6c6c6c;font-weight:400;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
-.cd-todo-n{font-weight:400;text-transform:none;letter-spacing:0}
+.cd-todo-head{line-height:22px}
+.cd-todo-head b{font-size:15.5px;font-weight:650}
+.cd-todo-n{margin-left:5px;font-size:14px;color:#5f5f5f}
 .cd-todo-i{display:flex;gap:12px;align-items:center;padding:4px 0;color:#444}
 .cd-todo-dot{flex:none;width:7px;height:7px;border-radius:50%;box-sizing:border-box;border:1.5px solid #aaa}
 .cd-todo-i.is-done{color:#6c6c6c;text-decoration:line-through}
@@ -2949,9 +2949,8 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-fbq .cd-fbcard-tr, .cd-fbq .cd-fbcard-tr { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #585858; }
 #gfApp .cd-fbq .cd-fbcard-err, .cd-fbq .cd-fbcard-err { margin-top: 8px; font-size: 12px; color: #b42318; }
 /* The task list can be hidden and shown (batch 8 T5, 2026-12-09). */
-#gfApp .cd-todo-head{all:unset;display:flex;align-items:center;justify-content:space-between;width:100%;cursor:pointer;box-sizing:border-box}
-#gfApp .cd-todo-head b{margin-bottom:0}
-#gfApp .cd-todo:not(.is-shut) .cd-todo-head{margin-bottom:6px}
+#gfApp button.cd-todo-head{all:unset;display:block;width:100%;line-height:22px;cursor:pointer}
+:is(#gfApp, #gfGloopyApp) .cd-todo:not(.is-shut) .cd-todo-head{margin-bottom:6px}
 #gfApp .cd-todo-more{padding:3px 0 0 19px;color:#6c6c6c;font-size:13px}
 /* Stop one agent of a workflow from its card (batch 8 WR3, 2026-12-09). */
 #gfApp .cd-wf-stop1 { display: inline-flex; align-items: center; gap: 5px; }

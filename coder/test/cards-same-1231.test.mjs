@@ -34,3 +34,20 @@ for (const [where, o] of WAYS) test("CS70 what went wrong: with a Mate its face 
   assert.deepEqual(got.mate.words, [0, 0]); assert.deepEqual([got.mate.words, got.mate.look, got.mate.place], [got.coder.words, got.coder.look, got.coder.place]); assert.deepEqual(got.mate.place, [0, true], "where the face beside a bubble stands");
   assert.deepEqual(got.mate.name, /phone/.test(where) ? ["Travel", "Travel", "Travel"] : [], "on a phone its name is over each answer, one that is only this line too");
 });
+
+for (const [where, o] of WAYS) test("CS64 the list of tasks is one gray card in both: its title and how many are done in plain words, the same marks and the same line through what is done: " + where, skip, async () => {
+  const LONG = "Take the discount off once, also when somebody changes the number of mugs in the cart after they typed the code", items = [{ text: "Read the cart code", status: "done" }, { text: LONG, status: "in_progress" }, { text: "Add a test", status: "pending" }];
+  const r = await both(() => [u("Fix it"), a("On it."), X({ type: "todo", items })], { ...o, running: true }, ([A]) => {
+    const k = document.querySelector(A + ".cd-thread > .cd-todo"), c = k.getBoundingClientRect(), left = (e) => Math.round(e.getBoundingClientRect().left), say = document.querySelector(A + ".cd-thread > .cd-ai"), bub = say.querySelector(".cl-say") || say, S = (e) => getComputedStyle(e);
+    const css = (e) => { const s = S(e), q = e.getBoundingClientRect(); return [e.tagName === "BUTTON" ? "DIV" : e.tagName, e.className, e.children.length ? "" : e.innerText, Math.round(q.left - c.left), Math.round(q.top - c.top), Math.round(q.width), Math.round(q.height), s.font, s.color, s.backgroundColor, s.textDecorationLine, s.textTransform, s.borderRadius]; };
+    return { rows: [...k.querySelectorAll(".cd-todo-head, .cd-todo-head *, .cd-todo-i, .cd-todo-i *")].map(css), card: [S(k).backgroundColor, S(k).borderRadius, S(k).padding, S(k).borderTopWidth, S(k).boxShadow, Math.round(c.width), Math.round(c.height)], at: left(k) - left(bub), gray: S(k).backgroundColor === S(bub).backgroundColor, head: k.querySelector(".cd-todo-head").innerText, bold: S(k.querySelector(".cd-todo-head b")).font, fits: k.scrollWidth <= k.clientWidth && c.right <= innerWidth, face: k.previousElementSibling.matches(".cd-aav") };
+  });
+  assert.deepEqual(r.mate, r.coder); assert.deepEqual([r.mate.head, r.mate.at, r.mate.gray, r.mate.fits, r.mate.face], ["Tasks 1 of 3 done", 0, true, true, true]); assert.deepEqual(r.mate.card.slice(1, 5), ["22px", "14px 14px 16px", "0px", "none"]); assert.match(r.mate.bold, /^650 15\.5px/);
+  assert.equal(r.mate.rows.find((x) => x[1] === "cd-todo-i is-done")[10], "line-through");
+});
+for (const [where, o] of WAYS.slice(0, 2)) test("CS64 its title still folds Coder's list and opens it, and it keeps the gray card; a Mate's does not fold: " + where, skip, async () => {
+  const ev = () => [u("Fix it"), X({ type: "todo", items: [{ text: "One", status: "done" }, { text: "Two", status: "pending" }] })], c = await open("coder", ev(), { ...o, running: true }), n = () => c.p.locator(c.A + ".cd-todo-i").count();
+  assert.equal(await n(), 2); const wide = await c.box(".cd-todo"); await c.p.click(c.A + ".cd-todo-head"); await c.p.waitForSelector(c.A + ".cd-todo.is-shut"); assert.equal(await n(), 0); const shut = await c.box(".cd-todo"); assert.deepEqual([shut.x, shut.h], [wide.x, 52]); assert.equal(await c.p.getAttribute(c.A + ".cd-todo-head", "aria-expanded"), "false");
+  await c.p.click(c.A + ".cd-todo-head"); await c.p.waitForSelector(c.A + ".cd-todo:not(.is-shut)"); assert.equal(await n(), 2); await c.end();
+  const m = await open("mate", ev(), { ...o, running: true }); assert.equal(await m.p.locator(m.A + ".cd-todo button").count(), 0); await m.end();
+});

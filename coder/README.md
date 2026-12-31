@@ -862,7 +862,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
      a chat, kept beside its memory; TaskCreated and TaskCompleted hooks. Gloopy
      keeps its `todo`. `CLAUDE_CODE_ENABLE_TASKS=0` gives Claude Code's TodoWrite
      (`todo_write`) instead, and `CLAUDE_CODE_TASK_LIST_ID` names the list; the page
-     titles it "Tasks · n/m done". Tests: `test/task-tools.test.mjs`.
+     titles it "Tasks n of m done", in the gray card a Mate's has too (2026-12-31). Tests: `test/task-tools.test.mjs`, CS64 in `test/cards-same-1231.test.mjs`.
    - *Plan mode and exit_plan_mode* (`coder-plan.mjs`, its words, tool and checks;
      `coder-plan-file.mjs`, the plan file, for the machine only, so the Worker loads
      no Node module through `coder-perms.mjs`): each chat's plan file beside its
