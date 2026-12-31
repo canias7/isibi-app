@@ -163,3 +163,17 @@ test("TA6 number 98, a question in a voice talk: the chat's own card, in light o
   assert.deepEqual(await put({ type: "approval", id: "a2", kind: "signin", site: "mail.example.com" }, { here: false, what: "Sign in" }), { q: "Sign in", l: ["mail.example.com"], box: null }); assert.deepEqual(await put({ type: "elicit", pid: "e1", connector: "Notion" }, { what: "Notion asks them something" }), { q: "Notion asks you something", l: [], box: null });
   await x.ctx.close();
 });
+
+test("TA7 number 100, connecting an email: the gray card with a sign, white at the left and black at the right; both do what they did", { skip, timeout: 240e3 }, async () => {
+  const evs = (job, now = T) => [{ type: "user", text: "Hi", at: now - 1000 }, ...hello({ name: "Travel", job, person: "Ana", now }).events], like = MATE.find(([n]) => n === "command")[2], mail = evs("Read my email every morning and tell me what matters");
+  assert.ok(mail.some((e) => e.kind === "connect"));
+  for (const [at, site] of WHERE) {
+    const c = await openChat(b, "mate", structuredClone(mail), { site }), a = await rows(c, ".gf-askc"); await c.end(); const d = await show("mate", "Now this.", structuredClone(like), site), m = await rows(d); await d.end(); assert.ok(a.every((r) => r.in), at + ": nothing cut off");
+    assert.deepEqual(words(a), { q: "To start, I need your email", l: ["Whether I ask before I send is yours to choose, on the Permissions page."], box: null }, at); const of = (l, k) => { const r = l.find((x) => x.cls.split(" ").includes(k)); return [r.x, r.w, r.look]; };
+    for (const k of ["gf-askc", "gf-askc-ic", "gf-askc-q"]) assert.deepEqual(of(a, k), of(m, k), at + ": " + k); const two = a.filter((r) => /gf-askc-(?:no|yes)/.test(r.cls)), as = m.filter((r) => /gf-askc-(?:no|yes)/.test(r.cls)); assert.deepEqual(two.map((r) => [r.says, r.h, r.look]), as.map((r, i) => [["Other email", "Connect Gmail"][i], r.h, r.look]), at); assert.ok(at === "small" ? two[0].x === two[1].x && two[0].y < two[1].y && two[0].w === two[1].w : two[0].x < two[1].x && two[0].y === two[1].y, at); // (too narrow for both: each as wide as the card)
+  }
+  const c = await openChat(b, "mate", structuredClone(mail), { site: SITE() }); await c.p.locator(c.A + ".gf-askc button", { hasText: "Other email" }).click(); for (let i = 0; i < 40 && !c.st.sent.some(([k]) => /\/message$/.test(k)); i++) await c.p.waitForTimeout(50); assert.equal(c.st.sent.find(([k]) => /\/message$/.test(k))[1].text, "I use another email, not Gmail. Help me connect it."); await c.ctx.close();
+  const d = await openChat(b, "mate", evs("Keep my calendar tidy"), { site: SITE() }); assert.deepEqual(words(await rows(d, ".gf-askc")).q, "To start, I need your calendar"); await d.p.click(d.A + "[data-gl-connect]"); await d.p.waitForSelector('[data-mks-top="connectors"][aria-selected="true"]'); await d.ctx.close();
+  // Once they have written, it asks no more: the card stays, without its buttons.
+  const e = await openChat(b, "mate", [...structuredClone(mail), { type: "user", text: "Later", at: T + 5000 }], { site: SITE() }); assert.equal(await e.p.locator(e.A + ".gf-askc").count(), 1); assert.equal(await e.p.locator(e.A + ".gf-askc button").count(), 0); await e.end();
+});
