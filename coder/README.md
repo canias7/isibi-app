@@ -4883,9 +4883,12 @@ the difference, by the owner's word: that plugin's commit review is a model revi
 scan that holds the command and asks.
 
 - **What is scanned (added lines only).** `git commit`: the staged diff (`git diff --cached`); with `-a`/`--all` or a
-  `git add` in the same command, the tracked changes too (`git diff HEAD`), and with `git add` the untracked files.
+  `git add` in the same command, the tracked changes too (`git diff HEAD`), and with `git add` the untracked files; the files it names (`git commit a.js`);
+  and what the same command writes into a file before it commits it, unless git ignores the file. Every commit and push of the
+  command is looked at in its own folder, through an alias too (`gitActionsOf`).
   `git push`: every commit being pushed (`git log -p <upstream>..<ref>`, or `<ref> --not --remotes` with no upstream; a
-  named branch is used as the ref; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
+  named branch is used as the ref, each of several, a branch switched to or merged just before too; `--all`, `--mirror` and
+  `--tags` cover what they send; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
   and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files;
   past any of them, or with the check cut off, the same card asks "This change is too large to check fully for keys" with what
   was not read (Continue / Don't commit). Where no one can answer, the command runs and its result says so. A cloud save reads

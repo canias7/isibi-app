@@ -17,7 +17,9 @@
  * few different characters) and, in example, sample, template, test and fixture files, a line that says it is fake.
  */
 import { isBranch } from "./coder-branch.mjs";
-import { GIT_NAME_SRC, GIT_OPTS_SRC } from "./coder-gitforms.mjs";
+import { GIT_NAME_SRC, GIT_OPTS_SRC, gitForms, gitSettingsIn } from "./coder-gitforms.mjs";
+import { readCommand, commandReadOnly } from "./coder-perms.mjs";
+import { unwrapped, basename } from "./coder-shell.mjs";
 import { SECRET_RULES, secretLabel, privateKeyIn, hiddenChar } from "./coder-secretscan.mjs";
 
 /** The most hits shown on a card (the rest are counted). */
@@ -62,9 +64,104 @@ export function gitActionOf(command) {
   return { commit, push, all, adds, dir, ref: ref || "HEAD", remote, del };
 }
 
+// ── EVERY COMMIT AND PUSH OF A COMMAND (2026-12-31) ─────────────────────────────────────────────────────────────────
+// gitActionOf above reads the plain ways. A commit that names its files (`git commit -m x a.js`), one in another repository after a cd or
+// with --git-dir, two in one command, a push of several branches, of all of them or of the tags, a branch switched to or merged just before,
+// and an alias were looked at in the wrong place or not at all; so was a file the same command writes before it commits it.
+const HOME = "/.home", START = "/.c/.c/.c/.c/.c/.c/.c/.c/.c/.c/.c/.c";
+/** A folder read from START, as written from the folder the command starts in ("" for that one). */
+const fromStart = (p) => {
+  if (p === HOME || String(p).startsWith(HOME + "/")) return "~" + String(p).slice(HOME.length);
+  const a = START.split("/").slice(1), b = String(p).split("/").slice(1); let k = 0; while (k < a.length && a[k] === b[k]) k++;
+  return k ? [...a.slice(k).map(() => ".."), ...b.slice(k)].join("/") : String(p);
+};
+const COMMIT_VALUED = /^(?:-[a-zA-Z]*[mFCct]|--(?:message|file|reuse-message|reedit-message|fixup|squash|author|date|template|cleanup|trailer))$/;
+const PUSH_VALUED = new Set(["-o", "--push-option", "--repo", "--receive-pack", "--exec"]);
+const refOk = (x) => typeof x === "string" && /^[^\s~^:?*[\\$`"'(){}<>!;&|-][^\s~^:?*[\\$`"'(){}<>!;&|]*$/.test(x);
+/**
+ * The commits and pushes of a command, one for each folder: `{ commit, push, all, adds, paths, dir, opts, refs, every, came, del }`, and `wrote`, the lines
+ * the command itself puts into files, `[{ file, line, text }]`. `alias(name, at, dir)`: an alias in git's own settings (gitAliasAt), asked in `dir`.
+ */
+export function gitActionsOf(command, { alias = null } = {}) {
+  const read = readCommand(command, { cwd: START, home: HOME, vars: true }), by = new Map(), wrote = [];
+  if (!read.ok) return { acts: [], wrote };
+  const lists = read.cmds.map((c) => c.words.map((x) => String(x.text ?? ""))), settings = gitSettingsIn(lists), split = (t) => t.trim().split(/\s+/).map((x) => ({ text: x.replace(/^['"]|['"]$/g, ""), raw: x }));
+  const act = (dir, opts = []) => { const k = dir + "\n" + opts.join("\n"); if (!by.has(k)) by.set(k, { commit: false, push: false, all: false, adds: false, paths: [], dir, opts, refs: [], every: [], came: [], del: false, ref: "HEAD", remote: "", head: "HEAD" }); return by.get(k); };
+  const join = (d, v) => { const p = String(v).startsWith("/") ? String(v) : /^~(\/|$)/.test(v) ? HOME + String(v).slice(1) : d + "/" + v, out = []; for (const x of p.split("/")) { if (!x || x === ".") continue; if (x === "..") out.pop(); else out.push(x); } return "/" + out.join("/"); };
+  let said = [], pushed = "";
+  for (const c of read.cmds) {
+    const words = unwrapped(c.words), name = basename((words[0] || {}).text || ""), t = words.map((x) => String(x.text ?? "")), dir = typeof c.dir === "string" ? c.dir : pushed || START;
+    if (name === "pushd" && t[1] && !/^[-+]/.test(t[1]) && !words[1].expand && !words[1].subst) pushed = join(dir, t[1]); else if (name === "popd") pushed = "";
+    // (What it writes: a here-document's lines, and echo's and printf's words, into a file or through tee.)
+    const bodies = (c.redirects || []).filter((x) => typeof x.body === "string").map((x) => x.body), own = /^(echo|printf|print)$/.test(name) ? [t.slice(1).join(" ")] : [];
+    const files = [...(c.redirects || []).filter((x) => x.target && !x.heredoc && /^(>|&>)/.test(x.op) && !/^(\d+|-)$|^\/dev\//.test(x.target.text)).map((x) => x.target.text), ...(name === "tee" ? t.slice(1).filter((x) => !x.startsWith("-")) : [])];
+    if (files.length) { const from = [...bodies, ...own]; for (const text of from.length ? from : said) text.split("\n").forEach((x, i) => wrote.push({ file: fromStart(join(dir, files[0])), line: i + 1, text: x, commit: "" })); }
+    said = [...bodies, ...own];
+    if (name === "gh" && t[1] === "repo" && t[2] === "create" && t.includes("--push")) { const k = t.findIndex((x) => /^(--source|-s)(=|$)/.test(x)), v = k < 0 ? "" : t[k].includes("=") ? t[k].replace(/^[^=]*=/, "") : t[k + 1] || ""; const a = act(join(dir, v || ".")); a.push = true; a.refs.push(a.head); continue; }
+    if (!/^git(-|\.exe$|$)/i.test(name)) continue;
+    let at = dir; const opts = [];
+    for (let k = 1; k < t.length && t[k].startsWith("-"); k++) {
+      const v = /^(-[cC]|--(git-dir|work-tree|namespace|config-env))$/.test(t[k]) ? t[++k] : null, m = /^(--git-dir|--work-tree)=([\s\S]*)$/.exec(t[k]);
+      if (v !== null && t[k - 1] === "-C") at = join(at, v); else if (m) opts.push(m[1] + "=" + m[2]); else if (v !== null && /^--(git-dir|work-tree)$/.test(t[k - 1])) opts.push(t[k - 1] + "=" + v);
+    }
+    for (const f of gitForms(words, { settings, split, lookup: alias ? (n, w) => alias(n, w, fromStart(at)) : null })) {
+      const sub = f[1].text, args = f.slice(2).map((x) => String(x.text ?? "")), a = act(at, opts), plain = args.filter((x) => !x.startsWith("-"));
+      if (["add", "stage", "update-index"].includes(sub)) a.adds = true;
+      else if ((sub === "checkout" || sub === "switch") && plain.length === 1 && !args.includes("--") && !args.some((x) => /^-[bBcC]$|^--(create|orphan|force-create)$/.test(x)) && refOk(plain[0])) a.head = plain[0];
+      else if (["merge", "rebase", "cherry-pick", "am"].includes(sub)) a.came.push(...plain.filter(refOk));
+      else if (sub === "commit") {
+        a.commit = true;
+        for (let k = 0, dd = false; k < args.length; k++) {
+          const x = args[k];
+          if (dd || !x.startsWith("-")) { a.paths.push(x); continue; }
+          if (x === "--") { dd = true; continue; }
+          if (x === "--all" || (/^-[a-zA-Z]+$/.test(x) && x.replace(/[mFCct].*$/, "").includes("a")) || /^--pathspec-from-file/.test(x)) a.all = true;
+          if (x === "--include" || (/^-[a-zA-Z]+$/.test(x) && x.replace(/[mFCct].*$/, "").includes("i"))) a.include = true;
+          if (COMMIT_VALUED.test(x)) k++;
+        }
+      } else if (sub === "push") {
+        a.push = true; const w = []; let del = false;
+        for (let k = 0; k < args.length; k++) { const x = args[k]; if (PUSH_VALUED.has(x)) { k++; continue; } if (x === "--delete" || x === "-d") del = true; else if (x === "--all" || x === "--branches") a.every.push("--branches"); else if (x === "--mirror") a.every.push("--all"); else if (x === "--tags") a.every.push("--tags"); else if (!x.startsWith("-")) w.push(x); }
+        if (w[0]) a.remote = w[0];
+        if (del) { a.del = true; continue; }
+        const named = w.slice(1).filter((x) => x !== "tag").map((x) => x.replace(/^\+/, "").split(":")[0]).filter(Boolean);
+        for (const x of named) if (x.includes("*")) a.every.push("--all"); else a.refs.push(x === "HEAD" || !refOk(x) ? a.head : x);
+        if (!named.length && !w.slice(1).length && !a.every.length) a.refs.push(a.head);
+        a.refs.push(...a.came);
+      }
+    }
+  }
+  const acts = [...by.values()].filter((a) => a.commit || a.push).map((a) => ({ ...a, dir: fromStart(a.dir), refs: [...new Set(a.refs)], every: [...new Set(a.every)], del: a.del && !a.refs.length && !a.every.length }));
+  return { acts, wrote: acts.some((a) => a.commit) ? wrote : [] };
+}
+/** Of what was found in files the command writes itself, what its commit would take: a file git ignores, or keeps no track of and isn't given, stays out. */
+async function takenIn(hits, acts, run) {
+  const files = [...new Set(hits.map((h) => h.file))].slice(0, 50), ask = [];
+  for (const a of acts.filter((x) => x.commit && (x.adds || x.all || (x.paths || []).length))) {
+    const g = G + (a.dir ? " -C " + dirWord(a.dir) : "") + (a.opts || []).map((o) => " " + q(o)).join("");
+    files.forEach((f, i) => { const p = /^[/~]/.test(f) ? dirWord(f) : '"$PWD"/' + q(f); ask.push(a.adds ? g + " check-ignore -q -- " + p + "; [ $? -eq 1 ] && echo in:" + i : g + " ls-files --error-unmatch -- " + p + " >/dev/null && echo in:" + i); });
+  }
+  if (!ask.length) return [];
+  let out = ""; try { out = String((await run("{ " + ask.join("; ") + "; } 2>/dev/null")) || ""); } catch { out = ""; }
+  return hits.filter((h) => new RegExp("^in:" + files.indexOf(h.file) + "$", "m").test(out));
+}
+/** Whether a command does nothing but stage, commit and push (and look): what "It's fine, continue" on the secret card is a yes to. */
+export function onlyCommits(command) {
+  const read = readCommand(command, { vars: true });
+  // (A setting, a variable in front or an address that can name a program of its own is more than a commit.)
+  const plain = (c) => {
+    const t = c.words.map((x) => String(x.text ?? "")); if (t[0] !== "git") return false;
+    let k = 1; while (t[k] === "-C") k += 2;
+    return /^(add|stage|commit|push)$/.test(t[k] || "") && !t.slice(k).some((x) => /::|^--(receive-pack|exec)\b/.test(x));
+  };
+  return read.ok && !read.background && !read.writes.length && read.cmds.length > 0 && read.cmds.every((c) => plain(c) || commandReadOnly(c));
+}
+
 /** The diff flags every scan uses: no colour, no outside diff program, no context lines, plain paths. */
 const DF = "--no-color --no-ext-diff -U0";
 const G = "git -c core.quotepath=off";
+/** A folder or file as one word for the shell, `~/app` in the person's home. */
+const dirWord = (d) => (/^~(?=\/|$)/.test(d) ? "\"$HOME\"" + q(d.slice(1)) : q(d));
 // THE SCAN'S OWN LINES (2026-12-26): one before it starts, one once everything was printed, and how many files or commits were past
 // the most. No file can hold one of them: every line of a diff's content starts with +, - or a space.
 const MARK = { start: "coder-scan-start", files: "coder-scan-files", commits: "coder-scan-commits", end: "coder-scan-end" };
@@ -74,20 +171,25 @@ export function scanShell(a, { builtIn = false } = {}) {
   if (!a) return "";
   const parts = [];
   if (a.commit || builtIn) {
-    if (a.all || a.adds || builtIn) parts.push("{ " + G + " diff " + DF + " HEAD 2>/dev/null || " + G + " diff " + DF + " --cached; }");
+    const named = !a.all && !a.adds && a.paths && a.paths.length ? a.paths.map(q).join(" ") : "";
+    if (named) parts.push(G + " diff " + DF + " HEAD -- " + named + (a.include ? "; " + G + " diff " + DF + " --cached" : ""));
+    else if (a.all || a.adds || builtIn) parts.push("{ " + G + " diff " + DF + " HEAD 2>/dev/null || " + G + " diff " + DF + " --cached; }");
     else parts.push(G + " diff " + DF + " --cached");
     if (a.adds || builtIn) parts.push(untrackedCmd());
   }
   if ((a.push && !a.del) || builtIn) {
-    const ref = a.ref && a.ref !== "HEAD" ? a.ref : "HEAD";
-    const up = ref === "HEAD" ? "@{u}" : ref + "@{u}";
     const log = (range) => G + " log -p " + DF + " --format='commit %H' --max-count=" + COMMITS_MAX + " " + range + "; __n=$(" + G + " rev-list --count " + range + "); [ \"${__n:-0}\" -le " + COMMITS_MAX + " ] || echo " + MARK.commits + " $((__n-" + COMMITS_MAX + "))";
-    parts.push("if __u=$(" + G + " rev-parse --abbrev-ref --symbolic-full-name " + q(up) + " 2>/dev/null); then " + log("\"$__u\".." + q(ref)) + "; else " + log(q(ref) + " --not --remotes") + "; fi");
+    for (const ref of a.refs && (a.refs.length || a.every.length) ? a.refs : [a.ref && a.ref !== "HEAD" ? a.ref : "HEAD"]) {
+      const up = ref === "HEAD" ? "@{u}" : ref + "@{u}";
+      parts.push("if __u=$(" + G + " rev-parse --abbrev-ref --symbolic-full-name " + q(up) + " 2>/dev/null); then " + log("\"$__u\".." + q(ref)) + "; else " + log(q(ref) + " --not --remotes") + "; fi");
+    }
+    for (const every of a.every || []) parts.push(log(every + " --not --remotes"));
   }
   if (!parts.length) return "";
-  const body = "{ echo " + MARK.start + "; " + parts.join("; ") + "; echo " + MARK.end + "; } 2>/dev/null | head -c " + DIFF_MAX;
+  const said = a.opts && a.opts.length ? parts.map((x) => x.split(G + " ").join(G + " " + a.opts.map(q).join(" ") + " ")) : parts;
+  const body = "{ echo " + MARK.start + "; " + said.join("; ") + "; echo " + MARK.end + "; } 2>/dev/null | head -c " + DIFF_MAX;
   // (A folder in the person's home, `cd ~/app`: inside quotes the ~ stayed a letter, and nothing was looked at.)
-  return a.dir ? "cd " + (/^~(?=\/|$)/.test(a.dir) ? "\"$HOME\"" + q(a.dir.slice(1)) : q(a.dir)) + " 2>/dev/null && " + body : body;
+  return a.dir ? "cd " + dirWord(a.dir) + " 2>/dev/null && " + body : body;
 }
 
 /** The added lines of a unified diff (git diff, git log -p): [{ file, line, text, commit }]. */
@@ -231,7 +333,18 @@ export function unreadNote(list) {
 export const unreadIn = (p) => [...((p && Array.isArray(p.unread) && p.unread) || []), ...(p && Array.isArray(p.extra) ? p.extra : []).flatMap((x) => (x && Array.isArray(x.unread) ? x.unread.map((f) => ({ ...f, repo: x.repo })) : []))];
 
 /** Scan what a command would commit or push. `run(shell)` returns its output. → { action, hits, left } or null when no git action. */
-export async function scanCommand(command, run, { builtIn = false } = {}) {
+export async function scanCommand(command, run, { builtIn = false, alias = null, ps = false } = {}) {
+  if (!builtIn) {
+    // (PowerShell: a backslash is a folder's, never an escape; and its plain reading is kept beside this one.)
+    const { acts, wrote } = gitActionsOf(ps ? String(command ?? "").replace(/\\/g, "/") : command, { alias }), was = gitActionOf(command);
+    if (acts.length) {
+      const list = was && (ps || (was.commit && !acts.some((x) => x.commit)) || (was.push && !acts.some((x) => x.push))) ? [...acts, was] : acts, hits = [], left = [], seen = new Set();
+      const add = (more) => { for (const h of more) { const k = h.file + "\n" + h.kind + "\n" + h.masked; if (!seen.has(k)) { seen.add(k); hits.push(h); } } };
+      for (const x of list) { const shell = scanShell(x); if (!shell) continue; let out = ""; try { out = String((await run(shell)) || ""); } catch { out = ""; } add(scanAdded(addedLines(out))); for (const l of leftUnread(out)) if (!left.includes(l)) left.push(l); }
+      add(await takenIn(scanAdded(wrote), list, run));
+      return { action: { ...list[0], commit: list.some((x) => x.commit), push: list.some((x) => x.push && !x.del), del: list.every((x) => x.del) }, hits, left };
+    }
+  }
   const a = builtIn ? { commit: true, push: true, all: true, adds: true, dir: "", ref: "HEAD", remote: "", del: false } : gitActionOf(command);
   if (!a) return null;
   const shell = scanShell(a, { builtIn });

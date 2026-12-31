@@ -7066,10 +7066,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // always ask; no rule, hook or checker answers it): "It's fine, continue" runs this one command once, "Remove it" tells
   // Coder to take the secret out and try again. Where no one can answer (a scheduled run, a job from GitHub, a machine that
   // cannot wait), it is refused with a plain reason.
-  const secretScan = async (command, builtIn = false) => {
+  const secretScan = async (command, builtIn = false, ps = false) => {
     if (typeof deps.exec !== "function") return null;
     try {
-      return await scanCommand(command, async (sh) => { const r = await deps.exec({ command: sh, timeoutS: 60, tool: true, here: true }); return r && typeof r.output === "string" ? r.output : ""; }, { builtIn });
+      return await scanCommand(command, async (sh) => { const r = await deps.exec({ command: sh, timeoutS: 60, tool: true, here: true }); return r && typeof r.output === "string" ? r.output : ""; }, { builtIn, ps, alias: gitAlias && ((n, w, dir) => { const at = (typeof deps.here === "function" && String(deps.here() || "")) || deps.root || ""; return gitAlias(n, w, !dir ? at : /^(\/|~)/.test(dir) ? dir : at + "/" + dir); }) });
     } catch { return null; }
   };
   /** → { go: true } or { go: false, why, shown, outcome? } (outcome "stop" or "time" when the turn ends there). */
@@ -9909,7 +9909,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // "It's fine, continue" is this command's one-time Yes (the push card it would also have had included).
         // (Local chats: the cloud's paused chats are left as they were.)
         if (onLocal && !c.rerun && !c.monitor && !gloopyRun && !localGloopy) {
-          const sc = await secretScan(command);
+          const sc = await secretScan(command, false, !!c.ps);
           if (sc && (sc.hits.length || (sc.left || []).length)) {
             const g = await secretGate(c.id, sc, command);
             if (g.outcome === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
