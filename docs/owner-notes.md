@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: everything from the night is live
+
+- **On gofarther.dev:** all the fixes from the six parts below, the "Get Pro" card for people without a plan, team seats, the left side in the same places with Coder and with the Mates, and the right team price on the first page. Messages for teams went along, switched off.
+- The first try stopped by itself because three tests failed on GitHub's machines. The app was fine; the tests depended on the machine they ran on. They are put right.
+- **The Mac and Windows app** gets its part with version 0.1.104, and the cloud computer with its next `sudo gloopy-host update`.
+
 ## 2026-12-31: security, gone through for a night
 
 Security round of the night: looked for ways to break into or misuse Go Farther, on test copies only, with made-up accounts. Fixed: a folder opened Read only starts nothing of its own; a skill's own command lines are checked before they run, in Auto too; a row on Never always refuses, also when a command has another question; the row for password and key folders asks for the file tools too; codes to sign in are counted per network; signing out and deleting data on the computer take everything the guide says; the safety checker is told whose words are whose; cards say what a yes really does; and some thirty smaller ones. Nothing asks more often than was decided.
@@ -140,7 +146,7 @@ Found on the test site: right after signing in with an emailed code, a team's me
 - With a page open, Plugins say, the card that comes up when you press your name was cut off by it, and "Edit profile" couldn't be pressed. It lies over the page now.
 - Someone joined a team and later pressed the same invite link again: it said "This invite was used already", and from then on that tab came back to those words at every other address, until it was closed. Now it is said once, and the next page opens as ever.
 
-## 2026-12-31: the left side stands in the same places with Coder and with the Mates (on the branch)
+## 2026-12-31: the left side stands in the same places with Coder and with the Mates (live since 2026-12-31)
 
 On the website and in the desktop app, light and dark:
 
@@ -174,9 +180,9 @@ One test looked at the On/Off switch while the page was being drawn again after 
 - After paying, everything opens up by itself, without a reload.
 - In the phone apps the pop-up only says "No plan on this account", with no price and nothing to buy (the app stores' rules).
 - Someone with a plan, at the month's limit, late with a payment, on the free list or in a team sees no change.
-- Not live yet: it is built and tested here, and waits for a deploy. Then to try on the site: with an account with no plan, press Connect on a connector, and Send in a chat.
+- Live since 2026-12-31. To try on the site: with an account with no plan, press Connect on a connector, and Send in a chat.
 
-## 2026-12-31: a team's admin decides how many seats the team has (not on the site yet)
+## 2026-12-31: a team's admin decides how many seats the team has (live since 2026-12-31)
 
 - The admin chooses how many Standard and Premium seats there are. The bill is for all of them, also the empty ones. An empty seat stays until the admin takes it off.
 - People and Billing say it at the top ("5 seats, 2 empty"), with a button "Change seats".
@@ -187,7 +193,7 @@ One test looked at the On/Off switch while the page was being drawn again after 
 - The phone app shows how many seats are empty and can invite into them. It has no prices and no buying.
 - Teams from before begin with the seats they have paid for. The Terms and the guide say all this too.
 
-## 2026-12-31: memberships and teams checked for money mistakes, and what was put right (not on the site yet)
+## 2026-12-31: memberships and teams checked for money mistakes, and what was put right (live since 2026-12-31)
 
 Plans of one person:
 - A plan that is over no longer has a bill beside it that says "Pay". Its unpaid bill is taken back.
