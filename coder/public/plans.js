@@ -105,7 +105,8 @@
   // IN A TEAM'S PLACE (team.js) there is nothing to buy for oneself: the seat's use, and "Ask for more".
   const seat = () => (v && v.on && v.team && v.team.id ? v.team : null), T = () => window.gfTeam;
   const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace(/^Your last payment/, 'Your team’s last payment').replace(/\byour plan has\b/, 'your seat has').replace("all of this month's plan", 'all your seat has this month').replace("left of this month's plan", 'left in your seat this month');
-  const askBtn = () => (T() ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
+  // (An admin in a phone app has nothing to press: more is bought on a computer, and the app says nothing of that.)
+  const askBtn = () => (T() && !(seat().role === 'owner' && inApp()) ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
   /** The month's use, as the card at the bottom left and the bar under a phone's tabs have it (account.js); `split`: Mates' and Coder's own parts of it. */
   const split = () => { const x = v && v.split; return x && Number.isFinite(x.mates) && Number.isFinite(x.coder) ? { mates: x.mates, coder: x.coder } : null; };
   const month = () => (v && v.on && v.month ? { used: v.month.used, line: monthEnds(), split: split() } : null);
@@ -123,12 +124,14 @@
     const info = v.state === 'free' ? 'This team is free to use, and has no limit.' : !own ? 'In ' + t.name + '. Your team pays for it.' : tv ? [some(count(false), 'Premium'), some(count(true), 'Standard'), spare ? spare + ' empty' : ''].filter(Boolean).join(', ') : '';
     // (What was declined, or is over, isn't paid until any day: said in the words of the team's own Billing.)
     const wrong = own && B && v.state !== 'free' ? { past_due: 'Your last payment didn’t go through.' + (B.graceUntil ? ' The team works until ' + day(B.graceUntil) + '.' : ''), unpaid: 'The team is read only, because the last payment didn’t go through.', stopped: 'The team is paused while a payment is being looked into with your bank.', ended: 'The team’s plan has ended.' }[tv.state] || '' : '';
-    const words = wrong || (own && B && B.end && v.state !== 'free' ? (tv.state === 'active' ? 'Renews on ' : tv.state === 'ending' ? 'Cancelled. It runs until ' : 'Paid until ') + day(B.end) : '');
+    // (Fewer seats from the next bill on: the price beside it is for those, not for the seats there are now.)
+    const fewer = tv && tv.state === 'active' && tv.seats && tv.seats.at && tv.seats.next ? Object.values(tv.seats.next).reduce((a, n) => a + n, 0) : 0, less = fewer ? ' with ' + fewer + (fewer === 1 ? ' seat' : ' seats') : '';
+    const words = wrong || (own && B && B.end && v.state !== 'free' ? (tv.state === 'active' ? 'Renews on ' : tv.state === 'ending' ? 'Cancelled. It runs until ' : 'Paid until ') + day(B.end) + less : '');
     const head = '<section class="pl-box pl-head"><div><h2>' + (v.state === 'free' ? 'Free' : own ? 'Team' : esc(t.seat) + ' seat') + '</h2>' + (info ? '<p>' + esc(info) + '</p>' : '') + (words ? '<p' + (wrong ? ' class="pl-warn" role="status"' : '') + '>' + esc(words) + '</p>' : '') + '</div>' + (own && buy && v.state !== 'free' ? '<div class="pl-hr">' + (B ? '<span><b>' + esc(B.nextPrice) + '</b> ' + per(B.every) + '</span>' : '') + btn('team-billing', 'Manage plan', { main: 1 }) + '</div>' : '') + '</section>';
     if (bill) return head + (own && v.state !== 'free' ? rows([['team-billing', 'card', 'Payment method', '', PL], ['team-billing', 'doc', 'Invoices', '', PL]]) : '');
     // (Whose bill it is stands on Billing for the admin; what seat somebody has, beside its use.)
     return (own && buy && v.state !== 'free' ? '' : head) + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(stopSaid(v.stopped))) + '</p>' : '') + useHTML('Your usage this month', (v.state !== 'past_due' && (v.stopped || near()) ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '')) +
-      (own ? rows([['team-usage', 'team', 'Usage by person', '', PL], buy && v.state !== 'free' && v.month ? ['askmore', 'plus', 'Buy more usage', '', PL] : null]) : '');
+      (own ? rows([['team-usage', 'team', 'Usage by person', '', PL], buy && (v.state === 'active' || v.state === 'ending') && v.month ? ['askmore', 'plus', 'Buy more usage', '', PL] : null]) : '');
   };
   const PL = { attr: 'data-pl' };
   // (In the phone app nothing leads to paying: as the server says it, or the app itself for a seat's answer. 2026-12-26.)
@@ -309,7 +312,7 @@
       const w = v.stopped.which;
       if (w === 'none' && !about && !wasRefused) return '';
       if (!about && (v.stopped.due || w === 'past_due' || w === 'stopped' || (seat() && (w === 'ended' || w === 'none')))) return '';
-      if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(stopSaid(v.stopped)) + said, v.stopped.due ? (seat().role === 'owner' && !inApp() ? small('team-billing', 'Billing') : '') : w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
+      if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(stopSaid(v.stopped)) + said, v.stopped.due ? (seat().role === 'owner' && !inApp() ? small('team-billing', 'Billing') : '') : w === 'month' ? (seat().role !== 'owner' ? small('askmore', 'Ask for more') : inApp() ? small('usage', 'Usage') : small('askmore', 'Get more')) : ''); }
       const can = !inApp() && w === 'month' && (v.state === 'active' || v.state === 'ending');
       return line(stopSaid(v.stopped), inApp() ? small('usage', 'Usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('buymore', 'Buy more') : small('billing', 'Billing'));
     }
