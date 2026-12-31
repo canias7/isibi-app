@@ -294,7 +294,7 @@ test("RT1 Stop while an ask waits (2026-12-15, the ask waits in the chat): the a
     await p.waitForFunction(() => !document.querySelector(".cd-permin, .gf-askc.is-live"), null, { timeout: 10000 });
     // STOP.
     await p.click("#cdStop", { timeout: 10000 });
-    await p.waitForFunction(() => !document.querySelector("#cdStop") && [...document.querySelectorAll(".cd-localnote, .cd-note, #gfApp *")].some((x) => x.children.length === 0 && x.textContent.trim() === "Stopped."), null, { timeout: 20000 });
+    await p.waitForFunction(() => !document.querySelector("#cdStop") && [...document.querySelectorAll(".cd-localnote, .cd-note, #gfApp *")].some((x) => [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim() === "Stopped.")), null, { timeout: 20000 });
     assert.deepEqual(await liveCards(p), NONE_LIVE, "no live card, no buttons, nothing waits");
     assert.equal(await p.locator('.cd-permin, .gf-askc[data-perm="' + pid + '"]').count(), 0, "the window closed; nothing stays in the chat");
     assert.equal(await p.evaluate(() => document.documentElement.classList.contains("cd-has-permmodal")), false);

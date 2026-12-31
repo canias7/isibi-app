@@ -173,7 +173,8 @@ const idle = (p) => p.waitForFunction(() => !document.querySelector("#cdStop"), 
 const shot = async (p, n) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: join(SHOTS, n + ".png") }); };
 const withBrowser = async (f) => { const browser = await chromium.launch(); try { await f(browser); } finally { await browser.close(); } };
 const chatText = (p) => p.evaluate(() => (document.querySelector("#gfApp") || document.body).textContent);
-const stoppedShown = (p) => p.evaluate(() => [...document.querySelectorAll("#gfApp *")].filter((x) => x.children.length === 0 && x.textContent.trim() === "Stopped.").length);
+// (The line's own words: Resume may stand beside them. 2026-12-31.)
+const stoppedShown = (p) => p.evaluate(() => [...document.querySelectorAll("#gfApp *")].filter((x) => [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim() === "Stopped.")).length);
 const redLines = (p) => p.evaluate(() => [...document.querySelectorAll("#gfApp .cd-error, #gfApp .cd-errline, #gfApp [role=alert]")].map((x) => x.textContent.trim()).filter(Boolean));
 
 function computer() {
@@ -275,7 +276,7 @@ for (const [k, what, where] of WINDOWS) {
         assert.equal(await p.locator("#cdStop").count(), 1);
       }
       g.open(); delete srv.setup; delete D.hold[where];
-      await p.waitForFunction(() => !document.querySelector("#cdStop") && [...document.querySelectorAll("#gfApp *")].some((x) => x.children.length === 0 && x.textContent.trim() === "Stopped."), null, { timeout: 20000 });
+      await p.waitForFunction(() => !document.querySelector("#cdStop") && [...document.querySelectorAll("#gfApp *")].some((x) => [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim() === "Stopped.")), null, { timeout: 20000 });
       await shot(p, "1" + k + "-stopped");
       // NOTHING OF IT RAN, and nothing of it starts later.
       await sleep(1500);

@@ -362,9 +362,9 @@ test("SF15 owner bugs 2026-12-12: \"Thinking…\" with its timer until the first
     await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 10000 });
     await p.waitForTimeout(300);
     assert.ok(await p.locator(".tl-done, .tl-rh, .tl-live").count() > 0, "the steps done before Stop stay: ");
-    const note = p.locator(".cd-localnote", { hasText: "Stopped." }).last();
+    const note = p.locator(".cd-note", { hasText: "Stopped." }).last();
     const st = await note.evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.paddingLeft, c.color]; });
-    assert.deepEqual(st, ["rgba(0, 0, 0, 0)", "0px", "rgb(108, 108, 108)"], "a muted line, not a bar");
+    assert.deepEqual(st, ["rgba(0, 0, 0, 0)", "0px", "rgb(109, 109, 109)"], "a muted line, not a bar");
     if (process.env.STOP_SHOT) await p.screenshot({ path: process.env.STOP_SHOT });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

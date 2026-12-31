@@ -15,7 +15,7 @@ const desk = async (answer, o) => realDesk(B = B || await chromium.launch(), ans
 /** The process a command wrote down as it began. */
 const pidOf = async (x, name) => { const f = join(x.folder, name); await until(() => existsSync(f) && /^\d+\s/.test(readFileSync(f, "utf8"))); return Number(readFileSync(f, "utf8")); };
 const SERVER = (name, more = {}) => runs(`echo $$ > ${name}; exec sleep 300`, { description: name === "server" ? "Start the shop server" : "Run the long check", ...more });
-const stopped = async (x) => ((await x.words()).match(/^\s*Stopped\.\s*$/gm) || []).length;
+const stopped = async (x) => ((await x.words()).match(/^\s*Stopped\.(?: Resume)?\s*$/gm) || []).length;
 /** `[step1]` starts the server in the background, `[step2]` waits on a long command, `[step3]` only answers. */
 const AI = (words, done) => (/\[step1\]/.test(words) ? (done ? says("The server is up.") : SERVER("server", { run_in_background: true })) : /\[step2\]/.test(words) ? (done ? says("The check is over.") : SERVER("check")) : says("I am still here."));
 
