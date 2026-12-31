@@ -48,7 +48,6 @@
    * answered; `ans`: the answer it got; `short(folder)`; `err`: why the last answer did not go through.
    */
   function askHTML(e, { esc, line, live, ans, short, err, see = esc, end = () => '' }) {
-    if (e.sure && typeof e.sure === 'object') return sureCard(e, { esc, see, live, err, end: !live && ans ? (ans.choice === 'no' ? 'You said no' : ans.choice === 'yes' ? 'You said yes' : ans.choice === 'clean' ? 'Sent without it' : 'No longer waiting') : live ? '' : 'No longer waiting', press: (c, label, cls) => '<button type="button" class="' + cls + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>' });
     // (An order: the same card a Mate in the cloud shows, gloopy-shop.js. `end`: what became of it.)
     if (e.tool === 'gloopy' && e.kind === 'step' && e.order && typeof e.order === 'object' && window.MateShop) {
       const o = e.order, b = (c, label, cls) => '<button type="button" class="' + cls + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>', c = ans ? ans.choice : '';
@@ -73,18 +72,6 @@
     return '<div class="cd-secret cd-approve gls-ok" role="group" aria-label="Needs your OK"><small>' + (hand ? 'Needs you' : 'Needs your OK') + '</small><b class="cd-secret-t">' + esc(head) + '</b>' + more.map((t) => '<p>' + esc(t) + '</p>').join('') + pre +
       (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + (hand ? '<button type="button" class="cd-card-yes" data-here-browser>Open its browser</button>' + b('yes', 'Done') : b('yes', 'Allow', 'cd-card-yes')) + (dir ? b('allowFolder', 'Always allow ' + esc(short(dir))) : typeof e.perm === 'string' && e.perm ? b('always', 'Always allow') : '') + b('no', e.kind === 'handoff' ? 'I can’t' : 'Not now', 'cd-card-no') + '</div></div>';
   }
-  /**
-   * WHAT ASKS WHATEVER THE PERMISSIONS PAGE SAYS (2026-12-27, container/mate-sure.mjs): the card's own words, and two buttons (three where a copy without what is secret can go), for this one
-   * step: never "Always allow". The same for a Mate in the cloud (coder.js) and here. `press(yes|no, label, class)`; `foot`: HTML; `end`: how it ended.
-   */
-  function sureCard(e, { esc, see = esc, live, foot = '', err = '', end = '', press }) {
-    const s = e.sure, lines = (Array.isArray(s.lines) ? s.lines : []).slice(0, 8), rows = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [], rest = Number(e.more) || 0;
-    const body = rows.length ? rows.map((l) => see(l)).join('\n') + (rest > 0 ? '\n<i>and ' + rest + ' more line' + (rest === 1 ? '' : 's') + '</i>' : '') : e.detail ? see(String(e.detail)) : '';
-    if (!live && end) return '<div class="cd-secret cd-approve gls-ok is-done"><b class="cd-secret-t">' + esc(s.title) + '</b><small>' + esc(end) + '</small></div>';
-    return '<div class="cd-secret cd-approve gls-ok gls-sure" role="group" aria-label="Needs your OK"><small>Needs your OK</small><b class="cd-secret-t">' + esc(s.title) + '</b>' + lines.map((t) => '<p>' + esc(t) + '</p>').join('') + (body ? '<pre tabindex="0">' + body + '</pre>' : '') + foot +
-      (live ? (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + press('no', esc(s.no || 'Not now'), 'cd-card-no') + (s.clean ? press('yes', esc(s.yes), 'cd-card-no') + press('clean', esc(s.clean), 'cd-card-yes') : press('yes', esc(s.yes || 'Allow'), 'cd-card-yes')) + '</div>' : '') + '</div>';
-  }
-  window.mateSureCard = sureCard;
   const cmdOpen = new Set();
   /**
    * A CARD WITH THE APP'S OWN WORDS FOR ONE STEP (2026-12-28, container/mate-cards.mjs: `card`): what it asks, where, what it does. Everything in it is
@@ -408,7 +395,7 @@
       el.querySelector('[data-back]').onclick = () => { Promise.resolve(D.paneNav({ folder: at0, chat: id, action: 'back' })).catch(() => null); };
       off = D.onBrowser((m) => { if (m.chat === id && m.folder === at0) words(m); });
       document.body.append(el); root.classList.add('has-brw'); addEventListener('resize', place); words(null); place(); el.querySelector('[data-x]').focus();
-      const last = [...root.querySelectorAll('.gls-ok')].pop(); if (last) requestAnimationFrame(() => last.scrollIntoView({ block: 'center' }));
+      const last = [...root.querySelectorAll('.gls-ok, .gf-askc')].pop(); if (last) requestAnimationFrame(() => last.scrollIntoView({ block: 'center' }));
     }
     const shut = (id) => { if (pane && (!id || pane.id === id)) pane.close(); };
 

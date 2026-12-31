@@ -144,9 +144,10 @@ test("MS12 the page: what goes, that it is for good, Decline and Allow and nothi
   const r = await sureOnPage({ name: "delete", said: "Clean up my mailbox, please", card, press: "Allow" });
   for (const x of [r.wide, r.phone]) { assert.deepEqual(x.buttons, ["Decline", "Allow"]); assert.match(x.text, /Delete 214 emails in the trash forever\?/); assert.match(x.text, /You can't get this back\./); assert.doesNotMatch(x.text, /Always/); assert.equal(x.fits, true); assert.deepEqual(x.errors, []); }
   assert.deepEqual(r.wide.posts, [{ id: "a1", decision: "once" }]);
-  const w = { addEventListener() {} }; vm.runInNewContext(readFileSync(new URL("../public/gloopy-here.js", import.meta.url), "utf8"), { window: w, document: { addEventListener() {} } });
-  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"), ask = (o) => w.gloopyHereAsk({ tool: "bash", pid: "p1", lines: ["rm beach.jpg"], sure: foreverCard({ gone: "beach.jpg" }) }, { esc, line: { verb: "Run", detail: [] }, live: true, ...o });
-  assert.match(ask(), /Delete beach\.jpg forever\?/); assert.match(ask(), /rm beach\.jpg/); assert.match(ask(), /data-perm-choice="yes">Delete</); assert.match(ask(), /data-perm-choice="no">Don't delete</); assert.doesNotMatch(ask(), /always|allowFolder/i); assert.match(ask({ live: false, ans: { choice: "no" } }), /You said no/);
+  // (On this computer: the same gray card, ask-card.js.)
+  const w = { addEventListener() {} }; vm.runInNewContext(readFileSync(new URL("../public/ask-card.js", import.meta.url), "utf8"), { window: w, document: { addEventListener() {} } });
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"), X = { S: {}, esc, see: esc, hidden: () => false, mate: true, who: () => "Mate", plain: (t) => t, home: (t) => t, rel: (t) => t }, e = { type: "permission", tool: "bash", pid: "p1", lines: ["rm beach.jpg"], strict: true, sure: foreverCard({ gone: "beach.jpg" }) };
+  const h = w.gfAskCard.card("p1", w.gfAskCard.here(e, X), X); assert.match(h, /Delete beach\.jpg forever\?/); assert.match(h, /<div class="gf-askc-in is-code" data-ask-in>rm beach\.jpg</); assert.match(h, /data-perm-choice="no">Decline<.*data-perm-choice="yes">Allow</); assert.doesNotMatch(h, /always|allowFolder/i);
 });
 test("MS13 a website's own tool, and a page that orders it: the same", async () => {
   const about = (name, given = {}) => ({ url: "https://shop.example/", host: "shop.example", siteTool: { name, description: "Removes it", scope: "" }, given }), ask = async (a, v) => decide(await gloopyCheck({ send: async () => { if (!v) throw new Error("none"); return say(JSON.stringify(v)); }, step: "Use the site's tool", about: a, perms: ALLOW }), ALLOW);

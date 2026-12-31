@@ -15,7 +15,7 @@
   'use strict';
   const D = document, svg = (d, n) => '<svg viewBox="0 0 24 24" width="' + (n || 20) + '" height="' + (n || 20) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   /** THE ICONS, here and nowhere else: a command, and every other tool. (A connector has its own logo.) */
-  const CMD = svg('<path d="m5 7 5.5 5L5 17M12.5 18H19.5"/>'), LOCK = svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), TOOL = svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>');
+  const CMD = svg('<path d="m5 7 5.5 5L5 17M12.5 18H19.5"/>'), LOCK = svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), MONEY = svg('<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 12h.01M17.5 12h.01"/>'), TOOL = svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>');
   const MIC = svg('<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', 18), STOP = svg('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>', 18);
   const NOTE_MAX = 2000, TOUCH = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
   const flat = (t) => String(t == null ? '' : t).replace(/\s+/g, ' ').trim(), cap = (t) => t.charAt(0).toUpperCase() + t.slice(1), strs = (l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
@@ -179,12 +179,47 @@
     }
     return null;
   }
+  /**
+   * WHAT ASKS EVEN ON ALWAYS ALLOW (container/mate-sure.mjs, install-source.mjs, gloopy-money.mjs, mate-leaving.mjs), in Coder and with a Mate: its command in the box,
+   * as every command (`said`, its lines: a Mate's in the cloud brings it as one of them, short, and whole in `detail` when it is long). Sending money and a
+   * file with a password in it have buttons of their own, and no note. (2026-12-31)
+   */
+  const RAN = /^Run a command: ([^]+)$/, BACK = /^Money sent this way often can[’']t be taken back\.$/;
+  function sure(e, X, said, hosts = []) {
+    const s = e.sure, rows = strs(e.lines), d = e.detail ? String(e.detail) : '', at = said.findIndex((t) => RAN.test(t)), cmd = at < 0 ? '' : RAN.exec(said[at])[1], same = !!cmd && (!d || flat(d).startsWith(flat(cmd).replace(/…$/, '')));
+    let l = same ? said.filter((t, i) => i !== at) : said, box = rows.length ? command(X, rows, e.more, hosts) : d ? (e.kind === 'connector' ? fields(X, d) : ends(code(X, d), d, 1500)) : same ? ends(code(X, cmd), said[at], 300) : null, warn = '';
+    if (s.kind === 'money') { warn = l.find((t) => BACK.test(t)) || ''; l = l.filter((t) => t !== warn); }
+    // (Where in the file it stands, never what it says. In the box, as what Coder finds before a commit.)
+    if (s.kind === 'secrets') { l = l.map((t) => t.replace(/^It goes to: /, 'To ')); const to = (t) => /^(?:To |“Send without it” )/.test(t), found = l.filter((t) => !to(t)); if (!box && found.length) { box = list(X, found); l = l.filter(to); } }
+    const mine = s.kind === 'money' || s.kind === 'secrets';
+    return { ic: s.kind === 'money' ? MONEY : s.kind === 'secrets' ? LOCK : rows.length || cmd ? CMD : TOOL, q: asks(s.title), l, box, warn, ...(mine ? { picks: [['no', s.no || 'Decline'], ['yes', s.yes || 'Allow'], ...(s.clean ? [['clean', s.clean]] : [])] } : {}) };
+  }
+  /**
+   * A WORKFLOW (2026-12-31): what it is for and its steps, in the words its script begins with (`meta`, container/coder-agents.mjs splitScript); one that names
+   * no steps, its helpers. The script is read here as text, never run, and is itself one press away, under Details, as on a key's card.
+   */
+  function metaOf(src) {
+    const m = /^\s*export\s+const\s+meta\s*=\s*(?=\{)/.exec(src), t = m ? [...src.slice(m[0].length, 8000).matchAll(/(["'`])((?:\\[^]|(?!\1)[^\\])*)\1|\/\/.*|\/\*[^]*?\*\/|[\w$.+-]+|[{}[\]:,]/g)].filter((x) => !/^\/[/*]/.test(x[0])) : []; let i = 0;
+    const is1 = (c) => !t[i] || (!t[i][1] && t[i][0] === c), read = () => {
+      const x = t[i++]; if (!x) return ''; if (x[1]) return x[2].replace(/\\([^])/g, (a, c) => (/[nrt]/.test(c) ? ' ' : c));
+      if (x[0] === '[') { const l = []; while (!is1(']')) { if (is1(',')) i++; else l.push(read()); } i++; return l; }
+      if (x[0] === '{') { const o = Object.create(null); while (!is1('}')) { if (is1(',')) { i++; continue; } const k = read(); if (is1(':')) { i++; o[k] = read(); } } i++; return o; }
+      return x[0];
+    };
+    return t.length ? read() : {};
+  }
+  function workflow(X, e, t, k, why, w) {
+    const s = typeof e.script === 'string' ? e.script : '', at = /^(?:Run a|Use) workflow ?\((resume )?(?:name:)?([^]+)\)$/i.exec(t), c = s ? ends(code(X, s), s, 20000) : null, meta = metaOf(s), str = (x) => (typeof x === 'string' ? flat(x) : '');
+    const named = (re) => [...s.matchAll(re)].map((x) => flat(x[2])), own = Array.isArray(meta.phases) ? meta.phases.map((p) => (p && typeof p === 'object' ? [str(p.title), str(p.detail)].filter(Boolean).join(': ') : str(p))).filter(Boolean) : [];
+    const calls = own.length ? own : named(/\bphase\(\s*(["'`])((?:(?!\1)[^\\$])+)\1/g), steps = [...new Set(calls.length ? calls : named(/\blabel\s*:\s*(["'`])((?:(?!\1)[^\\$])+)\1/g))].slice(0, 30);
+    return { ...w('Run this workflow?', [str(meta.description) || (k > 0 ? t.slice(k + 2) : ''), at && at[1] ? 'It goes on from where it stopped.' : '', why], steps.length ? list(X, steps.map((x, i) => (i + 1) + '. ' + x)) : at && !at[1] ? words(X, at[2]) : null, CMD), more: c };
+  }
   function coder(e, X) {
     if (!is(e)) return own(e, X);
     const why = reason(e.agent ? flat(X.rel(e.why)).replace(/^Its agent “[^”]*”: /, '') : X.rel(e.why)), lines = strs(e.lines), shell = e.tool === 'bash' || e.tool === 'powershell', hosts = strs(e.hosts), helper = e.agent && !X.mate ? 'Asked by the helper “' + e.agent + '”' : '';
     const w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [helper, ...l], box: box || null });
     if (e.sure && e.sure.kind === 'delete' && e.tool === 'connector' && !lines.length) { const c = goneIn(X, e, e.what || '', e.input || e.detail || '', flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn)); return { ic: c.ic, q: c.q, l: [helper, ...c.l], box: c.box, warn: c.warn }; }
-    if (e.sure && typeof e.sure === 'object') return w(asks(e.sure.title), strs(e.sure.lines), lines.length ? command(X, lines, e.more, hosts) : e.detail ? code(X, String(e.detail)) : null, lines.length ? CMD : TOOL);
+    if (e.sure && typeof e.sure === 'object') { const c = sure(e, X, strs(e.sure.lines), hosts); return { ...c, l: [helper, ...c.l] }; }
     // (GitHub's own words first: a push or a pull request made by a command says where it goes, and what is posted.)
     const git = e.kind === 'push' ? (/^mcp__github__(push_branch|pull_request)$/.exec(String(e.hookTool || '')) || [])[1] : '';
     if (git || /^(?:push_branch|pull_request|pr_update|pr_comments|auto_fix|pr_read|reply_review|review)$/.test(e.tool || '')) {
@@ -204,7 +239,8 @@
     const inChat = e.forChat === true ? 'Allow is for this site in this chat.' : ''; // (a web page's and the browser's: container/coder-chatsites.mjs)
     if (e.tool === 'web_fetch') return w('Open ' + (host(e.url) || 'this page') + '?', [why, inChat], ends(code(X, String(e.url || '')), e.url, 500));
     if (e.tool === 'web_search') return w('Search the web?', [why], ends(words(X, String(e.what || '').replace(/^[^:]{0,60}: /, '')), e.what, 600));
-    if (e.tool === 'monitor') return w('Watch this address?', [flat(e.desc), why], code(X, String(e.url || '')));
+    // (What it watches, and the address once: the line that says it in computer words, coder-perms.mjs wsAskText, is left out, but for what goes along with it.)
+    if (e.tool === 'monitor') { const m = /^Monitor will open a WebSocket to \S+(?: \(subprotocols: (.+)\))?$/.exec(why); return w('Watch this address?', [flat(e.desc), m ? '' : why], { ...code(X, String(e.url || '')), after: m && m[1] ? '<p class="gf-askc-left">Sent along: ' + X.see(m[1]) + '</p>' : '' }); }
     if (e.tool === 'browser_site') return w((e.onPage ? 'Use ' : 'Open ') + (e.site || host(e.url)) + '?', ['In Coder’s own browser', (e.ownNet || e.financial) && why ? why : '', inChat], ends(code(X, String(e.url || 'https://' + (e.site || '') + '/')), e.url, 500));
     if (e.tool === 'browser_access') return w('Use ' + (e.site || 'this site') + ' in the browser?', [e.ownNet && e.site ? e.site + ' is on your own network, like a router, a printer or a camera' : '', e.financial && e.site ? e.site + ' looks like a financial site' : '', e.scope === 'once' ? 'Allow is for the next time it opens only.' : e.scope === 'site' && !e.ownNet && !e.financial ? 'Allow is for this site in this chat.' : ''], ends(code(X, String(e.url || 'https://' + (e.site || '') + '/')), e.url, 500));
     // (A file put on a page: as a Mate's, 2026-12-31. "mug.png (240 KB)" is its name and its size.)
@@ -224,19 +260,23 @@
     if (e.tool === 'cron_create') { const m = /^Schedule a prompt \(([^)]*)\): ([\s\S]*)$/.exec(flat(e.what)); if (m) return w('Schedule this message?', [X.when('on ' + m[1]), why], full ? whole() : ends(words(X, m[2]), e.what, 300)); }
     const t = flat(e.what).replace(/^(?:Coder|Mate) wants to /, ''), k = colon(t), caps = X.caps(e);
     if (full && t) return w(asks(k > 0 ? t.slice(0, k) : t), [why], whole());
-    if (typeof e.script === 'string' && e.script) return w(e.tool === 'workflow' ? 'Run this workflow?' : 'Run this code?', [k > 0 && e.tool === 'workflow' ? t.slice(k + 2) : '', why], ends(code(X, e.script), e.script, 20000), CMD);
+    if (e.tool === 'workflow') return workflow(X, e, t, k, why, w);
+    if (typeof e.script === 'string' && e.script) return w('Run this code?', [why], ends(code(X, e.script), e.script, 20000), CMD);
     const box = ends(k > 0 && k <= 90 ? words(X, e.tool === 'artifact' ? cap(t.slice(k + 2)) : t.slice(k + 2)) : t.length > 90 ? words(X, t) : null, e.what, 300);
     return w(k > 0 && k <= 90 ? asks(t.slice(0, k)) : t.length > 90 || !t ? 'Go ahead with this?' : asks(t), [why], caps ? { cls: '', html: (box ? '<div>' + box.html + '</div>' : '') + caps, hid: !!box && box.hid, after: box && box.after } : box);
   }
 
   // ── A MATE'S ── its card's own words where the app has them (container/mate-cards.mjs), else its step.
-  const SURE = ['delete', 'install', 'certificate'], KEEP = ['password', 'codes', 'login', 'keys', 'handoff'];
+  const KEEP = ['password', 'codes', 'login', 'keys', 'handoff'];
   function mate(e, X) {
-    if (!e || e.order || (e.sure && typeof e.sure === 'object' && (!SURE.includes(e.sure.kind) || e.sure.clean)) || ['price', 'order'].includes(e.kind) || ['login', 'security'].includes(e.cat)) return null;
+    if (!e || e.order || ['price', 'order'].includes(e.kind) || (!e.sure && ['login', 'security'].includes(e.cat))) return null;
     const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', warn = flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), why = reason(X.say(e.why)), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
     const same = (t) => flat(t).replace(/[’']/g, '’'), w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [...l.filter((t) => !warn || same(t) !== same(warn)), rule], box: box || null, warn: X.say(warn) });
     if (e.sure && e.sure.kind === 'delete' && e.kind === 'connector' && !strs(e.lines).length) { const c = goneIn(X, e, e.step || e.what || '', e.detail || '', X.say(warn)); return { ic: c.ic, q: c.q, l: [...c.l, rule], box: c.box, warn: c.warn }; }
-    if (e.sure && typeof e.sure === 'object' && !(e.card && typeof e.card === 'object')) { const l = strs(e.lines), all = strs(e.sure.lines), m = e.sure.kind === 'delete' && warn && !all.some((x) => /may not/.test(x)) ? all.filter((x) => !/^You can[’']t get (?:this|these|it|them) back\.$/.test(flat(x))) : all; /* (Said once, 2026-12-30.) */ return w(asks(e.sure.title), [on && ![e.sure.title, ...m].some((t) => String(t).includes(e.site)) ? on : '', ...m], l.length ? command(X, l, e.more, []) : e.detail ? (e.kind === 'connector' ? fields(X, e.detail) : ends(code(X, String(e.detail)), e.detail, 1500)) : null, l.length || e.sure.kind !== 'delete' ? CMD : TOOL); }
+    if (e.sure && typeof e.sure === 'object' && !(e.card && typeof e.card === 'object')) {
+      const all = strs(e.sure.lines).map((t) => t.replace(/^Click the (?:button|link) (?=“)/, 'Click ')), m = e.sure.kind === 'delete' && warn && !all.some((x) => /may not/.test(x)) ? all.filter((x) => !/^You can[’']t get (?:this|these|it|them) back\.$/.test(flat(x))) : all; // (Said once, 2026-12-30.)
+      const c = sure(e, X, m); return { ...w(c.q, [on && ![e.sure.title, ...m].some((t) => String(t).includes(e.site)) ? on : '', ...c.l], c.box, c.ic), ...(c.warn ? { warn: c.warn } : {}), ...(c.picks ? { picks: c.picks } : {}) };
+    }
     if (e.card && typeof e.card === 'object') {
       const c = e.card, l = strs(c.lines), at = flat(c.at); if (KEEP.includes(c.kind)) return null;
       const file = /^(Edit|Write) this file\?$/.exec(String(c.title || ''));
@@ -264,7 +304,7 @@
   }
   /** One of a Mate's on this computer, where the card waits in its turn. */
   function here(e, X) {
-    if (!e || (e.sure && typeof e.sure === 'object' && (!SURE.includes(e.sure.kind) || e.sure.clean))) return null;
+    if (!e) return null;
     if (e.tool === 'gloopy') return e.kind === 'step' && !e.order ? mate({ ...e, kind: '', step: e.what }, X) : null;
     const w = is(e) ? coder(e, { ...X, mate: true }) : null; if (!w) return null;
     const dir = typeof e.allowFolder === 'string' && e.allowFolder ? X.home(e.allowFolder) : '', mine = (t) => String(t || '').replace(/\bCoder\b/g, X.who()).replace(/\bthis chat[’']s folders?\b/g, 'its own folder');
@@ -274,20 +314,21 @@
 
   // ── THE CARD ──
   const noteOf = (S, id) => (S.askNote && S.askNote[id]) || null;
-  function card(id, w, X, { live = true, sent = '', err = '', foot = '', by = 'perm' } = {}) {
+  function card(id, w, X, { live = true, sent = '', err = '', foot = '', by = 'perm', btns = '' } = {}) { // (`btns`: a voice chat's own, mate-voice.js)
     const { S, esc } = X, n = noteOf(S, id), open = live && !sent && !!(n && n.open), at = esc(id), who = X.who(), off = sent ? ' disabled' : '', b = w.box, key = 'ask:' + id, all = !!(b && (b.hid || (S.cardAll && S.cardAll[key])));
-    const answer = (yes) => (by === 'gca' || by === 'rcv' ? ' data-' + (by === 'gca' ? by : 'rcv-ans') + '="' + (yes ? (yes === true ? 'yes' : yes) : 'no') + '"' : by === 'approve' ? ' data-approve="' + (yes ? 'once' : 'deny') + '" data-card="' + at + '"' : ' data-perm-pid="' + at + '" data-perm-choice="' + (yes ? yes === true ? 'yes' : yes : 'no') + '"');
+    const answer = (yes) => (by === 'gca' || by === 'rcv' ? ' data-' + (by === 'gca' ? by : 'rcv-ans') + '="' + (yes ? (yes === true ? 'yes' : yes) : 'no') + '"' : by === 'approve' ? ' data-approve="' + (yes === 'clean' ? yes : yes ? 'once' : 'deny') + '" data-card="' + at + '"' : ' data-perm-pid="' + at + '" data-perm-choice="' + (yes ? yes === true ? 'yes' : yes : 'no') + '"');
     // (Its own choices: the no on the left, as Decline is. `data-perm-n`, its place in the list: the number keys, coder.js.)
-    const picks = w.picks ? w.picks.map(([c, label], k) => [c, label, k + 1]).sort((a, z) => (z[0] === 'no') - (a[0] === 'no')) : null;
+    // (Beside "Send without it", sending all of it is white: the safe one is the black one.)
+    const white = (c) => c === 'no' || (c === 'yes' && w.picks.some((x) => x[0] === 'clean')), picks = w.picks ? w.picks.map(([c, label], k) => [c, label, k + 1]).sort((a, z) => (z[0] === 'no') - (a[0] === 'no')) : null;
     const l = w.l.map(flat).filter((t, i, a) => t && a.indexOf(t) === i);
     return '<div class="gf-askc' + (by === 'perm' && !X.mate ? ' cd-perm cd-pl' + (w.cls || '') : '') + (live ? ' is-live' : '') + (open ? ' is-note' : '') + '" id="gfAskCard-' + at + '" data-ask="' + at + '"' + (by === 'perm' ? ' data-perm="' + at + '"' : '') + ' data-who="' + esc(who) + '" role="group" tabindex="-1" aria-label="' + esc(w.q) + '">' +
       '<div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + w.ic + '</span><b class="gf-askc-q">' + X.see(w.q) + '</b></div>' +
       (w.warn ? '<p class="gf-askc-l gf-askc-w">' + X.see(w.warn) + '</p>' : '') + l.map((t) => '<p class="gf-askc-l">' + X.see(t) + '</p>').join('') +
-      (b ? '<div class="gf-askc-in' + b.cls + (all ? ' is-all' : '') + '" data-ask-in' + (all ? ' tabindex="0"' : '') + '>' + b.html + '</div><button type="button" class="gf-askc-all" data-card-all="' + esc(key) + '" hidden>Show all</button>' + (b.after || '') : '') + foot +
+      (b ? '<div class="gf-askc-in' + b.cls + (all ? ' is-all' : '') + '" data-ask-in' + (all ? ' tabindex="0"' : '') + '>' + b.html + '</div><button type="button" class="gf-askc-all" data-card-all="' + esc(key) + '" hidden>Show all</button>' + (b.after || '') : '') + (w.more ? '<details class="cd-key-more" data-ask-more="' + at + '"' + ((S.askMore && id in S.askMore ? S.askMore[id] : w.more.hid) ? ' open' : '') + '><summary class="gf-askc-all">Details</summary><div class="gf-askc-in is-code is-all" tabindex="0">' + w.more.html + '</div>' + (w.more.after || '') + '</details>' : '') + foot +
       (live && err ? '<p class="gf-askc-err" role="alert">' + esc(err) + '</p>' : '') +
-      (!live ? '' : open ? '<div class="gf-askc-f"><textarea id="gfAskCardNote-' + at + '" data-ask-note="' + at + '" rows="1" maxlength="' + NOTE_MAX + '" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to do instead" aria-label="Tell ' + esc(who) + ' what to do instead">' + esc(n.text || '') + '</textarea>' + micHTML(id, X) + '</div>' + (rec && rec.id === id && rec.say ? '<p class="gf-askc-l gf-askc-mic" role="status">' + esc(rec.say) + '</p>' : '') +
+      (!live ? '' : btns ? '<div class="gf-askc-b">' + btns + '</div>' : open ? '<div class="gf-askc-f"><textarea id="gfAskCardNote-' + at + '" data-ask-note="' + at + '" rows="1" maxlength="' + NOTE_MAX + '" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to do instead" aria-label="Tell ' + esc(who) + ' what to do instead">' + esc(n.text || '') + '</textarea>' + micHTML(id, X) + '</div>' + (rec && rec.id === id && rec.say ? '<p class="gf-askc-l gf-askc-mic" role="status">' + esc(rec.say) + '</p>' : '') +
           '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-ask-back="' + at + '">Back</button><button type="button" class="gf-askc-yes" data-ask-send="' + at + '" data-by="' + by + '"' + (flat(n.text) ? '' : ' disabled') + '>Decline and send</button></div>'
-        : picks ? '<div class="gf-askc-b">' + picks.map(([c, label, n]) => '<button type="button" class="gf-askc-' + (c === 'no' ? 'no' : 'yes') + '"' + answer(c !== 'no' && c) + ' data-perm-n="' + n + '"' + off + '>' + esc(label) + '</button>').join('') + '</div>'
+        : picks ? '<div class="gf-askc-b">' + picks.map(([c, label, n]) => '<button type="button" class="gf-askc-' + (white(c) ? 'no' : 'yes') + '"' + answer(c !== 'no' && c) + ' data-perm-n="' + n + '"' + off + '>' + esc(label) + '</button>').join('') + '</div>'
         : '<div class="gf-askc-b"><button type="button" class="gf-askc-no"' + answer(false) + off + '>Decline</button><button type="button" class="gf-askc-yes"' + answer(w.yes || true) + off + '>Allow</button></div><button type="button" class="gf-askc-n" data-ask-add="' + at + '"' + off + '>Add a note instead</button>') + '</div>';
   }
   /** One quiet line where a card was: how it ended, and what it was about. */
@@ -339,6 +380,7 @@
     if (rec && S.askNote && S.askNote[rec.id] && !live.includes(rec.id)) quiet(); // (answered, or another chat: nobody listens on)
     for (const b of root.querySelectorAll('.gf-askc [data-ask-in]:not(.is-all)')) { const a = b.nextElementSibling; if (a && a.matches('.gf-askc-all')) a.hidden = b.scrollHeight <= b.clientHeight + 2; b.classList.toggle('is-cut', !!a && !a.hidden); }
     for (const t of root.querySelectorAll('[data-ask-note]')) fit(t);
+    on('[data-ask-more]', 'toggle', (e) => { S.askMore = { ...(S.askMore || {}), [e.currentTarget.dataset.askMore]: e.currentTarget.open }; }); // (as it was left, when the chat is drawn again)
     on('[data-ask-add]', 'click', (e) => {
       const id = e.currentTarget.dataset.askAdd; S.askNote = { ...(S.askNote || {}), [id]: { text: '', ...(noteOf(S, id) || {}), open: true } }; last = X; X.draw();
       const f = field(X, id); if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(f.value.length, f.value.length); } catch (er) { /* no cursor */ } see(f.closest('.gf-askc')); }

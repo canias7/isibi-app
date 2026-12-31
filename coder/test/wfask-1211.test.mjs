@@ -98,7 +98,7 @@ test("WF1 source: no Run in background on a skill step; the workflow ask is a th
   assert.match(CSS, /\.cd-pl-wf \.cd-wf-raw \{[^}]*background: #f2f2f2;[^}]*Geist Mono[^}]*white-space: pre-wrap/);
 });
 
-test("WF2 page: only the ask while it waits (a skill's loading is not shown); its question and the script itself; Allow sends the same answer", skip, async () => {
+test("WF2 page: only the ask while it waits (a skill's loading is not shown); its question, and the script itself under Details (2026-12-31); Allow sends the same answer", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -113,7 +113,8 @@ test("WF2 page: only the ask while it waits (a skill's loading is not shown); it
     assert.deepEqual(await card.locator("[data-perm-choice]").allInnerTexts(), ["Decline", "Allow"]);
     assert.equal(await p.locator("text=View raw script").count(), 0);
     await shot(p, "wfask-1-closed.png");
-    const pre = card.locator("[data-ask-in]");
+    const pre = card.locator("details .gf-askc-in");
+    assert.equal(await pre.isVisible(), false); await card.locator("summary", { hasText: "Details" }).click();
     await pre.waitFor();
     assert.match(await pre.innerText(), /ctx\.agent\('Count the files in this repo'\)/);
     assert.equal(await pre.evaluate((el) => getComputedStyle(el).whiteSpace), "pre-wrap");

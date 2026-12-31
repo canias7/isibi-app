@@ -1340,8 +1340,9 @@ tool holds until the job ends. With no cloud for the account, the list, the rule
 Computer; its files and pages in Storage and its keys in the Vault, both under More in the sidebar; its web addresses (webhooks) are not offered for now (2026-12-28; `MATE_EVENTS`): saved ones go on, and their Mate lists and stops them when asked.
 
 **What always asks** (2026-12-27; `container/mate-sure.mjs`, tests `mate-sure-1227`). Some steps ask on a card of their own even where the row says Always
-allow. The card is `sure: { kind, title, lines, yes, no }` on the step's `approval` (cloud) or `permission` (this computer) event, drawn by `mateSureCard`
-(`public/gloopy-here.js`) with its two buttons. A yes is for that one call: the server takes "always" as "once" (`answerCard`), and it is never answered by voice. Never
+allow. The card is `sure: { kind, title, lines, yes, no }` on the step's `approval` (cloud) or `permission` (this computer) event, drawn as the
+ask card (`sure` in `public/ask-card.js`, 2026-12-31): a command stands in the darker box, as in Coder, also for a card from an older machine; money and passwords in a
+file have their own buttons (`yes`, `no`, `clean`), the others Decline and Allow. A yes is for that one call: the server takes "always" as "once" (`answerCard`), and it is never answered by voice. Never
 stays Never, a helper is refused, and a scheduled run waits on the card.
 - **Deleting for good.** In the browser, on the screen, in a connected service and in a request with a saved key the check says it (`forever`: yes, maybe or no; `gone`:
   what and how many) and `decide` asks before any row, rule or site. `foreverLook` is the look at the words without AI: it decides whether a check is worth making while every
@@ -3774,6 +3775,9 @@ a file it uploads is "Upload this file?", the site, and the file's name and size
 An ask whose buttons say their own words is this card too (`own`, 2026-12-31): a possible secret in a commit, a password Coder's
 browser would type, and a copy of the folder (a worktree) with work in it: Enter keeps that one (`cd-pl-wt`). Its choices are `permOptions`' in `coder.js`
 (`picks`, the no first), without the note, which it never took; `is` stays false for it. Tests: `test/ask-own-1231.test.mjs`.
+A workflow (`workflow`, 2026-12-31) is asked in words: what it is for and its steps, read from its script's `meta` as text (`metaOf`; nothing of it is run), else
+from its `phase` calls or its helpers' names; the script is under Details, on the card (`more`). A web address to watch stands once, in the box. Three buttons are side by
+side, or each on a row of its own where one would stand alone. Tests: `test/cards-two-ask-1231.test.mjs`.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row
