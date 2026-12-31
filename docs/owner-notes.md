@@ -32,6 +32,7 @@ What people see of it:
 Counting use:
 - What is counted is closer to what the AI really charges: an answer you stop, a long talk, a search and a changed picture.
 - When a lot runs at once and the month is nearly used up, the next answer waits for one to finish and the chat says so. About 25 can run at once on a new Pro month, and 8 at its very end, so a few chats with helpers never wait.
+- When a new month starts, the card is asked about an hour later. Until it is paid, a small part of the month can be used ($5, or a tenth of a bigger plan), then all of it. Most people won't notice.
 
 Teams:
 - A seat given up and taken again in the same month is not charged twice. A card that was declined no longer raises the next bill.

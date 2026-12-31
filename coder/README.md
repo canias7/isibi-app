@@ -5431,6 +5431,9 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
 - **Payment** of a plan: on our own page (below) or Stripe's; packs, a changed plan, cards and invoices: always on Stripe's pages. No card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
   is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 14 days'
   grace, once for as long as it stays unpaid, with at most $5 of use; everything paid for the time given back ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
+- **The first hour of a new month:** Stripe starts the month, then waits about an hour before it asks the card. Until its bill is paid (`coming` in the record: `dueNow` in `src/plan-stripe.mjs`) the month gives $5, or a tenth of it when
+  that is more (`PLAN.graceMost`, `PLAN.soonShare`); the words say that the payment is on its way. Six hours at most (`PLAN.soonMs`), so lost news stops nobody. The same for each seat of a team. A plan just bought, and the months inside a paid
+  year, are whole at once.
 - **Bills of a plan that is over** (`dropBills`): Stripe leaves the bill of an unpaid renewal open when its plan ends, and its page would still take the money. It is taken back (void) when the plan is cancelled
   here, when Stripe's news says it ended, and when the account is deleted. Only the living plan's own bill has "Pay" in the list of invoices.
 - **Where receipts go** (`newMail`, for a team `billTo`): Stripe writes to its customer's address, so it is told when somebody signs in with another one, and when a team gets another Owner. The record keeps a mark

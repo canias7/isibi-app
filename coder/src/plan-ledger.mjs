@@ -103,6 +103,8 @@ function maxOf(s, now) {
   const m = s.month, grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since <= s.sub.start);
   return grace ? Math.min(m.max, PLAN.graceMost) : m.max + extraOf(s);
 }
+/** Is the payment for the month that has just begun still on its way? (`coming`: the payment service says so; past the end it last told of, it has said nothing yet.) */
+const soon = (s, now) => { const p = s.sub, from = now >= p.end ? p.end : p.coming ? p.start : 0; return PAID.has(p.status) && from > 0 && now < from + PLAN.soonMs; };
 
 const packsLeft = (s) => s.packs.reduce((a, p) => a + (p.gone ? 0 : p.left), 0);
 const held = (s) => Object.values(s.open).reduce((a, o) => a + (o.quiet ? 0 : o.est), 0);
@@ -118,7 +120,7 @@ function crowded(s, r, most, now) {
 /** What everything going on now may come to, at its longest. */
 const mayCost = (s, now) => Object.values(s.open).reduce((a, o) => a + (!o.quiet && now - o.at < (o.for || PLAN.answerMs) ? Math.max(o.est, o.most || 0) : 0), 0);
 
-/** What is left, and what it is that ends: { left, over, which: "month" | "none" | "ended" | "past_due" | "stopped", resetsAt }. */
+/** What is left, and what it is that ends: { left, over, which: "month" | "soon" | "none" | "ended" | "past_due" | "stopped", resetsAt }. */
 export function room(s, now) {
   roll(s, now);
   const packs = packsLeft(s), on = running(s, now), stopped = s.sub && s.sub.status === "disputed";
@@ -126,6 +128,7 @@ export function room(s, now) {
   if (on) {
     // (`resetsAt` is 0 when the month doesn't start again by itself: a cancelled plan's last one, or one not paid for yet, which holds less until it is: `due`.)
     const most = maxOf(s, now), m = most - s.month.used, due = on === "past_due" && most < s.month.max + extraOf(s);
+    if (soon(s, now)) { const x = Math.min(m, Math.max(PLAN.graceMost, Math.round(s.month.max * PLAN.soonShare)) - s.month.used) + packs; if (x < m + packs) return { left: Math.max(0, x), over: Math.max(0, -x), which: "soon", resetsAt: 0, packs }; }
     return { left: Math.max(0, m) + packs, over: Math.max(0, -m), which: "month", resetsAt: due || (on === "ending" && s.month.end >= s.sub.end) ? 0 : s.month.end, ...(due ? { due } : {}), packs };
   }
   // (No plan: only packs already paid for are left. `loose` is what work under way when a plan ended has used since.)
@@ -314,7 +317,7 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
     const next = sub.next && planBy(sub.next.plan) && EVERY.includes(sub.next.every) ? { plan: sub.next.plan, every: sub.next.every, at: n(sub.next.at) || sub.end } : null;
     // (Since when it is not paid: its renewal, or a payment in the middle that failed. Into the next month unpaid, it is still that day.)
     const since = !late ? 0 : was && was.status === "past_due" ? was.since || was.start : now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
-    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}), ...(sub.back ? { back: true } : {}), ...(sub.other ? { other: true } : {}) };
+    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}), ...(sub.back ? { back: true } : {}), ...(sub.coming ? { coming: true } : {}), ...(sub.other ? { other: true } : {}) };
   }
   else if (!sub && s.sub) s.sub = { ...s.sub, status: "ended" };
   takePacks(s, packs);
@@ -342,7 +345,7 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   s.seat = { id: 0, ...(s.seat || {}), full: n(full) };
   if (!sub) { if (s.sub) s.sub = { ...s.sub, status: "ended" }; return { ok: true }; }
   if (!STATUSES.has(sub.status) || !(sub.start > 0) || !(sub.end > sub.start)) return { ok: false, why: "sub" };
-  s.sub = { id: String(sub.id), status: sub.status, plan: "team", every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(sub.status === "past_due" ? { since: sub.since > 0 ? Math.min(sub.since, sub.start) : sub.start } : {}) };
+  s.sub = { id: String(sub.id), status: sub.status, plan: "team", every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(sub.status === "past_due" ? { since: sub.since > 0 ? Math.min(sub.since, sub.start) : sub.start } : {}), ...(sub.coming ? { coming: true } : {}) };
   if (running(s, now)) s.loose = 0;
   roll(s, now);
   for (const g of gifts) { if (g.gone) { if (s.extras[g.id]) s.extras[g.id].ticks = 0; } else give(s, { key: g.id, ticks: (packOf() * n(g.cents)) / PLAN.packCents, month: g.month }, now); }

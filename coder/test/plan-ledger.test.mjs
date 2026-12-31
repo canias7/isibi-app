@@ -152,6 +152,6 @@ test("the record is the payer's; how much each person used is beside it", () => 
 test("more for one month, given once: the same gift twice adds once, it ends with its month, and a late one gives nothing", () => {
   const s = member(); use(s, M, T); assert.equal(L.may(s, {}, T).ok, false); assert.deepEqual(L.give(s, { key: "ask-1", ticks: dollars(5), month: T }, T), { ok: true, had: false }); assert.deepEqual(L.give(s, { key: "ask-1", ticks: dollars(5), month: T }, T + 5), { ok: true, had: true });
   assert.equal(L.room(s, T).left, dollars(5)); use(s, dollars(5), T); assert.equal(L.may(s, {}, T).ok, false); L.give(s, { key: "ask-2", ticks: dollars(3), who: "p2" }, T); assert.equal(L.extraOf(s, "p2"), dollars(3)); assert.equal(L.room(s, T).left, 0, "one person's is not everybody's");
-  L.roll(s, END + 1); assert.equal(L.room(s, END + 1).left, M); assert.equal(L.extraOf(s, "p2"), 0); assert.equal(L.give(s, { key: "ask-3", ticks: 5, month: T }, END + 1).why, "month"); assert.equal(L.give(s, { key: "ask-1", ticks: 5 }, END + 1).had, true);
+  L.roll(s, END + 1); assert.equal(L.room(s, END + PLAN.soonMs + 1).left, M); assert.equal(L.extraOf(s, "p2"), 0); assert.equal(L.give(s, { key: "ask-3", ticks: 5, month: T }, END + 1).why, "month"); assert.equal(L.give(s, { key: "ask-1", ticks: 5 }, END + 1).had, true);
   for (const bad of [{ ticks: 5 }, { key: "x" }, { key: "x", ticks: -5 }]) assert.equal(L.give(s, bad, END + 1).why, "bad"); assert.equal(L.give(L.fresh(), { key: "x", ticks: 5 }, T).why, "none");
 });

@@ -70,7 +70,7 @@ export function stripe({ now = () => Date.now() } = {}) {
     if ((x = /^\/checkout\/sessions\/(\w+)\/expire$/.exec(path))) { const s = S.sessions.find((y) => y.id === x[1]); if (s.status !== "open" || S.paying === s.id) return no(400, "resource_not_open"); s.status = "expired"; return Response.json(s); }
     if ((x = /^\/checkout\/sessions\/(\w+)$/.exec(path)) && m === "GET") { const s = S.sessions.find((y) => y.id === x[1]); return s ? Response.json(s) : no(404, "resource_missing"); }
     if ((x = /^\/checkout\/sessions\/(\w+)$/.exec(path)) && m === "POST") { const s = S.sessions.find((y) => y.id === x[1]); if (S.slow) await S.slow(); if (!s) return no(404, "resource_missing"); if (s.status !== "open" || s.expires_at < sec()) return no(400, "checkout_session_not_open"); if (b.line_items) s.asked = { ...s.asked, line_items: b.line_items }; return Response.json(s); }
-    if (path === "/subscriptions") return Response.json(page(S.subs.filter((s) => s.customer === b.customer)));
+    if (path === "/subscriptions") return Response.json(page(S.subs.filter((s) => s.customer === b.customer).map((s) => ({ ...s, latest_invoice: (/latest_invoice/.test(JSON.stringify(b.expand || "")) && S.invoices.find((i) => i.id === s.latest_invoice)) || s.latest_invoice || null }))));
     if ((x = /^\/subscriptions\/(\w+)$/.exec(path))) {
       const s = S.subs.find((y) => y.id === x[1]); if (!s) return no(404, "resource_missing");
       if (m === "DELETE") { if (s.status === "canceled") return no(404, "resource_missing"); s.status = "canceled"; if (b.prorate === "true") S.customers[s.customer].balance = (S.customers[s.customer].balance || 0) - Math.round(worth(s) * (s.p.end - sec()) / (s.p.end - s.p.start)); return Response.json(s); }

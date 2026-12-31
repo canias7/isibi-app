@@ -133,6 +133,7 @@ const plain = (obj, status) => new Response(JSON.stringify(obj), { status, heade
 /** The words for a limit, the same everywhere: in the chat, from the server, in a schedule's note. (No price and no "buy": the phone apps show it too, and their rules allow neither. The page adds its own button where it may.) */
 export function stopWords(stop) {
   const s = stop || {};
+  if (s.which === "soon") return "The payment for the new month is on its way. Once it has gone through, usually within an hour, you can go on.";
   if (s.short) return "This needs more than what is left of " + (s.which === "month" ? "this month's plan." : "your plan.");
   if (s.due) return "Your last payment didn't go through. You've used all your plan has until it's paid.";
   if (s.which === "month") return "You've used all of this month's plan.";

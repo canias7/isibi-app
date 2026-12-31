@@ -434,7 +434,7 @@ export function view(s, { by }, now) {
 export function seats(s, a, now) {
   roll(s, now);
   const p = s.bill.sub, gone = !!s.deleted;
-  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", ...(p.since ? { since: p.since } : {}), start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, gifts: s.month ? s.bill.packs.filter((k) => k.uid === x.uid && k.at >= s.month.start).map((k) => ({ id: k.id, cents: k.cents, month: s.month.start, gone: !!k.gone })) : [] })) };
+  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", ...(p.since ? { since: p.since } : {}), ...(p.coming ? { coming: true } : {}), start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, gifts: s.month ? s.bill.packs.filter((k) => k.uid === x.uid && k.at >= s.month.start).map((k) => ({ id: k.id, cents: k.cents, month: s.month.start, gone: !!k.gone })) : [] })) };
 }
 
 const clean = (c) => counts((k) => Math.max(0, Math.min(TEAM.max, Math.floor(Number(c && c[k]) || 0))));
@@ -446,7 +446,7 @@ export function applyBill(s, { seq, customer, sub, packs = [] }, now) {
   b.applied = seq;
   // (Since when it is not paid: into the next month unpaid, it is still that day. As an account's own.)
   const was = b.sub, since = was && was.status === "past_due" ? was.since || was.start : sub && sub.start;
-  if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), ...(sub.stops ? { stops: true } : {}), ...(sub.status === "past_due" ? { since } : {}), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: Object.fromEntries(KINDS.map((k) => [k, String((sub.items && sub.items[k]) || "")])) };
+  if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), ...(sub.stops ? { stops: true } : {}), ...(sub.status === "past_due" ? { since } : {}), ...(sub.coming ? { coming: true } : {}), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: Object.fromEntries(KINDS.map((k) => [k, String((sub.items && sub.items[k]) || "")])) };
   else if (!sub && b.sub) b.sub = { ...b.sub, status: "ended" };
   const had = new Set(b.packs.map((p) => p.id));
   b.packs = packs.filter((p) => Object.hasOwn(s.people, String(p.uid)));

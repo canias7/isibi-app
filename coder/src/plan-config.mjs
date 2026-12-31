@@ -88,6 +88,9 @@ export const PLAN = Object.freeze({
   /** Days a plan goes on after a renewal that wasn't paid, and the most use it gives in them (whatever the plan: nobody has paid for it yet). */
   graceDays: 14,
   graceMost: dollars(5),
+  /** A new month whose payment is still on its way (it is taken about an hour after the month starts) gives graceMost, or this share of it when that is more; for this long at most, so that news that is lost stops nobody. */
+  soonShare: 0.1,
+  soonMs: 6 * 60 * 60 * 1000,
   /** What was already working when a limit is reached may finish: for this long, and for at most this much more. */
   finishMs: 30 * 60 * 1000,
   finishOver: dollars(0.5),
