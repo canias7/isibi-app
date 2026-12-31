@@ -16,7 +16,7 @@ import { githubReady, userToken } from "./coder-github.mjs";
 import { MARKETPLACE, MARKETPLACE_PATH } from "./gofarther-marketplace.mjs";
 import { readMarketplace, downloadPlugin, fetchMarketplace, fetchLimited, sourceText, zipCommit, ghRepoOf } from "./coder-marketplace.mjs";
 import { SAY, parseLink, refsOf, splitRest, shaAt, repoZip, pluginsIn, insideOf, marketOfRepo, cleanRepo, cleanFolder, isSha } from "./plugin-github.mjs";
-import { readPlugins, readPluginSecrets, readMarketplaces, marketFor, installFromMarketplace, pluginId, nsOf, isEnabled, pluginOut, findPlugin, changePlugin, loadOrder } from "./coder-plugins.mjs";
+import { readPlugins, readPluginSecrets, readMarketplaces, marketFor, installFromMarketplace, pluginId, nsOf, isEnabled, pluginOut, findPlugin, changePlugin, loadOrder, dependenciesOf } from "./coder-plugins.mjs";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -143,7 +143,18 @@ async function look(b, o) {
     const h = haveOf(mine, markets, at.repo, f.path, f.name), inside = await insideOf(f.bytes, f.base, f.plugin, { entryLsp: f.entry.lspServers, entryParts: f.entry.parts });
     plugins.push({ name: f.name, title: f.plugin.displayName || f.name, by: at.repo.split("/")[0], description: f.plugin.description, see: seeOf({ repo: at.repo, ref: at.ref, path: f.path }), target: targetOf(at, f), inside: inside.items, runs: inside.runs, ...(h ? { id: pluginId(h) } : {}) });
   }
+  // (One that brings another plugin along, because it needs it, runs what that one runs. 2026-12-31.)
+  const market = await marketOfRepo(at.repo), its = (f) => plugins.find((p) => p.target && p.name === f.name && p.target.path === f.path);
+  for (const f of at.found) if (!f.away && its(f) && !its(f).runs) its(f).runs = bringsCode(f.plugin, market, mine, (n) => { const g = at.found.find((x) => !x.away && x.name === n); return g && { plugin: g.plugin, runs: its(g).runs }; });
   return { ok: true, by: at.repo.split("/")[0], repo: at.repo, plugins };
+}
+/** Whether installing a plugin brings one it needs that runs code. `has`: { plugin, runs } of one at the same place; another one's code can't be told, so it counts. */
+function bringsCode(plugin, market, mine, has, chain = []) {
+  return dependenciesOf({ ...plugin, marketplace: market }).some((d) => {
+    if (chain.includes(d.id) || mine.some((p) => pluginId(p) === d.id && isEnabled(p))) return false;
+    const g = d.id.endsWith("@" + market) ? has(d.id.slice(0, -market.length - 1)) : null;
+    return !g || g.runs || bringsCode(g.plugin, market, mine, has, [...chain, d.id]);
+  });
 }
 /** Installs one read at a place, with the others there at hand for what it needs. */
 async function putIn(at, name, path, { bucket, uid, fetchFn, now, update = false }) {
@@ -166,11 +177,11 @@ async function elsewhere(bucket, uid, id) {
   return e ? { mk, e } : null;
 }
 /** One that isn't installed, with what is inside it. */
-async function shown(mk, e, row, fetchFn) {
+async function shown(mk, e, row, fetchFn, mine) {
   const got = await downloadPlugin(mk, e, { fetchFn });
   if (got.error) return json({ error: /\((?:4\d\d)\)/.test(got.error) && !/\(429\)/.test(got.error) ? "This plugin can't be read from GitHub right now." : SAY.down }, 502);
   const inside = await insideOf(got.bytes, got.base, got.plugin, { entryLsp: e.lspServers, entryParts: e.parts });
-  return json({ ok: true, plugin: { ...row, see: seeOf(placeOf(mk, e)), inside: inside.items, runs: inside.runs } });
+  return json({ ok: true, plugin: { ...row, see: seeOf(placeOf(mk, e)), inside: inside.items, runs: inside.runs || bringsCode(got.plugin, mk.name, mine, () => null) } });
 }
 
 // ── THE ROUTES ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -186,7 +197,7 @@ export async function fromGithubRoutes(request, bucket, uid, parts, { fetchFn = 
     const q = new URL(request.url).searchParams, mine = await readPlugins(bucket, uid), id = q.get("id") || "";
     if (id) {
       const p = findPlugin(mine, id), from = p ? null : await elsewhere(bucket, uid, id);
-      if (from) return shown(from.mk, from.e, { name: from.e.name, title: from.e.displayName || from.e.name, by: from.mk.owner || "", description: from.e.description || "" }, fetchFn);
+      if (from) return shown(from.mk, from.e, { name: from.e.name, title: from.e.displayName || from.e.name, by: from.mk.owner || "", description: from.e.description || "" }, fetchFn, mine);
       if (!p || !p.marketplace) return json({ error: "This plugin isn't installed any more.", gone: true }, 404);
       const f = p.zip && p.zip.key ? await bucket.get(p.zip.key) : null, secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
       const inside = f ? await insideOf(new Uint8Array(await f.arrayBuffer()), p.zip.base || "", p, { entryLsp: p.entryLsp, entryParts: p.entryParts }) : { items: [], runs: false };
@@ -194,7 +205,7 @@ export async function fromGithubRoutes(request, bucket, uid, parts, { fetchFn = 
     }
     const mk = await marketFor(bucket, uid, "gofarther"), e = mk && mk.ours && mk.plugins.find((x) => x.name === String(q.get("name") || "").toLowerCase());
     if (!e) return json({ error: "This plugin isn't in Discover any more.", gone: true }, 404);
-    return shown(mk, e, listRow(e, mine), fetchFn);
+    return shown(mk, e, listRow(e, mine), fetchFn, mine);
   }
   if (m !== "POST") return json({ error: "method" }, 405);
   if (what === "check") return json({ ok: true, ...(await checkNewer(bucket, uid, o)) });
@@ -209,7 +220,7 @@ export async function fromGithubRoutes(request, bucket, uid, parts, { fetchFn = 
       r = at.error ? at : await putIn(at, String(t.name || "").toLowerCase(), path, o);
     } else if (b.id) { const from = await elsewhere(bucket, uid, b.id); r = from ? await installFromMarketplace(bucket, uid, from.e.name, from.mk.name, { fetchFn, accepted: true }) : { error: "This plugin isn't in its list any more." }; }
     else r = await installFromMarketplace(bucket, uid, b.name, "gofarther", { fetchFn, accepted: true, fresh: true });
-    return json(r.ok ? { ok: true, id: r.plugin.id, ...(r.already ? { already: true } : {}), ...(r.connectorsLeft ? { connectorsLeft: r.connectorsLeft } : {}) } : { error: r.error }, r.ok ? 200 : 400);
+    return json(r.ok ? { ok: true, id: r.plugin.id, ...(r.already ? { already: true } : {}), ...(r.dependencies ? { dependencies: r.dependencies } : {}), ...(r.connectorsLeft ? { connectorsLeft: r.connectorsLeft } : {}) } : { error: r.error }, r.ok ? 200 : 400);
   }
   return json({ error: "not found" }, 404);
 }

@@ -140,9 +140,10 @@
     let line = Promise.resolve(), waiting = 0;
     const flip = (p) => { if (p.kept === undefined) p.kept = p.enabled; p.enabled = !p.enabled; V.note = ''; draw(); V.saves++; waiting++; const on = p.enabled, go = async () => { const r = await call('/plugins/' + encodeURIComponent(p.id) + '/enabled', { enabled: on }); waiting--; V.saves++; if (!alive()) return; if (r && r.status === 200) { p.kept = on; changed(); const also = on && Array.isArray(r.data.alsoOn) ? V.mine.filter((x) => r.data.alsoOn.includes(x.id)) : []; if (also.length) { for (const x of also) x.enabled = x.kept = true; V.note = 'Also on, because ' + p.title + ' needs ' + (also.length > 1 ? 'them' : 'it') + ': ' + also.map((x) => x.title).join(', ') + '.'; draw(); } return; } V.note = why(r, 'Not saved. Try again.'); if (p.enabled === on) p.enabled = p.kept; await read(); draw(); }; line = line.then(go, go); };
     // (`kept`: as the server has it. Not saved, the switch is back there even when the list can't be read again, as with no internet. 2026-12-31.)
-    const leftSay = (r) => (r.data.connectorsLeft && r.data.connectorsLeft.length ? ' Its connector ' + r.data.connectorsLeft.join(', ') + ' was not added: you have as many as there can be.' : '');
+    // (And the plugins it needed, which came with it: nothing said there were more, and one of them may run code. 2026-12-31.)
+    const leftSay = (r, title) => { const d = (r.data.dependencies || []).map((id) => ((V.mine || []).find((p) => p.id === id) || { title: String(id).split('@')[0] }).title); return (d.length ? ' Also installed, because ' + title + ' needs ' + (d.length > 1 ? 'them' : 'it') + ': ' + d.join(', ') + '.' : '') + (r.data.connectorsLeft && r.data.connectorsLeft.length ? ' Its connector ' + r.data.connectorsLeft.join(', ') + ' was not added: you have as many as there can be.' : ''); };
     /** Installs one: `body` as the server takes it. True when it is in. */
-    async function put(body, title, say) { V.saves++; const r = await call(G + '/install', body); V.saves++; if (!alive()) return null; if (!r || r.status !== 200) { say(why(r, title + ' could not be installed. Try again.')); return null; } await read(); if (!alive()) return null; changed(); const left = leftSay(r); if (left) say(title + ' is installed.' + left); else ui.toast(title + ' is installed'); return r.data.id; }
+    async function put(body, title, say) { V.saves++; const r = await call(G + '/install', body); V.saves++; if (!alive()) return null; if (!r || r.status !== 200) { say(why(r, title + ' could not be installed. Try again.')); return null; } await read(); if (!alive()) return null; changed(); const left = leftSay(r, title); if (left) say(title + ' is installed.' + left); else ui.toast(title + ' is installed'); return r.data.id; }
     async function install(key) {
       if (V.busy.has(key)) return; const p = key === V.id ? cur() : V.list.find((x) => 'l:' + x.name === key), name = key.slice(2); if (!p) return; V.busy.add(key); V.note = ''; draw();
       const stop = () => { V.busy.delete(key); draw(); };
@@ -154,7 +155,7 @@
     async function update(p) {
       const k = 'u:' + p.id; if (V.busy.has(k)) return; V.busy.add(k); V.note = ''; draw(); V.saves++; const r = await call('/plugins/' + encodeURIComponent(p.id) + '/update', {}); V.saves++; V.busy.delete(k); if (!alive()) return;
       if (!r || r.status !== 200) { V.note = why(r, p.title + ' could not be updated. Try again.'); return draw(); }
-      V.got.delete('i:' + p.id); V.got.delete('l:' + p.name); await read(); if (!alive()) return; changed(); ui.toast(p.title + ' is up to date'); if (V.id) { look(true); const h = $('.mcx-hd h1'); if (h) h.focus({ preventScroll: true }); }
+      V.got.delete('i:' + p.id); V.got.delete('l:' + p.name); await read(); if (!alive()) return; changed(); const left = leftSay(r, p.title); if (left) tell(p.title + ' is up to date.' + left); else ui.toast(p.title + ' is up to date'); if (V.id) { look(true); const h = $('.mcx-hd h1'); if (h) h.focus({ preventScroll: true }); }
     }
     async function remove(p) {
       if (V.busy.has('r:' + p.id)) return; if (!(await ui.ask('Remove ' + p.title + '?', 'Coder won’t be able to use it anymore, and everything it brought goes with it. You can install it again later.', 'Remove', 'Cancel', true)) || !alive()) return;

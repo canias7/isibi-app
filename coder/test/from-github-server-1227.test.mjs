@@ -222,3 +222,11 @@ test("FG14 a plugin of a marketplace the person added can be read and installed 
   assert.equal((await inside("nope@tools")).status, 404); assert.equal((await inside("kit@__proto__")).status, 404);
   assert.equal((await install(b, g, { id: "kit@tools" })).status, 200); assert.deepEqual((await list(b, g)).installed.map((x) => x.id), ["kit@tools"]);
 });
+
+test("FG15 one that brings another plugin along: what that one runs counts, and what came is named", async () => {
+  const J = JSON.stringify, one = (n, more = {}) => Object.fromEntries(Object.entries({ ...plugin(n, more), ["skills/" + n + "/SKILL.md"]: skill(n, "Does it") }).map(([k, v]) => [n + "/" + k, v])), all = ["top", "pages", "rules", "plain", "calm"];
+  const b = bucket(), g = hub(); g.repo("acme/set", { sha: sha("7"), files: { ".claude-plugin/marketplace.json": J({ name: "set", owner: { name: "Acme" }, plugins: all.map((n) => ({ name: n, source: "./" + n })) }), ...one("top", { dependencies: ["pages"] }), ...one("pages", { dependencies: ["rules"] }), ...one("rules"), "rules/hooks/hooks.json": J({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "echo hi" }] }] } }), ...one("plain"), ...one("calm", { dependencies: ["plain"] }) } });
+  let l = (await look(b, g, "acme/set")).plugins; assert.deepEqual(l.map((p) => [p.name, p.runs]), [["top", true], ["pages", true], ["rules", true], ["plain", false], ["calm", false]]);
+  const put = (n) => install(b, g, { target: l.find((p) => p.name === n).target }), short = (r) => (r.data.dependencies || []).map((d) => d.split("@")[0]); assert.deepEqual(short(await put("calm")), ["plain"]); assert.deepEqual(short(await put("pages")), ["rules"]); assert.deepEqual(short(await put("top")), []);
+  l = (await look(b, g, "acme/set")).plugins; assert.equal(l.find((p) => p.name === "top").runs, false, "they have what it needs already");
+});
