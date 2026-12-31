@@ -99,7 +99,7 @@ test("FC3 the dark sheet has no box for them either", () => {
 // chat and in the ask above the box is checked for a box of its own. What may keep one: chips, icon tiles, the waiting
 // line's highlighter, output (a step's Input and Output), and the workflow's phases diagram; and Coder's own words and its question, gray since 2026-12-30.
 const BOXED = ".cd-secret, .cd-plan";
-const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z]+)*|gf-askc-(in|no|yes)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
+const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z-]+)*|gf-askc-(in|no|yes)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
 const SHOTS = process.env.FLOAT_SHOTS || "";
 const PLAYS = [
   ["ask", ".cd-ask.is-live"], ["plan", ".cd-permin .cd-plan"], ["perm", ".gf-askc.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
