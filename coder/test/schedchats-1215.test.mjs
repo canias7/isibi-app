@@ -52,7 +52,7 @@ function pageCron(now) {
   assert.ok(from > 0 && to > from);
   const env = { S: { project: null, running: false }, LT: new Map(), LT_ENDING: new Map(), LT_SENDING: new Map(), notes: [] };
   const fn = new Function("env", "T", `
-    const S = env.S, LT = env.LT, LT_ENDING = env.LT_ENDING, LT_SENDING = env.LT_SENDING, GLOOPY = false;
+    const S = env.S, LT = env.LT, LT_ENDING = env.LT_ENDING, LT_SENDING = env.LT_SENDING, LT_LOOKING = new Map(), GLOOPY = false;
     const Date = class extends globalThis.Date { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } };
     const ltOn = () => false, localSend = () => {}, ltBgTurn = async () => true;
     const note = (t) => env.notes.push(t);

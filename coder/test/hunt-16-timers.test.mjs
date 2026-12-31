@@ -16,7 +16,7 @@ function page(now) {
   assert.ok(from > 0 && to > from);
   const clock = { t: now }, env = { S: { project: null, running: false }, bg: [], sent: [], bgOk: true };
   const f = new Function("env", "Date0", `
-    const S = env.S, LT = new Map(), LT_ENDING = new Map(), LT_SENDING = new Map(), GLOOPY = false;
+    const S = env.S, LT = new Map(), LT_ENDING = new Map(), LT_SENDING = new Map(), LT_LOOKING = new Map(), GLOOPY = false;
     const Date = class extends globalThis.Date { constructor(...a) { if (a.length) super(...a); else super(Date0.t); } static now() { return Date0.t; } };
     const ltOn = (id) => !!(S.project && S.project.id === id), localSend = (text, o) => env.sent.push({ text, ...o });
     const ltBgTurn = async (id, o) => { env.bg.push({ id, ...o }); return env.bgOk; };

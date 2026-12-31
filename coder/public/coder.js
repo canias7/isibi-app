@@ -16012,7 +16012,8 @@
   }
   { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') S.lcReady = Promise.resolve().then(() => d.cronsLoad()).then((all) => lcCome(all)).catch(() => {}); }
   // (Busy: a turn of that chat is running, starting or ending. The task waits.)
-  const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
+  // (Just opened, and still looked at: its timer waits for that, or it was taken for sent and lost when another chat was opened meanwhile. 2026-12-31.)
+  const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || LT_LOOKING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
   // (Or it runs in split view's other pane, whose turns this page doesn't follow.)
   function lcPaneBusy(id) { try { const p = typeof splitPeer === 'function' ? splitPeer() : null; return !!p && (p.holds(id) || (p.shows() === id && p.running())); } catch (er) { return false; } }
   function lcTick() {
