@@ -1930,8 +1930,9 @@ export const SCRATCH_NAME = "From scratch";
 export const chatScope = (meta) => (meta && typeof meta.repo === "string" && meta.repo) || (isNoRepo(meta) && meta.scratch === true ? "scratch-" + meta.id : "");
 export const noRepoChatMeta = (id, { mode = "", now = Date.now() } = {}) => ({ id, name: "No repository", repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, ...(mode ? { mode } : {}) });
 
-/** A project id from a repository's name: lowercase words joined by dashes, with a short suffix. */
-export function projectIdFor(name, rand = Math.random) {
+/** A project id from a repository's name: lowercase words joined by dashes, with a short suffix (a shared chat's link is this id). */
+const evenly = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+export function projectIdFor(name, rand = evenly) {
   const base = String(name || "project").split("/").pop().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "project";
   // 8 random characters (the audit: 4 could repeat, and two chats would share a branch).
   return (base.length < 3 ? "project-" + base : base) + "-" + Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0") + Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0");
