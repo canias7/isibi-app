@@ -13,7 +13,7 @@ import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
 import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
 import { accountForTask, connectorsNow, callTool, permOf, asksAlways, badgeOf, offWords } from "./coder-mcp.mjs";
-import { toolTitle } from "../container/connector-input.mjs";
+import { toolTitle, appTitle } from "../container/connector-input.mjs";
 import { lookOwn, itsApp, canWatch, mayLook, splitWords, NOT_READ, NOT_SET_UP } from "./mate-judge.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
@@ -155,9 +155,9 @@ function appFor(w, connectors) {
 export async function callApp(env, uid, c, t, args, { fetchFn, now, side = "mates", account = "" }) {
   const l = account ? [(c.every || []).find((a) => a.id === account) || { id: account, name: "" }] : c.accounts || [{ id: c.aid || c.id, name: "" }];
   const got = await Promise.all(l.map(async (a) => {
-    const name = c.name + (a.name ? " · " + a.name : ""), r = await callTool(env, env.CODER_BUCKET, uid, c.id, t.name, args, { fetchFn, now, side, account: a.id }).catch(() => null);
+    const name = appTitle(c.name) + (a.name ? " · " + a.name : ""), r = await callTool(env, env.CODER_BUCKET, uid, c.id, t.name, args, { fetchFn, now, side, account: a.id }).catch(() => null);
     if (!r) return { trouble: name + " could not be reached." };
-    if (r.isError && /^error: that account of the .* was disconnected/.test(r.text)) return { trouble: "The " + c.name + " account it looks at was disconnected. Name another one in it, or none to look in every ticked one." };
+    if (r.isError && /^error: that account of the .* was disconnected/.test(r.text)) return { trouble: "The " + appTitle(c.name) + " account it looks at was disconnected. Name another one in it, or none to look in every ticked one." };
     if (r.isError && /^error: that account of the .* isn't ticked/.test(r.text)) return { trouble: name + " isn’t ticked in Plugins." };
     return r.isError ? { trouble: r.signIn ? "Connect " + name + " again in Plugins." : r.more ? name + " needs more access for this. Press Reconnect on its page in Plugins." : name + " didn't answer the way it should." } : { r, part: { id: a.id === c.id ? "" : a.id, name: a.name, text: r.text } };
   }));

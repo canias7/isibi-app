@@ -17,6 +17,7 @@
 import { alertsDb, readAlerts, moveIn, changeAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo, setInstalls, stampMarks, marksAt, keepNewsAt } from "./alerts-db.mjs";
 import { lookOwn, itsApp, readAlert, judgeEvent, EVENTS } from "./mate-judge.mjs";
 import { tellAlert, jobOver, devicesOf, cleanAl, oneShort } from "./alert-tell.mjs";
+import { appTitle } from "../container/connector-input.mjs";
 import { listTools, everyOf, notifyOf, READS_PER_DAY } from "../container/gloopy-watch.mjs";
 import { modelOf, taskModeOf, ghEventMatches, EFFORTS } from "../container/coder-schedule.mjs";
 import { accountForTask, connectorsNow, permOf, offWords } from "./coder-mcp.mjs";
@@ -55,10 +56,11 @@ export const alertCount = async (env, uid) => (alertsDb(env) ? (await readAlerts
 /** Which of a Coder connector's tools may be looked at with nobody there: one that only reads and is on Always allow. */
 export const mayLookCoder = (c, t) => !!t.readOnly && !t.always && permOf(c, t) === "allow";
 function whyNot(c) {
-  if (c.noneOn) return "No account of " + c.name + " is ticked in Plugins.";
-  if (c.disabled) return offWords(c);
-  if ((c.status || "ok") !== "ok") return "Connect " + c.name + " again in Plugins.";
-  return listTools({ when: "x", kind: "app", on: ["changed"] }, c, mayLookCoder).length ? "" : c.name + " has no list set to Always allow on the Permissions page, so it can’t be looked at by itself.";
+  const name = appTitle(c.name); // (One from a plugin by its own name, as the list to tick says it. 2026-12-31.)
+  if (c.noneOn) return "No account of " + name + " is ticked in Plugins.";
+  if (c.disabled) return offWords(c, name);
+  if ((c.status || "ok") !== "ok") return "Connect " + name + " again in Plugins.";
+  return listTools({ when: "x", kind: "app", on: ["changed"] }, c, mayLookCoder).length ? "" : name + " has no list set to Always allow on the Permissions page, so it can’t be looked at by itself.";
 }
 async function githubWhy(env, uid) {
   if (await githubOffNow(env.CODER_BUCKET, uid)) return "GitHub is turned off in Plugins.";
@@ -97,7 +99,7 @@ async function readInto(env, uid, x, how) {
   if (r.error) return no(r.error); if (r.question) return no(r.question, { question: true });
   const c = cs.find((k) => k.id === r.connector) || cs.find((k) => lower(k.name) === lower(r.connector));
   if (!c) return no("Connect " + r.connector + " in Plugins first.");
-  if (!ticked(c)) return no("Tick " + c.name + " in this alert first."); if (!c.ok) return no(c.why);
+  if (!ticked(c)) return no("Tick " + appTitle(c.name) + " in this alert first."); if (!c.ok) return no(c.why);
   const had = { account: x.account, name: x.accountName };
   for (const k of ["kind", "events", "also", "condition", "repos", "when", "connector", "account", "accountName", "looked", "app", "tool", "args", "seen", "ids", "met", "metNotify", "title", "trouble", "fails", "rest", "resting", "next"]) delete x[k];
   x.when = r.when;
@@ -204,7 +206,7 @@ export async function alertsView(env, uid, cloud) {
 const EV = new Map(EVENTS.map((e) => [e[0], e[1]]));
 function shown(x, cs, asks, now) {
   const src = x.kind === "github" ? "github" : x.connector, c = x.kind === "github" ? cs.find((k) => k.id === src) : itsApp(x, cs.filter((k) => k.id !== "github")), all = x.kind === "github" && x.repos.includes("*");
-  const trouble = !c ? "Connect " + (x.app || "it") + " in Plugins first." : c.why || x.trouble || "";
+  const trouble = !c ? "Connect " + (appTitle(x.app) || "it") + " in Plugins first." : c.why || x.trouble || "";
   return { id: x.id, name: x.name, instructions: x.words, connectors: x.picks, repo: x.repo || "", mode: x.mode || "default", minutes: x.minutes, model: x.model || null, effort: x.effort || null, notifyOn: x.notifyOn !== false, notify: x.notify || "", enabled: !x.off,
     words: x.kind === "github" ? x.events.map((e) => EV.get(e)).join(", or ") + (all ? "" : " in " + x.repos.join(", ")) + (x.condition ? ": " + x.condition : "") : x.when, source: src, source_name: c ? c.name : x.app || "", repos: all ? [] : x.repos || [], instant: x.kind === "github", checked: Number(x.checked) || 0,
     ...(trouble ? { trouble } : {}), ...(Number(x.rest) > now ? { rest: { until: x.rest, why: (RESTS[x.resting] || RESTS.read) + " It goes on tomorrow." } } : {}),
@@ -213,7 +215,7 @@ function shown(x, cs, asks, now) {
 
 // ── LOOKING AT A CONNECTOR ──
 async function look(env, uid, x, { email, fetchFn, ctx, now, first = false, cs = null }) {
-  const l = cs || (await connectorsNow(env.CODER_BUCKET, uid, SIDE)), app = () => { const c = itsApp(x, l); return !c ? { plugin: true, trouble: "Connect " + (x.app || "it") + " in Plugins first." } : whyNot(c) ? { plugin: true, trouble: whyNot(c) } : c; };
+  const l = cs || (await connectorsNow(env.CODER_BUCKET, uid, SIDE)), app = () => { const c = itsApp(x, l); return !c ? { plugin: true, trouble: "Connect " + (appTitle(x.app) || "it") + " in Plugins first." } : whyNot(c) ? { plugin: true, trouble: whyNot(c) } : c; };
   return lookOwn(env, uid, x, { side: SIDE, email, fetchFn, ctx, now, first, count: readsOf(env, x, now), may: mayLookCoder, app, call: (c, t, args) => callApp(env, uid, c, t, args, { fetchFn, now, side: SIDE, account: x.account }) });
 }
 /** What a look saw, onto the alert. → its news, or null. (With the day's jobs used up, what was seen stays unseen, so it is found again tomorrow.) */
