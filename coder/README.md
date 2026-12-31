@@ -5433,7 +5433,7 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   - *On the server* (`src/plan-lock.mjs`): reads pass, except those that begin or finish a connector's or GitHub's sign-in; a write passes when its route is on the short list there or its
     body only takes away (`takesAway`). The rest gets the 402 `gate` gives. Only requests of a signed-in person are asked about, so timers, webhooks and shared links go on as before.
   - *On the page* (`public/plan-lock.js`, the first script): it hears each press, key, choice, drop and paste before the page does. A new control that only opens, shows or takes away is let through by
-    its marks or its own words (Back, Close, Copy, Delete, Disconnect …), or with the mark `data-free`. `test/plan-lock-walk.test.mjs` presses everything on every main screen.
+    its marks or its own words (Back, Close, Copy, Delete, Disconnect …), or with the mark `data-free`. `test/plan-lock-walk.test.mjs` presses everything on every main screen; beside every other state of the money, and in a team: `test/plan-lock-money-1231.test.mjs`.
   - It opens up by itself once there is a plan, with no reload. In the phone apps the card says only that there is no plan: no price, nothing to buy.
 
   This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
