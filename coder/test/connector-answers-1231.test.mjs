@@ -53,6 +53,11 @@ test("an app that gives our request's number back as text works: with Coder, wit
   assert.deepEqual(await computer({ command: process.execPath, args: ["-e", code] }), here);
 });
 
+test("an app that sends its answers as a list has its tools and its answers read, on both sides", () => app((m) => [{ jsonrpc: "2.0", method: "notifications/message", params: { level: "info", data: "working" } }, answer(m)], async (url) => {
+  assert.deepEqual(await account(url, "coder"), there);
+  assert.deepEqual(await computer({ type: "http", url: url + "/mcp" }), here);
+}));
+
 test("an answer to another request, or to none, is still no answer to this one", async () => {
   await app((m) => answer(m, m.method === "tools/call" ? String(m.id + 1) : m.id), async (url) => { assert.match((await account(url, "coder")).text, /gave no answer/); });
 });

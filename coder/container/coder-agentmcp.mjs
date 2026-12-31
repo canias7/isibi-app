@@ -144,7 +144,8 @@ async function answerOf(res, id, onNote = null, onRequest = null, at = null) {
     for (const block of text.split(/\r?\n\r?\n/)) { const m = take(block); if (m) return m; }
     return null;
   }
-  try { return JSON.parse(text); } catch { return null; }
+  // (An answer sent as a list, which MCP 2025-03-26 allows: the one for this request in it. Until 2026-12-31 it read as "no output", and its tools as none.)
+  try { const j = JSON.parse(text); return Array.isArray(j) ? j.find((x) => x && typeof x === "object" && typeof x.method !== "string" && askedId(x.id) === id) || null : j; } catch { return null; }
 }
 
 /** A stream taken up again: this many failed tries in a row, and this many times in all (the Worker's STREAM_RETRIES and STREAM_REOPENS_MAX). */
