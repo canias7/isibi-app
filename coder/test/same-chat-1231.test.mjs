@@ -137,3 +137,12 @@ for (const [where, o] of WAYS.slice(0, 2)) test("SC13 a photo this browser can't
     await put("a.png", "image/png"); await c.p.waitForFunction((A) => /Unable to resize image/.test(document.querySelector(A + ".cd-log").innerText), c.A); assert.match(await said(), who === "mate" ? /an encoding (?!Coder)\S.* cannot read/ : /an encoding Coder cannot read/, who); await c.end();
   }
 });
+
+for (const [where, o] of WAYS) test("SC12 the microphone's line under the box, when it was refused, is the same small red line with both: " + where, skip, async () => {
+  const init = "navigator.mediaDevices && Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { enumerateDevices: async () => [], addEventListener() {}, removeEventListener() {}, getUserMedia: async () => { const e = new Error('no'); e.name = 'NotAllowedError'; throw e; } } });", seen = {};
+  for (const who of WHO) {
+    const c = await openChat(await browser(), who, [u("Go"), end("Hi.")], { ...o, site: { ...(o.site || {}), init } }); await c.p.click(c.A + "#cdMic"); await c.p.waitForSelector(c.A + ".cd-voiceline.is-err", { timeout: 10000 });
+    seen[who] = await c.p.evaluate((A) => { const e = document.querySelector(A + ".cd-voiceline"), s = getComputedStyle(e), f = document.querySelector(A + "#cdForm").getBoundingClientRect(), r = e.getBoundingClientRect(); return { words: e.textContent, colour: s.color, size: s.fontSize, in: Math.round(r.left - f.left), under: Math.round(r.top - f.bottom), red: s.color !== getComputedStyle(document.querySelector(A + ".cd-ai")).color }; }, c.A); await c.end();
+  }
+  assert.deepEqual(seen.mate, seen.coder); assert.deepEqual([seen.mate.size, seen.mate.red], ["12px", true]);
+});

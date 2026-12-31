@@ -1243,10 +1243,10 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button:focus-visible { outline: 2px solid #e6e6e6 }
 :is(#gfApp, #gfGloopyApp) .cd-vwave i { background: #e4e4e4 }
 :is(#gfApp, #gfGloopyApp) .cd-vtime { color: #9c9c9c }
-#gfApp .cd-voiceline { color: #9f9f9f }
-#gfApp .cd-voiceline.is-rec { color: #da746c }
-#gfApp .cd-voiceline.is-err { color: #da746c }
-#gfApp .cd-voiceline.is-hint { color: #9d9d9d }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline { color: #9f9f9f }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline.is-rec { color: #da746c }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline.is-err { color: #da746c }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline.is-hint { color: #9d9d9d }
 #gfApp .cd-agv-g { color: #a2a2a2 }
 #gfApp .cd-agv-row { border-top: 1px solid #373737 }
 #gfApp .cd-agv-main span { color: #e2e2e2 }

@@ -2444,10 +2444,10 @@ html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-compose.is-voicerec { padd
 html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button { width: 40px; height: 40px; }
 @media (prefers-reduced-motion: no-preference) { .cd-vcar { animation: cdVcar 1.1s steps(1) infinite; } @keyframes cdVcar { 50% { opacity: 0; } } }
 @media (prefers-reduced-motion: reduce) { :is(#gfApp, #gfGloopyApp) .cd-vwave i { height: 30% !important; transition: none; } }
-#gfApp .cd-voiceline { margin: 6px 8px 0; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6a6a6a; }
-#gfApp .cd-voiceline.is-rec { color: #b42318; font-weight: 600; }
-#gfApp .cd-voiceline.is-err { color: #b42318; }
-#gfApp .cd-voiceline.is-hint { color: #6c6c6c; }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline { margin: 6px 8px 0; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6a6a6a; } /* (A Mate's too: it was plain text there. 2026-12-31.) */
+:is(#gfApp, #gfGloopyApp) .cd-voiceline.is-rec { color: #b42318; font-weight: 600; }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline.is-err { color: #b42318; }
+:is(#gfApp, #gfGloopyApp) .cd-voiceline.is-hint { color: #6c6c6c; }
 
 /* /agents: the helper types view (2026-12-02) */
 #gfApp .cd-agv-g{margin:10px 0 4px;font-size:12px;font-weight:600;color:#676767;text-transform:uppercase;letter-spacing:.03em}
