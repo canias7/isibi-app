@@ -117,7 +117,14 @@ export class MessagesRoom {
     const [t, box] = await Promise.all([this.seal.text(text, AT.msg(m, "text")), this.seal.text(JSON.stringify(e), AT.msg(m, "extra"))]);
     return { text: t, extra: JSON.stringify({ ...(e.share ? { share: e.share.id, ...(e.share.off ? { off: 1 } : {}) } : {}), box }) };
   }
-  chatName(c) { return c.kind === "group" ? this.or(BAD_NAME, () => this.words(c.name, AT.chat(c.id), c.at)) : Promise.resolve(c.name); }
+  /** What a group is called; "" when nobody gave it a name. */
+  givenName(c) { return c.kind === "group" ? this.or(BAD_NAME, () => this.words(c.name, AT.chat(c.id), c.at)) : Promise.resolve(c.name); }
+  /** The same for this reader: a group with no name is called by the others in it ("Kim and Leo"). */
+  async chatName(c, uid = "") {
+    const given = await this.givenName(c); if (given || c.kind !== "group") return given;
+    const l = this.inside(c.id).filter((p) => p.uid !== uid).map((p) => this.named(p.uid)).sort((a, b) => a.localeCompare(b, "en")), left = l.length > 4 ? l.length - 3 : 0, some = left ? l.slice(0, 3) : l;
+    return left ? some.join(", ") + " and " + left + " others" : some.length > 1 ? some.slice(0, -1).join(", ") + " and " + some.at(-1) : some[0] || "Only you";
+  }
   /** A file's name and kind; null when they do not open. */
   about(f) { return this.or(null, async () => (f.name.startsWith(MARK) || f.at > this.old ? JSON.parse(await this.words(f.name, AT.file(f, "about"), f.at)) : { name: f.name, type: f.type, w: f.w, h: f.h })); }
   /** A message's reactions, the first first: [{ uid, emoji, kept (as it is in its row) }]. */
@@ -211,8 +218,8 @@ export class MessagesRoom {
   async chatFor(cid, uid) {
     const c = this.one(PRESENT, cid), people = this.inside(cid), me = people.find((p) => p.uid === uid), last = this.one("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n DESC LIMIT 1", cid, me.since);
     if (c.kind === "dm" && !last && c.by && c.by !== uid) return null;
-    const unread = this.unread(cid, uid, me);
-    return { id: cid, kind: c.kind, name: await this.chatName(c), pic: c.pic, by: c.by, at: c.at, ver: c.ver, unread, notify: me.notify || (c.kind === "dm" ? "all" : "me"), archived: !!me.archived, people: c.kind === "dm" ? c.pair.split(" ") : people.map((p) => p.uid), seen: Object.fromEntries(people.map((p) => [p.uid, p.seen])), last: last ? await this.look(last, uid, me.since) : null };
+    const unread = this.unread(cid, uid, me), given = await this.givenName(c);
+    return { id: cid, kind: c.kind, name: given || (await this.chatName(c, uid)), ...(c.kind === "group" && !given ? { unnamed: true } : {}), pic: c.pic, by: c.by, at: c.at, ver: c.ver, unread, notify: me.notify || (c.kind === "dm" ? "all" : "me"), archived: !!me.archived, people: c.kind === "dm" ? c.pair.split(" ") : people.map((p) => p.uid), seen: Object.fromEntries(people.map((p) => [p.uid, p.seen])), last: last ? await this.look(last, uid, me.since) : null };
   }
   async chats(uid) { return (await Promise.all(this.rows("SELECT chat FROM inchat WHERE uid = ? AND out = 0", uid).map((c) => this.chatFor(c.chat, uid)))).filter(Boolean).sort((a, b) => (b.last ? b.last.n : 0) - (a.last ? a.last.n : 0)); }
   people() { const here = this.hereNow(); return this.rows("SELECT uid, name, role, does, pic, here, gone FROM people").map((p) => ({ uid: p.uid, name: p.gone ? "Former member" : p.name, role: p.role, does: p.does, pic: p.pic, in: !!p.here, here: here.has(p.uid) })); }
@@ -354,9 +361,10 @@ export class MessagesRoom {
       if (open.some((x) => x.a.vis) && !this.silent.has(s.uid)) { this.silent.add(s.uid); this.presence(s.uid, true); }
     }
     if (push.length) {
-      const name = await this.chatName(chat);
+      const given = await this.givenName(chat), called = new Map(); // (each reader's own name for a group that was given none)
+      for (const p of push) { const n = given || (await this.chatName(chat, p.uid)); if (!called.has(n)) called.set(n, []); called.get(n).push(p); }
       const body = text || (e.files && e.files.length ? (/^image\//.test(e.files[0].type) ? "Picture" : e.files[0].name) : e.share ? "Shared a chat: " + e.share.title : e.ai ? (e.ai.elsewhere ? "It answered in its own chat." : "It stopped before it was done.") : "");
-      this.state.waitUntil(pushTo(this.env, push, { title: chat.kind === "dm" ? from : from + " in " + name, body, tag: "messages-" + m.chat, url: "/messages?team=" + this.team + "&c=" + m.chat }).catch((x) => console.log("messages push: " + told(x))));
+      for (const [name, to] of chat.kind === "dm" ? [["", push]] : called) this.state.waitUntil(pushTo(this.env, to, { title: chat.kind === "dm" ? from : from + " in " + name, body, tag: "messages-" + m.chat, url: "/messages?team=" + this.team + "&c=" + m.chat }).catch((x) => console.log("messages push: " + told(x))));
     }
     return tell;
   }
@@ -472,7 +480,7 @@ export class MessagesRoom {
       const go = await step(async ({ m, s }) => {
         // (One at a time to one Mate, in the order they were asked: two that reach it together get one answer between them.)
         if (this.one("SELECT 1 FROM jobs WHERE ai = ? AND id <> ? AND (stage = 'look' OR (stage = 'send' AND rowid < (SELECT rowid FROM jobs WHERE id = ?)))", j.ai, j.id, j.id)) { if (old) await fail(BUSY); else { next(15_000); await this.bubble(j.id, { state: "wait" }); } return null; }
-        const along = await this.chain(m, s, j.ai), text = askText((await this.read(m)).text, along, { chat: s.kind === "dm" ? "between two people" : await this.chatName(this.one(PRESENT, m.chat)), n: j.id, name: await this.or("", () => this.words(j.name, AT.job(j, "name"), j.at)) });
+        const along = await this.chain(m, s, j.ai), text = askText((await this.read(m)).text, along, { chat: s.kind === "dm" ? "between two people" : await this.chatName(this.one(PRESENT, m.chat), j.uid), n: j.id, name: await this.or("", () => this.words(j.name, AT.job(j, "name"), j.at)) });
         const files = await Promise.all(this.rows("SELECT * FROM files WHERE msg = ?", m.id).map(async (f) => ({ f, x: await this.about(f) }))), sent = await this.seal.text(text.slice(0, 4000), AT.job(j, "sent"));
         // (What is sent is kept first: it is how its answer is told from the rest of that chat.)
         this.sql.exec("UPDATE jobs SET sent = ? WHERE id = ?", sent, j.id);
@@ -698,11 +706,10 @@ op("dm", async function (me, { uid }) {
 const peopleOf = (room, me, l) => { const u = [...new Set((Array.isArray(l) ? l : []).filter((x) => typeof x === "string" && x !== me.uid))].slice(0, 200); return u.every((x) => room.person(x)) ? u : null; };
 op("group", async function (me, b) {
   const name = cleanGroup(b.name), people = peopleOf(this, me, b.people);
-  if (!name) return no("name");
   if (!people) return no("gone");
   if (!people.length) return no("alone");
   if (this.one("SELECT count(*) AS k FROM chats WHERE kind = 'group'").k >= M.groups) return no("groups");
-  const c = id("c"), kept = await this.seal.text(name, AT.chat(c)), made = await this.note(c, me.uid, "made", { name });
+  const c = id("c"), kept = await this.seal.text(name, AT.chat(c)), made = await this.note(c, me.uid, "made", name ? { name } : {});
   this.whole(() => { this.sql.exec("INSERT INTO chats (id, kind, name, by, at) VALUES (?, 'group', ?, ?, ?)", c, kept, me.uid, Date.now()); for (const u of [me.uid, ...people]) this.sql.exec("INSERT INTO inchat (chat, uid, since, seen) VALUES (?, ?, 0, 0)", c, u); this.put(made); });
   await this.lists([me.uid, ...people]);
   return { ok: true, id: c, chat: await this.chatFor(c, me.uid) };
@@ -713,8 +720,8 @@ op("set", async function (me, b) {
   if (b.placed === true) this.turns.delete(b.chat); // (its picture's bytes are there: what it is now was asked just before)
   else if (Number(b.ver) !== s.ver) return no("ver", { chat: await this.chatFor(b.chat, me.uid) });
   if (s.kind !== "group") return no("role");
-  const was = await this.chatName(this.one(PRESENT, b.chat)), name = b.name === undefined ? was : cleanGroup(b.name);
-  if (!name) return no("name");
+  const was = await this.givenName(this.one(PRESENT, b.chat)), name = b.name === undefined ? was : cleanGroup(b.name);
+  if (!name && was) return no("name");
   const kept = name === was ? null : await this.seal.text(name, AT.chat(b.chat)), rows = [];
   if (kept) rows.push(await this.note(b.chat, me.uid, "named", { name }));
   if (b.pic !== undefined) rows.push(await this.note(b.chat, me.uid, "pic"));
@@ -833,7 +840,7 @@ op("seat.chats", async function (me, a) {
   for (const c of this.rows("SELECT chat FROM inchat WHERE uid = ? AND out = 0", String(a.uid || ""))) {
     const s = lookedAt(this, me, a, c.chat), last = s && this.one("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n DESC LIMIT 1", c.chat, s.since); if (!s || (!last && s.kind !== "all")) continue;
     const row = this.one(PRESENT, c.chat);
-    out.push({ id: c.chat, kind: s.kind, name: s.kind === "dm" ? this.named(row.pair.split(" ").find((u) => u !== a.uid)) : await this.chatName(row), last: last ? await this.look(last, "", s.since) : null });
+    out.push({ id: c.chat, kind: s.kind, name: s.kind === "dm" ? this.named(row.pair.split(" ").find((u) => u !== a.uid)) : await this.chatName(row, a.uid), last: last ? await this.look(last, "", s.since) : null });
   }
   return { ok: true, chats: out.sort((x, y) => (y.last ? y.last.n : 0) - (x.last ? x.last.n : 0)), people: this.people().map(({ uid, name, pic, in: here }) => ({ uid, name, pic, in: here })) };
 }, { rate: "look" });

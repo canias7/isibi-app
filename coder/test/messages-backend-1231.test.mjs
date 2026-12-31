@@ -2,6 +2,7 @@
 // machine. (Scripted people, devices and Mates: no network, no AI call.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { hkdfSync, createDecipheriv } from "node:crypto";
 import { talk, PNG } from "./messages-fakes.mjs";
 
 const run = (name, fn, o) => test(name, async () => { const w = talk(o); try { await fn(w); } finally { w.end(); } });
@@ -35,10 +36,13 @@ run("somebody who is not signed in and knocks at the line of a team that is not 
 });
 /** Somebody's phone, told through a browser's push service: `got()` how many came since it was last asked. */
 async function phone(w, p) {
-  const { b64u } = await import("../src/coder-push.mjs"), kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]), at = "https://fcm.googleapis.com/fcm/send/" + p.name, had = globalThis.fetch; let n = 0;
-  globalThis.fetch = async (u, o) => (String(u) === at ? (n++, new Response("", { status: 201 })) : had(u, o)); w.after = [...(w.after || []), () => { globalThis.fetch = had; }];
+  const { b64u } = await import("../src/coder-push.mjs"), kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]), at = "https://fcm.googleapis.com/fcm/send/" + p.name, had = globalThis.fetch; let n = 0; const said = [];
+  const read = async (body) => { const b = Buffer.from(body), salt = b.subarray(0, 16), from = b.subarray(21, 21 + b[20]), me = Buffer.from(await crypto.subtle.exportKey("raw", kp.publicKey)), pub = await crypto.subtle.importKey("raw", from, { name: "ECDH", namedCurve: "P-256" }, false, []), key = (k, s, info, len) => Buffer.from(hkdfSync("sha256", k, s, Buffer.concat([Buffer.from(info + "\0"), ...(info === "WebPush: info" ? [me, from] : [])]), len));
+    const ikm = key(Buffer.from(await crypto.subtle.deriveBits({ name: "ECDH", public: pub }, kp.privateKey, 256)), new Uint8Array(16), "WebPush: info", 32), d = createDecipheriv("aes-128-gcm", key(ikm, salt, "Content-Encoding: aes128gcm", 16), key(ikm, salt, "Content-Encoding: nonce", 12)), box = b.subarray(21 + b[20]); d.setAuthTag(box.subarray(-16));
+    return JSON.parse(Buffer.concat([d.update(box.subarray(0, -16)), d.final()]).toString().replace(/\x02\0*$/, "")); };
+  globalThis.fetch = async (u, o) => { if (String(u) !== at) return had(u, o); n++; said.push(await new Response(o.body).arrayBuffer()); return new Response("", { status: 201 }); }; w.after = [...(w.after || []), () => { globalThis.fetch = had; }];
   assert.equal((await p.post("/push/subscribe", { endpoint: at, keys: { p256dh: b64u(new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey))), auth: b64u(new Uint8Array(16)) } })).status, 200);
-  return { got: () => { const k = n; n = 0; return k; } };
+  return { got: () => { const k = n; n = 0; return k; }, read: () => Promise.all(said.map(read)) };
 }
 const back = (w) => { for (const f of (w.after || []).reverse()) f(); };
 run("a laptop that was shut with the page in front: after a minute without a word it is told on the phone, and is not shown as here", async (w) => {
@@ -133,4 +137,17 @@ run("a message deleted after its Mate answered never stops what that Mate does f
   const { t, A, leo } = await shop(w), d = await A.dm(leo), who = t.place; await w.ai.mate(who, ROSA, "Rosa"); const stops = () => w.ai.asked.filter((x) => /\/stop$/.test(x.path)).length;
   const m = (await A.say(d, "@Rosa hello")).d.m; await w.pass(t, 1000); await w.ai.turn(who, ROSA, "done", "Hi."); await w.ai.own(who, ROSA, "Write my book"); await A.post("/delete", { id: m.id }); await w.pass(t, 0); assert.equal(stops(), 0);
   await w.ai.turn(who, ROSA, "done", "x"); const n = (await A.say(d, "@Rosa again")).d.m; await w.pass(t, 1000); await A.post("/delete", { id: n.id }); await w.pass(t, 0); assert.equal(stops(), 1);
+});
+run("a group made with no name is called by the others in it, for each reader their own; it can be named later, and says so to every page", async (w) => {
+  const s = await shop(w), { A, L, I, t, ana, leo, mia } = s, name = async (x) => { const c = (await x.start()).chats.find((y) => y.id === g); return [c.name, c.unnamed]; };
+  const r = await A.post("/group", { name: "  ", people: [leo.id, mia.id] }), g = r.d.id; assert.equal(r.status, 200); assert.deepEqual([r.d.chat.name, r.d.chat.unnamed], ["leo and mia", true]);
+  assert.deepEqual([await name(A), await name(L), await name(I)], [["leo and mia", true], ["ana and mia", true], ["ana and leo", true]]);
+  // On their devices, and in a copy of one's messages.
+  const p = await phone(w, leo), q = await phone(w, mia); for (const x of [L, I]) assert.equal((await x.post("/own", { chat: g, notify: "all" })).status, 200); await A.say(g, "hi"); await w.pass(t, 0); for (let i = 0; i < 40 && !((await p.read()).length && (await q.read()).length); i++) await new Promise((ok) => setTimeout(ok, 10));
+  assert.deepEqual([(await p.read()).at(-1).title, (await q.read()).at(-1).title], ["ana in ana and mia", "ana in ana and leo"]); back(w);
+  assert.equal((await L.get("/export")).d.chats.find((c) => c.id === g).name, "ana and mia");
+  const more = [w.as("nora"), w.as("omar"), w.as("pia")]; for (const x of more) await w.join(t, ana, x); await A.post("/add", { chat: g, people: [more[0].id] }); assert.deepEqual(await name(A), ["leo, mia and nora", true]);
+  await A.post("/add", { chat: g, people: more.map((x) => x.id) }); assert.deepEqual(await name(A), ["leo, mia, nora and 2 others", true]); for (const x of [leo, mia, ...more]) await A.post("/out", { chat: g, uid: x.id }); assert.deepEqual(await name(A), ["Only you", true]);
+  await A.post("/add", { chat: g, people: [leo.id] }); const line = await L.line(), ver = (await A.start()).chats.find((y) => y.id === g).ver, set = await A.post("/set", { chat: g, ver, name: "Shop" }); assert.equal(set.status, 200); assert.deepEqual(await name(L), ["Shop", undefined]); assert.ok(JSON.stringify(line.got).includes('"name":"Shop"'));
+  assert.equal((await A.post("/set", { chat: g, ver: set.d.chat.ver, name: " " })).status, 400, "a name is not taken away again");
 });
