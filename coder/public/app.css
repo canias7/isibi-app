@@ -103,29 +103,26 @@ html:not(.ph) .gf-tab.on { background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0,
 .gf-none button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-decoration: underline; cursor: pointer; }
 /* The desktop app's update item (2026-12-03), just above the account row; update-item.js draws it. */
 .gf-updbox { margin-top: 8px; }
-.gf-upd { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 10px; border-radius: 10px; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; cursor: pointer; text-align: left; }
+.gf-upd { box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 9px 10px; border-radius: 10px; font: 15px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; cursor: pointer; text-align: left; }
 .gf-upd:hover { background: #ededed; }
-.gf-upd svg { flex: none; color: #0f766e; }
+.gf-upd svg { flex: none; }
 .gf-upd-t { flex: 1; min-width: 0; }
 .gf-upd-v { font-size: 12px; color: #6c6c6c; }
 .gf-upd-bar { position: relative; height: 4px; border-radius: 999px; background: #e6e6e6; margin: 4px 0 0; overflow: hidden; }
-.gf-upd-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #0f766e; border-radius: 999px; }
-.gf-upd.ready { background: #effaf7; border: 1px solid #b7e0d9; padding: 7px 9px; }
-.gf-upd.ready .gf-upd-t { font-weight: 600; color: #0f766e; }
+.gf-upd-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #151515; border-radius: 999px; }
+.gf-upd.ready { background: #ededed; font-weight: 600; }
 .gf-upd.busy { cursor: default; }
 .gf-upd.busy:hover { background: none; }
 .gf-updbox + .gf-updbox { margin-top: 2px; }
 .gf-upd[data-news] svg:last-child { color: #6c6c6c; margin-left: -4px; }
-/* What's new (whats-new.js): the page's own small window, its notes in a part that scrolls. */
-.gf-news .cd-sure-box { max-width: 460px; max-height: min(620px, calc(100vh - 32px)); box-sizing: border-box; display: flex; flex-direction: column; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; outline: none; }
-.gf-news .cd-sure-box > * { flex: none; }
-.gf-news .gf-news-in { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 12px -8px 0 0; padding-right: 8px; border-radius: 8px; line-height: 1.45; user-select: text; }
+/* What's new (whats-new.js): the notes in the app's own window (mate-skills.css). */
+.gf-news .mks-box { outline: none; }
+.gf-news p { margin: 6px 0 0; color: var(--mks-d); }
+.mks-veil.gf-news .gf-news-in { margin-top: 12px; overscroll-behavior: contain; border-radius: 8px; user-select: text; }
 .gf-news h3 { margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: #6a6a6a; }
 .gf-news h3:first-child { margin-top: 0; }
 .gf-news ul { margin: 0; padding: 0 0 0 18px; }
 .gf-news li { margin: 0 0 7px; overflow-wrap: anywhere; }
-.gf-news-back { display: flex; align-items: center; gap: 4px; align-self: flex-start; border: 0; background: none; padding: 2px 6px 2px 0; margin: 0 0 8px -3px; border-radius: 6px; font: inherit; font-size: 13px; color: #6a6a6a; cursor: pointer; }
-.gf-news-back:hover { color: #1e1e1e; }
 .gf-news-v { border-top: 1px solid #e8e8e8; padding: 0 2px; }
 .gf-news-v:first-child { border-top: 0; }
 .gf-news-v > button { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: none; padding: 11px 0; font: inherit; font-weight: 600; color: #1e1e1e; text-align: left; cursor: pointer; }
@@ -133,7 +130,6 @@ html:not(.ph) .gf-tab.on { background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0,
 .gf-news-v > button[aria-expanded="true"] svg { transform: rotate(90deg); }
 .gf-news-v em { font-style: normal; font-weight: 500; font-size: 12px; color: #0f766e; margin-left: 8px; }
 .gf-news-v > ul:last-child { padding-bottom: 6px; }
-.gf-news .cd-sure-row .gf-news-ok { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
 .gf-me { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 12px 4px; margin-top: 8px; }
 .gf-meav { width: 32px; height: 32px; border-radius: 50%; background: #e6e6e6; display: grid; place-items: center; font: 600 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; flex: none; }
 .gf-mename { flex: 1; min-width: 0; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -269,9 +265,9 @@ html:not(.ph) .gf-tab.on { background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0,
 /* THE SAME PLACES AS THE MATES' SIDE (owner's design, 2026-12-31): on a computer the icons, the words, More's arrow, the picked row and the + stand
    where gloopys.css has them, so nothing jumps between Mates and Coder. */
 html:not(.ph) #gfTopRight .gf-rb { width: 42px; height: 42px; }
-html:not(.ph) .gf-coltools .gf-nav { width: calc(100% - 16px); height: 42px; margin: 0 8px; padding: 0 12px; gap: 13px; border-radius: 12px; font-size: 15.5px; }
+html:not(.ph) :is(.gf-coltools .gf-nav, .gf-updbox .gf-upd) { width: calc(100% - 16px); height: 42px; margin: 0 8px; padding: 0 12px; gap: 13px; border-radius: 12px; font-size: 15.5px; }
 html:not(.ph) .gf-coltools .gf-nav[aria-current="page"] { border-radius: 21px; }
-html:not(.ph) .gf-coltools .gf-nav > svg { width: 20px; height: 20px; stroke-width: 1.9; }
+html:not(.ph) :is(.gf-coltools .gf-nav > svg, .gf-updbox .gf-upd > svg:first-child) { width: 20px; height: 20px; stroke-width: 1.9; }
 html:not(.ph) .gf-coltools .gf-more-chev svg { width: 16px; height: 16px; stroke-width: 1.9; }
 html:not(.ph) .gf-coltools .gf-moremenu { padding: 6px; border-radius: 18px; }
 html:not(.ph) .gf-coltools .gf-moremenu button { height: 40px; gap: 12px; padding: 0 12px; border-radius: 12px; font-size: 15px; }
@@ -284,7 +280,7 @@ html:not(.ph) .gf-item > .gf-kind svg { display: block; }
 html:not(.ph) .gf-recents :is(.gf-none, .gf-archived) { padding-inline: 12px; }
 @media (hover: hover) {
   html:not(.ph) #gfTopRight .gf-rb { width: 32px; height: 32px; }
-  html:not(.ph) .gf-coltools .gf-nav { height: 37px; font-size: 15px; }
+  html:not(.ph) :is(.gf-coltools .gf-nav, .gf-updbox .gf-upd) { height: 37px; font-size: 15px; }
 }
 .gf-item-in { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: #151515; background: #fff; border: 1px solid #2783f2; border-radius: 6px; padding: 2px 6px; outline: none; }
 .gf-pinned[hidden] { display: none; }

@@ -69,12 +69,12 @@ test("WP2 What's new in both sidebars, light and dark: opened from its item it i
     assert.equal(await p.$eval(".gf-news [role=dialog]", (e) => e.getAttribute("aria-label")), "What’s new in Go Farther " + V, tag);
     assert.deepEqual(await p.$$eval(".gf-news li", (l) => l.map((e) => e.textContent)), [...versions[0].new, ...versions[0].fixed], tag);
     assert.equal(await calls(p, "newsShown"), 1, tag); assert.deepEqual(await item(p), [], tag + ": seen");
-    assert.ok(await contrast(p, ".gf-news .cd-sure-title, .gf-news .cd-sure-text, .gf-news h3, .gf-news li, .gf-news button") >= 4.5, tag + ": readable");
-    const b = await p.$eval(".gf-news .cd-sure-box", (e) => { const r = e.getBoundingClientRect(); return [r.top >= 0, r.bottom <= innerHeight, Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 1, getComputedStyle(e).backgroundColor]; });
+    assert.ok(await contrast(p, ".gf-news h2, .gf-news p, .gf-news h3, .gf-news li, .gf-news button") >= 4.5, tag + ": readable");
+    const b = await p.$eval(".gf-news .mks-box", (e) => { const r = e.getBoundingClientRect(); return [r.top >= 0, r.bottom <= innerHeight, Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 1, getComputedStyle(e).backgroundColor]; });
     assert.deepEqual(b.slice(0, 3), [true, true, true], tag); assert.equal(b[3] === "rgb(255, 255, 255)", !dark, tag + ": the page's own look");
     if (place === "coder" || more.mates) await shot(p, "window-" + place + "-" + (dark ? "dark" : "light"));
     await p.click(".gf-news [data-all]"); assert.equal(await p.$$eval(".gf-news-v", (l) => l.length), versions.length, tag);
-    assert.deepEqual(await p.$$eval('.gf-news [aria-expanded="true"]', (l) => l.map((e) => e.dataset.ver)), [V], tag); assert.ok(await contrast(p, ".gf-news em, .gf-news-back") >= 4.5, tag);
+    assert.deepEqual(await p.$$eval('.gf-news [aria-expanded="true"]', (l) => l.map((e) => e.dataset.ver)), [V], tag); assert.ok(await contrast(p, ".gf-news em, .gf-news [data-back]") >= 4.5, tag);
     if (place === "coder") await shot(p, "window-all-" + (dark ? "dark" : "light"));
     const two = versions[1].version; await p.click('.gf-news [data-ver="' + two + '"]'); assert.equal(await p.$$eval('.gf-news [aria-expanded="true"]', (l) => l.length), 2); assert.equal(await p.evaluate(() => document.activeElement.dataset.ver), two, tag + ": the keys stay on the row");
     await p.click(".gf-news [data-back]"); assert.ok(await there(p, ".gf-news [data-all]")); await p.keyboard.press("Escape"); assert.equal(await there(p, ".gf-news"), false, tag);
