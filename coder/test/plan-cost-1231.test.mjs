@@ -160,3 +160,14 @@ test("a picture, a video or a call waits too while the answers being written may
   assert.ok(all.includes(false)); assert.match(await lineStart(env, { id: "c1", uid: "u1", kind: "call", country: "US" }, 600), /^Many things are running at once/);
   const r = await metered(env, "u1", { fetchFn: async () => { throw new Error("asked"); } })("https://api.x.ai/v1/videos/generations", post(JSON.stringify({ duration: 6 }))); assert.equal(r.status, 429);
 });
+test("a flight search has a fee of its own: counted once for each that was answered, nothing for one that failed or was never asked, and none is asked at the limit", async () => {
+  const { findOffers } = await import("../src/gloopy-search.mjs"), { bucketOf } = await import("./fixtures/mate-rig.mjs");
+  const env = await member(planEnv("on", { DUFFEL_KEY: "k", DUFFEL_STAYS: "on" })), now = Date.UTC(2026, 11, 28), F = { kind: "flights", from: "LIS", to: "JFK", start: "2027-01-05" }; let sent = 0, answer = () => Response.json({ data: { offers: [] } });
+  const find = (s) => findOffers(env, bucketOf(), "u1", s, { now, fetchFn: async (u) => { sent++; return answer(u); } });
+  assert.equal((await find(F)).ok, true); assert.equal(spent(env), dollars(0.005)); await find(F); assert.equal(spent(env), 2 * dollars(0.005));
+  await find({ ...F, from: "Lisbon" }); await find({ kind: "hotels", latitude: 38.7, longitude: -9.1, start: "2027-01-05", end: "2027-01-07" }); assert.deepEqual([sent, spent(env)], [3, 2 * dollars(0.005)]);
+  answer = () => new Response("{}", { status: 500 }); assert.match((await find(F)).error, /didn't answer/); assert.equal(spent(env), 2 * dollars(0.005));
+  answer = () => { throw new DOMException("late", "TimeoutError"); }; await find(F); assert.equal(spent(env), 3 * dollars(0.005)); // (it may have been searched)
+  await L.account(env, "u1", "open", { id: "all", est: 1 }); await L.account(env, "u1", "close", { id: "all", ticks: monthOf("pro") });
+  sent = 0; assert.match((await find(F)).error, /plan|used/i); assert.equal(sent, 0);
+});
