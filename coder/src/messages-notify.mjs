@@ -2,6 +2,7 @@
 // of them needs none; the desktop app shows its own from the open line (public/messages.js), as a browser's push does for the rest.
 import { sendNative } from "./coder-push-native.mjs";
 import { readPush, changePush, vapidKeys, sendPush } from "./coder-push.mjs";
+import { accountBlocked } from "./coder-account-scope.mjs";
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Do not disturb: { on, from, to, tz }, the hours by that person's own clock. */
@@ -21,6 +22,8 @@ export async function pushTo(env, people, data, { fetchFn = fetch } = {}) {
   const bucket = env.CODER_BUCKET, msg = { title: String(data.title).slice(0, 120), body: String(data.body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: data.tag, url: data.url };
   let vapid = null, sent = 0;
   for (let i = 0; i < people.length; i += 10) await Promise.all(people.slice(i, i + 10).map(async (p) => {
+    // (Somebody whose account is blocked is still in the team, and reads nothing: not on a phone either. When it can't be told, nothing goes out.)
+    if (await accountBlocked(env, p.uid).catch(() => true)) return;
     const done = new Set();
     for (const uid of [p.uid, p.place]) for (const s of (await readPush(env, bucket, uid)).subs) {
       if (done.has(s.endpoint)) continue;

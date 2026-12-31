@@ -81,3 +81,22 @@ run("a chat full of pictures, scrolled through: the pictures come, reading goes 
   // A line that never stops talking is still shut.
   for (let i = 0; i < 310 && l.open; i++) await l.tell({ t: "typing", chat: d }); assert.deepEqual([l.open, l.code], [false, 4400]); assert.equal((await L.get("/chat?id=" + d)).status, 200); void t;
 });
+run("somebody whose account is blocked is told of nothing on their devices, and is again when it is opened", async (w) => {
+  const { A, leo } = await shop(w), d = await A.dm(leo), ph = await phone(w, leo), mark = "coder/blocked/" + leo.id + ".json";
+  try {
+    await A.say(d, "one"); assert.equal(ph.got(), 1); await w.bucket.put(mark, JSON.stringify({ at: Date.now(), why: "x", places: [] })); await A.say(d, "two"); assert.equal(ph.got(), 0);
+    await w.bucket.delete(mark); await A.say(d, "three"); assert.equal(ph.got(), 1);
+  } finally { back(w); }
+});
+const ROSA = "gloopy-chat-aaaaaaaaaaa1";
+run("a Mate that asks its person something: picked on its card, the answer comes back into the chat; words of their own there stay there", async (w) => {
+  const { t, A, leo, L } = await shop(w), d = await A.dm(leo), who = t.place; await w.ai.mate(who, ROSA, "Rosa");
+  const last = async (x = A) => (await x.msgs(d)).filter((m) => m.kind === "ai").at(-1), opts = (...l) => l.map((label) => ({ label, description: "" }));
+  const asked = async (card) => { await A.say(d, "@Rosa order it"); await w.pass(t, 1000); await w.ai.turn(who, ROSA, "note", "x", [{ type: "question", ...card }]); const k = "coder/" + who + "/" + ROSA + "/meta.json"; await w.bucket.put(k, JSON.stringify({ ...w.bucket.json(k), waiting: "question" })); await w.pass(t, 6000); assert.equal((await last()).ai.state, "needs"); assert.equal((await last(L)).ai.state, "working"); await w.bucket.put(k, JSON.stringify({ ...w.bucket.json(k), waiting: "" })); };
+  const one = { text: "Which shop?", header: "Shop", options: opts("North", "The big one, South", "West") }, two = { ...one, questions: [one, { text: "When?", header: "Day", options: opts("Monday", "Friday") }] };
+  for (const [card, said, comes] of [[one, "North", true], [one, "The big one, South", true], [one, "North, The big one, South, West (note: ask for Kim)", true], [one, "I skipped your question. Decide for yourself and go on.", true], [two, "Shop: North\nDay: whenever they can", true],
+    [one, "Northern lights: what are they?", false], [one, "What is my bank balance?", false], [two, "Shop: North", false]]) {
+    await asked(card); await w.ai.own(who, ROSA, said); await w.pass(t, 6000); if (comes) assert.equal((await last()).ai.state, "working", said); await w.ai.turn(who, ROSA, "done", "About " + said); await w.pass(t, 12000);
+    const m = await last(L); assert.equal(m.ai.state, "done", said); assert.equal(m.text, comes ? "About " + said : "", said); assert.equal(!!m.ai.elsewhere, !comes);
+  }
+});

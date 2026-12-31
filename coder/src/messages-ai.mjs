@@ -119,9 +119,22 @@ export async function sendAsk(bucket, coder, who, job) {
   if (r.status === 200) return { turn: Number(r.project && r.project.turn) || st.turn + 1, from: Array.isArray(had) ? had.length : 0 };
   return later(r) ? { wait: true } : { error: String(r.error || "Your Mate could not be reached.").slice(0, 300) };
 }
+/**
+ * Is this what the question card's buttons send (coder.js askReply)? One question: the choices picked, as they are written on it; several: a line for each,
+ * after its header. Words of their own under "Other", to one question alone, look like any message of theirs, and are taken for one.
+ */
+function picked(card, text) {
+  const qs = (Array.isArray(card.questions) && card.questions.length ? card.questions : [card]).slice(0, 4).map((q) => ({ of: String((q && (q.header || q.text)) || ""), labels: ((q && q.options) || []).map((o) => String((typeof o === "string" ? o : o && o.label) || "")).filter(Boolean) })), t = text.trim();
+  if (/^I skipped your questions?\. /.test(t)) return true;
+  const of = (q, s) => q.labels.some((l) => s === l || (s.startsWith(l + ", ") && of(q, s.slice(l.length + 2))));
+  if (qs.length === 1) return of(qs[0], t.replace(/ \(note: [^\n]*\)$/, ""));
+  const lines = t.split("\n"); return lines.length === qs.length && lines.every((l, i) => !!qs[i].of && l.startsWith(qs[i].of + ": "));
+}
 /** The person's line the page writes when a card is answered ("Allowed: Run a command: …"), right after that card: no message of their own. */
 function okd(evs, i) {
-  const card = evs.slice(0, i).findLast((e) => e && !["tokens", "text", "note"].includes(e.type)), m = /^(?:Allowed|Always allow|Denied): ([\s\S]+)$/.exec(String(evs[i].text || "")), step = card && card.type === "approval" ? String(card.step || "") : "";
+  const card = evs.slice(0, i).findLast((e) => e && !["tokens", "text", "note"].includes(e.type));
+  if (card && card.type === "question") return picked(card, String(evs[i].text || ""));
+  const m = /^(?:Allowed|Always allow|Denied): ([\s\S]+)$/.exec(String(evs[i].text || "")), step = card && card.type === "approval" ? String(card.step || "") : "";
   // (With a note under it, 2026-12-30: the first line is the card's, on one line.)
   const one = (t) => t.replace(/\s+/g, " ").trim(), head = m && m[1].includes("\n\n") ? one(m[1].split("\n\n")[0]) : "";
   if (head && step && (head === one(step) || (head.endsWith("…") && head.length > 60 && one(step).startsWith(head.slice(0, -1).trimEnd())))) return true;
