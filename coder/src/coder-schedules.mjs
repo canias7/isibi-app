@@ -127,8 +127,8 @@ function cronsOf(d) {
 /** The wake-up whose run is going on (for the loop's keep-alive check-in): its prompt, reason and start, and whether it was the check-in. */
 const cleanLoopRun = (x) => { const w = cleanWake(x); return w ? { ...w, ...(x.keepalive === true ? { keepalive: true } : {}) } : null; };
 export async function writeCrons(bucket, uid, email, chat, data) {
-  data = await writeChanged(bucket, cronsKey(uid, chat), data, cronsOf, (x) => ({ items: x.items, wake: x.wake, hour: x.hour || "", runs: x.runs || 0, ...(x.loopRun ? { loopRun: x.loopRun } : {}), ...(x.held ? { held: x.held } : {}) }));
-  if (!data.items.length && !data.wake && !data.loopRun) { await drop(bucket, cronsKey(uid, chat)); await drop(bucket, cronDueKey(uid, chat)); return; }
+  await writeChanged(bucket, cronsKey(uid, chat), data, cronsOf, (x) => ({ items: x.items, wake: x.wake, hour: x.hour || "", runs: x.runs || 0, ...(x.loopRun ? { loopRun: x.loopRun } : {}), ...(x.held ? { held: x.held } : {}) }));
+  // (An empty list stays as it is: deleting it took along a timer set in that moment. 2026-12-31.)
   await noteDue(bucket, cronsKey(uid, chat), cronDueKey(uid, chat), { uid, email: String(email || ""), chat }, (d) => (d ? [...d.items.map((c) => c.fire ?? c.next), ...(d.wake ? [d.wake.at] : [])] : []));
 }
 export const readTriggers = async (bucket, uid) => asRead(triggersOf(await getJson(bucket, triggersKey(uid), null)));

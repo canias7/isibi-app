@@ -1,4 +1,4 @@
-// NOTHING IS LOST WHEN A CHAT'S TIMER AND SOMEBODY ELSE WRITE AT THE SAME MOMENT (2026-12-31; src/coder-schedules.mjs note). No AI call, no network.
+// NOTHING IS LOST WHEN A CHAT'S TIMER AND SOMEBODY ELSE WRITE AT THE SAME MOMENT (2026-12-31; src/coder-schedules.mjs note, writeCrons). No AI call, no network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bucketOf } from "./fixtures/cloud-rig.mjs";
@@ -17,4 +17,12 @@ test("SL1 the chat is told of a skipped timer while a message is being written t
   const done = after(b, "get", at + "events.json", async () => { const ev = b.read(at + "events.json"); await b.put(at + "events.json", JSON.stringify([...ev, { at: 2, type: "user", text: "and this" }])); });
   await runCoderCrons({ CODER_BUCKET: b }, { coder: async () => { throw new Error("nothing runs"); } }, due + 1000); assert.ok(done());
   assert.deepEqual(b.read(at + "events.json").map((e) => e.type), ["user", "user", "note"]); assert.equal((await readCrons(b, U, CHAT)).items.length, 0);
+});
+
+test("SL2 a chat's last timer goes while a new one is set: the new one is there, with its time", async () => {
+  const b = bucketOf(), old = cron("old", true); await writeCrons(b, U, ME, CHAT, Object.assign(await readCrons(b, U, CHAT), { items: [old] }));
+  const d = await readCrons(b, U, CHAT); d.items = []; let made;
+  const done = after(b, "put", at + "crons.json", async () => { const x = await readCrons(b, U, CHAT); made = cron("new", true); x.items.push(made); await writeCrons(b, U, ME, CHAT, x); });
+  await writeCrons(b, U, ME, CHAT, d); assert.ok(done());
+  assert.deepEqual((await readCrons(b, U, CHAT)).items.map((x) => x.prompt), ["new"]); assert.equal((b.read("coder/cron-due/u1/c1.json") || {}).next, made.fire ?? made.next);
 });
