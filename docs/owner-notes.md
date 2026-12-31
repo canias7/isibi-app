@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: team Messages on a phone keeps its name at the top (Messages is still off)
+
+Going back from a chat to the list of Messages on a phone could leave "Coder" as the title at the top. It says "Messages" now.
+
 ## 2026-12-31: billing tried with fake cards on the test site, and what that found (on the test site first)
 
 - Bought a plan on our own payment page with a card whose bank asks for a check, with a declined card, and with the bank's check failed. Each says the right thing, and only the good one buys.
