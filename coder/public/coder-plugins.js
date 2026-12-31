@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   let X = null; // { call, accountChanged(), esc, project(), draw(), running(), events(), showConnectors() }
-  const st = { installed: null, done: {}, said: {}, ask: {}, saved: null, savedAsked: false, skills: {}, guides: {}, base: {}, as: {}, loading: false };
+  const st = { installed: null, done: {}, said: {}, ask: {}, saved: null, savedAsked: false, left: new Map(), skills: {}, guides: {}, base: {}, as: {}, loading: false };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ICON = {
     plug: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>',
@@ -34,7 +34,14 @@
     st.savedAsked = true; const n = st.savedN = (st.savedN || 0) + 1;
     const r = await X.call('/owner-skills');
     // (Go Farther's, and the names of what is switched off on the Skills page: the / list, coder.js skillsSlash. 2026-12-27.)
-    if (n === st.savedN && r && r.status === 200 && r.data && Array.isArray(r.data.saved)) { st.ours = Array.isArray(r.data.ours) ? r.data.ours : []; st.off = Array.isArray(r.data.off) ? r.data.off.map(low) : []; st.more = Array.isArray(r.data.plugin) ? r.data.plugin : []; takeSaved(r.data.saved); redraw(); }
+    if (n === st.savedN && r && r.status === 200 && r.data && Array.isArray(r.data.saved)) { st.ours = Array.isArray(r.data.ours) ? r.data.ours : []; st.off = Array.isArray(r.data.off) ? r.data.off.map(low) : []; goneSince(Array.isArray(r.data.plugin) ? r.data.plugin : []); takeSaved(r.data.saved); redraw(); }
+  }
+  /** What the team and the plugins add now (`more`), and when each went that was there before: a chat's last list still names it (`left`; coder.js skillsSlash). 2026-12-31. */
+  function goneSince(more) {
+    const now = new Set(more.map((x) => low(x && x.name)));
+    for (const x of st.more || []) if (!now.has(low(x.name))) st.left.set(low(x.name), Date.now());
+    for (const n of now) st.left.delete(n);
+    st.more = more;
   }
   /** What stopped being a plugin or a skill to add (2026-12-27): everybody has these, so a card from before offers no button for them. */
   const OURS_NOW = new Set(['code-review', 'testing', 'frontend', 'database', 'project-tracking', 'monitoring', 'docs-writer', 'commit-messages', 'explain-code', 'refactor-safely', 'security-check']);
@@ -474,10 +481,11 @@
   function hub(chat, tab, popts, cnote, skill) {
     // (MATES HAVE SKILLS OF THEIR OWN, 2026-12-26: the same page, with theirs.)
     if (chat && chat.gloopy) return window.MateSkills.hub({ X, tab, note: cnote });
+    loadSaved(); // (What there is before anything is changed here: goneSince.)
     const none = { at: () => '', back: () => false, open: () => {}, say: () => {}, end: () => {} };
     const pane = (k, x) => {
       if (k === 'skills') return null; // (mate-skills.js draws it itself, from /coder-skills)
-      const ctx = { X, chat, popts: k === 'github' ? popts || {} : {}, changed: () => { st.installed = null; }, ...x }, host = document.createElement('div'); host.className = 'pgx-pane'; host.dataset.hubPane = k;
+      const ctx = { X, chat, popts: k === 'github' ? popts || {} : {}, changed: () => { st.installed = null; loadSaved(true); }, ...x }, host = document.createElement('div'); host.className = 'pgx-pane'; host.dataset.hubPane = k;
       if (k === 'github') popts = null;
       const made = k === 'connectors' && window.CoderConnectors ? window.CoderConnectors.make(ctx) : k === 'github' ? window.CoderFromGithub.panel(host, ctx) : null;
       if (made) return Object.assign(made, { ...none, root: host, ...made });
@@ -523,8 +531,8 @@
     hub,
     /** The account's saved skills as this page last knew them ({ name, description }), or null when not read yet; `loadSaved` reads them. */
     savedSkills: () => (st.saved ? [...st.saved.values()] : null),
-    /** Go Farther's skills that are on, { name, description, aliases }, the names of those switched off, and what the team and the account's plugins add (`more`); null until they are known (asked for once). */
-    accountSkills: () => { loadSaved(); return st.saved && st.off ? { ours: st.ours, off: st.off, more: st.more || [] } : null; },
+    /** Go Farther's skills that are on, { name, description, aliases }, the names of those switched off, and what the team and the account's plugins add (`more`), and what of that went, and when (`left`); null until they are known (asked for once). */
+    accountSkills: () => { loadSaved(); return st.saved && st.off ? { ours: st.ours, off: st.off, more: st.more || [], left: st.left } : null; },
     loadSaved,
     _state: st,
   };

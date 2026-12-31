@@ -9611,6 +9611,8 @@
     if (acct) {
       const off = new Set(acct.off), was = new Set(acct.ours.flatMap((x) => x.aliases || []).map((n) => String(n).toLowerCase()));
       for (let i = list.length - 1; i >= 0; i--) { const x = list[i], n = String((x && x.name) || '').toLowerCase(); if (x && x.source !== 'folder' && x.source !== 'personal' && (off.has(n) || (x.source === 'plugin' && was.has(n)))) list.splice(i, 1); }
+      // (Nor one of a plugin, or of the team's, that was switched off or removed since the chat's last message. 2026-12-31.)
+      if (!fr && acct.left && acct.left.size) for (let i = list.length - 1; i >= 0; i--) { const x = list[i], t = x && (x.source === 'plugin' || x.source === 'team') ? acct.left.get(String(x.name).toLowerCase()) : 0; if (t && !(ev && Number(ev.at) > t)) list.splice(i, 1); }
       const there = new Set(list.map((x) => String((x && x.name) || '').toLowerCase()));
       list.push(...acct.ours.filter((x) => !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: 'builtin' })));
       // (One of a plugin installed, or shared by the team, since the chat's last message: "Unknown command" there until another went. A runner that answered has its own. 2026-12-31.)

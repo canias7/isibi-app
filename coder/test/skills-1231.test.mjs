@@ -97,7 +97,7 @@ const COMMANDS = [["/clear", "Start fresh"], ["/help", "Help"]];
 const slash = ({ events = [], acct = null, draft = "/", fresh = null }) => {
   const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i > 0 && j > i, a); return src.slice(i, j); };
   const code = cut("  const BUILTIN_SKILLS = [", "  // WHAT THE PLUGINS PAGE IS TOLD") + cut("  function skillsSlash() {", "  // THE ACCOUNT'S PERSONAL WORKFLOWS") + cut("  function workflowsSlash() {", "  // The commands Coder knows by name");
-  const S = { events, draft, project: { id: "c1", where: "local" }, ...(fresh ? { skillsFresh: { chat: "c1", list: fresh, at: events.length } } : {}) }, window = { CoderPluginsUI: { savedSkills: () => (acct ? acct.saved || [] : null), accountSkills: () => (acct ? { ours: acct.ours || [], off: acct.off || [], more: acct.more } : null) } };
+  const S = { events, draft, project: { id: "c1", where: "local" }, ...(fresh ? { skillsFresh: { chat: "c1", list: fresh, at: events.length } } : {}) }, window = { CoderPluginsUI: { savedSkills: () => (acct ? acct.saved || [] : null), accountSkills: () => (acct ? { ours: acct.ours || [], off: acct.off || [], more: acct.more, left: acct.left } : null) } };
   return new Function("S", "window", "SLASH", "GLOOPY", "slashLocal", code + "\nreturn { list: skillsSlash().map(([c]) => c), over: [...ownShadows()], matches: slashMatches().map(([c]) => c) };")(S, window, COMMANDS, false, (x) => x);
 };
 const step = (skills) => ({ type: "skills", list: skillEventList(skills, "/w") });
@@ -123,6 +123,14 @@ test("a plugin installed, or a skill the team shared, after a chat's last messag
   assert.deepEqual(slash({ events: before, acct }).list, ["/deploy", "/kit:kit-0", "/kit:kit-1", "/invoices"]);
   // (A chat on this computer whose runner has named its skills: only those, as a plugin can be off on this computer.)
   assert.deepEqual(slash({ events: before, acct, fresh: [{ name: "deploy", source: "folder" }] }).list, ["/deploy"]);
+});
+
+test("a plugin switched off or removed, or a skill the team took away, after a chat's last message: not in the / list any more, and back when the next message names it", () => {
+  const was = { ...step([{ name: "deploy", description: "d", body: "b", user: true, source: "", dir: "/w/.coder/skills/deploy" }, { name: "kit:ship", description: "s", body: "b", user: true, source: "plugin kit" }, { name: "pdf:read", description: "r", body: "b", user: true, source: "plugin pdf" }, { name: "invoices", description: "i", body: "b", user: true, source: "team" }]), at: 1000 };
+  assert.deepEqual(slash({ events: [was], acct: { more: [] } }).list, ["/deploy", "/kit:ship", "/pdf:read", "/invoices"]);
+  const acct = { more: [{ name: "pdf:read", description: "r", source: "plugin pdf" }], left: new Map([["kit:ship", 2000], ["invoices", 2000], ["deploy", 2000]]) };
+  assert.deepEqual(slash({ events: [was], acct }).list, ["/deploy", "/pdf:read"]);
+  assert.deepEqual(slash({ events: [was, { ...was, at: 3000 }], acct }).list, ["/deploy", "/kit:ship", "/pdf:read", "/invoices"], "a project can have one on that is off elsewhere");
 });
 
 test("a skill of a project with letters such as é or ñ in its name is in the / list, and found by them; one that can't be typed is not", () => {

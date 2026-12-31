@@ -51,6 +51,7 @@
     const V = { mine: null, list: [], tab: 'yours', q: '', id: '', n: -1, got: new Map(), err: '', busy: new Set(), note: '', cfg: false, files: new Set(), win: null, saves: 0, last: 0, y: 0, y1: 0, sync: null, conn: null };
     const root = D.createElement('div'); root.className = 'mcx fg'; host.append(root);
     const $ = (s) => root.querySelector(s), one = (id) => (V.mine || []).find((p) => p.id === id) || null, scroller = () => root.closest('.cd-page') || {}, toTop = (y) => { scroller().scrollTop = y || 0; };
+    // (Told as soon as it is saved, also when the page was left before the answer: the chat's / list went without a plugin just installed. 2026-12-31.)
     const changed = () => { if (X.accountChanged) X.accountChanged(); if (ctx.changed) ctx.changed(); };
     /** The plugin that is opened: its row as it is now, and what was read of it. */
     function cur() {
@@ -138,12 +139,12 @@
 
     // ── DOING ── one after the other.
     let line = Promise.resolve(), waiting = 0;
-    const flip = (p) => { if (p.kept === undefined) p.kept = p.enabled; p.enabled = !p.enabled; V.note = ''; draw(); V.saves++; waiting++; const on = p.enabled, go = async () => { const r = await call('/plugins/' + encodeURIComponent(p.id) + '/enabled', { enabled: on }); waiting--; V.saves++; if (!alive()) return; if (r && r.status === 200) { p.kept = on; changed(); const also = on && Array.isArray(r.data.alsoOn) ? V.mine.filter((x) => r.data.alsoOn.includes(x.id)) : []; if (also.length) { for (const x of also) x.enabled = x.kept = true; V.note = 'Also on, because ' + p.title + ' needs ' + (also.length > 1 ? 'them' : 'it') + ': ' + also.map((x) => x.title).join(', ') + '.'; draw(); } return; } V.note = why(r, 'Not saved. Try again.'); if (p.enabled === on) p.enabled = p.kept; await read(); draw(); }; line = line.then(go, go); };
+    const flip = (p) => { if (p.kept === undefined) p.kept = p.enabled; p.enabled = !p.enabled; V.note = ''; draw(); V.saves++; waiting++; const on = p.enabled, go = async () => { const r = await call('/plugins/' + encodeURIComponent(p.id) + '/enabled', { enabled: on }); waiting--; V.saves++; if (r && r.status === 200) changed(); if (!alive()) return; if (r && r.status === 200) { p.kept = on; const also = on && Array.isArray(r.data.alsoOn) ? V.mine.filter((x) => r.data.alsoOn.includes(x.id)) : []; if (also.length) { for (const x of also) x.enabled = x.kept = true; V.note = 'Also on, because ' + p.title + ' needs ' + (also.length > 1 ? 'them' : 'it') + ': ' + also.map((x) => x.title).join(', ') + '.'; draw(); } return; } V.note = why(r, 'Not saved. Try again.'); if (p.enabled === on) p.enabled = p.kept; await read(); draw(); }; line = line.then(go, go); };
     // (`kept`: as the server has it. Not saved, the switch is back there even when the list can't be read again, as with no internet. 2026-12-31.)
     // (And the plugins it needed, which came with it: nothing said there were more, and one of them may run code. 2026-12-31.)
     const leftSay = (r, title) => { const d = (r.data.dependencies || []).map((id) => ((V.mine || []).find((p) => p.id === id) || { title: String(id).split('@')[0] }).title); return (d.length ? ' Also installed, because ' + title + ' needs ' + (d.length > 1 ? 'them' : 'it') + ': ' + d.join(', ') + '.' : '') + (r.data.connectorsLeft && r.data.connectorsLeft.length ? ' Its connector ' + r.data.connectorsLeft.join(', ') + ' was not added: you have as many as there can be.' : ''); };
     /** Installs one: `body` as the server takes it. True when it is in. */
-    async function put(body, title, say) { V.saves++; const r = await call(G + '/install', body); V.saves++; if (!alive()) return null; if (!r || r.status !== 200) { say(why(r, title + ' could not be installed. Try again.')); return null; } await read(); if (!alive()) return null; changed(); const left = leftSay(r, title); if (left) say(title + ' is installed.' + left); else ui.toast(title + ' is installed'); return r.data.id; }
+    async function put(body, title, say) { V.saves++; const r = await call(G + '/install', body); V.saves++; if (r && r.status === 200) changed(); if (!alive()) return null; if (!r || r.status !== 200) { say(why(r, title + ' could not be installed. Try again.')); return null; } await read(); if (!alive()) return null; const left = leftSay(r, title); if (left) say(title + ' is installed.' + left); else ui.toast(title + ' is installed'); return r.data.id; }
     async function install(key) {
       if (V.busy.has(key)) return; const p = key === V.id ? cur() : V.list.find((x) => 'l:' + x.name === key), name = key.slice(2); if (!p) return; V.busy.add(key); V.note = ''; draw();
       const stop = () => { V.busy.delete(key); draw(); };
@@ -153,15 +154,15 @@
       if (id) { if (popts.onDone && popts.confirm === id) popts.onDone(true); if (V.id === key) { if (key.startsWith('m:')) { V.got.set('i:' + id, V.got.get(key)); V.id = 'i:' + id; step({ at: 'cx', id: V.id }); top(); } look(true); } } draw(); if (V.id === key || V.id === 'i:' + id) { const h = $('.mks-sw'); if (h && id) h.focus({ preventScroll: true }); }
     }
     async function update(p) {
-      const k = 'u:' + p.id; if (V.busy.has(k)) return; V.busy.add(k); V.note = ''; draw(); V.saves++; const r = await call('/plugins/' + encodeURIComponent(p.id) + '/update', {}); V.saves++; V.busy.delete(k); if (!alive()) return;
+      const k = 'u:' + p.id; if (V.busy.has(k)) return; V.busy.add(k); V.note = ''; draw(); V.saves++; const r = await call('/plugins/' + encodeURIComponent(p.id) + '/update', {}); V.saves++; V.busy.delete(k); if (r && r.status === 200) changed(); if (!alive()) return;
       if (!r || r.status !== 200) { V.note = why(r, p.title + ' could not be updated. Try again.'); return draw(); }
-      V.got.delete('i:' + p.id); V.got.delete('l:' + p.name); await read(); if (!alive()) return; changed(); const left = leftSay(r, p.title); if (left) tell(p.title + ' is up to date.' + left); else ui.toast(p.title + ' is up to date'); if (V.id) { look(true); const h = $('.mcx-hd h1'); if (h) h.focus({ preventScroll: true }); }
+      V.got.delete('i:' + p.id); V.got.delete('l:' + p.name); await read(); if (!alive()) return; const left = leftSay(r, p.title); if (left) tell(p.title + ' is up to date.' + left); else ui.toast(p.title + ' is up to date'); if (V.id) { look(true); const h = $('.mcx-hd h1'); if (h) h.focus({ preventScroll: true }); }
     }
     async function remove(p) {
       if (V.busy.has('r:' + p.id)) return; if (!(await ui.ask('Remove ' + p.title + '?', 'Coder won’t be able to use it anymore, and everything it brought goes with it. You can install it again later.', 'Remove', 'Cancel', true)) || !alive()) return;
-      V.busy.add('r:' + p.id); await line; V.saves++; const r = await call('/plugins/' + encodeURIComponent(p.id), undefined, 'DELETE'); V.saves++; V.busy.delete('r:' + p.id); if (!alive()) return;
+      V.busy.add('r:' + p.id); await line; V.saves++; const r = await call('/plugins/' + encodeURIComponent(p.id), undefined, 'DELETE'); V.saves++; V.busy.delete('r:' + p.id); if (r && (r.status === 200 || r.status === 404)) changed(); if (!alive()) return;
       if (!r || (r.status !== 200 && r.status !== 404)) { V.note = why(r, p.title + ' could not be removed. Try again.'); return draw(); }
-      V.mine = V.mine.filter((x) => x.id !== p.id); for (const l of V.list) if (l.id === p.id) delete l.id; V.got.delete('i:' + p.id); V.got.delete('l:' + p.name); V.id = ''; V.n = -1; V.note = ''; unstep(0); top(); draw(); toTop(V.y); changed(); ui.toast(p.title + ' is removed'); const s = $('[data-fg-tab="' + V.tab + '"]'); if (s) s.focus({ preventScroll: true });
+      V.mine = V.mine.filter((x) => x.id !== p.id); for (const l of V.list) if (l.id === p.id) delete l.id; V.got.delete('i:' + p.id); V.got.delete('l:' + p.name); V.id = ''; V.n = -1; V.note = ''; unstep(0); top(); draw(); toTop(V.y); ui.toast(p.title + ' is removed'); const s = $('[data-fg-tab="' + V.tab + '"]'); if (s) s.focus({ preventScroll: true });
     }
     async function connect(b) {
       const u = b.dataset.url, k = 'c:' + u; if (V.busy.has(k)) return; V.busy.add(k); V.note = ''; draw(); const c = V.conn && V.conn.get(X.mateConnectors.urlKey(u)), r = c ? await call('/connectors/' + encodeURIComponent(c.id), {}) : await call('/connectors', { name: b.dataset.key, url: u }); V.busy.delete(k); if (!alive()) return;
