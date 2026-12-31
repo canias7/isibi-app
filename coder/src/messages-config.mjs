@@ -15,6 +15,8 @@ export const M = Object.freeze({
   groups: 500, sockets: 8,
   /** A line carries nothing after this long: its page asks for a new one, and so passes the teams' check again. */
   lineMs: 10 * 60_000,
+  /** An open page says something every 25 seconds. After this long without a word it is not in front of anybody: a laptop that was shut, a network that went. */
+  heardMs: 75_000,
   /** How many messages one answer holds, and how far behind a page may be before it starts again. */
   page: 40, behind: 300,
   /** How long who is in the team is trusted before it is asked again (every change also tells the room at once). */

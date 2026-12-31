@@ -52,7 +52,7 @@ const shareOff = (m) => { const e = parse(m.extra); return JSON.stringify(typeof
 export class MessagesRoom {
   /** `coder(request, who)`: Coder's own API, asked as somebody (worker.js). */
   constructor(state, env, { coder = null } = {}) {
-    Object.assign(this, { state, env, coder, sql: state.storage.sql, rates: new Map(), tickets: new Map(), turns: new Map(), fresh: 0, syncing: null, seal: null, old: 0, ends: Promise.resolve(), lately: new Map(), latelySize: 0 });
+    Object.assign(this, { state, env, coder, sql: state.storage.sql, rates: new Map(), tickets: new Map(), turns: new Map(), fresh: 0, syncing: null, seal: null, old: 0, ends: Promise.resolve(), lately: new Map(), latelySize: 0, silent: new Set() });
     // (A room nobody ever used keeps nothing: anybody can knock at the line's address with a made-up team, and that must not make one.)
     this.used = !!this.one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv'");
     if (this.used) this.sql.exec(TABLES);
@@ -237,7 +237,9 @@ export class MessagesRoom {
   }
   renew(ws, a) { try { if (a) ws.serializeAttachment({ ...a, ready: false }); ws.close(4409, "again"); } catch { /* closed */ } if (a && a.ready && a.vis) this.presence(a.uid, true); }
   say(uid, o) { const s = JSON.stringify(o); for (const { ws } of this.lines(uid)) { try { ws.send(s); } catch { /* closing */ } } }
-  hereNow() { return new Set(this.lines().filter((x) => x.a.vis).map((x) => x.a.uid)); }
+  /** Is this page in front of them? What it said last counts for a while only (its "ping" is answered while the room sleeps, and its time kept there). */
+  front({ ws, a }) { const p = this.state.getWebSocketAutoResponseTimestamp ? this.state.getWebSocketAutoResponseTimestamp(ws) : null; return !!a.vis && Date.now() - Math.max(a.live || a.at, p ? p.getTime() : 0) < M.heardMs; }
+  hereNow() { return new Set(this.lines().filter((x) => this.front(x)).map((x) => x.a.uid)); }
   /** Everybody's lists again (who is in the team changed, or a chat did). `only`: these people. */
   async lists(only = null) { for (const uid of new Set(this.lines().map((x) => x.a.uid))) if ((!only || only.includes(uid)) && this.person(uid)) this.say(uid, { t: "lists", ...(await this.everything(uid)) }); }
   /** One message as it is now, to everybody in its chat. `tell`: who is to be told of it, too. */
@@ -253,7 +255,9 @@ export class MessagesRoom {
     this.tickets.delete(t);
     if (name !== "gf-messages" || !k || Date.now() - k.at > 60_000 || !this.person(k.uid)) return Response.json({ error: "Open Messages again." }, { status: 403 });
     const pair = new WebSocketPair(), had = this.state.getWebSockets(k.uid);
-    if (had.length >= M.sockets) { try { had[0].close(4408, "too many"); } catch { /* closed */ } }
+    // (The one opened first goes: which order they are given in is not promised.)
+    const first = had.map((ws) => ({ ws, at: (ws.deserializeAttachment() || {}).at || 0 })).sort((x, y) => x.at - y.at)[0];
+    if (had.length >= M.sockets) { try { first.ws.close(4408, "too many"); } catch { /* closed */ } }
     this.state.acceptWebSocket(pair[1], [k.uid]);
     pair[1].serializeAttachment({ uid: k.uid, at: Date.now(), ready: false, vis: false, chat: "" });
     return new Response(null, { status: 101, webSocket: pair[0], headers: { "sec-websocket-protocol": "gf-messages" } });
@@ -269,7 +273,8 @@ export class MessagesRoom {
     const a = ws.deserializeAttachment();
     if (!this.person(a.uid)) { ws.close(4403, "gone"); return; }
     if (!(a.at > Date.now() - M.lineMs)) return this.renew(ws, a);
-    const was = this.hereNow().has(a.uid), at = () => { a.vis = b.vis === true; a.chat = typeof b.chat === "string" ? b.chat.slice(0, 40) : ""; ws.serializeAttachment(a); };
+    const was = this.hereNow().has(a.uid) && !this.silent.delete(a.uid); a.live = Date.now(); if (a.ready) ws.serializeAttachment(a);
+    const at = () => { a.vis = b.vis === true; a.chat = typeof b.chat === "string" ? b.chat.slice(0, 40) : ""; ws.serializeAttachment(a); };
     if (b.t === "hello") {
       if (await this.or(true, () => this.unlock())) { ws.close(4503, "later"); return; }
       const all = await this.since(a.uid, b.since);
@@ -342,7 +347,10 @@ export class MessagesRoom {
       const how = s.notify || (chat.kind === "dm" ? "all" : "me"), p = this.person(s.uid);
       if (!p || how === "off" || (how === "me" && !named.has(s.uid) && replied !== s.uid) || quietNow(parse(p.quiet), Date.now())) continue;
       tell.add(s.uid);
-      if (!this.lines(s.uid).some((x) => x.a.vis)) push.push({ uid: p.uid, place: p.place });
+      const open = this.lines(s.uid); if (open.some((x) => this.front(x))) continue;
+      push.push({ uid: p.uid, place: p.place });
+      // (Their page has gone quiet without a goodbye: the others see that they are away, once.)
+      if (open.some((x) => x.a.vis) && !this.silent.has(s.uid)) { this.silent.add(s.uid); this.presence(s.uid, true); }
     }
     if (push.length) {
       const name = await this.chatName(chat);

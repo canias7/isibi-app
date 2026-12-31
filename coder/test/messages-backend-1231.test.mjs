@@ -33,3 +33,26 @@ run("somebody who is not signed in and knocks at the line of a team that is not 
   // A room that slept knows itself again.
   const d = await A.dm(leo); await A.say(d, "one"); w.room(t).sleep(); assert.equal((await A.msgs(d)).at(-1).text, "one"); assert.ok(await A.line());
 });
+/** Somebody's phone, told through a browser's push service: `got()` how many came since it was last asked. */
+async function phone(w, p) {
+  const { b64u } = await import("../src/coder-push.mjs"), kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]), at = "https://fcm.googleapis.com/fcm/send/" + p.name, had = globalThis.fetch; let n = 0;
+  globalThis.fetch = async (u, o) => (String(u) === at ? (n++, new Response("", { status: 201 })) : had(u, o)); w.after = [...(w.after || []), () => { globalThis.fetch = had; }];
+  assert.equal((await p.post("/push/subscribe", { endpoint: at, keys: { p256dh: b64u(new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey))), auth: b64u(new Uint8Array(16)) } })).status, 200);
+  return { got: () => { const k = n; n = 0; return k; } };
+}
+const back = (w) => { for (const f of (w.after || []).reverse()) f(); };
+run("a laptop that was shut with the page in front: after a minute without a word it is told on the phone, and is not shown as here", async (w) => {
+  const { t, A, leo, L, I } = await shop(w), d = await A.dm(leo), ph = await phone(w, leo);
+  try {
+    const l = await L.line(), i = await I.line(), here = async () => (await A.start()).people.find((p) => p.uid === leo.id).here;
+    await A.say(d, "one"); assert.equal(ph.got(), 0, "it is in front of them"); assert.equal(await here(), true);
+    for (let k = 0; k < 6; k++) { w.forward(25_000); l.ping(); } await A.say(d, "two"); assert.equal(ph.got(), 0, "the page still answers"); assert.equal(await here(), true);
+    w.forward(76_000); i.ping(); await A.say(d, "three"); assert.equal(ph.got(), 1); assert.equal(await here(), false); assert.deepEqual(i.of("here").at(-1), { t: "here", uid: leo.id, on: false }); const n = i.of("here").length; await A.say(d, "four"); assert.equal(ph.got(), 1); assert.equal(i.of("here").length, n, "said once");
+    // Opened again: it says so, and is in front of them again.
+    await l.tell({ t: "at", vis: true, chat: d }); assert.equal(i.of("here").at(-1).on, true); await A.say(d, "five"); assert.equal(ph.got(), 0); assert.equal(await here(), true); assert.equal(l.of("msg").length, 5); void t;
+  } finally { back(w); }
+});
+run("a ninth page of one person closes the one opened first, in whatever order the runtime gives them", async (w) => {
+  const { t, A } = await shop(w), l = []; for (let i = 0; i < 8; i++) { l.push(await A.line()); w.forward(1000); }
+  const st = w.room(t).state, real = st.getWebSockets; st.getWebSockets = (x) => real(x).reverse(); await A.line(); assert.deepEqual(l.map((x) => x.open), [false, ...Array(7).fill(true)]); assert.equal(l[0].code, 4408);
+});

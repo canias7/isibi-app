@@ -30,6 +30,8 @@ export function rooms(make) {
       waitUntil: (p) => { r.later.push(p); },
       acceptWebSocket: (ws, tags) => { ws.tags = tags; ws.gone = (x) => { r.socks = r.socks.filter((y) => y !== x); }; r.socks.push(ws); },
       getWebSockets: (tag) => r.socks.filter((s) => s.open && (!tag || s.tags.includes(tag))),
+      // (When the runtime itself last answered this line's "ping": the room is not asked, and may sleep.)
+      getWebSocketAutoResponseTimestamp: (ws) => ws.pinged || null,
       storage: {
         sql: { exec(q, ...a) { if (!a.length && (q.match(/;/g) || []).length > 1) { db.exec(q); return { toArray: () => [] }; } const st = db.prepare(q); if (/^\s*(select|with)/i.test(q)) { const l = st.all(...a).map((x) => ({ ...x })); return { toArray: () => l }; } st.run(...a); return { toArray: () => [] }; } },
         transactionSync(fn) { const top = !r.deep; r.deep = (r.deep || 0) + 1; const name = "s" + r.deep; db.exec("SAVEPOINT " + name); try { const v = fn(); db.exec("RELEASE " + name); return v; } catch (e) { db.exec("ROLLBACK TO " + name); db.exec("RELEASE " + name); throw e; } finally { r.deep--; void top; } },
@@ -101,7 +103,7 @@ export function talk({ real = false, messages = "on", ...o } = {}) {
         const k = (await p.post(base + "/ticket")).d.ticket, r = await w.fetch(new Request("https://coder.test/api/coder" + base + "/live", { headers: { upgrade: "websocket", "sec-websocket-protocol": "gf-messages, " + k } }));
         if (r.status !== 101) return r;
         const ws = r.webSocket; ws.tell = async (o) => { await w.room(t).it.webSocketMessage(ws, JSON.stringify(o)); }; ws.of = (x) => ws.got.filter((y) => y.t === x);
-        ws.leave = () => { ws.open = false; w.room(t).it.webSocketClose(ws, 1006); ws.gone(ws); };
+        ws.ping = () => { ws.pinged = new Date(Date.now()); }; ws.leave = () => { ws.open = false; w.room(t).it.webSocketClose(ws, 1006); ws.gone(ws); };
         await ws.tell({ t: "hello", since, vis, chat }); return ws;
       } };
     return a;
