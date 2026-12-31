@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: Messages, the part behind the page, checked and put right (still off on the site)
+
+Messages had only been tried with stand-ins. Now the whole of it was run on Cloudflare's own engine on our machine, with several people, 100 lines open and 10,000 messages. No AI call, nothing paid. Fixed:
+
+- A new chat, and an archived one that comes back, now shows on every open page at once.
+- If a phone or laptop goes to sleep with the page open, its person now gets the notification. Before, they counted as looking at it.
+- Files go to storage while they are uploaded, not after all of it is in memory. Scrolling through many pictures no longer stops the chat.
+- Two people asking their Mates at once, or one Mate asked twice, or asked while its computer is off: each message gets its own answer.
+- Picking an answer on a Mate's question brings the result back to the team's chat.
+- When a Mate gives the work to Coder, the chat says that Coder is on it, and what came of it arrives in the chat when it is done, with its pages.
+- Files and pictures a Mate makes come with its answer. Passwords and keys inside a text file are hidden.
+- A group can be made with no name: it is then called by its people, like "Kim and Leo".
+- A blocked account gets no notifications.
+
 ## 2026-12-31: a test of the Mates' Connectors page reads the page in one go
 
 One test looked at the On/Off switch while the page was being drawn again after the save, found the old switch, and stopped a deploy. It now reads everything in one step. Only the test changed.

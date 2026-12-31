@@ -5612,7 +5612,14 @@ the calls to `tellRoom`, `renewLines` and `closePrivate` in the teams' files. Th
 teams' one check (`memberNow`) and then the room's own: is this person in this chat. Anything else is "not found", the same for a chat that isn't there.
 
 **Never twice, never out of order.** A message carries a number its writer made (`nonce`), so sending it again changes nothing. Every change gets the
-next `rev`; a page that was away asks for what came after the last one it has. Without a line the page asks every 8 seconds.
+next `rev`; a page that was away asks for what came after the last one it has (more than 300 changes: it starts anew). Without a line the page asks
+every 8 seconds. A new chat, and an archived one that comes back, reach every open page with its first message.
+
+**A group with no name** is called by the others in it, for each reader their own ("Kim and Leo", "Kim, Leo, Mia and 4 others"): the chat then carries
+`unnamed: true`. It can be named later; a name can be changed, not taken away.
+
+**Who is told on their devices.** Those whose choice for the chat says so, unless a page of theirs is in front of them. A page that has not been heard
+of for 75 seconds (`heardMs`) is not. A blocked account is told nothing.
 
 **Signing in still counts.** An open line carries nothing after ten minutes: the page takes a new one, and so passes the teams' check again. When
 the admin changes how people sign in (`src/team-secure-routes.mjs`), every line is closed at once (`renewLines`).
@@ -5629,7 +5636,7 @@ of 1 MB, so any stretch can be asked for (`Range`).
 | Kept | Sealed | Plain, and why |
 |---|---|---|
 | Room, `msgs` | the words (`text`); in `extra` files' names and kinds, notes, a Mate's name, answer, state, pages and error, a shared chat's title | ids, chat, writer, time, order (`n`, `rev`), kind, version, edited, deleted, the sender's number, which message it answers, a shared copy's id: to put in order, look up and check who may see it. `low` is empty |
-| Room, `reacts`, `chats`, `files`, `jobs` | the reaction; a group's name; a file's name, kind and picture size; a Mate's name and what it was sent | who, when, which chat; a file's length (the team's limit); a Mate's chat id and turn |
+| Room, `reacts`, `chats`, `files`, `jobs` | the reaction; a group's name; a file's name, kind and picture size; a Mate's name and what it was sent | who, when, which chat; a file's length (the team's limit); a Mate's chat id and turns, and the ids of the Coder chats it gave work to |
 | Room, `people`, `inchat`, `kv` | | the team's list as the team itself keeps it (names, roles), who is in which chat, read up to where, notification choices, quiet hours, counters |
 | Bucket | files, groups' pictures, shared copies | the address (ids only), length and time. The kind is always `application/octet-stream` |
 | Not kept | | a push is encrypted to the device and sent at once; searches and files' names go in the body, never in an address or header, which the Worker's logs keep; the logs never hold words |
@@ -5648,6 +5655,19 @@ of 1 MB, so any stretch can be asked for (`Range`).
 of replies (at most 20, and at most `askMax` characters: the start is left out and that is said; at most three Mates for one message), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the
 chat. In that Mate chat, a Premium reader sees "Part of a private conversation" in place of the others' lines (`withoutLines`).
 
+- **One at a time for each Mate.** An ask waits while that Mate works, asks its person something, has words waiting or has its computer off (`wait`), at
+  most a day. Only what the Mate wrote for this very message comes back: what its person writes in that chat meanwhile, and what the Mate does by itself
+  (a routine, news from Coder), never does. When that can't be told apart, the message only says that the answer stands in the Mate's own chat (`elsewhere`).
+- **Work it hands to Coder** (`lookLater`). The first answer comes as always and carries `ai.coder: "working"`, or `"waits"` while Coder or the Mate needs its
+  person (what for, `ai.coderNeeds`, is told only to them). When Coder is done and the Mate has written what came of it, that comes as a new message
+  (`ai.after`) that answers the same one, with its pages. Only hand-overs this ask began count (`from` and `news` in `coder/<uid>/gloopy/coder.json`); if their
+  person wrote to Coder or the Mate in between, it stays in their own chats (`"elsewhere"`). Stopped, deleted, or not done after a day: said once.
+  A deleted message, or an asker who left, ends the following; Coder is not stopped.
+- **Files it gives with an answer** (`giftOf`, `carry`) become files of that message: sealed, 25 MB each, 10 at most, in the team's 20 GB, deleted with it.
+  Never one it only read, one from another turn, or one its person sent it. Keys in a text file are hidden as in its words; a text over 5 MB is not
+  looked through and does not come. What did not come is said in `ai.left`. Inside a PDF, an Office file or an archive nothing is looked for.
+- **Not followed:** a command a Mate left running, a phone call or meeting, and work it handed to another Mate. What comes of those stands in its own chat.
+
 | File | What it does |
 |---|---|
 | `src/messages-config.mjs` | the switch, the limits, where files are kept |
@@ -5658,8 +5678,9 @@ chat. In that Mate chat, a Premium reader sees "Part of a private conversation" 
 | `src/messages-notify.mjs` | who is told of what; do not disturb |
 | `public/messages.js`, `public/messages.css` | the place, its list, the chat |
 
-Tests: `test/messages.test.mjs`, `test/messages-sealed-1225.test.mjs` (what is in the storage), `test/messages-ai.test.mjs`, `test/messages-page.test.mjs`, `test/hunt-5-*.test.mjs` (every limit, and what was found on 2026-12-26; scripted answers, no AI call). The guide's part is in
-`docs.html` in a comment, to be shown when it is turned on.
+Tests: `test/messages.test.mjs`, `test/messages-sealed-1225.test.mjs` (what is in the storage), `test/messages-ai.test.mjs`, `test/messages-backend-1231.test.mjs`, `test/messages-later-1231.test.mjs` (Coder's outcome and files), `test/messages-page.test.mjs`, `test/hunt-5-*.test.mjs` (every limit, and what was found on 2026-12-26; scripted answers, no AI call). The guide's part is in
+`docs.html` in a comment, to be shown when it is turned on. `test/messages-runtime-1231.test.mjs` runs the whole Worker on the real runtime (workerd) on this
+machine, with no network; it is skipped unless `MINIFLARE_FROM` names a `node_modules` folder with `miniflare` and `esbuild` in it (wrangler's has both).
 
 **What it costs in a month**, by Cloudflare's price pages read on 2026-12-25
 ([Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/),
