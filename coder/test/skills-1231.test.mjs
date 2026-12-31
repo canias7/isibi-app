@@ -9,6 +9,7 @@ import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
 import { withMoreSkills } from "../container/coder-more-skills.mjs";
 import { overrideOffText } from "../container/coder-skill-settings.mjs";
 import { SKILLS_MAX } from "../container/coder-skills.mjs";
+import { RUN_SKILLS } from "../container/coder-run-skills.mjs";
 import { shaky } from "./fixtures/mate-skill-kit.mjs";
 
 const plugin = (name, skills, more = {}) => ({ name, marketplace: "acme", version: "1", description: name, skills: Array.from({ length: skills }, (_, i) => ({ name: name + "-" + i, description: "d", body: "b" })), commands: [], agents: [], connectors: [], at: 1, enabled: true, ...more });
@@ -57,4 +58,8 @@ test("a command that goes by another skill's switch says which one to turn on", 
   const off = withOwnerSkills([], await P.ownerSkills(b, "u1")).filter((s) => s.switchedOff), said = (n) => { const s = off.find((x) => x.name === n); return overrideOffText(s.name, false, true, s.partOf); };
   assert.equal(said("pre-push"), "/pre-push is switched off with /review-changes, so it did not run. Turn /review-changes on under Plugins, Skills to use it.");
   assert.equal(said("review-changes"), "/review-changes is switched off, so it did not run. Turn it on under Plugins, Skills to use it.");
+});
+
+test("/run, /verify and /run-skill-generator say a machine has no screen only of the cloud one", () => {
+  for (const s of RUN_SKILLS) { const line = s.body.split("\n").find((l) => /Desktop window/.test(l)); assert.match(line, /on Coder's cloud machine there is no screen for one/, s.name); assert.match(line, /On the owner's own computer it opens on their screen/); assert.doesNotMatch(s.body, /this machine has no screen/); }
 });

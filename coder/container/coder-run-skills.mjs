@@ -3,7 +3,8 @@
 // change does what it should, without falling back to tests or type checks", "/run-skill-generator Teach /run and /verify how
 // to build and launch your project"). As far as Coder's cloud machine goes: a CLI, a server or a browser-driven app runs and
 // is looked at there (a page through the browser tools when the chat has them, else curl); a desktop window (Electron, a
-// native GUI) or a phone app has no screen on the machine, so the skills say so and check what can run without one.
+// native GUI) or a phone app has no screen on the machine, so the skills say so and check what can run without one. On the
+// person's own computer it opens in front of them. (2026-12-31.)
 import { skillFrom } from "./coder-skills.mjs";
 
 const LAUNCH = `How to launch it, in this order:
@@ -13,7 +14,7 @@ const LAUNCH = `How to launch it, in this order:
    - Server or API: start it in the background (bash with run_in_background), wait until its port answers, then call the endpoints the change touches with curl.
    - Browser-driven app (a web page): start its dev server in the background; if you have the browser tools (navigate, computer, read_page), open http://localhost:<port>, drive the page to the changed part and take a screenshot to show the owner; else fetch the page with curl.
    - TUI: run it in tmux (new-session -d, send-keys, capture-pane) and read the screen.
-   - Desktop window (Electron, a native GUI) or a phone app: this machine has no screen for one. Say so, and run what can run without one (its build, its web part or its main process's own output).
+   - Desktop window (Electron, a native GUI) or a phone app: on Coder's cloud machine there is no screen for one: say so, and run what can run without one (its build, its web part or its main process's own output). On the owner's own computer it opens on their screen, where you can't see it: start it in the background, read its output, and tell them what to look at.
    - Library: write a short script that calls the changed code the way a user of the library would, and run it.
 3. A database, an env file or a multi-step build the inference misses: work it out from the project's files, never with made-up secrets; name what is missing if it can't run.
 Stop what you started in the background when you are done.`;
