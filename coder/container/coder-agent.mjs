@@ -4802,6 +4802,20 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (What the step carries: refused without asking, or a hook's no, for the page's mark on it.)
   const saidMarks = (a) => (a && a.hookDenied ? { hookDenied: true } : a && a.denied ? { denied: true } : {});
   const answerOutcome = (a) => (a.choice === "stop" ? "stop" : a.choice === "none" ? (now() - started > maxMs ? "time" : "no") : a.choice === "no" ? (a.comment || helperNo ? "said" : "no") : "go");
+  /**
+   * A NETWORK PATH GIVEN TO ANOTHER TOOL THAT LOOKS A FILE UP (a file to send, a workflow's script, a worktree; 2026-12-31): asked first in every
+   * mode but Bypass, as read's is. null: it may be looked up; else { told }, or { end: "stop" | "no" }. (The chat's own folders and home, on a share, are theirs already.)
+   */
+  const networkFirst = async (c, path, hookTool, what) => {
+    if (!networkPath(path) || modeNow() === "bypassPermissions" || netReadsOk || (localGloopy && perms.t_outside === "allow") || [...workdirs, String(deps.home || "")].some((d) => networkPath(d) && relInside(d, path) !== null)) return null;
+    const where = scrub(visibleChars(path)).slice(0, 300), told = outsideTold("read", where);
+    if (github || gloopyRun || modeNow() === "dontAsk") return { told };
+    const card = { tool: "read", hookTool, id: c.id, path: where, what: what + " " + where, why: networkWhy("read", where), told };
+    const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+    if (!a) return { told };
+    const o = answerOutcome(a);
+    return o === "go" ? null : o === "stop" ? { end: "stop" } : o === "said" ? { told: saidReply(a) } : { end: "no", told: "the owner said no to looking up " + where };
+  };
   // The owner's note with a Yes, given to Coder after the step's result (Claude Code: "runs the action, then sends your comment").
   // (A note goes with Yes and No only: Claude Code's "don't ask again" and "switch to auto mode" take none. Bash docs pass 8.)
   // AS CLAUDE CODE SENDS IT (fix round 3, 2026-11-14): exactly as the owner typed it, as their own text after the call's result
@@ -7439,6 +7453,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       bundledOff: bundledOff === true,
       personalWorkflows: personalWorkflows && typeof personalWorkflows === "object" ? personalWorkflows : {}, wfRuns: Array.isArray(wfRuns) ? wfRuns : [],
       keepRun: (st) => { if (!github) emit(st); },
+      // (A workflow's script on a network path: asked first; one its own script names while it runs can't be asked about, so it isn't read.)
+      networkFirst: (c, p) => networkFirst(c, p, "Workflow", "Run the workflow in"), networkPath,
       readText: async (p) => { try { const r = await deps.exec({ command: "cat -- '" + String(p).replace(/'/g, "'\\''") + "'", timeoutS: 15, tool: true }); return r && r.code === 0 ? { text: String(r.output || "") } : { error: "could not read " + p }; } catch { return { error: "could not read " + p }; } },
     };
   };
@@ -12897,6 +12913,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (enter) {
           const name = v.args.path ? "" : v.args.name || randomWorktreeName();
           emit({ type: "bash", id: c.id, tool: "worktree", verb: "Entered a worktree", command: plain(v.args.path || name).slice(0, 200) });
+          const net = v.args.path ? await networkFirst(c, v.args.path, "EnterWorktree", "Look at the worktree at") : null;
+          if (net && net.end === "stop") return stopNow(reply);
+          if (net) { no(net.told); continue; }
           let r, m;
           const inside = chatIso ? { wt: chatIso.wt, main: chatIso.mains[0] } : null;
           if (!v.args.path && hasHooksFor("WorktreeCreate")) {
@@ -13168,7 +13187,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // (The owner's Read deny rules, as for read: before anything is looked at.)
           const dec = !github ? fileToolDecision("read", targetFor("read", { path }), { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), input: { path }, mode: modeNow(), roots: workdirs.slice(1) }) : null;
           if (dec && dec.verdict === "deny") { failed.push(path + ": " + dec.why); continue; }
-          let f = await facts(path, false);
+          const net = await networkFirst(c, path, "SendUserFile", "Send you");
+          if (net && net.end === "stop") { ended = "stop"; break; }
+          if (net) { failed.push(path + ": " + net.told); continue; }
+          let f = await facts(path, networkPath(path));
           const how = f.error ? (/^that path (is|leads) outside the project\b/.exec(f.error) || [])[1] || "" : "";
           if (how) {
             // READ'S CHECK FOR A PATH OUTSIDE (outsidePlan): Never refuses; bypass permissions, the row's Always allow, Auto (with

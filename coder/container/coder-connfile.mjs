@@ -14,6 +14,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { winNetworkOrDevice } from "./coder-winpath.mjs";
 
 // Claude Code's three connectors that "use their own file tools instead" are never asked about.
 const OWN_RE = /^(?:google[\s_-]*drive|gmail|microsoft[\s_-]*365)$/i;
@@ -34,7 +35,7 @@ function pathLike(s) {
  * THE LOCAL FILES A CONNECTOR CALL'S INPUT NAMES: [{ name, full }], each once, in the order met. `full(p)`: the path in full,
  * as Coder's file tools take it (~ and the chat's folder); `isFile(full)`: whether it is a regular file on this computer.
  */
-export function localFilesIn(args, { full = (p) => p, isFile = fileThere } = {}) {
+export function localFilesIn(args, { full = (p) => p, isFile = fileThere, win = process.platform === "win32" } = {}) {
   const out = [], seen = new Set();
   let n = 0;
   const walk = (v, depth) => {
@@ -47,7 +48,8 @@ export function localFilesIn(args, { full = (p) => p, isFile = fileThere } = {})
       if (/^file:\/\//i.test(s)) { try { p = fileURLToPath(s); } catch { return; } }
       let f = "";
       try { f = full(p); } catch { f = ""; }
-      if (!f || seen.has(f) || !isFile(f)) return;
+      // (One on a network share is counted without looking: on Windows a look alone contacts the computer it names. 2026-12-31.)
+      if (!f || seen.has(f) || !(win && winNetworkOrDevice(f) ? true : isFile(f))) return;
       seen.add(f);
       out.push({ name: basename(f.replace(/\\/g, "/")) || f, full: f });
       return;
