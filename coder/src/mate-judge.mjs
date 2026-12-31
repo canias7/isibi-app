@@ -191,9 +191,9 @@ export async function lookOwn(env, uid, w, { side = "mates", email, fetchFn, ctx
     }
     const t = all.find((x) => x.t.name === tool).t, got = await readList(w, t, { ...(argsFor(w, c, t) || {}), ...(args || {}) }, (a) => call(c, t, a), thingsOf, first || !w.seen); if (got.trouble) return got;
     const at = got.at, now1 = at.items, was = first ? null : at.seen, ids = now1.map((x) => x.id).slice(0, 100);
-    const changed = was ? changedThings(now1, was) : now1, gone = was && now1.length < 10 ? at.ids.filter((id) => !ids.includes(id)) : [];
+    const changed = was ? changedThings(now1, was, got.long) : now1, gone = was && now1.length < 10 ? at.ids.filter((id) => !ids.includes(id)) : [];
     if (w.app && w.connector !== c.id && w.connector !== c.name) { set.connector = c.id; if (Array.isArray(w.picks)) set.picks = [...new Set(w.picks.map((p) => (p === w.connector ? c.id : p)))]; }
-    set.app = c.name; set.looked = at.looked; new1 = { list: t.name, ids: changed.map((x) => String(x.id)) };
+    set.app = c.name; set.looked = at.looked; set.long = now1.length; new1 = { list: t.name, ids: changed.map((x) => String(x.id)) };
     if (was && !changed.length && !gone.length) return { set: { ...set, rest: 0, ids }, news: null };
     first = !was; where = "the connected app " + c.name + ", its list " + t.name;
     set.ids = ids; set.seen = Object.fromEntries([...Object.entries(was || {}).filter(([id]) => !ids.includes(id)), ...now1.map((x) => [x.id, x.state])].slice(-500));

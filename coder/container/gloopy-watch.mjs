@@ -230,10 +230,15 @@ export function inAccounts(w, parts, read) {
   for (const p of parts) for (const x of read(p.text)) { const y = { ...x, id: (p.id ? p.id + "@@" : "") + x.id, text: (p.name ? "(in " + p.name + ") " : "") + x.text }; items.push(y); if (seen && !before.includes(p.id)) seen[y.id] = y.state; }
   return { items, seen, ids: (w.ids || []).filter((id) => looked.includes(whose(id))), looked };
 }
+/**
+ * Whether what stands after all that is known can be old ones from below: only in a list cut at its end, and that one doesn't get longer. In one that
+ * has more than at the last look (`long`; 0: not known), what came last is new: a sheet's rows, a list with the oldest first. 2026-12-31.
+ */
+const cutList = (items, long) => items.length >= 10 && !(long > 0 && items.length > long);
 /** Those of them that are new or not as they were at the last reading (`seen`: { id: state }); a list cut at its end can bring up old ones from below. */
-export function changedThings(items, seen) {
-  const last = items.findLastIndex((x) => Object.hasOwn(seen, x.id));
-  return items.filter((x, i) => (Object.hasOwn(seen, x.id) ? seen[x.id] !== x.state : !(last >= 0 && i > last && items.length >= 10)));
+export function changedThings(items, seen, long = 0) {
+  const last = items.findLastIndex((x) => Object.hasOwn(seen, x.id)), cut = cutList(items, long);
+  return items.filter((x, i) => (Object.hasOwn(seen, x.id) ? seen[x.id] !== x.state : !(last >= 0 && i > last && cut)));
 }
 /** Whether an item is one the watch is about: its words, its sender, its subject. */
 export function itemFits(w, item) {
@@ -244,8 +249,8 @@ export function itemFits(w, item) {
  * WHAT IS NEW IN AN APP'S LIST: `seen`, { id: state } of the looks before (null: the first look, when all there is counts as
  * seen). Something made before the watch began was there already; a list cut at its limit can bring up old ones from below.
  */
-export function newItems(w, items, seen) {
-  const now = {}, news = [];
+export function newItems(w, items, seen, long = 0) {
+  const now = {}, news = [], cut = cutList(items, long);
   // (`off`: a date that isn't one moment tells nothing near the time the watch began: its place in the list does then. 2026-12-29.)
   const tells = (x) => x.made && !(x.off && Math.abs(x.made - w.at) <= x.off);
   const lastKnown = seen ? items.findLastIndex((x) => Object.hasOwn(seen, x.id)) : -1;
@@ -253,7 +258,7 @@ export function newItems(w, items, seen) {
     now[x.id] = x.state;
     if (!seen || !itemFits(w, x)) return;
     const known = Object.hasOwn(seen, x.id);
-    if (known ? w.on.includes("changed") && seen[x.id] !== x.state : tells(x) ? x.made >= w.at - 60_000 : !(lastKnown >= 0 && i > lastKnown && items.length >= 10)) news.push(x);
+    if (known ? w.on.includes("changed") && seen[x.id] !== x.state : tells(x) ? x.made >= w.at - 60_000 : !(lastKnown >= 0 && i > lastKnown && cut)) news.push(x);
   });
   const keep = { ...(seen || {}) }; for (const k of Object.keys(now)) { delete keep[k]; keep[k] = now[k]; }
   return { news, seen: Object.fromEntries(Object.entries(keep).slice(-SEEN_MAX)) };
@@ -296,15 +301,15 @@ export function allNew(t, args, parts, seen, read) {
   const n = Number(args[manyOf(t)]) || 0;
   return n > 0 && parts.some((p) => { const l = read(p.text); return l.length >= n && !l.some((x) => Object.hasOwn(seen, (p.id ? p.id + "@@" : "") + x.id)); });
 }
-/** A list read, and read again longer when it is all new: { r, at, more } (`at`: inAccounts; `more`: there may be others still) or { trouble }. */
+/** A list read, and read again longer when it is all new: { r, at, more, long } (`at`: inAccounts; `more`: there may be others still; `long`: how many were in it at the last look, 0 when that can't be compared) or { trouble }. */
 export async function readList(w, t, args, call, read, first) {
   let r = await call(args); if (r.trouble) return r;
-  const seenIn = (x) => inAccounts(w, x.parts || [{ id: "", text: x.text }], read); let at = seenIn(r), more = false;
+  const seenIn = (x) => inAccounts(w, x.parts || [{ id: "", text: x.text }], read); let at = seenIn(r), more = false, long = !first && at.looked.join() === (Array.isArray(w.looked) ? w.looked : [""]).join() ? Number(w.long) || 0 : 0;
   if (!first && at.seen && allNew(t, args, r.parts || [{ id: "", text: r.text }], at.seen, read)) {
     const b = wider(t, args), r2 = b ? await call(b) : null; more = true;
-    if (r2 && !r2.trouble) { r = r2; at = seenIn(r); more = allNew(t, b, r.parts || [{ id: "", text: r.text }], at.seen, read); }
+    if (r2 && !r2.trouble) { r = r2; long = 0; at = seenIn(r); more = allNew(t, b, r.parts || [{ id: "", text: r.text }], at.seen, read); }
   }
-  return { r, at, more };
+  return { r, at, more, long };
 }
 /** A list tool's input, filled from its own definition; null when it needs something nobody here can know. */
 export function argsFor(w, c, t) {

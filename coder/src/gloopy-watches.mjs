@@ -188,8 +188,8 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = 
   const f = appFor(w, await connectorsNow(bucket, uid, "mates")); if (f.error) return { trouble: f.error, asks: f.asks === true };
   const args = w.tool ? f.args : argsFor(w, f.c, f.t);
   const r = await readList({ ...w, seen: w.seen || {} }, f.t, args || {}, (a) => callApp(env, uid, f.c, f.t, a, { fetchFn, now, account: w.account }), itemsOf, first || !w.seen); if (r.trouble) return r;
-  const at = r.at, items = at.items, got = newItems(w, items, first ? null : at.seen);
-  return { set: { looked: at.looked, seen: got.seen, app: f.c.name, ...(w.connector || w.tool ? {} : { appId: f.c.id }) }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + (r.more ? "(" + got.news.length + " or more are new: the list goes on, and only these were read)\n\n" : "") + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
+  const at = r.at, items = at.items, got = newItems(w, items, first ? null : at.seen, r.long);
+  return { set: { looked: at.looked, long: items.length, seen: got.seen, app: f.c.name, ...(w.connector || w.tool ? {} : { appId: f.c.id }) }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + (r.more ? "(" + got.news.length + " or more are new: the list goes on, and only these were read)\n\n" : "") + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
 }
 const near = (lines, text) => { const i = Math.max(0, lineWith(lines, text)); return "the page's words around it:\n" + lines.slice(Math.max(0, i - 6), i + 7).join("\n"); };
 
