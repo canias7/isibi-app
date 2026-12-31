@@ -67,3 +67,46 @@ test("CS3 number 30, signing in to a connector again: the gray ask card in both,
     await c.p.click(c.A + "[data-sia=no]"); await c.p.waitForFunction((q) => !document.querySelector(q), c.A + CARD); assert.equal(c.st2.no[0].id, "e1"); c.errors.length = 0; await c.end();
   }
 });
+
+const KEY = { host: "api.stripe.com", name: "Stripe", reason: "To make the pay button work.", header: "Authorization", prefix: "Bearer", kind: "bearer" };
+/** A key's card in a chat of Coder's (its step waits) or of a Mate's (its turn has ended). `st.saved`, `st.answers`: what was sent. */
+const keyAt = async (who, site, e = {}, refuse = null) => { const st = { saved: [], answers: [], said: [], more: [] }, ev = { type: "secret", ...(who === "coder" ? { pid: "p1keyabc" } : { id: "k1" }), ...KEY, ...e };
+  const c = await openChat(b, who, [{ type: "user", text: "Make the pay button work", at: T }, { type: "text", text: "I need your Stripe key for that." }, ev, ...(who === "coder" ? [] : [{ type: "done", text: "", at: T + 2000 }])], { site, running: who === "coder", ...(who === "coder" ? { project: { status: "running" } } : {}), api: (k, body) => {
+    if (/^POST .*\/secret$/.test(k)) { st.saved.push(body); return refuse ? [400, { error: refuse }] : { ok: true, secrets: [] }; } if (/^POST .*\/answer$/.test(k)) { st.answers.push(body); return { ok: true }; } if (/\/state$/.test(k) && who === "coder") return { running: true, events: st.more.splice(0), next: 3, project: { id: "c1", title: "My shop", status: "running" }, queue: [] }; if (/^POST .*\/messages$/.test(k)) st.said.push(body); return undefined; } });
+  await c.p.waitForSelector(c.A + ".cd-secret-key.is-live"); return { ...c, st2: st, card: c.A + ".cd-secret-key" }; };
+
+test("CS4 numbers 31 and 32, a key: one gray card with one box in both; the rest of Coder's form is under Details", { skip, timeout: 240e3 }, async () => {
+  const its = ".gf-askc-ic, .gf-askc-q, .gf-askc-l, .cd-key-f input, .gf-askc-b button";
+  for (const [at, site] of WHERE) for (const kind of ["bearer", "basic"]) {
+    const got = []; for (const who of ["coder", "mate"]) { const c = await keyAt(who, site, { kind }); got.push(await rows(c, ".cd-secret-key", its)); assert.equal(await c.p.locator(c.card + " .cd-key-more[open]").count(), 0); assert.equal(await c.p.locator(c.card + " .cd-key-more").count(), who === "coder" ? 1 : 0); await c.end(); }
+    const [a, m] = got, says = (l) => l.map((r) => r.says).filter(Boolean); assert.ok([...a, ...m].every((r) => r.in), at + ": nothing cut off");
+    const words = kind === "basic" ? ["Your login for Stripe", KEY.reason, "Username", "Password"] : ["Paste your Stripe key", KEY.reason, "Paste the key here"];
+    assert.deepEqual(says(m), [...words, "It’s kept in your Vault. I never see it.", "Not now", "Save"], at); assert.deepEqual(says(a), [...words, "It’s kept in this chat’s environment, for every chat that uses it, and only sent to api.stripe.com. Coder never sees it.", "Not now", "Save"], at);
+    const n = words.length + 2; assert.deepEqual(a.slice(1, n), m.slice(1, n), at + ": every row down to the box, in its place, in its size and its colours"); // (the ground, the icon and the rest)
+    assert.deepEqual(line(a, ["y", "h", "says", "x"])[0], line(m, ["y", "h", "says", "x"])[0], at); assert.deepEqual(line(a.slice(-2), ["y"]), line(m.slice(-2), ["y"]), at + ": the buttons");
+  }
+});
+
+test("CS5 the key's card does what the form did: what is sent, Details, the other type, a refusal, Not now; and the key is nowhere in the page", { skip, timeout: 240e3 }, async () => {
+  const V = "sk_test_madeup", holds = (c) => c.p.evaluate((v) => document.documentElement.outerHTML.includes(v) || JSON.stringify({ ...localStorage, ...sessionStorage }).includes(v), V);
+  let c = await keyAt("coder", SITE()), { p, card } = c; const save = card + " [data-secret-save]", open = () => p.locator(card + " .cd-key-more").evaluate((d) => d.open);
+  await p.evaluate(() => { const f = window.gfKeys.chat; window.__drawn = 0; window.gfKeys.chat = (...x) => { window.__drawn++; return f(...x); }; }); assert.equal(await p.isDisabled(save), true); await p.fill(card + " #cdKeyIn", V); assert.equal(await p.isDisabled(save), false); c.st2.more.push({ type: "text", text: "One more thing." }); await p.waitForFunction(() => window.__drawn >= 2); // (the chat is drawn again under it)
+  assert.equal(await p.inputValue(card + " #cdKeyIn"), V); assert.equal(await p.getAttribute(card + " #cdKeyIn", "type"), "password"); assert.equal(await holds(c), false); assert.equal(await p.locator(card).count(), 1);
+  await p.click(save); await p.waitForFunction((s) => document.querySelector(s).value === "", card + " #cdKeyIn"); await p.waitForTimeout(200);
+  assert.deepEqual(c.st2.saved, [{ host: "api.stripe.com", name: "Stripe", header: "Authorization", prefix: "Bearer", value: V }]); assert.deepEqual(c.st2.answers, [{ pid: "p1keyabc", choice: "saved", host: "api.stripe.com" }]);
+  // Answered: one card, with nothing left to fill in or press.
+  c.st2.more.push({ type: "permanswer", pid: "p1keyabc", choice: "saved" }); await p.waitForFunction((s) => !document.querySelector(s + ".is-live"), card); assert.equal(await p.locator(card).count(), 1); assert.equal(await p.locator(card + " :is(input, button, details)").count(), 0); await c.end();
+  // Details: every field of before, and what they change is what is sent.
+  c = await keyAt("coder", SITE()); ({ p, card } = c); await p.click(card + " summary"); assert.equal(await open(), true); assert.deepEqual(await p.locator(card + " .cd-el-l:visible").allInnerTexts(), ["Name (optional)", "Secret type", "Header", "Prefix"]);
+  await p.fill(card + " #cdKeyHeader", "X-Api-Key"); await p.selectOption(card + " #cdKeyPrefix", ""); assert.equal(await p.innerText(card + " .cd-key-more code"), "X-Api-Key: <your key>"); await p.fill(card + " #cdKeyIn", V); await p.click(save); await p.waitForTimeout(300);
+  assert.deepEqual(c.st2.saved, [{ host: "api.stripe.com", name: "Stripe", header: "X-Api-Key", prefix: "", value: V }]); await c.end();
+  c = await keyAt("coder", SITE()); ({ p, card } = c); await p.click(card + " summary"); await p.selectOption(card + " #cdKeyType", "basic"); assert.deepEqual(await p.locator(card + " input:visible").evaluateAll((l) => l.map((e) => e.id)), ["cdKeyUser", "cdKeyPass", "cdKeyName"]);
+  await p.fill(card + " #cdKeyUser", "ana"); await p.fill(card + " #cdKeyPass", V); await p.click(save); await p.waitForTimeout(300); assert.deepEqual(c.st2.saved, [{ host: "api.stripe.com", name: "Stripe", basic: true, username: "ana", password: V }]); await c.end();
+  // A header that can't be used: Details opens by itself, with why. No name came: open from the start.
+  c = await keyAt("coder", SITE(), {}, "that header can't carry a key: one word"); ({ p, card } = c); await p.fill(card + " #cdKeyIn", V); assert.equal(await open(), false); await p.click(save); await p.waitForSelector(card + " .cd-secret-err:visible"); assert.equal(await open(), true); assert.equal(c.st2.answers.length, 0); assert.equal(await holds(c), false);
+  await p.click(card + " [data-secret-no]"); await p.waitForTimeout(300); assert.deepEqual(c.st2.answers, [{ pid: "p1keyabc", choice: "no" }]); c.errors.length = 0; await c.end();
+  c = await keyAt("coder", SITE(), { name: "" }); ({ p, card } = c); assert.equal(await open(), true); assert.match(await p.innerText(card), /^Paste your api\.stripe\.com key/); await c.end();
+  // A Mate's: the same key, sent as before.
+  c = await keyAt("mate", SITE()); ({ p, card } = c); await p.fill(card + " #glKeyIn", V); assert.equal(await holds(c), false); await p.click(card + " [data-secret-save]"); await p.waitForTimeout(400);
+  assert.deepEqual(c.st2.saved, [{ host: "api.stripe.com", name: "Stripe", header: "Authorization", prefix: "Bearer", value: V }]); assert.equal(c.st2.answers.length, 0); assert.equal(await holds(c), false); c.errors.length = 0; await c.end();
+});

@@ -1313,7 +1313,7 @@
     open: (g) => { const r = document.getElementById('gfGloopyApp'), t = [...document.querySelectorAll('.gf-place[data-place="assistant"], .gf-tab[data-agent="gloopy"]')].find((x) => x.getClientRects().length); if (r && r.hidden && t) t.click(); if (window.CoderPage && window.CoderPage.cur) window.CoderPage.close(); if (!S.project || S.project.id !== g.id) GL.openOne(g.id); },
     pick: () => ({ ...(S.pick ? { model: S.pick.model, effort: S.pick.effort } : {}), tz: deviceZone() }),
     saveSound: async (g, sound) => { const m = mateNow(g.id) || g, here = g.where === 'local' || g.here, H = window.gfLocalGloopys, r = here && H ? await H.edit(g.id, { sound }).catch(() => null) : await call('/gloopy/chats/' + encodeURIComponent(g.id), { method: 'POST', body: JSON.stringify({ sound }) }); if (!r || r.error || (r.status && r.status !== 200)) return (r && (r.error || (r.data && r.data.error))) || 'That could not be saved.'; m.sound = sound; if (S.project && S.project.id === g.id) S.project.sound = sound; return true; },
-    typing: (card) => { const r = S.root; if (!r) return; const c = card && [...r.querySelectorAll('.cd-secret, .cd-approve')].pop(); if (c) return c.scrollIntoView({ block: 'center' }); const b = r.querySelector('#cdIn') || r.querySelector('#cdVoiceMode'); if (b && !matchMedia('(pointer: coarse)').matches) b.focus(); } }) : null;
+    typing: (card) => { const r = S.root; if (!r) return; const c = card && [...r.querySelectorAll('.cd-secret, .cd-approve, .cd-secret-key')].pop(); if (c) return c.scrollIntoView({ block: 'center' }); const b = r.querySelector('#cdIn') || r.querySelector('#cdVoiceMode'); if (b && !matchMedia('(pointer: coarse)').matches) b.focus(); } }) : null;
   /** The chat with what is being said in its voice chat under it, until those words are the chat's own (events). */
   function withVoice(f) {
     const add = MV.on() && S.phase === 'chat' && S.project && MV.id() === S.project.id ? MV.events() : [], was = S.events; if (!add.length) return f();
@@ -12114,31 +12114,26 @@
     const live = asks ? (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !(typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) : !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user');
     const header = e.header || 'Authorization', prefix = e.prefix == null ? 'Bearer' : e.prefix;
     // (An older card's "Basic" sent the key as the user name: a username and password now.)
-    const basic = e.kind === 'basic' || prefix === 'Basic';
-    const field = (k, label, input) => '<div class="cd-secret-field"><label class="cd-secret-l" for="' + KEY_ID + k + '">' + label + '</label>' + input + '</div>';
-    const text = (k, v, max) => '<input id="' + KEY_ID + k + '" class="cd-secret-in" type="text" value="' + esc(v || '') + '"' + (max ? ' maxlength="' + max + '"' : '') + ' autocomplete="off" spellcheck="false">';
-    const typed = (k) => '<input id="' + KEY_ID + k + '" class="cd-secret-in" type="password" autocomplete="off" spellcheck="false">';
-    const at = asks ? ' data-secret-pid="' + esc(e.pid) + '"' : '';
-    // (MATE'S, 2026-12-28: only the box for the key, or a name and a password; how it is sent is Mate's to say, and goes with it unseen.)
-    if (typeof GLS === 'function' && GLS() && window.mateAskCard) {
-      const hid = (k, v) => '<input type="hidden" id="' + KEY_ID + k + '" value="' + esc(v) + '">', box = (k, ph, type) => '<input id="' + KEY_ID + k + '" class="cd-secret-in" type="' + type + '" placeholder="' + ph + '" aria-label="' + ph + '" autocomplete="off" autocapitalize="off" spellcheck="false">';
-      return window.mateAskCard({ kind: 'keys', title: basic ? 'Your login for ' + (e.name || e.host) : 'Paste your ' + (e.name ? String(e.name).replace(/\s+(?:api\s+)?key$/i, '') : e.host) + ' key', at: e.reason || '' }, { html: !live ? '' : hid('Name', e.name || '') + hid('Type', basic ? 'basic' : 'token') + hid('Header', header) + hid('Prefix', basic ? 'Bearer' : prefix) + (basic ? box('User', 'Username', 'text') + box('Pass', 'Password', 'password') : box('In', 'Paste the key here', 'password')) + '<p class="gls-ln">It’s kept in your Vault. I never see it.</p><p class="cd-secret-err" role="alert" hidden></p>',
-        esc, live, small: 'Needs you', cls: 'gls-key cd-secret-key' + (live ? ' is-live' : ''), btns: live ? '<button type="button" class="cd-secret-no" data-secret-no="' + esc(e.host) + '">Not now</button><button type="button" class="cd-secret-save" data-secret-save="' + esc(e.host) + '" disabled>Save</button>' : '' });
-    }
-    return '<div class="cd-secret cd-secret-key' + (live ? ' is-live' : '') + '"' + (live ? at : '') + '><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">' + (GLOOPY ? meH() + ' needs a key for ' : 'Coder needs a secret for ') + esc(e.host) + '</b>' +
-      (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
-      '<p class="cd-secret-how">Sent as <code>' + esc(keySentAs(basic, header, prefix)) + '</code></p>' +
-      (GLOOPY ? '<p class="cd-secret-p">It’s kept sealed for ' + meH() + ' and only sent to ' + esc(e.host) + ': it is added to ' + meH() + '’s requests to ' + esc(e.host) + ' after they leave its computer, so ' + meH() + ' never sees it.</p>'
-        : '<p class="cd-secret-p">This secret is saved on the environment of this chat: every chat that uses it can reach ' + esc(e.host) + ' with it. It\'s kept secure: Coder never sees it, and it\'s only sent to ' + esc(e.host) + '.</p>') +
-      (live ? field('Name', 'Name (optional)', text('Name', e.name, 60)) +
-        field('Type', 'Secret type', '<select id="' + KEY_ID + 'Type" class="cd-secret-in"><option value="token"' + (basic ? '' : ' selected') + '>Token</option><option value="basic"' + (basic ? ' selected' : '') + '>Username and password</option></select>') +
-        '<div class="cd-secret-tok"' + (basic ? ' hidden' : '') + '><div class="cd-secret-row">' + field('Header', 'Header', text('Header', header, 40)) +
-          field('Prefix', 'Prefix', '<select id="' + KEY_ID + 'Prefix" class="cd-secret-in">' + KEY_WORDS.map((w) => '<option value="' + w + '"' + (w === (basic ? 'Bearer' : prefix) ? ' selected' : '') + '>' + (w || '(none)') + '</option>').join('') + '</select>') + '</div>' +
-          field('In', 'Token', typed('In')) + '</div>' +
-        '<div class="cd-secret-basic"' + (basic ? '' : ' hidden') + '>' + field('User', 'Username', text('User', '', 0)) + field('Pass', 'Password', typed('Pass')) + '</div>' +
-        '<p class="cd-secret-err" hidden></p>' +
-        '<div class="cd-secret-btns"><button type="button" class="cd-secret-no" data-secret-no="' + esc(e.host) + '"' + at + '>Decline</button><button type="button" class="cd-secret-save" data-secret-save="' + esc(e.host) + '"' + at + ' disabled>Save</button></div>'
-      : '') + '</div>';
+    const basic = e.kind === 'basic' || prefix === 'Basic', word = basic ? 'Bearer' : prefix, name = String(e.name || '');
+    // ONE GRAY CARD FOR CODER AND THE MATES (2026-12-31, ask-card.css): the box for the key (or a name and a password). How it is sent goes with it: a
+    // Mate's unseen, Coder's under Details, which is open when Coder gave the key no name.
+    const title = basic ? 'Your login for ' + (name || e.host) : 'Paste your ' + (name ? name.replace(/\s+(?:api\s+)?key$/i, '') : e.host) + ' key';
+    const box = (k, ph, type) => '<input id="' + KEY_ID + k + '" class="cd-el-in" type="' + type + '" placeholder="' + ph + '" aria-label="' + ph + '" autocomplete="off" autocapitalize="off" spellcheck="false">';
+    const typed = (cls, on, html) => '<div class="cd-key-f ' + cls + '"' + (on ? '' : ' hidden') + '>' + html + '</div>';
+    const hid = (k, v) => '<input type="hidden" id="' + KEY_ID + k + '" value="' + esc(v) + '">';
+    const field = (k, label, input) => '<div class="cd-el-f"><label class="cd-el-l" for="' + KEY_ID + k + '">' + label + '</label>' + input + '</div>';
+    const text = (k, v, max) => '<input id="' + KEY_ID + k + '" class="cd-el-in" type="text" value="' + esc(v) + '" maxlength="' + max + '" autocomplete="off" spellcheck="false">';
+    const pick = (k, l, at) => '<select id="' + KEY_ID + k + '" class="cd-el-in">' + l.map(([v, t]) => '<option value="' + v + '"' + (v === at ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
+    const how = GLOOPY ? hid('Name', name) + hid('Type', basic ? 'basic' : 'token') + hid('Header', header) + hid('Prefix', word)
+      : '<details class="cd-key-more"' + (name ? '' : ' open') + '><summary class="gf-askc-all">Details</summary><div class="gf-askc-in cd-el-form">' + field('Name', 'Name (optional)', text('Name', name, 60)) +
+        field('Type', 'Secret type', pick('Type', [['token', 'Token'], ['basic', 'Username and password']], basic ? 'basic' : 'token')) +
+        '<div class="cd-key-two cd-secret-tok"' + (basic ? ' hidden' : '') + '>' + field('Header', 'Header', text('Header', header, 40)) + field('Prefix', 'Prefix', pick('Prefix', KEY_WORDS.map((w) => [w, w || '(none)']), word)) + '</div>' +
+        '<p class="cd-el-desc">Sent as <code>' + esc(keySentAs(basic, header, prefix)) + '</code></p></div></details>';
+    const at = asks ? ' data-secret-pid="' + esc(e.pid) + '"' : '', kept = GLOOPY ? 'It’s kept in your Vault. I never see it.' : 'It’s kept in this chat’s environment, for every chat that uses it, and only sent to ' + esc(e.host) + '. Coder never sees it.';
+    return '<div class="gf-askc cd-secret-key' + (live ? ' is-live"' + at : '"') + ' data-who="' + esc(GLOOPY ? me() : 'Coder') + '" role="group" aria-label="' + esc(title) + '"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.lock + '</span><b class="gf-askc-q">' + esc(title) + '</b></div>' +
+      (e.reason ? '<p class="gf-askc-l">' + esc(e.reason) + '</p>' : '') +
+      (live ? typed('cd-secret-tok', !basic, box('In', 'Paste the key here', 'password')) + typed('cd-secret-basic', basic, box('User', 'Username', 'text') + box('Pass', 'Password', 'password')) + '<p class="gf-askc-l">' + kept + '</p>' + how +
+        '<p class="gf-askc-err cd-secret-err" role="alert" hidden></p><div class="gf-askc-b"><button type="button" class="gf-askc-no" data-secret-no="' + esc(e.host) + '"' + at + '>Not now</button><button type="button" class="gf-askc-yes" data-secret-save="' + esc(e.host) + '"' + at + ' disabled>Save</button></div>' : '') + '</div>';
   }
   // THE APPROVAL LINE (design 16, picked by the owner, 2026-11-24): a tool set to Ask is one quiet indented line in the chat:
   // the tool's icon (GitHub's own mark for GitHub's tools), a short label with a small grey line under it, and small pills:
@@ -20157,7 +20152,8 @@
     if (!GLOOPY) { if (!S.headRO && typeof ResizeObserver === 'function') { S.headRO = new ResizeObserver(() => headFit()); S.headRO.observe(root); } if (splitHere() || S.headFold) headFit(); }
     { const rpEl = root.querySelector('.cd-rpanel'), hd = root.querySelector('.cd > .cd-head'); if (rpEl && hd) rpEl.style.top = (hd.offsetTop + hd.offsetHeight) + 'px'; }
     const keyPid = keyKept ? String(keyKept.dataset.secretPid || '') : '';
-    const keyNew = /^p[0-9a-z]{2,24}$/.test(keyPid) ? root.querySelector('.cd-secret-key[data-secret-pid="' + keyPid + '"]') : null;
+    const keyNew = /^p[0-9a-z]{2,24}$/.test(keyPid) ? [...root.querySelectorAll('.cd-secret-key[data-secret-pid="' + keyPid + '"]')].find((c) => c !== keyKept) : null;
+    if (keyKept && !keyNew) keyKept.remove(); // (answered: it is drawn as answered, and the live one goes. It stayed under it, with its box and buttons. 2026-12-31)
     if (keyNew) {
       keyNew.replaceWith(keyKept);
       const f = keyAt && keyAt.id ? keyKept.querySelector('#' + keyAt.id) : null;
@@ -20988,9 +20984,8 @@
     const keySay = (card, t) => { const p = card.querySelector('.cd-secret-err'); if (p) { p.textContent = t; p.hidden = !t; } };
     const keyShow = (card) => {
       const f = keyForm(card), pid = card.dataset.secretPid || '';
-      const tok = card.querySelector('.cd-secret-tok'), two = card.querySelector('.cd-secret-basic'), how = card.querySelector('.cd-secret-how code'), save = card.querySelector('[data-secret-save]');
-      if (tok) tok.hidden = f.basic;
-      if (two) two.hidden = !f.basic;
+      const how = card.querySelector('.cd-key-more code'), save = card.querySelector('[data-secret-save]');
+      card.querySelectorAll('.cd-secret-tok, .cd-secret-basic').forEach((x) => { x.hidden = f.basic !== x.matches('.cd-secret-basic'); });
       if (how) how.textContent = keySentAs(f.basic, f.header, f.prefix);
       if (save) save.disabled = !!(pid && S.keyTold && S.keyTold[pid]) || !((pid && S.keySaved && S.keySaved[pid]) || (f.basic ? f.username : f.value));
     };
@@ -21014,7 +21009,7 @@
       if (!pid || !(S.keySaved && S.keySaved[pid])) {
         const r = await call('/projects/' + encodeURIComponent(id) + '/secret', { method: 'POST', body: JSON.stringify(f.basic ? { host, name: f.name, basic: true, username: f.username, password: f.password } : { host, name: f.name, header: f.header, prefix: f.prefix, value: f.value }) });
         for (const k of ['In', 'Pass']) { const x = card.querySelector('#' + KEY_ID + k); if (x) x.value = ''; }
-        if (r.status !== 200) { keySay(card, (r.data && r.data.error) || 'It could not be saved.'); return keyShow(card); }
+        if (r.status !== 200) { const d = card.querySelector('.cd-key-more'); if (d && /\bheader\b|word before the key/.test((r.data && r.data.error) || '')) d.open = true; keySay(card, (r.data && r.data.error) || 'It could not be saved.'); return keyShow(card); }
         if (S.env) S.env.secrets = r.data.secrets;
         if (!pid) return send((GLOOPY ? 'I saved the key for ' : 'I saved the secret for ') + host + '.');
         S.keySaved = { ...(S.keySaved || {}), [pid]: true };

@@ -2042,9 +2042,8 @@ test("GL49 (2026-11-09) saved logins, for real (where Chromium is installed): yo
 
 test("GL50 (2026-11-09) on the page: in Mate's chat the key card says the key is Mate's (not one of Coder's environments) and reads it from Mate's own screen; the sign-in card says a login is kept only when its box is ticked", async () => {
   const ui = pageWords();
-  assert.match(ui, /\(GLOOPY \? 'Mate needs a key for ' : 'Coder needs a secret for '\) \+ esc\(e\.host\)/);
-  assert.match(ui, /\(GLOOPY \? '<p class="cd-secret-p">It’s kept sealed for Mate and only sent to ' \+ esc\(e\.host\) \+ ': it is added to Mate’s requests to ' \+ esc\(e\.host\) \+ ' after they leave its computer, so Mate never sees it\.<\/p>'/);
-  assert.match(ui, /: '<p class="cd-secret-p">This secret is saved on the environment of this chat: /, "Coder's own card is as it was");
+  // (One gray card for both since 2026-12-31; only where the key is kept differs.)
+  assert.match(ui, /kept = GLOOPY \? 'It’s kept in your Vault\. I never see it\.' : 'It’s kept in this chat’s environment, for every chat that uses it, and only sent to ' \+ esc\(e\.host\) \+ '\. Coder never sees it\.';/);
   // (Since 2026-11-14, Claude Code's request_credential form: the card's own fields, by ids of this screen's own, never Coder's.)
   assert.match(ui, /const KEY_ID = \(GLOOPY \? 'gl' : 'cd'\) \+ 'Key';/);
   assert.match(ui, /const keyVal = \(card, k\) => \{ const x = card\.querySelector\('#' \+ KEY_ID \+ k\);/, "the box in this card, not Coder's");

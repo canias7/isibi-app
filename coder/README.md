@@ -875,7 +875,11 @@ runs on the person's computer, and on the cloud machines. The original three ste
      `test/plan-mode.test.mjs`.
    - *request_secret*: Claude Code's request_credential, its description and inputs
      word for word; the card waits in the turn ("saved", and Coder retries; a
-     decline is "Denied by owner"). Tests: `test/request-secret.test.mjs`.
+     decline is "Denied by owner"). Since 2026-12-31 one gray card for Coder and a
+     Mate (`keyCardHTML`): one box for the key, where it is kept, Not now and Save;
+     the name, type, header and prefix are under Details in Coder's (open when no
+     name came), and go along unseen in a Mate's. Tests:
+     `test/request-secret.test.mjs`, `test/cards-ask-1231.test.mjs`.
    - *The cloud environment tools* (get_environment, update_environment,
      create_environment, switch_environment, list_environments), their approval cards,
      the Worker's `/environments`, `/projects/:id/env`, `/projects/:id/environment`

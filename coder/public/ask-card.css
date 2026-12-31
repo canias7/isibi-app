@@ -61,6 +61,11 @@ html.ph .gf-askc .gf-askc-f textarea { font-size: 16px; } /* (smaller, and an iP
 .gf-askc-b > a.cd-el-open { box-sizing: border-box; display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: max-content; min-height: 38px; padding: 4px 10px; border-radius: 19px; font-size: 15px; font-weight: 550; line-height: 1.3; text-decoration: none; }
 .gf-askc.gf-askc:not(.is-opened) .cd-el-open, .gf-askc.is-opened.is-opened .cd-el-go { background: var(--ga-k); color: var(--ga-kx); } .gf-askc.is-opened.is-opened .cd-el-open, .gf-askc.gf-askc:not(.is-opened) .cd-el-go { background: var(--ga-w); color: var(--ga-tx); } .gf-askc a.cd-el-open:focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }
 
+/* A KEY (coder.js keyCardHTML; Coder and a Mate, 2026-12-31): the box for it on the card; how it is sent under Details, in the darker box. */
+.gf-askc .cd-key-f { display: flex; flex-direction: column; gap: 8px; margin-top: 11px; } .gf-askc .cd-key-f + .gf-askc-l { margin-top: 8px; } .gf-askc :is(.cd-key-f, .cd-key-two)[hidden] { display: none; }
+.cd-key-more > summary { cursor: pointer; list-style: none; } .cd-key-more > summary::-webkit-details-marker { display: none; } .cd-key-more[open] > summary { color: var(--ga-tx); } .cd-key-more > summary:focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }
+.cd-key-two { display: flex; gap: 8px; } .cd-key-two > .cd-el-f { flex: 1 1 0; } .cd-key-more code { padding: 0; background: none; font: 13px/1.4 ui-monospace, "Geist Mono", Menlo, monospace; color: inherit; overflow-wrap: anywhere; }
+
 /* Answered: one quiet line where it was. */
 .gf-askc-done { margin: 0; padding: 0 14px; font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ga-ld); overflow-wrap: anywhere; } .gf-askc-done b { font-weight: 600; } html { --ga-ld: #666; } html[data-theme="dark"] { --ga-ld: #aaa; }
 .gf-askc-done b + .gf-askc-dot { margin: 0 5px; }
