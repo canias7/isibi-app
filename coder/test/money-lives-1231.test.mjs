@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DAY_MS, PLAN, TICKS } from "../src/plan-config.mjs";
-import { apply, fresh, room } from "../src/plan-ledger.mjs";
+import { apply, close, fresh, open, room, view } from "../src/plan-ledger.mjs";
 import { world } from "./team-fakes.mjs";
 
 const HOUR = 3_600_000;
@@ -90,4 +90,14 @@ run("a pack given back at once is not counted in a team's limit for packs any mo
   const buy = () => ana.post(url + "/checkout", { kind: "pack", uid: leo.id, cents: 2000 }), spent = async () => { const v = (await ana.get(url + "?fresh=1")).d; return [v.more.spent, v.people.find((p) => p.uid === leo.id).packs]; };
   const c = S.pay((await buy()).d.url); w.forward(60_000); assert.deepEqual(await spent(), [2000, 2000]);
   c.refunded = true; c.amount_refunded = c.amount; assert.deepEqual(await spent(), [0, 0]); assert.equal((await buy()).status, 200);
+});
+test("what is left of the extra use is a part of the packs since there was none, not of every pack ever bought", () => {
+  const T0 = Date.UTC(2027, 0, 31), sub = { id: "sub_1", status: "active", plan: "pro", every: "month", start: T0, end: Date.UTC(2027, 1, 28) }, s = fresh(), packs = []; s.customer = "cus_1"; let seq = 0, now = T0;
+  const buy = (...ids) => { for (const id of ids) packs.unshift({ id, session: "cs_" + id, cents: 1000, at: (now += 60_000) }); apply(s, { seq: (seq += 1), customer: "cus_1", sub, packs }, now); }, use = (usd) => { const id = "x" + (seq += 1); assert.ok(open(s, { id, est: 1, who: "coder" }, now).ok); close(s, { id, ticks: Math.round(usd * TICKS) }, now); }, says = () => { const { left, count } = view(s, now).packs; return [left, count]; };
+  buy("a"); assert.deepEqual(says(), [100, 1]); use(13.33); assert.deepEqual(says(), [100, 1]); use(3.335); assert.deepEqual(says(), [50, 1]);
+  // (One more while some is left: a part of both, and it only goes down as it is used.)
+  buy("b"); assert.deepEqual(says(), [75, 2]); use(3.335); assert.deepEqual(says(), [50, 1]); use(6.67); assert.deepEqual(says(), [0, 0]);
+  // (None left, and two bought: all of it is there.)
+  buy("c", "d"); assert.deepEqual(says(), [100, 2]); use(6.67); assert.deepEqual(says(), [50, 1]);
+  packs.find((p) => p.id === "d").gone = true; buy(); assert.deepEqual(says(), [0, 0]); packs.find((p) => p.id === "d").gone = false; buy(); assert.deepEqual(says(), [50, 1]);
 });

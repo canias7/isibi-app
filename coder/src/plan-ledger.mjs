@@ -234,7 +234,8 @@ export function view(s, now) {
   sweep(s, now); roll(s, now);
   const on = running(s, now), p = s.sub, r = room(s, now), used = on ? pct(s.month.used, maxOf(s, now)) : 0;
   const state = s.free ? "free" : on === "past_due" ? "past_due" : on ? on : p ? (p.status === "disputed" || p.status === "refunded" ? p.status : p.status === "past_due" ? "unpaid" : "ended") : "none";
-  const packed = s.packs.filter((x) => !x.gone);
+  // (Of the packs since there were none left: those used up before would make a new one look nearly used up.)
+  const since = s.packs.findLastIndex((x) => x.anew), packed = s.packs.filter((x, i) => !x.gone && (i >= since || x.left > 0));
   const parts = {};
   const from = on ? new Date(s.month.start).toISOString().slice(0, 10) : "";
   for (const [d, x] of Object.entries(s.days)) if (d >= from) for (const [k, v] of Object.entries(x)) parts[k] = (parts[k] || 0) + v;
@@ -329,7 +330,7 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
   return { ok: true };
 }
 function takePacks(s, packs) {
-  const had = new Map(s.packs.map((p) => [p.id, p]));
+  const had = new Map(s.packs.map((p) => [p.id, p])), none = !packsLeft(s);
   for (const p of packs) {
     const old = had.get(p.id);
     // (A pack given back or fought over holds nothing; one won back holds what it had left.)
@@ -337,6 +338,7 @@ function takePacks(s, packs) {
     else s.packs.push({ id: String(p.id), session: String(p.session || ""), ticks: packOf(), left: packOf(), cents: n(p.cents), at: p.at, ...(p.gone ? { gone: true } : {}) });
   }
   s.packs.sort((a, b) => a.at - b.at);
+  const first = none && s.packs.find((p) => !had.has(p.id)); if (first) first.anew = true;
 }
 /**
  * A SEAT IN A TEAM (2026-12-25, src/team-ledger.mjs): a person's place in a team has its own record here, and the team says what is in
