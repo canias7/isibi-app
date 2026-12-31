@@ -5468,6 +5468,7 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   **It does not work while Stripe is the seller** (`STRIPE_MANAGED` on): Stripe then lets nobody pay an invoice with another card, so the row is hidden and nothing is tried.
 - **A new card after a declined renewal** (`payOwed`, 2026-12-31): the renewal is asked for at once with it, when the person comes back from Stripe's page and on Stripe's news `customer.updated`, once for each card and
   invoice (the request's own mark); never with a card from before that renewal, nor for a plan that ends. The same for a team (`teamCard`), whose plan also goes on with the new card (`cardOf`).
+  A card kept at Stripe from before and made the main one there counts too, from Stripe's news of that choice (`chosenAt`): the plan is paid with it from then on.
 - **Plans opened from Billing** closes to Billing by its own way back only (`CoderPage.close(false, true)`: Back, Escape); anything else that closes it, a chat pressed in the sidebar say, is what shows (`test/page-back-1231.test.mjs`).
 - **A renewal the bank only wants to check** (`bankAsks`: the invoice's payment is `requires_action`): Billing's top line says so with "Check and pay" (Stripe's page of that invoice) in place of "Update your card", which wouldn't help (`gfBilling.asks`, `planWords`).
 - **Trying a renewal without waiting a month**: `stripe-test-renew.mjs`, by the workflow "test stripe" (`look`, `renew`, `refund`); `look` also says what Stripe will ask for at the next renewal; a test key only, and only customers whose address has "+gfpay" in it.
@@ -5572,7 +5573,8 @@ refused until it is listed in `seatPassOk`. Then the team is asked, every time, 
 computer and asks no AI. The first look of a sitting (ten minutes) is written in the team's activity. Vaults, connectors and settings have no address there.
 
 **Joining and setting up.** An invite's link opens one screen: who can view the work, and Join, which is the yes to it (`agree` with the join; when more people
-can look by then than the screen said, they are asked again). A team is paid for without a name; its admin is then asked once for name and logo (`setup`,
+can look by then than the screen said, they are asked again). The page keeps the invite in its tab over the sign-in, until Join, "not now", or the
+server's word that it was used, is gone or has run out. A team is paid for without a name; its admin is then asked once for name and logo (`setup`,
 `src/team-logo.mjs`: a PNG, JPEG or WebP of at most 200 KB, for the people in the team).
 
 **Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
@@ -5582,7 +5584,7 @@ at most, checked by `picked` in `src/team-config.mjs`.
   the admin takes it off. `POST /team/<id>/seats` ("Change seats"): more are paid for at once for the days left, fewer count from the next bill and can be kept until then (`keep`); never fewer than the people,
   the invites that wait and the smallest team (`least`), at most 100. A team from before began with the seats it had paid for.
 - **An invite holds a seat from the moment it is sent** (`seat` on the invite), so nobody's joining charges anybody. None is empty: `invite`, `resend`, `seats` and `seat` answer what it costs (409, "pay"); with
-  `pay: true` it is bought first, and a card that is refused leaves everything as it was. `most` and `bill` are what the button said, now and each time from then on (cents): another price by now is said again, not charged.
+  `pay: true` it is bought first, and a card that is refused leaves everything as it was. So does one whose bank wants to check first that it is them (`why: "bank"`): the answer says that, since there is no page to do that check on for seats, or for a team's move to the year. `most` and `bill` are what the button said, now and each time from then on (cents): another price by now is said again, not charged.
   `look: true` only says it. An invite from before that holds none takes an empty seat, else the person is told, and the admin by email once a day. Company sign-in with "New people join by themselves" is the one
   place where joining buys a seat, an empty one first.
 - **Another kind of seat for somebody:** an empty one of that kind that stays on the bill is taken at once, for nothing, and theirs stays, empty. None: their seat itself changes, up for the difference now, down at the next bill.

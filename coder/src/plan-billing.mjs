@@ -93,16 +93,19 @@ export async function cardPage(env, uid, { origin, app }, { fetchFn = fetch } = 
 /**
  * A CARD CHANGED ON STRIPE'S PAGE becomes the customer's, but a plan bought here has a card of its own, and would go on with the old one: the
  * newer of the two is made the plan's. (With Stripe as the seller its own page does this, and it can't be done from here.)
+ * A card kept there from before can be made the main one too: `o.chosen` (`chosenAt`) says when, and it counts as if it was put in then.
  */
 export async function sameCard(env, uid, o) {
   const { customer, sub } = await account(env, uid, "who");
   return !!customer && !!sub && sub.status !== "ended" && cardOf(env, customer, sub.id, o);
 }
+/** When a customer's main card was made another one, by Stripe's news of it (docs.stripe.com/api/events/object: `previous_attributes`). 0: this news is not about that. */
+export const chosenAt = (ev) => (ev.type === "customer.updated" && ((ev.data.previous_attributes || {}).invoice_settings || {}).default_payment_method !== undefined ? Number(ev.created) || 0 : 0);
 /** The same for any customer (a person's or a team's) and its plan. */
 export async function cardOf(env, customer, subId, o) {
   if (managed(env)) return false;
   const c = await cards(env, customer, subId, o);
-  if (byStripe(env, c.sub) || !c.sub || !["active", "trialing", "past_due", "unpaid"].includes(c.sub.status) || !c.own || !c.theirs || idOf(c.own) === idOf(c.theirs) || !(c.theirs.created > c.own.created) || idOf(c.theirs.customer) !== customer) return false;
+  if (byStripe(env, c.sub) || !c.sub || !["active", "trialing", "past_due", "unpaid"].includes(c.sub.status) || !c.own || !c.theirs || idOf(c.own) === idOf(c.theirs) || !(c.theirs.created > c.own.created || (o.chosen || 0) > Math.max(c.own.created, c.sub.created)) || idOf(c.theirs.customer) !== customer) return false;
   await stripe(env, "POST", "/subscriptions/" + c.sub.id, { default_payment_method: idOf(c.theirs) }, o);
   return true;
 }

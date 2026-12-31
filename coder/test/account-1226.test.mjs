@@ -30,6 +30,15 @@ test("a computer, with plans and teams off: the card has no tabs, no usage and n
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+test("the card with a page open: whole, over the page, and each button in it can be pressed", skip, async () => {
+  const { page: p, ctx, errors } = await site(await browser(), { width: 1280, height: 800, touch: false });
+  for (const page of ["#cdSidePlugins", "#cdSideMemory"]) {
+    await p.click(page); await settled(p); await p.click("#gfEmail"); await p.waitForSelector("#acCard");
+    assert.deepEqual(await p.evaluate(() => { const c = document.getElementById("acCard"), r = c.getBoundingClientRect(); return [r.right > document.querySelector(".cd-page").getBoundingClientRect().left + 40, ...[[r.right - 24, r.top + 30], [r.right - 24, r.bottom - 10]].map(([x, y]) => c.contains(document.elementFromPoint(x, y)))]; }), [true, true, true], page);
+    await p.keyboard.press("Escape"); assert.equal(await p.locator("#acCard").count(), 0);
+  }
+  await p.click("#gfEmail"); await p.click("#acCard .ac-edit", { timeout: 3000 }); await p.waitForSelector("#acCard", { state: "detached" }); assert.deepEqual(errors, []); await ctx.close();
+});
 test("General: each row opens its own page, with an arrow back up, and none of today's controls is lost", skip, async () => {
   const { page: p, ctx, errors } = await site(await browser(), { width: 1280, height: 800, touch: false, start: "/settings/general" });
   await settled(p);

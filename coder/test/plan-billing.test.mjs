@@ -52,6 +52,13 @@ test("the card changed on Stripe's page is the one the plan is paid with from th
   const d = (await t.me("/billing?fresh=1")).data; assert.equal(d.card.last4, "0005"); assert.equal(d.backup.last4, "5454"); assert.equal(t.sub.default_payment_method, p.id);
   const q = t.S.newCard((await t.me("/card", {})).data.url, "visa", "1111"); assert.equal(await t.news(t.S.customers[t.sub.customer], { type: "customer.updated" }), 200); assert.equal(t.sub.default_payment_method, q.id, "the news alone does it too");
 });
+test("a card kept at Stripe from before and made the main one there is the plan's too, from the news of that choice", async () => {
+  const t = await setup(), was = t.sub.default_payment_method, cus = t.S.customers[t.sub.customer], at = Date.now(), says = (made, x = { invoice_settings: { default_payment_method: was } }) => t.news(cus, { type: "customer.updated", was: x, made: Math.floor((at + made) / 1000) });
+  const p = t.S.newCard((await t.me("/card", {})).data.url); await t.me("/billing?fresh=1"); assert.equal(t.sub.default_payment_method, p.id); cus.theirs = was;
+  assert.equal(await says(3600_000, { email: "old@x.test" }), 200); assert.equal(t.sub.default_payment_method, p.id, "news of something else changes no card");
+  assert.equal(await says(-3600_000), 200); assert.equal(t.sub.default_payment_method, p.id, "nor does a choice made before the plan's own card came");
+  assert.equal(await says(3600_000), 200); assert.equal(t.sub.default_payment_method, was); assert.equal((await t.me("/billing")).data.card.last4, "4242"); assert.equal(t.S.charges.length, 1, "nothing is charged by it");
+});
 test("a backup card: saved without paying, a newer one takes its place, and Remove takes off every one of them, never the main card", async () => {
   const t = await setup(), a = t.S.sessions.at(-1).asked; assert.equal(a.mode, "setup"); assert.equal(a.payment_method_types[0], "card"); assert.equal(a.line_items, undefined); assert.equal(t.S.charges.length, 1);
   await new Promise((ok) => setTimeout(ok, 1100)); const two = t.S.pay((await t.me("/backup", { app: true })).data.url); two.card.last4 = "9999"; assert.match(t.S.sessions.at(-1).asked.success_url, /\/plan-done$/); assert.equal((await t.me("/billing")).data.backup.last4, "9999");

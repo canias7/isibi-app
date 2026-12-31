@@ -42,6 +42,14 @@ Messages had only been tried with stand-ins. Now the whole of it was run on Clou
 
 Messages is switched on for the test copy, test.gofarther.dev, only. It shows there after its next deploy.
 
+## 2026-12-31: five small things found while trying memberships on the test site
+
+- You already had a card saved at Stripe and made it the main one there: the plan went on using the other card. Now the card you chose last pays, from the next payment on. The same for a team.
+- An admin adds a seat, and their bank wants to check that it's them first: it said "The card was refused". Now it says that the bank wants to check, that nothing was changed, and that another card can be put in under Billing.
+- A team's payment waits only for that check: Billing said "Check and pay" and, right under it, "Change the card before then". The second one is gone in that case, because another card isn't needed.
+- With a page open, Plugins say, the card that comes up when you press your name was cut off by it, and "Edit profile" couldn't be pressed. It lies over the page now.
+- Someone joined a team and later pressed the same invite link again: it said "This invite was used already", and from then on that tab came back to those words at every other address, until it was closed. Now it is said once, and the next page opens as ever.
+
 ## 2026-12-31: the left side stands in the same places with Coder and with the Mates (on the branch)
 
 On the website and in the desktop app, light and dark:

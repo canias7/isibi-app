@@ -114,8 +114,8 @@ export function fakeStripe({ now = () => Date.now() } = {}) {
   };
   S.fight = (c, status) => { c.disputed = true; const d = S.disputes.find((x) => x.charge === c.id); if (d) d.status = status; else S.disputes.push({ id: id("dp"), charge: c.id, status }); };
   /** The news Stripe would send, signed. */
-  S.news = async (object, { type = "x", eid = id("evt"), secret = KEYS.STRIPE_WEBHOOK_SECRET, at = now() } = {}) => {
-    const body = JSON.stringify({ id: eid, type, data: { object } }), t = Math.floor(at / 1000);
+  S.news = async (object, { type = "x", was, made, eid = id("evt"), secret = KEYS.STRIPE_WEBHOOK_SECRET, at = now() } = {}) => {
+    const body = JSON.stringify({ id: eid, type, created: made || Math.floor(at / 1000), data: { object, ...(was ? { previous_attributes: was } : {}) } }), t = Math.floor(at / 1000);
     const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const v = [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(t + "." + body)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     return new Request("https://coder.gofarther.dev/api/coder/plan/webhook", { method: "POST", body, headers: { "stripe-signature": "t=" + t + ",v1=" + v } });
