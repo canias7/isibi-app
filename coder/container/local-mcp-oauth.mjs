@@ -329,21 +329,28 @@ async function formPost(fetchFn, url, form, ms = 15_000, headers = {}) {
   return { r };
 }
 
+// (What a sign-in server calls a sign-in that is over: the account's side has the same list, src/coder-mcp.mjs ENDED.)
+const ENDED = /^(?:invalid_grant|invalid_client|unauthorized_client|incorrect_client_credentials|(?:invalid|bad|expired|revoked)_(?:refresh_)?token|(?:refresh_)?token_(?:expired|revoked|invalid)|invalid_auth|account_inactive)$/i;
+// (`passing`: why, when it was only a trouble of the server's: too busy, down, not reached. The sign-in itself is as good as it was. 2026-12-31.)
 async function tokenCall(fetchFn, url, form0, client = {}) {
   try {
     const { form, headers } = clientAuth(form0, client);
     const p = await formPost(fetchFn, url, form, 15_000, headers);
-    if (p.why) return { why: p.why };
+    if (p.why) return { why: p.why, passing: p.why };
     const r = p.r;
     const j = await r.json().catch(() => null);
-    if (!r.ok || !j) return { why: "the token answer was HTTP " + r.status };
-    return j;
-  } catch (e) { return { why: String((e && e.message) || e) }; }
+    const over = [400, 401, 403].includes(r.status) || (!!j && ENDED.test(String(j.error || ""))), passing = over || (j && j.access_token) ? {} : { passing: "the sign-in server refused (" + r.status + ")" };
+    if (!r.ok || !j) return { why: "the token answer was HTTP " + r.status, ...passing };
+    return { ...j, ...passing };
+  } catch (e) { return { why: String((e && e.message) || e), passing: "the sign-in server could not be reached" }; }
 }
 
 // (One refresh at a time for each endpoint: a second caller waits for the first's answer, so a server that rotates refresh
 // tokens never sees the old one twice.)
 const refreshing = new Map();
+const troubles = new Map();
+/** Why the last renewal of this sign-in didn't come, when it was a trouble that passes (tokenCall's `passing`); else "". */
+export const renewTrouble = (endpoint, store) => troubles.get(((store && store.file) || "") + "\n" + endpoint) || "";
 
 /**
  * The saved access token for an endpoint, refreshed first when it has run out (and a refresh token is there); "" when none.
@@ -365,6 +372,7 @@ export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now(
     if (rec.access_token !== was) return rec.access_token;
     const tok = await tokenCall(fetchFn, rec.token_endpoint, { grant_type: "refresh_token", refresh_token: rec.refresh_token, ...(rec.resource ? { resource: rec.resource } : {}) }, rec);
     // (Refused because another chat on this computer spent it first: the token that one saved.)
+    if (tok.passing) troubles.set(key, tok.passing); else troubles.delete(key);
     if (!tok.access_token) { const now2 = store.get(endpoint); if (now2 && now2.access_token && now2.access_token !== rec.access_token) return now2.access_token; return force ? "" : rec.access_token; }
     // (Cleared, or signed in again, while this was on its way: that stays as it is. 2026-12-29.)
     const cur = store.get(endpoint);

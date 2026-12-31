@@ -36,7 +36,7 @@ import { programToStart } from "./coder-winprog.mjs";
 import { TASK_MARK, markOf } from "./coder-freeze.mjs";
 import { macMarked, winStop } from "./coder-stop.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN } from "./local-mcp-manage.mjs";
-import { authStore as makeAuthStore, startSignIn, tokenFor, signInsOf, insufficientScopeOf } from "./local-mcp-oauth.mjs";
+import { authStore as makeAuthStore, startSignIn, tokenFor, renewTrouble, signInsOf, insufficientScopeOf } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
 import { chooseTools, connectorEnv, missingCommand, missingMessage, notFound } from "./local-tools.mjs";
 import { toolTitle, appTitle } from "./connector-input.mjs";
@@ -508,7 +508,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // sign-in, and a 403 insufficient_scope gives the "needs additional permissions" message. An Authorization header in the
   // configuration (or from its headersHelper) is sent as it is, never replaced.
   const authSeen = new Map(); // server key -> { www, scope: { scope } | null, expired }
-  const seenOf = (key) => { let x = authSeen.get(key); if (!x) authSeen.set(key, (x = { www: "", scope: null, expired: false })); return x; };
+  const seenOf = (key) => { let x = authSeen.get(key); if (!x) authSeen.set(key, (x = { www: "", scope: null, expired: false, passing: "" })); return x; };
   const hasAuthIn = (h) => !!h && typeof h === "object" && Object.keys(h).some((k) => k.toLowerCase() === "authorization");
   const withBearer = (h, tok) => { const out = {}; for (const [k, v] of Object.entries(obj(h))) if (k.toLowerCase() !== "authorization") out[k] = v; if (tok) out.Authorization = "Bearer " + tok; return out; };
   function fetchFor(row) {
@@ -536,11 +536,12 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         // (Another request may have refreshed it meanwhile: that newer token first.)
         const fresh = rec.access_token && rec.access_token !== tok ? rec.access_token : await tokenFor(ep, auths, fetchFn, now(), { force: true }).catch(() => "");
         if (fresh) res = note(await send(fresh));
+        else seen.passing = renewTrouble(ep, auths);
       } else if (rec) {
         res = note(await send(""));
         if (res.ok) auths.clear(ep);
       }
-      if (res.status === 401) seen.expired = true;
+      if (res.status === 401 && !seen.passing) seen.expired = true;
       return res;
     };
   }
@@ -553,10 +554,17 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     const pin = pinnedOf(row), left = pin && scope ? scope.split(/\s+/).filter((x) => x && !pin.includes(x)) : [];
     return "MCP server \"" + row.name + "\" needs additional permissions" + (scope ? " (scope: \"" + scope + "\")" : "") + (left.length ? ". Its pinned scopes (oauth.scopes) leave out \"" + left.join(" ") + "\": add it there, then sign in again from /mcp or the Connectors page." : ". Sign in again from /mcp or the Connectors page.");
   };
+  // (NOT RENEWED FOR A TROUBLE THAT PASSES, 2026-12-31: the sign-in server was down or too busy. The sign-in is still good, so nobody is asked
+  // to sign in; it is tried again as for a server that was away. Until then one bad second of it asked for a new sign-in, and a new chat was
+  // without the connector's tools. The account's side does the same, src/coder-mcp.mjs tokenCall.)
+  const passed = (s, key) => (s.error && authError(s.error) && seenOf(key).passing ? { error: seenOf(key).passing, passing: true } : s);
   /** A tool call refused for its sign-in: the message, and the server marked as needing sign-in. null for any other answer. */
   function authRefused(r, out) {
+    // (Asked to sign in, and it works after all: the mark goes.)
+    if (out && !out.isError && r.auth && r.error === signAgainWhy(r.row.name)) { r.auth = false; r.error = ""; }
     if (!out || !out.isError || !(r.row.type === "http" || r.row.type === "sse") || hasAuthHeader(r.row.config) || r.row.config.headersHelper) return null;
     const seen = seenOf(r.row.key);
+    if (out.httpStatus === 401 && seen.passing) return { text: "error: " + seen.passing, isError: true };
     // (The refusal of the request itself, not a tool's own words about one. 2026-12-26.)
     const why = out.httpStatus === 403 && seen.scope ? morePermsWhy(r.row, seen.scope.scope) : out.httpStatus === 401 ? signAgainWhy(r.row.name) : "";
     if (!why) return null;
@@ -620,7 +628,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const missing = row.type === "stdio" ? missingCommand(row.config.command, { env: connectorEnvNow(), platform, cwd: folder, ...(exists ? { exists } : {}) }) : "";
       if (missing) s = { error: missing, missing: true };
       for (let i = 0; !missing; i++) {
-        const seen = seenOf(row.key); seen.scope = null; seen.expired = false;
+        const seen = seenOf(row.key); seen.scope = null; seen.expired = false; seen.passing = "";
         try { s = await connectInline(row.name, row.config, { fetchFn: fetchFor(row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key, ...ownOpts() }); }
         catch (e) { s = { error: String((e && e.message) || e) }; }
         // (A 401 or 403 with a headersHelper: run it again and try once more.)
@@ -629,7 +637,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
           const again = await helperFor(base, { fresh: true });
           if (again && again.headers) { row = withHelper(base, again); rec.row = row; continue; }
         }
-        if (!s.error || !remote || i >= FIRST_TRIES || !transientError(s.error) || live.get(row.key) !== rec) break;
+        s = passed(s, row.key);
+        if (!s.error || !remote || i >= FIRST_TRIES || !(s.passing || transientError(s.error)) || live.get(row.key) !== rec) break;
         await wait(BACKOFF_MS * 2 ** i);
       }
       if (live.get(row.key) !== rec) { if (s && s.close) await s.close().catch(() => {}); return; }
@@ -641,7 +650,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       else if (!s.error && row.scope === "plugin" && fails()[row.key]) setFail(row.key, 0);
       if (s.error) {
         rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true) && !(help && help.headers);
-        rec.again = row.type !== "stdio" && !rec.auth && transientError(s.error);
+        rec.again = row.type !== "stdio" && !rec.auth && (s.passing === true || transientError(s.error));
         const seen = seenOf(row.key);
         if (rec.auth && seen.scope) rec.error = morePermsWhy(row, seen.scope.scope);
         else if (rec.auth && row.signedIn && seen.expired) rec.error = signAgainWhy(row.name);
@@ -696,7 +705,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       arm();
       return Promise.race([sess.call(t.orig, args, o), ...(late ? [late] : [])]).finally(() => { answered = true; clearTimeout(timer); if (stop) stop.removeEventListener("abort", onStop); });
     };
-    const seen = seenOf(r.row.key); seen.scope = null; seen.expired = false;
+    const seen = seenOf(r.row.key); seen.scope = null; seen.expired = false; seen.passing = "";
     const sess = r.session;
     let out = await once(sess);
     const refused = authRefused(r, out);
@@ -732,21 +741,21 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     r.reconnecting = (async () => {
       if (lost) { try { await lost.close(); } catch { /* gone */ } }
       r.session = null; r.pending = !quiet; r.hadResources = hadResources; r.again = false;
-      let last = "";
+      let last = "", away = false;
       for (let i = 0; i < tries; i++) {
         if (!soon || i) await wait(BACKOFF_MS * 2 ** i);
         if (live.get(r.row.key) !== r) return null;
         // (Its headersHelper runs again for each new connection. 2026-12-26.)
         const help = await helperFor(r.base, { fresh: true });
         if (help && help.headers) r.row = withHelper(r.base, help);
-        let s; if (help && help.error) s = { error: "The connector was not reached: " + help.error }; else try { s = await connectInline(r.row.name, r.row.config, { fetchFn: fetchFor(r.row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key, ...ownOpts() }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+        seenOf(r.row.key).passing = ""; let s; if (help && help.error) s = { error: "The connector was not reached: " + help.error }; else try { s = await connectInline(r.row.name, r.row.config, { fetchFn: fetchFor(r.row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key, ...ownOpts() }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (live.get(r.row.key) !== r) { if (s && s.close) await s.close().catch(() => {}); return null; }
         if (!s.error) { r.session = s; r.pending = false; r.auth = false; r.error = ""; r.signAt = signedAt(r.row); watch(r, s); return s; }
-        r.error = last = s.error;
+        s = passed(s, r.row.key); r.error = last = s.error; away = s.passing === true;
         if (help && help.error) { last = ""; break; }
         if (authError(s.error) && (help || !hasAuthHeader(r.row.config))) { r.auth = true; break; }
       }
-      r.again = !r.auth && transientError(last);
+      r.again = !r.auth && (away || transientError(last));
       r.pending = false; r.tools = []; if (!r.error) r.error = "the server could not be reached again";
       return null;
     })().finally(() => { r.reconnecting = null; });
