@@ -120,3 +120,12 @@ test("SC16 the card behind Show marks what was picked, and has your own words an
     assert.deepEqual(r.mate, r.coder, words); assert.ok(r.mate.some(([x]) => x.includes("1")), words);
   }
 });
+
+for (const [where, o] of WAYS) test("SC8 a table's words and numbers are never broken in two, and its last column can be read, with both: " + where, skip, async () => {
+  const r = await both(() => [u("Go"), end("The prices:\n\n| Item | Before | After | Notes |\n|---|---|---|---|\n| Mug | 12.00 | 10.00 | rounding happens twice in this one |\n| Hat | 3 | 4 | ok |")], o, (A) => {
+    const broken = [], g = document.createRange(), tds = [...document.querySelectorAll(A + ".cd-table :is(th, td)")];
+    for (const e of tds) { const n = e.firstChild; for (const m of n.data.matchAll(/\S+/g)) { g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length); if (new Set([...g.getClientRects()].map((q) => Math.round(q.top))).size > 1) broken.push(m[0]); } }
+    return { cells: tds.length, broken, last: tds.at(-1).getBoundingClientRect().width >= 120 };
+  });
+  for (const w of WHO) assert.deepEqual(r[w], { cells: 12, broken: [], last: true }, w);
+});
