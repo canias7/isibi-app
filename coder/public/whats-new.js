@@ -2,7 +2,7 @@
 // (desktop/whats-new.js keeps what was seen); a browser, the phone app and an app from before it have none, and nothing shows.
 //   - "What's new <version> ›" in the sidebar, just above the account row, in Coder and in Mates, until the person opens it or
 //     presses Got it.
-//   - The window: this version's notes, and "See all updates", every version the app carries. It opens by itself once after an
+//   - The window (the app's own look, mate-skills.css, as New skill): this version's notes, and "See all updates", every version the app carries. It opens by itself once after an
 //     update, signed in; later from the app's Help menu, and from Settings, Help.
 (function () {
   'use strict';
@@ -27,15 +27,14 @@
     if (over) over.close();
     const mine = a.versions.find((v) => v.version === a.version), back = D.activeElement, shown = { [a.version]: true };
     const wrap = D.createElement('div'), box = D.createElement('div');
-    wrap.className = 'cd-sure gf-news'; box.className = 'cd-sure-box'; box.tabIndex = -1; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    wrap.className = 'mks-veil is-new gf-news'; box.className = 'mks-box'; box.tabIndex = -1; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
     wrap.append(box); let all = !mine;
     const draw = (at) => {
       const name = all ? 'All updates' : 'What’s new in Go Farther ' + a.version, top = at ? box.querySelector('.gf-news-in').scrollTop : 0;
       box.setAttribute('aria-label', name);
-      box.innerHTML = (all && mine ? '<button type="button" class="gf-news-back" data-back>' + svg('<path d="M15 5l-7 7 7 7"/>', 14) + 'Back to what’s new</button>' : '') +
-        '<div class="cd-sure-title">' + esc(name) + '</div><div class="cd-sure-text">' + (all ? 'Every version of Go Farther, newest first.' : 'Go Farther updated. Here’s what changed.') + '</div>' +
-        '<div class="gf-news-in" tabindex="0" role="group" aria-label="' + esc(name) + '">' + (!all ? list(mine) : a.versions.map((v) => '<div class="gf-news-v"><button type="button" data-ver="' + esc(v.version) + '" aria-expanded="' + !!shown[v.version] + '"><span>' + esc(v.version) + (v.version === a.version ? '<em>this version</em>' : '') + '</span>' + GO + '</button>' + (shown[v.version] ? list(v) : '') + '</div>').join('') || '<p>No update notes yet.</p>') + '</div>' +
-        '<div class="cd-sure-row">' + (all ? '' : '<button type="button" data-all>See all updates</button>') + '<button type="button" class="gf-news-ok" data-ok>' + (all ? 'Done' : 'Got it') + '</button></div>';
+      box.innerHTML = window.MateSkills.ui.head(name) + '<p>' + (all ? 'Every version of Go Farther, newest first.' : 'Go Farther updated. Here’s what changed.') + '</p>' +
+        '<div class="mks-form gf-news-in" tabindex="0" role="group" aria-label="' + esc(name) + '">' + (!all ? list(mine) : a.versions.map((v) => '<div class="gf-news-v"><button type="button" data-ver="' + esc(v.version) + '" aria-expanded="' + !!shown[v.version] + '"><span>' + esc(v.version) + (v.version === a.version ? '<em>this version</em>' : '') + '</span>' + GO + '</button>' + (shown[v.version] ? list(v) : '') + '</div>').join('') || '<p>No update notes yet.</p>') + '</div>' +
+        '<div class="mks-end">' + (!all ? '<button type="button" class="mks-b" data-all>See all updates</button>' : mine ? '<button type="button" class="mks-b" data-back>Back to what’s new</button>' : '') + '<button type="button" class="mks-b is-k" data-ok>' + (all ? 'Done' : 'Got it') + '</button></div>';
       if (at) box.querySelector('.gf-news-in').scrollTop = top;
       const f = at ? box.querySelector('[data-ver="' + at + '"]') : box.querySelector('[data-ok]'); if (f) f.focus({ preventScroll: true });
     };
@@ -49,7 +48,7 @@
     };
     wrap.addEventListener('click', (e) => {
       if (e.target === wrap) return close();
-      const b = e.target.closest('button'); if (!b) return;
+      const b = e.target.closest('button'); if (!b) return; if (b.matches('[data-x]')) return close();
       if (b.matches('[data-ok]')) { seen(); close(); } else if (b.matches('[data-all]')) { all = true; draw(); } else if (b.matches('[data-back]')) { all = false; draw(); } else if (b.dataset.ver) { shown[b.dataset.ver] = !shown[b.dataset.ver]; draw(b.dataset.ver); }
     });
     window.addEventListener('keydown', key, true); D.body.append(wrap); over = { close }; draw();

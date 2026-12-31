@@ -51,13 +51,23 @@
 
   // ── A BOX OVER THE PAGE ── Escape, Tab kept inside, focus given back; on a phone it stays above the keyboard.
   const open = [];
+  const SHUT = '<button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 18) + '</button>'; // (the X of every window with fields)
+  /** The top of a window: its name and the X. (For the other files' windows too, with `above`.) */
+  const head = (name, id) => '<div class="mks-dh"><h2 dir="auto"' + (id ? ' id="' + esc(id) + '"' : '') + '>' + esc(name) + '</h2>' + SHUT + '</div>';
+  /** Keeps the window `v` above a phone's keyboard; `stack`: its buttons go under each other when they don't fit side by side. Gives back what ends that. */
+  function above(v, stack) {
+    const W = window.visualViewport, row = () => { const r = stack && v.querySelector('.mks-end'); if (!r) return; r.classList.remove('is-tall'); const l = [...r.children]; r.classList.toggle('is-tall', l.reduce((n, b) => n + b.offsetWidth + 9, -9) > r.clientWidth); };
+    const fit = () => { row(); if (!W) return; v.style.setProperty('--mks-kb', Math.max(0, Math.round(window.innerHeight - W.height - W.offsetTop)) + 'px'); v.style.setProperty('--mks-h', Math.round(W.height) + 'px');
+      // (A phone turned round with its keyboard up leaves so little that all of the box scrolls, not only what is between its title and its buttons.)
+      v.classList.toggle('is-low', W.height < 300); const a = D.activeElement; if (!v.contains(a) || !a.matches('input, textarea')) return; const r = a.getBoundingClientRect(); if (r.top > W.height - 60 || r.bottom < 60) a.scrollIntoView({ block: 'nearest' }); };
+    const o = stack && new MutationObserver(row); if (o) o.observe(v, { childList: true, subtree: true });
+    if (W) { W.addEventListener('resize', fit); W.addEventListener('scroll', fit); } fit();
+    return () => { if (o) o.disconnect(); if (W) { W.removeEventListener('resize', fit); W.removeEventListener('scroll', fit); } };
+  }
   function layer(cls, label, html, o) {
     const from = D.activeElement, v = D.createElement('div'); v.className = 'mks-veil ' + cls;
     v.innerHTML = '<div class="mks-box" role="' + (o.role || 'dialog') + '" aria-modal="true" aria-label="' + esc(label) + '" tabindex="-1">' + html + '</div>';
-    const box = v.firstChild, L = { box }, W = window.visualViewport;
-    const fit = () => { if (!W) return; v.style.setProperty('--mks-kb', Math.max(0, Math.round(window.innerHeight - W.height - W.offsetTop)) + 'px'); v.style.setProperty('--mks-h', Math.round(W.height) + 'px');
-      // (A phone turned round with its keyboard up leaves so little that all of the box scrolls, not only what is between its title and its buttons.)
-      v.classList.toggle('is-low', W.height < 300); const a = D.activeElement; if (!box.contains(a) || !a.matches('input, textarea')) return; const r = a.getBoundingClientRect(); if (r.top > W.height - 60 || r.bottom < 60) a.scrollIntoView({ block: 'nearest' }); };
+    const box = v.firstChild, L = { box };
     const key = (e) => {
       if (open[open.length - 1] !== L || e.isComposing) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return o.esc(); }
@@ -65,9 +75,9 @@
       const f = [...box.querySelectorAll('button, input, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.tabIndex >= 0 && !x.closest('[inert]') && x.getClientRects().length), a = D.activeElement; if (!f.length) return e.preventDefault();
       if (!box.contains(a) || a === box || (e.shiftKey ? a === f[0] : a === f[f.length - 1])) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
     };
-    L.close = (quiet) => { const i = open.indexOf(L); if (i < 0) return; open.splice(i, 1); D.removeEventListener('keydown', key, true); if (W) { W.removeEventListener('resize', fit); W.removeEventListener('scroll', fit); } v.remove(); if (!quiet && from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (o.gone) o.gone(); };
+    L.close = (quiet) => { const i = open.indexOf(L); if (i < 0) return; open.splice(i, 1); D.removeEventListener('keydown', key, true); rest(); v.remove(); if (!quiet && from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (o.gone) o.gone(); };
     let down = null; v.addEventListener('pointerdown', (e) => { down = e.target; }); v.addEventListener('click', (e) => { if (e.target === v && down === v) o.esc(); });
-    D.addEventListener('keydown', key, true); if (W) { W.addEventListener('resize', fit); W.addEventListener('scroll', fit); } fit();
+    D.addEventListener('keydown', key, true); const rest = above(v);
     D.body.append(v); open.push(L); return L;
   }
   /** Yes or no; `no` is what the other button says. */
@@ -415,7 +425,7 @@
     function fresh() {
       if (pop) return; const f0 = full(); if (f0) return say(f0); say(''); step({ at: 'new' });
       const now = { name: '', when: '', text: '' }, list = [], came = new Set(); let busy = false, reading = null, tell = () => {};
-      const L = layer('is-new', 'New skill', '<div class="mks-dh"><h2>New skill</h2><button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 18) + '</button></div><div class="mks-form">' + boxes(now, true) + '<div class="mks-files is-edit"></div><p class="mks-err mks-ferr" role="alert" hidden></p></div><div class="mks-end"><button type="button" class="mks-b mks-af" data-addf>' + svg(I.plus, 16) + '<span>Add files</span></button><span class="mks-gap"></span><button type="button" class="mks-b is-k" data-save>Save</button></div>', { esc: () => shut() });
+      const L = layer('is-new', 'New skill', '<div class="mks-dh"><h2>New skill</h2>' + SHUT + '</div><div class="mks-form">' + boxes(now, true) + '<div class="mks-files is-edit"></div><p class="mks-err mks-ferr" role="alert" hidden></p></div><div class="mks-end"><button type="button" class="mks-b mks-af" data-addf>' + svg(I.plus, 16) + '<span>Add files</span></button><span class="mks-gap"></span><button type="button" class="mks-b is-k" data-save>Save</button></div>', { esc: () => shut() });
       const box = L.box, q = (s) => box.querySelector(s), put = () => { q('.mks-files').innerHTML = filesHTML(list); }, addB = q('[data-addf] span'), files = filesOf(list, put, (l) => tell(l));
       const me = pop = { L, wait: () => !!(busy || reading), take: (l, said) => take(l, said), files: { stop: () => { files.stop(); if (reading) reading.abort(); } }, typed: () => !!(busy || reading || now.name.trim() || now.when.trim() || now.text.trim() || list.length) };
       const end = () => { if (pop !== me) return; pop = null; hush(); me.files.stop(); L.close(); unstep(0); };
@@ -454,7 +464,7 @@
     // ── DRAWING ──
     function draw() {
       // (The other tabs' own part, mate-connectors.js for one. It stays as it is while the page is open.)
-      const n = note || ''; let o = pane(); if (!o) { o = paneOf(V.top, { ui: { layer, ask, why, toast }, step, unstep, top: () => drawTop(), alive, note: n, close: () => P.close() }); if (o) panes[V.top] = o; } else if (n) o.say(n);
+      const n = note || ''; let o = pane(); if (!o) { o = paneOf(V.top, { ui: { ...window.MateSkills.ui, why }, step, unstep, top: () => drawTop(), alive, note: n, close: () => P.close() }); if (o) panes[V.top] = o; } else if (n) o.say(n);
       note = ''; drawTop(); body.classList.toggle('mks-body', !o);
       if (o) { if (o.root.parentNode !== body) body.replaceChildren(o.root); return; }
       body.innerHTML = V.edit ? editHTML() : V.at ? openedHTML() : listHTML();
@@ -483,5 +493,5 @@
     if (skill && first) first.then(() => { const w = String(skill).toLowerCase(), s = alive() && !V.at && !V.edit && !pop && (V.skills || []).find((x) => x.name.toLowerCase() === w); if (s) goOpen(s.id); });
     return page;
   }
-  window.MateSkills = { hub, bolded, ui: { layer, ask, toast } };
+  window.MateSkills = { hub, bolded, ui: { layer, ask, toast, head, above, SHUT } };
 })();

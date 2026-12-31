@@ -104,9 +104,10 @@
     draw();
     return { value: () => cur().id, set: (l) => { groups = l; draw(); }, focus: () => b.focus() };
   }
-  // ── A LIST TO PICK FROM, in the open: a picture, a name, and a check on what is picked ──
-  const pickRow = (type, name, x, on) => '<label class="mts-p' + (x.off ? ' is-off' : '') + '"><input type="' + type + '" name="' + name + '" value="' + esc(x.id) + '"' + (on ? ' checked' : '') + (x.off ? ' disabled' : '') + (x.side ? ' aria-label="' + esc(x.say || x.name) + '"' : '') + '>' + (x.pic || '') + '<span dir="auto">' + esc(x.name) + (x.why ? '<small>' + esc(x.why) + '</small>' : '') + '</span>' + (x.side || '') + '<i aria-hidden="true">' + svg(TICK, 18) + '</i></label>';
-  // (`side`: something of its own at the end of its line, there while it is picked.)
+  // ── A LIST TO PICK FROM, in the open: a picture, a name, and a check on the one picked, or a switch on each where it can be any of them ──
+  const SW = '<i class="mts-sw" aria-hidden="true"><span></span></i>'; // (looks as every switch does; the box under it is what is pressed)
+  const pickRow = (type, name, x, on) => '<label class="mts-p' + (x.off ? ' is-off' : '') + '"><input type="' + type + '" name="' + name + '" value="' + esc(x.id) + '"' + (on ? ' checked' : '') + (x.off ? ' disabled' : '') + (type === 'checkbox' ? ' role="switch"' : '') + (x.side ? ' aria-label="' + esc(x.say || x.name) + '"' : '') + '>' + (x.pic || '') + '<span dir="auto">' + esc(x.name) + (x.why ? '<small>' + esc(x.why) + '</small>' : '') + '</span>' + (x.side || '') + (type === 'checkbox' ? SW : '<i aria-hidden="true">' + svg(TICK, 18) + '</i>') + '</label>';
+  // (`side`: something of its own before the end of its line, there while it is picked.)
   /** One of them. `items`: [{ id, name, pic }]; `on(id)`: picked. Answers { value(), focus() }. */
   function pickOne(box, label, items, value, on) {
     const n = 'mtsP' + ++nth, at = () => box.querySelector('input:checked') || box.querySelector('input');
@@ -115,12 +116,12 @@
     return { value: () => at().value, focus: () => at().focus() };
   }
   /**
-   * Any of them, with a box above that ticks them all. `value`: 'all' or their ids; `none`: said when there is nothing to pick.
+   * Any of them, each with a switch, and one above that turns them all on. `value`: 'all' or their ids; `none`: said when there is nothing to pick.
    * Answers { value() → 'all' or ids, changed() → whether the person pressed any, focus() }. What was not pressed is answered as it was.
    */
   function pickMany(box, label, items, value, none, on) {
     const all = value === 'all', can = items.filter((x) => !x.off); let touched = false;
-    box.innerHTML = '<fieldset class="mts-ps is-many"><legend class="gls-l">' + esc(label) + '</legend>' + (can.length ? '<label class="mts-p is-all"><input type="checkbox"' + (all ? ' checked' : '') + '><span>All connectors</span><i aria-hidden="true">' + svg(TICK, 14, 2.4) + '</i></label>' : '') + items.map((x) => pickRow('checkbox', 'mtsP' + (nth + 1), x, !x.off && (all || value.includes(x.id)))).join('') + (items.length ? '' : none || '') + '</fieldset>'; nth++;
+    box.innerHTML = '<fieldset class="mts-ps is-many"><legend class="gls-l">' + esc(label) + '</legend>' + (can.length ? '<label class="mts-p is-all"><input type="checkbox" role="switch"' + (all ? ' checked' : '') + '><span>All connectors</span>' + SW + '</label>' : '') + items.map((x) => pickRow('checkbox', 'mtsP' + (nth + 1), x, !x.off && (all || value.includes(x.id)))).join('') + (items.length ? '' : none || '') + '</fieldset>'; nth++;
     const whole = box.querySelector('.is-all input'), each = [...box.querySelectorAll('.mts-p:not(.is-all) input:not(:disabled)')], same = () => { if (whole) whole.checked = each.every((e) => e.checked); }; same();
     box.addEventListener('change', (e) => { if (e.target.type !== 'checkbox') return; touched = true; if (e.target === whole) each.forEach((x) => { x.checked = whole.checked; }); else same(); if (on) on(); });
     const now = () => (whole && whole.checked ? 'all' : each.filter((e) => e.checked).map((e) => e.value));

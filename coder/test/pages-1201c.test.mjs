@@ -188,7 +188,7 @@ const SHOTS = process.env.PAGES_1201C_SHOTS || "";
 test("C8 the share box shows the live-sharing switch for a page with connectors only", { skip: !chromium }, async () => {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const PUB = new URL("../public/", import.meta.url).pathname;
-  const css = readFileSync(path.join(PUB, "coder.css"), "utf8"), js = readFileSync(path.join(PUB, "page-share.js"), "utf8");
+  const css = ["coder.css", "mate-skills.css", "page-share.css"].map((f) => readFileSync(path.join(PUB, f), "utf8")).join("\n"), js = readFileSync(path.join(PUB, "page-share.js"), "utf8");
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 720, height: 560 } });

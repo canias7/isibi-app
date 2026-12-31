@@ -87,12 +87,16 @@ html.ph .mks-top.is-3 { left: auto; right: 12px; transform: translateY(-50%); } 
 .mks-drop { outline: 2px dashed var(--mks-da); outline-offset: 8px; } .mks-box.mks-drop { outline-offset: -8px; } .mks-body .mks-drop { border-radius: 18px; } .mks-drop .mks-af { border-color: var(--mks-t); }
 .mks-body .mks-af > .mks-fi { box-sizing: border-box; border: 1.5px dashed var(--mks-da); background: none; }
 .mks-end { display: flex; justify-content: flex-end; gap: 9px; margin-top: 22px; } .mks-gap { flex: 1; }
+.mks-end.is-tall { flex-direction: column; } .is-tall > .mks-b { height: auto; min-height: 38px; padding-block: 7px; white-space: normal; }
 
 /* ── The boxes over the page ── */
 .mks-veil { position: fixed; inset: 0; z-index: 200; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 16px 16px calc(16px + var(--mks-kb, 0px)); background: var(--mks-veil); } .mks-veil.is-ask { z-index: 210; }
 .mks-box { display: flex; flex-direction: column; box-sizing: border-box; width: 500px; max-width: 100%; max-height: calc(var(--mks-h, 100vh) - 32px); padding: 26px; border-radius: 28px; background: var(--mks-bx); box-shadow: 0 20px 60px #00000033; }
-.mks-dh { flex: none; display: flex; align-items: center; gap: 12px; } .mks-box .mks-dh h2 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.mks-dh { flex: none; display: flex; align-items: center; gap: 12px; } .mks-dh > .mks-r { align-self: flex-start; } .mks-box .mks-dh h2 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
 .is-new .mks-form { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 0 8px 2px; }
+/* (A list to pick from, in a window: the arrow the schedule's lists have.) */
+.mks-sel { box-sizing: border-box; min-width: 0; max-width: 100%; height: 44px; margin: 0; padding: 0 14.5px; border: 1.5px solid transparent; border-radius: 16px; outline: 0; background-color: var(--mks-in); color: inherit; font: inherit; text-overflow: ellipsis; cursor: pointer; } .mks-sel:focus { border-color: var(--mks-t); } .mks-sel.is-s { height: 34px; border-radius: 17px; } .mks-sel option { background: var(--mks-bx); color: var(--mks-t); }
+select:is(.mks-sel, .tm-win .tm-in, .tm-win .tm-sel) { appearance: none; -webkit-appearance: none; padding-inline-end: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
 .mks-box .mks-fd :is(input, textarea) { min-height: 44px; padding: 9.5px 14.5px; border: 1.5px solid transparent; border-radius: 16px; background: var(--mks-in); } .mks-box .mks-fd :is(input, textarea):focus { border-color: var(--mks-t); } .mks-box #mks-text { min-height: 120px; } .mks-fd ::placeholder { color: var(--mks-ph); opacity: 1; }
 .is-new .mks-files:not(:empty) { padding: 16px 4px 2px; } .is-new .mks-files:empty { display: none; } .is-new .mks-end { flex: none; align-items: center; margin-top: 18px; } .is-new .mks-end .mks-af { height: 36px; padding: 0 15px; }
 .is-ask .mks-box { width: 400px; padding: 24px; } .mks-box { overflow: hidden; } .is-ask .mks-box { overflow-y: auto; } .is-ask h2 { margin: 0 0 8px !important; font-size: 18px !important; overflow-wrap: anywhere; } .is-ask p { margin: 0; color: var(--mks-d); overflow-wrap: anywhere; } .mks-box .mks-b.is-k.is-bad { border-color: #c8302c; background: #c8302c; color: #ffffff; }
@@ -118,7 +122,7 @@ html.ph .mks-top.is-3 { left: auto; right: 12px; transform: translateY(-50%); } 
   .mks-body .mks-new { width: 40px; height: 40px; padding: 0; border-radius: 50%; } .mks-new > span { display: none; } .mks-new > svg { display: block; } .mks-tabs { margin-right: 0; }
   .is-yours > .mks-q { order: 2; flex: 1 1 0; height: 36px; margin-top: 14px; } .is-yours > .mks-sort { order: 3; }
   .is-market .mks-sb > span:not(.mks-short):has(+ .mks-short) { display: none; } .mks-short { display: inline; }
-  .mks-body :is(input, textarea), .mks-box :is(input, textarea) { font-size: 16px; }
+  .mks-body :is(input, textarea), .mks-box :is(input, textarea, .mks-sel) { font-size: 16px; }
   .mks-hd h1 { font-size: 25px; } .mks-tip { left: 0; width: min(300px, calc(100vw - 32px)); } .mks-files { gap: 14px 22px; } .mks-files.is-edit { gap: 14px 20px; }
   .mks-body > .mks-end > .mks-b { height: 44px; border-radius: 22px; flex: 1; } .mks-body > .mks-end > .is-k { flex: 2; }
   .mks-veil.is-new { place-items: end stretch; padding: 0 0 var(--mks-kb, 0px); } .is-new .mks-box { width: 100%; max-height: calc(var(--mks-h, 100vh) - 24px); padding: 22px 20px calc(24px + env(safe-area-inset-bottom, 0px)); border-radius: 30px 30px 0 0; }

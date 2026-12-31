@@ -1,7 +1,7 @@
 /* TEAMS (2026-12-25; team.js, team-pages.js). The dark colours are here too, from html[data-theme], as plans.css does. */
 html { --tm-bg: #ffffff; --tm-ln: #e8e8e8; --tm-tx: #1e1e1e; --tm-dm: #676767; --tm-av: #e2e2e2; --tm-on: #e5e5e5; --tm-dk: #1e1e1e; --tm-dkt: #ffffff; --tm-tr: #e5e5e5; --tm-near: #b4531f; --tm-bad: #b3261e; --tm-ok: #23764a; --tm-chat: #efefef; --tm-shade: rgba(30, 30, 30, .32); --tm-note: #f3f3f3; }
 html[data-theme="dark"] { --tm-bg: #262626; --tm-ln: #3a3a3a; --tm-tx: #efefef; --tm-dm: #a4a4a4; --tm-av: #404040; --tm-on: #363636; --tm-dk: #efefef; --tm-dkt: #1b1b1b; --tm-tr: #3c3c3c; --tm-near: #f0925c; --tm-bad: #ff9d92; --tm-ok: #7fcf9f; --tm-chat: #323232; --tm-shade: rgba(0, 0, 0, .55); --tm-note: #2e2e2e; }
-.tm-page, .tm-win, .tm-menu { box-sizing: border-box; font: 14px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--tm-tx); text-align: left; }
+.tm-page, .tm-menu { box-sizing: border-box; font: 14px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--tm-tx); text-align: left; }
 .tm-page *, .tm-win *, .tm-menu * { box-sizing: border-box; }
 .cd-page .tm-page.cd-sure-box { max-width: 860px !important; width: 100%; margin: 0 auto; padding: 14px 24px 60px; border: 0 !important; background: none !important; box-shadow: none !important; }
 .cd-page .tm-page.tm-narrow { max-width: 580px !important; }
@@ -69,9 +69,6 @@ html[data-theme="dark"] { --tm-bg: #262626; --tm-ln: #3a3a3a; --tm-tx: #efefef; 
 .tm-list small { flex: none; }
 .tm-top { display: flex; align-items: center; gap: 15px; margin-bottom: 22px; }
 .tm-top > div { min-width: 0; }
-.tm-win .tm-btns { justify-content: flex-end; }
-.tm-win .tm-top { margin-bottom: 14px; }
-.tm-win .tm-top h2 { margin: 0; }
 .tm-chat { display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 290px); min-height: 180px; overflow-y: auto; padding: 4px 2px 12px; }
 .tm-chat > div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tm-ask { align-self: flex-end; max-width: 82%; padding: 9px 15px; border-radius: 17px; background: var(--tm-chat); }
@@ -107,9 +104,10 @@ button.tm-eye { cursor: pointer; }
 .tm-eye span { overflow: hidden; text-overflow: ellipsis; }
 /* a window over the page, its fields and its choices */
 .tm-over { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: var(--tm-shade); overflow-y: auto; }
-.tm-win { width: 100%; max-width: 460px; padding: 26px 28px; border-radius: 20px; background: var(--tm-bg); box-shadow: 0 16px 60px rgba(0, 0, 0, .25); outline: none; }
-.tm-win h2 { margin: 0 0 12px; font: 700 20px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
-.tm-win p + p { margin-top: 10px; }
+/* (The window's box, title, X and buttons are the app's own, in mate-skills.css; here only what a team's window has inside. 2026-12-31) */
+.tm-over.mks-veil { z-index: 400; }
+.tm-win h2 { overflow-wrap: anywhere; } .tm-win .mks-dh { margin-bottom: 14px; } .tm-over .tm-win:has(> .tm-ul) { width: 500px; }
+.tm-win :is(p, .tm-in) + p { margin-top: 10px; }
 .tm-ul { margin: 0; padding-left: 20px; }
 .tm-ul li { margin: 7px 0; }
 .tm-page .tm-ul { margin-top: 16px; }
@@ -117,6 +115,10 @@ button.tm-eye { cursor: pointer; }
 .tm-in { display: block; width: 100%; min-height: 44px; padding: 10px 13px; border: 1px solid var(--tm-ln); border-radius: 12px; background: var(--tm-bg); color: var(--tm-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .tm-in::placeholder { color: var(--tm-dm); opacity: .8; }
 textarea.tm-in { resize: vertical; }
+/* (In a window the fields are as New skill's, and what is picked is as round.) */
+.tm-win .tm-l { margin: 18px 0 7px; color: inherit; font-size: 14px; font-weight: 600; } .tm-win .tm-l small { font-weight: 400; } .tm-win .mks-form > :first-child { margin-top: 4px; }
+.tm-win .tm-in { padding: 9.5px 14.5px; border: 1.5px solid transparent; border-radius: 16px; background-color: var(--mks-in); color: var(--mks-t); } .tm-win .tm-in:focus { border-color: var(--mks-t); outline: 0; } .tm-win .tm-in::placeholder { color: var(--mks-ph); opacity: 1; }
+.tm-win .tm-pick { border-radius: 16px; } .tm-win .tm-step3 { border-radius: 22px; } .tm-win .tm-step3 > * { border-radius: 50%; }
 /* One question over the whole app (gfTeam.screen): joining, and setting a new team up. */
 .tm-over.tm-first { background: color-mix(in srgb, var(--tm-bg) 55%, transparent); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }
 .tm-one, .tm-one * { box-sizing: border-box; }
@@ -176,7 +178,6 @@ textarea.tm-in { resize: vertical; }
   .tm-btn, .tm-link, .tm-dots { min-height: 44px; }
   .tm-sub .tm-link { margin: -12px 0; }
   .tm-step3 button, .tm-step3 input { height: 44px; }
-  .tm-win { padding: 22px 20px; }
   .tm-chat { max-height: none; }
   .tm-pop { top: 50px; }
   .tm-eye span { max-width: 38vw; }

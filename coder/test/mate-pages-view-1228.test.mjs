@@ -13,6 +13,7 @@ import { handleCoder } from "../src/coder-routes.mjs";
 import { servePageWrapper } from "../src/coder-page.mjs";
 import { servePageContent } from "../src/coder-artifacts.mjs";
 import { matePages } from "../src/mate-pages.mjs";
+import { look, still, both, outside } from "./fixtures/window-look.mjs";
 
 const pw = [process.env.PLAYWRIGHT_DIR, "/opt/node22/lib/node_modules"].filter(Boolean).map((d) => { try { return createRequire(d + "/")("playwright"); } catch { return null; } }).find(Boolean);
 const AT = "https://gofarther.test", SHOTS = process.env.MATE_PAGE_SHOTS || "", TWO = "gloopy-chat-0123456789ab", P = "pabcdefghij";
@@ -71,11 +72,15 @@ for (const [phone, dark] of [[false, false], [true, false], [true, true]]) test(
     await p.click('.mks-row [data-do="menu"]'); await p.click('[data-m="bin"]'); await p.locator('.mks-box button:has-text("Delete")').click(); await p.waitForFunction(() => /No pages yet/.test(document.body.innerText)); assert.equal((await matePages(r.bucket, "u1")).length, 0); clean(x);
   } finally { await x.end(); }
 });
+/** A page with a number that keeps itself up to date and a button that runs a task, in Storage. */
+async function livePage(r) {
+  const job = { id: "s1a2b3c4d5", name: "Morning brief", task: "Tell me what is on today.", every: "day", time: "08:00", tz: "UTC", next: Date.now() + 9e6, made: Date.now() }; await r.bucket.put("coder/u1/gloopy/schedules.json", JSON.stringify({ items: [job], day: "", runs: 0 }));
+  await keepPages(r.bucket, "u1", [{ id: P, title: "Lisbon trip", html: HTML("Lisbon") + '<p><span class="n" data-live="open">…</span> open orders</p><button data-run="go">Morning brief</button>', live: { values: [{ id: "open", name: "Open orders", plugin: "c1", tool: "count", input: {}, pick: "" }], buttons: [{ id: "go", name: "Morning brief", routine: job.id }] } }], Date.now(), "", TWO);
+  await r.bucket.put("coder/u1/gloopy/live/" + P + ".json", JSON.stringify({ values: [{ id: "open", name: "Open orders", plugin: "c1", tool: "count", input: {}, pick: "" }], buttons: [{ id: "go", name: "Morning brief", routine: job.id }], now: { open: { text: "12", at: Date.now(), tried: Date.now() } } }));
+}
 test("PV3 a live page in the same window: its number, a button that asks each time, comments and Share beside them; not in Coder's Pages", opt, async () => {
   const x = await open(), { p, r } = x, L = "#cdPageWin .cd-pwin-frame"; try {
-    const job = { id: "s1a2b3c4d5", name: "Morning brief", task: "Tell me what is on today.", every: "day", time: "08:00", tz: "UTC", next: Date.now() + 9e6, made: Date.now() }; await r.bucket.put("coder/u1/gloopy/schedules.json", JSON.stringify({ items: [job], day: "", runs: 0 }));
-    await keepPages(r.bucket, "u1", [{ id: P, title: "Lisbon trip", html: HTML("Lisbon") + '<p><span class="n" data-live="open">…</span> open orders</p><button data-run="go">Morning brief</button>', live: { values: [{ id: "open", name: "Open orders", plugin: "c1", tool: "count", input: {}, pick: "" }], buttons: [{ id: "go", name: "Morning brief", routine: job.id }] } }], Date.now(), "", TWO);
-    await r.bucket.put("coder/u1/gloopy/live/" + P + ".json", JSON.stringify({ values: [{ id: "open", name: "Open orders", plugin: "c1", tool: "count", input: {}, pick: "" }], buttons: [{ id: "go", name: "Morning brief", routine: job.id }], now: { open: { text: "12", at: Date.now(), tried: Date.now() } } }));
+    await livePage(r);
     await storage(x); await p.click('.mks-row [data-do="open"]'); const w = p.frameLocator(L), f = w.frameLocator(".pv-frame"); await f.locator('[data-live]:text-is("12")').waitFor(); await w.locator(".ml-bar").waitFor();
     for (let i = 0; i < 2; i++) { await p.waitForTimeout(1100); await f.locator('[data-run="go"]').click(); await w.locator(".ml-dlg").waitFor(); if (!i) await x.shot("6-live-button"); assert.match(await w.locator(".ml-dlg").innerText(), /Run “Morning brief”\?[\s\S]*from your Schedule now[\s\S]*Tell me what is on today/); await w.locator(".ml-dlg [data-no]").click(); assert.equal(await w.locator(".ml-dlg").count(), 0); }
     await p.click("#cdPageWin [data-pwin-x]"); await p.click('.mks-row [data-do="menu"]'); const [t] = await Promise.all([x.ctx.waitForEvent("page"), p.click('[data-m="tab"]')]); t.setDefaultTimeout(30_000);
@@ -83,6 +88,15 @@ test("PV3 a live page in the same window: its number, a button that asks each ti
     await p.click('.mks-row [data-do="menu"]'); await p.click('[data-m="share"]'); await p.waitForSelector(".gfs-host .gfs-pub"); assert.doesNotMatch(await p.innerText(".gfs-box"), /\bCoder\b/); assert.ok(await p.$eval(".gfs-pub input", (e) => e.matches(".cd-switch"))); await x.shot("7-share");
     await p.click(".gfs-pub input"); await p.waitForFunction(() => /Anyone with the link/.test(document.querySelector(".gfs-pub").innerText)); assert.equal((await matePages(r.bucket, "u1"))[0].public, true); await p.click(".gfs-x"); assert.equal(await p.locator(".gfs-box").count(), 0);
     assert.equal((await r.json("pages")).pages.length, 0, "Coder's list stays its own"); clean(x);
+  } finally { await x.end(); }
+});
+
+for (const [phone, dark] of [[false, false], [false, true], [true, false], [true, true]]) test("PV3b the question before a page runs something is Are you sure's window, and only an answer of the person's runs it (" + (phone ? "390" : "1280") + (dark ? ", dark" : "") + ")", opt, async () => {
+  const x = await open({ phone, dark }), { p, r } = x; try {
+    await livePage(r); await storage(x, phone); await p.evaluate(() => { void window.MateSkills.ui.ask("Run this?", "It runs now.", "Run", "Cancel"); }); await p.waitForSelector(".mks-veil.is-ask"); await still(p); const ref = await look(p, ".mks-veil.is-ask .mks-box"); await p.click(".mks-veil.is-ask [data-no]");
+    await p.click('.mks-row [data-do="open"]'); const frame = async (q) => (await (await p.waitForSelector(q)).contentFrame()), w = await frame("#cdPageWin .cd-pwin-frame"), f = await (await w.waitForSelector(".pv-frame")).contentFrame(), asked = []; p.on("request", (q) => { if (q.method() === "POST" && /page-live|live/.test(q.url())) asked.push(q.postData() || ""); });
+    await w.waitForSelector(".ml-bar"); await p.waitForTimeout(1100); await f.click('[data-run="go"]'); await w.waitForSelector(".ml-dlg"); await still(w); const l = await look(w, ".ml-dlg"), wide = await w.evaluate(() => innerWidth >= 432); const [a, b] = both(l, ref, ["foot", ...(wide ? [] : ["box"])]); assert.deepEqual(a, b); assert.deepEqual(await outside(w, ".ml-dlg"), []); await x.shot("10-run-asks");
+    const ran = () => asked.filter((q) => /"(?:run|yes|token)"/.test(q)).length, n = ran(); await p.keyboard.press("Escape"); await w.waitForSelector(".ml-dlg", { state: "detached" }); assert.equal(ran(), n, "Escape runs nothing"); clean(x);
   } finally { await x.end(); }
 });
 

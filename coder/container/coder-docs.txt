@@ -349,7 +349,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - In the sidebar, Plugins, then Connectors at the top. Yours is one list: GitHub first, then the rest from A to Z: in the desktop app the ones that run on this computer for the chat’s folder (type Local), and your web connectors (type Web, or Custom for one you added by its address). One that came with a plugin says From GitHub; you sign in to it yourself. Discover lists about 200 ready ones with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): one list from A to Z, with a search by name or what it does. Each company is one connector: Cloudflare, for example, is its whole account through one server. The one exception is Pipeboard, which has a connector for each of its four ad networks: Meta Ads, Google Ads, Snapchat Ads and TikTok Ads.
 
-- + Add opens a menu: Custom connector takes any MCP server's address on the internet, and Local connector takes a web address or a command run on this computer, in the desktop app. On a phone, + Add opens Custom connector at once. Under Advanced, a custom connector has when to sign in, your own OAuth client and scopes; a local one has its name, keys and other choices. Left empty, the name comes from the address or the command.
+- + Add opens a menu: Custom connector takes any MCP server's address on the internet, and Local connector takes a web address or a command run on this computer, in the desktop app. On a phone, + Add opens Custom connector at once. Under Advanced, a custom connector has when to sign in, your own app (for services that only let approved apps sign in) and what it may do; a local one has its name, keys and other choices. Left empty, the name comes from the address or the command.
 
 - Manage opens a connector. Its switch turns it Off and keeps your sign-in and settings; Disconnect removes it and signs out at the service too, where the service allows it; nothing of yours there is deleted. Turn off all connectors, over the list, turns them all off for Coder, GitHub too: each says Off until you turn them back on. One on this computer stays on.
 
@@ -1113,7 +1113,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - In the desktop app the Schedule page shows the tasks on this computer and the ones in the cloud together; each says Local or Cloud. A new task is one or the other: choose at the top of its form. On the website and in the phone app every task runs in the cloud.
 
-- Say what to do, choose the connectors it may use, and how often: once, hourly, daily, weekdays, weekly, monthly, your own times, or only with Run now. + adds another time on the same days, at the same minutes. GitHub is the first connector: all your repositories, or one.
+- Say what to do, choose the connectors it may use, and how often: once, every hour, every day, every weekday, every week, every month, your own times, or only with Run now. + adds another time on the same days, at the same minutes. GitHub is the first connector: all your repositories, or one.
 
 - Notify me sends a notification when a run is done, or only when what you write under it happens.
 

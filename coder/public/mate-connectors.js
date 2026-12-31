@@ -235,13 +235,13 @@
     /** ADD CUSTOM CONNECTOR: a name, its address, Continue. What went wrong is said in the window, with what was typed kept. */
     function form() {
       if (V.form) return; let busy = false;
-      const L = ui.layer('mcx-add', 'Add custom connector', '<form novalidate><h2>Add custom connector</h2><p>' + S.lead + ' that isn’t in the list, like your company’s own software or a server you’re building.</p>' +
-        '<label for="mcxName">Name</label><input id="mcxName" placeholder="For example, Company calendar" maxlength="40" autocomplete="off" dir="auto"><label for="mcxUrl">Web address</label><input id="mcxUrl" placeholder="https://mcp.example.com/mcp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" maxlength="2000">' + S.more() +
-        '<p class="mcx-e" role="alert" hidden></p><p class="mcx-tr">' + TRUST + '</p><div class="mks-end"><button type="button" class="cx-btn" data-no>Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Continue</button></div></form>', { esc: () => shut(), gone: () => { V.form = null; } });
+      const L = ui.layer('is-new mcx-add', 'Add custom connector', ui.head('Add custom connector') + '<form novalidate><div class="mks-form"><p>' + S.lead + ' that isn’t in the list, like your company’s own software or a server you’re building.</p>' +
+        '<div class="mks-fd"><label for="mcxName">Name</label><input id="mcxName" placeholder="For example, Company calendar" maxlength="40" autocomplete="off" dir="auto"></div><div class="mks-fd"><label for="mcxUrl">Web address</label><input id="mcxUrl" placeholder="https://mcp.example.com/mcp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" maxlength="2000"></div>' + S.more() +
+        '<p class="mcx-e" role="alert" hidden></p><p class="mcx-tr">' + TRUST + '</p></div><div class="mks-end"><button type="button" class="mks-b" data-no>Cancel</button><button type="submit" class="mks-b is-k">Continue</button></div></form>', { esc: () => shut(), gone: () => { V.form = null; } });
       const q = (s) => L.box.querySelector(s), go = q('[type=submit]'), err = q('.mcx-e'), url = q('#mcxUrl');
       const shut = () => { if (!V.form) return; L.close(); unstep(0); }, oops = (t) => { busy = false; go.disabled = false; go.textContent = 'Continue'; err.textContent = t; err.hidden = !t; if (t) { url.setAttribute('aria-invalid', 'true'); err.scrollIntoView({ block: 'nearest' }); } };
       V.form = { drop: () => L.close(true) }; step({ at: 'cxnew' });
-      q('[data-no]').onclick = shut; L.box.addEventListener('input', () => { err.hidden = true; url.removeAttribute('aria-invalid'); });
+      q('[data-no]').onclick = q('[data-x]').onclick = shut; L.box.addEventListener('input', () => { err.hidden = true; url.removeAttribute('aria-invalid'); });
       q('form').onsubmit = async (e) => {
         e.preventDefault(); if (busy) return; const u = url.value.trim(); if (!u) { oops('Type its web address.'); return url.focus(); }
         busy = true; err.hidden = true; go.disabled = true; go.textContent = 'Connecting…'; V.saves++; const mine = V.form, r = await call('', { name: q('#mcxName').value.trim(), url: u, ...S.body(L.box) }, '', true); V.saves++;

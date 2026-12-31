@@ -4,6 +4,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, misfits } from "./phone-site.mjs";
 import { open, done } from "./fixtures/mate-skills-open.mjs";
+import { still } from "./fixtures/window-look.mjs";
 const skip = !chromium && "playwright not installed", T = (n, f) => test(n, { skip, timeout: 120000 }, f);
 after(done);
 const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail("never: " + what); };
@@ -149,7 +150,7 @@ T("MS22 pressed fast: a file closed and the pencil at once, saved and Back at on
 T("MS24 Connectors, + Add: its window opens over Mates, whole on the screen, speaks of Mates, and Cancel closes it", async () => {
   for (const phone of [false, true]) {
     const x = await open({ phone }), { p } = x; await p.click('[data-mks-top="connectors"]'); await p.waitForSelector("#gfGloopyApp .cx-add"); await p.click("#gfGloopyApp .cx-add");
-    await p.waitForSelector(".mcx-add .mks-box", { state: "visible" });
+    await p.waitForSelector(".mcx-add .mks-box", { state: "visible" }); await still(p); // (on a phone it comes up from the bottom)
     const m = await p.$eval(".mcx-add .mks-box", (e) => { const r = e.getBoundingClientRect(); return [r.top >= 0, r.left >= 0, r.right <= innerWidth, r.bottom <= innerHeight, /your Mates/.test(e.textContent), /Coder/.test(e.textContent)]; });
     assert.deepEqual(m, [true, true, true, true, true, false], phone ? "phone" : "computer");
     await p.click(".mcx-add [data-no]"); await p.waitForSelector(".mcx-add", { state: "detached" }); await fine(x);

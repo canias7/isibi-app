@@ -18,8 +18,8 @@
       if (r && r.status === 200 && r.data && r.data.live) { values = r.data.live.values; send({ values }); age(); } else { words('Not refreshed', (r && r.data && r.data.error) || 'Check your connection and try again.'); }
     }
     function sure(b) {
-      open = true; const from = document.activeElement; ask.className = 'ml-veil';
-      ask.innerHTML = '<div class="ml-dlg" role="alertdialog" aria-modal="true" aria-labelledby="mlT" aria-describedby="mlW"><h2 id="mlT">' + esc(b.gone ? b.name : 'Run “' + b.name + '”?') + '</h2><p id="mlW">' + esc(b.gone || b.what) + '</p>' + (b.detail && !b.gone ? '<pre>' + esc(b.detail) + '</pre>' : '') + '<p class="ml-err" role="alert"></p><div class="ml-row"><button type="button" data-no>' + (b.gone ? 'OK' : 'Cancel') + '</button>' + (b.gone ? '' : '<button type="button" class="is-main" data-yes>Run</button>') + '</div></div>';
+      open = true; const from = document.activeElement; ask.className = 'ml-veil mks-veil is-ask';
+      ask.innerHTML = '<div class="ml-dlg mks-box" role="alertdialog" aria-modal="true" aria-labelledby="mlT" aria-describedby="mlW"><h2 id="mlT">' + esc(b.gone ? b.name : 'Run “' + b.name + '”?') + '</h2><p id="mlW">' + esc(b.gone || b.what) + '</p>' + (b.detail && !b.gone ? '<pre>' + esc(b.detail) + '</pre>' : '') + '<p class="ml-err" role="alert"></p><div class="mks-end"><button type="button" class="mks-b" data-no>' + (b.gone ? 'OK' : 'Cancel') + '</button>' + (b.gone ? '' : '<button type="button" class="mks-b is-k" data-yes>Run</button>') + '</div></div>';
       document.body.append(ask); const no = ask.querySelector('[data-no]'), yes = ask.querySelector('[data-yes]'); let going = false;
       const close = () => { ask.remove(); last = Date.now(); open = false; document.removeEventListener('keydown', key, true); if (from && from.isConnected) from.focus(); };
       const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!going) close(); } else if (e.key === 'Tab') { const l = [no, yes].filter((x) => x && !x.disabled); e.preventDefault(); if (l.length) l[(l.indexOf(document.activeElement) + 1) % l.length].focus(); } };

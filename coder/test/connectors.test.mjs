@@ -624,5 +624,5 @@ test("MC17 (2026-11-11, Claude's \"Use your own OAuth client\") a custom connect
   const page = readFileSync(new URL("../public/coder-connectors.js", import.meta.url), "utf8");
   // (Since 2026-12-14 the custom connector's own client sits under one Advanced section with the name and the sign-in
   // choice: connlist-1214.test.mjs.)
-  assert.ok(page.includes("<summary>Advanced: sign-in, your own OAuth client, scopes"));
+  assert.ok(page.includes("<summary>Advanced: signing in, your own app, what it may do"));
 });

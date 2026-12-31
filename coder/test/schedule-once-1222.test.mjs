@@ -45,7 +45,7 @@ const on = (name, o, fn) => test(name, { timeout: 90_000 }, async (t) => { if (a
 
 on("OF1 Once is first in the list, starts at the next full hour, runs once at its time and then shows as done", {}, async (x) => {
   const { p, s } = x; await x.fill("check-deploy");
-  assert.deepEqual(await p.locator("#cdsOften option").allTextContents(), ["Once", "Hourly", "Daily", "Weekdays", "Weekly", "Monthly", "Custom", "Only with Run now"]);
+  assert.deepEqual(await p.locator("#cdsOften option").allTextContents(), ["Once", "Every hour", "Every day", "Every weekday", "Every week", "Every month", "Custom", "Only with Run now"]);
   assert.equal(await p.locator("#cdsOften").inputValue(), "daily", "a new task starts as before");
   await p.selectOption("#cdsOften", "once"); assert.equal(await p.locator("#cdsAt").inputValue(), "2026-12-22T15:00");
   assert.equal(await p.locator("#cdsWords").inputValue(), "Check the deploy.", "what was filled in stays");

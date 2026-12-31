@@ -1956,39 +1956,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-bw-gl .cd-web-addr , #gfGloopyApp .cd-bw-gl .cd-web-addr { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-bw-gl .cd-web-ro .cd-web-full , #gfGloopyApp .cd-bw-gl .cd-web-ro .cd-web-full { flex: 1; min-width: 0; background: #f5f5f5; border: 1px solid #e8e8e8; border-radius: 8px; padding: 4px 12px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* A PAGE'S SHARE BOX (group B, 2026-11-30; public/page-share.js), opened from the Pages list. */
 #gfApp .cd-list-sub { margin-top: 18px; font-size: 14px; }
-:is(#gfApp, .gfs-host) .gfs-wrap { position: fixed; inset: 0; background: rgba(21, 21, 21, .35); display: flex; align-items: flex-start; justify-content: center; z-index: 400; padding: 10vh 16px 16px; overflow: auto; }
-:is(#gfApp, .gfs-host) .gfs-box { background: #fff; color: #151515; border: 1px solid #d9d9d9; border-radius: 14px; padding: 16px; width: 100%; max-width: 460px; box-shadow: 0 10px 40px rgba(21, 21, 21, .18); font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
-:is(#gfApp, .gfs-host) .gfs-head { display: flex; align-items: center; margin-bottom: 12px; }
-:is(#gfApp, .gfs-host) .gfs-title { flex: 1; font-size: 16px; }
-:is(#gfApp, .gfs-host) .gfs-x { border: 0; background: none; color: #6b6b6b; font-size: 22px; cursor: pointer; }
-:is(#gfApp, .gfs-host) .gfs-invite { display: flex; gap: 6px; }
-:is(#gfApp, .gfs-host) .gfs-who { flex: 1; min-width: 0; font: inherit; color: #151515; background: #fff; border: 1px solid #d9d9d9; border-radius: 9px; padding: 6px 9px; }
-:is(#gfApp, .gfs-host) .gfs-role { font: inherit; color: #151515; background: #fff; border: 1px solid #d9d9d9; border-radius: 9px; padding: 5px 6px; }
-:is(#gfApp, .gfs-host) .gfs-btn { font: inherit; color: #151515; background: #fff; border: 1px solid #d9d9d9; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-:is(#gfApp, .gfs-host) .gfs-btn:hover { background: #f5f5f5; }
-:is(#gfApp, .gfs-host) .gfs-go { background: #151515; color: #fff; border-color: #151515; }
-:is(#gfApp, .gfs-host) .gfs-go:hover { background: #2e2e2e; }
-:is(#gfApp, .gfs-host) .gfs-err { color: #b42318; font-size: 13px; margin: 8px 0 0; }
-:is(#gfApp, .gfs-host) .gfs-none { color: #6b6b6b; }
-:is(#gfApp, .gfs-host) .gfs-people { margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
-:is(#gfApp, .gfs-host) .gfs-person { display: flex; align-items: center; gap: 8px; }
-:is(#gfApp, .gfs-host) .gfs-av { width: 28px; height: 28px; border-radius: 50%; background: #ededed; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex: none; }
-:is(#gfApp, .gfs-host) .gfs-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-:is(#gfApp, .gfs-host) .gfs-main span { font-size: 12px; color: #6b6b6b; overflow: hidden; text-overflow: ellipsis; }
-:is(#gfApp, .gfs-host) .gfs-rm { font-size: 12px; padding: 3px 8px; }
-:is(#gfApp, .gfs-host) .gfs-pub { display: flex; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid #ededed; }
-:is(#gfApp, .gfs-host) .gfs-foot { display: flex; justify-content: flex-end; gap: 8px; }
-/* INVITE LINKS (2026-12-07): Create invite link with a role; each link with Copy and Turn off. */
-:is(#gfApp, .gfs-host) .gfs-invites { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid #ededed; }
-:is(#gfApp, .gfs-host) .gfs-inv-make, :is(#gfApp, .gfs-host) .gfs-inv { display: flex; gap: 6px; align-items: center; }
-:is(#gfApp, .gfs-host) .gfs-inv-url { font-size: 12px; }
-:is(#gfApp, .gfs-host) .gfs-inv-role { font-size: 12px; color: #6b6b6b; white-space: nowrap; }
-/* THE SHARED VERSION (2026-12-01): "Always share latest version", or a version picker. */
-:is(#gfApp, .gfs-host) .gfs-ver { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid #ededed; }
-:is(#gfApp, .gfs-host) .gfs-ver label { display: flex; gap: 8px; align-items: center; }
-:is(#gfApp, .gfs-host) .gfs-ver-pick { font-size: 13px; }
 /* A HELPER'S COLOR (its definition's color field, one of eight; helpers parity 2026-11-30): a dot before its step. */
 #gfApp .cd-agent-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; flex: none; }
 #gfApp .cd-agent-dot.is-red { background: #d9534f; }
