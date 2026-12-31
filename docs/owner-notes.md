@@ -9,6 +9,86 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: security, gone through for a night
+
+Security round of the night: looked for ways to break into or misuse Go Farther, on test copies only, with made-up accounts. Fixed: a folder opened Read only starts nothing of its own; a skill's own command lines are checked before they run, in Auto too; a row on Never always refuses, also when a command has another question; the row for password and key folders asks for the file tools too; codes to sign in are counted per network; signing out and deleting data on the computer take everything the guide says; the safety checker is told whose words are whose; cards say what a yes really does; and some thirty smaller ones. Nothing asks more often than was decided.
+
+## 2026-12-31: memberships, gone through for a night
+
+Thousands of made-up accounts and teams were run through two years each, and every cent and every bit of use was compared with the rules. Nobody was ever charged twice. What was wrong and is fixed:
+- A new month now always holds exactly what was paid for, also when Stripe's news comes late or the first try of the card fails.
+- A payment that is unpaid never gives a full month's use, however late we hear of it.
+- A dispute about an old plan no longer pauses a new one. A year that is paid back ends.
+- In a team: more use bought for somebody comes back when the bank decides for us, a pack that is paid back no longer counts in the month's limit, and a seat that is left while a payment is disputed keeps its use for the next person.
+- "Extra usage left" is counted from the packs since there was none left, so a new pack shows as full.
+- The desktop app goes on by itself once there is something to use again, also when nobody looks at it. A task you switched off meanwhile stays off, and when many waited each gets its turn.
+- A cancelled team in its last month is no longer told that its use "starts again" or that a bill comes after it. Settings > Billing of a team says so when a payment was declined, in place of "Paid until".
+- On a computer two people use, a task that waits for one person's plan is no longer started by the other's.
+- A chat that watches a page answers its news once there is something to use again, also after hours.
+- Without a plan, a picture, a file or pasted words in an old chat open again instead of the card about plans, and so do the desktop app's other lists (memory, schedules, folders) and a chat's changes.
+- "Keep" pressed in an old tab no longer says that the payment page could not be reached.
+
+## 2026-12-31: Coder and the Mates compared, state by state
+
+- Every state of a chat was drawn twice, in Coder and with a Mate, on a computer and a phone, and measured. What was against what you decided is fixed; what nobody decided is in a list for you, with pictures.
+- With a Mate on a computer, a picture, a file or a pasted text you press opens now. Nothing opened before.
+- A file you drop on a Mate's chat is attached. It was swallowed.
+- A Mate's chat that could not be read says so, with Try again. It looked like an empty chat.
+- A message that waits for a Mate is gray on a computer too.
+- "Show" on a question you answered: the window has its look back, scrolls when it is long, and marks what you picked, also with a Mate.
+- Questions with several answers have round markers with a Mate too.
+- On a phone, no chat opens by itself out of the list any more when the internet comes back.
+- The red line over the box starts where the words start.
+- Code and quotes in a Mate's words can be seen on a computer. Coder's tables no longer break a number in two on a phone.
+- Arabic and Hebrew read in the right order in a Mate's chat too, as in Coder's.
+- Small ones: an iPhone photo is no longer called unreadable while it is attached, the microphone's line under a Mate's box is small and red, Stop has no ring, a long file name keeps its mark and stays on a very small phone's screen, Coder's list of tasks lines up.
+- Tested with made-up chats on the real page. No AI call.
+
+## 2026-12-31: Schedule and alerts, gone through for a night, for Coder and for Mates
+
+Everything was tried against what had been decided; nothing new was added. What was put right:
+- **A cloud task for one time can be made on the page again.** New, Once, a day and a time: it was refused every time with a technical message.
+- **Tasks run at the time where the computer is.** A laptop that travelled with the app open kept to the old place's hours until the app was started again.
+- **Two changes at the same moment no longer lose each other:** a task made while another is saved, a new time or Off given in the very moment a run starts, an alert turned off while its new instructions are being read, a chat's timer set while its last one goes.
+- **Changing only a task's words no longer throws away a run that is waiting** (for the plan's limit or a free computer).
+- **Alerts see more:** a new row at the end of a long list, "In stock" beside one size when it stands beside another already; and a very long page no longer looks changed each time.
+- **A team's news reaches the devices you turned on in Personal,** and a pressed notification opens the right place.
+- **On the computer:** two accounts with a task of the same name each keep their own; after sleep a missed run waits up to a minute for the connection.
+- **A copy of a one-time task that ran is on once it has a new time.** A one-time task that failed is not called "Done".
+- Turning a task on or off that was just deleted on another device says so.
+- One account whose list can't be read no longer holds up everybody else's tasks.
+How the times were checked: the clock was run minute by minute over whole years in 15 time zones and compared with a second, simple way of working them out: no difference.
+
+## 2026-12-31: connectors checked from end to end, for Coder and for Mates
+
+- Your spending limit now holds for a purchase through an app whose bill has a subtotal, several lines or a price per person: before, the smaller number could be counted. When the full price isn't clear, the card asks and says so.
+- Sharing an app with your team can't replace another one of the same name any more; it says the name is taken.
+- In the desktop app: “Use this folder's connectors?” works in a new chat (Use did nothing), a sign-in is no longer called ended when the app's server is only busy for a moment, and pressing No at the app is said as “The sign-in did not finish”.
+- Some apps could not be added, had no tools, or left a step waiting, because of how they write their answers. Now they work.
+- When an app says a step failed, Coder and Mates are always told so, so they don't say it is done.
+- With many apps connected, a Mate now knows all of them by name.
+- Cards and pages name things in plain words in more places, and an app with brackets in its name is written whole.
+- In the desktop app, a connector that lost its connection for a moment says Connecting, not “Waiting for approval”; and a web connector is only called Hidden while the one on this computer really works.
+- In the desktop app, Reconnect says it when a connector still can't be reached; it said “Reconnected” all the same.
+- An app you disconnected on your phone goes from the list still open on your computer when you press it.
+- “Continue with Google” is not called “not set up yet” when the sign-in service is only away for a moment.
+
+## 2026-12-31: skills, plugins and the Marketplace, gone through for a night
+
+What was wrong, and is right now:
+
+- **What a plugin from GitHub does is all on its page.** Some of its programs could start on your computer without being shown there. If it brings a second plugin along, that is said before Install.
+- **Off is off.** A skill or plugin you switch off stops at once in a chat that is open: it isn't in the / list, isn't suggested, and commands it had set to run at every step end.
+- **Your skills are there when they should be:** after a message sent with no internet, on a slow connection, with many plugins, in a second folder you added, in a folder inside the project, and just after you install or make one.
+- **Plugins work in full:** their programs, their connectors with a sign-in of their own, and their skills in cloud chats.
+- **Three Mates' skills counted wrong:** splitting costs written as 48,00, the recipe scaler with 1,000 g and with 1-1/2 cups.
+- **A team's skill doesn't replace another one of the same name** without a word. Names like Reclamações and réunion work.
+- **A Mate's card shows the whole name of the file** it wants to use.
+- **From GitHub without internet or without a plan** says what happened, and nothing pops up by itself.
+- **/reload-skills** says what was added and removed.
+
+Sending a skill to the Marketplace is still switched off. It was tried from start to end in a made-up world: send, approve, add, update, take down, and people keep their copy.
+
 ## 2026-12-31: the new page of Messages (still off on the site)
 
 - There is no "Everyone" chat any more. A team starts with no chats, and only the chats somebody starts are there.
