@@ -19,7 +19,7 @@
 // taken with the ticket of a code sent here, and only a session made by this
 // code step gets the Worker's proof, without which Coder's routes answer "Sign
 // in again." (coder-auth.mjs). Each email gets 5 codes sent and 5 code checks
-// per 15 minutes, each internet address 20 codes an hour and the whole sign-in
+// per 15 minutes, each network (an internet address) 20 codes an hour and the whole sign-in
 // 100 codes an hour, counted before Supabase is asked; only CODER_USERS' emails
 // are sent one (2026-12-18). Both counts are kept in
 // CODER_BUCKET, so without the bucket nobody can sign in (fail closed).

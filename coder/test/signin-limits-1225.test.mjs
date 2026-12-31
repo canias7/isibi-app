@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleSignin, WRONG_CODE } from "../src/coder-signin.mjs";
 import { handleOAuth, FLOW_MS, DONE_MS, sha256 } from "../src/coder-oauth.mjs";
-import { proofFor, TICKET_MS, CODE_WINDOW_MS, SEND_WINDOW_MS, IP_SEND_WINDOW_MS } from "../src/coder-auth.mjs";
+import { proofFor, TICKET_MS, CODE_WINDOW_MS, SEND_WINDOW_MS, IP_SEND_WINDOW_MS, networkOf } from "../src/coder-auth.mjs";
 import { deletedKey } from "../src/coder-account-scope.mjs";
 
 const idOf = (email) => "account-" + email.replace(/\W/g, "-");
@@ -59,6 +59,14 @@ test("five wrong codes, not six, one by one or all at once; a new code doesn't s
 test("codes sent: 5 for one email, 20 from one place, 100 in all; the count opens again when its time is over", async (t) => {
   const { S, post, go } = setup(t), send = (email, ip) => post("signin", { email }, ip).then((r) => r.status); for (let i = 0; i < 5; i++) assert.equal(await send("a@x.test"), 200); assert.equal(await send("a@x.test"), 429); assert.equal(await send("A@X.TEST "), 429, "written another way it is the same email"); go(SEND_WINDOW_MS); assert.equal(await send("a@x.test"), 200);
   go(IP_SEND_WINDOW_MS); S.sent = 0; for (let i = 0; i < 20; i++) assert.equal(await send("i" + i + "@x.test", "1.2.3.4"), 200); assert.equal(await send("j@x.test", "1.2.3.4"), 429); assert.equal(await send("j@x.test", "1.2.3.5"), 200); for (let i = 21; i < 100; i++) assert.equal(await send("k" + i + "@x.test"), 200, i); const r = await post("signin", { email: "last@x.test" }); assert.equal(r.status, 429); assert.match(r.d.error, /Too many codes right now/); assert.equal(S.sent, 100); go(IP_SEND_WINDOW_MS); assert.equal(await send("last@x.test"), 200);
+});
+
+test("one place is one network: a home's or a phone's own IPv6 addresses count together, the network next door apart", async (t) => {
+  const { S, post } = setup(t), send = (email, ip) => post("signin", { email }, ip).then((r) => r.status);
+  for (let i = 0; i < 20; i++) assert.equal(await send("s" + i + "@x.test", "2a02:12:3:4:" + (i + 1).toString(16) + "::" + i), 200);
+  assert.equal(await send("t@x.test", "2a02:12:3:4:ffff:1:2:3"), 429); assert.equal(await send("t@x.test", "2A02:0012:3:4::9"), 429, "written another way it is the same network"); assert.equal(S.sent, 20);
+  assert.equal(await send("t@x.test", "2a02:12:3:5::1"), 200); assert.equal(await send("u@x.test", "1.2.3.4"), 200);
+  for (const [ip, net] of [["1.2.3.4", "1.2.3.4"], ["::1", "0:0:0:0::/64"], ["2a02::5", "2a02:0:0:0::/64"], ["2a02:1::2:3:4:5:6", "2a02:1:0:2::/64"], ["1:2:3:4:5:6:7:8", "1:2:3:4::/64"], ["1:2:3:4:5::", "1:2:3:4::/64"], ["", ""]]) assert.equal(networkOf(ip), net, ip);
 });
 
 test("not open to an email: the same answers in every way, and nothing sent", async (t) => {

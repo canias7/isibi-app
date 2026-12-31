@@ -177,10 +177,21 @@ export const IP_SEND_TRIES = 20;
 export const IP_SEND_WINDOW_MS = 60 * 60 * 1000;
 export const ALL_SEND_TRIES = 100;
 export const ALL_SEND_WINDOW_MS = 60 * 60 * 1000;
-/** Where one internet address's count of codes asked for is kept. */
+/**
+ * THE NETWORK AN INTERNET ADDRESS IS IN (2026-12-31): an IPv4 address is one. Of an IPv6 address, the first half (its /64):
+ * a home, an office or a phone is given all the addresses under it and changes among them by itself, so it is one there too.
+ */
+export function networkOf(ip) {
+  const s = String(ip || "").trim().toLowerCase();
+  if (!s.includes(":") || s.includes(".")) return s;
+  const [a, b] = s.split("%")[0].split("::"), left = a ? a.split(":") : [], right = b ? b.split(":") : [];
+  const all = b === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+/** Where one network's count of codes asked for is kept. */
 export async function ipCountKeyOf(env, ip) {
   const key = await proofKey(env);
-  return key && ip ? "coder/signin-ips/" + (await mac(key, "ip:" + ip)) + ".json" : "";
+  return key && ip ? "coder/signin-ips/" + (await mac(key, "ip:" + networkOf(ip))) + ".json" : "";
 }
 /** One code asked for from this address (IP_SEND_TRIES per IP_SEND_WINDOW_MS): takeOne's answer. */
 export async function takeIpTry(env, ip, now = Date.now()) {

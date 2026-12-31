@@ -15,7 +15,7 @@
 // there by the switch (auth.js, desktop/account.js). Anywhere else such a session is refused by the server ("personal", coder-auth.mjs).
 //
 // The key that manages company sign-ins (SUPABASE_SERVICE_KEY) is used in admin() alone; no answer or log line carries it or Supabase's words.
-import { proofFor, sessionIdOf, companyOf, takeCount } from "./coder-auth.mjs";
+import { proofFor, sessionIdOf, companyOf, takeCount, networkOf } from "./coder-auth.mjs";
 import { DESKTOP_SCHEME, notePage, sha256 } from "./coder-oauth.mjs";
 import { keepDone, keepFlow, takeFlow } from "./signin-records.mjs";
 import { sessionOf } from "./coder-signin.mjs";
@@ -148,7 +148,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
     // (`domain`: the link on a company's own page of apps, where nobody has typed an address: APP/?company=<domain>.)
     const email = cleanEmail(typeof b.email === "string" ? b.email : "a@" + String(b.domain || "")), h = String(b.h || "");
     if (!email || !ID.test(h)) return json({ error: "Enter a valid email." }, 400);
-    const ip = String(request.headers.get("cf-connecting-ip") || "").slice(0, 64);
+    const ip = networkOf(String(request.headers.get("cf-connecting-ip") || "").slice(0, 64));
     if (ip && ssoReady(env)) { const t = await takeCount(env, "sso-starts", ip, START_TRIES, 60 * 60 * 1000, now); if (t.wait) return json({ error: "Too many tries from this network. Try again later." }, 429); }
     const d = await companyDoor(env, email);
     if (!d) return json({ error: SSO_WORDS.ssooff, off: true }, 409);
