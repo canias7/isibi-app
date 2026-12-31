@@ -102,3 +102,8 @@ test("a team's skill in the / list: gone once the person switches it off, and ne
   assert.deepEqual(slash({ events, acct: { saved: [], off: ["invoices", "deploy"] } }).list.filter((c) => /invoices|clear|deploy/.test(c)), ["/deploy"], "the folder's own stays");
   assert.deepEqual(slash({ events }).over, ["deploy"], "only the folder's own takes a command's place");
 });
+
+test("a thousand skills don't make every message of a chat carry all their texts", () => {
+  const list = skillEventList(Array.from({ length: 1000 }, (_, i) => ({ name: "p:s" + i, description: "d", body: "b".repeat(5000), user: true, source: "plugin p", plugin: "p@x" })), "/w");
+  assert.equal(list.length, 1000); assert.equal(list[0].text.length, 1500); assert.ok(JSON.stringify(list).length < 300_000, String(JSON.stringify(list).length));
+});

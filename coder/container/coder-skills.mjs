@@ -775,11 +775,12 @@ export const SKILL_TOOL = Object.freeze({
 export const withoutFrontMatter = (t) => String(t || "").replace(/^﻿?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").replace(/^(?:[ \t]*\r?\n)+/, "");
 export function skillEventList(list, root, clean = (t) => String(t || ""), { home = "" } = {}) {
   const rel = (d) => { const t = String(d || ""), a = relInside(String(root || ""), t), b = a ? "" : relInside(String(home || ""), t); return a ? a : b ? "~/" + b : t; };
-  return (Array.isArray(list) ? list : []).filter((x) => x && x.user).map((x) => {
+  return (Array.isArray(list) ? list : []).filter((x) => x && x.user).map((x, i) => {
     const src = String(x.source || "");
     const kind = x.builtin ? "builtin" : src === "saved" || src === "team" ? src : src === "personal" ? "personal" : src.startsWith("plugin") || x.plugin ? "plugin" : src.startsWith("connector") ? "connector" : "folder";
     // (A plugin's skill keeps its whole file as its body: its frontmatter is left out here, as a folder's is. 2026-12-06.)
-    const body = kind === "folder" || kind === "personal" || kind === "plugin" ? (kind === "plugin" ? withoutFrontMatter(x.body) : String(x.body || "")) : ""; // (Coder's own skills: their text stays on the machine.)
+    // (The start of its text for the first 130 only: this step is kept with every message, and a chat may have a thousand skills. 2026-12-31.)
+    const body = i >= 130 ? "" : kind === "folder" || kind === "personal" || kind === "plugin" ? (kind === "plugin" ? withoutFrontMatter(x.body) : String(x.body || "")) : ""; // (Coder's own skills: their text stays on the machine.)
     // (An account plugin's skill has no folder on this computer: "(plugin x: no folder)", so no file is named.)
     const file = x.builtin || kind === "saved" || kind === "connector" || String(x.dir || "").startsWith("(") ? "" : rel(x.dir) ? rel(x.dir).replace(/\/$/, "") + (x.command ? "/" + String(x.name).split(":").pop() + ".md" : /\.md$/i.test(String(x.dir)) ? "" : "/SKILL.md") : "";
     return { name: x.name, ...(x.displayName ? { display: clean(x.displayName).slice(0, 100) } : {}), description: clean(x.description).slice(0, 200), ...(x.argHint ? { hint: clean(x.argHint).slice(0, 100) } : {}), source: kind, ...(kind === "plugin" && src ? { plugin: src.replace(/^plugin\s*/, "").slice(0, 60) } : {}), ...(x.model === false ? { manual: true } : {}), ...(file ? { file: clean(file).slice(0, 300) } : {}), ...(body ? { text: clean(body.slice(0, 1500)), ...(body.length > 1500 ? { cut: true } : {}) } : {}) };
