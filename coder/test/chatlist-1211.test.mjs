@@ -108,7 +108,7 @@ test("CL7 'are you sure?' closes on answer, on a second one and on navigation", 
   assert.equal(removed.length, 2, "both dialogs are gone from the page");
   // Navigation closes them.
   assert.match(PAGE, /P\.mount = \(wrap, hash, close\) => \{\s*if \(typeof sureCloseAll === 'function'\) sureCloseAll\(\);/);
-  assert.match(PAGE, /P\.close = \(keepHash\) => \{\s*if \(typeof sureCloseAll === 'function'\) sureCloseAll\(\);/);
+  assert.match(PAGE, /P\.close = \(keepHash, home\) => \{\s*if \(typeof sureCloseAll === 'function'\) sureCloseAll\(\);/);
   assert.match(PAGE, /async function openProject\(id, own, known\) \{\s*navMark\(own\);[\s\S]{0,300}?stopPoll\(\);\s*keepDraft\(S, id\);\s*sureCloseAll\(\);/);
   assert.match(PAGE, /async function showPicker\(mode, own\) \{\s*navMark\(own\);(?:\s*\/\/[^\n]*)*\s*S\.openSeq = [^\n]*\n\s*sureCloseAll\(\);/);
   // Disconnect: nothing after the page closed; one already gone counts as disconnected.
