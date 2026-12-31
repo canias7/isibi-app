@@ -156,23 +156,32 @@ export function pageText(bytes, type = "") {
 }
 /** Words as they are compared: capitals, curly or straight quotes, kinds of dash and space, and how an accent is written make no difference. */
 const flat = (t) => String(t).normalize("NFC").toLowerCase().replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2014]/g, "-").replace(/\s+/g, " ");
-/** A page's words, one line each: no code, no markup, the same text every time for the same page. */
+/** A page's words, one line each: no code, no markup, the same text every time for the same page. (A line that stands there twice is there twice: each size's "Sold out". 2026-12-31.) */
 export function pageLines(html) {
   const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", euro: "€", pound: "£", copy: "©" };
   const t = String(html || "").replace(/<!--[\s\S]*?(-->|$)/g, " ").replace(/<(script|style|noscript|template|svg|iframe|head)\b[\s\S]*?(<\/\1\s*>|$)/gi, "\n")
     .replace(/<\/?(?:p|div|li|ul|ol|tr|td|th|table|h[1-6]|section|article|header|footer|main|nav|aside|br|hr|button|form|option|dt|dd|label|figcaption)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "")
     .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{1,7});/gi, (m, e) => { if (e[0] !== "#") { const at = SIGNS.indexOf(e); return at >= 0 ? String.fromCharCode(161 + at) : named[e.toLowerCase()] ?? m; } const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 31 && n < 0x110000 && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : " "; });
-  return [...new Set(t.split("\n").map((l) => one(l, 500)).filter(Boolean))].slice(0, 3000);
+  const had = new Set(), out = []; let n = 0;
+  for (const l of t.split("\n")) { const x = one(l, 500); if (!x) continue; if ((had.add(x).size > 3000) || (n += x.length) > 1_500_000 || out.length >= 9000) break; out.push(x); }
+  return out;
 }
 /** A line without what changes by itself: clock times, "3 minutes ago", long numbers and codes. Prices and dates stay. */
 export const steady = (l) => l.toLowerCase().replace(/\b\d{1,2}:\d{2}(:\d{2})?(\s?[ap]\.?m\.?)?\b/g, "·").replace(/\b(\d+|an?|one|few)\s+(second|sec|minute|min|hour|hr|day)s?\s+ago\b/g, "·").replace(/\bjust now\b/g, "·").replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{12,}\b/g, "·").replace(/\s+/g, " ").trim();
 export const hasWords = (lines, text) => flat(lines.join(" ")).includes(flat(text).trim());
 /** The line of a page that says them, or -1. */
 export const lineWith = (lines, text) => { const t = flat(text).trim(); return lines.findIndex((l) => flat(l).includes(t)); };
-/** What is new between two looks at a page: { added, gone } lines, only those with `text` when it is given. */
+/** Whether a page was kept with each line once, as they were before 2026-12-31: how often one stood there isn't known then. */
+export const eachOnce = (lines) => new Set(lines).size === lines.length;
+/**
+ * What is new between two looks at a page: { added, gone } lines, only those with `text` when it is given. A line that stands there more often than
+ * before is new too: the M is "In stock" now, as the S was already.
+ */
 export function pageDiff(was, is, text = "", steady1 = steady) {
-  const about = (l) => !text || hasWords([l], text), a = new Set(was.map(steady1)), b = new Set(is.map(steady1)), says = (l) => /[\p{L}\p{N}]/u.test(steady1(l));
-  return { added: is.filter((l) => about(l) && (steady1 === steady ? steady(l) !== "·" : says(l)) && !a.has(steady1(l))), gone: was.filter((l) => about(l) && (steady1 === steady ? steady(l) !== "·" : says(l)) && !b.has(steady1(l))) };
+  const about = (l) => !text || hasWords([l], text), says = (l) => (steady1 === steady ? steady(l) !== "·" : /[\p{L}\p{N}]/u.test(steady1(l))), once = eachOnce(was);
+  const times = (lines) => { const m = new Map(); for (const l of lines) { const k = steady1(l); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const more = (lines, than) => { const at = times(than), n = new Map(); return lines.filter((l) => { const k = steady1(l), i = (n.get(k) || 0) + 1; n.set(k, i); return about(l) && says(l) && i > (once && at.has(k) ? Infinity : at.get(k) || 0); }); };
+  return { added: more(is, was), gone: more(was, is) };
 }
 /** Steadier still, for one in the person's own words: how many look at it, likes and the like, today's clock and codes of any kind don't count either. */
 export const calm = (l) => steady(l).replace(/\b\d[\d.,]*\s?[km]?\+?\s+(?:other\s+)?(?:views?|visits?|visitors?|viewers?|people|persons?|shoppers?|users?|others?|likes?|shares?|followers?|subscribers?|online|watching|viewing|clicks?|downloads?|hits?)\b(?:\s+(?:are\s+)?(?:viewing|watching|looking|online|now|right now|have|this|at)\b)*/g, "·").replace(/\b(?:last\s+)?(?:updated|refreshed|checked|generated|loaded)(?:\s+(?:at|on))?:?\s+[\w ,/:.·-]{1,40}$/g, "·").replace(/\b(?=\w*\d)(?=\w*[a-z])[\w-]{16,}\b/g, "·").replace(/\b\d{10,}\b/g, "·").replace(/\s+/g, " ").trim();

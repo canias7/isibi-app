@@ -9,7 +9,7 @@
 import { metered } from "./plan-meter.mjs";
 import { coderModel, CODER_ENDPOINT } from "../container/coder-model.mjs";
 import { mateMode } from "./coder-mcp.mjs";
-import { WHEN_MAX, pageDiff, calm, thingsOf, changedThings, listTools, argsFor, readList } from "../container/gloopy-watch.mjs";
+import { WHEN_MAX, pageDiff, eachOnce, calm, thingsOf, changedThings, listTools, argsFor, readList } from "../container/gloopy-watch.mjs";
 
 const NAMES = { mates: "Mate", coder: "Coder" }, WHO = { mates: "mate", coder: "coder" };
 export const notRead = (side) => (NAMES[side] || "Mate") + " could not read it just now. It tries again at the next look.";
@@ -177,7 +177,7 @@ export async function lookOwn(env, uid, w, { side = "mates", email, fetchFn, ctx
   if (w.kind === "page") {
     const p = await read(w.url); if (p.trouble) return p;
     const was = first ? null : (await lines()) || null, d = was ? pageDiff(was, p.lines, "", calm) : null;
-    if (d && !d.added.length && !d.gone.length) return { set: { rest: 0 }, news: null };
+    if (d && !d.added.length && !d.gone.length) return { set: { rest: 0 }, news: null, ...(eachOnce(was) && !eachOnce(p.lines) ? { page: p.lines } : {}) };
     first = !was; page = p.lines; where = "the web page " + w.url;
     shown = [["new-on-the-page", d ? cut(d.added, 8000) : ""], ["no-longer-on-the-page", d ? cut(d.gone, 4000) : ""], ["the-page-now", shorter(p.lines, w.when)]];
   } else {
