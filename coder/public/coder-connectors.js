@@ -63,7 +63,8 @@
         if (!L.p) { if (L.tries++ < 60) setTimeout(() => { if (alive()) readLocal(); }, 500); return; }
         const x = await lm.ask(L.p, 'GET'); if (!alive()) return;
         if (x && x.status === 200 && took(x)) L.err = ''; else if (!L.servers) L.err = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.';
-        draw();
+        // (Opened while one is connecting, it said “Connecting…” until something was pressed. 2026-12-31.)
+        draw(); if (L.servers && L.servers.some((y) => y.status === 'connecting')) settle();
       }
       async function act(body, said) {
         const x = await lm.ask(L.p, 'POST', body); took(x); if (!alive()) return null;
@@ -77,7 +78,8 @@
       // (After a sign-in opened in the browser, and after an add that is still connecting: the list read again every few seconds, for a few minutes.)
       const every = (first, then, most, done) => { let n = 0; const tick = async () => { if (!alive() || ++n > most) return; const x = await lm.ask(L.p, 'GET'); if (!alive()) return; if (took(x)) { const y = done(); draw(); if (y) return; } setTimeout(tick, then); }; setTimeout(tick, first); };
       const poll = (name) => every(4000, 5000, 60, () => { const s = L.servers.find((y) => y.name === name); if (s && s.signInFailed) { V.note = 'The sign-in did not finish. Try again.'; return true; } if (!s || s.status !== 'connected') return false; V.note = name + ' is signed in and connected.'; return true; });
-      const settle = () => every(1500, 3000, 40, () => !L.servers.some((y) => y.status === 'connecting'));
+      let settling = 0; // (one at a time: the latest)
+      const settle = () => { const me = ++settling; every(1500, 3000, 40, () => me !== settling || !L.servers.some((y) => y.status === 'connecting')); };
 
       // (Its page, as it has been: every line and button a connector here has.)
       const tool = (t) => { const name = X.title({ name: t.tool }); return '<div class="cx-tool"><span class="cx-tname">' + esc(name) + (t.description ? '<span class="cx-info" tabindex="0" role="note" aria-label="' + esc(t.description) + '" data-tip="' + esc(t.description) + '">i</span>' : '') + '</span><span class="cx-perms" role="group" aria-label="' + esc(name) + '">' + Object.keys(PERM).map((p) => '<button type="button" class="' + (t.perm === p ? 'on' : '') + '" data-cx="l-tool" data-v="' + p + '" data-g="' + esc(t.tool) + '" data-tip="' + PERM[p] + '" aria-label="' + PERM[p] + '" aria-pressed="' + (t.perm === p) + '">' + X.icon[p] + '</button>').join('') + '</span></div>'; };

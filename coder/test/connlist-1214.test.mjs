@@ -367,6 +367,8 @@ test("CL7b a web connector is Hidden only while the one on this computer at its 
     for (const s of ["connected", "connecting", "failed", "needs authentication", "pending", "rejected", "disabled", "skipped"]) {
       await p.evaluate((l) => { window.__mcps = l; }, at(s)); await openConnectors(p); await p.waitForSelector(LOCAL);
       said[s] = (await rowsOf(p)).find((r) => r[0] === "Linear")[2]; await p.click('.mcx-row[data-row="c1"] button'); await p.waitForSelector(".mcx-m"); assert.equal(/Hidden: using the one on this computer/.test(await p.innerText(".mcx-m")), said[s] === "Hidden", s);
+      // (Connecting when the page was opened: it follows it to its end by itself.)
+      if (s === "connecting") { await p.click(".mks-page .cd-page-back"); await p.waitForSelector(LOCAL); await p.evaluate((l) => { window.__mcps = l; }, at("connected")); await p.waitForFunction((q) => [...document.querySelectorAll(q)].some((e) => /same/.test(e.textContent) && /Connected/.test(e.textContent)), LOCAL, { timeout: 15000 }); }
       await p.reload(); await p.waitForSelector('.gf-item[data-chat]');
     }
     const own = said.disabled; assert.notEqual(own, "Hidden"); assert.deepEqual(said, { connected: "Hidden", connecting: "Hidden", failed: own, "needs authentication": own, pending: own, rejected: own, disabled: own, skipped: own });
