@@ -76,3 +76,12 @@ test("a bigger plan that begins with the new month holds all of it, also when th
   const c = life(), half = END + (TO - END) / 2, low = { ...is, plan: "max" }; c.say({ ...was, plan: "pro", next: { plan: "max", every: "month", at: END } }, T0 + 1000); c.holds(END + 1000); c.say(low, END + DAY_MS); assert.equal(c.holds(END + DAY_MS), 66.67);
   c.say({ ...low, plan: "ultra" }, half); assert.equal(Math.round(c.holds(half) * 100) / 100, 100);
 });
+run("more use bought for somebody in a team: back when the bank decides for us", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), url = "/team/" + t.id, S = w.stripe; await w.join(t, ana, leo);
+  const rec = () => w.env.PLAN_ACCOUNT.of(w.env.TEAM.all.get(t.id).it.s.people[leo.id].place), left = () => Math.round((room(structuredClone(rec()), w.clock()).left / TICKS) * 100) / 100, look = () => ana.get(url + "?fresh=1");
+  assert.equal((await ana.post(url + "/set", { more: { on: true, cap: 10000, each: 5000 } })).status, 200); assert.equal(left(), 13.33);
+  const r = await ana.post(url + "/checkout", { kind: "pack", uid: leo.id, cents: 1000 }); assert.equal(r.status, 200, JSON.stringify(r.d)); const c = S.pay(r.d.url); await look(); assert.equal(left(), 20);
+  S.fight(c, "needs_response"); await look(); assert.equal(left(), 13.33);
+  S.fight(c, "won"); await look(); assert.equal(left(), 20); await look(); assert.equal(left(), 20, "once");
+  S.fight(c, "lost"); await look(); assert.equal(left(), 13.33);
+});

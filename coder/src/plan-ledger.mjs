@@ -351,7 +351,7 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   s.sub = { id: String(sub.id), status: sub.status, plan: "team", every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(sub.status === "past_due" ? { since: sub.since > 0 ? Math.min(sub.since, sub.start) : sub.start } : {}), ...(sub.coming ? { coming: true } : {}) };
   if (running(s, now)) s.loose = 0;
   roll(s, now);
-  for (const g of gifts) { if (g.gone) { if (s.extras[g.id]) s.extras[g.id].ticks = 0; } else give(s, { key: g.id, ticks: (packOf() * n(g.cents)) / PLAN.packCents, month: g.month }, now); }
+  for (const g of gifts) { const ticks = (packOf() * n(g.cents)) / PLAN.packCents; if (s.extras[g.id]) s.extras[g.id].ticks = g.gone ? 0 : n(ticks); else if (!g.gone) give(s, { key: g.id, ticks, month: g.month }, now); } // (one won back holds what it did)
   if (part && s.month && s.month.start === part.start) for (const g of part.list) {
     if (!(g.id > s.seat.id)) continue;
     s.month.max = g.how === "whole" ? n(g.ticks) : g.how === "on" ? s.month.used + n(g.ticks) : s.month.max + n(g.ticks);
