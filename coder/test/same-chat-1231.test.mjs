@@ -46,3 +46,8 @@ for (const [where, o] of WAYS) test("SC4 Stop is the round button Send is, with 
   const r = await both(() => [u("Go"), a("I am on it")], { ...o, running: true }, (A) => { const e = document.querySelector(A + "#cdStop"), s = getComputedStyle(e); return { line: s.borderTopWidth, size: [e.offsetWidth, e.offsetHeight], round: s.borderTopLeftRadius }; });
   assert.deepEqual(r.mate, r.coder); assert.equal(r.mate.line, "0px");
 });
+
+for (const [where, o] of WAYS) test("SC5 a file you sent keeps its mark whole, however long its name is, with both: " + where, skip, async () => {
+  const r = await both(() => [u("See this", { files: [{ id: "f1", name: "a very long name of a file that nobody would read to its end.docx", size: 1200000 }] }), end("Thanks")], o, (A) => { const v = document.querySelector(A + ".cd-user-files svg").getBoundingClientRect(), n = document.querySelector(A + ".cd-user-files .cd-file-n"); return { mark: [v.width, v.height], cut: n.scrollWidth > n.clientWidth }; });
+  for (const w of WHO) { assert.equal(r[w].mark[0], r[w].mark[1], w + ": " + r[w].mark); assert.equal(r[w].cut, true, "the name is what gives way"); }
+});

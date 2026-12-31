@@ -481,6 +481,7 @@
 .cd-user-files { justify-content: flex-end; }
 .cd-file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; padding: 6px 10px; border: 1px solid #e8e8e8; border-radius: 12px; background: #fff; color: #1e1e1e; font: inherit; font-size: 13px; cursor: pointer; }
 .cd-file-chip.is-up { opacity: .6; cursor: default; }
+.cd-file-chip > svg { flex: none; } /* (a long name is cut, not the mark before it) */
 .cd-file-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-file-chip small { color: #727272; flex: none; }
 .cd-file-chip button { border: 0; background: none; font-size: 16px; line-height: 1; padding: 0 0 0 2px; color: #727272; cursor: pointer; }
