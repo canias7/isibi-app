@@ -14229,7 +14229,13 @@
     window.gfCloudTerm.use({ call, icon: ICON.term }); window.gfCloudPreview.use({ call, icon: SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') });
     for (const n of ['gf:cloud-term', 'gf:cloud-preview']) window.addEventListener(n, () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
   }
-  if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree(async (name) => { if (!DESKTOP_SCHED) return; try { const t = ((await DESKTOP_SCHED.list()) || []).find((x) => x && x.name === name); if (!t || t.enabled || t.completed) await DESKTOP_SCHED.runNow(name); } catch (e) { /* its History says it */ } }); /* (switched off since it began to wait: it stays off) */ }
+  if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); const planFree = async (name) => {
+      if (!DESKTOP_SCHED) return; let r = null;
+      // (Switched off since it began to wait: it stays off. With others running it waits its turn, as the desktop app's own tick has it: 3 at a time, one of a Mate's.)
+      try { const l = (await DESKTOP_SCHED.list()) || [], t = l.find((x) => x && x.name === name), on = l.filter((x) => x && x.running); if (t && !t.enabled && !t.completed) return; r = on.length > 2 || (t && t.gloopy && on.some((x) => x.gloopy === t.gloopy)) ? { skipped: 'already running' } : await DESKTOP_SCHED.runNow(name); } catch (e) { /* its History says it */ }
+      if (r && /already running/.test(r.skipped || '')) { window.gfPlan.hold(name); clearTimeout(S.planTurn); S.planTurn = setTimeout(() => window.gfPlan.stoppedNow(), 60000); }
+    };
+    window.gfPlan.onFree(planFree); }
   if (!GLOOPY && window.gfTeam) window.gfTeam.use(call, PAGE.mount); // (Personal and teams: team.js, 2026-12-25)
   if (!GLOOPY && window.gfSecurity) window.gfSecurity.use(call); // (A team’s security: team-security.js, 2026-12-25)
   if (!GLOOPY && !PANE && window.gfMessages) window.gfMessages.use(call, { open: (id) => { if (/^gloopy-/.test(id)) ghOpen(id); else openProject(id); }, events: async (id) => ((await call('/projects/' + encodeURIComponent(id))).data || {}).events }); // (a team's people: messages.js)

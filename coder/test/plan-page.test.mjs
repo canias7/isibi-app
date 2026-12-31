@@ -146,6 +146,21 @@ run("a task that was switched off while it waited for the plan stays off", "none
   await p.waitForFunction(() => window.schedFailed.length === 3); const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(() => window.gfPlan.show("plan"));
   await p.waitForFunction(() => window.schedRan.length === 2); await p.waitForTimeout(400); assert.deepEqual((await p.evaluate(() => window.schedRan)).sort(), ["news", "one-time"]);
 });
+run("more tasks waited for the plan than can run at once: the others get their turn, and none is lost", "none", { where: "desktop", clock: true }, async ({ p, k }) => {
+  await p.waitForFunction(() => window.schedRun);
+  await p.evaluate(() => {
+    const on = window.schedOn = new Set(), names = ["a", "b", "c", "d", "e"], S = window.gofartherDesktop.scheduled; window.schedFull = 0;
+    S.list = async () => names.map((name) => ({ name, enabled: true, running: on.has(name), schedule: { kind: "daily" } }));
+    S.runNow = async (n) => { if (on.size > 2) { window.schedFull++; return { skipped: "Other scheduled tasks were already running" }; } on.add(n); window.schedRan.push(n); return { ok: true }; };
+    for (const name of names) window.schedRun({ id: "r-" + name, name, prompt: "x", folder: "/a" });
+  });
+  await p.waitForFunction(() => window.schedFailed.length === 5); const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(() => window.gfPlan.show("plan"));
+  const ran = async (n) => { await p.waitForFunction((x) => window.schedRan.length === x, n); return p.evaluate(() => window.schedRan.join("")); };
+  assert.equal(await ran(3), "abc"); await p.waitForFunction(() => window.schedFull === 2);
+  await p.clock.runFor(3 * 60000); await p.waitForTimeout(300); assert.deepEqual(await p.evaluate(() => [window.schedRan.length, window.schedFull]), [3, 2], "it waits, and its History says so once");
+  await p.evaluate(() => window.schedOn.delete("b")); await p.clock.runFor(61000); await ran(4); await p.evaluate(() => window.schedOn.clear()); await p.clock.runFor(61000); assert.equal((await ran(5)).split("").sort().join(""), "abcde");
+  await p.clock.runFor(3 * 60000); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => window.schedRan.length), 5);
+});
 run("Buy more: off until switched on, the person's own limit, a pack", "gone", { at: "/settings/plan" }, async ({ p, see, k }) => {
   await see("Buy more usage"); await p.click('.pl-page [data-pl="buymore"]'); await see("Nothing is ever bought by itself"); assert.equal(await p.locator('[data-pl="pack"]').count(), 0); await p.click('[data-plsw="on"]'); await see("Buy for $10"); await p.selectOption('[data-plsw="cap"]', "5000"); await see("$0 of $50 spent"); await shot(p, "buymore-web");
   await p.click('[data-pl="pack"]'); await p.waitForURL("https://checkout.stripe.com/**"); k.S.pay(k.S.sessions.at(-1).id); await p.goto("https://gofarther.test/plans?paid=pack"); await see("Your pack is added"); await p.click('.pl-page [data-pl="buymore"]'); await see("100% of your extra usage left"); await shot(p, "pack-web");
