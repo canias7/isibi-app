@@ -301,8 +301,6 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-sign-save { color: #b5b5b5 }
 .cd-pay-opt { border: 1px solid #3d3d3d; background: #262626 }
 .cd-pay-opt small { color: #979797 }
-.cd-hook-v { background: #262626; border: 1px solid #3d3d3d }
-.cd-hook-how { color: #979797 }
 .cd-file-chip { border: 1px solid #3d3d3d; background: #262626; color: #ebebeb }
 .cd-file-chip small { color: #979797 }
 .cd-file-chip button { color: #979797 }
@@ -591,13 +589,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 .cd-sign-or { color: #9d9d9d }
 .cd-sign-warn.is-danger { color: #e2908c; background: #352c2b; border: 1px solid #484848 }
 .cd-sign-warn.is-caution { color: #ebdbae; background: #37352d; border: 1px solid #515151 }
-.cd-sched-head b { color: #ebebeb }
-.cd-sched-paused { color: #ebdbae; background: #37352d; border: 1px solid #515151 }
-.cd-sched-t b { color: #ebebeb }
-.cd-sched-t small { color: #9f9f9f }
 .cd-sched-none { color: #9f9f9f }
-.cd-sched-log { border-top: 1px solid #383838; color: #9f9f9f }
-.cd-sched-log small { color: #bfbfbf }
 .cd-table { border: 1px solid #3d3d3d }
 .cd-table th,.cd-table td { border-bottom: 1px solid #383838 }
 .cd-table th { background: #202020; color: #ebebeb }
@@ -610,8 +602,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 .cd-view-body iframe { background: #262626 }
 .cd-card-warn { color: #e2908c; background: #352c2b }
 .cd-card-rule { color: #9f9f9f }
-.cd-sched-task { color: #9f9f9f }
-.cd-sched-del { color: #e2908c }
 .cd-run-ok { color: #a4e6bd }
 .cd-run-bad { color: #e2908c }
 .cd-run-wait { color: #e7cfa1 }

@@ -47,7 +47,7 @@ const CARDS = [
   [CSS, "#gfApp .cd-permin"],
   [CSS, ".cd-pagecard"], [CSS, ":is(#gfApp, #gfGloopyApp) .cd-qscard"],
   [CSS, "#gfApp .cd-sf-files"], [CSS, "#gfApp .cd-sf-fhead"], [CSS, "#gfApp .cd-hd-box"], [CSS, "#gfApp .cd-hd-row"],
-  [CSS, "#gfApp .cd-findings"], [CSS, ".cd-sched"], [CSS, ".cd-sched-row"], [CSS, "#gfApp .cd-sched"], [CSS, "#gfApp .cd-sched li"],
+  [CSS, "#gfApp .cd-findings"], [CSS, ".cd-sched"], [CSS, "#gfApp .cd-sched"], [CSS, "#gfApp .cd-sched li"],
   [CSS, "#gfApp .cd-wfc"], [CSS, ".cd-monev"], [CSS, ".cd-gh"], [CSS, ".cd-err, .cd-errbar"], [CSS, ".cd-localnote.cd-savecard"], [CSS, ".cd-localnote.cd-savecard.cd-note-warn"],
   [CSS, "#gfApp .cd-goalline"], [CSS, "#gfApp .cd-watchroom"],
   [PLUG, "#gfApp .cpx-card"], [PLUG, "#gfApp .cpx-foot"], [PLUG, "#gfApp .cpx-cardwarn"],
@@ -89,7 +89,7 @@ test("FC2 the waiting ask above the message box: no box, its lines from where Co
 test("FC3 the dark sheet has no box for them either", () => {
   const sels = [".cd-ask", ".cd-ask-q", ".cd-ask-row", ".cd-perm", ".cd-perm.is-live", "#gfApp .cd-permin > .cd-perm",
     ".cd-pagecard", ":is(#gfApp, #gfGloopyApp) .cd-qscard", "#gfApp .cd-sf-files", "#gfApp .cd-sf-fhead", ".tl-list", "#gfApp .cd-hd-box",
-    "#gfApp .cd-findings", ".cd-sched", ".cd-sched-row", "#gfApp .cd-sched", "#gfApp .cd-wfc", ".cd-monev", ".cd-gh", ".cd-err, .cd-errbar",
+    "#gfApp .cd-findings", ".cd-sched", "#gfApp .cd-sched", "#gfApp .cd-wfc", ".cd-monev", ".cd-gh", ".cd-err, .cd-errbar",
     ".cd-localnote.cd-savecard", ".cd-localnote.cd-savecard.cd-note-warn", "#gfApp .cd-goalline", "#gfApp .cd-watchroom", "#gfApp .cpx-card", "#gfApp .cpx-cardwarn"];
   for (const sel of sels) for (const body of rules(DARK, sel)) assert.doesNotMatch(body, BOX, "dark " + sel + " {" + body + "}");
   assert.doesNotMatch(DARK, /#gfApp \.cpx-foot, #gfApp \.cpx-prop \{ border-color/);

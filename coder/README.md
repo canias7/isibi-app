@@ -3781,6 +3781,8 @@ browser would type, and a copy of the folder (a worktree) with work in it: Enter
 Coder's plan is one of them (`tool: "plan"`, `is-plan`, 2026-12-31): the plan in the box as an answer reads, as wide as one, cut with Show all when it is long, so
 its buttons stay in view; Edit plan turns the box into its text; what is written in the field goes with whichever button is pressed. It has no `cd-pl`, so Enter
 never approves it. A Mate's chat and Remote Control show it with the choices that chat gives, without the field and Edit plan.
+A Mate's lists are the card too (2026-12-31): the address for alerts (`.cd-hook`; "webhook", the header and GitHub's names under Details, and Copy beside the address and
+the key, which stays hidden when it is only copied), where it is signed in (`.cd-signins`) and its schedules (`.cd-scheds`). `.gf-askc-r` is a row with its own button.
 Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's shared guide (`.cpx-guide`) are `gf-askc` cards too, and the list of tasks is the same
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
