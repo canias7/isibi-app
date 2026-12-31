@@ -503,6 +503,8 @@ op("send", async function (me, b) {
   // (All of it sealed first, then put in as one.)
   const one = await this.made(b.chat, me.uid, share ? "share" : "text", text, { nonce: String(b.nonce), ...(files.length ? { files: files.map((f, i) => ({ id: f.id, name: about[i].name, type: about[i].type, size: f.size, ...(about[i].w ? { w: about[i].w, h: about[i].h } : {}) })) } : {}), ...(share ? { share: { id: share.id, kind: share.kind, title: share.title } } : {}) });
   const calls = await Promise.all(asks.map(async (mate) => { const x = await this.made(b.chat, me.uid, "ai", "", { ai: { name: mate.name, shape: mate.shape, ...(mate.tint ? { tint: mate.tint } : {}), state: "working", chat: mate.id } }); return { x, ai: mate.id, name: await this.seal.text(mate.name, AT.job(x, "name")) }; }));
+  // (Whose list changes with it: a first message brings the chat to both, on every device, the writer's others too; and one that was put away comes back.)
+  const news = new Set(first && s.kind === "dm" ? seats.map((x) => x.uid) : []);
   const { m, ais } = this.whole(() => {
     const m = this.put(one, to ? to.m.id : "", nonce);
     for (const f of files) this.sql.exec("UPDATE files SET msg = ? WHERE id = ?", m.id, f.id);
@@ -512,10 +514,10 @@ op("send", async function (me, b) {
       return x;
     });
     this.sql.exec("UPDATE inchat SET seen = ? WHERE chat = ? AND uid = ?", this.get("n", 0), b.chat, me.uid);
-    this.sql.exec("UPDATE inchat SET archived = 0 WHERE chat = ? AND archived = 1 AND (notify <> 'off' OR uid = ?)", b.chat, me.uid);
+    for (const x of seats) if (x.archived && (x.notify !== "off" || x.uid === me.uid)) { this.sql.exec("UPDATE inchat SET archived = 0 WHERE chat = ? AND uid = ?", b.chat, x.uid); news.add(x.uid); }
     return { m, ais };
   });
-  if (first && s.kind === "dm") await this.lists(seats.map((x) => x.uid).filter((u) => u !== me.uid));
+  if (news.size) await this.lists([...news]);
   if (ais.length) this.arm();
   await this.out(m.id, await this.tell(m, seats, this.namedIn(text, seats, asks), to ? to.m.uid : ""));
   for (const x of ais) await this.out(x.id);
@@ -601,8 +603,9 @@ op("find", async function (me, { q, before }) {
 }, { rate: "find", apart: true });
 
 op("dm", async function (me, { uid }) {
+  if (typeof uid !== "string") return no("gone");
   if (uid === me.uid) return no("bad");
-  const pair = [me.uid, String(uid)].sort().join(" "), had = this.one("SELECT id FROM chats WHERE pair = ?", pair);
+  const pair = [me.uid, uid].sort().join(" "), had = this.one("SELECT id FROM chats WHERE pair = ?", pair);
   // (One nobody has written in yet is shown only to whoever opened it: `by`, or "" when both have.)
   if (had) { if (!this.one("SELECT 1 FROM msgs WHERE chat = ?", had.id)) this.sql.exec("UPDATE chats SET by = CASE WHEN by = ? THEN by ELSE '' END WHERE id = ?", me.uid, had.id); return { ok: true, id: had.id, chat: await this.chatFor(had.id, me.uid) }; }
   if (!this.person(uid)) return no("gone");
