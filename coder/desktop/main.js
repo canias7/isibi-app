@@ -389,7 +389,7 @@ ipcMain.handle("route:kick", allowed(() => route.kick()));
 ipcMain.handle("route:status", allowed(() => route.status()));
 // YOUR SECURITY KEY FOR GLOOPY'S BROWSER (2026-11-11; key.js): a page there asked to sign in with a security key and you
 // chose "Use my security key": your key, plugged into this computer, signs that very request for that page's site only.
-const keys = makeKeys({ BrowserWindow, session, parent: () => win });
+const keys = makeKeys({ BrowserWindow, session, parent: () => win, dark: async () => (await look().get()).theme === "dark" });
 ipcMain.handle("key:get", allowed((o) => keys.get(o)));
 // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER: what the start deleted, said once the app is ready.)
 app.whenReady().then(() => {

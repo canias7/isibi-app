@@ -266,7 +266,15 @@ test("D14 your security key for Mate's browser (2026-11-11; Grok Bot's \"Use har
   const page = await handler({ url: "https://github.com" + KEY_PATH });
   assert.equal(await page.text(), KEY_PAGE);
   assert.equal((await handler({ url: "https://github.com/login" })).status, 404);
-  assert.match(KEY_PAGE, /Mate's browser wants to sign in to <b id="site"><\/b>\./);
+  assert.match(KEY_PAGE, /<span id="who">Mate<\/span>’s browser wants to sign in to <b id="site"><\/b>\./);
+  // In the app's font, which the app gives too; in the dark look when the app is; and with the Mate's own name (2026-12-31; a page from before sends none).
+  assert.match(KEY_PAGE, /font:15px\/1\.45 "DM Sans"/); const font = await handler({ url: "https://github.com" + /url\("([^"]+)"\)/.exec(KEY_PAGE)[1] }); assert.equal(font.headers.get("content-type"), "font/woff2"); assert.equal(Buffer.from(await font.arrayBuffer()).subarray(0, 4).toString(), "wOF2");
+  for (const [dark, cls, back] of [[true, '<html class="dark">', "#1b1b1b"], [false, "<html>", "#fbfbfb"]]) {
+    let w = null; class Look extends BrowserWindow { constructor(o) { super(o); w = o; } }
+    await makeKeys({ BrowserWindow: Look, session, dark: async () => dark }).get({ origin: "https://github.com", request: { challenge: ch }, name: " Travel\n" });
+    assert.ok((await (await handler({ url: "https://github.com" + KEY_PATH })).text()).includes(cls)); assert.equal(w.backgroundColor, back); assert.match(seen.scripts.at(-1)[0], /\(\{"site":"github\.com","name":"Travel","request":/);
+  }
+  seen.loaded.length = 1;
   // Not a sign-in it may do: nothing is opened.
   assert.deepEqual(await keys.get({ origin: "https://github.com", request: { challenge: ch, rpId: "evil.com" } }), { error: "SecurityError", message: "not a sign-in for this site" });
   assert.equal(seen.loaded.length, 1);

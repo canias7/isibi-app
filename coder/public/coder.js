@@ -20585,7 +20585,7 @@
       e.currentTarget.disabled = true;
       S.cardMsg = { id, text: 'Touch your security key…' }; draw();
       let r;
-      try { r = await DESKTOP_KEY.get({ origin: ev.origin, request: ev.request }); } catch (err) { r = { message: String((err && err.message) || err) }; }
+      try { r = await DESKTOP_KEY.get({ origin: ev.origin, name: me(), request: ev.request }); } catch (err) { r = { message: String((err && err.message) || err) }; }
       if (!r || !r.credential) { S.cardMsg = { id, text: keyWords(r, ev.request) }; return draw(); }
       S.cardMsg = null;
       cardAnswer(id, 'key', { credential: r.credential }, 'Your key’s answer could not be sent.');
@@ -20945,7 +20945,7 @@
       e.currentTarget.disabled = true;
       w.msg = 'Touch your security key…'; draw();
       let r;
-      try { r = await DESKTOP_KEY.get({ origin: w.key.origin, request: w.key.request }); } catch (err) { r = { message: String((err && err.message) || err) }; }
+      try { r = await DESKTOP_KEY.get({ origin: w.key.origin, name: me(), request: w.key.request }); } catch (err) { r = { message: String((err && err.message) || err) }; }
       if (S.web !== w) return;
       if (!r || !r.credential) { w.msg = keyWords(r, w.key.request); return draw(); }
       w.msg = ''; webKeySend({ credential: r.credential });

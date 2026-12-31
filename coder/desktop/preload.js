@@ -34,7 +34,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   },
   // YOUR SECURITY KEY (2026-11-11): sign a page's request in Gloopy's browser, for that page's site (key.js).
   securityKey: {
-    get: (o) => ipcRenderer.invoke("key:get", { origin: String((o && o.origin) || ""), request: o && typeof o.request === "object" ? o.request : {} }),
+    get: (o) => ipcRenderer.invoke("key:get", { origin: String((o && o.origin) || ""), name: String((o && o.name) || ""), request: o && typeof o.request === "object" ? o.request : {} }),
   },
   // THE COMPUTER'S OWN CHECK THAT IT IS THE PERSON (2026-12-28), before a password is shown: Touch ID on a Mac that has it. → { has, ok }
   personCheck: () => ipcRenderer.invoke("person:check"),
