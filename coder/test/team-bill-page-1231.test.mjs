@@ -81,3 +81,9 @@ run("a team's last month, and one that isn't paid: Usage doesn't say that it sta
   const y = await page(ana, { team: t, at: "/team/usage", where: "phone" }); await y.see("% used", ".tm-page"); assert.doesNotMatch(await y.text(), /tarts again/); // (the phone app isn't told of the bill)
   await ana.post(url + "/resume", {}); w.forward(30 * DAY + 1000); w.stripe.renew(false); await ana.get(url + "?fresh=1"); await x.p.goto(HOME + "/team/usage"); await x.see("% used", ".tm-page"); assert.doesNotMatch(await x.text(), /[Ss]tarts again on/); assert.doesNotMatch(await out(), /fills up again|can work again on/);
 });
+run("Settings > Billing of a team whose payment was declined, is looked into, or that has ended: said there, and not that it is paid until some day", async (w, page) => {
+  const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id, x = await page(ana, { team: t, at: "/settings/billing" }), at = async (words) => { await ana.get(url + "?fresh=1"); await x.p.goto(HOME + "/settings/billing"); await x.see(words, ".pl-page"); assert.doesNotMatch(await x.text(".pl-page"), /Paid until|Renews on/); };
+  await x.see("Renews on", ".pl-page"); w.stripe.fight(w.stripe.charges[0], "needs_response"); await at("The team is paused while a payment is being looked into with your bank."); w.stripe.fight(w.stripe.charges[0], "won");
+  w.forward(31 * DAY); w.stripe.renew(false); await at("Your last payment didn’t go through. The team works until "); await shot(x.p, "settings-owed"); w.forward(14 * DAY); await at("The team is read only, because the last payment didn’t go through.");
+  assert.equal((await ana.post(url + "/cancel", {})).status, 200); await at("The team’s plan has ended.");
+});
