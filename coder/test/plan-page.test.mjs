@@ -141,6 +141,11 @@ run("the desktop app left alone: the task that waited runs once there is a plan,
   const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); assert.deepEqual(await p.evaluate(() => window.schedRan), []); // (on the phone)
   await p.clock.runFor(6 * 60000); await p.waitForFunction(() => window.schedRan.length); assert.deepEqual(await p.evaluate(() => [window.schedRan, window.gfPlan.stopped()]), [["morning-news"], null]);
 });
+run("a task that was switched off while it waited for the plan stays off", "none", { where: "desktop" }, async ({ p, k }) => {
+  await p.waitForFunction(() => window.schedRun); await p.evaluate(() => { window.gofartherDesktop.scheduled.list = async () => [{ name: "news", enabled: true, schedule: { kind: "daily" } }, { name: "stopped", enabled: false, schedule: { kind: "daily" } }, { name: "one-time", enabled: false, completed: true, schedule: { kind: "once" } }]; for (const name of ["stopped", "news", "one-time"]) window.schedRun({ id: "r-" + name, name, prompt: "x", folder: "/a" }); });
+  await p.waitForFunction(() => window.schedFailed.length === 3); const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(() => window.gfPlan.show("plan"));
+  await p.waitForFunction(() => window.schedRan.length === 2); await p.waitForTimeout(400); assert.deepEqual((await p.evaluate(() => window.schedRan)).sort(), ["news", "one-time"]);
+});
 run("Buy more: off until switched on, the person's own limit, a pack", "gone", { at: "/settings/plan" }, async ({ p, see, k }) => {
   await see("Buy more usage"); await p.click('.pl-page [data-pl="buymore"]'); await see("Nothing is ever bought by itself"); assert.equal(await p.locator('[data-pl="pack"]').count(), 0); await p.click('[data-plsw="on"]'); await see("Buy for $10"); await p.selectOption('[data-plsw="cap"]', "5000"); await see("$0 of $50 spent"); await shot(p, "buymore-web");
   await p.click('[data-pl="pack"]'); await p.waitForURL("https://checkout.stripe.com/**"); k.S.pay(k.S.sessions.at(-1).id); await p.goto("https://gofarther.test/plans?paid=pack"); await see("Your pack is added"); await p.click('.pl-page [data-pl="buymore"]'); await see("100% of your extra usage left"); await shot(p, "pack-web");
