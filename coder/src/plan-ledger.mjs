@@ -60,10 +60,11 @@ export function roll(s, now, turned = false) {
   const p = s.sub, seat = p.plan === "team" ? s.seat : null, less = p.next && now >= p.end && planBy(p.next.plan) && planBy(p.plan) && planBy(p.next.plan).times < planBy(p.plan).times, to = less ? p.next.plan : p.plan, plan = seat ? "team" : planBy(to) ? to : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
   if (!was || was.start !== start) {
     // (The month is a new one before the last was over: the plan went from the month to the year. The money for the days left was given
-    // back, so what was used past the days gone by comes along.)
+    // back, as the plan's whole price for those days: what is not there any more of the use they held comes along as used. A bigger plan or a
+    // seat that came in the middle holds less than a whole month, so its share by the days gone by would say too little.)
     const early = was && was.sub === p.id && start > was.start && start < was.end - DAY_MS;
-    const used = early ? Math.max(0, was.used - Math.round((was.max * (start - was.start)) / (was.end - was.start))) : 0, full = seat ? seat.full : monthOf(plan);
-    s.month = { start, end, used, mates: used ? Math.min(used, Math.round(used * (was.mates === undefined ? matesShare(s, was.start) : was.mates / was.used))) : 0, sub: p.id, plan, margin: MARGIN, full, max: full };
+    const used = early ? Math.max(0, Math.round(((was.full || was.max) * (was.end - start)) / (was.end - was.start)) - (was.max - was.used)) : 0, full = seat ? seat.full : monthOf(plan);
+    s.month = { start, end, used, mates: used ? Math.min(used, Math.round(used * (was.mates === undefined ? matesShare(s, was.start) : was.used ? was.mates / was.used : 0))) : 0, sub: p.id, plan, margin: MARGIN, full, max: full };
   }
   if (s.month.mates === undefined) s.month.mates = Math.round(s.month.used * matesShare(s, start));
   const m = s.month; m.end = end;
