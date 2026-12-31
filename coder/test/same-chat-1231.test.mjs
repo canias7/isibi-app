@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, skip as noPw } from "./phone-site.mjs";
 import { openChat, T } from "./fixtures/phone-chat.mjs";
+import { DESK, queueChat } from "./fixtures/queue-server.mjs";
 
 const skip = { ...noPw, timeout: 120000 }; let B = null; const browser = async () => (B = B || await chromium.launch({ args: ["--no-sandbox"] }));
 test.after(async () => { if (B) await B.close(); });
@@ -76,4 +77,14 @@ for (const [where, o] of WAYS.slice(1)) test("SC7 a picture or a file in the box
     await c.end();
   }
   assert.deepEqual(seen.mate, seen.coder); assert.equal(seen.mate[0].top, true, "over everything else");
+});
+
+for (const [where, site] of [["a phone", {}], ["a computer", DESK]]) test("SC10 a chat that can't be read says so, with Try again, never as an empty one, with both: " + where, skip, async () => {
+  for (const who of WHO) {
+    const c = await queueChat(await browser(), who, site, { chats: true, running: false }), log = () => c.p.evaluate((A) => document.querySelector(A + ".cd-log").innerText.replace(/\s+/g, " ").trim(), c.A);
+    await c.go(c.other); await c.p.waitForFunction((A) => !/On it/.test(document.querySelector(A + ".cd-log").innerText), c.A); await c.p.waitForSelector(c.A + ".cd-thread .cd-user");
+    c.s.cut = true; await c.go(c.row); await c.p.waitForSelector(c.A + "#cdOpenRetry", { state: "visible", timeout: 15000 });
+    assert.equal(await log(), "This chat could not be opened. Check your connection, then try again. Nothing in the chat was changed. Try again", who);
+    c.s.cut = false; await c.p.click(c.A + "#cdOpenRetry"); await c.p.waitForFunction((A) => /On it/.test(document.querySelector(A + ".cd-log").innerText), c.A); assert.equal(await c.p.$(c.A + "#cdOpenRetry"), null, who); assert.deepEqual(c.errors, [], who); await c.ctx.close();
+  }
 });

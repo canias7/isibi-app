@@ -19839,7 +19839,8 @@
     // THE EMPTY CHAT names its repository once it is known; before (no repository picked, or the chat still loading)
     // it asks "What should we work on?" (the owner, 2026-11-15: "fix"; it said "What should we work on in ?").
     // (A CHAT THAT COULD NOT BE OPENED, `openFail`, 2026-12-13: no chat is open, so the empty chat's welcome is not drawn.)
-    const openFail = !GLOOPY && !S.project && !S.events.length && !S.running && !(!!S.opening && !S.error);
+    // (A Mate's too, 2026-12-31: it showed the greeting of an empty chat.)
+    const openFail = (!GLOOPY || (GLS() && GL.lost())) && !S.project && !S.events.length && !S.running && !(!!S.opening && !S.error);
     const empty = !S.events.length && !S.running && !openFail && !keptAway(S.project);
     // A CHAT STILL LOADING (the frontend audit of 2026-11-24: opening Coder showed an empty "What should we work on?" for a
     // second before the last chat, which read as a new chat made by itself): a neutral loading line until it has come.
