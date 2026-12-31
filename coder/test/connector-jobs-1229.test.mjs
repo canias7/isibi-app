@@ -183,6 +183,14 @@ test("CJ9 the account's connector at the same address is left out only while the
   const again = await web(t, { port: w.port }); await m.sync({ account: false }); assert.equal(row(m, "here").status, "connected"); assert.deepEqual(asked, [1, 0, 1]); assert.ok(again.reqs.length);
 });
 
+test("CJ9b nor while the one on this computer has been signed out in the middle of a chat: the account's is there with the next message, and goes again once this one works", async (t) => {
+  let on = true; const c = box(), w = await web(t, { who: () => (on ? "ana" : null) }), asked = []; mine(c, { here: web1(w) });
+  const m = make(c, { account: { list: async (o) => { asked.push((o.hideUrls || []).length); return { connectors: [] }; }, call: async () => ({ text: "x" }) } });
+  await m.sync(); assert.deepEqual([row(m, "here").status, asked.at(-1)], ["connected", 1]);
+  on = false; await m.call("mcp__here__look", {}); assert.equal(row(m, "here").status, "needs authentication"); await m.sync({ account: false }); assert.equal(asked.at(-1), 0);
+  on = true; await m.act({ action: "reconnect", server: "here" }); await m.sync({ account: false }); assert.deepEqual([row(m, "here").status, asked.at(-1)], ["connected", 1]);
+});
+
 test("CJ10 a web connector whose server was away works again with the next message, without Reconnect; one that refuses is not asked again", async (t) => {
   const c = box(), w = await web(t), no = await web(t, { who: () => null }), dead = await web(t), port = dead.port; await dead.close();
   mine(c, { here: web1(w), no: web1(no), late: { type: "http", url: "http://127.0.0.1:" + port + "/mcp" } });

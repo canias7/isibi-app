@@ -443,7 +443,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // (Everything about a connector goes through these two: what isn't picked is never started, listed, called or named to the chat.)
   let only = null;
   let hidden = null; // the addresses the account's list was last asked to leave out
-  const hideNow = () => rows.filter((r) => { const l = live.get(r.key); return r.status === "ready" && (isWeb(r) || r.type === "ws") && urlKey(r.config.url) && !!l && !!(l.session || l.connecting || l.pending); }).map((r) => String(r.config.url)).slice(0, 100);
+  const hideNow = () => rows.filter((r) => { const l = live.get(r.key); return r.status === "ready" && (isWeb(r) || r.type === "ws") && urlKey(r.config.url) && !!l && !!((l.session && !l.auth) || l.connecting || l.pending); }).map((r) => String(r.config.url)).slice(0, 100);
   let known = []; // every connector of this folder's chat, picked or not
   const servers = (o) => { known = readServers(o); return known.filter((r) => !only || only.local(r.name)); };
   const ofAcct = (t) => String((t && (t.connector || t.name)) || t || "");
