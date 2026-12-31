@@ -73,6 +73,11 @@ for (const dark of [false, true]) for (const phone of [false, true]) test("CP1 a
     assert.deepEqual(x.errors, []);
   } finally { await x.ctx.close(); }
 });
+// (2026-12-31: a call or a meeting counts in the month's use, so with memberships on its card names no price, on the site and in the phone apps.)
+for (const phone of [false, true]) test("CP1b with memberships on, a call and a meeting that are over name no price, " + (phone ? "phone" : "desktop"), { skip }, async () => {
+  const x = await open([{ type: "user", at: T0 - 6e5, text: "Call the restaurant" }, ev(V.done), ev(V.over)], phone ? { width: 390, height: 844, on: false } : {}), { p, h } = x;
+  try { await p.evaluate(() => { window.gfPlan = { ...(window.gfPlan || {}), on: () => true }; }); show(h, V.done, V.over); await x.go(); await p.waitForFunction(() => document.querySelectorAll(".gls-line details").length === 2); for (const v of [V.done, V.over]) { const t = await x.text(v.id); assert.match(t, /Text of the (?:call|meeting)/); assert.doesNotMatch(t, /\$|Cost/); } assert.deepEqual(x.errors, []); } finally { await x.ctx.close(); }
+});
 for (const dark of [false, true]) for (const phone of [false, true]) test("CP2 every other state: meetings, a busy line, taken over, and their lines above the answer, " + (phone ? "phone" : "desktop") + ", " + (dark ? "dark" : "light"), { skip }, async () => {
   const l = [V.planned, V.wait, V.notes, V.end, V.over, V.busy, V.taken], x = await open([{ type: "user", at: T0 - 9e5, text: "Join my meetings today and take notes" }, ...l.slice(0, 4).map(ev), { type: "note", at: T0 - 3e5, text: lineShown({ kind: "meeting", title: "Weekly plan", state: "done" }) }, ev(V.over), { type: "done", at: T0 - 2e5, text: "**Summary** The release goes out on Friday.\n\n**To-dos** Ben writes the note to customers." }, ev(V.busy), ev(V.taken), ev({ id: C(9), kind: "call", title: "Old call" })], { dark, ...(phone ? { width: 390, height: 844, on: false } : {}) }), { p } = x;
   try {
