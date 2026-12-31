@@ -1,0 +1,61 @@
+// THE ASK CARD WITH BUTTONS OF ITS OWN (2026-12-31, public/ask-card.js `own`): a possible key in what Coder would save. The same card as every other
+// ask of Coder's: its rows, places, sizes and colours are the plain one's, on a computer, a phone and in the dark; each button sends what it always
+// sent; and what is left once it is answered. In Chromium with a stand-in server.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "./phone-site.mjs";
+import { openChat, T } from "./fixtures/phone-chat.mjs";
+import { chatOf } from "./fixtures/ask-cards.mjs";
+
+const NEED = process.env.CODER_TESTS_NEED_BROWSER, skip = chromium ? false : NEED ? false : "no browser here";
+let b; before(async () => { if (chromium) b = await chromium.launch(); }); after(async () => { if (b) await b.close(); });
+const SITE = (o = {}) => ({ width: 1180, height: 800, touch: false, ua: undefined, ...o }), PLACES = [["computer", SITE()], ["phone", {}], ["dark", SITE({ dark: true })], ["dark phone", { dark: true }]];
+const ask = (o) => ({ type: "permission", pid: "p-own", at: T + 3000, ...o }), sent = (c) => c.st.sent.filter(([k]) => /\/answer$/.test(k)).map((x) => x[1]);
+const open = (e, site = SITE(), o = {}) => { const c = chatOf("coder", "One moment.", structuredClone(e)); return openChat(b, "coder", c.events, { ...c.o, ...o, site }); };
+/** What the card says, row by row, and its buttons: [what is on it, what it sends]. */
+const says = (c) => c.p.evaluate((A) => { const k = document.querySelector(A + ".gf-askc.is-live"); if (!k) return null; const t = (q) => [...k.querySelectorAll(q)].map((x) => x.innerText.trim());
+  return { q: t(".gf-askc-q")[0], warn: t(".gf-askc-w")[0] || "", lines: t(".gf-askc-l:not(.gf-askc-w)"), box: t("[data-ask-in]")[0] || "", after: t(".gf-askc-left"), buttons: [...k.querySelectorAll(".gf-askc-b button")].map((x) => [x.innerText.trim(), x.dataset.permChoice, x.className]), rest: [...k.querySelectorAll("button:not([hidden])")].filter((x) => !x.closest(".gf-askc-b")).map((x) => x.innerText.trim()),
+    old: document.querySelectorAll(A + ":is(.cd-permin, .cd-pl-opts, .cd-ask-wait)").length, n: document.querySelectorAll(A + ".gf-askc.is-live").length, name: k.getAttribute("aria-label") }; }, c.A);
+/** How it looks: each row's kind, where it starts, the room above it, its type and its colours; a button's size too. Words differ, so no other widths. */
+const looks = (c) => c.p.evaluate((A) => { const k = document.querySelector(A + ".gf-askc.is-live"), o = k.getBoundingClientRect(), l = [...k.querySelectorAll(".gf-askc-ic, .gf-askc-q, .gf-askc-l, [data-ask-in], .gf-askc-b button")]; let end = o.top;
+  const css = (e, more) => { const s = getComputedStyle(e); return [s.font, s.color, s.backgroundColor, s.borderTopWidth, s.boxShadow, s.borderRadius, s.padding, ...more].join(" | "); };
+  return { card: css(k, [Math.round(o.left), Math.round(o.width)]), rows: l.map((e) => { const r = e.getBoundingClientRect(), btn = e.tagName === "BUTTON", kind = (/gf-askc-(?:ic|q|w|l|in|no|yes)\b/.exec(e.className.replace("gf-askc-l gf-askc-w", "gf-askc-w")) || [])[0], x = [kind, Math.round(r.left - o.left), Math.round(r.top - end), css(e, btn ? [Math.round(r.width), Math.round(r.height)] : [])]; if (!/-(?:ic|no)$/.test(kind)) end = r.bottom; return x; }), foot: Math.round(o.bottom - end) }; }, c.A);
+/** The same look as `like`, a plain ask with the same rows: one line for each kind, everywhere. */
+async function alike(e, like, rows) {
+  for (const [at, site] of PLACES) {
+    const got = []; for (const x of [like, e]) { const c = await open(x, site); got.push(await looks(c)); if (x === e) { const s = await says(c); assert.deepEqual([s.old, s.n, s.name], [0, 1, s.q], at + ": one card, no older one, named by its question"); assert.ok(await c.p.evaluate((A) => { const k = document.querySelector(A + ".gf-askc.is-live"); return k.scrollWidth <= k.clientWidth + 1 && k.getBoundingClientRect().right <= innerWidth; }, c.A), at + ": inside the chat"); } await c.end(); }
+    const [a, m] = got; assert.equal(m.card, a.card, at + ": the card"); assert.deepEqual(m.rows.map((r) => r[0]), rows, at);
+    assert.deepEqual(m.rows, a.rows, at + ": every row in its place, in its size and its colours"); assert.equal(m.foot, 14, at + ": the room under it");
+  }
+}
+/** Pressed twice by a hand that shakes: one answer, `choice` and nothing else, and no card stays. */
+async function press(e, label, choice) {
+  const c = await open(e); await c.p.dblclick(c.A + ".gf-askc.is-live .gf-askc-b button:text-is('" + label + "')"); await c.p.waitForTimeout(400);
+  assert.deepEqual(sent(c), [{ pid: e.pid, choice, comment: "" }], label); assert.equal(await c.p.$(c.A + ".gf-askc.is-live"), null, label + ": no card stays"); await c.end();
+}
+/** A key on the card, and what it sent. */
+async function key(e, k) { const c = await open(e); await c.p.focus(c.A + ".gf-askc.is-live"); await c.p.keyboard.press(k); await c.p.waitForTimeout(300); const r = sent(c).map((x) => x.choice); await c.end(); return r; }
+
+// ── A POSSIBLE KEY IN WHAT WOULD BE SAVED OR SENT ──
+const HITS = [{ file: "src/payments.js", line: 14, kind: "Stripe Access Token", masked: "sk_l••••" }, { file: ".env", line: 3, kind: "GitHub PAT", masked: "ghp_••••" }];
+const KEY = ask({ tool: "secret_scan", id: "b1", action: "commit", what: 'git commit -m "Add the payments config"', hits: HITS, why: "This commit adds what looks like 2 secrets. Secrets that leave this computer always ask first.", strict: true });
+const COMMAND = ask({ tool: "bash", desc: "Install the package", lines: ["npm install stripe", "npm test"] });
+
+test("AO1 a possible key: the plain ask's look, everywhere", { skip, timeout: 240e3 }, () => alike({ ...KEY }, { ...COMMAND, tool: "web_search", lines: undefined, desc: undefined, what: "Search: src/payments.js:14 · Stripe\n.env:3", why: "It would leave this computer." }, ["gf-askc-ic", "gf-askc-q", "gf-askc-l", "gf-askc-in", "gf-askc-no", "gf-askc-yes"]));
+
+test("AO2 a possible key: what is saved, how many places, each with only the masked start of its value, and its two choices; too large to check, and both", { skip, timeout: 240e3 }, async () => {
+  const say = async (o) => { const c = await open({ ...KEY, ...o }), x = await says(c), html = await c.p.innerHTML(c.A + ".gf-askc.is-live"); await c.end(); assert.deepEqual(x.rest.filter((t) => t !== "Show all"), [], "no other choice"); return { ...x, html }; };
+  const BTN = [["Remove it", "no", "gf-askc-no"], ["It’s fine, continue", "yes", "gf-askc-yes"]], a = await say({});
+  assert.deepEqual([a.q, a.lines, a.box, a.after, a.buttons], ["Commit this with a possible secret in it?", ["Found in 2 places. It would leave this computer."], "src/payments.js:14 · Stripe Access Token · sk_l••••\n.env:3 · GitHub PAT · ghp_••••", [], BTN]);
+  const p = await say({ action: "commit and push", hits: [{ ...HITS[0], commit: "a1b2c3d4e5f6" }], more: 4, left: ["3 more new files", "2 older commits"], agent: "Save it" });
+  assert.deepEqual([p.q, p.lines, p.box, p.after, p.buttons], ["Commit and push this with a possible secret in it?", ["Asked by the helper “Save it”", "Found in 5 places. It would leave this computer."], "src/payments.js:14 · Stripe Access Token · sk_l•••• · commit a1b2c3d", ["And 4 more", "It is also too large to check all of it. Not checked: 3 more new files; 2 older commits."], BTN]);
+  const l = await say({ action: "push", hits: [], left: ["everything past the first 4 MB"] });
+  assert.deepEqual([l.q, l.lines, l.box, l.buttons], ["Push this without a full check?", ["It is too large to check all of it for keys.", "Not checked: everything past the first 4 MB."], "", [["Don’t push", "no", "gf-askc-no"], ["Continue", "yes", "gf-askc-yes"]]]);
+});
+
+test("AO3 a possible key: each button sends its one answer; Enter goes on, Escape removes it, 1 and 2 are its choices as they were; answered, no value is left", { skip, timeout: 240e3 }, async () => {
+  await press(KEY, "Remove it", "no"); await press(KEY, "It’s fine, continue", "yes");
+  assert.deepEqual([await key(KEY, "Enter"), await key(KEY, "Escape"), await key(KEY, "1"), await key(KEY, "2"), await key(KEY, "3")], [["yes"], ["no"], ["yes"], ["no"], []]);
+  const c = await open(KEY); c.st.ev.push({ type: "permanswer", pid: KEY.pid, choice: "no", at: T + 4000 }, { type: "text", text: "I took it out.", at: T + 5000 }); await c.p.waitForFunction((A) => /I took it out/.test(document.querySelector(A + ".cd-thread").innerText), c.A);
+  assert.equal(await c.p.$(c.A + ".gf-askc"), null); assert.match(await c.p.innerText(c.A + ".cd-rejline"), /^Commit this with a possible secret in it\s*·\s*Declined$/); assert.doesNotMatch(await c.p.innerText(c.A + ".cd-thread"), /sk_l|ghp_/); await c.end();
+});

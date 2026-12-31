@@ -12162,15 +12162,9 @@
   // (A path on a card with the home folder as ~, as the desktop's folder names: /Users/ana/Desktop/notes.txt → ~/Desktop/notes.txt.)
   function permHome(f) { return String(f || '').replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/, '~'); }
   const SECRET_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-  /** The secret card's places: "src/app.js:12 · GitHub PAT · ghp_••••", one per line; "and N more" past the card's 8. */
   /** Nothing was found, but the change is too large to read whole: what was not read (`left`) is asked about instead. */
   const secretNone = (e) => !(Array.isArray(e.hits) && e.hits.length) && Array.isArray(e.left) && e.left.length > 0;
   const secretLeft = (e) => (Array.isArray(e.left) && e.left.length ? 'Not checked: ' + e.left.map(String).join('; ') + '.' : '');
-  function secretHitsHTML(e) {
-    const hits = Array.isArray(e.hits) ? e.hits.filter((h) => h && typeof h.file === 'string') : [];
-    if (!hits.length) return '';
-    return '<ul class="cd-sec-list" aria-label="Where the possible secrets are">' + hits.map((h) => '<li><code class="cd-sec-at">' + esc(h.file) + ':' + esc(String(Number(h.line) || 0)) + '</code><i>\u00b7</i><span>' + esc(String(h.kind || 'Secret')) + '</span><i>\u00b7</i><code class="cd-sec-val">' + esc(String(h.masked || '')) + '</code>' + (h.commit ? '<i>\u00b7</i><span class="cd-sec-c">commit ' + esc(String(h.commit).slice(0, 7)) + '</span>' : '') + '</li>').join('') + (Number(e.more) > 0 ? '<li class="cd-sec-more">and ' + Number(e.more) + ' more</li>' : '') + '</ul>';
-  }
   // (A page's element by its number, from an app before 2026-12-28: "Clicked “e161”" says nothing to anybody.)
   // A FILE OF A MATE'S OWN is named as it is in its folder, a skill's by its name alone: the whole path is its computer's, and says nothing to a person. (2026-12-28.)
   const ownPath = (t) => String(t || '').replace(/\/(?:[^\s\/“”"]+\/)*\.mate-skills\/[^\/“”"\n]+\//g, '').replace(/\/(?:[^\s\/“”"]+\/)*gloopy-main\/(?=[^\s“”"])/g, '').replace(/\/(?:[^\s\/“”"]+\/)*gloopy-main\/?(?![^\s“”",)])/g, 'its folder');
@@ -12251,10 +12245,9 @@
     // (A FILE FROM THIS COMPUTER TO A CONNECTOR, 2026-12-19: the connector and the file, grey "from your computer"; then the
     // question, "Send `report.pdf` to Linear?".)
     if (e.tool === 'connector_file') { const fs0 = Array.isArray(e.files) ? e.files.filter((x) => typeof x === 'string') : []; return { icon: PL_ICON.plug, verb: e.app || 'Connector', obj: fs0.length === 1 ? fs0[0] : fs0.length + ' files', file: true, wf: true, br: true, count: 'from your computer', ask: e.what || '', detail: [] }; }
-    // (The secret card: "Possible secret in this commit", how many places, a short question, then each place: the file and
-    // line, the kind of secret and the value masked, its first 4 characters then ••••. The value itself never reaches the page.)
+    // (The secret card, for a chat of a Mate's that shows it in words: its places are the ask card's, ask-card.js `own`.)
     if (e.tool === 'secret_scan' && secretNone(e)) return { icon: SECRET_IC, verb: 'This change is too large to check fully for keys', obj: '', file: true, count: '', ask: secretLeft(e) + ' ' + String(e.action || 'commit').replace(/^./, (x) => x.toUpperCase()) + ' it anyway?', detail: [] };
-    if (e.tool === 'secret_scan') { const n = (Array.isArray(e.hits) ? e.hits.length : 0) + (Number(e.more) > 0 ? Number(e.more) : 0); return { icon: SECRET_IC, verb: 'Possible secret in this ' + String(e.action || 'commit'), obj: '', file: true, count: n + (n === 1 ? ' place' : ' places'), ask: 'It would leave this computer. Remove it first?' + (secretLeft(e) ? ' This change is also too large to check fully. ' + secretLeft(e) : ''), detail: [], list: secretHitsHTML(e) }; }
+    if (e.tool === 'secret_scan') { const n = (Array.isArray(e.hits) ? e.hits.length : 0) + (Number(e.more) > 0 ? Number(e.more) : 0); return { icon: SECRET_IC, verb: 'Possible secret in this ' + String(e.action || 'commit'), obj: '', file: true, count: n + (n === 1 ? ' place' : ' places'), ask: 'It would leave this computer. Remove it first?' + (secretLeft(e) ? ' This change is also too large to check fully. ' + secretLeft(e) : ''), detail: [] }; }
     // (A file put on a page, 2026-12-22: the site and the files by name; nothing leaves before Allow once.)
     if (e.tool === 'browser_risk' && e.risk === 'upload') return { icon: PL_ICON.globe, verb: 'Upload to', obj: (e.site || 'the page in Coder\u2019s browser') + '?', detail: (Array.isArray(e.files) ? e.files : [e.what || '']).filter(Boolean) };
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: [(e.risk === 'download' && /^Download /.test(e.what || '') ? 'Saved in your Downloads folder \u00b7 ' : '') + 'Asks even on an allowed site'] };
@@ -12553,7 +12546,7 @@
   const AK = () => window.gfAskCard || null;
   const askX = () => ({
     S, esc, on: null, mate: GLOOPY, see: seeAll, hidden: hiddenIn, draw: () => draw(), who: () => (GLOOPY ? me() : 'Coder'), say: meSay, plain: noRef, rel: chatRel, home: (t) => (GLOOPY && typeof homeShort === 'function' ? permHome(homeShort(t)) : permHome(t)),
-    badge: (n, logo) => askLogo(n, logo), before: (e) => { const k = S.events.indexOf(e); return k < 0 ? S.events : S.events.slice(0, k); }, mark: ICON.gh, gh: plIsGitHub, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
+    badge: (n, logo) => askLogo(n, logo), before: (e) => { const k = S.events.indexOf(e); return k < 0 ? S.events : S.events.slice(0, k); }, mark: ICON.gh, gh: plIsGitHub, picks: cardChoices, posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
     busy: () => voiceActive() || cvAny() || VF.paused(Date.now()) || !!(window.gfMateVoice && window.gfMateVoice.on()),
     when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
     // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)
@@ -21238,7 +21231,8 @@
       if (e.repeat && (e.key === 'Enter' || e.key === 'Escape' || /^[1-9]$/.test(e.key)) && !(e.target.matches && e.target.matches('textarea, input'))) { e.preventDefault(); e.stopPropagation(); return; }
       const opts = e.currentTarget.querySelectorAll('[data-perm-choice]');
       const k = Number(e.key);
-      if (k >= 1 && k <= opts.length && !e.currentTarget.matches('.gf-askc') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); opts[k - 1].click(); return; }
+      const nth = k >= 1 && !e.ctrlKey && !e.metaKey && !e.altKey ? (e.currentTarget.matches('.gf-askc') ? e.currentTarget.querySelector('[data-perm-n="' + k + '"]') : opts[k - 1]) : null; // (the ask card: only one with choices of its own)
+      if (nth) { e.preventDefault(); nth.click(); return; }
       // (Esc on Coder's plan card keeps planning, 2026-12-08, as the reference app's prompt.)
       if (e.key === 'Escape' && e.currentTarget.classList.contains('cd-plan') && !e.ctrlKey && !e.metaKey) { const b = e.currentTarget.querySelector('[data-perm-choice="no"]:not(:disabled)'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } return; }
       // (The approval line's keys, design 16: Enter allows once, Cmd or Ctrl+Enter always, Esc denies.)

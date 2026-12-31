@@ -548,9 +548,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 .cd-pl-n { color: #9d9d9d }
 .cd-pl-n i { color: #9d9d9d }
 .cd-pl-q { color: #9f9f9f }
-.cd-sec-list { color: #9d9d9d }
-.cd-sec-list i { color: #9d9d9d }
-.cd-sec-list code { color: #c1c1c1 }
 .cd-pl .cd-perm-done.cd-pl-ans.cd-pl-denied { color: #ebebeb }
 .cd-pl-count { color: #9d9d9d }
 .cd-pl-count.is-full { color: #d8646c }
