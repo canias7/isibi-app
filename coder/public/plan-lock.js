@@ -26,7 +26,7 @@
   const GOES = [
     '[data-free]', 'a[href]', 'button[class*="-back"]', '[role="tab"]', 'summary', '[aria-expanded]:not([aria-haspopup], #cdPgNew)',
     // the sides, and what they list
-    '.gf-tab', '.gf-nav', '.gls-nv button', '.gf-skip', '#cdMenu', '#gfTabYou', '[data-side-more]', '[data-gls-more]', '[data-ph-two]', '[data-y]', '[data-chat]:not(select)', '[data-gl]', '[data-place]', '.cd-mention:not(.cd-slash) [role="option"]', '.mg-at [role="option"]',
+    '.gf-tab', '.gf-nav', '.gls-nv button', '.gf-skip', '#cdMenu', '#gfSideBtn', '#gfTabYou', '[data-side-more]', '[data-gls-more]', '[data-ph-two]', '[data-y]', '[data-chat]:not(select)', '[data-gl]', '[data-place]', '.cd-mention:not(.cd-slash) [role="option"]', '.mg-at [role="option"]',
     // rows and what opens a row
     '[data-open]', '[data-mem]', '[data-only]', '[data-pg-type]', '[data-act-chat]', '[data-goto]', '[data-sc-pick]', '[data-sc-filter]', '[data-gs-page]', '[data-voice-set]', '#gsOutHost', '.mcx-row', '.fg-row', '[data-do="open"]', '[data-do="more"]', '.mts-days button', '#mtsPrev', '#mtsNext', '#mtsToday', '.mts-body button[data-id]:not([role])',
     '[data-mks="open"]', '[data-mks="market"]', '[data-mks="info"]', '[data-mks="file"]', '[data-mks="sort"]', '[data-cx="open"]', '[data-cx="fold"]', '[data-fg="open"]', '[data-fg="item"]', '[data-fg="file"]', '[data-w="open"]', '[data-w="back"]', '[data-w="done"]',
@@ -36,7 +36,7 @@
     '[data-bg-tr]', '[data-bg-etr]', '[data-bg-back]', '[data-bg-kind]', '[data-bg-show]', '[data-bg-showmenu]', '[data-bg-panel]', '[data-bg-xyes]', '[data-peer-chat]', '[data-coder-open]', '[data-finding-file]', '[data-step]:not([data-allow-next])', '[data-change]', '[data-problems]', '[data-card-all]', '#cdCtxChip', '#cdEarlier', '#cdMini',
   ].join(', ');
   const SAFE = '.gfp-grid, .gfp-page, .cd-rules, .cd-tools, .cd-gset'; // (switches there ask or limit: off is not less)
-  const MOVES = /^(back|close|cancel|done$|ok$|got it|not now|later|keep|copy|copied|show|hide|see|view|open|more|less|options|sort|filter|search|find|previous|next|versions?$|compare$|details|about|re(load|fresh|read)|read|download|save (as|to)|expand|minimi[sz]e|collapse|full screen|jump|go to|manage|browse|try again$)(?![\p{L}\p{N}])/u;
+  const MOVES = /^(back|close|cancel|done$|ok$|got it|not now|later|keep|copy|copied|show|hide|see|view|open|more|less|options|sort|filter|search|find|previous|next|versions?$|compare$|details|about|re(load|fresh|read)|read|download|save (as|to)|expand|minimi[sz]e|collapse|full screen|jump|go to|manage|browse|new chat$|try again$)(?![\p{L}\p{N}])/u;
   const TAKES = /^(delete|remove|disconnect|stop(?! and )|end|turn (it |them )?off|sign out|revoke|unshare|uninstall|forget|clear|dismiss|discard|pause|take this|deny|decline|don.t|no$|yes, delete|leave)(?![\p{L}\p{N}])/u;
   const ACT = 'button, a[href], input, select, textarea, summary, label, [role="button"], [role^="menuitem"], [role="option"], [role="switch"], [role="tab"], [role="checkbox"], [role="radio"], [role="link"], [role="combobox"], [contenteditable=""], [contenteditable="true"]';
   const FIELD = 'select, textarea, input:not([type]), input[type]:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="file"], [type="image"], [type="reset"]), [contenteditable=""], [contenteditable="true"]';
@@ -71,10 +71,12 @@
   const no = (e) => { halt(e); clearTimeout(soon); soon = setTimeout(open, 0); };
   const hear = (names, fn) => { for (const n of names.split(' ')) window.addEventListener(n, (e) => { if (on() && !(box && box.contains(e.target))) fn(e); }, { capture: true, passive: false }); };
   // (What starts on the way down, a drag or a held button, doesn't; a list isn't unrolled and a field isn't entered.)
-  hear('pointerdown mousedown touchstart', (e) => { const x = pressed(e.target); if (free(x)) return; e.stopImmediatePropagation(); if (e.type === 'mousedown' && x.matches(FIELD)) e.preventDefault(); });
-  let tap = null;
-  window.addEventListener('touchstart', (e) => { const t = e.touches[0]; tap = t ? [t.clientX, t.clientY] : null; }, { capture: true, passive: true });
-  hear('touchend', (e) => { const x = pressed(e.target), t = e.changedTouches[0]; if (free(x) || !x.matches(FIELD) || !tap || !t || Math.hypot(t.clientX - tap[0], t.clientY - tap[1]) > 10) return; no(e); });
+  let down = null;
+  const near = (e) => !!down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 10;
+  hear('pointerdown mousedown touchstart', (e) => { const x = pressed(e.target), bad = !free(x); if (e.type === 'pointerdown') down = bad && e.button === 0 ? [e.clientX, e.clientY] : null; if (!bad) return; e.stopImmediatePropagation(); if (e.type === 'mousedown' && x.matches(FIELD)) e.preventDefault(); });
+  // (A part drawn again while it is pressed gets no click, and the card opens all the same. A click that comes late is not the card's: `since`.)
+  hear('pointerup pointercancel', (e) => { if (e.type === 'pointerup' && near(e)) { clearTimeout(soon); soon = setTimeout(() => { open(); since = Date.now(); }, 120); } });
+  hear('touchend', (e) => { const x = pressed(e.target), t = e.changedTouches[0]; if (x && x.matches(FIELD) && !free(x) && t && near(t)) no(e); });
   hear('click', (e) => { const x = pressed(e.target); if (!free(x, el(e.target) === x)) no(e); });
   hear('dblclick auxclick', (e) => { if (!free(pressed(e.target), true)) halt(e); });
   hear('beforeinput', (e) => { const x = el(e.target); if (x && x.closest(FIELD) && !free(x.closest(FIELD))) no(e); });
@@ -86,7 +88,7 @@
   hear('paste', (e) => { if (e.clipboardData && e.clipboardData.files.length && !inArea(el(e.target) || D.body)) no(e); });
 
   // KEYS. Enter and Space press what they are on; Enter in a message box sends (not while a name is being picked from the list over it); arrows and letters choose in a list. And the page's own
-  // shortcuts for doing something: the mode, the model and its effort, the terminal, a plan's file.
+  // shortcuts for doing something: the mode, the model and its effort, the terminal, a plan's file; a held Space asks stop() itself.
   const there = (q) => [...D.querySelectorAll(q)].some((x) => x.getClientRects().length);
   const shortcut = (e) => {
     const k = String(e.key || '').toLowerCase(); if (!(e.ctrlKey || e.metaKey) || e.altKey) return false;
@@ -96,9 +98,9 @@
   hear('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return;
     if (shortcut(e)) return no(e);
-    const x = pressed(D.activeElement === D.body ? null : e.target); if (!x) return;
-    const enter = e.key === 'Enter', space = e.key === ' ';
-    if (x.matches(BOXES)) { if (enter && !e.shiftKey && !e.altKey && (x.id !== 'mgIn' || matchMedia('(hover: hover)').matches) && x.value.trim() && !there('.cd-mention[role="listbox"]:not(.cd-slash), .mg-at')) no(e); return; }
+    const x = pressed(D.activeElement === D.body ? null : e.target), enter = e.key === 'Enter', space = e.key === ' ';
+    if (!x) { if (enter && there('[data-perm-choice]')) no(e); return; } // (Enter answers a card that waits for a yes)
+    if (x.matches(BOXES)) { if (enter && !e.shiftKey && !e.altKey && (x.id !== 'mgIn' || matchMedia('(hover: hover)').matches) && (x.value.trim() || there('[data-perm-choice]')) && !there('.cd-mention[role="listbox"]:not(.cd-slash), .mg-at')) no(e); return; }
     if (free(x)) return;
     if (enter || (space && !x.matches(FIELD)) || (/^Arrow|^Home$|^End$|^Page/.test(e.key) && x.matches('select, [type="radio"], [type="range"], [role="radio"]')) || (x.tagName === 'SELECT' && e.key.length === 1 && !e.ctrlKey && !e.metaKey)) { if (e.repeat) halt(e); else no(e); }
   });
@@ -108,7 +110,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const svg = (d, w) => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="' + d + '"/></svg>';
   const HAS = ['Coder', 'Mates', 'Connectors and skills', 'Usage for everyday work', 'Pictures and videos'];
-  let box = null, from = null, busy = false;
+  let box = null, from = null, busy = false, since = 0;
   const mates = () => '<div class="gf-lock-figs" aria-hidden="true">' + ['bunny', 'drip', 'robot'].map((k) => (window.gloopyHTML ? window.gloopyHTML(44, k) : '')).join('') + '</div>';
   function html(o) {
     const x = '<button type="button" class="gf-lock-x" data-l="close" aria-label="Close">' + svg('M6 6l12 12M18 6L6 18', 1.9) + '</button>', gap = '<div class="gf-lock-gap"></div>';
@@ -118,10 +120,10 @@
   }
   function open() {
     clearTimeout(soon); if (box || !P() || !on()) return;
-    const o = P().offer(); from = D.activeElement; busy = false;
+    const o = P().offer(); from = D.activeElement; busy = false; since = 0;
     box = D.createElement('div'); box.className = 'gf-lock'; box.innerHTML = '<div class="gf-lock-card" role="dialog" aria-modal="true" aria-labelledby="gfLockT" tabindex="-1">' + html(o) + '</div>';
     D.body.append(box); D.documentElement.classList.add('gf-locked');
-    box.addEventListener('click', (e) => { const b = e.target.closest('[data-l]'); if (e.target === box) return close(); if (b) DO[b.dataset.l](b); });
+    box.addEventListener('click', (e) => { if (e.detail && Date.now() - since < 300) return; const b = e.target.closest('[data-l]'); if (e.target === box) return close(); if (b) DO[b.dataset.l](b); });
     box.firstChild.focus({ preventScroll: true });
     P().fresh(); // (paid in another tab, or on the phone: the card goes by itself)
   }

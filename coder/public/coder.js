@@ -13662,6 +13662,7 @@
   }
   /** Starts a recording: `via` is hold, tap or button. */
   async function voiceStart(via) {
+    if (window.gfPlanLock && window.gfPlanLock.stop()) return; // (A held Space starts it too: plan-lock.js.)
     if (!VOICE || voiceActive() || cvAny() || (window.gfMateVoice && window.gfMateVoice.on())) return;
     if (S.glOff) { S.voice.line = ''; voicePaint(); return GL.offSay(); }
     if (VF.paused(Date.now())) { S.voice.err = 'Voice input is failing repeatedly and has been paused'; return voicePaint(); }

@@ -85,7 +85,13 @@ run("files: dropped or pasted, none is taken; words can be pasted", { at: "/plug
 });
 run("the shortcuts that do something open it too; the ones that move don't", { at: "/plugins" }, async (x) => {
   const { p } = x; await x.chat(); await p.focus("#cdIn"); for (const k of ["Control+Shift+M", "Control+Shift+I", "Control+Shift+E"]) { await p.keyboard.press(k); await x.up(); await p.keyboard.press("Escape"); await x.gone(); }
+  assert.equal(await p.evaluate(() => window.gfPlanLock.stop()), true, "what starts by another way than a press"); await x.up(); await p.keyboard.press("Escape"); await x.gone();
   await p.keyboard.press("Control+,"); await p.waitForSelector(".cd-set-page"); assert.equal(await x.card(), 0);
+});
+run("a button drawn again while it is pressed: the card all the same; not for a press that is dragged away", {}, async (x) => {
+  const { p } = x, add = p.locator("[data-cx=add]"), at = await add.boundingBox(), y = at.y + at.height / 2, redraw = () => p.evaluate(() => { const b = document.querySelector("[data-cx=add]"); b.outerHTML = b.outerHTML; });
+  await p.mouse.move(at.x + 20, y); await p.mouse.down(); await redraw(); await p.mouse.up(); await x.up(); await p.keyboard.press("Escape"); await x.gone();
+  await p.mouse.down(); await p.mouse.move(at.x - 200, y + 150); await p.mouse.up(); await sleep(300); assert.equal(await x.card(), 0);
 });
 run("paid in another tab: the card goes by itself and everything works, with no reload", {}, async (x) => {
   const { p } = x; await p.evaluate(() => { window.same = 1; }); await x.connect(); await x.up(); await plan(J, "active"); await sleep(3100); await p.evaluate(() => window.dispatchEvent(new Event("focus"))); await x.gone();

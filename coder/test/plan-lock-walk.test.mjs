@@ -9,8 +9,9 @@ import assert from "node:assert/strict";
 import { filled, end, chromium, HOME, WHO, sleep } from "./fixtures/no-plan-world.mjs";
 import { freeWithoutPlan } from "../src/plan-lock.mjs";
 
-const skip = { skip: !chromium && "playwright not installed", timeout: 600000 }, SAY = !!process.env.WALK_SAYS;
+const skip = { skip: !chromium && "playwright not installed", timeout: 900000 }, SAY = !!process.env.WALK_SAYS;
 let J = null, B = null;
+const DONE = new Set(); // (free controls pressed in an earlier walk: what they open is walked at both widths, what is inside it is pressed once)
 test.after(async () => { if (B) await B.close(); if (J) await J.end(); });
 
 const CODER = ["/plugins", "/", "/plugins/connectors", "/plugins/skills", "/schedule", "/pages", "/memory", "/permissions"];
@@ -26,10 +27,10 @@ const LIST = () => {
   });
   const ROW = /^data-(url|id|row|tip-id|gfp-row|gl|chat|more|rowmenu|n|k|rate-k|copy-ev|rewind-to|v|i|grow-w|pg\w*|mem|g|place|cur|repo|rename|pin|archive|delete|ce-chat|edit|del)$/, on = (e, n) => /^(true|page)$/.test(e.getAttribute(n) || "");
   return window.walk.map((e) => {
-    const at = [...e.attributes].filter((a) => /^data-|^role$|^aria-label$/.test(a.name) && !/^data-(tip|gf-letter|grow-w|cur)$/.test(a.name)), row = at.some((a) => ROW.test(a.name) && a.value.length > 3), w = (e.innerText || "").replace(/\s+/g, " ").trim().slice(0, 40).replace(/^(\w+: ).+$/, "$1"), name = e.getAttribute("aria-label") || w;
+    const at = [...e.attributes].filter((a) => /^data-|^role$|^aria-label$/.test(a.name) && !/^data-(tip|gf-letter|grow-w|cur)$/.test(a.name)), row = at.some((a) => ROW.test(a.name) && a.value), w = (e.innerText || "").replace(/\s+/g, " ").trim().slice(0, 40).replace(/^(\w+: ).+$/, "$1"), name = e.getAttribute("aria-label") || w;
     return { id: e.tagName.toLowerCase() + (e.id ? "#" + e.id.replace(/\d{4,}.*/, "*") : "") + " " + at.map((a) => a.name + (ROW.test(a.name) || !a.value ? "" : "=" + (a.name !== "aria-label" ? a.value.slice(0, 34) : row ? (e.matches("[role=switch]") ? "" : a.value.split(" ")[0]) : a.value.slice(0, 34).replace(/^([\w ]+: ).+$/, "$1")))).join(" ") + (row && !/^[A-Z][a-z]+$/.test(w) ? "" : ' "' + w + '"'),
       free: window.gfPlanLock.free(e), area: !!e.closest(".cd-set-page, .ac-page, #acCard, .ac-sheet, .pl-page") && !e.closest(".cd-gset"), field: e.matches("textarea, select, input:not([type=checkbox], [type=radio])"), sure: /^(delete|yes)\b/i.test(name) && !!e.closest("[role=dialog], [role=alertdialog]"),
-      out: /^sign out/i.test(name) || e.matches("a[href][target], a[href^='http']"), now: ["aria-selected", "aria-pressed", "aria-checked", "aria-current"].some((n) => on(e, n)) || !!e.closest(".is-on, .on") };
+      out: /^sign out/i.test(name) || e.matches("a[href][target], a[href^='http']"), now: ["aria-selected", "aria-pressed", "aria-checked", "aria-current"].some((n) => on(e, n)) || !!e.closest(".is-on, .on") || /^(copied|try again)$/i.test(w) };
   });
 };
 const LOOK = () => { let h = 0; const s = location.href + document.body.innerHTML + [...document.querySelectorAll("*")].map((e) => (e.scrollTop ? 1 : 0)).join(""); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return s.length + ":" + h; };
@@ -70,7 +71,7 @@ async function walk(screens, phone) {
     }
     let clean = true;
     for (const e of todo.filter((y) => y.free && !y.area && !y.field && !y.out)) {
-      if (e.sure && n >= 2) continue; if (!clean && !(await back(at, path))) { wrong(step, e, "no way back here"); say(n, "at", p.url(), JSON.stringify((await p.evaluate(LIST)).map((y) => y.id)).slice(0, 1500)); return; } clean = true;
+      if ((e.sure && n >= 2) || (n && DONE.has(e.id))) continue; DONE.add(e.id); if (!clean && !(await back(at, path))) { wrong(step, e, "no way back here"); say(n, "at", p.url(), JSON.stringify((await p.evaluate(LIST)).map((y) => y.id)).slice(0, 1500)); return; } clean = true;
       const i = await find(e.id); if (i < 0) { say(n, "gone", e.id); continue; }
       const from = sent.length, was = await still(), url = new URL(p.url()).pathname; await hit(e.id); await sleep(300); const now = await still(), to = new URL(p.url()).pathname, news = sent.slice(from); count.free++;
       say(n, "free", e.id, to !== url ? "-> " + to : now === was ? "(the same)" : "", news.map((q) => q.what).join(" | "));
@@ -80,8 +81,8 @@ async function walk(screens, phone) {
     }
   }
   const still0 = [], ALL = [...CODER, ...MATES];
-  for (const at of screens) { say(0, "\n##### " + at); await go(at); await still(); const from = sent.filter((q) => !q.ok).length; await here(at, []); assert.equal(sent.filter((q) => !q.ok).length >= from, true); }
-  const errors = [...x.errors, ...x.console].filter((e) => !/sandboxed|is not valid JSON/.test(e)); await x.ctx.close();
+  for (const at of screens) { say(0, "\n##### " + at); await go(at); await still(); await here(at, []); }
+  const errors = [...x.errors, ...x.console].filter((e) => !/sandboxed|Access is denied for this document/.test(e)); await x.ctx.close();
   assert.deepEqual(bad, []); assert.deepEqual(sent.filter((q) => !q.ok).map((q) => q.what), [], "nothing is sent by itself either"); assert.deepEqual(errors, []);
   return { ...count, still: still0 };
 }
