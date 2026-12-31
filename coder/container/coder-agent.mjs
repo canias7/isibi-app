@@ -5935,10 +5935,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (Decided at the chat's first request, as Claude Code keeps its tool list: a later rule doesn't add or drop them.)
   const declaredBefore = (Array.isArray(messages) ? messages : []).find((m) => m && Array.isArray(m.toolsDeclared));
   // (A Tools page choice by the call's name: Claude Code's name, Coder's own, or "mcp__*" for any connector's tool.)
-  const pickedFor = (set, name) => !!set.size && (set.has(ccTool(name)) || set.has(name) || (set.has("mcp__*") && typeof name === "string" && name.startsWith("mcp__") && !(set === picked.ask && mcpByName.has(name))));
+  const pickedFor = (set, name) => !!set.size && (set.has(ccTool(name)) || set.has(name) || (set.has("mcp__*") && set !== picked.ask && typeof name === "string" && name.startsWith("mcp__")));
   // (A CONNECTOR'S TOOL FOLLOWS ITS OWN SETTING, NOT THE HIDDEN "Connector tools" ROW'S ASK, 2026-12-22: that row is no longer on the
   // Permissions page but its starting Ask still went with every message, so in Manual a tool set to Always allow on its
-  // connector's page asked every time, its card naming a page with no such row.)
+  // connector's page asked every time, its card naming a page with no such row. One that isn't there, a slip in its name, is not asked
+  // about either: the card showed that raw name, and its Allow did nothing. 2026-12-31.)
   // (ON WINDOWS THEY ARE THERE FROM THE START, 2026-12-06: the reference's tools reference, "On Windows, it's part of the
   // default tool set"; a local chat on a Windows computer gets both, and Never on the Tools page (a deny rule) takes either away.)
   const winSearch = isLocal && String(local.platform || "") === "win32";
