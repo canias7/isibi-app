@@ -29,7 +29,7 @@ const CODER_SAYS = {
   "wake-up": ["Wake up the loop later?", "tool", /see whether the build finished/], memory: ["Keep in memory?", "tool", /^Prices are in euros$/], helper: ["Run this command?", "command", /^wc -w notes\.md$/], "outside-sandbox": ["Run this command outside the sandbox?", "command", /^docker compose up -d$/], "sandbox-site": ["Let this command reach registry.example.com?", "command", /^npm install mugs$/],
 };
 const MATE_SAYS = {
-  connector: ["Add this page to Notion?", "logo", /^Miami packing list\nHat, towel, sunscreen, charger$/], edit: ["Edit Miami packing list.md?", "tool", /^Adds “Sunscreen”$/], command: ["Run this command?", "command", /^mogrify -resize 1200 \*\.jpg$/], post: ["Post this review?", "tool", /Great pasta/], upload: ["Upload this file?", "tool", /passport\.jpg/],
+  connector: ["Add this page to Notion?", "logo", /^Miami packing list\nHat, towel, sunscreen, charger$/], edit: ["Edit Miami packing list.md?", "tool", /^Adds “Sunscreen”$/], create: ["Create Miami budget.md?", "tool", /^\+ Flight 210\n\+ Hotel 640\n\+ Food 300$/], command: ["Run this command?", "command", /^mogrify -resize 1200 \*\.jpg$/], post: ["Post this review?", "tool", /Great pasta/], upload: ["Upload this file?", "tool", /passport\.jpg/],
   cancel: ["Cancel this booking?", "tool", /Booking 48213/], step: ["Click “Send request”?", "tool", /Name: Ana Silva\nPhone: 555 0100/], schedule: ["Run “Morning news” every day at 8:00 AM?", "tool", /Tell me the news in three lines/], page: ["Make this page public?", "tool", null], delete: ["Delete the folder old forever?", null, /rm -r old/],
 };
 function check(name, x, [q, icon, box], ic) {
@@ -57,6 +57,24 @@ for (const [where, site] of [["phone", {}], ["computer", SITE()]]) {
     }
   });
 }
+
+test("AC2c a new file: a Mate's card is Coder's (2026-12-31): the same rows, the same green box, size and buttons, on a computer and a phone, light and dark; one that is there already is not called new", { skip, timeout: 240e3 }, async () => {
+  const lines = ["+Flight 210", "+Hotel 640", "+Food 300"], C = of(CODER, "create"), M = of(MATE, "create"); Object.assign(C[2], { path: "/work/trips/Miami budget.md", why: "Do you want to create Miami budget.md?", change: { kind: "create", add: 3, del: 0, lines } }); C[1] = M[1];
+  const looks = (c) => c.p.evaluate((A) => { const k = document.querySelector(A + ".gf-askc.is-live"), css = (e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(), o = k.getBoundingClientRect(); return [e.className.replace(/\bcd-\S+\s*/g, "").trim(), Math.round(r.left - o.left), Math.round(r.top - o.top), Math.round(r.width), Math.round(r.height), s.font, s.color, s.backgroundColor, s.borderRadius, s.padding]; };
+    return { rows: [k, ...k.querySelectorAll(".gf-askc-q, .gf-askc-l, [data-ask-in], [data-ask-in] > div, button:not([hidden])")].map(css), said: [...k.querySelectorAll(".gf-askc-l")].map((x) => x.innerText.trim()), q: k.querySelector(".gf-askc-q").innerText.trim(), html: k.querySelector("[data-ask-in]").innerHTML }; }, c.A);
+  for (const [at, o] of [["computer", SITE()], ["phone", {}], ["dark", SITE({ dark: true })]]) {
+    const got = []; for (const [who, [, says, e]] of [["coder", C], ["mate", M]]) { const c0 = chatOf(who, says, clone(e)), c = await openChat(b, who, c0.events, { ...c0.o, ...o }); got.push(await looks(c)); await c.end(); }
+    const [a, m] = got; assert.equal(m.q, a.q, at); assert.deepEqual([a.said[1], m.said], ["A new file, 3 lines", ["In Travel’s folder", "A new file, 3 lines"]], at); assert.equal(m.html, a.html, at + ": the box");
+    assert.equal(m.rows.length, a.rows.length, at); const width = (l) => (/gf-askc-[ql]/.test(l[0]) ? [...l.slice(0, 3), ...l.slice(4)] : l); assert.deepEqual(m.rows.map(width), a.rows.map(width), at + ": every row in its place, in its size and its colours");
+  }
+  const say = async (card) => { const m = of(MATE, "create"); m[2].card = { ...m[2].card, ...card }; const c0 = chatOf("mate", m[1], m[2]), c = await openChat(b, "mate", c0.events, { ...c0.o, ...SITE() }), x = await look(c); await c.end(); return [x.q, x.lines, x.box]; };
+  const box = "+ Flight 210\n+ Hotel 640\n+ Food 300";
+  assert.deepEqual(await say({ fresh: undefined, lines: ["It replaces the file that is there now."] }), ["Write Miami budget.md?", ["In Travel’s folder", "It replaces the file that is there now."], box]);
+  assert.deepEqual(await say({ at: "trips/Miami budget.md" }), ["Create Miami budget.md?", ["In Travel’s folder: trips/Miami budget.md", "A new file, 3 lines"], box]);
+  assert.deepEqual(await say({ fresh: undefined, own: undefined, lines: undefined, at: "/data/Miami budget.md" }), ["Write Miami budget.md?", ["/data/Miami budget.md"], box]);
+  assert.deepEqual(await say({ change: { kind: "create", add: 0, del: 0, lines: [] } }), ["Create Miami budget.md?", ["In Travel’s folder", "A new, empty file"], "(an empty file)"]);
+  assert.deepEqual((await say({ change: undefined })).slice(0, 2), ["Write Miami budget.md?", ["A new file in Travel’s folder."]], "a machine with older code sends no lines: as before");
+});
 
 test("AC2b a connector's card from a machine with older code: its logo is found on the person's own list, once, never by a name alone; and no code words for why", { skip, timeout: 240e3 }, async () => {
   const card = () => ({ tool: "connector", hookTool: "mcp__supabase__list_projects", what: "Use Supabase: List projects", input: "{}", why: "Coder requested permissions to use mcp__supabase__list_projects, but you haven't granted it yet."});

@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: cards made the same in Coder and the Mates, one by one
+
+Going through the list of every card, by its number. Not live yet.
+
+- **4, New file:** a Mate's card is now the same as Coder's. It says "Create Miami budget.md?", whose folder it goes in, "A new file, 3 lines", and shows what will be in the file, in green. Before, a Mate only said that it was a new file, and never what was in it. When the file is there already, the card says that it replaces it, and shows the new text too.
+
 ## 2026-12-31: everything from the night is live
 
 - **On gofarther.dev:** all the fixes from the six parts below, the "Get Pro" card for people without a plan, team seats, the left side in the same places with Coder and with the Mates, and the right team price on the first page. Messages for teams went along, switched off.

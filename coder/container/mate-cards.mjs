@@ -2,7 +2,7 @@
 // you?"), with what the app knows for certain: the site, the file, what the form on the page holds. A line that would be a guess is left out.
 // Nothing of it is the AI's: what a page says is cut short here, and drawn as plain text by the page (public/gloopy-here.js, mateAskCard).
 //
-// A CARD is { kind, title, at, lines, body, yes, no }: `at` the grey line (where), `body` what is written or sent.
+// A CARD is { kind, title, at, lines, body, yes, no }: `at` the grey line (where), `body` what is written or sent. (A file's own: writeCard.)
 const one = (t, n) => { const s = String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
 const text = (t, n) => { const s = String(t == null ? "" : t).replace(/[^\P{Cc}\n]|\p{Cf}/gu, " ").trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
 const card = (kind, c) => Object.fromEntries(Object.entries({ kind, ...c, at: one(c.at, 160), lines: (c.lines || []).map((l) => one(l, 300)).filter(Boolean).slice(0, 6), yes: c.yes || "Allow" }).filter(([, v]) => v && v.length !== 0));
@@ -19,8 +19,11 @@ const fileWords = (f) => one(f.name, 120) + (sizeWords(f.size) ? ", " + sizeWord
 /** `has`: the person's details in the file; `form`: those the form beside it holds. */
 export const uploadCard = ({ site, file, button = "", has = [], form = [] }) => card("upload", { title: "Upload this file?", at: "To " + (site || "this site"), lines: [fileWords(file), has.length ? "It has your " + and(has) + " in it." : "", form.length ? "The form also gives them your " + and(form) + "." : "", button ? "Then I press “" + one(button, 60) + "”." : ""], no: "Don’t send it" });
 export const downloadCard = ({ site, file }) => card("download", { title: "Download this file?", at: site ? "From " + site : "", lines: [fileWords(file)], no: "Don’t download it" });
-/** `isNew`: true only when the file is surely not there yet. */
-export const writeCard = ({ path, isNew = null, folder = false, who = "" }) => card("write", { title: "Write this file?", at: cut(path), lines: [isNew === true && folder ? "A new file in " + (who && who !== "Mate" ? one(who, 60) : "your Mate") + "’s folder." : isNew === false ? "It replaces the file that is there now." : ""], no: "Don’t write it" });
+/**
+ * `isNew`: true only when the file is surely not there yet. `change` (2026-12-31): the file's own lines, as a Coder chat's card has them
+ * (coder-agent.mjs changeLines), so both show the same card; with it, `fresh` (a new file) and `own` (whose folder it goes in).
+ */
+export const writeCard = ({ path, isNew = null, folder = false, who = "", change = null }) => { const w = who && who !== "Mate" ? one(who, 60) : "your Mate"; return card("write", { title: "Write this file?", at: cut(path), lines: [isNew === true && folder ? "A new file in " + w + "’s folder." : isNew === false ? "It replaces the file that is there now." : ""], no: "Don’t write it", ...(change ? { change, fresh: isNew === true, own: folder ? w : "" } : {}) }); };
 export const editCard = ({ path, from, to, all = false }) => card("edit", { title: "Edit this file?", at: cut(path), lines: [editWords(from, to, all)], no: "Don’t edit it" });
 const cut = (p) => { const s = one(p, 400); return s.length > 90 ? "…" + s.slice(-89) : s; };
 

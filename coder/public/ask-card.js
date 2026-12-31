@@ -200,6 +200,11 @@
     if (e.card && typeof e.card === 'object') {
       const c = e.card, l = strs(c.lines), at = flat(c.at); if (KEEP.includes(c.kind)) return null;
       const file = /^(Edit|Write) this file\?$/.exec(String(c.title || ''));
+      // (A file it writes: the same card as Coder's, with the file's own lines in green. 2026-12-31. One that is there already is not called new.)
+      if (file && at && c.kind === 'write' && c.change && typeof c.change === 'object') {
+        const own = flat(c.own), deep = /[\\/]/.test(at);
+        return w((c.fresh === true ? 'Create ' : 'Write ') + (base(at) || at) + '?', [own ? 'In ' + own + '’s folder' + (deep ? ': ' + at : '') : deep ? at : '', ...(c.fresh === true ? [counts(c.change)] : l)], diff(X, c.change));
+      }
       if (file && at) return w(file[1] + ' ' + (base(at) || at) + '?', [/[\\/]/.test(at) ? at : '', ...(c.kind === 'edit' && !c.command ? l.slice(1) : l)], c.command ? code(X, String(c.command)) : c.kind === 'edit' && l[0] ? words(X, l[0].replace(/\.$/, '')) : null, c.command ? CMD : TOOL);
       if (c.command) return w(asks(c.title), [at, ...l], code(X, String(c.command)), CMD);
       if (c.body) return w(asks(c.title), [at, ...l], words(X, String(c.body)));

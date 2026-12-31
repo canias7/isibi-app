@@ -35,6 +35,15 @@ test("CA1 each card, as its turn makes it: its title, where, what, and its two b
   e = await by("keys"); assert.deepEqual([e.type, e.name, e.reason], ["secret", "Sunny Shop", "You find it in Sunny Shop, Settings, API keys."]);
 });
 
+test("CA1b a file it writes: the card has the file's own lines and how many, as Coder's has; new only when there surely is none; a key in it is hidden, and a very long one says how much is left out", async () => {
+  const KEY = "sk_" + "live_" + "a1B2c3D4e5F6g7H8i9J0k1L2", write = (content, files) => turn([say("", [call("write", { path: "Miami budget.md", content })])], files ? { files } : {});
+  let c = (await write("Flight 210\r\nHotel 640\r\n")).card;
+  assert.deepEqual([c.kind, c.at, c.fresh, c.own, c.change], ["write", "Miami budget.md", true, "your Mate", { kind: "create", add: 2, del: 0, lines: ["+Flight 210", "+Hotel 640"] }]);
+  c = (await write("STRIPE=" + KEY)).card; assert.doesNotMatch(JSON.stringify(c), new RegExp(KEY)); assert.equal(c.change.lines.length, 1);
+  c = (await write("line\n".repeat(1500))).card; assert.deepEqual([c.change.lines.length, c.change.more, c.change.add], [1000, 500, 1500]);
+  const there = C.writeCard({ path: "a.txt", isNew: false, folder: true, who: "Travel", change: { kind: "create", lines: ["+a"] } }); assert.deepEqual([there.fresh, there.own, there.lines], [undefined, "Travel", ["It replaces the file that is there now."]]);
+});
+
 test("CA2 only what is known: no stars, terms, email, size, account or \"new\" that the page and the folder did not say; a card with nothing to say is the plain one", () => {
   const at = (kind, o = {}) => C.siteCard(kind, { site: "a.example", ...o }), form = (element, ...fields) => ({ about: { element, fields } });
   assert.deepEqual(at("signup", form({ name: "Join" })), { kind: "signup", title: "Sign up for this?", at: "a.example", yes: "Allow", no: "Don’t sign up" });

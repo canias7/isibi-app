@@ -1011,6 +1011,8 @@ export function lineDiffCounts(gone, come) {
   const same = prev[y.length];
   return { add: y.length - same, del: x.length - same };
 }
+/** A text's lines for a card: a Windows line ending is no part of one, and the empty one after the last line end is none. */
+export const cardRows = (x) => { const l = typeof x === "string" && x !== "" ? x.split(/\r?\n/) : []; if (l.length > 1 && l[l.length - 1] === "") l.pop(); return l; };
 export function changeLines(kind, gone, come) {
   let cut = false, more = 0;
   const one = (l) => { const x = scrub(l); if (x.length > 2000) { cut = true; return x.slice(0, 2000) + "\u2026"; } return x; };
@@ -8769,7 +8771,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const a = c.args || {}, given = String(a.path || a.file_path || ""), path = scrub(String(projectPath(deps, given) || given));
       if (c.name === "edit") return editCard({ path, from: scrub(String(a.old_string ?? "")), to: scrub(String(a.new_string ?? "")), all: a.replace_all === true });
       const f = await readOwnFile(deps, String(a.path || a.file_path || ""));
-      return writeCard({ path, who: mateName, folder: !pathPosix.isAbsolute(path) && !pathWin.isAbsolute(path) && !path.startsWith("~"), isNew: !f.error || / is empty$/.test(f.error) ? false : /^(?:there is no file at|no such file:?) /.test(f.error) ? true : null });
+      return writeCard({ path, who: mateName, change: changeLines("create", [], cardRows(a.content)), folder: !pathPosix.isAbsolute(path) && !pathWin.isAbsolute(path) && !path.startsWith("~"), isNew: !f.error || / is empty$/.test(f.error) ? false : /^(?:there is no file at|no such file:?) /.test(f.error) ? true : null });
     };
     /** The card for a file a command writes (2026-12-28): the same as for one it writes itself, with where it comes from, and the command behind a press. */
     const byCommand = async (c) => {
@@ -12098,7 +12100,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // dialog sometimes showing a changed line cut short with no indication"); the owner's values hidden before the cut,
         // so no part of one is left.
         const changeShown = () => {
-          const rows = (x) => { const l = typeof x === "string" && x !== "" ? x.split(/\r?\n/) : []; if (l.length > 1 && l[l.length - 1] === "") l.pop(); return l; };
+          const rows = cardRows;
           if (c.name === "notebook_edit") return changeLines("update", args.edit_mode !== "insert" && nbOld.key === nbKey(args) ? rows(nbOld.text) : [], rows(args.edit_mode === "delete" ? "" : args.new_source));
           const gone = c.name === "edit" ? rows(args.old_string) : [], come = rows(c.name === "edit" ? args.new_string : args.content);
           return changeLines(c.name === "edit" ? "update" : "create", gone, come);
