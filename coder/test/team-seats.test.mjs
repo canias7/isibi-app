@@ -50,14 +50,16 @@ run("Stripe's news alone starts the team, for somebody who never came back from 
   assert.equal((await ana.get("/team")).d.teams.length, 1);
 });
 
-run("a seat is charged when the person joins, not when they are invited, for the days left", async (w) => {
-  const ana = w.as("ana"), leo = w.as("leo"), mia = w.as("mia"), t = await w.team(ana);
+run("an invite holds a seat: more are paid for before it is sent, for the days left, and joining costs nothing", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), mia = w.as("mia"), t = await w.team(ana), both = { emails: [leo.email, mia.email], kind: "standard" };
   assert.equal(w.stripe.total(), 15000);
   w.forward(15 * DAY);
-  const i = await ana.post("/team/" + t.id + "/invite", { emails: [leo.email, mia.email], kind: "standard" });
-  assert.equal(i.status, 200); assert.equal(w.stripe.total(), 15000);
+  // One has the Standard seat the team starts with; the other's is bought, once the admin said yes to the price.
+  const q = await ana.post("/team/" + t.id + "/invite", both);
+  assert.equal(q.status, 409); assert.deepEqual([q.d.why, q.d.pay, q.d.next, q.d.buy], ["pay", "$12.50", "$175", { standard: 1 }]); assert.equal(w.stripe.total(), 15000);
+  const i = await ana.post("/team/" + t.id + "/invite", { ...both, pay: true, most: q.d.most });
+  assert.equal(i.status, 200); assert.equal(w.stripe.total(), 15000 + 1250);
   const link = (n) => i.d.sent[n].link.split(".").at(-1);
-  // Both at the same moment: one has the Standard seat the team starts with, the other pays for one.
   const js = await Promise.all([leo, mia].map((p, n) => p.post("/team/join", { team: t.id, secret: link(n) })));
   assert.deepEqual(js.map((x) => x.status), [200, 200]);
   assert.equal(w.stripe.total(), 15000 + 1250);
@@ -68,11 +70,11 @@ run("a seat is charged when the person joins, not when they are invited, for the
   w.forward(16 * DAY); w.stripe.renew(); await ana.get("/team/" + t.id + "?fresh=1");
   for (const p of places) assert.equal(part(w, p), 20, "a whole month from the next");
 });
-run("a refused card: nobody gets in, nothing is changed", async (w) => {
+run("a refused card: no invite is sent, nothing is changed", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana); await w.join(t, ana, w.as("mia"));
   w.stripe.refuse = true;
   const j = await w.join(t, ana, leo);
-  assert.equal(j.status, 409); assert.match(j.d.error, /Ask its admin/);
+  assert.equal(j.status, 402); assert.equal(j.d.why, "card"); assert.deepEqual((await ana.get("/team/" + t.id)).d.invites, []);
   assert.equal(w.stripe.bill(), 15000); assert.equal((await leo.get("/team")).d.teams.length, 0);
   w.stripe.refuse = false;
   assert.equal((await w.join(t, ana, leo)).role, "member");
@@ -118,7 +120,7 @@ run("the owner's seat is always Premium, and handing over changes nothing on the
   assert.equal((await ana.post("/team/" + t.id + "/seat", { uid: ana.id, kind: "standard" })).d.why, "fixed");
   const h = await ana.post("/team/" + t.id + "/hand", { uid: leo.id });
   assert.deepEqual(h.d.people.map((p) => [p.role, p.kind]), [["member", "premium"], ["owner", "premium"]]);
-  assert.equal(w.stripe.bill(), 25000);
+  assert.equal(w.stripe.bill(), 27500, "the empty Standard seat is still there");
 });
 run("by the year: ten months' price, the days left of the year for a new person, a month's use each month", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), mia = w.as("mia"), t = await w.team(ana, "Shop", { every: "year" }); await w.join(t, ana, w.as("bo"));
@@ -198,10 +200,12 @@ run("a payment that fails gives nothing; a bigger seat said yes to twice is paid
 });
 run("a team from before with the third kind: it keeps its use and its price, and can go down; an invite of it becomes Premium", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), a = await w.join(t, ana, leo, { kind: "premium" }), url = "/team/" + t.id, i = await ana.post(url + "/invite", { emails: ["mia@shop.test"], kind: "standard" }), S = w.env.TEAM.all.get(t.id).it.s;
-  S.people[leo.id].kind = "premium_plus"; S.paid.n = { standard: 1, premium: 1, premium_plus: 1 }; S.invites.at(-1).kind = "premium_plus";
+  S.people[leo.id].kind = "premium_plus"; S.chosen = null; S.paid.n = { standard: 1, premium: 1, premium_plus: 1 }; Object.assign(S.bill.sub, { paid: { ...S.paid.n }, seats: { ...S.paid.n } }); S.invites.at(-1).kind = "premium_plus"; delete S.invites.at(-1).seat;
+  w.stripe.subs.at(-1).metadata.paid = "standard:1,premium:1,premium_plus:1"; w.stripe.subs.at(-1).metadata.paid_from = String(S.bill.sub.start / 1000);
   const v = (await ana.get(url)).d; assert.equal(v.people.find((p) => p.uid === leo.id).kind, "premium_plus"); assert.ok(a.place);
   const look = await w.as("mia").post("/team/invite", { team: t.id, secret: i.d.sent[0].link.split(".").at(-1) }); assert.equal(look.d.team.kind, "premium");
-  assert.equal((await ana.post(url + "/seat", { uid: leo.id, kind: "standard" })).status, 200); assert.equal((await ana.get(url)).d.people.find((p) => p.uid === leo.id).next.kind, "standard");
+  assert.equal((await ana.post(url + "/seat", { uid: leo.id, kind: "standard" })).status, 200); assert.equal((await ana.get(url)).d.people.find((p) => p.uid === leo.id).kind, "standard", "at once, in the empty Standard seat");
+  assert.deepEqual((await ana.get(url)).d.seats.next, { standard: 1, premium: 1, premium_plus: 0 }, "and theirs, a kind no longer sold, doesn't stay");
 });
 run("a person's own plan and the team's are two things", async (w) => {
   const ana = w.as("ana"), c = await ana.post("/plan/checkout", { kind: "plan", plan: "pro", every: "month" });

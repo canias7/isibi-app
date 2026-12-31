@@ -27,6 +27,11 @@ export function askMail({ team, name, url }) {
   const n = line(name) || "Somebody", t = line(team) || "your team";
   return { subject: n + " ran out in " + t, text: n + " has used all of their part of " + t + " and asks for more.\n\nPick a bigger seat, give more once, or let it wait until it starts again:\n" + url + "\n\nNothing is charged until you choose.\n" };
 }
+/** Somebody with an invite that holds no seat (one from before 2026-12-31) wanted to join, and no seat is empty. */
+export function seatMail({ team, email, kind, url }) {
+  const n = line(email) || "Somebody", t = line(team) || "your team";
+  return { subject: n + " can’t join " + t + " yet", text: n + " opened your invite to " + t + ", but no " + kind + " seat is empty.\n\nAdd a seat, or take the invite back:\n" + url + "\n\nNothing is charged until you choose.\n" };
+}
 /** True when it went out. Never throws, and says nothing of whom it was for in the log. */
 export async function sendInvite(env, to, mail) {
   if (!mailReady(env) || !mailAddress(to)) return false;

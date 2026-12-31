@@ -15,7 +15,9 @@
 //   GET, POST /team/<id>/logo         the team's picture (POST: its admin)
 //   GET  /team/<id>/bills             the card and the bills so far (Owner)
 //   GET  /team/<id>/export?at=        a member's own work in the team, chat by chat (also while the team is read only)
-//   POST /team/<id>/<what>            see the switch below
+//   POST /team/<id>/seats             { seats: { standard, premium } } how many the team has from the next bill on: more are paid for first, fewer count from then
+//   POST /team/<id>/<what>            see the switch below. What needs a seat that isn't there (seats, invite, resend, seat) is never bought unasked: { look: true }
+//                                     says what it costs, without { pay: true } it is refused with that ("pay"), and { most } is the price that was said yes to
 //   POST /team/invite                 { team, secret } what an invite is for      POST /team/join  { team, secret, agree: "admin" | "premium" }: what the page said others may see, agreed to
 // THE PHONE APPS are shown no price and no way to pay, as with an account's own plan.
 import { eraseAlerts } from "./alerts-db.mjs";
@@ -23,16 +25,16 @@ import { putAway, goesOn, restsHere } from "./team-back.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { teamPaid } from "./plan-stripe.mjs";
 import { freeEmail, plansOn, PLAN, PLANS, EVERY, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
-import { TEAM, SOLD, ONE, picked, isPremium, teamsOn, teamsSold, teamCents, seatCents } from "./team-config.mjs";
+import { TEAM, SOLD, KINDS, ONE, covers, picked, isPremium, seatsFor, seatWords, teamsOn, teamsSold, teamCents, seatCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { can, team, cleanEmail, cleanTeamName } from "./team-ledger.mjs";
 import { memberNow, newPlace, newTeamId, TEAM_ID, PlaceStop, stopAnswer } from "./team-place.mjs";
 import { readShared, offHere, setSharedPerm, setPart, changeShared, shutKey, PARTS, oneServer } from "./team-shared.mjs";
 import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
-import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
+import { askMail, inviteMail, inviteUrl, seatMail, sendInvite } from "./team-mail.mjs";
 import { closeSecurity, resetOf } from "./team-secure-routes.mjs";
-import { billTo, closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, shutPages, teamBills, teamCard, teamCheckout, teamRecheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
+import { billTo, closeTeam, costNow, daysLeft, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, shutPages, teamBills, teamCard, teamCheckout, teamRecheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
 import { isPhoneApp, SESSION } from "./plan-routes.mjs";
 import { payForm } from "./pay-form.mjs";
 import { planFor } from "./coder-account-delete.mjs";
@@ -65,16 +67,15 @@ const oneTeam = (why) => json({ error: why === "busy" ? ONE_BUSY : ONE_TEAM, why
 const WHY = {
   two: ["They need to turn on two-step sign-in first. Your team asks for it.", 409], mailless: ["They sign in through your company only. Your team’s admin needs an email sign-in too.", 409],
   role: ["You can’t do that in this team.", 403], gone: ["That is not there any more.", 404], name: ["Give the team a name.", 400], email: ["Check the email addresses.", 400], kind: ["Pick a kind of seat.", 400],
-  unpaid: ["This team is read only until its admin pays.", 409], full: ["This team is full.", 409], day: ["Too many invites today. Try again tomorrow.", 429], seat: ["There is no free seat of that kind. Your team’s admin can add one.", 409],
+  unpaid: ["This team is read only until its admin pays.", 409], full: ["This team is full.", 409], day: ["Too many invites today. Try again tomorrow.", 429], seat: ["There is no empty seat of that kind. Your team’s admin can add one.", 409], taken: ["All seats are taken.", 409], used: ["Somebody has each of those seats, or an invite holds it. Remove a person or take back an invite first.", 409], owed: ["A payment for this team has to be sorted out first. See Billing.", 409],
   premium: ["Give them a Premium seat first, then hand the team over.", 409], owner: ["Hand the team over to somebody else first.", 409], fixed: ["The admin’s seat is always Premium.", 409], amount: ["Pick one of the amounts.", 400], cap: ["That is over a limit set for packs.", 400], have: ["This team is paid for already, or a payment is being sorted out.", 409], plan: ["Packs are for a team with a running plan.", 409],
   off: ["That is switched off.", 409], price: ["Teams can’t be bought just now. Nothing was charged.", 409], none: ["There is nothing to change here.", 409], inside: ["They are in this team already.", 409], newer: ["Another payment page was opened a moment ago. Pay there, or try again here.", 409], card: ["The card was refused, so nothing was changed. Check the card under Billing.", 402], busy: ["Another change is being made just now. Try again in a moment.", 409],
-  seats: ["A team has at least " + SOLD.map((k) => ONE[k] + " " + seatBy(k).name).join(" and ") + " seat, and at most " + TEAM.max + " people.", 400],
+  seats: ["A team has at least " + SOLD.map((k) => ONE[k] + " " + seatBy(k).name).join(" and ") + " seat, and at most " + TEAM.max + " seats.", 400],
   old: ["That was asked anew. Read it again, then say that you agree.", 409], reader: ["You can’t read this person’s chats.", 403], before: ["This chat is from before they agreed, so it stays closed.", 403], local: ["This chat is on their own computer. Its words are never sent here.", 403],
 };
 const refuse = (why, more = {}) => json({ error: (WHY[why] || WHY.gone)[0], why, ...more }, (WHY[why] || WHY.gone)[1]);
-const INVITE_SAYS = { gone: "This invite doesn’t work any more. Ask for a new one.", used: "This invite was used already.", old: "This invite has run out. Ask for a new one.", other: "This invite is for another email address. Sign in with the address it was sent to.", unpaid: "This team can’t take anybody just now. Ask its admin.", seat: "This team has no free seat just now. Ask its admin.", card: "This team can’t take anybody just now. Ask its admin.", busy: "The team is busy just now. Try again in a moment.", full: "This team is full. Ask its admin.", inside: "You are in this team already." };
-const NOW_MS = 3 * 60_000, WEEK_MS = 7 * 86_400_000;
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const INVITE_SAYS = { gone: "This invite doesn’t work any more. Ask for a new one.", used: "This invite was used already.", old: "This invite has run out. Ask for a new one.", other: "This invite is for another email address. Sign in with the address it was sent to.", unpaid: "This team can’t take anybody just now. Ask its admin.", seat: "This team has no empty seat just now. Ask its admin for one: they have been told that you were here.", busy: "The team is busy just now. Try again in a moment.", full: "This team is full. Ask its admin.", inside: "You are in this team already." };
+const BOUGHT = Symbol("bought"), NOW_MS = 3 * 60_000, WEEK_MS = 7 * 86_400_000;
 
 
 /** The person's teams: which ids, from their own record; whether they are really in each, from the team. */
@@ -119,6 +120,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (list.some((e) => !e)) return refuse("email");
       if (!SOLD.includes(seat)) return refuse("kind");
       if (b.seats !== undefined && !picked(b.seats)) return refuse("seats");
+      // (Each invite holds a seat from the start, so the team is paid for with enough of them.)
+      if (list.length && b.seats !== undefined && !covers(picked(b.seats), seatsFor(seat, new Set(list).size))) return refuse("seats");
       // (One draft for each person: stopped before paying and begun again, it is the same one.)
       const was = (await listOf(bucket, user.id)).draft, id = TEAM_ID.test(was) ? was : newTeamId();
       await rememberPerson(bucket, user);
@@ -190,7 +193,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     switch (what) {
       case "invite": return await invite();
       case "resend": {
-        const secret = newSecret(), r = await team(env, id, "again", { by, id: String(b.id || ""), hash: await hashOf(secret) }, now);
+        const secret = newSecret(), what = { id: String(b.id || ""), hash: await hashOf(secret) }, no = await paidFirst("again", what);
+        if (no && no !== BOUGHT) return no;
+        const r = await team(env, id, "again", { by, ...what }, now);
         return r.ok ? await seen({ sent: [await mailed(id, r, r.email, secret)] }) : refuse(r.why, r.max ? { max: r.max } : {});
       }
       case "uninvite": return (await ask("cancel", { id: String(b.id || "") })) || (await seen());
@@ -202,6 +207,19 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         return what === "leave" ? json({ ok: true, left: true }) : await seen();
       }
       case "seat": return await seat();
+      case "seats": {
+        // (Nothing of it in the phone apps: fewer seats is about the bill too.)
+        if (!owner) return refuse("role");
+        if (phone) return json({ error: "That isn’t available in this app." }, 403);
+        if (!sold) return refuse("price");
+        const seats = b.seats && typeof b.seats === "object" ? Object.fromEntries(SOLD.map((k) => [k, b.seats[k]])) : null, no = await paidFirst("seats", { seats });
+        if (no && no !== BOUGHT) return no;
+        const r = await team(env, id, "seats_set", { by, seats, bought: no === BOUGHT }, now);
+        if (!r.ok) return refuse(r.why);
+        await pushSeats(env, id);
+        await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
+        return await seen();
+      }
       case "hand": { const no = await ask("hand", { uid }); if (!no) { await pushSeats(env, id); if (sold) await settleSeats(env, id, o).then(() => billTo(env, id, "", o)).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120))); } return no || (await seen()); }
       case "set": return (await ask("set", { ...(b.name !== undefined ? { name: b.name } : {}), ...(b.more ? { more: b.more } : {}), ...(typeof b.premiumSees === "boolean" ? { premiumSees: b.premiumSees } : {}) })) || (await seen());
       case "logo": { const r = await setLogo(env, bucket, id, by, b.pic, now); return r.ok ? await seen() : r.error ? json({ error: r.error }, 400) : refuse(r.why); }
@@ -252,12 +270,44 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     async function invite() {
       const emails = [...new Set((Array.isArray(b.emails) ? b.emails : [b.email]).map(cleanEmail))];
       if (!emails.length || emails.length > TEAM.max || emails.some((e) => !e)) return refuse("email");
-      const secrets = emails.map(newSecret);
-      const r = await team(env, id, "invite", { by, emails, kind: String(b.kind || "standard"), hashes: await Promise.all(secrets.map(hashOf)), ids: emails.map(() => crypto.randomUUID().slice(0, 13)) }, now);
-      if (!r.ok) return refuse(r.why, { ...(r.max ? { max: r.max } : {}), ...(r.email ? { error: r.email + " is in this team already." } : {}) });
+      const secrets = emails.map(newSecret), what = { emails, kind: String(b.kind || "standard"), hashes: await Promise.all(secrets.map(hashOf)), ids: emails.map(() => crypto.randomUUID().slice(0, 13)) }, no = await paidFirst("invite", what);
+      if (no && no !== BOUGHT) return no;
+      const r = await team(env, id, "invite", { by, ...what }, now);
+      if (!r.ok) return refuseSeat(r);
+      if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
       const sent = [];
       for (let i = 0; i < emails.length; i++) sent.push(await mailed(id, r, emails[i], secrets[i]));
       return await seen({ sent });
+    }
+    /** What more seats cost: `x`, what the team's record said of it ("seat"). `pay`: now, for the days left; `most`: that in cents, sent back with the yes to it; `next`: each bill then. */
+    async function priced(x) {
+      const w = await team(env, id, "who", {}, now), c = costNow(w.sub, w.paid, x.need, now), e = w.sub.every;
+      return { pay: money(c), now: money(c), most: c, buy: Object.fromEntries(KINDS.filter((k) => x.need[k] > w.paid[k]).map((k) => [k, x.need[k] - w.paid[k]])), next: money(teamCents(x.next, e)), was: money(teamCents(w.want, e)), every: e, until: w.sub.end };
+    }
+    function refuseSeat(r) { return refuse(r.why, { ...(r.max ? { max: r.max } : {}), ...(r.email ? { error: r.email + " is in this team already." } : {}), ...(r.kind ? { kind: r.kind } : {}) }); }
+    async function more(x) { return json({ error: "This adds to the team’s bill.", why: "pay", ...(await priced(x)) }, 409); }
+    /**
+     * WHAT NEEDS SEATS (`op`: "invite", "again", "seats"), AND WHETHER THEY ARE THERE. Not enough: what they cost is said first, and nothing is done until
+     * that is said yes to and paid. → null (they are there), BOUGHT, or the answer to give: a refusal, or what it would take when only that was asked (`look`).
+     */
+    async function paidFirst(op, what) {
+      const dry = () => team(env, id, "dry", { op, by, ...what }, now), x = await dry();
+      if (x.why === "seat") {
+        if (phone) return refuse("taken");
+        if (!sold || !owner) return refuse(sold ? "seat" : "price");
+        if (b.look === true) return json({ ok: true, ...(await priced(x)) });
+        if (b.pay !== true) return await more(x);
+        // (Asked again under the lock: said yes to twice, it is paid for once.)
+        const paid = await paySeats(env, id, async () => { const y = await dry(); return y.why === "seat" ? y.need : y.ok ? null : { why: y.why }; }, { ...o, ...(b.most === undefined ? {} : { most: Number(b.most) || 0 }) });
+        if (paid.why === "pay") return await more(await dry());
+        if (paid.why) return refuse(paid.why === "unpaid" ? "owed" : paid.why);
+        if (paid.bought && op !== "seats") await team(env, id, "note", { by, what: "seats", detail: seatWords(x.next) }, now);
+        return paid.bought ? BOUGHT : null;
+      }
+      if (!x.ok) return refuseSeat(x);
+      if (b.look !== true) return null;
+      const w = phone || !sold || !owner ? null : await team(env, id, "who", {}, now), e = w && w.sub && w.sub.every;
+      return json({ ok: true, pay: "", ...(e ? { next: money(teamCents(x.next, e)), was: money(teamCents(w.want, e)), every: e, until: w.sub.end } : {}) });
     }
     /** Another kind of seat. More costs the difference now: said first, and paid before it is made. */
     async function seat() {
@@ -265,15 +315,14 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (!who) return refuse(owner ? "gone" : "role");
       const place = who.place, turn = async (left) => team(env, id, "kind", { by, uid, kind, ...(left === undefined ? {} : { left }) }, now);
       // WHAT IT WOULD COST is said first (`look`), and again when it adds to the bill and no yes came with it: nothing is changed by asking.
-      const x = b.look === true || b.pay !== true ? await team(env, id, "look_kind", { by, uid, kind }, now) : null;
+      const x = b.look === true || b.pay !== true ? await team(env, id, "dry", { op: "kind", by, uid, kind }, now) : null;
       if (x && x.why === "seat") {
-        if (phone || !sold) return refuse(sold ? "seat" : "price");
-        const w = await team(env, id, "who", {}, now), out = { pay: money(costNow(w.sub, w.paid, x.need, now)), next: money(teamCents(x.next, w.sub.every)), every: w.sub.every, until: w.sub.end };
-        return b.look === true ? json({ ok: true, ...out }) : json({ error: "This adds to the team’s bill.", why: "pay", now: out.pay, ...out }, 409);
+        if (phone || !sold) return refuse(phone ? "taken" : "price");
+        return b.look === true ? json({ ok: true, ...(await priced(x)) }) : await more(x);
       }
       if (b.look === true && !x.ok) return refuse(x.why);
-      // (Nothing to pay now, in a seat paid for already: what the next bill is with it is said all the same.)
-      if (b.look === true) { const w = !x.at && !phone && sold ? await team(env, id, "who", {}, now) : null, n = w && w.sub && x.next; return json({ ok: true, pay: "", later: x.at || 0, ...(n && teamCents(n, w.sub.every) > teamCents(w.want, w.sub.every) ? { next: money(teamCents(n, w.sub.every)), every: w.sub.every, until: w.sub.end } : {}) }); }
+      // (Nothing to pay now, in a seat that is there already: what the next bill is with it is said all the same. `empty`: the kind of seat they leave, which stays.)
+      if (b.look === true) { const w = !phone && sold ? await team(env, id, "who", {}, now) : null, n = w && w.sub && x.next; return json({ ok: true, pay: "", later: x.at || 0, ...(x.empty ? { empty: x.empty } : {}), ...(n ? { next: money(teamCents(n, w.sub.every)), was: money(teamCents(w.want, w.sub.every)), every: w.sub.every, until: w.sub.end } : {}) }); }
       const go = async () => {
         let x = await turn();
         if (x.why === "left") { const l = env.PLAN_ACCOUNT ? await account(env, place, "leave") : { left: 0 }; x = await turn(l.left); if (!x.ok) await pushSeats(env, id, uid); }
@@ -281,11 +330,12 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       };
       let r = await go();
       if (r.why === "seat") {
-        if (phone || !sold) return refuse(sold ? "seat" : "price");
+        if (phone || !sold) return refuse(phone ? "taken" : "price");
         if (b.pay !== true) return refuse("busy");
         // (Asked again under the lock: said yes to twice, it is paid for once.)
-        const paid = await paySeats(env, id, async () => { const x = await turn(); return x.why === "seat" ? x.need : null; }, o);
-        if (paid.why) return refuse(paid.why);
+        const paid = await paySeats(env, id, async () => { const x = await turn(); return x.why === "seat" ? x.need : null; }, { ...o, ...(b.most === undefined ? {} : { most: Number(b.most) || 0 }) });
+        if (paid.why === "pay") return await more(await team(env, id, "dry", { op: "kind", by, uid, kind }, now));
+        if (paid.why) return refuse(paid.why === "unpaid" ? "owed" : paid.why);
         r = await go();
       }
       if (!r.ok) return refuse(r.why);
@@ -361,7 +411,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (!r.ok) return refuse(r.why);
     await draftIs(bucket, user.id, id);
     if (free) return json({ ok: true, made: await began(false) });
-    const c = await teamCheckout(env, id, { by: user.id, kind: "team", every: b.every === "year" ? "year" : "month", email: user.email, app: b.app === true, picked: b.seats === undefined ? null : picked(b.seats), form: b.form === true && b.app !== true && !!payForm(env), origin: originOf(env) }, { fetchFn, now });
+    const c = await teamCheckout(env, id, { by: user.id, kind: "team", every: b.every === "year" ? "year" : "month", email: user.email, app: b.app === true, picked: b.seats === undefined ? (list.length ? seatsFor(seat, new Set(list).size) : null) : picked(b.seats), form: b.form === true && b.app !== true && !!payForm(env), origin: originOf(env) }, { fetchFn, now });
     return c.form ? json({ ok: true, form: c.form }) : c.url ? json({ ok: true, url: c.url }) : refuse(c.why);
   }
   async function mailed(id, r, email, secret) {
@@ -388,15 +438,10 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (await dropDraft(env, bucket, user, o)) return oneTeam("one");
     const had = (await team(env, id, "card", { uid: user.id }, now)).place, place = had || newPlace(id), as = await startProfile(bucket, user.id, place, b.name), take = () => team(env, id, "accept", { hash, email: user.email, uid: user.id, ...as, place, agree: b.agree === "premium" ? "premium" : b.agree === "admin" ? "admin" : "" }, now);
     await noted(bucket, user.id, id);
-    // NO FREE SEAT: one is paid for, as the Owner said yes to when they sent the invite. Somebody else may join in the same moment.
-    let r = await take();
-    let bought = false;
-    for (let i = 0; i < 6 && r.why === "seat" && r.need && sold; i++) {
-      const paid = await paySeats(env, id, (p) => { const n = {}; for (const k of Object.keys(p)) n[k] = Math.max(p[k], r.need[k]); return n; }, o);
-      if (paid.why === "busy") await wait(700); else if (paid.why) { r = { ok: false, why: paid.why }; break; } else bought = true;
-      r = await take();
-    }
-    if (!r.ok) { if (bought) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120))); return no(r.why); }
+    // (Their seat is there: the invite holds it. One from before 2026-12-31 may hold none, and none be empty: they are told, and so is the admin. Nothing is ever bought by joining.)
+    const r = await take();
+    if (r.tell) await sendInvite(env, r.tell.to, seatMail({ ...r.tell, kind: seatBy(r.tell.kind).name, url: originOf(env) + "/team/people" }));
+    if (!r.ok) return no(r.why);
     // (Back again: what ran by itself before is turned off, till they turn it on.)
     if (had && !r.already) await restsHere(env, bucket, r.place, user.email, now);
     await bucket.delete(shutKey(r.place));
@@ -425,10 +470,11 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (boss) out.left = v.left.map(({ place, chats, ...p }) => ({ ...p, chats: chats.length }));
     if (owner && !phone) {
       const B = v.bill, e = B.every;
-      out.bill = { ...B, price: money(B.cents), nextPrice: money(B.nextCents), own: money(seatCents((v.people.find((p) => p.uid === by) || {}).kind || PRICE.owner, e)), yearly: money(teamCents(B.next, "year")) };
+      // (`left`: how much of what is paid for is still to come, for what more seats cost now.)
+      out.bill = { ...B, ...(B.start ? { left: daysLeft(B, now) } : {}), price: money(B.cents), nextPrice: money(B.nextCents), own: money(seatCents((v.people.find((p) => p.uid === by) || {}).kind || PRICE.owner, e)), yearly: money(teamCents(B.next, "year")) };
       out.prices = { ...pricesOut(), pack: { cents: PLAN.packCents, max: TEAM.packCapMax, give: TEAM.give } };
     } else delete out.bill;
-    if (phone) { out.phone = true; delete out.more; for (const p of out.people) delete p.packs; if (out.log) out.log = out.log.map((x) => (x.what === "gave more" ? { ...x, detail: "" } : x)); }
+    if (phone) { out.phone = true; delete out.more; if (out.seats) delete out.seats.keep; for (const p of out.people) delete p.packs; if (out.log) out.log = out.log.map((x) => (x.what === "gave more" ? { ...x, detail: "" } : x)); }
     return out;
   }
   async function billsOut(id) { const r = await teamBills(env, id, o); return { ...(r.asks ? { asks: r.asks } : {}), card: r.card, bills: r.bills.map((x) => ({ ...x, price: money(x.cents) })) }; }
@@ -552,7 +598,7 @@ export async function leaveAll(env, bucket, user, now = Date.now(), more = {}) {
   if (no || !teamsOn(env)) return no;
   const { ids, mine } = await memberOf(env, bucket, user, now);
   for (const p of mine) { const r = await team(env, p.team, "remove", { by: user.id, uid: user.id }, now); if (r.ok) await shutPlace(env, bucket, p.team, user.id, r.place, false, now, { ...more, all: true }); }
-  // (Their seats are off the teams' next bills, as when they leave by themselves.)
+  // (Their seats stay, empty; one that was to become another kind at the next bill doesn't.)
   if (teamsSold(env)) for (const p of mine) await settleSeats(env, p.team).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
   for (const id of ids) { await team(env, id, "forget", { uid: user.id }, now); await tellRoom(env, id); }
   return null;

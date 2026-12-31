@@ -4,7 +4,7 @@
 //
 // A PERSON'S PLACE IN A TEAM IS AN ACCOUNT OF ITS OWN (src/team-place.mjs): `place`, an id no sign-in ever has. It is made once for
 // a person and kept, so somebody who comes back finds their work there.
-import { TEAM, KINDS, SOLD, atLeast, counts, covers, isPremium, seatCents, teamCents } from "./team-config.mjs";
+import { TEAM, KINDS, ONE, SOLD, atLeast, counts, covers, isPremium, seatWords, sum, teamCents } from "./team-config.mjs";
 import { PLAN, seatBy, seatMonthOf, bookOf } from "./plan-config.mjs";
 import { LATE_NEWS_MS, addMonths } from "./plan-ledger.mjs";
 import { SECURE_OPS, canon, gate, leave, handBar } from "./team-secure.mjs";
@@ -23,7 +23,7 @@ const text = (v, max) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").repla
 export const cleanEmail = (v) => { const e = String(v || "").trim().toLowerCase(); return e.length <= 254 && /^[^\s@<>()[\]\\,;:"]+@[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$/.test(e) ? e : ""; };
 export const cleanTeamName = (v) => (typeof v === "string" ? text(v, 60) : "");
 
-export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, free: false, people: {}, invites: [], sent: { day: "", n: 0 }, opens: [], log: [], more: { on: false, cap: 20 * PLAN.packCents, each: 10 * PLAN.packCents }, premiumSees: false, asks: {}, bill: { customer: "", sub: null, packs: [], seq: 0, applied: 0, seen: [], buyN: 0, tries: [], up: null, lock: 0 }, paid: null, month: null, grantN: 0 });
+export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, free: false, people: {}, invites: [], sent: { day: "", n: 0 }, opens: [], log: [], more: { on: false, cap: 20 * PLAN.packCents, each: 10 * PLAN.packCents }, premiumSees: false, asks: {}, bill: { customer: "", sub: null, packs: [], seq: 0, applied: 0, seen: [], buyN: 0, tries: [], up: null, lock: 0 }, paid: null, chosen: null, month: null, grantN: 0 });
 
 const on = (p) => !!p && !p.removed;
 export const active = (s) => Object.values(s.people).filter(on).sort((a, b) => a.joined - b.joined);
@@ -50,16 +50,21 @@ function useMonth(p, now) {
 }
 /** The seats people sit in, by kind. `next`: as they will be when what is paid for now is over. */
 export function taken(s, next = false) { const c = counts(); for (const x of active(s)) c[(next && x.next) || x.kind] += 1; return c; }
+/** …with those that invites hold (`seat`): each its own from the moment it is sent until it is used, taken back or run out. (One from before 2026-12-31 may hold none.) */
+export function filled(s, now, next = false) { const c = taken(s, next); for (const i of waiting(s, now)) if (i.seat) c[i.kind] += 1; return c; }
+/** What the people who go to the other kind of seat at the next bill add to each kind, or take from it. */
+const moves = (s) => { const a = taken(s), b = taken(s, true); return counts((k) => b[k] - a[k]); };
 /**
- * THE SEATS. `s.paid.n`: the seats paid for until the paid month or year ends, by kind (a seat somebody left is there for the next
- * person until then). `s.month`: this month's use: each person's part (`part`), and in `spare` what is left in the seats nobody
+ * THE SEATS. `s.chosen`: how many the admin decided the team has, by kind; each bill is for that many, whether somebody sits in them or not, and an
+ * empty one stays until the admin takes it off (owner, 2026-12-31). It is never more than what is paid for (more seats are paid for first), and fewer
+ * once the admin took some off: those are there until the paid time ends. `s.paid.n`: the seats paid for until then. `s.month`: this month's use: each person's part (`part`), and in `spare` what is left in the seats nobody
  * sits in. A new month starts with whole parts; a seat added in the middle of one holds the days left of it, and one made Premium
  * holds the difference for the days left, as the price does.
  */
 export function roll(s, now) {
   const p = s.bill.sub;
   if (!p || s.free) return;
-  const had = s.paid && s.paid.start === p.start ? s.paid.n : null, n = { ...p.paid }, m = useMonth(p, now), up = s.bill.up;
+  const had = s.paid && s.paid.start === p.start ? s.paid.n : null, n = { ...p.paid }, m = useMonth(p, now), up = s.bill.up, next = s.chosen && want(s);
   s.paid = { start: p.start, end: p.end, n };
   // (A new paid month or year: who was to go to the other kind goes, if its seat is there.)
   // (Again after each one: the seat one of them leaves may be the one another waits for.)
@@ -68,9 +73,10 @@ export function roll(s, now) {
   let moved = null;
   if (had && up && n[up.to] === had[up.to] + 1 && n[up.from] === had[up.from] - 1) {
     const x = who(s, up.uid);
-    if (x && x.kind === up.from) { x.kind = up.to; delete x.next; moved = x; told(s, x, "seat", now); note(s, now, up.by, "seat", x.uid, up.to); }
+    if (x && x.kind === up.from) { x.kind = up.to; delete x.next; moved = x; if (s.chosen) s.chosen[up.from] -= 1; told(s, x, "seat", now); note(s, now, up.by, "seat", x.uid, up.to); }
     s.bill.up = null;
   }
+  choose(s, had, n, next, now);
   if (!s.month || s.month.start !== m.start) {
     s.month = { ...m, spare: counts(() => []) };
     const free = counts((k) => n[k] || 0);
@@ -87,6 +93,21 @@ export function roll(s, now) {
     if (n[k] < had[k]) s.month.spare[k] = s.month.spare[k].sort((a, b) => b - a).slice(0, n[k] - had[k]);
   }
 }
+/**
+ * THE CHOSEN SEATS AFTER A BILL. A new paid time (`next`: what it was to be for): those, but none that wasn't paid for. In the middle of one: a kind that was
+ * bought is as many as are paid for now. A team from before 2026-12-31 begins with the seats it has paid for, its waiting invites in the empty ones.
+ */
+function choose(s, had, n, next, now) {
+  if (!s.chosen) {
+    s.chosen = teamState(s, now) === "ended" ? atLeast(taken(s)) : { ...n };
+    for (const i of waiting(s, now)) { asSold(i); if (filled(s, now)[i.kind] < n[i.kind]) i.seat = true; }
+  } else { const on = moves(s); s.chosen = counts((k) => (!had ? Math.min(next[k] - on[k], n[k]) : n[k] > had[k] ? n[k] : n[k] < had[k] ? Math.min(s.chosen[k], n[k]) : s.chosen[k])); }
+  fit(s, now);
+}
+/** (An invite from before to a kind of seat no longer sold.) */
+const asSold = (i) => { if (!SOLD.includes(i.kind)) i.kind = isPremium(i.kind) ? "premium" : "standard"; };
+/** Never fewer than the people and the invites that hold one. (A kind no longer sold: just those who sit in it.) */
+export function fit(s, now) { if (!s.chosen) return; const f = filled(s, now); s.chosen = counts((k) => (SOLD.includes(k) ? Math.max(s.chosen[k], f[k]) : f[k])); }
 /**
  * USE GIVEN TO A PERSON, in this month's list for them (their place's meter takes each once, in order: plan-ledger.mjs "seat").
  * `how`: "whole" is the month's; "on" comes on top of what they had used before (a seat taken in the middle); "add" is so much more.
@@ -179,27 +200,45 @@ export function invite(s, { by, emails, kind, hashes, ids }, now) {
   const day = new Date(now).toISOString().slice(0, 10);
   if (s.sent.day !== day) s.sent = { day, n: 0 };
   if (s.sent.n + list.length > TEAM.invitesPerDay) return no("day");
+  // (Each holds a seat from now on: an empty one, or one paid for first. Nothing is sent before.)
+  const held = others.filter((i) => i.seat && i.kind === kind).length, short = s.free ? null : lacks(s, kind, taken(s)[kind] + held + list.length);
+  if (short) return short;
   s.sent.n += list.length;
   s.invites = s.invites.filter((i) => i.used || !list.includes(i.email));
-  list.forEach((e, k) => s.invites.push({ id: ids[k], hash: hashes[k], email: e, kind, by: me.uid, at: now, until: now + TEAM.inviteMs }));
+  list.forEach((e, k) => s.invites.push({ id: ids[k], hash: hashes[k], email: e, kind, by: me.uid, at: now, until: now + TEAM.inviteMs, ...(s.free ? {} : { seat: true }) }));
+  fit(s, now);
   // (The oldest go, and never one that still waits: its link would stop working without a word.)
   const live = new Set(waiting(s, now)), dead = s.invites.filter((i) => !live.has(i)), drop = new Set(dead.slice(0, Math.max(0, s.invites.length - INVITES_KEPT)));
   s.invites = s.invites.filter((i) => !drop.has(i));
   for (const e of list) note(s, now, by, "invited", e, kind);
   return { ok: true, team: s.name, from: nameOf(me) };
 }
-/** Sent again: the same invite with a new link and its days from now; the link before stops working. */
+/** `n` seats of `kind` needed: null when they are there. Else "seat": what has to be paid for first (`need`: the seats paid for then; `next`: those of the bill after). */
+export function lacks(s, kind, n) {
+  const c = s.chosen, more = { ...c, [kind]: Math.max(c[kind], n) }, need = { ...s.paid.n, [kind]: Math.max(s.paid.n[kind], n) };
+  if (sum(more) > TEAM.max || sum(need) > TEAM.max) return { ...no("full"), max: TEAM.max };
+  if (n <= s.paid.n[kind]) return null;
+  const on = moves(s);
+  return { ...no("seat"), need, next: counts((k) => more[k] + on[k]) };
+}
+/** Sent again: the same invite with a new link and its days from now; the link before stops working. (One that had run out holds a seat again.) */
 export function again(s, { by, id, hash }, now) {
   const me = who(s, by), i = s.invites.find((x) => x.id === id && !x.used && !x.cancelled);
   if (!can(me, "run")) return no("role");
   if (!i) return no("gone");
   if (!WORKS.has(teamState(s, now))) return no("unpaid");
+  roll(s, now);
   if (i.until <= now && active(s).length + waiting(s, now).length >= TEAM.max) return { ...no("full"), max: TEAM.max };
   const day = new Date(now).toISOString().slice(0, 10);
   if (s.sent.day !== day) s.sent = { day, n: 0 };
   if (s.sent.n >= TEAM.invitesPerDay) return no("day");
+  asSold(i);
+  const short = s.free || (i.seat && i.until > now) ? null : lacks(s, i.kind, filled(s, now)[i.kind] + 1);
+  if (short) return short;
   s.sent.n += 1;
-  Object.assign(i, { hash, at: now, until: now + TEAM.inviteMs });
+  Object.assign(i, { hash, at: now, until: now + TEAM.inviteMs, ...(s.free ? {} : { seat: true }) });
+  delete i.came;
+  fit(s, now);
   return { ok: true, team: s.name, from: nameOf(me), email: i.email };
 }
 export function cancel(s, { by, id }, now) {
@@ -212,8 +251,7 @@ export function cancel(s, { by, id }, now) {
 export function look(s, { hash, email }, now) {
   const i = hash && !s.deleted ? s.invites.find((x) => x.hash === hash) : null;
   if (!i || i.cancelled) return no("gone");
-  // (An invite from before to a kind of seat no longer sold.)
-  if (!i.used && !SOLD.includes(i.kind)) i.kind = isPremium(i.kind) ? "premium" : "standard";
+  if (!i.used) asSold(i);
   if (i.used) return no("used");
   if (i.until <= now) return no("old");
   if (i.email !== cleanEmail(email)) return no("other");
@@ -230,8 +268,9 @@ export function accept(s, { hash, email, uid, name, pic, place, agree: yes = "" 
   if (!WORKS.has(teamState(s, now))) return no("unpaid");
   roll(s, now);
   if (active(s).length >= TEAM.max) return { ...no("full"), max: TEAM.max };
-  // (No free seat: one is paid for first, as the Owner said yes to with the invite; then this is asked again.)
-  if (!s.free && taken(s)[i.kind] >= s.paid.n[i.kind]) return { ...no("seat"), need: { ...s.paid.n, [i.kind]: s.paid.n[i.kind] + 1 } };
+  // THEIR SEAT IS THE ONE THE INVITE HOLDS: nobody's joining costs anything. An invite from before 2026-12-31 may hold none, and takes an empty one; none there: the
+  // admin is told (`tell`, once a day), and buys one or not.
+  if (!s.free && (i.seat ? taken(s) : filled(s, now))[i.kind] >= s.paid.n[i.kind]) { const tell = !(now - i.came < TEAM.askMs); if (tell) { i.came = now; note(s, now, "", "no seat", i.email, i.kind); } return { ...no("seat"), ...(tell ? { tell: { to: (ownerOf(s) || {}).email, team: s.name, email: i.email, kind: i.kind } } : {}) }; }
   const old = Object.hasOwn(s.people, uid) ? s.people[uid] : null;
   const p = { uid, email: i.email, name: text(name, 60) || (old && old.name) || "", pic: when(pic), ...(old && old.does ? { does: old.does } : {}), role: "member", kind: i.kind, place: old ? old.place : place, joined: now, removed: 0, chats: (old && old.chats) || [], ...(old && old.ver ? { ver: old.ver, std: old.std, yes: old.yes } : {}) };
   asked(s, p, old);
@@ -239,7 +278,7 @@ export function accept(s, { hash, email, uid, name, pic, place, agree: yes = "" 
   s.people[uid] = p;
   i.used = uid; i.usedAt = now;
   note(s, now, uid, "joined");
-  sit(s, p);
+  sit(s, p); fit(s, now);
   return { ok: true, place: p.place };
 }
 /** WHAT SOMEBODY WHO JUST CAME IN SAYS YES TO. Back again (`old`): their yes from before holds, if it was to the same people. */
@@ -272,9 +311,10 @@ export function freed(s, { uid, left }) {
 }
 const leftOf = (left) => Math.min(seatMonthOf(KINDS.at(-1)), Math.max(0, Math.floor(Number(left) || 0)));
 /**
- * ANOTHER KIND OF SEAT for somebody. More: at once, in a free Premium seat (`left`: what they had left goes back to the one they
- * leave), or "seat": it must be paid for first (what it takes is in `need`, and the move is made when it is paid: `roll`). Less:
- * from the end of what is paid. The Owner's seat is a Premium one, always.
+ * ANOTHER KIND OF SEAT for somebody. An empty one of that kind there: they take it now, nothing is paid, and the one they leave stays, empty (`left`: what
+ * they had left goes back to it). None: THEIR SEAT ITSELF CHANGES, so the team has as many as before. To more: "seat", the difference is paid for first (what it
+ * takes is in `need`, and the move is made when it is paid: `roll`; nothing to pay if one that is to go at the next bill is there). To less: from the end of
+ * what is paid. The Owner's seat is a Premium one, always.
  */
 export function setKind(s, { by, uid, kind, left }, now) {
   const me = who(s, by), p = who(s, uid);
@@ -286,19 +326,45 @@ export function setKind(s, { by, uid, kind, left }, now) {
   roll(s, now);
   if (p.kind === kind) { delete p.next; return { ok: true }; }
   if (s.free) { p.kind = kind; if (isRead(p)) down(s, p); told(s, p, "seat", now); note(s, now, by, "seat", uid, kind); return { ok: true }; }
-  if (seatBy(kind).times < seatBy(p.kind).times) { p.next = kind; note(s, now, by, "seat later", uid, kind); return { ok: true, at: s.paid.end }; }
-  const from = p.kind;
-  if (taken(s)[kind] < s.paid.n[kind]) {
+  const from = p.kind, less = seatBy(kind).times < seatBy(from).times, n = filled(s, now)[kind], stays = n < Math.min(s.chosen[kind], s.paid.n[kind]);
+  if (less && !stays) { p.next = kind; note(s, now, by, "seat later", uid, kind); return { ok: true, at: s.paid.end }; }
+  if (n < s.paid.n[kind]) {
     if (left === undefined) return no("left");
     s.month.spare[from].push(leftOf(left));
     p.kind = kind; delete p.next;
     sit(s, p);
-    told(s, p, "seat", now); note(s, now, by, "seat", uid, kind);
-    return { ok: true };
+    if (!stays) s.chosen[from] -= 1;
+    fit(s, now);
+    if (isRead(p)) down(s, p);
+    if (!less) told(s, p, "seat", now);
+    note(s, now, by, "seat", uid, kind);
+    return { ok: true, ...(stays ? { empty: from } : {}) };
   }
   s.bill.up = { uid, by, from, to: kind };
-  const next = taken(s, true); next[p.next || from] -= 1; next[kind] += 1;
-  return { ...no("seat"), need: { ...s.paid.n, [from]: s.paid.n[from] - 1, [kind]: s.paid.n[kind] + 1 }, next };
+  const on = moves(s);
+  return { ...no("seat"), need: { ...s.paid.n, [from]: s.paid.n[from] - 1, [kind]: s.paid.n[kind] + 1 }, next: counts((k) => s.chosen[k] + on[k] + (k === kind) - (k === from)) };
+}
+/** The fewest seats the team can have from the next bill on: the people's and the invites', and the smallest team's. (Its one Standard may have been made Premium.) */
+const least = (s, now) => { const f = filled(s, now, true), c = want(s); return counts((k) => Math.max(f[k], Math.min(ONE[k], c[k]))); };
+/**
+ * HOW MANY SEATS THE TEAM HAS, decided by its admin (`seats`: { standard, premium } of the next bill). More than are paid for: "seat", those are paid for first
+ * (`need`), and then this is asked again. Fewer: from the next bill on; until then they can be put back for nothing. Only empty ones go ("used": `kind` has
+ * people or invites in it). A team that has ended pays for them when it is paid for again.
+ */
+export function setSeats(s, { by, seats, bought = false }, now) {
+  const me = who(s, by);
+  if (!can(me, "bill")) return no("role");
+  if (s.free || !s.bill.sub) return no("none");
+  if (!seats || typeof seats !== "object" || Object.keys(seats).some((k) => !SOLD.includes(k)) || SOLD.some((k) => !Number.isInteger(seats[k]) || seats[k] < 0)) return no("seats");
+  roll(s, now);
+  const was = want(s), low = least(s, now), n = counts((k) => (SOLD.includes(k) ? seats[k] : was[k])), on = moves(s), c = counts((k) => n[k] - on[k]), state = teamState(s, now), short = SOLD.find((k) => n[k] < low[k]);
+  if (short) return filled(s, now, true)[short] > n[short] ? { ...no("used"), kind: short } : no("seats");
+  const need = state === "ended" ? s.paid.n : counts((k) => Math.max(s.paid.n[k], c[k]));
+  if (sum(n) < sum(ONE) || sum(n) > TEAM.max || sum(need) > TEAM.max) return no("seats");
+  if (state !== "ended" && !covers(s.paid.n, c)) return state === "active" || state === "ending" ? { ...no("seat"), need, next: n } : no("owed");
+  s.chosen = c;
+  if (bought || KINDS.some((k) => n[k] !== was[k])) note(s, now, by, bought || sum(n) > sum(was) || state === "ended" ? "seats" : "seats later", "", seatWords(n));
+  return { ok: true, at: state !== "ended" && !covers(c, s.paid.n) ? s.paid.end : 0 };
 }
 /** Handed over, to somebody on a Premium seat (each keeps their seat, so the bill stays as it is): the old Owner is Premium then. */
 export function hand(s, { by, uid }, now) {
@@ -396,8 +462,8 @@ export function did(s, { place, chat, kind, where }, now) {
   return { ok: true };
 }
 
-/** The seats the bill should be for from the next month or year. */
-export const want = (s) => atLeast(taken(s, true));
+/** THE SEATS OF THE NEXT BILL: those the admin decided on, with who goes to another kind then. (Never paid for yet: the smallest team's.) */
+export const want = (s) => { if (!s.chosen) return atLeast(taken(s, true)); const t = taken(s), on = moves(s); return counts((k) => Math.max(s.chosen[k], t[k]) + on[k]); };
 export const teamPacks = (s, now) => {
   const from = s.month ? s.month.start : 0, packs = s.bill.packs.filter((p) => p.at >= from && !p.gone), open = s.bill.tries.filter((t) => t.kind === "pack" && t.until > now && !packs.some((p) => p.session && p.session === t.session));
   const each = {};
@@ -414,8 +480,9 @@ export function view(s, { by }, now) {
   const me = who(s, by);
   if (!s.id || !me) return no("gone");
   roll(s, now);
-  const state = teamState(s, now), boss = can(me, "run"), sees = can(me, "see"), owner = can(me, "bill"), spent = teamPacks(s, now), name = (uid) => nameOf(s.people[uid]) || "Someone who left", p = s.bill.sub, next = want(s);
-  const inv = (i) => ({ id: i.id, email: i.email, kind: i.kind, at: i.at, until: i.until });
+  const state = teamState(s, now), boss = can(me, "run"), sees = can(me, "see"), owner = can(me, "bill"), spent = teamPacks(s, now), name = (uid) => nameOf(s.people[uid]) || "Someone who left", p = s.bill.sub, next = want(s), full = filled(s, now), have = s.paid && WORKS.has(state) ? s.paid.n : next;
+  // (`seat`: it holds one. `came`: somebody with an invite from before that holds none was here, and found no seat.)
+  const inv = (i) => ({ id: i.id, email: i.email, kind: i.kind, at: i.at, until: i.until, ...(i.seat || s.free ? {} : { seatless: true }), ...(i.came ? { came: i.came } : {}) });
   return {
     ok: true, id: s.id, name: s.name, logo: s.logo || 0, state, works: WORKS.has(state), me: { uid: me.uid, role: me.role, kind: me.kind, sees, agreed: agreedNow(me), ver: me.ver || 0, ...(s.asks[me.uid] ? { ask: s.asks[me.uid] } : {}) }, max: TEAM.max, readers: readers(s, me), premiumSees: s.premiumSees === true,
     people: active(s).map((x) => ({ uid: x.uid, name: nameOf(x), pic: x.pic || 0, does: x.does || "", email: x.email, role: x.role, kind: x.kind, joined: x.joined, ...(x.next && p ? { next: { kind: x.next, at: p.end } } : {}), ...(x.role === "owner" ? {} : { agreed: agreedNow(x) }), ...(sees ? { place: x.place, chats: x.chats, may: mayRead(s, me, x), open: openVers(s, me, x) } : {}), ...(boss ? { ask: asking(s, x, now) ? s.asks[x.uid].at : 0, packs: spent.each[x.uid] || 0 } : {}) })),
@@ -425,7 +492,10 @@ export function view(s, { by }, now) {
       invites: waiting(s, now).map(inv), late: s.invites.filter((i) => !i.used && !i.cancelled && i.until <= now).map(inv),
       left: Object.values(s.people).filter((x) => x.removed).map((x) => ({ uid: x.uid, name: nameOf(x), pic: x.pic || 0, email: x.email, removed: x.removed, place: x.place, kind: x.kind, pagesOpen: x.pagesOpen === true, chats: x.chats })),
       log: s.log.slice(-LOG_SHOWN).reverse().map((x) => ({ ...x, by: name(x.by), ...(x.to ? { to: Object.hasOwn(s.people, x.to) ? name(x.to) : x.to } : {}) })),
-      count: active(s).length + waiting(s, now).length, seats: taken(s), more: { ...s.more, spent: spent.all }, ...(s.paid ? { spare: Object.fromEntries(KINDS.map((k) => [k, Math.max(0, s.paid.n[k] - taken(s)[k])])) } : {}),
+      count: active(s).length + waiting(s, now).length, more: { ...s.more, spent: spent.all },
+      // (`have`: the seats there are now; `spare`: the empty ones; `next`: those of the next bill; `least`: how few those can be. Numbers of seats, no money.)
+      // (`at`: from when they are fewer; `keep`: what to ask for to have as many as now after all.)
+      ...(p && !s.free ? { seats: { have, spare: counts((k) => Math.max(0, have[k] - full[k])), next, least: least(s, now), ...(WORKS.has(state) && sum(next) < sum(have) ? { at: p.end, keep: ((on) => counts((k) => have[k] + on[k]))(moves(s)) } : {}) } } : {}),
     } : {}),
     ...(owner ? { bill: { every: p && p.every === "year" ? "year" : "month", next, paid: s.paid ? s.paid.n : null, cents: teamCents(s.paid ? s.paid.n : next, p && p.every), nextCents: teamCents(next, p && p.every), customer: !!s.bill.customer, ...(p ? { start: p.start, end: p.end, status: p.status, ...(p.stops ? { stops: true } : {}), graceUntil: (p.since || p.start) + TEAM.graceMs } : {}) } } : {}),
   };
@@ -494,9 +564,9 @@ export function bought(s, { n: k, session }) { const b = s.bill, t = b.tries.fin
 
 const OPS = {
   make, member, open: placeOpen, invite, again, cancel, look, accept, remove, freed, kind: setKind,
-  // (What another kind of seat would take, with nothing changed.)
-  // (`next`: the seats of the bill after it.)
-  look_kind: (s, a, now) => { const x = structuredClone(s), r = setKind(x, { ...a, left: 0 }, now); return r.ok ? { ...r, next: want(x) } : r; }, hand, set: setTeam, agree, chat: openChat, seat: openSeat, did, view, seats, apply: applyBill, buy, bought, retry,
+  seats_set: setSeats,
+  // WHAT ONE OF THESE WOULD TAKE, with nothing changed. (`next`: the seats of the bill after it.)
+  dry: (s, { op, ...a }, now) => { const x = structuredClone(s), f = { invite, again, kind: setKind, seats: setSeats }[op], r = f ? f(x, { ...a, left: 0 }, now) : no("op"); return r.ok ? { ...r, next: want(x) } : r; }, hand, set: setTeam, agree, chat: openChat, seat: openSeat, did, view, seats, apply: applyBill, buy, bought, retry,
   // "ASK FOR MORE": the Owner is told once a day at most (`tell`), and the person sees what came of it.
   ask: (s, { uid }, now) => { const p = who(s, uid), o = ownerOf(s); if (!p || p === o) return no("gone"); const a = s.asks[uid], tell = !a || now - a.at >= TEAM.askMs || (!!a.answer && a.answer !== "wait"); if (tell) s.asks[uid] = { at: now }; return { ok: true, tell, ask: s.asks[uid], owner: o.email, name: nameOf(p), team: s.name }; },
   wait: (s, { by, uid, until }, now) => { const p = who(s, uid); if (!can(who(s, by), "run")) return no("role"); if (!p || !asking(s, p, now)) return no("gone"); told(s, p, "wait", now); s.asks[uid].until = until > now && until < 8.64e15 ? when(until) : 0; return { ok: true }; },
@@ -527,7 +597,7 @@ const OPS = {
   forsake: (s, { by }) => { if (!s.id || s.deleted || !draft(s) || !Object.hasOwn(s.people, String(by))) return no("have"); const { bill } = s; Object.assign(s, freshTeam(), { bill: { ...bill, mail: "" }, first: null }); return { ok: true }; },
   // (A person deleted their own account: the team keeps the work, not who they were.)
   forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) { const was = p.email; Object.assign(p, { name: "Someone who left", email: "", pic: 0, does: "" }); if (was) { s.invites = s.invites.filter((i) => i.email !== was); for (const x of s.log) if (x.to === was) x.to = p.uid; } } return { ok: true }; },
-  who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, mail: s.bill.mail || "", sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), here: taken(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "", ownerMail: (ownerOf(s) || {}).email || "" }; },
+  who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, mail: s.bill.mail || "", sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "", ownerMail: (ownerOf(s) || {}).email || "" }; },
   customer: (s, a) => { if (!s.bill.customer || (a.was && a.was === s.bill.customer)) Object.assign(s.bill, { customer: String(a.id || ""), mail: String(a.mail || "") }); return { ok: true, customer: s.bill.customer }; },
   // (A mark of the address the payment service was last told; not the address.)
   mail: (s, a) => { if (s.bill.customer && a.customer === s.bill.customer) s.bill.mail = String(a.mark || ""); return { ok: true }; },

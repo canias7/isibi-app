@@ -35,7 +35,7 @@ for (const [where, dark] of LOOKS) {
   run("the owner's pages: " + tag, busy, async (s, page) => {
     await s.leo.post("/team/" + s.t.id + "/profile", {}); await s.leo.post("/profile", { name: "Leo", does: "Runs the front desk" }, { team: s.t.id });
     await s.ana.post("/team/" + s.t.id + "/skill", { name: "brand-voice", description: "How Sunny Shop writes", body: "Short and warm." }); await s.ana.post("/team/" + s.t.id + "/connector", { name: "Stock", url: "https://stock.example/mcp" }); await s.ana.post("/team/" + s.t.id + "/perm", { key: "buy", mode: "ask" });
-    await s.ana.post("/team/" + s.t.id + "/invite", { emails: ["jo@shop.test"], kind: "standard" }); await s.spend("sam", 1); await s.sam.post("/team/" + s.t.id + "/ask");
+    await s.ana.post("/team/" + s.t.id + "/invite", { emails: ["jo@shop.test"], kind: "standard", pay: true }); await s.spend("sam", 1); await s.sam.post("/team/" + s.t.id + "/ask");
     const x = await page(s.ana, { where, dark, team: s.t, at: "/team" }), { p, see, text } = x, go = async (k, words) => { await p.evaluate((h) => window.gfTeam.show(h), k); await see(words, ".tm-page"); await p.waitForTimeout(150); };
     await see("What your team is working on.", ".tm-page"); await see("Sam ran out", ".tm-page"); let t = await text(); assert.match(t, /4 people 1 working now/); assert.match(t, /Summer menu · Coder Working now/); await shot(p, "overview-" + tag); assert.deepEqual(await x.wide(), []);
     await go("team-people", "% used"); t = await text(); assert.match(t, /4 people · Premium \(Admin\), 1 Premium, 2 Standard/); assert.match(t, /jo@shop\.test Standard · invited just now/); assert.match(t, /Runs the front desk/); await shot(p, "people-" + tag); assert.deepEqual(await x.wide(), []);
@@ -89,7 +89,7 @@ for (const dark of [false, true]) run("the desktop app, jobs working on this com
 });
 run("the desktop app, joining and leaving with a job working: joined and staying, it opens later; left and staying, the page says so", shop, async (s, page) => {
   await s.agree("mia"); const top = (x, t) => x.p.waitForFunction((w) => { const e = [...document.querySelectorAll(".tm-win")].pop(); return e && e.innerText.replace(/\s+/g, " ").includes(w); }, t, { timeout: 15000 }), press = (x, i) => x.p.locator(".tm-win").last().locator(`[data-win="${i}"]`).click();
-  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard" }), link = new URL(r.d.sent[0].link), y = await page(jo); Object.assign(y, { place: "", me: jo.id }); await desk(y, s, 1);
+  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard", pay: true }), link = new URL(r.d.sent[0].link), y = await page(jo); Object.assign(y, { place: "", me: jo.id }); await desk(y, s, 1);
   await y.p.goto("https://gofarther.test" + link.pathname + link.hash); await y.see("Join Sunny Shop", ".tm-one"); await y.p.click("#tmOneGo"); await top(y, "Switch to Sunny Shop? 1 job is still working on this computer."); await press(y, 1); await y.see("You’re in You stayed where you were. Your work goes on. Open it", ".tm-page"); await shot(y.p, "joined-stayed"); await y.p.click("#tmOpen"); await top(y, "Switch to Sunny Shop?"); await press(y, 1); await y.see("Open it", ".tm-page");
   const x = await page(s.mia, { team: s.t }); Object.assign(x, { place: s.at.mia.place, me: s.mia.id }); await desk(x, s, 1); await x.p.evaluate((t) => sessionStorage.setItem("d_at", t), s.t.id); await x.p.goto("https://gofarther.test/team/you"); await into(x, s.t.id);
   await x.see("Leave this team", ".tm-page"); await x.p.click('[data-do="leave"]'); await top(x, "Your chats there stay with it"); await press(x, 0); await top(x, "Switch to Personal? 1 job is still working on this computer."); await press(x, 1); await top(x, "You’re not in this team any more"); await x.p.waitForFunction(() => document.querySelectorAll(".tm-win").length === 1);
@@ -114,7 +114,7 @@ for (const [where, dark] of [["web", false], ["web", true], ["small", false]]) r
   await p.goto("https://gofarther.test/team/new"); await see("You’re already in a team.", ".tm-page"); assert.equal(await p.locator("#tmNew").count(), 0);
 });
 run("an invite: one screen, once; nothing is shared before Join, and not now is an answer too", async () => shop({ sees: false }), async (s, page) => {
-  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard" }), at = new URL(r.d.sent[0].link).pathname + new URL(r.d.sent[0].link).hash, people = async () => (await s.ana.get("/team/" + s.t.id)).d.people.length;
+  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard", pay: true }), at = new URL(r.d.sent[0].link).pathname + new URL(r.d.sent[0].link).hash, people = async () => (await s.ana.get("/team/" + s.t.id)).d.people.length;
   for (const [where, dark] of LOOKS) {
     const x = await page(jo, { where, dark, at }); await x.see("Join Sunny Shop Your team’s admin can view your work and messages in this team. Join By joining, you agree to the Terms and Privacy Policy.", ".tm-one"); await x.p.waitForTimeout(200); await shot(x.p, "invite-" + where + (dark ? "-dark" : ""));
     assert.ok(!x.p.url().includes("#"), "the secret is out of the address"); assert.ok(x.calls.every((c) => !c[1].includes(at.split(".").at(-1))), "and in no address asked for"); assert.equal(await people(), 4, "not in before Join");
@@ -124,13 +124,13 @@ run("an invite: one screen, once; nothing is shared before Join, and not now is 
   const eve = await page(s.w.as("eve"), { at }); await eve.see("This invite can’t be used", ".tm-page"); await shot(eve.p, "invite-bad");
 });
 run("an invite for somebody who is in another team: said, and nothing taken", shop, async (s, page) => {
-  const zoe = s.w.as("zoe"); await s.w.team(zoe, "Other"); const r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [zoe.email], kind: "standard" }), u = new URL(r.d.sent[0].link), x = await page(zoe, { at: u.pathname + u.hash });
+  const zoe = s.w.as("zoe"); await s.w.team(zoe, "Other"); const r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [zoe.email], kind: "standard", pay: true }), u = new URL(r.d.sent[0].link), x = await page(zoe, { at: u.pathname + u.hash });
   await x.see("You’re already in a team. Leave it first, or use another email address."); await shot(x.p, "invite-one-team"); assert.equal((await s.ana.get("/team/" + s.t.id)).d.people.length, 4);
 });
 run("inviting: what the bill becomes, a wrong email, a full team, a link to copy", async () => shop({ mail: false }), async (s, page) => {
   const x = await page(s.ana, { team: s.t, at: "/team/people" }), { p, see } = x; await see("Sam", ".tm-page"); await p.click('[data-do="invite"]'); await p.fill("#tmInv", "jo"); await p.click(".tm-win >> text=Send invite"); await see("Check this email: jo");
   await p.fill("#tmInv", "jo@shop.test"); await see("Your bill goes from $300 to $325 a month when jo joins."); await p.click('[data-kind="premium"]'); await see("to $425 a month when jo joins"); await shot(p, "invite-people"); await p.click('[data-kind="standard"]'); await p.click(".tm-win >> text=Send invite"); await see("Copy the link and send it yourself"); assert.match(await p.inputValue("#tmL0"), /^https:\/\/gofarther\.test\/team-invite#/); await shot(p, "invite-link"); await p.click("text=Done"); await see("jo@shop.test", ".tm-page");
-  await s.ana.post("/team/" + s.t.id + "/invite", { emails: Array.from({ length: 95 }, (_, i) => "p" + i + "@shop.test"), kind: "standard" }); await p.reload(); await see("p94@shop.test", ".tm-page"); await p.click('[data-do="invite"]'); await see("This team is full"); await see("Contact sales"); await shot(p, "full");
+  await s.ana.post("/team/" + s.t.id + "/invite", { emails: Array.from({ length: 95 }, (_, i) => "p" + i + "@shop.test"), kind: "standard", pay: true }); await p.reload(); await see("p94@shop.test", ".tm-page"); await p.click('[data-do="invite"]'); await see("This team is full"); await see("Contact sales"); await shot(p, "full");
 });
 for (const [where, dark] of LOOKS) run("run out: only they stop, they ask, and the owner picks: " + where + (dark ? "-dark" : ""), busy, async (s, page) => {
   await s.spend("mia", 0.38);
@@ -165,7 +165,7 @@ run("a phone: Business and Personal under the name, Team in the Owner's Settings
   const m = await page(s.mia, { where: "phone", team: s.t }); await into(m, s.t.id); await m.p.click("#gfTabYou"); await m.p.click("#phYou .ph-edit"); await m.see("Your profile in Sunny Shop"); await m.p.keyboard.press("Escape"); await m.p.waitForSelector(".tm-win", { state: "detached" }); assert.equal(await m.p.isVisible("#phYou"), true);
 });
 run("an invite opened signed out: the sign-in at once, saying which email", shop, async (s, page) => {
-  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard" }), u = new URL(r.d.sent[0].link), x = await page(jo, { at: "/" });
+  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard", pay: true }), u = new URL(r.d.sent[0].link), x = await page(jo, { at: "/" });
   await x.p.evaluate(() => { window.Auth.signOut().catch(() => {}); }); await x.p.waitForFunction(() => window.Auth && !window.Auth.isSignedIn()); await x.p.waitForTimeout(800);
   await x.p.goto("https://gofarther.test" + u.pathname + u.hash); await x.p.waitForSelector("#gfMail:visible"); await x.see("To join the team, sign in with the email the invite is for."); assert.ok(!x.p.url().includes("#")); await shot(x.p, "invite-signed-out");
   await x.p.goto("https://gofarther.test/"); await x.p.waitForTimeout(500); assert.ok(!(await x.text("body")).includes("To join the team"));

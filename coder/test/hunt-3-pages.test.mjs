@@ -27,7 +27,7 @@ run("the first invites could not be emailed: their links are shown once the team
   await p.reload(); await p.waitForFunction(() => window.gfTeam && window.gfTeam.list); await p.waitForTimeout(300); assert.equal(await p.locator(".tm-win").count(), 0, "once");
 });
 for (const where of ["web", "small"]) run("joining a team that asks for two steps: in, and then asked for them: " + where, shop, async (s, page) => {
-  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard" }), u = new URL(r.d.sent[0].link); s.w.env.TEAM.all.get(s.t.id).it.s.sec = { mfa: { on: true, also: false }, sso: {}, domains: [], events: [], resets: {} };
+  const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard", pay: true }), u = new URL(r.d.sent[0].link); s.w.env.TEAM.all.get(s.t.id).it.s.sec = { mfa: { on: true, also: false }, sso: {}, domains: [], events: [], resets: {} };
   const x = await page(jo, { where, at: u.pathname + u.hash }); await x.see("Join Sunny Shop", ".tm-first"); await x.p.click("#tmOneGo"); await x.p.waitForFunction((t) => window.Auth && window.Auth.team() === t, s.t.id); await x.see("two-step"); await shot(x.p, "h3-mfa-" + where);
 });
 run("odd names, a lost connection and two presses: words stay words, nothing is done twice", shop, async (s, page) => {

@@ -16,36 +16,40 @@ const news = async (w, type = "customer.subscription.updated", object = {}) => {
 };
 const seats = (standard, premium) => ({ standard, premium });
 const out = (w, t, ana, p) => ana.post("/team/" + t.id + "/remove", { uid: p.id });
+/** How many seats the team has from the next bill on, said by its admin. */
+const change = (ana, t, standard, premium, more = {}) => ana.post("/team/" + t.id + "/seats", { seats: seats(standard, premium), ...more });
 
-run("a card declined for somebody who joins leaves the next bill as it was", async (w) => {
+run("a card declined for somebody invited leaves the next bill as it was", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana); for (const n of ["leo", "mia"]) await w.join(t, ana, w.as(n));
-  await out(w, t, ana, w.as("mia")); assert.equal(w.stripe.bill(), 15000);
+  await out(w, t, ana, w.as("mia")); assert.equal(w.stripe.bill(), 17500, "her seat stays, empty"); assert.equal((await change(ana, t, 1, 1)).status, 200); assert.equal(w.stripe.bill(), 15000);
   w.stripe.refuse = true;
-  assert.equal((await w.join(t, ana, w.as("bob"), { kind: "premium" })).status, 409);
-  assert.equal(w.stripe.bill(), 15000, "the seat nobody sits in isn't on it again");
+  assert.equal((await w.join(t, ana, w.as("bob"), { kind: "premium" })).status, 402);
+  assert.equal(w.stripe.bill(), 15000, "the seat taken off isn't on it again");
   const uid = w.as("leo").id; assert.equal((await ana.post("/team/" + t.id + "/seat", { uid, kind: "premium", pay: true })).status, 402);
   assert.equal(w.stripe.bill(), 15000);
 });
 run("a seat of a kind nobody sat in for a while is paid for once", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana, "Shop", { seats: seats(1, 2) }), mia = w.as("mia"); await w.join(t, ana, w.as("leo"), { kind: "premium" }); await w.join(t, ana, mia);
   assert.equal(w.stripe.total(), 27500);
-  await out(w, t, ana, mia); assert.equal(w.stripe.bill(), 25000);
+  await out(w, t, ana, mia); assert.equal(w.stripe.bill(), 27500);
   w.forward(15 * DAY);
   await w.join(t, ana, w.as("zoe")); assert.equal(w.stripe.total(), 27500, "the seat Mia left is paid for till the month ends"); assert.equal(w.stripe.bill(), 27500);
+  // (Leo made smaller for the next bill: no Premium is needed but Ana's, and it was paid for already when he is made Premium again.)
+  const uid = w.as("leo").id; await ana.post("/team/" + t.id + "/seat", { uid, kind: "standard" }); assert.equal(w.stripe.bill(), 17500); await ana.post("/team/" + t.id + "/seat", { uid, kind: "premium" }); assert.equal(w.stripe.bill(), 27500); assert.equal(w.stripe.total(), 27500);
   await w.join(t, ana, w.as("kim")); assert.equal(w.stripe.total(), 27500 + 1250, "one more seat, for half a month"); assert.equal(w.stripe.bill(), 30000);
 });
 run("by the year: the year starts today, and all that is left of the month paid for comes off its price, empty seats too", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana, "Shop", { seats: seats(3, 2) }); await w.join(t, ana, w.as("leo"), { kind: "premium" });
-  w.forward(15 * DAY); await ana.get("/team/" + t.id); assert.equal(w.stripe.bill(), 25000);
+  w.forward(15 * DAY); await ana.get("/team/" + t.id); assert.equal(w.stripe.bill(), 32500); assert.equal((await change(ana, t, 1, 2)).status, 200); assert.equal(w.stripe.bill(), 27500);
   const y = await ana.post("/team/" + t.id + "/yearly"); assert.equal(y.status, 200);
-  assert.equal(w.stripe.total(), 32500 + 250000 - 16250);
+  assert.equal(w.stripe.total(), 32500 + 275000 - 16250); assert.deepEqual(y.d.seats.have, { ...y.d.seats.have, standard: 1, premium: 2 }, "the year is for the seats chosen");
   assert.ok(Math.abs(y.d.bill.end - (Date.now() + 365 * DAY)) < 5000);
 });
 run("somebody leaves after a renewal whose news hasn't come: their seat is still the team's till the month ends", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana); for (const n of ["leo", "mia"]) await w.join(t, ana, w.as(n));
   w.forward(30 * DAY + 1000); w.stripe.renew(); const had = w.stripe.total();
-  await out(w, t, ana, w.as("mia")); assert.equal(w.stripe.bill(), 15000); w.forward(10 * DAY);
-  assert.equal((await ana.get("/team/" + t.id)).d.spare.standard, 1, "said to be free, and it is");
+  await out(w, t, ana, w.as("mia")); assert.equal(w.stripe.bill(), 17500); w.forward(10 * DAY);
+  assert.equal((await ana.get("/team/" + t.id)).d.seats.spare.standard, 1, "said to be empty, and it is");
   await w.join(t, ana, w.as("zoe")); assert.equal(w.stripe.total(), had, "paid for already"); assert.equal(w.stripe.bill(), 17500);
 });
 for (const how of ["cancel", "delete"]) run("a declined renewal, then " + how + ", before its news: the card is not tried again", async (w) => {
@@ -54,23 +58,24 @@ for (const how of ["cancel", "delete"]) run("a declined renewal, then " + how + 
   assert.equal((await ana.post("/team/" + t.id + "/" + how, { confirm: "Sunny Shop" })).status, 200);
   assert.equal(sub.status, "canceled");
 });
-run("seats bought and not used are off the next bill, though nobody opened the team since", async (w) => {
+run("seats bought and not used stay on every bill, though nobody opened the team since", async (w) => {
   const ana = w.as("ana"), r = await ana.post("/team", { name: "Shop", every: "month", seats: seats(5, 1) });
   w.stripe.pay(r.d.url); assert.equal(await news(w), 200);
-  assert.equal(w.stripe.bill(), 15000); assert.equal(w.stripe.total(), 25000);
+  assert.equal(w.stripe.bill(), 25000); assert.equal(w.stripe.total(), 25000);
   const t = (await ana.get("/team")).d.teams[0]; await w.join(t, ana, w.as("leo")); await w.join(t, ana, w.as("mia"));
-  assert.equal(w.stripe.total(), 25000, "and they are paid for till the month ends"); assert.equal(w.stripe.bill(), 17500);
+  assert.equal(w.stripe.total(), 25000); assert.equal(w.stripe.bill(), 25000); w.forward(31 * DAY); assert.equal(w.stripe.renew(), 25000);
+  assert.deepEqual((await ana.get("/team/" + t.id + "?fresh=1")).d.seats.spare, { standard: 3, premium: 0, premium_plus: 0 });
 });
-run("Stripe's news puts right a bill that could not be changed when somebody left", async (w) => {
+run("Stripe's news puts right a bill that could not be changed when seats were taken off", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana); for (const n of ["leo", "mia"]) await w.join(t, ana, w.as(n));
-  w.stripe.down = true; assert.equal((await out(w, t, ana, w.as("mia"))).status, 200); w.stripe.down = false;
+  await out(w, t, ana, w.as("mia")); w.stripe.down = true; assert.equal((await change(ana, t, 1, 1)).status, 200); w.stripe.down = false;
   assert.equal(w.stripe.bill(), 17500); assert.equal(await news(w, "invoice.upcoming", { object: "invoice" }), 200); assert.equal(w.stripe.bill(), 15000);
 });
-run("somebody joins while another is made Premium: two things, each paid once", async (w) => {
+run("a seat bought while another is made Premium: two things, each paid once", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), mia = w.as("mia"), t = await w.team(ana); await w.join(t, ana, leo);
-  const i = await ana.post("/team/" + t.id + "/invite", { emails: [mia.email], kind: "standard" }), secret = i.d.sent[0].link.split(".").at(-1), up = () => ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "premium", pay: true });
-  const [a, b] = await Promise.all([mia.post("/team/join", { team: t.id, secret }), up()]);
-  assert.equal(a.status, 200); if (b.status !== 200) assert.equal((await up()).status, 200);
+  const ask = () => ana.post("/team/" + t.id + "/invite", { emails: [mia.email], kind: "standard", pay: true }), up = () => ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "premium", pay: true });
+  const [a, b] = await Promise.all([ask(), up()]); assert.ok(a.status === 200 || b.status === 200);
+  if (a.status !== 200) assert.equal((await ask()).status, 200); if (b.status !== 200) assert.equal((await up()).status, 200);
   assert.equal(w.stripe.total(), 15000 + 2500 + 10000); assert.equal(w.stripe.bill(), 27500);
 });
 run("the bills go to the admin's own address: one who changed it, and another admin", async (w) => {
@@ -99,15 +104,16 @@ run("a team paid for a moment ago is not thrown away when its admin says yes to 
   const j = await leo.post("/team/join", { team: t.id, secret }); assert.equal(j.status, 409); assert.equal(w.stripe.subs.at(-1).status, "active");
   const all = (await leo.get("/team")).d.teams; assert.equal(all.length, 1); assert.equal(all[0].name, "Leo's");
 });
-run("a paid seat that is free costs nothing now, and what it adds to the next bill is said", async (w) => {
+run("an empty seat costs nothing: whoever takes it leaves theirs, and the bill stays", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana, "Shop", { seats: seats(1, 2) }); await w.join(t, ana, leo);
   const x = (await ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "premium", look: true })).d;
-  assert.equal(x.pay, ""); assert.equal(x.next, "$250"); assert.equal(x.every, "month"); assert.ok(x.until > Date.now());
+  assert.equal(x.pay, ""); assert.equal(x.next, "$275"); assert.equal(x.was, "$275"); assert.equal(x.empty, "standard"); assert.equal(x.every, "month"); assert.ok(x.until > Date.now());
   assert.equal((await ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "premium", pay: true })).status, 200);
-  assert.equal(w.stripe.total(), 27500); assert.equal(w.stripe.bill(), 25000);
-  // (Down, and up again before the month ends: nothing now, and the bill is as it was.)
-  await ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "standard" }); assert.equal(w.stripe.bill(), 15000);
-  assert.equal((await ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "premium", look: true })).d.next, "$250");
+  assert.equal(w.stripe.total(), 27500); assert.equal(w.stripe.bill(), 27500);
+  // (The empty Standard one taken off, then down: his seat itself changes, at the next bill. And up again before then: nothing now, and the bill is as it was.)
+  assert.equal((await change(ana, t, 0, 2)).d.why, "seats", "a team has one Standard seat at least"); await w.join(t, ana, w.as("mia"));
+  assert.equal((await ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "standard", look: true })).d.next, "$175"); await ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "standard" }); assert.equal(w.stripe.bill(), 17500);
+  await ana.post("/team/" + t.id + "/seat", { uid: leo.id, kind: "premium" }); assert.equal(w.stripe.bill(), 27500); assert.equal(w.stripe.total(), 27500);
 });
 run("the phone app is told no price: not of the bill, the packs or what was given", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana); await w.join(t, ana, leo); await ana.post("/team/" + t.id + "/set", { more: { on: true, cap: 10000, each: 5000 } });
@@ -115,7 +121,7 @@ run("the phone app is told no price: not of the bill, the packs or what was give
   const app = { headers: { "user-agent": "Mozilla/5.0 GoFartherApp/1.0" } };
   for (const p of ["/team", "/team/" + t.id, "/team/" + t.id + "/usage", "/team/" + t.id + "/bills"]) { const s = JSON.stringify((await ana.get(p, app)).d); assert.doesNotMatch(s, /\$\d|"(?:cents|price|prices|bill)":/, p); assert.doesNotMatch(s, /"(?:spent|packs)":(?!0\b)/, p); }
   assert.match(JSON.stringify((await ana.get("/team/" + t.id)).d), /gave more/);
-  for (const [p, b] of [["checkout", { kind: "pack", uid: leo.id, cents: 1000 }], ["portal", {}], ["yearly", {}]]) assert.equal((await ana.post("/team/" + t.id + "/" + p, b, app)).status, 403, p);
+  for (const [p, b] of [["checkout", { kind: "pack", uid: leo.id, cents: 1000 }], ["portal", {}], ["yearly", {}], ["seats", { seats: seats(3, 1), pay: true }]]) assert.equal((await ana.post("/team/" + t.id + "/" + p, b, app)).status, 403, p);
 });
 /** The admin put another card in on Stripe's page after a declined renewal: what Stripe has then, and what its bank `says`. (The teams' pretend Stripe knows no cards.) */
 const newCard = async (w, says) => {

@@ -164,9 +164,9 @@ export function world({ plans = true, free = "", teams = "on", mail = false, mor
     w.stripe.pay(r.d.url);
     return (await owner.get("/team?paid=1")).d.made;
   };
-  /** Invited and joined; → their team as they see it. */
+  /** Invited (their seat paid for, when none is empty) and joined; → their team as they see it. */
   w.join = async (t, owner, p, o = {}) => {
-    const r = await owner.post("/team/" + t.id + "/invite", { emails: [p.email], kind: "standard", ...o });
+    const r = await owner.post("/team/" + t.id + "/invite", { emails: [p.email], kind: "standard", pay: true, ...o });
     if (r.status !== 200) return r;
     const secret = r.d.sent[0].link.split(".").at(-1), j = await p.post("/team/join", { team: t.id, secret, ...(o.agree ? { agree: o.agree } : {}) });
     return j.status === 200 ? j.d.team : j;

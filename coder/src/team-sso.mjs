@@ -121,7 +121,7 @@ async function whoCame(env, token, provider, fetchFn) {
   const d = ids.length ? ids[0].identity_data : null, sub = d ? String(d.sub || ids[0].id || "") : "", email = d ? cleanEmail(String(d.email || "")) : "";
   return sub ? { uid: u.id, sub: sub.slice(0, 300), email, name: typeof d.name === "string" ? d.name : "" } : null;
 }
-/** The team's answer, with a seat bought first when it lets people join by themselves and has none free. */
+/** The team's answer, with a seat bought first when it lets people join by themselves and has none empty. (Its admin said yes to that with the switch; else nobody's joining buys one.) */
 async function letIn(env, id, args, fetchFn) {
   let r = await team(env, id, "sso.in", args);
   for (let i = 0; i < 6 && r.why === "seat" && r.need && teamsSold(env); i++) {
@@ -131,7 +131,7 @@ async function letIn(env, id, args, fetchFn) {
   }
   if (r.why === "seat") r = await team(env, id, "sso.in", { ...args, last: true }); // (refused for good: on the Owner's list)
   if (r.ok) {
-    // (As when an invite is accepted, team-routes.mjs: their shared pages open again, and their seat is on the next bill.)
+    // (As when an invite is accepted, team-routes.mjs: their shared pages open again.)
     await env.CODER_BUCKET.delete(shutKey(r.place)).catch(() => {});
     await pushSeats(env, id, r.uid).catch(() => {});
     if (teamsSold(env)) await settleSeats(env, id, { fetchFn }).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));

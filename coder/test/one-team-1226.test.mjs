@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { world } from "./team-fakes.mjs";
 
 const run = (name, fn, o) => test(name, async () => { const w = world(o); try { await fn(w); } finally { w.end(); } });
-const invite = async (t, by, p) => ({ team: t.id, secret: (await by.post("/team/" + t.id + "/invite", { emails: [p.email], kind: "standard" })).d.sent[0].link.split(".").at(-1), agree: "admin" });
+const invite = async (t, by, p) => ({ team: t.id, secret: (await by.post("/team/" + t.id + "/invite", { emails: [p.email], kind: "standard", pay: true })).d.sent[0].link.split(".").at(-1), agree: "admin" });
 const ONE = "You’re already in a team. Leave it first, or use another email address.";
 
 run("in a team: no other can be made or joined; left, it can; another email address is another person", async (w) => {

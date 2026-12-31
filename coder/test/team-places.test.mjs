@@ -81,7 +81,7 @@ run("the team's record can't be reached: nobody is let in on a guess", async (w)
 
 run("invites: one address, once, 21 days; sent again, the link before stops; cancelled", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), eve = w.as("eve"), t = await w.team(ana), url = "/team/" + t.id;
-  const send = async () => { const r = await ana.post(url + "/invite", { emails: [leo.email], kind: "standard" }); return [r.d.sent[0].link.split(".").at(-1), r.d.invites[0].id]; }, join = (p, secret) => p.post("/team/join", { team: t.id, secret });
+  const send = async () => { const r = await ana.post(url + "/invite", { emails: [leo.email], kind: "standard", pay: true }); return [r.d.sent[0].link.split(".").at(-1), r.d.invites[0].id]; }, join = (p, secret) => p.post("/team/join", { team: t.id, secret });
   let [s, id] = await send();
   const other = await join(eve, s); assert.equal(other.status, 403); assert.ok(!JSON.stringify(other.d).includes("Sunny"), "not even the team's name");
   assert.ok(!JSON.stringify([...w.env.TEAM.all.values()].map((x) => [...x.kept.values()])).includes(s), "the link itself is not kept");
@@ -109,8 +109,8 @@ run("Premium (Admin), Premium, Standard: what each may do, asked of the server i
 });
 run("a hundred at most, waiting invites among them, and two at once can't pass it", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id;
-  for (let i = 0; i < 5; i++) { const n = i === 4 ? 19 : 20; assert.equal((await ana.post(url + "/invite", { emails: Array.from({ length: n }, (_, k) => "p" + i + "x" + k + "@shop.test"), kind: "standard" })).status, 200); }
-  const more = await ana.post(url + "/invite", { emails: ["last@shop.test"], kind: "standard" }); assert.equal(more.d.why, "full"); assert.equal(more.d.max, 100);
+  for (let i = 0; i < 5; i++) { const n = i === 4 ? 19 : 20; assert.equal((await ana.post(url + "/invite", { emails: Array.from({ length: n }, (_, k) => "p" + i + "x" + k + "@shop.test"), kind: "standard", pay: true })).status, 200); }
+  const more = await ana.post(url + "/invite", { emails: ["last@shop.test"], kind: "standard", pay: true }); assert.equal(more.d.why, "full"); assert.equal(more.d.max, 100);
   assert.equal((await ana.get(url)).d.count, 100);
 });
 
