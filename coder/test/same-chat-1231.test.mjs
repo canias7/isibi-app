@@ -31,3 +31,13 @@ for (const [where, o] of WAYS) test("SC2 `code` in the words has a ground you ca
   });
   assert.deepEqual(r.mate, r.coder); assert.match(r.mate.ground, /^rgba\(.*0?\.\d+\)$/, "a shade over the bubble's gray, whatever that is");
 });
+
+for (const [where, o] of WAYS) test("SC3 a question with several answers has round markers, never tick boxes, with both: " + where, skip, async () => {
+  // (Coder's waits inside its turn, with an id; a Mate's ends the turn and has none.)
+  const q = (who) => ({ type: "question", at: T, ...(who === "coder" ? { pid: "p1" } : {}), questions: [{ header: "Color", text: "Which colors?", multi: true, options: [{ label: "Black" }, { label: "Blue" }] }] });
+  const r = await both((who) => [u("Go"), q(who)], (who) => ({ ...o, project: who === "coder" ? { parked: { pid: "p1" } } : {} }), (A) => {
+    const look = (e) => { const s = getComputedStyle(e); return [s.appearance, s.borderTopLeftRadius, s.borderTopColor, s.backgroundColor, s.boxShadow, s.width]; };
+    const l = [...document.querySelectorAll(A + ".cd-ask-row > input")], first = look(l[0]); l[0].click(); return { kind: l.map((e) => e.type), first, picked: look(document.querySelector(A + ".cd-ask-row > input")), on: document.querySelector(A + ".cd-ask-row > input").checked };
+  });
+  assert.deepEqual(r.mate, r.coder); assert.deepEqual([...new Set(r.mate.kind)], ["checkbox"]); assert.equal(r.mate.first[1], "50%"); assert.equal(r.mate.on, true); assert.notDeepEqual(r.mate.picked, r.mate.first);
+});

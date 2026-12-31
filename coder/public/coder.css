@@ -3615,25 +3615,25 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
    multi-answer card looks like the single-answer one. Its tick boxes are drawn as the same round marker as the radio (a grey
    ring; picked, a dark ring with a dark dot), on Coder's card, Remote Control's copy and a connector's question. Still
    checkboxes underneath: several can be picked, and screen readers hear a multi-select. */
-#gfApp .cd-ask-row > input[type="checkbox"], :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { -webkit-appearance: none; appearance: none; box-sizing: border-box; border-radius: 50%; border: 1px solid #767676; background: #fff; cursor: pointer; }
-#gfApp .cd-ask-row > input[type="checkbox"] { width: 17px; height: 17px; margin: 2px 0 0; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"], :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { -webkit-appearance: none; appearance: none; box-sizing: border-box; border-radius: 50%; border: 1px solid #767676; background: #fff; cursor: pointer; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"] { width: 17px; height: 17px; margin: 2px 0 0; }
 :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { width: 13px; height: 13px; }
 :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"] { margin: 3px 3px 0 5px; }
 /* (Remote Control's single-answer radios take the same dark colour, so both kinds match Coder's own card.) */
 :is(#gfApp, body) .cd-rcv-opt > input[type="radio"] { accent-color: #1e1e1e; }
 :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { margin: 0; }
-#gfApp .cd-ask-row > input[type="checkbox"]:hover:not(:disabled), :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:hover, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:hover:not(:disabled) { border-color: #4f4f4f; }
-#gfApp .cd-ask-row > input[type="checkbox"]:checked, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { border-color: #1e1e1e; background: #1e1e1e; box-shadow: inset 0 0 0 2.5px #fff; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:hover:not(:disabled), :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:hover, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:hover:not(:disabled) { border-color: #4f4f4f; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:checked, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { border-color: #1e1e1e; background: #1e1e1e; box-shadow: inset 0 0 0 2.5px #fff; }
 :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { box-shadow: inset 0 0 0 2px #fff; }
-#gfApp .cd-ask-row > input[type="checkbox"]:focus-visible, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:focus-visible, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:focus-visible { outline: 2px solid #1e1e1e; outline-offset: 1px; }
-#gfApp .cd-ask-row > input[type="checkbox"]:disabled, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:disabled { cursor: default; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:focus-visible, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:focus-visible, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:focus-visible { outline: 2px solid #1e1e1e; outline-offset: 1px; }
+:is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:disabled, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:disabled { cursor: default; }
 /* Dark: the browser's own dark radio (a grey disc with a lighter ring; picked, a light ring and dot), so both cards match. */
 @media (--gf-dark) {
-  #gfApp .cd-ask-row > input[type="checkbox"], :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { border-color: #818181; background: #3b3b3b; }
-  #gfApp .cd-ask-row > input[type="checkbox"]:hover:not(:disabled), :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:hover, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:hover:not(:disabled) { border-color: #a8a8a8; }
-  #gfApp .cd-ask-row > input[type="checkbox"]:checked, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { border-color: #f0f0f0; background: #f0f0f0; box-shadow: inset 0 0 0 2.5px #3b3b3b; }
+  :is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"], :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"] { border-color: #818181; background: #3b3b3b; }
+  :is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:hover:not(:disabled), :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:hover, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:hover:not(:disabled) { border-color: #a8a8a8; }
+  :is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:checked, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { border-color: #f0f0f0; background: #f0f0f0; box-shadow: inset 0 0 0 2.5px #3b3b3b; }
   :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:checked, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:checked { box-shadow: inset 0 0 0 2px #3b3b3b; }
-  #gfApp .cd-ask-row > input[type="checkbox"]:focus-visible, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:focus-visible, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:focus-visible { outline-color: #f0f0f0; }
+  :is(#gfApp, #gfGloopyApp) .cd-ask-row > input[type="checkbox"]:focus-visible, :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"]:focus-visible, :is(#gfApp, #gfGloopyApp) .cd-el-pick > input[type="checkbox"]:focus-visible { outline-color: #f0f0f0; }
 }
 
 /* SETTINGS → PERMISSION RULES, DESIGN 1 (owner, 2026-12-13): the Tools page's cards and rows, an Add a rule card on top. */
