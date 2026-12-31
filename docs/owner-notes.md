@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: memberships and teams checked for money mistakes, and what was put right (not on the site yet)
+
+Plans of one person:
+- A plan that is over no longer has a bill beside it that says "Pay". Its unpaid bill is taken back.
+- If only the upgrade is given back (say Pro to Max, and the $79.99 is refunded), the person is on Pro again, here and at Stripe.
+- The 14 days after a payment that failed are given once, not again each month.
+- Receipts go to the person's new email after they change it.
+- Nobody can buy a second plan, or delete their account, while a payment of theirs is going through at that moment.
+
+Counting use:
+- What is counted is closer to what the AI really charges: an answer you stop, a long talk, a search and a changed picture.
+- When a lot runs at once and the month is nearly used up, the next answer waits for one to finish and the chat says so. About 25 can run at once on a new Pro month, and 8 at its very end, so a few chats with helpers never wait.
+
+Teams:
+- A seat given up and taken again in the same month is not charged twice. A card that was declined no longer raises the next bill.
+- Billing adds up line by line, lists extra usage that was bought, says "refunded" beside a bill that was given back, and shows the new card after it was changed.
+- The first invite says that the bill stays $150, because a team starts with two seats.
+- Receipts go to whoever is the admin now. The 14 days are given once for a team too.
+- A team isn't deleted while somebody is paying for it at that moment.
+
 ## 2026-12-31: team Messages on a phone keeps its name at the top (Messages is still off)
 
 Going back from a chat to the list of Messages on a phone could leave "Coder" as the title at the top. It says "Messages" now.
