@@ -255,20 +255,20 @@ test("LP1 Keep planning: Coder is told the plan was not approved and goes on in 
     assert.equal(await planOn(p), true);
     await send(p, "Plan the fix for the cart total");
     // The plan card, with the plan from Coder's plan file.
-    await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
+    await p.waitForSelector(".gf-askc.is-plan.is-live", { timeout: 20000 });
     assert.equal(turnBodies[0].mode, "plan");
-    assert.match(await p.textContent(".cd-plan.is-live"), /Fix the cart total/);
-    assert.deepEqual(await p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent)), ["Yes, and use Auto", "Yes, and use Manual", "No, keep planning"]);
+    assert.match(await p.textContent(".gf-askc.is-plan.is-live"), /Fix the cart total/);
+    assert.deepEqual(await p.$$eval(".gf-askc.is-plan.is-live .gf-askc-b button", (els) => els.map((e) => e.textContent)), ["No, keep planning", "Yes, and use Auto", "Yes, and use Manual"]);
     await shot(p, "1a-plan-card");
 
     // KEEP PLANNING, no note: the card says Plan is still on, Coder is told so and goes on: it asks what to change.
-    await p.click(".cd-plan.is-live [data-perm-choice=no]");
+    await p.click(".gf-askc.is-plan.is-live [data-perm-choice=no]");
     await p.waitForFunction(() => document.body.textContent.includes("What would you like me to change in the plan?"), null, { timeout: 20000 });
     const told = seen.at(-1).messages.filter((m) => m.role === "tool").map((m) => String(m.content)).at(-1);
     assert.equal(told, PLAN_KEPT, "Coder was told the plan was not approved, and to keep planning or ask");
     assert.match(PLAN_KEPT, /still in plan mode/); assert.match(PLAN_KEPT, /asking the owner, in words, what they want changed/);
     // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
-    await p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector(".gf-askc.is-plan"), null, { timeout: 10000 });
     await idle(p);
     await waitFor(() => saved.some((s) => s.chat === "local-shop1" && !s.partial));
     // (The quirk of the live test: a few seconds after the turn the switch was back on Manual.)
@@ -279,17 +279,17 @@ test("LP1 Keep planning: Coder is told the plan was not approved and goes on in 
 
     // The next message goes in Plan too; Coder shows the plan again; APPROVE: Plan is off, Manual on the switch.
     await send(p, "The plan is fine as it is");
-    await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
+    await p.waitForSelector(".gf-askc.is-plan.is-live", { timeout: 20000 });
     assert.equal(turnBodies[1].mode, "plan", "the next turn is still sent in Plan");
-    await p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]");
+    await p.click(".gf-askc.is-plan.is-live [data-perm-choice=acceptEdits]");
     // AND IN THE RUNNER: the file Coder writes next asks first, as Manual does (in Accept edits it was written unasked).
-    await p.waitForFunction(() => [...document.querySelectorAll("[data-perm-pid]")].some((b) => !b.closest(".cd-plan") && !b.disabled), null, { timeout: 20000 });
+    await p.waitForFunction(() => [...document.querySelectorAll("[data-perm-pid]")].some((b) => !b.closest(".gf-askc.is-plan") && !b.disabled), null, { timeout: 20000 });
     assert.equal(existsSync(join(c.proj, "notes.txt")), false, "not written before the owner said yes");
     assert.deepEqual(modes, ["default"], "the runner was given the chat's mode, Manual, with the approval");
     assert.equal(await planOn(p), false);
     assert.match(await p.textContent("#cdPlanSw span"), /Manual/); // ("Yes, and use Manual", Manual back, the owner 2026-12-15)
     // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
-    await p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector(".gf-askc.is-plan"), null, { timeout: 10000 });
     await shot(p, "2a-approved-manual");
     await p.click("[data-perm-pid][data-perm-choice=yes]:not([disabled])");
     await p.waitForFunction(() => document.body.textContent.includes("Done: the plan is carried out."), null, { timeout: 20000 });

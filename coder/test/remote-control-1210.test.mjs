@@ -360,6 +360,18 @@ test("RC13 browser (phone app): connected chats in Recents by computer; the chat
   } finally { await browser.close(); }
 });
 
+test("RC13b browser (phone app): a plan is the gray ask card, with the choices the computer gives; the answer is sent", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const plan = "# Fix the cart\n\n1. Take it off once\n2. Add a test", state = { online: true, cards: [{ pid: "p2", kind: "plan", tool: "plan", what: "", plan, options: [["clearAuto", "Yes, clear context (planning used 42%) and use Auto"], ["auto", "Yes, and use Auto"], ["acceptEdits", "Yes, and use Manual"], ["no", "No, keep planning"]] }] };
+    const { p, errors, posted } = await site(browser, { init: PHONE, phone: true, remote: (u, j) => remoteApi(state)(u, (o) => { if (o.chat) o.chat.events = [...o.chat.events, { type: "permission", pid: "p2", tool: "plan", plan }]; return j(o); }) });
+    await p.click("#gfApp #cdMenu"); await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 }); await p.evaluate(() => document.querySelector('[data-rc-open]').click()); await p.waitForSelector(".cd-rcv .gf-askc.is-plan");
+    assert.deepEqual(await p.$eval(".cd-rcv .gf-askc", (k) => [k.querySelector(".gf-askc-q").innerText, k.querySelectorAll("[data-ask-in] ol > li").length, [...k.querySelectorAll(".gf-askc-b button")].map((b) => b.dataset.rcvAns), k.querySelectorAll("textarea, [data-plan-edit]").length, k.scrollWidth <= k.clientWidth + 1 && k.offsetWidth <= k.parentElement.offsetWidth]), ["Go ahead with this plan?", 2, ["no", "clearAuto", "auto", "acceptEdits"], 0, true]);
+    assert.equal(await p.$(".cd-rcv .cd-plan"), null); await p.click('.cd-rcv [data-rcv-ans="auto"]'); for (let i = 0; i < 100 && !posted.length; i++) await new Promise((ok) => setTimeout(ok, 50));
+    assert.deepEqual([posted[0].kind, posted[0].pid, posted[0].choice], ["answer", "p2", "auto"]); assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("RC14 browser (plain website): no remote chats are shown outside the phone app", skip, async () => {
   const browser = await chromium.launch();
   try {

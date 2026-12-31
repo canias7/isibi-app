@@ -435,7 +435,7 @@ test("RO14 a cloud chat's plan is approved into Auto or Manual, as a local one's
     const x = o.chats.get("shop-aaaa1"); x.meta = { ...x.meta, mode: "plan", status: "running", turn: 2 };
     x.events = [{ at: Date.now(), type: "user", text: "Plan it" }, { at: Date.now(), type: "permission", tool: "plan", pid: "pabc1", id: "c1", plan: "# Gift cards\n\n1. Add the page" }];
     await p.waitForSelector('.gf-item[data-chat="shop-aaaa1"]'); await p.click('.gf-item[data-chat="shop-aaaa1"]'); await p.waitForSelector("[data-perm-choice]");
-    assert.deepEqual(await p.$$eval("[data-perm-choice]", (l) => l.map((e) => [e.dataset.permChoice, e.innerText.trim()])).then((l) => l.map(([c, t]) => c + ": " + t.replace(/\s+/g, " "))).then((l) => l.map((t) => /auto: .*use Auto/.test(t) ? "auto" : /acceptEdits: .*use Manual/.test(t) ? "manual" : /no: .*keep planning/.test(t) ? "no" : t)), autoOff ? ["manual", "no"] : ["auto", "manual", "no"]);
+    assert.deepEqual(await p.$$eval("[data-perm-choice]", (l) => l.map((e) => [e.dataset.permChoice, e.innerText.trim()])).then((l) => l.map(([c, t]) => c + ": " + t.replace(/\s+/g, " "))).then((l) => l.map((t) => /auto: .*use Auto/.test(t) ? "auto" : /acceptEdits: .*use Manual/.test(t) ? "manual" : /no: .*keep planning/.test(t) ? "no" : t)), autoOff ? ["no", "manual"] : ["no", "auto", "manual"]);
     if (!autoOff) await shot(p, "cloud-plan-card");
     await p.click('[data-perm-choice="' + (autoOff ? "acceptEdits" : "auto") + '"]'); await p.waitForTimeout(200);
     assert.equal(o.asked.filter(([m, u]) => m === "POST" && /\/answer$/.test(u))[0][2].choice, autoOff ? "acceptEdits" : "auto");

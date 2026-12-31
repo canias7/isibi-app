@@ -513,7 +513,7 @@ test("PM15 Coder's machine: each chat's plan folder beside its memory (never in 
   } finally { srv.close(); }
 });
 
-test("PM16 the Worker hands the owner's plan edit to the machine; the page: the plan's card has Edit plan (kept through redraws, its number keys off while typing), says Coder wants to exit plan mode with no plan, withholds approval for one too long, and shows the plan as approved", () => {
+test("PM16 the Worker hands the owner's plan edit to the machine; the page: the plan's card has Edit plan (kept through redraws, its number keys off while typing), says so when it has no plan, withholds approval for one too long, and shows the plan as approved", () => {
   const routes = read("src/coder-routes.mjs");
   assert.match(routes, /post\("\/answer", \{ project: id, pid: String\(body\.pid \|\| ""\), choice: String\(body\.choice \|\| ""\), comment: [^\n]*\.\.\.\(typeof body\.plan === "string" \? \{ plan: body\.plan\.slice\(0, 200_000\) \} : \{\}\) \}\)/);
   const server = read("container/server.mjs");
@@ -522,18 +522,18 @@ test("PM16 the Worker hands the owner's plan edit to the machine; the page: the 
   const page = read("public/coder.js");
   assert.match(page, /if \(e\.tool === 'plan' && e\.withheld\) return \[\['no', 'No, keep planning'\]\];/);
   assert.match(page, /<p class="cd-perm-desc">Coder wants to exit plan mode<\/p>/);
-  assert.match(page, /data-plan-edit="' \+ esc\(e\.pid\) \+ '">Edit plan<\/button>/);
-  assert.match(page, /<textarea class="cd-perm-note cd-plan-text" data-plan-text="/);
+  assert.match(read("public/ask-card.js"), /data-plan-edit="' \+ at \+ '">Edit plan<\/button>/); // (Coder's plan is the ask card since 2026-12-31: test/ask-own-1231.test.mjs)
+  assert.match(read("public/ask-card.js"), /<textarea class="gf-askc-ed" id="gfAskCardPlan-' \+ at \+ '" data-plan-text="/);
   assert.match(page, /if \(e\.target\.matches && e\.target\.matches\('input, textarea'\)\) return;/);
   assert.match(page, /const planAt = document\.activeElement && document\.activeElement\.dataset && document\.activeElement\.dataset\.planText/);
   assert.match(page, /ans && typeof ans\.plan === 'string' \? ans\.plan/);
-  assert.match(read("public/coder.css"), /\.cd-plan-edit \{/);
+  assert.match(read("public/ask-card.css"), /\.gf-askc-ed \{/);
   // The machine's copy holds the module (CD78 checks every import).
   const copy = read("container/Dockerfile").split("\n").find((l) => /^COPY package\.json /.test(l));
   assert.ok(copy.includes(" coder-plan.mjs "));
 });
 
-test("PM17 the plan's card as the page draws it (its own functions): the plan with Edit plan, then the plan as text to edit; none: 'Coder wants to exit plan mode'; too long: Claude Code's line and only No; once approved: the plan as approved", () => {
+test("PM17 an old Mate chat's plan as the page draws it (its own functions): the plan, nothing to edit; none: 'Coder wants to exit plan mode'; too long: Claude Code's line and only No; once approved: the plan as approved", () => {
   const src = read("public/coder.js");
   const grab = (name) => src.slice(src.indexOf("  function " + name + "("), src.indexOf("\n  }\n", src.indexOf("  function " + name + "(")) + 4);
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -544,22 +544,14 @@ test("PM17 the plan's card as the page draws it (its own functions): the plan wi
   S.events = [card];
   let h = permHTML(card);
   assert.match(h, /<div class="cd-plan-body">.*Fix the cart\./s);
-  assert.match(h, /<button type="button" class="cd-plan-edit" data-plan-edit="p1abc">Edit plan<\/button>/);
   assert.deepEqual(permOptions(card).map(([c, l]) => [c, l]), [["auto", "Yes, and use auto mode"], ["acceptEdits", "Yes, auto-accept edits"], ["no", "No, keep planning"]], "Coder's options, the Accept edits one in Claude Code's words (audit M-b-38)");
-  S.planEdits = { p1abc: "## Context\nFix the cart <now>.\n" };
-  h = permHTML(card);
-  assert.match(h, /<textarea class="cd-perm-note cd-plan-text" data-plan-text="p1abc" rows="14" maxlength="200000" spellcheck="false" aria-label="Edit the plan">## Context\nFix the cart &lt;now&gt;\.\n<\/textarea>/);
-  assert.ok(!h.includes("cd-plan-body"), "the text in place of the plan while it is edited");
-  // Sent with a Yes: the edited plan shows until the answer comes; then the answer's plan.
-  S.permSent = { p1abc: "acceptEdits" };
-  assert.match(permHTML(card), /Fix the cart &lt;now&gt;\./);
   S.events = [card, { type: "permanswer", pid: "p1abc", choice: "acceptEdits", plan: "## Context\nThe owner's plan.\n" }];
   h = permHTML(card);
   assert.match(h, /<div class="cd-plan-body"><h4>Context<\/h4><p>The owner&#39;s plan\.<\/p><\/div>/);
   assert.match(h, /✓ Approved · Accept edits/);
   assert.ok(!h.includes("Edit plan"), "nothing to edit once answered");
   // No plan; one too long.
-  S.events = []; S.permSent = {}; S.planEdits = {};
+  S.events = []; S.permSent = {};
   const none = { type: "permission", pid: "p2abc", tool: "plan", plan: "" };
   S.events = [none];
   assert.match(permHTML(none), /<p class="cd-perm-desc">Coder wants to exit plan mode<\/p>/);
@@ -1193,7 +1185,6 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   assert.match(h, /data-perm-choice="acceptEdits"><kbd>2<\/kbd><span>Yes, and use Manual<\/span>/);
   assert.match(h, /data-perm-choice="no"><kbd>3<\/kbd><span>No, keep planning<\/span>/);
   assert.doesNotMatch(h, /manually approve/);
-  assert.match(h, /<p class="cd-plan-keys">Ctrl\+Shift\+M to approve with Auto · Esc to keep planning · Ctrl\+G to edit the plan in your editor<\/p>/);
   assert.match(h, /placeholder="Tell Coder what to change"/);
   assert.match(h, /<code>cartTotal\(\)<\/code>/);
   const g = make(true)(S, esc, prose, { plan: "P", term: "T" }, {}, () => "", (r) => r)(card);

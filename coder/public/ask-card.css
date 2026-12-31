@@ -47,6 +47,19 @@ html.ph .gf-askc .gf-askc-f textarea { font-size: 16px; } /* (smaller, and an iP
 .gf-askc .gf-askc-err { margin-top: 9px; font-size: 14px; color: var(--ga-bad); } .gf-askc .cd-card-until, .gf-askc .cd-card-rule { margin-top: 6px; font-size: 13.5px; color: var(--ga-dm); }
 @media (pointer: coarse) { .gf-askc-b > button::after, .gf-askc .gf-askc-m::after { content: ""; position: absolute; inset: -3px -2px; } .gf-askc :is(.gf-askc-n, .gf-askc-all) { min-height: 44px; margin-bottom: -14px; margin-top: 0; } }
 
+/* A PLAN (2026-12-31): as wide as an answer, so it reads as one; all of it in the box, its headings, lists and code as in an answer. Its buttons say more, so they take the room they need. */
+:is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc.gf-askc.is-plan { max-width: max(430px, var(--cl-max, 636px)); }
+.gf-askc-in.is-plan { padding: 12px 14px; white-space: normal; font-size: 15px; line-height: 1.5; max-height: 340px; } .gf-askc-in.is-plan.is-all { max-height: 62vh; max-height: 62dvh; }
+.gf-askc-in.is-plan > :first-child { margin-top: 0; } .gf-askc-in.is-plan > :last-child { margin-bottom: 0; }
+.gf-askc-in.is-plan h4 { margin: 16px 0 5px; font-size: 15px; line-height: 1.4; font-weight: 650; } .gf-askc-in.is-plan > h4:first-child { font-size: 17px; }
+.gf-askc-in.is-plan p { margin: 0 0 8px; } .gf-askc-in.is-plan :is(ul, ol) { margin: 4px 0 8px; padding-left: 22px; } .gf-askc-in.is-plan li { margin: 0 0 5px; } .gf-askc-in.is-plan b { display: inline; }
+.gf-askc-in.is-plan :not(pre) > code { padding: 1px 5px; border-radius: 5px; background: var(--ga-bg); color: inherit; font: 550 13px ui-monospace, "Geist Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+.gf-askc-in.is-plan .cd-pre { margin: 6px 0 10px; border-radius: 8px; background: var(--ga-bg); color: inherit; font-size: 13px; } .gf-askc-in.is-plan .cd-table { border-color: var(--ga-bg); } .gf-askc-in.is-plan .cd-table :is(th, td) { border-color: var(--ga-bg); background: none; color: inherit; }
+.gf-askc.is-plan .gf-askc-all:not([hidden]) { display: inline-block; margin-right: 16px; }
+.gf-askc .gf-askc-ed { box-sizing: border-box; display: block; width: 100%; min-height: 160px; max-height: 62vh; max-height: 62dvh; margin: 11px 0 0; padding: 10px 12px; border: 0; border-radius: 11px; outline: 0; resize: vertical; background: var(--ga-w); color: var(--ga-tx); font: 13.5px/1.55 ui-monospace, "Geist Mono", SFMono-Regular, Menlo, Consolas, monospace; box-shadow: none; } .gf-askc .gf-askc-ed:focus { box-shadow: 0 0 0 1px #8c8c8c; } html.ph .gf-askc .gf-askc-ed { font-size: 16px; }
+.gf-askc.is-plan .gf-askc-b > button { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: 6px 14px; white-space: normal; } .gf-askc.is-plan .gf-askc-b.is-many > button { flex-basis: 100%; } .gf-askc .gf-askc-keys { margin-top: 10px; font-size: 13px; }
+.gf-askc.is-plan .gf-askc-f textarea { padding-right: 15px; }
+
 /* AN APP'S OWN QUESTION in the middle of a step (coder.js elicitHTML; owner, 2026-12-30: the same card). What it asks, or its form, or its address, in the darker box. */
 .gf-askc :is(.cd-el-sub, .cd-el-msg) { white-space: pre-wrap; max-height: 320px; overflow: auto; } .gf-askc-h > .cd-perm-dn { line-height: 22px; }
 .gf-askc .gf-askc-in.cd-el-url { max-height: 160px; overflow: auto; word-break: break-all; } .gf-askc-in.cd-el-url b { display: inline; }

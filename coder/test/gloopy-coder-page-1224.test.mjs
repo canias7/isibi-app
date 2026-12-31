@@ -105,6 +105,20 @@ for (const dark of [false, true]) for (const phone of [false, true]) test("GC3 C
   } finally { await ctx.close(); }
 });
 
+// (THE SAME CARD AS IN CODER'S OWN CHAT, 2026-12-31: gray, all of the plan in the box, its choices as Coder gives them; to edit it, open Coder.)
+for (const phone of [false, true]) test("GC3b Coder's plan in Mate's chat is the gray ask card, " + (phone ? "phone" : "desktop"), { skip }, async () => {
+  const plan = { type: "permission", pid: "plan0001", tool: "plan", plan: "# Workout tracker\n\n1. Make `index.html`\n2. Add this week\n\n" + "One more thing to look at.\n\n".repeat(20) };
+  const m = await mate({ phone, events: ASKED, chats: { "chat-work0001": { title: "Workout tracker", state: "needs", kind: "permission", card: plan } }, status: () => 200 }), { p, x, ctx, errors } = m;
+  try {
+    await p.waitForSelector(".gls-coder .gf-askc.is-plan"); await m.shot("card-plan");
+    assert.deepEqual(await p.$eval(".gls-coder .gf-askc", (k) => [k.querySelector(".gf-askc-q").innerText, k.querySelector("[data-ask-in] h4").innerText, k.querySelectorAll("[data-ask-in] ol > li").length, [...k.querySelectorAll(".gf-askc-b button")].map((b) => [b.innerText.trim(), b.dataset.gca, b.className]), k.querySelectorAll("textarea, [data-plan-edit]").length, k.scrollWidth <= k.clientWidth + 1 && k.getBoundingClientRect().right <= innerWidth]),
+      ["Go ahead with this plan?", "Workout tracker", 2, [["No, keep planning", "no", "gf-askc-no"], ["Yes, and use Auto", "auto", "gf-askc-yes"], ["Yes, and use Manual", "acceptEdits", "gf-askc-yes"]], 0, true]);
+    assert.equal(await p.$(".gls-coder :is(.gls-cw, .gls-ca)"), null, "nothing of the older card"); await p.click(".gls-coder .gf-askc-all"); await p.waitForSelector(".gls-coder [data-ask-in].is-all");
+    await p.dblclick('.gls-coder [data-gca="acceptEdits"]'); await p.waitForTimeout(300); assert.deepEqual(x.answers.map((a) => [a[0], a[1].pid, a[1].choice]), [["chat-work0001", "plan0001", "acceptEdits"]]);
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
 for (const dark of [false, true]) for (const phone of [false, true]) test("GC4 what Coder made, under its news: preview, address, Open; once, as it is now; offline is said, " + (phone ? "phone" : "desktop") + ", " + (dark ? "dark" : "light"), { skip }, async () => {
   const page = { id: "p1", title: "Workout tracker", version: 2, link: L1, shared: false };
   const m = await mate({ dark, phone, chats: { "chat-work0001": { title: "Workout tracker", state: "done", pages: [page, { ...page, title: "Bad", link: "javascript:alert(1)" }] }, "chat-pict0001": { title: "Icon", state: "done", pic: JPG } },

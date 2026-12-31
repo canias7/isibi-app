@@ -7,7 +7,7 @@ const S = await import("../container/server.mjs");
 const { PLAN_SHOW_MAX } = await import("../container/coder-plan.mjs");
 
 test("H9-P1 the plan's edit box and the runner have the same limit", () => {
-  const box = /<textarea class="cd-perm-note cd-plan-text"[^>]*maxlength="(\d+)"/.exec(readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"));
+  const box = /<textarea class="gf-askc-ed"[^>]*maxlength="(\d+)"/.exec(readFileSync(new URL("../public/ask-card.js", import.meta.url), "utf8"));
   assert.equal(Number(box && box[1]), PLAN_SHOW_MAX);
 });
 test("H9-P2 the long instructions note, for one file and for more", () => {

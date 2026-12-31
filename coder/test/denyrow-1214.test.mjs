@@ -339,12 +339,12 @@ test("DR6 a declined question reads \"Declined\"; the turn goes on, so there is 
 
 const PLAN = [{ type: "permission", pid: "p1", tool: "plan", id: "c1", plan: "# Fix the cart total\n\n1. Add the tax in cart.js\n2. Test it" }];
 test("DR7 a rejected plan: one line, \"Plan · Rejected\"; Coder keeps planning, so there is no Interrupted row", skip, async () => {
-  const { p, browser, errors, saves } = await deny({ ev: PLAN, after: "() => [{ type: 'done', text: 'What should the plan cover instead?' }]", text: "Plan the fix", live: ".cd-plan.is-live" }, (p) => p.click('.cd-plan.is-live [data-perm-choice="no"]'));
+  const { p, browser, errors, saves } = await deny({ ev: PLAN, after: "() => [{ type: 'done', text: 'What should the plan cover instead?' }]", text: "Plan the fix", live: ".gf-askc.is-plan.is-live" }, (p) => p.click('.gf-askc.is-plan.is-live [data-perm-choice="no"]'));
   try {
     await p.waitForSelector("text=What should the plan cover instead?", { timeout: 10000 });
     const g = await look(p);
     assert.deepEqual(g.lines, ["Plan · Rejected"]);
-    assert.equal(await p.$(".cd-plan"), null, "the plan's card itself is gone");
+    assert.equal(await p.$(".gf-askc.is-plan"), null, "the plan's card itself is gone");
     assert.deepEqual(g.rej, [{ text: "· Rejected", color: GREY, weight: "400" }]);
     assert.deepEqual(g.intr, []);
     assert.ok(await p.evaluate(() => !!(document.querySelector(".cd-rejline").compareDocumentPosition([...document.querySelectorAll(".cd-ai")].pop()) & Node.DOCUMENT_POSITION_FOLLOWING)), "the line stands before what Coder said next");

@@ -98,11 +98,11 @@ test("FC3 the dark sheet has no box for them either", () => {
 // THE PAGE: each kind of card played into the chat (the desktop app's runner faked, no AI call), then every element in the
 // chat and in the ask above the box is checked for a box of its own. What may keep one: chips, icon tiles, the waiting
 // line's highlighter, output (a step's Input and Output), and the workflow's phases diagram; and Coder's own words and its question, gray since 2026-12-30.
-const BOXED = ".cd-secret, .cd-plan";
-const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z]+)*|gf-askc-(in|no|yes)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
+const BOXED = ".cd-secret";
+const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z]+)*|gf-askc-(in|no|yes|f)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|cd-filecard-icon|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
 const SHOTS = process.env.FLOAT_SHOTS || "";
 const PLAYS = [
-  ["ask", ".cd-ask.is-live"], ["plan", ".cd-permin .cd-plan"], ["perm", ".gf-askc.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
+  ["ask", ".cd-ask.is-live"], ["plan", ".gf-askc.is-plan.is-live"], ["perm", ".gf-askc.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
   ["helperdone", ".cd-hd-sum"], ["workflow", ".cd-wfc"], ["bg", ".cd-group"], ["cards", ".cpx-card"], ["asks", "[data-elicit-done]"], ["notes", ".cd-goalline"],
 ];
 for (const dark of [false, true]) {
@@ -128,7 +128,7 @@ for (const dark of [false, true]) {
   });
 }
 
-test("FC5 the key card and its family, and the plan card, keep their card (light and dark)", () => {
+test("FC5 the key card and its family, and an old Mate chat's plan, keep their card (light and dark); Coder's plan is the gray ask card", () => {
   assert.deepEqual(rules(CSS, ".cd-secret"), ["border:1px solid #e8e8e8;border-radius:18px;padding:22px 20px 18px;margin:10px 0;background:#fbfbfb;text-align:center"]);
   assert.match(CSS, /\.cd-secret-icon\{width:52px;height:52px;margin:0 auto 12px;/);
   assert.match(rules(CSS, ".cd-perm.cd-plan")[0], /padding: 22px 26px 20px; border: 1px solid #e9e9e9; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba\(0,0,0,\.04\), 0 8px 24px rgba\(30, 30, 30,\.05\);/);
@@ -137,15 +137,13 @@ test("FC5 the key card and its family, and the plan card, keep their card (light
   assert.match(rules(CSS, ".cd-plan .cd-perm-q")[0], /margin: 18px 0 10px; padding-top: 16px; border-top: 1px solid #efefef;/);
   assert.match(rules(CSS, ".cd-plan .cd-perm-done")[0], /padding-top: 12px; border-top: 1px solid #efefef;/);
   assert.match(CSS, /\.cd-perm\.cd-plan \{ padding: 16px 16px 14px; \}/);
-  assert.match(rules(CSS, "#gfApp .cd-permin > .cd-perm.cd-plan")[0], /border: 1px solid #e5e5e5 !important; border-radius: 18px !important; padding: 20px 22px !important; background: #fff !important; box-shadow: 0 6px 24px rgba\(0, 0, 0, \.09\) !important;/);
-  assert.match(CSS, /#gfApp \.cd-permin:has\(> \.cd-plan\) \{ border-radius: 18px; \}/);
+  assert.doesNotMatch(CSS + DARK, /cd-permin[^{]*cd-plan/);
   // The dark copy.
   assert.match(DARK, /\.cd-secret \{ border: 1px solid #3d3d3d; background: #1b1b1b \}/);
   assert.match(DARK, /\.cd-perm\.cd-plan \{ border: 1px solid #3c3c3c; background: #262626;/);
   assert.match(DARK, /\.cd-plan-body h4:first-child \{ border-bottom: 1px solid #373737;/);
   assert.match(DARK, /\.cd-plan \.cd-perm-q \{ border-top: 1px solid #373737;/);
   assert.match(DARK, /\.cd-plan \.cd-perm-done \{ border-top: 1px solid #373737 \}/);
-  assert.match(DARK, /#gfApp \.cd-permin > \.cd-perm\.cd-plan \{ background: #2d2d2d !important; border-color: #424242 !important;/);
 });
 
 const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote|cd-note|cd-cmd|cd-perm-done)( |$)/; // (chat-look.css)
