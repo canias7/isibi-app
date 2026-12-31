@@ -10,6 +10,8 @@ const D = 864e5, H = 36e5, now = Date.now(), mid = (n = 0) => { const t = new Da
 const T = (id, o) => ({ view: "task", id, name: id, prompt: "Do " + id, cron_expression: "59 23 * * *", run_once_at: null, timezone: tz, schedule: "", has_schedule: true, repo: null, enabled: true, model: null, effort: "low", connectors: "all", created_at: iso(now - 10 * D), next_run_at: iso(+mid(1) + 9 * H), last_run: null, hooks: [], runs: [], run_counts: { total: 0 }, ...o });
 const M = (id, o) => ({ id, name: id, task: "Do " + id, since: 1, tz, every: "day", time: "23:59", next: +mid(1) + 8 * H, chat: "gloopy-inbox", ...o });
 const LOOK = { init: "window.__lscLookMs = 250" };
+/** Opens a task: in the week on a computer, in the day's list on a phone. */
+const opener = (p) => async (id) => { await p.evaluate((n) => { const e = document.querySelector('[data-id="' + n + '"]'); (e.querySelector("[data-open]") || e).click(); }, id); await p.waitForSelector(".mts-open"); };
 /** Coder's page. `s`: what the server has, changed by a test as another device would; `s.rows`: a task's past runs, as the server lists them. */
 async function coder({ tasks = [], alerts = [], chats = null, rows = [], ...o } = {}) {
   const s = { tasks, alerts, chats, rows, sent: [], fail: null, asked: 0 }, all = () => ({ ok: true, cloud: true, trigger_max: 50, triggers: s.tasks, alerts: s.alerts, alerts_ready: true, alert_connectors: [{ id: "github", name: "GitHub", ok: true }], devices: { count: 1 }, environments: [], crons: [], wake: null });
@@ -18,7 +20,7 @@ async function coder({ tasks = [], alerts = [], chats = null, rows = [], ...o } 
     if (s.chats && /\/projects$/.test(p) && !body) return { ok: true, cloud: true, projects: s.chats }; if (!/coder\/schedules$/.test(p)) return undefined;
     if (u.searchParams.get("runs")) { s.asked++; return { ok: true, data: s.rows, has_more: false }; } if (body) { s.sent.push(b); if (s.fail) return s.fail; if (b.create) { s.tasks = [...s.tasks, T("new", b.create)]; return { ...all(), created: "new" }; } if (b.run && s.onRun) s.onRun(); } return all();
   } }), p = x.p; await p.waitForSelector(".cds .mts-h"); await p.waitForFunction(() => !document.querySelector(".mts-wait"));
-  return { ...x, s, openIt: async (id) => { await p.evaluate((n) => { const e = document.querySelector('[data-id="' + n + '"]'); (e.querySelector("[data-open]") || e).click(); }, id); await p.waitForSelector(".mts-open"); }, how: () => p.$$eval(".mts-rec button:not([data-all])", (l) => l.map((e) => e.querySelector("small, .mts-fail").textContent)) };
+  return { ...x, s, openIt: opener(p), how: () => p.$$eval(".mts-rec button:not([data-all])", (l) => l.map((e) => e.querySelector("small, .mts-fail").textContent)) };
 }
 /** The Mates' page. */
 async function mates({ tasks = [], alerts = [], log = [], ...o } = {}) {
@@ -45,7 +47,7 @@ for (const [phone, dark] of [[false, false], [true, false], [false, true], [true
   // The switches: all on, one off turns the first off, and what is made says which.
   { const x = c, on = () => x.p.$$eval(".mts-ps.is-many input", (l) => l.map((e) => [e.getAttribute("role"), e.checked].join(" "))); const was = await on(); assert.ok(was.length >= 2 && was.every((v) => v === was[0]) && /^switch/.test(was[0]), was.join()); await x.p.locator(".mts-ps.is-many .mts-p").nth(1).click({ position: { x: 20, y: 16 } }); const now = await on(); assert.notEqual(now[1], was[1]); assert.equal(now[0], now[1], "the first one is on only while all are"); await x.p.locator(".mts-ps.is-many .mts-p").nth(0).click({ position: { x: 20, y: 16 } }); assert.deepEqual(await on(), was); }
   for (const x of [c, m]) { await x.p.click(".gls-dlg .gls-x"); await away(x.p); assert.deepEqual(x.s.sent, [], "the X only leaves"); }
-  await c.openIt("Morning news"); await m.p.locator('.mts-it[data-id="Morning news"]').first().click(); await m.p.waitForSelector(".mts-open"); const t = []; for (const [who, x] of [["coder", c], ["mates", m]]) { await x.p.waitForTimeout(350); t.push(await drawn(x.p)); await shoot(x.p, "task-open-" + who + "-" + tag); }
+  await c.openIt("Morning news"); await opener(m.p)("Morning news"); const t = []; for (const [who, x] of [["coder", c], ["mates", m]]) { await x.p.waitForTimeout(350); t.push(await drawn(x.p)); await shoot(x.p, "task-open-" + who + "-" + tag); }
   for (const k of ["box", "x", "sw"]) assert.deepEqual(t[0][k], t[1][k], "A task, " + k); assert.equal(a.sw, t[1].sw, "a connector's switch is the switch every task has"); for (const x of [c, m]) assert.match(await x.p.innerText(".mts-open"), /What to do/); assert.match(await c.p.innerText(".mts-open"), /Run now/); assert.doesNotMatch(await m.p.innerText(".mts-open"), /Run now/);
   await c.end(); await m.end();
 });
