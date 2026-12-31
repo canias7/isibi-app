@@ -5,17 +5,19 @@
 // WHAT GOES ALONG: the asker's own words, then the messages they replied to, one after the other back to the first (never the rest
 // of the chat), between two marks as INFORMATION. Nobody else's words are ever an instruction.
 //
-// WHAT COMES BACK: the answer to that one message and nothing else of the chat it is in, which is a person's own (`lookAsk`).
+// WHAT COMES BACK: the answer to that one message, with the files and pages it gave, and nothing else of the chat it is in, which is a
+// person's own (`lookAsk`). When it handed work to Coder for that message, what came of it comes too, once the Mate has said so (`lookLater`).
 //
 // WHO READS IT LATER: a Premium seat may read what a Standard seat asked a Mate, but never a private chat between people. So the
 // marks carry a number this server gave and wrote down beside the chat, and what is between them is left out for any reader but the
 // chat's own person (closePrivate), with every copy of those lines in the answers.
 import { getJson, updateJson } from "./coder-store.mjs";
-import { chatState } from "./gloopy-coder.mjs";
-import { keepFile } from "./gloopy-files.mjs";
+import { chatState, readHanded } from "./gloopy-coder.mjs";
+import { keepFile, fileOf, extOf } from "./gloopy-files.mjs";
 import { resultOf } from "../container/gloopy-coder.mjs";
 import { tintOf } from "../container/gloopy-chats.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
+import { attachName } from "./coder-attach.mjs";
 import { M } from "./messages-config.mjs";
 
 const markKey = (place, chat) => "coder/" + place + "/" + chat + "/from-messages.json";
@@ -167,12 +169,80 @@ export async function lookAsk(bucket, coder, who, job) {
   // (Read in the middle of something else, or sent together with it: one answer for both.)
   const mixed = at >= 0 && evs[at].queued === true, turn = Math.max(job.turn, ...(Array.isArray(meta.marks) ? meta.marks : []).filter((m) => m && m.ev <= at).map((m) => Number(m.turn) || 0));
   const next = [at < 0 ? -1 : evs.findIndex((e, i) => i > at && e && ["user", "chatmsg"].includes(e.type) && !okd(evs, i)), byItself(meta, evs, turn)].filter((i) => i >= 0), end = next.length ? Math.min(...next) : -1, part = at < 0 || mixed ? [] : evs.slice(at + 1, end < 0 ? undefined : end);
-  const done = part.filter((e) => e && e.type === "done" && e.text).at(-1), bad = part.filter((e) => e && (e.type === "stopped" || e.type === "error")).at(-1);
+  const over = outcome(part);
   // (Its person said OK, or answered what it asked: a later turn, and still this message's work until somebody writes something new.)
-  if (!done && !bad && at >= 0 && end < 0 && !mixed && busy) return s.state === "needs" ? { state: "needs", kind: s.kind } : { state: "working" };
-  if (!done && !bad) return { state: "done", text: "", elsewhere: true, pages: [] };
-  const text = hideKeys(String((bad || done).text || "")).text, pages = (resultOf(part).pages || []).map((p) => ({ title: String(p.title || "Page").slice(0, 120), link: p.link || "", shared: p.shared === true }));
-  return { state: bad ? "failed" : "done", text: text.length > M.textMax ? text.slice(0, M.textMax - 1) + "…" : text || (bad ? "It stopped before it was done." : "Done."), more: text.length > M.textMax, pages };
+  if (!over && at >= 0 && end < 0 && !mixed && busy) return s.state === "needs" ? { state: "needs", kind: s.kind } : { state: "working" };
+  return over ? { ...over, turn } : { state: "done", text: "", elsewhere: true, pages: [], files: [], handed: [], turn };
+}
+/** What came of a stretch of that chat's steps, or null when it has no end: { state, text, more, pages, files: [{ id }], handed: [the Coder chats it gave work to] }. */
+function outcome(part) {
+  const done = part.filter((e) => e && e.type === "done" && e.text).at(-1), bad = part.filter((e) => e && (e.type === "stopped" || e.type === "error")).at(-1); if (!done && !bad) return null;
+  const text = hideKeys(String((bad || done).text || "")).text, of = (type, k) => [...new Set(part.filter((e) => e && e.type === type && typeof e[k] === "string" && e[k]).map((e) => e[k]))];
+  return { state: bad ? "failed" : "done", text: text.length > M.textMax ? text.slice(0, M.textMax - 1) + "…" : text || (bad ? "It stopped before it was done." : "Done."), more: text.length > M.textMax, pages: pagesOf(resultOf(part).pages), files: of("file", "id").map((id) => ({ id })), handed: of("coder", "chat") };
+}
+const pagesOf = (l) => (Array.isArray(l) ? l : []).map((p) => ({ title: String(p.title || "Page").slice(0, 120), link: p.link || "", shared: p.shared === true }));
+/**
+ * WHAT CODER MADE OF IT, LATER (2026-12-31). A Mate that handed work to Coder answers "Coder is on it"; when Coder is done it is told, and
+ * tells its person, in a turn of its own. That turn belongs to this ask when all that Coder's last message carried came from this ask
+ * (`turns`: the turns of that chat which are this ask's), and the person wrote nothing into it, here or there. `job`: { ai, turns, chats:
+ * the Coder chats followed, got: the turns brought already }.
+ * → { ready: [{ in, state, text, pages, files, handed }], ended: [why] (over without a word), chats (still followed), state: "working" |
+ * "waits" | "elsewhere" | "", kind }.
+ */
+export async function lookLater(bucket, coder, who, job) {
+  const s = await chatState(bucket, coder, who, job.ai), out = { ready: [], ended: [], chats: [], state: "", kind: "" }, turns = new Set(job.turns), got = new Set(job.got);
+  if (s.state === "deleted") return { ...out, ended: ["That Mate was deleted."] };
+  const all = await readHanded(bucket, who.id), turnOf = (f) => (String(f).startsWith(job.ai + ":") ? Number(String(f).slice(job.ai.length + 1)) : NaN), ours = (from) => Array.isArray(from) && from.length > 0 && from.every((f) => turns.has(turnOf(f)));
+  const ORDER = ["", "elsewhere", "working", "waits"], later = (state, kind = "") => { if (ORDER.indexOf(state) > ORDER.indexOf(out.state)) Object.assign(out, { state, kind }); };
+  let evs = null, meta = null;
+  for (const chat of job.chats) {
+    const x = all.find((y) => y.chat === chat && y.gloopy === job.ai), first = Math.min(...turns);
+    // (What Coder was asked in that chat before this ask is not looked at. What its person asks there after this ask has its answer is theirs.)
+    const news = ((x && x.news) || []).filter((n) => n && !got.has(n.in) && !(n.from || [""]).every((f) => turnOf(f) < first)), theirs = (from) => !(from || [""]).some((f) => turns.has(turnOf(f))) && ((x && x.news) || []).some((n) => got.has(n.in));
+    let on = true, elsewhere = false, quiet = false;
+    for (const n of news) {
+      if (n.own || !ours(n.from)) { quiet = theirs(n.from); elsewhere = !quiet; break; }
+      if (s.turn < n.in || (s.turn === n.in && ["working", "needs", "waiting"].includes(s.state))) { later(s.state === "needs" ? "waits" : "working", s.kind); on = false; break; }
+      if (!evs) { const l = await getJson(bucket, "coder/" + who.id + "/" + job.ai + "/events.json", []); evs = Array.isArray(l) ? l : []; meta = (await getJson(bucket, metaKey(who.id, job.ai), null)) || {}; }
+      const m = (Array.isArray(meta.marks) ? meta.marks : []).find((y) => y && !y.qid && y.turn === n.in), at = m ? evs.findIndex((e, i) => i >= m.ev && e && ["note", "user", "chatmsg"].includes(e.type) && !e.wait) : -1;
+      // (That turn is known by the line it opens with: anything else, and it is not looked into.)
+      if (at < 0 || evs[at].type !== "note" || evs[at].text !== n.said) { elsewhere = true; break; }
+      const next = [evs.findIndex((e, i) => i > at && e && ["user", "chatmsg"].includes(e.type) && !okd(evs, i)), byItself(meta, evs, n.in)].filter((i) => i >= 0), over = outcome(evs.slice(at + 1, next.length ? Math.min(...next) : undefined));
+      if (!over && !next.length && s.state !== "done" && s.state !== "stopped") { later(s.state === "needs" ? "waits" : "working", s.kind); on = false; break; }
+      if (!over) { elsewhere = true; break; }
+      got.add(n.in); turns.add(n.in); out.ready.push({ in: n.in, ...over, pages: [...over.pages, ...pagesOf(n.pages).filter((p) => p.link && !over.pages.some((q) => q.link === p.link))] });
+    }
+    if (quiet) continue;
+    if (elsewhere) { later("elsewhere"); continue; }
+    if (!on) { out.chats.push(chat); continue; }
+    if (x && x.open) {
+      if (!ours(x.from)) { if (!theirs(x.from)) later("elsewhere"); continue; }
+      const c = await chatState(bucket, coder, who, chat, { hold: x.hold }); out.chats.push(chat); later(c.state === "needs" ? "waits" : "working", c.kind);
+    } else if (!x || (x.end || (x.told && "told")) !== "told") out.ended.push(x && x.end === "deleted" ? "Its chat with Coder was deleted." : "Coder stopped before it was done.");
+  }
+  return out;
+}
+/** The kinds of file that are words: a key in one is hidden, as in what a Mate says. */
+const WORDS = new Set("txt md csv tsv json xml yaml yml html htm ics vcf eml ipynb log py js ts sql css sh svg rtf".split(" "));
+/** A text's bytes with every key in it hidden; the same bytes when there is none. */
+function noKeys(bytes) {
+  const two = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "";
+  let text, whole = true; try { text = new TextDecoder(two || "utf-8", { fatal: true, ignoreBOM: !two }).decode(bytes); } catch { whole = false; text = ""; for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192)); }
+  const h = hideKeys(text); if (!h.count) return bytes;
+  return whole ? new TextEncoder().encode(h.text) : Uint8Array.from(h.text, (c) => c.charCodeAt(0));
+}
+/**
+ * A FILE A MATE GAVE in its answer, as it goes into the team's chat: { name, size, sent, body }, the body as sealFile takes one, or { why }:
+ * "gone", or "big". Only what that Mate itself handed over: never one its person sent it.
+ */
+export async function giftOf(bucket, who, ai, id) {
+  const got = await fileOf(bucket, who.id, id), f = got && got.item, shut = (why) => { if (got && got.body && got.body.cancel) got.body.cancel().catch(() => {}); return { why }; };
+  if (!f || f.dir !== "out" || (f.chat && f.chat !== ai)) return shut("gone");
+  if (f.size > M.fileMax) return shut("big");
+  let body = got.body, size = f.size;
+  if (WORDS.has(extOf(f.name))) { body = noKeys(new Uint8Array(await new Response(got.body).arrayBuffer())); size = body.length; }
+  const name = attachName(hideKeys(f.name).text) || "file", n = new TextEncoder().encode(name), r = new Response(body).body.getReader();
+  return { name, size, sent: 2 + n.length + size, body: new ReadableStream({ start(c) { c.enqueue(Uint8Array.from([n.length >> 8, n.length & 255, ...n])); }, async pull(c) { const x = await r.read(); if (x.done) c.close(); else c.enqueue(x.value); }, cancel: (e) => r.cancel(e) }) };
 }
 /** An ask stopped: taken out of that chat's line, or its work ended. What that chat does of its person's own goes on. */
 export async function stopAsk(bucket, coder, who, job) {
