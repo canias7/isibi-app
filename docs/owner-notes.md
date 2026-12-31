@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: the new page of Messages (still off on the site)
+
+- There is no "Everyone" chat any more. A team starts with no chats, and only the chats somebody starts are there.
+- A new group tells you about every message until you choose something else (All, Only @me, or Off).
+- Search also finds files by their name.
+
 ## 2026-12-31: Messages, the part behind the page, checked and put right (still off on the site)
 
 Messages had only been tried with stand-ins. Now the whole of it was run on Cloudflare's own engine on our machine, with several people, 100 lines open and 10,000 messages. No AI call, nothing paid. Fixed:

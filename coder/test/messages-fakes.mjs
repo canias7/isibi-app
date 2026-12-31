@@ -110,14 +110,22 @@ export function talk({ real = false, messages = "on", ...o } = {}) {
   w.room = (t) => w.env.TEAM_ROOM.all.get(t.id);
   /** Time goes by, and the room does what is due. */
   w.pass = async (t, ms = 0) => { w.forward(ms); const r = w.room(t); for (let i = 0; i < 3 && (await r.tick()); i++); await r.settle(); };
-  let n = 0;
+  let n = 0; const ALL = new Map();
   /** `at(p, t)`: this person's Messages in team t. */
   w.at = (p, t) => {
     const base = "/messages/" + t.id;
     const a = { p, get: (x) => p.get(base + x), post: (x, b) => p.post(base + x, b), start: async () => (await p.get(base + "/start")).d,
       say: async (chat, text, more = {}) => p.post(base + "/send", { chat, text, nonce: "nonce-" + (++n) + "-xx", ...more }),
       dm: async (q) => (await p.post(base + "/dm", { uid: q.id })).d.id, group: async (name, ...ps) => (await p.post(base + "/group", { name, people: ps.map((x) => x.id) })).d.id,
-      all: async () => (await a.start()).chats.find((c) => c.kind === "all").id, find: async (q, before) => p.post(base + "/find", { q, ...(before ? { before } : {}) }), msgs: async (chat) => (await p.get(base + "/chat?id=" + chat)).d.msgs,
+      // (A group with everybody who is in the team, made by the first one who asks for it; who joined since is put in.)
+      all: async () => {
+        const s = await a.start(), had = s.chats.find((c) => c.id === ALL.get(t.id)), rest = s.people.filter((x) => x.in && x.uid !== s.me && !(had && had.people.includes(x.uid))).map((x) => x.uid);
+        if (had) { if (rest.length) await p.post(base + "/add", { chat: had.id, people: rest }); return had.id; }
+        const id = (await p.post(base + "/group", { name: "All of us", people: rest })).d.id; ALL.set(t.id, id); return id;
+      },
+      find: async (q, before) => p.post(base + "/find", { q, ...(before ? { before } : {}) }), 
+      // (Without the line that says who made a group: what is asked about is what was written.)
+      msgs: async (chat) => (await p.get(base + "/chat?id=" + chat)).d.msgs.filter((m) => !(m.note && m.note.what === "made")),
       file: async (chat, name, bytes, more = "") => { const r = await w.raw(p, base + "/files?chat=" + chat + more, bytes, name); return r; },
       /** An open line: what came in is in `.got`. */
       async line({ since = 0, vis = true, chat = "" } = {}) {

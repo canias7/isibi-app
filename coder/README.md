@@ -5642,10 +5642,13 @@ next `rev`; a page that was away asks for what came after the last one it has (m
 every 8 seconds. A new chat, and an archived one that comes back, reach every open page with its first message. A new group takes a `nonce` too: asked for
 again after a lost answer, it is the same group. From a search's hit far back the page reads on with `chat?id=&after=<n>`, while the answer says `cut`.
 
+**Only chats that somebody began** (2026-12-31): one with a person (`dm`) or a group. Nobody is put into a chat by joining the team; a chat with a person shows for the
+other one with its first message.
+
 **A group with no name** is called by the others in it, for each reader their own ("Kim and Leo", "Kim, Leo, Mia and 4 others"): the chat then carries
 `unnamed: true`. It can be named later; a name can be changed, not taken away.
 
-**Who is told on their devices.** Those whose choice for the chat says so, unless a page of theirs is in front of them. A page that has not been heard
+**Who is told on their devices.** Those whose choice for the chat says so (every message till they choose; or Only @me: their name, `@everyone`, a reply to them; or Off), unless a page of theirs is in front of them. A page that has not been heard
 of for 75 seconds (`heardMs`) is not. A blocked account is told nothing.
 
 **Signing in still counts.** An open line carries nothing after ten minutes: the page takes a new one, and so passes the teams' check again. When
@@ -5676,7 +5679,7 @@ of 1 MB, so any stretch can be asked for (`Range`).
 - **Damaged or moved in the storage:** the message says that it can't be read; it is never empty. What can't be seen: a row that was deleted, or an older
   version of the same message put back.
 - **One turn at a time.** Sealing waits, so each thing asked of the room has its `turn`; what it writes is sealed first and then written in one go.
-- **A search** opens messages one by one, at most 10,000 (or 8 MB) for one question; the page asks on from `next`.
+- **A search** looks in what was written and in the names of files (2026-12-31). It opens messages one by one, at most 10,000 (or 8 MB) for one question; the page asks on from `next`.
 
 **@ calls the writer's own Mates only**, by the names they gave them; `@Coder` is only text. The Mate gets the message and those before it in its chain
 of replies (at most 20, and at most `askMax` characters: the start is left out and that is said; at most three Mates for one message), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the

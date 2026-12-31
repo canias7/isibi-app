@@ -33,7 +33,7 @@ test("a team's messages in workerd: written, brought over open lines, kept throu
   const ana = as("ana", 1), leo = as("leo", 2), mia = as("mia", 3);
   try {
     const t = (S.pay((await ana.ask("/team", { name: "Shop", every: "month" })).url), (await ana.ask("/team?paid=1")).made), at = "/messages/" + t.id;
-    for (const p of [leo, mia]) { const r = await ana.ask("/team/" + t.id + "/invite", { emails: [p.email], kind: "standard" }); assert.equal((await p.ask("/team/join", { team: t.id, secret: r.sent[0].link.split(".").at(-1), agree: "admin" })).status, 200); }
+    for (const p of [leo, mia]) { const r = await ana.ask("/team/" + t.id + "/invite", { emails: [p.email], kind: "standard", pay: true }); assert.equal((await p.ask("/team/join", { team: t.id, secret: r.sent[0].link.split(".").at(-1), agree: "admin" })).status, 200); }
     const line = async (p, hello = {}) => { const { ticket } = await p.ask(at + "/ticket", {}), ws = new WebSocket(new URL("/api/coder" + at + "/live", url).href.replace("http", "ws"), ["gf-messages", ticket]); lines.push(ws); ws.got = []; ws.of = (x) => ws.got.filter((y) => y.t === x); ws.onmessage = (e) => ws.got.push(e.data === "pong" ? "pong" : JSON.parse(e.data)); ws.onclose = (e) => { ws.code = e.code; };
       assert.ok(await until(() => ws.readyState === 1)); ws.send(JSON.stringify({ t: "hello", since: 0, vis: true, chat: "", ...hello })); assert.ok(await until(() => ws.of("hello").length)); return ws; };
     let n = 0; const say = (p, chat, text, more = {}) => p.ask(at + "/send", { chat, text, nonce: "nonce-000" + ++n, ...more }), read = async (p, chat) => (await p.ask(at + "/chat?id=" + chat)).msgs;

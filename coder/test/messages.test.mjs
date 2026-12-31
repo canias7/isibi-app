@@ -20,9 +20,9 @@ for (const [name, o] of [["its own switch", { messages: "off" }], ["the teams' s
   if (o.messages) { const t = await w.team(ana); assert.equal((await ana.get("/team")).d.teams.length, 1); for (const p of ["start", "live", "chat?id=x"]) assert.equal((await ana.get("/messages/" + t.id + "/" + p)).status, 404); assert.equal((await ana.post("/messages/" + t.id + "/send", {})).status, 404); assert.equal(w.env.TEAM_ROOM.all.size, 0); }
 }, o);
 
-run("Everyone is there from the start; a message comes in by itself, once, in order, for those in the chat", async (w) => {
+run("a message comes in by itself, once, in order, for those in the chat", async (w) => {
   const { A, L, I, leo } = await shop(w), all = await A.all(), l = await L.line(), i = await I.line();
-  assert.equal(l.of("hello")[0].chats[0].name, "Everyone"); assert.equal(l.of("hello")[0].people.length, 3);
+  assert.equal(l.of("hello")[0].chats[0].name, "All of us"); assert.equal(l.of("hello")[0].people.length, 3);
   const r = await A.say(all, "Morning!\nCoffee?  <b>hi</b>", { nonce: "same-nonce" }), again = await A.say(all, "Morning!", { nonce: "same-nonce" });
   assert.equal(again.d.m.id, r.d.m.id); assert.equal(again.d.again, true);
   await L.say(all, "Yes"); await A.say(all, "Good");
@@ -82,7 +82,6 @@ run("a group is for the people in it: who comes later sees nothing from before, 
   // The last one out takes it along.
   await L.post("/out", { chat: g, uid: leo.id }); await A.post("/out", { chat: g, uid: ana.id });
   assert.equal(w.room({ id: (await A.start(), [...w.env.TEAM_ROOM.all.keys()][0]) }).it.one("SELECT count(*) AS k FROM msgs WHERE chat = ?", g).k, 0);
-  assert.equal((await A.post("/out", { chat: await A.all(), uid: ana.id })).status, 403, "nobody leaves Everyone");
 });
 run("removed from the team: shut out at once, with an old sign-in, an old ticket and an open line; what they wrote stays under their name", async (w) => {
   const { t, A, L, ana, leo } = await shop(w), all = await A.all(), d = await L.dm(ana); await L.say(all, "I was here"); await L.say(d, "to Ana");
@@ -94,8 +93,8 @@ run("removed from the team: shut out at once, with an old sign-in, an old ticket
   const s = await A.start(), was = s.people.find((p) => p.uid === leo.id); assert.equal(was.name, "leo"); assert.equal(was.in, false);
   assert.deepEqual(words(await A.msgs(all)), ["I was here"]);
   assert.equal((await A.say(d, "are you there?")).d.error, "They are not in this team any more.");
-  // Back again: Everyone and the two of them, as they were.
-  await w.join(t, ana, leo); assert.deepEqual((await L.start()).chats.map((c) => c.kind).sort(), ["all", "dm"]);
+  // Back again: the two of them, as they were. A group's people add them themselves.
+  await w.join(t, ana, leo); assert.deepEqual((await L.start()).chats.map((c) => c.id), [d]);
 });
 run("an account deleted: “Former member”, and what they shared is taken back; a deleted team keeps its messages 14 days, then nothing is left", async (w) => {
   const { t, A, L, I, ana, leo } = await shop(w), all = await A.all(), base = "coder/teamroom-" + t.id + "/";
@@ -136,7 +135,7 @@ run("what is written is kept as words: no size, name, file or reaction gets thro
   const x = (await A.say(all, "<img src=x onerror=alert(1)>\u202egnp.exe\u0000")).d.m.text; assert.equal(x, "<img src=x onerror=alert(1)>gnp.exe");
   assert.equal((await A.say(all, "a".repeat(8001))).status, 413); assert.equal((await A.say(all, "a".repeat(2e6))).status, 413); assert.equal((await A.say(all, "  \n ")).status, 400);
   for (const nonce of [undefined, "x", {}, "a".repeat(100)]) assert.equal((await A.say(all, "hi", { nonce })).status, 400);
-  for (const emoji of ["<b>", "abc", "1", "", 5, "👍".repeat(30)]) assert.equal((await A.post("/react", { id: (await A.msgs(all))[0].id, emoji, on: true })).status, 400, String(emoji));
+  for (const emoji of ["<b>", "abc", "1", "", 5, "👍".repeat(30)]) assert.equal((await A.post("/react", { id: (await A.msgs(all)).at(-1).id, emoji, on: true })).status, 400, String(emoji));
   const f = (await A.file(all, "../../etc/<script>alert(1)</script>.html", "<script>alert(1)</script>")).d.file; assert.equal(f.type, ""); assert.ok(!/[<>/]/.test(f.name), f.name);
   const tricky = (await A.file(all, "photo.png", "<svg onload=alert(1)>")).d.file; assert.equal(tricky.type, "", "a picture by its bytes, not its name");
   assert.equal((await A.say(all, "", { files: [f.id, tricky.id] })).status, 200);
@@ -166,9 +165,11 @@ run("read, unread, typing and who is here", async (w) => {
   assert.equal((await L.start()).chats.find((c) => c.id === d).unread, 0); assert.equal((await A.start()).chats.find((c) => c.id === d).seen[leo.id], m.n);
   l.leave(); assert.equal(a.of("here").at(-1).on, false); assert.equal((await A.start()).people.find((p) => p.uid === ana.id).here, true);
 });
-run("who is told: person to person, by name, a reply to them; never when it is off, in quiet hours, or with the page in front of them", async (w) => {
+run("who is told: all of them; with Only @me, by name or a reply to them; never when it is off, in quiet hours, or with the page in front of them", async (w) => {
   const { t, A, L, I, leo, mia } = await shop(w), all = await A.all(), i = await I.line({ vis: false }), told = (x) => x.of("msg").at(-1).tell === true; let l = await L.line({ vis: false });
-  await A.say(all, "lunch?"); assert.equal(told(l), false, "a group: only when it is about them");
+  await A.say(all, "breakfast?"); assert.equal(told(l), true, "a group, as nobody has chosen yet: every message"); assert.equal((await L.start()).chats[0].notify, "all");
+  for (const x of [L, I]) await x.post("/own", { chat: all, notify: "me" });
+  await A.say(all, "lunch?"); assert.equal(told(l), false, "Only @me: when it is about them");
   await A.say(all, "@Leo lunch?"); assert.equal(told(l), true); assert.equal(told(i), false);
   await A.say(all, "@everyone lunch"); assert.equal(told(i), true); await A.say(all, "mail leo@shop.test, `@leona`"); assert.equal(told(l), false);
   const m = (await L.say(all, "pizza")).d.m; await A.say(all, "ok", { reply: m.id }); assert.equal(told(l), true); assert.equal(told(i), false);
@@ -189,7 +190,7 @@ run("a team that is not paid for: everything can still be read and saved, nothin
   const { t, A, ana } = await shop(w), all = await A.all(); await A.say(all, "kept");
   await ana.post("/team/" + t.id + "/cancel"); w.forward(31 * DAY); w.stripe.renew(); await ana.get("/team/" + t.id + "?fresh=1");
   assert.equal((await A.say(all, "more")).status, 409); assert.deepEqual(words(await A.msgs(all)), ["kept"]);
-  const x = (await A.get("/export")).d; assert.deepEqual(x.messages.map((m) => [m.from, m.text]), [["ana", "kept"]]); assert.equal(x.chats[0].name, "Everyone");
+  const x = (await A.get("/export")).d; assert.deepEqual(x.messages.map((m) => [m.from, m.text]), [["ana", "kept"]]); assert.equal(x.chats[0].name, "All of us");
 });
 run("found by words, only in one's own chats; archived comes back with a new message", async (w) => {
   const { A, L, I, leo } = await shop(w), d = await A.dm(leo), all = await A.all(); await A.say(d, "The Blue sign"); await A.say(all, "a blue door"); await A.say(all, "100% sure_");

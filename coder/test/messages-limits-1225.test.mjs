@@ -34,7 +34,7 @@ run("files: ten in one message, not eleven; 25 MB to the byte; names of every ki
 run("nonsense sent to every address: always a plain answer, never a fall, and nothing is changed", async (w) => {
   const { A, t } = await four(w), all = await A.all(), m = (await A.say(all, "one")).d.m, what = async () => JSON.stringify((await A.msgs(all)).map(({ rev, ...m }) => m)), was = await what(), odd = [null, 0, -1, 1.5, 1e300, true, "", "x", "💥", "a".repeat(5000), [], [1], {}, { a: 1 }, ["__proto__"], all.toUpperCase()], keys = { send: ["chat", "nonce", "files", "reply", "text"], edit: ["id", "text", "ver"], delete: ["id"], react: ["id", "emoji"], read: ["chat", "n"], dm: ["uid"], group: ["name", "people"], set: ["chat", "name", "ver", "pic", "placed"], add: ["chat", "people"], out: ["chat", "uid"], own: ["chat", "notify"], halt: ["id"], unshare: ["id"], share: ["what", "chat", "events"], find: ["q", "before"] };
   for (const [op, fields] of Object.entries(keys)) for (const f of fields) for (const v of f === "text" ? odd.filter((x) => typeof x !== "string") : odd) {
-    const good = { send: { chat: all, text: "x".repeat(9000), nonce: "nonce-ok-1" }, edit: { id: m.id, text: "", ver: m.ver }, react: { id: m.id, emoji: "nope" }, set: { chat: all, name: "N", ver: 0 }, group: { name: "", people: [] } }[op] || {};
+    const good = { send: { chat: all, text: "x".repeat(9000), nonce: "nonce-ok-1" }, edit: { id: m.id, text: "", ver: m.ver }, react: { id: m.id, emoji: "nope" }, set: { chat: all, name: "All of us", ver: -1 }, group: { name: "", people: [] } }[op] || {};
     const r = await A.post("/" + op, { ...good, [f]: v }); assert.ok(r.status < 500, op + "." + f + "=" + JSON.stringify(v)?.slice(0, 20) + " → " + r.status); if (r.status !== 200) assert.ok(typeof r.d.error === "string" && !/undefined|\[object|sqlite|null/i.test(r.d.error), op + r.d.error); w.forward(5000);
   }
   for (const b of ["{", "null", "[]", "7", '"x"']) { const r = await w.raw(A.p, "/messages/" + t.id + "/send", b, "x"); assert.equal(r.status, 400, b); }
@@ -62,7 +62,7 @@ run("a chat of a hundred people: everybody has it, a hundred and first is not in
   const { tellRoom } = await import("../src/messages-config.mjs"); await tellRoom(w.env, t.id);
   const A = w.at(ana, t), all = await A.all(); assert.equal((await A.start()).chats.find((c) => c.id === all).people.length, 100); const lines = []; for (const p of people.slice(0, 30)) lines.push(await w.at(p, t).line());
   assert.equal((await A.say(all, "Hello all")).status, 200); assert.ok(lines.every((l) => l.of("msg").length === 1), "each open line once"); for (const p of [people[0], people[98]]) assert.equal((await w.at(p, t).msgs(all)).at(-1).text, "Hello all");
-  const g = await A.group("Everyone too", ...people); assert.equal((await w.at(people[50], t).start()).chats.find((c) => c.id === g).people.length, 100); assert.notEqual((await w.at(w.as("p100"), t).get("/start")).status, 200);
+  const g = await A.group("A second one", ...people); assert.equal((await w.at(people[50], t).start()).chats.find((c) => c.id === g).people.length, 100); assert.notEqual((await w.at(w.as("p100"), t).get("/start")).status, 200);
 });
 
 run("groups and their names; reactions; quick asks: each at its limit", async (w) => {

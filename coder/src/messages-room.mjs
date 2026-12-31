@@ -118,7 +118,7 @@ export class MessagesRoom {
     return { text: t, extra: JSON.stringify({ ...(e.share ? { share: e.share.id, ...(e.share.off ? { off: 1 } : {}) } : {}), box }) };
   }
   /** What a group is called; "" when nobody gave it a name. */
-  givenName(c) { return c.kind === "group" ? this.or(BAD_NAME, () => this.words(c.name, AT.chat(c.id), c.at)) : Promise.resolve(c.name); }
+  givenName(c) { return c.kind === "group" ? this.or(BAD_NAME, () => this.words(c.name, AT.chat(c.id), c.at)) : Promise.resolve(""); }
   /** The same for this reader: a group with no name is called by the others in it ("Kim and Leo"). */
   async chatName(c, uid = "") {
     const given = await this.givenName(c); if (given || c.kind !== "group") return given;
@@ -144,19 +144,15 @@ export class MessagesRoom {
     const out = [], freed = [];
     let changed = false;
     this.whole(() => {
-      if (!this.one("SELECT 1 FROM chats WHERE kind = 'all'")) { this.sql.exec("INSERT INTO chats (id, kind, name, by, at) VALUES (?, 'all', 'Everyone', '', ?)", id("c"), Date.now()); changed = true; }
-      const all = this.one("SELECT id FROM chats WHERE kind = 'all'").id, over = [r.deleted, r.until];
+      const over = [r.deleted, r.until];
       if (JSON.stringify(this.get("deleted", [0, 0])) !== JSON.stringify(over)) this.set("deleted", over);
       for (const p of r.people) {
         const had = this.one("SELECT * FROM people WHERE uid = ?", p.uid), x = { name: p.gone ? "" : p.name, role: p.role, place: p.place, pic: p.gone ? 0 : p.pic, does: p.gone ? "" : p.does, here: p.on ? 1 : 0, gone: p.gone ? 1 : 0 };
         if (had && Object.keys(x).every((k) => had[k] === x[k])) continue;
         changed = true;
         this.sql.exec("INSERT INTO people (uid, name, role, place, pic, does, here, gone) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (uid) DO UPDATE SET name = excluded.name, role = excluded.role, place = excluded.place, pic = excluded.pic, does = excluded.does, here = excluded.here, gone = excluded.gone", p.uid, x.name, x.role, x.place, x.pic, x.does, x.here, x.gone);
-        if (x.here && !(had && had.here)) {
-          // (Back in the team: Everyone and their person-to-person chats are theirs again; a group's people add them themselves.)
-          this.sql.exec("INSERT INTO inchat (chat, uid, since, seen) VALUES (?, ?, 0, ?) ON CONFLICT (chat, uid) DO UPDATE SET out = 0", all, p.uid, this.get("n", 0));
-          this.sql.exec("UPDATE inchat SET out = 0 WHERE uid = ? AND chat IN (SELECT id FROM chats WHERE kind = 'dm')", p.uid);
-        }
+        // (Back in the team: their person-to-person chats are theirs again; a group's people add them themselves.)
+        if (x.here && !(had && had.here)) this.sql.exec("UPDATE inchat SET out = 0 WHERE uid = ? AND chat IN (SELECT id FROM chats WHERE kind = 'dm')", p.uid);
         if (!x.here && (!had || had.here)) {
           if (!r.deleted) {
             this.sql.exec("UPDATE inchat SET out = 1 WHERE uid = ?", p.uid);
@@ -219,7 +215,7 @@ export class MessagesRoom {
     const c = this.one(PRESENT, cid), people = this.inside(cid), me = people.find((p) => p.uid === uid), last = this.one("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n DESC LIMIT 1", cid, me.since);
     if (c.kind === "dm" && !last && c.by && c.by !== uid) return null;
     const unread = this.unread(cid, uid, me), given = await this.givenName(c);
-    return { id: cid, kind: c.kind, name: given || (await this.chatName(c, uid)), ...(c.kind === "group" && !given ? { unnamed: true } : {}), pic: c.pic, by: c.by, at: c.at, ver: c.ver, unread, notify: me.notify || (c.kind === "dm" ? "all" : "me"), archived: !!me.archived, people: c.kind === "dm" ? c.pair.split(" ") : people.map((p) => p.uid), seen: Object.fromEntries(people.map((p) => [p.uid, p.seen])), last: last ? await this.look(last, uid, me.since) : null };
+    return { id: cid, kind: c.kind, name: given || (await this.chatName(c, uid)), ...(c.kind === "group" && !given ? { unnamed: true } : {}), pic: c.pic, by: c.by, at: c.at, ver: c.ver, unread, notify: me.notify || "all", archived: !!me.archived, people: c.kind === "dm" ? c.pair.split(" ") : people.map((p) => p.uid), seen: Object.fromEntries(people.map((p) => [p.uid, p.seen])), last: last ? await this.look(last, uid, me.since) : null };
   }
   async chats(uid) { return (await Promise.all(this.rows("SELECT chat FROM inchat WHERE uid = ? AND out = 0", uid).map((c) => this.chatFor(c.chat, uid)))).filter(Boolean).sort((a, b) => (b.last ? b.last.n : 0) - (a.last ? a.last.n : 0)); }
   people() { const here = this.hereNow(); return this.rows("SELECT uid, name, role, does, pic, here, gone FROM people").map((p) => ({ uid: p.uid, name: p.gone ? "Former member" : p.name, role: p.role, does: p.does, pic: p.pic, in: !!p.here, here: here.has(p.uid) })); }
@@ -352,7 +348,7 @@ export class MessagesRoom {
     const chat = this.one(PRESENT, m.chat), tell = new Set(), push = [], { text, e } = await this.read(m), from = e.ai ? e.ai.name : this.named(m.uid);
     for (const s of seats) {
       if (s.uid === m.uid && !e.ai) continue;
-      const how = s.notify || (chat.kind === "dm" ? "all" : "me"), p = this.person(s.uid);
+      const how = s.notify || "all", p = this.person(s.uid);
       if (!p || how === "off" || (how === "me" && !named.has(s.uid) && replied !== s.uid) || quietNow(parse(p.quiet), Date.now())) continue;
       tell.add(s.uid);
       const open = this.lines(s.uid); if (open.some((x) => this.front(x))) continue;
@@ -488,10 +484,10 @@ export class MessagesRoom {
         const files = await Promise.all(this.rows("SELECT * FROM files WHERE msg = ?", m.id).map(async (f) => ({ f, x: await this.about(f) }))), sent = await this.seal.text(text.slice(0, 4000), AT.job(j, "sent"));
         // (What is sent is kept first: it is how its answer is told from the rest of that chat.)
         this.sql.exec("UPDATE jobs SET sent = ? WHERE id = ?", sent, j.id);
-        return { text, along, kind: s.kind, files: files.filter((y) => y.x) };
+        return { text, along, files: files.filter((y) => y.x) };
       });
       if (!go) return;
-      const r = await sendAsk(b, this.coder, who, { ai: j.ai, text: go.text, mid: "team-" + j.id, n: go.along.length ? j.id : "", private: go.kind !== "all", files: go.files.map(({ f, x }) => ({ name: x.name, bytes: () => this.bytesOf(f) })) })
+      const r = await sendAsk(b, this.coder, who, { ai: j.ai, text: go.text, mid: "team-" + j.id, n: go.along.length ? j.id : "", files: go.files.map(({ f, x }) => ({ name: x.name, bytes: () => this.bytesOf(f) })) })
         .catch((e) => { if (e instanceof SealStop) return { error: "A file with that message can’t be read. What was kept of it is damaged." }; throw e; });
       const gone = await this.turn(async () => {
         if (!there()) return true; // (its message was deleted meanwhile)
@@ -679,7 +675,7 @@ op("read", function (me, { chat, n }) {
   return { ok: true, n: to };
 }, { rate: "look" });
 /**
- * WORDS IN ONE'S CHATS, the newest first. What is kept is sealed, so a search opens the messages one after the other: 200 at a time, and at most
+ * WORDS IN ONE'S CHATS, in what was written and in the names of files, the newest first. What is kept is sealed, so a search opens the messages one after the other: 200 at a time, and at most
  * FIND of them, or some 8 MB, for one question. `next`: where to go on from, when there is `more`.
  */
 const FIND = 10_000, FIND_PART = 200, FIND_SIZE = 8e6;
@@ -688,10 +684,13 @@ op("find", async function (me, { q, before }) {
   let at = Number(before) || Number.MAX_SAFE_INTEGER, more = true;
   for (let seen = 0, size = 0; more && hits.length < 30 && seen < FIND && size < FIND_SIZE; seen += FIND_PART) {
     // (CROSS JOIN: from the newest message down, so that each part reads only its own.)
-    const l = this.rows("SELECT m.id, m.n, m.chat, m.uid, m.kind, m.at, m.text FROM msgs m CROSS JOIN inchat i ON i.chat = m.chat AND i.uid = ? WHERE i.out = 0 AND m.n > i.since AND m.n < ? AND m.deleted = 0 AND m.kind <> 'note' ORDER BY m.n DESC LIMIT ?", me.uid, at, FIND_PART);
-    const t = await Promise.all(l.map((m) => this.or("", async () => (m.text.startsWith(MARK) ? this.seal.words(m.text, AT.msg(m, "text")) : this.words(m.text, null, m.at)))));
+    const l = this.rows("SELECT m.id, m.n, m.chat, m.uid, m.kind, m.at, m.text, EXISTS (SELECT 1 FROM files f WHERE f.msg = m.id) AS files FROM msgs m CROSS JOIN inchat i ON i.chat = m.chat AND i.uid = ? WHERE i.out = 0 AND m.n > i.since AND m.n < ? AND m.deleted = 0 AND m.kind <> 'note' ORDER BY m.n DESC LIMIT ?", me.uid, at, FIND_PART);
+    // (Opened past what is remembered: a search would push out all that the open chats use.)
+    const open = (v, where, when) => this.or("", async () => (v.startsWith(MARK) ? this.seal.words(v, where) : this.words(v, null, when)));
+    const names = (m) => this.rows("SELECT * FROM files WHERE msg = ?", m.id).map(async (f) => { size += f.name.length; const v = await open(f.name, AT.file(f, "about"), f.at); return f.name.startsWith(MARK) ? String(parse(v).name || "") : v; });
+    const t = await Promise.all(l.map(async (m) => [await open(m.text, AT.msg(m, "text"), m.at), ...(m.files ? await Promise.all(names(m)) : [])]));
     more = l.length === FIND_PART; size += l.reduce((n, m) => n + m.text.length, 0);
-    for (const [i, m] of l.entries()) { at = m.n; if (t[i].toLowerCase().includes(w)) hits.push(m.id); if (hits.length === 30) { more = more || i < l.length - 1; break; } }
+    for (const [i, m] of l.entries()) { at = m.n; if (t[i].some((x) => x.toLowerCase().includes(w))) hits.push(m.id); if (hits.length === 30) { more = more || i < l.length - 1; break; } }
     await new Promise((ok) => setTimeout(ok, 0)); // (messages go in and out between two parts)
   }
   // (As they are now, and only if they are still this person's to see.)
@@ -843,13 +842,13 @@ op("unshare", async function (me, { id: mid }) {
 /** A chat of theirs as the reader may see it: their seat in it, with `since` moved up to `from`; or null. */
 function lookedAt(room, me, { uid, from, hide }, chat) {
   const s = uid !== me.uid && Number(from) > 0 && room.person(uid) && room.seat(chat, uid); if (!s) return null;
-  if (s.kind !== "all" && Array.isArray(hide) && hide.length && !room.seat(chat, me.uid) && room.rows("SELECT uid FROM inchat WHERE chat = ?", chat).some((p) => hide.includes(p.uid))) return null;
+  if (Array.isArray(hide) && hide.length && !room.seat(chat, me.uid) && room.rows("SELECT uid FROM inchat WHERE chat = ?", chat).some((p) => hide.includes(p.uid))) return null;
   return { ...s, since: Math.max(s.since, room.one("SELECT max(n) AS n FROM msgs WHERE chat = ? AND at < ?", chat, Number(from)).n || 0) };
 }
 op("seat.chats", async function (me, a) {
   const out = [];
   for (const c of this.rows("SELECT chat FROM inchat WHERE uid = ? AND out = 0", String(a.uid || ""))) {
-    const s = lookedAt(this, me, a, c.chat), last = s && this.one("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n DESC LIMIT 1", c.chat, s.since); if (!s || (!last && s.kind !== "all")) continue;
+    const s = lookedAt(this, me, a, c.chat), last = s && this.one("SELECT * FROM msgs WHERE chat = ? AND n > ? ORDER BY n DESC LIMIT 1", c.chat, s.since); if (!last) continue;
     const row = this.one(PRESENT, c.chat);
     out.push({ id: c.chat, kind: s.kind, name: s.kind === "dm" ? this.named(row.pair.split(" ").find((u) => u !== a.uid)) : await this.chatName(row, a.uid), last: last ? await this.look(last, "", s.since) : null });
   }

@@ -143,7 +143,7 @@ run("a group made with no name is called by the others in it, for each reader th
   const r = await A.post("/group", { name: "  ", people: [leo.id, mia.id] }), g = r.d.id; assert.equal(r.status, 200); assert.deepEqual([r.d.chat.name, r.d.chat.unnamed], ["leo and mia", true]);
   assert.deepEqual([await name(A), await name(L), await name(I)], [["leo and mia", true], ["ana and mia", true], ["ana and leo", true]]);
   // On their devices, and in a copy of one's messages.
-  const p = await phone(w, leo), q = await phone(w, mia); for (const x of [L, I]) assert.equal((await x.post("/own", { chat: g, notify: "all" })).status, 200); await A.say(g, "hi"); await w.pass(t, 0); for (let i = 0; i < 40 && !((await p.read()).length && (await q.read()).length); i++) await new Promise((ok) => setTimeout(ok, 10));
+  const p = await phone(w, leo), q = await phone(w, mia); await A.say(g, "hi"); await w.pass(t, 0); for (let i = 0; i < 40 && !((await p.read()).length && (await q.read()).length); i++) await new Promise((ok) => setTimeout(ok, 10));
   assert.deepEqual([(await p.read()).at(-1).title, (await q.read()).at(-1).title], ["ana in ana and mia", "ana in ana and leo"]); back(w);
   assert.equal((await L.get("/export")).d.chats.find((c) => c.id === g).name, "ana and mia");
   const more = [w.as("nora"), w.as("omar"), w.as("pia")]; for (const x of more) await w.join(t, ana, x); await A.post("/add", { chat: g, people: [more[0].id] }); assert.deepEqual(await name(A), ["leo, mia and nora", true]);

@@ -100,7 +100,7 @@ export async function matesOf(coder, who) {
 /** What waits in that chat's own line: written there while it worked, or while its computer was off. */
 const lineOf = async (bucket, who, ai) => { const l = await getJson(bucket, "coder/" + who.id + "/" + ai + "/queue.json", []); return Array.isArray(l) ? l.filter(Boolean) : []; };
 /**
- * AN ASK SENT to that Mate's chat. `job`: { ai (its chat), text, mid, n, private, files: [{ name, bytes() }] }.
+ * AN ASK SENT to that Mate's chat. `job`: { ai (its chat), text, mid, n (when messages came along: their marks' number), files: [{ name, bytes() }] }.
  * → { turn, from } sent (`from`: how many steps that chat had; `turn` 0: it stands in that chat's line, and begins by itself);
  * { wait } tried again later; { error }.
  */
@@ -111,7 +111,7 @@ export async function sendAsk(bucket, coder, who, job) {
   if (st.state === "needs" || st.state === "working") return { wait: true };
   // (WORDS OF THEIRS THAT STILL WAIT IN THAT CHAT go first, on their own: this message is never made one with them. 2026-12-30.)
   if ((await lineOf(bucket, who, ai)).length) { await api(coder, who, "/projects/" + ai + "/queue", { flush: true }); return { wait: true }; }
-  if (job.private && job.n) await updateJson(bucket, markKey(who.id, ai), (d) => { const l = (d && d.private) || []; return l.includes(job.n) ? undefined : { private: [...l, job.n].slice(-500) }; }, { fallback: {}, tries: 10 });
+  if (job.n) await updateJson(bucket, markKey(who.id, ai), (d) => { const l = (d && d.private) || []; return l.includes(job.n) ? undefined : { private: [...l, job.n].slice(-500) }; }, { fallback: {}, tries: 10 });
   const files = [], had = await getJson(bucket, dir + "events.json", []);
   for (const f of job.files) {
     const bytes = await f.bytes(); if (!bytes) continue;
