@@ -271,9 +271,11 @@ export async function pluginFromZip(bytes, { root, name: wantName = "", parts = 
   const below = (dir) => under.filter((e) => { const r = relOf(e); return dir === "" ? true : r.startsWith(dir + "/"); });
   // SKILLS: the default skills/ folder, then each folder the manifest adds.
   const skillDirs = [...(merged.onlySkills ? [] : ["skills"]), ...[...asList(manifest.skills), ...asList(merged.extra.skills)].map((p) => { const q = insidePath(p); if (q === null) skipped.push("skills: " + clip(p, 80)); return q; }).filter((q) => q !== null)];
+  // (One skill at the plugin's own root, when it has no skills/ and names no others: the plugin's one skill. 2026-12-31.)
+  if (skillDirs.length === 1 && skillDirs[0] === "skills" && !asList(manifest.skills).length && !asList(merged.extra.skills).length && !all.some((e) => relOf(e).startsWith("skills/"))) skillDirs.push("");
   for (const d of skillDirs) {
     const own = find((d ? d + "/" : "") + "SKILL.md");
-    if (own && d !== "skills") { await addSkill(own, d.split("/").pop() || name, d); continue; }
+    if (own && (d !== "skills" || !below(d).some((e) => /^skills\/[^/]+\/SKILL\.md$/.test(relOf(e))))) { await addSkill(own, d.split("/").pop() || name, d); continue; }
     for (const e of below(d)) { const r = relOf(e).slice(d ? d.length + 1 : 0); const m = /^([^/]+)\/SKILL\.md$/.exec(r); if (m) await addSkill(e, m[1], (d ? d + "/" : "") + m[1]); }
   }
   // COMMANDS: the manifest's (which replace the default scan), else commands/**.md.

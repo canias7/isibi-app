@@ -226,8 +226,9 @@ export async function insideOf(bytes, base, plugin, { entryLsp = null, entryPart
   const named = (c, or) => { const s = c.slice(1).map((x) => x.name)[0] || (/([\w-]+)\.(?:sh|py|js|mjs|cjs|ts|rb|ps1|cmd|bat)\b/.exec(c[0].text) || [])[0]; return (s && plain(s.split("/").pop())) || or; };
   let runs = [...files.keys()].some((f) => /^bin\//.test(f));
   for (const s of plugin.skills || []) {
+    // (One at the plugin's own root has the plugin's other files beside it, but for those that are parts of their own.)
     const dir = s.dir ? s.dir + "/" : "", more = [];
-    for (const f of files.keys()) if (s.dir && f.startsWith(dir) && f !== dir + "SKILL.md") { if (CODE.test(f)) runs = true; if (more.length < 40) more.push({ name: f.slice(dir.length), ...(CODE.test(f) || TEXTY.test(f) ? { text: await text(f, 30_000) } : {}) }); }
+    for (const f of files.keys()) if (typeof s.dir === "string" && f.startsWith(dir) && f !== dir + "SKILL.md" && (dir || !/^(?:\.[^/]+\/|(?:skills|commands|agents|hooks|monitors)\/|\.mcp\.json$|\.lsp\.json$)/.test(f))) { if (CODE.test(f)) runs = true; if (more.length < 40) more.push({ name: f.slice(dir.length), ...(CODE.test(f) || TEXTY.test(f) ? { text: await text(f, 30_000) } : {}) }); }
     if (/!`[^`]+`|```!/.test(s.body) || /hooks/.test(s.asks || "")) runs = true;
     items.push({ kind: "skill", name: plain(s.name), key: s.name, about: s.description || "", text: s.body, ...(more.length ? { files: more } : {}) });
   }

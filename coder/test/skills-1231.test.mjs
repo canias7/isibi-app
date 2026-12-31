@@ -192,3 +192,12 @@ test("what the page says is inside a plugin is what a chat has of it, whatever i
   assert.deepEqual(chat, names);
   assert.deepEqual([inside, list], [chat, chat]);
 });
+
+test("a plugin that is one skill, its SKILL.md beside its plugin file, has that skill, and what it brings is shown", async () => {
+  const one = await kit({ ...md("SKILL.md"), "scripts/run.sh": "echo hi", "hooks/notes.txt": "-" });
+  assert.deepEqual([one.inside, one.list, one.chat], [["kit:kit"], ["kit:kit"], ["kit:kit"]]);
+  assert.deepEqual([one.found.runs, one.found.inside[0].files.map((f) => f.name)], [true, ["scripts/run.sh"]]);
+  // Not when it has a folder of skills; and one left in that folder itself hides none of them.
+  const more = await kit({ ...md("SKILL.md"), ...md("skills/SKILL.md"), ...md("skills/a/SKILL.md"), ...md("skills/b/SKILL.md") });
+  assert.deepEqual([more.inside, more.list, more.chat], [["kit:a", "kit:b"], ["kit:a", "kit:b"], ["kit:a", "kit:b"]]);
+});

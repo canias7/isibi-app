@@ -176,6 +176,9 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
   // (A "skills" path of "." is the plugin's own folder, holding one SKILL.md: the reference's changelog. 2026-12-09.)
   const skillPaths = [manifest.skills, extra.skills].flat().filter((x) => x !== undefined && x !== null);
   const skillDirs = [...new Set([...(merged.onlySkills ? [] : [join(root, "skills")]), ...manifestPaths(root, skillPaths), ...(skillPaths.some((x) => typeof x === "string" && /^\.\/?$/.test(x.trim())) ? [root] : [])])];
+  // (One skill at the plugin's own root: "with no skills/ directory and no skills manifest key, a SKILL.md at the plugin root loads as one
+  // skill". Such a plugin had none. 2026-12-31.)
+  if (!skillPaths.length && !isDir(join(root, "skills"))) skillDirs.push(root);
   // (Read as any skill's file is, PS9, 2026-12-22: a description over several lines, or its text's first line when it has none; a
   // folder with a space in its name; a name that already starts with the plugin's, "acme:fancy", not doubled.)
   const skillOne = (dir, n) => {
@@ -193,7 +196,8 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
     p.skills.push({ name, description: f.description || "", body: withVars(body, root, data, opts), source: "plugin " + ns, plugin: id, root, data, dir });
   };
   for (const d of skillDirs) {
-    if (existsSync(join(d, "SKILL.md"))) { skillOne(d, basename(d)); continue; }
+    // (The plugin's own root goes by the plugin's name, not by its version's folder. A SKILL.md left in skills/ itself hid every skill beside it. 2026-12-31.)
+    if (existsSync(join(d, "SKILL.md")) && !(d === join(root, "skills") && list(d).some((n) => existsSync(join(d, n, "SKILL.md"))))) { skillOne(d, d === root ? ns : basename(d)); continue; }
     // (A folder of hundreds of skills loads whole, as a project's does: SKILLS_MAX. It stopped at 100. 2026-12-22.)
     for (const n of list(d).slice(0, SKILLS_MAX)) skillOne(join(d, n), n);
   }
