@@ -6588,7 +6588,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
           if (!a || answerOutcome(a) !== "go") { emit({ type: "note", text: "The skill " + sk.name + " was not run for this scheduled task." }); break; }
         }
-        if (sk.override === "off") { const m = overrideOffText(sk.name, sk.defaultOff === true, sk.switchedOff === true); emit({ type: "note", text: m, warn: true }); convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n(Note from Coder's app: " + m + ")" }); break; }
+        if (sk.override === "off") { const m = overrideOffText(sk.name, sk.defaultOff === true, sk.switchedOff === true, sk.partOf); emit({ type: "note", text: m, warn: true }); convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n(Note from Coder's app: " + m + ")" }); break; }
         // (Claude Code's model: "Model for the turn when you run this skill with /name"; inherit, or a model Coder doesn't
         // have, keeps the chat's. A forked skill's is its subagent's.)
         if (!sk.fork && sk.modelName && sk.modelName !== "inherit" && CODER_MODELS.some((x) => x.id === sk.modelName)) { if (!modelBeforeSkill) modelBeforeSkill = model; model = sk.modelName; }

@@ -87,7 +87,7 @@ export async function oursForAgent(bucket, uid, { plugins, taken = new Set(), co
   const off = await readOff(bucket, uid), skills = [], agents = [];
   for (const s of ours()) {
     const on = isOn(s, off, plugins), parts = [s, ...(commands ? s.commands : [])].filter((x) => !taken.has(x.name));
-    for (const x of parts) { if (!on) skills.push({ name: x.name, off: true, ours: true, ...(x.aliases.length ? { aliases: x.aliases } : {}) }); else if (x.body) skills.push({ name: x.name, description: x.description, body: x.body, source: "plugin go-farther", ours: true, ...(s.plugin ? { was: s.plugin } : {}), ...(x.aliases.length ? { aliases: x.aliases } : {}), ...(x === s ? {} : { command: true }) }); }
+    for (const x of parts) { if (!on) skills.push({ name: x.name, off: true, ours: true, ...(x === s ? {} : { of: s.name }), ...(x.aliases.length ? { aliases: x.aliases } : {}) }); else if (x.body) skills.push({ name: x.name, description: x.description, body: x.body, source: "plugin go-farther", ours: true, ...(s.plugin ? { was: s.plugin } : {}), ...(x.aliases.length ? { aliases: x.aliases } : {}), ...(x === s ? {} : { command: true }) }); }
     for (const a of s.agents) agents.push({ plugin: s.plugin, id: s.plugin, enabled: on, file: a.file, text: a.text });
   }
   return { skills, agents, off };

@@ -145,7 +145,7 @@ export function withOwnerSkills(repo, owner) {
     if (s.ours === true) for (const x of names) seen.add(skillNameKey(x));
     out.push({ ...rest, ...(s.ours === true ? { builtin: true } : {}), ...(saved && Array.isArray(s.files) && s.files.length && typeof s.id === "string" ? { fileSkill: { id: s.id, name: s.name, when: "", text: "-", files: s.files } } : {}), name, description: String(s.description || (fields && fields.description) || "").replace(/\s+/g, " ").slice(0, 1536), body: (fields ? fields.body : s.body).slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(names.length ? { aliases: names } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
   }
-  for (const s of shut) out.push({ name: s.name, description: "", body: "", dir: "(switched off: no folder)", source: "bundled", model: false, user: false, override: "off", switchedOff: true, ...(Array.isArray(s.aliases) && s.aliases.length ? { aliases: s.aliases.filter((x) => typeof x === "string" && x.length <= 200 && !seen.has(skillNameKey(x))) } : {}) });
+  for (const s of shut) out.push({ name: s.name, description: "", body: "", dir: "(switched off: no folder)", source: "bundled", model: false, user: false, override: "off", switchedOff: true, ...(typeof s.of === "string" && nameOk(s.of) ? { partOf: s.of } : {}), ...(Array.isArray(s.aliases) && s.aliases.length ? { aliases: s.aliases.filter((x) => typeof x === "string" && x.length <= 200 && !seen.has(skillNameKey(x))) } : {}) });
   return out.slice(0, SKILLS_MAX + 30);
 }
 

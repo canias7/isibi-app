@@ -7,6 +7,7 @@ import * as P from "../src/coder-plugins.mjs";
 import { accountSkills } from "../container/local-mcp.mjs";
 import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
 import { withMoreSkills } from "../container/coder-more-skills.mjs";
+import { overrideOffText } from "../container/coder-skill-settings.mjs";
 import { SKILLS_MAX } from "../container/coder-skills.mjs";
 import { shaky } from "./fixtures/mate-skill-kit.mjs";
 
@@ -49,4 +50,11 @@ test("a skill that is off is not suggested in a chat, and is not called Added", 
   const b = await having([]); await page(b, "/gf-commit-messages/on", { on: false });
   const one = await tool(b, "suggest_skills", { skills: ["commit-messages"] }); assert.deepEqual(one.cards, []); assert.match(one.said, /^error: none of those can be added\. Switched off on the owner's Skills page, so not suggested: commit-messages\./);
   const two = await tool(b, "suggest_skills", { skills: ["commit-messages", "explain-code", "nope"] }); assert.deepEqual(two.cards[0].skills.map((s) => s.name), ["explain-code"]); assert.match(two.said, /left out: nope\. Switched off on the owner's Skills page, so not suggested: commit-messages\./);
+});
+
+test("a command that goes by another skill's switch says which one to turn on", async () => {
+  const b = await having([]); await page(b, "/gf-review-changes/on", { on: false });
+  const off = withOwnerSkills([], await P.ownerSkills(b, "u1")).filter((s) => s.switchedOff), said = (n) => { const s = off.find((x) => x.name === n); return overrideOffText(s.name, false, true, s.partOf); };
+  assert.equal(said("pre-push"), "/pre-push is switched off with /review-changes, so it did not run. Turn /review-changes on under Plugins, Skills to use it.");
+  assert.equal(said("review-changes"), "/review-changes is switched off, so it did not run. Turn it on under Plugins, Skills to use it.");
 });
