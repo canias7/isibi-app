@@ -358,11 +358,8 @@ const listKeys = async (bucket, prefix) => {
   do { const page = await bucket.list({ prefix, cursor }); for (const o of page.objects || []) keys.push(o.key); cursor = page.truncated ? page.cursor : undefined; } while (cursor);
   return keys;
 };
-const note = async (bucket, uid, chat, text, now) => {
-  const k = ["coder", uid, chat, "events.json"].join("/");
-  const ev = await getJson(bucket, k, []);
-  await putJson(bucket, k, [...(Array.isArray(ev) ? ev : []), { at: now, type: "note", text }].slice(-4000));
-};
+// (Put onto the chat as it is at that moment: a message being written there was lost to it. 2026-12-31.)
+const note = (bucket, uid, chat, text, now) => updateJson(bucket, ["coder", uid, chat, "events.json"].join("/"), (ev) => [...(Array.isArray(ev) ? ev : []), { at: now, type: "note", text }].slice(-4000), { tries: 10 });
 
 /**
  * EVERY MINUTE (worker.js): each chat with a cron or wake-up due gets its earliest due one, as a message from the owner's app
