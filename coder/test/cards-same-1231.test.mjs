@@ -1,0 +1,94 @@
+// CARDS THAT LOOKED DIFFERENT IN CODER AND WITH A MATE (2026-12-31, evening; the numbers are those of the page with every card): the same rows, places, sizes,
+// fonts and colours in both, on a computer, a phone and in the dark, and every button still does what it did. On the real page with made-up answers; no AI call.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium, skip as noPw } from "./phone-site.mjs";
+import { openChat, T } from "./fixtures/phone-chat.mjs";
+import { level } from "./fixtures/logo-level.mjs";
+
+const skip = { ...noPw, timeout: 180000 }; let B = null; const browser = async () => (B = B || await chromium.launch({ args: ["--no-sandbox"] }));
+test.after(async () => { if (B) await B.close(); });
+const PC = { width: 1280, height: 860, touch: false, ua: undefined }, WHO = ["coder", "mate"];
+const WAYS = [["a computer", { site: PC }], ["a phone", {}], ["a phone, dark", { site: { dark: true } }], ["a computer, dark", { site: { ...PC, dark: true } }]];
+let at = T - 9e5; const X = (e) => ({ at: (at += 1000), ...e }), u = (text) => X({ type: "user", text }), a = (text) => X({ type: "text", text }), end = (text) => X({ type: "done", text });
+const open = async (who, ev, o = {}) => openChat(await browser(), who, ev, o);
+/** The same chat in Coder and with a Mate; `read` runs on the page in both, with the selector of the chat's app. */
+async function both(ev, o, read, arg) { const out = {}; for (const who of WHO) { const c = await open(who, ev(who), o); out[who] = await c.p.evaluate(read, [c.A, arg]); await c.end(); } return out; }
+/** A card's own rows, against the left and the top of the words' bubble over it and of itself: [name, says, left, top, width, height, font, colour, ground, corners, inside]. */
+const rowsOf = ([A, [card, parts]]) => {
+  const k = [...document.querySelectorAll(A + card)].at(-1), o = k.getBoundingClientRect(), say = [...document.querySelectorAll(A + ".cd-thread > .cd-ai")].at(-1), b = (say.querySelector(".cl-say") || say).getBoundingClientRect();
+  return { left: Math.round(o.left - b.left), rows: [k, ...k.querySelectorAll(parts)].filter((e) => e.getClientRects().length).map((e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return [e === k ? "card" : e.tagName + "." + [...e.classList].filter((c) => !/^cd-card-/.test(c)).sort().join("."), e === k ? "" : e.innerText.trim(), Math.round(r.left - o.left), Math.round(r.top - o.top), Math.round(r.width), Math.round(r.height), s.font, s.color, s.backgroundColor, s.borderRadius, s.borderTopWidth, s.padding, s.textDecorationLine]; }),
+    fits: o.right <= innerWidth && k.scrollWidth <= k.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth };
+};
+
+for (const [where, o] of WAYS) test("CS70 what went wrong: with a Mate its face stands beside the red line, as Coder's logo does: " + where, skip, async () => {
+  const ev = (who) => [u("Hi"), end("Hello"), u("What time is it?"), X({ type: "error", text: (who === "mate" ? "Mate" : "Coder") + "’s server could not be reached. Try again." }), u("And now?"), a("I will look."), X({ type: "error", text: "The connection was lost." })];
+  const got = {}; for (const who of WHO) {
+    const c = await open(who, ev(who), o), r = await level(c.p, c.A), its = r.filter((x) => x.who === "it"); assert.deepEqual(its.map((x) => x.first.replace("cl-say", "words").replace(/^(?:cd-ai|P)$/, "words")), ["words", "cd-err", "words"], who + ": beside the line that starts an answer; one after its words has theirs"); assert.deepEqual(r.filter((x) => Math.abs(x.off) > 1), [], who + ": level");
+    got[who] = await c.p.evaluate((A) => {
+      const first = (e) => { const w = document.createTreeWalker(e, 4); let n; while ((n = w.nextNode()) && !n.data.trim()); const g = document.createRange(); g.selectNodeContents(n); return g.getBoundingClientRect().left; };
+      const all = [...document.querySelectorAll(A + ".cd-thread > .cd-err")], face = (e) => { const l = e.previousElementSibling; return l && l.matches(".cd-aav") ? (l.querySelector(".gls-g, svg") || l).getBoundingClientRect() : null; }, say = document.querySelector(A + ".cd-thread > .cd-ai"), s = getComputedStyle(all[0]), f = face(all[0]), g = face(say);
+      return { words: all.map((e) => Math.round(first(e) - first(say.querySelector(".cl-say") || say))), look: [s.font, s.color, s.padding], place: [Math.round(f.left - g.left), f.width === g.width], name: [...document.querySelectorAll(A + ".gls-nm:not(.is-you)")].map((e) => e.innerText) };
+    }, c.A); await c.end();
+  }
+  assert.deepEqual(got.mate.words, [0, 0]); assert.deepEqual([got.mate.words, got.mate.look, got.mate.place], [got.coder.words, got.coder.look, got.coder.place]); assert.deepEqual(got.mate.place, [0, true], "where the face beside a bubble stands");
+  assert.deepEqual(got.mate.name, /phone/.test(where) ? ["Travel", "Travel", "Travel"] : [], "on a phone its name is over each answer, one that is only this line too");
+});
+
+for (const [where, o] of WAYS) test("CS64 the list of tasks is one gray card in both: its title and how many are done in plain words, the same marks and the same line through what is done: " + where, skip, async () => {
+  const LONG = "Take the discount off once, also when somebody changes the number of mugs in the cart after they typed the code", items = [{ text: "Read the cart code", status: "done" }, { text: LONG, status: "in_progress" }, { text: "Add a test", status: "pending" }];
+  const r = await both(() => [u("Fix it"), a("On it."), X({ type: "todo", items })], { ...o, running: true }, ([A]) => {
+    const k = document.querySelector(A + ".cd-thread > .cd-todo"), c = k.getBoundingClientRect(), left = (e) => Math.round(e.getBoundingClientRect().left), say = document.querySelector(A + ".cd-thread > .cd-ai"), bub = say.querySelector(".cl-say") || say, S = (e) => getComputedStyle(e);
+    const css = (e) => { const s = S(e), q = e.getBoundingClientRect(); return [e.tagName === "BUTTON" ? "DIV" : e.tagName, e.className, e.children.length ? "" : e.innerText, Math.round(q.left - c.left), Math.round(q.top - c.top), Math.round(q.width), Math.round(q.height), s.font, s.color, s.backgroundColor, s.textDecorationLine, s.textTransform, s.borderRadius]; };
+    return { rows: [...k.querySelectorAll(".cd-todo-head, .cd-todo-head *, .cd-todo-i, .cd-todo-i *")].map(css), card: [S(k).backgroundColor, S(k).borderRadius, S(k).padding, S(k).borderTopWidth, S(k).boxShadow, Math.round(c.width), Math.round(c.height)], at: left(k) - left(bub), gray: S(k).backgroundColor === S(bub).backgroundColor, head: k.querySelector(".cd-todo-head").innerText, bold: S(k.querySelector(".cd-todo-head b")).font, fits: k.scrollWidth <= k.clientWidth && c.right <= innerWidth, face: k.previousElementSibling.matches(".cd-aav") };
+  });
+  assert.deepEqual(r.mate, r.coder); assert.deepEqual([r.mate.head, r.mate.at, r.mate.gray, r.mate.fits, r.mate.face], ["Tasks 1 of 3 done", 0, true, true, true]); assert.deepEqual(r.mate.card.slice(1, 5), ["22px", "14px 14px 16px", "0px", "none"]); assert.match(r.mate.bold, /^650 15\.5px/);
+  assert.equal(r.mate.rows.find((x) => x[1] === "cd-todo-i is-done")[10], "line-through");
+});
+for (const [where, o] of WAYS.slice(0, 2)) test("CS64 its title still folds Coder's list and opens it, and it keeps the gray card; a Mate's does not fold: " + where, skip, async () => {
+  const ev = () => [u("Fix it"), X({ type: "todo", items: [{ text: "One", status: "done" }, { text: "Two", status: "pending" }] })], c = await open("coder", ev(), { ...o, running: true }), n = () => c.p.locator(c.A + ".cd-todo-i").count();
+  assert.equal(await n(), 2); const wide = await c.box(".cd-todo"); await c.p.click(c.A + ".cd-todo-head"); await c.p.waitForSelector(c.A + ".cd-todo.is-shut"); assert.equal(await n(), 0); const shut = await c.box(".cd-todo"); assert.deepEqual([shut.x, shut.h], [wide.x, 52]); assert.equal(await c.p.getAttribute(c.A + ".cd-todo-head", "aria-expanded"), "false");
+  await c.p.click(c.A + ".cd-todo-head"); await c.p.waitForSelector(c.A + ".cd-todo:not(.is-shut)"); assert.equal(await n(), 2); await c.end();
+  const m = await open("mate", ev(), { ...o, running: true }); assert.equal(await m.p.locator(m.A + ".cd-todo button").count(), 0); await m.end();
+});
+
+const FILES = () => [u("Make the files"), a("Here they are."), X({ type: "file", id: "f1", name: "Packing list for the week in Miami, both of us.png", size: 48128, caption: "Swim things first" }), X({ type: "file", id: "f2", name: "Costs.csv", size: 812 })];
+for (const [where, o] of [...WAYS, ["a small phone", { site: { width: 320 } }]]) test("CS47 a file is one gray card in both, with a card that asks its look: its whole name, round buttons side by side, the logo or the face beside it: " + where, skip, async () => {
+  const read = ([A]) => [...document.querySelectorAll(A + ".cd-thread > .cd-filecard")].map((k) => {
+    const c = k.getBoundingClientRect(), S = (e) => getComputedStyle(e), say = document.querySelector(A + ".cd-thread > .cd-ai"), bub = say.querySelector(".cl-say") || say, q = k.querySelector(".gf-askc-q"), face = k.previousElementSibling;
+    const css = (e) => { const s = S(e), r = e.getBoundingClientRect(); return [e.className, e.children.length ? "" : e.textContent, Math.round(r.left - c.left), Math.round(r.top - c.top), Math.round(r.width), Math.round(r.height), s.font, s.color, s.backgroundColor, s.borderRadius, s.borderTopWidth]; };
+    return { rows: [k, ...k.querySelectorAll("div, b, p, span, button")].map(css), at: Math.round(c.left - bub.getBoundingClientRect().left), gray: S(k).backgroundColor === S(bub).backgroundColor, name: q.textContent, cut: q.scrollWidth > q.clientWidth || S(q).textOverflow === "ellipsis" || S(q).whiteSpace === "nowrap", keys: [...k.querySelectorAll("button")].map((b) => [b.innerText, b.dataset.fileView || b.dataset.fileGet, S(b).borderRadius]), fits: c.right <= innerWidth && k.scrollWidth <= k.clientWidth, face: face.matches(".cd-aav") };
+  });
+  const r = await both(FILES, o, read); assert.deepEqual(r.mate, r.coder); assert.equal(r.mate.length, 2);
+  for (const k of r.mate) assert.deepEqual([k.at, k.gray, k.cut, k.fits, k.face], [0, true, false, true, true], k.name);
+  assert.deepEqual(r.mate.map((k) => [k.name, k.keys]), [["Packing list for the week in Miami, both of us.png", [["Preview", "f1", "19px"], ["Download", "f1", "19px"]]], ["Costs.csv", [["Download", "f2", "19px"]]]]);
+  for (const who of WHO) { const c = await open(who, FILES(), o); assert.deepEqual((await level(c.p, c.A)).filter((x) => Math.abs(x.off) > 1), [], who + ": the logo is level with the name"); await c.end(); }
+});
+for (const [where, o] of WAYS.slice(0, 2)) test("CS47 Preview still opens a picture and Download still saves the file, in both: " + where, skip, async () => {
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  for (const who of WHO) {
+    const c = await open(who, FILES(), o), asked = []; await c.p.route(/\/projects\/[^/]+\/(?:files|file-view|view)\b/, (r) => { asked.push(r.request().url()); return r.fulfill({ contentType: "image/png", body: PNG }); });
+    const [dl] = await Promise.all([c.p.waitForEvent("download"), c.p.click(c.A + '[data-file-get="f2"]')]); assert.equal(dl.suggestedFilename(), "Costs.csv", who);
+    const n = asked.length; await c.p.click(c.A + '.cd-filecard [data-file-view="f1"]'); await c.p.waitForTimeout(500); assert.ok(asked.slice(n).some((x) => /f1/.test(x)), who + ": the picture is asked for"); if (who === "coder") await c.p.waitForSelector("#cdView img"); await c.ctx.close();
+  }
+});
+
+const GID = "guide-0123456789abcdef", GUIDE = (o) => X({ type: "guide_shared", id: "g1", url: "https://gofarther.dev/?share=" + GID, name: "ONBOARDING.md", project: "my-shop", ...o });
+for (const [where, o] of [...WAYS, ["a small phone", { site: { width: 320 } }]]) test("CS61 the shared guide is a card that asks' own (only Coder has one): its words over the whole width, the link in the darker box, two round buttons under it: " + where, skip, async () => {
+  const at = async (e, x) => { const c = await open("coder", [u("Share it"), a("Here."), e], { ...o, ...x }), r = await c.p.evaluate((A) => {
+    const k = [...document.querySelectorAll(A + ".gf-askc")].at(-1), c = k.getBoundingClientRect(), S = (x) => getComputedStyle(x), one = (q) => { const x = k.querySelector(q), b = x.getBoundingClientRect(), s = S(x); return [Math.round(b.left - c.left), Math.round(b.width), s.font, s.color, s.backgroundColor, s.borderRadius, s.padding]; }, btn = (q) => { const x = one(q); return [x[0], x[1], Math.round(k.querySelector(q).getBoundingClientRect().height), ...x.slice(2)]; };
+    return { card: [Math.round(c.left), Math.round(c.width), S(k).backgroundColor, S(k).borderRadius, S(k).padding, S(k).borderTopWidth], q: one(".gf-askc-q"), l: one(".gf-askc-l"), in: one(".gf-askc-in"), no: btn(".gf-askc-no"), yes: btn(".gf-askc-yes"), says: k.innerText.replace(/\n+/g, "\n"), fits: c.right <= innerWidth && k.scrollWidth <= k.clientWidth, face: k.previousElementSibling.matches(".cd-aav"), row: new Set([...k.querySelectorAll(".gf-askc-b > button")].map((x) => Math.round(x.getBoundingClientRect().top))).size };
+  }, c.A); assert.deepEqual((await level(c.p, c.A)).filter((x) => Math.abs(x.off) > 1), []); await c.end(); return r; };
+  const g = await at(GUIDE()), ask = await at({ type: "permission", at: T, pid: "p1", tool: "browser_risk", risk: "download", what: 'Download "prices.csv" from shop.example.com (2 KB)', why: "A high-risk step: Coder's browser asks before it, even on an allowed site." }, { project: { parked: { pid: "p1" } } });
+  if (/small/.test(where)) for (const x of [g, ask]) for (const k of ["no", "yes"]) x[k] = x[k].slice(2); /* (as wide as their words need there) */ for (const k of ["card", "q", "l", "in", "no", "yes"]) assert.deepEqual(g[k], ask[k], k); assert.deepEqual([g.fits, g.face, g.row], [true, true, 1]);
+  assert.equal(g.says, "Onboarding guide shared\nONBOARDING.md · my-shop\nAnyone signed in to Coder can open this link.\nhttps://gofarther.dev/?share=" + GID + "\nStop sharing\nCopy link");
+});
+test("CS61 its link, Copy link and Stop sharing do what they did; what it says when a key was hidden, when it was shared again, when stopping fails and when it is gone", skip, async () => {
+  let del = 500; const c = await open("coder", [u("Share it"), GUIDE({ keysHidden: true, updated: true })], { site: PC, api: (k) => (k === "DELETE /api/coder/shared/" + GID ? (del === 200 ? { ok: true } : [del, { error: "Try later." }]) : k === "GET /api/coder/shared/" + GID ? { ok: true } : undefined) }), K = c.A + ".cpx-guide", says = () => c.p.locator(K).innerText();
+  assert.match(await says(), /^Onboarding guide updated\n[^]*It is the same link as before\.[^]*A key in the guide was hidden in the shared copy\./); assert.deepEqual(await c.p.$eval(K + " a", (l) => [l.href, l.target, l.rel, l.closest(".gf-askc-in") !== null, getComputedStyle(l).color === getComputedStyle(l.closest(".gf-askc-in")).color]), ["https://gofarther.dev/?share=" + GID, "_blank", "noopener noreferrer", true, true]);
+  await c.ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {}); await c.p.click(K + ' [data-cpx="copy"]'); await c.p.waitForFunction((q) => /Cop(ied|y failed)/.test(document.querySelector(q).innerText), K);
+  await c.p.click(K + ' [data-cpx="guide-stop"]'); await c.p.click(".cd-sure-no"); assert.equal(c.st.sent.some(([k]) => /^DELETE /.test(k)), false, "Cancel keeps it");
+  await c.p.click(K + ' [data-cpx="guide-stop"]'); await c.p.click(".cd-sure-yes"); await c.p.waitForFunction((q) => /The guide is still shared/.test(document.querySelector(q).innerText), K); assert.equal(await c.p.locator(K + " button").count(), 2);
+  del = 200; await c.p.click(K + ' [data-cpx="guide-stop"]'); await c.p.click(".cd-sure-yes"); await c.p.waitForFunction((q) => /no longer shared/.test(document.querySelector(q).innerText), K);
+  assert.equal((await says()).replace(/\n+/g, "\n"), "Onboarding guide no longer shared\nONBOARDING.md · my-shop\nIts link opens nothing now."); assert.equal(await c.p.locator(K + " :is(button, a)").count(), 0); await c.ctx.close();
+});

@@ -386,12 +386,14 @@
     // here or on its page, is asked about once as the card is drawn, so the card never says a dead link opens.)
     if (e.type === 'guide_shared') {
       const id = guideId(e.url), gone = guideState(id) === 'gone';
-      const what = String(e.name || 'ONBOARDING.md') + (e.project ? ' · ' + e.project : '');
-      if (gone) return '<div class="cpx-card"><div class="cpx-head"><b>Onboarding guide no longer shared</b></div>' + rowHTML(ICON.link, what, 'Its link opens nothing now.', '', '') + '</div>';
-      const stop = id ? '<button type="button" class="cpx-later" data-cpx="guide-stop" data-cpx-guide="' + esc(id) + '">Stop sharing</button>' : '';
-      const hid = e.keysHidden ? '<div class="cpx-note">A key in the guide was hidden in the shared copy.</div>' : '';
-      return '<div class="cpx-card"><div class="cpx-head"><b>' + (e.updated ? 'Onboarding guide updated' : 'Onboarding guide shared') + '</b></div>' + rowHTML(ICON.link, what, 'Anyone signed in to Coder can open this link.' + (e.updated ? ' It is the same link as before.' : ''), '', '<button type="button" class="cpx-btn" data-cpx="copy" data-cpx-url="' + esc(e.url) + '">Copy link</button>' + stop) +
-        '<div class="cpx-url"><a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.url) + '</a></div>' + hid + (st.said['guide:' + id] ? '<div class="cpx-note" role="status">' + esc(st.said['guide:' + id]) + '</div>' : '') + said + '</div>';
+      // (In the gray card of ask-card.js, its link in the darker box: on a phone its words stood in a narrow column. 2026-12-31.)
+      const line = (t, role) => '<p class="gf-askc-l"' + (role ? ' role="status"' : '') + '>' + esc(t) + '</p>';
+      const card = (title, rest) => '<div class="gf-askc cpx-guide"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.link + '</span><b class="gf-askc-q">' + title + '</b></div>' + line(String(e.name || 'ONBOARDING.md') + (e.project ? ' · ' + e.project : '')) + rest + '</div>';
+      if (gone) return card('Onboarding guide no longer shared', line('Its link opens nothing now.'));
+      const url = esc(e.url), told = st.said['guide:' + id];
+      return card(e.updated ? 'Onboarding guide updated' : 'Onboarding guide shared', line('Anyone signed in to Coder can open this link.' + (e.updated ? ' It is the same link as before.' : '')) +
+        '<div class="gf-askc-in cd-el-url"><a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a></div>' + (e.keysHidden ? line('A key in the guide was hidden in the shared copy.') : '') + (told ? line(told, true) : '') +
+        '<div class="gf-askc-b">' + (id ? '<button type="button" class="gf-askc-no" data-cpx="guide-stop" data-cpx-guide="' + esc(id) + '">Stop sharing</button>' : '') + '<button type="button" class="gf-askc-yes" data-cpx="copy" data-cpx-url="' + url + '">Copy link</button></div>');
     }
     return '';
   }

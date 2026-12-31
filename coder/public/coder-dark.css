@@ -240,7 +240,7 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-shared-head { border-bottom: 1px solid #3a3a3a }
 .cd-shared-head span { color: #9f9f9f }
 .cd-shared-step { color: #979797 }
-.cd-todo b { color: #9d9d9d }
+.cd-todo-n { color: #aaaaaa }
 .cd-todo-i { color: #c5c5c5 }
 .cd-todo-dot { border: 1.5px solid #6b6b6b }
 .cd-todo-i.is-done { color: #9d9d9d }
@@ -321,9 +321,6 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-file-chip { border: 1px solid #3d3d3d; background: #262626; color: #ebebeb }
 .cd-file-chip small { color: #979797 }
 .cd-file-chip button { color: #979797 }
-.cd-filecard-icon { background: #303030; color: #b5b5b5 }
-.cd-filecard-icon b { background: #e0e0e0; color: #212121 }
-.cd-filecard-t small { color: #979797 }
 .cd-pagecard-ic { background: #202020; color: #ebebeb }
 .cd-pagecard-txt b { color: #ebebeb }
 .cd-pagecard-txt span { color: #979797 }
@@ -919,7 +916,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-pm .cd-tl-t small.cd-pm-always { color: #a2a2a2 }
 #gfApp .cd-pm .cd-pm-fnote { color: #9d9d9d }
 #gfApp .cd-pm .cd-tl-t small.cd-tl-note { color: #9d9d9d }
-#gfApp .cd-filecard-inline { border: 1px solid #3d3d3d; background: #262626 }
 #gfApp .cd-mode-btn.is-default { color: #e4c394 }
 :is(#gfApp, #gfGloopyApp) .cd-loading-chat { color: #9d9d9d }
 #gfApp .cd-picks .cd-pick-ro { color: #979797 }

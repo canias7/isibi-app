@@ -863,7 +863,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
      a chat, kept beside its memory; TaskCreated and TaskCompleted hooks. Gloopy
      keeps its `todo`. `CLAUDE_CODE_ENABLE_TASKS=0` gives Claude Code's TodoWrite
      (`todo_write`) instead, and `CLAUDE_CODE_TASK_LIST_ID` names the list; the page
-     titles it "Tasks · n/m done". Tests: `test/task-tools.test.mjs`.
+     titles it "Tasks n of m done", in the gray card a Mate's has too (2026-12-31). Tests: `test/task-tools.test.mjs`, CS64 in `test/cards-same-1231.test.mjs`.
    - *Plan mode and exit_plan_mode* (`coder-plan.mjs`, its words, tool and checks;
      `coder-plan-file.mjs`, the plan file, for the machine only, so the Worker loads
      no Node module through `coder-perms.mjs`): each chat's plan file beside its
@@ -3424,7 +3424,8 @@ attach, and its description), held back until `tool_search` loads it; hooks and 
 see `SendUserFile`. Each file is read as `dev` from the chat's folders (`send_file`,
 never through a link, at most 5 MB) and handed with the job's pass to the Worker
 (`coder-file-put`), which keeps it with the chat as attached files are
-(`keepAttach`, marked `out`; nothing is dropped). The chat shows a card with the name,
+(`keepAttach`, marked `out`; nothing is dropped). The chat shows a gray card (`gf-askc`, the same
+as a Mate's file since 2026-12-31: CS47 in `test/cards-same-1231.test.mjs`) with the name,
 size and caption, Download, and Preview for a picture (the page's rules show pictures, not PDFs, from data: addresses) unless `display` is
 `attach`; `proactive` also sends a notification.
 
