@@ -4,6 +4,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { toolOfCall } from "../container/connector-accounts.mjs";
 import { chromium } from "./phone-site.mjs";
 import { openChat, T } from "./fixtures/phone-chat.mjs";
 import { rig, say } from "./fixtures/mate-rig.mjs";
@@ -195,4 +196,15 @@ test("TR17 the whole text a yes sends or keeps is in the card: a task's instruct
   assert.deepEqual([task.q, change.q, msg.q, reply.q, wake.q, cron.q], ["Create this scheduled task?", "Change the scheduled task “Shop”?", "Send a message to Payments?", "Reply to a comment on the page “Trip: Miami”?", "Wake up the loop later?", "Schedule this message?"]);
   for (const x of [task, change, msg, wake, cron]) { assert.match(x.box, /Last: tell me\.$/); assert.equal(x.left, ""); } assert.match(task.box, /^Shop: mornings\n/); assert.match(task.lines, /9:00 AM, in Auto/); assert.match(cron.lines, /9:00/);
   assert.equal(reply.box, "Thanks, fixed: “July” is right now."); assert.equal(cut.left, "The rest is too long to show here."); assert.deepEqual([old.q, old.box], ["Send a message to Payments?", "Look at the shop."]);
+});
+
+test("TR18 a connector of two accounts: the app in the question, the account on its own line; an app whose own name has brackets keeps them", () => {
+  const w = {}; new Function("window", "document", readFileSync((process.env.PAGE_PUBLIC || new URL("../public/", import.meta.url).pathname) + "/ask-card.js", "utf8"))(w, {});
+  const X = { say: (t) => String(t || ""), plain: String, see: String, hidden: () => false, badge: (n) => n, gh: () => false, mark: "GH", caps: () => "", rel: (t) => String(t || ""), home: String, who: () => "Mate", mate: true };
+  const two = [{ id: "a1", name: "ana@work.dev" }, { id: "a2", name: "Sunny Shop" }], label = (app, tool, account) => "Use " + toolOfCall({ connector: app, label: app + ": " + tool, ...(account ? { accounts: two } : {}) }, { account }).label;
+  const both = (step, o = {}) => { const c = w.gfAskCard.coder({ type: "permission", tool: "connector", what: step, input: '{"title":"x"}', ...o }, X), m = w.gfAskCard.mate({ type: "approval", kind: "connector", site: "Notion", step, detail: '{"title":"x"}', ...o }, X), view = (y) => [y.ic, y.q, ...y.l.filter(Boolean)]; assert.deepEqual(view(m), view(c), step); return view(c); };
+  assert.deepEqual(both(label("Notion", "Create page", "a1")), ["Notion", "Add this page to Notion?", "With ana@work.dev"]); assert.deepEqual(both(label("Notion", "Search", "a2")), ["Notion", "Search Notion?", "With Sunny Shop"]);
+  assert.deepEqual(both(label("Notion", "Update work item", "a1")), ["Notion", "Update this work item in Notion?", "With ana@work.dev"], "a word of the account's name is not taken out of the tool's");
+  assert.deepEqual(both(label("Meta Ads (Pipeboard)", "Create campaign")), ["Meta Ads (Pipeboard)", "Create this campaign in Meta Ads (Pipeboard)?"]); assert.deepEqual(both(label("Meta Ads (Pipeboard)", "Create campaign", "a2")), ["Meta Ads (Pipeboard)", "Create this campaign in Meta Ads (Pipeboard)?", "With Sunny Shop"]);
+  const gone = both(label("Notion", "Delete page", "a1"), { sure: { kind: "delete", title: "Delete the page Plan in Notion?", lines: ["You can't get this back."] }, warn: "This can't be undone." }); assert.deepEqual(gone, ["Notion", "Delete the page Plan in Notion?", "With ana@work.dev"], "named once");
 });

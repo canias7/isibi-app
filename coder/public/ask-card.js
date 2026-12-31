@@ -115,9 +115,13 @@
     return { cls: '', html: (head >= 0 ? '<b>' + X.see(rows[head][2]) + '</b>' : '') + rows.map((r, i) => (i === head || i === body ? '' : row(r))).join('') + (body >= 0 ? '<div>' + X.see(rows[body][2]) + '</div>' : ''), hid: X.hidden(rows.map((r) => r[0].join() + r[2]).join('')) };
   }
   const parsed = (t) => { try { return JSON.parse(String(t || '')); } catch (e) { return null; } };
-  /** "Use Notion (ana@work.dev): Create page" → its app, its account and its tool. */
+  /** "Use Notion · ana@work.dev: Create page" → its app, its account and its tool. ("(ana@work.dev)" is an older one's; any other "(…)" is the app's own name. 2026-12-31) */
+  function parts(what) {
+    const m = /^(?:Use )?([^:]+?): ([\s\S]+)$/.exec(flat(what)), a = m && /^(.+?)(?: · (.+)| \(([^()]*@[^()]*)\))$/.exec(m[1]);
+    return m ? { app: a ? a[1] : m[1], acct: a ? a[2] || a[3] : '', tool: m[2] } : null;
+  }
   function connector(X, e, what, input) {
-    const m = /^(?:Use )?([^:]+?)(?: \(([^()]*)\))?: ([\s\S]+)$/.exec(flat(what)), app = m ? m[1] : flat(e.app || e.site || 'the connector'), acct = m && m[2] ? m[2] : '', tool = m ? m[3] : flat(what);
+    const m = parts(what), app = m ? m.app : flat(e.app || e.site || 'the connector'), acct = m ? m.acct : '', tool = m ? m.tool : flat(what);
     return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, input, (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
   }
 
@@ -126,7 +130,7 @@
    * logo, the question with the app's name in it, one warning, and what is sent. A file in it, and anything else its own card tells, stays.
    */
   function goneIn(X, e, what, input, warn) {
-    const c = connector(X, e, what, input), t = asks(e.sure.title), app = flat((/^(?:Use )?([^:]+?)(?: \([^()]*\))?: /.exec(flat(what)) || [])[1] || e.site || e.app), step = flat(what).slice(0, 200), BACK = /\bget (?:this|these|it|them) back\.$/;
+    const c = connector(X, e, what, input), t = asks(e.sure.title), app = flat((parts(what) || {}).app || e.site || e.app), step = flat(what).slice(0, 200), BACK = /\bget (?:this|these|it|them) back\.$/;
     const said = new RegExp('(?:^|[^\\w])' + app.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])').test(t), l = strs(e.sure.lines).filter((x) => !(step && flat(x).startsWith(step))), back = l.filter((x) => BACK.test(flat(x)));
     // (One that may have a trash is said so; for the rest the card's own warning, when it has one, says it.)
     const maybe = back.find((x) => /may not/.test(x)), one = maybe || warn || back[0] || '';
