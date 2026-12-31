@@ -174,6 +174,7 @@ export function setPaused(data, id, paused, now = Date.now()) {
   const it = own(data).find((x) => x.id === id);
   if (!it) return null;
   if (paused) { it.paused = true; return it; }
+  if (!it.paused) return it; // (on already, as another device turned it on: a run that waits its turn stays)
   delete it.paused; freshCount(it, now); it.since = now; // (`since`: when it runs has been this from then on, so the week's past days show only what was planned)
   if (!(it.next > now)) {
     const n = Number.isFinite(it.once) ? null : nextRun(it, now);
@@ -226,14 +227,15 @@ export async function pauseEach(bucket, uid, email, now = Date.now()) {
 
 /**
  * A SCHEDULE CHANGED (its name, its task, or when it runs: `spec`, a whole new time checked by checkSchedule), kept with
- * its id, its runs and whether it is paused; its next run from now. Answers it, or throws with what is wrong.
+ * its id, its runs and whether it is paused; its next run from now when its time changed. Answers it, or throws with what is wrong.
  */
 export function editSchedule(data, id, { name = "", task = "", spec = null } = {}, now = Date.now()) {
   const it = own(data).find((x) => x.id === id);
   if (!it) throw new Error("No schedule has that id.");
   const merged = cleanSchedule({ ...(spec && typeof spec === "object" ? spec : it), name: name || it.name, task: task || it.task });
   if (!merged) throw new Error("that schedule could not be read");
-  const next = nextRun(merged, now);
+  // (Only its words: the run that comes, or waits its turn, stays. 2026-12-31.)
+  const next = spec || !Number.isFinite(it.next) ? nextRun(merged, now) : it.next;
   if (next === null) throw new Error("that schedule's time has passed");
   for (const k of ["name", "task", "tz", "once", "every", "hours", "anchor", "time", "days", "day", "until"]) delete it[k];
   freshCount(it, now);

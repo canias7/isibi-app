@@ -208,6 +208,11 @@ const logLine = (e) => {
   return "";
 };
 
+/** A changed task's next run: a time that is the same, on a task that was on, keeps the run that comes or waits (2026-12-31: it was gone when only the words changed); else from now. */
+function nextOf(was, it, now) {
+  const kept = was.enabled && it.enabled && Number.isFinite(was.next) && ["cron", "once", "tz", "noSchedule"].every((k) => was[k] === it[k]);
+  it.next = kept ? was.next : triggerNext(it, now); if (kept && was.held) it.held = was.held;
+}
 /**
  * WHAT A CODER TURN CHANGED (its result: cronAdds, cronRemovals, wakeup, triggerOps), checked again here and kept, within the
  * caps (never as the machine says). `repo`: the chat's repository, for a cloud scheduled task that names none.
@@ -259,7 +264,7 @@ export async function applyCronTurn(env, bucket, uid, email, chat, result, repo 
         if (rearmBlocked(t, t.items[i], o.trigger, L, now)) continue;
         const it = cleanTrigger({ ...t.items[i], noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, model: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
         if (!it) continue;
-        it.next = triggerNext(it, now);
+        nextOf(t.items[i], it, now);
         t.items[i] = it; out.triggers++;
       } else if (o.op === "hook") {
         // A WEBHOOK TRIGGER (create_webhook_trigger): an inbound address; its secret is made by the owner on the page.
@@ -786,7 +791,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
       if (again) return reply({ error: again }, 429);
       const n = cleanTrigger({ ...it, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, env: undefined, model: undefined, ...c, id: it.id, at: it.at, runs: it.runs, hooks: it.hooks });
       if (!n) throw new Error("the task could not be kept");
-      n.next = triggerNext(n, now); t.items[t.items.indexOf(it)] = n;
+      nextOf(it, n, now); t.items[t.items.indexOf(it)] = n;
     } catch (e) { return reply({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
   } else if (b.remove === true) {
     await dropTriggerHooks(bucket, it);
@@ -797,7 +802,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     if (b.enabled && it.ended) return reply({ error: "“" + it.name + "” already ran its one run; give it a new time first." }, 409);
     // (A one-time task paused until its time had passed ran at once; as on a computer, it asks for a new time.)
     if (b.enabled && !it.enabled && Number.isFinite(it.once) && it.once <= now) return reply({ error: "“" + it.name + "”: its time has passed; give it a new time first." }, 409);
-    it.enabled = b.enabled; it.next = triggerNext(it, now);
+    const was = { ...it }; it.enabled = b.enabled; nextOf(was, it, now);
   }
   await writeTriggers(bucket, uid, email, t);
   return reply({ ...(await view()), ...(token ? { token } : {}) });
