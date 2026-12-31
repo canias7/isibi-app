@@ -136,3 +136,30 @@ test("TA5 numbers 96 and 97, sending money and passwords in a file: the gray ask
   const c = await openChat(b, "mate", [{ type: "user", text: "Send it.", at: T }, cloud(secret), { type: "user", text: "Allowed: Upload “logins.csv”, without the secret parts", at: T + 5000 }], { site: SITE() }); assert.equal(await c.p.locator(c.A + ".gf-askc-done").innerText(), "Allowed Upload “logins.csv”, without the secret parts"); await c.end();
   const d = await show("mate", "Now this.", cloud({ ...secret, sure: leave(false) })); assert.deepEqual((await rows(d)).filter((r) => /gf-askc-(?:no|yes)/.test(r.cls)).map((r) => [r.cls, r.says]), [["gf-askc-no", "Cancel"], ["gf-askc-yes", "Send all"]]); await d.end();
 });
+
+const IN = "gloopy-chat-inbox0000001", SEND = { step: "Click “Send”", cat: "send", site: "mail.example.com" }, BUY = { step: "Buy the clamp light for $45.00", cat: "buy", site: "shop.example.com" }, NOTE = { kind: "connector", site: "Notion", step: "Use Notion: Create page", logo: "notion.svg", request: true, why: "Your Permissions page says to ask first.", detail: JSON.stringify({ title: "Miami", text: "Sun hat, sunscreen" }) };
+/** A talk with a Mate, and `card` waits: the card in the talk and the same one in its chat. */
+async function talking(card, o) {
+  const g = gloopys(), x = await oneSite(b, { gloopy: {}, on: false, web: true, ...o }), { p } = x; p.setDefaultTimeout(20000); await g.route(p); const s = await voice(p, g, { look: 150, cancel: 60, retry: 100 });
+  await p.evaluate(() => window.GloopyView.attention()); await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); await p.waitForSelector("#gfGloopyApp.gls #cdForm"); await p.$eval('[data-gl="' + IN + '"]', (e) => e.click()); await p.waitForTimeout(800);
+  await p.click("#gfGloopyApp #cdVoiceMode"); await p.waitForFunction(() => (document.querySelector(".mv-st") || {}).textContent === "Listening"); await p.evaluate(() => { window.__v.say("Go on"); window.__v.reply("On it.", { calls: [["give_work", { task: "Go on" }]] }); }); await p.waitForTimeout(700);
+  s.ends(IN, [{ type: "approval", id: "a1", ...card }], { pending: { id: "a1", step: card.step } }); await p.waitForSelector(".mv .gf-askc"); await p.waitForSelector("#gfGloopyApp .gf-askc.is-live"); await p.waitForTimeout(500);
+  return { ...x, p, s, both: async () => [await rows({ p, A: "" }, ".mv .gf-askc"), await rows({ p, A: "" }, "#gfGloopyApp .gf-askc.is-live")] };
+}
+test("TA6 number 98, a question in a voice talk: the chat's own card, in light on a phone and in the dark panel's colours on a computer; its buttons do what they did", { skip, timeout: 240e3 }, async () => {
+  const PC = { width: 1440, height: 900 }, PH = { width: 393, height: 852, touch: true }, chats = {}, talks = {};
+  for (const [at, o] of [["computer", { ...PC, dark: false }], ["computer, dark", { ...PC, dark: true }], ["phone", { ...PH, dark: false }], ["phone, dark", { ...PH, dark: true }], ["small", { ...PH, width: 320, height: 568, dark: false }]]) for (const [name, card] of [["send", SEND], ["app", NOTE]]) {
+    const x = await talking(card, o), [v, c] = await x.both(); assert.deepEqual(x.errors, []); await x.ctx.close(); for (const r of v) r.cls = r.cls.replace(" is-all", ""); /* (In the talk the box is whole from the start.) */ talks[at + name] = v; chats[at + name] = c;
+    assert.deepEqual(words(v), words(c), at + ": the same question, lines and box"); assert.ok(v.every((r) => r.in), at + ": nothing cut off"); assert.deepEqual(v.filter((r) => /gf-askc-(?:no|yes)/.test(r.cls)).map((r) => r.says), ["Decline", "Allow"], at);
+    // (The panel is dark on a computer whatever the page is; on a phone it is as the page.)
+    const like = /computer/.test(at) ? null : c; if (like) assert.deepEqual(v.slice(0, 4).map((r) => [r.cls, r.x, r.look]), like.slice(0, 4).map((r) => [r.cls, r.x, r.look]), at);
+  }
+  for (const name of ["send", "app"]) for (const at of ["computer", "computer, dark"]) { const v = talks[at + name], c = chats["computer, dark" + name].filter((r) => r.says !== "Add a note instead"); assert.deepEqual(v.map((r) => [r.cls, r.x, r.look]).filter(([k]) => !/gf-askc-yes/.test(k)), c.map((r) => [r.cls, r.x, r.look]).filter(([k]) => !/gf-askc-yes/.test(k)), at + ": as the dark chat's, on the dark panel"); assert.equal(v.at(-1).look, c.at(-1).look); }
+  // One that is never answered by voice: the same card, with the button to it.
+  const x = await talking(BUY, { ...PC, dark: false }), [v, c] = await x.both(); assert.deepEqual([words(v), v.at(-1).says], [words(c), "Show the card"]); assert.equal(v.filter((r) => /gf-askc-(?:no|yes)/.test(r.cls)).length, 1); await x.p.click('.mv [data-mv="card"]'); assert.equal(await x.p.locator("#gfGloopyApp .gf-askc.is-live").isVisible(), true);
+  // One of a Mate on this computer, and what has no such card in the chat (a sign-in, an app's own question): its words, in the same card.
+  const put = (e, o) => x.p.evaluate(([e, o]) => { const r = window.gfMateVoice._r(); const card = { id: "h1", here: true, voice: false, sends: "", e, ...o }; Object.defineProperty(r, "card", { configurable: true, get: () => card, set() {} }); window.gfMateVoice.drawn(); }, [e, o]).then(() => rows({ p: x.p, A: "" }, ".mv .gf-askc")).then(words);
+  assert.deepEqual(await put(HERE.find(([n]) => n === "folder")[1], { what: "Read a file" }), { q: "Read this file?", l: ["In ~/Downloads, outside its own folder"], box: "/Users/ana/Downloads/ticket.pdf" });
+  assert.deepEqual(await put({ type: "approval", id: "a2", kind: "signin", site: "mail.example.com" }, { here: false, what: "Sign in" }), { q: "Sign in", l: ["mail.example.com"], box: null }); assert.deepEqual(await put({ type: "elicit", pid: "e1", connector: "Notion" }, { what: "Notion asks them something" }), { q: "Notion asks you something", l: [], box: null });
+  await x.ctx.close();
+});

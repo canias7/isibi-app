@@ -5182,6 +5182,8 @@ not touched by it.
 
 - `public/mate-voice.js` runs the talk and draws it; `public/mate-voice-logic.js` has the parts without a page (what the voice is told, its five
   tools, which cards may be answered aloud, what counts as a yes, the sums behind the sound); `mate-voice-worklet.js` is the microphone.
+  A card that waits is drawn in the talk as the chat's own ask card (`card`, given by `coder.js`), with the talk's buttons and, on a computer, in the dark
+  panel's colours (`ask-card.css`); what is said aloud is `cardAsks`, not the card's words (2026-12-31).
 - The sound goes straight from the device to Grok's live voice with a pass for one line (`POST /voice/mate {op:"line"}`, `src/gloopy-voice.mjs`,
   `voicePass` in `coder-voice-live.mjs`). The page's rules allow that one address (`connect-src`, `coder-page.mjs`). No sound is stored.
 - The voice has no tools of its own but `give_work`, `check_work`, `stop_work`, `answer_ok` and `end_talk`. `give_work` sends an ordinary message to
