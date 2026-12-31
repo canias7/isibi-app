@@ -74,7 +74,7 @@ for (const [where, dark] of [["web", false], ["web", true], ["phone", false], ["
     assert.deepEqual(await rows(p), ["All of us", "Mia", "Orders", "Leo", "Tom", "Kim"], "newest first, groups and people together");
     assert.ok(!(await p.innerText("#gfMsgSide")).includes("#")); assert.deepEqual(await wide(p), []); await p.waitForTimeout(300); if (phone) await shot(p, "list-" + tag);
     await p.click('.ms-row:has-text("Orders")'); await x.see("arrives Friday", ".ms-log"); const t = await log(p);
-    assert.match(t, /This group can read this|This group and your team’s admin can read this/); assert.match(t, /Rosa · Your Mate A?.*It’s in Dallas/); assert.match(t, /Leo Perfect, tell them Friday/); assert.match(t, /Today|Yesterday/); assert.match(await p.innerText(".ms-who"), phone ? /Orders\s+5 people/ : /Orders\s+You, Kim, Leo, Mia, Tom/);
+    assert.match(t, /This group can read this|This group and your team’s admin can read this/); assert.match(t, /Rosa · Your Mate A?.*It’s in Dallas/); assert.match(t, /Leo L Perfect, tell them Friday/); assert.match(t, /Today|Yesterday/); assert.match(await p.innerText(".ms-who"), phone ? /Orders\s+5 people/ : /Orders\s+You, Kim, Leo, Mia, Tom/);
     assert.equal(await p.getAttribute("#msIn", "placeholder"), "Message Orders, or @ a Mate"); await shot(p, "group-" + tag); assert.deepEqual(await wide(p), []);
     if (phone) { await p.click(".ms-tolist"); await p.waitForSelector(".ms-list .ms-row"); }
     await p.click('.ms-row:has-text("Mia")'); await x.see("Done, sending it now.", ".ms-log"); assert.match(await log(p), /You two can read this/); await until(async () => (await s.m.mia.start()).chats.find((c) => c.id === s.dm).seen[s.ana.id] > 0, "read");
