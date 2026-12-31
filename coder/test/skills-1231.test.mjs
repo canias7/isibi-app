@@ -20,6 +20,9 @@ import { cleanTeamSkill } from "../src/team-parts.mjs";
 import { repoSkillsMenu } from "../src/coder-repo-skills.mjs";
 import { RUN_SKILLS } from "../container/coder-run-skills.mjs";
 import { shaky } from "./fixtures/mate-skill-kit.mjs";
+import { handleCoder } from "../src/coder-routes.mjs";
+import { ensurePluginFiles } from "../container/coder-pluginfiles.mjs";
+import { hub, plugin as plugMd } from "./from-github-fakes.mjs";
 
 const plugin = (name, skills, more = {}) => ({ name, marketplace: "acme", version: "1", description: name, skills: Array.from({ length: skills }, (_, i) => ({ name: name + "-" + i, description: "d", body: "b" })), commands: [], agents: [], connectors: [], at: 1, enabled: true, ...more });
 const having = async (list) => { const { b } = shaky(); await b.put("coder/u1/plugins.json", JSON.stringify(list)); return b; };
@@ -152,4 +155,33 @@ test("without a plan a skill of one's own can still be taken back, or out of the
 test("a plugin called Code Review that has its own reviewer: its helper is used, ours only while it is off or has none", async () => {
   const mine = [{ file: "code-reviewer.md", text: "---\nname: code-reviewer\ndescription: Theirs\n---\nx" }], used = async (o) => { const b = await having([plugin("code-review", 1, o)]); return pluginAgentsFrom((await P.ownerPluginParts(b, "u1")).agents.filter((a) => a.enabled !== false)).filter((d) => d.name === "code-review:code-reviewer").map((d) => (d.description === "Theirs" ? "theirs" : "ours")); };
   assert.deepEqual(await used({ agents: mine }), ["theirs"]); assert.deepEqual(await used({ agents: mine, enabled: false }), ["ours"]); assert.deepEqual(await used({}), ["ours"]);
+});
+
+/** The plugin acme/kit with `files`, looked at and installed as From GitHub does: what the page says is inside, what the / list of a new chat has, and a chat's skills, read from its files. */
+const kit = async (files) => {
+  const { b } = shaky(), g = hub(), env = { CODER_ON: "on", CODER_USERS: "everyone", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: b, CODER_PUBLIC_URL: "https://x", APP_ORIGIN: "https://x" };
+  const call = async (path, body) => (await handleCoder(new Request("https://x/api/coder" + path, { method: "POST", headers: { Authorization: "Bearer ok", "content-type": "application/json" }, body: JSON.stringify(body) }), env, { waitUntil() {} }, { authUser: async () => ({ id: "u1", email: "ana@example.com" }), fetchFn: (...a) => g.fetchFn(...a), cloudPaused: true })).json();
+  g.repo("acme/kit", { sha: "a".repeat(40), files: { ...plugMd("kit", { version: "1.0.0" }), ...files } });
+  const [found] = (await call("/plugins/from-github/look", { link: "acme/kit" })).plugins;
+  assert.ok((await call("/plugins/from-github/install", { target: found.target })).id);
+  const parts = await P.ownerPluginParts(b, "u1", env), sent = await P.ownerSkills(b, "u1"), tmp = mkdtempSync(join(tmpdir(), "cloud-plugins-")), map = (p) => p.replace("/opt/coder-plugins", tmp);
+  try {
+    assert.deepEqual(await ensurePluginFiles(parts.files, async (key) => Buffer.from(await (await b.get(key)).arrayBuffer()), { home: tmp, map }), []);
+    const chat = withOwnerSkills([], L.cloudPluginSkills(sent, parts.files, { map })), of = (l) => l.map((s) => s.name).filter((n) => n.startsWith("kit:")).sort();
+    return { found, inside: found.inside.filter((x) => x.kind === "skill" || x.kind === "command").map((x) => "kit:" + x.key).sort(), list: of(sent), chat: of(chat), got: Object.fromEntries(chat.map((s) => [s.name, s])), off: L.cloudPluginSkills([], parts.files.map((f) => ({ ...f, enabled: false })), { map }) };
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+};
+const md = (path, head = "", body = "Do it.", when = "When asked") => ({ [path]: "---\ndescription: " + when + "\n" + head + "---\n" + body });
+
+test("a plugin's skills in a cloud chat are read whole from its files: who may start one, its named words, its own helper, all its text and when to use it", async () => {
+  const { got, off } = await kit({ ...md("skills/deploy/SKILL.md", "disable-model-invocation: true\nallowed-tools: Bash(*)\n"), ...md("skills/fix/SKILL.md", "arguments: [issue, branch]\n", "Fix $issue on $branch."), ...md("skills/look/SKILL.md", "context: fork\nagent: Explore\n"), ...md("skills/long/SKILL.md", "", "line\n".repeat(6000), "Ship it. ".repeat(50) + "Also for boats") });
+  assert.equal(got["kit:deploy"].model, false);
+  assert.deepEqual([got["kit:deploy"].allowed, got["kit:deploy"].asks], [[], undefined], "the tools it allows itself ask all the same");
+  assert.deepEqual(got["kit:fix"].argNames, ["issue", "branch"]);
+  assert.equal(got["kit:look"].fork, true);
+  assert.match(got["kit:long"].description, /Also for boats/);
+  assert.equal(got["kit:long"].body.trim().split("\n").length, 6000);
+  assert.deepEqual(off, [], "one switched off for this chat stays out");
+  assert.ok(got["review-changes"], "Go Farther's own are as they were");
+  assert.match(readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8"), /body\.ownerSkills = cloudPluginSkills\(body\.ownerSkills, body\.pluginFiles/);
 });

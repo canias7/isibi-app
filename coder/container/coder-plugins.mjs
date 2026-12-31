@@ -124,7 +124,9 @@ export function withOwnerSkills(repo, owner) {
     // (A saved or plugin skill that sets hooks asks before it loads, as a repository's does: its `asks`, or its own frontmatter
     // when its text kept it. The spreadsheet's row 326, 2026-11-24. Since 2026-11-28, as Claude Code's: allowed-tools and
     // disallowed-tools don't ask, and the rest of its frontmatter (arguments, allowed-tools, context: fork …) is read too.)
-    const asks = skillAsks(frontMatterOf(s.body)) || (typeof s.asks === "string" && /\bhooks\b/.test(s.asks) ? "hooks" : "");
+    // (`noGrant`: the tools its header allows itself ask all the same, so nothing is asked for them here. local-plugins.mjs cloudPluginSkills.)
+    const head = frontMatterOf(s.body); if (s.noGrant === true) delete head["allowed-tools"];
+    const asks = skillAsks(head) || (typeof s.asks === "string" && /\bhooks\b/.test(s.asks) ? "hooks" : "");
     // (A marketplace plugin's skill has its folder on the machine, with the files beside its SKILL.md: coder-pluginfiles.mjs.)
     // (Or, in a local chat, its folder in the person's own plugin folders: coder-pluginpath.mjs, 2026-12-02.)
     const dir = typeof s.dir === "string" && ((/^\/opt\/coder-plugins\/cache\/[^\0]{1,400}$/.test(s.dir) && !s.dir.includes("/../")) || (!s.dir.startsWith("/opt/") && pluginPathOk(s.dir))) ? s.dir : "(" + String(s.source || "saved").slice(0, 80) + ": no folder)";
@@ -143,7 +145,7 @@ export function withOwnerSkills(repo, owner) {
     // (`ours`: made by Go Farther, for everybody: one of the built-in ones, with the names it had when it came in a plugin.)
     const names = s.ours === true ? (Array.isArray(s.aliases) ? s.aliases : []).filter((x) => typeof x === "string" && x.length <= 200 && !seen.has(skillNameKey(x))) : saved && !clash ? [full] : [];
     if (s.ours === true) for (const x of names) seen.add(skillNameKey(x));
-    out.push({ ...rest, ...(s.ours === true ? { builtin: true } : {}), ...(saved && Array.isArray(s.files) && s.files.length && typeof s.id === "string" ? { fileSkill: { id: s.id, name: s.name, when: "", text: "-", files: s.files } } : {}), name, description: String(s.description || (fields && fields.description) || "").replace(/\s+/g, " ").slice(0, 1536), body: (fields ? fields.body : s.body).slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(names.length ? { aliases: names } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
+    out.push({ ...rest, ...(s.noGrant === true ? { allowed: [] } : {}), ...(s.ours === true ? { builtin: true } : {}), ...(saved && Array.isArray(s.files) && s.files.length && typeof s.id === "string" ? { fileSkill: { id: s.id, name: s.name, when: "", text: "-", files: s.files } } : {}), name, description: String(s.description || (fields && fields.description) || "").replace(/\s+/g, " ").slice(0, 1536), body: (fields ? fields.body : s.body).slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(names.length ? { aliases: names } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
   }
   for (const s of shut) out.push({ name: s.name, description: "", body: "", dir: "(switched off: no folder)", source: "bundled", model: false, user: false, override: "off", switchedOff: true, ...(typeof s.of === "string" && nameOk(s.of) ? { partOf: s.of } : {}), ...(Array.isArray(s.aliases) && s.aliases.length ? { aliases: s.aliases.filter((x) => typeof x === "string" && x.length <= 200 && !seen.has(skillNameKey(x))) } : {}) });
   return out.slice(0, SKILLS_MAX + 30);

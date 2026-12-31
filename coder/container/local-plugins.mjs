@@ -468,10 +468,25 @@ export function withUnpackedSkills(skills, read, home) {
   for (const s of Array.isArray(skills) ? skills : []) {
     const r = s && typeof s.plugin === "string" ? by.get(s.plugin.toLowerCase()) : null;
     if (r) { add(r); continue; }
-    if (s && typeof s.plugin === "string" && String(s.body || "").includes(CLOUD_HOME + "/")) out.push({ ...s, body: toSyncedPaths(s.body, home) }); else out.push(s);
+    if (home && s && typeof s.plugin === "string" && String(s.body || "").includes(CLOUD_HOME + "/")) out.push({ ...s, body: toSyncedPaths(s.body, home) }); else out.push(s);
   }
   for (const r of read) add(r);
   return out;
+}
+/**
+ * THE SAME IN A CLOUD CHAT (2026-12-31), whose plugins are unpacked in /opt/coder-plugins (coder-pluginfiles.mjs, `files`): there too the
+ * Worker's text came without its header, so a skill only the person may start could be started by Coder, and named arguments stayed
+ * empty words. The tools a skill's header allows itself still ask here, as before (`noGrant`: coder-plugins.mjs withOwnerSkills).
+ */
+export function cloudPluginSkills(skills, files, { map = (p) => p } = {}) {
+  const read = [];
+  for (const f of Array.isArray(files) ? files : []) {
+    if (!f || f.enabled === false || typeof f.id !== "string" || typeof f.root !== "string") continue;
+    const root = map(f.root); if (!existsSync(join(root, ".coder-unpacked"))) continue;
+    try { read.push({ id: f.id, parts: readPlugin(CLOUD_HOME, f.id, root, { dataDir: map(String(f.data || "")), options: f.options || null, entry: f.entry || null }) }); } catch { /* the Worker's copy */ }
+  }
+  for (const r of read) for (const s of r.parts.skills) s.noGrant = true;
+  return withUnpackedSkills(skills, read, "");
 }
 /**
  * WHOSE EACH DATA FOLDER IS (2026-12-22): ~/.coder/plugins/synced/data-owners.json, { folder: account }. A computer two accounts

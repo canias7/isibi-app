@@ -124,6 +124,7 @@ import { worktreeBindStore } from "./coder-worktree.mjs";
 import { checkinMsOf, tellHelper, FORK_DIRECTIVE } from "./coder-agents.mjs";
 import { makeHelperBook, helperChat, logFromMessages, stepsFromLog, HELPER_MSG_MAX, HELPER_MSG_WAIT } from "./coder-helperlog.mjs";
 import { customAgentsFrom, ownHelpersNote, AGENT_ID, pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
+import { cloudPluginSkills } from "./local-plugins.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { monitorsToStart, monitorCommand, pluginMonitorsAllowed } from "./coder-pluginmonitors.mjs";
@@ -8824,6 +8825,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     if (pluginVia && !gloopy && body.github !== true && Array.isArray(body.pluginFiles)) {
       const failed = await ensurePluginFiles(body.pluginFiles, zipFetcher(pluginVia), { uid: RUN_UID, gid: RUN_GID, keep: body.pluginKeepData }).catch(() => []);
       for (const f of failed) t.events.push({ at: Date.now(), type: "note", text: "Plugin " + f.id + " could not be unpacked: " + f.error });
+      // (Their skills read whole from there, with their headers. 2026-12-31.)
+      if (Array.isArray(body.ownerSkills)) body.ownerSkills = cloudPluginSkills(body.ownerSkills, body.pluginFiles.filter((f) => f && !failed.some((x) => x.id === f.id)));
       PLUGIN_BINS.length = 0;
       for (const f of body.pluginFiles) if (f && f.enabled !== false && typeof f.root === "string" && f.root.startsWith("/opt/coder-plugins/") && !failed.some((x) => x.id === f.id) && existsSync(join(f.root, "bin"))) PLUGIN_BINS.push(join(f.root, "bin"));
     }
