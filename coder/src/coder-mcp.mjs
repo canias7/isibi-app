@@ -1895,6 +1895,18 @@ async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
   }
 }
 
+/** One of an app's prompts, resources or skills asked for. A sign-in that has ended, or a no to that one thing (a 403), is kept and said as for a tool's call. 2026-12-31. */
+async function askApp(env, bucket, uid, c, steps, { fetchFn, keep, toYou = false }) {
+  // (`toYou`: the words are for the person, not for the AI.)
+  const say = (t) => new Error(toYou ? t.replace(/\. The sign-in still works,.*$/, "").replace("the owner reconnects", "reconnect").replace("needs the owner", "needs you") : t);
+  try { return await withToken(env, bucket, uid, c, { fetchFn, now: keep.now }, (token, again) => keptSession(bucket, uid, c, token, steps, { fetchFn }, { fresh: again, keep })); }
+  catch (e) {
+    if (!(e instanceof NeedsSignIn) || c.auth !== "oauth") throw e;
+    if (e.status === 403 && e.during !== "initialize") { if (e.scope) await wantsMore(bucket, uid, c, e.header); throw say(refusedWords(c, e)); }
+    await signInOver(bucket, uid, c, e.scope ? e.header : ""); throw say("the " + c.name + " connector " + (e.scope ? scopeWhy(c, e.needed) : SIGN_AGAIN));
+  }
+}
+
 /**
  * WILL THIS SIGN-IN STILL BE GOOD AT `until`? (signin-ended.mjs, before a schedule runs; `c` one of accountsOf.) One that runs out before then is
  * renewed now; one that ran out and can't be renewed is shown to its service, which says. → "ended", marked as a call would, when it was refused;
@@ -2525,7 +2537,7 @@ export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fe
   const find = (name) => list.find((c) => typedOf(c) === String(name).toLowerCase());
   const mentions = said.map((m) => ({ m, c: find(m[1]) })).filter((x) => x.c);
   const cmd = typed ? promptNamed(t, list.map((c) => typedOf(c)), (k, p) => ((find(k) || {}).prompts || []).some((x) => x.name === p)) : null;
-  const session = async (c, steps) => withToken(env, bucket, uid, c, { fetchFn, now }, (token, again) => keptSession(bucket, uid, c, token, steps, { fetchFn }, { fresh: again, keep: { env, side: mine.side, chat, now } }));
+  const session = (c, steps) => askApp(env, bucket, uid, c, steps, { fetchFn, keep: { env, side: mine.side, chat, now }, toYou: true });
   if (cmd) {
     const c = find(cmd.server), name = cmd.prompt;
     const p = c && (c.prompts || []).find((x) => x.name === name);
@@ -2601,7 +2613,7 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
   const near = named ? all.find((c) => c.accounts && serverMatch(c, named)) : null, pick = named ? working.filter((c) => serverMatch(c, named) || (near && c.id === near.id)) : working;
   if (near && pick.length > 1 && (op === "read" || op === "dir")) return { error: "error: " + near.name + " has more than one account here: give server as one of " + pick.map((c) => "\"" + c.name + "\"").join(", ") };
   if (named && !pick.length) return { error: "error: Server \"" + named + "\" not found. Available servers: " + (working.map((c) => c.name).join(", ") || "none") };
-  const session = async (c, steps) => withToken(env, bucket, uid, c, { fetchFn, now }, (token, again) => keptSession(bucket, uid, c, token, steps, { fetchFn }, { fresh: again, keep: { env, side, chat, now } }));
+  const session = (c, steps) => askApp(env, bucket, uid, c, steps, { fetchFn, keep: { env, side, chat, now } });
   if (op === "refresh") return refreshCall(env, bucket, uid, all, on, named, { fetchFn, now, side });
   if (op === "dir") {
     // CLAUDE CODE'S ReadMcpResourceDirTool: a folder resource's direct children (not recursive), from the server's
