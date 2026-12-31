@@ -88,7 +88,7 @@ test("HKB2 skill hooks: none before the skill is invoked; once it is, its PreToo
     say("", [call("bash", { command: "ls", description: "List" }, "b1")]),
     say("", [call("bash", { command: "ls", description: "List" }, "b2")]),
     say("done"),
-  ], {}, { deps: { skillHooks: kept }, opts: { skills: [sk] } });
+  ], {}, { deps: { skillHooks: kept }, opts: { repoTrusted: true, skills: [sk] } });
   const pre = t.hookCalls.filter((c) => c.input.hook_event_name === "PreToolUse");
   assert.deepEqual(pre.map((c) => c.input.tool_use_id), ["b1"], "not on b0 (before the skill), once on b1, removed for b2");
   assert.deepEqual(kept.get().map((x) => x.event), ["UserPromptSubmit"], "the rest stays registered for the chat");
@@ -99,20 +99,26 @@ test("HKB2 skill hooks: none before the skill is invoked; once it is, its PreToo
     say("", [call("bash", { command: "ls", description: "List" }, "b1")]),
     say("", [call("bash", { command: "ls", description: "List" }, "b2")]),
     say("done"),
-  ], {}, { deps: { skillHooks: kept2 }, opts: { skills: [sk] }, hookRun: () => ({ code: 1, stderr: "broke" }) });
+  ], {}, { deps: { skillHooks: kept2 }, opts: { repoTrusted: true, skills: [sk] }, hookRun: () => ({ code: 1, stderr: "broke" }) });
   assert.equal(t2.hookCalls.filter((c) => c.input.hook_event_name === "PreToolUse").length, 2, "a failed run leaves it in place");
 });
 
 test("HKB3 a skill's UserPromptSubmit hook starts with the next prompt; /clear removes the chat's skill hooks", async () => {
   const sk = { ...skillFrom(SKILL_MD, "x", "/work/shop/.coder/skills/x"), model: true, user: true };
   const kept = store();
-  const t1 = await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: kept }, opts: { skills: [sk] } });
+  const t1 = await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: kept }, opts: { repoTrusted: true, skills: [sk] } });
   assert.equal(t1.hookCalls.filter((c) => c.input.hook_event_name === "UserPromptSubmit").length, 0, "not on the prompt that invoked it");
   assert.equal(kept.get().length, 2);
-  const t2 = await hooked([say("done")], {}, { text: "next", messages: [{ role: "user", content: "x" }, { role: "assistant", content: "y" }], deps: { skillHooks: kept }, opts: { skills: [sk] } });
+  const t2 = await hooked([say("done")], {}, { text: "next", messages: [{ role: "user", content: "x" }, { role: "assistant", content: "y" }], deps: { skillHooks: kept }, opts: { repoTrusted: true, skills: [sk] } });
   assert.equal(t2.hookCalls.filter((c) => c.input.hook_event_name === "UserPromptSubmit").length, 1, "on the next one");
-  await hooked([say("done")], {}, { text: "fresh", deps: { skillHooks: kept }, opts: { skills: [sk], cleared: true } });
+  await hooked([say("done")], {}, { text: "fresh", deps: { skillHooks: kept }, opts: { repoTrusted: true, skills: [sk], cleared: true } });
   assert.deepEqual(kept.get(), [], "the conversation after /clear has none");
+  // Until "Trust this folder's settings" is on, a project's skill does its work without its hooks and says so; the person's own has them. Turned off later, they stop.
+  const kept4 = store(), off = await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: kept4 }, opts: { skills: [sk] } });
+  assert.deepEqual(kept4.get(), []); assert.match(off.events.map((e) => e.text || "").join("\n"), /The hooks in skill secure-operations did not run: turn on “Trust this folder’s settings” in Permissions first\./);
+  await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: kept4 }, opts: { skills: [{ ...sk, source: "personal" }] } }); assert.equal(kept4.get().length, 2);
+  const kept5 = store(); await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: kept5 }, opts: { repoTrusted: true, skills: [sk] } }); assert.equal(kept5.get().length, 2);
+  const later = await hooked([say("done")], {}, { text: "next", messages: [{ role: "user", content: "x" }, { role: "assistant", content: "y" }], deps: { skillHooks: kept5 }, opts: { skills: [sk] } }); assert.equal(later.hookCalls.length, 0);
   // Claude Code's limits per source: past 1,024 hooks a skill registers none of its hooks.
   const many = Array.from({ length: 1024 }, (_, i) => ({ event: "PreToolUse", matcher: "M" + i, type: "command", command: "x", skill: "a" + i, skillSource: "project" }));
   const r = F.registerSkillHooks(many, sk, "project");
