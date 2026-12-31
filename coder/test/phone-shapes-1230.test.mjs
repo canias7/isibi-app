@@ -65,7 +65,7 @@ test("PS3 a computer keeps its words: no shape, no movement", skip, async (t) =>
 });
 
 test("PS4 a Mate opened from one at work: its own shapes, not the other's dots and Stop; one that does not come says so, with Try again", skip, async (t) => {
-  const x = await phone(t, "matechat"), { p } = x; await row("mates")(x); await p.waitForSelector('#gfRecents [data-gl="gloopy-travel"]'); await p.tap('#gfRecents [data-gl="gloopy-travel"]'); await p.waitForSelector("#gfGloopyApp .gls-dots, #gfGloopyApp .cd-stop, #gfGloopyApp [aria-label='Stop']"); await settled(p);
-  await p.evaluate(() => window.gfPhoneUI.toList()); await settled(p); await p.tap('#gfRecents [data-gl="gloopy-rosa"]'); await p.waitForSelector("#gfGloopyApp .cd-loading-chat"); await settled(p); assert.equal(await p.locator("#gfGloopyApp .gls-dots >> visible=true").count(), 0); assert.equal(await p.evaluate(() => window.GloopyView._state.running), false);
+  const x = await phone(t, "matechat"), { p } = x; await row("mates")(x); await p.waitForSelector('#gfRecents [data-gl="gloopy-travel"]'); await p.tap('#gfRecents [data-gl="gloopy-travel"]'); await p.waitForSelector("#gfGloopyApp .cd-thinkline, #gfGloopyApp .cd-stop, #gfGloopyApp [aria-label='Stop']"); await settled(p);
+  await p.evaluate(() => window.gfPhoneUI.toList()); await settled(p); await p.tap('#gfRecents [data-gl="gloopy-rosa"]'); await p.waitForSelector("#gfGloopyApp .cd-loading-chat"); await settled(p); assert.equal(await p.locator("#gfGloopyApp .cd-thinkline >> visible=true").count(), 0); assert.equal(await p.evaluate(() => window.GloopyView._state.running), false);
   x.free(); await p.waitForFunction(() => /arrives Friday/.test(document.querySelector("#gfGloopyApp .cd-log").innerText)); assert.deepEqual(x.errors, []);
 });

@@ -76,7 +76,7 @@ html.ph .ph-row .gf-item-in { font-size: 16px; }
 /* (SMOOTHER, 2026-12-29: the figures' idle moves are drawn by the page itself, sixty times a second, and half the ones moving were in the
    list or the chat that was covered. Those stand still; the ones in sight move in small steps, too small to see, with the page free between.) */
 html.ph :is(body:not(.gf-side-open) .gf-sidewrap, [inert]) :is(.gg-idle, .gg-jump, .gg-eyes, .gg-lid, .st-gloopy) { animation-play-state: paused; }
-html.ph .gg-idle { animation-timing-function: steps(10); } html.ph #gfApp .cd-sf-sh { animation-timing-function: steps(24); } html.ph.gf-cl-wave :is(.clw-lt, .clw-sl, .clw-u) { animation-timing-function: steps(6); }
+html.ph .gg-idle { animation-timing-function: steps(10); } html.ph :is(#gfApp, #gfGloopyApp) .cd-sf-sh { animation-timing-function: steps(24); } html.ph.gf-cl-wave :is(.clw-lt, .clw-sl, .clw-u) { animation-timing-function: steps(6); }
 
 /* ── The tabs, spread over the bottom of every page: the places and the person; gone while the keyboard is open (`ph-keys`:
    phone-view.js) and while talking. Over a page too (its own layer is 60), under what opens over the whole screen ── */

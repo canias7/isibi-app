@@ -117,3 +117,25 @@ test("CS74 every answer still works: Cancel, Escape, a press outside and Enter i
   for (const [act, v] of [[() => m.p.click(".gls-dlg [data-no]"), false], [() => m.p.keyboard.press("Escape"), false], [() => m.p.mouse.click(20, 20), false], [() => m.p.click(".gls-dlg [type=submit]"), true]]) { await ask(); assert.equal(await m.p.evaluate(() => document.activeElement.hasAttribute("data-no")), true); await act(); await said(v); }
   await m.end();
 });
+
+for (const [where, o] of WAYS) test("CS108 while it works both say “Thinking… 12s”: the same words, clock, font, colours and place under what it said, with your waiting message under it: " + where, skip, async () => {
+  const at = Date.now() - 12e3, ev = () => [{ type: "user", text: "Find me a desk lamp under $60", at, turn: 2 }, { type: "text", text: "I’m looking in three shops.", at: at + 500, turn: 2 }], got = {};
+  for (const who of WHO) {
+    const c = await open(who, ev(), { ...o, running: true, queue: [{ qid: "q1", text: "And look for a white one too", at }] });
+    got[who] = await c.p.evaluate((A) => {
+      const l = [...document.querySelectorAll(A + ".cd-thinkline")], e = l[0], say = [...document.querySelectorAll(A + ".cd-thread > .cd-ai")].at(-1), b = (say.querySelector(".cl-say") || say).getBoundingClientRect(), r = e.getBoundingClientRect(), S = (x) => getComputedStyle(x), q = document.querySelector(A + ".cd-queued, " + A + "[data-q-take]");
+      return { n: l.length, says: e.innerText.replace(/\s+/g, " ").trim().replace(/\d+/, (n) => (n >= 12 && n < 60 ? "12" : n)), left: Math.round(r.left - b.left), under: r.top >= b.bottom, role: e.getAttribute("role"), dots: document.querySelectorAll(A + ".mg-dotsb").length, waits: !q || q.getBoundingClientRect().top >= r.bottom - 1,
+        look: [...[e, ...e.children]].map((x) => [x.className, S(x).font, S(x).color, S(x).backgroundImage, S(x).animationName, S(x).backgroundColor, S(x).padding, Math.round(x.getBoundingClientRect().height)]) };
+    }, c.A);
+    const was = await c.p.innerText(c.A + ".cd-thinkline .cd-boot-s"); await c.p.waitForFunction(([s, w]) => document.querySelector(s).innerText !== w, [c.A + ".cd-thinkline .cd-boot-s", was], { timeout: 8000 }); await c.end();
+  }
+  assert.deepEqual(got.mate, got.coder); assert.deepEqual([got.mate.n, got.mate.says, got.mate.left, got.mate.under, got.mate.role, got.mate.dots, got.mate.waits], [1, "Thinking… 12s", 14, true, "status", 0, true]);
+});
+for (const [where, o] of WAYS.slice(0, 2)) test("CS108 before its first words the logo or the face stands beside it, level; under a Mate’s finished steps it stands too: " + where, skip, async () => {
+  const at = Date.now() - 5e3, user = { type: "user", text: "Find me a desk lamp", at, turn: 1 }, out = {};
+  for (const who of WHO) { const c = await open(who, [user], { ...o, running: true }), r = (await level(c.p, c.A)).filter((x) => x.who === "it"); assert.equal(await c.p.locator(c.A + ".cd-thinkline").count(), 1, who); out[who] = [r.length, r.every((x) => Math.abs(x.off) <= 1)]; await c.end(); }
+  assert.deepEqual(out.mate, out.coder); assert.deepEqual(out.mate, [1, true]);
+  for (const who of WHO) { const c = await open(who, [user], { ...o, running: true, drafting: { turn: 1, text: "I’m looking in three shops now, one moment" } }); await c.p.waitForFunction((A) => document.querySelector(A).innerText.includes("three shops"), c.A + ".cd-thread"); assert.equal(await c.p.locator(c.A + ".cd-thinkline").count(), 0, who + ": not while its words come in"); await c.end(); }
+  const m = await open("mate", [user, { type: "bash", id: "s1", tool: "web_search", command: "desk lamp", at: at + 1000, turn: 1 }, { type: "result", id: "s1", code: 0, output: "Three shops", at: at + 2000 }], { ...o, running: true });
+  assert.deepEqual(await m.p.evaluate((A) => { const l = document.querySelector(A + ".tl"), t = document.querySelector(A + ".cd-thinkline"); return [!!l, !!t && t.getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 1]; }, m.A), [true, true]); await m.end();
+});

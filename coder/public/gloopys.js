@@ -356,8 +356,6 @@
         (p ? '<div class="gls-chip">' + fig(28, faceOf(p)) + '<span><button type="button" class="gls-me" data-gl-edit data-tip="Name, icon, color and job" aria-label="' + esc(nowName()) + ': change its name, icon, color or job"><b>' + esc(nowName()) + '</b></button>' + say + '</span></div>' : '') + (S.project && !isLocal(p) && window.gfTeam ? window.gfTeam.label(S.project) : '') +
         (p && window.gfUse ? window.gfUse.html('head') : '') + (p ? laptop(p) : '') + '</div>';
     }
-    /** While it works: three dots in a bubble, and beside them the step that runs now, if one does. (`h`: coder.js's own line.) */
-    const dots = (h, step) => (/>Waiting for you</.test(h) ? '' : h.replace('cd-status"', 'cd-status gls-dots' + (step ? '' : ' is-bare') + '"').replace('<span class="cd-spin" aria-hidden="true"></span>', '<span class="mg-dotsb" aria-hidden="true"><i></i><i></i><i></i></span>'));
     // ── WHERE IT RUNS ── on the empty screen a button with a menu, on a computer; once something is said, the plain label. A phone has none.
     // (The button is there only while Mates can run on this computer too: MAY.)
     const RUN = () => window.gfRunsOn || {};
@@ -670,9 +668,9 @@
     }
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     // WHO SAID IT (2026-12-25), as in Coder's chat: the Mate's own figure left of each of its messages, a card too, none at the line of what it did
-    // (its dots have one while nothing is over them), and the person's picture right of each of theirs (every one since 2026-12-30); on a phone a small name over the first of each turn as well.
+    // ("Thinking…" has one while nothing is over it), and the person's picture right of each of theirs (every one since 2026-12-30); on a phone a small name over the first of each turn as well.
     // (What went wrong has one where an answer starts with it, as Coder's. 2026-12-31.)
-    const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made|cd-filecard|gls-dots|gf-askc|tl)[ "]/, DID = /^<div[^>]* class="(?:[^"]* )?(?:tl|gls-dots)[ "]/;
+    const ITS = /^<(?:div|section|form)[^>]* class="(?:[^"]* )?(?:cd-ai|cd-secret|cd-ask|cd-todo|cd-paused|msp|cd-made|cd-filecard|cd-thinkline|gf-askc|tl)[ "]/, DID = /^<div[^>]* class="(?:[^"]* )?(?:tl|cd-thinkline)[ "]/;
     const myName = () => (window.gfHello && window.gfHello.first()) || 'You';
     function sides(out, me) {
       const ph = PHU(), res = [], mark = () => '<div class="cd-aav gls-aav" aria-hidden="true">' + fig(28, faceOf(S.project)) + '</div>'; let who = '';
@@ -683,7 +681,7 @@
           who = 'you'; res.push(h.split(/(?=<div class="cd-user[ "])/).map((x) => (x.startsWith('<div class="cd-user') ? me(x) : x)).join('')); continue;
         }
         if (h.startsWith('<p class="gls-time">Scheduled: ')) who = ''; // (its own time came: a new answer)
-        else if (ITS.test(h) || (who !== 'mate' && h.startsWith('<div class="cd-err">'))) { const first = who !== 'mate'; if (ph && first) res.push('<p class="gls-nm">' + esc(nowName()) + '</p>'); who = 'mate'; if (!DID.test(h) || (first && h.includes('gls-dots'))) res.push(mark()); }
+        else if (ITS.test(h) || (who !== 'mate' && h.startsWith('<div class="cd-err">'))) { const first = who !== 'mate'; if (ph && first) res.push('<p class="gls-nm">' + esc(nowName()) + '</p>'); who = 'mate'; if (!DID.test(h) || (first && h.includes('cd-thinkline'))) res.push(mark()); }
         res.push(h);
       }
       return res;
@@ -692,6 +690,6 @@
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
     /** The Mate pressed is there, but its chat could not be read. */
     const lost = () => !!S.openFailed && !(MG && MG.cur()) && !S.glOff && !S.opening && list().some((g) => g.id === S.openFailed);
-    return { home, first, lost, bare: () => home() || first(), menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, dots, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
+    return { home, first, lost, bare: () => home() || first(), menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
   };
 })();

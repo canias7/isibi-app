@@ -7426,7 +7426,7 @@
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
     // (Mate's too while its message is on its way, 2026-12-25: a slow start showed the message and nothing after it.)
-    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])) || appAsks(lastUser); if (asks || !t.some((e) => e.type === 'bash' && !results[e.id] && !waitingIds.has(e.id) && !stepUnseen(e))) { const h = statusLine(t, results, asks); out.push(GLS() ? GL.dots(h, false) : h); } } // (a step that runs is the tool line's to say)
+    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])) || appAsks(lastUser); if (asks || !t.some((e) => e.type === 'bash' && !results[e.id] && !waitingIds.has(e.id) && !stepUnseen(e))) { if (!GLS()) out.push(statusLine(t, results, asks)); else if (!asks && !(S.drafting && S.drafting.text)) out.push(thinkHTML(lastUser)); } } // (a step that runs is the tool line's to say; "Thinking… 12s" as in Coder since 2026-12-31, three dots before)
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
     // "Needs your input" line says it waits for you, as the reference app's question does.
     else if (waitsOnYou() || S.permInline.some((x) => x.own)) { /* nothing more */ }
@@ -7628,12 +7628,18 @@
   const BOOT_DONE = { container: 'Set up a cloud container', restored: 'Restored saved setup', saving: 'Saving setup for next time', clone: 'Cloned repository', fetch: 'Fetched repository', setup: 'Ran setup script' };
   const secsHTML = (from) => '<span class="cd-boot-s" aria-hidden="true" data-work-from="' + from + '">' + Math.max(0, Math.floor((Date.now() - from) / 1000)) + 's</span>';
   const appAsks = (lastUser) => S.events.slice(lastUser + 1).some((e) => e && e.type === 'elicit' && e.pid && !cardAns(e));
-  function waitHTML(lastUser) {
+  /** When this answer began, for its clock. */
+  function turnFrom(lastUser) {
     const u = lastUser >= 0 ? S.events[lastUser] : null;
     if (!S.workFrom || S.workFrom.k !== lastUser) S.workFrom = { k: lastUser, at: Date.now() };
     // (A turn with no message of the owner's, started by a wake (another chat's message, a helper's end): counted from its own
     // start, not from the owner's last message. Live test 2026-12-11: "183s" on a turn that had just begun.)
-    const from = Math.max(u && Number(u.at) > 0 && Number(u.at) <= Date.now() ? Number(u.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
+    return Math.max(u && Number(u.at) > 0 && Number(u.at) <= Date.now() ? Number(u.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
+  }
+  /** "Thinking… 12s", the same line in Coder and with a Mate. */
+  const thinkHTML = (lastUser) => '<div class="cd-sf-live cd-thinkline" role="status"><span class="cd-sf-sh">Thinking…</span> ' + secsHTML(turnFrom(lastUser)) + '</div>';
+  function waitHTML(lastUser) {
+    const from = turnFrom(lastUser);
     // (AN APP'S OWN QUESTION IS WAITING FOR YOU: nobody thinks meanwhile, as under every other card that asks. 2026-12-30.)
     if (appAsks(lastUser)) return '';
     if (GLOOPY) return '<div class="cd-thinking"><span></span><span></span><span></span></div>';
@@ -7644,7 +7650,7 @@
     const turn = S.events.slice(lastUser + 1), got = {}; for (const e of turn) if (e && e.type === 'result' && e.id) got[e.id] = e;
     const seen = (e) => e && e.type === 'bash' && !stepUnseen(e, got[e.id]), tail = turn.slice(turn.findLastIndex((e) => e && e.type === 'text') + 1);
     if ((S.drafting && S.drafting.text) || tail.some(seen) || (turn.some(seen) && !tail.some((e) => e && e.type === 'bash'))) return '';
-    return '<div class="cd-sf-live cd-thinkline" role="status"><span class="cd-sf-sh">Thinking…</span> ' + secsHTML(from) + '</div>';
+    return thinkHTML(lastUser);
   }
   // THE TURN'S LINE OVER THE CHAT BOX (owner-approved 2026-12-11, the final step video): "5s" while Coder works, no spinner,
   // no rotating words; gone when the turn ends. "5s · ↓ 1.1k tokens" once the agent's first `tokens` event (the turn's

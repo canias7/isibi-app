@@ -1402,7 +1402,7 @@ label.cd-gset-row{cursor:pointer}
    "Initialized session ›" folded, dots and seconds while Coder thinks, "Ran a command ›". Coder's chat only (#gfApp). */
 #gfApp .cd-boot { color: #6d6d6d; font-size: 13px; padding: 4px 2px; display: flex; gap: 6px; align-items: baseline; }
 #gfApp .cd-boot-w { animation: cd-pulse 1.8s infinite ease-in-out; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 80%; }
-#gfApp .cd-boot-s { font-variant-numeric: tabular-nums; }
+:is(#gfApp, #gfGloopyApp) .cd-boot-s { font-variant-numeric: tabular-nums; }
 #gfApp .cd-chev { color: #6d6d6d; font-size: 14px; line-height: 1; }
 #gfApp .cd-init { margin: 2px 0; }
 #gfApp .cd-init-out { max-height: 240px; overflow: auto; white-space: pre-wrap; font: 12px monospace; margin: 2px 0 6px; }
@@ -3070,11 +3070,11 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-in { white-space: pre-wrap; overflow-wrap: anywhere; color: #6a6a6a; border-bottom: 1px solid #e5e5e5; padding-bottom: 6px; margin-bottom: 6px; max-height: 320px; overflow: auto; }
 #gfApp .cd-cmd .cd-sf-in { margin: 4px 0 0; padding: 8px 12px; border: 1px solid #ececec; border-radius: 10px; background: #fbfbfb; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* The waiting line (its moving light) and the turn's file rows (2026-12-11, the step-fold video). */
-#gfApp .cd-sf-live { color: #6c6c6c; font-size: 13px; line-height: 1.5; margin: 2px 0 6px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-#gfApp .cd-sf-live .cd-boot-s { color: #6c6c6c; }
-#gfApp .cd-sf-sh { background-image: linear-gradient(90deg, #888888 0%, #888888 40%, #e5e5e5 50%, #888888 60%, #888888 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: cd-sf-sh 1.6s linear infinite; }
+:is(#gfApp, #gfGloopyApp) .cd-sf-live { color: #6c6c6c; font-size: 13px; line-height: 1.5; margin: 2px 0 6px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+:is(#gfApp, #gfGloopyApp) .cd-sf-live .cd-boot-s { color: #6c6c6c; }
+:is(#gfApp, #gfGloopyApp) .cd-sf-sh { background-image: linear-gradient(90deg, #888888 0%, #888888 40%, #e5e5e5 50%, #888888 60%, #888888 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: cd-sf-sh 1.6s linear infinite; }
 @keyframes cd-sf-sh { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-@media (prefers-reduced-motion: reduce) { #gfApp .cd-sf-sh { animation: none; color: #6c6c6c; background: none; } }
+@media (prefers-reduced-motion: reduce) { :is(#gfApp, #gfGloopyApp) .cd-sf-sh { animation: none; color: #6c6c6c; background: none; } }
 #gfApp .cd-sf-file .cd-add { color: #187a41; }
 #gfApp .cd-sf-file .cd-del { color: #c43c3c; }
 #gfApp .cd-sf-files { margin: 14px 0 4px; font-size: 13.5px; }
@@ -3337,9 +3337,9 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 @media (prefers-reduced-motion: reduce) { #gfApp .cd-user.cd-user-in, #gfApp .cd-draft.is-writing > :last-child::after { animation: none; } }
 /* LIVE FIXES, 2026-12-12 (the desktop app's live test against the approved flow). */
 /* The live steps line stays on one line; a long step ends in an ellipsis. */
-#gfApp .cd-sf-live { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
-#gfApp .cd-sf-live .cd-sf-sh { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfApp .cd-sf-live > :not(.cd-sf-sh) { flex: none; }
+:is(#gfApp, #gfGloopyApp) .cd-sf-live { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+:is(#gfApp, #gfGloopyApp) .cd-sf-live .cd-sf-sh { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#gfApp, #gfGloopyApp) .cd-sf-live > :not(.cd-sf-sh) { flex: none; }
 /* The small x on a picked repository or folder (owner, 2026-12-14): clears the pick; muted, darker on hover. */
 #gfApp .cd-nl-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0 -4px 0 2px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #6c6c6c; cursor: pointer; }
 #gfApp .cd-nl-x:hover { color: #3a3a3a; background: #eeeeee; }
@@ -3514,7 +3514,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
    sweep is a lighter grey over light-grey words. An off switch was dark grey on dark grey with a dark knob: its track is a
    clear mid grey with a light knob, and an on switch keeps its light track with a dark knob. */
 @media (--gf-dark) {
-  #gfApp .cd-sf-sh { background-image: linear-gradient(90deg, #8d8d8d 0%, #8d8d8d 40%, #f1f1f1 50%, #8d8d8d 60%, #8d8d8d 100%); }
+  :is(#gfApp, #gfGloopyApp) .cd-sf-sh { background-image: linear-gradient(90deg, #8d8d8d 0%, #8d8d8d 40%, #f1f1f1 50%, #8d8d8d 60%, #8d8d8d 100%); }
   #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, input.cd-switch[type="checkbox"], .cx-switch span { background: #6c6c6c; }
   #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, input.cd-switch[type="checkbox"]::after, .cx-switch span::after { background: #f1f1f1; }
   #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, input.cd-switch[type="checkbox"]:checked, .cx-switch input:checked + span { background: #e8e8e8; }

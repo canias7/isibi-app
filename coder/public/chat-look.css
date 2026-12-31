@@ -83,7 +83,7 @@ html.ph #gfGloopyApp.gls .cd-av-on > .cd-user { position: relative; margin: 4px 
 html.ph #gfGloopyApp.gls .cd-av-on > :is(.mg-q.is-you, .mg-re.is-you) { margin-right: 32px; }
 html.ph #gfGloopyApp.gls .cd-av-on > .gls-time { width: auto; margin-left: -32px; }
 html.ph #gfGloopyApp.gls .cd-av-on > .gls-nm { margin: 4px 14px; } html.ph #gfGloopyApp.gls .cd-av-on > .gls-nm.is-you { margin-right: 46px; } /* (a name starts where the words under it do, and yours ends where yours end) */
-html.ph #gfGloopyApp.gls .cd-av-on > :is(.cd-ai, .cd-secret, .cd-ask, .cd-todo, .cd-paused, .gls-dots) { max-width: calc(88% + 28px); }
+html.ph #gfGloopyApp.gls .cd-av-on > :is(.cd-ai, .cd-secret, .cd-ask, .cd-todo, .cd-paused) { max-width: calc(88% + 28px); }
 /* (A group has a face for each of its Mates already: the same small size here, and your picture.) */
 html.ph .mg-face { display: block; box-sizing: border-box; width: 32px; padding-left: 0; }
 html.ph .mg-face > .gls-g { width: 24px; height: 24px; border-radius: 50%; background: var(--cl-face); } html.ph .mg-face > .gls-g svg { width: auto; height: auto; max-width: 16px; max-height: 16px; } html.ph .mg-name { margin-left: 0; }
@@ -104,8 +104,8 @@ html.ph :is(#gfApp, #gfGloopyApp) :is(.cd-aav, .cd-uav, .mg-face) { --lv-s: 24px
 :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .gf-askc) { --lv-p: 14px; --lv-l: 22px; }
 /* (A plain line: what went wrong, a note, a goal, GitHub.) */
 :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ :is(.cd-localnote, .cd-goalline, .cd-gh, .cd-err, .cd-intr)) { --lv-p: 4px; --lv-l: 1.335em; } :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .cd-localnote) { --lv-p: 2px; --lv-l: 1.3em; } :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .cd-intr) { --lv-p: 0px; --lv-l: 1.257em; }
-/* (What it does, before its first words; a Mate's three dots.) */
-#gfApp .cd-aav:has(+ :is(.cd-sf, .cd-sf-live)) { --lv-p: 2px; --lv-l: 1.3em; } #gfApp .cd-aav:has(+ .cd-status) { --lv-p: 6px; --lv-l: 1.395em; } #gfGloopyApp.gls .cd-aav:has(+ .gls-dots) { --lv-p: 9px; --lv-l: 23px; } :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-aav + .tl { --tl-row: 37.75px; margin-top: 0; }
+/* (What it does, before its first words; a Mate's "Thinking…" too.) */
+:is(#gfApp, #gfGloopyApp.gls) .cd-aav:has(+ :is(.cd-sf, .cd-sf-live)) { --lv-p: 2px; --lv-l: 1.3em; } #gfApp .cd-aav:has(+ .cd-status) { --lv-p: 6px; --lv-l: 1.395em; } :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-aav + .tl { --tl-row: 37.75px; margin-top: 0; }
 /* (Yours stands before your bubble and takes no room: under what is over it, files or "Queued".) */
 :is(#gfApp, #gfGloopyApp.gls) .cd-user > .cd-uav { --lv-l: calc(21.75em / 13); position: relative; top: auto; right: auto; flex: none; align-self: flex-end; margin: var(--lv-y) -42px calc(-6px - var(--lv-s) - var(--lv-y)) 0; -webkit-user-select: none; user-select: none; }
 html.ph :is(#gfApp, #gfGloopyApp.gls) .cd-user > .cd-uav { --lv-l: calc(21.75em / 11); margin-right: -32px; } #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 13); } html.ph #gfApp .cd-user > .cd-uav:has(+ .cd-bubble-shell) { --lv-l: calc(19.5em / 11); } :is(#gfApp, #gfGloopyApp) .cd-user > .cd-uav:not(:has(+ .cd-bubble)) { --lv-y: 0px; }

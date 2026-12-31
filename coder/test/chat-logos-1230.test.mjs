@@ -86,7 +86,7 @@ for (const who of WHO) for (const [where, site] of WAYS) test("LG12 " + who + ",
     const vis = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 1, t = document.querySelector(A + ".cd-thread"), end = t.getBoundingClientRect().right;
     const first = (e) => { let x = 1e9; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode; if (!n.data.trim() || !vis(n.parentElement) || getComputedStyle(n.parentElement).position === "absolute") continue; const g = document.createRange(); g.selectNodeContents(n); for (const q of g.getClientRects()) if (q.width > 1) x = Math.min(x, q.left); } for (const i of e.querySelectorAll("svg, img, .cd-perm-logo, .cx-badge, .cd-ask-h")) if (vis(i)) x = Math.min(x, i.getBoundingClientRect().left); return x; };
     const words = first(t.querySelector(":scope > .cd-ai")), out = [];
-    for (const e of t.querySelectorAll(":scope > *")) if (vis(e) && !e.matches(".cd-ai, .cd-user, .cd-aav, .gls-time, .gls-dots, .cd-meta, .is-you")) out.push([(e.className || e.tagName).toString().trim(), Math.round((first(e) - words) * 10) / 10, Math.ceil(e.getBoundingClientRect().right - end)]);
+    for (const e of t.querySelectorAll(":scope > *")) if (vis(e) && !e.matches(".cd-ai, .cd-user, .cd-aav, .gls-time, .cd-meta, .is-you")) out.push([(e.className || e.tagName).toString().trim(), Math.round((first(e) - words) * 10) / 10, Math.ceil(e.getBoundingClientRect().right - end)]);
     return { out, over: document.documentElement.scrollWidth - innerWidth };
   }, c.A);
   // (One look for Coder and a Mate: the app's name and its logo, and Coder's own question in the gray of its words.)
