@@ -205,13 +205,14 @@ html.gf-msg-narrow .ms-mt { display: block; }
 /* WINDOWS: the Mates' (gloopys.css, .gls-dlg.is-mate). On a computer those about chats stand beside the chat. */
 .ms-win.ms-win { font-size: 15px; } .ms-win .ms-body { min-width: 0; }
 .ms-panel.ms-panel { flex: 0 0 372px; width: 372px; display: flex; flex-direction: column; margin: 0; padding: 18px 22px 24px; border-left: 1px solid var(--ms-cln); border-radius: 0; background: var(--ms-bg); box-shadow: none; overflow-y: auto; overscroll-behavior: contain; }
+html[data-theme="dark"] .ms-win.ms-panel.ms-panel { background: var(--ms-bg); } /* (the page's own colour, not a window's) */
 .ms-panel > .gls-dh { flex: none; } .ms-panel > .ms-body { flex: 1 0 auto; display: flex; flex-direction: column; } .ms-panel > .gls-dh .gls-x { width: 42px; height: 42px; } .ms-panel .gls-pill.is-wide { margin-top: auto; flex: none; }
 @media (max-width: 1080px) { .ms-panel.ms-panel { position: absolute; z-index: 9; top: 0; right: 0; bottom: 0; max-width: 100%; box-shadow: -14px 0 40px -18px #00000038; } }
 html.ph .is-mate > .ms-body { flex: 1 0 auto; display: flex; flex-direction: column; } html.ph .is-mate > .ms-body > .is-wide { flex: none; }
 .ms-win .ms-dim { margin: 10px 4px; }
 .ms-win .gls-err { margin: 12px 4px; }
 .ms-win .mg-big { --fa: 74px; } html.ph .ms-win .mg-big { --fa: 80px; } .ms-win .mg-big.is-many { --fa: 58px; } .ms-win .mg-big.is-more { --fa: 46px; gap: 10px; } html.ph .ms-win .mg-big.is-many { --fa: 62px; } html.ph .ms-win .mg-big.is-more { --fa: 48px; }
-.ms-win .mg-pick { margin: 12px 0 18px; } .ms-win .mg-pick:first-child { margin-top: 4px; }
+.ms-win .mg-pick { margin: 12px 0 18px; } .ms-win .mg-pick:first-child { margin-top: 0; }
 .ms-win .mg-c { --fa: 40px; width: 100%; height: 96px; border: 0; background: none; } html.ph .ms-win .mg-c { --fa: 42px; height: 104px; }
 .ms-win button.mg-c:hover { background: color-mix(in srgb, var(--gl-sq) 50%, transparent); } .ms-win .mg-c b { line-height: 1.3; }
 .ms-win .gls-in[data-q] { margin-bottom: 10px; }
@@ -220,7 +221,7 @@ html.ph .is-mate > .ms-body { flex: 1 0 auto; display: flex; flex-direction: col
 /* Chat settings */
 .ms-about { --fa: 84px; display: flex; flex-direction: column; align-items: center; margin: 6px 0 20px; text-align: center; } html.ph .ms-about { --fa: 92px; }
 .ms-about .ms-here { width: 14px; height: 14px; right: 6px; bottom: 6px; box-shadow: 0 0 0 3px var(--ms-bg); }
-.ms-win .ms-about .mg-big { --fa: 58px; margin-bottom: 0; gap: 22px; } html.ph .ms-win .ms-about .mg-big { --fa: 62px; gap: 20px; } .ms-win .ms-about .mg-big.is-more { --fa: 42px; gap: 8px; }
+.ms-win .ms-about .mg-big { --fa: 58px; margin-bottom: 0; gap: 22px; } html.ph .ms-win .ms-about .mg-big { --fa: 62px; gap: 20px; } .ms-win .ms-about .mg-big.is-more { --fa: 42px; gap: 8px; } html.ph .ms-win .ms-about .mg-big.is-more { --fa: 46px; gap: 10px; }
 .ms-about h3 { max-width: 100%; display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 20px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .ms-about h3 button { flex: none; width: 32px; height: 32px; margin: -4px -8px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: #767676; } html[data-theme="dark"] .ms-about h3 button { color: #a0a0a0; } .ms-about h3 button:hover { background: var(--gl-it); }
 .ms-about p { margin: 3px 0 0; font-size: 14px; line-height: 1.4; color: var(--ms-dm); } .ms-about .gls-in { margin-top: 14px; text-align: center; font-weight: 600; }
@@ -283,12 +284,12 @@ html.ph.gf-msg:not(.gf-msg-chat) body:not(.cd-set-open) .gf-sidewrap { visibilit
 html.ph.gf-msg .gf-col .ms-side { position: relative; inset: auto; display: flex; padding: 0; background: none; }
 html.ph .gf-col .ms-h { display: none; } /* (the menu's own top has the name and +) */
 html.ph .ms-list { padding: 0 14px; }
-html.ph .ms-find.ms-find label { padding-right: 46px; } html.ph #gfMsgSide .ms-find label:focus-within { border-color: var(--ms-dm); } html.ph .ms-fx { right: 8px; top: 50%; width: 36px; height: 36px; margin-top: -18px; }
+html.ph .ms-find.ms-find label { padding-right: 46px; } html.ph #gfMsgSide .ms-find label:focus-within { border-color: var(--ms-dm); box-shadow: inset 0 0 0 1px var(--ms-dm); } html.ph .ms-fx { right: 8px; top: 50%; width: 36px; height: 36px; margin-top: -18px; }
 html.ph .ms-side .ms-row { --fa: 40px; height: 62px; gap: 12px; padding: 0 10px; --ring: var(--ph-top); } html.ph .ms-side .ms-row:is(:hover, .is-on) { background: none; } html.ph .ms-side .ms-row:active { background: var(--ph-bx); }
 html.ph .ms-side .ms-row + .ms-row::before { content: ""; position: absolute; top: 0; left: 62px; right: 10px; height: 1px; background: var(--ph-ln); pointer-events: none; }
 html.ph .ms-side .ms-here { width: 8px; height: 8px; right: 1px; bottom: 1px; } html.ph .ms-side .ms-r1 b { font-size: 16px; line-height: 1.3; } html.ph .ms-side .ms-r1 time { font-size: 13px; } html.ph .ms-side .ms-r2 { font-size: 14px; }
-html.ph .ms-list > .ms-empty { min-height: 0; padding-bottom: calc(var(--ph-foot, 90px) + 20px); } html.ph .ms-empty h2 { font-size: 22px; } html.ph .ms-empty.is-invite h2 { font-size: 26px; }
-html.ph .ms-top { height: 58px; padding: 4px 16px 0; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(0, 1fr); } html.ph .ms-tolist { justify-self: start; }
+html.ph .ms-list > .ms-empty { min-height: 0; margin: 0 -14px; } html.ph .ms-empty h2 { font-size: 22px; } html.ph .ms-empty.is-invite h2 { font-size: 30px; }
+html.ph .ms-top { height: 58px; padding: 9px 16px 7px; display: grid; align-items: center; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(0, 1fr); } html.ph .ms-tolist { justify-self: start; }
 html.ph .ms-who.ms-who { max-width: 100%; height: 42px; } /* (in the middle of the screen, as long as it is short enough) */ html.ph .ms-who .is-web { display: none; } html.ph .ms-who .is-ph { display: inline; }
 html.ph .ms-log { margin-top: -58px; padding: 72px 16px 12px; scroll-padding-top: 72px; }
 html.ph .ms-log-in { --f: 24px; --g: 32px; }
