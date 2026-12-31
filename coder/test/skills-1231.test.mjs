@@ -89,11 +89,11 @@ test("a plugin with the name one of Go Farther's skills had, turned off on this 
 
 /** The page's own / list, run on its own: `events` of a chat, `acct` what the page knows of the account ({ saved, ours, off }). */
 const COMMANDS = [["/clear", "Start fresh"], ["/help", "Help"]];
-const slash = ({ events = [], acct = null }) => {
+const slash = ({ events = [], acct = null, draft = "/" }) => {
   const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i > 0 && j > i, a); return src.slice(i, j); };
-  const code = cut("  const BUILTIN_SKILLS = [", "  // WHAT THE PLUGINS PAGE IS TOLD") + cut("  function skillsSlash() {", "  // THE ACCOUNT'S PERSONAL WORKFLOWS") + cut("  function ownShadows() {", "  // (What only a folder on your own computer has");
-  const S = { events, project: { id: "c1" } }, window = { CoderPluginsUI: { savedSkills: () => (acct ? acct.saved || [] : null), accountSkills: () => (acct ? { ours: acct.ours || [], off: acct.off || [] } : null) } };
-  return new Function("S", "window", "SLASH", code + "\nreturn { list: skillsSlash().map(([c]) => c), over: [...ownShadows()] };")(S, window, COMMANDS);
+  const code = cut("  const BUILTIN_SKILLS = [", "  // WHAT THE PLUGINS PAGE IS TOLD") + cut("  function skillsSlash() {", "  // THE ACCOUNT'S PERSONAL WORKFLOWS") + cut("  function workflowsSlash() {", "  // The commands Coder knows by name");
+  const S = { events, draft, project: { id: "c1", where: "local" } }, window = { CoderPluginsUI: { savedSkills: () => (acct ? acct.saved || [] : null), accountSkills: () => (acct ? { ours: acct.ours || [], off: acct.off || [] } : null) } };
+  return new Function("S", "window", "SLASH", "GLOOPY", "slashLocal", code + "\nreturn { list: skillsSlash().map(([c]) => c), over: [...ownShadows()], matches: slashMatches().map(([c]) => c) };")(S, window, COMMANDS, false, (x) => x);
 };
 const step = (skills) => ({ type: "skills", list: skillEventList(skills, "/w") });
 
@@ -110,6 +110,12 @@ test("a team's skill in the / list: gone once the person switches it off, and ne
   assert.deepEqual(slash({ events, acct: { saved: [], off: [] } }).list.filter((c) => /invoices|clear|deploy/.test(c)), ["/invoices", "/deploy"]);
   assert.deepEqual(slash({ events, acct: { saved: [], off: ["invoices", "deploy"] } }).list.filter((c) => /invoices|clear|deploy/.test(c)), ["/deploy"], "the folder's own stays");
   assert.deepEqual(slash({ events }).over, ["deploy"], "only the folder's own takes a command's place");
+});
+
+test("a skill of a project with letters such as é or ñ in its name is in the / list, and found by them; one that can't be typed is not", () => {
+  const own = (name) => ({ name, description: "d", body: "b", user: true, source: "", dir: "/w/.coder/skills/x" }), events = [step(["reunión", "kit:año-nuevo", "日本語", "two words", "deploy"].map(own))], seen = (draft) => slash({ events, draft }).matches;
+  assert.deepEqual(slash({ events }).list, ["/reunión", "/kit:año-nuevo", "/日本語", "/deploy"]);
+  assert.deepEqual([seen("/reunió"), seen("/año"), seen("/日"), seen("/dep"), seen("/reunión x")], [["/reunión"], ["/kit:año-nuevo"], ["/日本語"], ["/deploy"], []]);
 });
 
 test("a thousand skills don't make every message of a chat carry all their texts", () => {

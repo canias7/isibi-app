@@ -9615,7 +9615,8 @@
       list.push(...acct.ours.filter((x) => !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: 'builtin' })));
     }
     const sh = ownShadows();
-    return list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 1000).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
+    // (Any name that can be typed: one with letters such as é or ñ, /reunión, ran when typed and was not listed. container/coder-skills.mjs SLASH_RE. 2026-12-31.)
+    return list.filter((x) => x && /^[\p{L}\p{N}][\p{L}\p{N}\p{M}_./-]{0,200}(?::[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]{0,63})*$/u.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 1000).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
   }
   // THE ACCOUNT'S PERSONAL WORKFLOWS, FROM THE WORKER (live re-test 2026-12-03: a brand-new chat's / menu left them out until
   // the machine's first reply). The reference app's personal workflows are "available in every project", so the / list has
@@ -9650,7 +9651,7 @@
   const slashHere = () => (cloudSlash() ? SLASH.filter(([c]) => c !== '/sandbox' && !CLOUD_NOT_HERE.test(c)) : SLASH);
   function slashPool() { if (S.phase === 'pick') return slashHere(); const sh = ownShadows(); return [...slashHere().filter(([c]) => !sh.has(c.slice(1).toLowerCase())), ...skillsSlash(), ...workflowsSlash()]; }
   function slashMatches() {
-    if (GLOOPY || S.slashOff || !/^\/[\w:./-]*$/.test(S.draft || '')) return [];
+    if (GLOOPY || S.slashOff || !/^\/[\p{L}\p{N}\p{M}_:./-]*$/u.test(S.draft || '')) return [];
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
     const q = flat(S.draft.slice(1));
     const hit = (name) => flat(name).startsWith(q) || name.toLowerCase().split(/[-_:]/).slice(1).some((w) => w.startsWith(q));
@@ -10758,7 +10759,7 @@
   }
   function slashHTML() {
     const list = slashMatches();
-    if (!list.length) return !GLOOPY && !S.slashOff && /^\/[\w:-]+$/.test(S.draft || '') ? '<div class="cd-mention cd-slash cd-slash-none" role="note">No commands match "' + esc(S.draft) + '"</div>' : '';
+    if (!list.length) return !GLOOPY && !S.slashOff && /^\/[\p{L}\p{N}\p{M}_:-]+$/u.test(S.draft || '') ? '<div class="cd-mention cd-slash cd-slash-none" role="note">No commands match "' + esc(S.draft) + '"</div>' : '';
     const sel = Math.min(S.slashSel || 0, list.length - 1);
     return '<div class="cd-mention cd-slash" role="listbox">' + list.map(([c, d], i) => '<button type="button" class="cd-mention-i' + (i === sel ? ' on' : '') + '" data-slash="' + esc(c) + '" role="option"><b>' + esc(c) + '</b><span>' + esc(d) + '</span></button>').join('') + '</div>';
   }
