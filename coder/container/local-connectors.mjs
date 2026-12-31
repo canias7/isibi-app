@@ -12,7 +12,7 @@ function synced(home, taken) {
   const sync = pluginSyncFor(home), out = [];
   for (const f of syncedLspIndex(home)) {
     const n = syncedName(f.id); if (!syncedOn(n, sync) || taken.has(n) || !existsSync(f.root)) continue;
-    try { const p = readPlugin(home, f.id, f.root, { dataDir: f.data || "" }), servers = Object.fromEntries(Object.entries(unpackedServers(p)).filter(([, v]) => typeof v.url !== "string" || v.filledHere === true)); if (Object.keys(servers).length) out.push({ id: f.id, plugin: p.plugin || n, root: f.root, data: p.data, servers }); } catch { /* a chat could not read it either */ }
+    try { const p = readPlugin(home, f.id, f.root, { dataDir: f.data || "", starts: f.starts || null }), servers = Object.fromEntries(Object.entries(unpackedServers(p)).filter(([, v]) => typeof v.url !== "string" || v.filledHere === true)); if (Object.keys(servers).length) out.push({ id: f.id, plugin: p.plugin || n, root: f.root, data: p.data, servers }); } catch { /* a chat could not read it either */ }
   }
   return out;
 }

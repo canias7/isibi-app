@@ -20,7 +20,7 @@
 import { frontmatterOf } from "../container/coder-yaml.mjs";
 import { nameOk } from "../container/coder-skill-names.mjs";
 import { gitUrlError } from "../container/plugin-git-safety.mjs";
-import { entryPartsOf, manifestWithEntry, marketplaceNameError } from "../container/plugin-rules.mjs";
+import { entryPartsOf, manifestWithEntry, marketplaceNameError, serverNameOk } from "../container/plugin-rules.mjs";
 
 export const MARKETPLACE_JSON_MAX = 5 * 1024 * 1024, MARKETPLACE_JSON_MS = 10_000;
 export const ARCHIVE_MAX = 256 * 1024 * 1024, ARCHIVE_MS = 120_000, ARCHIVE_REDIRECTS = 5;
@@ -331,7 +331,7 @@ export async function pluginFromZip(bytes, { root, name: wantName = "", parts = 
   if (Object.keys(hooks).length) plugin.hooks = hooks;
   // MCP SERVERS: .mcp.json, then the manifest's; a later name replaces an earlier one.
   const servers = {};
-  const addServers = (m) => { const map = m && typeof m.mcpServers === "object" && m.mcpServers ? m.mcpServers : m; for (const [k, v] of Object.entries(map || {})) if (/^[\w.-]{1,64}$/.test(k) && v && typeof v === "object" && !Array.isArray(v)) if (!Object.hasOwn(servers, k) && Object.keys(servers).length >= 20) more("connectors", 20); else servers[k] = JSON.parse(JSON.stringify(v)); };
+  const addServers = (m) => { const map = m && typeof m.mcpServers === "object" && m.mcpServers ? m.mcpServers : m; for (const [k, v] of Object.entries(map || {})) if (serverNameOk(k) && v && typeof v === "object" && !Array.isArray(v)) if (!Object.hasOwn(servers, k) && Object.keys(servers).length >= 20) more("connectors", 20); else servers[k] = JSON.parse(JSON.stringify(v)); };
   const mj = find(".mcp.json");
   if (mj) { try { addServers(JSON.parse(await text(mj))); } catch { skipped.push(".mcp.json"); } }
   for (const m of asList(manifest.mcpServers)) {

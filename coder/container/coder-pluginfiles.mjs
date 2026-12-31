@@ -74,9 +74,10 @@ export function zipFetcher(via, fetchFn = fetch) {
 /**
  * The files of a zip under `base`, written into `dest` (its folders made, an executable's mode kept). A link stored in the zip
  * is not made, and a name that would leave `dest` is skipped. The zip was checked against Claude Code's extraction limits on
- * the Worker when the plugin was installed.
+ * the Worker when the plugin was installed. Where a disk takes run.sh and Run.sh for one file (Mac, Windows), a zip with both is refused: the
+ * one its page shows and the one that is run could be two different ones. 2026-12-31.
  */
-export function unzipInto(bytes, base, dest) {
+export function unzipInto(bytes, base, dest, { sameCase = process.platform === "win32" || process.platform === "darwin" } = {}) {
   const b = Buffer.from(bytes);
   let eocd = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 65535); i--) if (b.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
@@ -84,6 +85,7 @@ export function unzipInto(bytes, base, dest) {
   let count = b.readUInt16LE(eocd + 10), p = b.readUInt32LE(eocd + 16);
   if ((count === 0xffff || p === 0xffffffff) && eocd >= 20 && b.readUInt32LE(eocd - 20) === 0x07064b50) { const z = Number(b.readBigUInt64LE(eocd - 12)); count = Number(b.readBigUInt64LE(z + 32)); p = Number(b.readBigUInt64LE(z + 48)); }
   mkdirSync(dest, { recursive: true });
+  const seen = new Map();
   for (let k = 0; k < count; k++) {
     if (b.readUInt32LE(p) !== 0x02014b50) throw new Error("the zip archive's directory is damaged");
     const method = b.readUInt16LE(p + 10), csize = b.readUInt32LE(p + 20), nl = b.readUInt16LE(p + 28), xl = b.readUInt16LE(p + 30), cl = b.readUInt16LE(p + 32), attr = b.readUInt32LE(p + 38), off = b.readUInt32LE(p + 42);
@@ -95,6 +97,11 @@ export function unzipInto(bytes, base, dest) {
     if (!parts.length || parts.some((x) => x === ".." || x === ".") || rel.includes("\\")) continue;
     const mode = attr >>> 16;
     if ((mode & 0o170000) === 0o120000) continue;
+    if (sameCase) for (let i = 1; i <= parts.length; i++) {
+      const at = parts.slice(0, i).join("/"), one = at.normalize("NFC").toLowerCase(), was = seen.get(one);
+      if (was !== undefined && was !== at) throw new Error("it has both " + was + " and " + at + ", which are one file here");
+      seen.set(one, at);
+    }
     const to = join(dest, ...parts);
     if (name.endsWith("/")) { mkdirSync(to, { recursive: true }); continue; }
     const start = off + 30 + b.readUInt16LE(off + 26) + b.readUInt16LE(off + 28);

@@ -21,7 +21,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve, isAbsolute, sep } from "node:path";
 import { isFullPath } from "./coder-winpath.mjs";
-import { installedFor, enabledPluginsFor, pluginDataDir, pluginOptionValues, syncedLspIndex } from "./local-plugins.mjs";
+import { installedFor, enabledPluginsFor, pluginDataDir, pluginOptionValues, startOk, syncedLspIndex } from "./local-plugins.mjs";
 
 /** The fields a server config may have (the manifest reference's table); any other key fails it. */
 export const LSP_CONFIG_KEYS = Object.freeze(["command", "extensionToLanguage", "args", "transport", "env", "initializationOptions", "settings", "workspaceFolder", "startupTimeout", "shutdownTimeout", "requestTimeout", "restartOnCrash", "maxRestarts", "diagnostics"]);
@@ -67,7 +67,7 @@ const fillDeep = (v, vars, opts, depth = 0) => (typeof v === "string" ? fill(v, 
  * ONE PLUGIN'S LANGUAGE SERVERS: `{ servers: { name: config }, errors: [text] }`, in the reference's order (.lsp.json, the
  * manifest's, the marketplace entry's saved with the install). `vars`: the folders for ${…}; `opts`: the plugin's options.
  */
-export function pluginLspServers(root, { manifest = {}, entry = undefined, vars = {}, opts = {} } = {}) {
+export function pluginLspServers(root, { manifest = {}, entry = undefined, vars = {}, opts = {}, starts = null } = {}) {
   const servers = {}, errors = [];
   const top = resolve(root);
   const addMap = (map, label) => {
@@ -102,6 +102,9 @@ export function pluginLspServers(root, { manifest = {}, entry = undefined, vars 
   else if (!own.missing) addMap(own.json, ".lsp.json");
   if (manifest && manifest.lspServers !== undefined) addDeclared(manifest.lspServers, "plugin.json");
   if (entry !== undefined && entry !== null) addDeclared(entry, "marketplace entry");
+  // (Of an account's plugin, those its page shows: local-plugins.mjs startOk.)
+  const shown = startOk(starts);
+  for (const [name, c] of Object.entries(servers)) if (!shown("language server", name, c)) { delete servers[name]; errors.push(name + " is not started: it is not on the plugin's page"); }
   // ${…} filled where the reference fills them, and the server's own folders for its process.
   for (const [name, c] of Object.entries(servers)) {
     const out = { ...c, command: fill(c.command, vars, opts) };
@@ -140,7 +143,7 @@ export function pluginLspFor(folder, { home = process.env.HOME, local = process.
     const vars = { CLAUDE_PLUGIN_ROOT: x.root, CLAUDE_PLUGIN_DATA: x.synced && typeof x.data === "string" ? x.data : pluginDataDir(home, x.id), CLAUDE_PROJECT_DIR: resolve(folder) };
     let opts = {};
     try { opts = pluginOptionValues(home, x.id, manifest); } catch { opts = {}; }
-    const r = pluginLspServers(x.root, { manifest, entry: x.lsp, vars, opts });
+    const r = pluginLspServers(x.root, { manifest, entry: x.lsp, vars, opts, starts: x.synced ? x.starts : null });
     for (const e of r.errors) if (out.errors.length < 20) out.errors.push(plugin + ": " + e);
     for (const [name, c] of Object.entries(r.servers)) out.servers["plugin:" + plugin + ":" + name] = { ...c, plugin, pluginId: x.id, serverName: name };
   }

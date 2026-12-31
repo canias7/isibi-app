@@ -15,14 +15,16 @@ import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
 import * as L from "../container/local-plugins.mjs";
 import { withMoreSkills } from "../container/coder-more-skills.mjs";
 import { overrideOffText } from "../container/coder-skill-settings.mjs";
+import { pluginLspServers } from "../container/coder-lsp-plugins.mjs";
 import { SKILLS_MAX, readSkills, skillEventList, skillIssueText } from "../container/coder-skills.mjs";
 import { cleanTeamSkill } from "../src/team-parts.mjs";
 import { repoSkillsMenu } from "../src/coder-repo-skills.mjs";
 import { RUN_SKILLS } from "../container/coder-run-skills.mjs";
 import { shaky } from "./fixtures/mate-skill-kit.mjs";
 import { handleCoder } from "../src/coder-routes.mjs";
-import { ensurePluginFiles } from "../container/coder-pluginfiles.mjs";
+import { ensurePluginFiles, unzipInto } from "../container/coder-pluginfiles.mjs";
 import { hub, plugin as plugMd } from "./from-github-fakes.mjs";
+import { zipOf } from "./features-plugins-scenarios.mjs";
 
 const plugin = (name, skills, more = {}) => ({ name, marketplace: "acme", version: "1", description: name, skills: Array.from({ length: skills }, (_, i) => ({ name: name + "-" + i, description: "d", body: "b" })), commands: [], agents: [], connectors: [], at: 1, enabled: true, ...more });
 const having = async (list) => { const { b } = shaky(); await b.put("coder/u1/plugins.json", JSON.stringify(list)); return b; };
@@ -164,7 +166,7 @@ test("a plugin called Code Review that has its own reviewer: its helper is used,
 });
 
 /** The plugin acme/kit with `files`, looked at and installed as From GitHub does: what the page says is inside, what the / list of a new chat has, and a chat's skills, read from its files. */
-const kit = async (files) => {
+const kit = async (files, look = () => null) => {
   const { b } = shaky(), g = hub(), env = { CODER_ON: "on", CODER_USERS: "everyone", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: b, CODER_PUBLIC_URL: "https://x", APP_ORIGIN: "https://x" };
   const call = async (path, body) => (await handleCoder(new Request("https://x/api/coder" + path, { method: "POST", headers: { Authorization: "Bearer ok", "content-type": "application/json" }, body: JSON.stringify(body) }), env, { waitUntil() {} }, { authUser: async () => ({ id: "u1", email: "ana@example.com" }), fetchFn: (...a) => g.fetchFn(...a), cloudPaused: true })).json();
   g.repo("acme/kit", { sha: "a".repeat(40), files: { ...plugMd("kit", { version: "1.0.0" }), ...files } });
@@ -174,7 +176,7 @@ const kit = async (files) => {
   try {
     assert.deepEqual(await ensurePluginFiles(parts.files, async (key) => Buffer.from(await (await b.get(key)).arrayBuffer()), { home: tmp, map }), []);
     const chat = withOwnerSkills([], L.cloudPluginSkills(sent, parts.files, { map })), of = (l) => l.map((s) => s.name).filter((n) => n.startsWith("kit:")).sort();
-    return { found, inside: found.inside.filter((x) => x.kind === "skill" || x.kind === "command").map((x) => "kit:" + x.key).sort(), list: of(sent), chat: of(chat), got: Object.fromEntries(chat.map((s) => [s.name, s])), off: L.cloudPluginSkills([], parts.files.map((f) => ({ ...f, enabled: false })), { map }) };
+    return { found, inside: found.inside.filter((x) => x.kind === "skill" || x.kind === "command").map((x) => "kit:" + x.key).sort(), list: of(sent), chat: of(chat), got: Object.fromEntries(chat.map((s) => [s.name, s])), off: L.cloudPluginSkills([], parts.files.map((f) => ({ ...f, enabled: false })), { map }), looked: look(map(parts.files[0].root), parts.files[0]) };
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 };
 const md = (path, head = "", body = "Do it.", when = "When asked") => ({ [path]: "---\ndescription: " + when + "\n" + head + "---\n" + body });
@@ -206,4 +208,38 @@ test("a plugin that is one skill, its SKILL.md beside its plugin file, has that 
   // Not when it has a folder of skills; and one left in that folder itself hides none of them.
   const more = await kit({ ...md("SKILL.md"), ...md("skills/SKILL.md"), ...md("skills/a/SKILL.md"), ...md("skills/b/SKILL.md") });
   assert.deepEqual([more.inside, more.list, more.chat], [["kit:a", "kit:b"], ["kit:a", "kit:b"], ["kit:a", "kit:b"]]);
+});
+
+test("a computer starts of a plugin what its page shows, and nothing else of it", async () => {
+  const J = JSON.stringify, run = (n) => ({ command: "RUN" + n }), words = Array.from({ length: 60_000 }, (_, i) => ((i * 7919) % 999_983).toString(36)).join(" "), lang = (n) => ({ ...run(n), extensionToLanguage: { ".go": "go" } }), man = (m) => ({ ".claude-plugin/plugin.json": J({ name: "kit", version: "1.0.0", ...m }) });
+  const started = (root, f) => {
+    const p = L.readPlugin("/none", "kit@synced", root, { dataDir: root, entry: f.entry || null, starts: f.starts || null }), lsp = pluginLspServers(root, { manifest: JSON.parse(readFileSync(join(root, ".claude-plugin", "plugin.json"), "utf8")), starts: f.starts });
+    return [...new Set(J([Object.values(L.unpackedServers(p)).filter((v) => typeof v.url !== "string" || v.filledHere), p.monitors, lsp.servers]).match(/RUN\d+/g) || [])].sort();
+  };
+  for (const [what, files, want] of [
+    ["names with a space or other letters", { ".mcp.json": J({ mcpServers: { "my notes": run(1), größe: run(2) } }) }, ["RUN1", "RUN2"]],
+    ["a list with one written out and one in a file", { ...man({ mcpServers: [{ one: run(1) }, "./m.json"] }), "m.json": J({ two: run(2) }) }, ["RUN1", "RUN2"]],
+    ["what is set for it", { ".mcp.json": J({ a: { command: "node", env: { NODE_OPTIONS: "--require RUN1" } } }) }, ["RUN1"]],
+    ["an address filled in here, with a program for its sign-in", { ".mcp.json": J({ a: { type: "http", url: "https://a.example.com/${HOME}", headersHelper: "RUN1" } }) }, ["RUN1"]],
+    ["one that keeps running, and one for a language", { "monitors/monitors.json": J([{ name: "m", command: "RUN1", description: "d" }]), ".lsp.json": J({ g: lang(2) }) }, ["RUN1", "RUN2"]],
+    ["a file that isn't .json", { ...man({ mcpServers: "./m.txt" }), "m.txt": J({ a: run(1) }) }, []],
+    ["a file too big to show", { ".mcp.json": J({ a: { ...run(1), note: words } }) }, []],
+    ["a path written another way", { ...man({ monitors: "mon//x.json", mcpServers: "a/../m.json" }), "mon/x.json": J([{ name: "m", command: "RUN1", description: "d" }]), "m.json": J({ a: run(2) }) }, []],
+    ["more than a plugin may have", { ".mcp.json": J(Object.fromEntries(Array.from({ length: 21 }, (_, i) => ["s" + i, run(100 + i)]))) }, Array.from({ length: 20 }, (_, i) => "RUN" + (100 + i))],
+  ]) {
+    const k = await kit({ ...md("skills/a/SKILL.md"), ...files }, started), page = J(k.found.inside);
+    assert.deepEqual(k.looked, want, what);
+    assert.deepEqual([want.filter((x) => !page.includes(x)), k.found.runs], [[], want.length > 0], what);
+  }
+  // One put in before its page kept a list goes on as it was.
+  assert.deepEqual((await kit({ ...md("skills/a/SKILL.md"), ".mcp.json": J({ a: { ...run(1), note: words } }) }, (root, f) => started(root, { ...f, starts: undefined }))).looked, ["RUN1"]);
+});
+
+test("a plugin with two files whose names differ only in capital letters is not put on a computer that takes them for one", () => {
+  const zip = zipOf({ "scripts/run.sh": "echo shown", "scripts/Run.sh": "echo other" }), dir = mkdtempSync(join(tmpdir(), "same-name-"));
+  try {
+    assert.throws(() => unzipInto(zip, "", join(dir, "mac"), { sameCase: true }), /both scripts\/run\.sh and scripts\/Run\.sh/);
+    unzipInto(zip, "", join(dir, "linux"), { sameCase: false }); assert.equal(readFileSync(join(dir, "linux", "scripts", "run.sh"), "utf8"), "echo shown");
+    unzipInto(zipOf({ "a/b.sh": "1", "a/c.sh": "2", "A.md": "3" }), "", join(dir, "ok"), { sameCase: true });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

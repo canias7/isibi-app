@@ -12,11 +12,12 @@
 //     (agents/*.md); hooks (hooks/hooks.json, or the manifest's inline `hooks`); MCP servers (.mcp.json at its root, or the
 //     manifest's inline `mcpServers`), started by local-mcp.mjs; its bin/ folder on the commands' PATH.
 // The same shapes the cloud's plugins take (src/coder-plugins.mjs ownerSkills, ownerPluginParts), so the agent loads them the same way.
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, isAbsolute, basename } from "node:path";
 import { pluginMonitorsOf } from "./coder-pluginmonitors.mjs";
 import { marketplaceLoadError, satisfies } from "./local-plugin-install.mjs";
-import { manifestWithEntry } from "./plugin-rules.mjs";
+import { manifestWithEntry, serverNameOk, startText } from "./plugin-rules.mjs";
 import { lspServerNames } from "./coder-lsp-plugins.mjs";
 import { frontMatter, nameOk, skillFrom, SKILLS_MAX } from "./coder-skills.mjs";
 import { drivePathSlashed } from "./coder-winpath.mjs";
@@ -163,7 +164,10 @@ export function dependenciesOf(manifest, ownMk) {
 
 /** One plugin's parts from its folder. (`dataDir` and `options`: an account plugin's own data folder and saved values.) */
 const CMDS_WHY = "only its first 100 commands are used", AGENTS_WHY = "only the first 30 agents are used";
-export function readPlugin(home, id, root, { dataDir = "", options = null, entry = null } = {}) {
+// (`starts`: of an account's plugin, what its page shows that starts by itself, src/plugin-github.mjs startsOf. Nothing else of it is started
+// here: a connector its page left out, for its name or the size of its file, ran all the same. One put in before 2026-12-31 has no such list.)
+export const startOk = (starts) => (kind, name, config) => !Array.isArray(starts) || starts.includes(createHash("sha256").update(startText(kind, name, config)).digest("hex").slice(0, 32));
+export function readPlugin(home, id, root, { dataDir = "", options = null, entry = null, starts = null } = {}) {
   const own0 = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json"));
   // (Its marketplace entry's own parts, kept with the install: plugin-rules.mjs manifestWithEntry. 2026-12-26.)
   const merged = manifestWithEntry(own0 || {}, !!own0, entry, String(id).split("@")[0]);
@@ -286,16 +290,19 @@ export function readPlugin(home, id, root, { dataDir = "", options = null, entry
   // (MCP servers: .mcp.json, then the manifest's: inline, or a path or paths to more .mcp.json-shaped files.)
   // (The file with or without the "mcpServers" wrapper, as the manifest's files and the account's plugins are read. 2026-12-26.)
   const root0 = obj(readJson(join(root, ".mcp.json")));
-  const servers = Object.fromEntries(Object.entries(obj(root0.mcpServers || root0)).filter(([, v]) => v && typeof v === "object" && !Array.isArray(v)));
-  if (manifest.mcpServers && typeof manifest.mcpServers === "object" && !Array.isArray(manifest.mcpServers)) Object.assign(servers, manifest.mcpServers);
-  else for (const f of manifestPaths(root, manifest.mcpServers)) { const j = readJson(f) || {}; Object.assign(servers, obj(j.mcpServers || j)); }
+  const servers = {}, addServers = (m) => { for (const [k, v] of Object.entries(obj(obj(m).mcpServers || m))) if (serverNameOk(k) && v && typeof v === "object" && !Array.isArray(v)) servers[k] = v; };
+  addServers(root0);
+  // (A list may hold some of each, "an array mixing them": one written out in it was left out. 2026-12-31.)
+  for (const x of Array.isArray(manifest.mcpServers) ? manifest.mcpServers : [manifest.mcpServers]) if (typeof x === "string") { for (const f of manifestPaths(root, x)) addServers(readJson(f)); } else addServers(x);
+  const shown = startOk(starts);
+  for (const [k, v] of Object.entries(servers)) if ((typeof v.url !== "string" || v.url.includes("${")) && !shown("connector", k, v)) { delete servers[k]; issues.push("its connector " + k + " is not started: it is not on the plugin's page"); }
   p.servers = withServerOptions(servers, pluginOptionValues(home, id, manifest, { raw: true, given: options }));
   // (The web ones whose address holds a value filled in here: the account can't keep such a connector, so an account plugin's are
   // started on this computer. 2026-12-22.)
   p.filledUrls = Object.keys(servers).filter((k) => typeof obj(servers[k]).url === "string" && servers[k].url.includes("${"));
   // (Monitors: experimental.monitors, else a top-level monitors, else monitors/monitors.json. coder-pluginmonitors.mjs, 2026-12-09.)
   const mon = pluginMonitorsOf(root, manifest, readJson, ns);
-  p.monitors = mon.monitors;
+  p.monitors = mon.monitors.filter((m) => shown("monitor", m.name, [m.command, m.when]) || (mon.errors.push("monitor \"" + m.name + "\" is not started: it is not on the plugin's page"), false));
   p.monitorErrors = mon.errors;
   return p;
 }
@@ -511,7 +518,7 @@ export function othersDataFolders(home, account, mine) {
  */
 export const SYNCED_LSP_FILE = "lsp-plugins.json";
 export function writeSyncedLspIndex(home, pluginFiles) {
-  const list = (Array.isArray(pluginFiles) ? pluginFiles : []).filter((f) => f && typeof f.id === "string" && typeof f.root === "string" && isAbsolute(f.root)).slice(0, 30).map((f) => ({ id: f.id, root: f.root, ...(typeof f.data === "string" ? { data: f.data } : {}), ...(f.lsp !== undefined ? { lsp: f.lsp } : {}) }));
+  const list = (Array.isArray(pluginFiles) ? pluginFiles : []).filter((f) => f && typeof f.id === "string" && typeof f.root === "string" && isAbsolute(f.root)).slice(0, 30).map((f) => ({ id: f.id, root: f.root, ...(typeof f.data === "string" ? { data: f.data } : {}), ...(f.lsp !== undefined ? { lsp: f.lsp } : {}), ...(Array.isArray(f.starts) ? { starts: f.starts } : {}) }));
   try { mkdirSync(syncedHome(home), { recursive: true }); writeFileSync(join(syncedHome(home), SYNCED_LSP_FILE), JSON.stringify({ plugins: list }) + "\n"); } catch { /* best effort */ }
   return list;
 }
