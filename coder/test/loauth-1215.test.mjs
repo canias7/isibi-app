@@ -597,7 +597,7 @@ test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in 
       await p.waitForSelector(".mcx-add");
       await p.fill("#mcxUrl", "https://mcp.acme.dev/mcp");
       await p.click(".mcx-add .cx-adv2 summary");
-      assert.match(await p.textContent(".mcx-add .cx-adv2 summary"), /scopes/);
+      assert.match(await p.textContent(".mcx-add .cx-adv2 summary"), /what it may do/);
       await p.fill("#mcxScopes", "read write");
       await shot(p, "loauth-1215-web-scopes-light.png", ".mcx-add");
       await p.click(".mcx-add [type=submit]");
