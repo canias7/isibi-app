@@ -50,8 +50,9 @@
     return { box, close, err };
   }
   /** A yes or no first: true, or false. */
+  // (The same window as Coder's own, askSure: mate-skills.css, "ARE YOU SURE". No X, as there: Cancel, Escape and a press outside close it. 2026-12-31.)
   const ask = (title, text, yes) => new Promise((done) => {
-    const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-bad">' + esc(yes) + '</button></div>', 'is-small');
+    const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-bad">' + esc(yes) + '</button></div>', 'is-small is-ask'); d.box.querySelector('.gls-x').remove();
     const veil = d.box.parentNode, o = new MutationObserver(() => { if (!veil.isConnected) { o.disconnect(); done(said); } }); let said = false;
     o.observe(document.body, { childList: true });
     d.box.querySelector('[data-no]').onclick = d.close; d.box.onsubmit = (e) => { e.preventDefault(); said = true; d.close(); };

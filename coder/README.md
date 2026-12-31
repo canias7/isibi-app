@@ -3774,6 +3774,9 @@ a file it uploads is "Upload this file?", the site, and the file's name and size
 An ask whose buttons say their own words is this card too (`own`, 2026-12-31): a possible secret in a commit, a password Coder's
 browser would type, and a copy of the folder (a worktree) with work in it: Enter keeps that one (`cd-pl-wt`). Its choices are `permOptions`' in `coder.js`
 (`picks`, the no first), without the note, which it never took; `is` stays false for it. Tests: `test/ask-own-1231.test.mjs`.
+Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's shared guide (`.cpx-guide`) are `gf-askc` cards too, and the list of tasks is the same
+gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
+`MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row
