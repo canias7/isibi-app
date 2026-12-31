@@ -108,3 +108,15 @@ for (const [where, o] of WAYS) test("SC11 an answered question's Show opens it i
   }
   assert.deepEqual(seen.mate, seen.coder); assert.deepEqual({ ...seen.coder, w: 0 }, { in: true, w: 0, wide: true, long: true, scrolls: "auto", x: [true, 8], line: "0px" });
 });
+
+test("SC16 the card behind Show marks what was picked, and has your own words and notes, with both: one question, several, and one answered in your own words", skip, async () => {
+  const one = [{ header: "Color", text: "Which color?", options: [{ label: "Black" }, { label: "Blue" }] }], two = [...one, { header: "Parts", text: "Which parts?", multi: true, options: [{ label: "Menu" }, { label: "Text, big" }, { label: "Footer" }] }], none = { options: [] };
+  const CASES = [[one, [{ options: [1] }], "Blue"], [two, [{ options: [0], notes: "not too dark" }, { options: [2, 1], other: "A map" }], "Color: Black (note: not too dark)\nParts: Footer, Text, big, A map"], [two, [none, { options: [0] }], "Color: (no answer)\nParts: Menu"], [one, [{ options: [], other: "Black or blue, you pick" }], "Black or blue, you pick"]];
+  for (const [questions, picks, words] of CASES) {
+    const r = {}; for (const who of WHO) {
+      const c = await openChat(await browser(), who, [u("Go"), { type: "question", at: (at += 1000), ...(who === "coder" ? { pid: "p1" } : {}), questions }, who === "coder" ? { type: "permanswer", pid: "p1", choice: "answers", picks, at: (at += 1000) } : u(words), end("Done.")], { site: PC });
+      await c.p.click(c.A + "[data-qline-show]"); r[who] = await c.p.$$eval(".cd-qpop .cd-ask-one", (l) => l.map((q) => [[...q.querySelectorAll("input")].map((e) => (e.checked ? 1 : 0)).join(""), (q.querySelector(".cd-ask-other small") || {}).textContent || "", (q.querySelector(".cd-ask-notes-said") || {}).textContent || ""])); await c.end();
+    }
+    assert.deepEqual(r.mate, r.coder, words); assert.ok(r.mate.some(([x]) => x.includes("1")), words);
+  }
+});

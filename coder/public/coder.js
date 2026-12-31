@@ -7005,8 +7005,22 @@
         if (live && e.pid && S.askOwn && S.askOwn[e.pid]) { out.push('<div class="cd-ask is-typing" data-ask="' + i + '"><div class="cd-ask-one"><div class="cd-ask-q">' + qs.map((q) => '<span class="cd-ask-qt">' + esc(q.text) + '</span>').join('') + '</div></div></div><div class="cd-ask-wait">Type your answer in the box below</div>'); return; }
         const many = qs.length > 1;
         const off = !live || sent ? ' disabled' : '';
+        const later = !e.pid && !live ? S.events.slice(i + 1).find((x) => x.type === 'user') : null;
+        // (Several answered in one message, "Guests: 5" a line, the card's own words for them: each question shows its own. 2026-12-28.)
+        const own = later && qs.length > 1 ? (() => { const L = String(later.text || '').split('\n'), at = []; for (const q of qs) { const n = L.findIndex((l, j) => j >= (at.length ? at[at.length - 1] + 1 : 0) && l.startsWith((q.header || q.text) + ': ')); if (n < 0) return null; at.push(n); } return qs.map((q, k) => L.slice(at[k], at[k + 1]).join('\n').slice((q.header || q.text).length + 2).trim()); })() : null;
+        // (Answered by a message, a Mate's way: the card behind "Show" marks what was picked in it, as Coder's does; words of your own stand at Other. 2026-12-31.)
+        const gave = (q, k) => {
+          const m = /^([\s\S]*?)(?: \(note: ([^\n]*)\))?$/.exec(own ? own[k] || '' : later && qs.length === 1 ? String(later.text || '').trim() : ''), a = { picked: [], other: '', notes: m[2] || '' };
+          if (/^(?:\(no answer\)|I skipped your questions?\. Decide for yourself and go on\.)$/.test(m[1])) return a;
+          for (let left = m[1]; left;) {
+            const at = q.options.map((o, n) => [o.label, n]).filter(([l]) => l && (left === l || (q.multi && left.startsWith(l + ', ')))).sort((x, y) => y[0].length - x[0].length)[0], cut = q.multi ? left.indexOf(', ') : -1, w = at ? at[0] : cut < 0 ? left : left.slice(0, cut);
+            if (at) a.picked.push(String(at[1])); else a.other += (a.other ? ', ' : '') + w;
+            left = left.slice(w.length).replace(/^, /, '');
+          }
+          if (a.other) a.picked.push('__other'); return a;
+        };
         out.push('<div class="cd-ask' + (live ? ' is-live' : '') + (many ? ' is-many' : '') + '" data-ask="' + i + '">' + qs.map((q, k) => {
-          const a = live ? S.ask.answers[k] : ans && ans.choice === 'answers' && Array.isArray(ans.picks) ? askShown(q, ans.picks[k]) : { picked: [], other: '', notes: '' };
+          const a = live ? S.ask.answers[k] : ans && ans.choice === 'answers' && Array.isArray(ans.picks) ? askShown(q, ans.picks[k]) : gave(q, k);
           const kind = q.multi ? 'checkbox' : 'radio', name = 'cdq' + i + '-' + k;
           // (An answer as long as the reference app takes one, 32,768 characters; notes 8,192. 2026-11-14.)
           return '<div class="cd-ask-one" data-q="' + k + '"><div class="cd-ask-q">' + (q.header ? '<span class="cd-ask-h">' + esc(q.header) + '</span>' : '') + '<span class="cd-ask-qt">' + esc(q.text) + '</span>' + (q.multi ? '<span class="cd-ask-multi">Choose any</span>' : '') + '</div><div class="cd-ask-list" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-label="' + esc(q.text) + '">' +
@@ -7023,11 +7037,8 @@
         // ONE LINE ONCE ANSWERED (the owner, 2026-12-11, approved mockup 35c): an answered or skipped card becomes one quiet line
         // per question, its tag, the question, the answer in bold and a green check, with "Show" opening the full card in a
         // popup over the page. The chat never grows, so what comes after never moves. Old chats too.
-        const later = !e.pid && !live ? S.events.slice(i + 1).find((x) => x.type === 'user') : null;
         if (!live && (ans || later)) {
           const full = out.pop();
-          // (Several answered in one message, "Guests: 5" a line, the card's own words for them: each question shows its own. 2026-12-28.)
-          const own = later && qs.length > 1 ? (() => { const L = String(later.text || '').split('\n'), at = []; for (const q of qs) { const n = L.findIndex((l, j) => j >= (at.length ? at[at.length - 1] + 1 : 0) && l.startsWith((q.header || q.text) + ': ')); if (n < 0) return null; at.push(n); } return qs.map((q, k) => L.slice(at[k], at[k + 1]).join('\n').slice((q.header || q.text).length + 2).trim()); })() : null;
           const lineAns = (q, k) => {
             if (own) return own[k] && own[k] !== '(no answer)' ? { t: own[k], ok: true } : { t: 'No answer', ok: false };
             // (Skipped: the words Skip sends are no answer, and stood beside each question as one. A message to several stands under them once. 2026-12-28.)
